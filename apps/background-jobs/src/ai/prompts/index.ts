@@ -5,6 +5,7 @@ export {
   compactionRequestMessage,
 } from "./compactionPrompt";
 export { promptContextValue, promptMemoryText, promptProfileText } from "./contextValue";
+export { CUSTOM_EMOJI_NOTATION_SECTION } from "./customEmojiSection";
 export { DEV_EXECUTE_PROMPT, DEV_PROMPT } from "./devPrompt";
 export {
   EXECUTE_DECLARATION_KIND,

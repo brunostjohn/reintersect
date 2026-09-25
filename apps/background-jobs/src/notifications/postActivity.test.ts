@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { deterministicUlid } from "@reintersect/database/ulid";
@@ -72,36 +73,65 @@ const events = [
   { id: activityIds[2], replyId: "reply-3" },
 ];
 
-const PrismaTestLayer = Layer.succeed(PrismaService, {
-  teamMessageBoardPost: {
-    findUnique: () => Effect.succeed({ team: { orgId: "org-1" } }),
-    findUniqueOrThrow: () => Effect.succeed(post),
+interface PostActivityTestContent {
+  readonly firstReplyContent: JSONContent;
+  readonly title: JSONContent;
+}
+
+const makeTestLayer = ({ firstReplyContent, title }: PostActivityTestContent) => {
+  const testPost = { ...post, title };
+
+  return Layer.mergeAll(
+    Layer.succeed(PrismaService, {
+      teamMessageBoardPost: {
+        findUnique: () => Effect.succeed({ team: { orgId: "org-1" } }),
+        findUniqueOrThrow: () => Effect.succeed(testPost),
+      },
+      teamMessageBoardPostComment: {
+        findFirstOrThrow: () =>
+          Effect.succeed({ ...replies[0], content: firstReplyContent, post: testPost }),
+        findMany: ({ select }: { select?: { event?: unknown } }) =>
+          select?.event
+            ? Effect.succeed(
+                replies.map((reply, index) => ({
+                  event: { id: events[index]?.id },
+                  repliesToId: reply.repliesToId,
+                })),
+              )
+            : Effect.succeed([replies[2], replies[0], replies[1]]),
+      },
+      teamMessageBoardPostEvent: {
+        findMany: ({ where }: { where: { id: { gte?: string; in?: string[]; lte?: string } } }) =>
+          Effect.succeed(
+            where.id.in
+              ? events.filter(({ id }) => where.id.in?.includes(id))
+              : events.filter(({ id }) => id >= (where.id.gte ?? "") && id <= (where.id.lte ?? "")),
+          ),
+      },
+      teamMember: { findFirst: () => Effect.succeed({ id: "team-member-1" }) },
+      teamMessageBoardPostSubscriber: { findFirst: () => Effect.succeed(null) },
+      teamMessageBoardPostCommentThreadSubscriber: { findMany: () => Effect.succeed([]) },
+    } as never),
+    S3TestLayer,
+    AiObservabilityTestLayer,
+  );
+};
+
+const TestLayer = makeTestLayer({ firstReplyContent: content("First reply"), title: post.title });
+const CUSTOM_EMOJI = { type: "customEmoji", attrs: { id: "emoji-1", name: "party" } };
+const RichTestLayer = makeTestLayer({
+  firstReplyContent: {
+    type: "doc",
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "Line one" }] },
+      { type: "paragraph", content: [{ type: "text", text: "Line " }, CUSTOM_EMOJI] },
+    ],
   },
-  teamMessageBoardPostComment: {
-    findFirstOrThrow: () => Effect.succeed({ ...replies[0], post }),
-    findMany: ({ select }: { select?: { event?: unknown } }) =>
-      select?.event
-        ? Effect.succeed(
-            replies.map((reply, index) => ({
-              event: { id: events[index]?.id },
-              repliesToId: reply.repliesToId,
-            })),
-          )
-        : Effect.succeed([replies[2], replies[0], replies[1]]),
+  title: {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "Launch " }, CUSTOM_EMOJI] }],
   },
-  teamMessageBoardPostEvent: {
-    findMany: ({ where }: { where: { id: { gte?: string; in?: string[]; lte?: string } } }) =>
-      Effect.succeed(
-        where.id.in
-          ? events.filter(({ id }) => where.id.in?.includes(id))
-          : events.filter(({ id }) => id >= (where.id.gte ?? "") && id <= (where.id.lte ?? "")),
-      ),
-  },
-  teamMember: { findFirst: () => Effect.succeed({ id: "team-member-1" }) },
-  teamMessageBoardPostSubscriber: { findFirst: () => Effect.succeed(null) },
-  teamMessageBoardPostCommentThreadSubscriber: { findMany: () => Effect.succeed([]) },
-} as never);
-const TestLayer = Layer.mergeAll(PrismaTestLayer, S3TestLayer, AiObservabilityTestLayer);
+});
 
 interface PostActivityPayloadForTest {
   eventId: string;
@@ -172,6 +202,13 @@ const episode: PostActivityEpisodeForTest = {
   memberId: "member-recipient",
   throughActivityId: activityIds[0],
 };
+
+interface RichNotificationForTest {
+  body: string;
+  richBody?: JSONContent;
+  richSubject?: JSONContent;
+  subject: string;
+}
 
 const postActivityDefinition = PostActivityNotification as unknown as PostActivityDefinitionForTest;
 
@@ -348,6 +385,67 @@ describe("PostActivityNotification", () => {
       expect(notification.subject).toBe('3 new replies across 2 threads in "Post title".');
       expect(notification.data.postTitle).toBe("Post title");
     }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("keeps a first reply's custom emoji and line breaks in the rich fields", () =>
+    Effect.gen(function* () {
+      const notification = (yield* postActivityDefinition.createFirst(
+        basePayload,
+      )) as RichNotificationForTest;
+
+      expect(notification.subject).toBe('Ada replied to "Launch :party:".');
+      expect(notification.body).toBe("Line one\nLine :party:");
+      expect(notification.richSubject).toStrictEqual({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: 'Ada replied to "Launch ' },
+              CUSTOM_EMOJI,
+              { type: "text", text: '".' },
+            ],
+          },
+        ],
+      });
+      expect(notification.richBody).toStrictEqual({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "Line one" },
+              { type: "hardBreak" },
+              { type: "text", text: "Line " },
+              CUSTOM_EMOJI,
+            ],
+          },
+        ],
+      });
+    }).pipe(Effect.provide(RichTestLayer)),
+  );
+
+  it.effect("splices the rich title into digest subjects only while the title is unchanged", () =>
+    Effect.gen(function* () {
+      const digest = (postTitle: string) =>
+        postActivityDefinition.createDigested({
+          current: {
+            ...episode,
+            data: { firstParentReplyId: null, firstReplyId: "reply-1", postTitle },
+          },
+          payload: basePayload,
+          throughActivityId: activityIds[2],
+        });
+
+      const unchanged = (yield* digest("Launch :party:")) as RichNotificationForTest;
+      const renamed = (yield* digest("Original title")) as RichNotificationForTest;
+
+      expect(unchanged.subject).toBe('3 new replies across 2 threads in "Launch :party:".');
+      expect(unchanged.richSubject?.content?.[0]?.content).toContainEqual(CUSTOM_EMOJI);
+      expect(unchanged.richBody).toBeUndefined();
+      expect(renamed.subject).toBe('3 new replies across 2 threads in "Original title".');
+      expect(renamed.richSubject).toBeUndefined();
+    }).pipe(Effect.provide(RichTestLayer)),
   );
 
   it.effect("schedules relevance scoring for the replies the episode window covers", () => {

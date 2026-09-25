@@ -37,7 +37,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`circles`, `connectorResources`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
+| `src/queries/` | `defineQueries` registry (`circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
@@ -476,6 +476,38 @@ whichever end of the link the member manages. The server override of `dismissRes
 placeholder `ConnectorResource` when the reference has no record and the client passed a url, so a
 tombstone always has a record to point at, and captures `post_resource_dismissed`;
 `dismissLink` captures `post_link_dismissed`.
+
+### Custom emoji
+
+`queries.customEmoji.workspace({})` returns every `customEmoji` row of the active workspace, oldest
+first, removed ones included: old messages still render a removed emoji, so the picker filters out
+rows with `deletedAt` set on the client. The query is gated by the caller's active membership
+through two scalar hints, `organization` pinned by `ctx.orgId` and `members` pinned by `isMember`
+on `Member.id`, so a deactivated member reads nothing.
+
+`mutators.customEmoji.rename({ id, name })`, `mutators.customEmoji.setMeaning({ id, meaning })`, and
+`mutators.customEmoji.remove({ id })` resolve the row through `manageableCustomEmoji(ctx)` and fail with `NotAllowedException` when it does not match:
+
+| Caller | Workspace emoji | Circle emoji |
+| --- | --- | --- |
+| Member who added it | Yes | Yes |
+| Workspace owner or admin | Yes | Only as a circle owner or admin |
+| Circle owner or admin | No | Yes |
+| Anyone else | No | No |
+
+`name` is decoded by `CustomEmojiNameSchema`; `rename` rejects a standard emoji shortcode
+(`isStandardEmojiShortcode`) with `InvalidArgumentException` and a name another active emoji holds
+with `AlreadyExistsException`, and the `@@unique([organizationId, activeName])` index settles races.
+`remove` sets `deletedAt` and nulls `activeName`, so the name is free again while `name` keeps the
+old label for rendering. `team.delete` removes a circle's emoji the same way before deleting the
+circle, and the `SetNull` foreign key leaves them as removed workspace rows. `rename` overwrites
+`name`, so a plain-text `:old_name:` written before the rename no longer resolves by name; only
+surfaces that carry the id (TipTap `customEmoji` nodes and reaction keys) still find it.
+`setMeaning` decodes `meaning` with `CustomEmojiMeaningSchema` or accepts `null` to clear it. The
+backend overrides capture `custom_emoji_renamed`, `custom_emoji_meaning_set` (with `cleared`), and
+`custom_emoji_removed` after commit, passing the circle to the session so a circle emoji also
+carries `circle_id`. Adding an emoji is not a mutator: it goes
+through `POST /custom-emoji` on the backend.
 
 ## Build and typecheck
 

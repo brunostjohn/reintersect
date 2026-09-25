@@ -10,6 +10,7 @@ import {
 } from "#svelte/editor/editorExtensions/index.ts";
 import { PasteExternalReferenceLinks } from "#svelte/editor/editorExtensions/pasteExternalReferenceLinks.ts";
 import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
+import { CustomEmoji } from "#svelte/nodes/customEmoji/index.ts";
 import {
   ExternalReference,
   getExternalReferenceAdapter,
@@ -49,6 +50,7 @@ export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extension
     PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),
     PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     sharedEmoji(),
+    CustomEmoji.configure({ contexts }),
     ...(slashCommands.length > 0 || getExternalReferenceAdapter(contexts)?.searchQueryOptions
       ? [
           SlashCommandExtension.configure({

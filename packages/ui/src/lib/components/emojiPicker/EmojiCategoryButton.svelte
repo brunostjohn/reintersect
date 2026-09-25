@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { crossfade } from "svelte/transition";
-  import type { Category, EmojiCategory } from "#lib/components/emojiPicker/types.js";
+  import type { PickerCategoryId } from "#lib/components/emojiPicker/types.js";
   import { getEmojiPickerNavigationContext } from "#lib/components/emojiPicker/emojiPickerContext.js";
   import {
     getEmojiCategoryIcon,
@@ -9,7 +9,7 @@
   import { cn, Tooltip } from "#lib/components/ui/index.js";
 
   interface Props {
-    id: EmojiCategory;
+    id: PickerCategoryId;
     transition: ReturnType<typeof crossfade>;
     isSearchEmpty: boolean;
   }
@@ -18,8 +18,8 @@
 
   const { id, transition, isSearchEmpty }: Props = $props();
 
-  const Icon = $derived(getEmojiCategoryIcon({ id } as Category));
-  const prettyName = $derived(getEmojiCategoryPrettyName({ id } as Category));
+  const Icon = $derived(getEmojiCategoryIcon(id));
+  const prettyName = $derived(getEmojiCategoryPrettyName(id));
 
   const emojiPickerNavigation = getEmojiPickerNavigationContext();
 

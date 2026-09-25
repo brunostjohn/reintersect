@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Emoji } from "@reintersect/ui/emojiPicker";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Smile from "@lucide/svelte/icons/smile";
   import Trash2 from "@lucide/svelte/icons/trash-2";
@@ -25,8 +24,8 @@
   }: Props = $props();
 
   const handlePressAddReaction = () => {};
-  const onSelectEmoji = ({ skins: [{ native }] }: Emoji) => {
-    createReaction(messageId, native);
+  const onSelectReaction = (reactionKey: string) => {
+    createReaction(messageId, reactionKey);
   };
 
   const actionButtonClass =
@@ -38,7 +37,7 @@
     <Tooltip.Trigger>
       {#snippet child({ props: tooltipProps })}
         <div {...tooltipProps}>
-          <MessageBoardPostReactionPicker bind:open onEmojiClick={onSelectEmoji}>
+          <MessageBoardPostReactionPicker bind:open onReactionSelect={onSelectReaction}>
             <Popover.Trigger>
               {#snippet child({ props: popoverProps })}
                 <Button

@@ -1,4 +1,5 @@
 import type { RedisClientService, WebPush } from "@reintersect/effect/services";
+import type { JSONContent } from "@tiptap/core";
 import type { CreatedNotificationEpisodeWindow, CreatedNotificationRow } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
@@ -13,6 +14,8 @@ import { Array, Duration, Effect, Layer, Option, Ref, Schema, TestClock } from "
 import { parse } from "superjson";
 import { NotificationsOnWorker } from "#services/index";
 import { createNotificationEpisode } from "./createNotificationEpisode";
+import { decodeNotificationEpisode } from "./notificationEpisode";
+import { updateNotificationEpisode } from "./notificationEpisodePersistence";
 import {
   advanceNotificationEpisodeWindows,
   completeNotificationEpisodeWindow,
@@ -42,6 +45,11 @@ interface MakeDefinitionOptions {
   selectAlertMembers?: (memberIds: string[]) => Effect.Effect<string[], string>;
   selectCreationMembers?: (memberIds: string[]) => Effect.Effect<string[]>;
 }
+
+const STALE_RICH_BODY: JSONContent = {
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "Stale digest" }] }],
+};
 
 const notificationContent = ({
   body,
@@ -768,6 +776,48 @@ describe("notification episodes", () => {
         );
       }).pipe(Effect.provide(TestServices(queue.layer)));
     },
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "clears a stale rich body when a digest update carries none",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const row = yield* db.notification.create({
+          data: {
+            ...notificationContent({
+              body: "First activity",
+              firstActivityId: "activity-1",
+              throughActivityId: "activity-1",
+            }),
+            activeEpisodeGroupId: "post-rich",
+            memberId: BRUNO_MEMBER_ID,
+            notificationType: "episode-test",
+            richBody: STALE_RICH_BODY,
+          },
+        });
+        const episode = yield* decodeNotificationEpisode(row);
+        const updated = yield* updateNotificationEpisode({
+          episode,
+          notification: notificationContent({
+            body: "Digest through activity-2",
+            firstActivityId: "activity-1",
+            throughActivityId: "activity-2",
+          }),
+        });
+
+        expect(Option.map(updated, ({ body, richBody }) => ({ body, richBody }))).toEqual(
+          Option.some({ body: "Digest through activity-2", richBody: null }),
+        );
+        expect(
+          yield* db.notification.findUniqueOrThrow({
+            where: { id: row.id },
+            select: { richBody: true },
+          }),
+        ).toEqual({ richBody: null });
+      }).pipe(Effect.provide(TestServices(makeQueueLayer().layer))),
     { timeout: 30_000 },
   );
 });

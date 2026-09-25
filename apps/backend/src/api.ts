@@ -38,6 +38,8 @@ import { PosthogSessionIdSchema } from "@reintersect/zero/mutations";
 import { Schema } from "effect";
 import {
   BetterAuthError,
+  CustomEmojiNameInvalidError,
+  CustomEmojiNameTakenError,
   DbError,
   HashError,
   IntegrationError,
@@ -300,6 +302,32 @@ export const TeamApi = HttpApiGroup.make("Teams")
       .addError(S3Error)
       .addError(MeilisearchError)
       .addError(PosthogError)
+      .addError(HttpApiError.HttpApiDecodeError),
+  )
+  .middleware(PaidMiddleware);
+
+export const CustomEmojiApi = HttpApiGroup.make("CustomEmoji")
+  .add(
+    HttpApiEndpoint.post("create", "/custom-emoji")
+      .setPayload(
+        HttpApiSchema.Multipart(
+          Schema.Struct({
+            name: Schema.String,
+            teamId: Schema.OptionFromUndefinedOr(Schema.String),
+            meaning: Schema.OptionFromUndefinedOr(Schema.String),
+            file: Multipart.SingleFileSchema,
+          }),
+        ),
+      )
+      .addSuccess(Schema.Struct({ id: Schema.String }))
+      .addError(CustomEmojiNameInvalidError)
+      .addError(CustomEmojiNameTakenError)
+      .addError(BadRequestError)
+      .addError(NotFoundError)
+      .addError(RateLimitError)
+      .addError(DbError)
+      .addError(S3Error)
+      .addError(GenericError)
       .addError(HttpApiError.HttpApiDecodeError),
   )
   .middleware(PaidMiddleware);
@@ -694,6 +722,7 @@ export const Api = HttpApi.make("Api")
   .add(OnboardingApi)
   .add(OrganisationApi)
   .add(TeamApi)
+  .add(CustomEmojiApi)
   .add(ZeroApi)
   .add(UserApi)
   .add(InviteApi)

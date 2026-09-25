@@ -1,15 +1,16 @@
 <script lang="ts">
-  import type { Emoji } from "@reintersect/ui/emojiPicker";
+  import type { EmojiPick } from "$lib/customEmoji";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { Button, cn, Popover } from "@reintersect/ui";
-  import { EmojiPicker } from "@reintersect/ui/emojiPicker";
   import ReplySendButton from "$lib/components/teams/postView/ReplySendButton.svelte";
+  import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
 
   interface Props {
     onSend: () => void;
     onAttachFile: () => void;
-    onInsertEmoji: (emoji: string) => void;
+    onInsertEmoji: (pick: EmojiPick) => void;
+    teamId?: string | null;
     onEmojiPickerOpenChange: (open: boolean) => void;
     readyToSend: boolean;
     sendsOnEnter: boolean;
@@ -20,6 +21,7 @@
     onSend,
     onAttachFile,
     onInsertEmoji,
+    teamId = null,
     onEmojiPickerOpenChange,
     readyToSend,
     sendsOnEnter = false,
@@ -28,8 +30,8 @@
 
   let emojiPickerOpen = $state(false);
 
-  const handleEmojiSelect = ({ skins: [{ native }] }: Emoji) => {
-    onInsertEmoji(native);
+  const handleEmojiSelect = (pick: EmojiPick) => {
+    onInsertEmoji(pick);
     emojiPickerOpen = false;
   };
 </script>
@@ -68,7 +70,7 @@
           e.preventDefault();
         }}
       >
-        <EmojiPicker onSelect={handleEmojiSelect} />
+        <WorkspaceEmojiPicker surface="composer" {teamId} onPick={handleEmojiSelect} />
       </Popover.Content>
     </Popover.Root>
   </div>

@@ -1,5 +1,6 @@
 import type { Extensions, JSONContent, MarkType, Node, NodeType } from "@tiptap/core";
-import type { TiptapStaticRendererOptions } from "@tiptap/static-renderer";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { NodeProps, TiptapStaticRendererOptions } from "@tiptap/static-renderer";
 import type { PresetConfig } from "#svelte/editor/presets/index.ts";
 import { createRender } from "@humanspeak/svelte-render";
 import { renderToElement, TiptapStaticRenderer } from "@tiptap/static-renderer";
@@ -8,6 +9,7 @@ import { domOutputSpecToComponent } from "./domOutputSpecRenderer";
 import { escapeHtml } from "./htmlSerialization";
 import { interactiveMarkRenderers } from "./interactiveMarkRenderers";
 import { interactiveNodeRenderers } from "./interactiveNodeRenderers";
+import { paragraphOutputSpec, pmInlineChildren } from "./jumboParagraph";
 import {
   createHtmlComponent,
   planRenderSegments,
@@ -40,6 +42,14 @@ interface NodeOptions {
   node: Record<string, any>;
 }
 
+const blockRenderers = {
+  paragraph: ({
+    node,
+    children,
+  }: NodeProps<ProseMirrorNode, SvelteRenderConfig | SvelteRenderConfig[]>) =>
+    domOutputSpecToComponent(paragraphOutputSpec(pmInlineChildren(node)))(children),
+};
+
 export const renderToSvelteComponent = ({
   content,
   extensions,
@@ -60,6 +70,7 @@ export const renderToSvelteComponent = ({
         return createRender(Document).slot(...collapsedChildren);
       },
       text: ({ node }: NodeOptions) => escapeHtml(node.text ?? ""),
+      ...blockRenderers,
       ...interactiveNodeRenderers,
     },
     content,

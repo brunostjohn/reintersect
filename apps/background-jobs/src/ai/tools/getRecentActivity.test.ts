@@ -47,6 +47,7 @@ interface StubOptions {
   readonly members?: ReadonlyArray<unknown>;
   readonly circles?: ReadonlyArray<unknown>;
   readonly searches?: ReadonlyArray<unknown>;
+  readonly customEmojis?: ReadonlyArray<unknown>;
   readonly listFailure?: boolean;
 }
 
@@ -58,6 +59,7 @@ const makeStubs = ({
   members = [],
   circles = [],
   searches = [],
+  customEmojis = [],
   listFailure = false,
 }: StubOptions) => {
   const findPosts = vi.fn(() => Effect.succeed(posts));
@@ -66,6 +68,7 @@ const makeStubs = ({
   const findMembers = vi.fn(() => Effect.succeed(members));
   const findCircles = vi.fn(() => Effect.succeed(circles));
   const findSearches = vi.fn(() => Effect.succeed(searches));
+  const findCustomEmojis = vi.fn(() => Effect.succeed(customEmojis));
   const layer = Layer.mergeAll(
     Layer.succeed(CurrentUser, SUBJECT),
     Layer.succeed(RecentActivity, {
@@ -82,10 +85,20 @@ const makeStubs = ({
       member: { findMany: findMembers },
       team: { findMany: findCircles },
       searchQuery: { findMany: findSearches },
+      customEmoji: { findMany: findCustomEmojis },
     } as never),
   );
 
-  return { layer, findPosts, findReplies, findMessages, findMembers, findCircles, findSearches };
+  return {
+    layer,
+    findPosts,
+    findReplies,
+    findMessages,
+    findMembers,
+    findCircles,
+    findSearches,
+    findCustomEmojis,
+  };
 };
 
 describe("GetRecentActivity", () => {
@@ -153,6 +166,43 @@ describe("GetRecentActivity", () => {
       expect(limited.entries.map(({ kind }) => kind)).toStrictEqual(["postViewed", "postCreated"]);
       expect(filtered.entries).toMatchObject([{ kind: "postCreated", post: { postId: "post-b" } }]);
       expect(findSearches).toHaveBeenCalledTimes(1);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("names custom emoji reactions by their workspace shortcode", () => {
+    const { layer, findCustomEmojis } = makeStubs({
+      entries: [
+        {
+          kind: "reactionGiven",
+          target: { type: "post", id: "post-a" },
+          emoji: "custom:emoji-1",
+          at: NOW - 1000,
+        },
+        {
+          kind: "reactionGiven",
+          target: { type: "post", id: "post-a" },
+          emoji: "custom:emoji-gone",
+          at: NOW - 2000,
+        },
+      ],
+      posts: [postRow("post-a", "Alpha")],
+      customEmojis: [{ id: "emoji-1", name: "shipitnow" }],
+    });
+
+    return Effect.gen(function* () {
+      yield* TestClock.setTime(NOW);
+
+      const result = yield* GetRecentActivityLive({});
+
+      expect(result.entries).toMatchObject([
+        { kind: "reactionGiven", emoji: ":shipitnow:", target: { type: "post" } },
+        { kind: "reactionGiven", emoji: "[custom emoji]", target: { type: "post" } },
+      ]);
+      expect(findCustomEmojis).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { organizationId: SUBJECT.orgId, id: { in: ["emoji-1", "emoji-gone"] } },
+        }),
+      );
     }).pipe(Effect.provide(layer));
   });
 

@@ -1,7 +1,10 @@
+import type { EmojiColourMap } from "@reintersect/effect/emojiColours";
 import type { DeleteFilesOptions, ImageProbe } from "@reintersect/effect/services";
 import type {
   CompleteFileTransformOptions,
   FileTransformRecord,
+  ScheduleEmojiCaptionOptions,
+  StampCustomEmojiImageOptions,
   StampEntityImageOptions,
   TransformImageCapabilities,
   TransformImageDatabase,
@@ -27,10 +30,12 @@ import { S3TestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Cause, Effect, Exit, Layer, Option, Ref } from "effect";
 import { DERIVATION_MAX_BYTES } from "#assets/deriveAsset";
+import { AddJobError } from "#exports/errors/index";
 import { TransformImage } from "#jobs/transformImage";
 import { runTransformImage } from "#jobs/transformImage/run";
 import { transformDeduplicationId } from "#jobs/transformImage/types";
 import { jobs } from "#jobsList";
+import { CustomEmojiCaptionScheduler } from "#services/customEmojiCaptionScheduling";
 
 const STILL_PROBE: ImageProbe = {
   animated: false,
@@ -63,6 +68,16 @@ const FILE_TARGET = { _tag: "file", fileUploadId: "file-1" } as const;
 const USER_TARGET = { _tag: "user", id: "user-1" } as const;
 const ORG_TARGET = { _tag: "org", id: "org-1" } as const;
 const TEAM_TARGET = { _tag: "team", id: "team-1" } as const;
+const EMOJI_TARGET = { _tag: "emoji", id: "emoji-1" } as const;
+
+const EMOJI_IMAGE = "customEmoji/emoji-1/abc.png";
+
+const FIXTURE_COLOUR_MAP: EmojiColourMap = {
+  backgroundStyle: ["#18308c", "#a01830"],
+  textStyle: "#fefefe",
+  borderStyleReacted: ["#a01830", "#18308c"],
+  borderStyleUnreacted: ["#c81e3aa0", "#1e3caea0"],
+};
 
 const BLURHASH = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
 
@@ -74,6 +89,8 @@ interface RecordedUpload {
 }
 
 interface MakeHarnessOptions {
+  readonly captionEnqueueFails?: boolean;
+  readonly colourMap?: Effect.Effect<Option.Option<EmojiColourMap>, ImageTransformError>;
   readonly completeMatches?: number;
   readonly entityImage?: string;
   readonly file?: FileTransformRecord;
@@ -84,6 +101,8 @@ interface MakeHarnessOptions {
 }
 
 const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
+  captionEnqueueFails = false,
+  colourMap = Effect.succeed(Option.some(FIXTURE_COLOUR_MAP)),
   completeMatches = 1,
   entityImage,
   file,
@@ -92,8 +111,11 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
   probeFailure = false,
   stampMatches = 1,
 }: MakeHarnessOptions) {
+  const captionSchedules = yield* Ref.make<ReadonlyArray<ScheduleEmojiCaptionOptions>>([]);
+  const colourSources = yield* Ref.make<ReadonlyArray<Uint8Array>>([]);
   const completions = yield* Ref.make<ReadonlyArray<CompleteFileTransformOptions>>([]);
   const deletions = yield* Ref.make<ReadonlyArray<DeleteFilesOptions>>([]);
+  const emojiStamps = yield* Ref.make<ReadonlyArray<StampCustomEmojiImageOptions>>([]);
   const reads = yield* Ref.make<ReadonlyArray<UploadObjectRef>>([]);
   const renders = yield* Ref.make<ReadonlyArray<string>>([]);
   const skips = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -109,6 +131,8 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
     loadEntityImage: () => Effect.succeed(Option.fromNullable(entityImage)),
     stampEntityImage: (options) =>
       Ref.update(stamps, Array.append(options)).pipe(Effect.as(stampMatches)),
+    stampCustomEmojiImage: (options) =>
+      Ref.update(emojiStamps, Array.append(options)).pipe(Effect.as(stampMatches)),
   } satisfies TransformImageDatabase;
 
   const capabilities = {
@@ -133,8 +157,13 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
             }),
           )
         : Effect.succeed(probe),
-    render: ({ animated, format, width }) =>
-      Ref.update(renders, Array.append(`${format}:${width}${animated ? ":animated" : ""}`)).pipe(
+    render: ({ animated, fit, format, width }) =>
+      Ref.update(
+        renders,
+        Array.append(
+          `${format}:${width}${animated ? ":animated" : ""}${fit === "inside" ? ":inside" : ""}`,
+        ),
+      ).pipe(
         Effect.as({
           animated,
           byteLength: 1,
@@ -146,12 +175,27 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
         }),
       ),
     encodeBlurhash: () => Effect.succeed(BLURHASH),
+    colourMap: (source) =>
+      Ref.update(colourSources, Array.append(source)).pipe(Effect.zipRight(colourMap)),
+    scheduleEmojiCaption: (options) =>
+      Ref.update(captionSchedules, Array.append(options)).pipe(
+        Effect.zipRight(
+          captionEnqueueFails
+            ? Effect.fail(
+                new AddJobError({ jobId: "caption-custom-emoji", originalError: Option.none() }),
+              )
+            : Effect.void,
+        ),
+      ),
   } satisfies TransformImageCapabilities;
 
   return {
     capabilities,
+    captionSchedules: Ref.get(captionSchedules),
+    colourSources: Ref.get(colourSources),
     completions: Ref.get(completions),
     deletions: Ref.get(deletions),
+    emojiStamps: Ref.get(emojiStamps),
     reads: Ref.get(reads),
     renders: Ref.get(renders),
     skips: Ref.get(skips),
@@ -497,6 +541,136 @@ describe("transform image entity targets", () => {
   );
 });
 
+describe("transform image custom emoji targets", () => {
+  it.effect("renders square-fitted webp rungs from apollo and stamps the colour map", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ entityImage: EMOJI_IMAGE });
+
+      yield* runTransformImage({ ...harness.capabilities, target: EMOJI_TARGET });
+
+      const uploads = yield* harness.uploads;
+
+      expect(yield* harness.reads).toEqual([{ bucket: "apollo", objectUrl: EMOJI_IMAGE }]);
+      expect(yield* harness.renders).toEqual([
+        "webp:32:inside",
+        "webp:64:inside",
+        "webp:128:inside",
+      ]);
+      expect(uploadKeys(uploads)).toEqual([
+        `${EMOJI_IMAGE}__v/w32.webp`,
+        `${EMOJI_IMAGE}__v/w64.webp`,
+        `${EMOJI_IMAGE}__v/w128.webp`,
+      ]);
+      expect(Array.dedupe(Array.map(uploads, ({ bucket }) => bucket))).toEqual(["apollo"]);
+      expect(Array.dedupe(Array.map(uploads, ({ cacheControl }) => cacheControl))).toEqual([
+        VARIANT_CACHE_CONTROL,
+      ]);
+      expect(yield* harness.colourSources).toEqual([new Uint8Array([1, 2, 3])]);
+      expect(yield* harness.emojiStamps).toEqual([
+        {
+          id: "emoji-1",
+          expectedImage: EMOJI_IMAGE,
+          transformedAt: new Date(0),
+          imageAnimated: false,
+          colourMap: Option.some(FIXTURE_COLOUR_MAP),
+        },
+      ]);
+      expect(yield* harness.stamps).toEqual([]);
+      expect(yield* harness.captionSchedules).toEqual([{ id: "emoji-1", image: EMOJI_IMAGE }]);
+    }),
+  );
+
+  it.effect("never schedules a caption for a stale emoji stamp", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ entityImage: EMOJI_IMAGE, stampMatches: 0 });
+
+      yield* runTransformImage({ ...harness.capabilities, target: EMOJI_TARGET });
+
+      expect(yield* harness.emojiStamps).toHaveLength(1);
+      expect(yield* harness.captionSchedules).toEqual([]);
+    }),
+  );
+
+  it.effect("keeps a stamped emoji when its caption cannot be enqueued", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ captionEnqueueFails: true, entityImage: EMOJI_IMAGE });
+
+      const exit = yield* Effect.exit(
+        runTransformImage({ ...harness.capabilities, target: EMOJI_TARGET }),
+      );
+
+      expect(Exit.isSuccess(exit)).toBe(true);
+      expect(yield* harness.emojiStamps).toHaveLength(1);
+      expect(yield* harness.captionSchedules).toEqual([{ id: "emoji-1", image: EMOJI_IMAGE }]);
+    }),
+  );
+
+  it.effect("renders animated webp rungs and stamps an animated source", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ entityImage: EMOJI_IMAGE, probe: ANIMATED_PROBE });
+
+      yield* runTransformImage({ ...harness.capabilities, target: EMOJI_TARGET });
+
+      expect(yield* harness.renders).toEqual([
+        "webp:32:animated:inside",
+        "webp:64:animated:inside",
+        "webp:128:animated:inside",
+      ]);
+      expect(Array.map(yield* harness.emojiStamps, ({ imageAnimated }) => imageAnimated)).toEqual([
+        true,
+      ]);
+    }),
+  );
+
+  it.effect("stamps without a colour map when no colours were found", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        colourMap: Effect.succeed(Option.none()),
+        entityImage: EMOJI_IMAGE,
+      });
+
+      yield* runTransformImage({ ...harness.capabilities, target: EMOJI_TARGET });
+
+      expect(Array.map(yield* harness.emojiStamps, ({ colourMap }) => colourMap)).toEqual([
+        Option.none(),
+      ]);
+    }),
+  );
+
+  it.effect("stamps without a colour map when colour derivation fails", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        colourMap: Effect.fail(
+          new ImageTransformError({ cause: new ImageProbeCause({ originalError: Option.none() }) }),
+        ),
+        entityImage: EMOJI_IMAGE,
+      });
+
+      const exit = yield* Effect.exit(
+        runTransformImage({ ...harness.capabilities, target: EMOJI_TARGET }),
+      );
+
+      expect(Exit.isSuccess(exit)).toBe(true);
+      expect(uploadKeys(yield* harness.uploads)).toHaveLength(3);
+      expect(Array.map(yield* harness.emojiStamps, ({ colourMap }) => colourMap)).toEqual([
+        Option.none(),
+      ]);
+    }),
+  );
+
+  it.effect("never derives colours for avatars, logos or banners", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ entityImage: "avatars/user-1.png" });
+
+      yield* runTransformImage({ ...harness.capabilities, target: USER_TARGET });
+
+      expect(yield* harness.colourSources).toEqual([]);
+      expect(yield* harness.emojiStamps).toEqual([]);
+      expect(yield* harness.captionSchedules).toEqual([]);
+    }),
+  );
+});
+
 describe("transform image final failure", () => {
   it.effect("marks a pending upload failed and leaves a completed ladder alone", () =>
     Effect.gen(function* () {
@@ -544,6 +718,7 @@ describe("transform image final failure", () => {
           createAllDbsLayer({ seed: true }),
           S3TestLayer,
           Layer.succeed(ImageTransform, {} as never),
+          Layer.succeed(CustomEmojiCaptionScheduler, { scheduleCaption: () => Effect.void }),
         ),
       ),
     ),
@@ -561,6 +736,12 @@ describe("transform image registration", () => {
     );
     expect(transformDeduplicationId(USER_TARGET, "avatars/a.png")).not.toBe(
       transformDeduplicationId(USER_TARGET, "avatars/b.png"),
+    );
+  });
+
+  it("derives a key-sensitive deduplication id for a custom emoji", () => {
+    expect(transformDeduplicationId(EMOJI_TARGET, EMOJI_IMAGE)).toMatch(
+      /^transform-image:emoji-1:[0-9a-f]{16}$/,
     );
   });
 

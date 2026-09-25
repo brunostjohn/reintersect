@@ -17,6 +17,7 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `src/routes` | HTTP route implementations. |
 | `src/auth/better-auth.ts` | Better Auth configuration and plugins. |
 | `src/imageTransforms.ts` | Image transform scheduling helpers for upload and image-writing routes. |
+| `src/routes/customEmoji.ts` | `POST /custom-emoji`, the workspace and circle custom emoji upload. |
 | `src/middleware` | Auth, org, and paid middleware. |
 | `src/terminal` | Coding terminal WebSocket relay, bridge, and admission registry. |
 | `src/sandboxLeases` | Preview and terminal idle leases on the coding sandbox. |
@@ -602,6 +603,37 @@ and a null stamp.
 `GET /asset/thumb/:fileUploadId/:token` in `src/routes/assetThumbnail.ts` serves the JPEG thumbnail
 Voyage fetches while Meilisearch embeds an asset document. See
 [Files and assets](/architecture/files#thumbnails) for the token, rate limit, and caching.
+
+## Custom emoji
+
+`POST /custom-emoji` in `src/routes/customEmoji.ts` sits behind the paid middleware and takes a
+multipart `name`, optional `teamId`, optional `meaning` and one `file`, answering `{ id }`. The
+meaning decodes through `CustomEmojiMeaningSchema` (trimmed, one line, at most 120 characters); a
+blank value stores `null` and an invalid one is `BadRequestError` with "Keep the meaning to one line
+under 120 characters", checked before anything is uploaded. The name decodes through
+`CustomEmojiNameSchema` from `@reintersect/effect/schema` (trimmed, lowercased, 2 to 32 of `a-z`,
+`0-9`, `_` or `-`), and `isStandardEmojiShortcode` from `@reintersect/tiptap/isomorphic` reserves every
+standard emoji shortcode; either failure is `CustomEmojiNameInvalidError` (400) with `reason`
+`format` or `reserved`. A `teamId` scopes the emoji to a circle the caller is an enabled member of in
+the current workspace; any other circle is `NotFoundError`, so the route never confirms a circle
+exists. The file must be a raster MIME type and at most `CUSTOM_EMOJI_MAX_BYTES` (2 MB), otherwise
+`BadRequestError`.
+
+Uploads are limited to 30 per member per hour (fixed window, key `customEmoji::upload::<memberId>`),
+counted only after the name, circle, type and size checks pass; the excess is `RateLimitError`. An
+active emoji with the same name in the workspace is `CustomEmojiNameTakenError` (409), both from the
+pre-check and from the `(organizationId, activeName)` unique index when two uploads race, in which
+case the already uploaded object is logged as orphaned. The original goes to the `apollo` bucket under
+`customEmoji/<id>/`, the route schedules the `emoji` transform target, and it captures
+`custom_emoji_added` with the scope, the target circle, the MIME type and `has_meaning`.
+
+Reaction server mutators (`postReaction`, `commentReaction`, `messageReaction` and
+`ai.addMessageReaction`) run `requireWorkspaceReactionKey` from `src/mutations/server/reactionKey.ts`
+before the client effect. It decodes the key with `ReactionKeyFromString` and, for a `custom:<id>`
+key, requires a `customEmoji` row with that id in the caller's workspace, removed rows included so
+people can still join an existing reaction. Anything else fails `InvalidArgumentException` on
+`emoji`. The resulting kind is captured as `emoji_kind` on `post_reaction_added`,
+`comment_reaction_added` and `agent_message_reaction_added`.
 
 ## Deployment
 

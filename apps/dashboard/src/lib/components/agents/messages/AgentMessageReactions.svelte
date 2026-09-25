@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Emoji } from "@reintersect/ui/emojiPicker";
   import type { MessageReaction } from "$lib/components/agents/model";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { Button, cn, Popover, Tooltip, useIsPhone } from "@reintersect/ui";
@@ -40,14 +39,8 @@
   const unreactMutate = (emoji: string) =>
     removeAgentMessageReaction({ z, conversationId, messageId, emoji });
 
-  const handleEmojiClick = (emoji: Emoji) =>
-    addAgentMessageReaction({
-      z,
-      conversationId,
-      messageId,
-      emoji: emoji.skins[0].native,
-      source: "reaction_picker",
-    });
+  const handleReactionSelect = (emoji: string) =>
+    addAgentMessageReaction({ z, conversationId, messageId, emoji, source: "reaction_picker" });
 
   const reactionGroups = $derived(groupReactionActors(reactions ?? [], memberReactionActor));
   const showPicker = $derived(enabled && (reactionGroups.length > 0 || isPhone.current));
@@ -81,7 +74,7 @@
     {#if showPicker}
       {#if live}
         <Tooltip.Root delayDuration={700}>
-          <MessageBoardPostReactionPicker onEmojiClick={handleEmojiClick}>
+          <MessageBoardPostReactionPicker onReactionSelect={handleReactionSelect}>
             <Popover.Trigger>
               {#snippet child({ props: popoverProps })}
                 <Tooltip.Trigger>

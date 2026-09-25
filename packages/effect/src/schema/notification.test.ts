@@ -32,6 +32,23 @@ const notificationBase = {
   notificationType: "test-notification",
 };
 
+const richSubjectDocument = {
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "Party " },
+        { type: "customEmoji", attrs: { id: "emoji-id", name: "party" } },
+      ],
+    },
+  ],
+};
+const richBodyDocument = {
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "Notification body" }] }],
+};
+
 describe("NotificationSchema", () => {
   test("accepts conversation read keys", () => {
     const readKey = NotificationKeys.conversation("member-id");
@@ -70,6 +87,58 @@ describe("NotificationSchema", () => {
 
     expect(decoded.createdAt).toBeInstanceOf(Date);
     expect(decoded.createdAt.toISOString()).toBe("2026-06-02T19:34:11.924Z");
+  });
+
+  test("decodes a notification without rich text", () => {
+    const decoded = Schema.decodeUnknownSync(NotificationSchema)({
+      ...notificationBase,
+      deliveredAt: [],
+      createdAt: "2026-06-02T19:34:11.924Z",
+      updatedAt: "2026-06-02T19:34:12.924Z",
+    });
+
+    expect(decoded).not.toHaveProperty("richSubject");
+    expect(decoded).not.toHaveProperty("richBody");
+  });
+
+  test("preserves null rich text", () => {
+    const decoded = Schema.decodeUnknownSync(NotificationSchema)({
+      ...notificationBase,
+      richSubject: null,
+      richBody: null,
+      deliveredAt: [],
+      createdAt: "2026-06-02T19:34:11.924Z",
+      updatedAt: "2026-06-02T19:34:12.924Z",
+    });
+
+    expect(decoded).toHaveProperty("richSubject", null);
+    expect(decoded).toHaveProperty("richBody", null);
+  });
+
+  test("decodes rich text documents", () => {
+    const decoded = Schema.decodeUnknownSync(NotificationSchema)({
+      ...notificationBase,
+      richSubject: richSubjectDocument,
+      richBody: richBodyDocument,
+      deliveredAt: [],
+      createdAt: "2026-06-02T19:34:11.924Z",
+      updatedAt: "2026-06-02T19:34:12.924Z",
+    });
+
+    expect(decoded.richSubject).toEqual(richSubjectDocument);
+    expect(decoded.richBody).toEqual(richBodyDocument);
+  });
+
+  test("rejects rich text that is not a document object", () => {
+    expect(() =>
+      Schema.decodeUnknownSync(NotificationSchema)({
+        ...notificationBase,
+        richBody: "Notification body",
+        deliveredAt: [],
+        createdAt: "2026-06-02T19:34:11.924Z",
+        updatedAt: "2026-06-02T19:34:12.924Z",
+      }),
+    ).toThrow(/richBody/u);
   });
 
   test("encodes notification dates from decoded Date instances", () => {
@@ -157,6 +226,23 @@ describe("notification delivery envelope", () => {
         }),
       ).toThrow(/traceContext/u);
     }
+  });
+
+  test("round-trips a rich text document through the envelope", () => {
+    const envelope = Schema.decodeUnknownSync(NotificationDeliveryEnvelopeSchema)({
+      ...delivery,
+      richSubject: richSubjectDocument,
+      richBody: richBodyDocument,
+      traceContext,
+    });
+    const encoded = Schema.encodeSync(NotificationDeliveryEnvelopeSchema)(envelope);
+    const decoded = Schema.decodeUnknownSync(NotificationDeliveryEnvelopeSchema)(
+      JSON.parse(JSON.stringify(encoded)),
+    );
+
+    expect(encoded.richSubject).toEqual(richSubjectDocument);
+    expect(decoded.richSubject).toEqual(richSubjectDocument);
+    expect(decoded.richBody).toEqual(richBodyDocument);
   });
 
   test("keeps the trace context out of the schema clients receive", () => {

@@ -6,6 +6,7 @@ import { circleQueries } from "#queries/circles";
 import { citationQueries } from "#queries/citations";
 import { connectorResourceQueries } from "#queries/connectorResources";
 import { conversationNudgeQueries } from "#queries/conversationNudges";
+import { customEmojiQueries } from "#queries/customEmoji";
 import { decisionQueries } from "#queries/decisions";
 import { developerQueries } from "#queries/developer";
 import { eventQueries } from "#queries/events";
@@ -28,6 +29,7 @@ export const queries = defineQueries({
   circles: circleQueries,
   connectorResources: connectorResourceQueries,
   conversationNudges: conversationNudgeQueries,
+  customEmoji: customEmojiQueries,
   decisions: decisionQueries,
   orgs: orgQueries,
   panelTabs: panelTabQueries,

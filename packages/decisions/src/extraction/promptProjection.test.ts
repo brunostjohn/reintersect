@@ -187,6 +187,55 @@ describe("extraction conversation projection", () => {
     }),
   );
 
+  it.effect("projects reactions with member handles and the custom emoji legend", () =>
+    Effect.gen(function* () {
+      const [post, reply, note] = conversation.messages;
+      const { modelInput: projected } = yield* prepareExtraction({
+        ...conversation,
+        messages: [
+          {
+            ...post,
+            reactions: [{ emoji: ":ship_it:", count: 3, memberIds: ["member-1", "member-2"] }],
+          },
+          { ...reply, reactions: [{ emoji: "👍", count: 1, memberIds: ["member-2"] }] },
+          note,
+        ],
+        customEmoji: [
+          { name: ":ship_it:", meaning: "approved, ready to ship", removed: false },
+          { name: ":old_yes:", meaning: "agreed", removed: true },
+        ],
+      });
+
+      expect(projected.post.reactions).toEqual([
+        { emoji: ":ship_it:", count: 3, by: ["m1", "m2"] },
+      ]);
+      expect(projected.replies[0]?.reactions).toEqual([{ emoji: "👍", count: 1, by: ["m2"] }]);
+      expect(projected.customEmoji).toEqual([
+        { name: ":ship_it:", meaning: "approved, ready to ship" },
+        { name: ":old_yes:", meaning: "agreed" },
+      ]);
+      expect(JSON.stringify(projected)).not.toContain("member-1");
+      expect(JSON.stringify(projected)).not.toContain("removed");
+    }),
+  );
+
+  it.effect("omits reaction and legend keys when there are none", () =>
+    Effect.gen(function* () {
+      const { modelInput: projected } = yield* prepareExtraction({
+        ...conversation,
+        messages: [
+          { ...conversation.messages[0], reactions: [] },
+          ...conversation.messages.slice(1),
+        ],
+        customEmoji: [],
+      });
+
+      expect(projected.post).not.toHaveProperty("reactions");
+      expect(projected.replies[0]).not.toHaveProperty("reactions");
+      expect(projected).not.toHaveProperty("customEmoji");
+    }),
+  );
+
   it.effect("returns a sealed registry mapping each handle back to its stored member", () =>
     Effect.gen(function* () {
       const { handles } = yield* prepareExtraction(conversation);

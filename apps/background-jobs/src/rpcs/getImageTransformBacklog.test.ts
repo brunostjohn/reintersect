@@ -2,7 +2,7 @@ import type { FileTransformStatus } from "@reintersect/database";
 import type { RetoolContext } from "retoolrpc";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
-import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
+import { BRUNO_MEMBER_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { cdnPrefixesForStage, LADDER_REVISION } from "@reintersect/effect/imageVariants";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, ConfigProvider, Effect, Layer, Ref } from "effect";
@@ -13,7 +13,8 @@ const STAGING_CONFIG = ConfigProvider.fromMap(new Map([["APP_STAGE", "staging"]]
 
 interface Backlog {
   readonly ladderRevision: number;
-  readonly unstamped: Readonly<Record<"orgs" | "teams" | "users", number>>;
+  readonly uncaptioned: Readonly<Record<"customEmojis", number>>;
+  readonly unstamped: Readonly<Record<"customEmojis" | "orgs" | "teams" | "users", number>>;
   readonly uploads: Readonly<Record<string, number>>;
 }
 
@@ -43,86 +44,111 @@ const registeredRun = Effect.gen(function* () {
 });
 
 describe("GetImageTransformBacklog", () => {
-  it.scoped("counts raster uploads by transform state and unstamped internal entity images", () =>
-    Effect.gen(function* () {
-      const db = yield* PrismaService;
-      const run = yield* registeredRun;
-      const backlog = run({}, {} as RetoolContext).pipe(Effect.withConfigProvider(STAGING_CONFIG));
+  it.scoped(
+    "counts raster uploads by transform state, unstamped entity images and uncaptioned emoji",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const run = yield* registeredRun;
+        const backlog = run({}, {} as RetoolContext).pipe(
+          Effect.withConfigProvider(STAGING_CONFIG),
+        );
 
-      const seedUpload = ({ mimeType, transformRevision, transformStatus }: SeedUploadOptions) =>
-        db.fileUpload.create({
-          data: {
-            bucket: "aphrodite",
-            fileName: "upload",
-            fileSize: 10,
-            memberId: BRUNO_MEMBER_ID,
-            mimeType,
-            objectUrl: `uploads/${createId()}`,
-            status: "Uploaded",
-            transformRevision,
-            transformStatus,
-          },
+        const seedUpload = ({ mimeType, transformRevision, transformStatus }: SeedUploadOptions) =>
+          db.fileUpload.create({
+            data: {
+              bucket: "aphrodite",
+              fileName: "upload",
+              fileSize: 10,
+              memberId: BRUNO_MEMBER_ID,
+              mimeType,
+              objectUrl: `uploads/${createId()}`,
+              status: "Uploaded",
+              transformRevision,
+              transformStatus,
+            },
+          });
+        const seedUser = (image: string) =>
+          db.user.create({
+            data: {
+              email: `${createId()}@example.test`,
+              emailVerified: true,
+              image,
+              name: "Backlog",
+            },
+          });
+        const seedEmoji = (image: string, imageTransformedAt: Date | null = null) =>
+          db.customEmoji.create({
+            data: {
+              image,
+              imageTransformedAt,
+              name: `backlog_${createId().slice(0, 12)}`,
+              organizationId: REINTERSECT_ORG_ID,
+            },
+          });
+
+        const before = yield* backlog;
+
+        yield* seedUpload({ mimeType: "IMAGE/PNG", transformRevision: 0, transformStatus: null });
+        yield* seedUpload({
+          mimeType: "image/webp",
+          transformRevision: 0,
+          transformStatus: "Pending",
         });
-      const seedUser = (image: string) =>
-        db.user.create({
-          data: {
-            email: `${createId()}@example.test`,
-            emailVerified: true,
-            image,
-            name: "Backlog",
-          },
+        yield* seedUpload({
+          mimeType: "image/jpeg",
+          transformRevision: LADDER_REVISION,
+          transformStatus: "Completed",
         });
+        yield* seedUpload({
+          mimeType: "image/jpeg",
+          transformRevision: LADDER_REVISION - 1,
+          transformStatus: "Completed",
+        });
+        yield* seedUpload({
+          mimeType: "image/gif",
+          transformRevision: 0,
+          transformStatus: "Failed",
+        });
+        yield* seedUpload({
+          mimeType: "image/avif",
+          transformRevision: LADDER_REVISION,
+          transformStatus: "Skipped",
+        });
+        yield* seedUpload({
+          mimeType: "application/pdf",
+          transformRevision: 0,
+          transformStatus: null,
+        });
+        yield* seedUser("avatars/stored.png");
+        yield* seedUser(`${cdnPrefixesForStage("staging")[0]}avatars/cdn.png`);
+        yield* seedUser("https://images.example.test/avatar.png");
+        yield* seedEmoji("customEmoji/stored/a.png");
+        yield* seedEmoji("https://images.example.test/emoji.png");
+        yield* seedEmoji("customEmoji/transformed/a.png", new Date(0));
 
-      const before = yield* backlog;
+        const after = yield* backlog;
 
-      yield* seedUpload({ mimeType: "IMAGE/PNG", transformRevision: 0, transformStatus: null });
-      yield* seedUpload({
-        mimeType: "image/webp",
-        transformRevision: 0,
-        transformStatus: "Pending",
-      });
-      yield* seedUpload({
-        mimeType: "image/jpeg",
-        transformRevision: LADDER_REVISION,
-        transformStatus: "Completed",
-      });
-      yield* seedUpload({
-        mimeType: "image/jpeg",
-        transformRevision: LADDER_REVISION - 1,
-        transformStatus: "Completed",
-      });
-      yield* seedUpload({ mimeType: "image/gif", transformRevision: 0, transformStatus: "Failed" });
-      yield* seedUpload({
-        mimeType: "image/avif",
-        transformRevision: LADDER_REVISION,
-        transformStatus: "Skipped",
-      });
-      yield* seedUpload({
-        mimeType: "application/pdf",
-        transformRevision: 0,
-        transformStatus: null,
-      });
-      yield* seedUser("avatars/stored.png");
-      yield* seedUser(`${cdnPrefixesForStage("staging")[0]}avatars/cdn.png`);
-      yield* seedUser("https://images.example.test/avatar.png");
-
-      const after = yield* backlog;
-
-      expect(after.ladderRevision).toBe(LADDER_REVISION);
-      expect(
-        Array.map(Object.keys(after.uploads), (bucket) => [
-          bucket,
-          (after.uploads[bucket] ?? 0) - (before.uploads[bucket] ?? 0),
-        ]),
-      ).toEqual([
-        ["untransformed", 1],
-        ["pending", 1],
-        ["completedCurrent", 1],
-        ["completedStale", 1],
-        ["skipped", 1],
-        ["failed", 1],
-      ]);
-      expect(after.unstamped).toEqual({ ...before.unstamped, users: before.unstamped.users + 2 });
-    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+        expect(after.ladderRevision).toBe(LADDER_REVISION);
+        expect(
+          Array.map(Object.keys(after.uploads), (bucket) => [
+            bucket,
+            (after.uploads[bucket] ?? 0) - (before.uploads[bucket] ?? 0),
+          ]),
+        ).toEqual([
+          ["untransformed", 1],
+          ["pending", 1],
+          ["completedCurrent", 1],
+          ["completedStale", 1],
+          ["skipped", 1],
+          ["failed", 1],
+        ]);
+        expect(after.unstamped).toEqual({
+          ...before.unstamped,
+          users: before.unstamped.users + 2,
+          customEmojis: before.unstamped.customEmojis + 1,
+        });
+        expect(after.uncaptioned).toEqual({ customEmojis: before.uncaptioned.customEmojis + 1 });
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

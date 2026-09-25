@@ -71,6 +71,14 @@ export const mapDecisionConversationIdentifiers = ({
       authorMemberId: mapId(message.authorMemberId),
       parentMessageId: mapNullableId(message.parentMessageId),
       content: mapSegments(message.content),
+      ...(message.reactions === undefined
+        ? {}
+        : {
+            reactions: Array.map(message.reactions, (reaction) => ({
+              ...reaction,
+              memberIds: Array.map(reaction.memberIds, mapId),
+            })),
+          }),
     })),
   };
 };

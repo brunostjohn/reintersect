@@ -1,0 +1,23 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["10 minute", "10 minutes"], "invalidation"],
+  "requiredEvidenceIncludes": ["40%"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-priya",
+      "statementIncludes": ["ttl", "invalidation"],
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["10 minute", "10 minutes"]
+    }
+  ]
+}

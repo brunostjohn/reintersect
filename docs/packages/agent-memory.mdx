@@ -624,6 +624,17 @@ image and 2560 for a document, with a truncation marker when it was cut, and a m
 most 6 attachments and at most 8000 characters of block. The block is the person's own content, so
 the extraction prompt reads it exactly as if they had typed it, cited to that message's handle.
 
+A new message may carry `reactions`, each a `MemoryReactionSourceSchema`: the `emoji` (a Unicode
+character or a `:name:` shortcode), a `count`, and `by`, the handles of the members who reacted.
+`workspace.customEmoji` is a legend of `MemoryCustomEmojiSourceSchema` entries, `:name:` and its
+`meaning` (the team's meaning, else the generated caption, else `null`). The worker fills both for
+posts (`memory/postReactions.ts`, `memory/postSource.ts`), and the legend alone for agent
+conversations and coding sessions through `withCustomEmojiLegend` (`memory/customEmojiSource.ts`,
+called from `memory/sourceMessages.ts`). The legend lists only the custom emoji used in the message
+text or reactions, plus the ids of `customEmoji` nodes and custom reactions on a post, so a renamed
+emoji still resolves there. Reactions are left out of `memoryWindowHash`, so a new reaction alone
+never reruns extraction. Connector sources get no legend on purpose.
+
 ### Modes
 
 `mode.sourceKind` names the surface: `agent_chat`, `circle_conversation` or `coding_session`.
@@ -888,7 +899,11 @@ optional `people`, each a name and the relations that say what they own or work 
 as a `People:` block with an instruction sentence that tells the model to name the person when the
 question asks who. A caller that passes no people gets the prompt it had before. The reply hint
 prompt has no people block, labels its input `Reply:` rather than `Question:`, and tells the model
-to answer only when the facts settle what the reply asks and to emit the sentinel otherwise. The connector block also describes a meeting,
+to answer only when the facts settle what the reply asks and to emit the sentinel otherwise. Both
+take an optional `customEmoji` list of `{ name, meaning }` and render it as a `## Custom emoji`
+section, one `:name: meaning` line each, or `meaning not described`. The backend search answer
+(`apps/backend/src/searchAnswer/generation.ts`) and the worker's reply hints
+(`memory/replyHints.ts`) pass only the custom emoji found in their own input text. The connector block also describes a meeting,
 whose first message is the written notes and whose later messages are transcript turns, and
 `memorySourceLabel` names a Granola source `Meeting on <date>` from a dated meeting reference or
 `Meeting notes` from a bare note pointer.
@@ -925,10 +940,17 @@ are what the attachment looks like rather than a fact, the No meta-extraction ru
 that anybody shared anything, and the secret rules hold over a credential visible in an image or a
 document.
 
+`## Emoji and reactions` follows `## Attachments a person shared` under `# WHAT IS CONTEXT, NOT A MEMORY`. A `:name:` token is read through the
+`workspace.customEmoji` legend, or as nothing more than a name when the legend has no meaning. A
+quote copies the shortcode exactly, and the memory text says in words what the emoji meant. A
+reaction may attribute a memory to the people who backed it or corroborate that a proposal was
+accepted. It is never a source, a quote, or a memory by itself, a reactor is never written as having
+said anything, and the fact that somebody reacted is never written into a memory.
+
 `versions.ts` exports `EXTRACTION_PROMPT_VERSION`, `PROFILE_PROMPT_VERSION`, and the composed
 `MEMORY_PIPELINE_VERSION`. Both use a dated `YYYY-MM-DD.N` format and are pinned by a test. The
-extraction prompt is at `2026-09-24.4`, which added `## Attachments a person shared`, and the
-profile prompt at `2026-09-16.1`. Bump the stage version whenever its persisted contract changes:
+extraction prompt is at `2026-09-25.1`, which added `## Emoji and reactions` (the previous
+`2026-09-24.4` added `## Attachments a person shared`), and the profile prompt at `2026-09-16.1`. Bump the stage version whenever its persisted contract changes:
 `extractionVersion` is stored on every row and on the cursor, so the version is what tells you which
 prompt produced a fact.
 

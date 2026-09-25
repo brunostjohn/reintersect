@@ -1,5 +1,9 @@
 import type { PreparedDecisionConversation } from "#conversation/index";
-import type { DecisionContentSegment, DecisionObjectReference } from "#conversation/schemas";
+import type {
+  DecisionContentSegment,
+  DecisionObjectReference,
+  DecisionReaction,
+} from "#conversation/schemas";
 import type { IndexedMessage } from "#conversation/types";
 import { Array, Option, pipe } from "effect";
 import { projectDecisionObjectReference } from "#conversation/referenceProjection";
@@ -39,12 +43,32 @@ export const buildExtractionConversationProjection = (prepared: PreparedDecision
 
       return segment;
     });
+  const projectReactions = (reactions: readonly DecisionReaction[] = []) =>
+    Array.match(reactions, {
+      onEmpty: () => ({}),
+      onNonEmpty: (present) => ({
+        reactions: Array.map(present, (reaction) => ({
+          emoji: reaction.emoji,
+          count: reaction.count,
+          by: Array.filterMap(reaction.memberIds, (memberId) =>
+            handles.handleFor("member", memberId),
+          ),
+        })),
+      }),
+    });
   const projectReply = (message: ConversationReply) => ({
     messageId: message.messageId,
     authorMemberId: memberHandle(message.authorMemberId),
     parentMessageId: message.parentMessageId,
     createdAt: message.createdAt,
     content: projectSegments(message.content),
+    ...projectReactions(message.reactions),
+  });
+  const customEmoji = Array.match(conversation.customEmoji ?? [], {
+    onEmpty: () => ({}),
+    onNonEmpty: (entries) => ({
+      customEmoji: Array.map(entries, ({ name, meaning }) => ({ name, meaning })),
+    }),
   });
 
   const root = Option.getOrThrowWith(
@@ -96,10 +120,12 @@ export const buildExtractionConversationProjection = (prepared: PreparedDecision
         createdAt: root.createdAt,
         title: projectSegments(conversation.title),
         content: projectSegments(root.content),
+        ...projectReactions(root.reactions),
       },
       replies: Array.filterMap(messages.values(), (message) =>
         isReply(message) ? Option.some(projectReply(message)) : Option.none(),
       ),
+      ...customEmoji,
     },
     handles,
   };

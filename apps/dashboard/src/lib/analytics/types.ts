@@ -323,6 +323,10 @@ export interface FrontendAnalyticsEventProperties {
     action: ReactionAction;
     source: ReactionSource;
   };
+  custom_emoji_picked: {
+    picked_from: "reaction" | "composer";
+    source: "workspace" | "circle";
+  };
   agent_message_reaction_selected: {
     conversation_id: string;
     message_id: string;

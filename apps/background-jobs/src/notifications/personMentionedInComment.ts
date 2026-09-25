@@ -11,7 +11,7 @@ import {
   ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
   filterCircleNotificationAlertRecipients,
 } from "#notifications/notificationRecipientEligibility";
-import { loadMentionPeople } from "#notifications/personMentioned.shared";
+import { loadMentionPeople, personMentionSubject } from "#notifications/personMentioned.shared";
 import { summarizePersonMention } from "#notifications/personMentioned.utils";
 import { scheduleReplyRelevance } from "#notifications/relevance";
 import { NotificationKeys } from "#notifications/utils";
@@ -88,6 +88,10 @@ export const PersonMentionedInCommentNotification = createNotification({
       postTitle,
       team: post.team,
     });
+    const subject = yield* personMentionSubject(
+      `${actor.user.firstName} mentioned you in a reply to`,
+      post.title,
+    );
     const tags = ["circles", "posts", "mentions"];
     const redirectUrl = getReplyPermalink({
       origin: appUrl,
@@ -104,7 +108,8 @@ export const PersonMentionedInCommentNotification = createNotification({
         NotificationKeys.reply(commentId),
       ],
       readKeys: [NotificationKeys.post(post.id)],
-      subject: `${actor.user.firstName} mentioned you in a reply to “${postTitle}”`,
+      subject: subject.plain,
+      richSubject: subject.rich,
       body,
       avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(actor.user) }),
       data: {

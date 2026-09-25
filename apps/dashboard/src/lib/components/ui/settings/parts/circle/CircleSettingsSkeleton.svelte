@@ -1,10 +1,11 @@
 <script lang="ts">
   import { IsPhone, Skeleton } from "@reintersect/ui";
   import MembersTableLoading from "$lib/components/teams/membersTable/MembersTableLoading.svelte";
+  import CustomEmojiSkeletonRows from "$lib/components/ui/settings/parts/emoji/CustomEmojiSkeletonRows.svelte";
   import { useAgentMemoryFeature, useMemoryExtrasFeature } from "$lib/hooks";
 
   interface Props {
-    variant: "overview" | "general" | "access" | "members" | "memory";
+    variant: "overview" | "general" | "access" | "members" | "memory" | "emoji" | "notifications";
   }
 
   const { variant }: Props = $props();
@@ -14,10 +15,16 @@
   const extrasFeature = useMemoryExtrasFeature();
 
   const memorySummaryLines = ["w-full", "w-11/12", "w-2/3"];
+  const notificationModeRows = [
+    { key: "all", title: "w-24", subtitle: "w-36" },
+    { key: "relevant", title: "w-28", subtitle: "w-52" },
+  ];
   const overviewRows = $derived([
     { key: "general", subtitle: "w-36" },
     { key: "access", subtitle: "w-44" },
     { key: "members", subtitle: "w-40", counted: true },
+    { key: "emoji", subtitle: "w-44", counted: true },
+    { key: "notifications", subtitle: "w-40" },
     ...(memoryFeature.current ? [{ key: "memory", subtitle: "w-36" }] : []),
     ...(extrasFeature.current ? [{ key: "integrations", subtitle: "w-64" }] : []),
   ]);
@@ -114,6 +121,36 @@
             <Skeleton class="h-3 w-60 max-w-[55vw]" />
           </div>
           <Skeleton class="h-9 w-24 shrink-0 rounded-md" />
+        </div>
+      </div>
+    {:else if variant === "emoji"}
+      <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
+        <CustomEmojiSkeletonRows />
+      </div>
+    {:else if variant === "notifications"}
+      <Skeleton class="mb-2 h-4 w-28" />
+      <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
+        {#each notificationModeRows as row, index (row.key)}
+          {#if index > 0}
+            <div class="border-t border-border/70"></div>
+          {/if}
+          <div class="flex items-center gap-4 px-4 py-4 sm:px-5">
+            <div class="min-w-0 flex-1">
+              {@render textLine("text-sm", `h-3.5 ${row.title}`)}
+              {@render textLine("mt-px text-[13px]", `h-3 ${row.subtitle} max-w-[55vw]`)}
+            </div>
+            <Skeleton class="size-4 shrink-0 rounded-full" />
+          </div>
+        {/each}
+      </div>
+
+      <div class="mt-8 overflow-hidden rounded-xl border border-muted-foreground/20">
+        <div class="flex items-center gap-4 px-4 py-4 sm:px-5">
+          <div class="min-w-0 flex-1">
+            {@render textLine("text-sm", "h-3.5 w-32")}
+            {@render textLine("mt-px text-[13px]", "h-3 w-64 max-w-[55vw]")}
+          </div>
+          <Skeleton class="h-6 w-11 shrink-0 rounded-full" />
         </div>
       </div>
     {:else if variant === "memory"}

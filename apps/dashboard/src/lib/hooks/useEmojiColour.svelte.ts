@@ -1,5 +1,13 @@
-import type { ColourMap } from "#scripts/generateEmojiColourMaps";
+import type { EmojiColourMap } from "@reintersect/effect/emojiColours";
 import { watch } from "runed";
+
+export const colourMapBackgroundStyle = (map: EmojiColourMap | null | undefined) =>
+  map?.backgroundStyle
+    ? `background: linear-gradient(to right bottom, ${map.backgroundStyle.join(", ")})`
+    : "";
+
+export const colourMapEdgeColour = (map: EmojiColourMap | null | undefined) =>
+  map?.borderStyleReacted[0];
 
 const fetchStore = async () => {
   const { default: emojiMaps } = await import("../../../scripts/emojiMaps.json");
@@ -8,8 +16,8 @@ const fetchStore = async () => {
 };
 
 class EmojiColourStore {
-  #storeMemo: Record<string, ColourMap> | null = $state(null);
-  #storePromise: Promise<Record<string, ColourMap>> | null = $state(null);
+  #storeMemo: Record<string, EmojiColourMap> | null = $state(null);
+  #storePromise: Promise<Record<string, EmojiColourMap>> | null = $state(null);
 
   constructor() {}
 
@@ -43,7 +51,7 @@ const emojiColourStore = new EmojiColourStore();
 class LocalEmojiColourStore {
   #globalStore: EmojiColourStore;
   #opts: EmojiColourStoreOptions | null = $state(null);
-  #emojiColours: ColourMap | null = $state(null);
+  #emojiColours: EmojiColourMap | null = $state(null);
 
   constructor(opts: () => EmojiColourStoreOptions, globalStore: EmojiColourStore) {
     this.#globalStore = globalStore;
@@ -63,13 +71,11 @@ class LocalEmojiColourStore {
   }
 
   get backgroundStyle() {
-    return this.#emojiColours?.backgroundStyle
-      ? `background: linear-gradient(to right bottom, ${this.#emojiColours.backgroundStyle.join(", ")})`
-      : "";
+    return colourMapBackgroundStyle(this.#emojiColours);
   }
 
   get edgeColour() {
-    return this.#emojiColours?.borderStyleReacted[0];
+    return colourMapEdgeColour(this.#emojiColours);
   }
 }
 

@@ -4,6 +4,7 @@ import type {
   IntegrationFreshness,
   WorkspaceIntegrationFreshness,
 } from "@reintersect/effect/services";
+import type { ModelMessage } from "ai";
 import type { Context, Runtime } from "effect";
 import type { MemoryProfileEntry, MemoryTodayEntry } from "#ai/prompts/index";
 import type { MemoryContext } from "#services/memoryContext";
@@ -18,6 +19,7 @@ import {
 } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
 import { Array, Effect, Either, Option, Order, pipe } from "effect";
+import { customEmojiLegendContext } from "#ai/customEmojiContext";
 import { authTypesCacheKey } from "#ai/dualComposio/authTypesCache";
 import { buildDualComposioTools } from "#ai/dualComposio/wrap";
 import { executionBriefContext } from "#ai/executionResources";
@@ -173,6 +175,18 @@ const loadFavouritesContext = (privateConversation: boolean, user: TurnUser) =>
     onFalse: () => Effect.succeed(""),
   });
 
+const loadCustomEmojiContext = (
+  orgId: string,
+  contextMessages: ReadonlyArray<ModelMessage> | undefined,
+) =>
+  Option.match(Option.fromNullable(contextMessages), {
+    onNone: () => Effect.succeed(""),
+    onSome: (messages) =>
+      customEmojiLegendContext({ orgId, messages }).pipe(
+        Effect.map((legend) => (legend === "" ? "" : `\n\n${legend}`)),
+      ),
+  });
+
 interface MemorySuffixOptions {
   readonly codingEnabled: boolean;
   readonly extras: boolean;
@@ -286,6 +300,7 @@ export interface AgentTurnContextOptions<R> {
   readonly codingEnabled: boolean;
   readonly chatId: string;
   readonly continuationRepositoryIds: ReadonlyArray<string>;
+  readonly contextMessages?: ReadonlyArray<ModelMessage>;
   readonly initiatedFromPostId?: string | null;
   readonly purpose: AgentConversationPurpose;
   readonly user: TurnUser;
@@ -296,6 +311,7 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
   codingEnabled,
   chatId,
   continuationRepositoryIds,
+  contextMessages,
   initiatedFromPostId,
   purpose,
   user,
@@ -314,31 +330,39 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
 
   const memoryExtrasAvailable = memoryAvailable && extrasEnabled;
 
-  const [environmentPolicy, executionBrief, favouritesContext, githubContext, memory, composio] =
-    yield* Effect.all(
-      [
-        loadEnvironmentPolicy({ codingEnabled, personalAvailable: privateConversation, user }),
-        executionBriefContext({ initiatedFromPostId, purpose, user }),
-        loadFavouritesContext(privateConversation, user),
-        githubAccessContext(codingEnabled, user),
-        memoryAvailable
-          ? loadMemoryContext({
-              conversationId: chatId,
-              privateConversation,
-              codingEnabled,
-              continuationRepositoryIds,
-              user,
-            })
-          : Effect.succeed(EMPTY_MEMORY_CONTEXT),
-        openComposioTools({
-          blockGithubMutations: codingEnabled,
-          connectionFingerprint,
-          runtime,
-          user,
-        }),
-      ],
-      { concurrency: "unbounded" },
-    );
+  const [
+    environmentPolicy,
+    executionBrief,
+    favouritesContext,
+    customEmojiContext,
+    githubContext,
+    memory,
+    composio,
+  ] = yield* Effect.all(
+    [
+      loadEnvironmentPolicy({ codingEnabled, personalAvailable: privateConversation, user }),
+      executionBriefContext({ initiatedFromPostId, purpose, user }),
+      loadFavouritesContext(privateConversation, user),
+      loadCustomEmojiContext(user.orgId, contextMessages),
+      githubAccessContext(codingEnabled, user),
+      memoryAvailable
+        ? loadMemoryContext({
+            conversationId: chatId,
+            privateConversation,
+            codingEnabled,
+            continuationRepositoryIds,
+            user,
+          })
+        : Effect.succeed(EMPTY_MEMORY_CONTEXT),
+      openComposioTools({
+        blockGithubMutations: codingEnabled,
+        connectionFingerprint,
+        runtime,
+        user,
+      }),
+    ],
+    { concurrency: "unbounded" },
+  );
   const recentActivityContext = privateConversation ? `\n\n${RECENT_ACTIVITY_SECTION}` : "";
   const memoryContext = memoryAvailable
     ? memorySuffix({
@@ -354,7 +378,7 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
     memoryExtrasAvailable,
     privateConversation,
     sensitiveValues: environmentPolicy.sensitiveValues,
-    promptSuffix: `${environmentContext(environmentPolicy)}${executionBrief}${favouritesContext}${recentActivityContext}${memoryContext}${githubContext}`,
+    promptSuffix: `${environmentContext(environmentPolicy)}${executionBrief}${favouritesContext}${customEmojiContext}${recentActivityContext}${memoryContext}${githubContext}`,
     memory,
     sessions: composio.sessions,
     composioTools: composio.tools,

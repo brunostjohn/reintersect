@@ -20,7 +20,9 @@ export type ChainPartName =
   | "tool-SearchConnectorTools"
   | "tool-ExecuteConnectorTools"
   | "tool-ConnectorWorkbench"
-  | "tool-ViewAsset";
+  | "tool-ViewAsset"
+  | "tool-LookupEmoji"
+  | "tool-ListEmojis";
 
 export type ChainPart = Extract<AllParts, { type: ChainPartName | `tool-${CodingToolName}` }>;
 

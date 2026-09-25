@@ -1,58 +1,5 @@
 <script lang="ts" module>
-  import type { FuseIndex, FuseIndexRecords, default as FuseType } from "fuse.js";
   import Frecency from "@reintersect/frecency";
-  import emojisJson from "#lib/components/emojiPicker/emojiData.json" with { type: "json" };
-  import emojiIndexJson from "#lib/emojiPickerIndex.json" with { type: "json" };
-
-  const indexMemo = { current: null } as { current: FuseIndex<Emoji> | null };
-  const emojisMemo = { current: null } as { current: EmojiMartData | null };
-  const emojiListMemo = { current: null } as { current: Emoji[] | null };
-  const emojiFuseMemo = { current: null } as { current: FuseType<Emoji> | null };
-
-  const getIndex = () => {
-    if (indexMemo.current) return indexMemo.current as FuseIndex<Emoji>;
-    const index = Fuse.parseIndex(
-      emojiIndexJson as unknown as { keys: readonly string[]; records: FuseIndexRecords },
-    );
-    indexMemo.current = index;
-    return index;
-  };
-
-  const getEmojis = () => {
-    if (emojisMemo.current) return emojisMemo.current;
-    const emojis = emojisJson as EmojiMartData;
-    emojisMemo.current = emojis;
-    return emojis;
-  };
-
-  const getEmojiList = () => {
-    if (emojiListMemo.current) return emojiListMemo.current;
-    const emojis = emojisJson as EmojiMartData;
-    emojiListMemo.current = Object.values(emojis.emojis);
-    return emojiListMemo.current;
-  };
-
-  const getEmojiFuse = () => {
-    if (emojiFuseMemo.current) return emojiFuseMemo.current;
-    const fuse = new Fuse(
-      getEmojiList(),
-      {
-        keys: [
-          { name: "name", weight: 1 },
-          { name: "keywords", weight: 0.5 },
-          { name: "emoticons", weight: 0.2 },
-        ],
-        shouldSort: true,
-        threshold: 0.3,
-        isCaseSensitive: false,
-        includeScore: true,
-        minMatchCharLength: 1,
-      },
-      getIndex(),
-    );
-    emojiFuseMemo.current = fuse as FuseType<Emoji>;
-    return fuse;
-  };
 
   export const emojiFrecency = new Frecency({
     key: "emoji",
@@ -60,8 +7,14 @@
 </script>
 
 <script lang="ts">
-  import type { Emoji, EmojiCategory, EmojiMartData } from "#lib/components/emojiPicker/types.js";
-  import Fuse from "fuse.js";
+  import type { FuseIndex } from "fuse.js";
+  import type {
+    CustomEmojiPickerProps,
+    Emoji,
+    EmojiMartData,
+    PickerCategoryId,
+    PickerCell,
+  } from "#lib/components/emojiPicker/types.js";
   import { Debounced } from "runed";
   import { crossfade, fade } from "svelte/transition";
   import { Virtualizer, type VirtualizerHandle } from "virtua/svelte";
@@ -75,15 +28,29 @@
     createCategorySections,
     createPickerRows,
     createSearchSections,
+    customPickerCell,
     DEFAULT_COLUMN_COUNT,
-    type EmojiRow,
     findCategoryRowIndex,
+    firstCustomSectionId,
     getHeaderRowIndexes,
-    isEmojiCategory,
     type PickerRow,
+    type PickerSectionId,
     SECTION_HEADER_HEIGHT,
+    standardPickerCell,
+    toPickerCategoryId,
   } from "#lib/components/emojiPicker/emojiPickerRows.js";
-  import { getRecentEmoji, saveRecentEmoji } from "#lib/components/emojiPicker/recentEmoji.js";
+  import {
+    createCustomEmojiFuse,
+    createEmojiFuse,
+    getEmojiFuse,
+    getEmojis,
+    searchCustomEmoji,
+  } from "#lib/components/emojiPicker/emojiSearch.js";
+  import {
+    getRecentEmoji,
+    resolveRecentEmoji,
+    saveRecentEmoji,
+  } from "#lib/components/emojiPicker/recentEmoji.js";
   import {
     getStickySection,
     STICKY_SECTION_HANDOFF_LEAD,
@@ -99,6 +66,7 @@
     renderInCard?: boolean;
     fullWidth?: boolean;
     onSelect?: (emoji: Emoji) => void;
+    customEmoji?: CustomEmojiPickerProps;
   }
 
   const {
@@ -107,7 +75,9 @@
     renderInCard = false,
     fullWidth = false,
     onSelect: onSelectProp,
+    customEmoji,
   }: Props = $props();
+
   const fillsContainer = $derived(fullWidth || renderInCard);
   const pickerWidthClass = $derived(fillsContainer ? "w-full" : "w-[21.5rem]");
 
@@ -135,48 +105,40 @@
       : DEFAULT_COLUMN_COUNT,
   );
 
-  const fuse = $derived(
-    !emojis
-      ? getEmojiFuse()
-      : new Fuse(
-          Object.values(emojis.emojis),
-          {
-            keys: [
-              { name: "name", weight: 1 },
-              { name: "keywords", weight: 0.5 },
-              { name: "emoticons", weight: 0.2 },
-            ],
-            shouldSort: true,
-            threshold: 0.3,
-            isCaseSensitive: false,
-            includeScore: true,
-            minMatchCharLength: 1,
-          },
-          emojiIndex
-            ? Fuse.parseIndex(
-                emojiIndex as unknown as { keys: readonly string[]; records: FuseIndexRecords },
-              )
-            : getIndex(),
-        ),
-  );
-
+  const fuse = $derived(emojis ? createEmojiFuse({ emojis, emojiIndex }) : getEmojiFuse());
   const searchResults = $derived(
     hasDebouncedSearch ? fuse.search(debouncedSearchQuery).map((result) => result.item) : [],
   );
-
   const sortedSearchResults = $derived(
     emojiFrecency.sort({
-      items: searchResults as Emoji[],
+      items: searchResults,
       searchQuery: debouncedSearchQuery,
     }),
   );
 
-  const fallbackRecentEmoji = $derived(Object.values(emojiData.emojis).slice(0, columnCount));
-  const recentEmoji = $derived(getRecentEmoji() ?? fallbackRecentEmoji);
+  const customSections = $derived(customEmoji?.sections ?? []);
+  const customItems = $derived(customSections.flatMap((section) => section.items));
+  const customItemsById = $derived(new Map(customItems.map((item) => [item.id, item])));
+  const customFuse = $derived(createCustomEmojiFuse(customItems));
+  const customMatches = $derived(
+    hasDebouncedSearch ? searchCustomEmoji(customFuse, debouncedSearchQuery) : [],
+  );
+
+  const resolvedRecentCells = $derived(
+    resolveRecentEmoji(getRecentEmoji() ?? [], { standard: emojiData, custom: customItemsById }),
+  );
+  const recentCells = $derived(
+    resolvedRecentCells.length > 0
+      ? resolvedRecentCells
+      : Object.values(emojiData.emojis).slice(0, columnCount).map(standardPickerCell),
+  );
   const pickerSections = $derived(
     hasDebouncedSearch
-      ? createSearchSections(sortedSearchResults)
-      : createCategorySections(emojiData, recentEmoji),
+      ? createSearchSections([
+          ...customMatches.map(customPickerCell),
+          ...sortedSearchResults.map(standardPickerCell),
+        ])
+      : createCategorySections(emojiData, recentCells, customSections),
   );
   const pickerRows = $derived(createPickerRows(pickerSections, columnCount));
   const headerRowIndexes = $derived(getHeaderRowIndexes(pickerRows));
@@ -194,7 +156,7 @@
       scrollOffset: stickyRowOffset,
     });
   });
-  const activeSectionId = $derived(stickySection?.sectionId ?? null);
+  const activeCategoryId = $derived(toPickerCategoryId(stickySection?.sectionId ?? null));
 
   $effect(() => {
     if (!virtualizerContainer) return;
@@ -212,28 +174,37 @@
 
   setEmojiPickerNavigationContext({
     get activeId() {
-      return isSearchEmpty && isEmojiCategory(activeSectionId) ? activeSectionId : null;
+      return isSearchEmpty ? activeCategoryId : null;
     },
-    scrollToCategory: (id: EmojiCategory) => {
-      const rowIndex = findCategoryRowIndex(pickerRows, id);
+    scrollToCategory: (id: PickerCategoryId) => {
+      const sectionId = id === "custom" ? firstCustomSectionId(pickerRows) : id;
+      if (sectionId === null) return;
+
+      const rowIndex = findCategoryRowIndex(pickerRows, sectionId);
       if (rowIndex === -1) return;
 
       virtualizer?.scrollToIndex(rowIndex, { align: "start", offset: -stickySectionTop });
     },
   });
 
-  const recordEmojiSelection = (emoji: Emoji, selectionSearchQuery?: string) => {
-    emojiFrecency.save({
-      searchQuery: selectionSearchQuery,
-      selectedId: emoji.id,
-    });
-    onSelectProp?.(emoji);
-    saveRecentEmoji(emoji);
-  };
-
-  const handleEmojiClick = (emoji: Emoji, sectionId: EmojiRow["sectionId"]) => {
-    const selectionSearchQuery = sectionId === "search" ? searchValue : undefined;
-    recordEmojiSelection(emoji, selectionSearchQuery);
+  const handleCellClick = (cell: PickerCell, sectionId: PickerSectionId) => {
+    switch (cell.kind) {
+      case "standard":
+        emojiFrecency.save({
+          searchQuery: sectionId === "search" ? searchValue : undefined,
+          selectedId: cell.emoji.id,
+        });
+        onSelectProp?.(cell.emoji);
+        saveRecentEmoji({ kind: "standard", id: cell.emoji.id });
+        return;
+      case "custom":
+        customEmoji?.onSelect(cell.item);
+        saveRecentEmoji({ kind: "custom", id: cell.item.id });
+        return;
+      case "add":
+        customEmoji?.onAdd?.(cell.source);
+        return;
+    }
   };
 </script>
 
@@ -245,8 +216,11 @@
 
 {#snippet picker()}
   <div class={pickerWidthClass}>
-    <div class="flex w-full justify-around gap-2 border-b">
-      {#each (emojis ?? getEmojis()).categories as category (category.id)}
+    <div class="flex w-full justify-around border-b">
+      {#if customEmoji}
+        <EmojiCategoryButton id="custom" {transition} {isSearchEmpty} />
+      {/if}
+      {#each emojiData.categories as category (category.id)}
         <EmojiCategoryButton id={category.id} {transition} {isSearchEmpty} />
       {/each}
     </div>
@@ -306,7 +280,7 @@
               <EmojiPickerVirtualList
                 {columnCount}
                 fullWidth={fillsContainer}
-                onSelect={handleEmojiClick}
+                onSelect={handleCellClick}
                 row={_row}
               />
             {/snippet}

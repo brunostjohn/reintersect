@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Schema } from "@tiptap/pm/model";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import CustomEmojiNode from "#svelte/nodes/customEmoji/CustomEmojiNode.svelte";
 import ExternalReferenceNode from "#svelte/nodes/externalReference/ExternalReferenceNode.svelte";
 import { StaticNodeViewWrapper } from "./components";
 import { interactiveNodeRenderers } from "./interactiveNodeRenderers";
@@ -13,6 +14,7 @@ vi.mock("#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte", () => ({ default:
 vi.mock("#svelte/nodes/file/components/FileNodeChooser.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/image/components/ImageNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/mention/MentionNode.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/customEmoji/CustomEmojiNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/externalReference/ExternalReferenceNode.svelte", () => ({
   default: vi.fn(),
 }));
@@ -26,6 +28,15 @@ const schema = new Schema({
     paragraph: { content: "inline*", group: "block" },
     text: { group: "inline" },
     mention: { atom: true, group: "inline", inline: true },
+    customEmoji: {
+      atom: true,
+      group: "inline",
+      inline: true,
+      attrs: {
+        id: { default: "emoji-shipit" },
+        name: { default: "shipit" },
+      },
+    },
     externalReference: {
       atom: true,
       group: "inline",
@@ -60,6 +71,7 @@ afterEach(async () => {
 describe("interactiveNodeRenderers", () => {
   it.each([
     ["mention", "span"],
+    ["customEmoji", "span"],
     ["externalReference", "span"],
     ["image", "div"],
     ["file", "div"],
@@ -81,6 +93,16 @@ describe("interactiveNodeRenderers", () => {
     expect(config.children[0]).toMatchObject({
       component: ExternalReferenceNode,
       props: node.attrs,
+    });
+  });
+
+  it("passes custom emoji attributes to the custom emoji component", () => {
+    const node = schema.node("customEmoji");
+    const config = interactiveNodeRenderers.customEmoji({ node });
+
+    expect(config.children[0]).toMatchObject({
+      component: CustomEmojiNode,
+      props: { id: "emoji-shipit", name: "shipit" },
     });
   });
 

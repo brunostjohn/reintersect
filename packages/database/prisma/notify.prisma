@@ -4,6 +4,10 @@ model Notification {
   member                     Member     @relation(fields: [memberId], references: [id])
   subject                    String?
   body                       String
+  /// [TiptapDocument]
+  richSubject                Json?
+  /// [TiptapDocument]
+  richBody                   Json?
   isRead                     Boolean    @default(false)
   isArchived                 Boolean    @default(false)
   isSnoozed                  Boolean    @default(false)

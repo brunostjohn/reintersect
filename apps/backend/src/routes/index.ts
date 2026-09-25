@@ -5,6 +5,7 @@ export * from "./agents";
 export * from "./asset";
 export * from "./chat";
 export * from "./connections";
+export * from "./customEmoji";
 export * from "./devCrons";
 export * from "./devPosts";
 export * from "./devQueues";

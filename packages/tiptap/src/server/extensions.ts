@@ -8,6 +8,7 @@ import {
   getDecisionDetailsExtensions,
   Provenance,
 } from "#isomorphic/index.ts";
+import { CustomEmoji } from "./customEmoji";
 import { Mention } from "./mention";
 
 export interface ServerExtensionOptions {
@@ -120,12 +121,19 @@ export const getServerExtensions = (options: ServerExtensionOptions): Extensions
   const starterKit = getStarterKit(options);
 
   if (options.type === "agentPrompt") {
-    return [starterKit, Emoji.configure(), Mention, ExternalReference().baseNodeCreate()];
+    return [
+      starterKit,
+      Emoji.configure(),
+      CustomEmoji,
+      Mention,
+      ExternalReference().baseNodeCreate(),
+    ];
   }
 
   const extensions = [
     starterKit,
     Emoji.configure(),
+    CustomEmoji,
     Mention,
     ...(options.type === "title" ? [] : [ExternalReference().baseNodeCreate()]),
     File,

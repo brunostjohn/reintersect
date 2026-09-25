@@ -3,6 +3,7 @@ import type {
   DecisionContentSegment,
   DecisionConversationFields,
   DecisionMessage,
+  DecisionReaction,
 } from "./schemas";
 import { Array, HashSet, Option } from "effect";
 import { makeDecisionValidationIssue } from "#shared/validation";
@@ -57,6 +58,31 @@ const mentionIssues = ({ basePath, segments, memberIds, referenceIds }: MentionI
     return [];
   });
 
+interface ReactionIssuesOptions {
+  readonly basePath: DecisionValidationPath;
+  readonly reactions: readonly DecisionReaction[];
+  readonly memberIds: HashSet.HashSet<string>;
+}
+
+const reactionIssues = ({ basePath, reactions, memberIds }: ReactionIssuesOptions) =>
+  Array.flatMap(reactions, (reaction, reactionIndex) => [
+    ...Array.filterMap(reaction.memberIds, (memberId, memberIndex) =>
+      HashSet.has(memberIds, memberId)
+        ? Option.none()
+        : Option.some(
+            unknownReference([...basePath, reactionIndex, "memberIds", memberIndex], "member"),
+          ),
+    ),
+    ...(reaction.count >= reaction.memberIds.length
+      ? []
+      : [
+          conversationInvariant(
+            [...basePath, reactionIndex, "count"],
+            "A reaction count cannot be lower than its listed members",
+          ),
+        ]),
+  ]);
+
 interface MessageIssuesOptions {
   readonly message: DecisionMessage;
   readonly index: number;
@@ -99,6 +125,11 @@ const messageIssues = ({
     segments: message.content,
     memberIds,
     referenceIds,
+  }),
+  ...reactionIssues({
+    basePath: ["messages", index, "reactions"],
+    reactions: message.reactions ?? [],
+    memberIds,
   }),
 ];
 

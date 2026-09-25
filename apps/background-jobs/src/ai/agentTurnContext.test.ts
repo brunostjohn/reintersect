@@ -12,11 +12,13 @@ import {
 import { Effect, Layer } from "effect";
 import { beforeEach, vi } from "vitest";
 import { loadAgentTurnContext } from "#ai/agentTurnContext";
+import { CUSTOM_EMOJI_LEGEND_HEADING } from "#ai/customEmojiContext";
 import {
   EXECUTION_BRIEF_INSTRUCTION,
   MEMORY_CONVERSATION_SEARCH_LINES,
   MEMORY_EXTRAS_SECTION,
   MEMORY_SECTION,
+  RECENT_ACTIVITY_SECTION,
 } from "#ai/prompts/index";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 
@@ -134,6 +136,19 @@ const testLayer = Layer.mergeAll(
     workspaceIntegration: { findUnique: () => Effect.succeed(null) },
     postResource: { findMany: () => Effect.succeed(LEDGER_RESOURCES) },
     postLink: { findMany: () => Effect.succeed([]) },
+    customEmoji: {
+      findMany: () =>
+        Effect.succeed([
+          {
+            id: "emoji-1",
+            name: "shipitnow",
+            activeName: "shipitnow",
+            meaning: "Ready to ship",
+            caption: null,
+            deletedAt: null,
+          },
+        ]),
+    },
   } as never),
   Layer.succeed(Integrations, { ensureFreshForMember: () => Effect.succeed([]) } as never),
   Layer.succeed(WorkspaceIntegrations, { ensureFreshForOrg: () => Effect.succeed([]) } as never),
@@ -336,6 +351,43 @@ describe("loadAgentTurnContext", () => {
 
       expect(context.promptSuffix).not.toContain("## Execution brief");
       expect(context.promptSuffix).not.toContain(EXECUTION_BRIEF_INSTRUCTION);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("appends the custom emoji legend for the loaded messages before recent activity", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        contextMessages: [{ role: "user", content: "Ready? :shipitnow:" }],
+        purpose: "chat",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.promptSuffix).toContain(
+        `${CUSTOM_EMOJI_LEGEND_HEADING}\n:shipitnow: - Ready to ship (custom emoji)\n\n${RECENT_ACTIVITY_SECTION}`,
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("leaves the legend out without loaded messages", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        purpose: "chat",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.promptSuffix).not.toContain(CUSTOM_EMOJI_LEGEND_HEADING);
     }).pipe(Effect.provide(testLayer)),
   );
 });

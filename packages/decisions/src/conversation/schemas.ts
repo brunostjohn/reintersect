@@ -1,3 +1,4 @@
+import { CUSTOM_EMOJI_CAPTION_MAX_LENGTH } from "@reintersect/effect/schema/customEmoji";
 import { Schema } from "effect";
 import { ConversationTextSchema, IdentifierSchema } from "#shared/schemaPrimitives";
 import { TimestampSchema } from "#shared/timestamp";
@@ -76,6 +77,15 @@ export const DecisionContentSegmentSchema = Schema.Union(
   }),
 );
 
+export const DECISION_REACTION_MAX_EMOJI = 8;
+export const DECISION_REACTION_MAX_MEMBERS = 12;
+
+export const DecisionReactionSchema = Schema.Struct({
+  emoji: Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(100)),
+  count: Schema.Int.pipe(Schema.greaterThanOrEqualTo(1)),
+  memberIds: Schema.Array(IdentifierSchema).pipe(Schema.maxItems(DECISION_REACTION_MAX_MEMBERS)),
+});
+
 export const DecisionMessageSchema = Schema.Struct({
   messageId: IdentifierSchema,
   kind: Schema.Literal("post", "reply", "resolution_note"),
@@ -83,6 +93,15 @@ export const DecisionMessageSchema = Schema.Struct({
   parentMessageId: Schema.NullOr(IdentifierSchema),
   createdAt: TimestampSchema,
   content: Schema.Array(DecisionContentSegmentSchema).pipe(Schema.minItems(1)),
+  reactions: Schema.optional(
+    Schema.Array(DecisionReactionSchema).pipe(Schema.maxItems(DECISION_REACTION_MAX_EMOJI)),
+  ),
+});
+
+export const DecisionCustomEmojiSchema = Schema.Struct({
+  name: Schema.String.pipe(Schema.pattern(/^:[a-z0-9_-]{2,32}:$/)),
+  meaning: Schema.NullOr(Schema.String.pipe(Schema.maxLength(CUSTOM_EMOJI_CAPTION_MAX_LENGTH))),
+  removed: Schema.Boolean,
 });
 
 export const DecisionResolutionContextSchema = Schema.Struct({
@@ -102,6 +121,7 @@ const DecisionConversationFieldsSchema = Schema.Struct({
   members: Schema.Array(DecisionMemberSchema).pipe(Schema.minItems(1)),
   references: Schema.optional(Schema.Array(DecisionObjectReferenceSchema)),
   messages: Schema.Array(DecisionMessageSchema).pipe(Schema.minItems(1)),
+  customEmoji: Schema.optional(Schema.Array(DecisionCustomEmojiSchema)),
 });
 
 export const DecisionConversationSchema = DecisionConversationFieldsSchema.pipe(
@@ -111,6 +131,8 @@ export const DecisionConversationSchema = DecisionConversationFieldsSchema.pipe(
 export type DecisionMember = typeof DecisionMemberSchema.Type;
 export type DecisionObjectReference = typeof DecisionObjectReferenceSchema.Type;
 export type DecisionContentSegment = typeof DecisionContentSegmentSchema.Type;
+export type DecisionReaction = typeof DecisionReactionSchema.Type;
 export type DecisionMessage = typeof DecisionMessageSchema.Type;
+export type DecisionCustomEmoji = typeof DecisionCustomEmojiSchema.Type;
 export type DecisionConversation = typeof DecisionConversationSchema.Type;
 export type DecisionConversationFields = typeof DecisionConversationFieldsSchema.Type;

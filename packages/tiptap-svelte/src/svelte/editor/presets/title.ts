@@ -7,6 +7,7 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
 import { collapseSelectionOnEscape, ignoreEnter } from "#svelte/editor/editorExtensions/index.ts";
+import { CustomEmoji } from "#svelte/nodes/customEmoji/index.ts";
 import { sharedEmoji, titleStarterKit, typography } from "./sharedExtensions";
 
 export interface TitlePresetConfig {
@@ -25,6 +26,7 @@ export const getTitlePreset = (config: TitlePresetConfig): Extensions => {
     onIgnoredEnter,
     onEscapeStart,
     onEscapeEnd,
+    contexts,
   } = config;
 
   return [
@@ -37,6 +39,7 @@ export const getTitlePreset = (config: TitlePresetConfig): Extensions => {
     titleStarterKit(),
     typography(),
     sharedEmoji(),
+    CustomEmoji.configure({ contexts }),
     collapseSelectionOnEscape,
     ignoreEnter.configure({ onIgnoredEnter }),
     ignoreCmdEnter,

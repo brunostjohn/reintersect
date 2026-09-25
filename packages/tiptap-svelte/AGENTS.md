@@ -15,6 +15,7 @@ This package owns the Svelte Tiptap editor: editor components, node views, stati
 - Mention visuals and hover cards live in `src/svelte/nodes/mention/`. Separate person, circle, and post components each own their target Zero query, availability state, and navigation from the already-resolved target; post mentions also own reply preloading. Person identity stays on the warm `people.person` query. Viewer-relative detail queries may start on hover/focus intent, remain active while the card or drawer is open, and unsubscribe on close with a bounded Zero TTL retaining the materialization. Never start detail queries eagerly for every rendered mention, and keep cards as data-only renderers instead of starting queries inside them.
 - The app must call `setMentionAdapter({ search, imageResolver, resolveLink? })` (see `src/svelte/nodes/mention/searchContext.ts`). `useMentionAdapter()` deliberately throws when that integration is missing. Search credentials, CDN image policy, accepted permalink origins, and paste-time URL lookup remain application-owned behavior. The optional `resolveLink` returns a complete mention node for a recognized URL; the package owns the pending paste transaction, graceful ordinary-link fallback, ongoing target queries, navigation, visuals, and cards.
 - Editor-owned Svelte contexts are forwarded into node views and the suggestion popup via `Mention.configure({ contexts })` — the isomorphic `MentionOptions.contexts` map is passed to `renderSuggestion(contexts)` and into `SvelteRenderer`. Adapters set above the editor are captured by the preset's `getAllContexts()` snapshot.
+- Custom emoji nodes read one application adapter set with `setCustomEmojiAdapter(...)` (see `src/svelte/nodes/customEmoji/adapter.ts`). The adapter's getters are reactive, so read them inside `$derived`. Renderers use `useOptionalCustomEmojiAdapter()` and fall back to a muted `:name:` span without an adapter or record; `useCustomEmojiAdapter()` throws beneath no provider. The `CustomEmoji` extension captures the adapter from preset contexts into `editor.storage.customEmoji.adapter` at init, which is how the memoised emoji suggestion and the shortcode input/paste rules reach it. Adder and circle detail queries start only on hover/focus intent, like mention cards.
 - Do not route mutations that already flow through `uploadProvider` (upload/download) into Zero; keep those flows as-is.
 
 ## Static Rendering and Interactivity
@@ -27,7 +28,7 @@ This package owns the Svelte Tiptap editor: editor components, node views, stati
   in `src/svelte/staticRenderer/tiptap.css`. Never rely on Tiptap's injected styles — a rule that
   only exists via injection will be missing from static renders.
 - `MaybeStaticContent` picks its renderer family by **content shape**, not row interactivity:
-  `hasInteractiveNode(content)` (mention / image / codeBlock / file / provenance) selects the
+  `hasInteractiveNode(content)` (mention / externalReference / customEmoji / image / codeBlock / file / provenance) selects the
   `InteractiveContent` component tree, everything else renders as cached static HTML. The
   choice is stable for a given document and never flips at runtime.
 - Row interactivity is the second axis: `setRichContentInteractive(() => ready)` /
@@ -55,6 +56,10 @@ This package owns the Svelte Tiptap editor: editor components, node views, stati
   scroll geometry, and a recursive `svelte:element` renderer measured ~16× slower than
   `{@html}` per instance. If a change makes `renderHTML` output depend on contexts, the
   cache keying must change with it.
+- Both read-only renderers override `paragraph` through `staticRenderer/jumboParagraph.ts` to add
+  `emoji-jumbo` to emoji-only paragraphs; a non-jumbo paragraph must stay byte-identical to the
+  stock `["p", {}, 0]` output. The output depends only on content, so the HTML cache keying is
+  unchanged. The live editor keeps the stock paragraph.
 
 ## Verification
 

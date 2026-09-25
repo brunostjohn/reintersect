@@ -16,6 +16,9 @@ or endpoint failure handling.
   marker required by current source.
 - Keep the Web Push plaintext within the current tested byte limit. Shorten only the Push projection
   at Unicode code-point boundaries; do not truncate the durable or realtime notification.
+- `serializeWebPushPayload` drops `richSubject` and `richBody` from the delivery before it measures
+  or shortens anything, so Push always carries the plain `subject` and `body`. Never size-fit or
+  truncate the rich TipTap copies; the realtime stream and the durable row keep them.
 - Compatibility decoding requires evidence of an older deployed writer or persistent worker, an
   owner, a removal condition, and tests for both paths.
 

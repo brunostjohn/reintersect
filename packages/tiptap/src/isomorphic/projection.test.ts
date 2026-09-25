@@ -95,4 +95,59 @@ describe("projectDocumentSegments", () => {
 
     expect(segments).toEqual([{ type: "text", text: "kept" }]);
   });
+
+  it("projects standard and custom emoji as text beside their neighbours", () => {
+    const segments = projectDocumentSegments({
+      type: "paragraph",
+      content: [
+        { type: "text", text: "Nice " },
+        { type: "emoji", attrs: { name: "+1" } },
+        { type: "text", text: " " },
+        { type: "customEmoji", attrs: { id: "emoji-1", name: "party_parrot" } },
+      ],
+    });
+
+    expect(segments).toEqual([
+      { type: "text", text: "Nice " },
+      { type: "text", text: "👍" },
+      { type: "text", text: " " },
+      { type: "text", text: ":party_parrot:" },
+      { type: "text", text: "\n" },
+    ]);
+  });
+
+  it("falls back to the shortcode for an unknown standard emoji name", () => {
+    const segments = projectDocumentSegments({
+      type: "paragraph",
+      content: [{ type: "emoji", attrs: { name: "not_a_real_emoji" } }],
+    });
+
+    expect(segments).toEqual([
+      { type: "text", text: ":not_a_real_emoji:" },
+      { type: "text", text: "\n" },
+    ]);
+  });
+
+  it("skips emoji nodes with invalid attrs", () => {
+    const segments = projectDocumentSegments({
+      type: "paragraph",
+      content: [
+        { type: "emoji" },
+        { type: "emoji", attrs: { name: "" } },
+        { type: "customEmoji", attrs: { name: "party_parrot" } },
+        { type: "customEmoji", attrs: { id: "emoji-1", name: null } },
+      ],
+    });
+
+    expect(segments).toEqual([{ type: "text", text: "\n" }]);
+  });
+
+  it("gives an emoji-only paragraph written content", () => {
+    const segments = projectDocumentSegments({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "emoji", attrs: { name: "thumbsup" } }] }],
+    });
+
+    expect(segments).toContainEqual({ type: "text", text: "👍" });
+  });
 });

@@ -52,6 +52,7 @@ the worker, and the dashboard all share; the worker's `transform-image` job rend
 | Animated attachment | Animated `webp` at the same widths, plus the still `jpeg` model and download rungs as posters. |
 | Avatar and workspace logo | `webp` at 64, 128, and 256, plus `jpeg` at 128 for surfaces that cannot decode WebP (the desktop notification icon). Upscaled when the source is smaller. |
 | Circle banner | `avif` and `webp` at 512, 1024, and 2048. Upscaled when the source is smaller. |
+| Custom emoji | `webp` at 32, 64, and 128 (`EMOJI_IMAGE_WIDTHS`), fitted inside a square of the rung's size so a wide or tall emoji keeps its aspect ratio. An animated source renders animated `webp`. Never upscaled, so a small source yields rungs at its own size. |
 
 Only `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/avif`, and `image/apng` enter the
 pipeline (`isRasterImageMimeType`); everything else is served as uploaded.
@@ -65,7 +66,8 @@ in, agent attachments included, because an agent attachment's key moves at final
 does not. Avatar and logo rungs sit beside their original in `apollo` at
 `${key}__v/w{width}.{format}` (`entityVariantKey`), which makes them public CDN URLs the dashboard
 addresses directly. Banner rungs use the same suffix beside the banner in `aphrodite`, because the
-banner route's only handle is the key. Every rung is uploaded with its real `Content-Type` and
+banner route's only handle is the key. Custom emoji originals live in `apollo` at
+`customEmoji/{id}/{cuid}.{ext}`, and their rungs sit beside them at `${key}__v/w{width}.webp`. Every rung is uploaded with its real `Content-Type` and
 `VARIANT_CACHE_CONTROL` (`public, max-age=31536000, immutable`). A new image always gets a new
 original key or upload id, so its ladder has new keys. A `LADDER_REVISION` bump re-renders onto the
 same keys, though, so cached copies of an old rung keep serving until they expire.
@@ -127,6 +129,12 @@ rung exists once `user.imageTransformedAt`, `organization.imageTransformedAt`, o
 stamps only when the row still holds the exact image it rendered, so an upload landing mid-render
 leaves the stamp null for its own job.
 
+`CustomEmoji` carries its own state. `imageTransformedAt` is set once the three rungs exist,
+`imageAnimated` records whether the source has more than one page, and `colourMap` holds the
+`EmojiColourMap` the reaction chip tints itself with, derived from the original in the same job. A
+colour failure leaves `colourMap` null and still stamps the row. The `image` column is never
+rewritten, so the stamp only ever moves from null to set.
+
 ### Scheduling
 
 `apps/backend/src/imageTransforms.ts` holds the backend helpers: `pendingTransformStatus(mimeType)`
@@ -140,6 +148,7 @@ missing ladder never fails the upload that produced it. Transforms are scheduled
   new upload id with its own ladder).
 - Profile image, onboarding, workspace create and logo, domain logo, and circle banner writes, passing
   the previous key as `previousImageKey` where the route already has it.
+- `POST /custom-emoji`, after the `CustomEmoji` row is created, for the `emoji` target.
 - Better Auth: the `user.update.before` database hook and `beforeUpdateOrganization` null the stamp
   whenever an update carries `image` or `logo`, and the matching after-hooks schedule when the row
   has a stored key or known-CDN image and no stamp. External avatars from OAuth are never scheduled.
@@ -154,7 +163,9 @@ then batch delete), as does the agent conversation teardown. Listing the prefix 
 the plan catches rungs from an older ladder revision. Replacing an avatar, logo, or banner passes
 `previousImageKey` to the job, which deletes the previous ladder after stamping the new one, and
 only when the previous key sits under the entity's own prefix (`userProfiles/{id}/`,
-`orgProfiles/{id}/`, or `{teamId}/banner/`), since the stored value is user-writable.
+`orgProfiles/{id}/`, `{teamId}/banner/`, or `customEmoji/{id}/`), since the stored value is
+user-writable. Removing a custom emoji is a soft delete (`deletedAt`) that keeps the original and its
+rungs, because existing reactions and inline chips keep rendering it.
 
 ### Rendering
 

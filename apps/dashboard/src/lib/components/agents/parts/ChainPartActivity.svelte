@@ -11,6 +11,10 @@
     getWorkbenchActivity,
   } from "$lib/components/agents/parts/activity";
   import CreateConnectionActivity from "$lib/components/agents/parts/CreateConnectionActivity.svelte";
+  import {
+    getListEmojisActivity,
+    getLookupEmojiActivity,
+  } from "$lib/components/agents/parts/emojiActivity";
   import PartActivity from "$lib/components/agents/parts/PartActivity.svelte";
 
   interface Props {
@@ -39,6 +43,10 @@
         return getWorkbenchActivity(part);
       case "tool-ViewAsset":
         return getViewAssetActivity(part);
+      case "tool-LookupEmoji":
+        return getLookupEmojiActivity(part);
+      case "tool-ListEmojis":
+        return getListEmojisActivity(part);
       default:
         return;
     }

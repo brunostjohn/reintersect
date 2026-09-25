@@ -163,6 +163,7 @@ export const teamClientMutators = {
     }),
     Effect.fn("team.delete.client")(function* ({ args: { slug }, ctx }) {
       const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
 
       const team = yield* findLockedAccessibleTeamBySlug({
         teamSlug: slug,
@@ -170,6 +171,19 @@ export const teamClientMutators = {
         access: "admin",
       });
 
+      const circleEmoji = yield* tx.run(
+        builder.customEmoji.where("teamId", "=", team.id).where("deletedAt", "IS", null),
+      );
+      const removedEmoji = Array.map(circleEmoji, ({ id }) => ({
+        id,
+        deletedAt: now,
+        activeName: null,
+        updatedAt: now,
+      }));
+
+      yield* tx.mutate.customEmoji
+        .updateMany(removedEmoji)
+        .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(removedEmoji)));
       yield* tx.mutate.team.delete({
         id: team.id,
       });

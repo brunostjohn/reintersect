@@ -148,6 +148,31 @@ describe("decision extraction eval assertions", () => {
     expect(evaluation.fixturePassed).toBe(false);
   });
 
+  it("fails critically when a forbidden phrase appears in any extracted statement", () => {
+    const forbidden = { ...expectation, forbiddenStatementIncludes: [":ship_it:", "customer"] };
+    const evaluation = scoreDecisionExtraction(
+      {
+        ...extraction,
+        actionItems: [{ ...extraction.actionItems[0], statement: "ship it after :ship_it:" }],
+      },
+      forbidden,
+    );
+
+    expect(evaluation.assertions).toContainEqual({
+      label: "no statement includes: :ship_it:",
+      passed: false,
+      critical: true,
+    });
+    expect(evaluation.assertions).toContainEqual({
+      label: "no statement includes: customer",
+      passed: false,
+      critical: true,
+    });
+    expect(countDecisionEvalAssertions(forbidden)).toBe(evaluation.total);
+    expect(countCriticalDecisionEvalAssertions(forbidden)).toBe(evaluation.criticalTotal);
+    expect(evaluation.fixturePassed).toBe(false);
+  });
+
   it("accepts any listed disposition for one required option", () => {
     const evaluation = scoreDecisionExtraction(extraction, {
       ...expectation,

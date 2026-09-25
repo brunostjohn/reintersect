@@ -11,7 +11,7 @@ those internal measurement props. This keeps the Svelte/native TypeScript bounda
 
 ## Export surface
 
-`@reintersect/tiptap-svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `InteractiveCodeBlock`, `InteractiveMention`, the mention-card renderers and display-label helpers, `StaticImage`, `getAssetUrl`, the attachment picture-source helpers from `nodes/image/pictureSources.ts`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the upload provider contract, provenance context providers, and editor/node option types.
+`@reintersect/tiptap-svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `InteractiveCodeBlock`, `InteractiveMention`, the mention-card renderers and display-label helpers, `StaticImage`, `getAssetUrl`, the attachment picture-source helpers from `nodes/image/pictureSources.ts`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the custom emoji adapter contract with `StaticCustomEmoji` and `CustomEmojiCard`, the upload provider contract, provenance context providers, and editor/node option types.
 
 `@reintersect/tiptap-svelte/tiptap.css` exposes the single content stylesheet shared by the editor and both read-only renderers. Hosts that render Tiptap-styled content outside `MaybeStaticContent` (such as the agent-conversation markdown renderer) import it directly and put the `tiptapEditor` class on their content container; the stylesheet's descendant rules (typography rhythm, `hljs-*` code colors, code-block wrap and collapse styles) activate under that class alone. Do not add the `tiptap`, `ProseMirror`, or `empty-p-line-breaks` classes outside real editor/static-render trees: they gate editor machinery and `white-space` behavior that markdown hosts must not inherit.
 
@@ -478,6 +478,34 @@ Rendered mention chips carry the same `data-*` contract as serialized editor HTM
 File node views and their host share the typed `UploadProviderContext` through `UPLOAD_PROVIDER_CONTEXT_KEY`; use those exports instead of introducing string-keyed context lookups or assertion casts.
 
 The Svelte static renderer keeps normal text, marks, and non-interactive DOM output specs as raw HTML strings for as long as possible. It wraps static HTML in a Svelte component only at the document boundary or when a subtree contains an interactive Svelte node. This avoids mounting a Svelte component for every text node, paragraph, mark, and list item.
+
+## Custom emoji adapter
+
+Custom emoji nodes (`customEmoji`, attrs `{ id, name }`, text form `:name:`) resolve their image, source, and permissions through one application adapter set with `setCustomEmojiAdapter(adapter)` (`src/svelte/nodes/customEmoji/adapter.ts`). The dashboard implements it with runes over `queries.customEmoji.workspace({})`, so its getters are reactive and components read them inside `$derived`:
+
+```ts
+import { setCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
+
+setCustomEmojiAdapter({
+  get loading() { return emoji.loading; },
+  get all() { return emoji.all; },
+  get offered() { return emoji.offered; },
+  byId: (id) => emoji.byId(id),
+  byName: (name) => emoji.byName(name),
+  sourceOf: (record) => emoji.sourceOf(record),
+  manageHref: (record) => emoji.manageHref(record),
+  imageResolver: wrapApollo,
+  onPicked: (record, surface) => emoji.picked(record, surface),
+});
+```
+
+`all` holds every row including removed emoji, because old documents must keep rendering them (muted). `offered` holds only active emoji from the workspace or from a circle the viewer belongs to; `byName` searches `offered` only, so typing or pasting a removed or foreign name leaves it as text. `manageHref` returns a link only when the viewer may manage the emoji. `useCustomEmojiAdapter()` throws beneath no provider; the renderers use `useOptionalCustomEmojiAdapter()` and fall back to a muted `:name:` span when the adapter is missing or has no record for the id.
+
+`CustomEmojiNode` follows the static/interactive gate like mentions. Both variants render the same `span.custom-emoji-node` around `CustomEmojiImage` from `@reintersect/ui/emojiPicker`, so a gate flip never changes the box. `InteractiveCustomEmoji` wraps it in a hover card (drawer on phones) that shows `CustomEmojiCard`: the preview, a copyable shortcode, the workspace or circle source, who added it, when it was removed, and a Manage link. The adder (`people.person`) and circle (`circles.byId`) queries start only on hover or focus intent and keep a 30 second Zero TTL after the card closes; the card itself is data-only. The editor node view renders `StaticCustomEmoji` without a hover card.
+
+The `CustomEmoji` extension is installed right after `sharedEmoji()` in the `posts`, `comments`, `messages`, `title`, and `agentPrompt` presets (`decisions` inherits it from `posts`). It captures the adapter from the preset's contexts in its storage at editor init, so `editor.storage.customEmoji.adapter` is available to the shared, memoised emoji suggestion. Typing `:name:` after whitespace converts a known name through an input rule, and pasted text converts every known `:name:` through a paste rule; unknown names fall through to the standard emoji rules and stay text. The `:` suggestion lists matching custom emoji first (exact name, then prefix, then other matches) with their source, followed by frecency-sorted standard emoji; picking one inserts the node plus a space and calls `onPicked(record, "composer")`.
+
+Paragraphs holding only one to six emoji (standard or custom, whitespace allowed) render as jumbo emoji in both read-only renderers: `staticRenderer/jumboParagraph.ts` adds the `emoji-jumbo` class to the `<p>`, and `tiptap.css` sizes the emoji to `3rem`. The live editor keeps the stock paragraph. Copying rendered custom emoji produces the canonical `<span data-type="customEmoji" data-id data-name>:name:</span>` markup and `:name:` plain text.
 
 ## Editor extensions
 

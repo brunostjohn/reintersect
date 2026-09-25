@@ -41,6 +41,10 @@
       "types": "./src/isomorphic/contentHelpers.ts",
       "default": "./src/isomorphic/contentHelpers.ts"
     },
+    "./isomorphic/emoji": {
+      "types": "./src/isomorphic/emoji.ts",
+      "default": "./src/isomorphic/emoji.ts"
+    },
     "./isomorphic/validators": {
       "types": "./src/isomorphic/validators.ts",
       "default": "./src/isomorphic/validators.ts"

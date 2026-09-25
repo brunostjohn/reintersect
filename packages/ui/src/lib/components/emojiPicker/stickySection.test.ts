@@ -8,7 +8,7 @@ const rows: PickerRow[] = [
     type: "emoji",
     key: "people-0",
     sectionId: "people",
-    emojis: [],
+    cells: [],
   },
   { type: "header", key: "header-nature", sectionId: "nature", label: "Nature" },
 ];

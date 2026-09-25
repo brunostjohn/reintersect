@@ -38,6 +38,7 @@ export {
   inAccessiblePostFull,
   myCommentSub,
 } from "./comment";
+export { activeCustomEmojiByName, manageableCustomEmoji } from "./customEmoji";
 export { isActive, isActiveMemberByUserId, isAdminOrOwner, isMember, isMemberFull } from "./member";
 export {
   interpolateTimeStartRow,

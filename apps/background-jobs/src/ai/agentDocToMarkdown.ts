@@ -55,7 +55,7 @@ const inlineToMarkdown = (node: JSONContent): string => {
   if (node.type === "hardBreak") return "\n";
   if (node.type === "mention") return mentionToken(node.attrs);
   if (node.type === "externalReference") return externalReferenceToken(node.attrs);
-  if (node.type === "emoji") return emojiToken(node.attrs);
+  if (node.type === "emoji" || node.type === "customEmoji") return emojiToken(node.attrs);
 
   return (node.content ?? []).map(inlineToMarkdown).join("");
 };
@@ -95,6 +95,7 @@ const blockToMarkdown = (node: JSONContent): string => {
     node.type === "text" ||
     node.type === "mention" ||
     node.type === "emoji" ||
+    node.type === "customEmoji" ||
     node.type === "externalReference"
   ) {
     return inlineToMarkdown(node);

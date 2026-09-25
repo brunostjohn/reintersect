@@ -54,6 +54,15 @@ describe("agentPrompt schema", () => {
     expect(nodeNames(editor.getJSON())).toContain("mention");
   });
 
+  it("keeps custom emoji", () => {
+    const editor = makeEditor(
+      '<p>ship it <span data-type="customEmoji" data-id="emoji-1" data-name="party">:party:</span></p>',
+    );
+
+    expect(nodeNames(editor.getJSON())).toContain("customEmoji");
+    expect(editor.getText()).toBe("ship it :party:");
+  });
+
   it("drops headings", () => {
     const editor = makeEditor("<h1>Title</h1>");
 

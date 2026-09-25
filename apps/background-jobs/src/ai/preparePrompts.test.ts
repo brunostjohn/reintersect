@@ -12,7 +12,12 @@ import {
   loadAgentPromptContext,
   makeAgentPromptVariables,
 } from "./preparePrompts";
-import { CHAT_ROLE_LINE, EXECUTE_RUNS_SECTION, EXTERNAL_REFERENCES_SECTION } from "./prompts";
+import {
+  CHAT_ROLE_LINE,
+  CUSTOM_EMOJI_NOTATION_SECTION,
+  EXECUTE_RUNS_SECTION,
+  EXTERNAL_REFERENCES_SECTION,
+} from "./prompts";
 
 describe("makeAgentPromptVariables", () => {
   it("supplies the complete typed PostHog prompt variable contract", () => {
@@ -156,6 +161,21 @@ describe("compileAgentPrompt", () => {
           Effect.sync(() => {
             expect(compiledPrompt).toContain(EXTERNAL_REFERENCES_SECTION);
             expect(compiledPrompt.split(EXTERNAL_REFERENCES_SECTION)).toHaveLength(2);
+          }),
+        ),
+      ),
+  );
+
+  it.effect.each(["chat", "execute"] as const)(
+    "teaches %s agents the emoji shortcode notation once, after the external references",
+    (purpose) =>
+      compileFor(purpose).pipe(
+        Effect.tap(({ compiledPrompt }) =>
+          Effect.sync(() => {
+            expect(compiledPrompt.split(CUSTOM_EMOJI_NOTATION_SECTION)).toHaveLength(2);
+            expect(compiledPrompt.indexOf(CUSTOM_EMOJI_NOTATION_SECTION)).toBeGreaterThan(
+              compiledPrompt.indexOf(EXTERNAL_REFERENCES_SECTION),
+            );
           }),
         ),
       ),

@@ -10,6 +10,8 @@ import { GetComponentDetails, GetComponentDetailsLive } from "./getComponentDeta
 import { GetConversation, GetConversationLive } from "./getConversation";
 import { GetConversations, GetConversationsLive } from "./getConversations";
 import { GetRecentActivity, GetRecentActivityLive } from "./getRecentActivity";
+import { ListEmojis, ListEmojisLive } from "./listEmojis";
+import { LookupEmoji, LookupEmojiLive } from "./lookupEmoji";
 import { MarkTodoDone, MarkTodoDoneLive } from "./markTodoDone";
 import { PromoteMemory, PromoteMemoryLive } from "./promoteMemory";
 import { ReadConversation, ReadConversationLive } from "./readConversation";
@@ -40,6 +42,8 @@ export const AgentOnlyReintersectToolkit = Toolkit.make(
   UpdateTodoStatus,
   GetComponentDetails,
   ViewAsset,
+  LookupEmoji,
+  ListEmojis,
   SearchMemories,
   ExploreRelations,
   Remember,
@@ -93,6 +97,8 @@ export const AgentOnlyReintersectToolkitLive = {
   UpdateTodoStatus: UpdateTodoStatusLive,
   GetComponentDetails: GetComponentDetailsLive,
   ViewAsset: ViewAssetLive,
+  LookupEmoji: LookupEmojiLive,
+  ListEmojis: ListEmojisLive,
   ...MemoryToolkitLive,
   PromoteMemory: PromoteMemoryLive,
   SearchConversations: SearchConversationsLive,

@@ -7,7 +7,7 @@ import {
   provideTestAiTrace,
 } from "@reintersect/effect/test";
 import { ConfigProvider, Effect, Layer, Option, Redacted, Ref } from "effect";
-import { captionImage } from "#assets/caption";
+import { captionEmojiImage, captionImage } from "#assets/caption";
 
 const IMAGE = { bytes: new Uint8Array([137, 80, 78, 71, 1, 2, 3]), mediaType: "image/png" };
 
@@ -54,6 +54,19 @@ const captionWith = (entries: ReadonlyArray<readonly [string, string]>, content:
     const requests = yield* Ref.make<ReadonlyArray<string>>([]);
 
     const result = yield* captionImage(IMAGE).pipe(
+      provideTestAiTrace(),
+      withConfig(entries),
+      Effect.provide(recordingLayer(requests, content)),
+    );
+
+    return { result, requests: yield* Ref.get(requests) };
+  });
+
+const captionEmojiWith = (entries: ReadonlyArray<readonly [string, string]>, content: string) =>
+  Effect.gen(function* () {
+    const requests = yield* Ref.make<ReadonlyArray<string>>([]);
+
+    const result = yield* captionEmojiImage({ ...IMAGE, name: "party_parrot" }).pipe(
       provideTestAiTrace(),
       withConfig(entries),
       Effect.provide(recordingLayer(requests, content)),
@@ -132,6 +145,54 @@ describe("captionImage", () => {
 
       expect(Option.isNone(result)).toBe(true);
       expect(requests).toHaveLength(0);
+    }).pipe(Effect.provide(AiObservabilityTestLayer)),
+  );
+});
+
+describe("captionEmojiImage", () => {
+  it.effect("sends the shortcode name as a hint beside the image", () =>
+    Effect.gen(function* () {
+      const { requests } = yield* captionEmojiWith(
+        [],
+        JSON.stringify({ description: "A dancing parrot used to celebrate." }),
+      );
+      const [request] = requests;
+
+      expect(requests).toHaveLength(1);
+      expect(request).toContain(":party_parrot:");
+      expect(request).toContain("hint about the intended meaning");
+      expect(request).toContain(IMAGE_BASE64);
+    }).pipe(Effect.provide(AiObservabilityTestLayer)),
+  );
+
+  it.effect("trims the model description", () =>
+    Effect.gen(function* () {
+      const { result } = yield* captionEmojiWith(
+        [],
+        JSON.stringify({ description: "  A dancing parrot used to celebrate.  " }),
+      );
+
+      expect(result).toStrictEqual(Option.some("A dancing parrot used to celebrate."));
+    }).pipe(Effect.provide(AiObservabilityTestLayer)),
+  );
+
+  it.effect("skips the model when captioning is switched off", () =>
+    Effect.gen(function* () {
+      const { result, requests } = yield* captionEmojiWith(
+        [["ASSET_CAPTIONING_ENABLED", "false"]],
+        JSON.stringify({ description: "A parrot." }),
+      );
+
+      expect(Option.isNone(result)).toBe(true);
+      expect(requests).toHaveLength(0);
+    }).pipe(Effect.provide(AiObservabilityTestLayer)),
+  );
+
+  it.effect("fails with a caption error when the model output does not match the schema", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(captionEmojiWith([], JSON.stringify({ caption: "A." })));
+
+      expect(error._tag).toBe("CaptionError");
     }).pipe(Effect.provide(AiObservabilityTestLayer)),
   );
 });

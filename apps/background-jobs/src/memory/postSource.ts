@@ -19,6 +19,7 @@ import {
 } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
+import { withCustomEmojiLegend } from "#memory/customEmojiSource";
 import {
   existingMemorySources,
   memoryDedupFacts,
@@ -26,6 +27,7 @@ import {
 } from "#memory/existingMemories";
 import { buildMemoryMemberDirectory } from "#memory/memberDirectory";
 import { observedOnFor, timeZoneLookup } from "#memory/observedOn";
+import { loadPostMemoryReactions, memoryReactionFields } from "#memory/postReactions";
 import { profileFor, UNNAMED_MEMBER, UNNAMED_WORKSPACE } from "#memory/scopes";
 import {
   attachmentsFor,
@@ -353,6 +355,14 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
   const handleByMemberId = HashMap.fromIterable(
     Array.zipWith(memberHandles, activeMembers, (handle, member) => [member.id, handle] as const),
   );
+  const replyRows = Array.filterMap(events, ({ reply }) => Option.fromNullable(reply));
+  const reactions = yield* loadPostMemoryReactions({
+    handleByMemberId,
+    memberIdentities: directory.memberIdentities,
+    organizationId,
+    postId: post.id,
+    replyIds: Array.map(replyRows, ({ id }) => id),
+  });
   const circleScope: MemoryScope = { kind: "circle", organizationId, teamId: post.teamId };
   const memberScopes = activeMembers.map(
     ({ id }): MemoryScope => ({ kind: "member", organizationId, memberId: id }),
@@ -401,7 +411,7 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
       profile: profileFor(profiles, circleScope),
     },
   ];
-  const source: MemoryExtractionSource = {
+  const windowSource: MemoryExtractionSource = {
     mode: { personalExtraction: false, sourceKind: "circle_conversation" },
     currentDate,
     workspace: {
@@ -457,6 +467,10 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
         repositoryHandle: null,
         text: entry.text,
         servingRequestOf: null,
+        ...memoryReactionFields({
+          messageId: entry.identity.kind === "reply" ? entry.identity.replyId : post.id,
+          reactions,
+        }),
       }),
     ),
     identities: {
@@ -476,6 +490,11 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
       ),
     },
   };
+  const source = yield* withCustomEmojiLegend(windowSource, {
+    documents: [post.title, post.content, ...Array.map(replyRows, ({ content }) => content)],
+    organizationId,
+    refs: reactions.customEmojiRefs,
+  });
 
   return {
     advanceTo: pipe(

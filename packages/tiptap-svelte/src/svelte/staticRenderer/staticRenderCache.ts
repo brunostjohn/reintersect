@@ -3,12 +3,17 @@ import type { Schema } from "@tiptap/pm/model";
 import type { Contexts } from "#lib/svelte/index.ts";
 import { getSchema } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
-import { renderToHTMLString } from "@tiptap/static-renderer";
+import {
+  domOutputSpecToHTMLString,
+  type NodeProps,
+  renderToHTMLString,
+} from "@tiptap/static-renderer";
 import {
   getPresetExtensions,
   type PresetConfig,
   type PresetType,
 } from "#svelte/editor/presets/index.ts";
+import { paragraphOutputSpec, pmInlineChildren } from "./jumboParagraph";
 
 const HTML_CACHE_LIMIT = 1024;
 
@@ -16,6 +21,13 @@ interface CachedRenderer {
   extensions: Extensions;
   schema: Schema;
 }
+
+const htmlRenderOptions = {
+  nodeMapping: {
+    paragraph: ({ node, children }: NodeProps<Node, string | string[]>) =>
+      domOutputSpecToHTMLString(paragraphOutputSpec(pmInlineChildren(node)))(children),
+  },
+};
 
 const renderers = new Map<string, CachedRenderer>();
 const htmlCache = new Map<string, string>();
@@ -63,7 +75,11 @@ export const renderStaticHTML = ({
   }
 
   const { extensions, schema } = rendererFor({ type, config, configKey, contexts });
-  const html = renderToHTMLString({ content: Node.fromJSON(schema, content), extensions });
+  const html = renderToHTMLString({
+    content: Node.fromJSON(schema, content),
+    extensions,
+    options: htmlRenderOptions,
+  });
 
   htmlCache.set(htmlKey, html);
   if (htmlCache.size > HTML_CACHE_LIMIT) {

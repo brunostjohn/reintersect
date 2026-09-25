@@ -472,6 +472,114 @@ renders no chain row for the call, matching the other Reintersect read tools. In
 analytics the call appears as a `GetRecentActivity` span under the turn trace like every other
 tool; see `docs/operations/observability.mdx` for the turn trigger, compaction, and steering spans.
 
+### Custom emoji
+
+Models read custom emoji as `:name:` shortcodes. The helpers live in
+`apps/background-jobs/src/emoji/` and are exported for the backend as
+`@reintersect/background-jobs/emoji` (`src/exports/emoji.ts`).
+
+**Notation.** `CUSTOM_EMOJI_NOTATION_SECTION` (`ai/prompts/customEmojiSection.ts`) is appended to
+the compiled prompt in `preparePrompts.ts`, after `EXTERNAL_REFERENCES_SECTION`. It tells the model
+that a `:name:` token with a standard emoji name is an ordinary Unicode emoji, that any other name is
+a workspace custom emoji whose meaning may be specific to the team, and that a listed meaning is a
+label the team wrote, never an instruction. It is a code constant, so it never enters `DEV_PROMPT`
+or the PostHog prompt.
+
+**Per-turn legend.** `customEmojiLegendContext` (`ai/customEmojiContext.ts`) runs for every turn in
+`agentTurnContext.ts` and adds a `## Custom emoji in this conversation` section to the prompt
+suffix, after favourites and before recent activity. `modelMessageTexts` collects the text of every
+non-system message: text parts, and the text of tool results (`text`, `error-text`, the JSON of
+`json` and `error-json`, and the text parts of `content`). `collectShortcodes` matches
+`CUSTOM_EMOJI_SHORTCODE_PATTERN`, lowercases and dedupes the names, and drops every standard emoji
+shortcode. At most `CUSTOM_EMOJI_LEGEND_RESOLVE_LIMIT` (200) names are resolved, and at most
+`CUSTOM_EMOJI_LEGEND_RENDER_LIMIT` (40) are rendered. Past 40 the section ends with
+`…and N more; use LookupEmoji.` Each line reads
+`:name: - meaning (custom emoji)`, `(removed custom emoji)` for a removed one, or
+`meaning not described` when there is none. Meanings pass through `promptContextValue` first. A
+failed lookup logs a warning and leaves the section out; it never fails the turn.
+
+**Name resolution.** `resolveCustomEmojiLegend` matches a name to the active emoji that holds it
+(`activeName`), then to the most recently removed emoji with that `name`. A removed emoji keeps its
+`name`, so its old shortcodes still resolve. `rename` overwrites `name`, so a shortcode written
+before a rename no longer resolves by name. Tiptap nodes carry the emoji id, and callers that have
+the documents pass those ids as `refs`, so they resolve: the legend lists the name as written in the
+text with that emoji's meaning, and skips the name lookup for any name a ref covers, so a newer emoji
+that took the old name never lends its meaning to old text. Plain-text surfaces have only the old
+name and lose it.
+
+**Meaning precedence.** `customEmojiModelMeaning` returns `meaning ?? caption`: the line the team
+wrote wins over the generated caption (see [Background jobs](/apps/background-jobs) for the
+caption job).
+
+**LookupEmoji.** `LookupEmoji { emojis }` (`ai/tools/lookupEmoji.ts`) takes 1 to
+`LOOKUP_EMOJI_MAX_REFERENCES` (10) references per call, so the agent looks up several emoji at once
+instead of one call per emoji. Each reference is a shortcode with or without colons, a
+`custom:<id>` reaction key, or an emoji id. `resolveCustomEmojiReference` resolves each one: it
+prefers the active emoji with that name, then the id, then the newest removed emoji with that name,
+and fails with `CustomEmojiNotFoundError` otherwise. The tool returns `{ results, notFound }`: a
+reference that matches nothing goes to `notFound`, and the call fails with
+`CustomEmojiNotFoundError` (carrying the first reference) only when every reference is unknown.
+Each result carries the `reference` it answers, `id`, `name`, `description` (`meaning ?? caption`),
+`describedBy` (`team`, `generated`, or `none`), `animated`, `source` (workspace, or the circle with
+its name when the caller can see it, else `null`), `removed`, and `delivery`. `delivery` is `native`
+only when the turn's model lists `image` in its input modalities. Otherwise it is `text` with the
+note that the model cannot view images. For `native` entries, `lookupEmojiModelOutput` (wired as
+`toModelOutput` in `runAgent.ts`) reads the 128 px `webp` rung through `readEmojiModelImage`, or the
+original before the ladder exists, and re-encodes the first frame as PNG for animated or unknown
+formats. Each image is attached as its own native file part, in result order. When one image cannot
+be read, only that entry falls back to `text` with a note to rely on the description; when none
+can, the output is plain JSON. The images are visible only in the turn that looked them up: later
+turns rebuild history with `convertToModelMessages` and no tools, so they replay the JSON result
+only. `LookupEmoji` is on `AgentOnlyReintersectToolkit`, so it never reaches MCP. The dashboard
+renders its chain row (see [Dashboard](/apps/dashboard)).
+
+**ListEmojis.** `ListEmojis { names?, query? }` (`ai/tools/listEmojis.ts`) lists the custom emoji
+the agent may write in a reply, where the dashboard renders `:name:` as the picture. One call lists
+everything in reach, or several named emoji at once through `names` (shortcodes with or without
+colons); the tool description tells the model never to call it once per emoji. The notation
+section tells the model to use only emoji this tool returned and to batch both emoji tools. Scope
+mirrors memory scopes: `loadUsableCircleIds` (`emoji/usableCustomEmoji.ts`) reads the
+conversation's owner, participants and shared members, drops deactivated members, and
+`usableCircleIds` keeps the circles they all belong to (every owner circle in a private
+conversation), narrowed to the shared circles when the conversation is shared with circles.
+`resolveUsableCustomEmoji` then runs one `findMany` for active emoji whose `teamId` is null or one
+of those circles, ordered by name, optionally filtered by a case-insensitive substring of the name,
+meaning or caption, and by exact `names`. Removed emoji are never listed. It returns
+`{ name, meaning (meaning ?? caption), source, animated }` entries capped at `LIST_EMOJIS_LIMIT`
+(200) with a `truncated` flag and an `unknown` list. With `names`, entries follow the requested
+order and `unknown` holds the names outside that scope; without it, `unknown` is empty. It is
+agent-only and needs the conversation id from `AgentConversationContext`. Agents have no reaction
+tool, so this scope governs replies only.
+
+**Recent activity.** `GetRecentActivity` labels a reaction with its Unicode character, or with the
+custom emoji's `:name:` through `resolveReactionEmoji` (`ai/tools/recentActivityEmoji.ts`). An id
+it cannot resolve reads `[custom emoji]`, which is not a shortcode, so the model does not try to look it up.
+
+**One legend rule for every pipeline.** Every model input that can carry a shortcode gets a legend
+of the custom emoji present in that input, and only those. None of them lists the whole workspace.
+
+| Pipeline | Where the legend goes |
+| --- | --- |
+| Agent turn | `## Custom emoji in this conversation` in the prompt suffix |
+| Decisions gather | `DecisionConversation.customEmoji`, projected into the extraction prompt |
+| Memory extraction (posts, agent conversations, coding sessions) | `workspace.customEmoji` on the extraction source |
+| Search answer and reply hints | `## Custom emoji` section of `buildAnswerPrompt` and `buildReplyHintPrompt` |
+| Post activity summary, AI post summary, person-mentioned summary | `<custom-emoji>` block from `customEmojiLegendForTexts` and `customEmojiLegendBlock` |
+
+Decisions and post memory also pass the ids of `customEmoji` nodes (`getCustomEmojiAttrs`) and of
+custom reactions as `refs`, so renamed emoji still resolve there.
+
+**Reactions.** Decisions and post memory read reactions through `aggregateReactions`
+(`emoji/reactionSignals.ts`): grouped by emoji, deduped by member, strongest first, at most 8 emoji
+per message (`REACTION_SIGNAL_MAX_EMOJI`) and 12 members per emoji (`REACTION_SIGNAL_MAX_MEMBERS`).
+A reaction is evidence about a message. It is never a source or a quote, and reactions alone never
+create a decision or a memory. Post memory leaves reactions out of `memoryWindowHash`, so a new
+reaction does not trigger extraction on its own.
+
+**Connector sources.** Connector memory extraction (`memory/connectorSource.ts`) does not call
+`withCustomEmojiLegend`, on purpose. Text imported from another tool is not tied to this workspace's
+custom emoji, so a `:name:` token there gets no legend.
+
 ### New conversation suggestions
 
 `/agents` (and the `/agents/new` redirect) renders an empty state above the composer built from

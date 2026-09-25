@@ -64,6 +64,16 @@
       "svelte": "./src/lib/components/emojiPicker/index.ts",
       "default": "./src/lib/components/emojiPicker/index.ts"
     },
+    "./workspaceAvatar": {
+      "types": "./src/lib/components/workspaceAvatar/index.ts",
+      "svelte": "./src/lib/components/workspaceAvatar/index.ts",
+      "default": "./src/lib/components/workspaceAvatar/index.ts"
+    },
+    "./customEmojiImage": {
+      "types": "./src/lib/components/emojiPicker/customEmojiImage.ts",
+      "svelte": "./src/lib/components/emojiPicker/customEmojiImage.ts",
+      "default": "./src/lib/components/emojiPicker/customEmojiImage.ts"
+    },
     "./image-gallery": {
       "types": "./src/lib/components/ui/image-gallery/index.ts",
       "svelte": "./src/lib/components/ui/image-gallery/index.ts",

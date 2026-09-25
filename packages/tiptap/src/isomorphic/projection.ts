@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { Array, HashSet, Match, Option, pipe, Schema } from "effect";
+import { customEmojiAttrsOption, customEmojiShortcode } from "#isomorphic/customEmoji/attrs.ts";
+import { standardEmojiCharacter } from "#isomorphic/emoji.ts";
 import { externalReferenceText } from "#isomorphic/externalReference/attrs.ts";
 import { type MentionAttrs, mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 
@@ -23,6 +25,17 @@ const mentionFallbackLabel = (node: JSONContent) =>
     Option.getOrElse(() => "mention"),
   );
 
+const standardEmojiText = (node: JSONContent) =>
+  pipe(
+    Schema.decodeUnknownOption(Schema.NonEmptyString)(node.attrs?.name),
+    Option.map((name) =>
+      Option.getOrElse(standardEmojiCharacter(name), () => customEmojiShortcode(name)),
+    ),
+  );
+
+const customEmojiText = (node: JSONContent) =>
+  Option.map(customEmojiAttrsOption(node.attrs), ({ name }) => customEmojiShortcode(name));
+
 const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
   pipe(
     Match.value(node.type ?? ""),
@@ -44,6 +57,10 @@ const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
     ),
     Match.when("hardBreak", () => [textSegment("\n")]),
     Match.when("externalReference", () => [textSegment(externalReferenceText(node.attrs))]),
+    Match.when("emoji", () => Array.fromOption(Option.map(standardEmojiText(node), textSegment))),
+    Match.when("customEmoji", () =>
+      Array.fromOption(Option.map(customEmojiText(node), textSegment)),
+    ),
     Match.orElse((type) => [
       ...Array.filterMap([type], (nodeType) =>
         nodeType === "listItem" ? Option.some(textSegment("- ")) : Option.none(),

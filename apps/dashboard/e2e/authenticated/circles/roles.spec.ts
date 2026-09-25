@@ -148,6 +148,14 @@ test.describe("Circle roles", () => {
       memberEmail: testUser.email,
     });
 
+    await expect(testUserPage).toHaveURL(`/settings/circle/${circle.slug}`);
+    const settingsNav = testUserPage.getByRole("navigation", { name: `${circle.name} settings` });
+    await expect(
+      settingsNav.getByRole("link", { name: /How this circle reaches you/ }),
+    ).toBeVisible();
+    await expect(settingsNav.getByRole("link", { name: /Manage circle members/ })).toHaveCount(0);
+
+    await testUserPage.goto(circle.url, { waitUntil: "load" });
     await expect(testUserPage).toHaveURL(circle.url);
 
     const team = testUserPage.locator("#team-wrapper");

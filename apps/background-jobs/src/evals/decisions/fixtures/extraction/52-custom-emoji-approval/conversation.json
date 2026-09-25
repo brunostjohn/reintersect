@@ -1,0 +1,103 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-custom-emoji-approval",
+  "referenceTime": "2026-09-18T19:00:00.000Z",
+  "timezone": "Europe/Berlin",
+  "anchorMessageId": "export-ship",
+  "resolution": {
+    "resolverMemberId": "member-omar",
+    "mode": "reply_and_resolve"
+  },
+  "title": [
+    {
+      "type": "text",
+      "text": "Move the nightly analytics export to 04:00 UTC?"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-lena",
+      "displayName": "Lena"
+    },
+    {
+      "memberId": "member-omar",
+      "displayName": "Omar"
+    },
+    {
+      "memberId": "member-tess",
+      "displayName": "Tess"
+    },
+    {
+      "memberId": "member-dev",
+      "displayName": "Dev"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "export-post",
+      "kind": "post",
+      "authorMemberId": "member-lena",
+      "parentMessageId": null,
+      "createdAt": "2026-09-18T15:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The nightly analytics export starts at 02:00 UTC and overlaps the database backup window. Backups ran long three times this month, and each time the export slowed checkout queries for about 20 minutes. Proposal: move the export to 04:00 UTC, after the backup finishes, and leave the 02:00 slot to the backup."
+        }
+      ],
+      "reactions": [
+        {
+          "emoji": ":ship_it:",
+          "count": 2,
+          "memberIds": ["member-tess", "member-dev"]
+        }
+      ]
+    },
+    {
+      "messageId": "export-question",
+      "kind": "reply",
+      "authorMemberId": "member-omar",
+      "parentMessageId": "export-post",
+      "createdAt": "2026-09-18T15:20:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Does anything downstream read the export before 06:00? Finance pulls the revenue dashboard first thing."
+        }
+      ]
+    },
+    {
+      "messageId": "export-answer",
+      "kind": "reply",
+      "authorMemberId": "member-lena",
+      "parentMessageId": "export-question",
+      "createdAt": "2026-09-18T15:34:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The export takes about 40 minutes, so it lands by 04:45, well before finance looks at 06:00. Nothing else reads it overnight. If we're good, I'll move the schedule and update the runbook."
+        }
+      ]
+    },
+    {
+      "messageId": "export-ship",
+      "kind": "reply",
+      "authorMemberId": "member-omar",
+      "parentMessageId": "export-question",
+      "createdAt": "2026-09-18T15:50:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": ":ship_it:"
+        }
+      ]
+    }
+  ],
+  "customEmoji": [
+    {
+      "name": ":ship_it:",
+      "meaning": "approved, ready to ship",
+      "removed": false
+    }
+  ]
+}

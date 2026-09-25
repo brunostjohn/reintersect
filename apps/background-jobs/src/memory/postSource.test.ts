@@ -2,10 +2,16 @@ import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, SUBJECT_ROLE_MEMORY_KINDS } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { SANDBOX_ORG_ID } from "@reintersect/database/seedIds";
+import {
+  ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
+  ALL_HANDS_MEMBER_TEAM_MEMBER_ID,
+  ALL_HANDS_OWNER_TEAM_MEMBER_ID,
+  SANDBOX_ORG_ID,
+} from "@reintersect/database/seedIds";
 import { MeilisearchTestLayer } from "@reintersect/effect/test";
 import {
   ALL_HANDS_TEAM_ID,
+  AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
   createAllDbsLayer,
   FABIA_MEMBER_ID,
@@ -27,6 +33,9 @@ const FOREIGN_ATTACHMENT_POST_ID = "memory-post-source-attachment-foreign";
 const SECRET_OCR_POST_ID = "memory-post-source-attachment-secret";
 const PENDING_ATTACHMENT_POST_ID = "memory-post-source-attachment-pending";
 const BODYLESS_ATTACHMENT_POST_ID = "memory-post-source-attachment-bodyless";
+const REACTED_POST_ID = "memory-post-source-reacted";
+const UNREACTED_POST_ID = "memory-post-source-unreacted";
+const SHIP_IT_EMOJI_ID = "memory-post-source-ship-it";
 const OTHER_ORG_USER_ID = "memory-post-source-other-org-user";
 const OTHER_ORG_MEMBER_ID = "memory-post-source-other-org-member";
 const CURRENT_DATE = "2026-09-14";
@@ -753,6 +762,98 @@ describe("buildPostMemorySource attachments", () => {
             "caption: The burndown chart for the week.",
           ].join("\n"),
         );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+describe("buildPostMemorySource reactions", () => {
+  it.effect(
+    "names reactors by handle, reads custom emoji through the legend and never moves the window hash",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const post = yield* seedPost({
+          postId: REACTED_POST_ID,
+          replies: [{ authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "Agreed :ship_it:" }],
+        });
+        const before = yield* loadPostMemoryWindow(REACTED_POST_ID);
+
+        yield* db.customEmoji.create({
+          data: {
+            id: SHIP_IT_EMOJI_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            name: "ship_it",
+            activeName: "ship_it",
+            image: `${REINTERSECT_ORG_ID}/emoji/ship_it.png`,
+            meaning: "approved, ready to ship",
+          },
+        });
+        yield* db.teamMessageBoardPostReaction.createMany({
+          data: [
+            ALL_HANDS_OWNER_TEAM_MEMBER_ID,
+            ALL_HANDS_MEMBER_TEAM_MEMBER_ID,
+            ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
+          ].map((createdByTeamMemberId, index) => ({
+            createdAt: new Date(WRITTEN_AT.getTime() + index * 60_000),
+            createdByTeamMemberId,
+            emoji: "👍",
+            postId: REACTED_POST_ID,
+          })),
+        });
+        yield* db.teamMessageBoardPostCommentReaction.create({
+          data: {
+            commentId: `${REACTED_POST_ID}-comment-a1`,
+            createdByTeamMemberId: ALL_HANDS_OWNER_TEAM_MEMBER_ID,
+            emoji: `custom:${SHIP_IT_EMOJI_ID}`,
+          },
+        });
+
+        const after = yield* loadPostMemoryWindow(REACTED_POST_ID);
+        const built = yield* buildPostMemorySource({
+          currentDate: CURRENT_DATE,
+          events: after.events,
+          includePost: after.includePost,
+          post,
+        });
+        const austinHandle = built.source.identities.members.find(
+          ({ memberId }) => memberId === AUSTIN_MEMBER_ID,
+        )?.handle;
+
+        expect(after.windowHash).toBe(before.windowHash);
+        expect(austinHandle).toBeDefined();
+        expect(built.source.members.map(({ handle }) => handle)).toContain(austinHandle);
+        expect(built.source.newMessages[0]?.reactions).toEqual([
+          { emoji: "👍", count: 3, by: ["m1", "m2", austinHandle] },
+        ]);
+        expect(built.source.newMessages[1]?.reactions).toEqual([
+          { emoji: ":ship_it:", count: 1, by: ["m1"] },
+        ]);
+        expect(built.source.workspace.customEmoji).toEqual([
+          { name: ":ship_it:", meaning: "approved, ready to ship" },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "adds neither reactions nor a legend to a post nobody reacted to",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({
+          postId: UNREACTED_POST_ID,
+          replies: [
+            { authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "QA needs two days before that." },
+          ],
+        });
+
+        const built = yield* buildFirstWindow(UNREACTED_POST_ID);
+
+        expect(built.source.newMessages.every((message) => message.reactions === undefined)).toBe(
+          true,
+        );
+        expect(built.source.workspace).not.toHaveProperty("customEmoji");
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

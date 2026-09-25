@@ -184,6 +184,23 @@ describe("public reply document validation", () => {
           document: {
             content: [
               {
+                content: [{ attrs: { id: "emoji-1", name: "party" }, type: "customEmoji" }],
+                type: "paragraph",
+              },
+            ],
+            type: "doc",
+          },
+          expected: {
+            _tag: "ReintersectApiInvalidDocumentError",
+            path: ["content", "content", 0, "content", 0],
+            reason: "unsupported",
+          },
+          name: "custom emoji",
+        },
+        {
+          document: {
+            content: [
+              {
                 content: [
                   {
                     marks: [{ attrs: { href: "javascript:alert(1)" }, type: "link" }],
@@ -283,6 +300,27 @@ describe("public reply document validation", () => {
           ),
         { discard: true },
       );
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("accepts a standard emoji node", () =>
+    Effect.gen(function* () {
+      const document: ReintersectDocument = {
+        content: [
+          {
+            content: [
+              { text: "nice ", type: "text" },
+              { attrs: { name: "joy" }, type: "emoji" },
+            ],
+            type: "paragraph",
+          },
+        ],
+        type: "doc",
+      };
+
+      const prepared = yield* prepareReplyDocument(document, { principal });
+
+      expect(prepared.document).toEqual(document);
     }).pipe(Effect.provide(TestLayer)),
   );
 

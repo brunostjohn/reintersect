@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-reactions-without-proposal",
+  "referenceTime": "2026-09-19T18:00:00.000Z",
+  "timezone": "America/New_York",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Q3 onboarding survey results"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-ines",
+      "displayName": "Ines"
+    },
+    {
+      "memberId": "member-kofi",
+      "displayName": "Kofi"
+    },
+    {
+      "memberId": "member-rae",
+      "displayName": "Rae"
+    },
+    {
+      "memberId": "member-sam",
+      "displayName": "Sam"
+    },
+    {
+      "memberId": "member-yuki",
+      "displayName": "Yuki"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "survey-post",
+      "kind": "post",
+      "authorMemberId": "member-ines",
+      "parentMessageId": null,
+      "createdAt": "2026-09-19T14:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sharing the Q3 onboarding survey results. 212 new workspaces responded, up from 140 last quarter. Median time to first invite dropped from 3 days to 1.5 days after the checklist launch. The most common complaint is still the calendar integration setup, mentioned by 31% of respondents. Satisfaction with the welcome email held steady at 4.2 out of 5. Full breakdown is in the usual folder; nothing needs a call from anyone, this is just so everyone has the numbers."
+        }
+      ],
+      "reactions": [
+        {
+          "emoji": "👍",
+          "count": 4,
+          "memberIds": ["member-kofi", "member-rae", "member-sam", "member-yuki"]
+        },
+        {
+          "emoji": "🎉",
+          "count": 2,
+          "memberIds": ["member-kofi", "member-rae"]
+        }
+      ]
+    },
+    {
+      "messageId": "survey-thanks",
+      "kind": "reply",
+      "authorMemberId": "member-sam",
+      "parentMessageId": "survey-post",
+      "createdAt": "2026-09-19T14:25:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Great numbers, thanks for pulling these together."
+        }
+      ]
+    }
+  ]
+}

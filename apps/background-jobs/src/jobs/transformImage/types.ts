@@ -1,5 +1,6 @@
 import type { FileUpload } from "@reintersect/database";
-import type { GenericError, S3Error } from "@reintersect/effect/errors";
+import type { EmojiColourMap } from "@reintersect/effect/emojiColours";
+import type { GenericError, ImageTransformError, S3Error } from "@reintersect/effect/errors";
 import type { PlannedVariant } from "@reintersect/effect/imageVariants";
 import type {
   DeleteFilesOptions,
@@ -7,6 +8,7 @@ import type {
   UploadFileOptions,
 } from "@reintersect/effect/services";
 import type { Effect } from "effect";
+import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import { createHash } from "node:crypto";
 import { Match, Option, Schema } from "effect";
 
@@ -21,6 +23,7 @@ export const TransformTargetSchema = Schema.Union(
   Schema.TaggedStruct("user", EntityTargetFields),
   Schema.TaggedStruct("org", EntityTargetFields),
   Schema.TaggedStruct("team", EntityTargetFields),
+  Schema.TaggedStruct("emoji", EntityTargetFields),
   Schema.TaggedStruct("file", { fileUploadId: Schema.String }),
 );
 
@@ -30,10 +33,15 @@ export type TransformFileTarget = Extract<TransformTarget, { readonly _tag: "fil
 
 export type TransformEntityTarget = Exclude<TransformTarget, TransformFileTarget>;
 
+export type TransformStampedEntityTarget = Exclude<
+  TransformEntityTarget,
+  { readonly _tag: "emoji" }
+>;
+
 export const transformTargetId = (target: TransformTarget) =>
   Match.value(target).pipe(
     Match.tag("file", ({ fileUploadId }) => fileUploadId),
-    Match.tag("org", "team", "user", ({ id }) => id),
+    Match.tag("emoji", "org", "team", "user", ({ id }) => id),
     Match.exhaustive,
   );
 
@@ -42,6 +50,7 @@ const entityImageKeyPrefix = (target: TransformEntityTarget) =>
     Match.tag("user", ({ id }) => `userProfiles/${id}/`),
     Match.tag("org", ({ id }) => `orgProfiles/${id}/`),
     Match.tag("team", ({ id }) => `${id}/banner/`),
+    Match.tag("emoji", ({ id }) => `customEmoji/${id}/`),
     Match.exhaustive,
   );
 
@@ -78,8 +87,16 @@ export interface CompleteFileTransformOptions {
 
 export interface StampEntityImageOptions {
   readonly expectedImage: string;
-  readonly target: TransformEntityTarget;
+  readonly target: TransformStampedEntityTarget;
   readonly transformedAt: Date;
+}
+
+export interface StampCustomEmojiImageOptions {
+  readonly id: string;
+  readonly expectedImage: string;
+  readonly transformedAt: Date;
+  readonly imageAnimated: boolean;
+  readonly colourMap: Option.Option<EmojiColourMap>;
 }
 
 export interface TransformImageDatabase {
@@ -96,6 +113,14 @@ export interface TransformImageDatabase {
   readonly stampEntityImage: (
     options: StampEntityImageOptions,
   ) => Effect.Effect<number, GenericError>;
+  readonly stampCustomEmojiImage: (
+    options: StampCustomEmojiImageOptions,
+  ) => Effect.Effect<number, GenericError>;
+}
+
+export interface ScheduleEmojiCaptionOptions {
+  readonly id: string;
+  readonly image: string;
 }
 
 export interface TransformImageCapabilities {
@@ -107,6 +132,12 @@ export interface TransformImageCapabilities {
   readonly probe: ImageTransformService["probe"];
   readonly render: ImageTransformService["renderVariant"];
   readonly encodeBlurhash: ImageTransformService["encodeBlurhash"];
+  readonly colourMap: (
+    source: Uint8Array,
+  ) => Effect.Effect<Option.Option<EmojiColourMap>, ImageTransformError>;
+  readonly scheduleEmojiCaption: (
+    options: ScheduleEmojiCaptionOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
 }
 
 export interface RunTransformImageOptions extends TransformImageCapabilities {

@@ -9,6 +9,7 @@ import Mail from "@lucide/svelte/icons/mail";
 import Plug from "@lucide/svelte/icons/plug";
 import Settings from "@lucide/svelte/icons/settings";
 import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
+import SmilePlus from "@lucide/svelte/icons/smile-plus";
 import User from "@lucide/svelte/icons/user";
 import Users from "@lucide/svelte/icons/users";
 import { goto } from "$app/navigation";
@@ -36,13 +37,13 @@ export interface SettingsNavigationGroup {
 interface GetSettingsNavigationOptions {
   isAdminOrOwner: boolean;
   isDesktop: boolean;
-  managedCircles?: ManagedCircleNavigationItem[];
+  memberCircles?: MemberCircleNavigationItem[];
   pendingInvitesCount: number;
   hasAgentsFeatureFlag?: boolean;
   agentsLabel: string;
 }
 
-export interface ManagedCircleNavigationItem {
+export interface MemberCircleNavigationItem {
   emoji: string;
   name: string;
   slug: string;
@@ -64,7 +65,7 @@ export const gotoWithinSettings = (href: string) => {
 export const getSettingsNavigation = ({
   isAdminOrOwner,
   isDesktop,
-  managedCircles = [],
+  memberCircles = [],
   pendingInvitesCount,
   hasAgentsFeatureFlag = false,
   agentsLabel,
@@ -128,6 +129,12 @@ export const getSettingsNavigation = ({
         href: "/settings/workspace/profile",
         mustExactMatch: true,
       },
+      {
+        id: "workspace-emoji",
+        name: "Emoji",
+        icon: SmilePlus,
+        href: "/settings/workspace/emoji",
+      },
       ...(isAdminOrOwner
         ? [
             {
@@ -174,12 +181,12 @@ export const getSettingsNavigation = ({
         : []),
     ],
   },
-  ...(managedCircles.length > 0
+  ...(memberCircles.length > 0
     ? [
         {
           id: "circles",
           name: "Your circles",
-          subsections: managedCircles.map(({ emoji, name, slug, visibility }) => ({
+          subsections: memberCircles.map(({ emoji, name, slug, visibility }) => ({
             id: `circle-${slug}`,
             name,
             emoji,

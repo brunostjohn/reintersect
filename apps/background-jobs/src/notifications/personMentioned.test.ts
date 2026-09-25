@@ -1,8 +1,10 @@
+import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { NotificationsTest, NotificationsTestLayer } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
+import { AiObservabilityTestLayer, S3TestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
-import { vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import { schedulePostMentionNotifications } from "#jobs/mentionNotificationScheduling";
 import {
   PersonMentionedInCommentNotification,
@@ -100,6 +102,15 @@ interface MentionDefinitionForTest {
     rows: ReadonlyArray<{ id: string; memberId: string }>,
     payload: { commentId: string; mentionedMemberId: string; postId: string },
   ) => Effect.Effect<void>;
+  create: (
+    payload: { commentId: string; mentionedMemberId: string; postId: string },
+    context: { actorId?: string },
+  ) => Effect.Effect<MentionNotificationForTest, unknown>;
+}
+
+interface MentionNotificationForTest {
+  richSubject?: JSONContent;
+  subject: string;
 }
 
 const postMention = PersonMentionedInPostNotification as unknown as MentionDefinitionForTest;
@@ -118,6 +129,39 @@ const RelevancePrismaLayer = Layer.succeed(PrismaService, {
       Effect.succeed(
         [{ id: "comment-1", postId: "post-1" }].filter(({ id }) => where.id.in.includes(id)),
       ),
+  },
+} as never);
+
+const CUSTOM_EMOJI = { type: "customEmoji", attrs: { id: "emoji-1", name: "party" } };
+const paragraph = (content: JSONContent[]): JSONContent => ({
+  type: "doc",
+  content: [{ type: "paragraph", content }],
+});
+const mentionPerson = (id: string, firstName: string) => ({
+  id,
+  user: { firstName, image: null, imageTransformedAt: null },
+});
+
+const RichTitlePrismaLayer = Layer.succeed(PrismaService, {
+  member: {
+    findUniqueOrThrow: ({ where }: { where: { id: string } }) =>
+      Effect.succeed(
+        where.id === "member-1"
+          ? mentionPerson("member-1", "Ada")
+          : mentionPerson("member-2", "Fabia"),
+      ),
+  },
+  teamMessageBoardPost: {
+    findFirstOrThrow: () =>
+      Effect.succeed({
+        id: "post-1",
+        title: paragraph([{ type: "text", text: "Launch " }, CUSTOM_EMOJI]),
+        content: paragraph([{ type: "text", text: "Post body" }]),
+        team: { id: "team-1", name: "Circle", slug: "circle" },
+        comments: [
+          { content: paragraph([{ type: "text", text: "Reply body" }]), repliesToId: null },
+        ],
+      }),
   },
 } as never);
 
@@ -222,4 +266,34 @@ describe("mention notification relevance", () => {
       expect(relevance.scheduled).toStrictEqual([]);
     }).pipe(Effect.provide(Layer.merge(RelevancePrismaLayer, relevance.layer)));
   });
+});
+
+describe("mention notification subjects", () => {
+  beforeEach(() => {
+    vi.stubEnv("IN_PLAYWRIGHT", "true");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.effect("splice a custom emoji post title into the rich subject", () =>
+    Effect.gen(function* () {
+      const inPost = yield* postMention.create(mentionPayload, { actorId: "member-1" });
+      const inComment = yield* commentMention.create(mentionPayload, { actorId: "member-1" });
+
+      expect(inPost.subject).toBe("Ada mentioned you in “Launch :party:”");
+      expect(inPost.richSubject).toStrictEqual(
+        paragraph([
+          { type: "text", text: "Ada mentioned you in “Launch " },
+          CUSTOM_EMOJI,
+          { type: "text", text: "”" },
+        ]),
+      );
+      expect(inComment.subject).toBe("Ada mentioned you in a reply to “Launch :party:”");
+      expect(inComment.richSubject?.content?.[0]?.content).toContainEqual(CUSTOM_EMOJI);
+    }).pipe(
+      Effect.provide(Layer.mergeAll(RichTitlePrismaLayer, S3TestLayer, AiObservabilityTestLayer)),
+    ),
+  );
 });

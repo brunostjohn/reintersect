@@ -4,6 +4,7 @@ import type { ComponentProps } from "svelte";
 import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
 import Frecency from "@reintersect/frecency";
 import { exitSuggestion, type SuggestionOptions } from "@tiptap/suggestion";
+import { Array, Option, pipe } from "effect";
 import Fuse from "fuse.js";
 import { useSuggestionState } from "#svelte/editor/editorExtensions/suggestionState.svelte.ts";
 import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
@@ -14,6 +15,9 @@ import {
   updateFloatingPosition,
 } from "../floatingPosition";
 import EmojiList from "./EmojiList.svelte";
+import { type CustomEmojiSuggestionItem, mergeSuggestionItems } from "./emojiSuggestionItems";
+
+const EMOJI_SUGGESTION_POOL = 50;
 
 export const emojiFrecency = new Frecency({
   key: "emoji-picker",
@@ -36,9 +40,30 @@ export const emojiSuggestion = {
       minMatchCharLength: 2,
     });
 
-    const results = fuse.search(query.toLowerCase());
+    const normalizedQuery = query.toLowerCase();
+    const results = fuse.search(normalizedQuery);
+    const custom = Option.match(Option.fromNullable(editor.storage.customEmoji?.adapter), {
+      onNone: (): CustomEmojiSuggestionItem[] => [],
+      onSome: (adapter) =>
+        pipe(
+          adapter.offered,
+          Array.filter((record) => record.name.includes(normalizedQuery)),
+          Array.map(
+            (record): CustomEmojiSuggestionItem => ({
+              kind: "custom",
+              record,
+              sourceLabel: adapter.sourceOf(record).name,
+            }),
+          ),
+        ),
+    });
 
-    return results.map(({ item }) => item);
+    return mergeSuggestionItems({
+      standard: results.map(({ item }) => item),
+      custom,
+      query,
+      limit: EMOJI_SUGGESTION_POOL,
+    });
   },
   render: () => {
     let renderer: SvelteRenderer<typeof EmojiList, ComponentProps<typeof EmojiList>> | null = null;
@@ -51,7 +76,7 @@ export const emojiSuggestion = {
     const suggestionState = useSuggestionState();
 
     return {
-      onStart: ({ items, clientRect, command, query, editor }) => {
+      onStart: ({ items, clientRect, command, query, editor, range }) => {
         if (query.trim().length < 2) return;
 
         currentEditor = editor;
@@ -66,6 +91,8 @@ export const emojiSuggestion = {
             items,
             command,
             query,
+            editor,
+            range,
           },
           element: container,
           context: new Map(),

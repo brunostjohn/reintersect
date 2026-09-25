@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import type { Emoji } from "@reintersect/ui/emojiPicker";
   import Gavel from "@lucide/svelte/icons/gavel";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
@@ -17,7 +16,7 @@
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
-    onSubmitReaction?: (e: Emoji) => void;
+    onSubmitReaction?: (emoji: string) => void;
     onExecute: () => void;
     onResolve: () => void;
     variant?: "default" | "floating";
@@ -51,8 +50,7 @@
     onResolve();
   };
 
-  const handleSubmitReaction = (e: Emoji) => {
-    const emoji = e.skins[0].native;
+  const handleSubmitReaction = (emoji: string) => {
     reactionPickerOpen = false;
     analytics.capture("post_reaction_selected", {
       action: "add",
@@ -69,7 +67,7 @@
         createdAt: Date.now(),
       }),
     );
-    onSubmitReaction?.(e);
+    onSubmitReaction?.(emoji);
   };
 </script>
 
@@ -80,7 +78,8 @@
         {#snippet child({ props: tooltipProps })}
           <MessageBoardPostReactionPicker
             bind:open={reactionPickerOpen}
-            onEmojiClick={handleSubmitReaction}
+            teamId={post.teamId}
+            onReactionSelect={handleSubmitReaction}
           >
             <Popover.Trigger>
               {#snippet child({ props: popoverProps })}

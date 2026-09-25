@@ -6,7 +6,9 @@
 
   const isSettingsIndexRoute = $derived(page.url.pathname === "/settings");
   const circleSettingsRoute = $derived(
-    /^\/settings\/circle\/([^/]+)(?:\/(access|general|members))?$/.exec(page.url.pathname),
+    /^\/settings\/circle\/([^/]+)(?:\/(access|general|members|emoji|memory|notifications))?$/.exec(
+      page.url.pathname,
+    ),
   );
   const isCircleSettingsLeafRoute = $derived(Boolean(circleSettingsRoute?.[2]));
   const ariaLabel = $derived.by(() => {

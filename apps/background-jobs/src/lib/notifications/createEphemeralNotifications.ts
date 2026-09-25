@@ -10,6 +10,8 @@ export const createEphemeralNotifications = Effect.fn("notifications.createEphem
     {
       body,
       subject,
+      richSubject,
+      richBody,
       avatar,
       redirectUrl,
       data,
@@ -31,6 +33,8 @@ export const createEphemeralNotifications = Effect.fn("notifications.createEphem
           memberId,
           subject,
           body,
+          richSubject: richSubject ?? null,
+          richBody: richBody ?? null,
           isRead: false,
           isArchived: false,
           isSnoozed: false,

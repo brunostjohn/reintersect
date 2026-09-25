@@ -4,8 +4,10 @@
   import Bell from "@lucide/svelte/icons/bell";
   import { FacehashAvatar } from "@reintersect/ui";
   import { cn } from "@reintersect/ui/utils";
+  import { setContext, untrack } from "svelte";
   import NotificationAvatarImage from "$lib/components/notifications/NotificationAvatarImage.svelte";
   import { workflowIdToIconMap } from "$lib/components/notifications/NotificationItem.svelte";
+  import NotificationText from "$lib/components/notifications/NotificationText.svelte";
   import { getNotificationVisual } from "$lib/components/notifications/notificationVisual";
   import ReplyAuthorAvatars from "$lib/components/notifications/ReplyAuthorAvatars.svelte";
   import { toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
@@ -18,9 +20,12 @@
     >;
     organizationId?: string;
     closeToast?: () => void;
+    contexts?: Map<unknown, unknown>;
   }
 
-  const { notification, organizationId, closeToast }: Props = $props();
+  const { notification, organizationId, closeToast, contexts }: Props = $props();
+
+  for (const [key, value] of untrack(() => contexts) ?? []) setContext(key, value);
 
   const notificationVisual = $derived(
     getNotificationVisual({ avatar: notification.avatar, data: notification.data }),
@@ -84,10 +89,22 @@
     </div>
     <div>
       <div class="flex items-center gap-1 align-middle">
-        <p class="mb-1 text-lg font-semibold leading-tight">{notification.subject}</p>
+        <NotificationText
+          plain={notification.subject ?? ""}
+          rich={notification.richSubject}
+          type="title"
+          memoKey={`${notification.id}:subject:${notification.updatedAt}`}
+          class="mb-1 text-lg font-semibold leading-tight"
+        />
       </div>
       <div class="flex items-center gap-2 align-middle">
-        <p class="max-w-screen-md text-sm text-muted-foreground">{notification.body}</p>
+        <NotificationText
+          plain={notification.body}
+          rich={notification.richBody}
+          type="comments"
+          memoKey={`${notification.id}:body:${notification.updatedAt}`}
+          class="max-w-screen-md text-sm text-muted-foreground"
+        />
       </div>
     </div>
   </div>

@@ -23,11 +23,13 @@
   import PencilRulerIcon from "@lucide/svelte/icons/pencil-ruler";
   import PlugZapIcon from "@lucide/svelte/icons/plug-zap";
   import SearchIcon from "@lucide/svelte/icons/search";
+  import SmileIcon from "@lucide/svelte/icons/smile";
   import SquareTerminalIcon from "@lucide/svelte/icons/square-terminal";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import UploadIcon from "@lucide/svelte/icons/upload";
   import { Shimmer } from "@reintersect/ui";
   import { ToolkitLogo } from "$lib/components/connections";
+  import ShortcodeText from "$lib/components/ui/ShortcodeText.svelte";
 
   interface Props {
     activity: PartActivity;
@@ -82,6 +84,8 @@
     <CircleHelpIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "search"}
     <SearchIcon class="size-4 shrink-0" />
+  {:else if activity.icon.type === "smile"}
+    <SmileIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "terminal"}
     <SquareTerminalIcon class="size-4 shrink-0" />
   {:else if activity.icon.type === "toolkit"}
@@ -114,6 +118,8 @@
           {segment.text}
         {/if}
       {/each}
+    {:else if activity.labelShortcodes}
+      <ShortcodeText text={activity.label} />
     {:else}
       {activity.label}
     {/if}

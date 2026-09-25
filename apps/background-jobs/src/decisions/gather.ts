@@ -8,13 +8,20 @@ import {
   prepareDecisionConversation,
 } from "@reintersect/decisions";
 import { userDisplayName } from "@reintersect/effect/utils";
+import { getCustomEmojiAttrs } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import {
   type ProjectedSegment,
   projectDocumentSegments,
 } from "@reintersect/tiptap/isomorphic/projection";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { gatherRelatedMemories } from "#decisions/gatherMemories";
+import {
+  type DECISION_REACTION_QUERY,
+  decisionMessageReactions,
+  gatherDecisionReactions,
+} from "#decisions/gatherReactions";
 import { loadDecisionObjectReferences } from "#decisions/gatherReferences";
+import { collectShortcodes, resolveCustomEmojiLegend } from "#emoji/customEmojiLegend";
 
 const DECISION_CONVERSATION_MAX_LENGTH = 200_000;
 
@@ -27,11 +34,15 @@ class DecisionConversationTooLargeError extends Schema.TaggedError<DecisionConve
 ) {}
 
 type PostForDecision = Prisma.TeamMessageBoardPostGetPayload<{
-  include: { author: { include: { user: true } }; team: true };
+  include: {
+    author: { include: { user: true } };
+    team: true;
+    reactions: typeof DECISION_REACTION_QUERY;
+  };
 }>;
 
 type CommentForDecision = Prisma.TeamMessageBoardPostCommentGetPayload<{
-  include: { author: { include: { user: true } } };
+  include: { author: { include: { user: true } }; reactions: typeof DECISION_REACTION_QUERY };
 }>;
 
 interface MemberReference {
@@ -66,6 +77,11 @@ const mentionedMemberId = (segment: ProjectedSegment): Option.Option<string> =>
   segment.type === "mention" && segment.attrs.itemType === "person"
     ? Option.some(segment.attrs.id)
     : Option.none();
+
+const segmentTexts = (segments: readonly ProjectedSegment[]) =>
+  Array.filterMap(segments, (segment) =>
+    segment.type === "text" ? Option.some(segment.text) : Option.none(),
+  );
 
 const uniqueMembers = (members: readonly MemberReference[]) =>
   Array.dedupeWith(members, (left, right) => left.memberId === right.memberId);
@@ -143,6 +159,8 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
 }: GatherDecisionConversationOptions) {
   const db = yield* PrismaService;
 
+  const reactions = yield* gatherDecisionReactions({ orgId: post.team.orgId, post, comments });
+
   const authorMembers = [
     { memberId: post.author.id, ...memberNames(post.author) },
     ...Array.map(comments, (comment) => ({
@@ -174,6 +192,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     projectedSegments,
     Array.filterMap(mentionedMemberId),
     Array.append(requestedByMemberId),
+    Array.appendAll(reactions.reactorMemberIds),
     HashSet.fromIterable,
     Array.fromIterable,
   );
@@ -219,6 +238,19 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     projectedSegments,
     requestedByMemberId,
   });
+  const customEmoji = yield* resolveCustomEmojiLegend({
+    orgId: post.team.orgId,
+    names: collectShortcodes(segmentTexts(projectedSegments)),
+    refs: [
+      ...getCustomEmojiAttrs(
+        post.title,
+        post.content,
+        ...Array.map(comments, (comment) => comment.content),
+        ...Array.map(Option.toArray(resolutionNote), (note) => note.document),
+      ),
+      ...reactions.customEmojiRefs,
+    ],
+  });
   const memoryBackground = yield* gatherRelatedMemories({
     organizationId: post.team.orgId,
     projectedSegments,
@@ -258,6 +290,11 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
           segments: projectedPost,
         }),
       ],
+      ...decisionMessageReactions({
+        signals: reactions.signalsByMessageId,
+        messageId: post.id,
+        memberIds,
+      }),
     },
     ...Array.map(projectedComments, ({ comment, segments }) => ({
       messageId: comment.id,
@@ -266,6 +303,11 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       parentMessageId: comment.repliesToId ?? post.id,
       createdAt: comment.createdAt.toISOString(),
       content: decisionSegments({ memberIds, references: objectReferences.byKey, segments }),
+      ...decisionMessageReactions({
+        signals: reactions.signalsByMessageId,
+        messageId: comment.id,
+        memberIds,
+      }),
     })),
     ...resolutionNoteMessages,
   ];
@@ -287,6 +329,16 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     members,
     references: objectReferences.references,
     messages,
+    ...Array.match(customEmoji, {
+      onEmpty: () => ({}),
+      onNonEmpty: (entries) => ({
+        customEmoji: Array.map(entries, (entry) => ({
+          name: `:${entry.name}:`,
+          meaning: entry.meaning,
+          removed: entry.removed,
+        })),
+      }),
+    }),
   };
   const encodedLength = JSON.stringify(unvalidatedConversation).length;
 
@@ -302,6 +354,16 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
   );
 
   const prepared = yield* prepareDecisionConversation(conversation);
+
+  yield* Effect.annotateCurrentSpan({
+    "decision.conversation.reaction_count": Array.reduce(
+      prepared.conversation.messages,
+      0,
+      (total, message) =>
+        total + Array.reduce(message.reactions ?? [], 0, (sum, reaction) => sum + reaction.count),
+    ),
+    "decision.conversation.custom_emoji_count": customEmoji.length,
+  });
 
   return prepared.conversation;
 });

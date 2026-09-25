@@ -81,7 +81,12 @@ const replay = Effect.gen(function* () {
         query,
         userId: user.id,
       });
-      const answer = yield* searchAnswerText({ query, route, sources });
+      const answer = yield* searchAnswerText({
+        orgId: organizationId,
+        query,
+        route,
+        sources,
+      });
       const summary = Option.match(answer, {
         onNone: () => ({ latencyMs: 0, citations: 0, answer: "none" }),
         onSome: ({ answer: text, citations, latencyMs }) => ({

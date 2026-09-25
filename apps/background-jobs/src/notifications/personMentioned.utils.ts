@@ -5,6 +5,7 @@ import { profileName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Config, Effect, Option } from "effect";
 import { generateText } from "#ai";
+import { customEmojiLegendBlock, customEmojiLegendForTexts } from "#emoji/legendForTexts";
 
 export const PERSON_MENTION_PROMPT_VERSION = "2026-08-28.1";
 
@@ -88,6 +89,7 @@ interface BuildPersonMentionPromptOptions {
   sourceText: string;
   sourceType: SummarizePersonMentionOptions["sourceType"];
   location: string;
+  customEmojiLegend?: string;
 }
 
 export const buildPersonMentionPrompt = ({
@@ -96,6 +98,7 @@ export const buildPersonMentionPrompt = ({
   sourceText,
   sourceType,
   location,
+  customEmojiLegend = "",
 }: BuildPersonMentionPromptOptions) => `Write one notification sentence explaining why the author mentioned the notification recipient.
 
 Author: ${actorName}
@@ -113,7 +116,7 @@ Rules:
 
 <source>
 ${sourceText}
-</source>`;
+</source>${customEmojiLegendBlock(customEmojiLegend)}`;
 
 export const summarizePersonMention = Effect.fn("summarizePersonMention")(function* ({
   actor,
@@ -138,12 +141,17 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
       .join(" in ");
     const actorName = profileName(actor.user, "the author");
     const recipientName = profileName(recipient.user, "the recipient");
+    const customEmojiLegend = yield* customEmojiLegendForTexts({
+      orgId: actor.organizationId,
+      texts: [sourceText],
+    });
     const prompt = buildPersonMentionPrompt({
       actorName,
       recipientName,
       sourceText: yield* renderRecipientMentionSource(sourceType, sourceContent, recipient),
       sourceType,
       location,
+      customEmojiLegend,
     });
 
     return yield* generateText({

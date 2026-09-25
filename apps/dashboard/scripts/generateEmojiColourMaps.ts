@@ -1,118 +1,84 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
+import {
+  EMOJI_COLOUR_SAMPLE_SIZE,
+  type EmojiColourMap,
+  emojiColourMapFromPalette,
+  type PaletteColour,
+} from "@reintersect/effect/emojiColours";
 import { emojiData } from "@reintersect/ui/emoji";
 import { Presets, SingleBar } from "cli-progress";
 // @ts-expect-error - yeah it has no types, fck off
 import colorthief from "colorthief";
+import { Array, Effect, Option } from "effect";
 
 GlobalFonts.registerFromPath(join(__dirname, "AppleColorEmoji.ttf"), "AppleColorEmoji");
 
-export interface ColourMap {
-  backgroundStyle: string[];
-  textStyle: string;
-  borderStyleReacted: string[];
-  borderStyleUnreacted: string[];
-}
+const EMOJI_FONT = "175px AppleColorEmoji";
 
-const colorLuminance = (hex: string, lum: number) => {
-  hex = String(hex).replace(/[^0-9a-f]/gi, "");
-  if (hex.length < 6) {
-    hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
-  }
-  lum = lum || 0;
-
-  let rgb = "#";
-
-  let c: number | string;
-  let i: number;
-  for (i = 0; i < 3; i++) {
-    c = parseInt(hex.substr(i * 2, 2), 16);
-    c = Math.round(Math.min(Math.max(0, c + c * lum), 255)).toString(16);
-    rgb += ("00" + c).substr(c.length);
-  }
-
-  return rgb;
-};
-
-export const generateEmojiColourMaps = async () => {
-  console.log("Generating emoji colour maps...");
-  const bar = new SingleBar(
-    { format: "generating emoji map [{bar}] {percentage}% | ETA: {eta}s | {value}/{total}" },
-    Presets.shades_grey,
-  );
-  bar.start(Object.keys(emojiData.emojis).length, 0);
-
-  const emojiMaps: Record<string, ColourMap> = {};
-
-  for (const {
-    skins: [{ native: emojiText }],
-  } of Object.values(emojiData.emojis)) {
-    await processOneEmoji(emojiText, emojiMaps);
-    bar.increment();
-  }
-
-  bar.stop();
-  console.log("Generated emoji colour maps!");
-
-  await writeFile(join(__dirname, "emojiMaps.json"), JSON.stringify(emojiMaps));
-};
-
-const processOneEmoji = async (emojiText: string, emojiMaps: Record<string, ColourMap> = {}) => {
-  const canvas = createCanvas(200, 200);
+const processOneEmoji = async (emojiText: string): Promise<Option.Option<EmojiColourMap>> => {
+  const canvas = createCanvas(EMOJI_COLOUR_SAMPLE_SIZE, EMOJI_COLOUR_SAMPLE_SIZE);
   const ctx = canvas.getContext("2d");
-  ctx.font = "175px AppleColorEmoji";
+  ctx.font = EMOJI_FONT;
 
   const measured = ctx.measureText(emojiText);
-  ctx.strokeText(emojiText, 0, measured.actualBoundingBoxAscent, 200);
+  ctx.strokeText(emojiText, 0, measured.actualBoundingBoxAscent, EMOJI_COLOUR_SAMPLE_SIZE);
   const image = canvas.toBuffer("image/png");
   if (!image || image.length === 0) {
     console.error("Failed to get image for", emojiText);
-    return;
+    return Option.none();
   }
   if (!colorthief) {
     console.error("colorthief is undefined");
-    return;
+    return Option.none();
   }
   if (!colorthief.getPalette) {
     console.error("Failed to get palette for", emojiText);
-    return;
+    return Option.none();
   }
 
-  const palette = colorthief.getPalette(image) as Promise<[number, number, number][]>;
+  const palette = colorthief.getPalette(image) as Promise<PaletteColour[]>;
   if (!palette) {
     console.error("Failed to get palette for", emojiText);
-    return;
+    return Option.none();
   }
 
   const paletteArray = await palette;
 
   if (!paletteArray || paletteArray.length === 0) {
     console.error("Palette array is empty for", emojiText);
-    return;
+    return Option.none();
   }
 
-  const hex = (r: number, g: number, b: number) =>
-    `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`;
-  emojiMaps[emojiText] = {
-    backgroundStyle: paletteArray
-      ?.slice(0, 3)
-      .map(([r, g, b]) => hex(r, g, b))
-      .map((c) => colorLuminance(c, -0.2))
-      .sort(),
-    textStyle: colorLuminance(
-      paletteArray.map(([r, g, b]) => hex(r, g, b)).toSorted()?.[
-        Math.round((paletteArray.length / 4) * 3)
-      ] ?? "#000000",
-      0.9,
+  return Option.some(emojiColourMapFromPalette(paletteArray));
+};
+
+export const generateEmojiColourMaps = async () => {
+  console.log("Generating emoji colour maps...");
+  const emojiTexts = Array.map(
+    Object.values(emojiData.emojis),
+    ({ skins: [{ native: emojiText }] }) => emojiText,
+  );
+  const bar = new SingleBar(
+    { format: "generating emoji map [{bar}] {percentage}% | ETA: {eta}s | {value}/{total}" },
+    Presets.shades_grey,
+  );
+  bar.start(emojiTexts.length, 0);
+
+  const entries = await Effect.runPromise(
+    Effect.forEach(emojiTexts, (emojiText) =>
+      Effect.promise(() => processOneEmoji(emojiText)).pipe(
+        Effect.map(Option.map((emojiMap) => [emojiText, emojiMap] as const)),
+        Effect.tap(() => Effect.sync(() => bar.increment())),
+      ),
     ),
-    borderStyleReacted: paletteArray
-      .slice(0, 3)
-      .map(([r, g, b]) => hex(r, g, b))
-      .map((c) => colorLuminance(c, -0.2)),
-    borderStyleUnreacted: paletteArray
-      .slice(0, 3)
-      .map(([r, g, b]) => hex(r, g, b))
-      .map((c) => `${c}a0`),
-  };
+  );
+
+  bar.stop();
+  console.log("Generated emoji colour maps!");
+
+  const emojiMaps = Object.fromEntries(Array.getSomes(entries));
+
+  await writeFile(join(__dirname, "emojiMaps.json"), JSON.stringify(emojiMaps));
 };

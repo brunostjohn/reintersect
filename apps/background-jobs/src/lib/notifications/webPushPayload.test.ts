@@ -85,6 +85,43 @@ describe("serializeWebPushPayload", () => {
     expect(decoded.data.subject).toMatch(/…$/u);
   });
 
+  it("drops rich text before fitting the plain-text envelope", () => {
+    const richBody = {
+      type: "doc",
+      content: Array.from({ length: 130 }, (_, index) => ({
+        type: "paragraph",
+        content: [{ type: "text", text: `Rich paragraph ${index} with filler text.` }],
+      })),
+    };
+
+    expect(byteLength(JSON.stringify(richBody))).toBeGreaterThan(12_000);
+
+    const payload = serializeWebPushPayload({
+      dismissedNotificationIds: [],
+      delivery: { ...delivery, richSubject: { type: "doc", content: [] }, richBody },
+    });
+
+    assert(payload !== undefined);
+
+    const parsed = parse<{ data: Record<string, unknown> }>(payload);
+    expect(parsed.data).not.toHaveProperty("richSubject");
+    expect(parsed.data).not.toHaveProperty("richBody");
+    expect(parsed.data.body).toBe(delivery.body);
+  });
+
+  it("drops null rich text from the payload", () => {
+    const payload = serializeWebPushPayload({
+      dismissedNotificationIds: [],
+      delivery: { ...delivery, richSubject: null, richBody: null },
+    });
+
+    assert(payload !== undefined);
+
+    const parsed = parse<{ data: Record<string, unknown> }>(payload);
+    expect(parsed.data).not.toHaveProperty("richSubject");
+    expect(parsed.data).not.toHaveProperty("richBody");
+  });
+
   it("rejects envelopes whose non-visible metadata cannot fit", () => {
     expect(
       serializeWebPushPayload({

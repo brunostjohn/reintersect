@@ -117,6 +117,31 @@ describe("Tiptap document validation", () => {
     }),
   );
 
+  it.effect("accepts a custom emoji in every sendable content type", () =>
+    Effect.forEach(["posts", "comments", "messages", "title", "agentPrompt"] as const, (type) =>
+      validateTiptapDocument({
+        type,
+        document: documentWith([{ type: "customEmoji", attrs: { id: "emoji-1", name: "party" } }]),
+      }),
+    ).pipe(Effect.tap((documents) => Effect.sync(() => expect(documents).toHaveLength(5)))),
+  );
+
+  it.effect("rejects a custom emoji whose name is invalid with its attrs path", () =>
+    Effect.gen(function* () {
+      const result = yield* validateTiptapDocument({
+        type: "comments",
+        document: documentWith([
+          { type: "customEmoji", attrs: { id: "emoji-1", name: "Bad Name" } },
+        ]),
+      }).pipe(Effect.either);
+
+      expect(Either.isLeft(result)).toBe(true);
+      if (Either.isLeft(result)) {
+        expect(String(result.left)).toContain('["content"][0]["content"][1]["attrs"]');
+      }
+    }),
+  );
+
   it("keeps lenient persistence decoding separate from extension validation", () => {
     const result = Schema.decodeUnknownEither(TiptapContentSchema)(
       documentWith([{ type: "futureWidget", attrs: { anything: true } }]),

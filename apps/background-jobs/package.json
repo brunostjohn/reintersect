@@ -55,6 +55,10 @@
       "types": "./src/exports/memory.ts",
       "default": "./src/exports/memory.ts"
     },
+    "./emoji": {
+      "types": "./src/exports/emoji.ts",
+      "default": "./src/exports/emoji.ts"
+    },
     "./test": {
       "types": "./src/testFixtures/index.ts",
       "default": "./src/testFixtures/index.ts"
@@ -195,6 +199,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/s3-request-presigner": "catalog:",
+    "@lokesh.dhakar/quantize": "1.4.0",
     "@reintersect/agent-memory": "workspace:*",
     "@reintersect/decisions": "workspace:*",
     "@reintersect/sandbox-image": "workspace:*",

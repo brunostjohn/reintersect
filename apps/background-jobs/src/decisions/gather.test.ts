@@ -45,6 +45,7 @@ describe("decision conversation gathering", () => {
         user: { name: "Post Author", email: "author@example.com" },
       },
       createdAt: new Date("2026-08-14T17:00:00.000Z"),
+      reactions: [],
       title: document([
         {
           type: "mention",
@@ -152,6 +153,7 @@ describe("decision conversation gathering", () => {
         user: { name: "Post Author", email: "author@example.com" },
       },
       createdAt: new Date("2026-08-14T17:00:00.000Z"),
+      reactions: [],
       title: document([
         { type: "text", text: "Plan in " },
         {
@@ -283,6 +285,7 @@ describe("decision conversation gathering", () => {
       user: { name: "Post Author", email: "author@example.com" },
     },
     createdAt: new Date("2026-08-14T17:00:00.000Z"),
+    reactions: [],
     title: document([{ type: "text", text: "Decision" }]),
     content: document([{ type: "text", text: "Decision discussion" }]),
   };
@@ -297,6 +300,7 @@ describe("decision conversation gathering", () => {
     }>;
     comments?: readonly unknown[];
     fetchedMembers?: readonly unknown[];
+    customEmojiRows?: readonly unknown[];
     post?: unknown;
   }
 
@@ -315,6 +319,9 @@ describe("decision conversation gathering", () => {
           Layer.succeed(PrismaService, {
             member: { findMany: vi.fn(() => Effect.succeed(options.fetchedMembers ?? [])) },
             team: { findFirst: () => Effect.succeed(null) },
+            customEmoji: {
+              findMany: vi.fn(() => Effect.succeed(options.customEmojiRows ?? [])),
+            },
           } as never),
           memoryLayer,
         ),
@@ -366,6 +373,7 @@ describe("decision conversation gathering", () => {
           author: { id: "author-1", user: { name: "Post Author", email: "author@example.com" } },
           repliesToId: null,
           createdAt: new Date("2026-08-14T17:30:00.000Z"),
+          reactions: [],
           content: document([{ type: "text", text: "Sounds good, let's do it" }]),
         },
       ];
@@ -379,6 +387,134 @@ describe("decision conversation gathering", () => {
         resolverMemberId: "author-1",
         mode: "reply_and_resolve",
       });
+    }),
+  );
+
+  it.effect("keeps emoji-only replies as written content", () =>
+    Effect.gen(function* () {
+      const reply = (id: string, content: JSONContent) => ({
+        id,
+        author: { id: "author-1", user: { name: "Post Author", email: "author@example.com" } },
+        repliesToId: null,
+        createdAt: new Date("2026-08-14T17:30:00.000Z"),
+        reactions: [],
+        content: document([content]),
+      });
+      const conversation = yield* gatherWithResolution({
+        requestedByMemberId: "author-1",
+        comments: [
+          reply("reply-standard", { type: "emoji", attrs: { name: "thumbsup" } }),
+          reply("reply-custom", {
+            type: "customEmoji",
+            attrs: { id: "emoji-1", name: "ship_it" },
+          }),
+        ],
+      });
+
+      expect(conversation.messages.slice(1).map((message) => message.content)).toEqual([
+        [{ type: "text", text: "👍\n" }],
+        [{ type: "text", text: ":ship_it:\n" }],
+      ]);
+      expect(JSON.stringify(conversation)).not.toContain("(no written content)");
+    }),
+  );
+
+  it.effect("attaches reactions, adds reactors to the members and builds the emoji legend", () => {
+    const memberFindMany = vi.fn(() =>
+      Effect.succeed([
+        { id: "reactor-1", user: { name: "Reacting Member", email: "reactor@example.com" } },
+      ]),
+    );
+    const customEmojiFindMany = vi.fn(() =>
+      Effect.succeed([
+        {
+          id: "emoji-ship",
+          name: "ship_it",
+          activeName: "ship_it",
+          meaning: "approved, ready to ship",
+          caption: null,
+          deletedAt: null,
+        },
+      ]),
+    );
+    const reaction = (emoji: string, memberId: string, minute: number) => ({
+      emoji,
+      createdAt: new Date(Date.UTC(2026, 7, 14, 17, minute)),
+      createdByTeamMember: { memberId },
+    });
+    const layer = Layer.merge(
+      Layer.succeed(PrismaService, {
+        member: { findMany: memberFindMany },
+        team: { findFirst: () => Effect.succeed(null) },
+        customEmoji: { findMany: customEmojiFindMany },
+      } as never),
+      memoryLayer,
+    );
+
+    return Effect.gen(function* () {
+      const conversation = yield* gatherDecisionConversation({
+        post: {
+          ...resolutionPost,
+          reactions: [reaction("custom:emoji-ship", "reactor-1", 5), reaction("👍", "author-1", 6)],
+        } as never,
+        comments: [
+          {
+            id: "reply-1",
+            author: resolutionPost.author,
+            repliesToId: null,
+            createdAt: new Date("2026-08-14T17:30:00.000Z"),
+            reactions: [reaction("👍", "reactor-1", 35)],
+            content: document([{ type: "text", text: "Ready when you are" }]),
+          },
+          {
+            id: "reply-2",
+            author: resolutionPost.author,
+            repliesToId: null,
+            createdAt: new Date("2026-08-14T17:40:00.000Z"),
+            reactions: [],
+            content: document([{ type: "text", text: "Following up" }]),
+          },
+        ] as never,
+        anchorReplyId: Option.none(),
+        resolutionNote: Option.none(),
+        requestedByMemberId: "author-1",
+        referenceTime: "2026-08-14T18:00:00.000Z",
+        timezone: "UTC",
+      });
+
+      expect(memberFindMany).toHaveBeenCalledWith({
+        where: {
+          id: { in: expect.arrayContaining(["author-1", "reactor-1"]) },
+          organizationId: "organization-1",
+        },
+        include: { user: true },
+      });
+      expect(conversation.members).toContainEqual({
+        memberId: "reactor-1",
+        displayName: "Reacting Member",
+        firstName: "Reacting Member",
+      });
+      expect(conversation.messages.map((message) => message.reactions)).toEqual([
+        [
+          { emoji: ":ship_it:", count: 1, memberIds: ["reactor-1"] },
+          { emoji: "👍", count: 1, memberIds: ["author-1"] },
+        ],
+        [{ emoji: "👍", count: 1, memberIds: ["reactor-1"] }],
+        undefined,
+      ]);
+      expect(conversation.messages[2]).not.toHaveProperty("reactions");
+      expect(conversation.customEmoji).toEqual([
+        { name: ":ship_it:", meaning: "approved, ready to ship", removed: false },
+      ]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("omits reactions and the emoji legend when the thread has neither", () =>
+    Effect.gen(function* () {
+      const conversation = yield* gatherWithResolution({ requestedByMemberId: "author-1" });
+
+      expect(conversation.messages[0]).not.toHaveProperty("reactions");
+      expect(conversation).not.toHaveProperty("customEmoji");
     }),
   );
 

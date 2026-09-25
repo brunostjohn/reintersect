@@ -48,6 +48,12 @@ export const memoryFixtureIssues = ({ source, expectation, gold }: MemoryEvalFix
   const appearsIn = (texts: ReadonlyArray<string>, literal: string) =>
     Array.some(texts, (text) => text.toLocaleLowerCase().includes(literal.toLocaleLowerCase()));
   const appearsInSource = (literal: string) => appearsIn(messageTexts, literal);
+  const reactions = Array.flatMap(source.newMessages, (message) => message.reactions ?? []);
+  const emojiTexts = Array.flatten([
+    messageTexts,
+    Array.map(source.priorMessages, (message) => message.text),
+    Array.map(reactions, (reaction) => reaction.emoji),
+  ]);
   const toolNames = pipe(source.newMessages, Array.filterMap(toolNameOf), Array.dedupe);
   const repositoryEvidence = Array.filter(
     source.newMessages,
@@ -105,6 +111,19 @@ export const memoryFixtureIssues = ({ source, expectation, gold }: MemoryEvalFix
           message.from === null ? [] : [message.from],
         ),
         memberHandles,
+      ),
+    ),
+    issuesFor(
+      "a reaction is by someone who is in neither people nor members",
+      missing(
+        Array.flatMap(reactions, (reaction) => reaction.by),
+        rosterHandles,
+      ),
+    ),
+    issuesFor(
+      "a custom emoji legend entry never appears in a message or a reaction",
+      Array.filterMap(source.workspace.customEmoji ?? [], ({ name }) =>
+        appearsIn(emojiTexts, name) ? Option.none() : Option.some(name),
       ),
     ),
     issuesFor(

@@ -120,7 +120,7 @@ describe("planVariants", () => {
     [3000, [1536, 2560]],
   ])("plans jpeg model and download rungs for a %ipx still", (width, expected) => {
     expect(jpegRungs(stillPlan(width))).toStrictEqual(
-      expected.map((rung) => ({ width: rung, format: "jpeg", animated: false })),
+      expected.map((rung) => ({ width: rung, format: "jpeg", animated: false, fit: "width" })),
     );
   });
 
@@ -128,8 +128,8 @@ describe("planVariants", () => {
     expect(
       jpegRungs(planVariants({ context: "attachment", source: { width: 2000, animated: true } })),
     ).toStrictEqual([
-      { width: 1536, format: "jpeg", animated: false },
-      { width: 2000, format: "jpeg", animated: false },
+      { width: 1536, format: "jpeg", animated: false, fit: "width" },
+      { width: 2000, format: "jpeg", animated: false, fit: "width" },
     ]);
   });
 
@@ -137,10 +137,10 @@ describe("planVariants", () => {
     expect(
       planVariants({ context: "attachment", source: { width: 1000, animated: true } }),
     ).toStrictEqual([
-      { width: 320, format: "webp", animated: true },
-      { width: 768, format: "webp", animated: true },
-      { width: 1000, format: "webp", animated: true },
-      { width: 1000, format: "jpeg", animated: false },
+      { width: 320, format: "webp", animated: true, fit: "width" },
+      { width: 768, format: "webp", animated: true, fit: "width" },
+      { width: 1000, format: "webp", animated: true, fit: "width" },
+      { width: 1000, format: "jpeg", animated: false, fit: "width" },
     ]);
   });
 
@@ -161,6 +161,22 @@ describe("planVariants", () => {
       shapes(planVariants({ context: "banner", source: { width: 100, animated: false } })),
     ).toStrictEqual(expected);
   });
+
+  it.each(["avatar", "banner"] as const)("fits every %s rung by width", (context) => {
+    expect(planVariants({ context }).every(({ fit }) => fit === "width")).toBe(true);
+  });
+
+  it.each([
+    [undefined, false],
+    [{ width: 512, animated: false }, false],
+    [{ width: 512, animated: true }, true],
+  ])("plans three webp emoji rungs fitted inside a square for source %j", (source, animated) => {
+    expect(planVariants({ context: "emoji", source })).toStrictEqual([
+      { width: 32, format: "webp", animated, fit: "inside" },
+      { width: 64, format: "webp", animated, fit: "inside" },
+      { width: 128, format: "webp", animated, fit: "inside" },
+    ]);
+  });
 });
 
 describe("selectVariant", () => {
@@ -174,7 +190,7 @@ describe("selectVariant", () => {
     [10, "avif", 320],
   ] as const)("clamps w=%i f=%s to the %i rung", (width, format, expected) => {
     expect(selectVariant({ plan, width, format })).toStrictEqual(
-      Option.some({ width: expected, format, animated: false }),
+      Option.some({ width: expected, format, animated: false, fit: "width" }),
     );
   });
 
@@ -186,7 +202,7 @@ describe("selectVariant", () => {
     [99_999, 2560],
   ])("serves w=%i f=jpeg from the %i jpeg rung", (width, expected) => {
     expect(selectVariant({ plan, width, format: "jpeg" })).toStrictEqual(
-      Option.some({ width: expected, format: "jpeg", animated: false }),
+      Option.some({ width: expected, format: "jpeg", animated: false, fit: "width" }),
     );
   });
 
@@ -197,10 +213,10 @@ describe("selectVariant", () => {
     });
 
     expect(selectVariant({ plan: animatedPlan, width: 800, format: "avif" })).toStrictEqual(
-      Option.some({ width: 768, format: "webp", animated: true }),
+      Option.some({ width: 768, format: "webp", animated: true, fit: "width" }),
     );
     expect(selectVariant({ plan: animatedPlan, width: 5000, format: "jpeg" })).toStrictEqual(
-      Option.some({ width: 1000, format: "webp", animated: true }),
+      Option.some({ width: 1000, format: "webp", animated: true, fit: "width" }),
     );
   });
 
@@ -208,10 +224,21 @@ describe("selectVariant", () => {
     const avatarPlan = planVariants({ context: "avatar" });
 
     expect(selectVariant({ plan: avatarPlan, width: 96, format: "webp" })).toStrictEqual(
-      Option.some({ width: 64, format: "webp", animated: false }),
+      Option.some({ width: 64, format: "webp", animated: false, fit: "width" }),
     );
     expect(selectVariant({ plan: avatarPlan, width: 16, format: "jpeg" })).toStrictEqual(
-      Option.some({ width: 128, format: "jpeg", animated: false }),
+      Option.some({ width: 128, format: "jpeg", animated: false, fit: "width" }),
+    );
+  });
+
+  it.each([
+    [70, 64],
+    [10, 32],
+  ])("serves an emoji request for w=%i from the %i rung", (width, expected) => {
+    expect(
+      selectVariant({ plan: planVariants({ context: "emoji" }), width, format: "webp" }),
+    ).toStrictEqual(
+      Option.some({ width: expected, format: "webp", animated: false, fit: "inside" }),
     );
   });
 
@@ -245,6 +272,14 @@ describe("variant keys", () => {
       `${ORIGINAL_KEY}__v/w128.webp`,
       `${ORIGINAL_KEY}__v/w256.webp`,
       `${ORIGINAL_KEY}__v/w128.jpeg`,
+    ]);
+  });
+
+  it("lists every emoji variant key", () => {
+    expect(allEntityVariantKeys("customEmoji/x/y.png", "emoji")).toStrictEqual([
+      "customEmoji/x/y.png__v/w32.webp",
+      "customEmoji/x/y.png__v/w64.webp",
+      "customEmoji/x/y.png__v/w128.webp",
     ]);
   });
 

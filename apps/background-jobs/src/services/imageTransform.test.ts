@@ -46,6 +46,10 @@ const animated = (format: "gif" | "webp") =>
 
 const stillPng = toBytes(solid(40, 20).png().toBuffer());
 
+const wideStillPng = toBytes(solid(300, 100).png().toBuffer());
+
+const squarePng = toBytes(solid(10, 10).png().toBuffer());
+
 const rotatedJpeg = toBytes(solid(40, 20).withMetadata({ orientation: 6 }).jpeg().toBuffer());
 
 const oversizedSvg = new TextEncoder().encode(
@@ -125,6 +129,7 @@ describe("SharpImageTransformLive", () => {
             width: 20,
             format,
             animated: false,
+            fit: "width",
           });
 
           expect(variant).toMatchObject({
@@ -150,6 +155,7 @@ describe("SharpImageTransformLive", () => {
           width: 80,
           format: "webp",
           animated: false,
+          fit: "width",
         });
 
         expect(variant).toMatchObject({ width: 80, height: 40 });
@@ -167,6 +173,7 @@ describe("SharpImageTransformLive", () => {
           width: 10,
           format: "jpeg",
           animated: false,
+          fit: "width",
         });
 
         expect(variant).toMatchObject({ width: 10, height: 20 });
@@ -184,6 +191,7 @@ describe("SharpImageTransformLive", () => {
           width: 20,
           format: "webp",
           animated: true,
+          fit: "width",
         });
 
         expect(variant).toMatchObject({ width: 20, height: 10, animated: true });
@@ -205,6 +213,7 @@ describe("SharpImageTransformLive", () => {
           width: 20,
           format: "jpeg",
           animated: false,
+          fit: "width",
         });
 
         expect(variant).toMatchObject({ height: 10, animated: false });
@@ -212,6 +221,95 @@ describe("SharpImageTransformLive", () => {
         const probe = yield* images.probe(variant.data);
 
         expect(probe).toEqual({ width: 20, height: 10, format: "jpeg", animated: false, pages: 1 });
+      }),
+    ),
+  );
+
+  it.effect("fits a wide still inside the square rung and keeps its aspect ratio", () =>
+    provideLive(
+      Effect.gen(function* () {
+        const images = yield* ImageTransform;
+
+        const variant = yield* images.renderVariant({
+          source: yield* wideStillPng,
+          width: 32,
+          format: "webp",
+          animated: false,
+          fit: "inside",
+        });
+
+        expect(variant.width).toBe(32);
+        expect(variant.height).toBeLessThanOrEqual(32);
+        expect(Math.abs(variant.width / variant.height - 3)).toBeLessThan(0.3);
+      }),
+    ),
+  );
+
+  it.effect("never upscales a source smaller than the inside rung", () =>
+    provideLive(
+      Effect.gen(function* () {
+        const images = yield* ImageTransform;
+
+        const variant = yield* images.renderVariant({
+          source: yield* stillPng,
+          width: 128,
+          format: "webp",
+          animated: false,
+          fit: "inside",
+        });
+
+        expect(variant).toMatchObject({ width: 40, height: 20 });
+      }),
+    ),
+  );
+
+  it.effect("keeps every frame of an animated source fitted inside the rung", () =>
+    provideLive(
+      Effect.gen(function* () {
+        const images = yield* ImageTransform;
+
+        const variant = yield* images.renderVariant({
+          source: yield* animated("gif"),
+          width: 32,
+          format: "webp",
+          animated: true,
+          fit: "inside",
+        });
+
+        const probe = yield* images.probe(variant.data);
+
+        expect(variant.animated).toBe(true);
+        expect(probe.pages).toBeGreaterThan(1);
+        expect(probe.width).toBeLessThanOrEqual(32);
+        expect(probe.height).toBeLessThanOrEqual(32);
+      }),
+    ),
+  );
+
+  it.effect("reads raw rgba pixels without upscaling a small source", () =>
+    provideLive(
+      Effect.gen(function* () {
+        const images = yield* ImageTransform;
+
+        const sample = yield* images.readRgba(yield* squarePng, { maxSize: 200 });
+
+        expect(sample).toMatchObject({ width: 10, height: 10 });
+        expect(sample.pixels.length).toBe(sample.width * sample.height * 4);
+        expect(Array.from(sample.pixels.subarray(0, 4))).toEqual([RED.r, RED.g, RED.b, 255]);
+      }),
+    ),
+  );
+
+  it.effect("reads raw rgba pixels fitted inside the sample size", () =>
+    provideLive(
+      Effect.gen(function* () {
+        const images = yield* ImageTransform;
+
+        const sample = yield* images.readRgba(yield* wideStillPng, { maxSize: 30 });
+
+        expect(sample.width).toBeLessThanOrEqual(30);
+        expect(sample.height).toBeLessThanOrEqual(30);
+        expect(sample.pixels.length).toBe(sample.width * sample.height * 4);
       }),
     ),
   );
@@ -243,7 +341,7 @@ describe("SharpImageTransformLive", () => {
     ),
   );
 
-  it.effect("fails to render or hash bytes that no decoder recognizes", () =>
+  it.effect("fails to render, hash or read bytes that no decoder recognizes", () =>
     provideLive(
       Effect.gen(function* () {
         const images = yield* ImageTransform;
@@ -254,12 +352,15 @@ describe("SharpImageTransformLive", () => {
             width: 20,
             format: "webp",
             animated: false,
+            fit: "width",
           }),
         );
         const hashError = yield* Effect.flip(images.encodeBlurhash(undecodableBytes));
+        const rgbaError = yield* Effect.flip(images.readRgba(undecodableBytes, { maxSize: 200 }));
 
         expect(renderError.cause._tag).toBe("ImageEncodeCause");
         expect(hashError.cause._tag).toBe("ImageEncodeCause");
+        expect(rgbaError.cause._tag).toBe("ImageEncodeCause");
       }),
     ),
   );

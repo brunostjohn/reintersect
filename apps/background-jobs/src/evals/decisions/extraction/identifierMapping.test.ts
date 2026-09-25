@@ -38,6 +38,7 @@ const conversation = {
       parentMessageId: "post-one",
       createdAt: "2026-08-18T19:10:00.000Z",
       content: [{ type: "text", text: "Agreed." }],
+      reactions: [{ emoji: "👍", count: 2, memberIds: ["member-one", "member-two"] }],
     },
   ],
 } satisfies DecisionConversation;
@@ -117,6 +118,14 @@ describe("mapDecisionFixtureIdentifiers", () => {
       type: "personMention",
       memberId: memberTwo,
     });
+    expect(mapped.conversation.messages[1]?.reactions).toEqual([
+      {
+        emoji: "👍",
+        count: 2,
+        memberIds: [deterministicDecisionEvalId("01-fixture", "member-one"), memberTwo],
+      },
+    ]);
+    expect(mapped.conversation.messages[0]).not.toHaveProperty("reactions");
     expect(mapped.conversation.messages[0]?.content[0]).toEqual({
       type: "text",
       text: "We will proceed, ",

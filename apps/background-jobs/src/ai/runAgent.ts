@@ -109,6 +109,7 @@ import { assistantResponseSummary } from "./assistantResponseSummary";
 import { definitionOnly, withTrailingCacheBreakpoint } from "./cacheBreakpoints";
 import { makeAssistantCheckpoints } from "./checkpointAssistantResponse";
 import { clientTools } from "./clientTools";
+import { lookupEmojiModelOutput } from "./lookupEmojiModelOutput";
 import {
   type PersistAssistantResponseFailure,
   persistAssistantResponse,
@@ -286,6 +287,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
     codingEnabled,
     chatId,
     continuationRepositoryIds,
+    contextMessages: modelMessages,
     initiatedFromPostId,
     purpose,
     user: { memberId, orgId, userId },
@@ -391,6 +393,16 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
           input,
           output,
         }).pipe(
+          Effect.provideService(CurrentUser, { memberId, orgId, userId }),
+          Runtime.runPromise(turnRuntime),
+        ),
+    },
+    LookupEmoji: {
+      ...tools.LookupEmoji,
+      toModelOutput: ({
+        output,
+      }: Parameters<NonNullable<typeof tools.LookupEmoji.toModelOutput>>[0]) =>
+        lookupEmojiModelOutput(output).pipe(
           Effect.provideService(CurrentUser, { memberId, orgId, userId }),
           Runtime.runPromise(turnRuntime),
         ),

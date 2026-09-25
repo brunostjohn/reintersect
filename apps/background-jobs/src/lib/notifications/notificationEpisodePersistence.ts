@@ -1,8 +1,9 @@
-import type { Notification } from "./types";
 import type { OpenNotificationEpisode } from "./notificationEpisode";
+import type { Notification } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Option, pipe } from "effect";
-import { decodeNotificationEpisode, notificationContentFields } from "./notificationEpisode";
+import { notificationContentFields } from "./notificationContent";
+import { decodeNotificationEpisode } from "./notificationEpisode";
 
 interface FindOpenNotificationEpisodeOptions {
   groupId: string;

@@ -17,7 +17,7 @@
   } from "./agentMarkdown";
   import { AGENT_MARKDOWN_EXTENSIONS } from "./inlineTagExtension";
   import { MarkdownRenderer } from "./markdownRenderer.svelte";
-  import { AGENT_MDX_COMPONENTS } from "./registry";
+  import { AGENT_MARKDOWN_MDX_COMPONENTS } from "./registry";
 
   interface Props {
     content: string;
@@ -54,7 +54,7 @@
     theme={AGENT_MARKDOWN_THEME}
     components={{ code: AgentCodeBlock, mermaid: Mermaid, math: Math }}
     extensions={AGENT_MARKDOWN_EXTENSIONS}
-    mdxComponents={AGENT_MDX_COMPONENTS}
+    mdxComponents={AGENT_MARKDOWN_MDX_COMPONENTS}
     {mermaidConfig}
     allowedImagePrefixes={imagePrefixes}
     allowedLinkPrefixes={AGENT_LINK_PREFIXES}

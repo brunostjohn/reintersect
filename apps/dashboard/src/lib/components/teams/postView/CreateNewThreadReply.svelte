@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
+  import type { EmojiPick } from "$lib/customEmoji";
   import { Tiptap, type TiptapController } from "@reintersect/tiptap-svelte";
   import { cn } from "@reintersect/ui/utils";
   import CreateNewThreadReplyActions from "$lib/components/teams/postView/CreateNewThreadReplyActions.svelte";
@@ -10,7 +11,8 @@
     controller: TiptapController;
     onSend: () => void;
     onAttachFile: () => void;
-    onInsertEmoji: (emoji: string) => void;
+    onInsertEmoji: (pick: EmojiPick) => void;
+    teamId?: string | null;
     onEmojiPickerOpenChange: (open: boolean) => void;
     readyToSend: boolean;
     class?: string;
@@ -21,6 +23,7 @@
     onSend,
     onAttachFile,
     onInsertEmoji,
+    teamId = null,
     onEmojiPickerOpenChange,
     readyToSend,
     class: className,
@@ -52,6 +55,7 @@
         {onSend}
         {onAttachFile}
         {onInsertEmoji}
+        {teamId}
         {onEmojiPickerOpenChange}
         {readyToSend}
         sendsOnEnter={sendKeys.repliesSendOnEnter}

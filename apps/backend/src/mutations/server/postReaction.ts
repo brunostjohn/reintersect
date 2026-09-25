@@ -6,6 +6,7 @@ import { Effect, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
 import { clampCreatedAt } from "#mutations/server/createdAt";
 import { capturePostReactionAdded } from "#mutations/server/reactionAnalytics";
+import { requireWorkspaceReactionKey } from "#mutations/server/reactionKey";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const postReactionServerMutators = {
@@ -23,13 +24,14 @@ export const postReactionServerMutators = {
       const activity = yield* RecentActivity;
 
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
+      const { kind } = yield* requireWorkspaceReactionKey({ emoji, ctx });
 
       yield* postReactionClientMutators.create.effect({
         args: { emoji, postId, id, createdAt },
         ctx,
       });
 
-      yield* capturePostReactionAdded({ ctx, emoji, postId });
+      yield* capturePostReactionAdded({ ctx, emoji, emojiKind: kind, postId });
 
       yield* defer(scheduleActivation("postReaction", ctx.userId));
       yield* defer(

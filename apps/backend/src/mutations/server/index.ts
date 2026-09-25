@@ -5,6 +5,7 @@ import { aiServerMutators } from "#mutations/server/ai/index";
 import { commentServerMutators } from "#mutations/server/comment";
 import { commentReactionServerMutators } from "#mutations/server/commentReaction";
 import { conversationNudgeServerMutators } from "#mutations/server/conversationNudges";
+import { customEmojiServerMutators } from "#mutations/server/customEmoji";
 import { decisionServerMutators } from "#mutations/server/decision";
 import { favouriteServerMutators } from "#mutations/server/favourite";
 import { integrationsServerMutators } from "#mutations/server/integrations";
@@ -27,6 +28,7 @@ const __serverOverrides = {
   comment: commentServerMutators,
   commentReaction: commentReactionServerMutators,
   conversationNudges: conversationNudgeServerMutators,
+  customEmoji: customEmojiServerMutators,
   decision: decisionServerMutators,
   favourite: favouriteServerMutators,
   integrations: integrationsServerMutators,

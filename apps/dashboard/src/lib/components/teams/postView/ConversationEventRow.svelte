@@ -203,13 +203,14 @@
       data-permalink-ring=""
     >
       {#if depth === 0}
-        <Reply reply={event.reply} {teamSlug} onDeleted={handleDeleted} />
+        <Reply reply={event.reply} {teamId} {teamSlug} onDeleted={handleDeleted} />
       {:else}
         <Separator />
         <Subreply
           reply={event.reply}
           onReplySelect={handleThreadReplyClick}
           openWriteThread={composerOpen}
+          {teamId}
           {teamSlug}
           onDeleted={handleDeleted}
         />

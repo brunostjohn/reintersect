@@ -2,6 +2,7 @@ import type { ClipboardPayload } from "#svelte/clipboard.ts";
 // Import the isomorphic barrel, not a deep path: tsdown bundles dist/isomorphic
 // into a single index.js, so deep imports don't exist in the published dist.
 import {
+  customEmojiShortcode,
   externalReferenceText,
   REI_CLIPBOARD_ORIGIN_ATTRIBUTE,
   REI_CLIPBOARD_ORIGIN_VALUE,
@@ -83,6 +84,21 @@ const canonicalizeExternalReferences = (root: HTMLElement) => {
     reference.replaceWith(canonical);
   }
   return references.length > 0;
+};
+
+const canonicalizeCustomEmoji = (root: HTMLElement) => {
+  const emoji = Array.from(root.querySelectorAll<HTMLElement>('[data-type="customEmoji"]'));
+
+  for (const element of emoji) {
+    const canonical = root.ownerDocument.createElement("span");
+    const name = element.getAttribute("data-name") ?? "";
+    canonical.setAttribute("data-type", "customEmoji");
+    canonical.setAttribute("data-id", element.getAttribute("data-id") ?? "");
+    canonical.setAttribute("data-name", name);
+    canonical.textContent = customEmojiShortcode(name);
+    element.replaceWith(canonical);
+  }
+  return emoji.length > 0;
 };
 
 const canonicalizeMentions = (root: HTMLElement): boolean => {
@@ -208,6 +224,7 @@ export const buildClipboardPayload = ({
   // chrome or paste as an image plus unstructured text.
   const hasMentions = canonicalizeMentions(root);
   const hasReferences = canonicalizeExternalReferences(root);
+  const hasCustomEmoji = canonicalizeCustomEmoji(root);
 
   // cloneContents ignores user-select/pointer-events, so interactive-node UI
   // chrome must be scrubbed explicitly: buttons, aria-hidden decorations, and
@@ -222,7 +239,7 @@ export const buildClipboardPayload = ({
   return {
     html: root.outerHTML,
     text:
-      hasMentions || hasReferences
+      hasMentions || hasReferences || hasCustomEmoji
         ? serializeCanonicalText(root)
         : plainText || (root.textContent ?? ""),
   };

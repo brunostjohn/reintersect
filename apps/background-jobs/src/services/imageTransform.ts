@@ -1,4 +1,4 @@
-import type { RenderVariantOptions } from "@reintersect/effect/services";
+import type { ReadRgbaOptions, RenderVariantOptions } from "@reintersect/effect/services";
 import {
   ImageEncodeCause,
   ImageProbeCause,
@@ -79,17 +79,23 @@ export const SharpImageTransformLive = Layer.succeed(ImageTransform, {
     width,
     format,
     animated,
+    fit,
   }: RenderVariantOptions) {
     const sharp = yield* acquireSharp;
 
     const { data, info } = yield* Effect.tryPromise({
       try: () => {
-        const resized = sharp(source, {
+        const oriented = sharp(source, {
           animated: animated && format === "webp",
           limitInputPixels: IMAGE_TRANSFORM_MAX_PIXELS,
-        })
-          .autoOrient()
-          .resize({ width, withoutEnlargement: false });
+        }).autoOrient();
+        const resized = Match.value(fit).pipe(
+          Match.when("width", () => oriented.resize({ width, withoutEnlargement: false })),
+          Match.when("inside", () =>
+            oriented.resize({ width, height: width, fit: "inside", withoutEnlargement: true }),
+          ),
+          Match.exhaustive,
+        );
         const encoded = Match.value(format).pipe(
           Match.when("avif", () => resized.avif({ quality: AVIF_QUALITY, effort: AVIF_EFFORT })),
           Match.when("webp", () => resized.webp({ quality: WEBP_QUALITY })),
@@ -141,5 +147,24 @@ export const SharpImageTransformLive = Layer.succeed(ImageTransform, {
         ),
       catch: encodeFailure,
     });
+  }),
+  readRgba: Effect.fn("imageTransform.readRgba")(function* (
+    data: Uint8Array,
+    { maxSize }: ReadRgbaOptions,
+  ) {
+    const sharp = yield* acquireSharp;
+
+    const { data: pixels, info } = yield* Effect.tryPromise({
+      try: () =>
+        sharp(data, { limitInputPixels: IMAGE_TRANSFORM_MAX_PIXELS })
+          .autoOrient()
+          .resize({ width: maxSize, height: maxSize, fit: "inside", withoutEnlargement: true })
+          .ensureAlpha()
+          .raw()
+          .toBuffer({ resolveWithObject: true }),
+      catch: encodeFailure,
+    });
+
+    return { pixels: new Uint8Array(pixels), width: info.width, height: info.height };
   }),
 });

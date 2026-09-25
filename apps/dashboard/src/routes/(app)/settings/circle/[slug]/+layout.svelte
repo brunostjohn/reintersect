@@ -14,7 +14,10 @@
   const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug: data.slug }));
   const memberQuery = circlePermissions.query;
-  const readableByEveryMember = $derived(page.route.id?.endsWith("/memory") === true);
+  const readableByEveryMember = $derived(
+    page.route.id === "/(app)/settings/circle/[slug]" ||
+      ["/memory", "/emoji", "/notifications"].some((suffix) => page.route.id?.endsWith(suffix)),
+  );
   const canViewSettings = $derived(
     readableByEveryMember
       ? circlePermissions.hasRole(["owner", "admin", "member"])
@@ -37,6 +40,8 @@
     if (routeId?.endsWith("/access")) return "access";
     if (routeId?.endsWith("/members")) return "members";
     if (routeId?.endsWith("/memory")) return "memory";
+    if (routeId?.endsWith("/emoji")) return "emoji";
+    if (routeId?.endsWith("/notifications")) return "notifications";
 
     return "overview";
   });

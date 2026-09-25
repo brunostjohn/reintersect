@@ -1,0 +1,18 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["04:00", "4:00", "4 am"]],
+  "requiredEvidenceIncludes": ["backup"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-lena",
+      "statementIncludes": ["schedule", "export"]
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": null,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [],
+  "forbiddenStatementIncludes": [":ship_it:"]
+}

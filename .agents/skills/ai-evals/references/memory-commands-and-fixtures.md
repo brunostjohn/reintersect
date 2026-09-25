@@ -139,7 +139,7 @@ production-shaped cuid2 from the fixture name and the slug, so the model never s
 artifacts replay across machines. Handles (`m1`, `c1`, `r1`, `e1`, `s1`) are production-shaped and
 pass through unchanged. `deterministicMemoryEvalId(fixtureName, slug)` recovers a mapped id.
 
-Twenty-five fixtures ship: five role-handover cases (the text names the previous holder, the writer
+Thirty-three fixtures ship. Among them are five role-handover cases (the text names the previous holder, the writer
 holds the role, the one other current holder is retired, nobody can be named so the handover retires
 nobody, and the answer arrives in the clarification chat and retires the writer), three
 workspace-directory cases (a handover to someone who never wrote in the post, a handover nobody is
@@ -152,7 +152,14 @@ original eleven: exhaustive personal extraction in a private chat, sender attrib
 shared chat, the confidentiality guard, a supersede on a role change, a forgotten memory that must
 not return, agent echo and search results, the execute brief as context, relative dates resolved per
 message, a conversation with nothing to extract, and two coding conversations carrying repository
-evidence and credentials.
+evidence and credentials. `33-emoji-and-reactions` covers the custom emoji legend and reactions:
+a release settled by a `:ship_it:` reply read through `workspace.customEmoji`, a quote that keeps
+the underscores of `:party_parrot:`, and 👍 and 🍕 reactions that may corroborate a memory but never
+become one, with a reactor who appears only in `members`.
+
+A new message may carry `reactions: [{ emoji, count, by }]`, where `by` lists people or members
+handles, and `workspace.customEmoji` lists `{ name: ":shortcode:", meaning }`. The reader rejects a
+reactor outside the roster and a legend entry that no message text or reaction emoji uses.
 
 The extraction also returns `clarifications`, the questions that have to be asked before a fact can
 be written; today the only kind is `role_handover`. The `clarification` scorer reads the decoded

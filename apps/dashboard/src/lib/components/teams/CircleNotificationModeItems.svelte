@@ -3,6 +3,7 @@
   import Check from "@lucide/svelte/icons/check";
   import { DropdownContextMenu } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
+  import { CIRCLE_NOTIFICATION_MODES } from "$lib/components/teams/circleNotificationCopy";
   import { useZeroMutation } from "$lib/components/zero";
 
   interface Props {
@@ -28,45 +29,26 @@
 </script>
 
 <DropdownContextMenu.RadioGroup value={selectedMode}>
-  <DropdownContextMenu.RadioItem
-    value="all"
-    disabled={notificationMode === undefined || updateNotificationMode.isPending}
-    textValue="All activity"
-    onSelect={() => void setMode("all")}
-  >
-    {#snippet children({ checked })}
-      <span class="grid w-full grid-cols-[minmax(0,1fr)_14px] items-start gap-2">
-        <span class="min-w-0">
-          <span class="block">All activity</span>
-          <span class="block text-sm leading-[1.4] md:text-[11px] text-muted-foreground">
-            Every post and reply
+  {#each CIRCLE_NOTIFICATION_MODES as mode (mode.value)}
+    <DropdownContextMenu.RadioItem
+      value={mode.value}
+      disabled={notificationMode === undefined || updateNotificationMode.isPending}
+      textValue={mode.title}
+      onSelect={() => void setMode(mode.value)}
+    >
+      {#snippet children({ checked })}
+        <span class="grid w-full grid-cols-[minmax(0,1fr)_14px] items-start gap-2">
+          <span class="min-w-0">
+            <span class="block">{mode.title}</span>
+            <span class="block text-sm leading-[1.4] md:text-[11px] text-muted-foreground">
+              {mode.description}
+            </span>
           </span>
+          {#if checked}
+            <Check class="mt-[3px] size-3.5" />
+          {/if}
         </span>
-        {#if checked}
-          <Check class="mt-[3px] size-3.5" />
-        {/if}
-      </span>
-    {/snippet}
-  </DropdownContextMenu.RadioItem>
-
-  <DropdownContextMenu.RadioItem
-    value="relevant"
-    disabled={notificationMode === undefined || updateNotificationMode.isPending}
-    textValue="Relevant activity"
-    onSelect={() => void setMode("relevant")}
-  >
-    {#snippet children({ checked })}
-      <span class="grid w-full grid-cols-[minmax(0,1fr)_14px] items-start gap-2">
-        <span class="min-w-0">
-          <span class="block">Relevant activity</span>
-          <span class="block text-sm leading-[1.4] md:text-[11px] text-muted-foreground">
-            Mentions and posts you follow
-          </span>
-        </span>
-        {#if checked}
-          <Check class="mt-[3px] size-3.5" />
-        {/if}
-      </span>
-    {/snippet}
-  </DropdownContextMenu.RadioItem>
+      {/snippet}
+    </DropdownContextMenu.RadioItem>
+  {/each}
 </DropdownContextMenu.RadioGroup>

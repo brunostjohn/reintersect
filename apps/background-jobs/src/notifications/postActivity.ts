@@ -5,6 +5,12 @@ import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Duration, Effect, Array as EffectArray, Option, Schema } from "effect";
 import { createNotificationEpisode } from "#lib/notifications/index";
+import {
+  inline,
+  NOTIFICATION_REPLY_MAX_LENGTH,
+  notificationText,
+  text,
+} from "#lib/notifications/notificationText";
 import { filterCircleNotificationAlertRecipients } from "#notifications/notificationRecipientEligibility";
 import {
   createPostActivityContent,
@@ -80,7 +86,15 @@ export const PostActivityNotification = createNotificationEpisode({
     });
     const replyAuthorFirstName = reply.author.user.firstName ?? "";
     const postTitle = yield* convertToPlainText("title", reply.post.title);
-    const replyContent = yield* convertToPlainText("comments", reply.content);
+    const subject = yield* notificationText(
+      [text(`${replyAuthorFirstName} replied to "`), inline(reply.post.title), text('".')],
+      { type: "title" },
+    );
+    const body = yield* notificationText([inline(reply.content)], {
+      type: "comments",
+      lineBreaks: "preserve",
+      maxLength: NOTIFICATION_REPLY_MAX_LENGTH,
+    });
     const replyAuthors = yield* resolveReplyNotificationAuthors([
       {
         firstName: replyAuthorFirstName,
@@ -91,8 +105,10 @@ export const PostActivityNotification = createNotificationEpisode({
     ]);
 
     return {
-      subject: `${replyAuthorFirstName} replied to "${postTitle}".`,
-      body: replyContent,
+      subject: subject.plain,
+      body: body.plain,
+      richSubject: subject.rich,
+      richBody: body.rich,
       avatar: replyAuthors[0]?.avatar,
       redirectUrl: getReplyPermalink({
         origin: appUrl,

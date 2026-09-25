@@ -1,13 +1,25 @@
 import type { JSONContent, TextSerializer } from "@tiptap/core";
+import type { TranslatorConfigFactory } from "node-html-markdown";
 import type { TiptapContentType } from "#isomorphic/index.ts";
 import { generateText } from "@tiptap/core";
 import { generateHTML } from "@tiptap/html/server";
-import { Effect } from "effect";
+import { Effect, Option, pipe } from "effect";
 import { NodeHtmlMarkdown } from "node-html-markdown";
 import { ConvertToTextError, MarkdownConvertError } from "#errors/markdownConvert.ts";
+import { customEmojiShortcode } from "#isomorphic/index.ts";
 import { getServerExtensions } from "./extensions";
 
-const nhm = new NodeHtmlMarkdown();
+const customEmojiSpanTranslator: TranslatorConfigFactory = ({ node }) =>
+  pipe(
+    Option.fromNullable(node.getAttribute("data-name")),
+    Option.filter(() => node.getAttribute("data-type") === "customEmoji"),
+    Option.match({
+      onNone: () => ({}),
+      onSome: (name) => ({ content: customEmojiShortcode(name), noEscape: true }),
+    }),
+  );
+
+const nhm = new NodeHtmlMarkdown({}, { span: customEmojiSpanTranslator });
 const BLOCK_SEPARATOR = "\n\n";
 const BYTES_PER_KB = 1024;
 const BYTES_PER_MB = BYTES_PER_KB * 1024;

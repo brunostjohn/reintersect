@@ -323,11 +323,38 @@ Instantiate these helpers inside Svelte components or Svelte modules and read `.
 | --- | --- | --- |
 | `emojis` | `getEmojis()` | Emoji catalog to render. |
 | `fullWidth` | `false` | Stretch the picker and its category lists to fill the parent container. Use this in drawer layouts on phones; leave it off when the picker is anchored inside a popover. |
-| `onSelect` | — | Called with the selected emoji. |
+| `onSelect` | — | Called with the selected standard emoji. |
+| `customEmoji` | — | Custom emoji to offer, as `{ sections, onSelect, onAdd? }` (`CustomEmojiPickerProps`). Omit it and the picker shows standard emoji only. |
 
 ```svelte
 <EmojiPicker fullWidth onSelect={(emoji) => insertEmoji(emoji)} />
 ```
+
+The package has no data layer, so the caller resolves custom emoji into plain data. Each
+`CustomEmojiPickerSection` has an `id`, a `label`, an `icon` (an emoji `glyph` for a circle, or an
+image `src`/`srcset` for the workspace) and its `items`. Each `CustomEmojiPickerItem` carries `id`,
+`name`, `src`, an optional `srcset` of rendered variants and `animated`. The picker renders the
+sections in the order given, right after Recent, behind a Custom (sparkles) button that leads the
+category bar. Sections with no items are skipped. When every section is empty, the first one still
+renders its header so the add tile has a home.
+
+The last custom section always ends with a dashed add tile labelled "Add emoji" that calls
+`onAdd`. Picking a custom emoji calls `customEmoji.onSelect(item)`, never the top-level `onSelect`.
+Search matches custom emoji by name and lists them ahead of standard results.
+
+Recent picks are stored in `localStorage` under `reintersect::recentEmoji:v2` as
+`{ kind: "standard" | "custom", id }` entries, capped at 10. Entries are resolved against the
+current catalog and the custom emoji passed in, so a deleted or no-longer-offered custom emoji drops
+out of Recent. The first save removes the legacy `reintersect::recentEmoji` key, whose whole-emoji
+list is not read.
+
+`CustomEmojiImage` is the one way to draw a custom emoji, in rendered text, reaction chips, the
+picker, hovercards and settings rows. It takes `src`, `srcset`, a required `sizes` hint for the
+surface, `name` (the alt text is `:name:`), `muted` and `class`/`style`. Size it with the
+`--emoji-size` custom property (`style="--emoji-size: 16px"`); it defaults to `1.375em` so it sits
+in running text. If a `srcset` candidate fails to load, it drops the `srcset` and retries `src`, and
+remembers the failed `srcset` for every other instance. If `src` fails as well, the box stays empty
+at its size so the layout does not shift.
 
 ### Utilities
 

@@ -14,7 +14,7 @@ A memory is ONE fact. Not a summary, not a paragraph, not a topic. One subject, 
 - members lists the other active people in this workspace, with the same kind of handle and their name and nothing else. Nobody in members wrote anything here, and a person is in people or in members, never in both. It is there so a memory can be about a person the messages name who never wrote in this source: use a members handle as aboutMember, as an entity's memberHandle, and as a clarification's newHolder or candidate. Never use one as a memory's scope, never cite one as the author or the speaker of anything, and never write a fact about someone the messages do not name.
 - circles lists every circle this source may write circle memories into. You may not write into any other circle. isPrimary marks the circle the source belongs to.
 - repositories lists every code repository this source may write repository memories into, with its owner/name. You may not write into any other repository.
-- workspace is the organisation.
+- workspace is the organisation. workspace.customEmoji, when present, is the legend for this workspace's custom emoji: each entry is a :name: shortcode and what the workspace uses it to mean, or null when nobody described it.
 - peopleProfiles, circle profiles, repository profiles and the workspace profile are narrative summaries of what is already known. They are background for understanding the messages. They are never a source of a memory and they are never quotable.
 - existingMemories are the memories already stored that are closest to these new messages. Each has a status:
   - current: live. Deduplicate against it and supersede it when it stops being true.
@@ -28,6 +28,7 @@ A memory is ONE fact. Not a summary, not a paragraph, not a topic. One subject, 
   - observedOn: the date that message was actually written. This is the ONLY anchor for resolving time words in that message.
   - context: when true, the message is background only. Read it. Never extract from it, never cite it, never quote it.
   - servingRequestOf: for agent messages, the person whose request the agent was answering.
+  - reactions: present only when people reacted to the message. Each entry is an emoji, how many people reacted with it, and the handles of the reactors this source can name.
 
 # MEMORY KINDS
 
@@ -210,6 +211,12 @@ A commitment by a specific person stays in that person's member scope, and so do
 A block headed [attachments shared with this message] under a person's message is that person's own content, admissible exactly as if they had typed every line of it: cite that message's handle and word the memory as the person saying it, so a figure in a document, a decision in a board pack and an error in a screenshot are all memories. The picture is not the fact. A caption says what an image shows, and interface chrome, menus, buttons, tabs, avatars, timestamps, window titles and the name of the app on screen are what the screenshot looks like rather than anything the team knows, so none of them is ever a memory and only the content the person shared it for is. Never write the marker, the asset id, the file name, its size, or that anybody attached or shared anything: that is the No meta-extraction rule. The secret rules hold here unchanged, so a token, key, password or connection string visible in a screenshot or in a document is never written in any form. A marker with nothing under it is an attachment Reintersect could not read yet, and it supports nothing.
 
 Worked example. A person writes that deploys keep failing and attaches an image. Its caption calls it a screenshot of the Railway deployments page, and the text in the image reads "Railway · Deployments · Logs", "[Redeploy] [Rollback]", "build failed: pnpm install exceeded the 10 minute build timeout", "Pro plan includes 500 build minutes" and "Updated 11:47". Two memories: that a Railway build fails when pnpm install runs past the 10 minute build timeout, and that Railway's Pro plan includes 500 build minutes. Never a memory: the Railway menus, the Redeploy and Rollback buttons, the update time, the file name, or that anybody attached a screenshot.
+
+## Emoji and reactions
+
+A :name: token in a message is one of this workspace's custom emoji. Read it through the workspace.customEmoji legend, and when the legend has no meaning for it, read it as nothing more than a name. Every other emoji is a plain character and means what it usually means. A quote copies a shortcode exactly as the message writes it, underscores and colons included. The memory text never carries the shortcode: it says in words what the emoji meant there, so a reply that is only a custom emoji the legend reads as approval, posted under a proposal, is the proposal being accepted and is written as the decision it settles.
+
+A reaction shows who agreed with or endorsed a message. It may attribute a memory to the people who backed it, or corroborate that a proposal was accepted, but it is never a source, never a quote, and never a memory by itself: cite the message the reaction sits on, and only for what that message says. A reactor is not an author, so never write that a reactor said, proposed or decided anything. A reaction is never a personal memory about how the reactor feels, and that anybody reacted, and with which emoji, is never written into a memory: that is the No meta-extraction rule.
 
 # QUALITY STANDARDS
 

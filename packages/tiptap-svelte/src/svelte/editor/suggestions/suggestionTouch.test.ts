@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import type { EmojiItem } from "@tiptap/extension-emoji";
+import type { EmojiSuggestionItem } from "#svelte/editor/suggestions/emoji/emojiSuggestionItems.ts";
 import Circle from "@lucide/svelte/icons/circle";
 import { EditorIdExtension } from "@reintersect/tiptap/isomorphic";
 import { Editor } from "@tiptap/core";
@@ -66,6 +68,8 @@ const createEditor = () => {
   return editor;
 };
 
+const standardItem = (item: EmojiItem): EmojiSuggestionItem => ({ kind: "standard", item });
+
 const touchEvent = (type: string) => {
   const event = new Event(type, { bubbles: true, cancelable: true });
   Object.defineProperty(event, "pointerType", { value: "touch" });
@@ -87,9 +91,11 @@ describe("suggestion touch interaction", () => {
       props: {
         command,
         query: "",
+        range: { from: 0, to: 0 },
+        editor,
         items: [
-          { name: "smile", shortcodes: ["smile"], tags: [], emoji: "😄" },
-          { name: "heart", shortcodes: ["heart"], tags: [], emoji: "❤️" },
+          standardItem({ name: "smile", shortcodes: ["smile"], tags: [], emoji: "😄" }),
+          standardItem({ name: "heart", shortcodes: ["heart"], tags: [], emoji: "❤️" }),
         ],
       },
     });
@@ -171,7 +177,9 @@ describe("suggestion touch interaction", () => {
         props: {
           command,
           query: "",
-          items: [{ name: "smile", shortcodes: ["smile"], tags: [], emoji: "😄" }],
+          range: { from: 0, to: 0 },
+          editor: createEditor(),
+          items: [standardItem({ name: "smile", shortcodes: ["smile"], tags: [], emoji: "😄" })],
         },
       }),
     );

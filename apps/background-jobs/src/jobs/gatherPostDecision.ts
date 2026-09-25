@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { DECISION_GATHER_VERSION } from "@reintersect/decisions";
 import { Clock, Effect, Option, Schema } from "effect";
 import { gatherDecisionConversation } from "#decisions/gather";
+import { DECISION_REACTION_QUERY } from "#decisions/gatherReactions";
 import {
   advanceCurrentDecisionRun,
   failDecisionRun,
@@ -62,11 +63,15 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
 
   const post = yield* db.teamMessageBoardPost.findUniqueOrThrow({
     where: { id: run.postId },
-    include: { author: { include: { user: true } }, team: true },
+    include: {
+      author: { include: { user: true } },
+      team: true,
+      reactions: DECISION_REACTION_QUERY,
+    },
   });
   const comments = yield* db.teamMessageBoardPostComment.findMany({
     where: { postId: run.postId },
-    include: { author: { include: { user: true } } },
+    include: { author: { include: { user: true } }, reactions: DECISION_REACTION_QUERY },
     orderBy: { createdAt: "asc" },
   });
   const anchorReplyId = Option.fromNullable(run.privateData.anchorReplyId).pipe(

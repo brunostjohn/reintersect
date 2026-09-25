@@ -50,3 +50,21 @@ reproduce that interface here.
 - Keep `data` serializable and intentionally scoped; it crosses realtime and Push projections.
 - Use action objects only when the current notification UI supports and needs them.
 - Keep internal identifiers out of user-visible prose.
+
+## Rich subject and body
+
+- Build a subject or body that quotes user content (a post title, a reply, a message) with
+  `notificationText(parts, { type, lineBreaks, maxLength })` from
+  `lib/notifications/notificationText.ts`. Mix `text(value)` for fixed wording with
+  `inline(document)` for TipTap content.
+- Return `plain` as `subject`/`body` and `rich` as `richSubject`/`richBody`. `rich` is `undefined`
+  unless the result holds a `customEmoji` or `mention` node, so plain-only content stores no rich
+  copy. Do not hand-build rich documents or run `convertToPlainText` separately.
+- Use `lineBreaks: "preserve"` only for a body that should keep paragraphs; subjects collapse.
+- Cap excerpts with the shared constants: `NOTIFICATION_EXCERPT_MAX_LENGTH` (220) for short
+  excerpts such as direct messages, `NOTIFICATION_REPLY_MAX_LENGTH` (1000) for a reply body. The
+  cap counts each emoji or mention atom as one character and appends `…`.
+- Durable writes go through `notificationContentFields`, which writes `Prisma.DbNull` for a missing
+  rich field. A digest or episode update that returns no `richBody` therefore clears the stale one.
+  Never write `null` or omit the field on an update path that bypasses this helper.
+- Web Push strips both rich fields; the dashboard renders them statically in rows and toasts.

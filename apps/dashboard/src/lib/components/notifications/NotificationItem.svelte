@@ -35,6 +35,7 @@
   import NotificationAvatarImage from "$lib/components/notifications/NotificationAvatarImage.svelte";
   import NotificationGroup from "$lib/components/notifications/NotificationGroup.svelte";
   import NotificationMenuContents from "$lib/components/notifications/NotificationMenuContents.svelte";
+  import NotificationText from "$lib/components/notifications/NotificationText.svelte";
   import {
     notificationLeadsTheInbox,
     notificationTouchesWork,
@@ -210,10 +211,20 @@
           Touches your work
         </span>
       {/if}
-      <p class="truncate text-base font-semibold xl:text-lg">{notification.subject}</p>
-      <p class="line-clamp-2 max-w-screen-md text-xs text-muted-foreground xl:text-sm">
-        {notification.body}
-      </p>
+      <NotificationText
+        plain={notification.subject ?? ""}
+        rich={notification.richSubject}
+        type="title"
+        memoKey={`${notification.id}:subject:${notification.updatedAt}`}
+        class="line-clamp-1 text-base font-semibold xl:text-lg"
+      />
+      <NotificationText
+        plain={notification.body}
+        rich={notification.richBody}
+        type="comments"
+        memoKey={`${notification.id}:body:${notification.updatedAt}`}
+        class="line-clamp-2 max-w-screen-md text-xs text-muted-foreground xl:text-sm"
+      />
     </div>
     <div class="shrink-0">
       <Dropdown.Root bind:open={dropdownOpen}>

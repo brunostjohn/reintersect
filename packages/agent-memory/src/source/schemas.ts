@@ -1,3 +1,4 @@
+import { CUSTOM_EMOJI_CAPTION_MAX_LENGTH } from "@reintersect/effect/schema/customEmoji";
 import { Schema } from "effect";
 import {
   MemoryDateSchema,
@@ -28,9 +29,15 @@ export const MemorySourceModeSchema = Schema.Struct({
   sourceKind: MemorySourceKindLiteral,
 });
 
+export const MemoryCustomEmojiSourceSchema = Schema.Struct({
+  name: Schema.String.pipe(Schema.pattern(/^:[a-z0-9_-]{2,32}:$/)),
+  meaning: Schema.NullOr(Schema.String.pipe(Schema.maxLength(CUSTOM_EMOJI_CAPTION_MAX_LENGTH))),
+});
+
 export const MemoryWorkspaceSourceSchema = Schema.Struct({
   name: DisplayNameSchema,
   profile: ProfileSchema,
+  customEmoji: Schema.optional(Schema.Array(MemoryCustomEmojiSourceSchema)),
 });
 
 export const MemoryPersonSourceSchema = Schema.Struct({
@@ -81,6 +88,12 @@ export const MemoryPriorMessageSourceSchema = Schema.Struct({
   text: MessageTextSchema,
 });
 
+export const MemoryReactionSourceSchema = Schema.Struct({
+  emoji: Schema.String,
+  count: Schema.Int.pipe(Schema.greaterThanOrEqualTo(1)),
+  by: Schema.Array(MemoryHandleSchema),
+});
+
 export const MemoryNewMessageSourceSchema = Schema.Struct({
   handle: MemoryHandleSchema,
   from: Schema.NullOr(MemoryHandleSchema),
@@ -91,6 +104,7 @@ export const MemoryNewMessageSourceSchema = Schema.Struct({
   repositoryHandle: Schema.NullOr(MemoryHandleSchema),
   text: MessageTextSchema,
   servingRequestOf: Schema.NullOr(MemoryHandleSchema),
+  reactions: Schema.optional(Schema.Array(MemoryReactionSourceSchema)),
 });
 
 export const MemoryMemberIdentitySchema = Schema.Struct({

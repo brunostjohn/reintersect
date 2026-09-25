@@ -12,6 +12,8 @@ import {
   type UploadObjectRef,
 } from "#jobs/transformImage/types";
 import { createJob } from "#lib/jobs/index";
+import { CustomEmojiCaptionScheduler } from "#services/customEmojiCaptionScheduling";
+import { deriveEmojiColourMap } from "#services/emojiColours";
 
 const TRANSFORM_IMAGE_CONCURRENCY = 2;
 
@@ -23,6 +25,7 @@ export const TransformImage = createJob({
     const db = yield* PrismaService;
     const s3 = yield* S3Service;
     const imageTransform = yield* ImageTransform;
+    const captions = yield* CustomEmojiCaptionScheduler;
 
     yield* Effect.annotateCurrentSpan({
       targetId: transformTargetId(target),
@@ -40,6 +43,9 @@ export const TransformImage = createJob({
       probe: imageTransform.probe,
       render: imageTransform.renderVariant,
       encodeBlurhash: imageTransform.encodeBlurhash,
+      colourMap: (source: Uint8Array) =>
+        deriveEmojiColourMap(source).pipe(Effect.provideService(ImageTransform, imageTransform)),
+      scheduleEmojiCaption: captions.scheduleCaption,
       target,
     });
   }),

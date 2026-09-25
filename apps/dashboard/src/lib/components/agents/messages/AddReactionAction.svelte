@@ -23,12 +23,12 @@
   {/snippet}
   <MessageBoardPostReactionPicker
     bind:open
-    onEmojiClick={(emoji) =>
+    onReactionSelect={(emoji) =>
       addAgentMessageReaction({
         z,
         conversationId,
         messageId,
-        emoji: emoji.skins[0].native,
+        emoji,
         source: "reaction_picker",
       })}
   >

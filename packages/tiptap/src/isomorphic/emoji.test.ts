@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { generateHTML } from "@tiptap/html";
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { Emoji } from "./emoji";
+import { Emoji, isStandardEmojiShortcode, standardEmojiCharacter } from "./emoji";
 import { getBaseExtensions } from "./extensions";
 
 const emojiDoc = {
@@ -49,4 +50,37 @@ describe("Emoji storage memoization", () => {
 
     expect(html).toContain('data-type="emoji"');
   });
+});
+
+describe("isStandardEmojiShortcode", () => {
+  it.each(["smile", "SMILE", "star-struck", "star_struck"])("reserves %s", (name) => {
+    expect(isStandardEmojiShortcode(name)).toBe(true);
+  });
+
+  it.each(["partyparrot", "shipit"])("leaves %s free for custom emoji", (name) => {
+    expect(isStandardEmojiShortcode(name)).toBe(false);
+  });
+});
+
+describe("standardEmojiCharacter", () => {
+  it.each([
+    ["+1", "👍"],
+    ["thumbsup", "👍"],
+    ["smile", "😄"],
+    ["star-struck", "🤩"],
+    ["STAR_STRUCK", "🤩"],
+  ])("resolves %s to %s", (name, character) => {
+    expect(standardEmojiCharacter(name)).toEqual(Option.some(character));
+  });
+
+  it.each(["partyparrot", "shipit"])("has no character for %s", (name) => {
+    expect(standardEmojiCharacter(name)).toEqual(Option.none());
+  });
+
+  it.each(["smile", "Smile", "star-struck", "thumbsup", "partyparrot", "ship_it"])(
+    "agrees with isStandardEmojiShortcode for %s",
+    (name) => {
+      expect(Option.isSome(standardEmojiCharacter(name))).toBe(isStandardEmojiShortcode(name));
+    },
+  );
 });

@@ -30,6 +30,7 @@ import {
 } from "#rpcs/index";
 import { CodingRuntimeSchedulerLive } from "#services/codingRuntimeScheduler";
 import { CronSchedulerLive } from "#services/cronScheduler";
+import { CustomEmojiCaptionSchedulerLive } from "#services/customEmojiCaptionScheduler";
 import { DecisionPipelineSchedulerLive } from "#services/decisionPipeline";
 import { GenerationSchedulerLive } from "#services/generationScheduler";
 import { SharpImageTransformLive } from "#services/imageTransform";
@@ -88,6 +89,7 @@ const JobSchedulingLive = Layer.mergeAll(
   InitiationSchedulerLive,
   ConnectorSchedulerLive,
   ImageTransformSchedulerLive,
+  CustomEmojiCaptionSchedulerLive,
 ).pipe(Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)));
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(

@@ -71,6 +71,7 @@ export const AnswerReplyQuestion = createJob({
     });
     const hint = yield* buildReplyHint({
       memories,
+      orgId: organizationId,
       question: question.value,
       teamId: reply.post.teamId,
     });

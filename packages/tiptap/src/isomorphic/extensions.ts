@@ -1,6 +1,7 @@
 import type { Extensions } from "@tiptap/core";
 import type { TiptapContentType } from "./contentTypes";
 import { StarterKit } from "@tiptap/starter-kit";
+import { CustomEmoji } from "./customEmoji";
 import { getDecisionDetailsExtensions } from "./decisionDetails";
 import { Emoji } from "./emoji";
 import { ExternalReference } from "./externalReference";
@@ -68,7 +69,7 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
   const starterKit = getStarterKit(options);
 
   if (options.type === "title") {
-    return [starterKit, Emoji.configure()];
+    return [starterKit, Emoji.configure(), CustomEmoji().baseNodeCreate()];
   }
 
   if (options.type === "agentPrompt") {
@@ -77,6 +78,7 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
       Mention().baseNodeCreate(),
       ExternalReference().baseNodeCreate(),
       Emoji.configure(),
+      CustomEmoji().baseNodeCreate(),
     ];
   }
 
@@ -85,6 +87,7 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     Mention().baseNodeCreate(),
     ExternalReference().baseNodeCreate(),
     Emoji.configure(),
+    CustomEmoji().baseNodeCreate(),
   ];
   if (options.type === "resolutionNote") return textExtensions;
 

@@ -39,11 +39,20 @@ const NotificationDate = Schema.Union(Schema.Date, Schema.DateFromSelf);
 
 export const NOTIFICATION_RELEVANCE_THRESHOLD = 0.34;
 
+export const NotificationRichTextSchema = Schema.Record({
+  key: Schema.String,
+  value: Schema.Unknown,
+});
+
+export type NotificationRichText = typeof NotificationRichTextSchema.Type;
+
 export const NotificationSchema = Schema.Struct({
   id: Schema.String,
   memberId: Schema.String,
   subject: Schema.optional(Schema.Union(Schema.String, Schema.Null)),
   body: Schema.String,
+  richSubject: Schema.optional(Schema.Union(NotificationRichTextSchema, Schema.Null)),
+  richBody: Schema.optional(Schema.Union(NotificationRichTextSchema, Schema.Null)),
   isRead: Schema.Boolean,
   isArchived: Schema.Boolean,
   isSnoozed: Schema.Boolean,

@@ -116,6 +116,52 @@ issue data and answer with ordinary Markdown issue links, which the dashboard re
 shared inline reference and preview. This adds no issue snapshots, comment fetching, or access
 grants; general document and clipboard text conversion stays unchanged.
 
+## Custom emoji
+
+Custom emoji are images a workspace or circle uploads. Documents reference one with the inline
+atom `customEmoji`, built by `makeCustomEmojiNode({ id, name })`, whose attrs are
+`{ id: string; name: string }`. `CustomEmojiAttrsSchema` decodes them: `id` is non-empty and `name`
+goes through `CustomEmojiNameSchema` from `@reintersect/effect/schema/customEmoji` (trimmed,
+lowercased, 2 to 32 characters of `a-z`, `0-9`, `_`, or `-`). Document validation reports a bad
+node at its `attrs` path. Standard emoji keep the upstream `emoji` node.
+
+The node carries no image. `renderHTML` writes a
+`<span data-type="customEmoji" data-id data-name>` whose text is the `:name:` shortcode
+(`customEmojiShortcode`), and `renderText` and `renderMarkdown` produce the same shortcode, so
+server text, Markdown, search, notifications, and agent input read `:party:`. The HTML parse rule
+refuses a span whose attrs do not decode. `customEmoji` is in `INTERACTIVE_NODES` because the image
+comes from the emoji id at render time: the cached static HTML path can only show the shortcode, so
+`hasInteractiveNode` sends these documents to the interactive renderer. Every content type accepts
+the node, including `title` and `agentPrompt`. The public API rejects it (see the API contract),
+and the worker's `agentDocToMarkdown` writes it as `:name:`.
+
+`isStandardEmojiShortcode(name)` reports whether a name is taken by the upstream emoji set. It
+compares case-insensitively against every emoji `name` and shortcode and treats `-` and `_` as
+the same, so `star-struck` is reserved. The lookup set is built once, on the first call.
+`standardEmojiCharacter(name)` returns the Unicode character for a standard name or shortcode as an
+`Option`, with the same case and `-`/`_` rules, so `+1` and `thumbsup` both give 👍.
+
+`getCustomEmojiAttrs(...contents)` in `isomorphic/contentHelpers` collects the decoded
+`{ id, name }` attrs of every `customEmoji` node across several documents, once per id, and skips
+nodes whose attrs do not decode. The worker passes these ids to its custom emoji legends, so an
+emoji renamed after the document was written still resolves.
+
+`projectDocumentSegments` (`isomorphic/projection.ts`) turns both emoji nodes into text segments: an
+`emoji` node becomes its Unicode character, or `:name:` when the name is unknown, and a
+`customEmoji` node becomes `:name:`. Nodes with attrs that do not decode are dropped. Decisions
+gathering reads documents through this projection.
+
+`convertToMarkdown` has a `span` translator for custom emoji: a
+`<span data-type="customEmoji">` becomes `:name:` with `noEscape`, so `node-html-markdown` does not
+escape the underscores in names such as `:party_parrot:`. The translator does not apply inside
+links or table cells, so a custom emoji there still has its underscores escaped.
+
+`isJumboEmojiParagraph(children)` decides whether a paragraph renders its emoji large: every child
+is an `emoji` or `customEmoji` node or whitespace-only text, and there are between 1 and
+`JUMBO_EMOJI_MAX` (6) emoji. Any other node, a hard break included, keeps the paragraph at text
+size. `jsonInlineChildren(node)` adapts a JSON paragraph to its input, and renderers apply
+`JUMBO_EMOJI_CLASS` (`emoji-jumbo`).
+
 ## Mention conversion
 
 Server conversion helpers render every mention as `@Label` in Markdown and plain text. Mention types remain structured node attributes in TipTap JSON; they are not encoded into display strings. Every valid mention node carries an explicit `itemType` discriminant, including person mentions (`itemType: "person"`).

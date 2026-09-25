@@ -12,6 +12,7 @@ import { getConversationPermalink } from "@reintersect/effect/schema";
 import { appUrl, replyQuestionParts } from "@reintersect/effect/utils";
 import { Array, Duration, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { generateText, type ReasoningEffort } from "#ai";
+import { customEmojiForTexts } from "#emoji/legendForTexts";
 
 export const REPLY_HINT_MODEL = "openai/gpt-5.6-luna";
 
@@ -290,12 +291,14 @@ export const groundedReplyMemories = ({ memories, question }: GroundedReplyMemor
 
 export interface BuildReplyHintOptions {
   readonly memories: ReadonlyArray<RetrievedMemory>;
+  readonly orgId: string;
   readonly question: string;
   readonly teamId: string;
 }
 
 export const buildReplyHint = Effect.fn("memory.replyHint.build")(function* ({
   memories,
+  orgId,
   question,
   teamId,
 }: BuildReplyHintOptions) {
@@ -305,7 +308,12 @@ export const buildReplyHint = Effect.fn("memory.replyHint.build")(function* ({
     return { answer: null, citations: [], latencyMs: 0, status: "none" } satisfies ReplyHint;
   }
 
+  const customEmoji = yield* customEmojiForTexts({
+    orgId,
+    texts: [question, ...Array.map(grounded, ({ text }) => text)],
+  });
   const prompt = buildReplyHintPrompt({
+    customEmoji,
     facts: grounded.map(({ createdAt, id, text }) => ({
       date: Math.floor(createdAt.getTime() / MILLIS_PER_SECOND),
       id,

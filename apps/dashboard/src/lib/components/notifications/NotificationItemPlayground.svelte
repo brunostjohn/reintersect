@@ -13,6 +13,8 @@
     readonly createdAt: number;
     readonly isRead?: boolean;
     readonly relevance?: number | null;
+    readonly richSubject?: unknown;
+    readonly richBody?: unknown;
   }
 
   export const storyNotification = ({
@@ -22,11 +24,15 @@
     createdAt,
     isRead = false,
     relevance = null,
+    richSubject = null,
+    richBody = null,
   }: StoryNotificationInput) =>
     ({
       id,
       subject,
       body,
+      richSubject,
+      richBody,
       createdAt,
       isRead,
       relevance,
@@ -56,6 +62,7 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { setCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
@@ -65,6 +72,7 @@
     STORY_COMPLETE,
     STORY_ZERO_SESSION,
   } from "$lib/components/zero/storyZero";
+  import { makeStoryCustomEmojiAdapter } from "$lib/customEmoji/storyCustomEmoji";
   import { setRealtimeActivityContext } from "$lib/realtimeActivity";
   import { provideCircleActivityVisit } from "$lib/stores/circleActivityVisit.svelte";
   import { setIdleContext } from "$lib/stores/idle.svelte";
@@ -93,6 +101,7 @@
   setRealtimeActivityContext();
   provideCircleActivityVisit();
   setNotificationReadContext();
+  setCustomEmojiAdapter(makeStoryCustomEmojiAdapter());
   provideStoryZero(() => ({ current: undefined, details: STORY_COMPLETE }), {
     current: { preload: () => ({ cleanup: () => undefined, complete: Promise.resolve() }) },
     mutate: () => undefined,

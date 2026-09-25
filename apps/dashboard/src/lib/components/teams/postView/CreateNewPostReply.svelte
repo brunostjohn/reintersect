@@ -3,6 +3,7 @@
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
   import type { Attachment } from "svelte/attachments";
+  import type { EmojiPick } from "$lib/customEmoji";
   import { createId } from "@paralleldrive/cuid2";
   import { createUlid } from "@reintersect/database/ulid";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
@@ -14,6 +15,7 @@
   import { useReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import { useZero } from "$lib/components/zero";
+  import { insertPickedEmoji } from "$lib/customEmoji";
   import { useLocalEditorDraft, useTyping } from "$lib/hooks";
   import { useSendKeyPreferences } from "$lib/preferences";
   import { standardErrorHandler } from "$lib/utils";
@@ -171,9 +173,7 @@
     tiptap.editor.commands.attachFile();
   };
 
-  const insertEmoji = (emoji: string) => {
-    tiptap.editor.chain().focus().insertContent(emoji).run();
-  };
+  const insertEmoji = (pick: EmojiPick) => insertPickedEmoji(tiptap.editor, pick);
 </script>
 
 <div
@@ -195,6 +195,7 @@
       onSend={handleSend}
       onAttachFile={attachFile}
       onInsertEmoji={insertEmoji}
+      teamId={post.teamId}
       readyToSend={canSend.current && !(resolveOnSend && decisions.pending)}
       sendsOnEnter={sendKeys.repliesSendOnEnter}
       bind:resolveOnSend

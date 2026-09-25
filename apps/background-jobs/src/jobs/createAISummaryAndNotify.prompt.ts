@@ -1,15 +1,18 @@
+import { customEmojiLegendBlock } from "#emoji/legendForTexts";
+
 export const POST_SUMMARY_PROMPT_VERSION = "2026-08-28.1";
 export const POST_TITLE_PROMPT_VERSION = "2026-08-28.1";
 
 interface CreateAISummaryPromptProps {
   userName: string;
   teamName: string;
+  customEmojiLegend?: string;
 }
 
 export const createAISummaryPrompt = (
   contentMarkdown: string,
   titleMarkdown: string,
-  { userName, teamName }: CreateAISummaryPromptProps,
+  { userName, teamName, customEmojiLegend = "" }: CreateAISummaryPromptProps,
 ) => `<context>
 You are an AI content summariser that is part of a platform called Reintersect. You are summarising a post (which we call a Conversation) that is part of a Circle (analogous to Slack channels).
 
@@ -95,7 +98,7 @@ ${titleMarkdown}
 <content>
 ${contentMarkdown}
 </content>
-`;
+${customEmojiLegendBlock(customEmojiLegend)}`;
 
 export const createAISummaryTitlePrompt = (
   titleMarkdown: string,

@@ -255,6 +255,24 @@ describe("FallbackNotificationStream", () => {
     expect(mocks.toast).toHaveBeenCalledOnce();
   });
 
+  it("bridges the stream's contexts into the toast it presents", async () => {
+    mocks.focus = true;
+    render(FallbackNotificationStream);
+    await tick();
+
+    emitStreamEvent(delivery);
+
+    expect(mocks.toast).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.objectContaining({
+        componentProps: expect.objectContaining({
+          contexts: expect.any(Map),
+          organizationId: "organization-1",
+        }),
+      }),
+    );
+  });
+
   it("suppresses the in-app toast while reading the notification target", async () => {
     mocks.focus = true;
     mocks.isReading = true;

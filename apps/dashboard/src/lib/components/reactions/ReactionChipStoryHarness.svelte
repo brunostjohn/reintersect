@@ -1,9 +1,11 @@
 <script lang="ts">
   import type { ReactionActor, ReactionGroup } from "$lib/components/reactions/reactionActors";
+  import { setCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { setContext } from "svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
+  import { makeStoryCustomEmojiAdapter } from "$lib/customEmoji";
 
   interface Props {
     groups?: readonly ReactionGroup[];
@@ -42,6 +44,7 @@
     subscriptions: [],
   });
   setIsPhoneContext();
+  setCustomEmojiAdapter(makeStoryCustomEmojiAdapter());
 
   let visibleGroups = $derived(groups.map((group) => ({ ...group, actors: [...group.actors] })));
 

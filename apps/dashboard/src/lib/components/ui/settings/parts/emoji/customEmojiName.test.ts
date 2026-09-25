@@ -1,0 +1,56 @@
+import { Option } from "effect";
+import { describe, expect, it } from "vitest";
+import { slugifyEmojiName, validateCustomEmojiName } from "./customEmojiName";
+
+const RESERVED = new Set(["smile", "thumbsup"]);
+
+const validate = (name: string, takenNames: ReadonlySet<string> = new Set()) =>
+  validateCustomEmojiName({ name, takenNames, isReserved: (candidate) => RESERVED.has(candidate) });
+
+describe("slugifyEmojiName", () => {
+  it.each([
+    ["gooseProfile.png", "gooseprofile"],
+    ["Party Parrot.gif", "party-parrot"],
+    ["ship_it!!.webp", "ship_it"],
+    ["--hello--.png", "hello"],
+    ["Café Crème.jpeg", "cafe-creme"],
+    ["日本語 goose.png", "goose"],
+    ["no-extension", "no-extension"],
+    [".hidden", "hidden"],
+    ["archive.tar.gz", "archive-tar"],
+  ])("turns %s into %s", (fileName, expected) => {
+    expect(slugifyEmojiName(fileName)).toBe(expected);
+  });
+
+  it("cuts long names to 32 characters without a trailing separator", () => {
+    const slug = slugifyEmojiName(`${"a".repeat(31)} b and more words.png`);
+
+    expect(slug).toBe("a".repeat(31));
+    expect(slugifyEmojiName(`${"x".repeat(40)}.png`)).toHaveLength(32);
+  });
+
+  it("returns an empty name when nothing usable is left", () => {
+    expect(slugifyEmojiName("🎉🎉.png")).toBe("");
+  });
+});
+
+describe("validateCustomEmojiName", () => {
+  it("accepts a valid name after trimming and lowercasing", () => {
+    expect(validate("  Ship_It-2 ")).toStrictEqual(Option.none());
+  });
+
+  it.each(["a", "has space", "dots.too", "x".repeat(33), "", "émoji"])(
+    'flags "%s" as a format issue',
+    (name) => {
+      expect(validate(name)).toStrictEqual(Option.some("format"));
+    },
+  );
+
+  it("flags standard shortcodes", () => {
+    expect(validate("Smile")).toStrictEqual(Option.some("reserved"));
+  });
+
+  it("flags names already in use", () => {
+    expect(validate("goose", new Set(["goose"]))).toStrictEqual(Option.some("taken"));
+  });
+});

@@ -1,6 +1,7 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
 import { Array, Effect, Either, HashMap, ParseResult, Schema } from "effect";
+import { decodeCustomEmojiAttrs } from "#isomorphic/customEmoji/attrs.ts";
 import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
 import { decodeMentionAttrs } from "#isomorphic/mention/attrs.ts";
 import { decodeProvenanceAttrs } from "#isomorphic/provenance/attrs.ts";
@@ -51,8 +52,18 @@ const knownNodeIssues = (
           "attrs",
         ])
       : [];
+  const customEmojiIssues =
+    node.type === "customEmoji"
+      ? attrsIssues(decodeCustomEmojiAttrs(node.attrs), [...path, "attrs"])
+      : [];
 
-  return [...ownIssues, ...referenceIssues, ...knownMarkIssues(node, path), ...childIssues];
+  return [
+    ...ownIssues,
+    ...referenceIssues,
+    ...customEmojiIssues,
+    ...knownMarkIssues(node, path),
+    ...childIssues,
+  ];
 };
 
 const TiptapJsonContentSchema: Schema.Schema<JSONContent> = Schema.Record({

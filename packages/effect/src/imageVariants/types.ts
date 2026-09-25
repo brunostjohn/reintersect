@@ -16,6 +16,10 @@ export const AVATAR_JPEG_WIDTH = 128;
 
 export const BANNER_IMAGE_WIDTHS = [512, 1024, 2048] as const;
 
+export const EMOJI_IMAGE_WIDTHS = [32, 64, 128] as const;
+
+export const CUSTOM_EMOJI_MAX_BYTES = 2 * 1024 * 1024;
+
 export const VARIANT_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 export const RASTER_IMAGE_MIME_TYPES = [
@@ -27,7 +31,11 @@ export const RASTER_IMAGE_MIME_TYPES = [
   "image/apng",
 ] as const;
 
-export type ImageLadderContext = "attachment" | "avatar" | "banner";
+export type RasterImageMimeType = (typeof RASTER_IMAGE_MIME_TYPES)[number];
+
+export type VariantFit = "width" | "inside";
+
+export type ImageLadderContext = "attachment" | "avatar" | "banner" | "emoji";
 
 export type EntityImageContext = Exclude<ImageLadderContext, "attachment">;
 
@@ -40,6 +48,7 @@ export interface PlannedVariant {
   readonly width: number;
   readonly format: ImageVariantFormat;
   readonly animated: boolean;
+  readonly fit: VariantFit;
 }
 
 export interface AttachmentPlanOptions {

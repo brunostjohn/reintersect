@@ -240,6 +240,31 @@ labels through the same render workflow. Shadow telemetry counts supplied refere
 segments, and plain labels by kind for circles and posts; invalid structured reference segments use
 one combined count, and these counts do not affect validation or repair.
 
+## Reactions and custom emoji
+
+A `DecisionMessage` may carry `reactions`, each a `DecisionReactionSchema`: the `emoji` (a Unicode
+character or a `:name:` shortcode), a `count` of at least 1, and up to
+`DECISION_REACTION_MAX_MEMBERS` (12) `memberIds`. A message lists at most
+`DECISION_REACTION_MAX_EMOJI` (8) reactions. Preparation reports a reactor who is not in `members`
+as an unknown member reference, and a `count` below the number of listed members as an invariant
+issue. The conversation may also carry `customEmoji`, a legend of `DecisionCustomEmojiSchema`
+entries: `name` as `:name:`, `meaning` (the team's meaning, else the generated caption, else
+`null`), and `removed`.
+
+The worker fills both in `gather-post-decision`. `decisions/gatherReactions.ts` aggregates the
+reactions on the post and every reply with the shared reaction helpers, renders custom reactions as
+`:name:`, and adds reactors to `members`. The legend lists only the custom emoji that appear in the
+projected text, in `customEmoji` nodes, or in reactions. Node and reaction ids resolve an emoji even
+after a rename. The extraction prompt projection (`extraction/promptProjection.ts`) passes
+reactions as `{ emoji, count, by }` with member handles, and the legend as `{ name, meaning }`.
+
+The extraction prompt treats an approving emoji reply, or a custom emoji whose listed meaning is
+approval, like a written agreement. It tells the model to describe a custom emoji's meaning in words
+and never to put a shortcode in a statement. A reaction may show whether a proposal was accepted or
+opposed and who leaned which way, but it is never a source, quote, or contributor, and reactions
+alone never turn a discussion without a proposal into a decision. This change moved
+`DECISION_GATHER_VERSION` and `EXTRACTION_PROMPT_VERSION` to `2026-09-25.1`.
+
 ## Composition preparation
 
 Composition prepares one request-scoped `DecisionCompositionContext` from the normalized decided
@@ -304,7 +329,7 @@ Graph grading keeps two accuracy figures apart. `decisionAccuracy` is end-to-end
 
 Extraction fixtures keep semantic identifier slugs on disk for hand authoring and adjudication, but the fixture reader deterministically rewrites every message, member, and conversation identifier to a stable opaque identifier before anything reaches the model, so semantic slugs never leak the author's interpretation or understate identifier token cost; the mapping is stable, keeping saved artifacts replayable. The runtime treats these identifiers as opaque strings rather than assuming one database ID format. The reader also rejects any fixture whose reply depth exceeds the production two-level constraint, and the composition corpus reader applies the same identifier mapping to its frozen extractions before the composition model sees them.
 
-The checked-in extraction corpus covers short, medium, and long discussions, disagreement, vague acceptance, ownership language, deadlines, review triggers, insufficient outcomes, and fabrication temptations such as invented alternatives, disclaimed asides, unaccepted ownership requests, and dangling chores. Each numbered fixture directory contains `conversation.json`, `expectation.json`, and a decided-only `goldGraph.json`. The expectation scores decision meaning, required evidence, selected or rejected options, action ownership, exact human deadline text, forbidden dangling work, forbidden invented options, and review triggers without requiring exact model prose. Required options may list several acceptable dispositions when a real alternative sits between rejected, superseded, and deferred.
+The checked-in extraction corpus covers short, medium, and long discussions, disagreement, vague acceptance, ownership language, deadlines, review triggers, insufficient outcomes, and fabrication temptations such as invented alternatives, disclaimed asides, unaccepted ownership requests, and dangling chores. Each numbered fixture directory contains `conversation.json`, `expectation.json`, and a decided-only `goldGraph.json`. The expectation scores decision meaning, required evidence, selected or rejected options, action ownership, exact human deadline text, forbidden dangling work, forbidden invented options, and review triggers without requiring exact model prose. Required options may list several acceptable dispositions when a real alternative sits between rejected, superseded, and deferred. `forbiddenStatementIncludes` fails a fixture when any extracted statement contains the given text; fixture 52 uses it to keep a `:ship_it:` shortcode out of statements. Fixtures 51 to 53 cover reactions and custom emoji: a 👍 closeout counterfactual of 13, an approval carried by a custom emoji reply and reactions, and a reaction-only write-up that must stay insufficient.
 
 `compose-corpus` and `compose-corpus-summary` evaluate the composition model in isolation against the frozen decided extractions in `fixtures/composition`. Holding the extraction inputs constant makes composition-model comparisons meaningful across runs, and the frozen extractions are regenerated only deliberately, because changing them changes what every historical composition score means.
 

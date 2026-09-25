@@ -19,7 +19,7 @@ import {
   useAgentMemoryFeature,
   useFeatureFlag,
   useIsDesktop,
-  useManagedCircles,
+  useMemberCircles,
   useOrgPermissions,
 } from "$lib/hooks";
 import { useAgentNoun } from "$lib/preferences";
@@ -65,7 +65,7 @@ export const usePaletteActions = () => {
   const isDesktop = useIsDesktop();
   const agentNoun = useAgentNoun();
   const orgPermissions = useOrgPermissions();
-  const managedCircles = useManagedCircles();
+  const memberCircles = useMemberCircles();
   const memoryFeature = useAgentMemoryFeature();
   const activeCircle = useActiveCircle();
   const agentsFlag = useFeatureFlag(
@@ -138,7 +138,7 @@ export const usePaletteActions = () => {
     getSettingsNavigation({
       isAdminOrOwner: orgPermissions.hasRole(["admin", "owner"]),
       isDesktop: isDesktop.current,
-      managedCircles: managedCircles.current,
+      memberCircles: memberCircles.current,
       pendingInvitesCount: 0,
       hasAgentsFeatureFlag: agentsEnabled,
       agentsLabel: agentNoun.titlePlural,

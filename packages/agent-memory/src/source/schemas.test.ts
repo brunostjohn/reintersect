@@ -1,3 +1,4 @@
+import { CUSTOM_EMOJI_CAPTION_MAX_LENGTH } from "@reintersect/effect/schema/customEmoji";
 import { Either, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { MemoryExtractionSourceSchema, MemoryMessageIdentitySchema } from "./schemas";
@@ -94,6 +95,40 @@ describe("MemoryExtractionSourceSchema", () => {
     expect(decoded.members).toStrictEqual([{ handle: "m2", name: "Fabia Moreno" }]);
   });
 
+  it("carries reactions on a new message and the custom emoji legend on the workspace", () => {
+    const decoded = Schema.decodeUnknownSync(MemoryExtractionSourceSchema)({
+      ...fixture,
+      workspace: {
+        ...fixture.workspace,
+        customEmoji: [{ name: ":ship_it:", meaning: "approved, ready to ship" }],
+      },
+      newMessages: [
+        { ...fixture.newMessages[0], reactions: [{ emoji: ":ship_it:", count: 3, by: ["m1"] }] },
+      ],
+    });
+
+    expect(decoded.workspace.customEmoji).toStrictEqual([
+      { name: ":ship_it:", meaning: "approved, ready to ship" },
+    ]);
+    expect(decoded.newMessages[0]?.reactions).toStrictEqual([
+      { emoji: ":ship_it:", count: 3, by: ["m1"] },
+    ]);
+  });
+
+  it("accepts a custom emoji meaning at the caption length", () => {
+    const meaning = "a".repeat(CUSTOM_EMOJI_CAPTION_MAX_LENGTH);
+    const workspace = { ...fixture.workspace, customEmoji: [{ name: ":ship_it:", meaning }] };
+
+    expect(Either.isRight(decode({ ...fixture, workspace }))).toBe(true);
+  });
+
+  it("leaves reactions and the custom emoji legend out when a source has none", () => {
+    const decoded = Schema.decodeUnknownSync(MemoryExtractionSourceSchema)(fixture);
+
+    expect(decoded.workspace).not.toHaveProperty("customEmoji");
+    expect(decoded.newMessages[0]).not.toHaveProperty("reactions");
+  });
+
   it.each([
     { name: "a calendar date", value: "2026-09-14" },
     { name: "an instant", value: "2026-09-14T09:30:00.000Z" },
@@ -123,6 +158,37 @@ describe("MemoryExtractionSourceSchema", () => {
     { name: "an optional field left out", patch: { newMessages: [{ handle: "s1", text: "hi" }] } },
     { name: "a workspace member with no name", patch: { members: [{ handle: "m2" }] } },
     { name: "the workspace directory left out", patch: { members: undefined } },
+    {
+      name: "a reaction nobody made",
+      patch: {
+        newMessages: [
+          { ...fixture.newMessages[0], reactions: [{ emoji: "👍", count: 0, by: [] }] },
+        ],
+      },
+    },
+    {
+      name: "a custom emoji name without its colons",
+      patch: {
+        workspace: { ...fixture.workspace, customEmoji: [{ name: "ship_it", meaning: null }] },
+      },
+    },
+    {
+      name: "a custom emoji meaning past the caption length",
+      patch: {
+        workspace: {
+          ...fixture.workspace,
+          customEmoji: [
+            { name: ":ship_it:", meaning: "a".repeat(CUSTOM_EMOJI_CAPTION_MAX_LENGTH + 1) },
+          ],
+        },
+      },
+    },
+    {
+      name: "a custom emoji name with capitals",
+      patch: {
+        workspace: { ...fixture.workspace, customEmoji: [{ name: ":ShipIt:", meaning: null }] },
+      },
+    },
   ])("rejects $name", ({ patch }) => {
     expect(Either.isLeft(decode({ ...fixture, ...patch }))).toBe(true);
   });

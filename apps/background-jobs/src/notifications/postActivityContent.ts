@@ -5,6 +5,7 @@ import { getReplyPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToMarkdown, convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
+import { inline, notificationText, text } from "#lib/notifications/notificationText";
 import { generateHeading, summarizeReplies } from "#notifications/postActivitySummary";
 import { filterPostActivityDigestEvents } from "#notifications/postDigestEvents";
 import { resolveReplyNotificationAuthors } from "#notifications/replyNotificationAuthors";
@@ -125,13 +126,12 @@ export const createPostActivityContent = Effect.fn("PostActivityNotification.cre
     if (!digest) return;
 
     const { post, replies: activityReplies } = digest;
-    const notificationPostTitle = yield* pipe(
-      Option.fromNullable(postTitle),
-      Option.match({
-        onNone: () => convertToPlainText("title", post.title as JSONContent),
-        onSome: (title) => Effect.succeed(title),
-      }),
-    );
+    const currentPostTitle = yield* convertToPlainText("title", post.title as JSONContent);
+    const notificationPostTitle = postTitle ?? currentPostTitle;
+    const titlePart =
+      notificationPostTitle === currentPostTitle
+        ? inline(post.title as JSONContent)
+        : text(notificationPostTitle);
     const replies = yield* pipe(
       activityReplies,
       Array.map((reply) =>
@@ -181,13 +181,15 @@ export const createPostActivityContent = Effect.fn("PostActivityNotification.cre
       HashSet.size,
     );
     const threadScope = threadCount === 1 ? "" : ` across ${threadCount} threads`;
-    const subject =
-      replyCount === 1
-        ? `${heading} replied to "${notificationPostTitle}".`
-        : `${replyCount} new replies${threadScope} in "${notificationPostTitle}".`;
+    const subjectLead =
+      replyCount === 1 ? `${heading} replied to "` : `${replyCount} new replies${threadScope} in "`;
+    const subject = yield* notificationText([text(subjectLead), titlePart, text('".')], {
+      type: "title",
+    });
 
     return {
-      subject,
+      subject: subject.plain,
+      richSubject: subject.rich,
       body: notificationBody,
       avatar: replyAuthors[0]?.avatar,
       redirectUrl: getReplyPermalink({

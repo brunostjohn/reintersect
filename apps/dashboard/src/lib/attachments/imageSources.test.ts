@@ -4,6 +4,7 @@ import {
   buildAssetVariantUrl,
   buildAvatarSrcset,
   buildBannerPictureSources,
+  buildEmojiSrcset,
 } from "$lib/attachments/imageSources";
 import { APOLLO_IMAGE_ORIGIN } from "$lib/pwa/runtimeImageCache";
 import { getRedirectUrl } from "$lib/utils";
@@ -131,6 +132,50 @@ describe("buildAvatarSrcset", () => {
         imageTransformedAt: STAMP,
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("buildEmojiSrcset", () => {
+  it("builds the webp emoji ladder off a stored apollo key", () => {
+    const srcset = buildEmojiSrcset({ image: "emoji/org-1/party.gif", imageTransformedAt: STAMP });
+
+    expect(apolloCandidates(srcset ?? "")).toEqual([
+      {
+        origin: APOLLO_IMAGE_ORIGIN,
+        pathname: "/emoji/org-1/party.gif__v/w32.webp",
+        descriptor: "32w",
+      },
+      {
+        origin: APOLLO_IMAGE_ORIGIN,
+        pathname: "/emoji/org-1/party.gif__v/w64.webp",
+        descriptor: "64w",
+      },
+      {
+        origin: APOLLO_IMAGE_ORIGIN,
+        pathname: "/emoji/org-1/party.gif__v/w128.webp",
+        descriptor: "128w",
+      },
+    ]);
+  });
+
+  it("strips a full CDN URL back to the stored key", () => {
+    expect(
+      buildEmojiSrcset({
+        image: `${APOLLO_IMAGE_ORIGIN}/emoji/org-1/party.gif`,
+        imageTransformedAt: STAMP,
+      }),
+    ).toBe(buildEmojiSrcset({ image: "emoji/org-1/party.gif", imageTransformedAt: STAMP }));
+  });
+
+  it("declines until the transform stamp lands", () => {
+    expect(
+      buildEmojiSrcset({ image: "emoji/org-1/party.gif", imageTransformedAt: null }),
+    ).toBeUndefined();
+  });
+
+  it("declines missing images", () => {
+    expect(buildEmojiSrcset({ image: null, imageTransformedAt: STAMP })).toBeUndefined();
+    expect(buildEmojiSrcset({ image: "", imageTransformedAt: STAMP })).toBeUndefined();
   });
 });
 

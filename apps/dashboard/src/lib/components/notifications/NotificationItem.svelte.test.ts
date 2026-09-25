@@ -1,6 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeStoryCustomEmojiAdapter } from "$lib/customEmoji/storyCustomEmoji";
 import NotificationItem from "./NotificationItem.svelte";
+import NotificationTextHarness from "./NotificationTextHarness.test.svelte";
 
 vi.mock("$lib/components/authGuard/context", () => ({
   AUTH_CTX_KEY: Symbol("auth"),
@@ -23,12 +25,26 @@ vi.mock("$lib/pushNotifications", () => ({ closeBrowserNotificationsByIds: vi.fn
 
 const CREATED_AT = Date.parse("2026-09-16T09:00:00.000Z");
 
-const notification = (relevance: number | null, isRead = false) =>
+interface NotificationOverrides {
+  plainBody?: string;
+  richBody?: unknown;
+}
+
+const notification = (
+  relevance: number | null,
+  isRead = false,
+  {
+    plainBody = "Fabia wants the settings rewrite to land before the mobile shell",
+    richBody = null,
+  }: NotificationOverrides = {},
+) =>
   ({
     id: "notification-1",
     memberId: "member-1",
     subject: "New conversation in Design systems",
-    body: "Fabia wants the settings rewrite to land before the mobile shell",
+    body: plainBody,
+    richSubject: null,
+    richBody,
     notificationType: "new-circle-post",
     redirectUrl: null,
     avatar: null,
@@ -114,5 +130,64 @@ describe("NotificationItem touches-your-work placement", () => {
 
     expect(marker()?.className).toContain("text-muted-foreground");
     expect(marker()?.className).not.toContain("text-brand");
+  });
+});
+
+describe("NotificationItem text", () => {
+  const customEmojiContexts = () => {
+    const onContexts = vi.fn<(contexts: Map<unknown, unknown>) => void>();
+    render(NotificationTextHarness, {
+      adapter: makeStoryCustomEmojiAdapter(),
+      onContexts,
+      plain: "",
+      rich: null,
+      type: "comments",
+      memoKey: "contexts",
+    });
+
+    return onContexts.mock.calls[0]?.[0];
+  };
+
+  it("clamps the subject to one line", () => {
+    render(NotificationItem, { notification: notification(null) });
+
+    expect(subject().className).toContain("line-clamp-1");
+    expect(subject().className).not.toContain("truncate");
+  });
+
+  it("renders a plain shortcode in the body as its custom emoji", () => {
+    render(NotificationItem, {
+      props: { notification: notification(null, false, { plainBody: "Shipped :shipit: today" }) },
+      context: customEmojiContexts(),
+    });
+
+    expect(screen.getByAltText(":shipit:")).not.toBeNull();
+  });
+
+  it("renders the rich body document instead of the plain body", () => {
+    render(NotificationItem, {
+      props: {
+        notification: notification(null, false, {
+          plainBody: "Shipped :shipit: today",
+          richBody: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "Shipped " },
+                  { type: "customEmoji", attrs: { id: "emoji-1", name: "shipit" } },
+                ],
+              },
+            ],
+          },
+        }),
+      },
+      context: customEmojiContexts(),
+    });
+
+    const image = screen.getByAltText(":shipit:");
+
+    expect(image.closest(".notification-rich-text")?.className).toContain("line-clamp-2");
   });
 });

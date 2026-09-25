@@ -6,7 +6,10 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Effect, Exit, Option } from "effect";
+import { customReactionKey } from "@reintersect/effect/schema";
+import { PosthogTest } from "@reintersect/effect/test";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { Effect, Equal, Exit, Option } from "effect";
 import {
   createAllDbsLayer,
   createServerTestLayer,
@@ -76,6 +79,84 @@ describe("[zero.server] ai.addMessageReaction", () => {
         expectParseError(result, "Invalid cuid2 ID");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] ai.addMessageReaction — custom emoji", () => {
+  it.effect(
+    "stores a workspace custom emoji key and reports it as custom",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const customEmoji = yield* db.customEmoji.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            name: "partyparrot",
+            activeName: "partyparrot",
+            image: `customEmoji/${createId()}/source.png`,
+          },
+        });
+        const id = createId();
+        const emoji = customReactionKey(customEmoji.id);
+
+        yield* runMutator(aiReactionServerMutators.addMessageReaction, {
+          args: {
+            conversationId: "ltcvsharedactive",
+            messageId: "ltshactiveu2",
+            emoji,
+            id,
+            createdAt: Date.now(),
+          },
+          ctx: brunoContext,
+        });
+
+        const reaction = yield* db.memberAgentConversationMessageReaction.findUnique({
+          where: { id },
+        });
+        const captures = yield* posthog.getCapturedEvents;
+
+        expect(reaction?.emoji).toBe(emoji);
+        expect(
+          captures.find(({ event }) => event === "agent_message_reaction_added")?.properties,
+        ).toMatchObject({ emoji, emoji_kind: "custom" });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a custom emoji outside the workspace",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(aiReactionServerMutators.addMessageReaction, {
+          args: {
+            conversationId: "ltcvsharedactive",
+            messageId: "ltshactiveu2",
+            emoji: customReactionKey(createId()),
+            id: createId(),
+            createdAt: Date.now(),
+          },
+          ctx: brunoContext,
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            result,
+            Exit.fail(
+              new InvalidArgumentException({
+                message: "Unknown custom emoji",
+                argumentName: "emoji",
+              }),
+            ),
+          ),
+        ).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );

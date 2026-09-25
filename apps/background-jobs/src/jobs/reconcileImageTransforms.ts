@@ -1,8 +1,9 @@
 import type { ReconcileCursor, ReconcileGroup, ScheduleEntityTransformsOptions } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { LADDER_REVISION, RASTER_IMAGE_MIME_TYPES } from "@reintersect/effect/imageVariants";
-import { Array, Effect, Option, pipe, Schema } from "effect";
+import { Array, Effect, Number, Option, pipe, Schema } from "effect";
 import { knownCdnPrefixes } from "#assets/cdnPrefixes";
+import { enqueueCustomEmojiCaptionBackfill } from "#jobs/customEmojiCaptionBackfill";
 import { createJob } from "#lib/jobs/index";
 import { ImageTransformScheduler } from "#services/imageTransformScheduling";
 
@@ -39,6 +40,10 @@ export const unstampedEntityImageWheres = (cdnPrefixes: ReadonlyArray<string>) =
     users: {
       imageTransformedAt: null,
       image: { not: null },
+      OR: Array.map(filters, (image) => ({ image })),
+    },
+    customEmojis: {
+      imageTransformedAt: null,
       OR: Array.map(filters, (image) => ({ image })),
     },
   };
@@ -137,6 +142,12 @@ const loadUnstampedEntities = Effect.fn("ReconcileImageTransformsJob.loadEntitie
       select: { id: true, image: true },
       take: RECONCILE_BATCH_SIZE,
     }),
+    customEmojis: db.customEmoji.findMany({
+      where: { ...wheres.customEmojis, ...afterCursor(drain, "customEmojis") },
+      orderBy: pageOrder(drain, { createdAt: "asc" as const }),
+      select: { id: true, image: true },
+      take: RECONCILE_BATCH_SIZE,
+    }),
   });
 });
 
@@ -146,11 +157,17 @@ export const reconcileImageTransformsPass = Effect.fn("ReconcileImageTransformsJ
 
     const files = yield* scheduleFileTransforms(drain);
     const entities = yield* loadUnstampedEntities({ cdnPrefixes, drain });
+    const uncaptioned = yield* enqueueCustomEmojiCaptionBackfill(drain);
     const counts = {
       files: files.length,
       orgs: yield* scheduleEntityTransforms({ entities: entities.orgs, kind: "org" }),
       teams: yield* scheduleEntityTransforms({ entities: entities.teams, kind: "team" }),
       users: yield* scheduleEntityTransforms({ entities: entities.users, kind: "user" }),
+      customEmojis: yield* scheduleEntityTransforms({
+        entities: entities.customEmojis,
+        kind: "emoji",
+      }),
+      customEmojiCaptions: uncaptioned.length,
     };
 
     yield* Effect.annotateCurrentSpan(counts);
@@ -162,6 +179,8 @@ export const reconcileImageTransformsPass = Effect.fn("ReconcileImageTransformsJ
       (current) => advanceCursor(current, "orgs", entities.orgs),
       (current) => advanceCursor(current, "teams", entities.teams),
       (current) => advanceCursor(current, "users", entities.users),
+      (current) => advanceCursor(current, "customEmojis", entities.customEmojis),
+      (current) => advanceCursor(current, "customEmojiCaptions", uncaptioned),
     );
 
     return { counts, cursor };
@@ -172,7 +191,7 @@ const drainReconcile = Effect.fn("ReconcileImageTransformsJob.drain")(function* 
   const first = yield* reconcileImageTransformsPass(Option.some({}));
 
   return yield* Effect.iterate(first, {
-    while: ({ counts }) => counts.files + counts.orgs + counts.teams + counts.users > 0,
+    while: ({ counts }) => Number.sumAll(Object.values(counts)) > 0,
     body: ({ cursor }) => reconcileImageTransformsPass(Option.some(cursor)),
   });
 });

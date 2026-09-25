@@ -2,9 +2,9 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { TiptapController } from "@reintersect/tiptap-svelte";
   import type { KeyboardInset } from "@reintersect/ui";
-  import type { Emoji } from "@reintersect/ui/emojiPicker";
   import type { queries } from "@reintersect/zero";
   import type { Snippet } from "svelte";
+  import type { EmojiPick } from "$lib/customEmoji";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import Send from "@lucide/svelte/icons/send";
@@ -12,9 +12,10 @@
   import X from "@lucide/svelte/icons/x";
   import { Tiptap } from "@reintersect/tiptap-svelte";
   import { Button, Dialog, Drawer, Popover, ScrollArea } from "@reintersect/ui";
-  import { EmojiPicker } from "@reintersect/ui/emojiPicker";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import TeamSelector from "$lib/components/composer/TeamSelector.svelte";
+  import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
+  import { insertPickedEmoji } from "$lib/customEmoji";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -59,8 +60,8 @@
     contentEditor.editor.commands.attachFile();
   };
 
-  const handleEmojiSelect = ({ skins: [{ native }] }: Emoji) => {
-    contentEditor.editor.chain().focus().insertContent(native).run();
+  const handleEmojiSelect = (pick: EmojiPick) => {
+    insertPickedEmoji(contentEditor.editor, pick);
     emojiPickerOpen = false;
   };
 
@@ -165,7 +166,11 @@
             onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={(event) => event.preventDefault()}
           >
-            <EmojiPicker onSelect={handleEmojiSelect} />
+            <WorkspaceEmojiPicker
+              surface="composer"
+              teamId={selectedCircleId}
+              onPick={handleEmojiSelect}
+            />
           </Popover.Content>
         </Popover.Root>
       </div>

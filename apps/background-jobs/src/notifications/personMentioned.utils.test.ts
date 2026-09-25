@@ -1,8 +1,10 @@
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
 import { AiObservabilityTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { ConfigProvider, Effect, Layer, Redacted } from "effect";
+import { CUSTOM_EMOJI_LEGEND_GUIDANCE } from "#emoji/legendForTexts";
 import {
   buildPersonMentionPrompt,
   renderRecipientMentionSource,
@@ -20,13 +22,42 @@ const OpenRouterStub = OpenRouterClient.layer({ apiKey: Redacted.make("test-key"
   Layer.provide(FetchHttpClient.layer),
 );
 
-const TestLayer = Layer.mergeAll(OpenRouterStub, AiObservabilityTestLayer);
+const TestLayer = Layer.mergeAll(
+  OpenRouterStub,
+  AiObservabilityTestLayer,
+  Layer.succeed(PrismaService, {} as never),
+);
 
 const person = (id: string, firstName: string) => ({
   id,
   organizationId: "org-1",
   userId: `user-${id}`,
   user: { firstName, lastName: null },
+});
+
+describe("buildPersonMentionPrompt", () => {
+  const input = {
+    actorName: "Austin Powers",
+    recipientName: "Sam",
+    sourceText: "<recipient-mention>Sam</recipient-mention> :shipitnow: please",
+    sourceType: "comment" as const,
+    location: "",
+  };
+
+  it("renders no legend block when the legend is empty", () => {
+    expect(buildPersonMentionPrompt({ ...input, customEmojiLegend: "" })).toBe(
+      buildPersonMentionPrompt(input),
+    );
+    expect(buildPersonMentionPrompt(input).endsWith("</source>")).toBe(true);
+  });
+
+  it("appends the custom emoji legend after the source", () => {
+    const legend = ":shipitnow: - ready to release (custom emoji)";
+
+    expect(buildPersonMentionPrompt({ ...input, customEmojiLegend: legend })).toBe(
+      `${buildPersonMentionPrompt(input)}\n<custom-emoji>\n${legend}\n${CUSTOM_EMOJI_LEGEND_GUIDANCE}\n</custom-emoji>\n`,
+    );
+  });
 });
 
 describe("summarizePersonMention", () => {

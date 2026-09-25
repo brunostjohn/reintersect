@@ -84,6 +84,10 @@ const inspectNode = Effect.fn("reintersectApi.document.inspectNode")(function* (
     );
   }
 
+  if (node.type === "customEmoji") {
+    return yield* invalidDocument(path, "unsupported");
+  }
+
   const asset = yield* Effect.if(node.type === "file" || node.type === "image", {
     onFalse: () => Effect.succeed(Option.none<DocumentAssetOccurrence>()),
     onTrue: () => inspectDocumentAsset(occurrence).pipe(Effect.map(Option.some)),

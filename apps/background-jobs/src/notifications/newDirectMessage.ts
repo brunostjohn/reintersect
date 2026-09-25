@@ -2,9 +2,13 @@ import { PrismaService } from "@reintersect/database";
 import { messageViewingRedisKey, REALTIME_ACTIVITY_VIEWING_TTL } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
+import {
+  inline,
+  NOTIFICATION_EXCERPT_MAX_LENGTH,
+  notificationText,
+} from "#lib/notifications/notificationText";
 import { readLivePresenceInstances } from "#lib/notifications/redis";
 import { notificationAvatarKey } from "#notifications/avatarKey";
 import { NotificationKeys } from "#notifications/utils";
@@ -97,10 +101,10 @@ export const NewDirectMessageNotification = createNotification({
       },
     });
     const tags = ["messages"];
-    const body = (yield* convertToPlainText("messages", message.content))
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 220);
+    const body = yield* notificationText([inline(message.content)], {
+      type: "comments",
+      maxLength: NOTIFICATION_EXCERPT_MAX_LENGTH,
+    });
 
     return {
       ephemeralId: messageId,
@@ -108,7 +112,8 @@ export const NewDirectMessageNotification = createNotification({
       deleteKeys: [],
       readKeys: [NotificationKeys.conversation(message.fromMember.id)],
       subject: `${message.fromMember.user.firstName} sent you a direct message.`,
-      body,
+      body: body.plain,
+      richBody: body.rich,
       avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(message.fromMember.user) }),
       data: {
         messageId,

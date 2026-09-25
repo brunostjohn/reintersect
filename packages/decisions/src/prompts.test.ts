@@ -151,6 +151,37 @@ describe("extraction prompts", () => {
     }),
   );
 
+  it.effect("explains custom emoji and reactions and carries both in the payload", () =>
+    Effect.gen(function* () {
+      const prepared = yield* prepareExtraction({
+        ...conversation,
+        messages: [
+          {
+            ...conversation.messages[0],
+            reactions: [{ emoji: ":ship_it:", count: 2, memberIds: [memberId] }],
+          },
+        ],
+        customEmoji: [{ name: ":ship_it:", meaning: "approved, ready to ship", removed: false }],
+      });
+      const prompt = createExtractionPrompt(prepared);
+      const payload = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1));
+
+      expect(prompt).toContain(":name: tokens listed under customEmoji are workspace custom emoji");
+      expect(prompt).toContain("a shortcode never appears in a statement");
+      expect(prompt).toContain("A message may list reactions");
+      expect(prompt).toContain(
+        "reactions alone never turn a discussion without a proposal into a decision",
+      );
+      expect(prompt).toContain('counts like a written "agreed"');
+      expect(payload.conversation.post.reactions).toEqual([
+        { emoji: ":ship_it:", count: 2, by: ["m1"] },
+      ]);
+      expect(payload.conversation.customEmoji).toEqual([
+        { name: ":ship_it:", meaning: "approved, ready to ship" },
+      ]);
+    }),
+  );
+
   it.effect("preserves model handles and unknown references in repair prompts", () =>
     Effect.gen(function* () {
       const prepared = yield* prepareExtraction(conversation);

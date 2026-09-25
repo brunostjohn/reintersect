@@ -26,11 +26,19 @@
     reply: ConversationEventReply;
     onReplySelect: () => void;
     openWriteThread?: boolean;
+    teamId: string;
     teamSlug: string;
     onDeleted: () => void;
   }
 
-  const { reply, onReplySelect, openWriteThread = false, teamSlug, onDeleted }: Props = $props();
+  const {
+    reply,
+    onReplySelect,
+    openWriteThread = false,
+    teamId,
+    teamSlug,
+    onDeleted,
+  }: Props = $props();
 
   const auth = useAuthContext();
   let rowElement = $state<HTMLElement | null>(null);
@@ -102,6 +110,7 @@
               {#if !isEditing}
                 <ReplyActions
                   {reply}
+                  {teamId}
                   hovering={hover.current}
                   {dropdownOpen}
                   onReplyClick={onReplySelect}
@@ -131,7 +140,7 @@
             {/if}
 
             {#if !isEditing}
-              <ReplyReactionList {reply} live={interactive.ready} class="p-0 pl-8" />
+              <ReplyReactionList {reply} {teamId} live={interactive.ready} class="p-0 pl-8" />
             {/if}
           </div>
         </div>

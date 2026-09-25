@@ -63,12 +63,25 @@ Use `apps/background-jobs/src/evals/decisions/runs/profiles.ts` as the single so
 
 | Profile | Fixtures | Extraction runs | Graph grading | Intended use |
 | --- | --- | ---: | --- | --- |
-| `smoke` | Fixed twelve-fixture set | 1 | No | Fast prompt diagnosis |
+| `smoke` | Fixed thirteen-fixture set | 1 | No | Fast prompt diagnosis |
 | `candidate` | All discovered fixtures | 1 | Yes | Candidate acceptance |
 | `baseline` | All discovered fixtures | 3 | Every run | Final prompt or model baseline and variance |
 
-The smoke set preserves the 13/17, 37/38, and 43/44 counterfactual pairs. Named profiles reject
-`--only`; use the ad hoc extraction commands when a partial corpus is intentional.
+The smoke set preserves the 13/17, 37/38, and 43/44 counterfactual pairs, and 51 checks the 👍
+closeout beside 13. Named profiles reject `--only`; use the ad hoc extraction commands when a
+partial corpus is intentional.
+
+The extraction corpus has 53 fixtures: 42 decided and 11 insufficient. Fixtures 51 to 53 cover
+reactions and custom emoji: a 👍 closeout counterfactual of 13, a `:ship_it:` approval read through
+the `customEmoji` legend, and a reaction-only write-up that must stay insufficient. An expectation
+may set `forbiddenStatementIncludes`, which fails when any extracted statement contains the text;
+52 uses it to keep the shortcode out of statements.
+
+The emoji work moved `DECISION_GATHER_VERSION` and `EXTRACTION_PROMPT_VERSION` to `2026-09-25.1`
+and `DECISION_EVAL_METRICS_VERSION` to `2026-09-25.1`, and the corpus changed, so the recorded
+extraction baseline in `apps/background-jobs/src/evals/decisions/baselines/` is stale. Re-record it
+with a fresh `baseline` profile run and `record-baseline`. That run is model-backed, costs money,
+and sends fixture content to external providers, so it needs explicit approval first.
 
 Candidate and baseline profiles add judge calls for every eligible decided fixture. A baseline
 therefore costs three extraction passes and three judged passes. Overlap reduces wall-clock time,

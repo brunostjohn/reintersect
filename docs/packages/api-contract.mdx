@@ -30,6 +30,8 @@ the SDK instead of depending on this package directly.
 - Supported, emoji-presented Unicode in text is normalized to semantic emoji nodes after submitted
   references are inspected. Public reads normalize older stored documents without writing them
   back; unsupported sequences and code blocks remain verbatim.
+- Submitted documents cannot contain workspace custom emoji: a `customEmoji` node fails with an
+  invalid-document error whose reason is `unsupported`.
 - Circle mention submissions may identify a circle by canonical ID or by an exact, case-sensitive
   slug. Slugs are resolved inside the authenticated workspace and replaced with canonical IDs;
   resolved responses never contain the temporary slug reference. Person and conversation mentions

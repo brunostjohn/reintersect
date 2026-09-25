@@ -80,6 +80,29 @@ those names before editing it. It was verified with `db:migrate:check` on a sync
 which diffs the migrated database against `./prisma` and exits non-zero on any drift. The change is additive; the
 `NOT NULL DEFAULT 0` column is a metadata-only change on PostgreSQL 11 and later.
 
+## Custom emoji
+
+`customEmoji.prisma` holds `CustomEmoji`: an emoji uploaded to a workspace (`organizationId`) and
+optionally scoped to one circle (`teamId`, nulled if the circle is deleted), with the adding member,
+its `name`, the original `image` key, the worker-owned `imageTransformedAt`, `imageAnimated` and
+`colourMap` (PrismaJson `EmojiColourMap`, typed by `EmojiColourMapPayload` from `src/emojiColours.ts`),
+and a soft-delete `deletedAt`. `CustomEmoji` and `EmojiColourMapPayload` are exported from
+`src/browser.ts`.
+
+Two text columns describe the emoji for models and people. `meaning` is the one line the team
+writes, set by the backend create route and the `customEmoji.setMeaning` mutator. `caption` and
+`captionedAt` are worker-owned: the `caption-custom-emoji` job writes them after the image ladder
+is stamped. Models read `meaning ?? caption`. Migration
+`20261005120000_custom_emoji_meaning_caption` adds the three columns.
+
+Names are unique across the workspace among active rows only. Prisma cannot declare a partial unique
+index, so `activeName` mirrors `name` while `deletedAt` is null and is set to null on soft delete;
+`@@unique([organizationId, activeName])` then constrains active rows alone because PostgreSQL treats
+nulls as distinct, and a removed emoji's name can be reused. Exactly three writers touch the pair:
+the backend create route (sets both), the `customEmoji.rename` mutator (sets both), and the
+`customEmoji.remove` mutator (sets `deletedAt` and nulls `activeName`). Any new writer must keep
+`activeName` in step with `name` and `deletedAt`.
+
 ## Agent conversation tasks
 
 `MemberAgentConversationTask` in `agents.prisma` is the single row for every piece of background
@@ -126,8 +149,13 @@ Important domains:
 - `auth.prisma`: users, sessions, orgs, billing/auth data.
 - `team.prisma`: teams/circles, posts, comments, subscriptions, top commenters.
 - `reaction.prisma`: reactions.
+- `customEmoji.prisma`: workspace and circle custom emoji.
 - `member.prisma`: members, DMs, conversations, favorites.
-- `notify.prisma`: notifications.
+- `notify.prisma`: notifications. `Notification.richSubject` and `richBody` (`Json?`, PrismaJson
+  `TiptapDocument`, migration `20261005130000_notification_rich_text`) hold optional TipTap copies
+  of `subject` and `body` for inline custom emoji and mentions. Writers store `Prisma.DbNull` when
+  there is no rich copy. See
+  [Notifications](/architecture/notifications#rich-subject-and-body).
 - `push.prisma`: per-device Web Push subscriptions.
 - `search.prisma`: searches.
 - `oauth.prisma`: OAuth and MCP auth data.

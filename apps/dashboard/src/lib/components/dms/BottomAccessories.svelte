@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { TiptapController } from "@reintersect/tiptap-svelte";
-  import type { Emoji } from "@reintersect/ui/emojiPicker";
+  import type { EmojiPick } from "$lib/customEmoji";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { Popover } from "@reintersect/ui";
-  import { EmojiPicker } from "@reintersect/ui/emojiPicker";
   import ActionTrigger from "$lib/components/dms/ActionTrigger.svelte";
   import SendMessageButton from "$lib/components/dms/SendMessageButton.svelte";
+  import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
+  import { insertPickedEmoji } from "$lib/customEmoji";
 
   interface Props {
     tiptap: TiptapController;
@@ -19,8 +20,8 @@
 
   let emojiPickerOpen = $state(false);
 
-  const handleEmojiSelect = ({ skins: [{ native }] }: Emoji) => {
-    tiptap.editor.chain().focus().insertContent(native).run();
+  const handleEmojiSelect = (pick: EmojiPick) => {
+    insertPickedEmoji(tiptap.editor, pick);
     emojiPickerOpen = false;
   };
 </script>
@@ -61,7 +62,7 @@
             e.preventDefault();
           }}
         >
-          <EmojiPicker onSelect={handleEmojiSelect} />
+          <WorkspaceEmojiPicker surface="composer" onPick={handleEmojiSelect} />
         </Popover.Content>
       </Popover.Root>
     </div>

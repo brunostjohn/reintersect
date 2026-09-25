@@ -9,7 +9,6 @@ import { SvelteKitPWA } from "@vite-pwa/sveltekit";
 import devtoolsJson from "vite-plugin-devtools-json";
 import { qrcode } from "vite-plugin-qrcode";
 import { defineConfig } from "vitest/config";
-import { generateEmojiColourMaps } from "./scripts/generateEmojiColourMaps";
 
 const isCI = !!process.env.GITHUB_ACTIONS;
 const LOCAL_MAX_WORKERS = 3;
@@ -20,13 +19,14 @@ const commitHash = process.env.VERCEL
   ? execSync("git rev-parse --short HEAD").toString().replace("\n", "")
   : "";
 
-const initTasks = async () => {
-  if (!existsSync(join(__dirname, "scripts", "emojiMaps.json"))) {
-    await generateEmojiColourMaps();
-  }
-};
+const EMOJI_COLOUR_MAPS_PATH = join(__dirname, "scripts", "emojiMaps.json");
 
-void initTasks();
+if (!existsSync(EMOJI_COLOUR_MAPS_PATH)) {
+  execSync(
+    `bun -e 'import("./scripts/generateEmojiColourMaps.ts").then((m) => m.generateEmojiColourMaps())'`,
+    { cwd: __dirname, stdio: "inherit" },
+  );
+}
 
 const banner = "Made with love in Dublin and SF by Reintersect.";
 const bannerPlugin = {

@@ -41,6 +41,7 @@ model Team {
   agentMemoryProfiles      AgentMemoryScopeProfile[]
   integrationCircleLinks   WorkspaceIntegrationCircleLink[]
   connectorImports         ConnectorImport[]
+  customEmojis             CustomEmoji[]
   latestActivityId         String?
 
   @@index([slug, orgId])

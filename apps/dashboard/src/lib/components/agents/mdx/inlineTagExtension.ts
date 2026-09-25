@@ -1,5 +1,6 @@
 import type { Extension } from "svelte-streamdown";
 import { AGENT_INLINE_TAG_NAMES } from "@reintersect/background-jobs/ai/markdown";
+import { customEmojiShortcode } from "./customEmojiExtension";
 
 const OPENING_TAG = new RegExp(`<(?:${AGENT_INLINE_TAG_NAMES.join("|")})`);
 const SELF_CLOSING_TAG = new RegExp(
@@ -33,4 +34,4 @@ const inlineAgentTag: Extension = {
   },
 };
 
-export const AGENT_MARKDOWN_EXTENSIONS = [inlineAgentTag];
+export const AGENT_MARKDOWN_EXTENSIONS = [inlineAgentTag, customEmojiShortcode];

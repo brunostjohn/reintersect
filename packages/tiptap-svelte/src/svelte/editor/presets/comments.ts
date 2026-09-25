@@ -13,6 +13,7 @@ import { PasteImageLinks } from "#svelte/editor/editorExtensions/pasteImageLinks
 import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
 import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
+import { CustomEmoji } from "#svelte/nodes/customEmoji/index.ts";
 import {
   ExternalReference,
   getExternalReferenceAdapter,
@@ -65,6 +66,7 @@ export const getResolutionNotePreset = (
     PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),
     PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     sharedEmoji(),
+    CustomEmoji.configure({ contexts }),
     PasteCleanup,
     collapseSelectionOnEscape,
     sendBehavior.configure({ contexts, surface: "comments", onSend }),

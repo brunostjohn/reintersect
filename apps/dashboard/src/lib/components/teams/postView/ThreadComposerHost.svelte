@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { OverlayGeometry } from "$lib/components/zero";
+  import type { EmojiPick } from "$lib/customEmoji";
   import { createId } from "@paralleldrive/cuid2";
   import { createUlid } from "@reintersect/database/ulid";
   import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
@@ -20,6 +21,7 @@
     useZero,
     useZeroQuery,
   } from "$lib/components/zero";
+  import { insertPickedEmoji } from "$lib/customEmoji";
   import { useLocalEditorDraft, useTyping } from "$lib/hooks";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
   import { standardErrorHandler, testIdProps } from "$lib/utils";
@@ -183,9 +185,7 @@
     tiptap.editor.commands.attachFile();
   };
 
-  const insertEmoji = (emoji: string) => {
-    tiptap.editor.chain().focus().insertContent(emoji).run();
-  };
+  const insertEmoji = (pick: EmojiPick) => insertPickedEmoji(tiptap.editor, pick);
 
   const measureOverlay = (node: HTMLElement) => {
     const publish = () => composer.setOverlayHeight(rootReplyId, node.offsetHeight);
@@ -240,6 +240,7 @@
     onSend={handleSend}
     onAttachFile={attachFile}
     onInsertEmoji={insertEmoji}
+    {teamId}
     onEmojiPickerOpenChange={(open) => (emojiPickerOpen = open)}
     readyToSend={readyToSend.current}
   />

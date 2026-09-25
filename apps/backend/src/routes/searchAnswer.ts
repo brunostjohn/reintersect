@@ -45,7 +45,7 @@ export const searchAnswerHandler = HttpApiBuilder.handler(
 
       if (sources.facts.length === 0 && sources.passages.length === 0) return nothingToAnswer;
 
-      const answer = yield* searchAnswerText({ query, route, sources });
+      const answer = yield* searchAnswerText({ orgId: org.id, query, route, sources });
 
       if (Option.isNone(answer)) return nothingToAnswer;
 

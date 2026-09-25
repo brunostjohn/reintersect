@@ -8,7 +8,9 @@ import {
   AVATAR_IMAGE_WIDTHS,
   AVATAR_JPEG_WIDTH,
   BANNER_IMAGE_WIDTHS,
+  EMOJI_IMAGE_WIDTHS,
   type EntityImageContext,
+  type EntityPlanOptions,
   type EntityVariantKeyOptions,
   type ImageSourceSummary,
   type ImageVariantFormat,
@@ -17,6 +19,7 @@ import {
   type PlanVariantsOptions,
   RASTER_IMAGE_MIME_TYPES,
   type SelectVariantOptions,
+  type VariantFit,
 } from "./types";
 
 export * from "./types";
@@ -27,6 +30,10 @@ const EXTERNAL_URL_PATTERN = /^https?:\/\//i;
 
 const WEBP: ImageVariantFormat = "webp";
 
+const WIDTH_FIT: VariantFit = "width";
+
+const INSIDE_FIT: VariantFit = "inside";
+
 const AVIF_AND_WEBP: readonly ImageVariantFormat[] = ["avif", WEBP];
 
 const JPEG_ONLY: readonly ImageVariantFormat[] = ["jpeg"];
@@ -35,7 +42,7 @@ const BY_WIDTH = Order.mapInput(Order.number, (variant: PlannedVariant) => varia
 
 const variantsAt = (widths: readonly number[], formats: readonly ImageVariantFormat[]) =>
   Array.flatMap(widths, (width) =>
-    Array.map(formats, (format) => ({ width, format, animated: false })),
+    Array.map(formats, (format) => ({ width, format, animated: false, fit: WIDTH_FIT })),
   );
 
 export const isRasterImageMimeType = (mimeType: string) =>
@@ -62,7 +69,9 @@ const planAttachmentVariants = (source: ImageSourceSummary) => {
   const widths = attachmentWidths(source.width);
 
   const ladder = Match.value(source.animated).pipe(
-    Match.when(true, () => Array.map(widths, (width) => ({ width, format: WEBP, animated: true }))),
+    Match.when(true, () =>
+      Array.map(widths, (width) => ({ width, format: WEBP, animated: true, fit: WIDTH_FIT })),
+    ),
     Match.when(false, () => variantsAt(widths, AVIF_AND_WEBP)),
     Match.exhaustive,
   );
@@ -82,6 +91,13 @@ export const planVariants = (options: PlanVariantsOptions) =>
           variantsAt([AVATAR_JPEG_WIDTH], JPEG_ONLY),
         ),
       banner: () => variantsAt(BANNER_IMAGE_WIDTHS, AVIF_AND_WEBP),
+      emoji: ({ source }: EntityPlanOptions) =>
+        Array.map(EMOJI_IMAGE_WIDTHS, (width) => ({
+          width,
+          format: WEBP,
+          animated: source?.animated ?? false,
+          fit: INSIDE_FIT,
+        })),
     }),
   );
 

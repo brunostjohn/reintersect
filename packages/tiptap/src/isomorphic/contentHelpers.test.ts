@@ -4,6 +4,7 @@ import { makeExternalReferenceNode } from "#isomorphic/externalReference/attrs.t
 import { documentNode, paragraphNode, textNode, textParagraphNode } from "./contentBuilders";
 import {
   getContentStatus,
+  getCustomEmojiAttrs,
   getExternalReferenceAttrs,
   getLinkHrefs,
   getMentionedAgentConversations,
@@ -113,6 +114,47 @@ describe("contentHelpers", () => {
     };
 
     expect(getMentionedPostIds(undefined, null, content)).toEqual(["post-3"]);
+  });
+
+  it("collects custom emoji attrs once per id and skips malformed nodes", () => {
+    const content = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "customEmoji", attrs: { id: "emoji-1", name: "party" } },
+            { type: "customEmoji", attrs: { id: "emoji-1", name: "party" } },
+            { type: "customEmoji", attrs: { id: "", name: "broken" } },
+            { type: "customEmoji", attrs: { id: "emoji-3", name: "No Spaces" } },
+            { type: "customEmoji" },
+          ],
+        },
+        {
+          type: "blockquote",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "customEmoji", attrs: { id: "emoji-2", name: "ship-it" } }],
+            },
+          ],
+        },
+      ],
+    };
+    const title = {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [{ type: "customEmoji", attrs: { id: "emoji-2", name: "ship-it" } }],
+        },
+      ],
+    };
+
+    expect(getCustomEmojiAttrs(null, content, title)).toEqual([
+      { id: "emoji-1", name: "party" },
+      { id: "emoji-2", name: "ship-it" },
+    ]);
   });
 
   describe("getLinkHrefs", () => {
@@ -235,6 +277,16 @@ describe("contentHelpers", () => {
       ).toBe(true);
       expect(
         hasInteractiveNode(documentNode([{ content: [{ type: "file" }], type: "paragraph" }])),
+      ).toBe(true);
+      expect(
+        hasInteractiveNode(
+          documentNode([
+            {
+              content: [{ attrs: { id: "emoji-1", name: "party" }, type: "customEmoji" }],
+              type: "paragraph",
+            },
+          ]),
+        ),
       ).toBe(true);
     });
 

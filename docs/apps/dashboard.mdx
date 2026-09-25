@@ -60,6 +60,74 @@ The preview also supplies a client-side SPA form adapter because Storybook's def
 this adapter. A Storybook auth client delegates requests to each fixture's fetch mock; auth
 stories simulate pending and invalid-code responses without contacting the app's auth service.
 
+## Emoji colour maps
+
+Reaction chips tint themselves from `scripts/emojiMaps.json`, which `useEmojiColour` loads lazily.
+`vite.config.ts` runs `scripts/generateEmojiColourMaps.ts` when the file is missing: it draws each
+standard emoji with the bundled Apple Color Emoji font, quantizes a palette with colorthief, and
+derives the map with `emojiColourMapFromPalette` from `@reintersect/effect/emojiColours`, the same
+derivation the worker runs for custom emoji. See [Effect package](/packages/effect#emoji-colours).
+
+## Custom emoji
+
+`src/lib/customEmoji/` owns the dashboard side of workspace and circle emoji.
+
+- `CustomEmojiStore` (`customEmojiStore.svelte.ts`) reads `queries.customEmoji.workspace({})`,
+  `queries.orgs.current()`, and the provider's `myCircles` rows. `all` keeps removed rows so old
+  reactions and messages still resolve; `offered` holds active workspace emoji plus active emoji of
+  the viewer's circles. `canManage`, `manageHref`, and `forTeam(teamId)` back the settings pages.
+  Images come from `wrapApollo` with a `webp` 32, 64, and 128 `srcset` from `buildEmojiSrcset` once
+  the worker stamps `imageTransformedAt`.
+- `TipTapContextProvider` creates one store, captures `custom_emoji_picked` from its `onPicked`
+  hook, and registers it with `setCustomEmojiAdapter`, so editors, suggestions, and node views read
+  the same adapter. `useCustomEmojiStore()` returns it beneath the provider.
+- `ReactionChip` decodes its stored key with `decodeReactionKey`. A `custom:<id>` key renders the
+  emoji image, greyed out once removed, or `:?:` when the id is unknown, and the tooltip names it as
+  `:name:`. `useReactionColour` tints the chip from the Unicode colour map or the emoji's stored
+  `colourMap`.
+- `WorkspaceEmojiPicker` (`src/lib/components/ui/`) wraps the shared picker with the custom
+  sections from `buildCustomEmojiSections`: the current circle first, then the workspace, then the
+  viewer's other circles by name. Circles without emoji are left out; the workspace section always
+  shows. Every shown section carries an add tile that opens the workspace or circle emoji settings. Reaction
+  pickers turn a pick into a reaction key with `reactionKeyForPick`; composers insert it with
+  `insertPickedEmoji`, which adds a `customEmoji` node and a trailing space. The circle icon picker
+  stays Unicode-only.
+- Settings pages live in `src/lib/components/ui/settings/parts/emoji/`.
+  `/settings/workspace/emoji` (`WorkspaceEmojiSettings`) is open to every member, listed right after
+  Workspace Profile. `/settings/circle/[slug]/emoji` (`CircleSettingsEmoji`) is readable by every
+  circle member like the Memory page, and the circle overview links to it, with a count once the circle has emoji. Both render
+  `CustomEmojiManager`, which lists `store.forTeam(teamId)`, keeps the list frame empty while the
+  first sync is pending, and gates Rename and Remove behind `store.canManage`. Rename is inline on
+  the `:name:` button; Remove is a soft delete through `mutators.customEmoji.remove`, so existing
+  messages and reactions keep rendering the image. `AddCustomEmojiDialog` checks type and size on the
+  client (`customEmojiUpload.ts`), prefills the name from the file name (`slugifyEmojiName`), rejects
+  standard shortcodes and taken names (`customEmojiName.ts`), previews the image at 16, 22 and 48 px
+  on light and dark tiles, and posts multipart to `POST /custom-emoji`; the new row arrives through
+  Zero. The dialog has an optional "What it means" field, capped at
+  `CUSTOM_EMOJI_MEANING_MAX_LENGTH` (120). `customEmojiUpload.ts` trims it and sends `meaning` only
+  when it is not empty. Stories are under Dashboard/Settings/Emoji, backed by
+  `CustomEmojiStoryProvider`.
+- Each `CustomEmojiRow` shows the meaning under the shortcode. Managers get an "Edit meaning" row
+  action, and clicking the meaning opens the same inline `CustomEmojiMeaningEditor`. Enter saves
+  through `mutators.customEmoji.setMeaning`, and an empty value clears it to `null`. Escape or blur
+  cancels, and an unchanged value saves nothing. While the emoji has no meaning, the placeholder
+  shows the worker's caption as `Reads as: …`.
+- The custom emoji hovercard (`CustomEmojiCard` in `@reintersect/tiptap-svelte`) shows the meaning
+  on one clamped line under the name when one is set. It never shows the caption.
+- `splitShortcodes` (`splitShortcodes.ts`) splits plain text on `CUSTOM_EMOJI_SHORTCODE_PATTERN`,
+  and `ShortcodeText` (`src/lib/components/ui/`) renders each shortcode the adapter knows by name as
+  a `CustomEmojiImage`, muted once removed, and leaves unknown ones as `:name:` text.
+- Notification rows and toasts render through `NotificationText`
+  (`src/lib/components/notifications/`): the `richSubject` or `richBody` document statically, with
+  no hovercards or links, or the plain text through `ShortcodeText` when there is none. The toast
+  receives the page contexts from `FallbackNotificationStream` (`getAllContexts`), and
+  `GlobalNotificationDisplay` replays them with `setContext`. See
+  [Notifications](/architecture/notifications#rich-subject-and-body).
+- A `tool-LookupEmoji` part renders as a chain row through `getLookupEmojiActivity` in
+  `src/lib/components/agents/parts/activity.ts`: `Looking up an emoji` while it runs,
+  `Looked up :name:` when it settles, `Couldn't find that emoji.` for `CustomEmojiNotFoundError`,
+  and `Couldn't look up the emoji.` for other failures.
+
 ## Served brand mark
 
 `static/brand/reintersect-emoji.png` is the one static asset here with a reader outside the product.
@@ -441,6 +509,17 @@ see
   `workspaceConnectorImports` Zero queries: importing with a running count, the finished count, or a
   short failure reason. A free-plan workspace still imports, capped at 30 days; the upgrade nudge
   lives on the select rather than on the progress line.
+- `/settings/circle/[slug]` (`CircleSettingsOverview`) is open to every circle member, and the
+  settings sidebar's "Your circles" group lists every circle the viewer belongs to (sorted by name,
+  from `useManagedCircles`). The `[slug]` layout lets role `member` reach the overview, `/emoji`,
+  `/memory` and `/notifications`, and sends members back to the circle from every other route.
+  Members see the same header with only the Emoji, Notifications and Memory rows, and a danger
+  zone with Leave circle only (`CircleSettingsDangerZone` hides Delete unless `canDelete`, which
+  is true for owners and admins). The Emoji row shows a count only when the circle has custom
+  emoji. `/settings/circle/[slug]/notifications` (`CircleSettingsNotifications`) sets the viewer's
+  own notification mode (`mutators.teamMember.setNotificationMode`) and mute
+  (`useCircleNotificationMute`, the switch mutes until turned back on). It reads the same
+  `circles.meMember` row as the bell on the circle page, so both stay in sync.
 - `/settings/circle/[slug]/integrations` is the circle-side directory (`CircleIntegrationsDirectory`):
   one row per provider connected to the workspace, reading what this circle links (`describeLinks`
   in `settings/parts/integrations/linkSummary.ts`) and linking to

@@ -47,7 +47,7 @@ const textLength = (node: JSONContent | undefined): number => {
   if (!node) return 0;
   if (typeof node.text === "string") return node.text.length;
   if (node.type === "mention") return String(node.attrs?.text ?? node.attrs?.id ?? "").length + 3;
-  if (node.type === "emoji") return 2;
+  if (node.type === "emoji" || node.type === "customEmoji") return 2;
 
   return (node.content ?? []).reduce((total, child) => total + textLength(child), 0);
 };

@@ -8,6 +8,8 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { customReactionKey } from "@reintersect/effect/schema";
+import { PosthogTest } from "@reintersect/effect/test";
 import { Effect } from "effect";
 import {
   createAllDbsLayer,
@@ -101,6 +103,58 @@ describe("[zero.server] commentReaction.create — activation milestone", () => 
         expect(activationJobs[0]?.idempotencyKey).toBe(
           `activation-commentReaction-${BRUNO_USER_ID}`,
         );
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.server] commentReaction.create — custom emoji", () => {
+  it.effect(
+    "stores a workspace custom emoji key and reports it as custom",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const customEmoji = yield* db.customEmoji.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            name: "partyparrot",
+            activeName: "partyparrot",
+            image: `customEmoji/${createId()}/source.png`,
+          },
+        });
+        const comment = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: createId(),
+            postId: testPostId(0),
+            content: { type: "doc", content: [] },
+            authorId: BRUNO_MEMBER_ID,
+          },
+        });
+        const id = createId();
+        const emoji = customReactionKey(customEmoji.id);
+
+        yield* runMutator(commentReactionServerMutators.create, {
+          args: { createdAt: Date.now(), id, commentId: comment.id, emoji },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const reaction = yield* db.teamMessageBoardPostCommentReaction.findUnique({
+          where: { id },
+        });
+        const captures = yield* posthog.getCapturedEvents;
+
+        expect(reaction?.emoji).toBe(emoji);
+        expect(
+          captures.find(({ event }) => event === "comment_reaction_added")?.properties,
+        ).toMatchObject({ emoji, emoji_kind: "custom" });
       },
       Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createServerTestLayer({ seed: true })),

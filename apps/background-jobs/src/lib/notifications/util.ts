@@ -11,6 +11,7 @@ import { captureException } from "@sentry/bun";
 import { Array, Effect, HashMap, HashSet, Option, pipe, Schema } from "effect";
 import { stringify } from "superjson";
 import { captureCreatedNotifications } from "./notificationAnalytics";
+import { notificationContentFields } from "./notificationContent";
 import { tryPipeline } from "./redis";
 import { sendNewNotificationPushes } from "./webPush";
 
@@ -160,19 +161,7 @@ interface CreateNotificationsOptions {
 
 export const createNotifications = Effect.fn("notifications.createNotifications")(function* (
   memberIds: string[],
-  {
-    body,
-    subject,
-    avatar,
-    redirectUrl,
-    data,
-    notificationType,
-    primaryAction,
-    secondaryAction,
-    tags,
-    deleteKeys,
-    readKeys,
-  }: NotificationContent & { notificationType: string },
+  { notificationType, ...content }: NotificationContent & { notificationType: string },
   { alertMemberIds = memberIds }: CreateNotificationsOptions = {},
 ) {
   const db = yield* PrismaService;
@@ -181,20 +170,9 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     data: pipe(
       memberIds,
       Array.map((memberId) => ({
+        ...notificationContentFields(content),
         memberId,
-        body,
-        subject,
-        avatar,
-        redirectUrl,
-        deleteKeys,
-        readKeys,
-        data,
         notificationType,
-        primaryActionLabel: primaryAction?.label,
-        primaryActionUrl: primaryAction?.url,
-        secondaryActionLabel: secondaryAction?.label,
-        secondaryActionUrl: secondaryAction?.url,
-        tags,
       })),
     ),
   });

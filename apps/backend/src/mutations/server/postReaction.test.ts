@@ -4,10 +4,12 @@ import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
+  PrismaService,
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { RecentActivityTest } from "@reintersect/effect/test";
+import { customReactionKey } from "@reintersect/effect/schema";
+import { PosthogTest, RecentActivityTest } from "@reintersect/effect/test";
 import { Effect } from "effect";
 import {
   createAllDbsLayer,
@@ -115,6 +117,48 @@ describe("[zero.server] postReaction.create — activation milestone", () => {
           milestone: "postReaction",
         });
         expect(activationJobs[0]?.idempotencyKey).toBe(`activation-postReaction-${BRUNO_USER_ID}`);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] postReaction.create — custom emoji", () => {
+  it.effect(
+    "stores a workspace custom emoji key and reports it as custom",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const customEmoji = yield* db.customEmoji.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            name: "partyparrot",
+            activeName: "partyparrot",
+            image: `customEmoji/${createId()}/source.png`,
+          },
+        });
+        const id = createId();
+        const emoji = customReactionKey(customEmoji.id);
+
+        yield* runMutator(postReactionServerMutators.create, {
+          args: { createdAt: Date.now(), id, postId: testPostId(0), emoji },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const reaction = yield* db.teamMessageBoardPostReaction.findUnique({ where: { id } });
+        const captures = yield* posthog.getCapturedEvents;
+
+        expect(reaction?.emoji).toBe(emoji);
+        expect(
+          captures.find(({ event }) => event === "post_reaction_added")?.properties,
+        ).toMatchObject({ emoji, emoji_kind: "custom" });
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

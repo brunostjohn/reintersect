@@ -3,6 +3,7 @@ import { PrismaService } from "@reintersect/database";
 import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
 import { Array, Effect, Match, Schema } from "effect";
 import { knownCdnPrefixes } from "#assets/cdnPrefixes";
+import { UNCAPTIONED_CUSTOM_EMOJI_WHERE } from "#jobs/customEmojiCaptionBackfill";
 import { RASTER_UPLOAD_WHERE, unstampedEntityImageWheres } from "#jobs/reconcileImageTransforms";
 import { makeRpc } from "#retoolRpc/make";
 import { OPERATOR_NOTE_FIELDS } from "#rpcs/operatorNote";
@@ -48,7 +49,7 @@ export const GetImageTransformBacklog = makeRpc({
     const cdnPrefixes = yield* knownCdnPrefixes;
 
     const wheres = unstampedEntityImageWheres(cdnPrefixes);
-    const { groups, unstamped } = yield* Effect.all(
+    const { groups, uncaptioned, unstamped } = yield* Effect.all(
       {
         groups: db.fileUpload.groupBy({
           by: ["transformStatus", "transformRevision"],
@@ -59,6 +60,10 @@ export const GetImageTransformBacklog = makeRpc({
           orgs: db.organization.count({ where: wheres.orgs }),
           teams: db.team.count({ where: wheres.teams }),
           users: db.user.count({ where: wheres.users }),
+          customEmojis: db.customEmoji.count({ where: wheres.customEmojis }),
+        }),
+        uncaptioned: Effect.all({
+          customEmojis: db.customEmoji.count({ where: UNCAPTIONED_CUSTOM_EMOJI_WHERE }),
         }),
       },
       { concurrency: "unbounded" },
@@ -70,6 +75,6 @@ export const GetImageTransformBacklog = makeRpc({
       return { ...totals, [bucket]: totals[bucket] + group._count._all };
     });
 
-    return { ladderRevision: LADDER_REVISION, uploads, unstamped };
+    return { ladderRevision: LADDER_REVISION, uploads, unstamped, uncaptioned };
   }),
 });

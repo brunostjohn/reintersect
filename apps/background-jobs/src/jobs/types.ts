@@ -64,9 +64,15 @@ export interface ReconcileEntityImage {
 
 export interface ScheduleEntityTransformsOptions {
   readonly entities: ReadonlyArray<ReconcileEntityImage>;
-  readonly kind: "org" | "team" | "user";
+  readonly kind: "emoji" | "org" | "team" | "user";
 }
 
-export type ReconcileGroup = "files" | "orgs" | "teams" | "users";
+export type ReconcileGroup =
+  | "customEmojiCaptions"
+  | "customEmojis"
+  | "files"
+  | "orgs"
+  | "teams"
+  | "users";
 
 export type ReconcileCursor = Readonly<Partial<Record<ReconcileGroup, string>>>;

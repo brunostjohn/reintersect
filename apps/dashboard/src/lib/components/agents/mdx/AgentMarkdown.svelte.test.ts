@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it } from "vitest";
 import Harness from "$lib/components/agents/mdx/AgentMdxHarness.test.svelte";
 import { DASHBOARD_URL } from "$lib/constants";
+import { makeStoryCustomEmojiAdapter } from "$lib/customEmoji";
 
 beforeEach(() => {
   cleanup();
@@ -96,5 +97,43 @@ describe("AgentMarkdown incomplete-markdown repair", () => {
     );
 
     expect(math).not.toBeNull();
+  });
+});
+
+describe("AgentMarkdown custom emoji", () => {
+  it("renders a known shortcode as the emoji image", async () => {
+    render(Harness, {
+      content: "Shipped it :shipit: today",
+      customEmoji: makeStoryCustomEmojiAdapter(),
+    });
+
+    const image = await screen.findByAltText(":shipit:");
+
+    expect(image.tagName).toBe("IMG");
+    expect(document.body.textContent).not.toContain(":shipit:");
+  });
+
+  it("keeps an unknown shortcode as text", async () => {
+    render(Harness, {
+      content: "Nothing called :not_real: here",
+      customEmoji: makeStoryCustomEmojiAdapter(),
+    });
+
+    await screen.findByText("here", { exact: false });
+
+    expect(document.body.textContent).toContain(":not_real:");
+    expect(screen.queryByAltText(":not_real:")).toBeNull();
+  });
+
+  it("keeps a shortcode literal inside inline code", async () => {
+    render(Harness, {
+      content: "Type `:shipit:` to use it",
+      customEmoji: makeStoryCustomEmojiAdapter(),
+    });
+
+    await screen.findByText("to use it", { exact: false });
+
+    expect(document.querySelector("code")?.textContent).toBe(":shipit:");
+    expect(screen.queryByAltText(":shipit:")).toBeNull();
   });
 });

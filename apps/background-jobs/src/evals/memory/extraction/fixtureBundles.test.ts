@@ -112,6 +112,7 @@ describe("memory eval fixture bundles", () => {
         "30-coding-session-narrative-is-not-memory",
         "31-screenshot-error-and-price",
         "32-reply-pdf-decision",
+        "33-emoji-and-reactions",
       ]);
       expect(memoryEvalCorpusHash(fixtures)).toBe(memoryEvalCorpusHash(fixtures));
     }).pipe(Effect.provide(BunContext.layer)),
@@ -178,6 +179,41 @@ describe("memory eval fixture bundles", () => {
     brokenBundleRejection({
       source: { members: [{ handle: "m1", name: "Bruno St John" }] },
       issue: "handles do not resolve",
+    }),
+  );
+
+  it.scoped("rejects a reaction by someone who is in neither people nor members", () =>
+    brokenBundleRejection({
+      source: {
+        newMessages: [
+          {
+            handle: "s1",
+            from: "m1",
+            role: "person",
+            observedOn: "2026-09-10T08:30:00.000Z",
+            context: false,
+            evidenceFor: null,
+            repositoryHandle: null,
+            text: "Release is Thursday.",
+            servingRequestOf: null,
+            reactions: [{ emoji: "👍", count: 1, by: ["m9"] }],
+          },
+        ],
+      },
+      issue: "a reaction is by someone who is in neither people nor members",
+    }),
+  );
+
+  it.scoped("rejects a custom emoji legend entry no message or reaction uses", () =>
+    brokenBundleRejection({
+      source: {
+        workspace: {
+          name: "Reintersect",
+          profile: null,
+          customEmoji: [{ name: ":ghost_mode:", meaning: "away for the day" }],
+        },
+      },
+      issue: "a custom emoji legend entry never appears in a message or a reaction",
     }),
   );
 

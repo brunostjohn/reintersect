@@ -57,7 +57,7 @@ vi.mock("$lib/hooks", () => ({
     },
   }),
   useIsDesktop: () => ({ current: false }),
-  useManagedCircles: () => ({
+  useMemberCircles: () => ({
     get current() {
       return live.managed;
     },
@@ -127,6 +127,7 @@ describe("usePaletteActions", () => {
       "Settings → General → Agents",
       "Settings → General → MCP",
       "Settings → Workspace → Workspace Profile",
+      "Settings → Workspace → Emoji",
       "Settings → Developer → API Keys",
       "Settings → Agents → Connectors",
       "Settings → Agents → Environment variables",

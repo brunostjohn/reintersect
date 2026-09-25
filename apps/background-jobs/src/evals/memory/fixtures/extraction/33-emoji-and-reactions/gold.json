@@ -1,0 +1,45 @@
+{
+  "memories": [
+    {
+      "id": "atlas-2-4-ships-thursday",
+      "text": "The Platform team ships Atlas 2.4 on Thursday 1 October 2026.",
+      "kind": "decision",
+      "salience": "core",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Platform",
+          "type": "organisation"
+        },
+        {
+          "name": "Atlas 2.4",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    },
+    {
+      "id": "shipwright-posts-party-parrot",
+      "text": "Shipwright posts a party parrot emoji in #releases whenever a production deploy finishes.",
+      "kind": "knowledge",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Shipwright",
+          "type": "system"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

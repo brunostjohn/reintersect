@@ -1,0 +1,170 @@
+{
+  "mode": {
+    "personalExtraction": false,
+    "sourceKind": "circle_conversation"
+  },
+  "currentDate": "2026-09-29",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search.",
+    "customEmoji": [
+      {
+        "name": ":ship_it:",
+        "meaning": "approved, ready to ship"
+      }
+    ]
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": false
+    },
+    {
+      "handle": "m2",
+      "name": "Priya Natarajan",
+      "isOwner": false
+    },
+    {
+      "handle": "m3",
+      "name": "Devin Alvarez",
+      "isOwner": false
+    }
+  ],
+  "peopleProfiles": [],
+  "members": [
+    {
+      "handle": "m4",
+      "name": "Fabia Moreno"
+    }
+  ],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Platform",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-28T09:00:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Release plan: I'd like to ship Atlas 2.4 this Thursday, 1 October. Shout if anything blocks it.",
+      "servingRequestOf": null,
+      "reactions": [
+        {
+          "emoji": "👍",
+          "count": 3,
+          "by": ["m2", "m3", "m4"]
+        }
+      ]
+    },
+    {
+      "handle": "s2",
+      "from": "m2",
+      "role": "person",
+      "observedOn": "2026-09-28T09:12:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": ":ship_it:",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s3",
+      "from": "m3",
+      "role": "person",
+      "observedOn": "2026-09-28T09:20:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Heads up, Shipwright now posts :party_parrot: in #releases whenever a production deploy finishes.",
+      "servingRequestOf": null
+    },
+    {
+      "handle": "s4",
+      "from": "m3",
+      "role": "person",
+      "observedOn": "2026-09-28T09:25:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "Pizza after the release? 🍕",
+      "servingRequestOf": null,
+      "reactions": [
+        {
+          "emoji": "🍕",
+          "count": 2,
+          "by": ["m1", "m2"]
+        }
+      ]
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      },
+      {
+        "handle": "m2",
+        "memberId": "member-m2"
+      },
+      {
+        "handle": "m3",
+        "memberId": "member-m3"
+      },
+      {
+        "handle": "m4",
+        "memberId": "member-m4"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "post",
+        "postId": "post"
+      },
+      {
+        "handle": "s2",
+        "authorMemberId": "member-m2",
+        "kind": "reply",
+        "postId": "post",
+        "replyId": "reply-s2"
+      },
+      {
+        "handle": "s3",
+        "authorMemberId": "member-m3",
+        "kind": "reply",
+        "postId": "post",
+        "replyId": "reply-s3"
+      },
+      {
+        "handle": "s4",
+        "authorMemberId": "member-m3",
+        "kind": "reply",
+        "postId": "post",
+        "replyId": "reply-s4"
+      }
+    ]
+  }
+}

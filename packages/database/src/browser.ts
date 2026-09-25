@@ -3,6 +3,7 @@ import type { UIMessage } from "ai";
 import type { AgentSystemEventPayload } from "./agentSystemEvents";
 import type { AgentConversationTodosPayload } from "./agentTodos";
 import type { LinkArtifactData } from "./artifacts";
+import type { EmojiColourMapPayload } from "./emojiColours";
 import type {
   IntegrationConnectionMetadataPayload,
   WorkspaceIntegrationMetadataPayload,
@@ -18,6 +19,7 @@ declare global {
     type AgentSystemEventData = AgentSystemEventPayload;
     type IntegrationConnectionMetadata = IntegrationConnectionMetadataPayload;
     type WorkspaceIntegrationMetadata = WorkspaceIntegrationMetadataPayload;
+    type EmojiColourMap = EmojiColourMapPayload;
   }
 }
 
@@ -29,6 +31,7 @@ export type {
   AgentMemoryScopeProfile,
   AnthropicClaudeCodeAuth,
   Apikey,
+  CustomEmoji,
   FileTransformStatus,
   FileUpload,
   FileUploadStatus,
@@ -90,6 +93,7 @@ export type {
 } from "./agentSystemEvents";
 export type { AgentTaskCompletedPayload } from "./agentTasks";
 export type { AgentConversationTodo, AgentConversationTodosPayload } from "./agentTodos";
+export type { EmojiColourMapPayload } from "./emojiColours";
 export type {
   GithubInstallationState,
   IntegrationConnectionMetadataPayload,

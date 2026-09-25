@@ -24,19 +24,21 @@ export type PartActivityIcon =
   | { type: "pointer" }
   | { type: "questions" }
   | { type: "search" }
+  | { type: "smile" }
   | { type: "terminal" }
   | { type: "toolkit"; name: string; toolkitSlug?: string }
   | { type: "tools" }
   | { type: "upload" }
   | { type: "workbench" };
 
-const ALERT_ICON = { type: "alert" } as const;
-const BAN_ICON = { type: "ban" } as const;
+export const ALERT_ICON = { type: "alert" } as const;
+export const BAN_ICON = { type: "ban" } as const;
 
 export interface PartActivity {
   icon: PartActivityIcon;
   label: string;
   labelParts?: ReadonlyArray<CodingLabelSegment>;
+  labelShortcodes?: boolean;
 }
 
 interface ToolkitMetadata {

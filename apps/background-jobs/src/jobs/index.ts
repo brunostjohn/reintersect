@@ -7,6 +7,7 @@ export * from "./backfillPostBindings";
 export * from "./backfillProvenanceResources";
 export * from "./bindPostLinks";
 export * from "./bindPostResources";
+export * from "./captionCustomEmoji";
 export * from "./compactConversation";
 export * from "./composePostDecision";
 export * from "./consolidateAgentMemory";

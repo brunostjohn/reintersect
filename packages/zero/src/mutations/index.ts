@@ -62,6 +62,7 @@ import {
   conversationNudgeClientMutators,
   DismissConversationNudgeArgsSchema,
 } from "#mutations/conversationNudges";
+import { customEmojiClientMutators } from "#mutations/customEmoji";
 import {
   DecideArgsSchema,
   DecisionAnchorReplyNotFoundError,
@@ -170,6 +171,7 @@ const __clientMutators = {
   comment: commentClientMutators,
   commentReaction: commentReactionClientMutators,
   conversationNudges: conversationNudgeClientMutators,
+  customEmoji: customEmojiClientMutators,
   decision: decisionClientMutators,
   favourite: favouriteClientMutators,
   integrations: integrationsClientMutators,
@@ -216,6 +218,7 @@ export {
   compactCommandContent,
   consumeBankedCompaction,
   conversationNudgeClientMutators,
+  customEmojiClientMutators,
   DecideArgsSchema,
   DecisionAnchorReplyNotFoundError,
   DecisionPostNotFoundError,

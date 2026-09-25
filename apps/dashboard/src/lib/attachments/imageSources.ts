@@ -3,6 +3,7 @@ import type { ImageColumn } from "@reintersect/tiptap-svelte";
 import {
   AVATAR_IMAGE_WIDTHS,
   BANNER_IMAGE_WIDTHS,
+  EMOJI_IMAGE_WIDTHS,
   entityVariantKey,
   stripKnownCdnPrefixes,
 } from "@reintersect/effect/imageVariants";
@@ -25,6 +26,17 @@ interface VariantSrcsetOptions {
 interface AvatarSrcsetOptions {
   readonly image: string | null | undefined;
   readonly imageTransformedAt: number | Date | null | undefined;
+}
+
+interface EmojiSrcsetOptions {
+  readonly image: string | null | undefined;
+  readonly imageTransformedAt: number | Date | null | undefined;
+}
+
+interface WebpLadderSrcsetOptions {
+  readonly image: string | null | undefined;
+  readonly imageTransformedAt: number | Date | null | undefined;
+  readonly widths: readonly number[];
 }
 
 interface BannerPictureSourcesOptions {
@@ -79,24 +91,30 @@ const variantSrcset = ({ base, format, widths }: VariantSrcsetOptions) =>
     ", ",
   );
 
-const avatarCandidate = (originalKey: string, width: number) =>
+const webpVariantCandidate = (originalKey: string, width: number) =>
   Option.map(
     Option.fromNullable(wrapApollo(entityVariantKey({ originalKey, width, format: "webp" }))),
     (url) => `${url} ${width}w`,
   );
 
-export const buildAvatarSrcset = ({ image, imageTransformedAt }: AvatarSrcsetOptions) => {
+const buildWebpLadderSrcset = ({ image, imageTransformedAt, widths }: WebpLadderSrcsetOptions) => {
   if (!image || imageTransformedAt == null) return undefined;
 
   return Option.getOrUndefined(
     Option.map(stripKnownCdnPrefixes(image, APOLLO_CDN_PREFIXES), (originalKey) =>
       Array.join(
-        Array.filterMap(AVATAR_IMAGE_WIDTHS, (width) => avatarCandidate(originalKey, width)),
+        Array.filterMap(widths, (width) => webpVariantCandidate(originalKey, width)),
         ", ",
       ),
     ),
   );
 };
+
+export const buildAvatarSrcset = ({ image, imageTransformedAt }: AvatarSrcsetOptions) =>
+  buildWebpLadderSrcset({ image, imageTransformedAt, widths: AVATAR_IMAGE_WIDTHS });
+
+export const buildEmojiSrcset = ({ image, imageTransformedAt }: EmojiSrcsetOptions) =>
+  buildWebpLadderSrcset({ image, imageTransformedAt, widths: EMOJI_IMAGE_WIDTHS });
 
 export const buildBannerPictureSources = ({ image }: BannerPictureSourcesOptions) => {
   const base = image ? getRedirectUrl("banner", image) : undefined;

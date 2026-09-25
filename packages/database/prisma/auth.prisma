@@ -116,6 +116,7 @@ model Organization {
   connectorWriteBacks       ConnectorWriteBack[]
   postReplyHints            PostReplyHint[]
   connectorImports          ConnectorImport[]
+  customEmojis              CustomEmoji[]
 
   @@unique([slug])
   @@map("organization")
@@ -217,6 +218,7 @@ model Member {
   agentInitiations                              MemberAgentInitiation[]
   dismissedPostResources                        PostResource[]
   dismissedPostLinks                            PostLink[]
+  addedCustomEmojis                             CustomEmoji[]
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

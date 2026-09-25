@@ -14,6 +14,7 @@ export default defineConfig([
       "src/testFixtures/index.ts",
       "src/ai/index.ts",
       "src/imageVariants/index.ts",
+      "src/emojiColours/index.ts",
     ],
     clean: false,
     unbundle: true,

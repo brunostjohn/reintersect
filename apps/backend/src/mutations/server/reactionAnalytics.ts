@@ -1,3 +1,4 @@
+import type { ReactionEmojiKind } from "@reintersect/effect/schema";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
@@ -13,6 +14,7 @@ interface ServerMutationContext {
 interface CapturePostReactionAddedOptions {
   ctx: ServerMutationContext;
   emoji: string;
+  emojiKind: ReactionEmojiKind;
   postId: string;
 }
 
@@ -20,10 +22,11 @@ interface CaptureCommentReactionAddedOptions {
   commentId: string;
   ctx: ServerMutationContext;
   emoji: string;
+  emojiKind: ReactionEmojiKind;
 }
 
 export const capturePostReactionAdded = Effect.fn("reactionAnalytics.capturePostReactionAdded")(
-  function* ({ ctx, emoji, postId }: CapturePostReactionAddedOptions) {
+  function* ({ ctx, emoji, emojiKind, postId }: CapturePostReactionAddedOptions) {
     const analytics = yield* AnalyticsService;
     const tx = yield* TransactionService;
 
@@ -44,6 +47,7 @@ export const capturePostReactionAdded = Effect.fn("reactionAnalytics.capturePost
     yield* defer(
       session.capture("post_reaction_added", {
         emoji,
+        emoji_kind: emojiKind,
         post_id: postId,
         $set_once: { first_reaction_at: new Date() },
       }),
@@ -53,7 +57,7 @@ export const capturePostReactionAdded = Effect.fn("reactionAnalytics.capturePost
 
 export const captureCommentReactionAdded = Effect.fn(
   "reactionAnalytics.captureCommentReactionAdded",
-)(function* ({ commentId, ctx, emoji }: CaptureCommentReactionAddedOptions) {
+)(function* ({ commentId, ctx, emoji, emojiKind }: CaptureCommentReactionAddedOptions) {
   const analytics = yield* AnalyticsService;
   const tx = yield* TransactionService;
 
@@ -77,6 +81,7 @@ export const captureCommentReactionAdded = Effect.fn(
     session.capture("comment_reaction_added", {
       comment_id: commentId,
       emoji,
+      emoji_kind: emojiKind,
       post_id: comment.value.postId,
       $set_once: { first_reaction_at: new Date() },
     }),

@@ -33,6 +33,33 @@ interface MonitoredRedisCommand {
 
 const MONITOR_STARTUP_QUEUE_ERROR = "Command queue state error.";
 
+const MONITOR_ESCAPE = /\\(x[0-9a-fA-F]{2}|[\\nrtab])/g;
+const MONITOR_CONTROL_BYTES: Readonly<Record<string, number>> = {
+  "\\": 0x5c,
+  n: 0x0a,
+  r: 0x0d,
+  t: 0x09,
+  a: 0x07,
+  b: 0x08,
+};
+const MONITOR_TEXT_ENCODER = new TextEncoder();
+const MONITOR_TEXT_DECODER = new TextDecoder();
+
+const monitorEscapeByte = (escape: string) =>
+  escape.startsWith("x") ? Number.parseInt(escape.slice(1), 16) : MONITOR_CONTROL_BYTES[escape];
+
+const decodeMonitorArgument = (value: string) => {
+  const bytes = Array.flatMap(
+    value.split(MONITOR_ESCAPE),
+    (segment, index): ReadonlyArray<number> =>
+      index % 2 === 1
+        ? [monitorEscapeByte(segment) ?? 0x3f]
+        : Array.fromIterable(MONITOR_TEXT_ENCODER.encode(segment)),
+  );
+
+  return MONITOR_TEXT_DECODER.decode(Uint8Array.from(bytes));
+};
+
 interface AcquireRedisMonitorOptions {
   readonly onRuntimeError: (error: unknown) => void;
   readonly redis: Redis;
@@ -141,7 +168,10 @@ export const observeRedisPublications = Effect.fn("redis.test.observePublication
 
       const observed = Array.filterMap(commands, ({ arguments: [command, channel, message] }) =>
         command?.toLowerCase() === "publish" && channel !== undefined && message !== undefined
-          ? Option.some({ channel, message })
+          ? Option.some({
+              channel: decodeMonitorArgument(channel),
+              message: decodeMonitorArgument(message),
+            })
           : Option.none(),
       );
 

@@ -38,6 +38,7 @@
   const memberPrefetchIntent = useOrgMembersPrefetchIntent();
 
   const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
+  const canOpenSettings = $derived(circlePermissions.hasRole(["owner", "admin", "member"]));
   const isPublic = $derived(thisCircleQuery.current?.visibility === "public");
   const canAddMembers = $derived(canEdit && thisCircleQuery.current?.visibility === "private");
 
@@ -61,7 +62,7 @@
   </div>
 {/if}
 
-{#if canEdit}
+{#if canOpenSettings}
   <DropdownContextMenu.Item
     onSelect={() => {
       void goto(`/settings/circle/${slug}`, {
@@ -70,7 +71,7 @@
     }}
   >
     <Settings class="mr-2 size-4" />
-    <span>Edit circle</span>
+    <span>{canEdit ? "Edit circle" : "Circle settings"}</span>
   </DropdownContextMenu.Item>
 {/if}
 

@@ -27,11 +27,12 @@
 
   interface Props {
     reply: ConversationEventReply;
+    teamId: string;
     teamSlug: string;
     onDeleted: () => void;
   }
 
-  const { reply, teamSlug, onDeleted }: Props = $props();
+  const { reply, teamId, teamSlug, onDeleted }: Props = $props();
 
   const auth = useAuthContext();
   const composer = useThreadComposerState();
@@ -111,6 +112,7 @@
           {#if !isEditing}
             <ReplyActions
               {reply}
+              {teamId}
               hovering={hover.current}
               onReplyClick={handleReplyClick}
               {dropdownOpen}
@@ -140,7 +142,7 @@
         {/if}
         {#if !isEditing}
           <ReplyHint postId={reply.postId} replyId={reply.id} />
-          <ReplyReactionList {reply} live={interactive.ready} class="px-3 sm:px-4" />
+          <ReplyReactionList {reply} {teamId} live={interactive.ready} class="px-3 sm:px-4" />
         {/if}
       </div>
     </DropdownContextMenu.Area>

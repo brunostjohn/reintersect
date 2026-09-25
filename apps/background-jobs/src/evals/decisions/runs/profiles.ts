@@ -13,6 +13,7 @@ const SMOKE_SELECTORS = [
   "38",
   "43",
   "44",
+  "51",
 ] as const;
 
 export const DECISION_EVAL_PROFILES = {

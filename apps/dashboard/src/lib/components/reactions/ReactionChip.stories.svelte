@@ -56,6 +56,10 @@
     { emoji: "💖", actors: [VIEWER, JUNE, LENA] },
     { emoji: "🚀", actors: [MATEO, NOAH] },
     { emoji: "🤝", actors: [PRIYA, LENA, OMAR] },
+    { emoji: "custom:emoji-1", actors: [VIEWER, ALEX] },
+    { emoji: "custom:emoji-2", actors: [PRIYA] },
+    { emoji: "custom:emoji-removed", actors: [MATEO] },
+    { emoji: "custom:emoji-unknown", actors: [JUNE] },
   ];
 
   const MISSING_USER_ACTOR: ReactionActor = {

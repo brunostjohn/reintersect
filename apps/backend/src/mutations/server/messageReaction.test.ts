@@ -8,6 +8,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
+import { customReactionKey } from "@reintersect/effect/schema";
 import { Effect } from "effect";
 import {
   createAllDbsLayer,
@@ -97,6 +98,50 @@ describe("[zero.server] messageReaction.create — activation milestone", () => 
           milestone: "dmReaction",
         });
         expect(activationJobs[0]?.idempotencyKey).toBe(`activation-dmReaction-${BRUNO_USER_ID}`);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+describe("[zero.server] messageReaction.create — custom emoji", () => {
+  it.effect(
+    "stores a workspace custom emoji key",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const customEmoji = yield* db.customEmoji.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            name: "partyparrot",
+            activeName: "partyparrot",
+            image: `customEmoji/${createId()}/source.png`,
+          },
+        });
+        const message = yield* db.memberChatMessage.create({
+          data: {
+            fromMemberId: BRUNO_MEMBER_ID,
+            toMemberId: FABIA_MEMBER_ID,
+            content: { type: "doc", content: [] },
+          },
+        });
+        const id = createId();
+        const emoji = customReactionKey(customEmoji.id);
+
+        yield* runMutator(messageReactionServerMutators.create, {
+          args: { createdAt: Date.now(), id, messageId: message.id, emoji },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const reaction = yield* db.memberChatMessageReaction.findUnique({ where: { id } });
+
+        expect(reaction?.emoji).toBe(emoji);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

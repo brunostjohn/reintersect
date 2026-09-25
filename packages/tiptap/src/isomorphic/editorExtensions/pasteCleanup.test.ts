@@ -156,6 +156,15 @@ describe("cleanPastedHTML", () => {
     expect(output).toContain('<span data-type="emoji" data-name="smile">😄</span>');
   });
 
+  it("preserves custom emoji attributes inside detected payloads", () => {
+    const html =
+      '<p class="MsoNormal"><span data-type="customEmoji" data-id="emoji-1" data-name="party">:party:</span></p>';
+    const output = cleanPastedHTML(html);
+    expect(output).toContain(
+      '<span data-type="customEmoji" data-id="emoji-1" data-name="party">:party:</span>',
+    );
+  });
+
   it("preserves file placeholder elements inside detected payloads", () => {
     const html =
       '<p class="MsoNormal">doc:</p><file-placeholder data-id="f1" data-title="Doc" data-type="application/pdf" data-size="10"></file-placeholder>';

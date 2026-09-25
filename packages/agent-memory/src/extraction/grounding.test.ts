@@ -38,6 +38,15 @@ describe("groundQuote", () => {
     expect(groundQuote({ quote, messageText: MESSAGE_TEXT })).toBe(true);
   });
 
+  it("grounds a quote carrying an underscored custom emoji shortcode", () => {
+    expect(
+      groundQuote({
+        quote: "the release bot posts :party_parrot: when a deploy lands",
+        messageText: "Heads up: the release bot posts :party_parrot: when a deploy lands.",
+      }),
+    ).toBe(true);
+  });
+
   it.each([
     { name: "paraphrase", quote: "Bruno keeps pull requests small" },
     { name: "invented number", quote: "under 500 lines of source" },

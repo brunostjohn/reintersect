@@ -1,13 +1,17 @@
 <script lang="ts">
   import type { ReactionActor } from "$lib/components/reactions/reactionActors";
   import { profileName } from "@reintersect/effect/clientUtils";
+  import { decodeReactionKey } from "@reintersect/effect/schema";
+  import { useOptionalCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
   import { mergeProps, Tooltip, useIsPhone } from "@reintersect/ui";
+  import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
+  import { Match } from "effect";
   import { useDebounce } from "runed";
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
-  import { useEmojiColour } from "$lib/hooks";
+  import { useReactionColour } from "$lib/hooks";
   import { createNonPropagatingHandler, testIdProps } from "$lib/utils";
 
   const CHIP_REMOVAL_DURATION_MS = 160;
@@ -44,6 +48,23 @@
 
   const auth = useAuthContext();
   const isPhone = useIsPhone();
+  const customEmojiAdapter = useOptionalCustomEmojiAdapter();
+  const colourStore = useReactionColour(() => ({ key: emoji }));
+
+  const reactionKey = $derived(decodeReactionKey(emoji));
+  const isCustom = $derived(reactionKey._tag === "custom");
+  const customRecord = $derived(
+    Match.value(reactionKey).pipe(
+      Match.tag("unicode", () => undefined),
+      Match.tag("custom", ({ customEmojiId }) => customEmojiAdapter?.byId(customEmojiId)),
+      Match.exhaustive,
+    ),
+  );
+  const label = $derived.by(() => {
+    if (customRecord) return `:${customRecord.name}:`;
+
+    return isCustom ? "Unavailable custom emoji" : emoji;
+  });
   const isLizard = $derived(emoji === "🦎");
   const count = $derived(actors.length);
   const isReacted = $derived(actors.some((actor) => actor.userId === auth.userId));
@@ -53,9 +74,9 @@
     `${count} ${count === 1 ? "person has" : "people have"} reacted.`,
   );
   const reactionAriaLabel = $derived.by(() => {
-    if (!canToggle) return `${emoji} reaction. ${reactionCountText}`;
+    if (!canToggle) return `${label} reaction. ${reactionCountText}`;
 
-    return `${isReacted ? "Remove" : "Add"} ${emoji} reaction. ${reactionCountText}`;
+    return `${isReacted ? "Remove" : "Add"} ${label} reaction. ${reactionCountText}`;
   });
 
   let userClicked = $state(false);
@@ -75,7 +96,6 @@
     debouncedClicked();
   };
 
-  const colourStore = useEmojiColour(() => ({ emoji }));
   const tooltipProps = $derived(tooltipTestId ? testIdProps(tooltipTestId) : {});
 
   const prefersReducedMotion = () =>
@@ -105,9 +125,24 @@
     <span class="reaction-tint" style={colourStore.backgroundStyle}></span>
   </span>
   <span class="relative flex items-center gap-1.5 px-2.5 py-1.5">
-    <span class="text-sm leading-none">
-      {emoji}
-    </span>
+    {#if customRecord}
+      <span class="flex size-4 items-center justify-center">
+        <CustomEmojiImage
+          src={customRecord.src}
+          srcset={customRecord.srcset}
+          sizes="16px"
+          name={customRecord.name}
+          style="--emoji-size: 16px"
+          muted={customRecord.deletedAt !== null}
+        />
+      </span>
+    {:else if isCustom}
+      <span class="font-mono text-xs text-muted-foreground">:?:</span>
+    {:else}
+      <span class="text-sm leading-none">
+        {emoji}
+      </span>
+    {/if}
     <span class="relative">
       <span
         class="block min-w-[1ch] text-center text-xs font-medium leading-none text-transparent tabular-nums"
@@ -151,6 +186,9 @@
       </Tooltip.Trigger>
       <Tooltip.Content>
         <div class="flex flex-col gap-1" {...tooltipProps}>
+          {#if customRecord}
+            <p class="font-mono text-xs text-muted-foreground">{label}</p>
+          {/if}
           {#if isLizard}
             <div class="flex items-center gap-2.5">
               🦎

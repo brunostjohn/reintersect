@@ -1,8 +1,10 @@
 import type { Effect } from "effect";
 import type { AIProviderCause, ModelOauthError } from "#errors/index";
+import type { RasterImageMimeType } from "#imageVariants/index";
 import type { PreviewProtocol } from "#previewUrls";
 import type { AnalyticsProduct } from "#product";
 import type { NotificationAnalyticsType } from "#schema/notification";
+import type { ReactionEmojiKind } from "#schema/reactionKey";
 
 export type AnalyticsPropertyValue =
   | string
@@ -179,6 +181,7 @@ export interface BackendAnalyticsEventProperties {
   agent_message_reaction_added: {
     conversation_id: string;
     emoji: string;
+    emoji_kind: ReactionEmojiKind;
   };
   workspace_created: {
     target_workspace_id: string;
@@ -195,6 +198,29 @@ export interface BackendAnalyticsEventProperties {
   };
   circle_banner_updated: {
     target_circle_id: string;
+  };
+  custom_emoji_added: {
+    custom_emoji_id: string;
+    scope: CustomEmojiScope;
+    target_circle_id?: string;
+    mime_type: RasterImageMimeType;
+    has_meaning: boolean;
+  };
+  custom_emoji_renamed: {
+    custom_emoji_id: string;
+    scope: CustomEmojiScope;
+    target_circle_id?: string;
+  };
+  custom_emoji_removed: {
+    custom_emoji_id: string;
+    scope: CustomEmojiScope;
+    target_circle_id?: string;
+  };
+  custom_emoji_meaning_set: {
+    custom_emoji_id: string;
+    scope: CustomEmojiScope;
+    target_circle_id?: string;
+    cleared: boolean;
   };
   circle_deleted: {
     target_circle_id: string;
@@ -233,11 +259,13 @@ export interface BackendAnalyticsEventProperties {
   };
   post_reaction_added: {
     emoji: string;
+    emoji_kind: ReactionEmojiKind;
     post_id: string;
   };
   comment_reaction_added: {
     comment_id: string;
     emoji: string;
+    emoji_kind: ReactionEmojiKind;
     post_id: string;
   };
   workspace_member_invited: {
@@ -1023,6 +1051,8 @@ export type AgentHistoryEventSkipReason = "invalid_ui_message" | "invalid_system
 export type AgentHistoryLoadPurpose = "generation" | "compaction";
 
 export type ConnectionScope = "member" | "workspace";
+
+export type CustomEmojiScope = "workspace" | "circle";
 
 export type BackendAnalyticsEvent = keyof BackendAnalyticsEventProperties;
 

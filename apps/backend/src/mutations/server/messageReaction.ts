@@ -5,6 +5,7 @@ import { messageReactionClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
 import { scheduleActivation } from "#marketing/scheduling";
 import { clampCreatedAt } from "#mutations/server/createdAt";
+import { requireWorkspaceReactionKey } from "#mutations/server/reactionKey";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const messageReactionServerMutators = {
@@ -22,6 +23,7 @@ export const messageReactionServerMutators = {
       const activity = yield* RecentActivity;
 
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
+      yield* requireWorkspaceReactionKey({ emoji, ctx: restCtx });
 
       yield* messageReactionClientMutators.create.effect({
         args: { emoji, messageId, id, createdAt },

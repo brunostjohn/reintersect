@@ -2,6 +2,7 @@ import type { Prisma } from "@reintersect/database";
 import { withAiTrace } from "@reintersect/effect/services";
 import { Array, Config, Effect } from "effect";
 import { generateText } from "#ai";
+import { customEmojiLegendForTexts } from "#emoji/legendForTexts";
 import {
   createPostActivitySummaryPrompt,
   POST_ACTIVITY_SUMMARY_PROMPT_VERSION,
@@ -27,6 +28,10 @@ export const summarizeReplies = Effect.fn("summarizeReplies")(
 
     const model = yield* Config.string("AI_SUMMARY_MODEL");
 
+    const customEmojiLegend = yield* customEmojiLegendForTexts({
+      orgId: post.team.orgId,
+      texts: [titleMarkdown, contentMarkdown, ...replies.map(({ content }) => content)],
+    });
     const { text } = yield* generateText({
       model,
       prompt: createPostActivitySummaryPrompt({
@@ -38,6 +43,7 @@ export const summarizeReplies = Effect.fn("summarizeReplies")(
           authorFirstName: author.firstName,
           content,
         })),
+        customEmojiLegend,
       }),
       observability: {
         spanName: "post_activity_copy",

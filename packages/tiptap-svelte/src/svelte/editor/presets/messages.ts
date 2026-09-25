@@ -17,6 +17,7 @@ import { PasteImageLinks } from "#svelte/editor/editorExtensions/pasteImageLinks
 import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
 import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
+import { CustomEmoji } from "#svelte/nodes/customEmoji/index.ts";
 import {
   ExternalReference,
   getExternalReferenceAdapter,
@@ -97,6 +98,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
       },
     }),
     sharedEmoji(),
+    CustomEmoji.configure({ contexts }),
     PasteCleanup,
     collapseSelectionOnEscape,
     EditorNavExtension.configure({

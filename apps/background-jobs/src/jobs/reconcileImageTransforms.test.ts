@@ -1,12 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
-import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
+import { BRUNO_MEMBER_ID, PrismaService, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { cdnPrefixesForStage, LADDER_REVISION } from "@reintersect/effect/imageVariants";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { ConfigProvider, Effect, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
 import { AddJobError } from "#exports/errors/index";
 import { type TransformTarget, transformTargetId } from "#exports/transformImage";
+import {
+  CustomEmojiCaptionScheduler,
+  type ScheduleCustomEmojiCaptionOptions,
+} from "#services/customEmojiCaptionScheduling";
 import { ImageTransformScheduler } from "#services/imageTransformScheduling";
 import { ReconcileImageTransforms, reconcileImageTransformsPass } from "./reconcileImageTransforms";
 
@@ -18,29 +22,53 @@ interface ScheduledTransform {
   readonly target: TransformTarget;
 }
 
+const makeCaptionScheduler = Effect.gen(function* () {
+  const captions = yield* Ref.make<ReadonlyArray<ScheduleCustomEmojiCaptionOptions>>([]);
+  const layer = Layer.succeed(CustomEmojiCaptionScheduler, {
+    scheduleCaption: (options) => Ref.update(captions, (current) => [...current, options]),
+  });
+
+  return { captions: Ref.get(captions), layer };
+});
+
 const makeScheduler = Effect.gen(function* () {
   const scheduled = yield* Ref.make<ReadonlyArray<ScheduledTransform>>([]);
+  const captionScheduler = yield* makeCaptionScheduler;
   const layer = Layer.succeed(ImageTransformScheduler, {
     scheduleTransform: (target, imageKey) =>
       Ref.update(scheduled, (current) => [...current, { imageKey, target }]),
-  });
+  }).pipe(Layer.merge(captionScheduler.layer));
 
-  return { layer, scheduled: Ref.get(scheduled) };
+  return { captions: captionScheduler.captions, layer, scheduled: Ref.get(scheduled) };
 });
+
+interface CustomEmojiFindManyArgs {
+  readonly where: object;
+}
 
 const makePrisma = () => {
   const findFiles = vi.fn(() => Effect.succeed([{ id: "file-1" }, { id: "file-2" }]));
   const findOrgs = vi.fn(() => Effect.succeed([{ id: "org-1", logo: "logos/org-1.png" }]));
   const findTeams = vi.fn(() => Effect.succeed([{ id: "team-1", image: "banners/team-1.png" }]));
   const findUsers = vi.fn(() => Effect.succeed([{ id: "user-1", image: "avatars/user-1.png" }]));
+  const findEmojis = vi.fn((_args: CustomEmojiFindManyArgs) =>
+    Effect.succeed([{ id: "emoji-1", image: "customEmoji/emoji-1/abc.png" }]),
+  );
+  const findUncaptioned = vi.fn((_args: CustomEmojiFindManyArgs) =>
+    Effect.succeed([{ id: "emoji-9", image: "customEmoji/emoji-9/def.png" }]),
+  );
   const layer = Layer.succeed(PrismaService, {
+    customEmoji: {
+      findMany: (args: CustomEmojiFindManyArgs) =>
+        "captionedAt" in args.where ? findUncaptioned(args) : findEmojis(args),
+    },
     fileUpload: { findMany: findFiles },
     organization: { findMany: findOrgs },
     team: { findMany: findTeams },
     user: { findMany: findUsers },
   } as never);
 
-  return { findFiles, findOrgs, findTeams, findUsers, layer };
+  return { findEmojis, findFiles, findOrgs, findTeams, findUncaptioned, findUsers, layer };
 };
 
 describe("ReconcileImageTransforms", () => {
@@ -60,7 +88,17 @@ describe("ReconcileImageTransforms", () => {
         { imageKey: "logos/org-1.png", target: { _tag: "org", id: "org-1" } },
         { imageKey: "banners/team-1.png", target: { _tag: "team", id: "team-1" } },
         { imageKey: "avatars/user-1.png", target: { _tag: "user", id: "user-1" } },
+        { imageKey: "customEmoji/emoji-1/abc.png", target: { _tag: "emoji", id: "emoji-1" } },
       ]);
+      expect(yield* scheduler.captions).toEqual([
+        { id: "emoji-9", image: "customEmoji/emoji-9/def.png" },
+      ]);
+      expect(prisma.findUncaptioned).toHaveBeenCalledWith({
+        where: { imageTransformedAt: { not: null }, captionedAt: null, deletedAt: null },
+        orderBy: { createdAt: "asc" },
+        select: { id: true, image: true },
+        take: 500,
+      });
       expect(prisma.findFiles).toHaveBeenCalledWith(
         expect.objectContaining({
           orderBy: { updatedAt: "asc" },
@@ -85,6 +123,22 @@ describe("ReconcileImageTransforms", () => {
           }),
         }),
       );
+      expect(prisma.findEmojis).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: { createdAt: "asc" },
+          select: { id: true, image: true },
+          take: 500,
+          where: {
+            imageTransformedAt: null,
+            OR: [
+              { image: { not: { startsWith: "http" } } },
+              ...cdnPrefixesForStage("staging").map((prefix) => ({
+                image: { startsWith: prefix },
+              })),
+            ],
+          },
+        }),
+      );
     }),
   );
 
@@ -97,8 +151,17 @@ describe("ReconcileImageTransforms", () => {
         Effect.provide(Layer.merge(prisma.layer, scheduler.layer)),
       );
 
-      expect(pass.counts).toEqual({ files: 2, orgs: 1, teams: 1, users: 1 });
+      expect(pass.counts).toEqual({
+        files: 2,
+        orgs: 1,
+        teams: 1,
+        users: 1,
+        customEmojis: 1,
+        customEmojiCaptions: 1,
+      });
       expect(pass.cursor).toEqual({
+        customEmojiCaptions: "emoji-9",
+        customEmojis: "emoji-1",
         files: "file-2",
         orgs: "org-1",
         teams: "team-1",
@@ -116,6 +179,30 @@ describe("ReconcileImageTransforms", () => {
           where: expect.not.objectContaining({ id: expect.anything() }),
         }),
       );
+      expect(prisma.findUncaptioned).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: { id: "asc" },
+          where: expect.not.objectContaining({ id: expect.anything() }),
+        }),
+      );
+    }),
+  );
+
+  it.effect("schedules no captions while captioning is switched off", () =>
+    Effect.gen(function* () {
+      const prisma = makePrisma();
+      const scheduler = yield* makeScheduler;
+
+      const pass = yield* reconcileImageTransformsPass(Option.none()).pipe(
+        Effect.provide(Layer.merge(prisma.layer, scheduler.layer)),
+        Effect.withConfigProvider(
+          ConfigProvider.fromMap(new Map([["ASSET_CAPTIONING_ENABLED", "false"]])),
+        ),
+      );
+
+      expect(pass.counts.customEmojiCaptions).toBe(0);
+      expect(prisma.findUncaptioned).not.toHaveBeenCalled();
+      expect(yield* scheduler.captions).toEqual([]);
     }),
   );
 
@@ -135,6 +222,14 @@ describe("ReconcileImageTransforms", () => {
         Effect.succeed([{ id: "user-2", image: "avatars/user-2.png" }]),
       );
       prisma.findUsers.mockReturnValue(Effect.succeed([]));
+      prisma.findEmojis.mockReturnValueOnce(
+        Effect.succeed([{ id: "emoji-1", image: "customEmoji/emoji-1/abc.png" }]),
+      );
+      prisma.findEmojis.mockReturnValue(Effect.succeed([]));
+      prisma.findUncaptioned.mockReturnValueOnce(
+        Effect.succeed([{ id: "emoji-9", image: "customEmoji/emoji-9/def.png" }]),
+      );
+      prisma.findUncaptioned.mockReturnValue(Effect.succeed([]));
 
       yield* ReconcileImageTransforms.run({ drain: true }, Option.none()).pipe(
         Effect.provide(Layer.merge(prisma.layer, scheduler.layer)),
@@ -143,6 +238,7 @@ describe("ReconcileImageTransforms", () => {
       expect((yield* scheduler.scheduled).map(({ target }) => target)).toEqual([
         { _tag: "file", fileUploadId: "file-1" },
         { _tag: "user", id: "user-1" },
+        { _tag: "emoji", id: "emoji-1" },
         { _tag: "user", id: "user-2" },
       ]);
       expect(prisma.findUsers).toHaveBeenCalledTimes(3);
@@ -155,16 +251,29 @@ describe("ReconcileImageTransforms", () => {
       expect(prisma.findFiles).toHaveBeenLastCalledWith(
         expect.objectContaining({ where: expect.objectContaining({ id: { gt: "file-1" } }) }),
       );
+      expect(prisma.findEmojis).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          orderBy: { id: "asc" },
+          where: expect.objectContaining({ id: { gt: "emoji-1" } }),
+        }),
+      );
+      expect(yield* scheduler.captions).toEqual([
+        { id: "emoji-9", image: "customEmoji/emoji-9/def.png" },
+      ]);
+      expect(prisma.findUncaptioned).toHaveBeenLastCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ id: { gt: "emoji-9" } }) }),
+      );
     }),
   );
 
   it.effect("fails the run when a transform cannot be enqueued", () =>
     Effect.gen(function* () {
       const prisma = makePrisma();
+      const captionScheduler = yield* makeCaptionScheduler;
       const failing = Layer.succeed(ImageTransformScheduler, {
         scheduleTransform: () =>
           Effect.fail(new AddJobError({ jobId: "transform-image", originalError: Option.none() })),
-      });
+      }).pipe(Layer.merge(captionScheduler.layer));
 
       const error = yield* ReconcileImageTransforms.run({ drain: false }, Option.none()).pipe(
         Effect.provide(Layer.merge(prisma.layer, failing)),
@@ -210,6 +319,20 @@ describe("ReconcileImageTransforms", () => {
             select: { id: true },
           })
           .pipe(Effect.map(({ id }) => id));
+      const seedEmoji = (image: string, deletedAt: Date | null, imageTransformedAt?: Date) =>
+        db.customEmoji
+          .create({
+            data: {
+              createdAt: OLDEST,
+              deletedAt,
+              image,
+              imageTransformedAt,
+              name: `reconcile_${createId().slice(0, 12)}`,
+              organizationId: REINTERSECT_ORG_ID,
+            },
+            select: { id: true },
+          })
+          .pipe(Effect.map(({ id }) => id));
 
       const staleRaster = yield* seedFile("IMAGE/PNG", 0);
       const currentRaster = yield* seedFile("image/webp", LADDER_REVISION);
@@ -217,6 +340,15 @@ describe("ReconcileImageTransforms", () => {
       const storedAvatar = yield* seedUser("avatars/stored.png");
       const cdnAvatar = yield* seedUser(`${cdnPrefixesForStage("staging")[0]}avatars/cdn.png`);
       const externalAvatar = yield* seedUser("https://images.example.test/avatar.png");
+      const storedEmoji = yield* seedEmoji("customEmoji/stored/a.png", null);
+      const deletedEmoji = yield* seedEmoji("customEmoji/deleted/a.png", OLDEST);
+      const externalEmoji = yield* seedEmoji("https://images.example.test/emoji.png", null);
+      const uncaptionedEmoji = yield* seedEmoji("customEmoji/uncaptioned/a.png", null, OLDEST);
+      const removedUncaptionedEmoji = yield* seedEmoji(
+        "customEmoji/removed-uncaptioned/a.png",
+        OLDEST,
+        OLDEST,
+      );
 
       yield* ReconcileImageTransforms.run({ drain: false }, Option.none()).pipe(
         Effect.provide(scheduler.layer),
@@ -225,10 +357,20 @@ describe("ReconcileImageTransforms", () => {
 
       const targetIds = (yield* scheduler.scheduled).map(({ target }) => transformTargetId(target));
 
-      expect(targetIds).toEqual(expect.arrayContaining([staleRaster, storedAvatar, cdnAvatar]));
+      expect(targetIds).toEqual(
+        expect.arrayContaining([staleRaster, storedAvatar, cdnAvatar, storedEmoji, deletedEmoji]),
+      );
       expect(targetIds).not.toContain(currentRaster);
       expect(targetIds).not.toContain(document);
       expect(targetIds).not.toContain(externalAvatar);
+      expect(targetIds).not.toContain(externalEmoji);
+      expect(targetIds).not.toContain(uncaptionedEmoji);
+
+      const captionIds = (yield* scheduler.captions).map(({ id }) => id);
+
+      expect(captionIds).toContain(uncaptionedEmoji);
+      expect(captionIds).not.toContain(removedUncaptionedEmoji);
+      expect(captionIds).not.toContain(storedEmoji);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

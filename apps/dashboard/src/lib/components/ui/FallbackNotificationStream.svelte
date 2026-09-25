@@ -4,6 +4,7 @@
   import { mutators, type queries } from "@reintersect/zero";
   import { app, nativeWindow, platform } from "@todesktop/client-core";
   import { Effect } from "effect";
+  import { getAllContexts } from "svelte";
   import { toast } from "svelte-sonner";
   import { goto } from "$app/navigation";
   import { analytics } from "$lib/analytics";
@@ -27,11 +28,13 @@
   const notificationReadContext = useNotificationReadContext();
   const pushNotifications = usePushNotifications();
   const z = useZero();
+  const contexts = getAllContexts();
 
   const sendLocalNotification = (delivery: NotificationDelivery) => {
     toast.custom(GlobalNotificationDisplay, {
       componentProps: {
         organizationId: delivery.organizationId,
+        contexts,
         notification: delivery as unknown as NonNullable<
           QueryResultType<typeof queries.notifications.byId>
         >,

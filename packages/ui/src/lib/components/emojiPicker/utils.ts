@@ -1,16 +1,19 @@
 import type { Component as SvelteComponent } from "svelte";
-import type { Category } from "#lib/components/emojiPicker/types.js";
+import type { PickerCategoryId } from "#lib/components/emojiPicker/types.js";
 import Activity from "@lucide/svelte/icons/activity";
 import Box from "@lucide/svelte/icons/box";
 import Component from "@lucide/svelte/icons/component";
 import Flag from "@lucide/svelte/icons/flag";
 import Leaf from "@lucide/svelte/icons/leaf";
 import MapPin from "@lucide/svelte/icons/map-pin";
+import Sticker from "@lucide/svelte/icons/sticker";
 import UserRound from "@lucide/svelte/icons/user-round";
 import Utensils from "@lucide/svelte/icons/utensils";
 
-export const getEmojiCategoryPrettyName = ({ id }: Category) => {
+export const getEmojiCategoryPrettyName = (id: PickerCategoryId) => {
   switch (id) {
+    case "custom":
+      return "Custom";
     case "people":
       return "Smileys & People";
     case "nature":
@@ -30,8 +33,10 @@ export const getEmojiCategoryPrettyName = ({ id }: Category) => {
   }
 };
 
-export const getEmojiCategoryIcon = ({ id }: Category) => {
+export const getEmojiCategoryIcon = (id: PickerCategoryId) => {
   switch (id) {
+    case "custom":
+      return Sticker as SvelteComponent;
     case "people":
       return UserRound as SvelteComponent;
     case "nature":

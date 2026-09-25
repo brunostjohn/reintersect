@@ -27,6 +27,7 @@ import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, pipe } from "effect";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 import { formatDisplayName } from "./lib";
+import { loadCustomEmojiNames, reactionEmojiLabel } from "./recentActivityEmoji";
 import { formatRelativeTime } from "./relativeTime";
 
 const SNIPPET_LENGTH = 200;
@@ -300,6 +301,7 @@ interface Summaries {
   readonly messages: HashMap.HashMap<string, MessageSummary>;
   readonly members: HashMap.HashMap<string, MemberSummary>;
   readonly circles: HashMap.HashMap<string, SelectedCircleSummary>;
+  readonly emojiNames: ReadonlyMap<string, string>;
 }
 
 const searchSelection = (item: SearchedItem, summaries: Summaries) =>
@@ -369,7 +371,12 @@ const resolveEntry = ({
           ),
           Match.exhaustive,
         ),
-        (resolved) => ({ kind, ...timing, emoji, target: resolved }),
+        (resolved) => ({
+          kind,
+          ...timing,
+          emoji: reactionEmojiLabel(emoji, summaries.emojiNames),
+          target: resolved,
+        }),
       ),
     ),
     Match.when({ kind: "dmSent" }, ({ kind, messageId }) =>
@@ -412,17 +419,18 @@ export const hydrateRecentActivity = Effect.fn("ai.GetRecentActivity.hydrate")(f
   const currentUser = yield* CurrentUser;
 
   const raw = Array.map(items, ({ item }) => item);
-  const [posts, replies, messages, members, circles] = yield* Effect.all(
+  const [posts, replies, messages, members, circles, emojiNames] = yield* Effect.all(
     [
       loadPostSummaries(currentUser, uniqueIds(raw, postIdOf)),
       loadReplySummaries(currentUser, uniqueIds(raw, replyIdOf)),
       loadMessageSummaries(currentUser, uniqueIds(raw, messageIdOf)),
       loadMemberSummaries(currentUser, uniqueIds(raw, memberIdOf)),
       loadCircleSummaries(currentUser, uniqueIds(raw, circleIdOf)),
+      loadCustomEmojiNames({ orgId: currentUser.orgId, items: raw }),
     ],
-    { concurrency: 5 },
+    { concurrency: 6 },
   );
-  const summaries = { posts, replies, messages, members, circles };
+  const summaries = { posts, replies, messages, members, circles, emojiNames };
 
   return Array.filterMap(items, (collapsed) => resolveEntry({ collapsed, now, summaries }));
 });

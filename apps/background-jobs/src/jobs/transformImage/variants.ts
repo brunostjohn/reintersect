@@ -43,6 +43,7 @@ const renderAndUpload = Effect.fn("TransformImageJob.renderAndUpload")(function*
 
   const rendered = yield* capabilities.render({
     animated: planned.animated,
+    fit: planned.fit,
     format: planned.format,
     source,
     width: planned.width,

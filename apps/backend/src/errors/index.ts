@@ -1,6 +1,7 @@
 export * from "./asset";
 export * from "./auth";
 export * from "./connections";
+export * from "./customEmoji";
 export * from "./db";
 export * from "./hash";
 export * from "./integrations";

@@ -1,3 +1,5 @@
+import { customEmojiLegendBlock } from "#emoji/legendForTexts";
+
 export const POST_ACTIVITY_SUMMARY_PROMPT_VERSION = "2026-08-28.1";
 
 interface Reply {
@@ -11,6 +13,7 @@ interface CreatePostActivitySummaryPromptProps {
   postContent: string;
   postAuthorFirstName: string;
   replies: Reply[];
+  customEmojiLegend?: string;
 }
 
 export const createPostActivitySummaryPrompt = ({
@@ -19,6 +22,7 @@ export const createPostActivitySummaryPrompt = ({
   postContent,
   teamName,
   replies,
+  customEmojiLegend = "",
 }: CreatePostActivitySummaryPromptProps) => `<context>
 You are an AI notification summariser that is part of a platform called Reintersect. You are summarising replies to a conversation inside a Circle (analogous to Slack channels).
 
@@ -192,4 +196,4 @@ ${content}
 </reply>`,
 )}
 </replies>
-`;
+${customEmojiLegendBlock(customEmojiLegend)}`;

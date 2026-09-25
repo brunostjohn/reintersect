@@ -1,4 +1,5 @@
 import type { NotificationKey } from "@reintersect/effect/schema";
+import type { JSONContent } from "@tiptap/core";
 import type { Effect, Schema } from "effect";
 import type { LayersProvidedByMainLive } from "#layers";
 
@@ -22,10 +23,18 @@ export interface Notification {
   readKeys: NotificationKey[];
   subject: string;
   body: string;
+  readonly richSubject?: JSONContent | null;
+  readonly richBody?: JSONContent | null;
   redirectUrl?: string;
   data: Record<string, unknown>;
   avatar?: string;
 }
+
+export type NotificationLineBreaks = "collapse" | "preserve";
+
+export type NotificationTextPart =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "inline"; readonly document: JSONContent };
 
 export interface CreatedNotificationRow {
   readonly id: string;

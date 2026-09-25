@@ -149,6 +149,7 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "Team", where: '"orgId" = $1' },
   { table: "TeamMember", where: `"teamId" IN (${TEAMS})` },
   { table: "TeamPin", where: `"teamId" IN (${TEAMS})` },
+  { table: "CustomEmoji", where: ORGANIZATION_OWNED },
   { table: "TeamMessageBoardPost", where: `"teamId" IN (${TEAMS})` },
   { table: "TeamMessageBoardEvent", where: `"teamId" IN (${TEAMS})` },
   { table: "TeamMessageBoardActivity", where: `"teamId" IN (${TEAMS})` },
@@ -336,6 +337,7 @@ export const ASSET_SOURCES: ReadonlyArray<SnapshotAssetSource> = [
   { table: "user", column: "image", bucket: "apollo" },
   { table: "organization", column: "logo", bucket: "apollo" },
   { table: "Team", column: "image", bucket: "aphrodite" },
+  { table: "CustomEmoji", column: "image", bucket: "apollo" },
   {
     table: "fileUploads",
     column: "objectUrl",

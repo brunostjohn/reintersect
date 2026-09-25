@@ -17,6 +17,10 @@ import {
   getWebSearchActivity,
   getWorkbenchActivity,
 } from "$lib/components/agents/parts/activity";
+import {
+  getListEmojisActivity,
+  getLookupEmojiActivity,
+} from "$lib/components/agents/parts/emojiActivity";
 
 const workbenchPart = (state: string, thought: string | undefined = "Inspect the data") =>
   ({
@@ -60,6 +64,47 @@ const viewAssetPart = (state: string, fileName = "deck.pdf") =>
           }
         : undefined,
   }) as unknown as Parameters<typeof getViewAssetActivity>[0];
+
+const lookedUpEmoji = (name: string) => ({
+  reference: `:${name}:`,
+  id: `emoji-${name}`,
+  name,
+  description: "We shipped it.",
+  describedBy: "team",
+  animated: true,
+  source: { kind: "workspace" },
+  removed: false,
+  delivery: "native",
+});
+
+const lookupEmojiPart = (
+  state: string,
+  errorText?: string,
+  emojis: ReadonlyArray<string> = [":partyparrot:"],
+) =>
+  ({
+    type: "tool-LookupEmoji",
+    state,
+    toolCallId: "emoji-1",
+    input: { emojis },
+    errorText,
+    output:
+      state === "output-available"
+        ? {
+            results: emojis.map((emoji) => lookedUpEmoji(emoji.replace(/:/g, ""))),
+            notFound: [],
+          }
+        : undefined,
+  }) as unknown as Parameters<typeof getLookupEmojiActivity>[0];
+
+const listEmojisPart = (state: string) =>
+  ({
+    type: "tool-ListEmojis",
+    state,
+    toolCallId: "emoji-list-1",
+    input: {},
+    output: state === "output-available" ? { emoji: [], unknown: [], truncated: false } : undefined,
+  }) as unknown as Parameters<typeof getListEmojisActivity>[0];
 
 const multiChoicePart = (state: string, questions = [{ question: "Which inbox?" }]) =>
   ({
@@ -217,6 +262,92 @@ describe("getViewAssetActivity", () => {
     expect(getViewAssetActivity(viewAssetPart("output-error")).label).toBe(
       "Couldn't view the attachment.",
     );
+  });
+});
+
+describe("getListEmojisActivity", () => {
+  it.each([
+    ["input-available", "Listing the emoji…"],
+    ["output-available", "Listed the emoji."],
+    ["output-error", "Couldn't list the emoji."],
+    ["output-denied", "You declined to list the emoji."],
+  ])("labels %s", (state, label) => {
+    expect(getListEmojisActivity(listEmojisPart(state)).label).toBe(label);
+  });
+});
+
+describe("getLookupEmojiActivity", () => {
+  it("names the shortcode mid-sentence while the emoji is being looked up", () => {
+    expect(getLookupEmojiActivity(lookupEmojiPart("input-available"))).toEqual({
+      icon: { type: "smile" },
+      label: "Looking up the :partyparrot: emoji…",
+      labelShortcodes: true,
+    });
+  });
+
+  it.each([
+    ["a custom reaction key", "custom:tz9wq3k1m7x5c0bd82jvhr4n"],
+    ["a bare name", "partyparrot"],
+  ])("stays open-ended while looking up %s", (_, emoji) => {
+    expect(getLookupEmojiActivity(lookupEmojiPart("input-available", undefined, [emoji]))).toEqual({
+      icon: { type: "smile" },
+      label: "Looking up an emoji…",
+    });
+  });
+
+  it("stays open-ended while a partial shortcode is still streaming", () => {
+    expect(
+      getLookupEmojiActivity(lookupEmojiPart("input-streaming", undefined, [":partyp"])).label,
+    ).toBe("Looking up an emoji…");
+  });
+
+  it("names the emoji mid-sentence once settled", () => {
+    expect(getLookupEmojiActivity(lookupEmojiPart("output-available"))).toEqual({
+      icon: { type: "smile" },
+      label: "Looked up the :partyparrot: emoji.",
+      labelShortcodes: true,
+    });
+  });
+
+  it("counts the emoji while several are being looked up", () => {
+    expect(
+      getLookupEmojiActivity(lookupEmojiPart("input-available", undefined, [":a:", ":b:"])),
+    ).toEqual({ icon: { type: "smile" }, label: "Looking up 2 emoji…" });
+  });
+
+  it.each([
+    [[":shipit:", ":partyparrot:"], "Looked up the :shipit: and :partyparrot: emoji."],
+    [[":a:", ":b:", ":c:"], "Looked up :a:, :b: and :c: emoji."],
+  ])("names every emoji once several are settled", (emojis, label) => {
+    expect(getLookupEmojiActivity(lookupEmojiPart("output-available", undefined, emojis))).toEqual({
+      icon: { type: "smile" },
+      label,
+      labelShortcodes: true,
+    });
+  });
+
+  it("says the emoji was not found", () => {
+    const errorText = JSON.stringify({
+      error: { _tag: "CustomEmojiNotFoundError", reference: "tada" },
+    });
+
+    expect(getLookupEmojiActivity(lookupEmojiPart("output-error", errorText))).toEqual({
+      icon: { type: "alert" },
+      label: "Couldn't find that emoji.",
+    });
+  });
+
+  it("reports any other failure plainly", () => {
+    expect(getLookupEmojiActivity(lookupEmojiPart("output-error", "boom")).label).toBe(
+      "Couldn't look up the emoji.",
+    );
+  });
+
+  it("reports a declined lookup", () => {
+    expect(getLookupEmojiActivity(lookupEmojiPart("output-denied"))).toEqual({
+      icon: { type: "ban" },
+      label: "You declined to look up the emoji.",
+    });
   });
 });
 
@@ -571,6 +702,12 @@ const EVERY_STEP_LABEL = [
       activity: getWorkbenchActivity(workbenchPart(state, undefined)),
     },
     { name: `viewAsset.${state}`, activity: getViewAssetActivity(viewAssetPart(state)) },
+    { name: `lookupEmoji.${state}`, activity: getLookupEmojiActivity(lookupEmojiPart(state)) },
+    {
+      name: `lookupEmoji.many.${state}`,
+      activity: getLookupEmojiActivity(lookupEmojiPart(state, undefined, [":a:", ":b:", ":c:"])),
+    },
+    { name: `listEmojis.${state}`, activity: getListEmojisActivity(listEmojisPart(state)) },
     { name: `todos.${state}`, activity: getTodoActivity(todoPart(state, TODOS)) },
     {
       name: `updateTodoStatus.${state}`,

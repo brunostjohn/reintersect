@@ -171,6 +171,25 @@ describe("buildClipboardPayload", () => {
     expect(payload?.text).toBe("@Ada");
   });
 
+  it("copies a rendered custom emoji as its canonical shortcode markup", () => {
+    const { container, editor } = setup();
+    editor.innerHTML =
+      '<p>ship <span role="button" tabindex="0" aria-label=":shipit: custom emoji" class="custom-emoji-node inline-block" data-type="customEmoji" data-id="emoji-shipit" data-name="shipit"><img alt=":shipit:" src="shipit.png"></span> now</p>';
+    const paragraph = editor.querySelector("p");
+    if (!paragraph) throw new Error("paragraph not found");
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(paragraph)],
+      container,
+      plainText: "ship  now",
+    });
+
+    expect(payload?.html).toBe(
+      '<div data-rei-content="1"><p>ship <span data-type="customEmoji" data-id="emoji-shipit" data-name="shipit">:shipit:</span> now</p></div>',
+    );
+    expect(payload?.text).toBe("ship :shipit: now");
+  });
+
   it("preserves empty paragraphs when canonicalizing mention text", () => {
     const { container, editor } = setup();
     editor.innerHTML =

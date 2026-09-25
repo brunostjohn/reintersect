@@ -6,6 +6,7 @@ export { default as MdxChart } from "./MdxChart.svelte";
 export { default as MdxCite } from "./MdxCite.svelte";
 export { default as MdxComparison } from "./MdxComparison.svelte";
 export { default as MdxCta } from "./MdxCta.svelte";
+export { default as MdxCustomEmoji } from "./MdxCustomEmoji.svelte";
 export { default as MdxDetails } from "./MdxDetails.svelte";
 export { default as MdxFaq } from "./MdxFaq.svelte";
 export { default as MdxFileDownload } from "./MdxFileDownload.svelte";

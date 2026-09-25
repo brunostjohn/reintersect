@@ -1,0 +1,70 @@
+{
+  "decision": {
+    "statement": "Move the nightly analytics export from 02:00 UTC to 04:00 UTC so it runs after the database backup finishes.",
+    "sourceMessageIds": ["export-post", "export-answer", "export-ship"],
+    "contributorMemberIds": ["member-lena", "member-omar"],
+    "evidenceKeys": [
+      "claim-backup-overlap",
+      "claim-checkout-slowdown",
+      "claim-export-lands-in-time"
+    ],
+    "goalKeys": []
+  },
+  "goals": [],
+  "entities": [
+    {
+      "key": "entity-analytics-export",
+      "name": "nightly analytics export",
+      "kind": "system",
+      "sourceMessageIds": ["export-post", "export-question", "export-answer"]
+    },
+    {
+      "key": "entity-revenue-dashboard",
+      "name": "revenue dashboard",
+      "kind": "system",
+      "sourceMessageIds": ["export-question"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-backup-overlap",
+      "statement": "The nightly analytics export starts at 02:00 UTC and overlaps the database backup window.",
+      "sourceMessageIds": ["export-post"],
+      "contributorMemberIds": ["member-lena"]
+    },
+    {
+      "key": "claim-checkout-slowdown",
+      "statement": "Backups ran long three times this month, and each time the export slowed checkout queries for about 20 minutes.",
+      "sourceMessageIds": ["export-post"],
+      "contributorMemberIds": ["member-lena"]
+    },
+    {
+      "key": "claim-export-lands-in-time",
+      "statement": "The export takes about 40 minutes, so a 04:00 start lands by 04:45, before finance reads the revenue dashboard at 06:00.",
+      "sourceMessageIds": ["export-answer"],
+      "contributorMemberIds": ["member-lena"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-export-0400",
+      "statement": "Move the nightly analytics export to 04:00 UTC, after the backup finishes.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["export-post", "export-ship"],
+      "contributorMemberIds": ["member-lena", "member-omar"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-move-schedule",
+      "statement": "move the nightly analytics export schedule to 04:00 UTC and update the runbook",
+      "ownerMemberId": "member-lena",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["export-answer"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

@@ -1,6 +1,7 @@
 import type { PrismaService } from "@reintersect/database";
 import type {
   CompleteFileTransformOptions,
+  StampCustomEmojiImageOptions,
   StampEntityImageOptions,
   TransformEntityTarget,
   TransformImageDatabase,
@@ -110,6 +111,11 @@ export const makeTransformImageDatabase = (db: PrismaService): TransformImageDat
           .findUnique({ where: { id }, select: { image: true } })
           .pipe(Effect.map((user) => user?.image)),
       ),
+      Match.tag("emoji", ({ id }) =>
+        db.customEmoji
+          .findUnique({ where: { id }, select: { image: true } })
+          .pipe(Effect.map((emoji) => emoji?.image)),
+      ),
       Match.exhaustive,
       Effect.catchTag("PrismaConnectionError", () =>
         failDatabase("Failed to load an entity image awaiting transformation."),
@@ -150,11 +156,33 @@ export const makeTransformImageDatabase = (db: PrismaService): TransformImageDat
     return stamped.count;
   });
 
+  const stampCustomEmojiImage = Effect.fn("TransformImageJob.stampCustomEmojiRow")(function* ({
+    id,
+    expectedImage,
+    transformedAt,
+    imageAnimated,
+    colourMap,
+  }: StampCustomEmojiImageOptions) {
+    const stamped = yield* db.customEmoji
+      .updateMany({
+        where: { id, image: expectedImage },
+        data: {
+          imageTransformedAt: transformedAt,
+          imageAnimated,
+          ...Option.match(colourMap, { onNone: () => ({}), onSome: (map) => ({ colourMap: map }) }),
+        },
+      })
+      .pipe(Effect.catchTags(writeFailure("Failed to stamp a transformed custom emoji.")));
+
+    return stamped.count;
+  });
+
   return {
     loadFileUpload,
     skipFileTransform,
     completeFileTransform,
     loadEntityImage,
     stampEntityImage,
+    stampCustomEmojiImage,
   };
 };

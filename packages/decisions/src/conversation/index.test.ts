@@ -1,5 +1,6 @@
 import type { DecisionConversationSchema } from "./schemas";
 import { describe, expect, it } from "@effect/vitest";
+import { CUSTOM_EMOJI_CAPTION_MAX_LENGTH } from "@reintersect/effect/schema/customEmoji";
 import { Effect, Option, type Schema } from "effect";
 import { decodePreparedDecisionConversation, prepareDecisionConversation } from "./index";
 
@@ -172,6 +173,78 @@ describe("prepareDecisionConversation", () => {
       ]);
       expect(JSON.stringify(error)).not.toContain("missing-member");
       expect(JSON.stringify(error)).not.toContain("missing-message");
+    }),
+  );
+
+  it.effect("rejects reactions from unknown members and counts below their members", () =>
+    Effect.gen(function* () {
+      const error = yield* prepareDecisionConversation({
+        ...conversation,
+        messages: [
+          {
+            ...conversation.messages[0],
+            reactions: [
+              { emoji: "👍", count: 3, memberIds: ["member-plain-id", "reactor-outside"] },
+              { emoji: "🎉", count: 1, memberIds: ["member-plain-id", "another-plain-id"] },
+            ],
+          },
+          conversation.messages[1],
+        ],
+      }).pipe(Effect.flip);
+
+      expect(error.issues).toEqual([
+        {
+          code: "unknown_reference",
+          path: ["messages", 0, "reactions", 0, "memberIds", 1],
+          message: "Unknown member reference",
+        },
+        {
+          code: "conversation_invariant",
+          path: ["messages", 0, "reactions", 1, "count"],
+          message: "A reaction count cannot be lower than its listed members",
+        },
+      ]);
+    }),
+  );
+
+  it.effect("decodes conversations with reactions and a custom emoji legend", () =>
+    Effect.gen(function* () {
+      const withSignals = {
+        ...conversation,
+        messages: [
+          {
+            ...conversation.messages[0],
+            reactions: [{ emoji: ":ship_it:", count: 14, memberIds: ["another-plain-id"] }],
+          },
+          conversation.messages[1],
+        ],
+        customEmoji: [{ name: ":ship_it:", meaning: null, removed: true }],
+      };
+      const prepared = yield* decodePreparedDecisionConversation(withSignals);
+      const invalidName = yield* decodePreparedDecisionConversation({
+        ...withSignals,
+        customEmoji: [{ name: "ship_it", meaning: null, removed: false }],
+      }).pipe(Effect.flip);
+
+      expect(prepared.conversation).toEqual(withSignals);
+      expect(invalidName._tag).toBe("ParseError");
+    }),
+  );
+
+  it.effect("bounds a custom emoji meaning at the caption length", () =>
+    Effect.gen(function* () {
+      const withMeaning = (meaning: string) => ({
+        ...conversation,
+        customEmoji: [{ name: ":ship_it:", meaning, removed: false }],
+      });
+      const atLimit = withMeaning("a".repeat(CUSTOM_EMOJI_CAPTION_MAX_LENGTH));
+      const prepared = yield* decodePreparedDecisionConversation(atLimit);
+      const overLimit = yield* decodePreparedDecisionConversation(
+        withMeaning("a".repeat(CUSTOM_EMOJI_CAPTION_MAX_LENGTH + 1)),
+      ).pipe(Effect.flip);
+
+      expect(prepared.conversation).toEqual(atLimit);
+      expect(overLimit._tag).toBe("ParseError");
     }),
   );
 

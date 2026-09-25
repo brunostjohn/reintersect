@@ -1,7 +1,7 @@
 import { queries } from "@reintersect/zero";
 import { useZeroQuery } from "$lib/components/zero";
 
-class ManagedCirclesStore {
+class MemberCirclesStore {
   #circlesQuery;
   #current;
 
@@ -9,8 +9,8 @@ class ManagedCirclesStore {
     this.#circlesQuery = useZeroQuery(() => queries.circles.myCircles());
     this.#current = $derived(
       this.#circlesQuery.current
-        .flatMap(({ role, team }) =>
-          (role === "owner" || role === "admin") && team
+        .flatMap(({ team }) =>
+          team
             ? [
                 {
                   emoji: team.emoji,
@@ -30,4 +30,4 @@ class ManagedCirclesStore {
   }
 }
 
-export const useManagedCircles = () => new ManagedCirclesStore();
+export const useMemberCircles = () => new MemberCirclesStore();

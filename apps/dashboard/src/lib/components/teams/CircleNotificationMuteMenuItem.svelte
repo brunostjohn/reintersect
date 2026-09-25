@@ -1,7 +1,4 @@
 <script module lang="ts">
-  import { Duration } from "effect";
-
-  const ONE_DAY_MILLIS = Duration.toMillis(Duration.days(1));
   const CIRCLE_NOTIFICATION_MUTE_OPTIONS = [
     { label: "For 1 hour", preset: "one_hour" },
     { label: "For 8 hours", preset: "eight_hours" },
@@ -9,15 +6,6 @@
     { label: "For 1 week", preset: "one_week" },
     { label: "Until I turn it back on", preset: "indefinite" },
   ] as const;
-  const timeFormatter = new Intl.DateTimeFormat("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  const dateFormatter = new Intl.DateTimeFormat("en-US", {
-    day: "numeric",
-    month: "short",
-    weekday: "short",
-  });
 </script>
 
 <script lang="ts">
@@ -25,6 +13,7 @@
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import { DropdownContextMenu } from "@reintersect/ui";
+  import { describeCircleMute } from "$lib/components/teams/circleNotificationCopy";
 
   interface Props {
     circleMute: CircleNotificationMute;
@@ -33,15 +22,7 @@
 
   const { circleMute, showIcon = false }: Props = $props();
 
-  const muteDescription = $derived.by(() => {
-    if (circleMute.mutedUntil === null) return "Muted until you turn it back on";
-
-    const originalDuration =
-      circleMute.mutedAt === null ? 0 : circleMute.mutedUntil - circleMute.mutedAt;
-    const formatter = originalDuration >= ONE_DAY_MILLIS ? dateFormatter : timeFormatter;
-
-    return `Muted until ${formatter.format(circleMute.mutedUntil)}`;
-  });
+  const muteDescription = $derived(describeCircleMute(circleMute));
 </script>
 
 {#if circleMute.isMuted}

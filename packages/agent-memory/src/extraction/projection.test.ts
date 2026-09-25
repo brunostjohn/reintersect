@@ -86,6 +86,27 @@ describe("projectMemorySource", () => {
     );
   });
 
+  it("passes reactions and the custom emoji legend through to the model", () => {
+    const { modelInput } = projectMemorySource({
+      ...source,
+      workspace: {
+        ...source.workspace,
+        customEmoji: [{ name: ":ship_it:", meaning: "approved, ready to ship" }],
+      },
+      newMessages: source.newMessages.map((message) => ({
+        ...message,
+        reactions: [{ emoji: "👍", count: 2, by: ["m1", "m2"] }],
+      })),
+    });
+
+    expect(modelInput.workspace.customEmoji).toStrictEqual([
+      { name: ":ship_it:", meaning: "approved, ready to ship" },
+    ]);
+    expect(modelInput.newMessages[0]?.reactions).toStrictEqual([
+      { emoji: "👍", count: 2, by: ["m1", "m2"] },
+    ]);
+  });
+
   it("leaks no persistent identifier into the model input", () => {
     const { modelInput } = projectMemorySource(source);
     const payload = JSON.stringify(modelInput);

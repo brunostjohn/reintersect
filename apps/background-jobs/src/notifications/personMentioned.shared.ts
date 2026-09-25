@@ -1,5 +1,7 @@
+import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { Effect } from "effect";
+import { inline, notificationText, text } from "#lib/notifications/notificationText";
 
 interface LoadMentionPeopleOptions {
   actorId?: string;
@@ -22,3 +24,6 @@ export const loadMentionPeople = Effect.fn("PersonMentioned.loadPeople")(functio
     { concurrency: "unbounded" },
   );
 });
+
+export const personMentionSubject = (lead: string, postTitle: JSONContent) =>
+  notificationText([text(`${lead} “`), inline(postTitle), text("”")], { type: "title" });

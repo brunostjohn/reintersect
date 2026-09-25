@@ -1,6 +1,7 @@
 import type { Effect } from "effect";
+import type { RgbaSample } from "#emojiColours/index";
 import type { ImageTransformError } from "#errors/imageTransform";
-import type { ImageVariantFormat } from "#imageVariants/index";
+import type { ImageVariantFormat, VariantFit } from "#imageVariants/index";
 
 export interface ImageProbe {
   readonly width: number;
@@ -15,6 +16,11 @@ export interface RenderVariantOptions {
   readonly width: number;
   readonly format: ImageVariantFormat;
   readonly animated: boolean;
+  readonly fit: VariantFit;
+}
+
+export interface ReadRgbaOptions {
+  readonly maxSize: number;
 }
 
 export interface RenderedVariant {
@@ -33,4 +39,8 @@ export interface ImageTransformService {
     options: RenderVariantOptions,
   ) => Effect.Effect<RenderedVariant, ImageTransformError>;
   readonly encodeBlurhash: (data: Uint8Array) => Effect.Effect<string, ImageTransformError>;
+  readonly readRgba: (
+    data: Uint8Array,
+    options: ReadRgbaOptions,
+  ) => Effect.Effect<RgbaSample, ImageTransformError>;
 }

@@ -40,6 +40,7 @@ import {
   MdxCite,
   MdxComparison,
   MdxCta,
+  MdxCustomEmoji,
   MdxDetails,
   MdxFaq,
   MdxFileDownload,
@@ -59,6 +60,7 @@ import {
   MdxTabs,
   MdxWalkthrough,
 } from "./components";
+import { CUSTOM_EMOJI_TAG_NAME } from "./customEmojiExtension";
 
 type AgentMdxComponent = NonNullable<StreamdownProps["mdxComponents"]>[string];
 
@@ -103,6 +105,11 @@ export const AGENT_MDX_COMPONENTS = Object.fromEntries(
     component,
   ]),
 ) as Readonly<Record<AgentTagName, AgentMdxComponent>>;
+
+export const AGENT_MARKDOWN_MDX_COMPONENTS = {
+  ...AGENT_MDX_COMPONENTS,
+  [CUSTOM_EMOJI_TAG_NAME]: MdxCustomEmoji,
+};
 
 type RegisteredTagName = (typeof AGENT_MDX_ENTRIES)[number]["meta"]["name"];
 

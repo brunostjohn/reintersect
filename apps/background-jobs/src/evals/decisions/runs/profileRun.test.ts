@@ -43,6 +43,7 @@ describe("decision eval profile runs", () => {
         "38-rma-one-self-commitment.json",
         "43-invoice-delivery-late-constraint-accepted.json",
         "44-invoice-delivery-late-constraint-unresolved.json",
+        "51-thumbs-up-closeout.json",
       ]);
     }).pipe(Effect.provide(BunContext.layer)),
   );
@@ -64,7 +65,7 @@ describe("decision eval profile runs", () => {
 
       expect(result.mode).toBe("fresh");
       expect(result.profile).toBe("smoke");
-      expect(result.selectedFixtureNames).toHaveLength(12);
+      expect(result.selectedFixtureNames).toHaveLength(13);
       expect(result.corpusHash).toMatch(/^[a-f0-9]{64}$/);
       expect(result.concurrency).toBe(8);
       expect(result.metricVersion).toBeTruthy();
@@ -77,7 +78,7 @@ describe("decision eval profile runs", () => {
       expect(result.judgePromptVersion).toBeNull();
       expect(result.judgeModel).toBeNull();
       expect(result.judgeReasoningEffort).toBeNull();
-      expect(result.summary).toEqual({ runs: 1, fixtures: 12 });
+      expect(result.summary).toEqual({ runs: 1, fixtures: 13 });
     }).pipe(Effect.provide(BunContext.layer), Effect.withConfigProvider(config)),
   );
 
@@ -96,9 +97,9 @@ describe("decision eval profile runs", () => {
           }),
       });
 
-      expect(result.selectedFixtureNames).toHaveLength(50);
+      expect(result.selectedFixtureNames).toHaveLength(53);
       expect(result.selectedFixtureNames[0]).toBe("01-zero-replica-outage.json");
-      expect(result.selectedFixtureNames[49]).toBe("50-support-hours-irrelevant-note.json");
+      expect(result.selectedFixtureNames[52]).toBe("53-reactions-without-proposal.json");
       expect(result.runCount).toBe(1);
       expect(result.graphGrading).toBe(true);
       expect(result.extractionPromptVersion).toBeTruthy();
@@ -107,7 +108,7 @@ describe("decision eval profile runs", () => {
       expect(result.judgePromptVersion).toBeTruthy();
       expect(result.judgeModel).toBe("test/judge");
       expect(result.judgeReasoningEffort).toBe("medium");
-      expect(result.summary).toEqual({ runs: 1, fixtures: 50 });
+      expect(result.summary).toEqual({ runs: 1, fixtures: 53 });
     }).pipe(Effect.provide(BunContext.layer), Effect.withConfigProvider(config)),
   );
 

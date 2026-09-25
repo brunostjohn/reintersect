@@ -23,6 +23,7 @@ describe("decision eval profiles", () => {
       "38",
       "43",
       "44",
+      "51",
     ]);
     expect(smoke.selectors).toEqual(expect.arrayContaining(["13", "17", "37", "38", "43", "44"]));
     expect(

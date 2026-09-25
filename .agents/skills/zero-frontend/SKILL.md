@@ -461,7 +461,7 @@ every dev stack without running the load generators:
 Three things bite when authoring agent fixtures:
 
 - User prompts may only use `doc, paragraph, text, hardBreak, bulletList, orderedList, listItem,
-  mention, emoji`. The `agentPrompt` preset and the static renderer both drop headings, code blocks,
+  mention, emoji, customEmoji`. The `agentPrompt` preset and the static renderer both drop headings, code blocks,
   blockquotes, images, files, and every mark — `packages/tiptap/src/isomorphic/agentPromptSchema.test.ts`
   is the guard. Use `hardBreak`-joined lines for code-shaped bulk.
 - `AgentErrorData.resetsAt` is **epoch seconds**, not milliseconds.

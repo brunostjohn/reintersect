@@ -76,6 +76,17 @@ describe("estimateBlockHeight", () => {
 
     expect(withMention).toBeCloseTo(26.4, 1);
   });
+
+  it("measures a custom emoji like a standard emoji", () => {
+    const paragraphWith = (type: string) =>
+      estimateBlockHeight(
+        { content: [{ attrs: { id: "emoji-1", name: "party" }, type }], type: "paragraph" },
+        DESKTOP_REGIME,
+        { first: true },
+      );
+
+    expect(paragraphWith("customEmoji")).toBe(paragraphWith("emoji"));
+  });
 });
 
 describe("takeBlocksWithinHeight", () => {

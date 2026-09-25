@@ -15,10 +15,13 @@
   let { post, teamSlug, ref = $bindable() }: Props = $props();
 </script>
 
-<div class="mx-auto flex max-w-screen-xl p-4 pb-0 sm:p-6 sm:pb-1 lg:p-8 lg:pb-2" bind:this={ref}>
+<div
+  class="mx-auto flex max-w-screen-xl p-4 pb-0 sm:p-6 sm:pb-1 lg:p-8 lg:pb-2 lg:pt-2"
+  bind:this={ref}
+>
   <div class="relative w-full min-w-0">
     <Breadcrumb.Root class="mx-auto max-w-screen-xl overflow-hidden">
-      <Breadcrumb.List class="flex-nowrap overflow-hidden">
+      <Breadcrumb.List class="flex-nowrap overflow-hidden lg:min-h-10 lg:items-center">
         <Breadcrumb.Item class="shrink-0">
           <Breadcrumb.Link href={`/circles/${teamSlug}`}>
             <p>{post.team?.emoji} {post.team?.name}</p>

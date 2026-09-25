@@ -8,6 +8,7 @@ import type { MemoryScopeInputs } from "#memory/scopes";
 import type { MemoryConversationOwner, RenderedMemoryEntry } from "#memory/types";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { Array, Effect, HashMap, Option, Order, pipe } from "effect";
+import { withCustomEmojiLegend } from "#memory/customEmojiSource";
 import {
   existingMemorySources,
   memoryDedupFacts,
@@ -154,5 +155,5 @@ export const assembleMemorySource = Effect.fn("memory.assembleSource")(function*
     },
   };
 
-  return source;
+  return yield* withCustomEmojiLegend(source, { organizationId: owner.orgId });
 });

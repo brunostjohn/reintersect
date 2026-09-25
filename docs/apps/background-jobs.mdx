@@ -100,6 +100,7 @@ defaults.
 
 - `AddWaitlistContactToAttioAndLoops`
 - `BackfillAgentMemory`
+- `CaptionCustomEmoji`
 - `CompactConversation`
 - `ComposePostDecision`
 - `ConsolidateAgentMemory`
@@ -264,17 +265,32 @@ spinner for up to a minute and then the same reply carrying on.
 
 `TransformImage` (`transform-image`) renders the image variant ladders described in
 [Files and assets](/architecture/files#image-variants). Its payload is one `TransformTarget`: a tagged
-union of `file` (`fileUploadId`) and `user`, `org`, or `team` (`id` plus an optional
-`previousImageKey`), so one job covers attachments, avatars, workspace logos, and circle banners.
+union of `file` (`fileUploadId`) and `user`, `org`, `team`, or `emoji` (`id` plus an optional
+`previousImageKey`), so one job covers attachments, avatars, workspace logos, circle banners, and
+custom emoji. The file branch lives in `src/jobs/transformImage/run.ts`, the entity branch in
+`entity.ts`, and the shared skip and stale-write logging in `log.ts`.
 
 A `file` target loads the upload with its uploader's `organizationId`, reads the original with
 `readUploadBytes` (whichever bucket it lives in), probes it, encodes a blurhash, renders the plan
 from `planVariants`, uploads every rung to `aphrodite` under `attachmentVariantKey`, and writes
 `width`, `height`, `blurhash`, `imageAnimated`, `transformStatus: "Completed"`, `transformedAt`, and
 `transformRevision`. An entity target strips the known CDN prefixes from the stored image or logo,
-renders the avatar or banner plan beside the original (`apollo` for users and orgs, `aphrodite` for
-teams), stamps `imageTransformedAt`, then deletes the ladder under `previousImageKey`, logging a
-failed delete instead of failing.
+renders the avatar, banner, or emoji plan beside the original (`apollo` for users, orgs, and custom
+emoji, `aphrodite` for teams), stamps `imageTransformedAt`, then deletes the ladder under
+`previousImageKey`, logging a failed delete instead of failing. The plan is built from the probe, so
+an animated custom emoji gets animated WebP rungs.
+
+An `emoji` target loads `CustomEmoji.image` whether or not the row is soft deleted, since reactions
+and inline chips keep rendering a removed emoji. After the rungs upload it derives the reaction chip
+colours with `deriveEmojiColourMap` (`src/services/emojiColours.ts`): `ImageTransform.readRgba` reads
+the original as RGBA fitted inside 200 px, `sampleColourThiefPixels` keeps every tenth opaque,
+non-white pixel, `quantizePalette` reduces them to at most ten colours with
+`@lokesh.dhakar/quantize` (wrapped only in `src/services/emojiColourQuantize.ts`), and
+`emojiColourMapFromPalette` turns the palette into an `EmojiColourMap`. It then calls
+`stampCustomEmojiImage`, which writes `imageTransformedAt`, `imageAnimated`, and the colour map. A
+colour failure logs `Could not derive custom emoji colours` and stamps without a map, and an image
+with no usable colours stamps without one too; neither fails the job, because the rungs already
+exist.
 
 Non-success outcomes are not interchangeable:
 
@@ -291,7 +307,8 @@ Non-success outcomes are not interchangeable:
 
 Both success writes are guarded compare-and-set updates, because a ladder render takes long enough
 for the row to move underneath it. `completeFileTransform` matches `status: "Uploaded"`, and
-`stampEntityImage` matches the exact stored image value the job resolved its key from. A zero match
+`stampEntityImage` and `stampCustomEmojiImage` match the exact stored image value the job resolved
+its key from. A zero match
 logs `Discarded a stale image transform write` and the job still succeeds: whatever replaced the row
 scheduled its own transform. Rung uploads overwrite deterministic keys, so a duplicate run wastes CPU
 only.
@@ -318,13 +335,18 @@ runtime described under [Deployment](#deployment); an unavailable runtime become
 `ImageRuntimeUnavailableCause`, which the job treats as a retryable failure rather than an
 undecodable source. Inputs are capped at 50 megapixels, every resize auto-orients first, and the
 encoders are AVIF quality 50 effort 3, WebP quality 78, and mozjpeg quality 80 flattened onto white.
-The blurhash is four by three components from a 32 px RGBA sample.
+The blurhash is four by three components from a 32 px RGBA sample. Rungs resize by `fit`:
+`width` scales to the rung width and may upscale, while `inside` (custom emoji) fits the image inside
+a square of the rung's size without upscaling. `readRgba` returns raw RGBA pixels fitted inside
+`maxSize` without upscaling.
 
 `ReconcileImageTransforms` (`reconcile-image-transforms`, concurrency 1) is the backfill and the
 safety net. Its payload is `{ drain }`, defaulting to `false`. The nightly cron sends
 `{ drain: false }`: one pass that schedules up to 500 `Uploaded` raster uploads with
-`transformRevision < LADDER_REVISION`, oldest first, and up to 500 each of users, organizations, and
-teams whose image is set, not an external URL, and unstamped. `{ drain: true }` walks every group by
+`transformRevision < LADDER_REVISION`, oldest first, and up to 500 each of users, organizations,
+teams, and custom emoji (the `customEmojis` group, soft-deleted rows included) whose image is set,
+not an external URL, and unstamped. The same pass runs the caption backfill as the
+`customEmojiCaptions` group (see "Custom emoji captions" below). `{ drain: true }` walks every group by
 an id keyset cursor, pass after pass, until a pass schedules nothing. There is no boot run.
 
 The drain is started from Retool or the CLI, and both enqueue it with the deduplication id
@@ -339,7 +361,8 @@ same job:
 The `GetImageTransformBacklog` Retool RPC reports progress without scanning rows. It returns
 `ladderRevision`, `uploads` (`Uploaded` raster uploads counted as `untransformed`, `pending`,
 `completedCurrent`, `completedStale`, `skipped`, and `failed`, where `completedStale` is `Completed`
-below the current revision), and `unstamped` (orgs, teams, and users that reconcile would still
+below the current revision), `unstamped` (orgs, teams, users, and custom emoji that reconcile
+would still schedule), and `uncaptioned.customEmojis` (custom emoji the caption backfill would still
 schedule).
 
 Model-bound images use the `jpeg` rung. `readModelInputImage` in `src/assets/modelInputImage.ts`
@@ -351,6 +374,49 @@ The 20-file and 32 MB native attachment gates still measure the original `fileSi
 
 The search thumbnail in the [assets pipeline](#assets-pipeline) stays a separate derivation with its
 own key and route; the variant ladder does not replace it.
+
+### Custom emoji captions
+
+`CaptionCustomEmoji` (`caption-custom-emoji`, `src/jobs/captionCustomEmoji.ts`, concurrency 4)
+writes a one-sentence `caption` and `captionedAt` on a `CustomEmoji`. Models read the caption only
+when the team wrote no `meaning` (see [AI architecture](/architecture/ai)). The dashboard shows it
+as the placeholder of the meaning editor.
+
+The transform job schedules it. After `stampCustomEmojiImage` matches a row, `entity.ts` calls the
+`scheduleEmojiCaption` capability, backed by the `CustomEmojiCaptionScheduler` tag
+(`src/services/customEmojiCaptionScheduling.ts`, live layer in `customEmojiCaptionScheduler.ts`).
+An enqueue failure logs `Could not schedule a custom emoji caption` and never fails the transform.
+Enqueues use `CUSTOM_EMOJI_CAPTION_JOB_OPTIONS` (two attempts, jittered exponential backoff from
+5 seconds) and `deduplication: { id }` with `captionCustomEmojiDeduplicationId(id, image)`:
+`caption-custom-emoji:<id>:` plus the first 16 hex characters of a SHA-256 of the image value. A
+new image therefore gets its own job, while repeats for the same image collapse while one is
+waiting or active. These helpers live in `src/exports/customEmojiCaption.ts`.
+
+The job loads the row and skips with `Skipped a custom emoji caption` when it is missing, already
+captioned (emoji images never change in place, so a re-stamp never re-captions), removed, or not
+yet transformed. It reads the image through `readEmojiModelImage`
+(`src/emoji/emojiModelImage.ts`): the 128 px `webp` rung, or the original before the ladder exists
+or when the rung object is missing, with the first frame re-encoded as PNG when the source is
+animated or its format is not PNG, WebP, or JPEG. An external URL, a missing object, or a decode
+failure skips without retrying.
+`captionEmojiImage` (`src/assets/caption.ts`) sends the image with the shortcode as a name hint to
+`AI_ASSET_CAPTION_MODEL` (default `google/gemini-3.5-flash-lite`) at minimal reasoning. The
+instructions ask for one sentence on what the emoji depicts and conveys, treat the name as a hint
+rather than an instruction, and forbid transcribing text in the image. The caption is trimmed and
+clamped to `CUSTOM_EMOJI_CAPTION_MAX_LENGTH` (240 code points); a blank one is stored as `null`
+with `captionedAt` still set, so the row is not enqueued again. The write is a guarded
+`updateMany` on `{ id, image }`, so a caption for a replaced image is dropped with the reason
+`image-replaced`. `onFinalFailure` logs `Gave up captioning a custom emoji`.
+
+Captioning runs only while `captioningActive` holds: `ASSET_CAPTIONING_ENABLED` (default `true`) is
+on and `IN_PLAYWRIGHT` (default `false`) is off. The same switches gate attachment captions. When
+it is off, the job skips with `captioning-disabled` and the backfill schedules nothing.
+
+`enqueueCustomEmojiCaptionBackfill` (`src/jobs/customEmojiCaptionBackfill.ts`) runs inside every
+`ReconcileImageTransforms` pass as the `customEmojiCaptions` group. It schedules up to 500 emoji
+matching `UNCAPTIONED_CUSTOM_EMOJI_WHERE` (transformed, never captioned, not removed), oldest first
+on the nightly pass and by id keyset on a drain, with scheduling concurrency 10.
+`GetImageTransformBacklog` counts the same predicate as `uncaptioned.customEmojis`.
 
 ## External reference transport
 
@@ -1526,6 +1592,12 @@ entrypoints the dashboard imports at runtime:
   renders, asserted against the toolkit so a new tool cannot be silently hidden, plus
   `BROWSER_TOOL_NAMES` for grouping browser steps and `RETIRED_CODING_TOOL_NAMES` for tool parts
   that only persisted messages still carry.
+- `@reintersect/background-jobs/emoji`: the custom emoji helpers the backend shares with the
+  worker (`src/exports/emoji.ts`). `collectShortcodes`, `resolveCustomEmojiLegend`,
+  `customEmojiLegendCore`, `renderCustomEmojiLegend`, and `customEmojiModelMeaning` build legends;
+  `resolveCustomEmojiReference` and `normaliseCustomEmojiReference` back `LookupEmoji`;
+  `aggregateReactions`, `resolveReactionEmoji`, and `reactionKeyToShortcode` turn reaction rows into
+  signals. The backend search answer uses it.
 - `@reintersect/background-jobs/memory`: `generateSubscriptionText`, `resolveSubscriptionRoute`,
   `subscriptionRoutingEnabled` and the `MemoryModelRoute` type for the backend's search answer, plus
   `CONNECTOR_IMPORT_JOB_OPTIONS` and `connectorImportKey` so the backend enqueues the first

@@ -1,4 +1,5 @@
 import type { NotificationDeliveryEncoded } from "@reintersect/effect/schema";
+import { Struct } from "effect";
 import { stringify } from "superjson";
 
 const MAX_PUSH_SERVICE_PAYLOAD_BYTES = 4096;
@@ -106,9 +107,16 @@ const truncateSubject = ({
   return fitsWebPush(payload) ? payload : undefined;
 };
 
-export const serializeWebPushPayload = (options: SerializeWebPushPayloadOptions) => {
-  const payload = serializeEnvelope(options);
+export const serializeWebPushPayload = ({
+  delivery,
+  dismissedNotificationIds,
+}: SerializeWebPushPayloadOptions) => {
+  const plainTextOptions = {
+    delivery: Struct.omit(delivery, "richSubject", "richBody"),
+    dismissedNotificationIds,
+  };
+  const payload = serializeEnvelope(plainTextOptions);
   if (fitsWebPush(payload)) return payload;
 
-  return truncateBody(options) ?? truncateSubject(options);
+  return truncateBody(plainTextOptions) ?? truncateSubject(plainTextOptions);
 };

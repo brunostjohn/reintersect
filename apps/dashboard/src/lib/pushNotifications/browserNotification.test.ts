@@ -55,6 +55,17 @@ describe("toBrowserNotificationArgs", () => {
     ]);
   });
 
+  it("ignores the rich text twin when building browser notification copy", () => {
+    const richText = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "Rich copy" }] }],
+    };
+
+    expect(
+      toBrowserNotificationArgs({ ...delivery, richSubject: richText, richBody: richText }),
+    ).toEqual(toBrowserNotificationArgs(delivery));
+  });
+
   it("marks transport-only notifications for click and badge behavior", () => {
     expect(
       toBrowserNotificationArgs({

@@ -21,6 +21,18 @@ export {
 } from "@reintersect/tiptap/isomorphic";
 export { provideDecisionContext } from "#svelte/marks/provenance/decisionContext.ts";
 export { default as InteractiveCodeBlock } from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
+export {
+  type CustomEmojiAdapter,
+  CustomEmojiCard,
+  type CustomEmojiPickSurface,
+  type CustomEmojiRecord,
+  type CustomEmojiSource,
+  getCustomEmojiAdapter,
+  StaticCustomEmoji,
+  setCustomEmojiAdapter,
+  useCustomEmojiAdapter,
+  useOptionalCustomEmojiAdapter,
+} from "#svelte/nodes/customEmoji/index.ts";
 export * from "#svelte/nodes/externalReference/index.ts";
 export { default as StaticImage } from "#svelte/nodes/image/components/StaticImage.svelte";
 export { setImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";

@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { ExternalReferenceAttrs } from "#isomorphic/externalReference/attrs.ts";
 import { Array, Option, pipe, Schema } from "effect";
+import { customEmojiAttrsOption } from "#isomorphic/customEmoji/attrs.ts";
 import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
 import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 import { isPlaceholderContentNode, isPotentiallyEmptyContentNode } from "./contentSemantics.ts";
@@ -115,7 +116,14 @@ export const takeTopLevelBlocks = (content: JSONContent | null | undefined, max:
   return { ...content, content: content.content.slice(0, max) };
 };
 
-const INTERACTIVE_NODES = ["image", "codeBlock", "file", "mention", "externalReference"] as const;
+const INTERACTIVE_NODES = [
+  "image",
+  "codeBlock",
+  "file",
+  "mention",
+  "externalReference",
+  "customEmoji",
+] as const;
 const INTERACTIVE_MARKS = ["provenance"] as const;
 
 export const hasNode = (
@@ -269,6 +277,18 @@ export const getExternalReferenceAttrs = (
       ),
     ),
     (left, right) => left.url === right.url,
+  );
+
+export const getCustomEmojiAttrs = (
+  ...contents: ReadonlyArray<JSONContent | null | undefined>
+): ReadonlyArray<{ id: string; name: string }> =>
+  Array.dedupeWith(
+    contents.flatMap((content) =>
+      Array.filterMap(getMatchingNodes(content, "customEmoji"), (node) =>
+        customEmojiAttrsOption(node.attrs),
+      ),
+    ),
+    (left, right) => left.id === right.id,
   );
 
 export const getContentStatus = (content: JSONContent | null | undefined) => {

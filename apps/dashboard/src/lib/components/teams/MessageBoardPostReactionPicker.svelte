@@ -1,21 +1,29 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { EmojiPick } from "$lib/customEmoji";
   import { Drawer, Popover, useIsPhone } from "@reintersect/ui";
-  import { type Emoji, EmojiPicker } from "@reintersect/ui/emojiPicker";
+  import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
+  import { reactionKeyForPick } from "$lib/customEmoji";
 
   interface Props {
     children: Snippet;
     open?: boolean;
-    onEmojiClick?: (e: Emoji) => void;
+    teamId?: string | null;
+    onReactionSelect?: (reactionKey: string) => void;
   }
 
-  let { children, open = $bindable(false), onEmojiClick = () => {} }: Props = $props();
+  let {
+    children,
+    open = $bindable(false),
+    teamId = null,
+    onReactionSelect = () => {},
+  }: Props = $props();
 
   const isPhone = useIsPhone();
 
-  const handleEmojiClick = (e: Emoji) => {
+  const handlePick = (pick: EmojiPick) => {
     open = false;
-    onEmojiClick(e);
+    onReactionSelect(reactionKeyForPick(pick));
   };
 </script>
 
@@ -27,7 +35,7 @@
         <Drawer.Title class="sr-only">Choose reaction</Drawer.Title>
         <div class="overflow-y-auto px-2 pb-0 pt-6">
           <div class="w-full max-w-full overflow-x-hidden">
-            <EmojiPicker fullWidth onSelect={handleEmojiClick} />
+            <WorkspaceEmojiPicker fullWidth surface="reaction" {teamId} onPick={handlePick} />
           </div>
         </div>
       </Drawer.Content>
@@ -42,7 +50,7 @@
         e.preventDefault();
       }}
     >
-      <EmojiPicker onSelect={handleEmojiClick} />
+      <WorkspaceEmojiPicker surface="reaction" {teamId} onPick={handlePick} />
     </Popover.Content>
   {/if}
 </Popover.Root>

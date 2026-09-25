@@ -56,4 +56,24 @@ describe("settings navigation", () => {
 
     expect(workspace?.subsections.some(({ id }) => id === "workspace-agents")).toBe(false);
   });
+
+  it("offers workspace emoji settings to every member", () => {
+    const navigation = getSettingsNavigation({
+      isAdminOrOwner: false,
+      isDesktop: false,
+      pendingInvitesCount: 0,
+      agentsLabel: "Agents",
+    });
+    const workspace = navigation.find(({ id }) => id === "workspace");
+
+    expect(workspace?.subsections.map(({ id }) => id)).toEqual([
+      "workspace-profile",
+      "workspace-emoji",
+    ]);
+    expect(workspace?.subsections).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: "Emoji", href: "/settings/workspace/emoji" }),
+      ]),
+    );
+  });
 });

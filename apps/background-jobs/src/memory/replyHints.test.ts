@@ -1,9 +1,30 @@
 import type { RetrievedMemory } from "@reintersect/agent-memory";
 import type { ReplyHintDecision } from "#memory/replyHints";
+import { OpenRouterClient } from "@effect/ai-openrouter";
 import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
+import { AiObservability } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { HashMap } from "effect";
-import { groundedReplyMemories, replyHintCitations } from "#memory/replyHints";
+import { Effect, HashMap, Layer } from "effect";
+import { vi } from "vitest";
+import { buildReplyHint, groundedReplyMemories, replyHintCitations } from "#memory/replyHints";
+
+const model = vi.hoisted(() => ({ prompt: "" }));
+
+vi.mock("#ai", async (importOriginal) => {
+  const original = await importOriginal<typeof import("#ai")>();
+  const { Effect: EffectRuntime } = await import("effect");
+
+  return {
+    ...original,
+    generateText: ({ prompt }: { readonly prompt: string }) =>
+      EffectRuntime.sync(() => {
+        model.prompt = prompt;
+
+        return { text: "NO_ANSWER" };
+      }),
+  };
+});
 
 const RECORDED_ON = Date.UTC(2026, 8, 1);
 
@@ -141,5 +162,44 @@ describe("groundedReplyMemories", () => {
         question: "@Fabia Becaus fabia?",
       }),
     ).toEqual([]);
+  });
+});
+
+describe("buildReplyHint", () => {
+  it.effect("gives the model the meaning of a custom emoji in the reply", () => {
+    const findMany = vi.fn(() =>
+      Effect.succeed([
+        {
+          id: "emoji-1",
+          name: "shipitnow",
+          activeName: "shipitnow",
+          meaning: "the release freeze",
+          caption: null,
+          deletedAt: null,
+        },
+      ]),
+    );
+
+    return Effect.gen(function* () {
+      const hint = yield* buildReplyHint({
+        memories: [memory("mem_1", { text: "The freeze window before a release is four hours." })],
+        orgId: ORGANIZATION_ID,
+        question: "How long is the :shipitnow: freeze window?",
+        teamId: "team-1",
+      });
+
+      expect(hint.status).toBe("none");
+      expect(model.prompt).toContain("## Custom emoji\n");
+      expect(model.prompt).toContain("\n:shipitnow: the release freeze");
+      expect(findMany).toHaveBeenCalledTimes(1);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.succeed(PrismaService, { customEmoji: { findMany } } as never),
+          Layer.succeed(AiObservability, {} as never),
+          Layer.succeed(OpenRouterClient.OpenRouterClient, {} as never),
+        ),
+      ),
+    );
   });
 });

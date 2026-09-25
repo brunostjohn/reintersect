@@ -308,10 +308,10 @@ describe("web push delivery", () => {
 
       const sent = yield* webPush.getSentNotifications;
       expect(sent).toHaveLength(1);
-      expect(
-        Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(String(sent[0]?.payload))).data
-          .memberId,
-      ).toBe(otherNotification.memberId);
+      const payload = yield* Schema.decodeUnknown(WebPushPayloadSchema)(
+        parse(String(sent[0]?.payload)),
+      );
+      expect(payload.data.memberId).toBe(otherNotification.memberId);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, WebPushTestLayer),
@@ -351,6 +351,48 @@ describe("web push delivery", () => {
           redis.zcard(memberFocusedRedisKey(notification.memberId)),
         ),
       ).toBe(0);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, WebPushTestLayer),
+      ),
+    );
+  });
+
+  it.effect("sends plain text without the rich text twin to the push endpoint", () => {
+    const subscription = makeSubscription("subscription");
+    const prismaLayer = Layer.succeed(PrismaService, {
+      member: {
+        findMany: () =>
+          Effect.succeed([
+            {
+              id: notification.memberId,
+              user: { id: "user-id", userWebPushSubscriptions: [subscription] },
+            },
+          ]),
+      },
+      userWebPushSubscription: {
+        deleteMany: () => Effect.succeed({ count: 0 }),
+      },
+    } as never);
+    const richText = {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "Notification body" }] }],
+    };
+
+    return Effect.gen(function* () {
+      const webPush = yield* WebPushTest;
+
+      yield* sendNewNotificationPushes([
+        { ...delivery, richSubject: richText, richBody: richText },
+      ]);
+
+      const sent = yield* webPush.getSentNotifications;
+      const parsed = parse<{ data: Record<string, unknown> }>(String(sent[0]?.payload));
+
+      expect(sent).toHaveLength(1);
+      expect(parsed.data).not.toHaveProperty("richSubject");
+      expect(parsed.data).not.toHaveProperty("richBody");
+      expect(parsed.data).toMatchObject({ body: delivery.body, subject: delivery.subject });
     }).pipe(
       Effect.provide(
         Layer.mergeAll(AnalyticsTestLayer, prismaLayer, RedisTestLayer, WebPushTestLayer),
@@ -423,9 +465,10 @@ describe("web push delivery", () => {
 
       const sent = yield* webPush.getSentNotifications;
       expect(sent).toHaveLength(1);
-      expect(
-        Schema.decodeUnknownSync(WebPushPayloadSchema)(parse(String(sent[0]?.payload))),
-      ).toEqual(expect.objectContaining({ type: "newNotification" }));
+      const payload = yield* Schema.decodeUnknown(WebPushPayloadSchema)(
+        parse(String(sent[0]?.payload)),
+      );
+      expect(payload).toEqual(expect.objectContaining({ type: "newNotification" }));
     }).pipe(
       Effect.provide(Layer.mergeAll(AnalyticsTestLayer, prismaLayer, redisLayer, WebPushTestLayer)),
     );

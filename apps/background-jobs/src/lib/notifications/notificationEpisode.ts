@@ -3,6 +3,7 @@ import type { Notification } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { Array, Duration, Effect, HashMap, HashSet, Option, pipe, Schedule, Schema } from "effect";
 import { captureCreatedNotifications } from "./notificationAnalytics";
+import { notificationContentFields } from "./notificationContent";
 import { readNotificationEpisodeReceipts } from "./notificationEpisodeReceipt";
 
 export const NotificationEpisodeDataSchema = Schema.Struct({
@@ -57,32 +58,6 @@ export interface StoredNotificationEpisode {
   memberId: string;
   updatedAt: Date;
 }
-
-export const notificationContentFields = ({
-  body,
-  subject,
-  avatar,
-  redirectUrl,
-  data,
-  primaryAction,
-  secondaryAction,
-  tags,
-  deleteKeys,
-  readKeys,
-}: Notification) => ({
-  body,
-  subject,
-  avatar: avatar ?? null,
-  redirectUrl: redirectUrl ?? null,
-  deleteKeys,
-  readKeys,
-  data,
-  primaryActionLabel: primaryAction?.label ?? null,
-  primaryActionUrl: primaryAction?.url ?? null,
-  secondaryActionLabel: secondaryAction?.label ?? null,
-  secondaryActionUrl: secondaryAction?.url ?? null,
-  tags,
-});
 
 const RECONCILE_NOTIFICATION_EPISODE_SCHEDULE = Schedule.exponential(Duration.millis(5)).pipe(
   Schedule.jittered,

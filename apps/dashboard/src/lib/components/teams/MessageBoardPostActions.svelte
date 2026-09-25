@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Emoji } from "@reintersect/ui/emojiPicker";
   import type { CirclePost } from "$lib/components/teams/types";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
@@ -16,7 +15,7 @@
   interface Props {
     post: CirclePost;
     teamSlug: string;
-    onSubmitReaction?: (e: Emoji) => void;
+    onSubmitReaction?: (emoji: string) => void;
     viewingInfinite?: boolean;
     hideReply?: boolean;
     live?: boolean;
@@ -48,8 +47,7 @@
   };
 
   const z = useZero();
-  const handleSubmitReaction = (e: Emoji) => {
-    const emoji = e.skins[0].native;
+  const handleSubmitReaction = (emoji: string) => {
     reactionPickerOpen = false;
     analytics.capture("post_reaction_selected", {
       action: "add",
@@ -66,7 +64,7 @@
         createdAt: Date.now(),
       }),
     );
-    onSubmitReaction?.(e);
+    onSubmitReaction?.(emoji);
   };
 </script>
 
@@ -124,7 +122,8 @@
         {#snippet child({ props: tooltipProps })}
           <MessageBoardPostReactionPicker
             bind:open={reactionPickerOpen}
-            onEmojiClick={handleSubmitReaction}
+            teamId={post.teamId}
+            onReactionSelect={handleSubmitReaction}
           >
             <Popover.Trigger>
               {#snippet child({ props: popoverProps })}

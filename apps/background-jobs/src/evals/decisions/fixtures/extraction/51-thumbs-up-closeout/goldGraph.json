@@ -1,0 +1,92 @@
+{
+  "decision": {
+    "statement": "Raise the permissions cache TTL from 30 seconds to 10 minutes and publish a Redis invalidation whenever membership changes.",
+    "sourceMessageIds": ["cache-post", "cache-answer", "cache-accept"],
+    "contributorMemberIds": ["member-priya", "member-marcus"],
+    "evidenceKeys": ["claim-postgres-qps", "claim-write-recheck", "consideration-stale-reads"],
+    "goalKeys": ["goal-cut-postgres-read-load"]
+  },
+  "goals": [
+    {
+      "key": "goal-cut-postgres-read-load",
+      "statement": "Take permission-lookup load off Postgres, which currently absorbs about 40% of read QPS from membership refetches.",
+      "sourceMessageIds": ["cache-post"],
+      "contributorMemberIds": ["member-priya"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-permissions-cache",
+      "name": "permissions cache",
+      "kind": "system",
+      "sourceMessageIds": ["cache-post"]
+    },
+    {
+      "key": "entity-postgres",
+      "name": "Postgres",
+      "kind": "system",
+      "sourceMessageIds": ["cache-post", "cache-answer"]
+    },
+    {
+      "key": "entity-redis",
+      "name": "Redis",
+      "kind": "system",
+      "sourceMessageIds": ["cache-post", "cache-answer"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-ttl-refetch",
+      "statement": "The permissions cache TTL is 30 seconds, so every active workspace refetches membership twice a minute.",
+      "sourceMessageIds": ["cache-post"],
+      "contributorMemberIds": ["member-priya"]
+    },
+    {
+      "key": "claim-postgres-qps",
+      "statement": "Permission lookups are about 40% of Postgres read QPS.",
+      "sourceMessageIds": ["cache-post"],
+      "contributorMemberIds": ["member-priya"]
+    },
+    {
+      "key": "claim-write-recheck",
+      "statement": "Write paths always recheck membership against Postgres, so a dropped invalidation message only extends read access, never writes.",
+      "sourceMessageIds": ["cache-answer"],
+      "contributorMemberIds": ["member-priya"]
+    },
+    {
+      "key": "claim-reconnect-flush",
+      "statement": "The invalidation subscriber does a full cache flush on reconnect.",
+      "sourceMessageIds": ["cache-answer"],
+      "contributorMemberIds": ["member-priya"]
+    },
+    {
+      "key": "consideration-stale-reads",
+      "statement": "A dropped invalidation message could let someone removed from a workspace keep reading it for up to 10 minutes.",
+      "sourceMessageIds": ["cache-concern"],
+      "contributorMemberIds": ["member-marcus"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-ttl-10m",
+      "statement": "Raise the permissions cache TTL to 10 minutes and publish a Redis invalidation whenever membership changes.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["cache-post", "cache-accept"],
+      "contributorMemberIds": ["member-priya", "member-marcus"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-ttl-invalidation",
+      "statement": "raise the permissions cache TTL to 10 minutes and wire up the Redis invalidation",
+      "ownerMemberId": "member-priya",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["cache-answer"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

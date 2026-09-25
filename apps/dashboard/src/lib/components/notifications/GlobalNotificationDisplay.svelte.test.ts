@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { afterEach, expect, test, vi } from "vitest";
+import { makeStoryCustomEmojiAdapter } from "$lib/customEmoji/storyCustomEmoji";
 import GlobalNotificationDisplay from "./GlobalNotificationDisplay.svelte";
+import NotificationTextHarness from "./NotificationTextHarness.test.svelte";
 
 vi.mock("$lib/components/notifications/NotificationItem.svelte", () => ({
   workflowIdToIconMap: {},
@@ -11,16 +13,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const setup = () => {
+interface SetupOptions {
+  subject?: string;
+  contexts?: Map<unknown, unknown>;
+}
+
+const setup = ({ subject = "New reply", contexts }: SetupOptions = {}) => {
   const closeToast = vi.fn();
   const view = render(GlobalNotificationDisplay, {
     organizationId: "organization-1",
     closeToast,
+    contexts,
     notification: {
       id: "notification-1",
       memberId: "member-1",
-      subject: "New reply",
+      subject,
       body: "A reply arrived",
+      richSubject: null,
+      richBody: null,
       notificationType: "new-post-activity",
       redirectUrl: "/circles/engineering/conversation/post-1#reply-reply-1",
       avatar: null,
@@ -53,7 +63,7 @@ const setup = () => {
     link.dispatchEvent(event);
     return event;
   };
-  return { closeToast, link, parent, click };
+  return { closeToast, link, parent, click, view };
 };
 
 test("ordinary pointer presses remain navigable while Sonner marks the press as swiping", async () => {
@@ -95,4 +105,28 @@ test("keyboard activation remains navigable after a swipe", async () => {
 
   expect(click(0).defaultPrevented).toBe(false);
   expect(closeToast).toHaveBeenCalledOnce();
+});
+
+test("renders a shortcode as an image through contexts bridged from the stream", () => {
+  const onContexts = vi.fn<(contexts: Map<unknown, unknown>) => void>();
+  render(NotificationTextHarness, {
+    adapter: makeStoryCustomEmojiAdapter(),
+    onContexts,
+    plain: "",
+    rich: null,
+    type: "comments",
+    memoKey: "bridge",
+  });
+  const [contexts] = onContexts.mock.calls[0] ?? [];
+
+  const { view } = setup({ subject: "Shipped :shipit: today", contexts });
+
+  expect(view.getByAltText(":shipit:")).not.toBeNull();
+});
+
+test("keeps a shortcode as text when no contexts are bridged", () => {
+  const { view } = setup({ subject: "Shipped :shipit: today" });
+
+  expect(view.queryByAltText(":shipit:")).toBeNull();
+  expect(view.getByText("Shipped :shipit: today")).not.toBeNull();
 });

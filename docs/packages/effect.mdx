@@ -13,6 +13,7 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/clientUtils`
 - `@reintersect/effect/errors`
 - `@reintersect/effect/imageVariants`
+- `@reintersect/effect/emojiColours`
 - `@reintersect/effect/schema`
 - `@reintersect/effect/schema/externalReferences`
 - `@reintersect/effect/types`
@@ -50,19 +51,44 @@ pipeline end to end.
 | `MODEL_INPUT_MAX_WIDTH` | 1536, the width cap of the model-input `jpeg` rung. |
 | `AVATAR_IMAGE_WIDTHS`, `AVATAR_JPEG_WIDTH` | Avatar and logo rungs 64, 128, 256 and the single 128 `jpeg`. |
 | `BANNER_IMAGE_WIDTHS` | Banner rungs 512, 1024, 2048. |
+| `EMOJI_IMAGE_WIDTHS` | Custom emoji rungs 32, 64, 128. |
+| `CUSTOM_EMOJI_MAX_BYTES` | 2 MiB, the largest custom emoji upload. |
+| `VariantFit` | How a rung is resized: `width` scales to the rung width; `inside` fits the source inside a rung-sized square without cropping. Every rung is `width` except the emoji ladder. |
 | `VARIANT_CACHE_CONTROL` | `public, max-age=31536000, immutable`, set on every uploaded rung. |
-| `RASTER_IMAGE_MIME_TYPES`, `isRasterImageMimeType` | The types that enter the pipeline; the check ignores case. |
+| `RASTER_IMAGE_MIME_TYPES`, `RasterImageMimeType`, `isRasterImageMimeType` | The types that enter the pipeline; the check ignores case. |
 | `attachmentWidths(sourceWidth?)` | The attachment widths for a source: the full ladder when the width is unknown, else the rungs below it plus `min(width, 2560)`. |
 | `modelInputWidth(sourceWidth)` | `min(1536, sourceWidth)`, the width of the `jpeg` model rung. |
 | `downloadWidth(sourceWidth)` | `min(sourceWidth, 2560)`, the width of the `jpeg` download rung used by Save image. |
-| `planVariants({ context, source })` | The rungs a source gets: `attachment` needs the probed `source` and plans a `jpeg` model rung at `min(1536, width)` plus, when the source is wider than 1536, a `jpeg` download rung at `min(width, 2560)`; `avatar` and `banner` ignore the source because they upscale. |
+| `planVariants({ context, source })` | The rungs a source gets: `attachment` needs the probed `source` and plans a `jpeg` model rung at `min(1536, width)` plus, when the source is wider than 1536, a `jpeg` download rung at `min(width, 2560)`; `avatar` and `banner` ignore the source because they upscale; `emoji` plans three `webp` rungs with `fit: "inside"` that stay animated when the source is. |
 | `selectVariant({ plan, width, format })` | Clamps a request to a planned rung: the widest of that format no wider than `width`, else the narrowest; an animated plan answers with animated `webp` whatever the format. |
 | `attachmentVariantPrefix`, `attachmentVariantKey` | `{orgId}/variants/{fileUploadId}/` and `…w{width}.{format}` in `aphrodite`. |
-| `entityVariantKey`, `allEntityVariantKeys` | `${originalKey}__v/w{width}.{format}` beside an avatar, logo, or banner, and the whole ladder for deletion. |
+| `entityVariantKey`, `allEntityVariantKeys` | `${originalKey}__v/w{width}.{format}` beside an avatar, logo, banner, or custom emoji, and the whole ladder for deletion. |
 | `cdnPrefixesForStage`, `stripKnownCdnPrefixes` | Recover the object key from a stored apollo CDN URL, returning `None` for an external URL. |
 
 Because the plan is a pure function of the probed width and animation flag, nothing persists a list
 of rendered rungs: the asset route rebuilds the plan from the `FileUpload` row and clamps against it.
+
+## Emoji colours
+
+`@reintersect/effect/emojiColours` derives the colour map a reaction chip is tinted with. Standard
+emoji get theirs at build time from `apps/dashboard/scripts/generateEmojiColourMaps.ts`; custom emoji
+get theirs in the worker from the uploaded image. Both paths call the same pure derivation, so a
+custom emoji is tinted exactly the way a standard emoji with the same palette would be. The module is
+browser-safe and imports no services.
+
+| Export | Use |
+| --- | --- |
+| `EmojiColourMapSchema`, `EmojiColourMap` | `backgroundStyle`, `textStyle`, `borderStyleReacted`, `borderStyleUnreacted`. The type equals the Prisma JSON payload `EmojiColourMapPayload` in `@reintersect/database`, and a type test keeps them in step. |
+| `PaletteColour`, `RgbaSample` | An `[r, g, b]` palette entry, and decoded RGBA pixels with their dimensions. |
+| `sampleColourThiefPixels({ pixels, pixelCount, quality })` | colorthief's pixel sampling: every `quality`th pixel that has alpha of at least 125 and is not near white (every channel above 250). |
+| `COLOUR_THIEF_QUALITY`, `COLOUR_THIEF_COLOUR_COUNT`, `COLOUR_THIEF_MIN_ALPHA`, `COLOUR_THIEF_WHITE_THRESHOLD` | colorthief's defaults: quality 10, 10 colours, alpha 125, white 250. |
+| `EMOJI_COLOUR_SAMPLE_SIZE` | 200, the square an emoji is drawn or decoded into before it is sampled. |
+| `emojiColourMapFromPalette(palette)` | The map for a quantized palette: the first three colours darkened by 20% (sorted for the background, in palette order for the reacted border), the colour three quarters through the sorted palette lightened by 90% for text, and the first three at `a0` alpha for the unreacted border. |
+| `rgbHex`, `colourLuminance` | The `#rrggbb` formatting and luminance shift behind the map. |
+
+The derivation reproduces the original build script byte for byte, so changing its maths also
+changes every committed standard emoji map. `derive.test.ts` keeps a verbatim copy of the original
+script's maths as an oracle.
 
 ## Coding publication analytics
 
@@ -334,6 +360,26 @@ the free-plan ceiling, `importWindowForPlan(paid)` returns `[30]` or `[30, 90, 3
 backend override that rejects a disallowed window, the worker that clamps an unpaid import, and the
 dashboard select that greys out the paid options all read this module, so the rule cannot drift
 between them.
+
+### Custom emoji names and reaction keys
+
+`schema/customEmoji.ts` owns `CustomEmojiNameSchema`: it trims and lowercases the input, then requires
+`CUSTOM_EMOJI_NAME_PATTERN` (2 to 32 characters of `a-z`, `0-9`, `_` or `-`) and brands the result
+`CustomEmojiName`. Encoding is the identity, so the stored name is the decoded one.
+`CUSTOM_EMOJI_SHORTCODE_PATTERN` matches a `:name:` shortcode in text with the same character set
+and length and captures the name. The worker legends and the dashboard's `splitShortcodes` build
+their global regexes from it.
+
+`CustomEmojiMeaningSchema` decodes the one-line meaning a team gives an emoji: trimmed, 1 to
+`CUSTOM_EMOJI_MEANING_MAX_LENGTH` (120) characters, no line breaks. The backend create route and
+the `customEmoji.setMeaning` mutator both decode with it.
+
+`schema/reactionKey.ts` is the only place a stored reaction `emoji` column is split. `ReactionKey` is a
+tagged union of `{ _tag: "unicode", emoji }` and `{ _tag: "custom", customEmojiId }`, and
+`ReactionKeyFromString` maps it to and from the stored string, where a custom emoji is written
+`custom:<id>` (`customReactionKey(id)`); a bare `custom:` or an empty string fails to decode.
+`decodeReactionKey` is for trusted stored columns, and `reactionEmojiKind` answers the `"standard"`
+or `"custom"` analytics value.
 
 ### Granola
 
@@ -635,6 +681,11 @@ is `newNotification`, carrying `NotificationSchema` in `data` plus an optional
 `dismissedNotificationIds` array piggybacked for dismissal cleanup. Push endpoint validation is
 owned by the backend registration handler, not this package.
 
+`NotificationSchema` has optional `richSubject` and `richBody` fields, each
+`NotificationRichTextSchema` (a record of unknown values, decoded as TipTap JSON by the reader) or
+`null`. The worker strips both before it serializes a Web Push payload, so a push never carries
+them.
+
 Reply links use `formatReplyPermalinkHash` and `parseReplyPermalinkHash` so notification jobs and the dashboard share the canonical `#reply-<id>` and `#reply-<parent>-subreply-<child>` formats.
 
 Realtime activity code uses the same package for the dashboard/backend protocol contract:
@@ -683,7 +734,10 @@ variant prefix and pass the result to `deleteFiles`.
 
 `ImageTransform` (`src/services/imageTransform`) is the encoder boundary the transform job runs on:
 `probe` reads orientation-corrected dimensions, format, page count, and animation; `renderVariant`
-resizes and encodes one rung; `encodeBlurhash` encodes a placeholder. All three fail with
+resizes and encodes one rung, scaling to its width or fitting inside a square as its `fit` says;
+`encodeBlurhash` encodes a placeholder; `readRgba(data, { maxSize })` decodes a source into RGBA
+pixels no larger than `maxSize` on either side, which `sampleColourThiefPixels` samples for a custom
+emoji's colour map. All four fail with
 `ImageTransformError` over a closed cause union (`ImageProbeCause`, `ImageEncodeCause`,
 `UnsupportedImageCause`, `ImageRuntimeUnavailableCause`), so a caller can tell an undecodable source
 from a missing sharp runtime.
@@ -1024,7 +1078,10 @@ or `tool_error_code`, so a file body or a token never reaches PostHog while the 
 stays readable. `tool_dynamic` keeps its SDK meaning and `tool_connector` names the calls that go
 through `CONNECTOR_TOOL_NAMES`, supplied by `isConnectorTool` on `PostHogTelemetryOptions`.
 
-Event names and properties are typed by `BackendAnalyticsEventProperties` in `src/services/analytics/types.ts`. Add a new entry there before capturing a new event so the type checker enforces the payload shape. Current backend events include `workspace_created`, `workspace_image_updated`, `user_onboarded`, `circle_created`, and the post and reaction lifecycle events. The onboarding route emits `user_onboarded` (with `has_profile_image` and a `$set_once.first_onboarded_at` person property) once a user completes onboarding.
+Event names and properties are typed by `BackendAnalyticsEventProperties` in `src/services/analytics/types.ts`. Add a new entry there before capturing a new event so the type checker enforces the payload shape. Current backend events include `workspace_created`, `workspace_image_updated`, `user_onboarded`, `circle_created`, and the post and reaction lifecycle events. Custom emoji events are `custom_emoji_added` (with
+`has_meaning`), `custom_emoji_renamed`, `custom_emoji_removed`, and `custom_emoji_meaning_set`
+(`custom_emoji_id`, `scope`, optional `target_circle_id`, and `cleared` when the meaning was
+removed). The onboarding route emits `user_onboarded` (with `has_profile_image` and a `$set_once.first_onboarded_at` person property) once a user completes onboarding.
 
 ### Model provider credentials
 

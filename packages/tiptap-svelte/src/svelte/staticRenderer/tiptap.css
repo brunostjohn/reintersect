@@ -183,6 +183,19 @@ img.ProseMirror-separator {
   margin-top: var(--tiptap-paragraph-gap);
 }
 
+.tiptapEditor p.emoji-jumbo:where(:not(.notiptap)) {
+  line-height: 1.15;
+}
+
+.tiptapEditor p.emoji-jumbo [data-type="emoji"] {
+  font-size: 3rem;
+  line-height: 1;
+}
+
+.tiptapEditor p.emoji-jumbo [data-type="customEmoji"] {
+  --emoji-size: 3rem;
+}
+
 .tiptapEditor strong:where(:not(.notiptap)) {
   @apply font-semibold text-inherit;
 }

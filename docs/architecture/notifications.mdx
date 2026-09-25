@@ -193,7 +193,8 @@ never appear in the home notification feed or archive.
 
 The alert uses the sender's name and avatar, routes to `/people/{senderId}`, and uses
 `NotificationKeys.conversation(senderId)` as its read destination for foreground suppression. Its
-body is a whitespace-normalized plain-text excerpt capped at 220 characters. The message ID keys
+body is a whitespace-normalized plain-text excerpt capped at 220 characters, with a rich copy when
+the message holds custom emoji or mentions (see "Rich subject and body" below). The message ID keys
 the alert and the scheduling idempotency key.
 
 The DM page reports focused-and-visible conversation presence through the existing
@@ -244,6 +245,47 @@ Post-activity episodes store unique event authors in `data.replyAuthors`. Notifi
 in-app toast surfaces render that array as an avatar group. Browser notifications use the first
 author's top-level avatar because the platform accepts one icon. Historical reply and sub-reply
 rows are migrated to `new-post-activity`, preserving their body and normalizing author data.
+
+## Rich subject and body
+
+`Notification` has two optional TipTap columns beside `subject` and `body`: `richSubject` and
+`richBody` (`Json?`, typed `TiptapDocument`). They let a row show custom emoji and mentions inline.
+`subject` and `body` stay the plain text every other surface reads: Web Push, browser and desktop
+notifications, mobile, search, and any client that ignores the rich fields.
+
+Definitions build both forms with `notificationText(parts, { type, lineBreaks, maxLength })` in
+`apps/background-jobs/src/lib/notifications/notificationText.ts`. `text(value)` adds a literal
+string and `inline(document)` adds a TipTap document. `inlineNotificationNodes` flattens the
+document into one paragraph: text, hard breaks, `customEmoji`, `emoji`, and `mention` atoms, with
+external references turned into their label text. `lineBreaks` is `collapse` (the default) or
+`preserve`. `truncateInline` cuts at `maxLength` counted in graphemes (`Intl.Segmenter`), so a ZWJ sequence
+or flag is never split, counts each atom as one, and appends `…`. The result is `{ plain, rich }`: `plain` comes from `convertToPlainText`, and `rich` is set
+only when the paragraph holds a `customEmoji` or `mention` node. Otherwise it is `undefined` and the
+row stores no rich copy.
+
+| Definition | Rich field | Limit |
+| --- | --- | --- |
+| `new-direct-message` | `richBody` from the message | `NOTIFICATION_EXCERPT_MAX_LENGTH` (220) |
+| Post activity, first reply | `richSubject` from the post title, `richBody` from the reply with line breaks kept | `NOTIFICATION_REPLY_MAX_LENGTH` (1000) on the body |
+| Post activity digest | `richSubject` only, while the post title still matches the one the episode stored | none |
+| Person mentioned in a post or reply | `richSubject` from the post title | none |
+
+The direct message alert is ephemeral, so its `richBody` travels only in the delivery envelope.
+Durable writes go through `notificationContentFields` (`notificationContent.ts`), which writes
+`Prisma.DbNull` for a missing rich field. A digest update therefore clears the `richBody` the first
+reply stored, since the digest body is a plain summary. `serializeWebPushPayload` drops
+`richSubject` and `richBody` before it fits the payload into the Web Push size limit.
+
+The dashboard renders both fields through `NotificationText` in the inbox row
+(`NotificationItem`) and the in-app toast (`GlobalNotificationDisplay`). It decodes the rich
+document with `JsonContentSchema` and renders it statically with `MaybeStaticContent`, with
+`setRichContentInteractive(() => false)` and `pointer-events-none`, so a row or a toast has no
+hovercards and no links inside it. Without a rich document it falls
+back to `ShortcodeText`, which splits the plain text on `:name:` shortcodes (`splitShortcodes`) and
+draws each known custom emoji as an image. The toast is mounted by Sonner outside the component
+tree, so `FallbackNotificationStream` captures `getAllContexts()` and passes the map as `contexts`;
+`GlobalNotificationDisplay` replays it with `setContext`, which gives the toast the custom emoji
+adapter and the other contexts a row needs.
 
 ## Relevance
 

@@ -1,4 +1,4 @@
-import type { DecisionExtraction } from "@reintersect/decisions";
+import type { DecidedDecisionExtraction, DecisionExtraction } from "@reintersect/decisions";
 import { Array, Option, Schema } from "effect";
 import {
   expectedTextLabel,
@@ -46,6 +46,7 @@ const DecisionEvalExpectationSchema = Schema.Struct({
   requiredReviewTriggerIncludes: Schema.Array(IncludedTextSchema),
   expectedReviewTriggerCount: Schema.NullOr(Schema.Number.pipe(Schema.int(), Schema.nonNegative())),
   requiredOptions: Schema.Array(OptionExpectationSchema),
+  forbiddenStatementIncludes: Schema.optional(Schema.Array(IncludedTextSchema)),
 });
 
 export const DecisionEvalExpectationsSchema = Schema.Record({
@@ -67,6 +68,25 @@ const assertion = (label: string, passed: boolean, critical = false): Assertion 
   critical,
 });
 
+const extractedStatements = (decided: DecidedDecisionExtraction) => [
+  decided.decision.statement,
+  ...Array.map(
+    [
+      ...decided.goals,
+      ...decided.evidence,
+      ...decided.options,
+      ...decided.actionItems,
+      ...decided.reviewTriggers,
+      ...decided.unresolvedQuestions,
+    ],
+    (node) => node.statement,
+  ),
+  ...Array.filterMap(decided.goals, (goal) => Option.fromNullable(goal.successCriteria)),
+  ...Array.filterMap(decided.options, (option) =>
+    option.disposition === "chosen" ? Option.none() : Option.fromNullable(option.dispositionReason),
+  ),
+];
+
 export const countDecisionEvalAssertions = (expectation: DecisionEvalExpectation) =>
   1 +
   expectation.decisionIncludes.length +
@@ -78,6 +98,7 @@ export const countDecisionEvalAssertions = (expectation: DecisionEvalExpectation
   expectation.requiredReviewTriggerIncludes.length +
   (expectation.expectedReviewTriggerCount === null ? 0 : 1) +
   expectation.requiredOptions.length +
+  (expectation.forbiddenStatementIncludes ?? []).length +
   Array.filter(
     expectation.requiredOptions,
     (option) => option.dispositionReasonIncludes !== undefined,
@@ -88,7 +109,8 @@ export const countCriticalDecisionEvalAssertions = (expectation: DecisionEvalExp
   expectation.decisionIncludes.length +
   expectation.requiredActionItems.length +
   expectation.forbiddenActionIncludes.length +
-  expectation.forbiddenOptionIncludes.length;
+  expectation.forbiddenOptionIncludes.length +
+  (expectation.forbiddenStatementIncludes ?? []).length;
 
 export const scoreDecisionExtraction = (
   extraction: DecisionExtraction,
@@ -99,6 +121,7 @@ export const scoreDecisionExtraction = (
   const reviewTriggers = decided?.reviewTriggers ?? [];
   const options = decided?.options ?? [];
   const evidence = decided?.evidence ?? [];
+  const statements = decided === null ? [] : extractedStatements(decided);
 
   const assertions = [
     assertion("outcome", extraction.outcome === expectation.expectedOutcome, true),
@@ -138,6 +161,13 @@ export const scoreDecisionExtraction = (
       assertion(
         `no option includes: ${expected}`,
         !Array.some(options, ({ statement }) => includesText(statement, expected)),
+        true,
+      ),
+    ),
+    ...Array.map(expectation.forbiddenStatementIncludes ?? [], (expected) =>
+      assertion(
+        `no statement includes: ${expected}`,
+        !Array.some(statements, (statement) => includesText(statement, expected)),
         true,
       ),
     ),

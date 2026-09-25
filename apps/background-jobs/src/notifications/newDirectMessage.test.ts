@@ -180,11 +180,11 @@ describe("NewDirectMessageNotification transient delivery", () => {
       expect(createManyAndReturn).not.toHaveBeenCalled();
       expect(publications).toHaveLength(1);
       expect(publications[0]?.channel).toBe(notificationKey(RECIPIENT_ID));
-      const delivery = Schema.decodeUnknownSync(NotificationDeliverySchema)(
+      const delivery = yield* Schema.decodeUnknown(NotificationDeliverySchema)(
         parse(publications[0]?.message ?? ""),
       );
       expect(delivery.organizationId).toBe("organization-1");
-      const expectedBody = `Hello Fabia ${longTail}`.slice(0, 220);
+      const expectedBody = `${`Hello Fabia ${longTail}`.slice(0, 220)}…`;
       expect(delivery).toEqual(
         expect.objectContaining({
           id: MESSAGE_ID,
@@ -205,15 +205,46 @@ describe("NewDirectMessageNotification transient delivery", () => {
           tags: ["messages"],
         }),
       );
-      expect(delivery.body).toHaveLength(220);
+      expect(delivery.body).toHaveLength(221);
+      expect(delivery.richBody).toBeNull();
 
       const sent = yield* webPush.getSentNotifications;
       expect(sent).toHaveLength(1);
-      const pushPayload = Schema.decodeUnknownSync(WebPushPayloadSchema)(
+      const pushPayload = yield* Schema.decodeUnknown(WebPushPayloadSchema)(
         parse(String(sent[0]?.payload)),
       );
       expect(pushPayload.data.organizationId).toBe("organization-1");
       expect(pushPayload.data.id).toBe(MESSAGE_ID);
+    }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
+  });
+
+  it.effect("publishes a rich body when the message contains a custom emoji", () => {
+    const customEmoji = { type: "customEmoji", attrs: { id: "emoji-1", name: "party" } };
+    const prismaLayer = makePrismaLayer({
+      content: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Shipped " }, customEmoji] },
+        ],
+      },
+    });
+
+    return Effect.gen(function* () {
+      const { publications } = yield* observeRedisPublications({
+        operation: notification.run({ messageId: MESSAGE_ID }, { actorId: SENDER_ID }),
+      });
+
+      const delivery = yield* Schema.decodeUnknown(NotificationDeliverySchema)(
+        parse(publications[0]?.message ?? ""),
+      );
+      expect(delivery.body).toBe("Shipped :party:");
+      expect(delivery.richBody).toStrictEqual({
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Shipped " }, customEmoji] },
+        ],
+      });
+      expect(delivery.richSubject).toBeNull();
     }).pipe(Effect.provide(NotificationTestLayer(prismaLayer)));
   });
 

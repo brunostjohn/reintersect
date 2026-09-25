@@ -93,6 +93,9 @@ runs and machines, so saved artifacts replay and rejudge cleanly, and
 | `48-audit-storage-reversal-note` | Short | Decided | A resolver note explicitly reverses the apparent storage choice at closeout |
 | `49-import-dry-run-assignment-note` | Short | Decided | A resolver note directly assigns the import dry-run work through a person mention |
 | `50-support-hours-irrelevant-note` | Short | Decided | Negative control: a resolver note is present but irrelevant to the governing support-hours choice |
+| `51-thumbs-up-closeout` | Short | Decided | Counterfactual of 13: the written acceptance becomes a lone 👍 reply plus the decider's 👍 reaction on the proposal, and still closes it |
+| `52-custom-emoji-approval` | Short | Decided | A `:ship_it:` reply and two `:ship_it:` reactions approve the proposal through the custom emoji legend; the shortcode never appears in a statement |
+| `53-reactions-without-proposal` | Short | Insufficient | Pairs with 16: an informative write-up drawing 👍×4 and 🎉×2 reactions but no proposal stays insufficient |
 
 ## Corpus shape
 
@@ -113,9 +116,12 @@ challenges, terse replies, and uneven speaker styles so extraction is exercised 
 discussion as well as clean synthesis. Fixtures 45 and 46 add the prose-nickname ownership
 counterfactual pair. Fixtures 47 to 50 cover resolver-authored resolution notes: a material
 clarification, a reversal, a direct assignment through a person mention, and an irrelevant-note
-control. The full corpus has 50 fixtures: 40 decided and 10 insufficient.
+control. Fixtures 51 to 53 cover reactions and workspace custom emoji: a 👍 closeout counterfactual
+of 13, an approval carried by a `:ship_it:` reply and reactions read through the `customEmoji`
+legend, and a reaction-only write-up that must stay insufficient. The full corpus has 53
+fixtures: 42 decided and 11 insufficient.
 
-Each of the 40 decided fixture directories holds a full `goldGraph.json`, used by
+Each of the 42 decided fixture directories holds a full `goldGraph.json`, used by
 `extract-corpus-graded` for node/edge/source/contributor precision and recall. Three decided
 fixtures correctly carry zero gold goals (`04`, `08`, `19`) — an empty goals array is a real
 answer, not a gap.
@@ -234,9 +240,9 @@ infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals
 infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals/decisions/fixtures/extraction baseline
 ```
 
-`smoke` is the fixed twelve-fixture set defined in
+`smoke` is the fixed thirteen-fixture set defined in
 `apps/background-jobs/src/evals/decisions/runs/profiles.ts`; it deliberately keeps the 13/17, 37/38,
-and 43/44 counterfactual pairs together. `candidate` runs and grades the full corpus once.
+and 43/44 counterfactual pairs together, and 51 checks the 👍 closeout beside 13. `candidate` runs and grades the full corpus once.
 `baseline` runs and grades the full corpus three times. Named profiles reject `--only`; existing ad
 hoc commands still support selectors such as `--only=01,13` for partial runs. Re-record a baseline
 whenever the prompt version, model, or reasoning default changes.

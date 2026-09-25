@@ -130,6 +130,18 @@
         details: COMPLETE,
       };
     }
+    if (queryName === "circles.meMember") {
+      return {
+        current: {
+          id: "team-member-story",
+          role: admin ? "owner" : "member",
+          notificationMode: "relevant",
+          notificationsMutedAt: null,
+          notificationsMutedUntil: null,
+        },
+        details: COMPLETE,
+      };
+    }
     if (queryName === "integrations.workspaceIntegrations") return integrationsView();
     if (queryName === "integrations.circleLinks") return circleLinksView();
     if (queryName === "integrations.workspaceLinks") {

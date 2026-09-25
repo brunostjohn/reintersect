@@ -20,6 +20,10 @@
       "types": "./src/imageVariants/index.ts",
       "default": "./src/imageVariants/index.ts"
     },
+    "./emojiColours": {
+      "types": "./src/emojiColours/index.ts",
+      "default": "./src/emojiColours/index.ts"
+    },
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
@@ -91,6 +95,10 @@
     "./schema/singleLineText": {
       "types": "./src/schema/singleLineText.ts",
       "default": "./src/schema/singleLineText.ts"
+    },
+    "./schema/customEmoji": {
+      "types": "./src/schema/customEmoji.ts",
+      "default": "./src/schema/customEmoji.ts"
     },
     "./test": {
       "types": "./src/testFixtures/index.ts",

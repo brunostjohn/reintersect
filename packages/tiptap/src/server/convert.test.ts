@@ -24,6 +24,34 @@ const contentWithMentions: JSONContent = {
   ],
 };
 
+const contentWithCustomEmoji: JSONContent = {
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "hello " },
+        { type: "customEmoji", attrs: { id: "emoji-1", name: "party" } },
+        { type: "text", text: " world" },
+      ],
+    },
+  ],
+};
+
+const contentWithUnderscoredCustomEmoji: JSONContent = {
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "ship " },
+        { type: "customEmoji", attrs: { id: "emoji-2", name: "party_parrot" } },
+        { type: "text", text: " snake_case_word" },
+      ],
+    },
+  ],
+};
+
 const structuredContent: JSONContent = {
   type: "doc",
   content: [
@@ -140,6 +168,24 @@ describe("convertToMarkdown", () => {
     }),
   );
 
+  it.effect("renders custom emoji as shortcodes", () =>
+    Effect.gen(function* () {
+      expect(yield* convertToMarkdown("comments", contentWithCustomEmoji)).toBe(
+        "hello :party: world",
+      );
+    }),
+  );
+
+  it.effect.each(["comments", "posts", "title"] as const)(
+    "keeps underscores in a custom emoji shortcode verbatim for %s",
+    (type) =>
+      Effect.gen(function* () {
+        expect(yield* convertToMarkdown(type, contentWithUnderscoredCustomEmoji)).toBe(
+          "ship :party_parrot: snake\\_case\\_word",
+        );
+      }),
+  );
+
   it.effect("keeps document structure as markdown", () =>
     Effect.gen(function* () {
       const markdown = yield* convertToMarkdown("posts", structuredContent);
@@ -155,6 +201,17 @@ describe("convertToPlainText", () => {
     Effect.gen(function* () {
       expect(yield* convertToPlainText("comments", contentWithMentions)).toBe(
         "Hey @Austin Powers, review @Launch Plan",
+      );
+    }),
+  );
+
+  it.effect("renders custom emoji as shortcodes", () =>
+    Effect.gen(function* () {
+      expect(yield* convertToPlainText("comments", contentWithCustomEmoji)).toBe(
+        "hello :party: world",
+      );
+      expect(yield* convertToPlainText("agentPrompt", contentWithCustomEmoji)).toBe(
+        "hello :party: world",
       );
     }),
   );

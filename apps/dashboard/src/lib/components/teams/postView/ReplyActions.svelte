@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Emoji } from "@reintersect/ui/emojiPicker";
   import type { ConversationEventReply } from "$lib/components/teams/postView/types";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Pencil from "@lucide/svelte/icons/pencil";
@@ -16,6 +15,7 @@
 
   interface Props {
     reply: ConversationEventReply;
+    teamId?: string | null;
     hovering: boolean;
     onReplyClick?: () => void;
     onEdit?: () => void;
@@ -28,6 +28,7 @@
 
   let {
     reply,
+    teamId,
     hovering,
     onReplyClick,
     onEdit,
@@ -43,8 +44,7 @@
 
   const isSubReply = $derived(reply.repliesToId !== null);
 
-  const handleEmojiClick = (e: Emoji) => {
-    const emoji = e.skins[0].native;
+  const handleReactionSelect = (emoji: string) => {
     analytics.capture("comment_reaction_selected", {
       action: "add",
       comment_id: reply.id,
@@ -82,7 +82,8 @@
     {#if live}
       <ReactionPicker
         bind:open={emojiPickerOpen}
-        onEmojiClick={handleEmojiClick}
+        {teamId}
+        onReactionSelect={handleReactionSelect}
         onOpenChange={onEmojiPickerOpenChange}
       >
         <Popover.Trigger>

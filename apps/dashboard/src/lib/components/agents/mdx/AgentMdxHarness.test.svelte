@@ -1,8 +1,9 @@
 <script lang="ts">
+  import type { CustomEmojiAdapter } from "@reintersect/tiptap-svelte";
   import type { ComposerSend } from "$lib/components/agents/hooks/useComposerSend.svelte";
   import type { MessageAttachment } from "$lib/components/agents/model";
   import type { WebSearchSource } from "$lib/components/agents/parts/webSearchSources";
-  import { setMentionAdapter } from "@reintersect/tiptap-svelte";
+  import { setCustomEmojiAdapter, setMentionAdapter } from "@reintersect/tiptap-svelte";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
   import AgentMarkdown from "./AgentMarkdown.svelte";
@@ -16,6 +17,7 @@
     composerSend?: ComposerSend;
     citations?: ReadonlyMap<string, WebSearchSource>;
     attachments?: readonly MessageAttachment[];
+    customEmoji?: CustomEmojiAdapter;
   }
 
   const {
@@ -24,6 +26,7 @@
     composerSend,
     citations,
     attachments,
+    customEmoji,
   }: Props = $props();
 
   setMentionAdapter({
@@ -34,6 +37,10 @@
   untrack(() => {
     if (composerSend !== undefined) {
       setComposerSendContext(composerSend);
+    }
+
+    if (customEmoji !== undefined) {
+      setCustomEmojiAdapter(customEmoji);
     }
 
     setCitationContext(() => citations ?? new Map());

@@ -227,6 +227,19 @@ describe("agentDocToMarkdown", () => {
     ).toBe("nice :smile:");
   });
 
+  it("renders custom emoji as shortcodes", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          paragraph(text("ship it "), {
+            type: "customEmoji",
+            attrs: { id: "emoji-1", name: "party" },
+          }),
+        ),
+      ),
+    ).toBe("ship it :party:");
+  });
+
   it("renders a mixed document", () => {
     expect(
       agentDocToMarkdown(

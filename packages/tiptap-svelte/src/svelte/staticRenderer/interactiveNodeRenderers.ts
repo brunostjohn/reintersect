@@ -2,6 +2,7 @@ import type { ComponentRenderConfig } from "@humanspeak/svelte-render";
 import type { Node } from "@tiptap/pm/model";
 import { createRender } from "@humanspeak/svelte-render";
 import InteractiveCodeBlock from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
+import CustomEmojiNode from "#svelte/nodes/customEmoji/CustomEmojiNode.svelte";
 import ExternalReferenceNode from "#svelte/nodes/externalReference/ExternalReferenceNode.svelte";
 import FileNodeChooser from "#svelte/nodes/file/components/FileNodeChooser.svelte";
 import ImageNode from "#svelte/nodes/image/components/ImageNode.svelte";
@@ -39,6 +40,11 @@ export const interactiveNodeRenderers: Record<
   ),
   mention: createNodeViewRenderer(({ node }) =>
     createRender(MentionNode, {
+      ...node.attrs,
+    }),
+  ),
+  customEmoji: createNodeViewRenderer(({ node }) =>
+    createRender(CustomEmojiNode, {
       ...node.attrs,
     }),
   ),
