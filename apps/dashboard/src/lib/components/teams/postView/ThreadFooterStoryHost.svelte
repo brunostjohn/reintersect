@@ -110,7 +110,7 @@
           The footer keeps the reply row measured while presence activity changes around it.
         </p>
       </div>
-      <div class="border-t border-border/70 bg-muted/20">
+      <div class="bg-muted/20">
         <ThreadFooter postId={POST_ID} rootReplyId={ROOT_REPLY_ID} />
       </div>
     </section>
