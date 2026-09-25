@@ -2,6 +2,7 @@
   import DownloadIcon from "@lucide/svelte/icons/download";
   import FileIcon from "@lucide/svelte/icons/file";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -26,7 +27,7 @@
   const attachments = getAttachmentContext();
 
   const attachmentId = $derived(stringAttr(props.attachmentId));
-  const fallbackLabel = $derived(stringAttr(props.label) ?? "File");
+  const fallbackLabel = $derived(stringAttr(props.label) ?? m.common_labels_file());
   const view = $derived(
     messageAttachmentViews({
       attachments: (attachments?.() ?? []).filter(
@@ -89,7 +90,7 @@
       size="icon"
       variant="secondary"
       class="ml-1 size-9 shrink-0 rounded-full"
-      aria-label={`Download ${view?.fileName ?? label}`}
+      aria-label={m.common_actions_download_file({ fileName: view?.fileName ?? label })}
       onclick={() => void download()}
       disabled={downloadMutation.isPending}
     >

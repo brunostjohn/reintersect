@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { normalizeInviteEmail } from "./useInviteMemberSuggestions.svelte";
 
 const EMAIL_SPLIT_REGEX = /[,\s]+/;
@@ -5,11 +6,11 @@ const EMAIL_REGEX = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 const MAX_INVITE_EMAILS = 50;
 
 const EMAIL_ERROR_MESSAGES = {
-  invalidEmail: "Please provide a valid email address",
-  alreadyAdded: "This email has already been added",
-  currentUser: "You cannot invite yourself",
-  workspaceMember: "This person is already in this workspace",
-  pendingInvite: "This person already has a pending invite",
+  invalidEmail: m.settings_workspace_invite_error_invalid_email(),
+  alreadyAdded: m.settings_workspace_invite_error_already_added(),
+  currentUser: m.settings_workspace_invite_error_current_user(),
+  workspaceMember: m.settings_workspace_invite_error_workspace_member(),
+  pendingInvite: m.settings_workspace_invite_error_pending_invite(),
 };
 
 type EmailRejectionReason = keyof typeof EMAIL_ERROR_MESSAGES;
@@ -58,7 +59,9 @@ export class InviteEmailChipsStore {
   #rejectedChip = $derived(this.#chips.find((chip) => chip.status === "rejected"));
   #hasRejectedEmail = $derived(!!this.#rejectedChip);
   #error = $derived.by(() => {
-    if (this.#limitError) return `You can invite up to ${MAX_INVITE_EMAILS} people at once`;
+    if (this.#limitError) {
+      return m.settings_workspace_invite_error_limit({ max: MAX_INVITE_EMAILS });
+    }
     return this.#rejectedChip?.reason ? EMAIL_ERROR_MESSAGES[this.#rejectedChip.reason] : undefined;
   });
 

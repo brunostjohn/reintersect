@@ -1,5 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { copyVitePlugin } from "@reintersect/copy/vite";
 import { storybookTest } from "@storybook/addon-vitest/vitest-plugin";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { playwright } from "@vitest/browser-playwright";
@@ -11,7 +12,7 @@ const dirname =
 const isCI = !!process.env.GITHUB_ACTIONS;
 const withStorybook = !!process.env.STORYBOOK_VITEST;
 export default defineConfig({
-  plugins: [sveltekit()],
+  plugins: [sveltekit(), copyVitePlugin()],
   resolve: {
     conditions: ["browser"],
   },

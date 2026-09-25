@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { MentionStatus } from "./mentionStatus";
+  import { m } from "@reintersect/copy/messages";
   import { circlePath } from "@reintersect/effect/schema";
   import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "@reintersect/zero-svelte";
@@ -47,12 +48,12 @@
   {id}
   {label}
   {serializedType}
-  typeLabel="Circle"
+  typeLabel={m.common_labels_circle()}
   accessibleLabel={displayLabel}
   {emoji}
   {contextLabel}
   {status}
-  unavailableTitle="This circle isn’t available to you"
+  unavailableTitle={m.mentions_circle_unavailable_title()}
   class={className}
   {href}
   onActivate={activate}

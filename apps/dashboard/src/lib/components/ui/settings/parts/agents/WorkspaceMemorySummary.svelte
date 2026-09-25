@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AgentMemorySummaryKind } from "$lib/analytics";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Skeleton, useTimestamp } from "@reintersect/ui";
   import MemoryProfileSummary from "$lib/components/ui/settings/parts/memory/MemoryProfileSummary.svelte";
   import { useAgentNoun } from "$lib/preferences";
@@ -26,12 +27,12 @@
 
 <section
   aria-busy={status === "loading"}
-  aria-label="Workspace summary"
+  aria-label={m.settings_agents_workspace_summary_heading()}
   class="overflow-hidden rounded-xl border border-muted-foreground/20"
   {...testIdProps("workspaceMemorySummary")}
 >
   <header class="flex items-baseline justify-between gap-3 px-4 py-4 sm:px-5">
-    <h3 class="text-sm font-medium">Workspace summary</h3>
+    <h3 class="text-sm font-medium">{m.settings_agents_workspace_summary_heading()}</h3>
     {#if status === "loading"}
       <span class="shrink-0 text-[11px] leading-tight">
         <Skeleton class="inline-block h-2.5 w-24 align-middle" />
@@ -41,7 +42,7 @@
         class="shrink-0 text-[11px] leading-tight tabular-nums text-muted-foreground"
         datetime={updatedDate.toISOString()}
         title={updatedDate.toLocaleString()}
-        >Updated {updated.time}</time
+        >{m.common_status_updated_at({ time: updated.time })}</time
       >
     {/if}
   </header>
@@ -55,7 +56,7 @@
       {/each}
     {:else if status === "failed"}
       <p class="text-[13px] text-muted-foreground" role="status">
-        Couldn't read the workspace summary.
+        {m.settings_agents_workspace_summary_load_failed()}
       </p>
       <Button
         variant="ghost"
@@ -63,15 +64,14 @@
         class="-ml-2 mt-2 h-8 px-2 text-[13px] text-muted-foreground"
         onclick={onretry}
       >
-        Try again
+        {m.common_actions_try_again()}
       </Button>
     {:else if !hasSummary}
       <p class="text-[13px]" role="status">
-        Nothing yet. This fills in once your {agentNoun.lowerPlural} have learned something from a
-        shared conversation.
+        {m.settings_agents_workspace_summary_empty({ nounPlural: agentNoun.lowerPlural })}
       </p>
       <p class="mt-1 text-xs text-muted-foreground">
-        Conversations, posts and decisions here all feed it.
+        {m.settings_agents_workspace_summary_empty_hint()}
       </p>
     {:else}
       <MemoryProfileSummary {summary} {summaryKind} />

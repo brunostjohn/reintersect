@@ -1,3 +1,4 @@
+<!-- i18n-ignore-file: unit test host fixture -->
 <script lang="ts">
   import type { ExecuteIntentState } from "./executeIntent.svelte";
   import { Tooltip } from "@reintersect/ui";

@@ -2,6 +2,7 @@
   import type { PaginationCursor } from "@reintersect/zero/helpers";
   import type { AppConversation } from "./types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import {
     APP_CONVERSATIONS_PAGE_SIZE,
     getAppConversationPageQuery,
@@ -112,8 +113,12 @@
       class="pointer-events-none sticky top-2 z-10 flex h-0 justify-center"
       in:fly={{ y: -6, duration: prefersReducedMotion.current ? 0 : 150, easing: cubicOut }}
     >
-      <ActivityPill direction="above" label="Show new activity" onclick={showNewActivity}>
-        New activity
+      <ActivityPill
+        direction="above"
+        label={m.circles_feed_show_new_activity()}
+        onclick={showNewActivity}
+      >
+        {m.common_labels_new_activity()}
       </ActivityPill>
     </div>
   {/if}
@@ -150,18 +155,22 @@
 
     {#snippet permalinkNotFound()}
       <p class="p-8 text-center text-sm text-muted-foreground">
-        The linked conversation is no longer available.
+        {m.circles_feed_permalink_not_found()}
       </p>
     {/snippet}
 
     {#snippet empty()}
       <p class="p-8 text-center text-sm text-muted-foreground" {@attach captureEmptyState}>
-        {streamName === null ? "Nothing from your apps yet." : `Nothing from ${streamName} yet.`}
+        {streamName === null
+          ? m.circles_apps_list_empty_all()
+          : m.circles_apps_list_empty_stream({ streamName })}
       </p>
     {/snippet}
 
     {#snippet error()}
-      <p class="p-8 text-center text-sm text-muted-foreground">Couldn't load app conversations.</p>
+      <p class="p-8 text-center text-sm text-muted-foreground">
+        {m.circles_apps_list_load_failed()}
+      </p>
     {/snippet}
   </ZeroVirtualList>
 </div>

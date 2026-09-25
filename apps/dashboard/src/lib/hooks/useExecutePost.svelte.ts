@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { ExecuteSource } from "$lib/analytics/types";
 import type { AgentModelSelection } from "$lib/preferences/agentModel.svelte";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { createUlid } from "@reintersect/database/ulid";
 import { mutators } from "@reintersect/zero";
 import { analytics } from "$lib/analytics";
@@ -36,7 +37,7 @@ export const useExecutePost = () => {
   }: ExecutePostOptions) => {
     const now = Date.now();
     const conversationId = createId();
-    const failureMessage = `Couldn't start the ${agentNoun.lower}`;
+    const failureMessage = m.errors_execute_post_failed({ noun: agentNoun.lower });
     const posthogSessionId = currentAnalyticsSessionId();
     const { client, server } = z.mutate(
       mutators.ai.executePost({

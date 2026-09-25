@@ -3,6 +3,7 @@
   import type { queries } from "@reintersect/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import UploadIcon from "@lucide/svelte/icons/upload";
+  import { m } from "@reintersect/copy/messages";
   import { Form, ImageCropper, Input } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { createMutation } from "@tanstack/svelte-query";
@@ -61,10 +62,10 @@
           await client;
         } catch (error) {
           hasError = true;
-          standardErrorHandler("Failed to update profile", error);
+          standardErrorHandler(m.settings_user_profile_update_failed(), error);
         }
 
-        server.catch(standardErrorHandlerFactory("Failed to update profile"));
+        server.catch(standardErrorHandlerFactory(m.settings_user_profile_update_failed()));
       },
     },
   );
@@ -120,13 +121,13 @@
       </ImageCropper.Root>
     </div>
   {/key}
-  <p class="text-sm font-medium">Your profile picture</p>
+  <p class="text-sm font-medium">{m.common_forms_profile_picture()}</p>
 </div>
 <form use:enhance method="POST" class="max-w-sm space-y-4">
   <Form.Field {form} name="firstName">
     <Form.Control>
       {#snippet children({ props })}
-        <Form.Label>First Name</Form.Label>
+        <Form.Label>{m.settings_user_profile_first_name()}</Form.Label>
         <Input
           {...props}
           bind:value={$formData.firstName}
@@ -135,13 +136,13 @@
         />
       {/snippet}
     </Form.Control>
-    <Form.Description>This is your public display name.</Form.Description>
+    <Form.Description>{m.settings_user_profile_display_name_description()}</Form.Description>
     <Form.FieldErrors />
   </Form.Field>
   <Form.Field {form} name="lastName">
     <Form.Control>
       {#snippet children({ props })}
-        <Form.Label>Last Name</Form.Label>
+        <Form.Label>{m.settings_user_profile_last_name()}</Form.Label>
         <Input
           {...props}
           bind:value={$formData.lastName}
@@ -150,7 +151,7 @@
         />
       {/snippet}
     </Form.Control>
-    <Form.Description>This is your public display name.</Form.Description>
+    <Form.Description>{m.settings_user_profile_display_name_description()}</Form.Description>
     <Form.FieldErrors />
   </Form.Field>
 </form>
@@ -158,14 +159,14 @@
 {#if $delayed && !hasError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <LoaderCircle class="animate-spin" />
-    <p>Saving...</p>
+    <p>{m.common_status_saving_three_dots()}</p>
   </div>
 {/if}
 
 {#if hasError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <p class="text-sm font-semibold text-destructive">
-      There was an error while saving your profile. Please try again.
+      {m.settings_user_profile_save_error()}
     </p>
   </div>
 {/if}

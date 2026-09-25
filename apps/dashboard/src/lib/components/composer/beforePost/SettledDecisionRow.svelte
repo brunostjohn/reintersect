@@ -3,6 +3,7 @@
   import type { DecisionRevisionState } from "$lib/components/teams/postView/types";
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import Gavel from "@lucide/svelte/icons/gavel";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { circlePath } from "@reintersect/effect/schema";
   import { DecisionMentionCard, getPostMentionDisplayLabel } from "@reintersect/tiptap-svelte";
@@ -33,7 +34,7 @@
   const decision = $derived(published?.id === citation.decisionId ? published : null);
   const resolvedOn = $derived(decision ? new Date(decision.createdAt) : null);
   const resolverName = $derived(
-    decision ? userDisplayName(decision.resolvedBy?.user, "a former member") : null,
+    decision ? userDisplayName(decision.resolvedBy?.user, m.circles_former_member()) : null,
   );
   const resolvedLabel = useTimestamp(() => ({ time: resolvedOn ?? new Date(), format: "date" }));
   const preview = useDecisionRevision(() => ({
@@ -93,7 +94,7 @@
     circleName={circle?.name}
     circleEmoji={circle?.emoji}
     circleHref={circle?.slug ? circlePath({ teamSlug: circle.slug }) : undefined}
-    parentTitle={getPostMentionDisplayLabel(revised.post?.title, "Untitled conversation")}
+    parentTitle={getPostMentionDisplayLabel(revised.post?.title, m.common_labels_untitled_conversation())}
     title={revised.titleText}
     content={revised.document}
     createdAt={revised.createdAt}
@@ -117,11 +118,17 @@
   {#if revisionState.kind === "ready"}
     {@render decisionCard(revisionState)}
   {:else if revisionState.kind === "error"}
-    <div class="p-4 text-sm text-muted-foreground">Decision preview unavailable right now.</div>
+    <div class="p-4 text-sm text-muted-foreground">{m.composer_before_post_preview_error()}</div>
   {:else if revisionState.kind === "unavailable"}
-    <div class="p-4 text-sm text-muted-foreground">This decision is no longer available.</div>
+    <div class="p-4 text-sm text-muted-foreground">
+      {m.composer_before_post_preview_unavailable()}
+    </div>
   {:else}
-    <div class="flex flex-col gap-3 p-4" role="status" aria-label="Loading decision preview">
+    <div
+      class="flex flex-col gap-3 p-4"
+      role="status"
+      aria-label={m.composer_before_post_preview_loading()}
+    >
       <Skeleton class="h-3 w-20" />
       <Skeleton class="h-5 w-4/5" />
       <Skeleton class="h-12 w-full" />
@@ -145,7 +152,7 @@
       align="start"
       sideOffset={6}
       role="dialog"
-      aria-label="Decision preview"
+      aria-label={m.composer_before_post_preview_label()}
     >
       {@render decisionPreview()}
     </HoverCard.Content>

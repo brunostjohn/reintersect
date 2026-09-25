@@ -5,6 +5,7 @@
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import User from "@lucide/svelte/icons/user";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Stepper } from "@reintersect/ui";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -57,18 +58,18 @@
   const steps = $derived.by(() => {
     if (state.kind === "Device") {
       return [
-        { step: 1, title: "Enter code", icon: KeyRound },
-        { step: 2, title: "Approve", icon: User },
+        { step: 1, title: m.settings_agents_connect_step_enter_code(), icon: KeyRound },
+        { step: 2, title: m.settings_agents_connect_step_approve(), icon: User },
       ];
     }
 
     const pasteTitle =
       state.flow?._tag === "Paste" && state.flow.callback === "DeadLoopback"
-        ? "Paste address"
-        : "Paste code";
+        ? m.settings_agents_connect_step_paste_address()
+        : m.settings_agents_connect_step_paste_code();
 
     return [
-      { step: 1, title: "Authorize", icon: User },
+      { step: 1, title: m.settings_agents_connect_step_authorize(), icon: User },
       { step: 2, title: pasteTitle, icon: KeyRound },
     ];
   });
@@ -99,7 +100,7 @@
         </p>
         <Button variant="outline" size="sm" onclick={() => state.restart()}>
           <RotateCcw class="size-3.5" />
-          Start again
+          {m.common_actions_start_again()}
         </Button>
       </div>
     {:else if state.flow === null}
@@ -108,7 +109,7 @@
         aria-live="polite"
       >
         <LoaderCircle class="size-4 animate-spin" />
-        Getting things ready…
+        {m.settings_agents_connect_getting_ready()}
       </div>
     {:else if state.flow._tag === "Device"}
       <StepDeviceCode

@@ -4,6 +4,7 @@
   import Brain from "@lucide/svelte/icons/brain";
   import Users from "@lucide/svelte/icons/users";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { personPath } from "@reintersect/effect/schema";
   import { analytics } from "$lib/analytics";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
@@ -79,13 +80,15 @@
     class="mt-2 flex w-full flex-col gap-3 px-2 animate-in fade-in-0 slide-in-from-bottom-1 duration-150 motion-reduce:animate-none"
   >
     {#if decisions.length > 0}
-      <section aria-label="Already settled">
+      <section aria-label={m.composer_before_post_settled()}>
         <div class="flex items-center gap-1.5">
           <Brain class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <h2 class="text-xs font-medium text-muted-foreground">Already settled</h2>
+          <h2 class="text-xs font-medium text-muted-foreground">
+            {m.composer_before_post_settled()}
+          </h2>
           {@render dismissButton(
             "decisions",
-            "Dismiss settled decisions",
+            m.composer_before_post_settled_dismiss(),
             "beforePostDismissDecisions",
           )}
         </div>
@@ -100,13 +103,15 @@
     {/if}
 
     {#if people.length > 0}
-      <section aria-label="Might know more">
+      <section aria-label={m.composer_before_post_people()}>
         <div class="flex items-center gap-1.5">
           <Users class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <h2 class="text-xs font-medium text-muted-foreground">Might know more</h2>
+          <h2 class="text-xs font-medium text-muted-foreground">
+            {m.composer_before_post_people()}
+          </h2>
           {@render dismissButton(
             "owners",
-            "Dismiss people who might know more",
+            m.composer_before_post_people_dismiss(),
             "beforePostDismissPeople",
           )}
         </div>

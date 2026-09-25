@@ -12,6 +12,7 @@ export type PushCapability = "checking" | "supported" | "unsupported";
 export class PushNotificationsError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
+    // i18n-ignore: error class name
     this.name = "PushNotificationsError";
   }
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
   import History from "@lucide/svelte/icons/history";
+  import { m } from "@reintersect/copy/messages";
   import { provideDecisionContext } from "@reintersect/tiptap-svelte";
   import { cn, ResponsiveDialog, ScrollArea, Skeleton, useIsPhone } from "@reintersect/ui";
   import { tick } from "svelte";
@@ -76,9 +77,9 @@
     class="flex max-h-[min(90dvh,52rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
     drawerClass="max-h-[92dvh]"
   >
-    <ResponsiveDialog.Title class="sr-only">Decision</ResponsiveDialog.Title>
+    <ResponsiveDialog.Title class="sr-only">{m.common_labels_decision()}</ResponsiveDialog.Title>
     <ResponsiveDialog.Description class="sr-only">
-      The decision saved when this conversation was resolved.
+      {m.circles_decision_viewer_description()}
     </ResponsiveDialog.Description>
     {#if revisionState.kind === "ready" && revisionState.status === "superseded"}
       <div class={cn("shrink-0", isPhone.current && "mt-3.5")}>
@@ -86,19 +87,19 @@
           <button
             type="button"
             class={cn("flex min-h-11 w-full items-center gap-2.5 border-y border-border bg-muted/40 px-[22px] py-[11px] text-left text-[13px] text-foreground/80 transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:text-[hsl(240_5%_78%)]", !isPhone.current && "pr-12")}
-            aria-label="View current decision"
+            aria-label={m.circles_decision_viewer_view_current_label()}
             onclick={openCurrent}
           >
             <History class="size-3.5 shrink-0 text-muted-foreground" />
             <span class="min-w-0 flex-1"
-              >Superseded
+              >{m.common_labels_superseded()}
               {#if supersededLabel}
                 {supersededLabel}
               {/if}
-              by a newer decision</span
+              {m.circles_decision_viewer_by_newer()}</span
             >
             <span class="shrink-0 font-medium text-brand-600 dark:text-brand-400"
-              >View current</span
+              >{m.circles_decision_viewer_view_current()}</span
             >
           </button>
         {:else}
@@ -106,11 +107,11 @@
             class="flex items-center gap-2.5 border-y border-border bg-muted/40 px-[22px] py-[11px] text-[13px] text-muted-foreground"
           >
             <History class="size-3.5 shrink-0" />
-            Superseded
+            {m.common_labels_superseded()}
             {#if supersededLabel}
               {supersededLabel}
             {/if}
-            · No active decision
+            {m.circles_decision_viewer_no_active()}
           </p>
         {/if}
       </div>
@@ -118,7 +119,7 @@
     <section
       bind:this={contentElement}
       tabindex="-1"
-      aria-label="Decision content"
+      aria-label={m.circles_decision_viewer_content_label()}
       class="min-h-0 outline-none"
     >
       {#key decisionId}
@@ -148,28 +149,32 @@
 {#snippet decisionDocument()}
   {#if revisionState.kind === "error"}
     <div class="space-y-2 pb-6 pt-3" role="alert">
-      <h2 class="text-base font-semibold text-foreground">Couldn't load this decision</h2>
+      <h2 class="text-base font-semibold text-foreground">
+        {m.circles_decision_viewer_load_failed()}
+      </h2>
       <p class="max-w-prose text-sm leading-relaxed text-muted-foreground">
-        Close and reopen the decision to try again.
+        {m.circles_decision_viewer_load_failed_description()}
       </p>
     </div>
   {:else if revisionState.kind === "ready" && record}
     {#if revisionState.status === "removed"}
       <div class="mb-5 space-y-1 text-sm">
-        <p class="font-medium text-foreground">Decision removed</p>
-        <p class="text-muted-foreground">Saved here for reference.</p>
+        <p class="font-medium text-foreground">{m.circles_decision_viewer_removed()}</p>
+        <p class="text-muted-foreground">{m.circles_decision_viewer_removed_description()}</p>
       </div>
     {/if}
     <DecisionContent decision={record} superseded={showSuperseded} />
   {:else if revisionState.kind === "unavailable"}
     <div class="space-y-2 pb-6 pt-3">
-      <h2 class="text-base font-semibold text-foreground">Decision unavailable</h2>
+      <h2 class="text-base font-semibold text-foreground">
+        {m.circles_decision_viewer_unavailable()}
+      </h2>
       <p class="max-w-prose text-sm leading-relaxed text-muted-foreground">
-        This decision may have been deleted, or you may no longer have access.
+        {m.circles_decision_viewer_unavailable_description()}
       </p>
     </div>
   {:else}
-    <div class="flex flex-col gap-4" role="status" aria-label="Loading decision">
+    <div class="flex flex-col gap-4" role="status" aria-label={m.circles_decision_viewer_loading()}>
       <Skeleton class="h-3 w-20" />
       <Skeleton class="h-8 w-4/5" />
       <Skeleton class="h-28 w-full" />

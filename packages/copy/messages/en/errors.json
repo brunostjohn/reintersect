@@ -1,0 +1,20 @@
+{
+  "errors_agent_lost_connection_title": "Lost connection to the {noun}",
+  "errors_agent_lost_connection_detail": "The response may still be running on our side. Try again to pick it back up.",
+  "errors_agent_network_title": "Reintersect couldn't reach the {noun}",
+  "errors_agent_network_detail": "The request never made it through. Nothing was charged against your plan.",
+  "errors_agent_server_title": "The {noun} stopped before finishing",
+  "errors_agent_server_detail": "Try again to pick the reply back up.",
+  "errors_agent_send_rejected_title": "Couldn't send that message",
+  "errors_agent_send_rejected_detail": "The message was rejected before it reached the {noun}. It has not been charged.",
+  "errors_circle_mute_update_failed": "Failed to update circle mute",
+  "errors_circle_mark_read_failed": "Failed to mark circle as read",
+  "errors_execute_post_failed": "Couldn't start the {noun}",
+  "errors_post_notifications_update_failed": "Failed to update post notifications",
+  "errors_post_mark_read_failed": "Failed to mark post as read",
+  "errors_post_mark_unread_failed": "Failed to mark post activity as unread",
+  "errors_decision_remove_failed": "Failed to remove the decision",
+  "errors_decision_start_failed": "Failed to start the decision",
+  "errors_thread_notifications_update_failed": "Failed to update thread notifications",
+  "errors_boundary_description": "Reintersect has encountered an error. Please press the button below to try again."
+}

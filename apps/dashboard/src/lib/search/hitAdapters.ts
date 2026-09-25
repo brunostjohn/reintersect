@@ -11,6 +11,7 @@ import type {
   SearchResult,
   SnippetToken,
 } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { Array, Match, Option, Schema } from "effect";
 import { matchTokens, pickMatchedField } from "./snippet";
 import { resultKey } from "./types";
@@ -131,9 +132,9 @@ const DECISION_SNIPPET_FIELDS = ["summary", "context"] as const;
 const AGENT_CONVERSATION_SNIPPET_FIELDS = ["summary"] as const;
 const EPOCH_SECONDS_TO_MS = 1000;
 
-export const AGENT_CHAT_CONTEXT = "Agent chat";
+export const AGENT_CHAT_CONTEXT = m.palette_agent_chat_context();
 
-export const UNTITLED_AGENT_CONVERSATION = "Untitled chat";
+export const UNTITLED_AGENT_CONVERSATION = m.palette_untitled_agent_chat();
 
 const snippetOf = (hit: Hit, fields: readonly string[]) => {
   const matched = pickMatchedField(hit, fields);
@@ -164,7 +165,7 @@ const postResult = (hit: Hit, post: MeiliPostHit): PostSearchResult => ({
   key: resultKey("post", post.id),
   kind: "post",
   id: post.id,
-  title: post.titleWithoutMarkdown || post.betterTitle || "Untitled post",
+  title: post.titleWithoutMarkdown || post.betterTitle || m.common_labels_untitled_post(),
   context: post.circle.name,
   circleSlug: post.circle.slug,
   circleEmoji: post.circle.emoji ?? null,

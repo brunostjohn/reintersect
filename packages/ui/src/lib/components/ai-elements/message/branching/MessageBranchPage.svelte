@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import * as ButtonGroup from "#lib/components/ui/button-group/index.js";
   import { cn } from "#lib/utils.js";
   import type { Snippet } from "svelte";
@@ -22,6 +23,9 @@
   {#if children}
     {@render children()}
   {:else}
-    {`${branchContext.currentBranch + 1} of ${branchContext.totalBranches}`}
+    {m.common_counts_position({
+      current: branchContext.currentBranch + 1,
+      total: branchContext.totalBranches,
+    })}
   {/if}
 </ButtonGroup.Text>

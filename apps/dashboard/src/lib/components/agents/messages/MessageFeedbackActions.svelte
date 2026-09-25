@@ -5,6 +5,7 @@
   import ThumbsDownIcon from "@lucide/svelte/icons/thumbs-down";
   import ThumbsUpIcon from "@lucide/svelte/icons/thumbs-up";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import {
     Button,
     cn,
@@ -123,34 +124,34 @@
 {#snippet reasonPanel()}
   <div class="flex flex-col gap-3">
     <div class="flex flex-col gap-1">
-      <p class="text-sm font-medium">What was off?</p>
+      <p class="text-sm font-medium">{m.agents_activity_feedback_reason_title()}</p>
       <p class="text-xs text-muted-foreground">
-        Closing records the dislike. A reason helps the agent answer better next time.
+        {m.agents_activity_feedback_reason_description()}
       </p>
     </div>
 
     <Textarea
       bind:value={reason}
       class="min-h-20 resize-none"
-      placeholder="Too long, wrong tone, missed the point…"
-      aria-label="Feedback reason"
+      placeholder={m.agents_activity_feedback_reason_placeholder()}
+      aria-label={m.agents_activity_feedback_reason_label()}
     />
 
     <div class="flex items-center justify-end">
-      <Button size="sm" class="h-10 md:h-7" onclick={handleSend}>Send</Button>
+      <Button size="sm" class="h-10 md:h-7" onclick={handleSend}>{m.common_actions_send()}</Button>
     </div>
   </div>
 {/snippet}
 
 <MessageKit.Action delayDuration={700} tooltipEnabled={interactive}>
   {#snippet tooltip()}
-    <p>{isLiked ? "Remove like" : "Like"}</p>
+    <p>{isLiked ? m.agents_activity_feedback_remove_like() : m.agents_activity_feedback_like()}</p>
   {/snippet}
   <Button
     variant="ghost"
     size="icon"
     class="h-8 w-8"
-    aria-label="Like"
+    aria-label={m.agents_activity_feedback_like()}
     aria-pressed={isLiked}
     onclick={handleLike}
   >
@@ -170,7 +171,7 @@
                 variant="ghost"
                 size="icon"
                 class="h-8 w-8"
-                aria-label="Dislike"
+                aria-label={m.agents_activity_feedback_dislike()}
                 aria-pressed={isDisliked}
                 onclick={handleDislike}
               >
@@ -180,7 +181,11 @@
           </Tooltip.Trigger>
           {#if interactive && !open}
             <Tooltip.Content side="top">
-              <p>{isDisliked ? "Remove dislike" : "Dislike"}</p>
+              <p>
+                {isDisliked
+                  ? m.agents_activity_feedback_remove_dislike()
+                  : m.agents_activity_feedback_dislike()}
+              </p>
             </Tooltip.Content>
           {/if}
         </Tooltip.Root>
@@ -190,7 +195,7 @@
   {#if isPhone.current}
     <Drawer.Root bind:open>
       <Drawer.Content class="max-h-[90dvh]">
-        <Drawer.Title class="sr-only">Feedback on this answer</Drawer.Title>
+        <Drawer.Title class="sr-only">{m.agents_activity_feedback_drawer_title()}</Drawer.Title>
         <div class="px-4 pb-8 pt-4">
           {@render reasonPanel()}
         </div>

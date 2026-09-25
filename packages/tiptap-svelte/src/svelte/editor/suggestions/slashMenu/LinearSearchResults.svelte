@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { LinearReferenceDetails } from "@reintersect/effect/schema";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import LinearStatusIcon from "#svelte/nodes/externalReference/LinearStatusIcon.svelte";
   import { highlightSubsequence } from "#svelte/nodes/mention/suggestionState.svelte.ts";
@@ -72,14 +73,14 @@
   {/each}
   {#if cooldownMessage}
     <p class="px-2 pt-2 text-xs text-muted-foreground">
-      Linear has temporarily limited requests. Your current results are still available.
+      {m.editor_references_linear_rate_limited_with_results()}
     </p>
     <p class="px-2 text-xs text-muted-foreground" aria-live="off">{cooldownMessage}</p>
   {/if}
   {#if refreshError}
     {#if !cooldownMessage}
       <p class="px-2 pt-2 text-xs text-muted-foreground">
-        Couldn’t refresh. These results may be out of date.
+        {m.editor_references_search_refresh_failed()}
       </p>
     {/if}
     <button
@@ -93,9 +94,9 @@
       onpointermove={(event) => { if (event.pointerType === "mouse") onHover(`${menuId}-retry`); }}
       onclick={onRetry}
     >
-      Refresh results
+      {m.editor_references_search_refresh_results()}
     </button>
   {:else if refreshing}
-    <p class="px-2 py-2 text-xs text-muted-foreground">Refreshing results…</p>
+    <p class="px-2 py-2 text-xs text-muted-foreground">{m.editor_references_search_refreshing()}</p>
   {/if}
 </div>

@@ -2,6 +2,7 @@
   import type { ModelProvider } from "@reintersect/database";
   import type { MutatorResultDetails } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { buttonVariants, ResponsiveDialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useZero } from "@reintersect/zero-svelte";
@@ -28,7 +29,7 @@
 
   const settleDisconnect = (result: MutatorResultDetails) => {
     if (result.type === "error") {
-      standardErrorHandler("Failed to disconnect provider", result.error);
+      standardErrorHandler(m.settings_agents_disconnect_failed(), result.error);
 
       return;
     }
@@ -54,16 +55,19 @@
 <ResponsiveDialog.Root variant="alert" bind:open>
   <ResponsiveDialog.Content>
     <ResponsiveDialog.Header>
-      <ResponsiveDialog.Title>Disconnect {displayName}?</ResponsiveDialog.Title>
+      <ResponsiveDialog.Title
+        >{m.settings_agents_disconnect_title({ provider: displayName })}</ResponsiveDialog.Title
+      >
       <ResponsiveDialog.Description>
-        {agentNoun.title}
-        runs will stop using your {displayName} subscription, and the stored credentials are
-        deleted. You can reconnect at any time.
+        {m.settings_agents_disconnect_description({
+          nounTitle: agentNoun.title,
+          provider: displayName,
+        })}
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
     <ResponsiveDialog.Footer>
       <ResponsiveDialog.Cancel disabled={disconnectMutation.isPending}
-        >Cancel</ResponsiveDialog.Cancel
+        >{m.common_actions_cancel()}</ResponsiveDialog.Cancel
       >
       <ResponsiveDialog.Action
         class={buttonVariants({ variant: "destructive" })}
@@ -72,9 +76,9 @@
       >
         {#if disconnectMutation.isPending}
           <LoaderCircle class="size-4 animate-spin" />
-          Disconnecting…
+          {m.settings_agents_disconnecting()}
         {:else}
-          Disconnect
+          {m.common_actions_disconnect()}
         {/if}
       </ResponsiveDialog.Action>
     </ResponsiveDialog.Footer>

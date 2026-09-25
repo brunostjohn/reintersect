@@ -12,6 +12,7 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash from "@lucide/svelte/icons/trash";
   import UserPlus from "@lucide/svelte/icons/user-plus";
+  import { m } from "@reintersect/copy/messages";
   import { conversationPath, getConversationPermalink } from "@reintersect/effect/schema";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { DropdownContextMenu, IsPhone } from "@reintersect/ui";
@@ -170,7 +171,7 @@
 
 <DropdownContextMenu.Content
   {dropdownAlign}
-  mobileAccessibleLabel="Conversation actions"
+  mobileAccessibleLabel={m.common_a11y_conversation_actions()}
   onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
 >
   <RichContentContextMenuItems />
@@ -178,17 +179,17 @@
   {#if canEdit}
     <DropdownContextMenu.Item closeOnSelect onSelect={onEdit}>
       <Pencil class="mr-2 size-4" />
-      Edit
+      {m.common_actions_edit()}
     </DropdownContextMenu.Item>
     <DropdownContextMenu.Separator />
   {/if}
 
   <DropdownContextMenu.Item closeOnSelect onSelect={() => void handleCopyLink()}>
     <LinkIcon class="mr-2 size-4" />
-    Copy link
+    {m.common_actions_copy_link()}
   </DropdownContextMenu.Item>
   <SharePermalinkMenuItem
-    label="Share conversation"
+    label={m.common_actions_share_conversation()}
     onShared={engageAppConversation}
     getShareData={() =>
       getConversationShareData({
@@ -205,7 +206,7 @@
       onSelect={() => void goto(invitePath)}
     >
       <UserPlus class="mr-2 size-4" />
-      Invite people
+      {m.common_labels_invite_people()}
       <ChevronRight class="ml-auto size-4" aria-hidden="true" />
     </DropdownContextMenu.Item>
   {/if}
@@ -220,7 +221,9 @@
         onSelect={handleDecideSelect}
       >
         <Gavel class="mr-2 size-4" />
-        {decisionState.decided ? "Update decision" : "Resolve conversation"}
+        {decisionState.decided
+          ? m.circles_post_actions_update_decision()
+          : m.circles_post_actions_resolve()}
       </DropdownContextMenu.Item>
     {/if}
     {#if canExecute}
@@ -258,10 +261,10 @@
   >
     {#if readState.isUnread}
       <Check class="mr-2 size-4" />
-      Mark as read
+      {m.common_actions_mark_as_read()}
     {:else}
       <CircleDot class="mr-2 size-4" />
-      Mark as unread
+      {m.common_actions_mark_as_unread()}
     {/if}
   </DropdownContextMenu.Item>
   <DropdownContextMenu.Item
@@ -271,10 +274,10 @@
   >
     {#if notificationPreference.isReceivingNotifications}
       <BellOff class="mr-2 size-4" />
-      Turn off notifications for this conversation
+      {m.circles_post_notifications_turn_off()}
     {:else}
       <Bell class="mr-2 size-4" />
-      Follow conversation
+      {m.circles_post_notifications_follow()}
     {/if}
   </DropdownContextMenu.Item>
 
@@ -282,7 +285,7 @@
     <DropdownContextMenu.Separator />
     <DropdownContextMenu.Item closeOnSelect destructive onSelect={onDelete}>
       <Trash class="mr-2 size-4" />
-      Delete conversation
+      {m.common_actions_delete_conversation()}
     </DropdownContextMenu.Item>
   {/if}
 </DropdownContextMenu.Content>

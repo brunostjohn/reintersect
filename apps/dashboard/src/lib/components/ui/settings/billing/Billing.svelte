@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components";
   import Cancelling from "$lib/components/ui/settings/billing/Cancelling.svelte";
@@ -17,8 +18,8 @@
 </script>
 
 <SettingPartContainer
-  title="Billing"
-  description="Manage your payment methods, invoices, and more."
+  title={m.common_labels_billing()}
+  description={m.billing_manage_description()}
 >
   {#if sub?.cancelAt}
     <Cancelling cancelWhen={new Date(sub.cancelAt).toLocaleDateString()} />

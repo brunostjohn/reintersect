@@ -1,0 +1,12 @@
+{
+  "common_a11y_more_options": "More options",
+  "common_a11y_opens_in_new_tab": "(opens in a new tab)",
+  "common_a11y_close_composer": "Close composer",
+  "common_a11y_conversation_actions": "Conversation actions",
+  "common_a11y_conversation_title": "Conversation title",
+  "common_a11y_view_image_with_alt": "View image: {alt}",
+  "common_a11y_view_image": "View image",
+  "common_a11y_setup_progress": "Setup progress",
+  "common_a11y_actions_for": "Actions for {name}",
+  "common_a11y_message_composer": "Message composer"
+}

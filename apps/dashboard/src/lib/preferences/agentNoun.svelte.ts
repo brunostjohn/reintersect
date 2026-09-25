@@ -1,3 +1,4 @@
+// i18n-ignore-file: product terminology preference values
 import { Schema } from "effect";
 import { PersistedState } from "runed";
 import { type AgentNoun, type AgentNounForms, AgentNounSchema } from "$lib/preferences/types";

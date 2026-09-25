@@ -1,5 +1,6 @@
 <script lang="ts">
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
 
@@ -19,11 +20,11 @@
   </span>
 
   <div class="space-y-1">
-    <p class="font-medium">Couldn't load conversations</p>
+    <p class="font-medium">{m.agents_list_error_title()}</p>
     <p class="text-sm text-balance text-muted-foreground">
-      Something went wrong while loading your conversations.
+      {m.agents_list_error_body()}
     </p>
   </div>
 
-  <Button variant="outline" size="sm" onclick={onRetry}>Try again</Button>
+  <Button variant="outline" size="sm" onclick={onRetry}>{m.common_actions_try_again()}</Button>
 </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ConversationEvent } from "$lib/components/teams/postView/types";
+  import { m } from "@reintersect/copy/messages";
   import {
     decodeUlidTime,
     sortPathDepth,
@@ -83,12 +84,13 @@
   const mentionSourceTitle = $derived(
     mentionSource === null
       ? ""
-      : getPostMentionDisplayLabel(mentionSource.title, "").trim() || "Untitled post",
+      : getPostMentionDisplayLabel(mentionSource.title, "").trim() ||
+          m.common_labels_untitled_post(),
   );
   const z = useZero();
   const mentionActorName = $derived(
     event.actorMemberId !== null && event.actorMemberId === z.context?.memberId
-      ? "You"
+      ? m.common_labels_you()
       : (event.actorMember?.user?.firstName ?? userDisplayName(event.actorMember?.user)),
   );
   const mentionTime = $derived(new Date(decodeUlidTime(event.id)));
@@ -105,9 +107,9 @@
   const mentionTimeLabel = $derived.by(() => {
     const compactTime = mentionCompactTime.time;
     if (compactTime === undefined) return "";
-    if (compactTime === "now") return "just now";
+    if (compactTime === "now") return m.common_time_just_now();
     if (compactTime.endsWith("y")) return mentionDateTime.time ?? "";
-    return `${compactTime} ago`;
+    return m.circles_event_time_ago({ time: compactTime });
   });
   const mentionSourceComment = $derived.by(() => {
     if (event.kind !== "postMentioned") return null;
@@ -182,7 +184,7 @@
             {:else}
               <span class="shrink-0">{mentionActorName}</span>
             {/if}
-            <span class="shrink-0">&nbsp;mentioned this post in&nbsp;</span>
+            <span class="shrink-0">{m.circles_event_mentioned_in()}</span>
             <PostReference
               postId={mentionSource.id}
               fallbackTitle={mentionSourceTitle}
@@ -197,7 +199,11 @@
             · {mentionTimeLabel}
           </span>
         {:else}
-          <div class="flex items-center gap-2" role="status" aria-label="Loading mention event">
+          <div
+            class="flex items-center gap-2"
+            role="status"
+            aria-label={m.circles_event_loading_mention()}
+          >
             <Skeleton class="size-5 shrink-0 rounded-full" />
             <Skeleton class="h-3 w-56 max-w-[60%]" />
           </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TeamRole, TeamVisibility } from "@reintersect/database/zero";
   import type { MemberDrawerDetails } from "$lib/components/teams/membersTable/types";
+  import { m } from "@reintersect/copy/messages";
   import { profileName } from "@reintersect/effect/clientUtils";
   import { Drawer } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -58,7 +59,7 @@
           id="circle-member-email-label"
           class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
         >
-          Email
+          {m.common_forms_email()}
         </p>
         <EmailCell
           email={member.email}
@@ -72,7 +73,7 @@
           id="circle-member-role-label"
           class="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground"
         >
-          Role
+          {m.common_labels_role()}
         </p>
         <RoleSelect
           value={member.memberRole}

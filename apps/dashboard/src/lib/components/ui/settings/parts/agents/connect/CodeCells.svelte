@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
 
   interface Props {
@@ -16,7 +17,11 @@
   );
 </script>
 
-<div class={cn("flex items-center gap-2", className)} role="group" aria-label="Device code {code}">
+<div
+  class={cn("flex items-center gap-2", className)}
+  role="group"
+  aria-label={m.settings_agents_connect_device_code_label({ code })}
+>
   {#each groups as group, groupIndex (groupIndex)}
     <div class="flex items-center">
       {#each group as character, characterIndex (characterIndex)}

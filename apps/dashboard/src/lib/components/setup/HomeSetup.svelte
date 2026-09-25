@@ -1,5 +1,6 @@
 <script lang="ts">
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { watch } from "runed";
   import { analytics } from "$lib/analytics";
   import { testIdProps } from "$lib/utils";
@@ -56,17 +57,19 @@
     <header class="flex items-center justify-between gap-4">
       <div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 id="home-setup-title" class="text-base font-semibold leading-tight tracking-[-0.01em]">
-          Set up {checklist.workspaceName}
+          {m.sidebar_setup_title({ workspaceName: checklist.workspaceName })}
         </h2>
         <span class="text-xs tabular-nums text-muted-foreground">
-          {checklist.doneCount}
-          of {checklist.total}
+          {m.sidebar_setup_progress_count({
+            doneCount: checklist.doneCount,
+            total: checklist.total,
+          })}
         </span>
       </div>
       <button
         type="button"
         class="-mr-1.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label="Hide setup"
+        aria-label={m.sidebar_setup_hide()}
         onclick={() => checklist.dismiss()}
       >
         <X class="size-4" aria-hidden="true" />

@@ -1,6 +1,7 @@
 import type { ComponentProps } from "svelte";
 import type { SlashCommandOptions, SlashMenuItem } from "./types";
 import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
+import { m } from "@reintersect/copy/messages";
 import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
 import { Extension, type Range } from "@tiptap/core";
 import Suggestion, { exitSuggestion } from "@tiptap/suggestion";
@@ -22,12 +23,12 @@ import { blocks } from "./blocks";
 import SlashSuggestion from "./SlashSuggestion.svelte";
 
 export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
-  name: "SlashCommand",
+  name: "SlashCommand", // i18n-ignore: extension name
 
   addOptions() {
     return {
       items: blocks,
-      menuLabel: "Block commands",
+      menuLabel: m.editor_slash_block_commands_label(),
       dismissWhenEmpty: false,
       contexts: new Map(),
     };

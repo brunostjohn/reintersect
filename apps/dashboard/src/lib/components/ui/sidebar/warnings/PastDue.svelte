@@ -1,5 +1,6 @@
 <script lang="ts">
   import AlertTriangle from "@lucide/svelte/icons/alert-triangle";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { resolve } from "$app/paths";
   import { useOrgPermissions } from "$lib/hooks";
@@ -13,15 +14,13 @@
 >
   <div class="flex items-center gap-2">
     <AlertTriangle class="size-5 shrink-0 text-destructive" />
-    <p class="font-medium leading-none">Past due</p>
+    <p class="font-medium leading-none">{m.sidebar_warnings_past_due_title()}</p>
   </div>
   <p class="text-sm leading-relaxed text-muted-foreground">
     {#if isAdminOrOwner}
-      We were unable to process your payment. Please update your payment method to avoid losing
-      access to Reintersect.
+      {m.common_feedback_payment_failed_notice()}
     {:else}
-      We were unable to process your payment. Please contact your workspace admin to update your
-      payment method to avoid losing access to Reintersect.
+      {m.sidebar_warnings_past_due_member()}
     {/if}
   </p>
   {#if isAdminOrOwner}
@@ -31,7 +30,7 @@
       class="bg-background/50"
       href={resolve("/settings/workspace/billing")}
     >
-      Update Payment Method
+      {m.sidebar_warnings_past_due_update_payment()}
     </Button>
   {/if}
 </div>

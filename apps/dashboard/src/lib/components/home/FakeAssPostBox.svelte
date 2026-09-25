@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { composerState } from "$lib/components/composer";
   import { UserAvatar } from "$lib/components/ui";
@@ -14,6 +15,6 @@
   onclick={openComposer}
 >
   <UserAvatar sizes="40px" />
-  <p class="text-muted-foreground">What do you want to talk about?</p>
-  <Button class="pointer-events-none ml-auto">Post</Button>
+  <p class="text-muted-foreground">{m.home_post_box_prompt()}</p>
+  <Button class="pointer-events-none ml-auto">{m.common_actions_post()}</Button>
 </Button>

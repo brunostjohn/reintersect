@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
+  import { m } from "@reintersect/copy/messages";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { Button, cn } from "@reintersect/ui";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
@@ -22,7 +23,7 @@
     type: "agentPrompt",
     content: editDrafts.get(editKey) ?? null,
     autofocus: "end",
-    placeholder: "Edit message…",
+    placeholder: m.common_forms_edit_message_placeholder(),
     onSend: () => void handleConfirm(),
     onContentChangeSync: () => debouncedDraftUpdate(),
   });
@@ -74,14 +75,14 @@
       class="h-8 bg-transparent text-sm md:h-7"
       disabled={isSaving}
       onclick={handleCancel}
-      >Cancel</Button
+      >{m.common_actions_cancel()}</Button
     >
     <Button
       size="sm"
       class="h-8 border border-brand-500 bg-brand-600 text-sm text-white hover:border-brand-600 hover:bg-brand-700 md:h-7"
       disabled={isSaving || tiptap.isBlank}
       onclick={() => void handleConfirm()}
-      >Save</Button
+      >{m.common_actions_save()}</Button
     >
   </div>
 </div>

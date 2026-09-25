@@ -68,10 +68,14 @@ export const sentryOptions: BrowserOptions = {
     cowsay,
     /\[Featurebase SDK\] Initializing SDK!/,
     /\[Intercom\] Launcher is disabled in settings or current page does not match display conditions/,
+    // i18n-ignore: Sentry ignoreErrors pattern
     "[Featurebase SDK] Skipping 'identify' action because the same data was sent in the last",
+    // i18n-ignore: Sentry ignoreErrors pattern
     "[Featurebase SDK] Error in 'identify' action: Failed to fetch",
     "IDBNotFoundError",
+    // i18n-ignore: Sentry ignoreErrors pattern
     "data is undefined",
+    // i18n-ignore: Sentry ignoreErrors pattern
     "No error message",
     "%c",
   ],

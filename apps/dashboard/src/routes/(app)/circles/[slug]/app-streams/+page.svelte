@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageProps } from "./$types";
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import AppStreamsView from "$lib/components/teams/apps/AppStreamsView.svelte";
   import { useZeroQuery } from "$lib/components/zero";
@@ -12,7 +13,7 @@
   useTitle((titleStore) => {
     const circle = circleQuery.current;
     if (circle?.slug === data.slug && circle.emoji && circle.name) {
-      titleStore.title = `App streams | ${circle.emoji}${circle.name} | Reintersect`;
+      titleStore.title = m.circles_apps_page_title({ emoji: circle.emoji, name: circle.name });
     }
   });
 </script>

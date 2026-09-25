@@ -3,6 +3,7 @@
   import type { ConversationNudgesState } from "./useConversationNudges.svelte";
   import Bot from "@lucide/svelte/icons/bot";
   import Gavel from "@lucide/svelte/icons/gavel";
+  import { m } from "@reintersect/copy/messages";
   import { watch } from "runed";
   import { useAgentNoun } from "$lib/preferences";
   import NudgeCard from "./NudgeCard.svelte";
@@ -21,21 +22,25 @@
   const blocked = $derived(kind === "execute" && nudges.blockedBy !== undefined);
 
   const heading = $derived.by(() => {
-    if (kind === "decide") return "Ready to decide?";
-    if (blocked) return `Decided. Connect a plan to hand the work to ${agentNoun.indefinite}.`;
+    if (kind === "decide") return m.circles_nudge_decide_heading();
+    if (blocked) {
+      return m.circles_nudge_execute_blocked_heading({ nounIndefinite: agentNoun.indefinite });
+    }
 
-    return `Decided. Hand the work to ${agentNoun.indefinite}.`;
+    return m.circles_nudge_execute_heading({ nounIndefinite: agentNoun.indefinite });
   });
   const body = $derived.by(() => {
     if (kind === "decide") return nudges.body;
-    if (blocked) return `${agentNoun.titlePlural} run on your own Claude or ChatGPT plan.`;
+    if (blocked) {
+      return m.circles_nudge_execute_blocked_body({ nounTitlePlural: agentNoun.titlePlural });
+    }
 
-    return "It does the work in your tools, with the reasoning attached.";
+    return m.circles_nudge_execute_body();
   });
   const action = $derived.by(() => {
-    if (kind === "decide") return "Resolve";
+    if (kind === "decide") return m.circles_resolve_action();
 
-    return blocked ? "Connect plan" : "Execute";
+    return blocked ? m.circles_nudge_connect_plan() : m.circles_execute_action();
   });
 
   watch(
@@ -68,7 +73,7 @@
     {heading}
     {body}
     {action}
-    dismissLabel="Hide this suggestion"
+    dismissLabel={m.circles_nudge_hide()}
     class={className}
     onAction={act}
     onDismiss={() => nudges.dismiss(kind)}

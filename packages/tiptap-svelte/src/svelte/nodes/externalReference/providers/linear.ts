@@ -1,5 +1,6 @@
 import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
 import type { ReferenceIdentity, ReferenceProvider } from "./types";
+import { m } from "@reintersect/copy/messages";
 import {
   parseLinearCycleReferenceUrl,
   parseLinearTargetUrl,
@@ -22,28 +23,42 @@ const isAddressed = (details: ExternalReferenceDetails) => {
 const cycleLabelOf = (identifier: string | undefined) => {
   const match = identifier === undefined ? null : LINEAR_CYCLE_IDENTITY.exec(identifier);
 
-  return match ? `${match[1].toUpperCase()} cycle ${match[2]}` : undefined;
+  return match
+    ? m.editor_references_linear_team_cycle({ team: match[1].toUpperCase(), number: match[2] })
+    : undefined;
 };
+
+const linearKindOf = (url: string) => {
+  const target = parseLinearTargetUrl(url);
+  const kind = target && "kind" in target ? target.kind : undefined;
+
+  return kind === "project" || kind === "cycle" ? kind : "issue";
+};
+
+const LINEAR_TYPE_LABELS = {
+  project: m.editor_references_linear_type_project(),
+  cycle: m.editor_references_linear_type_cycle(),
+  issue: m.editor_references_linear_type_issue(),
+} as const;
 
 const cycleIdentifierOf = (url: string | null) =>
   url === null ? undefined : parseLinearCycleReferenceUrl(url)?.identifier;
 
 export const linearReferenceProvider: ReferenceProvider = {
-  label: "Linear",
+  label: m.editor_references_linear_provider_label(),
   Icon: LinearIcon,
   Card: LinearCard,
-  typeLabel: (attrs) => {
-    const target = parseLinearTargetUrl(attrs.url);
-    const kind = target && "kind" in target ? target.kind : undefined;
-
-    return kind === "project" || kind === "cycle" ? kind : "issue";
-  },
+  typeLabel: (attrs) => LINEAR_TYPE_LABELS[linearKindOf(attrs.url)],
   detailLabel: (details) => {
     const linear = linearDetails(details);
     if (!linear) return "";
     if (linear.kind === "project") return linear.name ?? linear.id;
     if (linear.kind === "cycle") {
-      return cycleLabelOf(cycleIdentifierOf(linear.url)) ?? linear.name ?? `Cycle ${linear.number}`;
+      return (
+        cycleLabelOf(cycleIdentifierOf(linear.url)) ??
+        linear.name ??
+        m.editor_references_linear_cycle_title({ number: linear.number })
+      );
     }
 
     return linear.title;
@@ -67,21 +82,21 @@ export const linearReferenceProvider: ReferenceProvider = {
   chip: ({ attrs, details, state }) => ({
     text:
       attrs.title ??
-      (linearReferenceProvider.typeLabel(attrs) === "cycle"
+      (linearKindOf(attrs.url) === "cycle"
         ? (cycleLabelOf(attrs.identifier) ?? attrs.identifier)
         : attrs.identifier),
     pill: details && isAddressed(details) ? state?.label : undefined,
   }),
   settingsCopy: {
-    connectAction: "Connect or reconnect Linear in workspace settings",
-    connectPurpose: "to view this issue.",
-    adminRequired: "Ask a workspace admin to connect or reconnect Linear to view this issue.",
-    rateLimited: "Linear request limit reached",
+    connectAction: m.editor_references_linear_settings_connect_action(),
+    connectPurpose: m.editor_references_linear_settings_connect_purpose(),
+    adminRequired: m.editor_references_linear_settings_admin_required(),
+    rateLimited: m.editor_references_linear_rate_limited(),
   },
   cardCopy: {
-    objectName: "Issue",
-    inaccessible: "This issue isn’t available through this workspace’s Linear connection.",
-    removed: "This issue is no longer available in Linear.",
+    objectName: m.editor_references_linear_object_name(),
+    inaccessible: m.editor_references_linear_inaccessible(),
+    removed: m.editor_references_linear_removed(),
     removedSettings: false,
   },
   slashCommand: linearSlashCommand,

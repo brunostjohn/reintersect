@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { personPath } from "@reintersect/effect/schema";
   import {
     MentionCardSkeleton,
@@ -102,7 +103,7 @@
       {/snippet}
     </Drawer.Trigger>
     <Drawer.Content class="max-h-[85dvh] overflow-hidden">
-      <Drawer.Title class="sr-only">{name} details</Drawer.Title>
+      <Drawer.Title class="sr-only">{m.circles_reference_details({ name })}</Drawer.Title>
       <div class="min-h-0 overflow-y-auto pb-6 pt-2">{@render details()}</div>
     </Drawer.Content>
   </Drawer.Root>
@@ -119,7 +120,7 @@
       align="start"
       sideOffset={6}
       role="dialog"
-      aria-label={`${name} details`}
+      aria-label={m.circles_reference_details({ name })}
       onpointerenter={beginDetails}
       onfocusin={focusDetails}
       onfocusout={scheduleDetailsClose}
@@ -151,7 +152,7 @@
       {...mergedTriggerProps}
       type="button"
       class={triggerClass}
-      aria-label={`${name} details`}
+      aria-label={m.circles_reference_details({ name })}
       aria-haspopup="dialog"
       aria-expanded={open}
     >
@@ -195,7 +196,7 @@
       memoryFactsShown={reportMemoryFacts}
     />
   {:else if personQuery.notFound}
-    <MentionUnavailableCard label="Person unavailable" />
+    <MentionUnavailableCard label={m.circles_reference_person_unavailable()} />
   {:else}
     <MentionCardSkeleton />
   {/if}

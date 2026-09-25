@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CirclePost } from "$lib/components/teams/types";
+  import { m } from "@reintersect/copy/messages";
   import { fly } from "svelte/transition";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
 
@@ -24,7 +25,9 @@
   <div class="relative">
     <p class="text-xs text-transparent">
       {post.commentCount}
-      <span class="text-muted-foreground">replies </span>
+      <span class="text-muted-foreground"
+        >{m.circles_high_commenters_replies({ count: post.commentCount })}
+      </span>
     </p>
     {#key post.commentCount}
       <p

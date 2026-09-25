@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { contextMenu } from "@todesktop/client-core";
 import { on } from "svelte/events";
 import { useIsDesktop } from "$lib/hooks/useIsDesktop.svelte";
@@ -51,7 +52,7 @@ const handleContextMenu = (event: MouseEvent) => {
   if (linkUrl) {
     if (items.length > 0) items.push(separator);
     items.push({
-      label: "Copy Link",
+      label: m.notifications_desktop_context_copy_link(),
       onClick: () => {
         void navigator.clipboard.writeText(linkUrl.toString());
       },

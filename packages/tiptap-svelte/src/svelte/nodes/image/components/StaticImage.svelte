@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Attachment } from "svelte/attachments";
   import Info from "@lucide/svelte/icons/info";
+  import { m } from "@reintersect/copy/messages";
   import { BlurhashCanvas, cn } from "@reintersect/ui";
   import { untrack } from "svelte";
   import {
@@ -112,7 +113,7 @@
     {#if imageStatus === "error"}
       <div class="absolute inset-0 flex flex-col items-center justify-center">
         <Info class="size-8 text-destructive" />
-        <p class="mt-2 text-sm text-muted-foreground">Failed to load image</p>
+        <p class="mt-2 text-sm text-muted-foreground">{m.common_feedback_failed_to_load_image()}</p>
       </div>
     {/if}
 

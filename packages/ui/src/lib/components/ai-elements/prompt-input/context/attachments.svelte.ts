@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { getContext, setContext } from "svelte";
 import type { PromptInputAttachment } from "#lib/components/ai-elements/prompt-input/context/types.js";
 
@@ -108,7 +109,7 @@ export class AttachmentsContext {
     if (accepted.length === 0) {
       this.onError?.({
         code: "accept",
-        message: "No files match the accepted types.",
+        message: m.ui_prompt_input_error_accept(),
       });
       return;
     }
@@ -119,7 +120,7 @@ export class AttachmentsContext {
     if (sized.length === 0 && accepted.length > 0) {
       this.onError?.({
         code: "max_file_size",
-        message: "All files exceed the maximum size.",
+        message: m.ui_prompt_input_error_max_file_size(),
       });
       return;
     }
@@ -138,7 +139,7 @@ export class AttachmentsContext {
     if (typeof capacity === "number" && sized.length > capacity) {
       this.onError?.({
         code: "max_files",
-        message: "Too many files. Some were not added.",
+        message: m.ui_prompt_input_error_max_files(),
       });
     }
 

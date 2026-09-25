@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
@@ -23,7 +24,7 @@ export const useRemovePostDecision = () => {
       .catch((error: unknown) => ({ type: "error" as const, error }))
       .then((result) => {
         if (result.type === "error") {
-          standardErrorHandler("Failed to remove the decision", result.error);
+          standardErrorHandler(m.errors_decision_remove_failed(), result.error);
         }
       });
     const optimistic = await client.catch((error: unknown) => ({
@@ -32,7 +33,7 @@ export const useRemovePostDecision = () => {
     }));
 
     if (optimistic.type === "error") {
-      standardErrorHandler("Failed to remove the decision", optimistic.error);
+      standardErrorHandler(m.errors_decision_remove_failed(), optimistic.error);
       return false;
     }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useRegisterSW } from "virtual:pwa-register/svelte";
+  import { m } from "@reintersect/copy/messages";
   import { toast } from "svelte-sonner";
   import { dev } from "$app/environment";
   import { analytics } from "$lib/analytics";
@@ -9,9 +10,9 @@
 
   const prompt = { key: "" };
   const problemDescriptions = {
-    installing: "The update is still downloading. Please try again in a moment.",
-    "install-failed": "The update could not finish downloading. Please try again.",
-    timeout: "The update did not finish. Please try again.",
+    installing: m.sidebar_chrome_update_problem_installing(),
+    "install-failed": m.sidebar_chrome_update_problem_install_failed(),
+    timeout: m.sidebar_chrome_update_problem_timeout(),
   };
 
   useRegisterSW({
@@ -49,10 +50,13 @@
 
     const blocking = severity === "blocking";
     const description = blocking
-      ? "Syncing is paused until the app updates. Update now to reconnect."
-      : "To access the latest features and improvements, please refresh the page.";
+      ? m.sidebar_chrome_update_blocking_description()
+      : m.sidebar_chrome_update_optional_description();
+    const title = blocking
+      ? m.sidebar_chrome_update_blocking_title()
+      : m.sidebar_chrome_update_optional_title();
 
-    toast(blocking ? "Reintersect must update to keep syncing." : "Reintersect is out of date.", {
+    toast(title, {
       id: "update-please",
       description: problem ? problemDescriptions[problem] : description,
       position: "top-right",
@@ -63,14 +67,14 @@
       cancel: blocking
         ? undefined
         : {
-            label: "Dismiss",
+            label: m.common_actions_dismiss(),
             onClick: () => {
               toast.dismiss("update-please");
             },
           },
       duration: Infinity,
       action: {
-        label: blocking ? "Update now" : "Refresh",
+        label: blocking ? m.sidebar_chrome_update_now() : m.common_actions_refresh(),
         onClick: () => {
           void appUpdate.applyUpdate("click");
         },

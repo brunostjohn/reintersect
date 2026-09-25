@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { cn, Select } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -38,13 +39,13 @@
     try {
       await client;
     } catch (error) {
-      standardErrorHandler("Failed to update role", error);
+      standardErrorHandler(m.common_feedback_update_role_failed(), error);
     } finally {
       isUpdating = false;
       onSuccess?.();
     }
 
-    server.catch(standardErrorHandlerFactory("Failed to update role"));
+    server.catch(standardErrorHandlerFactory(m.common_feedback_update_role_failed()));
   };
 </script>
 
@@ -71,14 +72,18 @@
   <Select.Content class="bg-opacity-0 backdrop-blur-xl backdrop-saturate-150">
     <Select.Item value="admin">
       <div class="flex flex-col justify-start gap-1 text-left">
-        <span class="text-primary">Admin</span>
-        <p class="text-xs text-muted-foreground">Can manage your workspace</p>
+        <span class="text-primary">{m.common_labels_admin()}</span>
+        <p class="text-xs text-muted-foreground">
+          {m.settings_workspace_members_role_admin_description()}
+        </p>
       </div>
     </Select.Item>
     <Select.Item value="member">
       <div class="flex flex-col justify-start gap-1 text-left">
-        <span class="text-primary">Member</span>
-        <p class="text-xs text-muted-foreground">Can view your workspace</p>
+        <span class="text-primary">{m.common_labels_member()}</span>
+        <p class="text-xs text-muted-foreground">
+          {m.settings_workspace_members_role_member_description()}
+        </p>
       </div>
     </Select.Item>
   </Select.Content>

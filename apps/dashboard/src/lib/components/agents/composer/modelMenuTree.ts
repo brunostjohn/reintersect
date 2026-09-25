@@ -6,6 +6,7 @@ import type {
   ModelMenuNode,
   ModelProvider,
 } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { Array, Match, Option, Order, pipe, Record } from "effect";
 
 export const FIXTURE_MODEL_PREFIX = "fixture:";
@@ -137,7 +138,7 @@ const providerBranches = (models: readonly ModelDetails[]): readonly ModelMenuBr
 const fixturesBranch = (models: readonly ModelDetails[]): ModelMenuBranch => ({
   kind: "fixtures",
   key: "fixtures",
-  label: "Fixtures",
+  label: m.agents_model_menu_fixtures(),
   children: Array.map(models, (model) =>
     leaf(model, stripPrefix(model.displayName, FIXTURE_LABEL_PREFIX)),
   ),

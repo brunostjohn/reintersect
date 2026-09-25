@@ -78,6 +78,7 @@
     "lint": "biome check --write --skip-parse-errors .",
     "lint:check": "biome lint --skip-parse-errors .",
     "lint:whitespace": "node scripts/check-whitespace.mjs",
+    "lint:copy": "pnpm --filter @reintersect/copy run copy:audit",
     "lint:ci": "biome check --skip-parse-errors --config-path=./biome.ci.jsonc .",
     "lint:staged": "biome check --staged --write --diagnostic-level=error",
     "prepare": "husky || true",

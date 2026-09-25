@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { AlertDialog } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { toast } from "svelte-sonner";
@@ -18,7 +19,7 @@
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
 
   useTitle((titleStore) => {
-    titleStore.title = "Drafts | Reintersect";
+    titleStore.title = m.composer_drafts_page_title();
   });
 
   const drafts = $derived(draftsQuery.current ?? []);
@@ -40,14 +41,16 @@
 
     if (clientResult.type === "error") {
       void serverResult;
-      toast.error("The draft could not be deleted.", { description: "Please try again." });
+      toast.error(m.composer_drafts_delete_failed(), {
+        description: m.common_feedback_please_try_again(),
+      });
       return;
     }
 
     void serverResult.then((result) => {
       if (result.type === "error") {
-        toast.error("The draft could not be deleted.", {
-          description: "It has been restored. Please try again.",
+        toast.error(m.composer_drafts_delete_failed(), {
+          description: m.composer_drafts_delete_failed_restored(),
         });
       }
     });
@@ -63,12 +66,12 @@
     <h1
       class="flex items-center gap-3 text-[26px] font-semibold tracking-[-0.02em] text-foreground"
     >
-      Drafts
+      {m.common_labels_drafts()}
       {#if draftsQuery.incompleteWithData}
         <StaggeredShow delay={300}>
           <LoaderCircle
             class="size-4 shrink-0 animate-spin text-muted-foreground"
-            aria-label="Loading drafts"
+            aria-label={m.composer_drafts_loading()}
           />
         </StaggeredShow>
       {/if}
@@ -76,7 +79,10 @@
   </header>
 
   {#if draftsQuery.error}
-    <DraftErrorState message="Drafts could not be loaded." onRetry={() => draftsQuery.refetch()} />
+    <DraftErrorState
+      message={m.composer_drafts_load_failed()}
+      onRetry={() => draftsQuery.refetch()}
+    />
   {:else if loading}
     <DraftsGridSkeleton />
   {:else if empty}
@@ -103,20 +109,19 @@
 >
   <AlertDialog.Content class="max-w-[420px]" {...testIdProps("deleteDraftDialog")}>
     <AlertDialog.Header>
-      <AlertDialog.Title>Delete this draft?</AlertDialog.Title>
+      <AlertDialog.Title>{m.composer_drafts_delete_title()}</AlertDialog.Title>
       <AlertDialog.Description>
-        “{confirming?.title}” will be removed from the server and from every device you're signed in
-        on. This can't be undone.
+        {m.composer_drafts_delete_description({ title: confirming?.title ?? "" })}
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel>Keep it</AlertDialog.Cancel>
+      <AlertDialog.Cancel>{m.composer_drafts_delete_keep()}</AlertDialog.Cancel>
       <AlertDialog.Action
         {...testIdProps("confirmDeleteDraft")}
         class="bg-destructive text-destructive-foreground hover:bg-destructive/90"
         onclick={handleConfirmDelete}
       >
-        Delete draft
+        {m.composer_drafts_delete_draft()}
       </AlertDialog.Action>
     </AlertDialog.Footer>
   </AlertDialog.Content>

@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { Attachment } from "svelte/attachments";
 import type { EditorDerivedRef } from "./editorDerived.svelte";
 import type { ExtensionType, TiptapConfig, TiptapFocusPosition } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { Editor } from "@tiptap/core";
 import { getAllContexts, onDestroy } from "svelte";
 import {
@@ -15,7 +16,7 @@ import { getSvelteExtensions } from "./extensions";
 import { scrollCaretIntoView } from "./scrollCaretIntoView";
 import { createTiptapScrollTarget } from "./tiptapScrollTarget";
 
-const DEFAULT_PLACEHOLDER = "Start typing or press '/' for commands...";
+const DEFAULT_PLACEHOLDER = m.common_forms_editor_placeholder();
 
 let editorSequence = 0;
 

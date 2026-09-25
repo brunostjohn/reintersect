@@ -1,4 +1,5 @@
 import type { WorkspaceIntegrationQueryRow } from "./types";
+import { m } from "@reintersect/copy/messages";
 import {
   integrationProviderLabel,
   WorkspaceIntegrationMetadataSchema,
@@ -30,25 +31,29 @@ interface IntegrationFactsOptions {
   readonly row: IntegrationStatusRow | null;
 }
 
-const dateClause = (epochMillis: number, word: "on" | "since") => {
+const DATE_CLAUSES = {
+  on: (date: string) => m.settings_workspace_integrations_date_on({ date }),
+  since: (date: string) => m.settings_workspace_integrations_date_since({ date }),
+} satisfies Record<"on" | "since", (date: string) => string>;
+
+const dateClause = (epochMillis: number, word: keyof typeof DATE_CLAUSES) => {
   const formatted = formatConnectionDate(new Date(epochMillis).toISOString());
 
-  return formatted === null ? "" : ` ${word} ${formatted}`;
+  return formatted === null ? "" : DATE_CLAUSES[word](formatted);
 };
 
 const lostAccessLine = (epochMillis: number) =>
-  `Reintersect lost access${dateClause(epochMillis, "on")}`;
+  m.settings_workspace_integrations_lost_access({ dateClause: dateClause(epochMillis, "on") });
 
 const accountClause = ({ accountLabel, provider }: IntegrationStatusRow) =>
   accountLabel === null || accountLabel === integrationProviderLabel(provider)
     ? ""
-    : ` as ${accountLabel}`;
+    : m.settings_workspace_integrations_account_clause({ accountLabel });
 
 const circleCountClause = (count: number) => {
   if (count === 0) return "";
-  if (count === 1) return ", used by 1 circle";
 
-  return `, used by ${count} circles`;
+  return m.settings_workspace_integrations_used_by_circles({ count });
 };
 
 export const isIntegrationLive = (row: IntegrationStatusRow | null) =>
@@ -68,25 +73,30 @@ export const integrationDirectoryDetail = ({
   circleCount,
 }: IntegrationDetailOptions) => {
   if (row === null) return description;
-  if (row.status === "Suspended") return "Suspended";
-  if (row.status === "Revoked") return "Revoked";
+  if (row.status === "Suspended") return m.settings_workspace_integrations_status_suspended();
+  if (row.status === "Revoked") return m.common_status_revoked();
   if (row.refreshFailedAt !== null) return lostAccessLine(row.refreshFailedAt);
 
-  const connected = `Connected${accountClause(row)}${dateClause(row.createdAt, "since")}`;
+  const connected = `${m.common_status_connected()}${accountClause(row)}${dateClause(row.createdAt, "since")}`;
 
   return `${connected}${circleCountClause(circleCount)}`;
 };
 
 export const integrationHeaderFacts = ({ description, row }: IntegrationFactsOptions) => {
   if (row === null) return description;
-  if (row.status === "Suspended") return `Suspended${dateClause(row.updatedAt, "on")}`;
-  if (row.status === "Revoked") return "Revoked";
+  if (row.status === "Suspended") {
+    return `${m.settings_workspace_integrations_status_suspended()}${dateClause(row.updatedAt, "on")}`;
+  }
+  if (row.status === "Revoked") return m.common_status_revoked();
   if (row.refreshFailedAt !== null) return lostAccessLine(row.refreshFailedAt);
 
   const installedBy = row.installedByMember?.user?.name ?? null;
-  const by = installedBy === null ? "" : ` by ${installedBy}`;
+  const by =
+    installedBy === null
+      ? ""
+      : m.settings_workspace_integrations_installed_by_clause({ installedBy });
 
-  return `Connected${accountClause(row)}${by}${dateClause(row.createdAt, "since")}${granolaClause(row.metadata)}`;
+  return `${m.common_status_connected()}${accountClause(row)}${by}${dateClause(row.createdAt, "since")}${granolaClause(row.metadata)}`;
 };
 
 const granolaClause = (metadata: unknown) =>
@@ -95,7 +105,9 @@ const granolaClause = (metadata: unknown) =>
     Option.match({
       onNone: () => "",
       onSome: ({ webhookRegistered }) =>
-        webhookRegistered ? ", instant sync on" : ", checking every 10 minutes",
+        webhookRegistered
+          ? m.settings_workspace_integrations_granola_instant_sync_clause()
+          : m.settings_workspace_integrations_granola_polling_clause(),
     }),
   );
 

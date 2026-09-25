@@ -1,15 +1,16 @@
 <script lang="ts">
   import Plus from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
 
   const items = [
     {
-      title: "Potential Dealflow",
+      title: m.sidebar_lists_placeholder_dealflow(),
       url: "#",
       icon: "🤝",
     },
     {
-      title: "2025 Targets",
+      title: m.sidebar_lists_placeholder_targets(),
       url: "#",
       icon: "📈",
     },
@@ -17,9 +18,11 @@
 </script>
 
 <Sidebar.Group>
-  <Sidebar.GroupLabel class="font-semibold uppercase">My Lists</Sidebar.GroupLabel>
-  <Sidebar.GroupAction title="Add List">
-    <Plus /> <span class="sr-only">Add List</span>
+  <Sidebar.GroupLabel class="font-semibold uppercase"
+    >{m.sidebar_lists_heading()}</Sidebar.GroupLabel
+  >
+  <Sidebar.GroupAction title={m.sidebar_lists_add()}>
+    <Plus /> <span class="sr-only">{m.sidebar_lists_add()}</span>
   </Sidebar.GroupAction>
   <Sidebar.GroupContent>
     <Sidebar.Menu>

@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { Array, Option } from "effect";
 
 export type OnboardingFlow = "owner" | "joiner";
@@ -32,12 +33,12 @@ const buildSteps = (definitions: readonly OnboardingStepDefinition[]) =>
   }));
 
 const OWNER_STEP_DEFINITIONS = [
-  { slug: "you", label: "You", required: true },
-  { slug: "workspace", label: "Workspace", required: true },
-  { slug: "domain", label: "Domain" },
-  { slug: "team", label: "People" },
-  { slug: "tools", label: "Tools" },
-  { slug: "plan", label: "Plan" },
+  { slug: "you", label: m.onboarding_step_label_you(), required: true },
+  { slug: "workspace", label: m.common_labels_workspace(), required: true },
+  { slug: "domain", label: m.onboarding_step_label_domain() },
+  { slug: "team", label: m.common_labels_people() },
+  { slug: "tools", label: m.onboarding_step_label_tools() },
+  { slug: "plan", label: m.onboarding_step_label_plan() },
 ] as const satisfies readonly OnboardingStepDefinition[];
 
 export const OWNER_STEPS: readonly OnboardingStep[] = buildSteps(OWNER_STEP_DEFINITIONS);
@@ -47,9 +48,9 @@ const OWNER_STEPS_WITHOUT_DOMAIN: readonly OnboardingStep[] = buildSteps(
 );
 
 export const JOINER_STEPS: readonly OnboardingStep[] = buildSteps([
-  { slug: "you", label: "You", required: true },
-  { slug: "plan", label: "Plan" },
-  { slug: "tools", label: "Tools" },
+  { slug: "you", label: m.onboarding_step_label_you(), required: true },
+  { slug: "plan", label: m.onboarding_step_label_plan() },
+  { slug: "tools", label: m.onboarding_step_label_tools() },
 ]);
 
 export const resolveOnboardingFlow = (role: OnboardingMemberRole | undefined): OnboardingFlow =>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import SquareArrowOutUpRight from "@lucide/svelte/icons/square-arrow-out-up-right";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { auth } from "$lib/authClient";
@@ -35,7 +36,7 @@
   <p
     class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 data-[fs-error]:text-destructive"
   >
-    Manage your payment methods, invoices, and more.
+    {m.billing_manage_description()}
   </p>
 
   <Button
@@ -45,9 +46,9 @@
     disabled={goToStripeMutation.isPending}
   >
     {#if goToStripeMutation.isPending}
-      Go to Stripe <LoaderCircle class="animate-spin" />
+      {m.billing_manage_go_to_stripe()} <LoaderCircle class="animate-spin" />
     {:else}
-      Go to Stripe <SquareArrowOutUpRight />
+      {m.billing_manage_go_to_stripe()} <SquareArrowOutUpRight />
     {/if}
   </Button>
 </div>

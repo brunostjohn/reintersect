@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AuthGuardData } from "$lib/components/authGuard/types";
+  import { m } from "@reintersect/copy/messages";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { AuthCheckLoading } from "$lib/components";
@@ -14,7 +15,7 @@
   const email = $derived(authData?.user?.email ?? "");
 
   useTitle((titleStore) => {
-    titleStore.title = "Join workspace | Reintersect";
+    titleStore.title = m.onboarding_join_workspace_page_title();
   });
 
   $effect(() => {

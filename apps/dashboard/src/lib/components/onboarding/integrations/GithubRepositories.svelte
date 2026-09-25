@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Button, Skeleton } from "@reintersect/ui";
   import { createQuery } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -31,9 +32,10 @@
   const listed = $derived(showAll ? repositories : repositories.slice(0, LISTED_REPOSITORY_LIMIT));
   const remaining = $derived(Math.max(repositories.length - LISTED_REPOSITORY_LIMIT, 0));
   const heading = $derived(
-    repositories.length === 1
-      ? `1 repository ready for ${agentNoun.lowerPlural}`
-      : `${repositories.length} repositories ready for ${agentNoun.lowerPlural}`,
+    m.onboarding_github_heading({
+      count: repositories.length,
+      nounPlural: agentNoun.lowerPlural,
+    }),
   );
 
   let reported = $state(false);
@@ -50,7 +52,7 @@
   );
 
   const setUp = (fullName: string, repositoryId: string) => {
-    const prompt = encodeURIComponent(`Set up reintersect.toml for ${fullName}`);
+    const prompt = encodeURIComponent(m.onboarding_github_setup_prompt({ fullName }));
 
     analytics.capture("onboarding_github_repo_setup_clicked", { repository_id: repositoryId });
 
@@ -71,7 +73,7 @@
     </div>
   {:else if repositoriesQuery.isError}
     <p class="text-[13px] text-muted-foreground">
-      Couldn't load your repositories from GitHub. Try again.
+      {m.onboarding_github_load_failed()}
     </p>
     <Button
       variant="ghost"
@@ -79,11 +81,11 @@
       class="mt-2 h-8 px-2 text-[13px] text-muted-foreground"
       onclick={() => void repositoriesQuery.refetch()}
     >
-      Try again
+      {m.common_actions_try_again()}
     </Button>
   {:else if repositories.length === 0}
     <p class="text-[13px] text-muted-foreground">
-      No repositories yet. Choose the repositories the Reintersect app can use on GitHub.
+      {m.common_feedback_no_repositories_yet()}
     </p>
   {:else}
     <p class="text-sm font-medium">{heading}</p>
@@ -97,10 +99,13 @@
             variant="outline"
             size="sm"
             class="h-8 shrink-0 px-3 text-[13px]"
-            aria-label={`Set up ${repository.fullName} for ${agentNoun.lowerPlural}`}
+            aria-label={m.onboarding_github_set_up_label({
+              fullName: repository.fullName,
+              nounPlural: agentNoun.lowerPlural,
+            })}
             onclick={() => setUp(repository.fullName, String(repository.id))}
           >
-            Set up for {agentNoun.lowerPlural}
+            {m.onboarding_github_set_up({ nounPlural: agentNoun.lowerPlural })}
           </Button>
         </li>
       {/each}
@@ -112,7 +117,7 @@
         class="mt-2 h-8 px-2 text-[13px] text-muted-foreground"
         onclick={() => (showAll = true)}
       >
-        {remaining === 1 ? "Show 1 more repository" : `Show ${remaining} more repositories`}
+        {m.common_counts_show_more_repositories({ count: remaining })}
       </Button>
     {:else if showAll && repositories.length > LISTED_REPOSITORY_LIMIT}
       <Button
@@ -121,7 +126,7 @@
         class="mt-2 h-8 px-2 text-[13px] text-muted-foreground"
         onclick={() => (showAll = false)}
       >
-        Show fewer
+        {m.common_actions_show_fewer()}
       </Button>
     {/if}
   {/if}

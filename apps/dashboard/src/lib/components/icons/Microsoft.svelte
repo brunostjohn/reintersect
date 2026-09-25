@@ -9,6 +9,7 @@
 </script>
 
 <svg {...props} class={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 23 23">
+  <!-- i18n-ignore: provider brand name -->
   <title>Microsoft</title>
   <!-- <path fill="currentColor" d="M0 0h23v23H0z" /> -->
   <path fill="currentColor" d="M1 1h10v10H1z" />

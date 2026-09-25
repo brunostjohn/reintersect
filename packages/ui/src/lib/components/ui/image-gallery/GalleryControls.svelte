@@ -6,6 +6,7 @@
   import X from "@lucide/svelte/icons/x";
   import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import ZoomOut from "@lucide/svelte/icons/zoom-out";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "#lib/components/ui/button/index.js";
 
   interface Props {
@@ -32,9 +33,9 @@
         variant="ghost"
         size="icon"
         class="size-11 text-muted-foreground hover:text-foreground [&_svg]:size-5"
-        aria-label="Zoom"
+        aria-label={m.ui_gallery_zoom()}
         aria-pressed={zoomed}
-        title={zoomed ? "Zoom out" : "Zoom in"}
+        title={zoomed ? m.ui_gallery_zoom_out() : m.ui_gallery_zoom_in()}
         disabled={!(ready && image) || image.failed || image.width <= 0 || image.height <= 0}
         onclick={onzoom}
       >
@@ -52,8 +53,8 @@
       variant="outline"
       size="icon"
       class="size-11 text-muted-foreground hover:text-foreground [&_svg]:size-5"
-      aria-label="Close"
-      title="Close (Esc)"
+      aria-label={m.common_actions_close()}
+      title={m.ui_gallery_close_hint()}
       onclick={onclose}
       ><X aria-hidden="true" /></Button
     >
@@ -66,8 +67,8 @@
       variant="outline"
       size="icon"
       class="size-11 [&_svg]:size-5"
-      aria-label="Previous"
-      title="Previous image"
+      aria-label={m.common_actions_previous()}
+      title={m.ui_gallery_previous_image()}
       disabled={!ready}
       onclick={() => onselect((index - 1 + count) % count)}
       ><ChevronLeft aria-hidden="true" /></Button
@@ -76,8 +77,8 @@
       variant="outline"
       size="icon"
       class="size-11 [&_svg]:size-5"
-      aria-label="Next"
-      title="Next image"
+      aria-label={m.common_actions_next()}
+      title={m.ui_gallery_next_image()}
       disabled={!ready}
       onclick={() => onselect((index + 1) % count)}
       ><ChevronRight aria-hidden="true" /></Button

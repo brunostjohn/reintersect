@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TeamRole, TeamVisibility } from "@reintersect/database/zero";
   import type { CircleMember } from "$lib/components/teams/membersTable/types";
+  import { m } from "@reintersect/copy/messages";
   import { createSvelteTable, FlexRender, Table } from "@reintersect/ui";
   import { getCoreRowModel } from "@tanstack/table-core";
   import { membersTableColumns } from "$lib/components/teams/membersTable/index";
@@ -76,7 +77,9 @@
         </Table.Row>
       {:else}
         <Table.Row>
-          <Table.Cell colspan={columns.length} class="h-24 text-center">No results.</Table.Cell>
+          <Table.Cell colspan={columns.length} class="h-24 text-center"
+            >{m.common_feedback_no_results()}</Table.Cell
+          >
         </Table.Row>
       {/each}
     </Table.Body>

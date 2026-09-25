@@ -2,6 +2,7 @@ import type { ReorderIntent } from "$lib/dnd/sortable";
 import type { PanelTabKind } from "./tabKinds.ts";
 import type { PanelMoveDirection, PanelTabRow, PanelTabsState } from "./types.ts";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { mutators, queries } from "@reintersect/zero";
 import { PANEL_TAB_LIMIT, PANEL_TAB_TITLE_MAX_LENGTH } from "@reintersect/zero/mutations";
 import { generateKeyBetween } from "jittered-fractional-indexing";
@@ -28,19 +29,19 @@ export class ConversationPanelState {
   readonly #query;
   readonly #add = useZeroMutation(() => ({
     mutator: mutators.panelTab.add,
-    errorMessage: "Couldn't open the tab.",
+    errorMessage: m.agents_panel_open_tab_failed(),
   }));
   readonly #rename = useZeroMutation(() => ({
     mutator: mutators.panelTab.rename,
-    errorMessage: "Couldn't rename the tab.",
+    errorMessage: m.agents_panel_rename_tab_failed(),
   }));
   readonly #remove = useZeroMutation(() => ({
     mutator: mutators.panelTab.remove,
-    errorMessage: "Couldn't close the tab.",
+    errorMessage: m.agents_panel_close_tab_failed(),
   }));
   readonly #reorder = useZeroMutation(() => ({
     mutator: mutators.panelTab.reorder,
-    errorMessage: "Couldn't move the tab.",
+    errorMessage: m.agents_panel_move_tab_failed(),
     key: (args: { id: string }) => args.id,
   }));
   readonly #tabs = $derived.by(() => this.#query.current ?? NO_TABS);

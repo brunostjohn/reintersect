@@ -1,5 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import { m } from "@reintersect/copy/messages";
 import {
   EditorIdExtension,
   EditorNavExtension,
@@ -22,7 +23,7 @@ export interface TitlePresetConfig {
 
 export const getTitlePreset = (config: TitlePresetConfig): Extensions => {
   const {
-    placeholder = "What is this post about?",
+    placeholder = m.editor_title_placeholder(),
     editorId = "",
     onIgnoredEnter,
     onEscapeStart,

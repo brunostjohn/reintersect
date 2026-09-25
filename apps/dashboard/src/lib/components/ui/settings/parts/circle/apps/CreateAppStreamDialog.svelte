@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AppStreamFormValues } from "./appStreamFormSchema";
+  import { m } from "@reintersect/copy/messages";
   import { Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect, Either } from "effect";
@@ -29,13 +30,17 @@
 
   let created = $state<CreatedStream | null>(null);
 
-  const title = $derived(created ? `${created.name} is ready` : "New app stream");
+  const title = $derived(
+    created
+      ? m.settings_circle_apps_create_ready_title({ name: created.name })
+      : m.settings_circle_apps_create_title(),
+  );
   const description = $derived.by(() => {
-    if (created === null) return `Give a tool a URL that posts conversations into ${circleName}.`;
+    if (created === null) return m.settings_circle_apps_create_description({ circleName });
 
-    const setup = "Paste this URL where the tool sends webhooks. Anyone with it can post here.";
-
-    return created.avatarUploaded ? setup : `${setup} Edit the stream to add an avatar later.`;
+    return created.avatarUploaded
+      ? m.settings_circle_apps_create_setup_description()
+      : m.settings_circle_apps_create_setup_description_avatar_later();
   });
 
   const createStream = createMutation(() =>
@@ -59,10 +64,10 @@
         created = stream ?? null;
         if (stream === undefined || stream.avatarUploaded) return;
 
-        toast.error("Couldn't upload the avatar. Try again.");
+        toast.error(m.settings_circle_apps_create_avatar_upload_failed());
       },
       onError: () => {
-        toast.error("Couldn't create the stream. Try again.");
+        toast.error(m.settings_circle_apps_create_failed());
       },
     }),
   );

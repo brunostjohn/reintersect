@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AppAvatar } from "$lib/identity/actorIdentity";
   import type { ReplySearchResult, SearchResult } from "$lib/search/types";
+  import { m } from "@reintersect/copy/messages";
   import { AppChip, AppStreamAvatar } from "$lib/components/identity";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { usePostPrefetchIntent } from "$lib/prefetches/usePostPrefetch.svelte";
@@ -49,9 +50,9 @@
       {#if result.author.kind === "app"}
         <AppChip class="align-middle" />
       {/if}
-      replied in {circle}
+      {m.palette_row_reply_byline_suffix({ circle })}
     {:else}
-      Reply in {circle}
+      {m.palette_row_reply_byline_anonymous({ circle })}
     {/if}
     <span aria-hidden="true">·</span>
     {result.postTitle}

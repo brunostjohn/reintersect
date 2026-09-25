@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { useAgentNoun } from "$lib/preferences";
   import CodingSessionsCard from "./CodingSessionsCard.svelte";
   import MemoryProfileCard from "./MemoryProfileCard.svelte";
@@ -9,14 +10,14 @@
 <div class="space-y-10">
   <MemoryProfileCard
     memoryScope="personal"
-    heading={`What your ${agentNoun.lowerPlural} know about you`}
-    blurb="Drawn from your private conversations. No one else in the workspace can see it."
+    heading={m.settings_agents_memory_personal_heading({ nounPlural: agentNoun.lowerPlural })}
+    blurb={m.settings_agents_memory_personal_blurb()}
   />
 
   <MemoryProfileCard
     memoryScope="workspace"
-    heading={`What your ${agentNoun.lowerPlural} know about this workspace`}
-    blurb="Drawn from shared conversations. Everyone in the workspace can see it."
+    heading={m.settings_agents_memory_workspace_heading({ nounPlural: agentNoun.lowerPlural })}
+    blurb={m.settings_agents_memory_workspace_blurb()}
   />
 
   <CodingSessionsCard />

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { m } from "@reintersect/copy/messages";
   import { cn, Sidebar } from "@reintersect/ui";
   import { analytics } from "$lib/analytics";
   import { POST_FLOATING_SURFACE_CLASS } from "$lib/components/teams/postView/postFloatingSurface";
@@ -95,11 +96,11 @@
             POST_FLOATING_SURFACE_CLASS,
             "pointer-events-auto flex min-h-8 items-center gap-2 px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background max-md:min-h-11",
           )}
-          aria-label={`Show new activity ${direction}`}
+          aria-label={m.sidebar_activity_show_new({ direction })}
           onclick={() => reveal(direction)}
         >
           <span class="size-1.5 rounded-full bg-brand-600" aria-hidden="true"></span>
-          New activity
+          {m.common_labels_new_activity()}
         </button>
       </div>
     {/if}

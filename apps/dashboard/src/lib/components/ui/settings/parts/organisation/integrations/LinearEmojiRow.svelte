@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { LinearEmojiStatus } from "./useLinearEmoji.svelte";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import {
     REINTERSECT_EMOJI_IMAGE_PATH,
     REINTERSECT_EMOJI_SHORTCODE,
@@ -8,8 +9,10 @@
   import { Button, Skeleton } from "@reintersect/ui";
 
   const ACTION_CLASS = "ml-auto h-8 shrink-0 rounded-full px-3 text-[13px]";
-  const DESCRIPTION = `Reintersect puts ${REINTERSECT_EMOJI_SHORTCODE} in front of the context heading it writes on Linear issues.`;
-  const CHECK_FAILED_LINE = "Couldn't check your Linear workspace just now.";
+  const DESCRIPTION = m.settings_workspace_linear_emoji_description({
+    shortcode: REINTERSECT_EMOJI_SHORTCODE,
+  });
+  const CHECK_FAILED_LINE = m.settings_workspace_linear_emoji_check_failed();
 
   interface Props {
     status: LinearEmojiStatus;
@@ -21,13 +24,17 @@
   const { status, provisionedBefore, provisioning, onprovision }: Props = $props();
 
   const actionLabel = $derived(
-    provisionedBefore ? "Add it again" : `Add ${REINTERSECT_EMOJI_SHORTCODE} emoji`,
+    provisionedBefore
+      ? m.settings_workspace_linear_emoji_add_again()
+      : m.settings_workspace_linear_emoji_add({ shortcode: REINTERSECT_EMOJI_SHORTCODE }),
   );
 </script>
 
 <div class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
   <div class="min-w-0 flex-1 basis-56">
-    <p class="text-[13px] font-medium leading-tight">Custom emoji</p>
+    <p class="text-[13px] font-medium leading-tight">
+      {m.settings_workspace_linear_emoji_title()}
+    </p>
     <p class="mt-px text-[11px] leading-snug text-muted-foreground">{DESCRIPTION}</p>
     {#if status === "failed"}
       <p class="mt-px text-[11px] leading-snug text-destructive">{CHECK_FAILED_LINE}</p>
@@ -53,7 +60,7 @@
     >
       {#if provisioning}
         <LoaderCircle class="size-3.5 animate-spin" />
-        Adding
+        {m.settings_workspace_linear_emoji_adding()}
       {:else}
         {actionLabel}
       {/if}

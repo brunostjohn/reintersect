@@ -1,5 +1,6 @@
 <script lang="ts">
   import Clock from "@lucide/svelte/icons/clock";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { Option } from "effect";
   import { formatLocalTime } from "./localTime";
@@ -25,7 +26,7 @@
 {#if label}
   <time
     datetime={now.toISOString()}
-    title="Local time"
+    title={m.mentions_person_card_local_time()}
     class={cn("flex w-fit select-none items-center gap-1 whitespace-nowrap tabular-nums", className)}
   >
     <Clock class="size-3 shrink-0" aria-hidden="true" />

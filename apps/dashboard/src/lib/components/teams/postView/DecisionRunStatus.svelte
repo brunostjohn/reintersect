@@ -2,6 +2,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import CircleDashed from "@lucide/svelte/icons/circle-dashed";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Button, Collapsible, cn, Shimmer, useTimestamp } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
@@ -25,9 +26,9 @@
   const latestRun = $derived(view.latestRun);
 
   const STAGES = [
-    { id: "gathering", label: "Gathering the conversation" },
-    { id: "extracting", label: "Extracting relevant context" },
-    { id: "composing", label: "Composing the decision" },
+    { id: "gathering", label: m.circles_decision_stage_gathering() },
+    { id: "extracting", label: m.circles_decision_stage_extracting() },
+    { id: "composing", label: m.circles_decision_stage_composing() },
   ] as const;
 
   const getStageState = (index: number, activeIndex: number) => {
@@ -53,14 +54,16 @@
     })),
   );
   const activeStep = $derived(STAGES[activeStageIndex]?.label.toLocaleLowerCase());
-  const requesterName = $derived(userDisplayName(latestRun?.requestedByMember?.user, "a member"));
+  const requesterName = $derived(
+    userDisplayName(latestRun?.requestedByMember?.user, m.circles_member_fallback()),
+  );
   const latestRunDate = $derived(new Date(latestRun?.createdAt ?? 0));
   const latestRunTimestamp = useTimestamp(() => ({ time: latestRunDate }));
   const insufficient = $derived(latestRun?.status === "insufficient");
   const failureTitle = $derived.by(() => {
-    if (docked) return "Couldn't update this decision";
-    if (insufficient) return "No decision yet";
-    return "Couldn't make a decision";
+    if (docked) return m.circles_decision_update_failed();
+    if (insufficient) return m.circles_decision_insufficient();
+    return m.circles_decision_failed();
   });
 </script>
 
@@ -98,7 +101,7 @@
           active
           class="mr-2 shrink-0 text-[13px] font-medium text-muted-foreground"
         >
-          {docked ? "Updating" : "Resolving"}
+          {docked ? m.circles_decision_updating() : m.circles_decision_resolving()}
         </Shimmer>
         <span class="min-w-0 truncate text-[13px] text-muted-foreground">{activeStep}</span>
         <ChevronDown
@@ -113,7 +116,7 @@
           disabled={view.removing}
           onclick={() => view.cancelPending()}
         >
-          Cancel
+          {m.common_actions_cancel()}
         </Button>
       {/if}
     </div>
@@ -156,7 +159,8 @@
     </Collapsible.Content>
 
     <p class="mt-2 text-xs leading-5 text-muted-foreground">
-      Started by <span class="font-medium text-foreground/80">{requesterName}</span>
+      {m.circles_decision_started_by()}
+      <span class="font-medium text-foreground/80">{requesterName}</span>
       <time datetime={latestRunDate.toISOString()} title={latestRunDate.toLocaleString()}
         >{latestRunTimestamp.time}</time
       >.
@@ -188,12 +192,12 @@
           class="ml-auto h-7 shrink-0 px-2.5 text-xs"
           onclick={() => view.retry()}
         >
-          Try again
+          {m.common_actions_try_again()}
         </Button>
       {/if}
     </div>
     <p class="ml-6 mt-1.5 text-[13px] leading-5 text-muted-foreground">
-      {latestRun.failureReason ?? "There wasn't enough clear agreement in the conversation yet."}
+      {latestRun.failureReason ?? m.circles_decision_insufficient_reason()}
     </p>
   </div>
 {/if}

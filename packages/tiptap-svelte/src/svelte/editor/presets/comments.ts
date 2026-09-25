@@ -1,5 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import { m } from "@reintersect/copy/messages";
 import { EditorIdExtension, PasteCleanup } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
 import { toast } from "svelte-sonner";
@@ -43,7 +44,7 @@ export const getResolutionNotePreset = (
   config: Omit<CommentsPresetConfig, "allowUploads">,
 ): Extensions => {
   const {
-    placeholder = "Start typing or press '/' for commands...",
+    placeholder = m.common_forms_editor_placeholder(),
     editorId = "",
     onSend,
     onEmptyEscape,
@@ -93,7 +94,7 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
             onPaste: HandleFilePaste,
             onValidationError: (errors) => {
               errors.forEach((error) => {
-                toast.error("file validation error", {
+                toast.error(m.editor_files_validation_error(), {
                   position: "bottom-right",
                   description: error.reason,
                 });

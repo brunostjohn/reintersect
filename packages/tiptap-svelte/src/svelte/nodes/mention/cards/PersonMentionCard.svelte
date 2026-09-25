@@ -4,6 +4,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import UsersRound from "@lucide/svelte/icons/users-round";
+  import { m } from "@reintersect/copy/messages";
   import { circlePath } from "@reintersect/effect/schema";
   import { cn, FacehashAvatar, useIsPhone } from "@reintersect/ui";
   import { MediaQuery } from "svelte/reactivity";
@@ -118,9 +119,7 @@
             >
               <UsersRound class="size-4 shrink-0" aria-hidden="true" />
               <span class="min-w-0 flex-1 truncate">
-                {sharedCircles.length}
-                {sharedCircles.length === 1 ? "circle" : "circles"}
-                with you
+                {m.mentions_person_card_shared_circles({ count: sharedCircles.length })}
               </span>
               <ChevronRight class="size-4 shrink-0" aria-hidden="true" />
             </button>
@@ -131,7 +130,7 @@
               {href}
               class="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-medium text-white no-underline transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
             >
-              Message
+              {m.mentions_person_card_message()}
               <MessageCircle class="size-4" aria-hidden="true" />
             </a>
           {/if}
@@ -145,10 +144,10 @@
               onclick={showPerson}
             >
               <ArrowLeft class="size-4" aria-hidden="true" />
-              Back
+              {m.common_actions_back()}
             </button>
             <p class="min-w-0 flex-1 truncate pr-2 text-right text-sm text-muted-foreground">
-              Circles with {name}
+              {m.mentions_person_card_circles_with({ name })}
             </p>
           </div>
           <div class="max-h-[50dvh] overflow-y-auto py-1">
@@ -185,9 +184,7 @@
           >
             <UsersRound class="size-[13px] shrink-0" aria-hidden="true" />
             <span class="truncate">
-              {sharedCircles.length}
-              {sharedCircles.length === 1 ? "circle" : "circles"}
-              with you
+              {m.mentions_person_card_shared_circles({ count: sharedCircles.length })}
             </span>
           </button>
           <section
@@ -196,7 +193,7 @@
               "invisible absolute left-0 top-full z-50 mt-1 max-h-64 w-48 translate-y-1 overflow-y-auto rounded-md border bg-popover p-1.5 text-popover-foreground opacity-0 shadow-md transition duration-150 group-hover/shared-circles:visible group-hover/shared-circles:translate-y-0 group-hover/shared-circles:opacity-100 group-focus-within/shared-circles:visible group-focus-within/shared-circles:translate-y-0 group-focus-within/shared-circles:opacity-100 motion-reduce:transition-none",
               desktopCirclesOpen && "visible translate-y-0 opacity-100",
             )}
-            aria-label="Shared circles"
+            aria-label={m.mentions_person_card_shared_circles_label()}
           >
             <div class="flex flex-col">
               {#each sharedCircles as circle (circle.slug)}
@@ -242,7 +239,7 @@
           {circle.emoji}
         </span>
         <p class="min-w-0 flex-1 truncate text-sm">{circle.name}</p>
-        <span class="shrink-0 text-xs font-medium text-brand-500">Open</span>
+        <span class="shrink-0 text-xs font-medium text-brand-500">{m.common_actions_open()}</span>
       </a>
     {/each}
   </div>

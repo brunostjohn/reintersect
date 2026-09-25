@@ -2,6 +2,7 @@
   import type { DealtStarter } from "./engine";
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { cn, DropdownContextMenu } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
   import { STARTER_CATEGORY_STYLES } from "./starterCategoryStyle";
@@ -52,7 +53,7 @@
 
         <button
           type="button"
-          aria-label="Don't suggest this"
+          aria-label={m.agents_starter_dismiss()}
           class="absolute right-4 top-5 grid size-6 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-focus-within/card:opacity-100 [@media(hover:hover)]:group-hover/card:opacity-100 [@media(hover:none)]:opacity-100"
           onclick={(event) => {
             event.stopPropagation();
@@ -67,7 +68,7 @@
   <DropdownContextMenu.Content>
     <DropdownContextMenu.Item onSelect={() => onDismiss(starter)}>
       <EyeOff class="mr-2 size-4" />
-      <span>Don't suggest this</span>
+      <span>{m.agents_starter_dismiss()}</span>
     </DropdownContextMenu.Item>
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

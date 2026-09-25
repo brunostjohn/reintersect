@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { syncShimmerPhase } from "@reintersect/ui";
   import { onMount } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
@@ -13,12 +14,12 @@
   const { class: className = "min-h-48" }: Props = $props();
 
   const phrases = [
-    "Finding the interesting overlaps",
-    "Drawing the circles closer",
-    "Making the invisible links visible",
-    "Gathering thoughts at the crossroads",
-    "Lighting up the intersections",
-    "Checking the welcome mat",
+    m.auth_loading_phrase_1(),
+    m.auth_loading_phrase_2(),
+    m.auth_loading_phrase_3(),
+    m.auth_loading_phrase_4(),
+    m.auth_loading_phrase_5(),
+    m.auth_loading_phrase_6(),
   ];
 
   const phraseIntervalMs = 3000;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import RemoveFormatting from "@lucide/svelte/icons/remove-formatting";
+  import { m } from "@reintersect/copy/messages";
   import MenuItemBase from "./MenuItemBase.svelte";
 
   interface ClearFormattingProps {
@@ -14,4 +15,4 @@
   };
 </script>
 
-<MenuItemBase label="Clear formatting" icon={RemoveFormatting} {onclick} />
+<MenuItemBase label={m.editor_bubble_clear_formatting()} icon={RemoveFormatting} {onclick} />

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import Plus from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
@@ -48,9 +49,9 @@
 
 <SidebarSection
   sectionKey="people"
-  label="People"
+  label={m.common_labels_people()}
   loading={personQuery.incompleteWithData}
-  loadingLabel="Loading people"
+  loadingLabel={m.sidebar_people_loading()}
   testId="peopleSidebar"
 >
   <Sidebar.Menu>
@@ -79,7 +80,7 @@
                 })}
           >
             <Plus />
-            <span>Invite new person</span>
+            <span>{m.sidebar_people_invite_new_person()}</span>
           </Sidebar.MenuButton>
         </Sidebar.MenuItem>
       {/if}

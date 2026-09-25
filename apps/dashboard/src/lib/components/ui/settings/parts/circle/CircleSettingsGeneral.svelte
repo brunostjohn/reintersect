@@ -1,6 +1,7 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Pencil from "@lucide/svelte/icons/pencil";
+  import { m } from "@reintersect/copy/messages";
   import { Avatar, ImageCropper } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { createMutation } from "@tanstack/svelte-query";
@@ -40,10 +41,10 @@
         });
       }),
       onSuccess: () => {
-        toast.success("Banner updated");
+        toast.success(m.settings_circle_general_banner_updated());
       },
       onError: (error) => {
-        toast.error("Failed to update banner", {
+        toast.error(m.settings_circle_general_banner_update_failed(), {
           description: dev ? JSON.stringify(error) : undefined,
         });
       },
@@ -58,8 +59,8 @@
 {#if circleQuery.current}
   <CircleSettingsPage
     {slug}
-    title="General"
-    description="Customize how this circle appears across the workspace."
+    title={m.common_labels_general()}
+    description={m.settings_circle_general_description()}
   >
     <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
       {#key teamMutation.isError}
@@ -71,9 +72,9 @@
         >
           <div class="px-4 py-4 sm:px-5">
             <div class="min-w-0">
-              <p class="text-sm font-medium">Banner</p>
+              <p class="text-sm font-medium">{m.settings_circle_general_banner_title()}</p>
               <p class="mt-px text-[13px] text-muted-foreground">
-                Displayed at the top of the circle's message board
+                {m.settings_circle_general_banner_description()}
               </p>
             </div>
 
@@ -81,7 +82,9 @@
               role="button"
               tabindex={teamMutation.isPending ? -1 : 0}
               aria-disabled={teamMutation.isPending}
-              aria-label={teamMutation.isPending ? "Uploading banner" : "Upload a new banner image"}
+              aria-label={teamMutation.isPending
+                ? m.settings_circle_general_banner_uploading()
+                : m.settings_circle_general_banner_upload()}
               aria-busy={teamMutation.isPending}
               class={`group relative mt-3 block w-full overflow-hidden rounded-lg border bg-muted text-left outline-none transition-colors hover:border-muted-foreground/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${teamMutation.isPending ? "cursor-wait" : "cursor-pointer"}`}
             >
@@ -90,9 +93,13 @@
                   <Avatar.Root
                     class="aspect-[3_/_1] h-auto w-full rounded-none bg-gradient-to-br from-primary/10 via-primary/20 to-primary/40 sm:aspect-[44_/_9]"
                   >
-                    <Avatar.Image {src} alt="Circle banner" class="object-cover" />
+                    <Avatar.Image
+                      {src}
+                      alt={m.settings_circle_general_banner_alt()}
+                      class="object-cover"
+                    />
                     <Avatar.Fallback class="rounded-none bg-transparent">
-                      <span class="sr-only">No banner image</span>
+                      <span class="sr-only">{m.settings_circle_general_banner_empty()}</span>
                     </Avatar.Fallback>
                   </Avatar.Root>
                 {/snippet}
@@ -109,7 +116,7 @@
               </span>
             </ImageCropper.UploadTrigger>
             <p class="mt-2 text-xs text-muted-foreground/70">
-              Recommended size: 1760 × 360 px (44:9).
+              {m.settings_circle_general_banner_recommended_size()}
             </p>
           </div>
           <ImageCropper.Dialog>

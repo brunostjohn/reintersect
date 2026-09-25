@@ -9,6 +9,7 @@
   import Captions from "@lucide/svelte/icons/captions";
   import Clock from "@lucide/svelte/icons/clock";
   import Folder from "@lucide/svelte/icons/folder";
+  import { m } from "@reintersect/copy/messages";
   import { useIsPhone } from "@reintersect/ui";
   import GranolaAttendees from "./GranolaAttendees.svelte";
   import GranolaIcon from "./GranolaIcon.svelte";
@@ -49,7 +50,7 @@
 
 {#snippet openLink(cls: string, size: string)}
   <a href={note.url} target="_blank" rel="noopener noreferrer" class={cls}>
-    Open in Granola <ArrowUpRight class={size} aria-hidden="true" />
+    {m.editor_references_granola_open()} <ArrowUpRight class={size} aria-hidden="true" />
   </a>
 {/snippet}
 
@@ -100,7 +101,7 @@
     <GranolaAttendees {people} />
     {#if owner}
       <span class="min-w-0 max-w-full truncate text-muted-foreground/70" title={owner}>
-        by {owner}
+        {m.editor_references_granola_by_owner({ owner })}
       </span>
     {/if}
     {#if hasWhere}
@@ -117,7 +118,7 @@
         {#if note.transcriptAvailable}
           <span class={REFERENCE_CARD_BADGE_CLASS}>
             <Captions class="size-3" aria-hidden="true" />
-            Transcript
+            {m.editor_references_granola_transcript()}
           </span>
         {/if}
       </span>

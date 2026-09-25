@@ -57,6 +57,7 @@
 <script lang="ts">
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Link2 from "@lucide/svelte/icons/link-2";
+  import { m } from "@reintersect/copy/messages";
   import { Collapsible, cn } from "@reintersect/ui";
   import { analytics } from "$lib/analytics";
   import { createCollapsiblePresence } from "$lib/components/agents/parts/collapsiblePresence.svelte";
@@ -107,7 +108,9 @@
     ...relatedGroup,
   ]);
   const total = $derived(rows.length);
-  const heading = $derived(total > 1 ? `Resources (${total})` : "Resources");
+  const heading = $derived(
+    total > 1 ? m.circles_resources_heading_count({ count: total }) : m.circles_resources_heading(),
+  );
 
   let decision = $state<boolean>();
   let animated = $state(false);

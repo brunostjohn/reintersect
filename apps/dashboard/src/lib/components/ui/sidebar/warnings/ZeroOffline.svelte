@@ -1,5 +1,6 @@
 <script lang="ts">
   import Globe from "@lucide/svelte/icons/globe";
+  import { m } from "@reintersect/copy/messages";
 </script>
 
 <div
@@ -7,10 +8,9 @@
 >
   <div class="flex items-center gap-2">
     <Globe class="size-5 shrink-0 text-yellow-600 dark:text-yellow-500" />
-    <p class="font-medium leading-none">You're Offline</p>
+    <p class="font-medium leading-none">{m.sidebar_warnings_offline_title()}</p>
   </div>
   <p class="text-sm leading-relaxed text-muted-foreground">
-    While you can still view Reintersect, you won't be able to make changes until you're back
-    online.
+    {m.sidebar_warnings_offline_description()}
   </p>
 </div>

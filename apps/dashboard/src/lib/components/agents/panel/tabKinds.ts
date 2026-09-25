@@ -1,4 +1,5 @@
 import SquareTerminal from "@lucide/svelte/icons/square-terminal";
+import { m } from "@reintersect/copy/messages";
 
 export type PanelTabKind = "terminal";
 
@@ -21,9 +22,12 @@ export interface PanelTabKindDefinition {
 export const PANEL_TAB_KINDS: Record<PanelTabKind, PanelTabKindDefinition> = {
   terminal: {
     kind: "terminal",
-    label: "Terminal",
+    label: m.agents_panel_terminal_label(),
     icon: SquareTerminal,
-    defaultTitle: (ordinal) => (ordinal === 1 ? "Terminal" : `Terminal ${ordinal}`),
+    defaultTitle: (ordinal) =>
+      ordinal === 1
+        ? m.agents_panel_terminal_label()
+        : m.agents_panel_terminal_numbered({ ordinal }),
     shortcut: { ctrl: true, shift: true, keys: "`" },
     requiresWrite: true,
     allowsMany: true,

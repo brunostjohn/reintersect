@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn, Drawer, HoverCard, mergeProps, useIsPhone } from "@reintersect/ui";
   import { onDestroy, type Snippet } from "svelte";
 
@@ -95,7 +96,9 @@
     </Drawer.Trigger>
 
     <Drawer.Content class="max-h-[85dvh] overflow-hidden">
-      <Drawer.Title class="sr-only">{accessibleLabel} emoji details</Drawer.Title>
+      <Drawer.Title class="sr-only">
+        {m.editor_custom_emoji_details_label({ label: accessibleLabel })}
+      </Drawer.Title>
       <div class="min-h-0 overflow-y-auto pb-6 pt-2">{@render details()}</div>
     </Drawer.Content>
   </Drawer.Root>
@@ -111,7 +114,7 @@
       align="start"
       sideOffset={6}
       role="dialog"
-      aria-label={`${accessibleLabel} emoji details`}
+      aria-label={m.editor_custom_emoji_details_label({ label: accessibleLabel })}
       onpointerenter={beginDetails}
       onfocusin={focusDetails}
       onfocusout={scheduleClose}
@@ -136,7 +139,7 @@
       tabindex: 0,
       "aria-haspopup": "dialog",
       "aria-expanded": open,
-      "aria-label": `:${name}: custom emoji`,
+      "aria-label": m.editor_custom_emoji_trigger_label({ name }),
       onpointerenter: isPhone.current ? undefined : beginDetails,
       onpointerleave: isPhone.current ? undefined : scheduleClose,
       onfocus: focusDetails,

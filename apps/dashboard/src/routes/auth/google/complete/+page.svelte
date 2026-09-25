@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { captureException } from "@sentry/sveltekit";
   import { Match } from "effect";
   import { onMount } from "svelte";
@@ -38,7 +39,7 @@
   onMount(() => {
     void completeSignIn().catch(async (error) => {
       captureException(error);
-      toast.error("Couldn't complete Google sign-in. Please try again.");
+      toast.error(m.auth_google_complete_failed());
       await goto(resolve("/auth"));
     });
   });

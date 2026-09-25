@@ -5,6 +5,7 @@
   import type { ConversationPanelState } from "./panelState.svelte";
   import type { PanelTabRow } from "./types.ts";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Drawer, KeyboardInset } from "@reintersect/ui";
   import { MOBILE_ACTION_CLASS } from "$lib/components/mobileTopbar";
   import NewTabMenu from "./NewTabMenu.svelte";
@@ -56,7 +57,7 @@
     <header class="flex h-12 shrink-0 items-center gap-1 px-1">
       <Button
         variant="ghost"
-        aria-label="Close panel"
+        aria-label={m.agents_panel_close()}
         class="size-10 shrink-0 rounded-full p-0 text-foreground [-webkit-tap-highlight-color:transparent] hover:bg-transparent active:bg-muted"
         onclick={() => panel.setOpen(false)}
       >

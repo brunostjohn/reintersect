@@ -2,6 +2,7 @@
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
   import Plus from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { toast } from "svelte-sonner";
   import CreateApiKeyForm from "$lib/components/ui/settings/parts/developer/CreateApiKeyForm.svelte";
@@ -21,7 +22,7 @@
 
   const handleCreated = (key: string) => {
     secret = key;
-    toast.success("API key created");
+    toast.success(m.settings_user_api_keys_created_toast());
   };
 
   const copySecret = async () => {
@@ -30,9 +31,9 @@
     try {
       await navigator.clipboard.writeText(secret);
       copied = true;
-      toast.success("API key copied");
+      toast.success(m.settings_user_api_keys_copied_toast());
     } catch {
-      toast.error("Couldn't copy the API key");
+      toast.error(m.settings_user_api_keys_copy_failed_toast());
     }
   };
 </script>
@@ -46,11 +47,15 @@
     </Drawer.Trigger>
     <Drawer.Content class="max-h-[90dvh] overflow-hidden border-0">
       <Drawer.Header class="shrink-0 text-left">
-        <Drawer.Title>{secret ? "Save your API key" : "Create API key"}</Drawer.Title>
+        <Drawer.Title
+          >{secret
+          ? m.settings_user_api_keys_save_title()
+          : m.settings_user_api_keys_create_title()}</Drawer.Title
+        >
         <Drawer.Description>
           {secret
-            ? "This secret is shown once. Store it somewhere safe before closing."
-            : "Configure a key for accessing the Reintersect API."}
+            ? m.settings_user_api_keys_save_description()
+            : m.settings_user_api_keys_create_description()}
         </Drawer.Description>
       </Drawer.Header>
       <div class="min-h-0 overflow-y-auto px-4 pb-6 pt-1">
@@ -67,11 +72,15 @@
     </Dialog.Trigger>
     <Dialog.Content class="max-w-lg">
       <Dialog.Header>
-        <Dialog.Title>{secret ? "Save your API key" : "Create API key"}</Dialog.Title>
+        <Dialog.Title
+          >{secret
+          ? m.settings_user_api_keys_save_title()
+          : m.settings_user_api_keys_create_title()}</Dialog.Title
+        >
         <Dialog.Description>
           {secret
-            ? "This secret is shown once. Store it somewhere safe before closing."
-            : "Configure a key for accessing the Reintersect API."}
+            ? m.settings_user_api_keys_save_description()
+            : m.settings_user_api_keys_create_description()}
         </Dialog.Description>
       </Dialog.Header>
       {@render content()}
@@ -86,18 +95,19 @@
         <code class="block break-all text-sm" data-testid="created-api-key">{secret}</code>
       </div>
       <p class="text-sm text-muted-foreground">
-        Reintersect cannot show this secret again. If you lose it, revoke the key and create a new
-        one.
+        {m.settings_user_api_keys_secret_warning()}
       </p>
       <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="outline" onclick={() => handleOpenChange(false)}>Done</Button>
+        <Button variant="outline" onclick={() => handleOpenChange(false)}
+          >{m.common_actions_done()}</Button
+        >
         <Button class="bg-brand-600 text-white hover:bg-brand-700" onclick={copySecret}>
           {#if copied}
             <Check class="size-4" />
-            Copied
+            {m.common_status_copied()}
           {:else}
             <Copy class="size-4" />
-            Copy API key
+            {m.settings_user_api_keys_copy_key()}
           {/if}
         </Button>
       </div>
@@ -111,9 +121,9 @@
   <Button
     {..._props}
     class="w-full bg-brand-600 text-white shadow-sm hover:bg-brand-700 sm:w-auto"
-    aria-label="Create API key"
+    aria-label={m.settings_user_api_keys_create_title()}
   >
     <Plus />
-    Create API key
+    {m.settings_user_api_keys_create_title()}
   </Button>
 {/snippet}

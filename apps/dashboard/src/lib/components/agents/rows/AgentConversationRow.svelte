@@ -3,6 +3,7 @@
   import type { queries } from "@reintersect/zero";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, DropdownContextMenu, mergeProps, Timestamp } from "@reintersect/ui";
   import { resolve } from "$app/paths";
   import {
@@ -58,8 +59,10 @@
   const rename = useInlineRename(() => conversation);
   const dialogs = useConversationRowDialogs();
 
-  const title = $derived(conversation.title ?? "New Chat");
-  const canRename = $derived(!!conversation.title && conversation.title !== "New Chat");
+  const title = $derived(conversation.title ?? m.common_labels_new_chat());
+  const canRename = $derived(
+    !!conversation.title && conversation.title !== m.common_labels_new_chat(),
+  );
   const isOwner = $derived(conversation.memberId === auth.memberId);
   const hasShares = $derived(conversationHasShares(conversation));
   const shareEntries = $derived(hasShares ? conversationShareEntries(conversation) : []);
@@ -85,7 +88,7 @@
     variant="ghost"
     size="icon"
     disabled={!interactive.ready}
-    aria-label="Conversation actions"
+    aria-label={m.common_a11y_conversation_actions()}
     class="size-8 shrink-0 rounded-full"
   >
     <Ellipsis class="size-4" />
@@ -124,7 +127,7 @@
             {#if rename.isEditing}
               <input
                 type="text"
-                aria-label="Conversation title"
+                aria-label={m.common_a11y_conversation_title()}
                 class={cn(
                   "w-full min-w-0 bg-transparent text-sm font-medium focus:outline-none",
                   readState.hasUnread && "font-semibold",
@@ -151,10 +154,13 @@
               />
             {/if}
             {#if muteState.isMuted}
-              <BellOff class="text-muted-foreground size-3.5" aria-label="Notifications muted" />
+              <BellOff
+                class="text-muted-foreground size-3.5"
+                aria-label={m.common_status_notifications_muted()}
+              />
             {/if}
             {#if isGenerating}
-              <span class="sr-only">Responding</span>
+              <span class="sr-only">{m.agents_row_responding()}</span>
             {/if}
             <ConversationStatusIcon
               {isGenerating}

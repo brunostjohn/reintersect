@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { CollapsibleTrigger } from "#lib/components/ui/collapsible/index.js";
   import { cn } from "#lib/utils.js";
   import type { Snippet } from "svelte";
@@ -20,7 +21,7 @@
   {#if children}
     {@render children?.()}
   {:else}
-    <p class="font-medium">Used {count} sources</p>
+    <p class="font-medium">{m.ui_sources_used({ count })}</p>
     <ChevronDownIcon class="h-4 w-4" />
   {/if}
 </CollapsibleTrigger>

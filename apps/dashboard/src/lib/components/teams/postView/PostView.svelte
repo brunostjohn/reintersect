@@ -5,6 +5,7 @@
   import type { ConversationEvent } from "$lib/components/teams/postView/types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { NotificationKeys } from "@reintersect/effect/schema";
+  import { m } from "@reintersect/copy/messages";
   import {
     MaybeStaticContent,
     provideDecisionContext,
@@ -231,7 +232,7 @@
 {/if}
 
 <article
-  aria-label="Original post"
+  aria-label={m.circles_post_original_label()}
   class="relative mx-auto flex max-w-screen-xl flex-col gap-6 p-4 pb-3 pt-4 sm:p-6 sm:pb-3 lg:p-8 lg:pb-3 lg:pt-4"
   inert={startCovered && !isEditing}
 >
@@ -338,7 +339,7 @@
   <AppConversationNotice {post} />
 
   <div class="-mb-2 flex min-h-8 items-center gap-3">
-    <p class="text-lg font-semibold">Activity</p>
+    <p class="text-lg font-semibold">{m.circles_post_activity_heading()}</p>
 
     <ReplyCounter {post} />
 
@@ -399,7 +400,9 @@
     />
   {/snippet}
   {#snippet permalinkNotFound()}
-    <p class="p-8 text-center text-muted-foreground">The linked reply is no longer available.</p>
+    <p class="p-8 text-center text-muted-foreground">
+      {m.circles_post_reply_not_found()}
+    </p>
   {/snippet}
 
   {#snippet listSkeleton()}

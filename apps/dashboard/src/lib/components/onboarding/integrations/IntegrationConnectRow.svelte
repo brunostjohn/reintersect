@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { IntegrationProviderValue } from "@reintersect/backend/schema";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
+  import { m } from "@reintersect/copy/messages";
   import { integrationProviderLabel } from "@reintersect/effect/schema";
   import { Button, syncShimmerPhase } from "@reintersect/ui";
   import { Array, Match, Option } from "effect";
@@ -22,15 +23,15 @@
   const connectedLabel = $derived(
     Option.fromNullable(connect.connected?.accountLabel).pipe(
       Option.match({
-        onNone: () => "Connected",
-        onSome: (accountLabel) => `Connected as ${accountLabel}`,
+        onNone: () => m.common_status_connected(),
+        onSome: (accountLabel) => m.onboarding_integration_connected_as({ accountLabel }),
       }),
     ),
   );
   const secondaryOverride = $derived(
     Match.value(connect.phase).pipe(
-      Match.when("waiting", () => Option.some("Finish in the other tab.")),
-      Match.when("failed", () => Option.some(`Couldn't reach ${label}. Try again.`)),
+      Match.when("waiting", () => Option.some(m.onboarding_integration_finish_in_other_tab())),
+      Match.when("failed", () => Option.some(m.onboarding_integration_unreachable({ label }))),
       Match.orElse(() => Option.none<string>()),
     ),
   );
@@ -54,7 +55,7 @@
         </p>
       {:else if connect.phase === "waiting"}
         <p class="shimmer text-[13px] text-muted-foreground" {@attach syncShimmerPhase}>
-          Waiting for {label}
+          {m.onboarding_tools_waiting_for({ name: label })}
         </p>
         {#if connect.popupBlocked && connect.authorizeUrl !== null}
           <Button
@@ -65,7 +66,7 @@
             target="_blank"
             rel="noopener noreferrer"
           >
-            Open {label}
+            {m.onboarding_integration_open({ label })}
           </Button>
         {/if}
         <Button
@@ -74,7 +75,7 @@
           class="h-8 px-2 text-[13px] text-muted-foreground"
           onclick={() => void connect.begin()}
         >
-          Try again
+          {m.common_actions_try_again()}
         </Button>
       {:else}
         <Button
@@ -83,7 +84,7 @@
           class="h-8 px-3 text-[13px]"
           onclick={() => void connect.begin()}
         >
-          Connect
+          {m.common_actions_connect()}
         </Button>
       {/if}
     </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ZeroVirtualListController } from "$lib/components/zero";
   import type { AppConversation } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { EXCLUDED_APP_STREAMS_MAX, queries } from "@reintersect/zero";
   import { Array, Option, pipe } from "effect";
   import { goto } from "$app/navigation";
@@ -101,7 +102,7 @@
 {#if circle}
   <div class="flex flex-col gap-3">
     {#if streamsQuery.error}
-      <p class="py-10 text-center text-sm text-muted-foreground">Couldn't load app streams.</p>
+      <p class="py-10 text-center text-sm text-muted-foreground">{m.circles_apps_load_failed()}</p>
     {:else if streamsQuery.notFound && permissions.query.complete}
       <AppStreamsEmptyState {isAdmin} {teamSlug} />
     {:else if streams.length > 0 && teamId !== null}

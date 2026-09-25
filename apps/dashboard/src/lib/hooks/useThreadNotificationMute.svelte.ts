@@ -1,4 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { mutators, queries, type Schema } from "@reintersect/zero";
 import { useCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
 import { useZero, useZeroQuery, type Z } from "$lib/components/zero";
@@ -63,10 +64,10 @@ class ThreadNotificationMuteStore {
       void server.then(
         (result) => {
           if (result.type === "error") {
-            standardErrorHandler("Failed to update thread notifications", result.error);
+            standardErrorHandler(m.errors_thread_notifications_update_failed(), result.error);
           }
         },
-        (error) => standardErrorHandler("Failed to update thread notifications", error),
+        (error) => standardErrorHandler(m.errors_thread_notifications_update_failed(), error),
       );
 
       const optimistic = await client.catch(() => ({ type: "error" as const }));

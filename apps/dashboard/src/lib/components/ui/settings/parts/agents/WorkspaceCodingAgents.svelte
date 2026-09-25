@@ -4,9 +4,9 @@
 
 <script lang="ts">
   import type { WorkspaceCodingRepository, WorkspaceCodingTotals } from "./workspaceCodingMemory";
+  import { m } from "@reintersect/copy/messages";
   import { Button, buttonVariants, Skeleton } from "@reintersect/ui";
   import { relativeDayLabel } from "$lib/components/agents/parts/relativeDayLabel";
-  import { pluralize } from "$lib/components/agents/parts/sentence";
   import { clientIconFor } from "$lib/components/ui/settings/parts/mcp/clientIcon";
   import {
     HOST_CLIENTS,
@@ -31,34 +31,34 @@
   const listed = $derived(showAll ? repositories : repositories.slice(0, LISTED_REPOSITORY_LIMIT));
   const remaining = $derived(Math.max(repositories.length - LISTED_REPOSITORY_LIMIT, 0));
   const showAllLabel = $derived.by(() => {
-    if (showAll) return "Show fewer";
+    if (showAll) return m.common_actions_show_fewer();
 
-    return remaining === 1 ? "Show 1 more repository" : `Show ${remaining} more repositories`;
+    return m.common_counts_show_more_repositories({ count: remaining });
   });
   const totalsLine = $derived.by(() => {
     if (totals.contributorCount === 0) {
-      return "No one has contributed to this workspace's memory yet.";
+      return m.settings_agents_coding_totals_empty();
     }
-
-    const members = pluralize(totals.contributorCount, "member");
-    const verb = totals.contributorCount === 1 ? "has" : "have";
 
     if (totals.repositoryCount === 0) {
-      return `${members} ${verb} contributed. No coding agent has run here yet.`;
+      return m.settings_agents_coding_totals_no_runs({ count: totals.contributorCount });
     }
 
-    return `${members} ${verb} contributed, across ${pluralize(totals.repositoryCount, "repository", "repositories")}.`;
+    return m.settings_agents_coding_totals_across({
+      count: totals.contributorCount,
+      repositories: m.common_counts_repositories({ count: totals.repositoryCount }),
+    });
   });
 </script>
 
 <section
   aria-busy={status === "loading"}
-  aria-label="Coding agents"
+  aria-label={m.settings_agents_coding_heading()}
   class="overflow-hidden rounded-xl border border-muted-foreground/20"
   {...testIdProps("workspaceCodingAgents")}
 >
   <header class="px-4 py-4 sm:px-5">
-    <h3 class="text-sm font-medium">Coding agents</h3>
+    <h3 class="text-sm font-medium">{m.settings_agents_coding_heading()}</h3>
     {#if status === "loading"}
       <span class="mt-px block text-[13px]">
         <Skeleton class="inline-block h-3 w-64 max-w-[70vw] align-middle" />
@@ -92,7 +92,7 @@
   {:else if status === "failed"}
     <div class="border-t border-border/60 px-4 py-4 sm:px-5">
       <p class="text-[13px] text-muted-foreground" role="status">
-        Couldn't read the workspace counts.
+        {m.settings_agents_coding_load_failed()}
       </p>
       <Button
         variant="ghost"
@@ -100,20 +100,19 @@
         class="-ml-2 mt-2 h-8 px-2 text-[13px] text-muted-foreground"
         onclick={onretry}
       >
-        Try again
+        {m.common_actions_try_again()}
       </Button>
     </div>
   {:else if repositories.length === 0}
     <div class="border-t border-border/60 px-4 py-4 sm:px-5">
       <p class="text-[13px] text-muted-foreground" role="status">
-        Sessions from Claude Code, Cursor and Codex land here once someone installs the plugin and
-        signs in.
+        {m.settings_agents_coding_empty()}
       </p>
       <a
         class={buttonVariants({ size: "sm", variant: "outline", class: "mt-3 h-8 text-[13px]" })}
         href="/settings/mcp"
       >
-        Install the plugin
+        {m.common_actions_install_the_plugin()}
       </a>
     </div>
   {:else}
@@ -140,16 +139,16 @@
             >
               {#if row.branchCount > 0}
                 <span class="tabular-nums">
-                  {pluralize(row.branchCount, "branch", "branches")}
+                  {m.settings_agents_coding_branch_count({ count: row.branchCount })}
                 </span>
                 <span aria-hidden="true">·</span>
               {/if}
               <span class="tabular-nums">
-                {pluralize(row.sessionCount, "session")}
+                {m.settings_agents_coding_session_count({ count: row.sessionCount })}
               </span>
               <span aria-hidden="true">·</span>
               <span class="tabular-nums">
-                {pluralize(row.contributorCount, "person", "people")}
+                {m.settings_agents_coding_person_count({ count: row.contributorCount })}
               </span>
               <span class="flex items-center gap-2">
                 {#each row.hosts as host (host.host)}
@@ -157,7 +156,9 @@
                   <span class="flex items-center gap-1" title={HOST_LABELS[host.host]}>
                     <HostIcon class="size-3.5 shrink-0" aria-hidden="true" />
                     <span class="tabular-nums">{host.sessionCount}</span>
-                    <span class="sr-only">{HOST_LABELS[host.host]} sessions</span>
+                    <span class="sr-only"
+                      >{m.settings_agents_coding_host_sessions({ host: HOST_LABELS[host.host] })}</span
+                    >
                   </span>
                 {/each}
               </span>

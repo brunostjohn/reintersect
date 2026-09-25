@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import { m } from "@reintersect/copy/messages";
   import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
@@ -36,16 +37,14 @@
     >
       <Drawer.Close
         class="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label="Back to actions"
+        aria-label={m.ui_action_sheet_back_to_actions()}
       >
         <ArrowLeft class="size-5" />
       </Drawer.Close>
       <Drawer.Title class="text-lg font-semibold">{title()}</Drawer.Title>
     </div>
     {#if !mobileDescription}
-      <Drawer.Description class="sr-only"
-        >Choose an option or go back to the action menu.</Drawer.Description
-      >
+      <Drawer.Description class="sr-only">{m.ui_action_sheet_sub_description()}</Drawer.Description>
     {/if}
     <div
       class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]"

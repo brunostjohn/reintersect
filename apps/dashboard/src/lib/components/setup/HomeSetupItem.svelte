@@ -2,6 +2,7 @@
   import type { SetupItem, SetupItemId } from "./items";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { labelSegments } from "./items";
   import { SETUP_PART_BY_ID } from "./parts";
@@ -59,7 +60,7 @@
       "absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/setup-item:opacity-100 max-md:opacity-100",
       variant === "chip" ? "right-1" : "right-7",
     )}
-    aria-label={`Skip ${item.label}`}
+    aria-label={m.sidebar_setup_skip_item({ label: item.label })}
     data-setup-skip={item.id}
     onclick={() => onSkip(item.id)}
   >

@@ -3,6 +3,7 @@ import type {
   ApiKeyTableSource,
   ApiKeyZeroSource,
 } from "$lib/components/ui/settings/parts/developer/types";
+import { m } from "@reintersect/copy/messages";
 import { getApiKeyMetadata } from "@reintersect/effect/schema";
 import { Array, Option, Order, pipe } from "effect";
 
@@ -30,7 +31,9 @@ export const maskApiKey = ({ prefix, start }: Pick<ApiKeyTableSource, "prefix" |
 
 export const formatApiKeyDate = (value: Date | number | string | null | undefined) => {
   const epochMillis = toEpochMillis(value);
-  return epochMillis === null ? "Never" : API_KEY_DATE_FORMATTER.format(epochMillis);
+  return epochMillis === null
+    ? m.settings_user_api_keys_never()
+    : API_KEY_DATE_FORMATTER.format(epochMillis);
 };
 
 export const getApiKeyStatus = (
@@ -92,10 +95,13 @@ export const deriveApiKeyTableRow = (source: ApiKeyTableSource, now: number) => 
   return {
     access: source.access,
     id: source.id,
-    lastUsed: lastUsedAt === null ? "Never" : API_KEY_DATE_FORMATTER.format(lastUsedAt),
+    lastUsed:
+      lastUsedAt === null
+        ? m.settings_user_api_keys_never()
+        : API_KEY_DATE_FORMATTER.format(lastUsedAt),
     lastUsedAt,
     maskedKey: maskApiKey(source),
-    name: source.name?.trim() || "Unnamed key",
+    name: source.name?.trim() || m.settings_user_api_keys_unnamed_key(),
     status: getApiKeyStatus(source, now),
   };
 };

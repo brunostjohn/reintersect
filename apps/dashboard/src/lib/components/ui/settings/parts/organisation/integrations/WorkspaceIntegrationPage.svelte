@@ -2,6 +2,7 @@
 <script lang="ts">
   import type { IntegrationProviderValue } from "@reintersect/backend/schema";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { integrationProviderLabel } from "@reintersect/effect/schema";
   import { Button, Skeleton } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
@@ -44,15 +45,18 @@
   const ACTION_CLASS =
     "h-8 rounded-full bg-brand-600 px-3 text-[13px] text-white hover:bg-brand-700 disabled:bg-brand-600/60 disabled:text-white/80";
   const EVERYONE_DESCRIPTIONS = {
-    Github: "Their pull requests and reviews become workspace memory for every circle.",
-    Linear: "Their issues and comments become workspace memory for every circle.",
-    Granola: "Meeting notes and transcripts from these folders become memory for every circle.",
+    Github: m.settings_workspace_integrations_everyone_github(),
+    Linear: m.settings_workspace_integrations_everyone_linear(),
+    Granola: m.settings_workspace_integrations_everyone_granola(),
   } satisfies Record<IntegrationProviderValue, string>;
-  const LINKABLE_NOUNS = {
-    Github: "repositories",
-    Linear: "teams",
-    Granola: "folders",
-  } satisfies Record<IntegrationProviderValue, string>;
+  const CONNECT_PROMPTS = {
+    Github: (providerLabel: string) =>
+      m.settings_workspace_integrations_connect_prompt_github({ providerLabel }),
+    Linear: (providerLabel: string) =>
+      m.settings_workspace_integrations_connect_prompt_linear({ providerLabel }),
+    Granola: (providerLabel: string) =>
+      m.settings_workspace_integrations_connect_prompt_granola({ providerLabel }),
+  } satisfies Record<IntegrationProviderValue, (providerLabel: string) => string>;
 
   interface Props {
     provider: IntegrationProviderValue;
@@ -110,7 +114,11 @@
   const linkedIds = $derived(links.linkedIdsFor(provider));
   const linkState = $derived(links.linkStateFor(provider));
   const importFor = $derived(links.importFor(provider));
-  const linkedLabel = $derived(linkedIds.size === 0 ? "None linked" : `${linkedIds.size} linked`);
+  const linkedLabel = $derived(
+    linkedIds.size === 0
+      ? m.common_labels_none_linked()
+      : m.common_counts_linked({ count: linkedIds.size }),
+  );
   const circleLinks = $derived(links.circleLinksFor(provider));
   const usageLoading = $derived(!links.circleLinksComplete(provider) && circleLinks.length === 0);
 
@@ -139,7 +147,11 @@
     const result = await server.catch((error) => ({ type: "error" as const, error }));
 
     if (result.type === "error") {
-      toast.error(`Failed to disconnect ${integrationProviderLabel(provider)}`);
+      toast.error(
+        m.settings_workspace_integrations_disconnect_failed({
+          providerLabel: integrationProviderLabel(provider),
+        }),
+      );
     }
   };
 </script>
@@ -153,9 +165,9 @@
   >
     {#if connect.isConnecting(provider)}
       <LoaderCircle class="size-3.5 animate-spin" />
-      Connecting
+      {m.common_status_connecting()}
     {:else}
-      {row === null ? "Connect" : "Reconnect"}
+      {row === null ? m.common_actions_connect() : m.common_actions_reconnect()}
     {/if}
   </Button>
 {/snippet}
@@ -246,7 +258,7 @@
 
   <SettingsPageShell
     title={definition.title}
-    back={{ href: DIRECTORY_HREF, label: "Integrations" }}
+    back={{ href: DIRECTORY_HREF, label: m.common_labels_integrations() }}
     {heading}
   >
     {#if !settled}
@@ -257,14 +269,16 @@
     {:else if row === null}
       <div class={FRAME_CLASS}>
         <p class="px-4 py-3 text-[13px] leading-snug text-muted-foreground">
-          Connect {definition.title} to link {LINKABLE_NOUNS[provider]} for the whole workspace.
+          {CONNECT_PROMPTS[provider](definition.title)}
         </p>
       </div>
     {:else}
       <div class="space-y-4">
         <IntegrationSection
-          title="Where it's used"
-          description="Circles that link {definition.title} from their own settings."
+          title={m.settings_workspace_integrations_usage_title()}
+          description={m.settings_workspace_integrations_usage_description({
+            providerLabel: definition.title,
+          })}
         >
           <WorkspaceIntegrationUsage
             {provider}
@@ -275,12 +289,14 @@
         </IntegrationSection>
 
         {#if live}
-          <IntegrationSection title="Settings">
+          <IntegrationSection title={m.common_labels_settings()}>
             <div class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
               <div class="min-w-0 flex-1 basis-56">
-                <p class="text-[13px] font-medium leading-tight">Import history</p>
+                <p class="text-[13px] font-medium leading-tight">
+                  {m.common_labels_import_history()}
+                </p>
                 <p class="mt-px text-[11px] leading-snug text-muted-foreground">
-                  How far back Reintersect reads. Changing it re-imports every linked item.
+                  {m.settings_workspace_integrations_history_description()}
                 </p>
               </div>
               <ConnectorHistorySelect
@@ -296,7 +312,7 @@
           </IntegrationSection>
 
           <IntegrationSection
-            title="For everyone"
+            title={m.settings_workspace_integrations_everyone_title()}
             description={EVERYONE_DESCRIPTIONS[provider]}
             aside={everyoneAside}
           >
@@ -304,10 +320,10 @@
           </IntegrationSection>
         {/if}
 
-        <IntegrationSection title="Disconnect">
+        <IntegrationSection title={m.settings_workspace_integrations_disconnect_section_title()}>
           <div class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
             <p class="min-w-0 flex-1 basis-56 text-[13px] leading-snug text-muted-foreground">
-              Links and imported memory stay; nothing new comes in until you reconnect.
+              {m.settings_workspace_integrations_disconnect_section_description()}
             </p>
             <Button
               variant="outline"
@@ -315,7 +331,9 @@
               class="ml-auto h-8 shrink-0 rounded-full px-3 text-[13px] text-destructive hover:text-destructive"
               onclick={() => (disconnectOpen = true)}
             >
-              Disconnect {definition.title}
+              {m.settings_workspace_integrations_disconnect_provider({
+                providerLabel: definition.title,
+              })}
             </Button>
           </div>
         </IntegrationSection>

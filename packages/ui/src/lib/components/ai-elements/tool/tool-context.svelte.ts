@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { getContext, setContext } from "svelte";
 import { watch } from "runed";
 
@@ -55,10 +56,10 @@ export class ToolClass {
 
   get statusBadge() {
     let labels = {
-      "input-streaming": "Pending",
-      "input-available": "Running",
-      "output-available": "Completed",
-      "output-error": "Error",
+      "input-streaming": m.ui_tool_status_pending(),
+      "input-available": m.common_status_running(),
+      "output-available": m.ui_tool_status_completed(),
+      "output-error": m.common_feedback_error(),
     } as const;
 
     return {

@@ -9,6 +9,16 @@ This package owns the Svelte Tiptap editor: editor components, node views, stati
 - `src/stories/` holds the Storybook stories (`pnpm --filter @reintersect/tiptap-svelte storybook`). Their Vitest browser smoke tests are opt-in via `STORYBOOK_VITEST=1` and need Playwright's `chromium-headless-shell`; plain `test` skips them.
 - Package-internal imports use `#svelte/...` and `#lib/svelte/...` (the `#*` → `./src/*` mapping); imports from the core package use `@reintersect/tiptap/isomorphic`, `/isomorphic/codeBlock`, or `/lib`.
 
+## Copy
+
+- Every user-visible string in this package (placeholders, slash-menu titles, bubble-menu labels,
+  toasts, aria labels, card text) lives in `packages/copy/messages/en/editor.json`,
+  `editor-references.json` or `mentions.json` and is rendered through `m.<key>()` from
+  `@reintersect/copy/messages`. Load the `app-copy` skill before adding copy; `pnpm lint:copy`
+  fails on hardcoded literals here.
+- Messages are locale-static, so the static-render cache assumption (contexts never affect
+  `renderHTML` output) still holds. A second locale would have to enter the cache key.
+
 ## Data Access
 
 - This package may use `@reintersect/zero` and `@reintersect/zero-svelte` for editor-owned interactive UI. Those imports must never move into `@reintersect/tiptap`.

@@ -4,6 +4,7 @@
 
 <script lang="ts">
   import type { MentionMemoryFact } from "#svelte/nodes/mention/memoryFacts.svelte.ts";
+  import { m } from "@reintersect/copy/messages";
   import { cn, relativeAge } from "@reintersect/ui";
 
   interface Props {
@@ -35,9 +36,12 @@
 </script>
 
 {#if noun && lines.length > 0}
-  <section class={cn("border-t border-border/60", className)} aria-label="What your {noun} know">
+  <section
+    class={cn("border-t border-border/60", className)}
+    aria-label={m.mentions_memory_facts_title({ noun })}
+  >
     <p class="text-[11px] font-medium leading-[1.3] text-muted-foreground/70">
-      What your {noun} know
+      {m.mentions_memory_facts_title({ noun })}
     </p>
     <ul class="mt-1.5 flex flex-col gap-1">
       {#each lines as line (line.id)}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button, createSvelteTable, FlexRender, Input, Table } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import {
@@ -74,7 +75,7 @@
   <div class="w-full">
     <div class="flex items-center pb-4">
       <Input
-        placeholder="Filter emails..."
+        placeholder={m.settings_workspace_members_filter_placeholder()}
         class="max-w-sm"
         bind:value={searchValue}
         disabled={!membersQuery.current}
@@ -112,7 +113,9 @@
             </Table.Row>
           {:else}
             <Table.Row>
-              <Table.Cell colspan={columns.length} class="h-24 text-center">No results.</Table.Cell>
+              <Table.Cell colspan={columns.length} class="h-24 text-center">
+                {m.common_feedback_no_results()}
+              </Table.Cell>
             </Table.Row>
           {/each}
         </Table.Body>
@@ -120,7 +123,7 @@
     {:else}
       <div class="flex flex-col items-center gap-1 p-4 text-muted-foreground">
         <LoaderCircle class="animate-spin" />
-        <p>Fetching members...</p>
+        <p>{m.settings_workspace_members_fetching()}</p>
       </div>
     {/if}
   </div>
@@ -133,7 +136,7 @@
       }}
       disabled={!table.getCanPreviousPage()}
     >
-      Previous
+      {m.common_actions_previous()}
     </Button>
     <Button
       variant="outline"
@@ -143,7 +146,7 @@
       }}
       disabled={!table.getCanNextPage()}
     >
-      Next
+      {m.common_actions_next()}
     </Button>
   </div>
 </div>

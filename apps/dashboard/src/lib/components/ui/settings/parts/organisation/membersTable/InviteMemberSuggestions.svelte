@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { InviteMemberSuggestion } from "./useInviteMemberSuggestions.svelte";
+  import { m } from "@reintersect/copy/messages";
   import { Facehash } from "@reintersect/facehash";
   import { Command } from "@reintersect/ui";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
@@ -13,7 +14,7 @@
 
 <Command.Root shouldFilter={false}>
   <Command.List>
-    <Command.Group heading="Already in this workspace or invited">
+    <Command.Group heading={m.settings_workspace_invite_suggestions_heading()}>
       {#each suggestions as suggestion (`${suggestion.kind}-${suggestion.id}`)}
         <Command.Item value={`${suggestion.kind}-${suggestion.id}`} disabled class="opacity-70">
           {#if suggestion.kind === "member"}
@@ -29,7 +30,9 @@
             <span>{suggestion.title}</span>
             <span class="text-xs text-muted-foreground">
               {suggestion.subtitle}
-              {suggestion.kind === "member" && suggestion.isCurrentUser ? " · You" : ""}
+              {suggestion.kind === "member" && suggestion.isCurrentUser
+                ? m.settings_workspace_invite_suggestion_you_suffix()
+                : ""}
             </span>
           </div>
         </Command.Item>

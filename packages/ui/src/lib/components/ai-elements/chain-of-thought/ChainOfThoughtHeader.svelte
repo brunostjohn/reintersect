@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import { getChainOfThoughtContext } from "#lib/components/ai-elements/chain-of-thought/chain-of-thought-context.svelte.js";
   import { CollapsibleTrigger } from "#lib/components/ui/collapsible/index.js";
@@ -27,7 +28,7 @@
     {#if children}
       {@render children()}
     {:else}
-      Chain of Thought
+      {m.ui_chain_of_thought_title()}
     {/if}
   </span>
   <ChevronDownIcon

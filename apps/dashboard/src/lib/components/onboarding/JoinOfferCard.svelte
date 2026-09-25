@@ -2,6 +2,7 @@
   import type { DomainJoinOffer } from "$lib/components/authGuard/types";
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
@@ -40,8 +41,8 @@
     toast.error(message);
   };
 
-  const handleJoinFailure = handleFailure("Couldn't join the workspace. Try again.");
-  const handleDismissFailure = handleFailure("Couldn't save that choice. Try again.");
+  const handleJoinFailure = handleFailure(m.onboarding_join_failed());
+  const handleDismissFailure = handleFailure(m.onboarding_join_offer_dismiss_failed());
 
   const acceptMutation = createMutation(() =>
     eq.mutationOptions({
@@ -96,11 +97,7 @@
     }),
   );
 
-  const memberLine = $derived(
-    offer.memberCount === 1
-      ? "1 person is already here."
-      : `${offer.memberCount} people are already here.`,
-  );
+  const memberLine = $derived(m.auth_workspace_member_count({ count: offer.memberCount }));
   const busy = $derived(
     acceptMutation.isPending || dismissMutation.isPending || logoutMutation.isPending,
   );
@@ -120,7 +117,9 @@
 <div class="align-center flex min-h-full w-full flex-row justify-center gap-4">
   <div class="my-auto flex w-full max-w-sm flex-col gap-6 pb-24">
     <div class="flex flex-col items-center gap-6 text-center">
-      <BrandHeader description="Join {offer.name}?" />
+      <BrandHeader
+        description={m.onboarding_join_offer_description({ workspaceName: offer.name })}
+      />
 
       <div class="mx-auto flex w-fit items-center gap-2" data-testid="joinOfferOrg">
         <OrgAvatarWrapper
@@ -139,8 +138,7 @@
 
       <div class="flex flex-col gap-2">
         <p class="text-sm">
-          {offer.name}
-          claimed the domain of {email}, so you can join with this email.
+          {m.onboarding_join_offer_domain_notice({ workspaceName: offer.name, email })}
         </p>
         <p class="text-sm text-muted-foreground">{memberLine}</p>
       </div>
@@ -153,13 +151,15 @@
         >
           {#if acceptMutation.isPending}
             <LoaderCircle class="size-4 animate-spin" />
-            Joining…
+            {m.onboarding_join_offer_joining()}
           {:else}
-            Join {offer.name}
+            {m.onboarding_join_offer_join({ workspaceName: offer.name })}
           {/if}
         </Button>
 
-        <Button variant="ghost" class="w-full" onclick={notNow} disabled={busy}>Not now</Button>
+        <Button variant="ghost" class="w-full" onclick={notNow} disabled={busy}
+          >{m.common_actions_not_now()}</Button
+        >
 
         <div class="flex flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
           <button
@@ -170,9 +170,9 @@
           >
             {#if dismissMutation.isPending}
               <LoaderCircle class="size-4 animate-spin" />
-              Saving…
+              {m.common_status_saving()}
             {:else}
-              Don't ask again
+              {m.onboarding_join_offer_dont_ask_again()}
             {/if}
           </button>
         </div>
@@ -186,10 +186,10 @@
           >
             {#if logoutMutation.isPending}
               <LoaderCircle class="size-4 animate-spin" />
-              Signing out…
+              {m.common_status_signing_out()}
             {:else}
               <ArrowLeftIcon class="size-4" />
-              Use a different account
+              {m.onboarding_use_different_account()}
             {/if}
           </button>
         </div>

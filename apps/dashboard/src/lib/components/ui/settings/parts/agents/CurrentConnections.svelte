@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ConnectedProviderRecord } from "./providerRow";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import AddConnections from "$lib/components/ui/settings/parts/agents/AddConnections.svelte";
   import { useZeroQuery } from "$lib/components/zero";
@@ -24,9 +25,11 @@
 </script>
 
 <div class="space-y-2 mb-8">
-  <span class="block text-sm font-medium text-muted-foreground">Providers</span>
+  <span class="block text-sm font-medium text-muted-foreground"
+    >{m.settings_agents_providers_heading()}</span
+  >
   <nav
-    aria-label="{agentNoun.titlePlural} settings"
+    aria-label={m.common_labels_noun_settings({ nounTitlePlural: agentNoun.titlePlural })}
     class="overflow-hidden rounded-xl border border-muted-foreground/20"
   >
     {#if providersQuery.error}
@@ -41,7 +44,7 @@
           data-testid="providers-refreshing"
         >
           <LoaderCircle class="size-3.5 animate-spin" />
-          Refreshing
+          {m.common_status_refreshing()}
         </div>
       {/if}
 

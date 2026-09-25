@@ -13,6 +13,7 @@ import type {
   SearchResult,
 } from "./types";
 import { hasActorIdentitySource } from "@reintersect/effect/clientUtils";
+import { m } from "@reintersect/copy/messages";
 import { queries } from "@reintersect/zero";
 import { SEARCH_TERM_MAX_LENGTH } from "@reintersect/zero/helpers";
 import { Match, Option } from "effect";
@@ -92,7 +93,7 @@ export const ZERO_AGENT_CONVERSATION_LIMIT = 8;
 export const ZERO_LOCAL_LIMIT = 8;
 export const ZERO_TITLE_QUERY_OPTIONS = { ttl: "5s" } as const;
 
-const UNTITLED_POST = "Untitled conversation";
+const UNTITLED_POST = m.common_labels_untitled_conversation();
 
 const searchAuthorOf = (author: ActorIdentitySource | undefined) =>
   Option.fromNullable(author).pipe(

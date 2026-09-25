@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CodingToolPart, PullRequestOutput } from "./codingActivity";
+  import { m } from "@reintersect/copy/messages";
   import { analytics } from "$lib/analytics";
   import ChainStep from "./ChainStep.svelte";
   import CommandActivity from "./CommandActivity.svelte";
@@ -105,11 +106,11 @@
             class="text-muted-foreground mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 font-mono text-[11px]"
           >
             {#if toolError.expectedHash}
-              <dt>Version read</dt>
+              <dt>{m.agents_activity_tool_error_version_read()}</dt>
               <dd class="truncate">{toolError.expectedHash}</dd>
             {/if}
             {#if toolError.currentHash}
-              <dt>Version now</dt>
+              <dt>{m.agents_activity_tool_error_version_now()}</dt>
               <dd class="truncate">{toolError.currentHash}</dd>
             {/if}
           </dl>
@@ -122,7 +123,7 @@
         {/if}
 
         {#if toolError.similarPaths?.length}
-          <p class="text-muted-foreground mt-2">Similar paths</p>
+          <p class="text-muted-foreground mt-2">{m.agents_activity_tool_error_similar_paths()}</p>
           <ul class="mt-1 space-y-0.5">
             {#each toolError.similarPaths as similarPath (similarPath)}
               <li><code class="text-foreground font-mono text-[11px]">{similarPath}</code></li>
@@ -131,7 +132,7 @@
         {/if}
 
         {#if toolError.acceptedForms?.length}
-          <p class="text-muted-foreground mt-2">Allowed values</p>
+          <p class="text-muted-foreground mt-2">{m.agents_activity_tool_error_allowed_values()}</p>
           <ul class="mt-1 space-y-0.5">
             {#each toolError.acceptedForms as acceptedForm (acceptedForm)}
               <li><code class="text-foreground font-mono text-[11px]">{acceptedForm}</code></li>
@@ -145,7 +146,9 @@
 
         {#if toolError.correlationId}
           <code class="text-muted-foreground mt-2 block font-mono text-[11px]">
-            Support reference: {toolError.correlationId}
+            {m.agents_activity_tool_error_support_reference({
+              correlationId: toolError.correlationId,
+            })}
           </code>
         {/if}
       </div>

@@ -1,5 +1,6 @@
 import type { SetupItemSlug } from "@reintersect/zero";
 import type { AgentNounForms } from "$lib/preferences/types";
+import { m } from "@reintersect/copy/messages";
 import { SETUP_ITEM_SLUGS } from "@reintersect/zero";
 
 export type SetupItemId = SetupItemSlug;
@@ -40,12 +41,12 @@ export const SETUP_ITEM_IDS: readonly SetupItemId[] = SETUP_ITEM_SLUGS;
 
 export const SETUP_PARTS: readonly SetupPart[] = ["talk", "decide", "act"];
 
-export const INVITES_PENDING_NOTE = "Invites sent. Waiting for the first person to join.";
+export const INVITES_PENDING_NOTE = m.sidebar_setup_invites_pending_note();
 
 const planItem = (signals: SetupSignals): SetupItem => ({
   id: "plan",
-  label: "Connect your plan",
-  hint: `Your own Claude or ChatGPT plan powers your ${signals.agentNoun.lowerPlural}`,
+  label: m.sidebar_setup_plan_label(),
+  hint: m.sidebar_setup_plan_hint({ nounPlural: signals.agentNoun.lowerPlural }),
   href: "/onboarding/plan",
   done: signals.hasProvider,
   part: "act",
@@ -53,8 +54,8 @@ const planItem = (signals: SetupSignals): SetupItem => ({
 
 const connectorsItem = (signals: SetupSignals): SetupItem => ({
   id: "connectors",
-  label: "Set up connectors",
-  hint: `Notion, Drive, Figma and more for your ${signals.agentNoun.lowerPlural}`,
+  label: m.sidebar_setup_connectors_label(),
+  hint: m.sidebar_setup_connectors_hint({ nounPlural: signals.agentNoun.lowerPlural }),
   href: "/onboarding/tools#connectors",
   done: signals.connectionCount > 0,
   part: "act",
@@ -62,9 +63,11 @@ const connectorsItem = (signals: SetupSignals): SetupItem => ({
 
 const firstPostItem = (signals: SetupSignals): SetupItem => ({
   id: "first-post",
-  label: `Create a conversation in ${signals.landingCircle?.name ?? "General"}`,
+  label: m.sidebar_setup_first_post_label({
+    circleName: signals.landingCircle?.name ?? m.sidebar_setup_default_circle_name(),
+  }),
   ...(signals.landingCircle ? { circle: signals.landingCircle } : {}),
-  hint: "Say hello where the whole team can see it",
+  hint: m.sidebar_setup_first_post_hint(),
   href: signals.landingPath,
   done: signals.ownPosts >= 1 || signals.ownReplies >= 1,
   part: "decide",
@@ -72,8 +75,8 @@ const firstPostItem = (signals: SetupSignals): SetupItem => ({
 
 const decisionItem = (signals: SetupSignals): SetupItem => ({
   id: "decision",
-  label: "Create a decision",
-  hint: "Resolve a conversation and keep the reasoning",
+  label: m.sidebar_setup_decision_label(),
+  hint: m.sidebar_setup_decision_hint(),
   href: signals.landingPath,
   done: signals.ownDecisions >= 1,
   part: "decide",
@@ -81,8 +84,8 @@ const decisionItem = (signals: SetupSignals): SetupItem => ({
 
 const domainItem = (signals: SetupSignals): SetupItem => ({
   id: "domain",
-  label: "Claim your domain",
-  hint: "Anyone with your email domain joins on their own",
+  label: m.onboarding_domain_title(),
+  hint: m.sidebar_setup_domain_hint(),
   href: "/onboarding/domain",
   done: signals.domainClaimed,
   part: "talk",
@@ -92,8 +95,8 @@ const ownerItems = (signals: SetupSignals): readonly SetupItem[] => [
   planItem(signals),
   {
     id: "invite",
-    label: "Invite people",
-    hint: "Bring the people you work with",
+    label: m.common_labels_invite_people(),
+    hint: m.sidebar_setup_invite_hint(),
     ...(signals.pendingInvites > 0 && signals.memberCount <= 1
       ? { note: INVITES_PENDING_NOTE }
       : {}),
@@ -103,8 +106,8 @@ const ownerItems = (signals: SetupSignals): readonly SetupItem[] => [
   },
   {
     id: "integrations",
-    label: "Set up integrations",
-    hint: "GitHub and Linear, wired into conversations",
+    label: m.sidebar_setup_integrations_label(),
+    hint: m.sidebar_setup_integrations_hint(),
     href: "/onboarding/tools",
     done: signals.githubActive || signals.linearActive,
     part: "act",

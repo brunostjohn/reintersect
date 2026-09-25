@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ExecuteRun } from "./types";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import {
     BorderBeam,
@@ -47,7 +48,7 @@
   /** Spread of the beam's hue drift either side of the agent's own colour, in degrees. */
   const BEAM_HUE_RANGE_DEGREES = 70;
 
-  const STARTING_LINE = { text: "Starting…", key: "starting" };
+  const STARTING_LINE = { text: m.circles_run_starting(), key: "starting" };
 
   interface Props {
     run: ExecuteRun;
@@ -157,7 +158,7 @@
       case "running":
         return runningLine;
       case "awaiting":
-        return blockedLine ?? { text: "Needs an answer", key: "awaiting" };
+        return blockedLine ?? { text: m.circles_run_needs_answer(), key: "awaiting" };
       case "failed":
         return { text: getFailedSummary(displayedMs), key: "failed" };
       case "settled": {
@@ -252,7 +253,7 @@
           variant="ghost"
           size="icon"
           data-run-menu
-          aria-label="{agentNoun.title} run actions"
+          aria-label={m.circles_run_actions_menu_label({ nounTitle: agentNoun.title })}
           class="size-6 shrink-0 rounded-md text-muted-foreground"
         >
           <Ellipsis class="size-4" />

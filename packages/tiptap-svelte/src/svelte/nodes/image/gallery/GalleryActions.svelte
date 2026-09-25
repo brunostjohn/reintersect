@@ -4,6 +4,7 @@
   import type { GalleryItem } from "./types.ts";
   import Download from "@lucide/svelte/icons/download";
   import ExternalLink from "@lucide/svelte/icons/external-link";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import {
     getImageGalleryAnalytics,
@@ -31,7 +32,7 @@
     ...provider?.downloadImageMutationOptions,
     onSuccess: downloadSavedImage,
     onError: () => {
-      toast.error("Could not save image. Try again.");
+      toast.error(m.editor_image_save_failed());
       reportImageGalleryOutcome(analytics, {
         event: "image_gallery_failed",
         properties: { source, reason: "download" },
@@ -45,8 +46,8 @@
     variant="ghost"
     size="icon"
     class="size-11 text-muted-foreground hover:text-foreground [&_svg]:size-5"
-    aria-label={save.isPending ? "Saving image" : SAVE_IMAGE_LABEL}
-    title={save.isPending ? "Saving image…" : SAVE_IMAGE_LABEL}
+    aria-label={save.isPending ? m.editor_image_saving_label() : SAVE_IMAGE_LABEL}
+    title={save.isPending ? m.editor_image_saving() : SAVE_IMAGE_LABEL}
     disabled={save.isPending}
     onclick={() => image?.fileId && save.mutate(image.fileId)}
   >
@@ -60,8 +61,8 @@
     href={image.src}
     target="_blank"
     rel="noopener noreferrer"
-    aria-label="Open original"
-    title="Open original"
+    aria-label={m.common_actions_open_original()}
+    title={m.common_actions_open_original()}
   >
     <ExternalLink aria-hidden="true" />
   </Button>

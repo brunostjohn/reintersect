@@ -1,4 +1,5 @@
 import type { ConversationNudgeKind } from "$lib/analytics/types";
+import { m } from "@reintersect/copy/messages";
 
 export interface NudgeSignals {
   readonly decisionsEnabled: boolean;
@@ -71,15 +72,16 @@ export const commenterSentence = ({ names, includesMe }: CommenterSentenceOption
   const others = names.map((name) => name.trim()).filter((name) => name.length > 0);
   const [first, second] = others;
 
-  if (others.length === 0 && includesMe) return "You've replied.";
-  if (others.length === 0) return "A few people have replied.";
-  if (others.length > MAX_NAMED_COMMENTERS) return `${first}, ${second} and others have replied.`;
-  if (others.length === 1 && includesMe) return `${first} and you have replied.`;
-  if (others.length === 1) return `${first} has replied.`;
-  if (includesMe) return `${first}, ${second} and you have replied.`;
+  if (others.length === 0 && includesMe) return m.circles_nudge_commenters_you();
+  if (others.length === 0) return m.circles_nudge_commenters_few();
+  if (others.length > MAX_NAMED_COMMENTERS)
+    return m.circles_nudge_commenters_two_and_others({ first, second });
+  if (others.length === 1 && includesMe) return m.circles_nudge_commenters_one_and_you({ first });
+  if (others.length === 1) return m.circles_nudge_commenters_one({ first });
+  if (includesMe) return m.circles_nudge_commenters_two_and_you({ first, second });
 
-  return `${first} and ${second} have replied.`;
+  return m.circles_nudge_commenters_two({ first, second });
 };
 
 export const decideNudgeBody = (options: CommenterSentenceOptions) =>
-  `${commenterSentence(options)} Resolve this conversation to record the decision and its reasoning.`;
+  m.circles_nudge_decide_body({ commenters: commenterSentence(options) });

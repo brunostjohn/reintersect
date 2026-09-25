@@ -3,6 +3,7 @@
   import Gavel from "@lucide/svelte/icons/gavel";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, Drawer, mergeProps, Popover, Tooltip, useIsPhone } from "@reintersect/ui";
   import { flushSync } from "svelte";
   import ReplySendButton from "$lib/components/teams/postView/ReplySendButton.svelte";
@@ -47,7 +48,9 @@
     active = emojiPickerOpen || secondaryActionsActive;
   });
 
-  const resolveTooltip = $derived(resolveOnSend ? "Send and resolve" : "Resolve with this reply");
+  const resolveTooltip = $derived(
+    resolveOnSend ? m.circles_reply_send_and_resolve() : m.circles_reply_resolve_with_this_reply(),
+  );
 
   const handleEmojiSelect = (pick: EmojiPick) => {
     emojiSelected = true;
@@ -73,7 +76,7 @@
     variant="ghost"
     class="composer-action relative size-6 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     size="icon"
-    aria-label="Insert emoji"
+    aria-label={m.common_actions_insert_emoji()}
   >
     <SmilePlus />
   </Button>
@@ -87,7 +90,7 @@
       variant="ghost"
       class="composer-action relative size-6 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       size="icon"
-      aria-label="Attach file"
+      aria-label={m.composer_attach_file()}
       onpointerdown={preserveEditorFocus}
       onmousedown={preserveEditorFocus}
       onclick={onAttachFile}
@@ -123,7 +126,7 @@
             aria-describedby={undefined}
             onCloseAutoFocus={handleEmojiCloseAutoFocus}
           >
-            <Drawer.Title class="sr-only">Insert emoji</Drawer.Title>
+            <Drawer.Title class="sr-only">{m.common_actions_insert_emoji()}</Drawer.Title>
             <div class="min-h-0 overflow-y-auto px-2 pt-4">
               <WorkspaceEmojiPicker
                 fullWidth
@@ -164,7 +167,7 @@
                 variant="ghost"
                 size="icon"
                 aria-pressed={resolveOnSend}
-                aria-label="Resolve the conversation with this reply"
+                aria-label={m.circles_reply_resolve_with_reply()}
                 class={cn(
                   "composer-action resolve-toggle relative h-6 w-auto gap-0 rounded-full p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   resolveOnSend
@@ -177,8 +180,8 @@
                   <span
                     class="block whitespace-nowrap pr-2 text-xs font-normal text-muted-foreground"
                   >
-                    <span class="@md:hidden">Resolve</span>
-                    <span class="hidden @md:inline">Reply &amp; resolve</span>
+                    <span class="@md:hidden">{m.circles_resolve_action()}</span>
+                    <span class="hidden @md:inline">{m.circles_reply_and_resolve()}</span>
                   </span>
                 </span>
               </Button>

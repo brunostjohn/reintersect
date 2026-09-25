@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
 
   interface Props {
@@ -30,5 +31,5 @@
 <div class={cn("flex items-center space-x-1", containerSizes[size], className)}>
   <span class={cn("text-primary font-mono", textSizes[size])}>&gt;</span>
   <div class={cn("bg-primary animate-[blink_1s_step-end_infinite]", cursorSizes[size])}></div>
-  <span class="sr-only">Loading</span>
+  <span class="sr-only">{m.common_status_loading()}</span>
 </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import Code from "@lucide/svelte/icons/code";
+  import { m } from "@reintersect/copy/messages";
   import MenuItemBase from "./MenuItemBase.svelte";
 
   interface CodeBlockProps {
@@ -15,4 +16,4 @@
   };
 </script>
 
-<MenuItemBase label="Code block" icon={Code} {pressed} {onPressedChange} />
+<MenuItemBase label={m.editor_code_block()} icon={Code} {pressed} {onPressedChange} />

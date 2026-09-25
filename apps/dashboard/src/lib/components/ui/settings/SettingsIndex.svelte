@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { m } from "@reintersect/copy/messages";
   import { Badge } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import {
@@ -41,14 +42,17 @@
 
 <section class="mx-auto flex h-full max-w-screen-lg flex-col gap-8 px-4 py-6 sm:px-8 lg:hidden">
   <div class="space-y-1">
-    <h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
-    <p class="text-sm text-muted-foreground">Choose what you want to manage.</p>
+    <h1 class="text-2xl font-semibold tracking-tight">{m.common_labels_settings()}</h1>
+    <p class="text-sm text-muted-foreground">{m.settings_user_index_description()}</p>
   </div>
 
   <div class="space-y-8">
     {#each settingsGroups as group (group.id)}
       {#if group.subsections.length > 0}
-        <nav aria-label={`${group.name} settings`} class="space-y-3">
+        <nav
+          aria-label={m.settings_user_index_group_nav_label({ group: group.name })}
+          class="space-y-3"
+        >
           <h2 class="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {group.name}
           </h2>

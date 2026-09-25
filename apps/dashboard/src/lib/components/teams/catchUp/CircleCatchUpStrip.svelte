@@ -4,6 +4,7 @@
   import CircleCheckBig from "@lucide/svelte/icons/circle-check-big";
   import Gavel from "@lucide/svelte/icons/gavel";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { decodeUlidTime } from "@reintersect/database/ulid";
   import { conversationPath } from "@reintersect/effect/schema";
   import { Button } from "@reintersect/ui";
@@ -62,7 +63,9 @@
     return selectCatchUpLines(rows, Date.now(), firstVisit);
   });
 
-  const heading = $derived(firstVisit ? "What this circle has settled" : "Since you last looked");
+  const heading = $derived(
+    firstVisit ? m.circles_catch_up_first_visit_heading() : m.circles_catch_up_heading(),
+  );
   const groups = $derived(
     lines.map((line) => ({ line, icon: GROUP_ICONS[line.kind] ?? Briefcase })),
   );
@@ -131,7 +134,7 @@
         variant="ghost"
         size="icon"
         class="-my-1 -mr-1.5 ml-auto size-7 shrink-0 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-offset-0"
-        aria-label="Dismiss"
+        aria-label={m.common_actions_dismiss()}
         onclick={dismiss}
       >
         <X class="!size-3.5" aria-hidden="true" />

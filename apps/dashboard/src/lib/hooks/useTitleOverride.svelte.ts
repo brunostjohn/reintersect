@@ -1,4 +1,5 @@
 const MAX_TITLE_LENGTH = 100;
+// i18n-ignore: product-name suffix that mirrors the page-title messages when a long title is clamped
 const TITLE_SUFFIX = " | Reintersect";
 
 const clampTitle = (value: string) =>

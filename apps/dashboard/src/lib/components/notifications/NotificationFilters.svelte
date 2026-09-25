@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArchiveRestore from "@lucide/svelte/icons/archive-restore";
   import BellDot from "@lucide/svelte/icons/bell-dot";
+  import { m } from "@reintersect/copy/messages";
   import NotificationFilterToggle from "$lib/components/notifications/NotificationFilterToggle.svelte";
 
   interface Props {
@@ -44,7 +45,7 @@
   /> -->
   <NotificationFilterToggle
     icon={BellDot}
-    label="Unread"
+    label={m.notifications_filter_unread()}
     bind:checked={unread}
     onChecked={() => {
       snoozed = false;
@@ -53,7 +54,7 @@
   />
   <NotificationFilterToggle
     icon={ArchiveRestore}
-    label="Archived"
+    label={m.notifications_filter_archived()}
     isArchived
     bind:checked={archived}
     onChecked={() => {

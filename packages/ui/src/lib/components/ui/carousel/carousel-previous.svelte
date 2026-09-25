@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { WithoutChildren } from "bits-ui";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import { m } from "@reintersect/copy/messages";
   import { Button, type Props } from "#lib/components/ui/button/index.js";
   import { getEmblaContext } from "#lib/components/ui/carousel/context.js";
   import { cn } from "#lib/utils.js";
@@ -33,5 +34,5 @@
   bind:ref
 >
   <ArrowLeft class="size-4" />
-  <span class="sr-only">Previous slide</span>
+  <span class="sr-only">{m.ui_carousel_previous_slide()}</span>
 </Button>

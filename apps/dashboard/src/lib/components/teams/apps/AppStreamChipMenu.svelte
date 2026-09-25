@@ -3,6 +3,7 @@
   import Bell from "@lucide/svelte/icons/bell";
   import Settings from "@lucide/svelte/icons/settings";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
@@ -18,15 +19,13 @@
 
   const { stream, teamSlug }: Props = $props();
 
-  const SUBSCRIPTION_ERROR = "Couldn't update the subscription.";
-
   const subscribe = useZeroMutation(() => ({
     mutator: mutators.appStream.subscribe,
-    errorMessage: SUBSCRIPTION_ERROR,
+    errorMessage: m.circles_apps_subscription_update_failed(),
   }));
   const unsubscribe = useZeroMutation(() => ({
     mutator: mutators.appStream.unsubscribe,
-    errorMessage: SUBSCRIPTION_ERROR,
+    errorMessage: m.circles_apps_subscription_update_failed(),
   }));
 
   const subscribed = $derived(isSubscribed(stream));
@@ -50,12 +49,12 @@
   onCheckedChange={toggleSubscription}
 >
   <Bell class="mr-2 size-4" />
-  Subscribed
+  {m.circles_apps_chip_menu_subscribed()}
 </DropdownContextMenu.CheckboxItem>
 
 <DropdownContextMenu.Separator />
 
 <DropdownContextMenu.Item onSelect={openSettings}>
   <Settings class="mr-2 size-4" />
-  Settings
+  {m.common_labels_settings()}
 </DropdownContextMenu.Item>

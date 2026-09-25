@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
@@ -24,12 +25,12 @@
   const subscribedCount = $derived(streams.filter(isSubscribed).length);
 
   const subscribe = useZeroMutation(() => ({
-    errorMessage: "Couldn't update the subscription.",
+    errorMessage: m.circles_apps_subscription_update_failed(),
     mutator: mutators.appStream.subscribe,
     key: ({ appStreamId }) => appStreamId,
   }));
   const unsubscribe = useZeroMutation(() => ({
-    errorMessage: "Couldn't update the subscription.",
+    errorMessage: m.circles_apps_subscription_update_failed(),
     mutator: mutators.appStream.unsubscribe,
     key: ({ appStreamId }) => appStreamId,
   }));
@@ -53,14 +54,16 @@
 {#if streams.length > 0}
   <DropdownContextMenu.Separator />
   <DropdownContextMenu.Group>
-    <DropdownContextMenu.GroupHeading>App streams</DropdownContextMenu.GroupHeading>
+    <DropdownContextMenu.GroupHeading>{m.circles_apps_label()}</DropdownContextMenu.GroupHeading>
     {#if streams.length > MAX_INLINE_STREAMS}
       <DropdownContextMenu.Item onSelect={openSubscriptions}>
         <span class="flex w-full items-center justify-between gap-3">
-          <span class="min-w-0 truncate">Choose app streams</span>
+          <span class="min-w-0 truncate">{m.circles_apps_notifications_choose()}</span>
           <span class="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-            {subscribedCount}
-            of {streams.length}
+            {m.circles_apps_notifications_subscribed_count({
+              subscribed: subscribedCount,
+              total: streams.length,
+            })}
           </span>
         </span>
       </DropdownContextMenu.Item>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { circlePath, conversationPath, personPath, replyPath } from "@reintersect/effect/schema";
   import {
     getMentionDisplayLabel,
@@ -59,7 +60,7 @@
       ? actorIdentity(post.author, { fallbackId: post.authorId, teamSlug: post.team?.slug })
       : null,
   );
-  const authorName = $derived(author?.name ?? "Unknown author");
+  const authorName = $derived(author?.name ?? m.circles_reference_unknown_author());
   const authorImageUrl = $derived(
     author?.kind === "app"
       ? appAvatarUrl(author.avatar, toolkitLogoUrl)
@@ -98,7 +99,7 @@
       {/snippet}
     </Drawer.Trigger>
     <Drawer.Content class="max-h-[85dvh] overflow-hidden">
-      <Drawer.Title class="sr-only">{title} details</Drawer.Title>
+      <Drawer.Title class="sr-only">{m.circles_reference_details({ name: title })}</Drawer.Title>
       <div class="min-h-0 overflow-y-auto pb-6 pt-2">{@render details()}</div>
     </Drawer.Content>
   </Drawer.Root>
@@ -115,7 +116,7 @@
       align="start"
       sideOffset={6}
       role="dialog"
-      aria-label={`${title} details`}
+      aria-label={m.circles_reference_details({ name: title })}
     >
       {@render details()}
     </HoverCard.Content>
@@ -204,7 +205,7 @@
       authorHref={author?.kind === "member" ? author.href : undefined}
     />
   {:else if postQuery.notFound}
-    <MentionUnavailableCard label="Post unavailable" />
+    <MentionUnavailableCard label={m.circles_reference_post_unavailable()} />
   {:else}
     <MentionCardSkeleton />
   {/if}

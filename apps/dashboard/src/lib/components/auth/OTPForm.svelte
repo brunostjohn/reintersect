@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, Form, InputOTP, Label } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { onMount } from "svelte";
@@ -43,19 +44,19 @@
         form.reset();
         captureException(error);
         const canErrorDoText =
-          error && typeof error === "object" && "message" in error ? error.message : "No message";
+          error && typeof error === "object" && "message" in error ? error.message : "No message"; // i18n-ignore: dev-only error diagnostics
         const canErrorDoStatus =
-          error && typeof error === "object" && "status" in error ? error.status : "No status";
+          error && typeof error === "object" && "status" in error ? error.status : "No status"; // i18n-ignore: dev-only error diagnostics
         const canErrorDoStatusText =
           error && typeof error === "object" && "statusText" in error
             ? error.statusText
-            : "No status text";
+            : "No status text"; // i18n-ignore: dev-only error diagnostics
         const canErrorDoCode =
-          error && typeof error === "object" && "code" in error ? error.code : "No code";
-        toast.error("Something went wrong.", {
+          error && typeof error === "object" && "code" in error ? error.code : "No code"; // i18n-ignore: dev-only error diagnostics
+        toast.error(m.common_feedback_something_went_wrong(), {
           description: dev
-            ? `Message: ${canErrorDoText}\n\nStatus code: ${canErrorDoStatus}\n\nStatus text: ${canErrorDoStatusText}\n\nError code: ${canErrorDoCode}`
-            : "We've encountered an error. Please try again.",
+            ? `Message: ${canErrorDoText}\n\nStatus code: ${canErrorDoStatus}\n\nStatus text: ${canErrorDoStatusText}\n\nError code: ${canErrorDoCode}` // i18n-ignore: dev-only error diagnostics
+            : m.auth_otp_error_description(),
         });
       }
     },
@@ -92,10 +93,10 @@
 
   const genericErrorHandler = async (error: GenericError) => {
     captureException(error);
-    toast.error("Something went wrong.", {
+    toast.error(m.common_feedback_something_went_wrong(), {
       description: dev
-        ? `Message: ${error.message ?? "No message"}\n\nStatus code: ${error.status}\n\nStatus text: ${error.statusText}\n\nError code: ${error.code ?? "No code"}`
-        : "We've encountered an error. Please try again.",
+        ? `Message: ${error.message ?? "No message"}\n\nStatus code: ${error.status}\n\nStatus text: ${error.statusText}\n\nError code: ${error.code ?? "No code"}` // i18n-ignore: dev-only error diagnostics
+        : m.auth_otp_error_description(),
     });
     await goto(resolve("/auth"));
     return;
@@ -158,20 +159,20 @@
   const id = $props.id();
 
   useTitle((titleStore) => {
-    titleStore.title = "Confirm your code | Reintersect";
+    titleStore.title = m.auth_otp_page_title();
   });
 </script>
 
 <div {...props} class={cn("flex flex-col gap-6", className)}>
   <form method="POST" use:enhance>
     <div class="flex flex-col gap-6">
-      <BrandHeader description="Enter the One Time Passcode sent to {page.state.email}." />
+      <BrandHeader description={m.auth_otp_description({ email: page.state.email ?? "" })} />
       <div class="flex flex-col gap-6">
         <div class="grid gap-3" use:otpInputBehavior>
           <Form.Field {form} name="otp">
             <Form.Control>
               {#snippet children({ props })}
-                <Label for="otp-{id}" class="sr-only">One Time Passcode</Label>
+                <Label for="otp-{id}" class="sr-only">{m.auth_otp_label()}</Label>
                 <InputOTP.Root
                   {...props}
                   autofocus={canAutoFocus.current}
@@ -213,7 +214,7 @@
 
         {#if hasInvalidOTP}
           <p class="text-center text-sm font-semibold text-destructive">
-            Invalid OTP. Please try again.
+            {m.auth_otp_invalid()}
           </p>
         {/if}
 
@@ -224,9 +225,9 @@
         >
           {#if $delayed}
             <LoaderCircle class="animate-spin" />
-            Working on it...
+            {m.common_status_working_on_it()}
           {:else}
-            Sign in
+            {m.common_actions_sign_in()}
           {/if}
         </Button>
 
@@ -240,7 +241,7 @@
             class="flex w-fit items-center gap-2 text-center text-sm text-muted-foreground/80 transition-colors hover:text-primary"
           >
             <ArrowLeftIcon class="size-4" />
-            Go back
+            {m.common_actions_go_back()}
           </a>
         </div>
       </div>

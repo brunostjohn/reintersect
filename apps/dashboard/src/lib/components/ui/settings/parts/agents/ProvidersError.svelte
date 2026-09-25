@@ -1,6 +1,7 @@
 <script lang="ts">
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
 
   interface Props {
@@ -18,12 +19,12 @@
   <span class="mb-4 rounded-full bg-destructive/10 p-3 text-destructive" aria-hidden="true">
     <TriangleAlert class="size-5" />
   </span>
-  <h4 class="font-medium">Couldn't load your providers. Try again.</h4>
+  <h4 class="font-medium">{m.settings_agents_providers_load_failed()}</h4>
   <p class="mt-1 max-w-sm text-sm text-muted-foreground">
-    Your connections are still there. Check your connection and try again.
+    {m.settings_agents_providers_load_failed_description()}
   </p>
   <Button class="mt-4" variant="outline" size="sm" onclick={onRetry}>
     <RotateCcw class="size-3.5" />
-    Try again
+    {m.common_actions_try_again()}
   </Button>
 </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import CalendarClock from "@lucide/svelte/icons/calendar-clock";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { useOrgPermissions } from "$lib/hooks";
   import { getTrialDaysRemaining } from "$lib/trial";
@@ -9,6 +10,7 @@
   }
 
   const { trialEnd }: Props = $props();
+
   const orgPermissions = useOrgPermissions();
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
   const daysRemaining = $derived(getTrialDaysRemaining(trialEnd));
@@ -20,13 +22,12 @@
   >
     <div class="flex items-center gap-2">
       <CalendarClock class="size-5 shrink-0 text-brand-500" />
-      <p class="font-medium leading-none">Trial ending soon</p>
+      <p class="font-medium leading-none">{m.sidebar_warnings_trial_title()}</p>
     </div>
     <p class="text-sm leading-relaxed text-muted-foreground">
-      {daysRemaining === 1 ? "1 day" : `${daysRemaining} days`}
-      left in this workspace trial.
+      {m.sidebar_warnings_trial_days_left({ count: daysRemaining })}
       {#if !isAdminOrOwner}
-        Contact your workspace admin to keep access.
+        {m.sidebar_warnings_trial_contact_admin()}
       {/if}
     </p>
     {#if isAdminOrOwner}
@@ -36,7 +37,7 @@
         class="bg-background/50"
         href="/settings/workspace/billing/subscribe"
       >
-        Start subscription
+        {m.common_actions_start_subscription()}
       </Button>
     {/if}
   </div>

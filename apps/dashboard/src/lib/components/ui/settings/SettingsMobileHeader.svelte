@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -12,9 +13,9 @@
   );
   const isCircleSettingsLeafRoute = $derived(Boolean(circleSettingsRoute?.[2]));
   const ariaLabel = $derived.by(() => {
-    if (isSettingsIndexRoute) return "Back to app";
-    if (isCircleSettingsLeafRoute) return "Back to circle settings";
-    return "Back to settings";
+    if (isSettingsIndexRoute) return m.common_actions_back_to_app();
+    if (isCircleSettingsLeafRoute) return m.settings_user_mobile_back_to_circle_settings();
+    return m.settings_user_mobile_back_to_settings();
   });
 
   const navigateBack = () => {
@@ -41,5 +42,5 @@
   onclick={navigateBack}
   {ariaLabel}
   circleSlug={isCircleSettingsLeafRoute ? circleSettingsRoute?.[1] : undefined}
-  label={isSettingsIndexRoute ? "Back" : "Settings"}
+  label={isSettingsIndexRoute ? m.common_actions_back() : m.common_labels_settings()}
 />

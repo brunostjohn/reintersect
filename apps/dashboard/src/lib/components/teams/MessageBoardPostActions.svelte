@@ -3,6 +3,7 @@
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
@@ -70,7 +71,7 @@
 
 {#snippet replyContent()}
   <Tooltip.Content customAnchor={replyTooltipTrigger ?? undefined}>
-    <p>Add a reply</p>
+    <p>{m.circles_post_add_reply()}</p>
   </Tooltip.Content>
 {/snippet}
 
@@ -153,6 +154,6 @@
 
 {#snippet reactionContent()}
   <Tooltip.Content customAnchor={reactionTooltipTrigger ?? undefined}>
-    <p>Add a reaction</p>
+    <p>{m.common_actions_add_a_reaction()}</p>
   </Tooltip.Content>
 {/snippet}

@@ -4,6 +4,7 @@
   import type { ConversationMessageMeta } from "$lib/components/agents/model";
   import PencilIcon from "@lucide/svelte/icons/pencil";
   import { getUserContent } from "@reintersect/background-jobs/ai";
+  import { m } from "@reintersect/copy/messages";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { Button, cn, MessageKit, Timestamp, useIsPhone } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
@@ -69,9 +70,15 @@
   {#if canEdit}
     <MessageKit.Action delayDuration={700} tooltipEnabled={interactive}>
       {#snippet tooltip()}
-        <p>Edit</p>
+        <p>{m.common_actions_edit()}</p>
       {/snippet}
-      <Button variant="ghost" size="icon" class="h-8 w-8" aria-label="Edit" onclick={onEdit}>
+      <Button
+        variant="ghost"
+        size="icon"
+        class="h-8 w-8"
+        aria-label={m.common_actions_edit()}
+        onclick={onEdit}
+      >
         <PencilIcon class="h-4 w-4" />
       </Button>
     </MessageKit.Action>

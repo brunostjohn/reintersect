@@ -1,5 +1,6 @@
 <script lang="ts">
   import Sticker from "@lucide/svelte/icons/sticker";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -20,7 +21,7 @@
   >
     <Sticker />
     <p class="text-center text-xs">
-      Your team isn't here yet. Invite them to have someone to talk to.
+      {m.sidebar_people_empty_admin()}
     </p>
     <Button
       class="h-fit w-fit px-4 py-2"
@@ -31,7 +32,7 @@
             settingsReturnMeToUrl: page.url.pathname,
           },
         })}
-      >Invite your team</Button
+      >{m.sidebar_people_invite_your_team()}</Button
     >
   </div>
 {:else}
@@ -41,7 +42,7 @@
   >
     <Sticker />
     <p class="text-center text-xs">
-      Your team isn't here yet. Ask an admin to invite them to join you.
+      {m.sidebar_people_empty_member()}
     </p>
   </div>
 {/if}

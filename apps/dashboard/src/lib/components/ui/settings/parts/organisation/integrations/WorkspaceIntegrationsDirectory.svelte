@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useConnectionCallbackToasts } from "$lib/components/connections";
@@ -70,8 +71,8 @@
 {/if}
 
 <SettingsPageShell
-  title="Integrations"
-  description="Apps Reintersect can use across your workspace."
+  title={m.common_labels_integrations()}
+  description={m.settings_workspace_integrations_directory_description()}
 >
   {#if loading}
     <div class={FRAME_CLASS}>
@@ -89,9 +90,9 @@
           >
             {#if connect.isConnecting(row.definition.provider)}
               <LoaderCircle class="size-3.5 animate-spin" />
-              Connecting
+              {m.common_status_connecting()}
             {:else}
-              Connect
+              {m.common_actions_connect()}
             {/if}
           </Button>
         {/snippet}

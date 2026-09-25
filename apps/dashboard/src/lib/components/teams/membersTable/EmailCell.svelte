@@ -3,6 +3,7 @@
   import Copy from "@lucide/svelte/icons/copy";
   import Loader2 from "@lucide/svelte/icons/loader-2";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, copyTextToClipboard, Tooltip, useActionFeedback } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
 
@@ -17,10 +18,10 @@
   const copyFeedback = useActionFeedback(() => ({
     showFailedState: true,
     tooltips: {
-      running: "Copying...",
-      completed: "Copied!",
-      idle: "Copy email",
-      failed: "Copy failed. Try again.",
+      running: m.common_status_copying(),
+      completed: m.common_status_copied_exclaim(),
+      idle: m.circles_members_email_copy(),
+      failed: m.common_feedback_copy_failed_try_again(),
     },
   }));
 
@@ -54,7 +55,7 @@
           "group/email h-auto w-full min-w-0 justify-start gap-1 rounded-sm bg-transparent p-0 text-left font-normal hover:bg-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
           className,
         )}
-        aria-label={`Copy ${email}`}
+        aria-label={m.circles_members_email_copy_label({ email })}
         disabled={copyFeedback.running}
         onclick={handleCopy}
       >
@@ -78,7 +79,7 @@
           {/if}
         </span>
         <span class="sr-only" aria-live="polite">
-          {copyFeedback.status === "completed" ? "Copied" : ""}
+          {copyFeedback.status === "completed" ? m.common_status_copied() : ""}
         </span>
       </Button>
     {/snippet}

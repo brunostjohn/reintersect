@@ -1,6 +1,7 @@
 <script lang="ts">
   import Bell from "@lucide/svelte/icons/bell";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Card } from "@reintersect/ui";
 
   interface Props {
@@ -17,19 +18,21 @@
     <Bell class="size-6 max-h-6 min-h-6 min-w-6 max-w-6" />
   </div>
   <div>
-    <p class="text-lg font-semibold">Notifications</p>
+    <p class="text-lg font-semibold">{m.common_labels_notifications()}</p>
     <p class="text-sm text-muted-foreground">
-      To know when things happen in your circles, enable notifications for Reintersect.
+      {m.notifications_permission_description()}
     </p>
   </div>
   <div class="ml-auto flex items-center gap-2">
-    <Button variant="outline" onclick={dismiss} disabled={isPending}>Dismiss</Button>
+    <Button variant="outline" onclick={dismiss} disabled={isPending}
+      >{m.common_actions_dismiss()}</Button
+    >
     <Button onclick={enable} disabled={isPending}>
       {#if isPending}
         <LoaderCircle class="size-4 animate-spin" />
-        Enabling…
+        {m.notifications_permission_enabling()}
       {:else}
-        Enable
+        {m.common_actions_enable()}
       {/if}
     </Button>
   </div>

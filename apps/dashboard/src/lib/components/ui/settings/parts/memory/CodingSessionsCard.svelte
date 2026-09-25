@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Button, buttonVariants, Skeleton } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "$lib/components/zero";
@@ -6,7 +7,7 @@
   import { testIdProps } from "$lib/utils";
   import CodingSessionRow from "./CodingSessionRow.svelte";
 
-  const HEADING = "Coding agents";
+  const HEADING = m.settings_agents_coding_heading();
 
   const agentNoun = useAgentNoun();
 
@@ -20,8 +21,7 @@
   <header class="pb-4">
     <h2 class="text-sm font-medium">{HEADING}</h2>
     <p class="text-muted-foreground mt-1 text-[13px]">
-      Sessions from Claude Code, Cursor and Codex land here and become memory a little later. Only
-      you can see them.
+      {m.settings_agents_coding_sessions_description()}
     </p>
   </header>
 
@@ -31,14 +31,20 @@
   >
     {#if sessionsQuery.error && !hasSessions}
       <div class="flex min-h-32 flex-col items-center justify-center px-2 py-4 text-center">
-        <h3 class="text-sm font-medium">Couldn't load this</h3>
-        <p class="text-muted-foreground mt-1 text-[13px]">Check your connection, then try again.</p>
+        <h3 class="text-sm font-medium">{m.settings_agents_memory_load_failed()}</h3>
+        <p class="text-muted-foreground mt-1 text-[13px]">
+          {m.common_feedback_check_connection_then_try_again()}
+        </p>
         <Button class="mt-4" size="sm" variant="outline" onclick={() => sessionsQuery.refetch()}>
-          Try again
+          {m.common_actions_try_again()}
         </Button>
       </div>
     {:else if sessionsQuery.loading && !hasSessions}
-      <ul class="divide-muted-foreground/15 divide-y" role="status" aria-label="Loading sessions">
+      <ul
+        class="divide-muted-foreground/15 divide-y"
+        role="status"
+        aria-label={m.settings_agents_coding_sessions_loading()}
+      >
         {#each [0, 1, 2] as row (row)}
           <li class="flex items-center gap-3 py-3">
             <Skeleton class="size-8 shrink-0 rounded-lg" />
@@ -52,17 +58,15 @@
       </ul>
     {:else if !hasSessions}
       <div class="flex min-h-32 flex-col items-center justify-center px-2 py-4 text-center">
-        <h3 class="text-sm font-medium">No sessions yet</h3>
+        <h3 class="text-sm font-medium">{m.settings_agents_coding_sessions_empty_title()}</h3>
         <p class="text-muted-foreground mt-1 max-w-sm text-[13px]">
-          Install the Reintersect plugin in your coding agent and sign in once. Your
-          {agentNoun.lowerPlural}
-          will know what you learn there.
+          {m.settings_agents_coding_sessions_empty_description({ nounPlural: agentNoun.lowerPlural })}
         </p>
         <a
           class={buttonVariants({ size: "sm", variant: "outline", class: "mt-4" })}
           href="/settings/mcp"
         >
-          Install the plugin
+          {m.common_actions_install_the_plugin()}
         </a>
       </div>
     {:else}

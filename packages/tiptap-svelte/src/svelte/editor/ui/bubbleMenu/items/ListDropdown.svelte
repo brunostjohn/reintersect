@@ -5,6 +5,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import List from "@lucide/svelte/icons/list";
   import ListOrdered from "@lucide/svelte/icons/list-ordered";
+  import { m } from "@reintersect/copy/messages";
   import { cn, Dropdown, toggleVariants } from "@reintersect/ui";
   import { editorDerived } from "#svelte/editor/editorDerived.svelte.ts";
 
@@ -21,8 +22,8 @@
   }
 
   const options: ListOption[] = [
-    { label: "Bulleted list", type: "bulletList", icon: List },
-    { label: "Numbered list", type: "orderedList", icon: ListOrdered },
+    { label: m.editor_bubble_bulleted_list(), type: "bulletList", icon: List },
+    { label: m.editor_numbered_list(), type: "orderedList", icon: ListOrdered },
   ];
 
   const { editor }: ListDropdownProps = $props();
@@ -94,7 +95,7 @@
       <button
         {...props}
         type="button"
-        aria-label="List style"
+        aria-label={m.editor_bubble_list_style_label()}
         onpointerdown={(event) => handleTriggerPointerDown(event, props)}
         class={cn(
           toggleVariants({ variant: "default" }),

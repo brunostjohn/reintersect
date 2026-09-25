@@ -10,6 +10,7 @@ import type {
   PickerCategoryId,
   PickerCell,
 } from "#lib/components/emojiPicker/types.js";
+import { m } from "@reintersect/copy/messages";
 import { Array, Option, pipe } from "effect";
 import { getEmojiCategoryPrettyName } from "#lib/components/emojiPicker/utils.js";
 
@@ -82,9 +83,9 @@ export const createSearchSections = (cells: PickerCell[]): PickerSection[] => [
   {
     id: "search",
     key: "search",
-    label: "Search Results",
+    label: m.ui_emoji_picker_search_results(),
     cells,
-    ...(cells.length === 0 ? { emptyLabel: "No results" } : {}),
+    ...(cells.length === 0 ? { emptyLabel: m.common_feedback_no_results_plain() } : {}),
   },
 ];
 
@@ -96,7 +97,7 @@ export const createCategorySections = (
   {
     id: "recent",
     key: "recent",
-    label: "Recent",
+    label: m.ui_emoji_picker_recent(),
     cells: recentCells,
   },
   ...createCustomSections(customSections),

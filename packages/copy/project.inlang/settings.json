@@ -1,0 +1,42 @@
+{
+  "$schema": "https://inlang.com/schema/project-settings",
+  "baseLocale": "en",
+  "locales": ["en"],
+  "modules": ["./node_modules/@inlang/plugin-icu1/dist/index.js"],
+  "plugin.inlang.icu-messageformat-1": {
+    "pathPattern": [
+      "./messages/{locale}/common-actions.json",
+      "./messages/{locale}/common-status.json",
+      "./messages/{locale}/common-feedback.json",
+      "./messages/{locale}/common-counts.json",
+      "./messages/{locale}/common-time.json",
+      "./messages/{locale}/common-forms.json",
+      "./messages/{locale}/common-a11y.json",
+      "./messages/{locale}/common-labels.json",
+      "./messages/{locale}/auth.json",
+      "./messages/{locale}/onboarding.json",
+      "./messages/{locale}/sidebar.json",
+      "./messages/{locale}/palette.json",
+      "./messages/{locale}/home.json",
+      "./messages/{locale}/circles.json",
+      "./messages/{locale}/circles-apps.json",
+      "./messages/{locale}/dms.json",
+      "./messages/{locale}/composer.json",
+      "./messages/{locale}/agents.json",
+      "./messages/{locale}/agents-activity.json",
+      "./messages/{locale}/notifications.json",
+      "./messages/{locale}/settings-user.json",
+      "./messages/{locale}/settings-workspace.json",
+      "./messages/{locale}/settings-agents.json",
+      "./messages/{locale}/settings-circle.json",
+      "./messages/{locale}/billing.json",
+      "./messages/{locale}/connections.json",
+      "./messages/{locale}/errors.json",
+      "./messages/{locale}/pwa.json",
+      "./messages/{locale}/editor.json",
+      "./messages/{locale}/editor-references.json",
+      "./messages/{locale}/mentions.json",
+      "./messages/{locale}/ui.json"
+    ]
+  }
+}

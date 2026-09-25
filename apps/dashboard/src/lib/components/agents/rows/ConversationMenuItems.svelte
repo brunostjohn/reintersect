@@ -12,6 +12,7 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import Share2 from "@lucide/svelte/icons/share-2";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import { m } from "@reintersect/copy/messages";
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { toast } from "svelte-sonner";
   import { resolve } from "$app/paths";
@@ -44,9 +45,9 @@
   const copyLink = async () => {
     try {
       await copyTextToClipboard(`${window.location.origin}${resolve(`/agents/${conversationId}`)}`);
-      toast.success("Link copied");
+      toast.success(m.common_status_link_copied());
     } catch {
-      toast.error("Couldn't copy the link");
+      toast.error(m.common_feedback_couldnt_copy_link());
     }
   };
 </script>
@@ -56,44 +57,44 @@
 {#if onShare}
   <DropdownContextMenu.Item onSelect={onShare}>
     <Share2 class="mr-2 size-4" />
-    <span>Share</span>
+    <span>{m.common_actions_share()}</span>
   </DropdownContextMenu.Item>
 {/if}
 
 <DropdownContextMenu.Item onSelect={copyLink}>
   <Link class="mr-2 size-4" />
-  <span>Copy link</span>
+  <span>{m.common_actions_copy_link()}</span>
 </DropdownContextMenu.Item>
 
 <DropdownContextMenu.Item onSelect={onCopy}>
   <Copy class="mr-2 size-4" />
-  <span>Make a copy</span>
+  <span>{m.agents_menu_make_a_copy()}</span>
 </DropdownContextMenu.Item>
 
 {#if isOwner}
   <DropdownContextMenu.Item disabled={!canRename} onSelect={onRename}>
     <Pencil class="mr-2 size-4" />
-    <span>Rename</span>
+    <span>{m.common_actions_rename()}</span>
   </DropdownContextMenu.Item>
 {/if}
 
 <DropdownContextMenu.Item disabled={!readState.canToggle} onSelect={readState.toggle}>
   {#if readState.isRead}
     <CircleDot class="mr-2 size-4" />
-    <span>Mark as unread</span>
+    <span>{m.common_actions_mark_as_unread()}</span>
   {:else}
     <Check class="mr-2 size-4" />
-    <span>Mark as read</span>
+    <span>{m.common_actions_mark_as_read()}</span>
   {/if}
 </DropdownContextMenu.Item>
 
 <DropdownContextMenu.Item onSelect={muteState.toggle}>
   {#if muteState.isMuted}
     <Bell class="mr-2 size-4" />
-    <span>Unmute notifications</span>
+    <span>{m.common_actions_unmute_notifications()}</span>
   {:else}
     <BellOff class="mr-2 size-4" />
-    <span>Mute notifications</span>
+    <span>{m.common_actions_mute_notifications()}</span>
   {/if}
 </DropdownContextMenu.Item>
 
@@ -102,6 +103,6 @@
 
   <DropdownContextMenu.Item destructive onSelect={onDelete}>
     <Trash2 class="mr-2 size-4" />
-    <span>Delete</span>
+    <span>{m.common_actions_delete()}</span>
   </DropdownContextMenu.Item>
 {/if}

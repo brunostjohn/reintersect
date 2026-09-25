@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AgentConversationFilter } from "@reintersect/zero";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import {
     AGENT_CONVERSATION_FILTER_COUNT_LIMIT,
@@ -59,14 +60,14 @@
   </button>
 {/snippet}
 
-<fieldset aria-label="Filter conversations" class="flex w-fit flex-wrap items-center gap-1">
-  {@render segment("All", null)}
+<fieldset aria-label={m.agents_filters_label()} class="flex w-fit flex-wrap items-center gap-1">
+  {@render segment(m.common_labels_all(), null)}
 
-  {@render segment("Running", "running", runningCount)}
+  {@render segment(m.common_status_running(), "running", runningCount)}
 
-  {@render segment("Failed", "failed", failedCount, "text-destructive")}
+  {@render segment(m.common_status_failed(), "failed", failedCount, "text-destructive")}
 
-  {@render segment("Shared with me", "sharedWithMe", sharedWithMeCount)}
+  {@render segment(m.agents_filters_shared_with_me(), "sharedWithMe", sharedWithMeCount)}
 
-  {@render segment("Shared by me", "sharedByMe", sharedByMeCount)}
+  {@render segment(m.agents_filters_shared_by_me(), "sharedByMe", sharedByMeCount)}
 </fieldset>

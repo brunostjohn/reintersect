@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { m } from "@reintersect/copy/messages";
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
 
@@ -50,7 +51,7 @@
       <button
         type="button"
         class="text-muted-foreground hover:text-foreground flex size-8 items-center justify-center rounded-md transition-colors"
-        aria-label="Helpful"
+        aria-label={m.ui_feedback_bar_helpful()}
         onclick={onHelpful}
       >
         <ThumbsUp class="size-4" />
@@ -58,7 +59,7 @@
       <button
         type="button"
         class="text-muted-foreground hover:text-foreground flex size-8 items-center justify-center rounded-md transition-colors"
-        aria-label="Not helpful"
+        aria-label={m.ui_feedback_bar_not_helpful()}
         onclick={onNotHelpful}
       >
         <ThumbsDown class="size-4" />
@@ -69,7 +70,7 @@
         type="button"
         onclick={onClose}
         class="text-muted-foreground hover:text-foreground flex items-center justify-center rounded-md p-3"
-        aria-label="Close"
+        aria-label={m.common_actions_close()}
       >
         <X class="size-5" />
       </button>

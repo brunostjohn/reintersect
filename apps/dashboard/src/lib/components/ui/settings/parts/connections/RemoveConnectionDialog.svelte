@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { buttonVariants, ResponsiveDialog } from "@reintersect/ui";
   import { useAgentNoun } from "$lib/preferences";
 
@@ -16,19 +17,23 @@
 <ResponsiveDialog.Root variant="alert" bind:open>
   <ResponsiveDialog.Content>
     <ResponsiveDialog.Header>
-      <ResponsiveDialog.Title>Remove {toolkitName}?</ResponsiveDialog.Title>
+      <ResponsiveDialog.Title
+        >{m.settings_agents_connectors_remove_title({ toolkit: toolkitName })}</ResponsiveDialog.Title
+      >
       <ResponsiveDialog.Description>
-        Your {agentNoun.lowerPlural} lose access to {toolkitName} and its stored credentials are
-        deleted. You can connect it again at any time.
+        {m.settings_agents_connectors_remove_description({
+          nounPlural: agentNoun.lowerPlural,
+          toolkit: toolkitName,
+        })}
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
     <ResponsiveDialog.Footer>
-      <ResponsiveDialog.Cancel>Cancel</ResponsiveDialog.Cancel>
+      <ResponsiveDialog.Cancel>{m.common_actions_cancel()}</ResponsiveDialog.Cancel>
       <ResponsiveDialog.Action
         class={buttonVariants({ variant: "destructive" })}
         onclick={onConfirm}
       >
-        Remove
+        {m.common_actions_remove()}
       </ResponsiveDialog.Action>
     </ResponsiveDialog.Footer>
   </ResponsiveDialog.Content>

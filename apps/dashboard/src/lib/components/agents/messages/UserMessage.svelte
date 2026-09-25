@@ -2,6 +2,7 @@
   import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import { getUserContent } from "@reintersect/background-jobs/ai";
+  import { m } from "@reintersect/copy/messages";
   import { MaybeStaticContent, setRichContentInteractive } from "@reintersect/tiptap-svelte";
   import { cn } from "@reintersect/ui";
   import { untrack } from "svelte";
@@ -172,14 +173,14 @@
     {#if pendingSend?.status === "failed"}
       <div role="status" class="flex items-center gap-2 text-xs">
         <span class="text-destructive">
-          Couldn't send this message. Your text and attachments are kept here.
+          {m.agents_activity_message_send_failed()}
         </span>
         <button
           type="button"
           class="text-primary underline underline-offset-2"
           onclick={() => core.composerSend.retry(message.id)}
         >
-          Retry
+          {m.common_actions_retry()}
         </button>
       </div>
     {/if}

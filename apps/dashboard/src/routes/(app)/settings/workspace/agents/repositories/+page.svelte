@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import AdminOnlyWorkspaceSettings from "$lib/components/ui/settings/AdminOnlyWorkspaceSettings.svelte";
   import { WorkspaceRepositories } from "$lib/components/ui/settings/parts/agents";
   import SettingsPageShell from "$lib/components/ui/settings/parts/SettingsPageShell.svelte";
@@ -8,14 +9,16 @@
   const agentNoun = useAgentNoun();
 
   useTitle((titleStore) => {
-    titleStore.title = `Repositories | ${agentNoun.titlePlural} | Workspace | Settings | Reintersect`;
+    titleStore.title = m.settings_agents_workspace_repositories_page_title({
+      nounTitlePlural: agentNoun.titlePlural,
+    });
   });
 </script>
 
 <AdminOnlyWorkspaceSettings>
   <SettingsPageShell
-    title="Repositories"
-    description={`Every GitHub repository ${agentNoun.lowerPlural} in this workspace can work in.`}
+    title={m.common_labels_repositories()}
+    description={m.settings_agents_workspace_repositories_description({ nounPlural: agentNoun.lowerPlural })}
     back={{ href: "/settings/workspace/agents", label: agentNoun.titlePlural }}
   >
     <WorkspaceRepositories />

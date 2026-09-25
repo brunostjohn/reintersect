@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { StagedShare } from "./types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { Debounced } from "runed";
@@ -125,9 +126,9 @@
       >
         {#if isPending}
           <LoaderCircle class="size-4 animate-spin" />
-          Sharing…
+          {m.common_status_sharing()}
         {:else}
-          Share
+          {m.common_actions_share()}
         {/if}
       </Button>
     {/if}

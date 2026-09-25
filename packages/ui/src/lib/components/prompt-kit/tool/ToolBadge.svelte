@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import type { ToolState } from "#lib/components/prompt-kit/tool/types.js";
 
@@ -21,7 +22,7 @@
 			className
 		)}
   >
-    Processing
+    {m.ui_tool_badge_processing()}
   </span>
 {:else if state === "input-available"}
   <span
@@ -31,7 +32,7 @@
 			className
 		)}
   >
-    Ready
+    {m.ui_tool_badge_ready()}
   </span>
 {:else if state === "output-available"}
   <span
@@ -41,7 +42,7 @@
 			className
 		)}
   >
-    Completed
+    {m.ui_tool_status_completed()}
   </span>
 {:else if state === "output-error"}
   <span
@@ -51,7 +52,7 @@
 			className
 		)}
   >
-    Error
+    {m.common_feedback_error()}
   </span>
 {:else}
   <span
@@ -61,6 +62,6 @@
 			className
 		)}
   >
-    Pending
+    {m.ui_tool_status_pending()}
   </span>
 {/if}

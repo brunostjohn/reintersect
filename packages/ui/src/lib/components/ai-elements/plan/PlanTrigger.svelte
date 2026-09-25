@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { CollapsibleTrigger } from "#lib/components/ui/collapsible/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { cn } from "#lib/utils.js";
@@ -14,7 +15,7 @@
       {@render children()}
     {:else}
       <ChevronsUpDownIcon class="size-4" />
-      <span class="sr-only">Toggle plan</span>
+      <span class="sr-only">{m.ui_plan_toggle()}</span>
     {/if}
   </Button>
 </CollapsibleTrigger>

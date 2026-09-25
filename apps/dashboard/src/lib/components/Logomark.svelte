@@ -1,12 +1,13 @@
 <script lang="ts">
   import type { SVGAttributes } from "svelte/elements";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
 
   const { class: className, ...rest }: SVGAttributes<SVGSVGElement> = $props();
 </script>
 
 <svg {...rest} class={cn(className)} viewBox="0 0 553 87" fill="currentColor">
-  <title>Reintersect</title>
+  <title>{m.sidebar_chrome_brand_name()}</title>
   <path
     d="M545.995 85.8527C532.397 85.8527 524.755 78.2109 524.755 64.8378V36.743H513.742V24.6061H515.54C521.384 24.6061 524.755 21.3471 524.755 15.5034V5.83875H538.24V24.6061H552.625V36.743H538.24V64.8378C538.24 70.0072 540.376 74.8395 548.916 74.8395C550.04 74.8395 551.501 74.7272 552.962 74.5024V85.2908C550.827 85.6279 548.13 85.8527 545.995 85.8527Z"
     fill="currentColor"

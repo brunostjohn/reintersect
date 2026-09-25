@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { profileName } from "@reintersect/effect/clientUtils";
   import { Array, pipe } from "effect";
   import * as Avatar from "#lib/components/ui/avatar/index.js";
@@ -22,7 +23,7 @@
 
   const memberCount = $derived(members.length);
   const isPlural = $derived(memberCount > 1);
-  const displayText = $derived(isPlural ? "are typing" : "is typing");
+  const displayText = $derived(isPlural ? m.ui_typers_are_typing() : m.ui_typers_is_typing());
   const maxAvatarsToShow = 3;
   const avatarsToShow = $derived(
     pipe(
@@ -53,11 +54,7 @@
     <span>
       {#if remainingCount > 0}
         {avatarsToShow.map((member) => profileName(member)).join(", ")}
-        {#if remainingCount === 1}
-          and 1 other
-        {:else}
-          and {remainingCount} others
-        {/if}
+        {m.ui_typers_and_others({ count: remainingCount })}
       {:else}
         {avatarsToShow.map((member) => profileName(member)).join(", ")}
       {/if}

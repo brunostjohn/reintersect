@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
+  import { m } from "@reintersect/copy/messages";
   import { cn, Skeleton } from "@reintersect/ui";
   import { Option } from "effect";
   import { watch } from "runed";
@@ -47,7 +48,7 @@
             onclick={() => flow.back()}
           >
             <ArrowLeft class="size-3.5" aria-hidden="true" />
-            Back
+            {m.common_actions_back()}
           </button>
         {/if}
       </div>
@@ -60,7 +61,7 @@
             disabled={flow.awaitingRole}
             onclick={() => flow.finishLater()}
           >
-            Finish setup later
+            {m.onboarding_shell_finish_later()}
           </button>
         {/if}
       </div>

@@ -5,6 +5,7 @@
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { cn, DropdownContextMenu, mergeProps, Popover } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
@@ -75,11 +76,16 @@
 >
   <div class="hidden items-center gap-1 lg:flex">
     {#if isOwnComment && onEdit}
-      <ReplyActionButtonWithTooltip icon={Pencil} tooltip="Edit" onClick={onEdit} {live} />
+      <ReplyActionButtonWithTooltip
+        icon={Pencil}
+        tooltip={m.common_actions_edit()}
+        onClick={onEdit}
+        {live}
+      />
     {/if}
     <ReplyActionButtonWithTooltip
       icon={ReplyIcon}
-      tooltip={isSubReply ? "Reply to Thread" : "Reply"}
+      tooltip={isSubReply ? m.circles_reply_to_thread() : m.common_actions_reply()}
       onClick={onReplyClick}
       buttonProps={replyButtonProps}
       {live}
@@ -95,20 +101,24 @@
           {#snippet child({ props: popoverProps })}
             <ReplyActionButtonWithTooltip
               icon={SmilePlus}
-              tooltip="Add reaction"
+              tooltip={m.common_actions_add_reaction()}
               buttonProps={popoverProps}
             />
           {/snippet}
         </Popover.Trigger>
       </ReactionPicker>
     {:else}
-      <ReplyActionButtonWithTooltip icon={SmilePlus} tooltip="Add reaction" live={false} />
+      <ReplyActionButtonWithTooltip
+        icon={SmilePlus}
+        tooltip={m.common_actions_add_reaction()}
+        live={false}
+      />
     {/if}
   </div>
   <div class="flex items-center gap-0 lg:hidden">
     <ReplyActionButtonWithTooltip
       icon={ReplyIcon}
-      tooltip={isSubReply ? "Reply to Thread" : "Reply"}
+      tooltip={isSubReply ? m.circles_reply_to_thread() : m.common_actions_reply()}
       onClick={onReplyClick}
       buttonProps={replyButtonProps}
       mobile
@@ -120,13 +130,18 @@
       {#snippet child({ props: dropdownProps })}
         <ReplyActionButtonWithTooltip
           icon={Ellipsis}
-          tooltip="More options"
+          tooltip={m.common_a11y_more_options()}
           mobile
           buttonProps={mergeProps(testIdProps("replyMoreOptions"), dropdownProps)}
         />
       {/snippet}
     </DropdownContextMenu.Button>
   {:else}
-    <ReplyActionButtonWithTooltip icon={Ellipsis} tooltip="More options" mobile live={false} />
+    <ReplyActionButtonWithTooltip
+      icon={Ellipsis}
+      tooltip={m.common_a11y_more_options()}
+      mobile
+      live={false}
+    />
   {/if}
 </div>

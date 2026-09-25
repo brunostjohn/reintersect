@@ -17,6 +17,7 @@
   class={className}
   {...restProps}
 >
+  <!-- i18n-ignore: product name -->
   <title>Claude</title>
   <path
     fill-rule="evenodd"

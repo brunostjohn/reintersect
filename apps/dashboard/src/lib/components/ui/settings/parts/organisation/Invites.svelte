@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Progress, Skeleton, Table } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import InviteActions from "$lib/components/ui/settings/parts/organisation/InviteActions.svelte";
@@ -26,18 +27,16 @@
 
   const inviteExpiry = (invitation: Invitation) => {
     const timeLeft = timestampMs(invitation.expiresAt) - Date.now();
-    if (timeLeft <= 0) return "Expired";
+    if (timeLeft <= 0) return m.common_status_expired();
 
     if (timeLeft < DAY_MS) {
       const hours = Math.ceil(timeLeft / HOUR_MS);
-      if (hours === 1) return "1 hour";
-      return `${hours} hours`;
+      return m.settings_workspace_invites_expires_hours({ count: hours });
     }
 
     const days = Math.ceil(timeLeft / DAY_MS);
-    if (days <= 0) return "Expired";
-    if (days === 1) return "1 day";
-    return `${days} days`;
+    if (days <= 0) return m.common_status_expired();
+    return m.settings_workspace_invites_expires_days({ count: days });
   };
 
   const inviteRemainingPercent = (invitation: Invitation) => {
@@ -74,19 +73,24 @@
   const showEmptyState = $derived(invitationsQuery.complete && invitationRows.length === 0);
 </script>
 
-<SettingPartContainer title="Invites" description="Manage pending workspace invitations.">
+<SettingPartContainer
+  title={m.common_labels_invites()}
+  description={m.settings_workspace_invites_description()}
+>
   <div class="rounded-md border">
     <Table.Root>
       <Table.Header>
         <Table.Row>
-          <Table.Head>Email</Table.Head>
-          <Table.Head>Role</Table.Head>
-          <Table.Head class="text-right">Expires</Table.Head>
+          <Table.Head>{m.common_forms_email()}</Table.Head>
+          <Table.Head>{m.common_labels_role()}</Table.Head>
+          <Table.Head class="text-right">
+            {m.settings_workspace_invites_column_expires()}
+          </Table.Head>
           <Table.Head>
             <div class="flex items-center justify-end gap-2">
               {#if isLoadingMore}
                 <LoaderCircle class="size-4 animate-spin text-muted-foreground" />
-                <span class="sr-only">Loading more invites</span>
+                <span class="sr-only">{m.settings_workspace_invites_loading_more()}</span>
               {/if}
               <InvitePopover buttonClass="h-8" />
             </div>
@@ -129,7 +133,9 @@
           {:else}
             {#if showEmptyState}
               <Table.Row>
-                <Table.Cell colspan={4} class="h-24 text-center">No pending invites.</Table.Cell>
+                <Table.Cell colspan={4} class="h-24 text-center">
+                  {m.settings_workspace_invites_empty()}
+                </Table.Cell>
               </Table.Row>
             {/if}
           {/each}

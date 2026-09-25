@@ -91,6 +91,7 @@
               "packages/virtual-svelte",
               "packages/zero-virtual-list",
               "packages/ui",
+              "packages/copy",
               "packages/jsx",
               "packages/sdk",
               "packages/sdk-playground",

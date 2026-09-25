@@ -1,9 +1,10 @@
 import type { PostLinkRowData } from "./PostLinkResourceRow.svelte";
+import { m } from "@reintersect/copy/messages";
 import { conversationPath } from "@reintersect/effect/schema";
 import { getPostMentionDisplayLabel } from "@reintersect/tiptap-svelte";
 import { Array } from "effect";
 
-const FALLBACK_TITLE = "Untitled conversation";
+const FALLBACK_TITLE = m.common_labels_untitled_conversation();
 
 const KIND_RANK: Record<PostLinkRowData["kind"], number> = { mention: 0, memory: 1, similar: 2 };
 

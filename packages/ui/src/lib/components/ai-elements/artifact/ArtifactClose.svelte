@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Button, type ButtonProps } from "#lib/components/ui/button/index.js";
   import { cn } from "#lib/utils.js";
 
@@ -44,5 +45,5 @@
       ></path>
     </svg>
   {/if}
-  <span class="sr-only">Close</span>
+  <span class="sr-only">{m.common_actions_close()}</span>
 </Button>

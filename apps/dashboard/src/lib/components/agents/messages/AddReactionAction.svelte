@@ -1,5 +1,6 @@
 <script lang="ts">
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
+  import { m } from "@reintersect/copy/messages";
   import { Button, MessageKit, Popover } from "@reintersect/ui";
   import MessageBoardPostReactionPicker from "$lib/components/teams/MessageBoardPostReactionPicker.svelte";
   import { useZero } from "$lib/components/zero";
@@ -19,7 +20,7 @@
 
 <MessageKit.Action delayDuration={700} tooltipEnabled={interactive && !open}>
   {#snippet tooltip()}
-    <p>Add a reaction</p>
+    <p>{m.common_actions_add_a_reaction()}</p>
   {/snippet}
   <MessageBoardPostReactionPicker
     bind:open
@@ -34,7 +35,13 @@
   >
     <Popover.Trigger>
       {#snippet child({ props })}
-        <Button {...props} variant="ghost" size="icon" class="h-8 w-8" aria-label="Add reaction">
+        <Button
+          {...props}
+          variant="ghost"
+          size="icon"
+          class="h-8 w-8"
+          aria-label={m.common_actions_add_reaction()}
+        >
           <SmilePlus class="h-4 w-4" />
         </Button>
       {/snippet}

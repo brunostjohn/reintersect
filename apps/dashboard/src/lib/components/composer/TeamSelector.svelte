@@ -3,6 +3,7 @@
   import type { queries } from "@reintersect/zero";
   import Check from "@lucide/svelte/icons/check";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Command, type CommandRef, Dialog, Popover } from "@reintersect/ui";
   import { tick } from "svelte";
 
@@ -94,23 +95,27 @@
       ? "h-auto w-fit max-w-[calc(100vw-2rem)] justify-start rounded-xl border-transparent bg-muted/50 px-3 py-2 text-primary hover:bg-muted"
       : "h-auto w-fit max-w-[calc(100vw-2rem)] justify-start rounded-xl border-transparent bg-muted/50 px-4 py-1.5 text-primary hover:bg-muted"}
     bind:ref={triggerRef}
-    aria-label="Select conversation circle"
+    aria-label={m.composer_circle_select_label()}
   >
     {#if selectedCircle}
       <span>{selectedCircle.emoji ?? "#"}</span>
       <span class="min-w-0 truncate font-normal">{selectedCircle.name}</span>
     {:else}
-      <span class="min-w-0 truncate text-muted-foreground">Select circle</span>
+      <span class="min-w-0 truncate text-muted-foreground"
+        >{m.composer_circle_select_placeholder()}</span
+      >
     {/if}
   </Button>
 {/snippet}
 
 {#snippet mobileContent()}
   <div class="relative px-4 pb-1 pt-4">
-    <Dialog.Title class="text-base font-semibold text-primary">Circle</Dialog.Title>
+    <Dialog.Title class="text-base font-semibold text-primary"
+      >{m.common_labels_circle()}</Dialog.Title
+    >
     <Dialog.Close
       class="absolute right-2 top-2 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted/70 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      aria-label="Close circle picker"
+      aria-label={m.composer_circle_picker_close()}
     >
       <X class="size-4" />
     </Dialog.Close>
@@ -134,7 +139,7 @@
     {/each}
 
     {#if circles.length === 0}
-      <p class="px-1 py-2 text-sm text-muted-foreground">No circles found.</p>
+      <p class="px-1 py-2 text-sm text-muted-foreground">{m.composer_circle_picker_empty()}</p>
     {/if}
   </div>
 {/snippet}
@@ -142,7 +147,9 @@
 {#snippet content()}
   <Command.Root loop bind:commandRef class="w-full bg-transparent text-primary">
     <Command.List class="max-h-72 p-0">
-      <Command.Empty class="p-4 text-sm text-muted-foreground">No circles found.</Command.Empty>
+      <Command.Empty class="p-4 text-sm text-muted-foreground"
+        >{m.composer_circle_picker_empty()}</Command.Empty
+      >
       {#each circles as { team }, index (team?.id ?? index)}
         {#if team}
           <Command.Item

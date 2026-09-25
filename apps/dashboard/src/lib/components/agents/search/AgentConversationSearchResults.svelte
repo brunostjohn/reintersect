@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Skeleton, SkeletonContext } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { Array } from "effect";
@@ -29,16 +30,16 @@
 
 {#if failed}
   <div class="flex flex-col items-center gap-3 py-16 text-center">
-    <p class="font-medium">Search didn’t come back</p>
+    <p class="font-medium">{m.agents_search_failed_title()}</p>
     <p class="text-sm text-balance text-muted-foreground">
-      Something went wrong on our side. Try that search again.
+      {m.agents_search_failed_body()}
     </p>
     <button
       type="button"
       onclick={onRetry}
       class="inline-flex h-9 items-center rounded-lg border px-3 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      Try again
+      {m.common_actions_try_again()}
     </button>
   </div>
 {:else if searching || resolving}
@@ -56,9 +57,9 @@
   </SkeletonContext>
 {:else if ordered.length === 0}
   <div class="flex flex-col items-center gap-3 py-16 text-center">
-    <p class="font-medium">Nothing matches “{query}”</p>
+    <p class="font-medium">{m.agents_search_no_results_title({ query })}</p>
     <p class="text-sm text-balance text-muted-foreground">
-      Search covers titles and the opening message of conversations you can open.
+      {m.agents_search_no_results_body()}
     </p>
   </div>
 {:else}

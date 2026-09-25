@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CustomEmojiRecord, CustomEmojiSource } from "./adapter.ts";
+  import { m } from "@reintersect/copy/messages";
   import { customEmojiShortcode } from "@reintersect/tiptap/isomorphic";
   import { FacehashAvatar, UseClipboard, useTimestamp } from "@reintersect/ui";
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
@@ -42,10 +43,10 @@
       <button
         type="button"
         class="max-w-full truncate rounded-sm font-mono text-sm text-foreground transition-colors hover:text-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-        aria-label={`Copy ${shortcode}`}
+        aria-label={m.common_actions_copy_shortcode({ shortcode })}
         onclick={() => void clipboard.copy(shortcode)}
       >
-        {clipboard.copied ? "Copied" : shortcode}
+        {clipboard.copied ? m.common_status_copied() : shortcode}
       </button>
       {#if record.meaning !== null}
         <p class="line-clamp-1 max-w-full break-words text-xs text-muted-foreground">
@@ -75,7 +76,7 @@
     <div class="flex flex-col gap-1 text-xs text-muted-foreground">
       {#if addedBy}
         <p class="flex min-w-0 items-center gap-1.5">
-          <span class="shrink-0">Added by</span>
+          <span class="shrink-0">{m.common_labels_added_by()}</span>
           <FacehashAvatar
             id={addedBy.id}
             name={addedBy.name}
@@ -89,7 +90,7 @@
         </p>
       {/if}
       {#if removed}
-        <p class="whitespace-nowrap">Removed {removedAt.time}</p>
+        <p class="whitespace-nowrap">{m.editor_custom_emoji_removed({ time: removedAt.time })}</p>
       {/if}
     </div>
   {/if}

@@ -1,5 +1,6 @@
 import type { SlashMenuItem } from "@reintersect/tiptap-svelte";
 import FoldVertical from "@lucide/svelte/icons/fold-vertical";
+import { m } from "@reintersect/copy/messages";
 
 interface AgentSlashCommandHandlers {
   readonly compact: () => void;
@@ -11,8 +12,8 @@ export const createAgentSlashCommands = ({
   canCompact,
 }: AgentSlashCommandHandlers): SlashMenuItem[] => [
   {
-    title: "Compact context",
-    description: "Summarize the conversation so far to free up context",
+    title: m.agents_slash_compact_title(),
+    description: m.agents_slash_compact_description(),
     alias: ["compact"],
     icon: FoldVertical,
     available: canCompact,

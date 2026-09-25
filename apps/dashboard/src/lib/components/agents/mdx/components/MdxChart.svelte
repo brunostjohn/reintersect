@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import * as Chart from "@reintersect/ui/charts";
   import { scaleBand, scalePoint } from "d3-scale";
   import { curveMonotoneX } from "d3-shape";
@@ -25,7 +26,7 @@
   const kind = $derived(enumAttr(CHART_KINDS, attributes.kind, "bar"));
   const title = $derived(stringAttr(attributes.title));
   const unit = $derived(stringAttr(attributes.unit));
-  const seriesLabel = $derived(unit ?? title ?? "Value");
+  const seriesLabel = $derived(unit ?? title ?? m.agents_mdx_chart_value_column());
 
   const points = $derived(chartPointsFrom(token.tokens));
   const slices = $derived(chartSlicesFrom(points));
@@ -165,8 +166,8 @@
       {/if}
       <thead>
         <tr>
-          <th scope="col">Label</th>
-          <th scope="col">{unit ?? "Value"}</th>
+          <th scope="col">{m.agents_mdx_chart_label_column()}</th>
+          <th scope="col">{unit ?? m.agents_mdx_chart_value_column()}</th>
         </tr>
       </thead>
       <tbody>

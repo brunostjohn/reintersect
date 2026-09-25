@@ -3,6 +3,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Trash from "@lucide/svelte/icons/trash";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, Dropdown } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
   import DecisionContent from "./DecisionContent.svelte";
@@ -50,7 +51,7 @@
                   variant="ghost"
                   size="icon"
                   class="-my-1.5 ml-auto size-7 text-muted-foreground hover:text-foreground"
-                  aria-label="Decision actions"
+                  aria-label={m.circles_decision_actions_label()}
                 >
                   <Ellipsis class="size-4" />
                 </Button>
@@ -67,7 +68,7 @@
                 {:else}
                   <RefreshCw class="mr-2 size-4" />
                 {/if}
-                Update decision
+                {m.circles_post_actions_update_decision()}
               </Dropdown.Item>
               <Dropdown.Separator />
               <Dropdown.Item
@@ -76,7 +77,7 @@
                 onSelect={() => view.requestRemove()}
               >
                 <Trash class="mr-2 size-4" />
-                Remove decision
+                {m.circles_remove_decision_action()}
               </Dropdown.Item>
             </Dropdown.Content>
           </Dropdown.Root>

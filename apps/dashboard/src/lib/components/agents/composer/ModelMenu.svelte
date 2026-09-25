@@ -10,6 +10,7 @@
   import CheckIcon from "@lucide/svelte/icons/check";
   import FlaskConicalIcon from "@lucide/svelte/icons/flask-conical";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, DropdownContextMenu, IsPhone } from "@reintersect/ui";
   import { Array, Match } from "effect";
   import { ClaudeIcon, OpenAIIcon } from "$lib/components/agents/icons";
@@ -76,11 +77,11 @@
         >
           {#if status === "loading"}
             <LoaderCircleIcon class="size-4 animate-spin" />
-            Loading models…
+            {m.agents_model_menu_loading()}
           {:else if status === "error"}
-            Models unavailable
+            {m.agents_model_menu_unavailable()}
           {:else if status === "empty"}
-            No models available
+            {m.agents_model_menu_empty()}
           {:else}
             {#if triggerProvider}
               {@const TriggerIcon = providerIcon(triggerProvider)}
@@ -94,7 +95,7 @@
   </DropdownContextMenu.Area>
 
   <DropdownContextMenu.Content
-    mobileAccessibleLabel="Choose a model"
+    mobileAccessibleLabel={m.agents_model_menu_label()}
     dropdownSideOffset={4}
     dropdownClass={cn("min-w-48", scrollClass(tree, ROOT_SCROLL_CLASS))}
   >

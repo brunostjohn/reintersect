@@ -1,5 +1,6 @@
 <script lang="ts">
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
 
   interface Props {
@@ -20,7 +21,9 @@
     <TriangleAlert class="size-4" />
   </span>
   <div class={cn("min-w-0 flex-1", { "flex-none": !hasData })}>
-    <p class="text-sm font-medium">We couldn't load the circle members</p>
-    <p class="mt-0.5 text-xs text-muted-foreground">The members list is unavailable right now.</p>
+    <p class="text-sm font-medium">{m.circles_members_load_failed()}</p>
+    <p class="mt-0.5 text-xs text-muted-foreground">
+      {m.circles_members_load_failed_description()}
+    </p>
   </div>
 </div>

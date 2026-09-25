@@ -2,6 +2,7 @@
   import type { JSONContent } from "@tiptap/core";
   import Bot from "@lucide/svelte/icons/bot";
   import CornerUpLeft from "@lucide/svelte/icons/corner-up-left";
+  import { m } from "@reintersect/copy/messages";
   import { conversationPath } from "@reintersect/effect/schema";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { Tooltip } from "@reintersect/ui";
@@ -30,7 +31,7 @@
     }
   });
 
-  const label = $derived(title || "Untitled conversation");
+  const label = $derived(title || m.common_labels_untitled_conversation());
   const teamSlug = $derived(post?.team?.slug);
   const href = $derived(
     teamSlug === undefined ? undefined : `${base}${conversationPath({ postId, teamSlug })}`,
@@ -43,7 +44,7 @@
 </script>
 
 {#snippet body()}
-  <span class="shrink-0">Started from</span>
+  <span class="shrink-0">{m.agents_conversation_started_from()}</span>
   <span class="min-w-0 max-w-[220px] truncate" {@attach truncation.watch(label)}>
     {label}
   </span>

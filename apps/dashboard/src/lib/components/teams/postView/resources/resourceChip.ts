@@ -2,6 +2,7 @@ import AtSign from "@lucide/svelte/icons/at-sign";
 import Link from "@lucide/svelte/icons/link";
 import Reply from "@lucide/svelte/icons/reply";
 import Waypoints from "@lucide/svelte/icons/waypoints";
+import { m } from "@reintersect/copy/messages";
 
 export type ResourceChipIcon = typeof Link;
 
@@ -48,39 +49,39 @@ export const RESOURCE_CHIP_CLASS =
 export const RESOURCE_CHIPS: Record<ResourceChipState, ResourceChipAppearance> = {
   commented: {
     ...CHIP_KINDS.commented,
-    detail: "Reintersect posted this conversation's context as a comment on it.",
+    detail: m.circles_resource_chip_commented_detail(),
     kind: "commented",
-    label: "Commented",
+    label: m.circles_resource_chip_commented(),
   },
   linked: {
     ...CHIP_KINDS.link,
-    detail: "This conversation links to it.",
+    detail: m.circles_resource_chip_linked_detail(),
     kind: "link",
-    label: "Linked",
+    label: m.circles_resource_chip_linked(),
   },
   linksHere: {
     ...CHIP_KINDS.link,
-    detail: "It links back to this conversation.",
+    detail: m.circles_resource_chip_links_here_detail(),
     kind: "link",
-    label: "Links here",
+    label: m.circles_resource_chip_links_here(),
   },
   mentionedIn: {
     ...CHIP_KINDS.mention,
-    detail: "It mentions this conversation.",
+    detail: m.circles_resource_chip_mentioned_in_detail(),
     kind: "mention",
-    label: "Mentioned in",
+    label: m.circles_resource_chip_mentioned_in(),
   },
   mentions: {
     ...CHIP_KINDS.mention,
-    detail: "This conversation mentions it.",
+    detail: m.circles_resource_chip_mentions_detail(),
     kind: "mention",
-    label: "Mentions",
+    label: m.circles_resource_chip_mentions(),
   },
   related: {
     ...CHIP_KINDS.related,
-    detail: "No one linked it. Reintersect matched it to this conversation.",
+    detail: m.circles_resource_chip_related_detail(),
     kind: "related",
-    label: "Related",
+    label: m.circles_resource_chip_related(),
   },
 };
 

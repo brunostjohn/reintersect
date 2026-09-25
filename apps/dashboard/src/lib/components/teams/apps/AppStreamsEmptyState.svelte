@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
@@ -26,10 +27,10 @@
 </script>
 
 <div class="flex flex-col items-center gap-4 rounded-xl border border-border/70 px-4 py-10">
-  <p class="text-center text-sm text-muted-foreground">No app streams in this circle.</p>
+  <p class="text-center text-sm text-muted-foreground">{m.circles_apps_empty()}</p>
   {#if isAdmin}
     <Button variant="outline" size="sm" href={settingsHref} onclick={openSettings}>
-      Add an app stream
+      {m.circles_apps_empty_add()}
     </Button>
   {/if}
 </div>

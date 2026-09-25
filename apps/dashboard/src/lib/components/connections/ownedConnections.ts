@@ -6,11 +6,12 @@ import type {
 } from "@reintersect/backend/schema";
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
+import { m } from "@reintersect/copy/messages";
 import { integrationProviderLabel, integrationToolkitSlug } from "@reintersect/effect/schema";
 import { Array, Order, pipe } from "effect";
 import { presentConnectionReason, presentToolkit } from "./providerPresentation";
 
-const UNLINKED_TOOLS_REASON = "Connected, but its tools are still finishing setup";
+const UNLINKED_TOOLS_REASON = m.connections_unlinked_tools_reason();
 
 type IntegrationConnectionRow = QueryResultType<
   typeof queries.integrations.integrationConnections

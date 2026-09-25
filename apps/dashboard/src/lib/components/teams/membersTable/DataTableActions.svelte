@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TeamRole, TeamVisibility } from "@reintersect/database/zero";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import DeleteMemberDialog from "$lib/components/teams/membersTable/DeleteMemberDialog.svelte";
@@ -14,6 +15,7 @@
   }
 
   const { id, memberRole, slug, visibility }: Props = $props();
+
   const triggerId = $props.id();
 
   let openDeleteAlert = $state(false);
@@ -48,7 +50,9 @@
               aria-disabled={removalBlockedReason ? "true" : undefined}
             >
               <span class="sr-only">
-                {removalBlockedReason ? "Member actions unavailable" : "Manage Member"}
+                {removalBlockedReason
+                  ? m.circles_members_actions_unavailable()
+                  : m.circles_members_manage_member()}
               </span>
               <Ellipsis />
             </Button>

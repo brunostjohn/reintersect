@@ -2,6 +2,7 @@
   import type { WorkspaceLinearTeam } from "@reintersect/effect/schema";
   import type { ConnectorLinkListChrome } from "./ConnectorLinkList.svelte";
   import type { ConnectorImportRow, ConnectorLinkState } from "./connectorRows";
+  import { m } from "@reintersect/copy/messages";
   import ConnectorLinkList from "./ConnectorLinkList.svelte";
   import { orderByName } from "./connectorRows";
   import { resolveLinearTeamGlyph } from "./linearTeamIcon";
@@ -20,11 +21,8 @@
 
   const subtitle = $derived(
     linkScope === "circle"
-      ? "Issues and comments from linked teams are read into this circle"
-      : "Issues and comments from linked teams are read into workspace memory",
-  );
-  const linkTarget = $derived(
-    linkScope === "circle" ? "to this circle" : "for the whole workspace",
+      ? m.settings_circle_linear_subtitle_circle()
+      : m.settings_circle_linear_subtitle_workspace(),
   );
   const rows = $derived(
     orderByName(teams, (team) => [team.name, team.key]).map((team) => {
@@ -44,7 +42,10 @@
         inherited: state.everyone && linkScope === "circle",
         commentsBack: state.commentBack,
         showsCommentBack: linked || (state.everyone && linkScope === "workspace"),
-        switchLabel: `Link ${team.key} ${team.name} ${linkTarget}`,
+        switchLabel:
+          linkScope === "circle"
+            ? m.settings_circle_linear_link_to_circle({ key: team.key, name: team.name })
+            : m.settings_circle_linear_link_for_workspace({ key: team.key, name: team.name }),
       };
     }),
   );
@@ -52,13 +53,13 @@
 
 <ConnectorLinkList
   {rows}
-  title="Linear teams"
+  title={m.settings_circle_linear_title()}
   {subtitle}
-  failedLine="Couldn't load the Linear teams."
-  emptyLine="No Linear teams yet."
-  commentBackNoun="issues"
-  itemNoun="team"
-  itemNounPlural="teams"
+  failedLine={m.settings_circle_linear_failed()}
+  emptyLine={m.settings_circle_linear_empty()}
+  commentBackNoun={m.settings_circle_linear_comment_back_noun()}
+  itemNoun={m.settings_circle_linear_item_noun()}
+  itemNounPlural={m.settings_circle_linear_item_noun_plural()}
   skeletonPrimary="w-28"
   skeletonMeta="w-10"
   {...shared}

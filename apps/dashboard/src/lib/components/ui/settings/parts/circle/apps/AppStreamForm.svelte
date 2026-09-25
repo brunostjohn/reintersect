@@ -6,6 +6,7 @@
     AppStreamFormValues,
   } from "./appStreamFormSchema";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Form, Input } from "@reintersect/ui";
   import { defaults, superForm } from "sveltekit-superforms";
   import { effect as effectAdapter, effectClient } from "sveltekit-superforms/adapters";
@@ -63,17 +64,17 @@
   <Form.Field {form} name="name">
     <Form.Control>
       {#snippet children({ props })}
-        <Form.Label>Name</Form.Label>
+        <Form.Label>{m.common_forms_name()}</Form.Label>
         <Input
           {...props}
           bind:value={$formData.name}
           maxlength={APP_STREAM_FORM_NAME_MAX_LENGTH}
-          placeholder="e.g. GitHub"
+          placeholder={m.settings_circle_apps_form_name_placeholder()}
           disabled={pending}
         />
       {/snippet}
     </Form.Control>
-    <Form.Description>Shown as the author of everything it posts.</Form.Description>
+    <Form.Description>{m.settings_circle_apps_form_name_description()}</Form.Description>
     <Form.FieldErrors />
   </Form.Field>
 
@@ -82,7 +83,9 @@
   <AppStreamDeliveryField {form} disabled={pending} />
 
   <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-    <Button type="button" variant="outline" onclick={onCancel} disabled={pending}>Cancel</Button>
+    <Button type="button" variant="outline" onclick={onCancel} disabled={pending}
+      >{m.common_actions_cancel()}</Button
+    >
     <Button
       type="submit"
       class="bg-brand-600 text-white hover:bg-brand-700"
@@ -90,9 +93,9 @@
     >
       {#if pending}
         <LoaderCircle class="size-4 animate-spin motion-reduce:animate-none" />
-        {mode === "create" ? "Creating…" : "Saving…"}
+        {mode === "create" ? m.settings_circle_apps_form_creating() : m.common_status_saving()}
       {:else}
-        {mode === "create" ? "Create stream" : "Save changes"}
+        {mode === "create" ? m.settings_circle_apps_form_create() : m.settings_circle_apps_form_save()}
       {/if}
     </Button>
   </div>

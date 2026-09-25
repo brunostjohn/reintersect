@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
   import { LoaderCircle, RefreshCcw, XCircle } from "@lucide/svelte/icons";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
@@ -110,8 +111,8 @@
           });
         },
         onError: (error) => {
-          toast.error("Failed to upload image", {
-            description: DEV ? error.message : "Failed to upload image",
+          toast.error(m.editor_image_upload_failed(), {
+            description: DEV ? error.message : m.editor_image_upload_failed(),
           });
         },
       },
@@ -122,7 +123,7 @@
       if (!editor.isEditable) return;
       const file = getFile();
       if (!file) {
-        toast.error("Upload state lost — please re-add the image", {
+        toast.error(m.editor_image_upload_state_lost(), {
           description: title,
         });
         return;
@@ -166,7 +167,7 @@
         >
           <LoaderCircle class="size-8 animate-spin" />
           <span class="text-sm font-medium" role="status">
-            {isPreparing ? "Preparing image..." : "Uploading..."}
+            {isPreparing ? m.editor_image_preparing() : m.editor_upload_uploading()}
           </span>
         </div>
       {:else if uploadMutation.isError}
@@ -174,8 +175,8 @@
           class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 text-white"
         >
           <XCircle class="size-8 text-red-400" />
-          <span class="text-sm font-medium">Upload failed</span>
-          <ActionButton onclick={onRetry} tooltip="Retry upload">
+          <span class="text-sm font-medium">{m.common_status_upload_failed()}</span>
+          <ActionButton onclick={onRetry} tooltip={m.editor_upload_retry()}>
             <RefreshCcw class="size-4" />
           </ActionButton>
         </div>

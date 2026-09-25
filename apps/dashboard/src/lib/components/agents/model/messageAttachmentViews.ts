@@ -1,5 +1,6 @@
 import type { MessageAttachment } from "./eventsToChatMessages";
 import type { PendingAttachmentPreview } from "./pendingAttachmentPreviews.svelte";
+import { m } from "@reintersect/copy/messages";
 import { Array, Order } from "effect";
 
 export interface MessageAttachmentView {
@@ -85,13 +86,13 @@ const KIB = 1024;
 const MIB = KIB * KIB;
 
 export const formatAttachmentSize = (bytes: number) => {
-  if (bytes < KIB) return `${bytes} B`;
-  if (bytes < MIB) return `${Math.round(bytes / KIB)} KB`;
+  if (bytes < KIB) return m.agents_attachment_size_bytes({ size: bytes });
+  if (bytes < MIB) return m.agents_attachment_size_kb({ size: Math.round(bytes / KIB) });
 
-  return `${(bytes / MIB).toFixed(1)} MB`;
+  return m.agents_attachment_size_mb({ size: (bytes / MIB).toFixed(1) });
 };
 
-export const ATTACHMENT_DOWNLOAD_FAILED = "Couldn't download the file. Try again.";
+export const ATTACHMENT_DOWNLOAD_FAILED = m.agents_attachment_download_failed();
 
 export const attachmentTypeLabel = (fileName: string, mimeType: string) => {
   const dot = fileName.lastIndexOf(".");

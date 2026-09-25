@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AgentMemoryScope } from "$lib/analytics";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Skeleton, useTimestamp } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { untrack } from "svelte";
@@ -76,14 +77,16 @@
   >
     {#if profileQuery.error && !hasProfile}
       <div class="flex min-h-32 flex-col items-center justify-center px-2 text-center">
-        <h3 class="text-sm font-medium">Couldn't load this</h3>
-        <p class="text-muted-foreground mt-1 text-[13px]">Check your connection, then try again.</p>
+        <h3 class="text-sm font-medium">{m.settings_agents_memory_load_failed()}</h3>
+        <p class="text-muted-foreground mt-1 text-[13px]">
+          {m.common_feedback_check_connection_then_try_again()}
+        </p>
         <Button class="mt-4" size="sm" variant="outline" onclick={() => profileQuery.refetch()}>
-          Try again
+          {m.common_actions_try_again()}
         </Button>
       </div>
     {:else if (awaitingCircle || profileQuery.loading) && !hasProfile}
-      <div class="min-h-32" role="status" aria-label="Loading memory">
+      <div class="min-h-32" role="status" aria-label={m.settings_agents_memory_loading()}>
         <div class="space-y-2.5">
           <Skeleton class="h-4 w-full" />
           <Skeleton class="h-4 w-11/12" />
@@ -93,9 +96,9 @@
       </div>
     {:else if !hasProfile}
       <div class="flex min-h-32 flex-col items-center justify-center px-2 text-center">
-        <h3 class="text-sm font-medium">Nothing yet</h3>
+        <h3 class="text-sm font-medium">{m.settings_agents_memory_empty_title()}</h3>
         <p class="text-muted-foreground mt-1 max-w-sm text-[13px]">
-          This appears once your {agentNoun.lowerPlural} have learned something from a conversation.
+          {m.settings_agents_memory_empty_description({ nounPlural: agentNoun.lowerPlural })}
         </p>
       </div>
     {:else}
@@ -106,7 +109,7 @@
           class="text-muted-foreground mt-5 block text-xs"
           datetime={refreshedDate.toISOString()}
           title={refreshedDate.toLocaleString()}
-          >Updated {refreshed.time}</time
+          >{m.common_status_updated_at({ time: refreshed.time })}</time
         >
       {/if}
     {/if}

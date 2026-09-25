@@ -1,0 +1,11 @@
+{
+  "pwa_name": "Reintersect",
+  "pwa_short_name": "Reintersect",
+  "pwa_description": "",
+  "pwa_shortcut_new_conversation_name": "New Conversation",
+  "pwa_shortcut_new_conversation_description": "Start a new conversation",
+  "pwa_shortcut_unread_name": "Unread",
+  "pwa_shortcut_unread_description": "View unread activity",
+  "pwa_shortcut_search_name": "Search",
+  "pwa_shortcut_search_description": "Search Reintersect"
+}

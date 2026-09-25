@@ -2,6 +2,7 @@ import type { IntegrationProviderValue } from "@reintersect/backend/schema";
 import type { ConnectorHistoryDays, WorkspaceGranolaFolder } from "@reintersect/effect/schema";
 import type { GranolaFolderTarget } from "./useGranolaConnect.svelte";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { clampImportWindow, GRANOLA_WORKSPACE_FOLDER_ID } from "@reintersect/effect/schema";
 import { mutators, queries } from "@reintersect/zero";
 import {
@@ -48,32 +49,32 @@ class WorkspaceIntegrationLinksStore {
 
   readonly #linkWorkspace = useZeroMutation(() => ({
     mutator: mutators.workspaceIntegrations.linkWorkspace,
-    errorMessage: "Couldn't link it for the workspace.",
+    errorMessage: m.settings_workspace_integrations_link_workspace_failed(),
     key: (args: { externalId: string }) => args.externalId,
   }));
   readonly #unlinkWorkspace = useZeroMutation(() => ({
     mutator: mutators.workspaceIntegrations.unlinkWorkspace,
-    errorMessage: "Couldn't unlink it from the workspace.",
+    errorMessage: m.settings_workspace_integrations_unlink_workspace_failed(),
     key: (args: { externalId: string }) => args.externalId,
   }));
   readonly #setCommentBack = useZeroMutation(() => ({
     mutator: mutators.workspaceIntegrations.setCommentBack,
-    errorMessage: "Couldn't change the comment setting.",
+    errorMessage: m.settings_workspace_integrations_comment_back_failed(),
     key: (args: { externalId: string }) => args.externalId,
   }));
   readonly #linkCircle = useZeroMutation(() => ({
     mutator: mutators.workspaceIntegrations.linkCircle,
-    errorMessage: "Couldn't link it to that circle.",
+    errorMessage: m.settings_workspace_integrations_link_circle_failed(),
     key: (args: { externalId: string }) => args.externalId,
   }));
   readonly #unlinkCircle = useZeroMutation(() => ({
     mutator: mutators.workspaceIntegrations.unlinkCircle,
-    errorMessage: "Couldn't unlink it from that circle.",
+    errorMessage: m.settings_workspace_integrations_unlink_circle_failed(),
     key: (args: { externalId: string }) => args.externalId,
   }));
   readonly #setHistoryDays = useZeroMutation(() => ({
     mutator: mutators.workspaceIntegrations.setHistoryDays,
-    errorMessage: "Couldn't change the import history.",
+    errorMessage: m.settings_workspace_integrations_history_days_failed(),
   }));
 
   #chosenHistoryDays = $state<ConnectorHistoryDays | null>(null);

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import {
     getContextValue,
@@ -40,7 +41,7 @@
   {#if children}
     {@render children?.()}
   {:else}
-    <span class="text-muted-foreground">Total cost</span>
+    <span class="text-muted-foreground">{m.ui_context_total_cost()}</span>
     <span>{totalCost}</span>
   {/if}
 </div>

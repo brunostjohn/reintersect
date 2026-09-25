@@ -3,6 +3,7 @@
   import FileIcon from "@lucide/svelte/icons/file";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import XIcon from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { flip } from "svelte/animate";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
@@ -50,8 +51,8 @@
     if (attachment.status !== "failed") return attachment.fileName;
 
     return attachment.file === undefined
-      ? `${attachment.fileName}. Upload didn't finish. Remove it.`
-      : `${attachment.fileName}. Upload failed. Retry or remove it.`;
+      ? m.agents_attachment_rail_unfinished_title({ fileName: attachment.fileName })
+      : m.agents_attachment_rail_failed_title({ fileName: attachment.fileName });
   };
 </script>
 
@@ -74,7 +75,7 @@
         size="icon"
         variant="secondary"
         class="size-7 rounded-full"
-        aria-label={`Retry uploading ${attachment.fileName}`}
+        aria-label={m.agents_attachment_rail_retry({ fileName: attachment.fileName })}
         onclick={() => attachments.retry(attachment.localId)}
       >
         <RefreshCwIcon class="size-3.5" />
@@ -88,7 +89,7 @@
     {#if attachments.items.length > 0}
       <ul
         class="flex max-h-40 flex-wrap gap-2 overflow-y-auto overscroll-contain px-3 pt-3"
-        aria-label="Attachments"
+        aria-label={m.agents_attachment_rail_label()}
       >
         {#each attachments.items as attachment, index (attachment.localId)}
           {@const failed = attachment.status === "failed"}
@@ -133,7 +134,9 @@
                 <div class="min-w-0 flex-1">
                   <div class="truncate text-[13px] font-medium">{attachment.fileName}</div>
                   {#if failed}
-                    <div class="text-destructive text-[11px]">Upload failed</div>
+                    <div class="text-destructive text-[11px]">
+                      {m.common_status_upload_failed()}
+                    </div>
                   {:else}
                     <div class="text-muted-foreground text-[11px]">
                       {attachmentTypeLabel(attachment.fileName, attachment.mimeType)}
@@ -151,7 +154,7 @@
               <button
                 type="button"
                 class="bg-primary text-primary-foreground focus-visible:ring-ring absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:outline-none [@media(hover:none)]:opacity-100"
-                aria-label={`Remove ${attachment.fileName}`}
+                aria-label={m.agents_attachment_rail_remove({ fileName: attachment.fileName })}
                 onclick={() => void removeAttachment(attachment.localId)}
               >
                 <XIcon class="size-3" />
@@ -163,7 +166,9 @@
     {/if}
 
     {#if dropActive}
-      <p class="text-muted-foreground px-3 pt-3 text-xs" transition:reveal>Drop to attach</p>
+      <p class="text-muted-foreground px-3 pt-3 text-xs" transition:reveal>
+        {m.agents_attachment_rail_drop_to_attach()}
+      </p>
     {/if}
   </div>
 {/if}

@@ -10,6 +10,7 @@ import type {
   CustomEmojiStoreOptions,
   WorkspaceEmojiSource,
 } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { EmojiColourMapSchema } from "@reintersect/effect/emojiColours";
 import { queries } from "@reintersect/zero";
 import { Array, Option, Schema } from "effect";
@@ -93,7 +94,7 @@ export class CustomEmojiStore implements CustomEmojiAdapter {
     return {
       kind: "workspace",
       orgId: organization?.id,
-      name: organization?.name ?? "Workspace",
+      name: organization?.name ?? m.common_labels_workspace(),
       logoSrc: this.imageResolver(organization?.logo),
       logoSrcset: buildAvatarSrcset({
         image: organization?.logo,
@@ -178,7 +179,7 @@ export class CustomEmojiStore implements CustomEmojiAdapter {
         return {
           kind: "circle",
           teamId,
-          name: circle?.name ?? "Circle",
+          name: circle?.name ?? m.common_labels_circle(),
           emoji: circle?.emoji ?? null,
         };
       },

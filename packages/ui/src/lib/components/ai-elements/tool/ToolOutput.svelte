@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import * as Code from "#lib/components/ai-elements/code/index.js";
   import type { Snippet } from "svelte";
@@ -57,7 +58,7 @@
 {#if shouldRender}
   <div {id} class={cn("space-y-2 p-4", className)} {...restProps}>
     <h4 class="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-      {errorText ? "Error" : "Result"}
+      {errorText ? m.common_feedback_error() : m.ui_tool_result()}
     </h4>
     <div
       class={cn(

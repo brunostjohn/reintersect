@@ -1,0 +1,40 @@
+{
+  "name": "@reintersect/copy",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#audit/*": "./scripts/audit/*.ts"
+  },
+  "scripts": {
+    "copy:audit": "node scripts/audit.ts",
+    "codegen": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy baseLocale --output-structure message-modules --no-emit-ts-declarations",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit",
+    "test": "vitest run --config vitest.config.ts",
+    "test:ci": "vitest run --retry 2 --config vitest.config.ts"
+  },
+  "exports": {
+    "./messages": "./src/paraglide/messages.js",
+    "./runtime": "./src/paraglide/runtime.js",
+    "./vite": "./src/vite.ts",
+    "./messages/en/*.json": "./messages/en/*.json"
+  },
+  "dependencies": {
+    "@inlang/paraglide-js": "catalog:",
+    "@inlang/plugin-icu1": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform": "catalog:effect",
+    "@effect/platform-node": "catalog:effect",
+    "@reintersect/effect-tsgo": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "effect": "catalog:effect",
+    "svelte": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

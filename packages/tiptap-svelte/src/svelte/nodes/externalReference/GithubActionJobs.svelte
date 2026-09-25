@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { GithubReferenceDetails } from "@reintersect/effect/schema";
+  import { m } from "@reintersect/copy/messages";
   import { Array, Order } from "effect";
   import { githubActionState, githubDuration, githubElapsedDuration } from "./GithubPresentation";
   import GithubStatusIcon from "./GithubStatusIcon.svelte";
@@ -32,7 +33,10 @@
 <div
   class="max-h-48 overflow-y-auto overscroll-contain rounded-lg bg-black/[0.04] dark:bg-black/25"
 >
-  <ul class="flex list-none flex-col p-0 text-[13px] text-muted-foreground" aria-label="Jobs">
+  <ul
+    class="flex list-none flex-col p-0 text-[13px] text-muted-foreground"
+    aria-label={m.editor_references_github_jobs_label()}
+  >
     {#each jobs as job (job.jobId)}
       {@const state = githubActionState(job.status, job.conclusion)}
       <li>
@@ -40,7 +44,18 @@
           href={`https://github.com/${encodeURIComponent(details.owner)}/${encodeURIComponent(details.repo)}/actions/runs/${details.runId}/job/${job.jobId}`}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`${job.name}: ${state}${githubDuration(job.durationMs) ? `, ${githubDuration(job.durationMs)}` : ""}${job.failedStep ? `, failed at ${job.failedStep}` : ""}. Open in GitHub (opens in a new tab)`}
+          aria-label={m.editor_references_github_job_link_label({
+            name: job.name,
+            state,
+            duration: githubDuration(job.durationMs)
+              ? m.editor_references_github_job_duration_suffix({
+                  duration: githubDuration(job.durationMs) ?? "",
+                })
+              : "",
+            failedStep: job.failedStep
+              ? m.editor_references_github_job_failed_step_suffix({ step: job.failedStep })
+              : "",
+          })}
           class="block px-3 py-2 [@media(pointer:coarse)]:min-h-11 transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:hover:bg-white/5"
         >
           <div class="flex min-w-0 items-center gap-2">
@@ -58,7 +73,7 @@
           </div>
           {#if job.failedStep}
             <p class="mt-0.5 break-words pl-[22px] text-xs">
-              Failed at
+              {m.editor_references_github_job_failed_at()}
               <span class="font-mono text-foreground/85 [overflow-wrap:anywhere]"
                 >{job.failedStep}</span
               >
@@ -70,11 +85,13 @@
   </ul>
   {#if details.jobsUnavailable}
     <p class="p-3 text-xs text-muted-foreground">
-      Job details unavailable. Open in GitHub to see the run.
+      {m.editor_references_github_jobs_unavailable()}
     </p>
   {:else if jobs.length === 0}
     <p class="p-3 text-xs text-muted-foreground">
-      {details.status === "completed" ? "No jobs reported for this run." : "No jobs yet."}
+      {details.status === "completed"
+        ? m.editor_references_github_jobs_empty_completed()
+        : m.editor_references_github_jobs_empty()}
     </p>
   {/if}
   {#if overflow > 0}
@@ -83,7 +100,7 @@
       target="_blank"
       rel="noopener noreferrer"
       class="block px-3 py-2 [@media(pointer:coarse)]:min-h-11 text-xs text-muted-foreground underline underline-offset-2"
-      >View {overflow} more jobs on GitHub</a
+      >{m.editor_references_github_jobs_overflow({ count: overflow })}</a
     >
   {/if}
 </div>

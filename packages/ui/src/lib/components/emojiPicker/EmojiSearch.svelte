@@ -1,6 +1,7 @@
 <script lang="ts">
   import Search from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Input, Tooltip } from "../ui";
 
   interface Props {
@@ -20,7 +21,7 @@
       <Search class="size-4 text-muted-foreground" />
       <Input
         type="text"
-        placeholder="Search for an emoji..."
+        placeholder={m.ui_emoji_picker_search_placeholder()}
         bind:value
         class="!border-none bg-transparent !shadow-none !outline-none !outline-0 !outline-transparent !ring-0 !ring-transparent focus-within:outline-none focus-within:ring-0 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"
       />
@@ -38,7 +39,7 @@
               </button>
             {/snippet}
           </Tooltip.Trigger>
-          <Tooltip.Content side="bottom">Clear</Tooltip.Content>
+          <Tooltip.Content side="bottom">{m.ui_emoji_picker_clear()}</Tooltip.Content>
         </Tooltip.Root>
       {/if}
     </div>

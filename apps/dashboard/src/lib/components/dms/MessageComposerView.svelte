@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TiptapController } from "@reintersect/tiptap-svelte";
   import type { Attachment } from "svelte/attachments";
+  import { m } from "@reintersect/copy/messages";
   import { Tiptap } from "@reintersect/tiptap-svelte";
   import { cn, KeyboardInset, ScrollArea } from "@reintersect/ui";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
@@ -38,7 +39,7 @@
     containerClass="mx-6 rounded-t-2xl border border-b-0 border-muted-foreground/10 bg-muted/30 p-2"
   />
   <fieldset
-    aria-label="Message composer"
+    aria-label={m.common_a11y_message_composer()}
     class={cn(
       "min-w-0 w-full rounded-3xl border border-muted-foreground/15 bg-[color-mix(in_srgb,hsl(var(--muted))_35%,hsl(var(--background)))] p-1 transition-colors",
       { "sm:border-muted-foreground/30": tiptap.isFocused },

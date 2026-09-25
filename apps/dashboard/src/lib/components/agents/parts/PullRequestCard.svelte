@@ -2,6 +2,7 @@
   import type { PullRequestOutput, PullRequestStatusOutput } from "./codingActivity";
   import ArrowUpRightIcon from "@lucide/svelte/icons/arrow-up-right";
   import GitPullRequestIcon from "@lucide/svelte/icons/git-pull-request";
+  import { m } from "@reintersect/copy/messages";
   import CodingAuthorAvatar from "./CodingAuthorAvatar.svelte";
   import { describePullRequestChecks, describePullRequestReviews } from "./codingActivity";
 
@@ -14,20 +15,20 @@
   const { pullRequest, status, onLinkClick }: Props = $props();
 
   const PULL_REQUEST_STATES: Record<PullRequestStatusOutput["state"], string> = {
-    open: "Open",
-    closed: "Closed",
-    merged: "Merged",
+    open: m.common_labels_state_open(),
+    closed: m.common_labels_state_closed(),
+    merged: m.common_labels_state_merged(),
   };
   const CHECK_CONCLUSIONS: Record<string, string> = {
-    action_required: "Needs action",
-    cancelled: "Cancelled",
-    failure: "Failed",
-    neutral: "Neutral",
-    skipped: "Skipped",
-    stale: "Stale",
-    startup_failure: "Failed to start",
-    success: "Passed",
-    timed_out: "Timed out",
+    action_required: m.agents_activity_pull_request_check_action_required(),
+    cancelled: m.agents_activity_pull_request_check_cancelled(),
+    failure: m.common_status_failed(),
+    neutral: m.agents_activity_pull_request_check_neutral(),
+    skipped: m.common_status_skipped(),
+    stale: m.agents_activity_pull_request_check_stale(),
+    startup_failure: m.agents_activity_pull_request_check_startup_failure(),
+    success: m.agents_activity_pull_request_check_success(),
+    timed_out: m.common_status_timed_out(),
   };
 
   const conclusionLabel = (conclusion: string) => {
@@ -42,11 +43,15 @@
   const author = $derived(details?.author?.name ? details.author : undefined);
   const stateLabel = $derived.by(() => {
     if (pullRequest) {
-      return pullRequest.draft ? "Draft" : PULL_REQUEST_STATES[pullRequest.state ?? "open"];
+      return pullRequest.draft
+        ? m.agents_activity_pull_request_state_draft()
+        : PULL_REQUEST_STATES[pullRequest.state ?? "open"];
     }
     if (!status) return;
 
-    return status.draft ? "Draft" : PULL_REQUEST_STATES[status.state];
+    return status.draft
+      ? m.agents_activity_pull_request_state_draft()
+      : PULL_REQUEST_STATES[status.state];
   });
 </script>
 
@@ -93,7 +98,9 @@
       <span class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]">
         <span>{describePullRequestChecks(status)} {describePullRequestReviews(status)}</span>
         {#if !status.localHeadPublished}
-          <span class="text-amber-600 dark:text-amber-400">Local commits not published</span>
+          <span class="text-amber-600 dark:text-amber-400">
+            {m.agents_activity_pull_request_local_commits_unpublished()}
+          </span>
         {/if}
       </span>
 

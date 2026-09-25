@@ -1,0 +1,114 @@
+# App copy catalog
+
+Every user-visible string rendered by `apps/dashboard`, `packages/tiptap-svelte` and
+`packages/ui` lives in this folder as ICU MessageFormat JSON. Paraglide compiles the files into
+typed `m.<key>()` functions that components import from `@reintersect/copy/messages`. Nothing
+here changes routing, locale detection, or the rendered English: the catalog is the single place
+to read, audit and rewrite copy.
+
+## Files and ownership
+
+One JSON file per app area or per category of common phrase. The key prefix always equals the
+file stem with `-` replaced by `_`, so a key tells you which file holds it.
+
+| File | Holds |
+| --- | --- |
+| `common-actions.json` | Save, Cancel, Delete, Close, Back, Next, Done, Retry, Copy, Edit, Skip |
+| `common-status.json` | Loading…, Saving…, Saved, Copied, Uploading…, Connected, Pending, Failed |
+| `common-feedback.json` | Generic toasts and error sentences |
+| `common-counts.json` | Generic plurals: N members, N files, N results |
+| `common-time.json` | Relative and absolute time labels |
+| `common-forms.json` | Field labels and validation copy |
+| `common-a11y.json` | Screen-reader-only and generic aria labels |
+| `common-labels.json` | Section and entity nouns used across areas: Settings, Members, Circles, Untitled post |
+| `auth`, `onboarding`, `sidebar`, `palette`, `home`, `circles`, `circles-apps`, `dms`, `composer`, `agents`, `agents-activity`, `notifications`, `settings-user`, `settings-workspace`, `settings-agents`, `settings-circle`, `billing`, `connections`, `errors`, `pwa` | Dashboard feature areas |
+| `editor`, `editor-references`, `mentions` | `packages/tiptap-svelte` |
+| `ui` | `packages/ui` |
+
+Adding a file means adding it to `pathPattern` in `../project.inlang/settings.json` as well. The
+plugin merges every listed file; keys must be unique across the whole catalog because a
+duplicate silently lets the last file win. The audit fails on duplicates.
+
+## Key conventions
+
+- `snake_case`, prefixed by the file stem, then the screen or surface, then the meaning:
+  `settings_workspace_invites_description`, `common_actions_save`,
+  `editor_slash_heading_1_description`.
+- Never put the English text in the key. Keys stay stable when wording changes.
+- Reuse a key only when the meaning is identical, not merely the English.
+- Prefer a complete sentence over concatenated fragments. When markup splits a sentence
+  (a link in the middle), use `_prefix`, `_link`, `_suffix` keys composed in Svelte.
+
+## ICU examples
+
+```json
+{
+  "common_actions_save": "Save",
+  "agents_continue_with_noun": "Continue with {noun}",
+  "common_counts_members": "{count, plural, one {{count} member} other {{count} members}}",
+  "settings_agents_env_var_dialog_title": "{mode, select, edit {Edit environment variable} other {Add environment variable}}"
+}
+```
+
+Rules that come from how the compiler behaves (verified in `../src/messages.test.ts` and the
+probes recorded in the plan):
+
+- Interpolate the count as `{count}` inside plural branches. `#` is unsupported and only warns.
+- Do not use exact matches (`=0 {…}`): the compiled comparison is a string compare and never
+  fires for numeric input. Branch in code with a second key when zero has special copy.
+- A plain apostrophe is literal (`Couldn't`). Only an apostrophe directly before `{` or `}` needs
+  doubling (`It''s {name}`), and literal braces are written `'{'` `'}'`.
+- Keep the visible characters exactly: `…` not `...`, a real non-breaking space instead of
+  `&nbsp;`, `&` instead of `&amp;`. Values are never HTML.
+- Empty values are allowed (the PWA description is empty today).
+
+## Compile
+
+`pnpm codegen` at the repo root runs `@reintersect/copy#codegen` together with the other
+generators. Every Vite consumer also runs `copyVitePlugin()` from `@reintersect/copy/vite`, so
+`vite dev`, `vite build`, Vitest and Storybook regenerate `src/paraglide` on start and on every
+message change. The output is gitignored; run `pnpm codegen` once on a fresh clone before
+`svelte-check`.
+
+## Audit
+
+`pnpm lint:copy` at the repo root scans the dashboard, `tiptap-svelte` and `ui` sources for
+hardcoded UI copy and validates this catalog. It fails CI on any unsuppressed finding, on a key
+that no code references, on prefix or duplicate violations, and on `#` or exact-match ICU.
+
+Suppress a genuine technical string with a reason:
+
+```svelte
+<!-- i18n-ignore: product name -->
+<span>GitHub</span>
+```
+
+```ts
+// i18n-ignore: moment format token
+const DATE_FORMAT = "MMM D";
+```
+
+`// i18n-ignore-file: reason` in the first five lines exempts a data table such as the code-block
+language list. Never suppress real copy.
+
+## Add copy
+
+1. Put the string in the file for its area with a prefixed key.
+2. `import { m } from "@reintersect/copy/messages";` and call `m.<key>()`; pass variables as an
+   object, `m.agents_continue_with_noun({ noun: agentNoun.lower })`.
+3. Agent-noun forms (`lower`, `lowerPlural`, `title`, `titlePlural`, `indefinite`) are chosen at
+   the call site and passed in; messages never inflect them.
+4. Calling `m.*()` at module scope in config objects is fine while there is one locale; a second
+   locale would need those reads to become lazy.
+
+## Not copy
+
+User and agent content, Markdown, URLs and route paths, analytics event names, test ids, CSS,
+schema literals, error tags, `new Error` text, logs, product and provider names used as data,
+emoji names, code-block language names, moment format strings.
+
+## Editor support
+
+The Sherlock VS Code extension (`inlang.vs-code-extension`) shows the English inline next to
+`m.*` calls. Use it to read only: its edit, extract and export actions rewrite the catalog into
+the last `pathPattern` file and would flatten the file split.

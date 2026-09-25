@@ -2,6 +2,7 @@
   import Globe from "@lucide/svelte/icons/globe";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Lock from "@lucide/svelte/icons/lock";
+  import { m } from "@reintersect/copy/messages";
   import { AlertDialog, buttonVariants, cn, Select } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { useZero, useZeroQuery } from "$lib/components/zero";
@@ -43,12 +44,12 @@
         : mutators.team.transitionToPrivate({ id: teamId });
 
     const { client, server } = z.mutate(mutator);
-    server.catch(standardErrorHandlerFactory("Failed to update visibility"));
+    server.catch(standardErrorHandlerFactory(m.circles_visibility_update_failed()));
 
     try {
       await client;
     } catch (error) {
-      standardErrorHandler("Failed to update visibility", error);
+      standardErrorHandler(m.circles_visibility_update_failed(), error);
     }
     isUpdating = false;
   };
@@ -67,7 +68,7 @@
     type="single"
   >
     <Select.Trigger
-      aria-label="Circle visibility"
+      aria-label={m.circles_visibility_label()}
       class="h-9 w-auto max-w-none gap-2 overflow-hidden border-0 bg-secondary px-2.5 py-0 text-[13px] font-medium text-secondary-foreground shadow-none transition-colors hover:bg-secondary/80 focus:ring-2 focus:ring-ring focus:ring-offset-0"
     >
       <div class="flex items-center gap-2 overflow-hidden">
@@ -87,16 +88,22 @@
     <Select.Content class="w-72 rounded-[10px] p-0 shadow-lg">
       <Select.Item value="public" class="rounded-md py-2 pl-8 pr-2.5">
         <div class="flex flex-col justify-start gap-1 text-left">
-          <span class="text-[13px] font-medium text-foreground">Public</span>
+          <span class="text-[13px] font-medium text-foreground"
+            >{m.circles_visibility_public()}</span
+          >
           <p class="text-xs text-muted-foreground">
-            Everyone in the workspace can find and read it
+            {m.circles_visibility_public_description()}
           </p>
         </div>
       </Select.Item>
       <Select.Item value="private" class="rounded-md py-2 pl-8 pr-2.5">
         <div class="flex flex-col justify-start gap-1 text-left">
-          <span class="text-[13px] font-medium text-foreground">Private</span>
-          <p class="text-xs text-muted-foreground">Only invited members can access it</p>
+          <span class="text-[13px] font-medium text-foreground"
+            >{m.circles_visibility_private()}</span
+          >
+          <p class="text-xs text-muted-foreground">
+            {m.circles_visibility_private_description()}
+          </p>
         </div>
       </Select.Item>
     </Select.Content>
@@ -106,14 +113,13 @@
 <AlertDialog.Root bind:open={confirmPrivateOpen}>
   <AlertDialog.Content>
     <AlertDialog.Header>
-      <AlertDialog.Title>Make this circle private?</AlertDialog.Title>
+      <AlertDialog.Title>{m.circles_visibility_make_private_title()}</AlertDialog.Title>
       <AlertDialog.Description>
-        All members except Owners and Admins will be removed from this circle. They will need to be
-        re-invited to see it again.
+        {m.circles_visibility_make_private_description()}
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel disabled={isUpdating}>Cancel</AlertDialog.Cancel>
+      <AlertDialog.Cancel disabled={isUpdating}>{m.common_actions_cancel()}</AlertDialog.Cancel>
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
         disabled={isUpdating}
@@ -121,9 +127,9 @@
       >
         {#if isUpdating}
           <LoaderCircle class="size-4 animate-spin" />
-          Please wait...
+          {m.common_status_please_wait()}
         {:else}
-          Make Private
+          {m.circles_visibility_make_private_action()}
         {/if}
       </AlertDialog.Action>
     </AlertDialog.Footer>

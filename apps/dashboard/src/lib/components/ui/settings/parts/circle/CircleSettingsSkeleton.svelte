@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { IsPhone, Skeleton } from "@reintersect/ui";
   import MembersTableLoading from "$lib/components/teams/membersTable/MembersTableLoading.svelte";
   import CustomEmojiSkeletonRows from "$lib/components/ui/settings/parts/emoji/CustomEmojiSkeletonRows.svelte";
@@ -54,7 +55,7 @@
 {#if variant === "overview"}
   <section
     class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-6 sm:px-10 lg:pt-11"
-    aria-label="Loading circle settings overview"
+    aria-label={m.settings_circle_skeleton_overview_label()}
     aria-busy="true"
   >
     <header class="mb-8 flex items-start justify-between gap-4">
@@ -103,7 +104,7 @@
 {:else}
   <section
     class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-4 sm:px-10 lg:pt-11"
-    aria-label={`Loading circle ${variant} settings`}
+    aria-label={m.settings_circle_skeleton_page_label({ variant })}
     aria-busy="true"
   >
     <div class="mb-6 hidden h-8 items-center gap-1.5 lg:flex">

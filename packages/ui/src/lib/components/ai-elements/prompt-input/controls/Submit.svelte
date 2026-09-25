@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import type { ChatStatus } from "#lib/components/ai-elements/prompt-input/context/types.js";
   import LoaderIcon from "@lucide/svelte/icons/loader";
@@ -59,7 +60,9 @@
 
   let buttonType = $derived.by((): "button" | "submit" => (isGenerating ? "button" : "submit"));
 
-  let ariaLabel = $derived.by(() => (isGenerating ? "Stop" : "Submit"));
+  let ariaLabel = $derived.by(() =>
+    isGenerating ? m.common_actions_stop() : m.ui_prompt_input_submit(),
+  );
 
   let iconClass = $derived.by(() => {
     if (status === "submitted") {

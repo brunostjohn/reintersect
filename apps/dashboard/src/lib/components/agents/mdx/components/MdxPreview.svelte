@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import GlobeIcon from "@lucide/svelte/icons/globe";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { String } from "effect";
@@ -28,7 +29,7 @@
   const conversationId = getPreviewConversationContext()?.();
 
   const url = $derived(stringAttr(attributes.url));
-  const name = $derived(stringAttr(attributes.name) ?? "App preview");
+  const name = $derived(stringAttr(attributes.name) ?? m.agents_mdx_preview_default_name());
   const href = $derived(url !== undefined && isAllowedAgentLink(url) ? url : undefined);
   const previewUrl = $derived(href === undefined ? undefined : new URL(href));
   const host = $derived(previewUrl?.host);

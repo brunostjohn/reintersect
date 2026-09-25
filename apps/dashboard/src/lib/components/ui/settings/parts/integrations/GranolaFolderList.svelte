@@ -10,6 +10,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Folder from "@lucide/svelte/icons/folder";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { GRANOLA_WORKSPACE_FOLDER_ID } from "@reintersect/effect/schema";
   import { Button, Dropdown, Skeleton, Switch } from "@reintersect/ui";
   import ConnectorHistorySelect from "$lib/components/ui/settings/parts/circle/ConnectorHistorySelect.svelte";
@@ -68,16 +69,21 @@
   const controlSkeletonClass = $derived(scope === "circle" ? "h-6 w-11" : "h-8 w-24");
 
   const choiceLabel = (folderId: string) => {
-    if (everything) return "Included";
+    if (everything) return m.settings_workspace_granola_choice_included();
 
     const choice = choiceFor(folderId);
-    if (choice.everyone) return "Whole workspace";
-    if (choice.circleIds.size === 0) return "Not linked";
-    if (choice.circleIds.size > 1) return `${choice.circleIds.size} circles`;
+    if (choice.everyone) return m.settings_workspace_granola_choice_whole_workspace();
+    if (choice.circleIds.size === 0) return m.common_labels_not_linked();
+    if (choice.circleIds.size > 1) {
+      return m.settings_workspace_granola_choice_circles({ count: choice.circleIds.size });
+    }
 
     const [chosenCircleId] = [...choice.circleIds];
 
-    return circles.find((circle) => circle.id === chosenCircleId)?.name ?? "1 circle";
+    return (
+      circles.find((circle) => circle.id === chosenCircleId)?.name ??
+      m.settings_workspace_granola_choice_circles({ count: 1 })
+    );
   };
 </script>
 
@@ -91,7 +97,10 @@
           size="sm"
           class="h-8 shrink-0 gap-1.5 rounded-full px-3 text-[13px] font-normal"
           disabled={everything || saving}
-          aria-label="Where {folder.name} notes go: {choiceLabel(folder.id)}"
+          aria-label={m.settings_workspace_granola_folder_audience_label({
+            folderName: folder.name,
+            choice: choiceLabel(folder.id),
+          })}
         >
           {#if saving}
             <LoaderCircle class="size-3.5 animate-spin" />
@@ -107,7 +116,7 @@
         closeOnSelect={false}
         onCheckedChange={(chosen) => onChoose({ folderId: folder.id, circleId: null, chosen })}
       >
-        Whole workspace
+        {m.settings_workspace_granola_choice_whole_workspace()}
       </Dropdown.CheckboxItem>
       {#if circles.length > 0}
         <Dropdown.Separator />
@@ -115,7 +124,7 @@
           <Dropdown.GroupHeading
             class="px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
           >
-            Circles
+            {m.common_labels_circles()}
           </Dropdown.GroupHeading>
           {#each circles as circle (circle.id)}
             <Dropdown.CheckboxItem
@@ -143,11 +152,11 @@
       onclick={(event) => navigateWithinSettings(event, workspaceHref)}
       class="shrink-0 rounded-sm text-[11px] leading-tight text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      Shared with everyone
+      {m.settings_workspace_granola_shared_with_everyone()}
     </a>
   {:else}
     <span class="shrink-0 text-[11px] leading-tight text-muted-foreground">
-      Shared with everyone
+      {m.settings_workspace_granola_shared_with_everyone()}
     </span>
   {/if}
 {/snippet}
@@ -163,9 +172,11 @@
     </span>
     <div class="min-w-0 flex-1">
       <label for="{listId}-everything" class="block cursor-pointer select-none">
-        <span class="block text-[13px] font-medium leading-tight">Everything</span>
+        <span class="block text-[13px] font-medium leading-tight">
+          {m.settings_workspace_granola_everything_title()}
+        </span>
         <span class="mt-px block text-[11px] leading-tight text-muted-foreground">
-          Every note this key can read becomes workspace memory
+          {m.settings_workspace_granola_everything_description()}
         </span>
       </label>
       {#if everythingImport}
@@ -195,21 +206,22 @@
     </ul>
   {:else if status === "failed"}
     <div class="border-t border-border/60 {messageClass}">
-      <p class="text-[13px] text-muted-foreground" role="status">Couldn't load your folders.</p>
+      <p class="text-[13px] text-muted-foreground" role="status">
+        {m.settings_workspace_granola_folders_load_failed()}
+      </p>
       <Button
         variant="ghost"
         size="sm"
         class="-ml-2 mt-1.5 h-8 px-2 text-[13px] text-muted-foreground"
         onclick={onretry}
       >
-        Try again
+        {m.common_actions_try_again()}
       </Button>
     </div>
   {:else if folders.length === 0}
     <div class="border-t border-border/60 {messageClass}">
       <p class="text-[13px] leading-snug text-muted-foreground" role="status">
-        No folders yet. Granola shows folders once notes have been processed and the folder is
-        shared with the workspace.
+        {m.settings_workspace_granola_folders_empty()}
       </p>
     </div>
   {:else}
@@ -250,7 +262,7 @@
           {:else}
             <Switch
               id="{listId}-{folder.id}"
-              aria-label="Link {folder.name} to this circle"
+              aria-label={m.settings_workspace_granola_link_folder_label({ folderName: folder.name })}
               checked={circleId !== undefined && choice.circleIds.has(circleId)}
               disabled={saving || circleId === undefined}
               onCheckedChange={(chosen) =>
@@ -266,7 +278,7 @@
 {#if framed}
   <div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
     <p class="min-w-0 flex-1 basis-48 text-[11px] leading-snug text-muted-foreground">
-      How far back Reintersect reads. Changing it re-imports every linked folder.
+      {m.settings_workspace_granola_history_description()}
     </p>
     <div class="ml-auto shrink-0">
       <ConnectorHistorySelect value={historyDays} {paid} onchange={onhistorydays} />

@@ -5,9 +5,9 @@ import {
   RETIRED_CODING_TOOL_NAMES,
   type RetiredCodingToolName,
 } from "@reintersect/background-jobs/ai/codingToolNames";
+import { m } from "@reintersect/copy/messages";
 import { decodeRepositorySetupProgress } from "@reintersect/effect/schema";
 import { Option } from "effect";
-import { pluralize } from "./sentence";
 
 export { CODING_TOOL_NAMES, RETIRED_CODING_TOOL_NAMES, type RetiredCodingToolName };
 
@@ -520,29 +520,31 @@ export const getPullRequestStatusOutput = (
 export const describePullRequestChecks = ({ checks }: PullRequestStatusOutput) => {
   const { available, total, failure, pending } = checks;
 
-  if (!available) return "Check results are unavailable.";
-  if (total === 0) return "No checks have run yet.";
-  if (total === 1 && failure > 0) return "The check failed.";
-  if (total === 1 && pending > 0) return "The check is still running.";
-  if (total === 1) return "The check passed.";
-  if (failure > 0) return `${failure} of ${total} checks failed.`;
-  if (pending > 0) return `${pending} of ${total} checks are still running.`;
+  if (!available) return m.agents_activity_coding_checks_unavailable();
+  if (total === 0) return m.agents_activity_coding_checks_none();
+  if (total === 1 && failure > 0) return m.agents_activity_coding_check_failed();
+  if (total === 1 && pending > 0) return m.agents_activity_coding_check_running();
+  if (total === 1) return m.agents_activity_coding_check_passed();
+  if (failure > 0) return m.agents_activity_coding_checks_failed({ failure, total });
+  if (pending > 0) return m.agents_activity_coding_checks_running({ pending, total });
 
-  return `All ${total} checks passed.`;
+  return m.agents_activity_coding_checks_passed({ total });
 };
 
 export const describePullRequestReviews = ({ reviews }: PullRequestStatusOutput) => {
   const sentences = [
     reviews.changesRequested > 0
-      ? `${pluralize(reviews.changesRequested, "reviewer")} requested changes.`
+      ? m.agents_activity_coding_reviewers_requested_changes({ count: reviews.changesRequested })
       : undefined,
-    reviews.approved > 0 ? `${pluralize(reviews.approved, "reviewer")} approved it.` : undefined,
+    reviews.approved > 0
+      ? m.agents_activity_coding_reviewers_approved({ count: reviews.approved })
+      : undefined,
     reviews.commented > 0
-      ? `${pluralize(reviews.commented, "reviewer")} left comments.`
+      ? m.agents_activity_coding_reviewers_commented({ count: reviews.commented })
       : undefined,
   ].filter((sentence) => sentence !== undefined);
 
-  return sentences.length === 0 ? "No reviews yet." : sentences.join(" ");
+  return sentences.length === 0 ? m.agents_activity_coding_reviews_none() : sentences.join(" ");
 };
 
 export const getOpenedRepositoryOutput = (
@@ -567,21 +569,27 @@ export const getCommandStatusPresentation = (
   switch (output.status) {
     case "completed":
       return output.exitCode === undefined || output.exitCode === 0
-        ? { label: "Succeeded", tone: "success" }
-        : { label: `Exited with code ${output.exitCode}`, tone: "muted" };
+        ? { label: m.agents_activity_command_status_succeeded(), tone: "success" }
+        : {
+            label: m.agents_activity_command_status_exited({ exitCode: output.exitCode }),
+            tone: "muted",
+          };
     case "failed":
       return {
-        label: output.exitCode === undefined ? "Failed" : `Exited with code ${output.exitCode}`,
+        label:
+          output.exitCode === undefined
+            ? m.common_status_failed()
+            : m.agents_activity_command_status_exited({ exitCode: output.exitCode }),
         tone: "destructive",
       };
     case "cancelled":
-      return { label: "Stopped", tone: "muted" };
+      return { label: m.agents_activity_command_status_stopped(), tone: "muted" };
     case "timedOut":
-      return { label: "Timed out", tone: "muted" };
+      return { label: m.common_status_timed_out(), tone: "muted" };
     case "lost":
-      return { label: "Lost contact", tone: "muted" };
+      return { label: m.agents_activity_command_status_lost(), tone: "muted" };
     case "outputLimitExceeded":
-      return { label: "Stopped at the output limit", tone: "amber" };
+      return { label: m.agents_activity_command_status_output_limit(), tone: "amber" };
     case "queued":
     case "running":
       return undefined;
@@ -591,10 +599,12 @@ export const getCommandStatusPresentation = (
 export const formatElapsed = (elapsedMs: number) => {
   const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
 
-  if (totalSeconds < 60) return `${totalSeconds}s`;
+  if (totalSeconds < 60) return m.common_time_seconds_compact({ seconds: totalSeconds });
 
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
 
-  return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`;
+  return seconds === 0
+    ? m.common_time_minutes_compact({ minutes })
+    : m.common_time_minutes_seconds_compact({ minutes, seconds });
 };

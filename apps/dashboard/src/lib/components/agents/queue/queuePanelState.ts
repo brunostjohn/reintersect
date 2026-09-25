@@ -1,3 +1,5 @@
+import { m } from "@reintersect/copy/messages";
+
 export interface QueuePanelPresenceInputs {
   readonly queueCount: number;
   readonly todoCount: number;
@@ -61,6 +63,6 @@ export const resolveQueuePauseReason = ({
 };
 
 export const QUEUE_PAUSE_HINTS: Record<QueuePauseReason, string> = {
-  error: "Queue paused after an error. Resume to keep sending.",
-  stopped: "Queue paused. Resume to keep sending.",
+  error: m.agents_queue_paused_after_error(),
+  stopped: m.agents_queue_paused(),
 };

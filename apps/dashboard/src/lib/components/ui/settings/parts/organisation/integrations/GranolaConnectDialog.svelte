@@ -16,36 +16,35 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Timer from "@lucide/svelte/icons/timer";
   import Zap from "@lucide/svelte/icons/zap";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Input, Label, ResponsiveDialog, Stepper } from "@reintersect/ui";
   import { GranolaFolderList } from "$lib/components/ui/settings/parts/integrations";
   import GranolaIcon from "./GranolaIcon.svelte";
 
   const STEPS = [
-    { step: 1, key: "key", title: "Key", icon: KeyRound },
-    { step: 2, key: "folders", title: "Folders", icon: Folder },
-    { step: 3, key: "sync", title: "Sync", icon: Zap },
+    { step: 1, key: "key", title: m.settings_workspace_granola_step_key(), icon: KeyRound },
+    { step: 2, key: "folders", title: m.settings_workspace_granola_step_folders(), icon: Folder },
+    { step: 3, key: "sync", title: m.settings_workspace_granola_step_sync(), icon: Zap },
   ] as const;
 
   const OUTCOME_LINES = {
-    registered:
-      "Instant sync is on. A meeting arrives the moment Granola finishes writing its notes.",
-    plan: "This Granola plan has no webhooks, so Reintersect checks for new notes every 10 minutes.",
-    scope:
-      "The key's workspace scope is turned off, so Reintersect checks for new notes every 10 minutes.",
+    registered: m.settings_workspace_granola_outcome_registered(),
+    plan: m.settings_workspace_granola_outcome_plan(),
+    scope: m.settings_workspace_granola_outcome_scope(),
   } satisfies Record<GranolaSyncOutcome, string>;
 
   const HEADINGS = {
     key: {
-      title: "Install Granola",
-      description: "Meeting notes and transcripts become memory for the circles you choose.",
+      title: m.settings_workspace_granola_key_title(),
+      description: m.settings_workspace_integrations_granola_description(),
     },
     folders: {
-      title: "Choose where notes land",
-      description: "Send a folder to the whole workspace, to circles, or leave it out.",
+      title: m.settings_workspace_granola_folders_title(),
+      description: m.settings_workspace_granola_folders_description(),
     },
     sync: {
-      title: "Turn on instant sync",
-      description: "Granola can hand over a meeting the moment its notes are ready.",
+      title: m.settings_workspace_granola_sync_title(),
+      description: m.settings_workspace_granola_sync_description(),
     },
   };
 
@@ -126,7 +125,10 @@
 
 {#snippet keyStep()}
   <div class="space-y-2">
-    <Label for="{fieldId}-key" class="text-[13px]">Workspace API key</Label>
+    <Label for="{fieldId}-key" class="text-[13px]">
+      {m.settings_workspace_granola_key_label()}
+    </Label>
+    <!-- i18n-ignore: Granola key prefix -->
     <Input
       id="{fieldId}-key"
       type="password"
@@ -148,8 +150,7 @@
       </p>
     {:else}
       <p id="{fieldId}-key-note" class="text-[13px] leading-snug text-muted-foreground">
-        Granola creates workspace keys under Settings. Reintersect keeps the key for this workspace
-        and never shows it again.
+        {m.settings_workspace_granola_key_hint()}
       </p>
     {/if}
   </div>
@@ -177,8 +178,7 @@
   {#if syncOutcome === null}
     <div class="rounded-xl border border-border/70 bg-muted/40 px-4 py-3.5">
       <p class="text-[13px] leading-relaxed text-muted-foreground">
-        Turn this on and Granola pushes each meeting as soon as its notes are ready. Leave it off
-        and Reintersect checks for new notes every 10 minutes.
+        {m.settings_workspace_granola_sync_explainer()}
       </p>
     </div>
     {#if syncError}
@@ -212,17 +212,19 @@
     >
       {#if verifying}
         <LoaderCircle class="size-4 animate-spin" />
-        Checking
+        {m.settings_workspace_granola_checking()}
       {:else}
-        Verify key
+        {m.settings_workspace_granola_verify_key()}
       {/if}
     </Button>
   {:else if step === "folders"}
     <Button class="bg-brand-600 text-white hover:bg-brand-700" onclick={onContinue}>
-      Continue
+      {m.common_actions_continue()}
     </Button>
   {:else if syncOutcome === null}
-    <Button variant="ghost" class="text-muted-foreground" onclick={onDone}>Not now</Button>
+    <Button variant="ghost" class="text-muted-foreground" onclick={onDone}>
+      {m.common_actions_not_now()}
+    </Button>
     <Button
       class="bg-brand-600 text-white hover:bg-brand-700"
       disabled={registering}
@@ -230,13 +232,15 @@
     >
       {#if registering}
         <LoaderCircle class="size-4 animate-spin" />
-        Turning on
+        {m.settings_workspace_granola_turning_on()}
       {:else}
-        Turn on instant sync
+        {m.settings_workspace_granola_sync_title()}
       {/if}
     </Button>
   {:else}
-    <Button class="bg-brand-600 text-white hover:bg-brand-700" onclick={onDone}>Done</Button>
+    <Button class="bg-brand-600 text-white hover:bg-brand-700" onclick={onDone}>
+      {m.common_actions_done()}
+    </Button>
   {/if}
 {/snippet}
 

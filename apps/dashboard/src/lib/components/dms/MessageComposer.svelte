@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { IsPhone } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
@@ -49,9 +50,9 @@
     try {
       await message.client;
     } catch (e) {
-      standardErrorHandlerFactory("Failed to send message")(e);
+      standardErrorHandlerFactory(m.dms_send_failed())(e);
     }
-    message.server.catch(standardErrorHandlerFactory("Failed to send message"));
+    message.server.catch(standardErrorHandlerFactory(m.dms_send_failed()));
 
     typing.stopTyping();
     tiptap.clear();
@@ -60,7 +61,7 @@
 
   const tiptap = createTiptap({
     type: "messages",
-    placeholder: "Type a message",
+    placeholder: m.dms_composer_placeholder(),
     editorClass: "p-3",
     disableDefaultExtensions: true,
     onSend: () => void handleSendMessage(),

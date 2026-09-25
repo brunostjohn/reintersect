@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { OrgAvatarWrapper } from "$lib/components";
   import { wrapApollo } from "$lib/utils";
@@ -15,11 +16,7 @@
 
   const { workspace }: Props = $props();
 
-  const memberLine = $derived(
-    workspace.memberCount === 1
-      ? "1 person is already here."
-      : `${workspace.memberCount} people are already here.`,
-  );
+  const memberLine = $derived(m.auth_workspace_member_count({ count: workspace.memberCount }));
 </script>
 
 <div
@@ -39,7 +36,7 @@
   />
 
   <div class="flex flex-col gap-0.5">
-    <p>You'll join {workspace.name} once you're in.</p>
+    <p>{m.auth_domain_workspace_join_notice({ workspaceName: workspace.name })}</p>
     <p class="text-xs text-muted-foreground">{memberLine}</p>
   </div>
 </div>

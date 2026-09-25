@@ -4,6 +4,7 @@
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Search from "@lucide/svelte/icons/search";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Input, Skeleton } from "@reintersect/ui";
   import { createInfiniteQuery, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -131,7 +132,9 @@
       if (outcome.kind === "connected") {
         patchConnectionStatus(queryClient, listKey, outcome.connectedAccountId, "ACTIVE");
         flowError = null;
-        toast.success(`${toolkit.name} connected`);
+        toast.success(
+          m.settings_agents_connectors_toolkit_connected_toast({ toolkit: toolkit.name }),
+        );
 
         return;
       }
@@ -140,8 +143,8 @@
 
       flowError =
         outcome.kind === "failed"
-          ? `${toolkit.name} did not finish connecting. Please try again.`
-          : `We're still waiting on ${toolkit.name}. Finish the approval in the other tab, then try again.`;
+          ? m.settings_agents_connectors_connect_failed({ toolkit: toolkit.name })
+          : m.settings_agents_connectors_connect_waiting({ toolkit: toolkit.name });
     },
   });
 
@@ -154,7 +157,9 @@
     if (!start.ok) {
       selectedToolkit = null;
       pendingAccountId = null;
-      flowError = start.reason ?? `Failed to start connecting ${toolkit.name}`;
+      flowError =
+        start.reason ??
+        m.settings_agents_connectors_connect_start_failed({ toolkit: toolkit.name });
 
       return;
     }
@@ -227,16 +232,20 @@
     class="mb-6 inline-flex items-center gap-1.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
   >
     <ArrowLeft class="size-3.5" />
-    Connectors
+    {m.common_labels_connectors()}
   </a>
 
   <header class="mb-6">
-    <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">Browse apps</h1>
+    <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">
+      {m.settings_agents_connectors_browse_title()}
+    </h1>
     <p class="mt-1 text-[13px] text-muted-foreground sm:text-[13.5px]">
       {#if isWorkspace}
-        Apps connected here are available to every member's {agentNoun.lowerPlural}.
+        {m.settings_agents_connectors_browse_workspace_description({
+          nounPlural: agentNoun.lowerPlural,
+        })}
       {:else}
-        Connect an app your {agentNoun.lowerPlural} can use when they work with you.
+        {m.settings_agents_connectors_connect_app_personal({ nounPlural: agentNoun.lowerPlural })}
       {/if}
     </p>
   </header>
@@ -246,7 +255,7 @@
       class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
     />
     <Input
-      placeholder="Search apps..."
+      placeholder={m.settings_agents_connectors_search_apps_placeholder()}
       class="h-9 rounded-md bg-transparent pl-9 text-base md:text-[13px]"
       bind:value={search}
     />
@@ -266,7 +275,7 @@
       rel="noopener noreferrer"
     >
       <ExternalLink class="size-3.5" />
-      Didn't open? Continue in a new tab
+      {m.common_feedback_didnt_open_continue_in_new_tab()}
     </Button>
   {/if}
 
@@ -288,12 +297,12 @@
       </div>
     {:else if toolkits.length === 0}
       <div class="flex min-h-56 flex-col items-center justify-center px-6 py-10 text-center">
-        <p class="text-sm font-medium">No apps found</p>
+        <p class="text-sm font-medium">{m.settings_agents_connectors_no_apps_found()}</p>
         <p class="mt-1 max-w-xs text-[13px] text-muted-foreground">
           {#if debouncedSearch.current}
-            Nothing matches "{debouncedSearch.current}". Try a different name.
+            {m.settings_agents_connectors_no_apps_match({ query: debouncedSearch.current })}
           {:else}
-            We couldn't load the app catalogue right now.
+            {m.settings_agents_connectors_catalogue_load_failed()}
           {/if}
         </p>
       </div>
@@ -323,7 +332,7 @@
           aria-live="polite"
         >
           <LoaderCircle class="size-3.5 animate-spin" />
-          Loading more apps
+          {m.settings_agents_connectors_loading_more_apps()}
         </p>
       {/if}
     {/if}

@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { useZero, ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
 import { captureException } from "@sentry/sveltekit";
 import { createMutation, useQueryClient } from "@tanstack/svelte-query";
@@ -88,7 +89,7 @@ export const createLogoutMutation = ({
 
       void completeLocalLogoutCleanup({ closeZero, isDesktop: isDesktop.current, zeroClient });
     },
-    onSuccess: () => void toast.success("Signed out!"),
-    onError: () => void toast.error("Sign out failed. Please try again."),
+    onSuccess: () => void toast.success(m.sidebar_chrome_signed_out()),
+    onError: () => void toast.error(m.sidebar_chrome_sign_out_failed()),
   }));
 };

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Emoji } from "#lib/components/emojiPicker/types.js";
+  import { m } from "@reintersect/copy/messages";
   import { emojiFrecency } from "#lib/components/emojiPicker/EmojiPicker.svelte";
 
   interface Props {
@@ -21,7 +22,7 @@
 
 <div class="flex flex-col pb-4 pt-1">
   <p class="sticky top-[3.5rem] px-[1rem] py-1 text-sm font-medium text-muted-foreground">
-    Search Results
+    {m.ui_emoji_picker_search_results()}
   </p>
 
   <div class="grid max-w-fit grid-cols-9 px-2">

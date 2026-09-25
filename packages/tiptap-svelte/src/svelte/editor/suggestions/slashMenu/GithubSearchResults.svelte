@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { GithubCodeSearchUnavailable } from "@reintersect/effect/schema";
   import type { GithubSearchRow } from "./githubSearchRows";
+  import { m } from "@reintersect/copy/messages";
   import { withoutTypographicDashes } from "@reintersect/effect/schema";
   import { cn } from "@reintersect/ui";
   import GithubStatusIcon from "#svelte/nodes/externalReference/GithubStatusIcon.svelte";
@@ -94,7 +95,7 @@
   {/each}
   {#if truncated}
     <p class="px-2 pb-1 pt-2 text-xs text-muted-foreground">
-      Showing the first matches, refine the search
+      {m.editor_references_github_truncated()}
     </p>
   {/if}
   {#if codeUnavailable && accountHref}
@@ -108,21 +109,23 @@
       class={cn("flex min-h-11 items-center rounded-lg px-2 text-xs text-muted-foreground no-underline transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring", selectedId === `${menuId}-connect` && "bg-muted/50")}
       onmousedown={(event) => event.preventDefault()}
       onmouseenter={() => onHover(`${menuId}-connect`)}
-      >Connect your GitHub account to search code<span class="sr-only">
-        (opens in a new tab)</span
+      ><!-- biome-ignore format: a line break here renders a visible space before the sr-only hint -->{m.editor_references_github_connect_account_for_code()}<span
+        class="sr-only"
+      >
+        {m.common_a11y_opens_in_new_tab()}</span
       ></a
     >
   {/if}
   {#if cooldownMessage}
     <p class="px-2 pt-2 text-xs text-muted-foreground">
-      GitHub has temporarily limited requests. Your current results are still available.
+      {m.editor_references_github_rate_limited_with_results()}
     </p>
     <p class="px-2 text-xs text-muted-foreground" aria-live="off">{cooldownMessage}</p>
   {/if}
   {#if refreshError}
     {#if !cooldownMessage}
       <p class="px-2 pt-2 text-xs text-muted-foreground">
-        Couldn’t refresh. These results may be out of date.
+        {m.editor_references_search_refresh_failed()}
       </p>
     {/if}
     <button
@@ -136,9 +139,9 @@
       onmouseenter={() => onHover(`${menuId}-retry`)}
       onclick={onRetry}
     >
-      Refresh results
+      {m.editor_references_search_refresh_results()}
     </button>
   {:else if refreshing}
-    <p class="px-2 py-2 text-xs text-muted-foreground">Refreshing results…</p>
+    <p class="px-2 py-2 text-xs text-muted-foreground">{m.editor_references_search_refreshing()}</p>
   {/if}
 </div>

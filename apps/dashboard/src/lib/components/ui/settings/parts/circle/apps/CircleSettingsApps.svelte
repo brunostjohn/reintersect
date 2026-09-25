@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AppStreamRowActions } from "./types";
   import Plus from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import { Skeleton } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import CircleSettingsPage from "$lib/components/ui/settings/parts/circle/CircleSettingsPage.svelte";
@@ -26,20 +27,22 @@
 
 <CircleSettingsPage
   {slug}
-  title="Apps"
-  description="Give tools like GitHub a URL that posts into this circle."
+  title={m.common_labels_apps()}
+  description={m.settings_circle_apps_description()}
 >
   {#if streamsQuery.error}
     <div
       class="flex min-h-40 items-center justify-center rounded-xl border border-muted-foreground/20 px-4 text-center"
     >
-      <p class="text-sm text-muted-foreground" role="alert">Couldn't load app streams.</p>
+      <p class="text-sm text-muted-foreground" role="alert">
+        {m.circles_apps_load_failed()}
+      </p>
     </div>
   {:else if loading}
     <div
       class="overflow-hidden rounded-xl border border-muted-foreground/20"
       role="status"
-      aria-label="Loading app streams"
+      aria-label={m.settings_circle_apps_loading()}
       aria-busy="true"
     >
       {#each SKELETON_ROWS as row, index (row)}
@@ -60,7 +63,7 @@
     </div>
   {:else}
     <ul
-      aria-label="App streams"
+      aria-label={m.circles_apps_label()}
       class="divide-y divide-border/70 overflow-hidden rounded-xl border border-muted-foreground/20"
     >
       <li>
@@ -77,7 +80,7 @@
           <span
             class="text-sm font-medium text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
           >
-            Add app stream
+            {m.settings_circle_apps_add()}
           </span>
         </button>
       </li>

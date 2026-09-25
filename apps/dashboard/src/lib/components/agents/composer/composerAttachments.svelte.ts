@@ -1,6 +1,7 @@
 import type { AgentAttachmentSource } from "$lib/analytics/types";
 import type { PendingAttachmentPreview } from "$lib/components/agents/model";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { Array, Effect, Option } from "effect";
 import { watch } from "runed";
 import { toast } from "svelte-sonner";
@@ -178,9 +179,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
     const incomingBytes = files.reduce((total, file) => total + file.size, 0);
     const currentBytes = items.reduce((total, item) => total + item.fileSize, 0);
     if (currentBytes + incomingBytes > MAX_MESSAGE_BYTES) {
-      toast.error(
-        `Couldn't add ${files.length === 1 ? "that file" : "those files"}. Attachments can total at most 250 MB.`,
-      );
+      toast.error(m.agents_attachments_too_large({ count: files.length }));
       return;
     }
 
@@ -231,7 +230,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
     const item = items.find((candidate) => candidate.localId === localId);
 
     if (item !== undefined && item.file === undefined) {
-      toast.error("Couldn't retry that upload. Attach the file again.");
+      toast.error(m.agents_attachments_retry_unavailable());
       void remove(localId);
       return;
     }
@@ -263,7 +262,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
 
     pendingAttachmentPreviews.drop(draftMessageId);
     for (const item of draftItems) if (item.id !== undefined) void cancelAttachment(item.id);
-    toast.error("Couldn't send those attachments. Attach them again.");
+    toast.error(m.agents_attachments_send_failed());
   };
 
   const release = ({ userMessageId: draftMessageId }: ComposerDraft) => {
@@ -298,7 +297,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
 
     for (const item of discarded) if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
     if (discarded.length > 0) {
-      toast.info("Attachments stay with the conversation they were added to");
+      toast.info(m.agents_attachments_stay_with_conversation());
     }
   };
 
@@ -311,7 +310,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
     if (foreign.length > 0) {
       items = items.filter((item) => item.conversationId === targetConversationId);
       userMessageId = createId();
-      toast.info("Attachments stay with the conversation they were added to");
+      toast.info(m.agents_attachments_stay_with_conversation());
     }
     restoreGeneration.current += 1;
     void restore(targetConversationId, restoreGeneration.current);

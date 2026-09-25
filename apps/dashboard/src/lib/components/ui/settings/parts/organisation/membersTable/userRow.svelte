@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { profileName } from "@reintersect/effect/clientUtils";
   import { AvatarWrapper } from "$lib/components";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -29,7 +30,7 @@
     {#if !isMe}
       {profileName({ firstName, lastName })}
     {:else}
-      You
+      {m.common_labels_you()}
     {/if}
   </p>
 </div>

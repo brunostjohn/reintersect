@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { onMount } from "svelte";
   import { analytics } from "$lib/analytics";
 
@@ -9,6 +10,6 @@
 
 <div class="rounded-md p-4">
   <p class="text-center text-muted-foreground">
-    No conversations yet. Why not start the first one?
+    {m.circles_board_empty()}
   </p>
 </div>

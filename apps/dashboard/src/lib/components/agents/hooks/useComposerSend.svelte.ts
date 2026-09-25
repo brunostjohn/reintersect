@@ -7,6 +7,7 @@ import type { AgentUserContent } from "./optimisticTurn";
 import type { PendingSend } from "./pendingSendTypes";
 import type { GenerationControlState } from "./useGenerationControl.svelte";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { createUlid } from "@reintersect/database/ulid";
 import { mutators } from "@reintersect/zero";
 import { nextQueuePosition } from "@reintersect/zero/mutations";
@@ -110,12 +111,12 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
   }));
   const compactNow = useZeroMutation(() => ({
     mutator: mutators.ai.compactConversation,
-    errorMessage: "Couldn't compact the conversation",
+    errorMessage: m.agents_compact_failed(),
     key: (args: { conversationId: string }) => args.conversationId,
   }));
   const bankCompaction = useZeroMutation(() => ({
     mutator: mutators.ai.enqueueCompaction,
-    errorMessage: "Couldn't queue the compaction",
+    errorMessage: m.agents_compact_queue_failed(),
   }));
 
   const dispatch = (item: PendingSend) => {
@@ -243,17 +244,17 @@ export const createComposerSend = (inputs: () => ComposerSendInputs) => {
     if (!(modelId && modelVendor)) return "rejected";
 
     if (chatId === undefined || !hasHistory) {
-      toast.info("Nothing new to compact");
+      toast.info(m.agents_compact_nothing_new());
       return "rejected";
     }
 
     if (turnPhase() === "awaiting-user") {
-      toast.info("Answer the pending question before compacting");
+      toast.info(m.agents_compact_pending_question());
       return "rejected";
     }
 
     if (isCompacting || compactNow.isPendingFor(chatId)) {
-      toast.info("Context is already being compacted");
+      toast.info(m.agents_compact_already_running());
       return "rejected";
     }
 

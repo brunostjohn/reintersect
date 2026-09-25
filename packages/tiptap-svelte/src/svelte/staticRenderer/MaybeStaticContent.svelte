@@ -74,6 +74,7 @@
     <StaticContent {content} {type} {config} {memoKey} class="read-only" />
   {/if}
   {#if devMode}
+    <!-- i18n-ignore: dev-only renderer debug label -->
     <div class="text-xs text-muted-foreground">Used {renderer} renderer</div>
   {/if}
 </div>

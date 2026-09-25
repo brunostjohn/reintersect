@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AgentMemorySummaryKind } from "$lib/analytics";
+  import { m } from "@reintersect/copy/messages";
   import { Array } from "effect";
   import { useAgentNoun } from "$lib/preferences";
 
@@ -62,7 +63,7 @@
 
   {#if summaryKind === "fallback"}
     <p class="text-muted-foreground mt-4 text-xs">
-      A plain list for now. Your {agentNoun.lowerPlural} write it up properly on the next pass.
+      {m.settings_agents_memory_fallback_notice({ nounPlural: agentNoun.lowerPlural })}
     </p>
   {/if}
 </div>

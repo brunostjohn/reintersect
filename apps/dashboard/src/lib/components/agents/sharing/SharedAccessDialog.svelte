@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -34,7 +35,7 @@
     <Drawer.Content class="max-h-[85dvh] bg-primary-foreground">
       <Drawer.Header class="px-6 pb-2 text-left">
         <Drawer.Title class="text-xs font-semibold text-muted-foreground"
-          >In this conversation</Drawer.Title
+          >{m.agents_share_in_this_conversation()}</Drawer.Title
         >
         <Drawer.Description class="sr-only">{shareSurfaceDescription(isOwner)}</Drawer.Description>
       </Drawer.Header>
@@ -46,7 +47,7 @@
     <Dialog.Content class="sm:max-w-sm">
       <Dialog.Header class="pb-1">
         <Dialog.Title class="text-xs font-semibold text-muted-foreground"
-          >In this conversation</Dialog.Title
+          >{m.agents_share_in_this_conversation()}</Dialog.Title
         >
         <Dialog.Description class="sr-only">{shareSurfaceDescription(isOwner)}</Dialog.Description>
       </Dialog.Header>

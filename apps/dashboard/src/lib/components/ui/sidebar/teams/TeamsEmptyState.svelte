@@ -1,5 +1,6 @@
 <script lang="ts">
   import Shapes from "@lucide/svelte/icons/shapes";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { onMount } from "svelte";
   import { analytics } from "$lib/analytics";
@@ -26,9 +27,9 @@
     {...testIdProps("teamsEmptyState")}
   >
     <Shapes />
-    <p class="text-center text-xs">No circles yet. Get started by creating one.</p>
+    <p class="text-center text-xs">{m.sidebar_circles_empty_admin()}</p>
     <Button class="h-fit w-fit px-4 py-2" variant="secondary" onclick={onClickCreateCircle}
-      >Create a circle</Button
+      >{m.sidebar_circles_create_a_circle()}</Button
     >
   </div>
 {:else}
@@ -37,6 +38,6 @@
     {...testIdProps("teamsEmptyState")}
   >
     <Shapes />
-    <p class="text-center text-xs">No circles yet. Ask an admin to create one for you.</p>
+    <p class="text-center text-xs">{m.sidebar_circles_empty_member()}</p>
   </div>
 {/if}

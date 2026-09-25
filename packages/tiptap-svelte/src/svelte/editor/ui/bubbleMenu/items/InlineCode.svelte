@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import CodeXml from "@lucide/svelte/icons/code-xml";
+  import { m } from "@reintersect/copy/messages";
   import MenuItemBase from "./MenuItemBase.svelte";
 
   interface InlineCodeProps {
@@ -15,4 +16,10 @@
   };
 </script>
 
-<MenuItemBase label="Inline code" icon={CodeXml} shortcut="E" {pressed} {onPressedChange} />
+<MenuItemBase
+  label={m.editor_bubble_inline_code()}
+  icon={CodeXml}
+  shortcut="E"
+  {pressed}
+  {onPressedChange}
+/>

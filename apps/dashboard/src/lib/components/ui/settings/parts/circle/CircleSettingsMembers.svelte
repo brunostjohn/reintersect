@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { MembersTable } from "$lib/components/teams/membersTable";
   import CircleSettingsPage from "./CircleSettingsPage.svelte";
 
@@ -11,8 +12,8 @@
 
 <CircleSettingsPage
   {slug}
-  title="Members"
-  description="Manage this circle's members and their roles."
+  title={m.common_labels_members()}
+  description={m.settings_circle_members_description()}
 >
   <MembersTable {slug} />
 </CircleSettingsPage>

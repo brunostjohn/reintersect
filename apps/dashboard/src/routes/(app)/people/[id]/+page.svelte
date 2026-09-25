@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PageProps } from "./$types";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { NotificationKeys } from "@reintersect/effect/schema";
   import { IsTabletOrBelow } from "@reintersect/ui";
@@ -55,7 +56,9 @@
 
   useTitle((titleStore) => {
     if (personQuery.current?.user) {
-      titleStore.title = `${userDisplayName(personQuery.current.user)} | Reintersect`;
+      titleStore.title = m.dms_person_page_title({
+        name: userDisplayName(personQuery.current.user),
+      });
     }
   });
 </script>

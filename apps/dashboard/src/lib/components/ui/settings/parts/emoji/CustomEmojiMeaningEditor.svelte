@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { CUSTOM_EMOJI_MEANING_MAX_LENGTH } from "@reintersect/effect/schema";
   import { untrack } from "svelte";
 
@@ -16,8 +17,8 @@
 
   const placeholder = $derived(
     caption !== null && initialMeaning === null
-      ? `Reads as: ${caption}`
-      : "e.g. Shipped and celebrating",
+      ? m.settings_workspace_emoji_meaning_reads_as_placeholder({ caption })
+      : m.settings_workspace_emoji_meaning_placeholder(),
   );
 
   const save = () => {
@@ -51,7 +52,7 @@
 
 <input
   bind:value={draft}
-  aria-label={`What ${shortcode} means`}
+  aria-label={m.settings_workspace_emoji_meaning_input_label({ shortcode })}
   {placeholder}
   class="min-w-[4ch] max-w-full border-0 bg-transparent p-0 text-[13px] leading-[inherit] text-muted-foreground caret-foreground shadow-none outline-none ring-0 [field-sizing:content] placeholder:text-muted-foreground/60 focus:outline-none focus-visible:ring-0"
   autocomplete="off"

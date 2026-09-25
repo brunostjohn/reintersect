@@ -2,6 +2,7 @@ import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import type { PendingClientToolPart } from "$lib/components/agents/hooks";
 import type { PartActivity, ToolMetadataEntry } from "$lib/components/agents/parts/activity";
 import type { ChainPart, IndexedChainPart } from "$lib/components/agents/parts/types";
+import { m } from "@reintersect/copy/messages";
 import { Array, Option, pipe } from "effect";
 import removeMarkdown from "remove-markdown";
 import { isPendingClientToolPart } from "$lib/components/agents/hooks";
@@ -157,7 +158,7 @@ const partActivity = (
       );
     }
     default:
-      return { icon: { type: "dot" }, label: "Working…" };
+      return { icon: { type: "dot" }, label: m.common_status_working() };
   }
 };
 
@@ -219,7 +220,7 @@ export const getBlockedLine = ({ part, toolkitName }: BlockedLineOptions) => {
       const slug = part.input?.toolkitSlug;
 
       return {
-        text: `Needs access to ${toolkitName ?? slug ?? "an app"}`,
+        text: m.circles_run_needs_access({ app: toolkitName ?? slug ?? m.common_labels_an_app() }),
         key: `blocked:connection:${slug ?? ""}`,
       };
     }
@@ -230,7 +231,10 @@ export const getBlockedLine = ({ part, toolkitName }: BlockedLineOptions) => {
         Option.getOrUndefined,
       );
 
-      return { text: title ?? "Has a question", key: `blocked:question:${title ?? ""}` };
+      return {
+        text: title ?? m.circles_run_has_question(),
+        key: `blocked:question:${title ?? ""}`,
+      };
     }
   }
 };

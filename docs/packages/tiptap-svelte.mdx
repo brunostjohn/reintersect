@@ -5,6 +5,8 @@ description: "Reference for @reintersect/tiptap-svelte: the Svelte editor, node 
 
 `packages/tiptap-svelte` is the Svelte Tiptap editor package: editor components, node views, suggestion UI, static rendering, and clipboard handling. Platform-neutral schemas, validators, content helpers, and server conversion live in [`@reintersect/tiptap`](/packages/tiptap), which this package depends on, never the reverse. It may use `@reintersect/zero` and `@reintersect/zero-svelte` for editor-owned interactive surfaces; those imports must never move into the core package.
 
+Editor copy (placeholders, slash-menu items, bubble-menu labels, toasts, aria labels, mention and reference card text) is not written in this package: it lives in [`@reintersect/copy`](/packages/copy) under `editor.json`, `editor-references.json` and `mentions.json`, and components call `m.<key>()` from `@reintersect/copy/messages`.
+
 File and image node wrappers derive their forwarded props from the rendered components with
 `ComponentProps`. Image natural-size state remains owned by the wrapper, so callers do not supply
 those internal measurement props. This keeps the Svelte/native TypeScript boundary explicit.

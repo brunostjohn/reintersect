@@ -2,6 +2,7 @@
   import type { IntegrationProviderValue } from "@reintersect/backend/schema";
   import type { WorkspaceIntegrationCircleLinkRow } from "./types";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { m } from "@reintersect/copy/messages";
   import { Skeleton } from "@reintersect/ui";
   import { describeLinks } from "$lib/components/ui/settings/parts/integrations";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
@@ -51,7 +52,7 @@
   </ul>
 {:else if rows.length === 0}
   <p class="px-4 py-3 text-[13px] text-muted-foreground" role="status">
-    No circle links {name} yet.
+    {m.settings_workspace_integrations_usage_empty({ name })}
   </p>
 {:else}
   <ul class="divide-y divide-muted-foreground/20">

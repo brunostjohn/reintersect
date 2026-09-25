@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import LogoOnly from "./LogoOnly.svelte";
 
@@ -16,7 +17,7 @@
     class: className,
     description,
     descriptionClass = "text-center text-sm text-muted-foreground",
-    title = "Reintersect",
+    title = m.sidebar_chrome_brand_name(),
     titleClass = "text-xl font-bold",
     children,
   }: Props = $props();
@@ -27,7 +28,7 @@
     <LogoOnly class="h-10 w-fit" />
   </div>
   {#if !title}
-    <span class="sr-only">Reintersect</span>
+    <span class="sr-only">{m.sidebar_chrome_brand_name()}</span>
   {/if}
 
   {#if title}

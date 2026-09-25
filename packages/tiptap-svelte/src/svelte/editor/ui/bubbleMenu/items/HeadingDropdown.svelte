@@ -2,6 +2,7 @@
   import type { Editor } from "@tiptap/core";
   import Check from "@lucide/svelte/icons/check";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import { m } from "@reintersect/copy/messages";
   import { cn, Dropdown, toggleVariants } from "@reintersect/ui";
   import { editorDerived } from "#svelte/editor/editorDerived.svelte.ts";
 
@@ -16,10 +17,10 @@
   }
 
   const options: TextStyleOption[] = [
-    { label: "Regular text", shortcut: "0" },
-    { label: "Heading 1", level: 1, shortcut: "1" },
-    { label: "Heading 2", level: 2, shortcut: "2" },
-    { label: "Heading 3", level: 3, shortcut: "3" },
+    { label: m.editor_bubble_regular_text(), shortcut: "0" },
+    { label: m.editor_heading_1(), level: 1, shortcut: "1" },
+    { label: m.editor_heading_2(), level: 2, shortcut: "2" },
+    { label: m.editor_heading_3(), level: 3, shortcut: "3" },
   ];
 
   const { editor }: HeadingDropdownProps = $props();
@@ -94,14 +95,16 @@
       <button
         {...props}
         type="button"
-        aria-label="Text style"
+        aria-label={m.editor_bubble_text_style_label()}
         onpointerdown={(event) => handleTriggerPointerDown(event, props)}
         class={cn(
           toggleVariants({ variant: "default" }),
           "h-7 gap-1 rounded-lg px-2 text-sm font-semibold hover:bg-muted/50 hover:text-primary",
         )}
       >
-        {activeOption.level ? `H${activeOption.level}` : "Aa"}
+        {activeOption.level
+          ? m.editor_bubble_heading_short({ level: activeOption.level })
+          : m.editor_bubble_regular_text_short()}
         <ChevronDown class="size-3" />
       </button>
     {/snippet}

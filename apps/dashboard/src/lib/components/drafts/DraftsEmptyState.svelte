@@ -1,6 +1,7 @@
 <script lang="ts">
   import FileText from "@lucide/svelte/icons/file-text";
   import Pencil from "@lucide/svelte/icons/pencil";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
 
@@ -16,14 +17,13 @@
     <FileText class="size-6 text-muted-foreground" strokeWidth={1.75} />
   </div>
   <h2 class="mt-5 text-lg font-semibold tracking-[-0.015em] text-foreground">
-    Nothing in progress
+    {m.composer_drafts_empty_title()}
   </h2>
   <p class="mt-2 max-w-[380px] text-sm leading-[1.6] text-muted-foreground [text-wrap:pretty]">
-    Save a draft from the composer and it stays here, ready to pick up on any device until you post
-    it.
+    {m.composer_drafts_empty_description()}
   </p>
   <Button class="mt-[22px]" onclick={onStartConversation}>
     <Pencil class="size-3.5" />
-    Start a conversation
+    {m.composer_drafts_empty_start()}
   </Button>
 </div>

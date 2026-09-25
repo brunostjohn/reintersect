@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import AdminOnlyWorkspaceSettings from "$lib/components/ui/settings/AdminOnlyWorkspaceSettings.svelte";
   import CartographerSignup from "$lib/components/ui/settings/billing/CartographerSignup.svelte";
   import { useTitle } from "$lib/hooks";
 
   useTitle((ts) => {
-    ts.title = "Start subscription | Reintersect";
+    ts.title = m.billing_subscribe_page_title();
   });
 </script>
 
@@ -13,7 +14,7 @@
     <CartographerSignup
       cancelPath="/settings/workspace/billing/subscribe"
       successPath="/settings/workspace/billing?subscribed=true"
-      intro="Your workspace trial is still active. Pick a plan now to keep access when the trial ends."
+      intro={m.billing_subscribe_intro()}
     />
   </div>
 </AdminOnlyWorkspaceSettings>

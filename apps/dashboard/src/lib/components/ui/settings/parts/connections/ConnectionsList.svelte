@@ -3,6 +3,7 @@
   import type { OwnedConnectionRow } from "$lib/components/connections";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Plus from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Input } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
@@ -111,15 +112,17 @@
       if (outcome.kind === "connected") {
         void queryClient.invalidateQueries({ queryKey: listKey });
         reconnectError = null;
-        toast.success(`${target.toolkitName} reconnected`);
+        toast.success(
+          m.settings_agents_connectors_reconnected_toast({ toolkit: target.toolkitName }),
+        );
 
         return;
       }
 
       reconnectError =
         outcome.kind === "failed"
-          ? `${target.toolkitName} did not finish reconnecting. Please try again.`
-          : `We're still waiting on ${target.toolkitName}. Finish the approval in the other tab, then try again.`;
+          ? m.settings_agents_connectors_reconnect_failed({ toolkit: target.toolkitName })
+          : m.settings_agents_connectors_connect_waiting({ toolkit: target.toolkitName });
     },
   });
 
@@ -133,7 +136,9 @@
 
     if (!start.ok) {
       reconnectTarget = null;
-      reconnectError = start.reason ?? `Failed to start reconnecting ${connection.toolkitName}`;
+      reconnectError =
+        start.reason ??
+        m.settings_agents_connectors_reconnect_start_failed({ toolkit: connection.toolkitName });
     }
   };
 
@@ -155,7 +160,8 @@
     );
     const result = await server.catch((error) => ({ type: "error" as const, error }));
 
-    if (result.type === "error") toast.error(`Failed to remove ${target.toolkitName}`);
+    if (result.type === "error")
+      toast.error(m.settings_agents_connectors_remove_failed({ toolkit: target.toolkitName }));
   };
 
   const removeComposio = async (target: Connection) => {
@@ -168,7 +174,7 @@
       await removeMutation.mutateAsync(target.id);
     } catch {
       if (previous) queryClient.setQueryData(listKey, previous);
-      toast.error(`Failed to remove ${target.toolkitName}`);
+      toast.error(m.settings_agents_connectors_remove_failed({ toolkit: target.toolkitName }));
     }
   };
 
@@ -192,19 +198,19 @@
 
 <div class="flex items-center gap-3 pb-4">
   <Input
-    placeholder="Search connectors..."
+    placeholder={m.settings_agents_connectors_search_placeholder()}
     class="h-9 min-w-0 flex-1 rounded-md bg-transparent text-base md:max-w-80 md:text-[13px]"
     bind:value={search}
     disabled={connections.length === 0}
   />
   <Button
     class="ml-auto h-9 shrink-0 rounded-md px-3 text-[13px]"
-    aria-label="Add a connector"
+    aria-label={m.settings_agents_connectors_add_label()}
     href={browseHref}
     onclick={(event) => navigateWithinSettings(event, browseHref)}
   >
     <Plus class="size-4" />
-    <span class="hidden sm:inline">Add</span>
+    <span class="hidden sm:inline">{m.common_actions_add()}</span>
   </Button>
 </div>
 
@@ -230,7 +236,7 @@
     rel="noopener noreferrer"
   >
     <ExternalLink class="size-3.5" />
-    Didn't open? Continue in a new tab
+    {m.common_feedback_didnt_open_continue_in_new_tab()}
   </Button>
 {/if}
 
@@ -242,13 +248,17 @@
   {:else if connections.length === 0}
     <div class="flex min-h-56 flex-col items-center justify-center px-6 text-center">
       <h4 class="font-medium">
-        {isWorkspace ? "No workspace connectors yet" : "No connectors yet"}
+        {isWorkspace
+          ? m.settings_agents_connectors_workspace_empty_title()
+          : m.settings_agents_connectors_empty_title()}
       </h4>
       <p class="mt-1 max-w-sm text-[13px] text-muted-foreground">
         {#if isWorkspace}
-          Connect an app and {agentNoun.lowerPlural} can use it for everyone here.
+          {m.settings_agents_connectors_workspace_empty_description({
+            nounPlural: agentNoun.lowerPlural,
+          })}
         {:else}
-          Connect an app your {agentNoun.lowerPlural} can use when they work with you.
+          {m.settings_agents_connectors_connect_app_personal({ nounPlural: agentNoun.lowerPlural })}
         {/if}
       </p>
       <Button
@@ -258,14 +268,14 @@
         onclick={(event) => navigateWithinSettings(event, browseHref)}
       >
         <Plus class="size-3.5" />
-        Add a connector
+        {m.settings_agents_connectors_add_label()}
       </Button>
     </div>
   {:else if visibleConnections.length === 0}
     <div class="flex min-h-40 flex-col items-center justify-center px-6 text-center">
-      <p class="text-sm font-medium">No matches</p>
+      <p class="text-sm font-medium">{m.settings_agents_connectors_no_matches()}</p>
       <p class="mt-1 max-w-sm text-[13px] text-muted-foreground">
-        Nothing connected matches "{search.trim()}".
+        {m.settings_agents_connectors_no_connected_match({ query: search.trim() })}
       </p>
     </div>
   {:else}

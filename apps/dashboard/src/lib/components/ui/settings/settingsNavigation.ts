@@ -12,6 +12,7 @@ import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
 import SmilePlus from "@lucide/svelte/icons/smile-plus";
 import User from "@lucide/svelte/icons/user";
 import Users from "@lucide/svelte/icons/users";
+import { m } from "@reintersect/copy/messages";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
 
@@ -72,11 +73,11 @@ export const getSettingsNavigation = ({
 }: GetSettingsNavigationOptions): SettingsNavigationGroup[] => [
   {
     id: "personal",
-    name: "General",
+    name: m.common_labels_general(),
     subsections: [
       {
         id: "profile",
-        name: "Profile",
+        name: m.common_labels_profile(),
         icon: User,
         href: "/settings",
         mobileHref: "/settings/profile",
@@ -89,14 +90,14 @@ export const getSettingsNavigation = ({
         : [
             {
               id: "notifications",
-              name: "Notifications",
+              name: m.common_labels_notifications(),
               icon: Bell,
               href: "/settings/notifications",
             },
           ]),
       {
         id: "preferences",
-        name: "Preferences",
+        name: m.settings_user_nav_preferences(),
         icon: SlidersHorizontal,
         href: "/settings/preferences",
       },
@@ -112,7 +113,7 @@ export const getSettingsNavigation = ({
         : []),
       {
         id: "mcp",
-        name: "MCP",
+        name: m.settings_user_nav_mcp(),
         icon: Plug,
         href: "/settings/mcp",
       },
@@ -120,18 +121,18 @@ export const getSettingsNavigation = ({
   },
   {
     id: "workspace",
-    name: "Workspace",
+    name: m.common_labels_workspace(),
     subsections: [
       {
         id: "workspace-profile",
-        name: "Workspace Profile",
+        name: m.settings_user_nav_workspace_profile(),
         icon: Users,
         href: "/settings/workspace/profile",
         mustExactMatch: true,
       },
       {
         id: "workspace-emoji",
-        name: "Emoji",
+        name: m.common_labels_emoji(),
         icon: SmilePlus,
         href: "/settings/workspace/emoji",
       },
@@ -139,20 +140,20 @@ export const getSettingsNavigation = ({
         ? [
             {
               id: "workspace-general",
-              name: "General",
+              name: m.common_labels_general(),
               icon: Settings,
               href: "/settings/workspace",
               mustExactMatch: true,
             },
             {
               id: "billing",
-              name: "Billing",
+              name: m.common_labels_billing(),
               href: "/settings/workspace/billing",
               icon: CreditCard,
             },
             {
               id: "workspace-integrations",
-              name: "Integrations",
+              name: m.common_labels_integrations(),
               icon: Blocks,
               href: "/settings/workspace/integrations",
             },
@@ -164,14 +165,14 @@ export const getSettingsNavigation = ({
             },
             {
               id: "members",
-              name: "Members",
+              name: m.common_labels_members(),
               icon: Users,
               href: "/settings/workspace/members",
               mustExactMatch: false,
             },
             {
               id: "invites",
-              name: "Invites",
+              name: m.common_labels_invites(),
               icon: Mail,
               href: "/settings/workspace/invites",
               mustExactMatch: false,
@@ -185,7 +186,7 @@ export const getSettingsNavigation = ({
     ? [
         {
           id: "circles",
-          name: "Your circles",
+          name: m.settings_user_nav_your_circles(),
           subsections: memberCircles.map(({ emoji, name, slug, visibility }) => ({
             id: `circle-${slug}`,
             name,
@@ -198,11 +199,11 @@ export const getSettingsNavigation = ({
     : []),
   {
     id: "developer",
-    name: "Developer",
+    name: m.settings_user_nav_developer(),
     subsections: [
       {
         id: "api-keys",
-        name: "API Keys",
+        name: m.settings_user_nav_api_keys(),
         icon: Key,
         href: "/settings/developer/api-keys",
       },

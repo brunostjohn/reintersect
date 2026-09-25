@@ -1,3 +1,5 @@
+import { m } from "@reintersect/copy/messages";
+
 export const getDayKey = (timestamp: Date | number | string) => {
   const date = timestamp instanceof Date ? timestamp : new Date(timestamp);
 
@@ -32,8 +34,8 @@ const dayKeyDaysAgo = (daysAgo: number) => {
 };
 
 export const getDayGroupLabel = (dayKey: string, timestamp: number | string) => {
-  if (dayKey === dayKeyDaysAgo(0)) return "Today";
-  if (dayKey === dayKeyDaysAgo(1)) return "Yesterday";
+  if (dayKey === dayKeyDaysAgo(0)) return m.sidebar_chrome_day_group_today();
+  if (dayKey === dayKeyDaysAgo(1)) return m.sidebar_chrome_day_group_yesterday();
 
   if (dayKey === dayKeyDaysAgo(2) || dayKey === dayKeyDaysAgo(3)) {
     return dayLabelFor(dayKey, timestamp, "weekday");

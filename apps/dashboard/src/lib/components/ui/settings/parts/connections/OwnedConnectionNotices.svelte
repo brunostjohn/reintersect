@@ -2,6 +2,7 @@
   import type { OwnedConnectionRow } from "$lib/components/connections";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { integrationProviderLabel } from "@reintersect/effect/schema";
   import { Button } from "@reintersect/ui";
   import { useAgentNoun } from "$lib/preferences";
@@ -29,11 +30,14 @@
     />
     <div class="min-w-0 flex-1">
       <p class="text-[13px] font-medium">
-        {integrationProviderLabel(connection.ownedProvider)}
-        needs reconnecting
+        {m.common_feedback_provider_needs_reconnecting({
+          provider: integrationProviderLabel(connection.ownedProvider),
+        })}
       </p>
       <p class="mt-0.5 text-[13px] text-muted-foreground">
-        Couldn't refresh its access. Reconnect to keep your {agentNoun.lowerPlural} working with it.
+        {m.settings_agents_connectors_owned_needs_reconnecting_description({
+          nounPlural: agentNoun.lowerPlural,
+        })}
       </p>
     </div>
     <Button
@@ -45,9 +49,9 @@
     >
       {#if reconnecting}
         <LoaderCircle class="size-3.5 animate-spin" />
-        Reconnecting
+        {m.common_status_reconnecting()}
       {:else}
-        Reconnect
+        {m.common_actions_reconnect()}
       {/if}
     </Button>
   </div>

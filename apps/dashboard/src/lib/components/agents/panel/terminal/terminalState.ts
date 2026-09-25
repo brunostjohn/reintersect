@@ -5,6 +5,7 @@ import type {
   TerminalView,
   WakePhase,
 } from "./types.ts";
+import { m } from "@reintersect/copy/messages";
 
 export const WAKE_FALLBACK_MS = 90_000;
 
@@ -19,28 +20,33 @@ export interface TerminalViewInput {
 
 const LOADING_VIEW: TerminalView = { tag: "loading", showTerminal: false };
 
-const RECONNECT = { label: "Reconnect", kind: "reconnect" } as const;
+const RECONNECT = { label: m.common_actions_reconnect(), kind: "reconnect" } as const;
 
 const stoppedView = (wake: WakePhase, wakeFailedAt: number | null): TerminalView => {
   if (wake === "requesting" || wake === "waking") {
-    return { tag: "waking", title: "Waking the sandbox…", showTerminal: false, working: true };
+    return {
+      tag: "waking",
+      title: m.agents_terminal_waking_title(),
+      showTerminal: false,
+      working: true,
+    };
   }
 
   if (wake === "failed" || wakeFailedAt !== null) {
     return {
       tag: "wake_failed",
-      title: "Sandbox is asleep",
-      body: "Couldn't wake the sandbox.",
-      action: { label: "Try again", kind: "wake" },
+      title: m.agents_terminal_asleep_title(),
+      body: m.agents_terminal_wake_failed_body(),
+      action: { label: m.common_actions_try_again(), kind: "wake" },
       showTerminal: false,
     };
   }
 
   return {
     tag: "stopped",
-    title: "Sandbox is asleep",
-    body: "Wake it to open a shell. Files and history are kept.",
-    action: { label: "Wake sandbox", kind: "wake" },
+    title: m.agents_terminal_asleep_title(),
+    body: m.agents_terminal_asleep_body(),
+    action: { label: m.agents_terminal_wake_action(), kind: "wake" },
     showTerminal: false,
   };
 };
@@ -52,7 +58,7 @@ const connectingView: TerminalView = { tag: "connecting", showTerminal: true };
 const disconnectedView: TerminalView = {
   tag: "disconnected",
   showTerminal: true,
-  statusLine: "Couldn't reconnect.",
+  statusLine: m.agents_terminal_reconnect_failed(),
   action: RECONNECT,
 };
 
@@ -62,28 +68,31 @@ const closedView = (reason: TerminalCloseReason | null, exitCode: number | null)
       return {
         tag: "exited",
         showTerminal: true,
-        statusLine: exitCode === null ? "Shell exited." : `Shell exited (code ${exitCode}).`,
-        action: { label: "Restart shell", kind: "restart" },
+        statusLine:
+          exitCode === null
+            ? m.agents_terminal_shell_exited()
+            : m.agents_terminal_shell_exited_with_code({ exitCode }),
+        action: { label: m.agents_terminal_restart_shell(), kind: "restart" },
       };
     case "session_changed":
       return {
         tag: "session_changed",
         showTerminal: true,
-        statusLine: "The sandbox restarted, so this shell ended.",
-        action: { label: "Open a new shell", kind: "reopen" },
+        statusLine: m.agents_terminal_session_changed(),
+        action: { label: m.agents_terminal_open_new_shell(), kind: "reopen" },
       };
     case "lease_lost":
       return {
         tag: "lease_lost",
         showTerminal: true,
-        statusLine: "The sandbox is going to sleep.",
+        statusLine: m.agents_terminal_lease_lost(),
         action: RECONNECT,
       };
     case "capacity":
       return {
         tag: "capacity",
         showTerminal: true,
-        statusLine: "Too many terminals are open for this conversation.",
+        statusLine: m.agents_terminal_capacity(),
         action: RECONNECT,
       };
     case "tab_closed":
@@ -91,7 +100,7 @@ const closedView = (reason: TerminalCloseReason | null, exitCode: number | null)
       return {
         tag: "closed_elsewhere",
         showTerminal: true,
-        statusLine: "This shell was closed elsewhere.",
+        statusLine: m.agents_terminal_closed_elsewhere(),
         action: RECONNECT,
       };
     case "sandbox_not_running":
@@ -118,8 +127,8 @@ const runningView = (input: TerminalViewInput): TerminalView => {
 
 const noSandboxView = (noun: string): TerminalView => ({
   tag: "no_sandbox",
-  title: "No sandbox yet",
-  body: `The shell opens once the ${noun} has a sandbox for this conversation.`,
+  title: m.agents_terminal_no_sandbox_title(),
+  body: m.agents_terminal_no_sandbox_body({ noun }),
   showTerminal: false,
 });
 
@@ -136,7 +145,7 @@ export const deriveTerminalView = (input: TerminalViewInput): TerminalView => {
 
       return {
         tag: "provisioning",
-        title: "Setting up the sandbox…",
+        title: m.agents_terminal_provisioning_title(),
         showTerminal: false,
         working: true,
       };
@@ -145,16 +154,16 @@ export const deriveTerminalView = (input: TerminalViewInput): TerminalView => {
     case "Stopping":
       return {
         tag: "stopping",
-        title: "Sandbox is stopping…",
-        body: "You can wake it again once it has stopped.",
+        title: m.agents_terminal_stopping_title(),
+        body: m.agents_terminal_stopping_body(),
         showTerminal: false,
         working: true,
       };
     case "Expired":
       return {
         tag: "expired",
-        title: "Sandbox expired",
-        body: `Ask the ${noun} for a new task and a fresh sandbox appears.`,
+        title: m.agents_terminal_expired_title(),
+        body: m.agents_terminal_expired_body({ noun }),
         showTerminal: false,
       };
     case "Running":

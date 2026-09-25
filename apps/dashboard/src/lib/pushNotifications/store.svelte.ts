@@ -4,6 +4,7 @@ import type {
   PushOperation,
   PushSubscriptionSnapshot,
 } from "$lib/pushNotifications/types";
+import { m } from "@reintersect/copy/messages";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { useIsDesktop } from "$lib/hooks";
@@ -19,7 +20,7 @@ import {
 
 const pushSubscriptionQueryKey = (userId: string) => ["webPushSubscription", userId] as const;
 const toErrorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : "Push notification synchronization failed";
+  error instanceof Error ? error.message : m.notifications_push_sync_failed();
 const browserPermission = () =>
   typeof Notification === "undefined" ? "default" : Notification.permission;
 

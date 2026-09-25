@@ -4,6 +4,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Sticker from "@lucide/svelte/icons/sticker";
   import { ScrollArea } from "@reintersect/ui";
+  import { m } from "@reintersect/copy/messages";
   import {
     DM_MESSAGES_PAGE_SIZE,
     getDmMessagesPageQuery,
@@ -186,7 +187,7 @@
       {#snippet permalinkNotFound()}
         <div class="flex h-[400px] flex-col items-center justify-center gap-2">
           <p class="max-w-sm text-center text-muted-foreground">
-            The linked message is no longer available.
+            {m.dms_permalink_not_found()}
           </p>
         </div>
       {/snippet}
@@ -198,7 +199,7 @@
           <div class="flex h-[400px] flex-col items-center justify-center gap-2">
             <Sticker class="size-10 text-muted-foreground" />
             <p class="max-w-sm text-center text-muted-foreground">
-              This is the start of your conversation with {name}. Why not send them a message?
+              {m.dms_empty({ name })}
             </p>
           </div>
         </div>
@@ -207,7 +208,7 @@
         <div class="flex h-[400px] flex-col items-center justify-center gap-2">
           <CircleAlert class="size-10 text-muted-foreground" />
           <p class="max-w-sm text-center text-muted-foreground">
-            Couldn't load messages. Try again.
+            {m.dms_load_failed()}
           </p>
         </div>
       {/snippet}

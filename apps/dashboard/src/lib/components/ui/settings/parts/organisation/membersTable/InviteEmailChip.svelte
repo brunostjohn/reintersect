@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { InviteEmailChipState } from "./useInviteEmailChips.svelte";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Badge } from "@reintersect/ui";
   import { cubicOut } from "svelte/easing";
 
@@ -57,11 +58,15 @@
   >
     <span class="min-w-0 truncate">{chip.email}</span>
     {#if chip.status === "member"}
-      <span class="text-[11px] text-muted-foreground">Add to circle</span>
+      <span class="text-[11px] text-muted-foreground">
+        {m.settings_workspace_invite_chip_add_to_circle()}
+      </span>
     {/if}
     <button
       type="button"
-      aria-label={chip.status === "rejected" ? `Remove invalid ${chip.email}` : `Remove ${chip.email}`}
+      aria-label={chip.status === "rejected"
+        ? m.settings_workspace_invite_chip_remove_invalid({ email: chip.email })
+        : m.settings_workspace_invite_chip_remove({ email: chip.email })}
       class={[
         "shrink-0 rounded-full p-0.5",
         chip.status === "rejected" ? "hover:bg-destructive/20" : "hover:bg-foreground/10",

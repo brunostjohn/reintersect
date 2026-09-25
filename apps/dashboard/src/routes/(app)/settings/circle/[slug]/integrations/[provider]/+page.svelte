@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageProps } from "./$types";
+  import { m } from "@reintersect/copy/messages";
   import { integrationProviderLabel } from "@reintersect/effect/schema";
   import { queries } from "@reintersect/zero";
   import { CircleIntegrationPage } from "$lib/components/ui/settings/parts/circle";
@@ -18,7 +19,10 @@
 
     if (!circle) return;
 
-    titleStore.title = `${providerLabel} | Integrations | ${circle.name} | Settings | Reintersect`;
+    titleStore.title = m.settings_circle_integration_page_title({
+      provider: providerLabel,
+      circleName: circle.name,
+    });
   });
 </script>
 

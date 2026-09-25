@@ -2,6 +2,7 @@
   import type { ModelProvider } from "@reintersect/database";
   import type { ConnectedProviderRecord } from "$lib/components/ui/settings/parts/agents/providerRow";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
   import ConnectSteps from "$lib/components/ui/settings/parts/agents/connect/ConnectSteps.svelte";
@@ -31,7 +32,9 @@
   );
   const connected = $derived(rows.some((row) => !row.needsReconnect));
   const connecting = $derived(!connected && selected !== undefined);
-  const laterHint = $derived(`You can connect a plan later in ${agentNoun.titlePlural} settings.`);
+  const laterHint = $derived(
+    m.onboarding_plan_later_hint({ nounTitlePlural: agentNoun.titlePlural }),
+  );
 
   const selectProvider = (provider: ModelProvider) => {
     selected = provider;
@@ -46,8 +49,8 @@
 </script>
 
 <OnboardingShell
-  title="Your Claude or ChatGPT plan"
-  description="{agentNoun.titlePlural} run on your own plan. Connect one and your first conversation is ready."
+  title={m.onboarding_plan_title()}
+  description={m.onboarding_plan_description({ nounTitlePlural: agentNoun.titlePlural })}
 >
   {#if connected}
     <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
@@ -60,10 +63,9 @@
     </div>
 
     <p class="mt-3 text-sm text-muted-foreground">
-      Connected. You can add another plan later in
+      {m.onboarding_plan_connected_prefix()}
       <a href="/settings/agents" class="underline underline-offset-4 hover:text-foreground"
-        >{agentNoun.titlePlural}
-        settings</a
+        >{m.common_labels_noun_settings({ nounTitlePlural: agentNoun.titlePlural })}</a
       >.
     </p>
   {:else if selected}
@@ -75,7 +77,7 @@
         <ProviderIcon provider={selected} class="size-4 text-foreground" />
       </div>
       <p class="text-sm font-medium">
-        Connect <ProviderDisplayName provider={selected} textOnly />
+        {m.common_actions_connect()} <ProviderDisplayName provider={selected} textOnly />
       </p>
     </div>
 
@@ -86,7 +88,7 @@
       class="mx-auto mt-5 block rounded-md px-2 py-1 text-[13px] text-muted-foreground underline underline-offset-4 transition-colors hover:text-foreground"
       onclick={() => (selected = undefined)}
     >
-      Choose a different plan
+      {m.onboarding_plan_choose_different()}
     </button>
   {:else}
     <div class="overflow-hidden rounded-xl border border-muted-foreground/20">

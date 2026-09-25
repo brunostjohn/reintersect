@@ -3,6 +3,7 @@
   import Download from "@lucide/svelte/icons/download";
   import FileText from "@lucide/svelte/icons/file-text";
   import Link2 from "@lucide/svelte/icons/link-2";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
   import { formatFileSize } from "#svelte/nodes/file/utils.ts";
 
@@ -14,7 +15,7 @@
     file?: string | null;
   }
 
-  const { id, title = "New File", size = 0, type, file }: Props = $props();
+  const { id, title = m.editor_file_default_title(), size = 0, type, file }: Props = $props();
 
   const fileSize = $derived(formatFileSize(size ?? 0));
 </script>

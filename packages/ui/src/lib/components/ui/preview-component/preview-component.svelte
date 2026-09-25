@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import * as Tabs from "#lib/components/ui/tabs/index.js";
   import type { Snippet } from "svelte";
   import type { SupportedLanguage } from "#lib/components/ui/code/shiki.js";
@@ -42,10 +43,10 @@
         value="preview"
         class="border-none !bg-transparent pl-0 text-base !shadow-none "
       >
-        Preview
+        {m.ui_preview_component_preview_tab()}
       </Tabs.Trigger>
       <Tabs.Trigger value="code" class="group border-none !bg-transparent text-base !shadow-none ">
-        Code
+        {m.common_labels_code()}
       </Tabs.Trigger>
     </Tabs.List>
   </Tabs.Root>
@@ -91,7 +92,7 @@
             {@render children?.()}
           {:else}
             <p class="text-muted-foreground">
-              No component provided. Please provide a component to render.
+              {m.ui_preview_component_empty()}
             </p>
           {/if}
         {/key}

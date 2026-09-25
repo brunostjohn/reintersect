@@ -9,6 +9,7 @@
   import MessageSquare from "@lucide/svelte/icons/message-square";
   import Milestone from "@lucide/svelte/icons/milestone";
   import Users from "@lucide/svelte/icons/users";
+  import { m } from "@reintersect/copy/messages";
   import { useTimestamp } from "@reintersect/ui";
   import { String as EffectString } from "effect";
   import { on } from "svelte/events";
@@ -85,12 +86,17 @@
   });
   const timeLabel = $derived.by(() => {
     if (details.kind === "issue")
-      return details.state === "closed" && details.closedAt ? "Closed" : "Updated";
-    if (details.kind !== "run" && details.kind !== "job") return "Updated";
-    if (details.status !== "completed") return details.kind === "job" ? "Started" : "Updated";
-    if (githubReferenceState(details) === "Failed") return "Failed";
+      return details.state === "closed" && details.closedAt
+        ? m.common_labels_state_closed()
+        : m.common_status_updated();
+    if (details.kind !== "run" && details.kind !== "job") return m.common_status_updated();
+    if (details.status !== "completed")
+      return details.kind === "job"
+        ? m.editor_references_github_time_started()
+        : m.common_status_updated();
+    if (githubReferenceState(details) === "Failed") return m.common_status_failed();
 
-    return "Finished";
+    return m.editor_references_github_time_finished();
   });
   const fileName = $derived(
     details.kind === "file" ? details.path.slice(details.path.lastIndexOf("/") + 1) : null,
@@ -129,8 +135,12 @@
         <span
           class="inline-flex shrink-0"
           role="img"
-          aria-label={details.private ? "Private repository" : "Public repository"}
-          title={details.private ? "Private repository" : "Public repository"}
+          aria-label={details.private
+            ? m.common_labels_private_repository()
+            : m.editor_references_github_public_repository()}
+          title={details.private
+            ? m.common_labels_private_repository()
+            : m.editor_references_github_public_repository()}
         >
           {#if details.private}
             <Lock class="size-3" aria-hidden="true" />
@@ -153,7 +163,7 @@
       target="_blank"
       rel="noopener noreferrer"
       class="inline-flex max-w-full items-center {GITHUB_CARD_LINK_CLASS}"
-      aria-label={`Open ${details.title} in GitHub`}
+      aria-label={m.editor_references_github_open_title({ title: details.title })}
     >
       <p class="line-clamp-2 break-words text-[15px] font-medium leading-[1.3] text-foreground">
         {#if details.kind === "repository"}
@@ -185,7 +195,9 @@
           >
         {/if}
         {#if details.actor}
-          <span class="truncate" title={details.actor}>by {details.actor}</span>
+          <span class="truncate" title={details.actor}>
+            {m.editor_references_github_by_actor({ actor: details.actor })}
+          </span>
         {/if}
       </div>
     {:else if description}
@@ -265,7 +277,8 @@
       {/if}
       {#if details.lastCommitAt}
         <span class="inline-flex shrink-0 items-center gap-1.5"
-          ><GitCommitHorizontal class="size-3.5 shrink-0" aria-hidden="true" />Last commit
+          ><GitCommitHorizontal class="size-3.5 shrink-0" aria-hidden="true" />
+          {m.editor_references_github_last_commit()}
           {lastCommit.time}</span
         >
       {/if}
@@ -280,8 +293,10 @@
           rel="noopener noreferrer"
           class="ml-auto inline-flex min-w-0 max-w-full items-center gap-1 text-muted-foreground {GITHUB_CARD_LINK_CLASS}"
         >
-          <span class="min-w-0 truncate" title={details.workflowName ?? "Workflow run"}
-            >{details.workflowName ?? "Workflow run"}</span
+          <span
+            class="min-w-0 truncate"
+            title={details.workflowName ?? m.editor_references_github_workflow_run()}
+            >{details.workflowName ?? m.editor_references_github_workflow_run()}</span
           >
           {#if details.runNumber}
             <span class="shrink-0">#{details.runNumber}</span>

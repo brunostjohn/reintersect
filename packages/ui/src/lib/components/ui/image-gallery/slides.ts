@@ -1,4 +1,5 @@
 import type { GalleryItem } from "./types.ts";
+import { m } from "@reintersect/copy/messages";
 import { Equivalence, HashMap, Option } from "effect";
 import { hasImageDimensions } from "./dimensions.ts";
 import { galleryPlaceholder } from "./placeholder.ts";
@@ -6,10 +7,14 @@ import { galleryPlaceholder } from "./placeholder.ts";
 export const gallerySlide = (image: GalleryItem) => {
   if (image.failed)
     return {
-      html: '<div class="pswp__error-msg" role="status">Could not load image. Try reopening the viewer.</div>',
+      // i18n-ignore: PhotoSwipe slide markup around catalog text
+      html: `<div class="pswp__error-msg" role="status">${m.ui_gallery_could_not_load_image()}</div>`,
     };
   if (!hasImageDimensions(image))
-    return { html: '<div class="pswp__error-msg" role="status">Loading image…</div>' };
+    return {
+      // i18n-ignore: PhotoSwipe slide markup around catalog text
+      html: `<div class="pswp__error-msg" role="status">${m.ui_gallery_loading_image()}</div>`,
+    };
 
   return {
     src: image.src,

@@ -8,6 +8,7 @@
   import List from "@lucide/svelte/icons/list";
   import ListOrdered from "@lucide/svelte/icons/list-ordered";
   import Strikethrough from "@lucide/svelte/icons/strikethrough";
+  import { m } from "@reintersect/copy/messages";
   import { Separator } from "@reintersect/ui";
   import Link from "$lib/components/dms/Link.svelte";
   import StyleToggle from "$lib/components/dms/StyleToggle.svelte";
@@ -35,7 +36,7 @@
         editor.chain().focus().unsetBold().run();
       }}
     >
-      Bold
+      {m.editor_bubble_bold()}
     </StyleToggle>
     <StyleToggle
       icon={Italic}
@@ -49,7 +50,7 @@
         editor.chain().focus().unsetItalic().run();
       }}
     >
-      Italic
+      {m.editor_bubble_italic()}
     </StyleToggle>
     <StyleToggle
       icon={Strikethrough}
@@ -64,7 +65,7 @@
         editor.chain().focus().unsetStrike().run();
       }}
     >
-      Strikethrough
+      {m.dms_format_strikethrough()}
     </StyleToggle>
     <Link {tiptap} />
     <Separator orientation="vertical" class="my-2 shrink-0" />
@@ -77,7 +78,7 @@
       onToggle={({ editor }) => {
         editor.chain().focus().toggleBulletList().run();
       }}
-      >List</StyleToggle
+      >{m.editor_slash_list_title()}</StyleToggle
     >
     <StyleToggle
       icon={ListOrdered}
@@ -90,7 +91,7 @@
         editor.chain().focus().toggleOrderedList().run();
       }}
     >
-      Numbered List
+      {m.editor_slash_numbered_list_title()}
     </StyleToggle>
     <StyleToggle
       icon={Code}
@@ -106,7 +107,7 @@
         editor.chain().focus().unsetCode().run();
       }}
     >
-      Code
+      {m.dms_format_code()}
     </StyleToggle>
     <StyleToggle
       icon={CodeSquare}
@@ -120,7 +121,7 @@
         editor.chain().focus().toggleCodeBlock().run();
       }}
     >
-      Code Block
+      {m.editor_slash_code_block_title()}
     </StyleToggle>
   </div>
 </div>

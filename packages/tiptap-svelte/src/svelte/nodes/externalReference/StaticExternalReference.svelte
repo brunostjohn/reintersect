@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ExternalReferenceProps } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import ChipContent from "./ChipContent.svelte";
   import { referencePresentation } from "./presentation";
@@ -35,7 +36,11 @@
   rel="noopener noreferrer"
   draggable="false"
   class={cn(EXTERNAL_REFERENCE_CHIP_CLASS, className)}
-  aria-label={`${presentation.providerName} ${presentation.typeLabel}: ${accessibleLabel}`}
+  aria-label={m.editor_references_chip_label({
+    provider: presentation.providerName,
+    typeLabel: presentation.typeLabel,
+    label: accessibleLabel,
+  })}
 >
   <ChipContent {provider} {identifier} {url} {title} {label} {reference} />
 </a>

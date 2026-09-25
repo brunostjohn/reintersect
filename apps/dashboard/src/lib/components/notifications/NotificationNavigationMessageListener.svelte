@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { captureException } from "@sentry/sveltekit";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { onMount } from "svelte";
@@ -24,7 +25,9 @@
         queryClient,
       }).catch((error) => {
         captureException(error);
-        toast.error("Failed to open notification.", { description: "Please try again." });
+        toast.error(m.notifications_open_failed(), {
+          description: m.common_feedback_please_try_again(),
+        });
       });
     };
 

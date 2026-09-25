@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { profileName } from "@reintersect/effect/clientUtils";
 
 interface TypingName {
@@ -10,7 +11,7 @@ export const typingLabels = (members: readonly TypingName[]) => {
   const firstNames = members.map(({ firstName }) => firstName.trim());
   const normalizedFirstNames = firstNames.map((name) => name.normalize("NFKC").toLowerCase());
   const fullNames = members.map(
-    (member) => member.fullName.trim() || profileName(member, "Someone"),
+    (member) => member.fullName.trim() || profileName(member, m.sidebar_chrome_typing_someone()),
   );
   const shortNames = fullNames.map((fullName, index) => {
     const firstName = firstNames[index];
@@ -22,16 +23,24 @@ export const typingLabels = (members: readonly TypingName[]) => {
   });
   const sentence = (names: string[]) => {
     const subject =
-      names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+      names.length > 1
+        ? m.sidebar_chrome_typing_names_list({
+            names: names.slice(0, -1).join(", "),
+            last: names.at(-1) ?? "",
+          })
+        : names[0];
 
-    return `${subject ?? "Someone"} ${members.length > 1 ? "are" : "is"} typing…`;
+    return m.sidebar_chrome_typing_text({
+      count: members.length,
+      subject: subject ?? m.sidebar_chrome_typing_someone(),
+    });
   };
 
   const accessibleLabel = sentence(fullNames);
   const compactLabels = [
     sentence(shortNames),
-    `${members.length} typing…`,
-    `${members.length} typing`,
+    m.sidebar_chrome_typing_count_ellipsis({ count: members.length }),
+    m.sidebar_chrome_typing_count({ count: members.length }),
   ] as const;
 
   return {

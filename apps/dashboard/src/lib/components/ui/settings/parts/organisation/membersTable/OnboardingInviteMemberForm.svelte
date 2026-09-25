@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { toast } from "svelte-sonner";
   import { analytics } from "$lib/analytics";
   import InviteEmailInput from "./InviteEmailInput.svelte";
@@ -36,13 +37,21 @@
       analytics.capture("onboarding_invites_sent", { count: invitedCount, failed: failedCount });
 
       if (invitedCount > 0 && failedCount === 0) {
-        toast.success(invitedCount === 1 ? "Invite sent" : "Invites sent");
+        toast.success(
+          invitedCount === 1
+            ? m.settings_workspace_invite_sent_one()
+            : m.settings_workspace_invite_sent_many(),
+        );
         emailChips.clear();
         await onDone();
         return;
       }
 
-      toast.error(invitedCount > 0 ? "Some invites could not be sent" : "No invites sent");
+      toast.error(
+        invitedCount > 0
+          ? m.settings_workspace_invite_some_failed()
+          : m.settings_workspace_invite_none_sent(),
+      );
       await onFailure();
     } finally {
       isNavigating = false;

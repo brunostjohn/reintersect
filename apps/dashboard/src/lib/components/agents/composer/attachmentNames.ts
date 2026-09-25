@@ -1,3 +1,5 @@
+import { m } from "@reintersect/copy/messages";
+
 const padded = (value: number) => String(value).padStart(2, "0");
 
 export const attachmentTimestamp = () => {
@@ -8,6 +10,8 @@ export const attachmentTimestamp = () => {
   return `${date} ${time}`;
 };
 
-export const pastedTextFileName = () => `Pasted text ${attachmentTimestamp()}.txt`;
+export const pastedTextFileName = () =>
+  m.agents_attachment_pasted_text_file_name({ timestamp: attachmentTimestamp() });
 
-export const screenshotFileName = () => `Screenshot ${attachmentTimestamp()}.png`;
+export const screenshotFileName = () =>
+  m.agents_attachment_screenshot_file_name({ timestamp: attachmentTimestamp() });

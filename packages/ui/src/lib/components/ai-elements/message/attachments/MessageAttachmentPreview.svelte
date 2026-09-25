@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { cn } from "#lib/utils.js";
   import type { MessageAttachmentData } from "#lib/components/ai-elements/message/context/message-context.svelte.js";
@@ -33,12 +34,14 @@
 
 <Dialog.Root>
   <Dialog.Trigger
-    aria-label={`Preview ${data.filename || "image attachment"}`}
+    aria-label={data.filename
+      ? m.ui_attachment_preview_named({ name: data.filename })
+      : m.ui_attachment_preview_image_attachment()}
     class={cn("block size-full cursor-zoom-in overflow-hidden rounded-lg", className)}
     type="button"
   >
     <img
-      alt={data.filename || "attachment"}
+      alt={data.filename || m.ui_attachment_alt()}
       class="size-full object-cover object-center transition-transform duration-200 group-hover:scale-[1.03]"
       height={96}
       onload={handleImageLoad}
@@ -52,8 +55,8 @@
     hideClose={true}
   >
     <Dialog.Header class="sr-only">
-      <Dialog.Title>{data.filename || "Image attachment"}</Dialog.Title>
-      <Dialog.Description>Preview image attachment</Dialog.Description>
+      <Dialog.Title>{data.filename || m.ui_attachment_image_attachment()}</Dialog.Title>
+      <Dialog.Description>{m.ui_attachment_preview_image_attachment()}</Dialog.Description>
     </Dialog.Header>
 
     <div class="flex min-h-[40vh] w-[min(94vw,1100px)] items-center justify-center">
@@ -62,7 +65,7 @@
         style={previewFrameStyle}
       >
         <img
-          alt={data.filename || "attachment preview"}
+          alt={data.filename || m.ui_attachment_preview_alt()}
           class="size-full object-contain object-center"
           onload={handleImageLoad}
           {src}

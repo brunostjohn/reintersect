@@ -2,6 +2,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Search from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
 
   interface Props {
@@ -42,7 +43,7 @@
     <button
       type="button"
       onclick={clear}
-      aria-label="Clear search"
+      aria-label={m.agents_search_clear()}
       class="flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <X class="size-3.5" aria-hidden="true" />

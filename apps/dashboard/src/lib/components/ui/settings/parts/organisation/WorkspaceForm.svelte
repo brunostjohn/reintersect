@@ -3,6 +3,7 @@
   import type { queries } from "@reintersect/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import UploadIcon from "@lucide/svelte/icons/upload";
+  import { m } from "@reintersect/copy/messages";
   import { Form, ImageCropper, Input } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { createMutation } from "@tanstack/svelte-query";
@@ -44,10 +45,10 @@
         try {
           await client;
         } catch (e) {
-          standardErrorHandler("Failed to update workspace", e);
+          standardErrorHandler(m.settings_workspace_profile_update_failed(), e);
         }
 
-        server.catch(standardErrorHandlerFactory("Failed to update workspace"));
+        server.catch(standardErrorHandlerFactory(m.settings_workspace_profile_update_failed()));
       },
     },
   );
@@ -104,13 +105,13 @@
       </ImageCropper.Root>
     </div>
   {/key}
-  <p class="text-sm font-medium">Your workspace's picture</p>
+  <p class="text-sm font-medium">{m.settings_workspace_profile_picture_label()}</p>
 </div>
 <form use:enhance method="POST" class="max-w-sm space-y-4">
   <Form.Field {form} name="name">
     <Form.Control>
       {#snippet children({ props })}
-        <Form.Label>Workspace Name</Form.Label>
+        <Form.Label>{m.settings_workspace_profile_name_label()}</Form.Label>
         <Input
           {...props}
           bind:value={$formData.name}
@@ -124,14 +125,14 @@
 {#if $delayed}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <LoaderCircle class="animate-spin" />
-    <p>Saving...</p>
+    <p>{m.common_status_saving_three_dots()}</p>
   </div>
 {/if}
 
 {#if imageMutation.isError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <p class="text-sm font-semibold text-destructive">
-      There was an error while saving your workspace. Please try again.
+      {m.settings_workspace_profile_image_save_failed()}
     </p>
   </div>
 {/if}

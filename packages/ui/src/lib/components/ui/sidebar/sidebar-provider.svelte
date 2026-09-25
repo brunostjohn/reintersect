@@ -31,6 +31,7 @@
       onOpenChange(value);
 
       // This sets the cookie to keep the sidebar state.
+      // i18n-ignore: cookie value
       document.cookie = `${SIDEBAR_COOKIE_NAME}=${open}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
     },
   });

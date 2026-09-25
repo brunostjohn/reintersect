@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ContinuityRow as ContinuityRowType } from "./engine";
   import type { UnfinishedConversation } from "./useSuggestionSignals.svelte";
+  import { m } from "@reintersect/copy/messages";
   import { resolve } from "$app/paths";
   import ContinuityRow from "./ContinuityRow.svelte";
 
@@ -17,13 +18,15 @@
 
 <section class="flex flex-col gap-3">
   <div class="flex items-baseline justify-between gap-4 px-1">
-    <h2 class="text-[13px] font-medium text-muted-foreground">Pick up where you left off</h2>
+    <h2 class="text-[13px] font-medium text-muted-foreground">
+      {m.agents_continuity_heading()}
+    </h2>
     {#if hasMore}
       <a
         href={resolve("/agents/all")}
         class="text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded-sm"
       >
-        See all
+        {m.agents_continuity_see_all()}
       </a>
     {/if}
   </div>

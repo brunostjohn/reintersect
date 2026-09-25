@@ -4,6 +4,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Lock from "@lucide/svelte/icons/lock";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Dialog, Form, Input, Label, RadioGroup } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import slugify from "slugify";
@@ -51,11 +52,11 @@
       try {
         await client;
       } catch (e) {
-        standardErrorHandler("Failed to create circle", e);
+        standardErrorHandler(m.sidebar_circles_create_failed(), e);
         isPending = false;
       }
 
-      server.catch(standardErrorHandlerFactory("Failed to create circle"));
+      server.catch(standardErrorHandlerFactory(m.sidebar_circles_create_failed()));
 
       onCancel?.();
       await tick();
@@ -86,7 +87,7 @@
 
 <form use:enhance method="POST" class="grid gap-4 py-4">
   <div class="flex flex-col gap-3">
-    <Label for="name" class="text-left">Name</Label>
+    <Label for="name" class="text-left">{m.common_forms_name()}</Label>
     <div class="col-span-3 flex items-center gap-2">
       <Form.Field {form} name="emoji" class="space-y-0">
         <Form.Control>
@@ -101,7 +102,7 @@
             <Input
               {...props}
               id="name"
-              placeholder="My Team"
+              placeholder={m.sidebar_circles_form_name_placeholder()}
               class="w-full"
               oninput={handleNameInput}
               onkeydown={handleEnterName}
@@ -116,7 +117,7 @@
     </div>
   </div>
   <div class="flex flex-col gap-3">
-    <Label for="slug" class="text-left">Slug</Label>
+    <Label for="slug" class="text-left">{m.sidebar_circles_form_slug_label()}</Label>
     <Form.Field {form} name="slug" class="w-full">
       <Form.Control>
         {#snippet children({ props })}
@@ -127,13 +128,15 @@
             <p>/</p>
             <input
               {...props}
-              placeholder="my-team"
+              placeholder={m.sidebar_circles_form_slug_placeholder()}
               class="w-full bg-transparent focus:outline-none focus:ring-0"
               bind:value={$formData.slug}
             >
 
             {#if findTeamBySlugQuery.current && $formData.slug?.trim()?.length !== 0 && !isPending}
-              <p class="col-span-3 text-sm font-semibold text-destructive">Taken</p>
+              <p class="col-span-3 text-sm font-semibold text-destructive">
+                {m.sidebar_circles_form_slug_taken()}
+              </p>
             {/if}
           </div>
         {/snippet}
@@ -142,7 +145,7 @@
     </Form.Field>
   </div>
   <div class="flex flex-col gap-3">
-    <Label for="visibility" class="text-left">Visibility</Label>
+    <Label for="visibility" class="text-left">{m.sidebar_circles_form_visibility_label()}</Label>
     <Form.Field {form} name="visibility" class="w-full items-start">
       <Form.Control>
         {#snippet children({ props })}
@@ -160,11 +163,10 @@
                     class:text-muted-foreground={!checked}
                   >
                     <Globe class="size-4" />
-                    Open Circle
+                    {m.sidebar_circles_form_open_title()}
                   </p>
                   <p class="text-xs text-muted-foreground max-w-[75%]">
-                    Everyone in your workspace can see this circle, create new conversations, and
-                    create new responses.
+                    {m.sidebar_circles_form_open_description()}
                   </p>
 
                   <div
@@ -190,11 +192,10 @@
                     class:text-muted-foreground={!checked}
                   >
                     <Lock class="size-4" />
-                    Closed Circle
+                    {m.sidebar_circles_form_closed_title()}
                   </p>
                   <p class="text-xs text-muted-foreground max-w-[75%]">
-                    Only you and the members you invite can see this circle, create new
-                    conversations, and create new responses.
+                    {m.sidebar_circles_form_closed_description()}
                   </p>
 
                   <div
@@ -246,7 +247,9 @@
 </form>
 <Dialog.Footer>
   {#if !hideCancel}
-    <Button variant="ghost" onclick={() => onCancel?.()} disabled={isPending}>Cancel</Button>
+    <Button variant="ghost" onclick={() => onCancel?.()} disabled={isPending}
+      >{m.common_actions_cancel()}</Button
+    >
   {/if}
   <Button
     class="bg-brand-600 text-white hover:bg-brand-700"
@@ -255,9 +258,9 @@
   >
     {#if isPending}
       <LoaderCircle class="mr-2 h-4 w-4 animate-spin" />
-      Creating...
+      {m.common_status_creating()}
     {:else}
-      Create
+      {m.sidebar_circles_form_create()}
     {/if}
   </Button>
 </Dialog.Footer>

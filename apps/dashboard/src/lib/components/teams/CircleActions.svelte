@@ -7,6 +7,7 @@
   import Settings from "@lucide/svelte/icons/settings";
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
   import UserPlus from "@lucide/svelte/icons/user-plus";
+  import { m } from "@reintersect/copy/messages";
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
@@ -46,7 +47,7 @@
 
   const copyCircleLink = () => {
     void copyTextToClipboard(page.url.href).catch((error) => {
-      standardErrorHandler("Failed to copy circle link", error);
+      standardErrorHandler(m.circles_actions_copy_link_failed(), error);
     });
   };
 </script>
@@ -59,7 +60,7 @@
   <div {@attach memberPrefetchIntent.attach}>
     <DropdownContextMenu.Item onSelect={() => openAddMembersDialog(slug)}>
       <UserPlus class="mr-2 size-4" />
-      <span>Add members</span>
+      <span>{m.circles_actions_add_members()}</span>
     </DropdownContextMenu.Item>
   </div>
 {/if}
@@ -73,7 +74,7 @@
     }}
   >
     <Settings class="mr-2 size-4" />
-    <span>{canEdit ? "Edit circle" : "Circle settings"}</span>
+    <span>{canEdit ? m.circles_actions_edit_circle() : m.circles_actions_circle_settings()}</span>
   </DropdownContextMenu.Item>
 
   <DropdownContextMenu.Item
@@ -84,19 +85,19 @@
     }}
   >
     <Blocks class="mr-2 size-4" />
-    <span>Add an app stream</span>
+    <span>{m.circles_apps_empty_add()}</span>
   </DropdownContextMenu.Item>
 {/if}
 
 <DropdownContextMenu.Item onSelect={copyCircleLink}>
   <Copy class="mr-2 size-4" />
-  <span>Copy link</span>
+  <span>{m.common_actions_copy_link()}</span>
 </DropdownContextMenu.Item>
 
 {#if circleRead?.isUnread}
   <DropdownContextMenu.Item onSelect={circleRead.markRead}>
     <Check class="mr-2 size-4" />
-    <span>Mark as read</span>
+    <span>{m.common_actions_mark_as_read()}</span>
   </DropdownContextMenu.Item>
 {/if}
 
@@ -104,10 +105,10 @@
 
 <CircleNotificationMuteMenuItem {circleMute} showIcon />
 
-<DropdownContextMenu.Sub mobileTitle="Notifications">
+<DropdownContextMenu.Sub mobileTitle={m.common_labels_notifications()}>
   <DropdownContextMenu.SubTrigger>
     <SlidersHorizontal class="mr-2 size-4" />
-    <span>Notifications</span>
+    <span>{m.common_labels_notifications()}</span>
   </DropdownContextMenu.SubTrigger>
   <DropdownContextMenu.SubContent>
     <CircleNotificationModeItems teamSlug={slug} {notificationMode} />
@@ -121,6 +122,6 @@
   <DropdownContextMenu.Separator />
   <DropdownContextMenu.Item destructive onSelect={onLeaveRequest}>
     <LogOut class="mr-2 size-4" />
-    <span>Leave circle</span>
+    <span>{m.circles_actions_leave_circle()}</span>
   </DropdownContextMenu.Item>
 {/if}

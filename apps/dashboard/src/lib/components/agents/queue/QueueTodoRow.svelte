@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ConversationTodo } from "$lib/components/agents/model";
+  import { m } from "@reintersect/copy/messages";
   import { Queue, Shimmer } from "@reintersect/ui";
 
   interface Props {
@@ -12,10 +13,10 @@
   const completed = $derived(todo.status === "completed");
   const inProgress = $derived(todo.status === "in_progress");
   const statusLabel = $derived.by(() => {
-    if (completed) return "Done";
-    if (inProgress) return "In progress";
+    if (completed) return m.common_actions_done();
+    if (inProgress) return m.agents_queue_todo_in_progress();
 
-    return "To do";
+    return m.agents_queue_todo_pending();
   });
 </script>
 

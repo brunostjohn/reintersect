@@ -1,5 +1,6 @@
 <script lang="ts">
   import Bot from "@lucide/svelte/icons/bot";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { resolve } from "$app/paths";
   import { testIdProps } from "$lib/utils";
@@ -13,10 +14,12 @@
     <Bot class="size-6" />
   </span>
   <div class="space-y-1">
-    <p class="font-medium">No conversations yet</p>
+    <p class="font-medium">{m.agents_list_empty_title()}</p>
     <p class="text-sm text-balance text-muted-foreground">
-      Start a conversation and it will show up here.
+      {m.agents_list_empty_body()}
     </p>
   </div>
-  <Button href={resolve("/agents")} variant="outline" size="sm">New conversation</Button>
+  <Button href={resolve("/agents")} variant="outline" size="sm">
+    {m.common_labels_new_conversation()}
+  </Button>
 </div>

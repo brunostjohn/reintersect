@@ -1,5 +1,6 @@
 <script lang="ts">
   import PlusCircle from "@lucide/svelte/icons/plus-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Dialog, Drawer, Dropdown, IsPhone } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -24,7 +25,7 @@
     </Drawer.Trigger>
     <Drawer.Content class="max-h-[90dvh]">
       <Drawer.Header class="text-left">
-        <Drawer.Title>Create new workspace</Drawer.Title>
+        <Drawer.Title>{m.sidebar_org_create_workspace()}</Drawer.Title>
       </Drawer.Header>
       <div class="overflow-y-auto px-4 pb-6">
         {@render form()}
@@ -39,7 +40,9 @@
       {/snippet}
     </Dialog.Trigger>
     <Dialog.Content>
-      <Dialog.Header> <Dialog.Title>Create new workspace</Dialog.Title> </Dialog.Header>
+      <Dialog.Header>
+        <Dialog.Title>{m.sidebar_org_create_workspace()}</Dialog.Title>
+      </Dialog.Header>
       {@render form()}
     </Dialog.Content>
   </Dialog.Root>
@@ -48,7 +51,7 @@
 {#snippet trigger(props: Record<string, unknown>)}
   <Dropdown.Item {...props} class="gap-2" closeOnSelect={false}>
     <PlusCircle class="m-1 size-6" />
-    <p>Create new workspace</p>
+    <p>{m.sidebar_org_create_workspace()}</p>
   </Dropdown.Item>
 {/snippet}
 

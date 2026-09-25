@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { Match, Predicate } from "effect";
 
 export type AgentEnvironmentVariableFailureKind = "duplicate" | "limit" | "notFound" | "unknown";
@@ -7,11 +8,10 @@ export interface AgentEnvironmentVariableFailure {
   readonly line: string;
 }
 
-export const AGENT_ENVIRONMENT_VARIABLE_SAVE_FAILED_LINE =
-  "Saving that variable didn't work. Try again.";
+export const AGENT_ENVIRONMENT_VARIABLE_SAVE_FAILED_LINE = m.settings_agents_env_vars_save_failed();
 
 export const AGENT_ENVIRONMENT_VARIABLE_DELETE_FAILED_LINE =
-  "Deleting that variable didn't work. Try again.";
+  m.settings_agents_env_vars_delete_failed();
 
 type AgentEnvironmentVariableRpcFailure =
   | { readonly _tag: "AgentEnvironmentVariableDuplicateError"; readonly key: string }
@@ -39,15 +39,15 @@ export const agentEnvironmentVariableFailure = (
   return Match.value(error.failure).pipe(
     Match.tag("AgentEnvironmentVariableDuplicateError", ({ key }) => ({
       kind: "duplicate" as const,
-      line: `A variable named ${key} already exists.`,
+      line: m.settings_agents_env_vars_duplicate_error({ key }),
     })),
     Match.tag("AgentEnvironmentVariableLimitError", () => ({
       kind: "limit" as const,
-      line: "This workspace is at its variable limit.",
+      line: m.settings_agents_env_vars_limit_error(),
     })),
     Match.tag("AgentEnvironmentVariableNotFoundError", () => ({
       kind: "notFound" as const,
-      line: "That variable was already removed.",
+      line: m.settings_agents_env_vars_not_found_error(),
     })),
     Match.orElse(() => ({ kind: "unknown" as const, line: fallbackLine })),
   );

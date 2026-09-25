@@ -9,6 +9,7 @@ import type {
   TerminalTransport,
   TerminalTransportHandle,
 } from "./types.ts";
+import { m } from "@reintersect/copy/messages";
 import { watch } from "runed";
 import { untrack } from "svelte";
 import { toast } from "svelte-sonner";
@@ -154,7 +155,7 @@ export class InteractiveTerminalSession implements TerminalKeyTarget {
     void navigator.clipboard.readText().then(
       (text) => surface.terminal.paste(text),
       () => {
-        toast("Clipboard access was blocked.");
+        toast(m.agents_terminal_clipboard_blocked());
       },
     );
   }

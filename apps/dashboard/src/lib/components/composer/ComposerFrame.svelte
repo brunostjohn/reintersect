@@ -10,6 +10,7 @@
   import Send from "@lucide/svelte/icons/send";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Tiptap } from "@reintersect/tiptap-svelte";
   import { Button, Dialog, Drawer, Popover, ScrollArea } from "@reintersect/ui";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
@@ -91,7 +92,7 @@
       >
         <Drawer.Close
           class="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-input bg-background text-muted-foreground transition-colors [-webkit-tap-highlight-color:transparent] hover:bg-accent hover:text-foreground active:bg-muted"
-          aria-label="Close composer"
+          aria-label={m.common_a11y_close_composer()}
         >
           <X class="size-5" />
         </Drawer.Close>
@@ -127,7 +128,7 @@
         {@render headerEnd?.()}
         <Dialog.Close
           class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="Close composer"
+          aria-label={m.common_a11y_close_composer()}
         >
           <X class="size-4" />
         </Dialog.Close>
@@ -143,7 +144,7 @@
         <button
           type="button"
           class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="Attach file"
+          aria-label={m.composer_attach_file()}
           onclick={handleAttachFile}
         >
           <Paperclip class="size-4" />
@@ -155,7 +156,7 @@
                 type="button"
                 {...props}
                 class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label="Insert emoji"
+                aria-label={m.common_actions_insert_emoji()}
               >
                 <SmilePlus class="size-4" />
               </button>

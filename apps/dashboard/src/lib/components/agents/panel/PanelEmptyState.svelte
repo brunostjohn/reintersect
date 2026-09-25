@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import type { ConversationPanelState } from "./panelState.svelte";
+  import { m } from "@reintersect/copy/messages";
   import { IsPhone, Tooltip } from "@reintersect/ui";
   import Shortcut from "$lib/components/Shortcut.svelte";
   import { PANEL_TAB_KIND_LIST } from "./tabKinds.ts";
@@ -54,7 +55,7 @@
             {/snippet}
           </Tooltip.Trigger>
           <Tooltip.Content>
-            You need edit access to open a {kind.label.toLowerCase()}.
+            {m.agents_panel_locked_tooltip({ kind: kind.label.toLowerCase() })}
           </Tooltip.Content>
         </Tooltip.Root>
       {:else}

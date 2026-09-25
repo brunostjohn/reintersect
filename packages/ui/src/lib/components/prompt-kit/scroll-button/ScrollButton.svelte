@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import type { ButtonSize, ButtonVariant } from "#lib/components/ui/button/index.js";
 
@@ -53,7 +54,9 @@
   bind:ref
   {variant}
   {size}
-  aria-label={generating ? "Scroll to latest, response in progress" : "Scroll to latest"}
+  aria-label={generating
+    ? m.ui_scroll_button_latest_in_progress()
+    : m.ui_scroll_button_latest()}
   aria-hidden={isAwayFromBottom ? undefined : "true"}
   tabindex={isAwayFromBottom ? 0 : -1}
   class={cn(

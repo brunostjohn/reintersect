@@ -2,6 +2,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
@@ -155,7 +156,7 @@
   };
 
   useTitle((titleStore) => {
-    titleStore.title = "About you | Reintersect";
+    titleStore.title = m.onboarding_you_page_title();
   });
 </script>
 
@@ -176,9 +177,9 @@
           </ImageCropper.Root>
         {/key}
         <div>
-          <p class="text-sm font-medium">Your profile picture</p>
+          <p class="text-sm font-medium">{m.common_forms_profile_picture()}</p>
           <small class="m-0 p-0 text-xs leading-none text-muted-foreground">
-            It'll help your team recognise you.
+            {m.onboarding_you_picture_hint()}
           </small>
         </div>
       </div>
@@ -186,7 +187,9 @@
       <Form.Field {form} name="firstName" class="mb-2">
         <Form.Control>
           {#snippet children({ props })}
-            <Form.Label class="data-[fs-error]:text-destructive">Your first name</Form.Label>
+            <Form.Label class="data-[fs-error]:text-destructive"
+              >{m.onboarding_you_first_name_label()}</Form.Label
+            >
             <Input {...props} bind:value={$formData.firstName} disabled={$delayed} />
           {/snippet}
         </Form.Control>
@@ -196,7 +199,9 @@
       <Form.Field {form} name="lastName">
         <Form.Control>
           {#snippet children({ props })}
-            <Form.Label class="data-[fs-error]:text-destructive">Your last name</Form.Label>
+            <Form.Label class="data-[fs-error]:text-destructive"
+              >{m.onboarding_you_last_name_label()}</Form.Label
+            >
             <Input {...props} bind:value={$formData.lastName} disabled={$delayed} />
           {/snippet}
         </Form.Control>
@@ -210,9 +215,9 @@
       >
         {#if $delayed}
           <LoaderCircle class="size-4 animate-spin" />
-          Saving…
+          {m.common_status_saving()}
         {:else}
-          Continue
+          {m.common_actions_continue()}
         {/if}
       </Form.Button>
 
@@ -225,10 +230,10 @@
         >
           {#if logoutMutation.isPending}
             <LoaderCircle class="size-4 animate-spin" />
-            Signing out…
+            {m.common_status_signing_out()}
           {:else}
             <ArrowLeftIcon class="size-4" />
-            Use a different account
+            {m.onboarding_use_different_account()}
           {/if}
         </button>
       </div>

@@ -2,6 +2,7 @@
   import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, MessageKit, useIsPhone } from "@reintersect/ui";
   import { isPendingClientToolPart } from "$lib/components/agents/hooks";
   import { type ConversationMessageMeta, getMessageText } from "$lib/components/agents/model";
@@ -90,13 +91,13 @@
   {#if canRegenerate}
     <MessageKit.Action delayDuration={700} tooltipEnabled={interactive}>
       {#snippet tooltip()}
-        <p>Regenerate</p>
+        <p>{m.agents_activity_message_regenerate()}</p>
       {/snippet}
       <Button
         variant="ghost"
         size="icon"
         class="h-8 w-8"
-        aria-label="Regenerate"
+        aria-label={m.agents_activity_message_regenerate()}
         disabled={chat.status !== "ready"}
         onclick={() => onRegenerate(message.id)}
       >

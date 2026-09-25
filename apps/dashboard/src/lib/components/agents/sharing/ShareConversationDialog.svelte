@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -34,7 +35,7 @@
   <Drawer.Root bind:open fixed repositionInputs={false}>
     <Drawer.Content class="max-h-[85dvh] overflow-hidden">
       <Drawer.Header class="text-left">
-        <Drawer.Title>Share conversation</Drawer.Title>
+        <Drawer.Title>{m.common_actions_share_conversation()}</Drawer.Title>
         <Drawer.Description>{description}</Drawer.Description>
       </Drawer.Header>
 
@@ -47,7 +48,7 @@
   <Dialog.Root bind:open>
     <Dialog.Content class="sm:max-w-lg">
       <Dialog.Header class="pb-1">
-        <Dialog.Title>Share conversation</Dialog.Title>
+        <Dialog.Title>{m.common_actions_share_conversation()}</Dialog.Title>
         <Dialog.Description>{description}</Dialog.Description>
       </Dialog.Header>
 

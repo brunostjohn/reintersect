@@ -8,6 +8,7 @@ import Plus from "@lucide/svelte/icons/plus";
 import Settings from "@lucide/svelte/icons/settings";
 import Variable from "@lucide/svelte/icons/variable";
 import Workflow from "@lucide/svelte/icons/workflow";
+import { m } from "@reintersect/copy/messages";
 import { queries } from "@reintersect/zero";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
@@ -41,7 +42,7 @@ interface PaletteActionDefinition {
 
 export const ACTION_PATH_SEPARATOR = " → ";
 
-const SETTINGS_ROOT = "Settings";
+const SETTINGS_ROOT = m.common_labels_settings();
 
 const toAction = ({ id, aliases = [], ...definition }: PaletteActionDefinition) =>
   ({
@@ -85,7 +86,7 @@ export const usePaletteActions = () => {
   const navigation = $derived<PaletteActionDefinition[]>([
     {
       id: "home",
-      path: ["Home"],
+      path: [m.sidebar_nav_home()],
       icon: House,
       context: PAGE_CONTEXT,
       aliases: ["notifications", "inbox"],
@@ -93,14 +94,14 @@ export const usePaletteActions = () => {
     },
     {
       id: "drafts",
-      path: ["Drafts"],
+      path: [m.common_labels_drafts()],
       icon: FileText,
       context: PAGE_CONTEXT,
       run: () => void goto(resolve("/drafts")),
     },
     {
       id: "new-conversation",
-      path: ["New conversation"],
+      path: [m.common_labels_new_conversation()],
       icon: Plus,
       context: CREATE_CONTEXT,
       aliases: ["post", "compose"],
@@ -115,7 +116,7 @@ export const usePaletteActions = () => {
       ? [
           {
             id: "new-agent-chat",
-            path: [`New ${agentNoun.lower} chat`],
+            path: [m.palette_new_agent_chat({ noun: agentNoun.lower })],
             icon: Plus,
             avatarId: "new-agent-chat",
             context: CREATE_CONTEXT,
@@ -124,7 +125,7 @@ export const usePaletteActions = () => {
           },
           {
             id: "all-agent-chats",
-            path: [`All ${agentNoun.lower} chats`],
+            path: [m.palette_action_all_agent_chats({ noun: agentNoun.lower })],
             icon: Bot,
             avatarId: "all-agent-chats",
             context: PAGE_CONTEXT,
@@ -161,18 +162,25 @@ export const usePaletteActions = () => {
       ? [
           {
             id: "connectors",
-            name: "Connectors",
+            name: m.common_labels_connectors(),
             icon: Workflow,
             href: "/settings/agents/connectors",
           },
           {
             id: "env-vars",
-            name: "Environment variables",
+            name: m.common_labels_environment_variables(),
             icon: Variable,
             href: "/settings/agents/env-vars",
           },
           ...(memoryFeature.current
-            ? [{ id: "memory", name: "Memory", icon: Brain, href: "/settings/agents/memory" }]
+            ? [
+                {
+                  id: "memory",
+                  name: m.common_labels_memory(),
+                  icon: Brain,
+                  href: "/settings/agents/memory",
+                },
+              ]
             : []),
         ].map(({ id, name, icon, href }) => ({
           id: `settings-agents-${id}`,
@@ -189,7 +197,7 @@ export const usePaletteActions = () => {
       ? [
           {
             id: `circle-settings-${activeManagedCircle.slug}`,
-            path: [SETTINGS_ROOT, "Circle settings", activeManagedCircle.name],
+            path: [SETTINGS_ROOT, m.circles_actions_circle_settings(), activeManagedCircle.name],
             icon: Settings,
             emoji: activeManagedCircle.emoji,
             context: PAGE_CONTEXT,

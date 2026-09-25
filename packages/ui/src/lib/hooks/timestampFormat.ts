@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import momentInstance from "moment";
 
 export type TimestampFormat = "relative" | "date" | "compact";
@@ -12,9 +13,13 @@ interface FormatTimestampOptions {
 const calendarTime = ({ currentTime, includeTime, time }: FormatTimestampOptions) => {
   const now = momentInstance(currentTime);
   const timestamp = momentInstance(time);
+  // i18n-ignore: moment format token
   const date = timestamp.format(timestamp.isSame(now, "year") ? "MMM D" : "MMM D, YYYY");
 
-  return includeTime ? `${date} at ${timestamp.format("h:mmA")}` : date;
+  // i18n-ignore: moment format token
+  return includeTime
+    ? m.ui_timestamp_date_at_time({ date, time: timestamp.format("h:mmA") })
+    : date;
 };
 
 const compactTime = ({ currentTime, time }: FormatTimestampOptions) => {
@@ -27,31 +32,49 @@ const compactTime = ({ currentTime, time }: FormatTimestampOptions) => {
   const months = now.diff(timestamp, "months");
 
   if (minutes < 1) {
-    return { time: "now", nextUpdate: now.add(1, "minute").startOf("minute") };
+    return {
+      time: m.common_time_now(),
+      nextUpdate: now.add(1, "minute").startOf("minute"),
+    };
   }
 
   if (minutes < 60) {
-    return { time: `${minutes}m`, nextUpdate: now.add(1, "minute").startOf("minute") };
+    return {
+      time: m.ui_timestamp_compact_minutes({ count: minutes }),
+      nextUpdate: now.add(1, "minute").startOf("minute"),
+    };
   }
 
   if (hours < 24) {
-    return { time: `${hours}h`, nextUpdate: now.add(1, "hour").startOf("hour") };
+    return {
+      time: m.ui_timestamp_compact_hours({ count: hours }),
+      nextUpdate: now.add(1, "hour").startOf("hour"),
+    };
   }
 
   if (days < 7) {
-    return { time: `${days}d`, nextUpdate: now.add(1, "day").startOf("day") };
+    return {
+      time: m.ui_timestamp_compact_days({ count: days }),
+      nextUpdate: now.add(1, "day").startOf("day"),
+    };
   }
 
   if (weeks < 4 || months < 1) {
-    return { time: `${weeks}w`, nextUpdate: now.add(1, "day").startOf("day") };
+    return {
+      time: m.ui_timestamp_compact_weeks({ count: weeks }),
+      nextUpdate: now.add(1, "day").startOf("day"),
+    };
   }
 
   if (months < 12) {
-    return { time: `${months}mo`, nextUpdate: now.add(1, "day").startOf("day") };
+    return {
+      time: m.ui_timestamp_compact_months({ count: months }),
+      nextUpdate: now.add(1, "day").startOf("day"),
+    };
   }
 
   return {
-    time: `${now.diff(timestamp, "years")}y`,
+    time: m.ui_timestamp_compact_years({ count: now.diff(timestamp, "years") }),
     nextUpdate: now.add(1, "day").startOf("day"),
   };
 };
@@ -63,26 +86,32 @@ const relativeTime = (options: FormatTimestampOptions) => {
   const hours = now.diff(timestamp, "hours");
 
   if (minutes < 1) {
-    return { time: "just now", nextUpdate: now.add(1, "minute").startOf("minute") };
+    return { time: m.common_time_just_now(), nextUpdate: now.add(1, "minute").startOf("minute") };
   }
 
   if (minutes === 1) {
-    return { time: "a moment ago", nextUpdate: now.add(1, "minute").startOf("minute") };
+    return {
+      time: m.ui_timestamp_a_moment_ago(),
+      nextUpdate: now.add(1, "minute").startOf("minute"),
+    };
   }
 
   if (minutes < 60) {
     return {
-      time: `${minutes} minutes ago`,
+      time: m.ui_timestamp_minutes_ago({ count: minutes }),
       nextUpdate: now.add(1, "minute").startOf("minute"),
     };
   }
 
   if (hours === 1) {
-    return { time: "an hour ago", nextUpdate: now.add(1, "hour").startOf("hour") };
+    return { time: m.ui_timestamp_an_hour_ago(), nextUpdate: now.add(1, "hour").startOf("hour") };
   }
 
   if (hours < 24) {
-    return { time: `${hours} hours ago`, nextUpdate: now.add(1, "hour").startOf("hour") };
+    return {
+      time: m.ui_timestamp_hours_ago({ count: hours }),
+      nextUpdate: now.add(1, "hour").startOf("hour"),
+    };
   }
 
   return { time: calendarTime(options), nextUpdate: undefined };

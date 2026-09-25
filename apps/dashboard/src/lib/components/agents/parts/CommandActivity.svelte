@@ -2,6 +2,7 @@
   import type { CodingToolPart, CommandOutput, CommandStatus } from "./codingActivity";
   import type { CodingLabelSegment } from "./codingLabels";
   import DownloadIcon from "@lucide/svelte/icons/download";
+  import { m } from "@reintersect/copy/messages";
   import { untrack } from "svelte";
   import { API_URL } from "$lib/constants";
   import { productHeaders } from "$lib/product";
@@ -58,7 +59,9 @@
   const outputText = $derived.by(() => {
     if (loadedChunks.length > 0) return "";
     if (output?.output) return output.output;
-    if (output?.head && output.tail) return `${output.head}\n[Output omitted]\n${output.tail}`;
+    if (output?.head && output.tail) {
+      return `${output.head}\n${m.agents_activity_command_output_omitted()}\n${output.tail}`;
+    }
 
     return `${output?.head ?? ""}${output?.tail ?? ""}`;
   });
@@ -197,9 +200,9 @@
         `${API_URL}/chat/${encodeURIComponent(conversationId)}/commands/${encodeURIComponent(commandId)}/stop`,
         { method: "POST", credentials: "include", headers: productHeaders() },
       );
-      controlError = response.ok ? undefined : "Couldn't stop the command. Try again.";
+      controlError = response.ok ? undefined : m.agents_activity_command_stop_failed();
     } catch {
-      controlError = "Couldn't stop the command. Try again.";
+      controlError = m.agents_activity_command_stop_failed();
     }
   };
 
@@ -224,13 +227,13 @@
           body: JSON.stringify({ input }),
         },
       );
-      controlError = response.ok ? undefined : "Couldn't send that input. Try again.";
+      controlError = response.ok ? undefined : m.agents_activity_command_input_failed();
       if (response.ok) {
         commandInput = "";
         inputOpen = false;
       }
     } catch {
-      controlError = "Couldn't send that input. Try again.";
+      controlError = m.agents_activity_command_input_failed();
     }
   };
 
@@ -262,45 +265,45 @@
       case "queued":
       case "running":
         return [
-          textSegment("Running "),
+          textSegment(m.agents_activity_command_running_lead()),
           subjectSegment(output.command),
-          textSegment(` for ${elapsed}${ELLIPSIS}`),
+          textSegment(`${m.agents_activity_command_running_for({ elapsed })}${ELLIPSIS}`),
         ];
       case "completed":
         return [
-          textSegment("Ran "),
+          textSegment(m.agents_activity_command_ran_lead()),
           subjectSegment(output.command),
-          textSegment(` in ${elapsed}.`),
+          textSegment(m.agents_activity_command_ran_in({ elapsed })),
         ];
       case "failed":
         return [
-          textSegment("Failed to run "),
+          textSegment(m.agents_activity_command_failed_lead()),
           subjectSegment(output.command),
-          textSegment(` after ${elapsed}.`),
+          textSegment(m.agents_activity_command_after({ elapsed })),
         ];
       case "cancelled":
         return [
-          textSegment("Stopped "),
+          textSegment(m.agents_activity_command_stopped_lead()),
           subjectSegment(output.command),
-          textSegment(` after ${elapsed}.`),
+          textSegment(m.agents_activity_command_after({ elapsed })),
         ];
       case "timedOut":
         return [
-          textSegment("Timed out running "),
+          textSegment(m.agents_activity_command_timed_out_lead()),
           subjectSegment(output.command),
-          textSegment(` after ${elapsed}.`),
+          textSegment(m.agents_activity_command_after({ elapsed })),
         ];
       case "lost":
         return [
-          textSegment("Lost contact with "),
+          textSegment(m.agents_activity_command_lost_lead()),
           subjectSegment(output.command),
-          textSegment(` after ${elapsed}.`),
+          textSegment(m.agents_activity_command_after({ elapsed })),
         ];
       case "outputLimitExceeded":
         return [
-          textSegment("Stopped "),
+          textSegment(m.agents_activity_command_stopped_lead()),
           subjectSegment(output.command),
-          textSegment(" after it exceeded the output limit."),
+          textSegment(m.agents_activity_command_after_output_limit()),
         ];
     }
   });
@@ -323,7 +326,7 @@
     >
       <div class="flex items-start justify-between gap-3 px-3 pt-2">
         <span class="min-w-0 truncate font-mono text-[11px] text-zinc-500">
-          {output.cwd ?? "Workspace root"}
+          {output.cwd ?? m.agents_activity_command_workspace_root()}
         </span>
         <span class="flex shrink-0 items-center gap-1.5 text-[11px] text-zinc-400 tabular-nums">
           {#if running}
@@ -344,9 +347,13 @@
       {:else if outputText}
         <TerminalOutput output={outputText} />
       {:else if running}
-        <p class="px-3 py-2 font-mono text-xs text-zinc-500">Waiting for output…</p>
+        <p class="px-3 py-2 font-mono text-xs text-zinc-500">
+          {m.agents_activity_command_waiting_for_output()}
+        </p>
       {:else}
-        <p class="px-3 py-2 font-mono text-xs text-zinc-500">The command produced no output.</p>
+        <p class="px-3 py-2 font-mono text-xs text-zinc-500">
+          {m.agents_activity_command_no_output()}
+        </p>
       {/if}
 
       {#if (output.modelOutputTruncated && !conversationId) || (running && (conversationId || onStop || onSendInput))}
@@ -354,7 +361,7 @@
           class="flex flex-wrap items-center gap-2 border-t border-white/10 px-3 py-2 text-[11px]"
         >
           {#if output.modelOutputTruncated && !conversationId}
-            <span class="text-zinc-500">Only part of the output was saved.</span>
+            <span class="text-zinc-500">{m.agents_activity_command_output_truncated()}</span>
           {/if}
           {#if running && (conversationId || onSendInput)}
             <button
@@ -362,7 +369,7 @@
               class="ml-auto text-zinc-300 hover:text-white"
               onclick={() => openInput(output.commandId)}
             >
-              Send input
+              {m.agents_activity_command_send_input()}
             </button>
           {/if}
           {#if running && (conversationId || onStop)}
@@ -371,7 +378,7 @@
               class="text-red-300 hover:text-red-200"
               onclick={() => stopCommand(output.commandId)}
             >
-              Stop
+              {m.common_actions_stop()}
             </button>
           {/if}
         </div>
@@ -385,12 +392,12 @@
           }}
         >
           <label class="shrink-0 text-[11px] text-zinc-400" for="command-input-{output.commandId}">
-            Input
+            {m.common_labels_input()}
           </label>
           <input
             id="command-input-{output.commandId}"
             class="min-w-0 flex-1 rounded border border-white/15 bg-black px-2 py-1 text-xs text-white outline-none focus:border-white/30"
-            placeholder="e.g. yes"
+            placeholder={m.agents_activity_command_input_placeholder()}
             bind:value={commandInput}
           >
           <button
@@ -398,7 +405,7 @@
             class="text-xs text-zinc-300 hover:text-white disabled:text-zinc-600"
             disabled={!commandInput}
           >
-            Send
+            {m.common_actions_send()}
           </button>
         </form>
       {/if}
@@ -416,7 +423,7 @@
             onclick={downloadOutput}
           >
             <DownloadIcon class="size-3 shrink-0" />
-            Download
+            {m.agents_activity_command_download()}
           </button>
           <CommandStatusLine presentation={statusPresentation} />
         </div>

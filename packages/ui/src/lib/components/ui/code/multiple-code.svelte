@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { tick } from "svelte";
   import { watch } from "runed";
   import * as Code from "./index";
@@ -13,6 +14,7 @@
   };
 
   let { code }: Props = $props();
+
   const MAX_BODY_HEIGHT = 550;
   let selectedValue = $state("0");
   let codeBodyRef: HTMLDivElement | undefined = $state();
@@ -87,12 +89,12 @@
             {:else}
               <Terminal class="size-3.5 shrink-0" />
             {/if}
-            <span class="truncate">{selectedCode.filename || "Untitled"}</span>
+            <span class="truncate">{selectedCode.filename || m.common_labels_untitled()}</span>
           </div>
         </Select.Trigger>
         <Select.Content align="start" class="font-mono text-xs">
           {#each code as item, index (`${index}-${item.filename}`)}
-            <Select.Item value={String(index)} label={item.filename || "Untitled"}>
+            <Select.Item value={String(index)} label={item.filename || m.common_labels_untitled()}>
               <div class="flex min-w-0 items-center gap-2">
                 {#if item.lang === "svelte"}
                   <Svelte class="size-3.5 shrink-0" />
@@ -101,7 +103,7 @@
                 {:else}
                   <Terminal class="size-3.5 shrink-0" />
                 {/if}
-                <span class="truncate">{item.filename || "Untitled"}</span>
+                <span class="truncate">{item.filename || m.common_labels_untitled()}</span>
               </div>
             </Select.Item>
           {/each}
@@ -115,7 +117,9 @@
         class="size-8 shrink-0"
       />
     {:else}
-      <div class="text-muted-foreground flex h-8 items-center px-2 text-sm">No files</div>
+      <div class="text-muted-foreground flex h-8 items-center px-2 text-sm">
+        {m.ui_code_no_files()}
+      </div>
     {/if}
   </div>
 
@@ -137,6 +141,6 @@
       </div>
     </ScrollArea>
   {:else}
-    <div class="text-muted-foreground p-6 text-sm">No code available.</div>
+    <div class="text-muted-foreground p-6 text-sm">{m.ui_code_no_code_available()}</div>
   {/if}
 </div>

@@ -1,3 +1,5 @@
+import { m } from "@reintersect/copy/messages";
+
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/u;
 
 const DAY_FORMATTER = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
@@ -35,11 +37,11 @@ export const referenceDateRangeLabel = (
 ) => {
   const from = referenceDateLabel(start, now);
   const to = referenceDateLabel(end, now);
-  if (from && to) return from === to ? from : `${from} to ${to}`;
+  if (from && to) return from === to ? from : m.editor_references_date_range({ from, to });
 
-  if (from) return `From ${from}`;
+  if (from) return m.editor_references_date_from({ from });
 
-  return to ? `Due ${to}` : undefined;
+  return to ? m.editor_references_date_due({ to }) : undefined;
 };
 
 export const referenceDurationLabel = (minutes: number | null | undefined) => {
@@ -50,12 +52,16 @@ export const referenceDurationLabel = (minutes: number | null | undefined) => {
 
   const hours = Math.floor(whole / 60);
   const rest = whole % 60;
-  if (hours === 0) return `${rest}m`;
+  if (hours === 0) return m.common_time_minutes_compact({ minutes: rest });
 
-  return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
+  return rest === 0
+    ? m.editor_references_duration_hours({ hours })
+    : m.editor_references_duration_hours_minutes({ hours, minutes: rest });
 };
 
 export const referenceProgressLabel = (progress: number | null | undefined) =>
   progress === null || progress === undefined
     ? undefined
-    : `${Math.round(Math.min(Math.max(progress, 0), 1) * 100)}% done`;
+    : m.editor_references_progress_done({
+        percent: Math.round(Math.min(Math.max(progress, 0), 1) * 100),
+      });

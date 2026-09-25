@@ -1,5 +1,6 @@
 import type { AgentCodingSessionHost } from "@reintersect/database/browser";
 import type { McpClientId } from "$lib/components/ui/settings/parts/mcp/types";
+import { m } from "@reintersect/copy/messages";
 
 export const HOUR_MS = 60 * 60 * 1000;
 
@@ -12,11 +13,12 @@ export interface CodingSessionRowData {
 }
 
 export const HOST_LABELS: Record<AgentCodingSessionHost, string> = {
+  // i18n-ignore: product name
   claudeCode: "Claude Code",
   cursor: "Cursor",
   codex: "Codex",
   opencode: "OpenCode",
-  other: "Coding agent",
+  other: m.settings_agents_coding_host_other(),
 };
 
 export const HOST_CLIENTS: Record<AgentCodingSessionHost, McpClientId | undefined> = {

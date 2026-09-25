@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { CollapsibleTrigger } from "#lib/components/ui/collapsible/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { cn } from "#lib/utils.js";
@@ -28,10 +29,10 @@
 
   let getStatusBadge = $derived.by(() => {
     let labels = {
-      "input-streaming": "Pending",
-      "input-available": "Running",
-      "output-available": "Completed",
-      "output-error": "Error",
+      "input-streaming": m.ui_tool_status_pending(),
+      "input-available": m.common_status_running(),
+      "output-available": m.ui_tool_status_completed(),
+      "output-error": m.common_feedback_error(),
     } as const;
 
     let icons = {

@@ -29,6 +29,7 @@
   import type { NotificationFilterState } from "$lib/components/notifications/notificationFilters";
   import Briefcase from "@lucide/svelte/icons/briefcase";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { m } from "@reintersect/copy/messages";
   import { Button, ContextMenu, cn, Dropdown, FacehashAvatar, mergeProps } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { untrack } from "svelte";
@@ -161,7 +162,7 @@
     })}
     variant="ghost"
     size="icon"
-    aria-label="Notification actions"
+    aria-label={m.notifications_item_actions()}
     class="size-10 rounded-full xl:size-9"
   >
     <Ellipsis class="size-4" />
@@ -229,7 +230,7 @@
           )}
         >
           <Briefcase class="size-3.5 shrink-0" aria-hidden="true" />
-          Touches your work
+          {m.notifications_item_touches_your_work()}
         </span>
       {/if}
       <NotificationText

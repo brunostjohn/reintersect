@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import {
     getContextValue,
@@ -37,7 +38,7 @@
   {@render children()}
 {:else if reasoningTokens}
   <div class={cn("flex items-center justify-between text-xs", className)} {...props}>
-    <span class="text-muted-foreground">Reasoning</span>
+    <span class="text-muted-foreground">{m.ui_context_reasoning()}</span>
     <TokensWithCost tokens={reasoningTokens} costText={reasoningCostText} />
   </div>
 {/if}

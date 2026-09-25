@@ -1,35 +1,36 @@
+import { m } from "@reintersect/copy/messages";
 import { Match } from "effect";
 
 export type DomainPreviewReason = "invalid" | "public" | "mismatch" | "claimed";
 
-export const DOMAIN_HEADING = "Email domain";
+export const DOMAIN_HEADING = m.settings_workspace_domain_heading();
 
-export const CLAIM_DOMAIN_LABEL = "Claim domain";
+export const CLAIM_DOMAIN_LABEL = m.settings_workspace_domain_claim();
 
-export const RELEASE_DOMAIN_LABEL = "Release domain";
+export const RELEASE_DOMAIN_LABEL = m.settings_workspace_domain_release_domain();
 
-export const KEEP_DOMAIN_LABEL = "Keep domain";
+export const KEEP_DOMAIN_LABEL = m.settings_workspace_domain_keep();
 
-export const RELEASE_LABEL = "Release";
+export const RELEASE_LABEL = m.settings_workspace_domain_release();
 
-export const TRY_AGAIN_LABEL = "Try again";
+export const TRY_AGAIN_LABEL = m.common_actions_try_again();
 
-export const ADMIN_NO_DOMAIN_LINE = "No domain claimed. Only the workspace owner can claim one.";
+export const ADMIN_NO_DOMAIN_LINE = m.settings_workspace_domain_admin_no_domain();
 
-export const NOT_WORKSPACE_OWNER_LINE = "Only the workspace owner can change the email domain.";
+export const NOT_WORKSPACE_OWNER_LINE = m.settings_workspace_domain_not_owner();
 
-export const NO_DOMAIN_CLAIMED_LINE = "Claim a domain before you turn this on.";
+export const NO_DOMAIN_CLAIMED_LINE = m.settings_workspace_domain_none_claimed();
 
-export const DOMAIN_CLAIM_FAILED_LINE = "Couldn't claim that domain. Try again.";
+export const DOMAIN_CLAIM_FAILED_LINE = m.settings_workspace_domain_claim_failed();
 
-export const DOMAIN_RELEASE_FAILED_LINE = "Couldn't release that domain. Try again.";
+export const DOMAIN_RELEASE_FAILED_LINE = m.settings_workspace_domain_release_failed();
 
-export const DOMAIN_AUTO_JOIN_FAILED_LINE = "Couldn't change who can join. Try again.";
+export const DOMAIN_AUTO_JOIN_FAILED_LINE = m.settings_workspace_domain_auto_join_failed();
 
-export const DOMAIN_PREVIEW_FAILED_LINE = "That check didn't finish. Try again.";
+export const DOMAIN_PREVIEW_FAILED_LINE = m.settings_workspace_domain_preview_failed();
 
 export const domainDescription = (workspace: string) =>
-  `Claim your email domain so the people you work with land in ${workspace} without an invite.`;
+  m.settings_workspace_domain_description({ workspace });
 
 export interface ClaimedDomainLineOptions {
   domain: string;
@@ -38,28 +39,27 @@ export interface ClaimedDomainLineOptions {
 
 export const claimedDomainLine = (options: ClaimedDomainLineOptions) =>
   options.autoJoin
-    ? `Anyone with an @${options.domain} email joins automatically.`
-    : `@${options.domain} is claimed. People with that email address still need an invite.`;
+    ? m.settings_workspace_domain_claimed_auto_join({ domain: options.domain })
+    : m.settings_workspace_domain_claimed_invite_only({ domain: options.domain });
 
 export const domainClaimedLine = (options: ClaimedDomainLineOptions) => claimedDomainLine(options);
 
-export const autoJoinLabel = (domain: string) => `Let anyone with @${domain} join`;
+export const autoJoinLabel = (domain: string) =>
+  m.settings_workspace_domain_auto_join_label({ domain });
 
 export const domainReasonLine = (reason: DomainPreviewReason, domain: string) =>
   Match.value(reason).pipe(
-    Match.when("invalid", () => "Enter a domain like acme.com."),
-    Match.when("public", () => `${domain} is a public email service, so it can't be claimed.`),
-    Match.when("mismatch", () => "You can only claim the domain of your own email address."),
-    Match.when(
-      "claimed",
-      () => `Another workspace already claimed ${domain}. Ask its owner to release it.`,
-    ),
+    Match.when("invalid", () => m.settings_workspace_domain_reason_invalid()),
+    Match.when("public", () => m.settings_workspace_domain_reason_public({ domain })),
+    Match.when("mismatch", () => m.settings_workspace_domain_reason_mismatch()),
+    Match.when("claimed", () => m.settings_workspace_domain_reason_claimed({ domain })),
     Match.exhaustive,
   );
 
 export const adminDomainLine = (options: ClaimedDomainLineOptions) => claimedDomainLine(options);
 
-export const releaseConfirmTitle = (domain: string) => `Release ${domain}?`;
+export const releaseConfirmTitle = (domain: string) =>
+  m.settings_workspace_domain_release_confirm_title({ domain });
 
 export const releaseConfirmBody = (options: { domain: string; workspace: string }) =>
-  `New signups at @${options.domain} will no longer join ${options.workspace} automatically. Current members stay.`;
+  m.settings_workspace_domain_release_confirm_body(options);

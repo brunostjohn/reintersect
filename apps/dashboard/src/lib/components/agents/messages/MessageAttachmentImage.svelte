@@ -3,6 +3,7 @@
   import type { MessageAttachmentView } from "$lib/components/agents/model";
   import DownloadIcon from "@lucide/svelte/icons/download";
   import ImageOffIcon from "@lucide/svelte/icons/image-off";
+  import { m } from "@reintersect/copy/messages";
   import { attachmentThumbUrl, attachmentViewerUrl } from "@reintersect/tiptap-svelte";
   import { useImageGallery } from "$lib/components/agents/mdx/lightbox/context";
 
@@ -73,7 +74,7 @@
   <button
     type="button"
     title={view.fileName}
-    aria-label={`View ${view.fileName}`}
+    aria-label={m.agents_activity_message_attachment_view({ fileName: view.fileName })}
     class="border-border/70 bg-muted/45 focus-visible:ring-ring relative block size-16 cursor-zoom-in overflow-hidden rounded-xl border focus-visible:ring-2 focus-visible:outline-none"
     {@attach imageAttachment}
   >
@@ -108,8 +109,8 @@
   {#if view.downloadable}
     <button
       type="button"
-      aria-label={`Save image ${view.fileName}`}
-      title="Save image"
+      aria-label={m.agents_activity_message_attachment_save_image_named({ fileName: view.fileName })}
+      title={m.common_actions_save_image()}
       class="bg-primary text-primary-foreground focus-visible:ring-ring absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full opacity-0 shadow-sm transition-opacity group-hover/attachment:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:outline-none [@media(hover:none)]:opacity-100"
       onclick={ondownload}
     >

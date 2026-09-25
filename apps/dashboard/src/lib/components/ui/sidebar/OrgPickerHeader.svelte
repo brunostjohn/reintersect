@@ -4,6 +4,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Search from "@lucide/svelte/icons/search";
   import SquarePen from "@lucide/svelte/icons/square-pen";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Dropdown, IsTabletOrBelow, Sidebar, Skeleton, Tooltip } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { captureException } from "@sentry/sveltekit";
@@ -55,8 +56,8 @@
     },
     onError: (error) => {
       captureException(error);
-      toast.error("Failed to set active organization.", {
-        description: dev ? error.message : "Try again.",
+      toast.error(m.sidebar_org_switch_failed(), {
+        description: dev ? error.message : m.common_feedback_try_again_sentence(),
       });
     },
   }));
@@ -100,7 +101,7 @@
                 {...props}
                 class="flex w-full min-w-0 flex-row items-center justify-start gap-1.5 p-2 desktop:hover:bg-muted-foreground/25"
                 variant="ghost"
-                aria-label="Switch workspace"
+                aria-label={m.sidebar_org_switch_workspace()}
                 disabled={!myOrgsQuery.current || pickOrgMutation.isPending}
               >
                 {#if thisOrg.current}
@@ -118,7 +119,7 @@
                       <span
                         class="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-destructive ring-1 ring-border"
                       >
-                        <span class="sr-only">Unread notifications in another workspace</span>
+                        <span class="sr-only">{m.sidebar_org_unread_other_workspace()}</span>
                       </span>
                     {/if}
                   </div>
@@ -159,7 +160,7 @@
                   <Check class="ml-auto size-4 text-muted-foreground" />
                 {:else if (org.members?.notifications.length ?? 0) > 0}
                   <span class="ml-auto size-2.5 rounded-full bg-destructive">
-                    <span class="sr-only">Unread notifications</span>
+                    <span class="sr-only">{m.sidebar_org_unread_notifications()}</span>
                   </span>
                 {/if}
               </Dropdown.Item>
@@ -177,7 +178,7 @@
                 {...props}
                 variant="ghost"
                 class="size-8 shrink-0 p-0 text-foreground/90 hover:text-foreground desktop:hover:bg-muted-foreground/25 [&_svg]:size-[18px]"
-                aria-label="Search"
+                aria-label={m.common_actions_search()}
                 aria-keyshortcuts="Meta+K Control+K"
                 onclick={openPalette}
               >
@@ -186,7 +187,7 @@
             {/snippet}
           </Tooltip.Trigger>
           <Tooltip.Content side="bottom" class="flex items-center gap-2">
-            Search or ask
+            {m.sidebar_header_search_or_ask()}
             <kbd
               class="rounded border border-border px-1 py-0.5 font-sans text-xs leading-none tracking-normal text-muted-foreground"
             >
@@ -201,7 +202,7 @@
               <Button
                 {...props}
                 class="size-[30px] shrink-0 rounded-full bg-brand-600 p-0 text-white hover:bg-brand-700 [&_svg]:size-[15px]"
-                aria-label="New Conversation"
+                aria-label={m.sidebar_header_new_conversation()}
                 aria-keyshortcuts="Shift+N"
                 onclick={openComposer}
               >
@@ -210,7 +211,7 @@
             {/snippet}
           </Tooltip.Trigger>
           <Tooltip.Content side="bottom" class="flex items-center gap-2">
-            New Conversation
+            {m.sidebar_header_new_conversation()}
             <Shortcut
               shift
               keys="N"

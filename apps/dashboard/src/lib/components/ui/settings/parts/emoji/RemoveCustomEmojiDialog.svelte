@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { AlertDialog, buttonVariants } from "@reintersect/ui";
 
   interface Props {
@@ -8,20 +9,25 @@
   }
 
   let { open = $bindable(false), name, onConfirm }: Props = $props();
+
+  const prefix = m.settings_workspace_emoji_remove_title_prefix();
+  const suffix = m.settings_workspace_emoji_remove_title_suffix();
 </script>
 
 <AlertDialog.Root bind:open>
   <AlertDialog.Content>
     <AlertDialog.Header>
-      <AlertDialog.Title>Remove <span class="font-mono">:{name}:</span>?</AlertDialog.Title>
+      <AlertDialog.Title
+        >{prefix} <span class="font-mono">:{name}:</span>{suffix}</AlertDialog.Title
+      >
       <AlertDialog.Description>
-        It disappears from pickers. Messages and reactions that already use it keep showing it.
+        {m.settings_workspace_emoji_remove_description()}
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+      <AlertDialog.Cancel>{m.common_actions_cancel()}</AlertDialog.Cancel>
       <AlertDialog.Action class={buttonVariants({ variant: "destructive" })} onclick={onConfirm}>
-        Remove emoji
+        {m.settings_workspace_emoji_remove_confirm()}
       </AlertDialog.Action>
     </AlertDialog.Footer>
   </AlertDialog.Content>

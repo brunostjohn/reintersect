@@ -1,4 +1,5 @@
 import type { TeamRole, TeamVisibility } from "@reintersect/database/zero";
+import { m } from "@reintersect/copy/messages";
 
 interface GetMemberRemovalBlockedReasonOptions {
   isMe: boolean;
@@ -12,13 +13,13 @@ export const getMemberRemovalBlockedReason = ({
   visibility,
 }: GetMemberRemovalBlockedReasonOptions) => {
   if (visibility === "public") {
-    return "Members cannot be removed from a public circle.";
+    return m.circles_members_remove_blocked_public();
   }
   if (memberRole === "owner") {
-    return "Owners cannot be removed from a circle.";
+    return m.circles_members_remove_blocked_owner();
   }
   if (isMe) {
-    return "Use Leave Circle to remove yourself.";
+    return m.circles_members_remove_blocked_self();
   }
 
   return undefined;

@@ -1,5 +1,6 @@
 import type { ConnectedProviderRecord } from "$lib/components/ui/settings/parts/agents/providerRow";
 import type { SetupItem, SetupItemId, SetupSignals } from "./items";
+import { m } from "@reintersect/copy/messages";
 import { integrationToolkitSlug } from "@reintersect/effect/schema";
 import { mutators, queries } from "@reintersect/zero";
 import { createQuery } from "@tanstack/svelte-query";
@@ -69,11 +70,11 @@ export class SetupChecklistState {
 
   readonly #dismissal = useZeroMutation(() => ({
     mutator: mutators.member.dismissSetupChecklist,
-    errorMessage: "Couldn't hide setup.",
+    errorMessage: m.sidebar_setup_hide_failed(),
   }));
   readonly #skipMutation = useZeroMutation(() => ({
     mutator: mutators.member.skipSetupItem,
-    errorMessage: "Couldn't skip that step.",
+    errorMessage: m.sidebar_setup_skip_failed(),
   }));
 
   readonly #ready = $derived(

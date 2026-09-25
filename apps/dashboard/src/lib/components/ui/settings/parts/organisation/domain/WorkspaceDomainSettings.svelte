@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { AlertDialog, Button, buttonVariants, Input, Skeleton, Switch } from "@reintersect/ui";
   import SettingPartContainer from "$lib/components/ui/settings/SettingPartContainer.svelte";
   import {
@@ -50,7 +51,9 @@
     {#if domain.claimedDomain === null}
       <div class="max-w-sm space-y-5">
         <div class="space-y-2">
-          <label class="block text-sm font-medium" for="workspace-email-domain">Domain</label>
+          <label class="block text-sm font-medium" for="workspace-email-domain">
+            {m.settings_workspace_domain_field_label()}
+          </label>
           <Input
             id="workspace-email-domain"
             autocomplete="off"

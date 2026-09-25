@@ -1,5 +1,6 @@
 <script lang="ts">
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Dropdown, mergeProps, Tooltip } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
 </script>
@@ -18,7 +19,7 @@
           </Button>
         {/snippet}
       </Tooltip.Trigger>
-      <Tooltip.Content>More options</Tooltip.Content>
+      <Tooltip.Content>{m.common_a11y_more_options()}</Tooltip.Content>
     </Tooltip.Root>
   {/snippet}
 </Dropdown.Trigger>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { MentionMemoryFact } from "#svelte/nodes/mention/memoryFacts.svelte.ts";
   import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
+  import { m } from "@reintersect/copy/messages";
   import { useIsPhone } from "@reintersect/ui";
   import MentionMemoryFacts from "./MentionMemoryFacts.svelte";
 
@@ -51,7 +52,7 @@
           {href}
           class="mt-2 flex min-h-11 w-full items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white no-underline transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
         >
-          Open circle
+          {m.mentions_circle_card_open()}
         </a>
       {/if}
 
@@ -88,7 +89,9 @@
     </div>
     <div class="min-w-0">
       <p class="truncate text-sm font-medium text-foreground/70">{name}</p>
-      <p class="mt-0.5 text-xs text-muted-foreground/70">Deleted, or you don’t have access</p>
+      <p class="mt-0.5 text-xs text-muted-foreground/70">
+        {m.mentions_unavailable_description()}
+      </p>
     </div>
   </div>
 {/if}

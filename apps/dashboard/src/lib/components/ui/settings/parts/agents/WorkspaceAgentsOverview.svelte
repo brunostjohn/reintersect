@@ -5,6 +5,7 @@
   import FolderGit2 from "@lucide/svelte/icons/folder-git-2";
   import Variable from "@lucide/svelte/icons/variable";
   import Workflow from "@lucide/svelte/icons/workflow";
+  import { m } from "@reintersect/copy/messages";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useFeatureFlag, useMemoryExtrasFeature } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
@@ -29,12 +30,12 @@
       <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">{agentNoun.titlePlural}</h1>
     </div>
     <p class="mt-1 text-[13px] text-muted-foreground sm:text-[13.5px]">
-      Configure the tools and private defaults available across this workspace.
+      {m.settings_agents_workspace_overview_description()}
     </p>
   </header>
 
   <nav
-    aria-label="Workspace {agentNoun.titlePlural} settings"
+    aria-label={m.settings_agents_workspace_nav_label({ nounTitlePlural: agentNoun.titlePlural })}
     class="overflow-hidden rounded-xl border border-muted-foreground/20"
   >
     <a
@@ -47,9 +48,11 @@
         strokeWidth={1.75}
       />
       <span class="min-w-0 flex-1">
-        <span class="block text-sm font-medium">Connectors</span>
+        <span class="block text-sm font-medium">{m.common_labels_connectors()}</span>
         <span class="mt-px block truncate text-[13px] text-muted-foreground">
-          Manage apps {agentNoun.lowerPlural} can use for everyone here.
+          {m.settings_agents_workspace_overview_connectors_description({
+            nounPlural: agentNoun.lowerPlural,
+          })}
         </span>
       </span>
       <ChevronRight class="size-3.5 shrink-0 text-muted-foreground/70" />
@@ -65,9 +68,11 @@
           strokeWidth={1.75}
         />
         <span class="min-w-0 flex-1">
-          <span class="block text-sm font-medium">Memory</span>
+          <span class="block text-sm font-medium">{m.common_labels_memory()}</span>
           <span class="mt-px block truncate text-[13px] text-muted-foreground">
-            What {agentNoun.lowerPlural} remember about this workspace and its repositories.
+            {m.settings_agents_workspace_overview_memory_description({
+              nounPlural: agentNoun.lowerPlural,
+            })}
           </span>
         </span>
         <ChevronRight class="size-3.5 shrink-0 text-muted-foreground/70" />
@@ -82,9 +87,11 @@
           strokeWidth={1.75}
         />
         <span class="min-w-0 flex-1">
-          <span class="block text-sm font-medium">Repositories</span>
+          <span class="block text-sm font-medium">{m.common_labels_repositories()}</span>
           <span class="mt-px block truncate text-[13px] text-muted-foreground">
-            Every repository {agentNoun.lowerPlural} can work in, and where it is linked.
+            {m.settings_agents_workspace_overview_repositories_description({
+              nounPlural: agentNoun.lowerPlural,
+            })}
           </span>
         </span>
         <ChevronRight class="size-3.5 shrink-0 text-muted-foreground/70" />
@@ -101,9 +108,11 @@
           strokeWidth={1.75}
         />
         <span class="min-w-0 flex-1">
-          <span class="block text-sm font-medium">Environment variables</span>
+          <span class="block text-sm font-medium">{m.common_labels_environment_variables()}</span>
           <span class="mt-px block truncate text-[13px] text-muted-foreground">
-            Encrypted values {agentNoun.lowerPlural} can use for everyone here.
+            {m.settings_agents_workspace_overview_env_vars_description({
+              nounPlural: agentNoun.lowerPlural,
+            })}
           </span>
         </span>
         <ChevronRight class="size-3.5 shrink-0 text-muted-foreground/70" />

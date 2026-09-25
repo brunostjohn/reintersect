@@ -9,27 +9,28 @@ import MapPin from "@lucide/svelte/icons/map-pin";
 import Sticker from "@lucide/svelte/icons/sticker";
 import UserRound from "@lucide/svelte/icons/user-round";
 import Utensils from "@lucide/svelte/icons/utensils";
+import { m } from "@reintersect/copy/messages";
 
 export const getEmojiCategoryPrettyName = (id: PickerCategoryId) => {
   switch (id) {
     case "custom":
-      return "Custom";
+      return m.ui_emoji_picker_category_custom();
     case "people":
-      return "Smileys & People";
+      return m.ui_emoji_picker_category_people();
     case "nature":
-      return "Animals & Nature";
+      return m.ui_emoji_picker_category_nature();
     case "foods":
-      return "Food & Drink";
+      return m.ui_emoji_picker_category_foods();
     case "activity":
-      return "Activity";
+      return m.ui_emoji_picker_category_activity();
     case "places":
-      return "Travel & Places";
+      return m.ui_emoji_picker_category_places();
     case "objects":
-      return "Objects";
+      return m.ui_emoji_picker_category_objects();
     case "symbols":
-      return "Symbols";
+      return m.ui_emoji_picker_category_symbols();
     case "flags":
-      return "Flags";
+      return m.ui_emoji_picker_category_flags();
   }
 };
 

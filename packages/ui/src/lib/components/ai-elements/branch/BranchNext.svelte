@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import { getBranchContext } from "#lib/components/ai-elements/branch/branch-context.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -18,7 +19,7 @@
 </script>
 
 <Button
-  aria-label="Next branch"
+  aria-label={m.ui_branch_next()}
   class={cn(
 		"text-muted-foreground size-7 shrink-0 rounded-full transition-colors",
 		"hover:bg-accent hover:text-foreground",

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AgentEnvironmentVariableRow } from "./environmentVariables";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Dialog, Input, Label, Textarea } from "@reintersect/ui";
   import { untrack } from "svelte";
   import { useAgentNoun } from "$lib/preferences";
@@ -87,32 +88,38 @@
   >
     <Dialog.Header>
       <Dialog.Title
-        >{editing ? "Edit environment variable" : "Add environment variable"}</Dialog.Title
+        >{editing
+          ? m.settings_agents_env_var_dialog_edit_title()
+          : m.settings_agents_env_var_dialog_add_title()}</Dialog.Title
       >
       <Dialog.Description>
-        Values are encrypted and can't be shown again after saving.
+        {m.settings_agents_env_var_dialog_description()}
       </Dialog.Description>
     </Dialog.Header>
 
     <form class="space-y-5" autocomplete="off" onsubmit={submit}>
       <div class="space-y-2">
-        <Label for="agent-env-key">Variable name</Label>
+        <Label for="agent-env-key">{m.settings_agents_env_var_dialog_name_label()}</Label>
         <Input
           id="agent-env-key"
           bind:value={key}
           maxlength={128}
-          placeholder="e.g. GITHUB_TOKEN"
+          placeholder={m.settings_agents_env_var_dialog_name_placeholder()}
           autocapitalize="none"
           spellcheck={false}
           disabled={pending}
         />
         <p class="text-xs text-muted-foreground">
-          Use letters, numbers, and underscores. The name can't start with a number.
+          {m.settings_agents_env_var_dialog_name_hint()}
         </p>
       </div>
 
       <div class="space-y-2">
-        <Label for="agent-env-value">{editing ? "Replacement value" : "Value"}</Label>
+        <Label for="agent-env-value"
+          >{editing
+            ? m.settings_agents_env_var_dialog_replacement_value_label()
+            : m.settings_agents_env_var_dialog_value_label()}</Label
+        >
         <Textarea
           id="agent-env-value"
           bind:value
@@ -126,8 +133,8 @@
         />
         <p class="text-xs text-muted-foreground">
           {editing
-            ? "Leave blank to keep the current value. Saved values remain hidden."
-            : `Only your ${agentNoun.lowerPlural} can use this value.`}
+            ? m.settings_agents_env_var_dialog_keep_value_hint()
+            : m.settings_agents_env_var_dialog_value_hint({ nounPlural: agentNoun.lowerPlural })}
         </p>
       </div>
 
@@ -142,14 +149,14 @@
           disabled={pending}
           onclick={() => handleOpenChange(false)}
         >
-          Cancel
+          {m.common_actions_cancel()}
         </Button>
         <Button type="submit" disabled={pending}>
           {#if pending}
             <LoaderCircle class="size-4 animate-spin" />
-            Saving…
+            {m.common_status_saving()}
           {:else}
-            Save variable
+            {m.settings_agents_env_var_dialog_save()}
           {/if}
         </Button>
       </Dialog.Footer>

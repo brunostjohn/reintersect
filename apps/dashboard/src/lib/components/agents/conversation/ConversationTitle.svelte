@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { useInlineEdit } from "$lib/components/agents/hooks";
   import type { ConversationCore } from "./conversationCore.svelte";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { isConversationGenerating } from "$lib/components/agents/model";
   import { AgentAvatar } from "$lib/components/agents/rows";
@@ -15,8 +16,8 @@
   const { core, rename, surface = "desktop", class: className }: Props = $props();
 
   const conversation = $derived(core.convo.current);
-  const title = $derived(conversation?.title ?? "New Chat");
-  const canRename = $derived(!!conversation?.title && title !== "New Chat");
+  const title = $derived(conversation?.title ?? m.common_labels_new_chat());
+  const canRename = $derived(!!conversation?.title && title !== m.common_labels_new_chat());
   const showsEditHint = $derived(surface === "desktop" && canRename);
 </script>
 
@@ -38,7 +39,7 @@
     >
       <input
         type="text"
-        aria-label="Conversation title"
+        aria-label={m.common_a11y_conversation_title()}
         size={Math.max(4, rename.draft.length)}
         class={cn(
           "h-5 min-w-[4ch] max-w-full border-0 bg-transparent p-0 text-sm font-medium leading-5 text-foreground caret-foreground shadow-none outline-none ring-0 [field-sizing:content] focus:outline-none focus-visible:ring-0",

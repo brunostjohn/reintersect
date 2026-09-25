@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { page } from "$app/state";
@@ -11,8 +12,8 @@
     const errorParam = page.url.searchParams.get("er");
 
     if (errorParam === "noinvite") {
-      toast.error("Invalid invitation link", {
-        description: "The invitation link is missing or invalid. Please request a new invitation.",
+      toast.error(m.auth_invalid_invite_title(), {
+        description: m.auth_invalid_invite_description(),
       });
     }
   });

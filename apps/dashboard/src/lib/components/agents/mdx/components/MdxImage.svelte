@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { StaticImage } from "@reintersect/tiptap-svelte";
   import {
     intAttr,
@@ -59,7 +60,7 @@
       <div class="my-3">
         <button
           type="button"
-          aria-label={alt ? `View image: ${alt}` : "View image"}
+          aria-label={alt ? m.common_a11y_view_image_with_alt({ alt }) : m.common_a11y_view_image()}
           class="focus-visible:ring-ring focus-visible:ring-offset-background mx-auto block w-fit max-w-full cursor-zoom-in rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
           {@attach gallery.attach(() => image)}
         >

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
 
   interface Props {
@@ -14,5 +15,5 @@
     className,
   )}
 >
-  App
+  {m.circles_apps_app_chip()}
 </span>

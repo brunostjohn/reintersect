@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TransitionConfig } from "svelte/transition";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
@@ -38,6 +39,5 @@
   transition:transitionHereIndicator
 >
   <span class="size-1.5 rounded-full bg-green-500" aria-hidden="true"></span>
-  {count}
-  here
+  {m.circles_here_count({ count })}
 </div>

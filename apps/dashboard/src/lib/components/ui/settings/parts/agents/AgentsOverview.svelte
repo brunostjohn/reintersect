@@ -4,6 +4,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Variable from "@lucide/svelte/icons/variable";
   import Workflow from "@lucide/svelte/icons/workflow";
+  import { m } from "@reintersect/copy/messages";
   import { mutators, queries } from "@reintersect/zero";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
@@ -21,7 +22,7 @@
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
   const setInitiationsEnabled = useZeroMutation(() => ({
     mutator: mutators.member.setAgentInitiationsEnabled,
-    errorMessage: "Couldn't save that setting.",
+    errorMessage: m.settings_agents_overview_save_setting_failed(),
   }));
 </script>
 
@@ -34,7 +35,7 @@
           <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">{agentNoun.titlePlural}</h1>
         </div>
         <p class="text-[13px] text-muted-foreground sm:text-[13.5px]">
-          Manage providers, connectors, and more.
+          {m.settings_agents_overview_description()}
         </p>
       </div>
     </div>
@@ -43,7 +44,7 @@
   <CurrentConnections />
 
   <nav
-    aria-label="{agentNoun.titlePlural} settings"
+    aria-label={m.common_labels_noun_settings({ nounTitlePlural: agentNoun.titlePlural })}
     class="overflow-hidden rounded-xl border border-muted-foreground/20"
   >
     <a
@@ -56,9 +57,9 @@
         strokeWidth={1.75}
       />
       <span class="min-w-0 flex-1">
-        <span class="block text-sm font-medium">Connectors</span>
+        <span class="block text-sm font-medium">{m.common_labels_connectors()}</span>
         <span class="mt-px block truncate text-[13px] text-muted-foreground">
-          Manage what {agentNoun.lowerPlural} can access.
+          {m.settings_agents_overview_connectors_description({ nounPlural: agentNoun.lowerPlural })}
         </span>
       </span>
       <ChevronRight
@@ -75,9 +76,9 @@
         strokeWidth={1.75}
       />
       <span class="min-w-0 flex-1">
-        <span class="block text-sm font-medium">Environment variables</span>
+        <span class="block text-sm font-medium">{m.common_labels_environment_variables()}</span>
         <span class="mt-px block truncate text-[13px] text-muted-foreground">
-          Private values only your {agentNoun.lowerPlural} can use.
+          {m.settings_agents_overview_env_vars_description({ nounPlural: agentNoun.lowerPlural })}
         </span>
       </span>
       <ChevronRight
@@ -95,9 +96,9 @@
           strokeWidth={1.75}
         />
         <span class="min-w-0 flex-1">
-          <span class="block text-sm font-medium">Memory</span>
+          <span class="block text-sm font-medium">{m.common_labels_memory()}</span>
           <span class="mt-px block truncate text-[13px] text-muted-foreground">
-            What agents remember about you
+            {m.settings_agents_overview_memory_description()}
           </span>
         </span>
         <ChevronRight

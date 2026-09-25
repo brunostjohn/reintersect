@@ -17,6 +17,7 @@
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import Brain from "@lucide/svelte/icons/brain";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { Option } from "effect";
@@ -77,7 +78,7 @@
 </script>
 
 {#snippet citationBody(citation: PostReplyHintCitation, linked: boolean)}
-  {@const meta = citation.kind === "memory" ? citation.sourceLabel : "Decision"}
+  {@const meta = citation.kind === "memory" ? citation.sourceLabel : m.common_labels_decision()}
   <span class="min-w-0 flex-1">
     <span
       class={cn(
@@ -105,12 +106,14 @@
       <div class="bg-muted/70 px-3 pb-2.5 pt-2">
         <div class="flex items-center gap-1.5">
           <Brain class="size-3.5 shrink-0 text-foreground/70" aria-hidden="true" />
-          <span id={labelId} class="text-xs font-medium text-foreground/70">From memory</span>
+          <span id={labelId} class="text-xs font-medium text-foreground/70"
+            >{m.common_labels_from_memory()}</span
+          >
           <Button
             variant="ghost"
             size="icon"
             class="-my-1 -mr-1.5 ml-auto size-7 shrink-0 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-offset-0"
-            aria-label="Dismiss hint"
+            aria-label={m.circles_reply_hint_dismiss()}
             onclick={dismiss}
           >
             <X class="!size-3.5" aria-hidden="true" />

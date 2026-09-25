@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { createMutation } from "@tanstack/svelte-query";
 import { Effect } from "effect";
 import { toast } from "svelte-sonner";
@@ -10,10 +11,10 @@ export const useCopyAppStreamUrl = (getSlug: () => string) => {
     eq.mutationOptions({
       mutationFn: (copying: Promise<void>) => Effect.tryPromise(() => copying),
       onSuccess: () => {
-        toast.success("URL copied");
+        toast.success(m.settings_circle_apps_url_copied());
       },
       onError: () => {
-        toast.error("Couldn't copy the URL");
+        toast.error(m.settings_circle_apps_copy_url_failed());
       },
     }),
   );

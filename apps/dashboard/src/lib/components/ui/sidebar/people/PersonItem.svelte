@@ -4,6 +4,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { isViewerTimeZone, LocalTime } from "@reintersect/tiptap-svelte";
   import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
@@ -108,13 +109,16 @@
       {#if showBadge}
         <Sidebar.MenuBadge class="gap-1 transition-opacity group-hover/menu-item:lg:opacity-0">
           {#if muteState.isMuted}
-            <BellOff class="size-3.5 text-muted-foreground" aria-label="Notifications muted" />
+            <BellOff
+              class="size-3.5 text-muted-foreground"
+              aria-label={m.common_status_notifications_muted()}
+            />
           {/if}
           {#if displayedUnreadCount > 0}
             {displayedUnreadCount}
           {:else if readState.isMarkedUnread}
             <span class="size-2 rounded-full bg-brand-500">
-              <span class="sr-only">Marked unread</span>
+              <span class="sr-only">{m.sidebar_people_marked_unread()}</span>
             </span>
           {/if}
         </Sidebar.MenuBadge>
@@ -124,7 +128,7 @@
           {#snippet child({ props: dropdownProps })}
             <Sidebar.MenuAction
               showOnHover
-              aria-label="Actions for {userDisplayName(user)}"
+              aria-label={m.common_a11y_actions_for({ name: userDisplayName(user) })}
               {...dropdownProps}
             >
               <Ellipsis />

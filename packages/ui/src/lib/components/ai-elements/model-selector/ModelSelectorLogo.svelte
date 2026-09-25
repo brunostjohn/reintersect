@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import type { HTMLImgAttributes } from "svelte/elements";
 
@@ -70,7 +71,7 @@
 
 <img
   {...restProps}
-  alt={`${provider} logo`}
+  alt={m.ui_logo_alt({ provider })}
   class={cn("size-3 dark:invert", className)}
   height={12}
   src={`https://models.dev/logos/${provider}.svg`}

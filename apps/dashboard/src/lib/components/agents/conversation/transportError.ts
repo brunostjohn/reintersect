@@ -3,6 +3,7 @@ import {
   type AgentUIMessage,
   isAgentErrorPart,
 } from "@reintersect/background-jobs/ai";
+import { m } from "@reintersect/copy/messages";
 
 export type TransportErrorReason =
   | "simulated"
@@ -41,6 +42,7 @@ interface LandedReplyOptions {
   uiMessages: readonly AgentUIMessage[];
 }
 
+// i18n-ignore: matches the AI SDK's generic stream error message, never rendered
 const GENERIC_STREAM_ERROR_TEXT = "An error occurred.";
 
 const isSettledReply = (message: AgentUIMessage) =>
@@ -89,8 +91,8 @@ export const resolveLostConnectionError = ({
         kind: "internal",
         phase: "failed",
         provider: null,
-        title: `Lost connection to the ${agentNoun}`,
-        detail: "The response may still be running on our side. Try again to pick it back up.",
+        title: m.errors_agent_lost_connection_title({ noun: agentNoun }),
+        detail: m.errors_agent_lost_connection_detail(),
         retryable: true,
       }
     : undefined;
@@ -103,8 +105,8 @@ const chatErrorCard = (chatError: Error, agentNoun: string): TransportError => {
         kind: "internal",
         phase: "failed",
         provider: null,
-        title: `Reintersect couldn't reach the ${agentNoun}`,
-        detail: "The request never made it through. Nothing was charged against your plan.",
+        title: m.errors_agent_network_title({ noun: agentNoun }),
+        detail: m.errors_agent_network_detail(),
         retryable: true,
       },
     };
@@ -116,8 +118,8 @@ const chatErrorCard = (chatError: Error, agentNoun: string): TransportError => {
       kind: "internal",
       phase: "failed",
       provider: null,
-      title: `The ${agentNoun} stopped before finishing`,
-      detail: readableErrorDetail(chatError) ?? "Try again to pick the reply back up.",
+      title: m.errors_agent_server_title({ noun: agentNoun }),
+      detail: readableErrorDetail(chatError) ?? m.errors_agent_server_detail(),
       retryable: true,
     },
   };

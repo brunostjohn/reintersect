@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { m } from "@reintersect/copy/messages";
   import { untrack } from "svelte";
   import { stringAttr } from "$lib/components/agents/mdx/attrs";
   import { getTabsContext } from "$lib/components/agents/mdx/tabsContext.svelte";
@@ -13,7 +14,10 @@
 
   const tabs = getTabsContext();
   const index = untrack(() =>
-    tabs?.register(stringAttr(attributes.label) ?? `Tab ${(tabs?.labels.length ?? 0) + 1}`),
+    tabs?.register(
+      stringAttr(attributes.label) ??
+        m.agents_mdx_tab_default_label({ position: (tabs?.labels.length ?? 0) + 1 }),
+    ),
   );
 </script>
 

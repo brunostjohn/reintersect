@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import { getBranchContext } from "#lib/components/ai-elements/branch/branch-context.js";
 
@@ -16,5 +17,8 @@
   class={cn("text-muted-foreground text-xs font-medium tabular-nums", className)}
   {...restProps}
 >
-  {`${branchContext.currentBranch + 1} of ${branchContext.totalBranches}`}
+  {m.common_counts_position({
+      current: branchContext.currentBranch + 1,
+      total: branchContext.totalBranches,
+    })}
 </span>

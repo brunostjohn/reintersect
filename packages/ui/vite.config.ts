@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
+import { copyVitePlugin } from "@reintersect/copy/vite";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vitest/config";
 
@@ -64,7 +65,7 @@ export default defineConfig({
         conditions: ["browser"],
       }
     : undefined,
-  plugins: [sveltekit()],
+  plugins: [sveltekit(), copyVitePlugin()],
   build: {
     sourcemap: true,
   },

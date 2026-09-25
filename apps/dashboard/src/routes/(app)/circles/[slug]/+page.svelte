@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { PageProps } from "./$types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { NotificationKeys } from "@reintersect/effect/schema";
   import { getCircleFeedPageQuery, queries } from "@reintersect/zero";
   import { cubicOut } from "svelte/easing";
@@ -110,7 +111,7 @@
 
   useTitle((titleStore) => {
     if (circle?.emoji && circle.name) {
-      titleStore.title = `${circle.emoji}${circle.name} | Reintersect`;
+      titleStore.title = m.circles_page_title({ emoji: circle.emoji, name: circle.name });
     }
   });
 </script>
@@ -135,8 +136,12 @@
         easing: cubicOut,
       }}
     >
-      <ActivityPill direction="above" label="Show new activity" onclick={showNewActivity}>
-        New activity
+      <ActivityPill
+        direction="above"
+        label={m.circles_feed_show_new_activity()}
+        onclick={showNewActivity}
+      >
+        {m.common_labels_new_activity()}
       </ActivityPill>
     </div>
   {/if}
@@ -189,7 +194,7 @@
 
     {#snippet permalinkNotFound()}
       <p class="p-8 text-center text-muted-foreground">
-        The linked conversation is no longer available.
+        {m.circles_feed_permalink_not_found()}
       </p>
     {/snippet}
 
@@ -198,7 +203,7 @@
     {/snippet}
 
     {#snippet error(error)}
-      <div>Error: {error.error}</div>
+      <div>{m.circles_feed_error({ error: error.error ?? "" })}</div>
     {/snippet}
   </ZeroVirtualList>
 </div>

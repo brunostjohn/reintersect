@@ -54,6 +54,7 @@ interface ReferenceSearchArgs<Filter> {
   readonly filter: Filter;
 }
 
+// i18n-ignore: tagged error payload, never rendered
 const REFRESH_COOLING_MESSAGE = "This provider is cooling down.";
 
 export const useExternalReferences = () => {
@@ -122,6 +123,7 @@ export const useExternalReferences = () => {
             const client = yield* IntegrationsRPCClient;
 
             if (scope !== scopeKey(provider)) {
+              // i18n-ignore: tagged error payload, never rendered
               return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
             }
 
@@ -133,6 +135,7 @@ export const useExternalReferences = () => {
             );
 
             if (scope !== scopeKey(provider)) {
+              // i18n-ignore: tagged error payload, never rendered
               return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
             }
 
@@ -175,6 +178,7 @@ export const useExternalReferences = () => {
           const client = yield* IntegrationsRPCClient;
 
           if (orgId !== auth.orgId) {
+            // i18n-ignore: tagged error payload, never rendered
             return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
           }
 
@@ -188,11 +192,13 @@ export const useExternalReferences = () => {
             );
 
           if (orgId !== auth.orgId) {
+            // i18n-ignore: tagged error payload, never rendered
             return yield* new ExternalReferenceDisconnected({ message: "Workspace changed." });
           }
 
           if (details.provider !== target.provider) {
             return yield* new ExternalReferenceUnavailable({
+              // i18n-ignore: tagged error payload, never rendered
               message: "Unexpected reference provider.",
             });
           }

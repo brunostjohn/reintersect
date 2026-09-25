@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { m } from "@reintersect/copy/messages";
   import { whichOne } from "#lib/components/dropdownContextMenu/utils/validateContext.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   import { ContextMenu, Dropdown } from "#lib/components/ui/index.js";
@@ -13,7 +14,7 @@
     mobileTitle?: string;
   }
 
-  const { children, mobileTitle = "Options" }: Props = $props();
+  const { children, mobileTitle = m.ui_action_sheet_sub_title() }: Props = $props();
 
   setActionSheetSubTitle(() => mobileTitle);
 </script>

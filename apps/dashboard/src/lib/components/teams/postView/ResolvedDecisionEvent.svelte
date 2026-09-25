@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ConversationEvent } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { decodeUlidTime } from "@reintersect/database/ulid";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { circlePath } from "@reintersect/effect/schema";
@@ -26,7 +27,9 @@
   const isPhone = useIsPhone();
   const prefetchIntent = usePrefetchIntent();
   const eventLabel = $derived(
-    event.kind === "postDecisionUpdated" ? "updated this decision" : "resolved this conversation",
+    event.kind === "postDecisionUpdated"
+      ? m.circles_event_updated_decision()
+      : m.circles_event_resolved_conversation(),
   );
   const decisionId = $derived(event.decisionId ?? null);
   let previewOpen = $state(false);
@@ -40,9 +43,9 @@
   const revisionState = $derived(preview.state);
   const actorName = $derived(
     event.actorMemberId !== null && event.actorMemberId === z.context?.memberId
-      ? "You"
+      ? m.common_labels_you()
       : (event.actorMember?.user?.firstName ??
-          userDisplayName(event.actorMember?.user, "A former member")),
+          userDisplayName(event.actorMember?.user, m.circles_former_member_sentence_start())),
   );
   const eventDate = $derived(new Date(decodeUlidTime(event.id)));
   const compactTime = useTimestamp(() => ({ time: eventDate, live, format: "compact" }));
@@ -50,9 +53,9 @@
   const eventTimeLabel = $derived.by(() => {
     const compact = compactTime.time;
     if (compact === undefined) return "";
-    if (compact === "now") return "just now";
+    if (compact === "now") return m.common_time_just_now();
     if (compact.endsWith("y")) return dateTime.time ?? "";
-    return `${compact} ago`;
+    return m.circles_event_time_ago({ time: compact });
   });
   const openDecision = (id: string | null) => {
     selectedDecisionId = id;
@@ -82,7 +85,7 @@
     <button
       type="button"
       class={triggerClass}
-      aria-label="View decision"
+      aria-label={m.circles_event_view_decision()}
       aria-haspopup="dialog"
       aria-expanded={open}
       onclick={openDetails}
@@ -98,7 +101,7 @@
             {@attach prefetchIntent.attach}
             type="button"
             class={triggerClass}
-            aria-label="View decision"
+            aria-label={m.circles_event_view_decision()}
             aria-haspopup="dialog"
             aria-expanded={open}
             onclick={openDetails}
@@ -113,7 +116,7 @@
         align="start"
         sideOffset={6}
         role="dialog"
-        aria-label="Decision preview"
+        aria-label={m.composer_before_post_preview_label()}
       >
         {@render decisionPreview()}
       </HoverCard.Content>
@@ -136,7 +139,7 @@
 
 {#snippet decisionPreview()}
   {#if revisionState.kind === "error"}
-    <div class="p-4 text-sm text-muted-foreground">Decision preview unavailable right now.</div>
+    <div class="p-4 text-sm text-muted-foreground">{m.composer_before_post_preview_error()}</div>
   {:else if revisionState.kind === "ready"}
     {@const decision = revisionState.decision}
     {@const circle = decision.post?.team}
@@ -145,7 +148,7 @@
       circleName={circle?.name}
       circleEmoji={circle?.emoji}
       circleHref={circle?.slug ? circlePath({ teamSlug: circle.slug }) : undefined}
-      parentTitle={getPostMentionDisplayLabel(decision.post?.title, "Untitled conversation")}
+      parentTitle={getPostMentionDisplayLabel(decision.post?.title, m.common_labels_untitled_conversation())}
       title={decision.titleText}
       content={decision.document}
       createdAt={decision.createdAt}
@@ -166,9 +169,15 @@
       oncurrent={currentDecisionId ? () => openDecision(currentDecisionId) : undefined}
     />
   {:else if revisionState.kind === "unavailable"}
-    <div class="p-4 text-sm text-muted-foreground">This decision is no longer available.</div>
+    <div class="p-4 text-sm text-muted-foreground">
+      {m.composer_before_post_preview_unavailable()}
+    </div>
   {:else}
-    <div class="flex flex-col gap-3 p-4" role="status" aria-label="Loading decision preview">
+    <div
+      class="flex flex-col gap-3 p-4"
+      role="status"
+      aria-label={m.composer_before_post_preview_loading()}
+    >
       <Skeleton class="h-3 w-20" />
       <Skeleton class="h-5 w-4/5" />
       <Skeleton class="h-12 w-full" />

@@ -5,6 +5,7 @@
     EmojiSuggestionItem,
     StandardEmojiSuggestionItem,
   } from "./emojiSuggestionItems";
+  import { m } from "@reintersect/copy/messages";
   import { COMPACT_MENU_CONTENT_CLASS, Command, cn } from "@reintersect/ui";
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
   import { createMultiHotkeyHandler } from "@tanstack/svelte-hotkeys";
@@ -136,11 +137,13 @@
   class={cn(COMPACT_MENU_CONTENT_CLASS, "group h-auto w-56 min-w-0 max-w-[var(--suggestion-available-width,calc(100vw-1rem))] max-h-[var(--suggestion-available-height,24rem)]")}
   value={selectedValue}
   role="listbox"
-  aria-label="Emoji suggestions"
+  aria-label={m.editor_emoji_suggestions_label()}
 >
   <SuggestionScrollArea>
     <Command.List bind:ref={listElement} class="max-h-none overflow-visible">
-      <Command.Empty class="p-2 text-xs text-muted-foreground">No emoji found.</Command.Empty>
+      <Command.Empty class="p-2 text-xs text-muted-foreground"
+        >{m.editor_emoji_no_results()}</Command.Empty
+      >
 
       {#each sortedItems as item, index (suggestionItemKey(item))}
         <Command.Item

@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { captureException } from "@sentry/sveltekit";
 import { createMutation } from "@tanstack/svelte-query";
 import { Effect } from "effect";
@@ -25,7 +26,7 @@ export const useBulkInviteMembersMutation = (
       }),
       onError: (e) => {
         captureException(e);
-        toast.error("Failed to invite members");
+        toast.error(m.settings_workspace_invite_failed());
       },
     }),
   );

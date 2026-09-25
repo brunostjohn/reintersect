@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Dialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
@@ -23,14 +24,14 @@
     try {
       isPending = true;
       const { client, server } = z.mutate(mutators.teamMember.leave({ teamId }));
-      server.catch(standardErrorHandlerFactory("Failed to leave circle"));
+      server.catch(standardErrorHandlerFactory(m.circles_leave_failed()));
       await client;
 
       open = false;
       await goto(resolve("/"));
     } catch (e) {
       isPending = false;
-      standardErrorHandler("Failed to leave circle", e);
+      standardErrorHandler(m.circles_leave_failed(), e);
     }
   };
 </script>
@@ -41,24 +42,24 @@
     escapeKeydownBehavior={isPending ? "ignore" : "close"}
     interactOutsideBehavior={isPending ? "ignore" : "close"}
   >
-    <Dialog.Title>Leave this circle?</Dialog.Title>
+    <Dialog.Title>{m.circles_leave_title()}</Dialog.Title>
     <Dialog.Description>
       {#if isOwner}
-        Ownership will be transferred to the next admin or oldest member. If you are the only
-        member, the circle will be deleted.
+        {m.circles_leave_owner_description()}
       {:else}
-        You will no longer see posts or messages from this circle. You will need to be re-invited to
-        rejoin.
+        {m.circles_leave_description()}
       {/if}
     </Dialog.Description>
     <Dialog.Footer class="mt-4 flex flex-col gap-2 md:flex-row">
-      <Button variant="outline" onclick={() => (open = false)} disabled={isPending}>Cancel</Button>
+      <Button variant="outline" onclick={() => (open = false)} disabled={isPending}
+        >{m.common_actions_cancel()}</Button
+      >
       <Button variant="destructive" onclick={handleLeave} disabled={isPending}>
         {#if isPending}
           <LoaderCircle class="size-4 animate-spin" />
-          Please wait...
+          {m.common_status_please_wait()}
         {:else}
-          Leave Circle
+          {m.circles_leave_action()}
         {/if}
       </Button>
     </Dialog.Footer>

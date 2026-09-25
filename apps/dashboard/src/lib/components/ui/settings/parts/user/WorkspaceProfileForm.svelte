@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Form, Input } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { useDebounce } from "runed";
@@ -47,10 +48,10 @@
           await client;
         } catch (error) {
           hasError = true;
-          standardErrorHandler("Failed to update profile", error);
+          standardErrorHandler(m.settings_user_profile_update_failed(), error);
         }
 
-        server.catch(standardErrorHandlerFactory("Failed to update profile"));
+        server.catch(standardErrorHandlerFactory(m.settings_user_profile_update_failed()));
       },
     },
   );
@@ -63,7 +64,7 @@
   <Form.Field {form} name="subtitle">
     <Form.Control>
       {#snippet children({ props })}
-        <Form.Label>Subtitle</Form.Label>
+        <Form.Label>{m.settings_user_workspace_profile_subtitle()}</Form.Label>
         <Input
           {...props}
           bind:value={$formData.subtitle}
@@ -72,7 +73,7 @@
         />
       {/snippet}
     </Form.Control>
-    <Form.Description>Your subtitle or tagline.</Form.Description>
+    <Form.Description>{m.settings_user_workspace_profile_subtitle_description()}</Form.Description>
     <Form.FieldErrors />
   </Form.Field>
 </form>
@@ -80,14 +81,14 @@
 {#if $delayed && !hasError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <LoaderCircle class="animate-spin" />
-    <p>Saving...</p>
+    <p>{m.common_status_saving_three_dots()}</p>
   </div>
 {/if}
 
 {#if hasError}
   <div class="flex flex-row items-center justify-start gap-2 align-middle" transition:fade>
     <p class="text-sm font-semibold text-destructive">
-      There was an error while saving your profile. Please try again.
+      {m.settings_user_profile_save_error()}
     </p>
   </div>
 {/if}

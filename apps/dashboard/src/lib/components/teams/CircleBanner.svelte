@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { buildBannerPictureSources } from "$lib/attachments/imageSources";
   import { getRedirectUrl } from "$lib/utils";
@@ -34,7 +35,7 @@
       src={picture.src}
       srcset={picture.srcset}
       sizes={picture.sizes}
-      alt="{slug}'s banner"
+      alt={m.circles_banner_alt({ slug })}
       class={imageClass}
       draggable="false"
       loading="eager"
@@ -42,5 +43,11 @@
     >
   </picture>
 {:else}
-  <img src={fallbackUrl} alt="{slug}'s banner" class={imageClass} draggable="false" loading="eager">
+  <img
+    src={fallbackUrl}
+    alt={m.circles_banner_alt({ slug })}
+    class={imageClass}
+    draggable="false"
+    loading="eager"
+  >
 {/if}

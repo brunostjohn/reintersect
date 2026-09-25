@@ -1,4 +1,5 @@
 import type { GithubReferenceDetails } from "@reintersect/effect/schema";
+import { m } from "@reintersect/copy/messages";
 
 export const githubActionState = (status: string | null, conclusion: string | null) => {
   if (status === "in_progress") return "Running";
@@ -10,7 +11,7 @@ export const githubActionState = (status: string | null, conclusion: string | nu
   if (conclusion === "skipped") return "Skipped";
   if (conclusion) return conclusion.replaceAll("_", " ");
 
-  return "Status unavailable";
+  return m.editor_references_github_status_unavailable();
 };
 
 interface GithubPullRequestStateSource {
@@ -33,7 +34,7 @@ interface GithubIssueStateSource {
 
 export const githubIssueState = (details: GithubIssueStateSource) => {
   if (details.state === "open") return "Open";
-  if (details.stateReason === "not_planned") return "Not planned";
+  if (details.stateReason === "not_planned") return m.editor_references_github_issue_not_planned();
 
   return details.stateReason === "duplicate" ? "Duplicate" : "Closed";
 };
@@ -54,10 +55,14 @@ export const githubDuration = (durationMs: number | null) => {
   const seconds = Math.floor(durationMs / 1000);
   const minutes = Math.floor(seconds / 60);
 
-  if (minutes >= 60) return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-  if (minutes > 0) return `${minutes}m ${seconds % 60}s`;
+  if (minutes >= 60)
+    return m.editor_references_duration_hours_minutes({
+      hours: Math.floor(minutes / 60),
+      minutes: minutes % 60,
+    });
+  if (minutes > 0) return m.common_time_minutes_seconds_compact({ minutes, seconds: seconds % 60 });
 
-  return `${seconds}s`;
+  return m.common_time_seconds_compact({ seconds });
 };
 
 interface GithubActionTiming {

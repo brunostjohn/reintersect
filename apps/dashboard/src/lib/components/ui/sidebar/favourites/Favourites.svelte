@@ -4,6 +4,7 @@
   import type { TransitionConfig } from "svelte/transition";
   import type { FavouriteRow } from "$lib/components/favourites";
   import type { DragState } from "$lib/dnd/dragState";
+  import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
   import { attachDraggable, attachDroppable } from "@thisux/sveltednd";
   import { tick } from "svelte";
@@ -151,9 +152,9 @@
   <div class="shrink-0" out:groupConceal {@attach revealOnMount}>
     <SidebarSection
       sectionKey="favourites"
-      label="Favorites"
+      label={m.sidebar_favourites_heading()}
       loading={favourites.incompleteWithData}
-      loadingLabel="Loading favorites"
+      loadingLabel={m.sidebar_favourites_loading()}
       testId="favouritesSidebar"
     >
       <Sidebar.Menu>

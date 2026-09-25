@@ -26,6 +26,7 @@
     "@playwright/test": "catalog:",
     "@prisma/adapter-pg": "catalog:",
     "@reintersect/background-jobs": "workspace:*",
+    "@reintersect/copy": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/tailwind-config": "workspace:*",

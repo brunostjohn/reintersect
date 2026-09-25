@@ -6,6 +6,7 @@ import type {
   UnfinishedConversationRow,
   UnfinishedRepository,
 } from "./types.ts";
+import { m } from "@reintersect/copy/messages";
 import { Array, Duration, Option, Order, pipe, Schema } from "effect";
 import { todosFromConversationRow } from "$lib/components/agents/model";
 import { isConversationDismissed } from "./memory.ts";
@@ -81,7 +82,7 @@ const toCandidateRow = (
   return {
     fields: {
       conversationId: row.id,
-      title: row.title ?? "New Chat",
+      title: row.title ?? m.common_labels_new_chat(),
       lastMessageAt: row.lastMessageAt,
       isRunning,
       hasError: row.hasError,

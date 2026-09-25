@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageProps } from "./$types";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { createQuery } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -91,7 +92,7 @@
   <AuthCheckLoading />
 {:else if !authQuery.data?.user?.id}
   <LoginForm
-    overrideDescription="To accept the invitation, create an account or sign in."
+    overrideDescription={m.auth_accept_invite_login_description()}
     inviteId={data.id}
     email={data.email}
   />
@@ -102,15 +103,14 @@
     <BrandHeader class="mb-2" title={null} />
 
     <div class="flex flex-col gap-2">
-      <h1 class="text-xl font-semibold tracking-tight">Workspace invitation</h1>
+      <h1 class="text-xl font-semibold tracking-tight">{m.auth_accept_invite_heading()}</h1>
       {#if expired}
         <p class="text-sm text-destructive">
-          This invitation has expired. Please ask the inviter to send you a new one.
+          {m.auth_invite_expired()}
         </p>
       {:else}
         <p class="text-sm text-muted-foreground">
-          This invitation is for a different account. Sign out to continue with the invited account,
-          or go back to your workspace.
+          {m.auth_accept_invite_wrong_account()}
         </p>
       {/if}
     </div>
@@ -123,12 +123,14 @@
           disabled={logoutMutation.isPending}
         >
           {#if logoutMutation.isPending}
-            Signing out…
+            {m.common_status_signing_out()}
           {:else}
-            Sign out and continue
+            {m.auth_accept_invite_sign_out_and_continue()}
           {/if}
         </Button>
-        <Button variant="ghost" class="w-full" onclick={() => goto(resolve("/"))}>Go home</Button>
+        <Button variant="ghost" class="w-full" onclick={() => goto(resolve("/"))}
+          >{m.auth_accept_invite_go_home()}</Button
+        >
       </div>
     {/if}
   </div>

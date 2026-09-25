@@ -1,5 +1,6 @@
 <script lang="ts">
   import MessageCircleReply from "@lucide/svelte/icons/message-circle-reply";
+  import { m } from "@reintersect/copy/messages";
   import { cn, FacehashAvatar } from "@reintersect/ui";
   import { AppStreamAvatar } from "$lib/components/identity";
 
@@ -21,7 +22,7 @@
 <div
   class={cn("relative grid aspect-square grid-cols-2 grid-rows-2", className)}
   role="img"
-  aria-label={`Replies from ${authors.length} people`}
+  aria-label={m.notifications_reply_authors_label({ count: authors.length })}
 >
   {#each authors.slice(0, 3) as author, index (author.id)}
     {@const cornerClass = cn("col-span-1 row-span-1 size-full rounded-none", {

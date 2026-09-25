@@ -1,3 +1,5 @@
+import { m } from "@reintersect/copy/messages";
+
 export {
   autoJoinLabel,
   CLAIM_DOMAIN_LABEL,
@@ -11,11 +13,12 @@ export {
   TRY_AGAIN_LABEL,
 } from "$lib/components/ui/settings/parts/organisation/domain/domainCopy";
 
-export const DOMAIN_STEP_TITLE = "Claim your domain";
+export const DOMAIN_STEP_TITLE = m.onboarding_domain_title();
 
-export const DOMAIN_STEP_CONTINUE_LABEL = "Continue";
+export const DOMAIN_STEP_CONTINUE_LABEL = m.common_actions_continue();
 
 export const domainStepDescription = (options: { domain: string; workspace: string }) =>
-  `Claim @${options.domain} so anyone with that email address lands in ${options.workspace}. Choose below whether they join automatically.`;
+  m.onboarding_domain_description({ domain: options.domain, workspace: options.workspace });
 
-export const domainStepAlreadyClaimedLine = (domain: string) => `You claimed @${domain}.`;
+export const domainStepAlreadyClaimedLine = (domain: string) =>
+  m.onboarding_domain_already_claimed({ domain });

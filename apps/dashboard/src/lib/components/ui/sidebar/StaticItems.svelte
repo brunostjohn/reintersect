@@ -2,6 +2,7 @@
   import FileText from "@lucide/svelte/icons/file-text";
   import House from "@lucide/svelte/icons/house";
   import Settings from "@lucide/svelte/icons/settings";
+  import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
@@ -27,7 +28,7 @@
 
   const items = $derived([
     {
-      title: "Home",
+      title: m.sidebar_nav_home(),
       url: "/",
       icon: House,
       badge: notificationCount > 0 ? unreadNotificationLabel : undefined,
@@ -35,7 +36,7 @@
     ...(draftCount > 0
       ? [
           {
-            title: "Drafts",
+            title: m.common_labels_drafts(),
             url: "/drafts",
             icon: FileText,
             badge: draftCount >= 100 ? "99+" : String(draftCount),
@@ -43,7 +44,7 @@
         ]
       : []),
     {
-      title: "Settings",
+      title: m.common_labels_settings(),
       onclick: () => {
         closeMobileSidebar();
         goto(resolve("/settings"), {

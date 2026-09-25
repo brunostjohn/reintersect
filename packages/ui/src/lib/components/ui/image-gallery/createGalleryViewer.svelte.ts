@@ -1,5 +1,6 @@
 import type PhotoSwipeInstance from "photoswipe";
 import type { GalleryItem, GalleryRequest } from "./types.ts";
+import { m } from "@reintersect/copy/messages";
 import { Effect, Schema } from "effect";
 import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
@@ -123,7 +124,7 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
       bgOpacity: 0.98,
       preload: [1, 1],
       padding: { top: 72, bottom: options.showCaption ? 128 : 88, left: 16, right: 16 },
-      errorMsg: "Could not load image. Try reopening the viewer.",
+      errorMsg: m.ui_gallery_could_not_load_image(),
       showHideAnimationType: "zoom",
     });
 
@@ -236,7 +237,7 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
         Effect.match({
           onSuccess: ({ default: PhotoSwipe }) => initialize(PhotoSwipe),
           onFailure: () => {
-            toast.error("Could not open image viewer. Try again.");
+            toast.error(m.ui_gallery_could_not_open_viewer());
             reportImageGalleryOutcome(analytics, {
               event: "image_gallery_failed",
               properties: { source: request.source, reason: "viewer_load" },

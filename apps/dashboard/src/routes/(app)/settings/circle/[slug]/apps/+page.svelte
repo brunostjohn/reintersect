@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AppStreamSettingsRowData } from "$lib/components/ui/settings/parts/circle/apps";
   import type { PageProps } from "./$types";
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import { watch } from "runed";
   import { goto } from "$app/navigation";
@@ -20,11 +21,11 @@
   const { data }: PageProps = $props();
 
   useTitle((titleStore) => {
-    titleStore.title = "Circle Apps | Settings | Reintersect";
+    titleStore.title = m.settings_circle_apps_page_title();
   });
 
   const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
-  const circleName = $derived(circleQuery.current?.name ?? "this circle");
+  const circleName = $derived(circleQuery.current?.name ?? m.circles_this_circle_fallback());
 
   let createOpen = $state(false);
   let openDialog = $state<StreamDialog | null>(null);

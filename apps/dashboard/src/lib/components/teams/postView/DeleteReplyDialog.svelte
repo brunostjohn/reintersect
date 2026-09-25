@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { AlertDialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -28,7 +29,7 @@
   const deleteReply = useZeroMutation(() => ({
     mutator: mutators.comment.delete,
     key: ({ id }) => id,
-    errorMessage: "Failed to delete reply",
+    errorMessage: m.circles_delete_reply_failed(),
     onSuccess: () => {
       onDeleted();
       open = false;
@@ -50,17 +51,19 @@
 <AlertDialog.Root bind:open>
   <AlertDialog.Content escapeKeydownBehavior={deleteReply.isPending ? "ignore" : "close"}>
     <AlertDialog.Header>
-      <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
+      <AlertDialog.Title>{m.common_feedback_are_you_absolutely_sure()}</AlertDialog.Title>
       <AlertDialog.Description>
         {#if isAuthor}
-          This deletes your reply for everyone. It can't be undone.
+          {m.circles_delete_reply_description_own()}
         {:else}
-          This removes {authorName}'s reply for everyone. It can't be undone.
+          {m.circles_delete_reply_description_other({ authorName })}
         {/if}
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel disabled={deleteReply.isPending}>Cancel</AlertDialog.Cancel>
+      <AlertDialog.Cancel disabled={deleteReply.isPending}
+        >{m.common_actions_cancel()}</AlertDialog.Cancel
+      >
       <AlertDialog.Action
         class="bg-destructive text-destructive-foreground hover:bg-destructive/90"
         disabled={deleteReply.isPending}
@@ -68,11 +71,11 @@
       >
         {#if deleteReply.isPending}
           <LoaderCircle class="size-4 animate-spin motion-reduce:animate-none" />
-          Deleting…
+          {m.common_status_deleting()}
         {:else if isAuthor}
-          Delete my reply
+          {m.circles_delete_reply_action()}
         {:else}
-          Delete reply
+          {m.circles_reply_delete()}
         {/if}
       </AlertDialog.Action>
     </AlertDialog.Footer>

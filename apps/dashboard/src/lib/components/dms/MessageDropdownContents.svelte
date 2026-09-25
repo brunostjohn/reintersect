@@ -4,6 +4,7 @@
   import Link from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import { m } from "@reintersect/copy/messages";
   import { getMessagePermalink } from "@reintersect/effect/schema";
   import { contentToClipboardPayload, writeClipboardPayload } from "@reintersect/tiptap-svelte";
   import { DropdownContextMenu } from "@reintersect/ui";
@@ -27,7 +28,7 @@
   );
   const messageText = $derived(messagePayload?.text ?? "");
   const hasMessageText = $derived(messageText.trim().length > 0);
-  const handleCopyError = standardErrorHandlerFactory("Failed to copy the message text.");
+  const handleCopyError = standardErrorHandlerFactory(m.dms_copy_text_failed());
 
   const handleCopyText = async () => {
     if (!(hasMessageText && messagePayload)) return;
@@ -50,22 +51,22 @@
   {#if hasMessageText}
     <DropdownContextMenu.Item onSelect={handleCopyText}>
       <Copy class="mr-2 size-4" />
-      Copy text
+      {m.dms_copy_text()}
     </DropdownContextMenu.Item>
   {/if}
   <DropdownContextMenu.Item onSelect={handleCopyLink}>
     <Link class="mr-2 size-4" />
-    Copy message link
+    {m.dms_copy_link()}
   </DropdownContextMenu.Item>
   {#if isOwnMessage}
     <DropdownContextMenu.Item onSelect={onEdit}>
       <Pencil class="mr-2 size-4" />
-      Edit message
+      {m.dms_edit_message()}
     </DropdownContextMenu.Item>
     <DropdownContextMenu.Separator />
     <DropdownContextMenu.Item destructive onSelect={onDelete}>
       <Trash2 class="mr-2 size-4" />
-      Delete message
+      {m.dms_delete_title()}
     </DropdownContextMenu.Item>
   {/if}
 </DropdownContextMenu.Content>

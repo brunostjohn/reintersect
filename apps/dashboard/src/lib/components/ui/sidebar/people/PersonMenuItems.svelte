@@ -5,6 +5,7 @@
   import Check from "@lucide/svelte/icons/check";
   import CircleDot from "@lucide/svelte/icons/circle-dot";
   import Link from "@lucide/svelte/icons/link";
+  import { m } from "@reintersect/copy/messages";
   import { getPersonPermalink } from "@reintersect/effect/schema";
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { toast } from "svelte-sonner";
@@ -21,9 +22,9 @@
   const copyLink = async () => {
     try {
       await copyTextToClipboard(getPersonPermalink({ origin: window.location.origin, personId }));
-      toast.success("Link copied");
+      toast.success(m.common_status_link_copied());
     } catch {
-      toast.error("Couldn't copy the link");
+      toast.error(m.common_feedback_couldnt_copy_link());
     }
   };
 </script>
@@ -32,25 +33,25 @@
 
 <DropdownContextMenu.Item onSelect={copyLink}>
   <Link class="mr-2 size-4" />
-  <span>Copy link</span>
+  <span>{m.common_actions_copy_link()}</span>
 </DropdownContextMenu.Item>
 
 <DropdownContextMenu.Item onSelect={readState.toggle}>
   {#if readState.isUnread}
     <Check class="mr-2 size-4" />
-    <span>Mark as read</span>
+    <span>{m.common_actions_mark_as_read()}</span>
   {:else}
     <CircleDot class="mr-2 size-4" />
-    <span>Mark as unread</span>
+    <span>{m.common_actions_mark_as_unread()}</span>
   {/if}
 </DropdownContextMenu.Item>
 
 <DropdownContextMenu.Item onSelect={muteState.toggle}>
   {#if muteState.isMuted}
     <Bell class="mr-2 size-4" />
-    <span>Unmute notifications</span>
+    <span>{m.common_actions_unmute_notifications()}</span>
   {:else}
     <BellOff class="mr-2 size-4" />
-    <span>Mute notifications</span>
+    <span>{m.common_actions_mute_notifications()}</span>
   {/if}
 </DropdownContextMenu.Item>

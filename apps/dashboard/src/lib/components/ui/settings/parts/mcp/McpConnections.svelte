@@ -3,6 +3,7 @@
   import Plug from "@lucide/svelte/icons/plug";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Skeleton } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -37,11 +38,11 @@
       // biome-ignore lint/suspicious/noConfusingVoidType: matches the mutation's Effect<void> result
       onSuccess: (_result: void, target: McpConnectionRow) => {
         if (disconnectTarget?.clientId === target.clientId) disconnectDialogOpen = false;
-        toast.success(`${target.name} disconnected`);
+        toast.success(m.settings_user_mcp_disconnected_toast({ name: target.name }));
         onDisconnected();
       },
       onError: (_error: unknown, target: McpConnectionRow) => {
-        toast.error(`Failed to disconnect ${target.name}`);
+        toast.error(m.settings_user_mcp_disconnect_failed_toast({ name: target.name }));
       },
     }),
   );
@@ -54,7 +55,7 @@
 
 <McpDisconnectDialog
   bind:open={disconnectDialogOpen}
-  name={disconnectTarget?.name ?? "this client"}
+  name={disconnectTarget?.name ?? m.settings_user_mcp_this_client()}
   pending={disconnectMutation.isPending}
   onConfirm={() => {
     if (disconnectTarget) disconnectMutation.mutate(disconnectTarget);
@@ -71,13 +72,13 @@
       <span class="mb-4 rounded-full bg-destructive/10 p-3 text-destructive" aria-hidden="true">
         <TriangleAlert class="size-5" />
       </span>
-      <h4 class="font-medium">We couldn't load your connected clients</h4>
+      <h4 class="font-medium">{m.settings_user_mcp_load_error_title()}</h4>
       <p class="mt-1 max-w-sm text-sm text-muted-foreground">
-        Nothing has been disconnected. Check your connection and try again.
+        {m.settings_agents_connectors_load_failed_description()}
       </p>
       <Button class="mt-4" variant="outline" size="sm" onclick={onRetry}>
         <RotateCcw class="size-3.5" />
-        Try again
+        {m.common_actions_try_again()}
       </Button>
     </div>
   {:else if loading && rows.length === 0}
@@ -103,10 +104,9 @@
       <span class="mb-4 rounded-full bg-muted p-3 text-muted-foreground" aria-hidden="true">
         <Plug class="size-5" />
       </span>
-      <h4 class="font-medium">No clients connected yet</h4>
+      <h4 class="font-medium">{m.settings_user_mcp_empty_title()}</h4>
       <p class="mt-1 max-w-sm text-sm text-muted-foreground">
-        Finish the steps above in your client. Once you approve a workspace, the client appears
-        here.
+        {m.settings_user_mcp_empty_description()}
       </p>
     </div>
   {:else}

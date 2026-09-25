@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { LayoutProps } from "./$types";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -81,18 +82,20 @@
     <CircleAlert class="size-7 text-destructive" />
     <div class="space-y-1">
       <h1 id="circle-settings-error-title" class="text-base font-semibold">
-        Couldn’t load circle settings
+        {m.settings_circle_layout_load_failed_title()}
       </h1>
-      <p class="text-sm text-muted-foreground">These settings are unavailable right now.</p>
+      <p class="text-sm text-muted-foreground">
+        {m.settings_circle_layout_load_failed_description()}
+      </p>
     </div>
   </section>
 {:else if settingsState === "not-found"}
   <p class="mx-auto flex min-h-80 items-center px-4 text-sm text-muted-foreground" role="status">
-    Circle not found. Returning to settings…
+    {m.settings_circle_layout_not_found()}
   </p>
 {:else if settingsState === "unauthorized"}
   <p class="mx-auto flex min-h-80 items-center px-4 text-sm text-muted-foreground" role="status">
-    You don’t have access to these settings. Returning to the circle…
+    {m.settings_circle_layout_unauthorized()}
   </p>
 {:else}
   <CircleSettingsSkeleton variant={skeletonVariant} canManage={skeletonCanManage} />

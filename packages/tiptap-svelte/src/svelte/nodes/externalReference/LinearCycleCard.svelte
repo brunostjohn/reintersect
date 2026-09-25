@@ -2,6 +2,7 @@
   import type { LinearCycleDetails } from "@reintersect/effect/schema";
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
+  import { m } from "@reintersect/copy/messages";
   import { useIsPhone } from "@reintersect/ui";
   import LinearIcon from "./LinearIcon.svelte";
   import { referenceDateRangeLabel, referenceProgressLabel } from "./referenceFormats";
@@ -21,17 +22,22 @@
   const href = $derived(cycle.url ?? undefined);
   const dates = $derived(referenceDateRangeLabel(cycle.startsAt, cycle.endsAt));
   const progress = $derived(referenceProgressLabel(cycle.progress));
-  const title = $derived(cycle.name ?? `Cycle ${cycle.number}`);
+  const title = $derived(
+    cycle.name ?? m.editor_references_linear_cycle_title({ number: cycle.number }),
+  );
   const completion = $derived(
     cycle.issueCounts === null
       ? undefined
-      : `${cycle.issueCounts.completed} of ${cycle.issueCounts.total} closed`,
+      : m.editor_references_linear_cycle_completion({
+          completed: cycle.issueCounts.completed,
+          total: cycle.issueCounts.total,
+        }),
   );
 </script>
 
 {#snippet header()}
   <span class="flex shrink-0 [&>svg]:size-3"><LinearIcon /></span>
-  <span class="whitespace-nowrap font-medium">Cycle</span>
+  <span class="whitespace-nowrap font-medium">{m.editor_references_linear_cycle_label()}</span>
   {#if cycle.team}
     <span class="min-w-0 truncate">{cycle.team}</span>
   {/if}
@@ -39,7 +45,7 @@
 
 {#snippet openLink(cls: string, size: string)}
   <a {href} target="_blank" rel="noopener noreferrer" class={cls}>
-    Open in Linear <ArrowUpRight class={size} aria-hidden="true" />
+    {m.editor_references_linear_open()} <ArrowUpRight class={size} aria-hidden="true" />
   </a>
 {/snippet}
 

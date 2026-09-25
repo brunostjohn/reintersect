@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, copyTextToClipboard, MessageKit, useActionFeedback } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { Duration } from "effect";
@@ -11,7 +12,7 @@
     tooltipEnabled?: boolean;
   }
 
-  const { text, label = "Copy", tooltipEnabled = true }: Props = $props();
+  const { text, label = m.common_actions_copy(), tooltipEnabled = true }: Props = $props();
 
   const feedback = useActionFeedback(() => ({
     completedDuration: Duration.millis(1200),
@@ -19,10 +20,10 @@
     runningMinDuration: Duration.millis(250),
     showFailedState: true,
     tooltips: {
-      running: "Copying…",
-      completed: "Copied!",
+      running: m.agents_activity_message_copying(),
+      completed: m.common_status_copied_exclaim(),
       idle: label,
-      failed: "Copy failed. Try again.",
+      failed: m.common_feedback_copy_failed_try_again(),
     },
   }));
 
@@ -80,7 +81,7 @@
       )}
     />
     <span class="sr-only" aria-live="polite">
-      {feedback.status === "completed" ? "Copied" : ""}
+      {feedback.status === "completed" ? m.common_status_copied() : ""}
     </span>
   </Button>
 </MessageKit.Action>

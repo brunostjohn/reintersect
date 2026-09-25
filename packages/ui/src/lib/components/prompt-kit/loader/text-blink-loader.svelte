@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
 
   interface Props {
@@ -7,7 +8,7 @@
     size?: "sm" | "md" | "lg";
   }
 
-  let { text = "Thinking", class: className, size = "md" }: Props = $props();
+  let { text = m.common_status_thinking(), class: className, size = "md" }: Props = $props();
 
   const textSizes = {
     sm: "text-xs",

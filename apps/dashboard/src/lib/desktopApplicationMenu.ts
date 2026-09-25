@@ -1,17 +1,18 @@
+import { m } from "@reintersect/copy/messages";
 import { menu } from "@todesktop/client-core";
 
 type ApplicationMenuTemplate = Parameters<typeof menu.buildFromTemplate>[0]["template"];
 
 const historyMenu = {
-  label: "History",
+  label: m.notifications_desktop_menu_history(),
   submenu: [
     {
-      label: "Back",
+      label: m.common_actions_back(),
       accelerator: "CommandOrControl+[",
       click: () => window.history.back(),
     },
     {
-      label: "Forward",
+      label: m.notifications_desktop_menu_forward(),
       accelerator: "CommandOrControl+]",
       click: () => window.history.forward(),
     },

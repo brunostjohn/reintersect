@@ -151,6 +151,7 @@
     "@blobatar/svelte": "catalog:",
     "@humanspeak/svelte-render": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
+    "@reintersect/copy": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/facehash": "workspace:*",
     "@reintersect/frecency": "workspace:*",

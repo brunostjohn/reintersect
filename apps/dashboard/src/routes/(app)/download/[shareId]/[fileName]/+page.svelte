@@ -5,6 +5,7 @@
   import FileText from "@lucide/svelte/icons/file-text";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { Cause, Effect, Exit, Option } from "effect";
   import { onMount } from "svelte";
@@ -22,7 +23,9 @@
   let fileName = $state<string>();
 
   useTitle((titleStore) => {
-    titleStore.title = `${fileName ?? "Shared file"} | Reintersect`;
+    titleStore.title = m.settings_workspace_shared_file_page_title({
+      fileName: fileName ?? m.settings_workspace_shared_file_label(),
+    });
   });
 
   const resolveDownloadLink = Effect.gen(function* () {
@@ -84,9 +87,11 @@
         <FileText class="size-5 text-muted-foreground" />
       </div>
       <div class="min-w-0">
-        <p class="text-xs font-medium tracking-wide text-muted-foreground">Shared file</p>
+        <p class="text-xs font-medium tracking-wide text-muted-foreground">
+          {m.settings_workspace_shared_file_label()}
+        </p>
         <h1 class="truncate text-base font-semibold tracking-tight" title={fileName}>
-          {fileName ?? "Shared file"}
+          {fileName ?? m.settings_workspace_shared_file_label()}
         </h1>
       </div>
     </div>
@@ -102,9 +107,11 @@
               <LoaderCircle class="size-5 animate-spin text-foreground" />
             </div>
             <div class="space-y-1.5">
-              <h2 class="text-xl font-semibold tracking-tight">Checking this file</h2>
+              <h2 class="text-xl font-semibold tracking-tight">
+                {m.settings_workspace_shared_file_checking_title()}
+              </h2>
               <p class="max-w-md text-sm leading-6 text-muted-foreground">
-                We’re confirming the link and your access before the download starts.
+                {m.settings_workspace_shared_file_checking_description()}
               </p>
             </div>
           </div>
@@ -113,7 +120,9 @@
             <div class="h-1.5 overflow-hidden rounded-full bg-muted">
               <div class="download-progress h-full w-2/5 rounded-full bg-foreground"></div>
             </div>
-            <p class="text-xs text-muted-foreground">This usually takes a moment.</p>
+            <p class="text-xs text-muted-foreground">
+              {m.settings_workspace_shared_file_checking_hint()}
+            </p>
           </div>
         </div>
       {:else if downloadState === "started"}
@@ -128,9 +137,11 @@
               <Check class="size-5" />
             </div>
             <div class="space-y-1.5">
-              <h2 class="text-xl font-semibold tracking-tight">Download started</h2>
+              <h2 class="text-xl font-semibold tracking-tight">
+                {m.settings_workspace_shared_file_started_title()}
+              </h2>
               <p class="max-w-md text-sm leading-6 text-muted-foreground">
-                Your browser is saving the file. You can safely leave this page.
+                {m.settings_workspace_shared_file_started_description()}
               </p>
             </div>
           </div>
@@ -138,7 +149,7 @@
           <div class="flex flex-col gap-2 sm:flex-row">
             <Button class="sm:w-fit" onclick={startDownload}>
               <Download class="size-4" />
-              Download again
+              {m.settings_workspace_shared_file_download_again()}
             </Button>
           </div>
         </div>
@@ -156,20 +167,22 @@
             <div class="space-y-1.5">
               <h2 class="text-xl font-semibold tracking-tight">
                 {downloadState === "expired"
-                  ? "This link is no longer available"
-                  : "We couldn’t start the download"}
+                  ? m.settings_workspace_shared_file_expired_title()
+                  : m.settings_workspace_shared_file_failed_title()}
               </h2>
               <p class="max-w-md text-sm leading-6 text-muted-foreground">
                 {downloadState === "expired"
-                  ? "This link may have expired, been replaced, or no longer be available to you. Ask the person who shared it to create a new link."
-                  : "Something went wrong while preparing the file. Try again in a moment."}
+                  ? m.settings_workspace_shared_file_expired_description()
+                  : m.settings_workspace_shared_file_failed_description()}
               </p>
             </div>
           </div>
 
           {#if downloadState === "failed"}
             <div class="flex flex-col gap-2 sm:flex-row">
-              <Button class="sm:w-fit" onclick={startDownload}>Try again</Button>
+              <Button class="sm:w-fit" onclick={startDownload}>
+                {m.common_actions_try_again()}
+              </Button>
             </div>
           {/if}
         </div>
@@ -177,7 +190,7 @@
     </div>
 
     <p class="mt-4 px-1 text-xs leading-5 text-muted-foreground">
-      Download links are private to signed-in workspace members and expire automatically.
+      {m.settings_workspace_shared_file_privacy_note()}
     </p>
   </section>
 </main>

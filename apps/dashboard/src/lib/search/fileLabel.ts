@@ -1,3 +1,5 @@
+import { m } from "@reintersect/copy/messages";
+
 const SHORT_FORMAT_MAX_LENGTH = 5;
 
 const formatOf = (subtype: string) =>
@@ -7,10 +9,11 @@ export const mimeLabelOf = (mimeType: string) => {
   const [family = "", subtype = ""] = mimeType.toLowerCase().split(";")[0]?.split("/") ?? [];
   const format = formatOf(subtype);
 
-  if (family === "application" && subtype === "pdf") return "PDF document";
-  if (family === "text" && subtype === "plain") return "Text file";
-  if (family === "image" && format) return `${format} image`;
-  if (format && format.length <= SHORT_FORMAT_MAX_LENGTH) return `${format} file`;
+  if (family === "application" && subtype === "pdf") return m.palette_file_label_pdf();
+  if (family === "text" && subtype === "plain") return m.palette_file_label_text();
+  if (family === "image" && format) return m.palette_file_label_image({ format });
+  if (format && format.length <= SHORT_FORMAT_MAX_LENGTH)
+    return m.palette_file_label_format({ format });
 
-  return "File";
+  return m.common_labels_file();
 };

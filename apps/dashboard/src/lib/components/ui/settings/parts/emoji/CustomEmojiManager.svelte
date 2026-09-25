@@ -2,6 +2,7 @@
   import type { CustomEmojiRecord } from "@reintersect/tiptap-svelte";
   import type { CustomEmojiScope } from "./types";
   import Plus from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import { mutators } from "@reintersect/zero";
   import { Array } from "effect";
   import { useZeroMutation } from "$lib/components/zero";
@@ -20,16 +21,16 @@
   const store = useCustomEmojiStore();
   const renameEmoji = useZeroMutation(() => ({
     mutator: mutators.customEmoji.rename,
-    errorMessage: "Couldn't rename that emoji.",
+    errorMessage: m.settings_workspace_emoji_rename_failed(),
   }));
   const setEmojiMeaning = useZeroMutation(() => ({
     mutator: mutators.customEmoji.setMeaning,
-    errorMessage: "Couldn't save what that emoji means.",
+    errorMessage: m.settings_workspace_emoji_meaning_save_failed(),
     key: ({ id }) => id,
   }));
   const removeEmoji = useZeroMutation(() => ({
     mutator: mutators.customEmoji.remove,
-    errorMessage: "Couldn't remove that emoji.",
+    errorMessage: m.settings_workspace_emoji_remove_failed(),
   }));
 
   let addOpen = $state(false);
@@ -93,13 +94,13 @@
 <div class="divide-y divide-border/70 overflow-hidden rounded-xl border border-muted-foreground/20">
   {#if store.error && rows.length === 0}
     <div class="flex min-h-48 flex-col items-center justify-center gap-1.5 px-6 text-center">
-      <p class="text-sm font-medium" role="alert">Couldn't load emoji.</p>
+      <p class="text-sm font-medium" role="alert">{m.settings_workspace_emoji_load_failed()}</p>
       <button
         type="button"
         class="rounded-sm text-[13px] font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onclick={() => store.refetch()}
       >
-        Try again
+        {m.common_actions_try_again()}
       </button>
     </div>
   {:else if waitingForRows}
@@ -116,7 +117,7 @@
         >
           <Plus class="size-4" />
         </span>
-        Add emoji
+        {m.common_actions_add_emoji()}
       </button>
     {/if}
 
@@ -140,7 +141,7 @@
       />
     {:else if !canAdd}
       <p class="flex min-h-16 items-center px-4 text-[13px] text-muted-foreground sm:px-5">
-        No custom emoji yet.
+        {m.settings_workspace_emoji_empty()}
       </p>
     {/if}
   {/if}

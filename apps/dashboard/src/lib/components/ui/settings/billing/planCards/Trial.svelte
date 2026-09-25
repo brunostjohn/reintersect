@@ -2,6 +2,7 @@
   import type { BillingPlanSubscription } from "$lib/trial";
   import CalendarClock from "@lucide/svelte/icons/calendar-clock";
   import Telescope from "@lucide/svelte/icons/telescope";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Card } from "@reintersect/ui";
   import { useOrgPermissions } from "$lib/hooks";
   import { getTrialDaysRemaining } from "$lib/trial";
@@ -11,6 +12,7 @@
   }
 
   const { sub }: Props = $props();
+
   const orgPermissions = useOrgPermissions();
   const isAdminOrOwner = $derived(orgPermissions.hasRole(["admin", "owner"]));
   const trialEnd = $derived(sub?.trialEnd ? new Date(sub.trialEnd) : null);
@@ -28,10 +30,10 @@
 
     <Card.Header class="relative">
       <Card.Title class="flex items-center gap-2">
-        <Telescope class="size-5" />Cartographer Trial
+        <Telescope class="size-5" />{m.billing_plan_trial_title()}
       </Card.Title>
       <Card.Description class="max-w-[70%]">
-        Explore the full Cartographer plan before your first paid billing cycle starts.
+        {m.billing_plan_trial_description()}
       </Card.Description>
     </Card.Header>
 
@@ -39,19 +41,20 @@
       <div class="flex items-start gap-3 text-muted-foreground">
         <CalendarClock class="mt-0.5 size-5 shrink-0 text-brand-500" />
         <p class="text-sm">
-          {daysRemaining === 1 ? "1 day" : `${daysRemaining} days`}
-          remaining. Trial ends on
-          {trialEndLabel}.
+          {m.billing_plan_trial_days_remaining({
+            count: daysRemaining,
+            trialEndDate: trialEndLabel,
+          })}
         </p>
       </div>
 
       {#if isAdminOrOwner}
         <Button type="button" class="ml-auto shrink-0" href="/settings/workspace/billing/subscribe">
-          Start subscription
+          {m.common_actions_start_subscription()}
         </Button>
       {:else}
         <p class="ml-auto text-right text-sm text-primary/50">
-          Ask a workspace admin to start a subscription.
+          {m.billing_plan_trial_ask_admin()}
         </p>
       {/if}
     </Card.Footer>

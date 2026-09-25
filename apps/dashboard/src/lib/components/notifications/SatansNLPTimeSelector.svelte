@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { ContextMenu } from "@reintersect/ui";
   import { parseDate } from "chrono-node";
   import { useDebounce } from "runed";
@@ -27,7 +28,7 @@
     type="text"
     bind:value={inputValue}
     class="w-full bg-transparent px-2 py-1.5 text-sm outline-none ring-0 placeholder:text-sm placeholder:text-muted-foreground"
-    placeholder="Try: 4 pm, 2 days, in 5 weeks..."
+    placeholder={m.notifications_snooze_time_placeholder()}
     onkeydown={(e) => {
       if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "Escape") return;
       e.stopPropagation();

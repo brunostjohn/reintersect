@@ -2,6 +2,7 @@
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Telescope from "@lucide/svelte/icons/telescope";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Card, Tabs } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
@@ -62,7 +63,7 @@
     const { data, error: orgError } = await auth.organization.getActiveMember();
     if (orgError) {
       captureException(orgError);
-      toast.error("Failed to get active organization. Please try again.");
+      toast.error(m.billing_signup_active_org_failed());
       return;
     }
 
@@ -80,13 +81,13 @@
 
     if (error) {
       captureException(error);
-      toast.error("Failed to subscribe. Please try again.");
+      toast.error(m.billing_signup_subscribe_failed());
       return;
     }
 
     if (isDesktop.current && checkout?.url) {
       await platform.os.openURL(checkout.url);
-      toast.info("Finish checking out in your browser, then come back here.");
+      toast.info(m.billing_signup_finish_checkout_in_browser());
     }
   };
 
@@ -98,7 +99,7 @@
     const { error } = await auth.organization.setActive({ organizationId: null });
     if (error) {
       captureException(error);
-      toast.error("Failed to use different workspace. Please try again.");
+      toast.error(m.billing_signup_switch_workspace_failed());
     }
 
     goto(resolve("/auth/pick-org"));
@@ -111,17 +112,18 @@
   >
     <LightPillar pillarRotation={50} topColor="#9068F7" bottomColor="#9068F7" />
     <Card.Header>
-      <Card.Title class="flex items-center gap-2"> <Telescope />Cartographer </Card.Title>
+      <Card.Title class="flex items-center gap-2">
+        <Telescope />{m.billing_plan_cartographer_title()}
+      </Card.Title>
       <Card.Description class="max-w-[70%]">
-        Everything. Unlimited. At the rate reserved for those who arrived first. The Cartographer
-        programme is how we build the next decade of human potential - together.
+        {m.billing_plan_cartographer_description()}
       </Card.Description>
     </Card.Header>
     <Card.Content>
       <p>
         <sup class="text-2xl font-semibold">$</sup
         ><span class="text-5xl font-bold">{annual ? 100 : 10}</span
-        ><span class="text-sm">/seat</span>
+        ><span class="text-sm">{m.billing_plan_per_seat()}</span>
       </p>
     </Card.Content>
   </Card.Root>
@@ -131,7 +133,9 @@
   <div class="flex flex-col gap-6">
     <div class="mx-auto flex max-w-sm flex-col items-center gap-2">
       <div class="flex items-center justify-center rounded-md"><LogoOnly class="h-10 w-fit" /></div>
+      <!-- i18n-ignore: product name -->
       <span class="sr-only">Reintersect</span>
+      <!-- i18n-ignore: product name -->
       <h1 class="text-xl font-bold">Reintersect</h1>
 
       {#if activeOrg}
@@ -160,8 +164,8 @@
     </div>
     <Tabs.Root bind:value class="mx-auto flex max-w-xl flex-col gap-0">
       <Tabs.List class="mx-auto justify-center">
-        <Tabs.Trigger value="monthly">Billed Monthly</Tabs.Trigger>
-        <Tabs.Trigger value="annual">Billed Annually</Tabs.Trigger>
+        <Tabs.Trigger value="monthly">{m.billing_signup_billed_monthly_tab()}</Tabs.Trigger>
+        <Tabs.Trigger value="annual">{m.billing_signup_billed_annually_tab()}</Tabs.Trigger>
       </Tabs.List>
       {@render cartographerCard()}
     </Tabs.Root>
@@ -175,9 +179,9 @@
         disabled={mutation.isPending}
       >
         {#if mutation.isPending}
-          Working on it... <LoaderCircle class="animate-spin" />
+          {m.common_status_working_on_it()} <LoaderCircle class="animate-spin" />
         {:else}
-          Continue
+          {m.common_actions_continue()}
         {/if}
       </Button>
       {#if showWorkspaceSwitch}
@@ -187,7 +191,7 @@
           onclick={() => handleUseDifferentWorkspace()}
         >
           <ArrowLeftIcon class="size-4" />
-          Use different workspace or sign out
+          {m.billing_signup_switch_workspace()}
         </button>
       {/if}
     </div>

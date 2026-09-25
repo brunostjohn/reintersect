@@ -19,6 +19,7 @@
       "!**/generatedEffect",
       "!**/generatedDrizzle",
       "!**/storybook-static",
+      "!**/src/paraglide",
       "!.agents/skills/impeccable/scripts",
       "!**/.impeccable/hook.cache.json",
       "!**/.expo",

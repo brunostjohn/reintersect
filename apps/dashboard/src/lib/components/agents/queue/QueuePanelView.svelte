@@ -5,6 +5,7 @@
   import type { QueuePauseReason } from "./queuePanelState";
   import CirclePauseIcon from "@lucide/svelte/icons/circle-pause";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, Queue } from "@reintersect/ui";
   import { flip } from "svelte/animate";
   import { testIdProps } from "$lib/utils";
@@ -108,7 +109,7 @@
           <TriangleAlertIcon class="size-3" />
         </span>
 
-        Queue unavailable.
+        {m.agents_queue_unavailable()}
 
         {#if onRetryQueue !== undefined}
           <Button
@@ -117,7 +118,7 @@
             class="h-6 shrink-0 px-2 text-[11px]"
             onclick={onRetryQueue}
           >
-            Retry
+            {m.common_actions_retry()}
           </Button>
         {/if}
       </div>
@@ -141,7 +142,7 @@
             class="ml-auto h-6 shrink-0 px-2 text-[11px]"
             onclick={onResume}
           >
-            Resume
+            {m.agents_queue_resume()}
           </Button>
         {/if}
       </div>
@@ -150,7 +151,11 @@
     {#if presence.sectioned}
       {#key compact}
         {#if presence.showQueue}
-          <QueuePanelSection count={queueItems.length} label="Queued" defaultOpen={!compact}>
+          <QueuePanelSection
+            count={queueItems.length}
+            label={m.agents_queue_section_queued()}
+            defaultOpen={!compact}
+          >
             {@render queueRows("max-h-24", queueItems.length > 3)}
           </QueuePanelSection>
         {/if}
@@ -160,7 +165,11 @@
         {/if}
 
         {#if presence.showTodos}
-          <QueuePanelSection count={todos.length} label="Todos" defaultOpen={!compact}>
+          <QueuePanelSection
+            count={todos.length}
+            label={m.agents_queue_section_todos()}
+            defaultOpen={!compact}
+          >
             {@render todoRows("max-h-24", todos.length > 3)}
           </QueuePanelSection>
         {/if}

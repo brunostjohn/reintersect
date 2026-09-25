@@ -2,6 +2,7 @@
   import type { AppAvatar } from "$lib/identity/actorIdentity";
   import type { AppStreamAvatarChoice } from "./appStreamFormSchema";
   import Upload from "@lucide/svelte/icons/upload";
+  import { m } from "@reintersect/copy/messages";
   import { Button, buttonVariants, ImageCropper } from "@reintersect/ui";
   import { AppStreamAvatar } from "$lib/components/identity";
   import AppStreamLogoPicker from "./AppStreamLogoPicker.svelte";
@@ -38,7 +39,7 @@
 </script>
 
 <div class="space-y-2">
-  <p class="text-sm font-medium leading-none">Avatar</p>
+  <p class="text-sm font-medium leading-none">{m.settings_circle_apps_avatar_label()}</p>
   <ImageCropper.Root {onCropped} {disabled}>
     <div class="flex items-center gap-3">
       <AppStreamAvatar avatar={preview} class="size-14 shrink-0" />
@@ -54,7 +55,7 @@
           })}
         >
           <Upload />
-          Upload image
+          {m.settings_circle_apps_avatar_upload()}
         </ImageCropper.UploadTrigger>
         <AppStreamLogoPicker
           selectedSlug={value?._tag === "toolkit" ? value.slug : undefined}
@@ -75,7 +76,7 @@
               value = { _tag: "none" };
             }}
           >
-            Remove
+            {m.common_actions_remove()}
           </Button>
         {/if}
       </div>

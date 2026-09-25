@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { MentionStatus } from "./mentionStatus";
+  import { m } from "@reintersect/copy/messages";
   import { actorDisplayName } from "@reintersect/effect/clientUtils";
   import { circlePath, conversationPath, personPath } from "@reintersect/effect/schema";
   import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
@@ -48,7 +49,7 @@
   const fallbackTitle = $derived(label.split(" > ").at(-1) ?? label);
   const displayLabel = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
   const circleLabel = $derived(getMentionDisplayLabel(post?.team?.name, contextLabel ?? ""));
-  const authorName = $derived(actorDisplayName(post?.author, "Unknown author"));
+  const authorName = $derived(actorDisplayName(post?.author, m.circles_reference_unknown_author()));
   const authorIsApp = $derived(post?.author?.kind === "app");
   const authorImageUrl = $derived(
     actorImageUrl(post?.author, { imageResolver, toolkitLogoResolver }),
@@ -83,12 +84,12 @@
   {id}
   {label}
   {serializedType}
-  typeLabel="Post"
+  typeLabel={m.mentions_type_post()}
   {accessibleLabel}
   {emoji}
   {contextLabel}
   {status}
-  unavailableTitle="This post isn’t available to you"
+  unavailableTitle={m.mentions_post_unavailable_title()}
   class={className}
   detailsClass="w-[440px]"
   {href}
@@ -121,7 +122,7 @@
     {:else if status === "loading"}
       <MentionCardSkeleton />
     {:else}
-      <MentionUnavailableCard label="Post unavailable" />
+      <MentionUnavailableCard label={m.circles_reference_post_unavailable()} />
     {/if}
   {/snippet}
 </MentionShell>

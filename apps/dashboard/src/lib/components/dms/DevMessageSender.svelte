@@ -1,3 +1,4 @@
+<!-- i18n-ignore-file: devtools-only panel mounted from lib/devtools -->
 <script lang="ts">
   import { createId } from "@paralleldrive/cuid2";
   import { Button } from "@reintersect/ui";
@@ -10,6 +11,7 @@
   }
 
   const { toMemberId }: Props = $props();
+
   const z = useZero();
   const messageSendCount = 5;
   const messageSendInterval = 1000;

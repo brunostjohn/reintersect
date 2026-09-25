@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import Lock from "@lucide/svelte/icons/lock";
+  import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
@@ -70,7 +71,7 @@
       class="align-center flex items-center gap-1 p-4 pb-2 text-sm text-muted-foreground transition-colors hover:text-primary"
     >
       <ChevronLeft class="size-4" />
-      <span>Back to app</span>
+      <span>{m.common_actions_back_to_app()}</span>
     </button>
     {#each settingsGroups as group (group.id)}
       <Sidebar.Group>
@@ -109,7 +110,7 @@
                       {#if subsection.visibility === "private"}
                         <Lock
                           class="!size-3 shrink-0 text-muted-foreground"
-                          aria-label="Private circle"
+                          aria-label={m.common_labels_private_circle()}
                         />
                       {/if}
                       {#if "badge" in subsection && subsection.badge}

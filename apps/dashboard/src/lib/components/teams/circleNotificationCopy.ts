@@ -1,5 +1,6 @@
 import type { TeamNotificationMode } from "@reintersect/zero/mutations";
 import type { CircleNotificationMute } from "$lib/hooks";
+import { m } from "@reintersect/copy/messages";
 import { Duration } from "effect";
 
 export interface CircleNotificationModeCopy {
@@ -9,8 +10,16 @@ export interface CircleNotificationModeCopy {
 }
 
 export const CIRCLE_NOTIFICATION_MODES: ReadonlyArray<CircleNotificationModeCopy> = [
-  { value: "all", title: "All activity", description: "Every post and reply" },
-  { value: "relevant", title: "Relevant activity", description: "Mentions and posts you follow" },
+  {
+    value: "all",
+    title: m.circles_notification_mode_all_title(),
+    description: m.circles_notification_mode_all_description(),
+  },
+  {
+    value: "relevant",
+    title: m.circles_notification_mode_relevant_title(),
+    description: m.circles_notification_mode_relevant_description(),
+  },
 ];
 
 const ONE_DAY_MILLIS = Duration.toMillis(Duration.days(1));
@@ -24,11 +33,11 @@ const dateFormatter = new Intl.DateTimeFormat("en-US", {
 });
 
 export const describeCircleMute = (circleMute: CircleNotificationMute) => {
-  if (circleMute.mutedUntil === null) return "Muted until you turn it back on";
+  if (circleMute.mutedUntil === null) return m.circles_mute_until_turned_on();
 
   const originalDuration =
     circleMute.mutedAt === null ? 0 : circleMute.mutedUntil - circleMute.mutedAt;
   const formatter = originalDuration >= ONE_DAY_MILLIS ? dateFormatter : timeFormatter;
 
-  return `Muted until ${formatter.format(circleMute.mutedUntil)}`;
+  return m.circles_mute_until({ time: formatter.format(circleMute.mutedUntil) });
 };

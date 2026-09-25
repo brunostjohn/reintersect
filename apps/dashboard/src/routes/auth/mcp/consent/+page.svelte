@@ -2,6 +2,7 @@
   import CheckIcon from "@lucide/svelte/icons/check";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import XIcon from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, Separator } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
@@ -53,7 +54,7 @@
 
   const orgs = $derived(orgsQuery.data ?? []);
   const effectiveOrgId = $derived(selectedOrgId ?? orgs[0]?.id ?? null);
-  const clientName = $derived(clientQuery.data?.name ?? "An MCP client");
+  const clientName = $derived(clientQuery.data?.name ?? m.auth_mcp_consent_unknown_client());
 
   const decideMutation = createMutation(() =>
     eq.mutationOptions({
@@ -94,17 +95,17 @@
       }),
       onError: (error) => {
         captureException(error);
-        toast.error("Failed to process request.", {
+        toast.error(m.auth_login_request_failed(), {
           description: dev
-            ? `${error instanceof Error ? error.message : "Failed to process request."}`
-            : "Try again.",
+            ? `${error instanceof Error ? error.message : m.auth_login_request_failed()}`
+            : m.common_feedback_try_again_sentence(),
         });
       },
     }),
   );
 
   useTitle((titleStore) => {
-    titleStore.title = "Connect | Reintersect";
+    titleStore.title = m.auth_mcp_consent_page_title();
   });
 </script>
 
@@ -112,8 +113,7 @@
   <BrandHeader>
     <div class="text-center text-sm text-muted-foreground">
       <span class="font-medium text-primary">{clientName}</span>
-      wants to connect to Reintersect. Pick the workspace it should use - you can switch later by
-      asking it to change workspaces.
+      {m.auth_mcp_consent_description()}
     </div>
   </BrandHeader>
 
@@ -122,11 +122,13 @@
       <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
     </div>
   {:else if orgsQuery.error}
-    <div class="text-center text-sm text-destructive">Failed to load your workspaces.</div>
+    <div class="text-center text-sm text-destructive">{m.auth_mcp_consent_workspaces_failed()}</div>
   {:else if orgs.length === 0}
     <div class="flex flex-col gap-4 text-center text-sm text-muted-foreground">
-      <p>You don't belong to any workspace yet, so there's nothing to connect.</p>
-      <Button onclick={() => goto(resolve("/onboarding/workspace"))}>Set up a workspace</Button>
+      <p>{m.auth_mcp_consent_no_workspaces()}</p>
+      <Button onclick={() => goto(resolve("/onboarding/workspace"))}
+        >{m.auth_mcp_consent_set_up_workspace()}</Button
+      >
     </div>
   {:else}
     <div class="flex flex-col gap-4">
@@ -190,9 +192,9 @@
         >
           {#if decideMutation.isPending && decideMutation.variables === true}
             <LoaderCircle class="animate-spin" />
-            Connecting...
+            {m.auth_mcp_consent_connecting()}
           {:else}
-            Allow access
+            {m.auth_mcp_consent_allow()}
           {/if}
         </Button>
         <Button
@@ -203,10 +205,10 @@
         >
           {#if decideMutation.isPending && decideMutation.variables === false}
             <LoaderCircle class="animate-spin" />
-            Cancelling...
+            {m.auth_mcp_consent_cancelling()}
           {:else}
             <XIcon class="size-4" />
-            Deny
+            {m.auth_mcp_consent_deny()}
           {/if}
         </Button>
       </div>

@@ -1,13 +1,9 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
-  import {
-    formatAgentModelName,
-    formatMessageCount,
-    formatReasoningEffort,
-    providerIconFor,
-  } from "./conversationMeta";
+  import { formatAgentModelName, formatReasoningEffort, providerIconFor } from "./conversationMeta";
 
   interface Props {
     conversation: QueryResultType<typeof queries.ai.conversations>[number];
@@ -18,7 +14,11 @@
   const ProviderIcon = $derived(providerIconFor(conversation.modelProvider));
   const modelName = $derived(formatAgentModelName(conversation.modelId));
   const effortLabel = $derived(formatReasoningEffort(conversation.reasoningEffort));
-  const messageCountLabel = $derived(formatMessageCount(conversation.messageCount));
+  const messageCountLabel = $derived(
+    conversation.messageCount > 0
+      ? m.common_counts_messages({ count: conversation.messageCount })
+      : undefined,
+  );
 
   const metaChipClass =
     "flex shrink-0 items-center gap-1 rounded border border-muted-foreground/20 px-1.5 py-0.5 text-[11px] leading-none";

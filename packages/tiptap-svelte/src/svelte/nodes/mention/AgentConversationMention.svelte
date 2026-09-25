@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { MentionStatus } from "./mentionStatus";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { agentConversationPath } from "@reintersect/effect/schema";
   import { BlobatarAvatar } from "@reintersect/ui";
@@ -28,15 +29,17 @@
   const conversationQuery = useZeroQuery(() => queries.ai.conversation({ id }));
   const conversation = $derived(conversationQuery.current);
   const displayLabel = $derived(conversation?.title ?? label);
-  const ownerName = $derived(userDisplayName(conversation?.member?.user, "someone"));
+  const ownerName = $derived(
+    userDisplayName(conversation?.member?.user, m.mentions_agent_conversation_owner_fallback()),
+  );
   const sharedCount = $derived(
     (conversation?.sharedWithMembers?.length ?? 0) + (conversation?.sharedWithCircles?.length ?? 0),
   );
   const sharedLabel = $derived.by(() => {
     if (sharedCount === 0) return null;
-    if (sharedCount === 1) return "Shared once";
+    if (sharedCount === 1) return m.mentions_agent_conversation_shared_once();
 
-    return `Shared ${sharedCount} ways`;
+    return m.mentions_agent_conversation_shared_ways({ count: sharedCount });
   });
   const status = $derived.by<MentionStatus>(() => {
     if (conversationQuery.error) return "error";
@@ -45,7 +48,9 @@
     return "loading";
   });
   const href = $derived(conversation ? agentConversationPath({ conversationId: id }) : undefined);
-  const accessibleLabel = $derived(`Agent conversation: ${displayLabel}`);
+  const accessibleLabel = $derived(
+    m.mentions_agent_conversation_accessible_label({ label: displayLabel }),
+  );
 
   const activate = () => {
     if (!href) return;
@@ -57,11 +62,11 @@
   {id}
   label={displayLabel}
   {serializedType}
-  typeLabel="Agent conversation"
+  typeLabel={m.mentions_type_agent_conversation()}
   {accessibleLabel}
   {contextLabel}
   {status}
-  unavailableTitle="This conversation isn’t shared with you"
+  unavailableTitle={m.mentions_agent_conversation_unavailable_title()}
   class={className}
   detailsClass="w-[360px]"
   {href}
@@ -96,7 +101,7 @@
     {:else if status === "loading"}
       <MentionCardSkeleton />
     {:else}
-      <MentionUnavailableCard label="Conversation unavailable" />
+      <MentionUnavailableCard label={m.mentions_agent_conversation_unavailable()} />
     {/if}
   {/snippet}
 </MentionShell>

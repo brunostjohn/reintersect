@@ -2,6 +2,7 @@ import type { Component } from "svelte";
 import type { McpClient, McpClientId } from "./types";
 import Braces from "@lucide/svelte/icons/braces";
 import SquareTerminal from "@lucide/svelte/icons/square-terminal";
+import { m } from "@reintersect/copy/messages";
 import { Array, Option } from "effect";
 import LogoOnly from "$lib/components/LogoOnly.svelte";
 import ClaudeIcon from "$lib/components/ui/settings/parts/agents/ClaudeCodeIcon.svelte";
@@ -9,13 +10,15 @@ import OpenAIIcon from "$lib/components/ui/settings/parts/agents/OpenAIIcon.svel
 import ClaudeCodeIcon from "./ClaudeCodeIcon.svelte";
 import CursorIcon from "./CursorIcon.svelte";
 
-export const MCP_APPROVAL_STEP = "Pick a workspace, then choose Allow access.";
+export const MCP_APPROVAL_STEP = m.settings_user_mcp_approval_step();
 
 export const PLUGIN_REPOSITORY_URL = "https://github.com/reintersect/agent-plugins";
 
 const PLUGIN_MARKETPLACE = "reintersect/agent-plugins";
 
-const PLUGIN_BINDING_STEP = `${MCP_APPROVAL_STEP} This machine stays signed in to that workspace.`;
+const PLUGIN_BINDING_STEP = m.settings_user_mcp_plugin_binding_step({
+  approvalStep: MCP_APPROVAL_STEP,
+});
 
 export const CLIENT_ICONS: Record<McpClientId, Component> = {
   claude: ClaudeIcon,
@@ -29,13 +32,13 @@ export const CLIENT_ICONS: Record<McpClientId, Component> = {
 };
 
 const jsonSnippet = (value: Record<string, unknown>) => ({
-  label: "the config",
+  label: m.settings_user_mcp_snippet_config(),
   language: "json" as const,
   value: JSON.stringify(value, null, 2),
 });
 
 const urlSnippet = (serverUrl: string) => ({
-  label: "the server URL",
+  label: m.settings_user_mcp_snippet_server_url(),
   language: "text" as const,
   value: serverUrl,
 });
@@ -53,72 +56,82 @@ const bashSnippet = (label: string, lines: ReadonlyArray<string>) => ({
 });
 
 const marketplaceInstall = (cli: string, installVerb: string) =>
-  bashSnippet("the install commands", [
+  bashSnippet(m.settings_user_mcp_snippet_install_commands(), [
+    // i18n-ignore: shell command
     `${cli} plugin marketplace add ${PLUGIN_MARKETPLACE}`,
+    // i18n-ignore: shell command
     `${cli} plugin ${installVerb} reintersect@reintersect`,
   ]);
 
 export const PLUGIN_HOSTS: ReadonlyArray<McpClient> = [
   {
     id: "claude-code",
+    // i18n-ignore: product name
     label: "Claude Code",
     icon: CLIENT_ICONS["claude-code"],
     steps: () => [
-      { title: "Install the plugin", snippet: marketplaceInstall("claude", "install") },
       {
-        title: "Sign in",
-        description:
-          "Run it inside Claude Code. It opens your browser and prints the URL, so it works over SSH.",
-        snippet: textSnippet("the command", "/reintersect:login"),
+        title: m.common_actions_install_the_plugin(),
+        snippet: marketplaceInstall("claude", "install"),
       },
-      { title: "Approve in the browser", description: PLUGIN_BINDING_STEP },
+      {
+        title: m.common_actions_sign_in(),
+        description: m.settings_user_mcp_step_claude_code_sign_in_description(),
+        snippet: textSnippet(m.settings_user_mcp_snippet_command(), "/reintersect:login"),
+      },
+      { title: m.settings_user_mcp_step_approve_in_browser(), description: PLUGIN_BINDING_STEP },
     ],
   },
   {
     id: "codex",
+    // i18n-ignore: product name
     label: "Codex",
     icon: CLIENT_ICONS.codex,
     steps: () => [
-      { title: "Install the plugin", snippet: marketplaceInstall("codex", "add") },
       {
-        title: "Sign in",
-        description:
-          "Run it inside Codex. It opens your browser and prints the URL, so it works over SSH.",
-        snippet: textSnippet("the command", "/reintersect:login"),
+        title: m.common_actions_install_the_plugin(),
+        snippet: marketplaceInstall("codex", "add"),
       },
-      { title: "Approve in the browser", description: PLUGIN_BINDING_STEP },
+      {
+        title: m.common_actions_sign_in(),
+        description: m.settings_user_mcp_step_codex_sign_in_description(),
+        snippet: textSnippet(m.settings_user_mcp_snippet_command(), "/reintersect:login"),
+      },
+      { title: m.settings_user_mcp_step_approve_in_browser(), description: PLUGIN_BINDING_STEP },
     ],
   },
   {
     id: "cursor",
+    // i18n-ignore: product name
     label: "Cursor",
     icon: CLIENT_ICONS.cursor,
     steps: () => [
       {
-        title: "Install the plugin",
-        snippet: bashSnippet("the install commands", [
+        title: m.common_actions_install_the_plugin(),
+        snippet: bashSnippet(m.settings_user_mcp_snippet_install_commands(), [
           `cursor-agent plugin marketplace add https://github.com/${PLUGIN_MARKETPLACE}`,
           "cursor-agent plugin install reintersect@reintersect",
         ]),
       },
       {
-        title: "Sign in from a terminal",
-        description: "Cursor has no slash commands, so sign in from your shell instead.",
-        snippet: bashSnippet("the command", [
+        title: m.settings_user_mcp_step_sign_in_from_terminal(),
+        description: m.settings_user_mcp_step_cursor_sign_in_description(),
+        snippet: bashSnippet(m.settings_user_mcp_snippet_command(), [
           "node ~/.cursor/plugins/*/reintersect/dist/reintersect-agent.mjs login",
         ]),
       },
-      { title: "Approve in the browser", description: PLUGIN_BINDING_STEP },
+      { title: m.settings_user_mcp_step_approve_in_browser(), description: PLUGIN_BINDING_STEP },
     ],
   },
   {
     id: "opencode",
+    // i18n-ignore: product name
     label: "OpenCode",
     icon: CLIENT_ICONS.opencode,
     steps: () => [
       {
-        title: "Add the plugin to opencode.json",
-        description: "In the project, or in ~/.config/opencode/opencode.json for every project.",
+        title: m.settings_user_mcp_step_opencode_add_plugin(),
+        description: m.settings_user_mcp_step_opencode_add_plugin_description(),
         snippet: jsonSnippet({
           plugin: ["@reintersect/opencode"],
           mcp: {
@@ -130,11 +143,11 @@ export const PLUGIN_HOSTS: ReadonlyArray<McpClient> = [
         }),
       },
       {
-        title: "Sign in",
-        description: "Run it inside OpenCode. It opens your browser and prints the URL.",
-        snippet: textSnippet("the command", "/reintersect-login"),
+        title: m.common_actions_sign_in(),
+        description: m.settings_user_mcp_step_opencode_sign_in_description(),
+        snippet: textSnippet(m.settings_user_mcp_snippet_command(), "/reintersect-login"),
       },
-      { title: "Approve in the browser", description: PLUGIN_BINDING_STEP },
+      { title: m.settings_user_mcp_step_approve_in_browser(), description: PLUGIN_BINDING_STEP },
     ],
   },
 ];
@@ -142,52 +155,56 @@ export const PLUGIN_HOSTS: ReadonlyArray<McpClient> = [
 export const MCP_CLIENTS: ReadonlyArray<McpClient> = [
   {
     id: "claude",
+    // i18n-ignore: product name
     label: "Claude",
     icon: CLIENT_ICONS.claude,
     steps: (serverUrl) => [
       {
-        title: "Add a custom connector",
-        description:
-          "In Claude Desktop, open Settings → Connectors, then choose Add custom connector.",
+        title: m.settings_user_mcp_step_claude_add_connector(),
+        description: m.settings_user_mcp_step_claude_add_connector_description(),
       },
-      { title: "Paste the server URL", snippet: urlSnippet(serverUrl) },
+      { title: m.settings_user_mcp_step_paste_server_url(), snippet: urlSnippet(serverUrl) },
       {
-        title: "Click Connect",
-        description: `Claude opens a Reintersect tab. ${MCP_APPROVAL_STEP}`,
+        title: m.settings_user_mcp_step_click_connect(),
+        description: m.settings_user_mcp_step_claude_click_connect_description({
+          approvalStep: MCP_APPROVAL_STEP,
+        }),
       },
     ],
   },
   {
     id: "chatgpt",
+    // i18n-ignore: product name
     label: "ChatGPT",
     icon: CLIENT_ICONS.chatgpt,
     steps: (serverUrl) => [
       {
-        title: "Turn on Developer mode",
-        description: "In ChatGPT: Settings → Connectors → Advanced.",
+        title: m.settings_user_mcp_step_chatgpt_developer_mode(),
+        description: m.settings_user_mcp_step_chatgpt_developer_mode_description(),
       },
       {
-        title: "Add a connector",
-        description: "Name it Reintersect, paste the URL, and pick OAuth for authentication.",
+        title: m.settings_user_mcp_step_chatgpt_add_connector(),
+        description: m.settings_user_mcp_step_chatgpt_add_connector_description(),
         snippet: urlSnippet(serverUrl),
       },
-      { title: "Approve in the browser", description: MCP_APPROVAL_STEP },
+      { title: m.settings_user_mcp_step_approve_in_browser(), description: MCP_APPROVAL_STEP },
     ],
   },
   {
     id: "other",
-    label: "Other",
+    label: m.settings_user_mcp_client_other(),
     icon: CLIENT_ICONS.other,
     steps: (serverUrl) => [
-      { title: "Point your client at the endpoint", snippet: urlSnippet(serverUrl) },
+      { title: m.settings_user_mcp_step_point_at_endpoint(), snippet: urlSnippet(serverUrl) },
       {
-        title: "Use Streamable HTTP",
-        description:
-          "Auth is OAuth 2.1 with dynamic client registration, so there's no token to paste.",
+        title: m.settings_user_mcp_step_streamable_http(),
+        description: m.settings_user_mcp_step_streamable_http_description(),
       },
       {
-        title: "Approve the connection",
-        description: `Your client registers itself and opens a Reintersect tab. ${MCP_APPROVAL_STEP}`,
+        title: m.settings_user_mcp_step_approve_connection(),
+        description: m.settings_user_mcp_step_approve_connection_description({
+          approvalStep: MCP_APPROVAL_STEP,
+        }),
       },
     ],
   },

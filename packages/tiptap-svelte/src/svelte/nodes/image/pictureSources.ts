@@ -112,6 +112,7 @@ export const buildAttachmentPictureSources = ({
     pipe(
       widths,
       Array.map(
+        // i18n-ignore: srcset descriptor
         (rung) => `${attachmentVariantUrl({ fileUploadId, title, width: rung, format })} ${rung}w`,
       ),
       Array.join(", "),

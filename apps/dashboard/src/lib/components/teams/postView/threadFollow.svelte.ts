@@ -1,5 +1,6 @@
 import type { ThreadComposerState } from "./threadComposerState.svelte";
 import type { ConversationListController, ThreadFollowRequest } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { sortPathRootId } from "@reintersect/database/ulid";
 import { queries } from "@reintersect/zero";
 import { untrack } from "svelte";
@@ -102,7 +103,7 @@ export const threadFollow = (options: () => ThreadFollowOptions) => {
     const fail = () => {
       controller?.stopFollowing();
       request = undefined;
-      toast.error("Could not reach the latest reply. Select the thread pill to try again.");
+      toast.error(m.circles_thread_follow_failed());
     };
     if (!tail.stale && (tail.error || (tail.complete && !tail.current?.replyId))) {
       fail();

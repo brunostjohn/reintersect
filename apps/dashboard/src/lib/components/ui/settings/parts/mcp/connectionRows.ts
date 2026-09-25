@@ -1,5 +1,6 @@
 import type { McpConnection } from "@reintersect/backend/schema";
 import type { McpConnectionRow } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { Option } from "effect";
 import { httpsLogoUrl, resolveClientId } from "./clientIcon";
 
@@ -27,4 +28,6 @@ export const toMcpConnectionRow = (connection: McpConnection): McpConnectionRow 
 });
 
 export const connectionSubtitle = ({ connectedLabel, lastUsedLabel }: ConnectionSubtitleOptions) =>
-  lastUsedLabel === null ? `Connected ${connectedLabel}` : `Last used ${lastUsedLabel}`;
+  lastUsedLabel === null
+    ? m.common_status_connected_at({ time: connectedLabel })
+    : m.settings_user_mcp_connection_last_used({ time: lastUsedLabel });

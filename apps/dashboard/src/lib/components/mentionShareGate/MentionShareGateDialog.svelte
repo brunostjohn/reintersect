@@ -2,6 +2,7 @@
   import type { GatedConversation } from "./types";
   import Bot from "@lucide/svelte/icons/bot";
   import EyeOff from "@lucide/svelte/icons/eye-off";
+  import { m } from "@reintersect/copy/messages";
   import { Button, ResponsiveDialog } from "@reintersect/ui";
 
   interface Props {
@@ -29,9 +30,7 @@
   }: Props = $props();
 
   const count = $derived(conversations.length);
-  const headline = $derived(
-    count === 1 ? "One conversation isn’t shared yet" : `${count} conversations aren’t shared yet`,
-  );
+  const headline = $derived(m.sidebar_chrome_share_gate_headline({ count }));
   const lockedOut = $derived(conversations.filter(({ canShare: allowed }) => !allowed).length);
 </script>
 
@@ -46,8 +45,7 @@
     <ResponsiveDialog.Header class="shrink-0 space-y-1.5 p-5 pb-4 text-left" dialogClass="pr-12">
       <ResponsiveDialog.Title class="text-base">{headline}</ResponsiveDialog.Title>
       <ResponsiveDialog.Description class="text-sm">
-        The people you’re posting to can’t open what you mentioned. Share now, or post as is: they
-        will still see the conversation title on the chip, but it won’t open for them.
+        {m.sidebar_chrome_share_gate_description()}
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
 
@@ -72,8 +70,8 @@
               >
               <span class="mt-0.5 block text-xs leading-tight text-muted-foreground">
                 {conversation.canShare
-                  ? `Will be shared with ${audienceName}`
-                  : "Someone else owns this one, so you can’t share it"}
+                  ? m.sidebar_chrome_share_gate_will_share_with({ audienceName })
+                  : m.sidebar_chrome_share_gate_cannot_share()}
               </span>
             </span>
           </li>
@@ -82,7 +80,7 @@
 
       {#if failed}
         <p class="mt-3 text-sm text-destructive">
-          Sharing didn’t go through. Try again, or post without sharing.
+          {m.sidebar_chrome_share_gate_failed()}
         </p>
       {/if}
     </div>
@@ -92,7 +90,9 @@
       drawerClass="pb-[max(1.25rem,env(safe-area-inset-bottom))]"
     >
       <Button variant="ghost" onclick={onSkip} disabled={sharing}>
-        {lockedOut === count ? "Post anyway" : "Post without sharing"}
+        {lockedOut === count
+          ? m.sidebar_chrome_share_gate_post_anyway()
+          : m.sidebar_chrome_share_gate_post_without_sharing()}
       </Button>
       {#if canShare}
         <Button
@@ -100,7 +100,7 @@
           onclick={onShare}
           disabled={sharing}
         >
-          {sharing ? "Sharing…" : "Share and post"}
+          {sharing ? m.common_status_sharing() : m.sidebar_chrome_share_gate_share_and_post()}
         </Button>
       {/if}
     </ResponsiveDialog.Footer>

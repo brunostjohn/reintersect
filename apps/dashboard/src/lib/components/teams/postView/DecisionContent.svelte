@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import type { PublishedDecisionRecord } from "./types";
   import Gavel from "@lucide/svelte/icons/gavel";
+  import { m } from "@reintersect/copy/messages";
   import { MaybeStaticContent, READ_ONLY_RICH_TEXT_CONFIG } from "@reintersect/tiptap-svelte";
   import { cn } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
@@ -21,7 +22,7 @@
   class={cn("flex items-center gap-2 text-muted-foreground", superseded && "dark:text-[hsl(240_5%_50%)]")}
 >
   <Gavel class="size-3.5" />
-  <p class="text-[11px] font-semibold uppercase tracking-[0.08em]">Decision</p>
+  <p class="text-[11px] font-semibold uppercase tracking-[0.08em]">{m.common_labels_decision()}</p>
   {@render actions?.()}
 </div>
 

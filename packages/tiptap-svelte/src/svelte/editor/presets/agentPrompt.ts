@@ -1,6 +1,7 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
 import type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.ts";
+import { m } from "@reintersect/copy/messages";
 import { agentShiftEnter, EditorIdExtension, PasteCleanup } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
 import {
@@ -30,7 +31,7 @@ export interface AgentPromptPresetConfig {
 
 export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extensions => {
   const {
-    placeholder = "Ask anything",
+    placeholder = m.common_forms_ask_anything_placeholder(),
     editorId = "",
     onSend,
     onModSend,
@@ -58,7 +59,7 @@ export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extension
           SlashCommandExtension.configure({
             contexts,
             items: slashCommands,
-            menuLabel: "Conversation commands",
+            menuLabel: m.editor_slash_conversation_commands_label(),
             dismissWhenEmpty: true,
           }),
         ]

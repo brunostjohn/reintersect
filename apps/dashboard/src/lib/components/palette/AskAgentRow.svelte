@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AskAgentSearchResult, SearchResult } from "$lib/search/types";
+  import { m } from "@reintersect/copy/messages";
   import { BlobatarAvatar, Command } from "@reintersect/ui";
   import { formatForDisplay } from "@tanstack/svelte-hotkeys";
   import { useAgentNoun } from "$lib/preferences";
@@ -16,13 +17,13 @@
   const agentNoun = useAgentNoun();
   const heading = $derived(
     result.title.length > 0
-      ? `Ask the ${agentNoun.lower}: “${result.title}”`
-      : `New ${agentNoun.lower} chat`,
+      ? m.palette_ask_agent_with_query({ noun: agentNoun.lower, query: result.title })
+      : m.palette_new_agent_chat({ noun: agentNoun.lower }),
   );
 </script>
 
 {#snippet modelHint()}
-  Connect a model in Settings → {agentNoun.titlePlural}
+  {m.palette_ask_agent_model_hint({ nounTitlePlural: agentNoun.titlePlural })}
 {/snippet}
 
 <PaletteRow

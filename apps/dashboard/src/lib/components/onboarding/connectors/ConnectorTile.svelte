@@ -2,6 +2,7 @@
   import type { Connection, ConnectionScope } from "@reintersect/backend/schema";
   import type { SuggestedToolkit } from "./suggestedToolkits";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
+  import { m } from "@reintersect/copy/messages";
   import { cn, Shimmer } from "@reintersect/ui";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { analytics } from "$lib/analytics";
@@ -60,8 +61,8 @@
 
       failure =
         outcome.kind === "failed"
-          ? `Couldn't connect ${toolkit.name}. Try again.`
-          : `Still waiting for ${toolkit.name}. Finish the approval in the other tab, then try again.`;
+          ? m.onboarding_tools_connect_failed({ toolkitName: toolkit.name })
+          : m.onboarding_tools_connect_timed_out({ toolkitName: toolkit.name });
 
       analytics.capture("onboarding_tool_connect_failed", {
         tool: toolkit.slug,
@@ -89,7 +90,8 @@
 
     if (!start.ok) {
       seededAccountId = null;
-      failure = start.reason ?? `Couldn't start connecting ${toolkit.name}. Try again.`;
+      failure =
+        start.reason ?? m.onboarding_tools_connect_start_failed({ toolkitName: toolkit.name });
 
       analytics.capture("onboarding_tool_connect_failed", {
         tool: toolkit.slug,
@@ -124,25 +126,25 @@
   {#if connected}
     <span class="flex items-center gap-1.5 text-[13px] text-muted-foreground">
       <CircleCheck class="size-3.5 shrink-0" />
-      Connected
+      {m.common_status_connected()}
     </span>
   {:else if waiting}
     <span class="flex flex-col items-start gap-1">
       <Shimmer as="span" class="text-[13px] text-muted-foreground">
-        Waiting for {toolkit.name}
+        {m.onboarding_tools_waiting_for({ name: toolkit.name })}
       </Shimmer>
       <button
         type="button"
         class="text-[13px] text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
         onclick={() => void connect()}
       >
-        Try again
+        {m.common_actions_try_again()}
       </button>
     </span>
   {:else if failureLine !== null}
     <span class="line-clamp-2 text-[13px] text-muted-foreground" role="alert">{failureLine}</span>
   {:else}
-    <span class="text-[13px] text-muted-foreground">Connect</span>
+    <span class="text-[13px] text-muted-foreground">{m.common_actions_connect()}</span>
   {/if}
 {/snippet}
 
@@ -150,7 +152,7 @@
   <button
     type="button"
     class={cn(ROOT_CLASS, INTERACTIVE_CLASS)}
-    aria-label="Connect {toolkit.name}"
+    aria-label={m.onboarding_tools_connect_named({ toolkitName: toolkit.name })}
     onclick={() => void connect()}
   >
     {@render tile()}

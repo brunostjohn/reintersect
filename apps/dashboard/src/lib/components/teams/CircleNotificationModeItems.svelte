@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TeamNotificationMode } from "@reintersect/zero/mutations";
   import Check from "@lucide/svelte/icons/check";
+  import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { CIRCLE_NOTIFICATION_MODES } from "$lib/components/teams/circleNotificationCopy";
@@ -17,7 +18,7 @@
     notificationMode === "all" ? "all" : "relevant",
   );
   const updateNotificationMode = useZeroMutation(() => ({
-    errorMessage: "Failed to update circle notifications",
+    errorMessage: m.circles_notifications_update_failed(),
     mutator: mutators.teamMember.setNotificationMode,
   }));
 

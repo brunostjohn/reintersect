@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { m } from "@reintersect/copy/messages";
   import { Pagination as PaginationPrimitive } from "bits-ui";
   import { buttonVariants } from "#lib/components/ui/button/index.js";
   import { cn } from "#lib/utils.js";
@@ -13,7 +14,7 @@
 </script>
 
 {#snippet Fallback()}
-  <span>Next</span>
+  <span>{m.common_actions_next()}</span>
   <ChevronRight class="size-4" />
 {/snippet}
 

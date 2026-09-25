@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import * as AspectRatio from "#lib/components/ui/aspect-ratio/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { getAttachmentsContext } from "#lib/components/ai-elements/prompt-input/context/attachments.svelte.js";
@@ -81,14 +82,16 @@
 
 <Dialog.Root bind:open>
   <Dialog.Trigger
-    aria-label={`Preview ${data.filename || "image attachment"}`}
+    aria-label={data.filename
+      ? m.ui_attachment_preview_named({ name: data.filename })
+      : m.ui_attachment_preview_image_attachment()}
     class={cn("block size-full cursor-zoom-in overflow-hidden rounded-md", className)}
     onclick={() => syncCurrentImage(data.id)}
     type="button"
     {...props}
   >
     <img
-      alt={data.filename || "attachment"}
+      alt={data.filename || m.ui_attachment_alt()}
       class="size-full rounded-md object-cover transition-transform duration-200 group-hover:scale-[1.03]"
       height={56}
       onload={handleImageLoad}
@@ -105,7 +108,7 @@
       <div style:width="min(92vw, 960px)" style:max-height="min(80vh, 720px)">
         <AspectRatio.Root class="overflow-hidden rounded-2xl bg-black/95" {ratio}>
           <img
-            alt={currentImage.filename || "attachment preview"}
+            alt={currentImage.filename || m.ui_attachment_preview_alt()}
             class="size-full object-contain"
             onload={handleImageLoad}
             src={getDisplayUrl(currentImage)}

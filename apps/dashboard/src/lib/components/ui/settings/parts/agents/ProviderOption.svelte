@@ -3,6 +3,7 @@
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import Unplug from "@lucide/svelte/icons/unplug";
+  import { m } from "@reintersect/copy/messages";
   import { Button, DropdownContextMenu, useTimestamp } from "@reintersect/ui";
   import DisconnectDialog from "$lib/components/ui/settings/parts/agents/DisconnectDialog.svelte";
   import { ConnectProviderDialog } from "./connect";
@@ -24,7 +25,9 @@
   const connectedTimestamp = useTimestamp(() => ({ time: row.connectedAt ?? mountedAt }));
 
   const connectedLabel = $derived(
-    row.connectedAt ? `Connected ${connectedTimestamp.time}` : "Connected",
+    row.connectedAt
+      ? m.common_status_connected_at({ time: connectedTimestamp.time })
+      : m.common_status_connected(),
   );
 </script>
 
@@ -43,7 +46,7 @@
             <span
               class="shrink-0 rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium leading-4 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300"
             >
-              Needs reconnection
+              {m.common_status_needs_reconnection()}
             </span>
           {/if}
         </span>
@@ -68,11 +71,13 @@
           variant="outline"
           size="sm"
           class="shrink-0 px-2.5 sm:px-3"
-          aria-label="Reconnect {providerDisplayName(row.provider)}"
+          aria-label={m.settings_agents_provider_reconnect_label({
+            provider: providerDisplayName(row.provider),
+          })}
           onclick={() => (reconnectDialogOpen = true)}
         >
           <RotateCcw class="size-3.5" />
-          <span class="hidden sm:inline">Reconnect</span>
+          <span class="hidden sm:inline">{m.common_actions_reconnect()}</span>
         </Button>
       {/if}
 
@@ -81,7 +86,7 @@
           <button
             type="button"
             class="p-1 rounded-full hover:bg-muted-foreground/10 transition-colors"
-            aria-label="Provider actions"
+            aria-label={m.settings_agents_provider_actions_label()}
             {...props}
           >
             <Ellipsis class="size-4 shrink-0 text-muted-foreground transition-colors" />
@@ -97,7 +102,7 @@
         onSelect={() => (reconnectDialogOpen = true)}
       >
         <RotateCcw class="size-4 shrink-0 text-muted-foreground transition-colors" />
-        <span class="block text-sm font-medium">Reconnect</span>
+        <span class="block text-sm font-medium">{m.common_actions_reconnect()}</span>
       </DropdownContextMenu.Item>
     {/if}
 
@@ -106,7 +111,7 @@
       onSelect={() => (disconnectDialogOpen = true)}
     >
       <Unplug class="size-4 shrink-0 text-muted-foreground transition-colors" />
-      <span class="block text-sm font-medium">Disconnect</span>
+      <span class="block text-sm font-medium">{m.common_actions_disconnect()}</span>
     </DropdownContextMenu.Item>
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

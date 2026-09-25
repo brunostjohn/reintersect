@@ -2,6 +2,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Send from "@lucide/svelte/icons/send";
   import Trash from "@lucide/svelte/icons/trash";
+  import { m } from "@reintersect/copy/messages";
   import {
     AlertDialog,
     AsyncActionButton,
@@ -24,6 +25,7 @@
   }
 
   const { invitationId }: Props = $props();
+
   let cancelDialogOpen = $state(false);
   let cancelTooltipOpen = $state(false);
 
@@ -47,11 +49,11 @@
 
   const resendAction = useActionFeedback(() => ({
     tooltips: {
-      idle: "Resend invite",
-      running: "Resending invite",
-      completed: "Invite resent",
-      toast: "Invitation resent",
-      errorToast: "Failed to resend invitation",
+      idle: m.settings_workspace_invite_resend(),
+      running: m.settings_workspace_invite_resending(),
+      completed: m.settings_workspace_invite_resent(),
+      toast: m.settings_workspace_invite_resent_toast(),
+      errorToast: m.settings_workspace_invite_resend_failed(),
     },
   }));
 
@@ -59,7 +61,9 @@
     cancelInvitationMutation.isPending || resendAction.status === "running",
   );
   const cancelTooltip = $derived(
-    cancelInvitationMutation.isPending ? "Cancelling invite" : "Cancel invite",
+    cancelInvitationMutation.isPending
+      ? m.settings_workspace_invite_cancelling()
+      : m.settings_workspace_invite_cancel(),
   );
 
   const resendInvitation = () => resendInvitationMutation.mutateAsync({ invitationId });
@@ -69,7 +73,7 @@
       await cancelInvitationMutation.mutateAsync({ invitationId });
       cancelDialogOpen = false;
     } catch {
-      toast.error("Failed to cancel invitation");
+      toast.error(m.settings_workspace_invite_cancel_failed());
     }
   };
 </script>
@@ -81,7 +85,7 @@
     size="icon"
     class="size-8 p-0"
     disabled={isRunning}
-    aria-label="Resend invite"
+    aria-label={m.settings_workspace_invite_resend()}
   >
     <Send class="size-4" />
   </AsyncActionButton>
@@ -95,7 +99,7 @@
           size="icon"
           class="size-8 p-0 text-destructive hover:text-destructive"
           disabled={isRunning}
-          aria-label="Cancel invite"
+          aria-label={m.settings_workspace_invite_cancel()}
           onclick={() => {
             cancelTooltipOpen = false;
             cancelDialogOpen = true;
@@ -111,15 +115,14 @@
   <AlertDialog.Root bind:open={cancelDialogOpen}>
     <AlertDialog.Content>
       <AlertDialog.Header>
-        <AlertDialog.Title>Cancel invite?</AlertDialog.Title>
+        <AlertDialog.Title>{m.settings_workspace_invite_cancel_title()}</AlertDialog.Title>
         <AlertDialog.Description>
-          This will revoke the pending invite. They will no longer be able to join without being
-          re-invited.
+          {m.settings_workspace_invite_cancel_description()}
         </AlertDialog.Description>
       </AlertDialog.Header>
       <AlertDialog.Footer>
         <AlertDialog.Cancel disabled={cancelInvitationMutation.isPending}
-          >Keep invite</AlertDialog.Cancel
+          >{m.settings_workspace_invite_keep()}</AlertDialog.Cancel
         >
         <AlertDialog.Action
           class={buttonVariants({ variant: "destructive" })}
@@ -128,9 +131,9 @@
         >
           {#if cancelInvitationMutation.isPending}
             <LoaderCircle class="mr-2 size-4 animate-spin" />
-            Please wait...
+            {m.common_status_please_wait()}
           {:else}
-            Cancel invite
+            {m.settings_workspace_invite_cancel()}
           {/if}
         </AlertDialog.Action>
       </AlertDialog.Footer>

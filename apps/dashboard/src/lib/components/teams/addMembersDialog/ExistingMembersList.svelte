@@ -2,6 +2,7 @@
   import type { QueryResultType, TeamRole } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { AlertDialog, buttonVariants, ScrollArea, Select } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
@@ -33,12 +34,12 @@
         role: role as TeamRole,
       }),
     );
-    server.catch(standardErrorHandlerFactory("Failed to update role"));
+    server.catch(standardErrorHandlerFactory(m.common_feedback_update_role_failed()));
 
     try {
       await client;
     } catch (error) {
-      standardErrorHandler("Failed to update role", error);
+      standardErrorHandler(m.common_feedback_update_role_failed(), error);
     }
   };
 
@@ -50,10 +51,10 @@
       const { client, server } = z.mutate(
         mutators.teamMember.remove({ teamSlug: slug, memberId: pendingRemoveMemberId }),
       );
-      server.catch(standardErrorHandlerFactory("Failed to remove member"));
+      server.catch(standardErrorHandlerFactory(m.common_feedback_remove_member_failed()));
       await client;
     } catch (error) {
-      standardErrorHandler("Failed to remove member", error);
+      standardErrorHandler(m.common_feedback_remove_member_failed(), error);
     } finally {
       pendingRemoveMemberId = null;
     }
@@ -73,15 +74,14 @@
 >
   <AlertDialog.Content>
     <AlertDialog.Header>
-      <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
+      <AlertDialog.Title>{m.common_feedback_are_you_absolutely_sure()}</AlertDialog.Title>
       <AlertDialog.Description class="mb-2">
-        This action cannot be undone. This will permanently remove this user from your circle. They
-        can only be added back if you re-invite them.
+        {m.circles_members_remove_description()}
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel disabled={isRemoving} onclick={() => (pendingRemoveMemberId = null)}>
-        Cancel
+        {m.common_actions_cancel()}
       </AlertDialog.Cancel>
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
@@ -90,9 +90,9 @@
       >
         {#if isRemoving}
           <LoaderCircle class="mr-2 size-4 animate-spin" />
-          Please wait...
+          {m.common_status_please_wait()}
         {:else}
-          Continue
+          {m.common_actions_continue()}
         {/if}
       </AlertDialog.Action>
     </AlertDialog.Footer>
@@ -101,7 +101,9 @@
 
 {#if existingMembers.length > 0 || loading}
   <div class="flex flex-col gap-2">
-    <p class="text-sm font-medium text-muted-foreground">People already in {circleName}</p>
+    <p class="text-sm font-medium text-muted-foreground">
+      {m.circles_add_members_existing_heading({ circleName })}
+    </p>
     {#if existingMembers.length > 0}
       <ScrollArea.Root class="-mr-4 max-h-60" scrollbarYClasses="mr-0">
         <div class="flex flex-col gap-1 pr-4">
@@ -129,13 +131,13 @@
                     {teamMember.role.charAt(0).toUpperCase() + teamMember.role.slice(1)}
                   </Select.Trigger>
                   <Select.Content>
-                    <Select.Item value="admin">Admin</Select.Item>
-                    <Select.Item value="member">Member</Select.Item>
+                    <Select.Item value="admin">{m.common_labels_admin()}</Select.Item>
+                    <Select.Item value="member">{m.common_labels_member()}</Select.Item>
                   </Select.Content>
                 </Select.Root>
                 <button
                   type="button"
-                  aria-label="Remove member"
+                  aria-label={m.common_actions_remove_member()}
                   disabled={teamMember.role === "owner"}
                   class="rounded-sm p-0.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
                   onclick={() => requestRemoval(teamMember.memberId)}
@@ -150,7 +152,7 @@
     {:else}
       <div class="flex items-center gap-2 py-2 text-sm text-muted-foreground" role="status">
         <LoaderCircle class="size-4 animate-spin" />
-        Loading current members…
+        {m.circles_add_members_loading_existing()}
       </div>
     {/if}
   </div>

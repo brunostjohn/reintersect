@@ -1,0 +1,8 @@
+{
+  "common_counts_show_more_repositories": "{count, plural, one {Show {count} more repository} other {Show {count} more repositories}}",
+  "common_counts_position": "{current} of {total}",
+  "common_counts_messages": "{count, plural, one {{count} message} other {{count} messages}}",
+  "common_counts_replies": "{count, plural, one {{count} reply} other {{count} replies}}",
+  "common_counts_repositories": "{count, plural, one {{count} repository} other {{count} repositories}}",
+  "common_counts_linked": "{count} linked"
+}

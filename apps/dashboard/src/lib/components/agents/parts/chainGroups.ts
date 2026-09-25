@@ -1,5 +1,6 @@
 import type { CodingToolName, CodingToolPart, FileChange } from "./codingActivity";
 import type { ChainPart, IndexedChainPart } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { Array } from "effect";
 import {
   displayInputPath,
@@ -241,11 +242,11 @@ const countedLabel = ({ before, count, after }: CountedLabelParts) => `${before}
 
 export const readGroupLabelParts = (parts: ReadonlyArray<GroupedCodingPart>): CountedLabelParts => {
   const count = Math.max(distinctReadPaths(parts).length, 1);
-  const noun = count === 1 ? "file" : "files";
+  const noun = m.agents_activity_group_files_unit({ count });
   const ongoing = isReadGroupOngoing(parts);
 
   return {
-    before: ongoing ? "Reading" : "Read",
+    before: ongoing ? m.agents_activity_group_reading() : m.agents_activity_group_read(),
     count,
     after: ongoing ? `${noun}${ELLIPSIS}` : `${noun}.`,
   };
@@ -284,8 +285,14 @@ export const pendingMutationPaths = (parts: ReadonlyArray<GroupedCodingPart>) =>
   );
 
 const MUTATION_VERBS = {
-  editing: { ongoing: "Editing", settled: "Edited" },
-  changing: { ongoing: "Changing", settled: "Changed" },
+  editing: {
+    ongoing: m.agents_activity_group_editing(),
+    settled: m.agents_activity_group_edited(),
+  },
+  changing: {
+    ongoing: m.agents_activity_group_changing(),
+    settled: m.agents_activity_group_changed(),
+  },
 } as const;
 
 export const mutationGroupLabelParts = (
@@ -294,7 +301,7 @@ export const mutationGroupLabelParts = (
   const changes = pooledFileChanges(parts);
   const settledPaths = changes.map(({ change }) => change.path);
   const count = Math.max(Array.dedupe([...settledPaths, ...pendingMutationPaths(parts)]).length, 1);
-  const noun = count === 1 ? "file" : "files";
+  const noun = m.agents_activity_group_files_unit({ count });
   const editing = changes.every(({ change }) => change.status === "modified");
 
   const verbs = editing ? MUTATION_VERBS.editing : MUTATION_VERBS.changing;
@@ -328,15 +335,24 @@ export const isExplorationGroupOngoing = (parts: ReadonlyArray<GroupedCodingPart
 type ExplorationKind = "search" | "list" | "mixed";
 
 const EXPLORATION_ONGOING = {
-  search: `Searching files${ELLIPSIS}`,
-  list: `Listing directories${ELLIPSIS}`,
-  mixed: `Exploring the repository${ELLIPSIS}`,
+  search: `${m.agents_activity_coding_searching_files()}${ELLIPSIS}`,
+  list: `${m.agents_activity_group_listing_directories()}${ELLIPSIS}`,
+  mixed: `${m.agents_activity_group_exploring_repository()}${ELLIPSIS}`,
 } as const;
 
 const EXPLORATION_SETTLED = {
-  search: { before: "Searched files for", one: "pattern.", many: "patterns." },
-  list: { before: "Listed", one: "directory.", many: "directories." },
-  mixed: { before: "Explored", one: "path.", many: "paths." },
+  search: {
+    before: m.agents_activity_group_searched_files_for(),
+    after: m.agents_activity_group_patterns_unit,
+  },
+  list: {
+    before: m.agents_activity_group_listed(),
+    after: m.agents_activity_group_directories_unit,
+  },
+  mixed: {
+    before: m.agents_activity_group_explored(),
+    after: m.agents_activity_group_paths_unit,
+  },
 } as const;
 
 const explorationKind = (parts: ReadonlyArray<GroupedCodingPart>): ExplorationKind => {
@@ -353,7 +369,7 @@ export const explorationGroupLabelParts = (parts: ReadonlyArray<GroupedCodingPar
   const count = Math.max(distinctExplorationSubjects(parts).length, 1);
   const settled = EXPLORATION_SETTLED[explorationKind(parts)];
 
-  return { before: settled.before, count, after: count === 1 ? settled.one : settled.many };
+  return { before: settled.before, count, after: settled.after({ count }) };
 };
 
 export const explorationGroupLabel = (parts: ReadonlyArray<GroupedCodingPart>) => {
@@ -369,7 +385,11 @@ export const commandGroupLabelParts = (
 ): CountedLabelParts => {
   const count = parts.length;
 
-  return { before: "Ran", count, after: count === 1 ? "command." : "commands." };
+  return {
+    before: m.agents_activity_group_ran(),
+    count,
+    after: m.agents_activity_group_commands_unit({ count }),
+  };
 };
 
 export const commandGroupLabel = (parts: ReadonlyArray<GroupedCodingPart>) =>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import MessagesSquare from "@lucide/svelte/icons/messages-square";
+  import { m } from "@reintersect/copy/messages";
   import { BlobatarAvatar, useTimestamp } from "@reintersect/ui";
 
   interface Props {
@@ -15,7 +16,7 @@
   const { id, title, ownerName, messageCount, lastMessageAt, sharedLabel, href }: Props = $props();
 
   const timestamp = useTimestamp(() => ({ time: new Date(lastMessageAt ?? 0), live: false }));
-  const messageLabel = $derived(messageCount === 1 ? "1 message" : `${messageCount} messages`);
+  const messageLabel = $derived(m.common_counts_messages({ count: messageCount }));
 </script>
 
 <div class="flex min-w-0 flex-col gap-2.5 px-4 py-3.5">
@@ -24,7 +25,7 @@
     <div class="min-w-0">
       <p class="truncate text-sm font-medium leading-tight text-foreground">{title}</p>
       <p class="mt-1 truncate text-xs leading-tight text-muted-foreground">
-        Started by {ownerName}
+        {m.mentions_agent_conversation_card_started_by({ ownerName })}
       </p>
     </div>
   </div>
@@ -47,7 +48,7 @@
       {href}
       class="mt-0.5 flex min-h-9 w-full items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white no-underline transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
     >
-      Open conversation
+      {m.mentions_agent_conversation_card_open()}
     </a>
   {/if}
 </div>

@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { Debounced } from "runed";
@@ -65,12 +66,12 @@
     if (!allMembers) return [];
     const terms = searchValue.current?.trim().toLowerCase().split(/\s+/).filter(Boolean) ?? [];
     if (search.trim() && terms.length === 0) return [];
-    return allMembers.filter((m) => {
-      if (!m.user || selectedMembers.has(m.id)) return false;
-      if (existingMembers.some((tm) => tm.member?.userId === m.userId)) return false;
+    return allMembers.filter((member) => {
+      if (!member.user || selectedMembers.has(member.id)) return false;
+      if (existingMembers.some((tm) => tm.member?.userId === member.userId)) return false;
       if (terms.length === 0) return true;
-      const name = m.user.name.toLowerCase();
-      const email = m.user.email?.toLowerCase() ?? "";
+      const name = member.user.name.toLowerCase();
+      const email = member.user.email?.toLowerCase() ?? "";
       return terms.every((t) => name.includes(t) || email.includes(t));
     });
   });
@@ -110,7 +111,7 @@
     const { client, server } = z.mutate(
       mutators.teamMember.batchAdd({ slug, members, createdAt: Date.now() }),
     );
-    const reportFailure = standardErrorHandlerFactory("Failed to add members");
+    const reportFailure = standardErrorHandlerFactory(m.circles_add_members_failed());
 
     server.then((result) => {
       if (result.type === "error") reportFailure(result.error);
@@ -152,7 +153,7 @@
     <Drawer.Content class="max-h-[90dvh] overflow-hidden" onClosed={handleClosed}>
       <Drawer.Header class="text-left">
         <Drawer.Title class="pb-3 text-2xl font-bold"
-          >Add people to {circleDisplayName}.</Drawer.Title
+          >{m.circles_add_members_title({ circleName: circleDisplayName })}</Drawer.Title
         >
       </Drawer.Header>
 
@@ -167,7 +168,7 @@
     <Dialog.Content class="sm:max-w-lg" onClosed={handleClosed}>
       <Dialog.Header>
         <Dialog.Title class="pb-3 text-2xl font-bold"
-          >Add people to {circleDisplayName}.</Dialog.Title
+          >{m.circles_add_members_title({ circleName: circleDisplayName })}</Dialog.Title
         >
       </Dialog.Header>
 
@@ -210,9 +211,9 @@
   >
     {#if isPending}
       <LoaderCircle class="size-4 animate-spin" />
-      Inviting...
+      {m.common_status_inviting()}
     {:else}
-      Invite
+      {m.common_actions_invite()}
     {/if}
   </Button>
 {/snippet}

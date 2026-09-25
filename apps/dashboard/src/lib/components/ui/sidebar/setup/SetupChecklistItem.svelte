@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SetupItem, SetupItemId } from "$lib/components/setup";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
   import { labelSegments, SETUP_ITEM_ICONS } from "$lib/components/setup";
 
@@ -39,7 +40,7 @@
   </Sidebar.MenuButton>
   <Sidebar.MenuAction
     showOnHover
-    aria-label={`Skip ${item.label}`}
+    aria-label={m.sidebar_setup_skip_item({ label: item.label })}
     data-setup-skip={item.id}
     onclick={() => onSkip(item.id)}
   >

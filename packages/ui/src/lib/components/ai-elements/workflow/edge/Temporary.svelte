@@ -16,6 +16,7 @@
       })[0],
   );
 
+  // i18n-ignore: debug inspect label
   $inspect(edgePath, "Edge path");
 </script>
 

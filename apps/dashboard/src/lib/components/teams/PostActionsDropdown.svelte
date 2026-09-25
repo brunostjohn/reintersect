@@ -1,5 +1,6 @@
 <script lang="ts">
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { m } from "@reintersect/copy/messages";
   import { cn, DropdownContextMenu, mergeProps, Tooltip } from "@reintersect/ui";
 
   interface Props {
@@ -20,7 +21,7 @@
       "group flex aspect-square items-center justify-center rounded-full transition-colors hover:bg-muted hover:text-foreground",
       variant === "floating" ? "size-11" : "size-7",
     )}
-    aria-label="More options"
+    aria-label={m.common_a11y_more_options()}
   >
     <Ellipsis
       class={cn(variant === "floating" ? "!size-5" : "!size-4", "text-muted-foreground hover:text-foreground")}
@@ -37,7 +38,7 @@
             {@render moreOptionsButton(mergeProps(tooltipProps, dropdownProps))}
           {/snippet}
         </Tooltip.Trigger>
-        <Tooltip.Content>More options</Tooltip.Content>
+        <Tooltip.Content>{m.common_a11y_more_options()}</Tooltip.Content>
       </Tooltip.Root>
     {/snippet}
   </DropdownContextMenu.Button>

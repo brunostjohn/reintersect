@@ -8,6 +8,7 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import Trash from "@lucide/svelte/icons/trash";
+  import { m } from "@reintersect/copy/messages";
   import { getReplyPermalink } from "@reintersect/effect/schema";
   import { DropdownContextMenu, IsPhone } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -77,7 +78,7 @@
 />
 
 <DropdownContextMenu.Content
-  mobileAccessibleLabel="Reply actions"
+  mobileAccessibleLabel={m.circles_reply_actions_label()}
   onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
 >
   <RichContentContextMenuItems />
@@ -85,23 +86,23 @@
   {#if isAuthor}
     <DropdownContextMenu.Item closeOnSelect onSelect={onEdit} contextMenuClass="lg:hidden">
       <Pencil class="mr-2 size-4" />
-      Edit reply
+      {m.circles_reply_edit()}
     </DropdownContextMenu.Item>
   {/if}
 
   {#if onReplySelect}
     <DropdownContextMenu.Item onlyContextMenu closeOnSelect onSelect={onReplySelect}>
       <ReplyIcon class="mr-2 size-4" />
-      Reply{isSubReply ? " to this thread" : ""}
+      {isSubReply ? m.circles_reply_to_this_thread() : m.common_actions_reply()}
     </DropdownContextMenu.Item>
   {/if}
 
   <DropdownContextMenu.Item closeOnSelect onSelect={handleCopyLink}>
     <LinkIcon class="mr-2 size-4" />
-    Copy link
+    {m.common_actions_copy_link()}
   </DropdownContextMenu.Item>
   <SharePermalinkMenuItem
-    label="Share reply"
+    label={m.circles_reply_share()}
     getShareData={() =>
       getReplyShareData({
         origin: window.location.origin,
@@ -123,7 +124,7 @@
           void decisions.resolve({ mode: "reply_and_resolve", replyId: reply.id }, "reply_menu")}
       >
         <Gavel class="mr-2 size-4" />
-        {decisions.decided ? "Update decision using this reply" : "Resolve using this reply"}
+        {decisions.decided ? m.circles_reply_update_decision() : m.circles_reply_resolve()}
       </DropdownContextMenu.Item>
     {/if}
     {#if executeIntent.enabled}
@@ -131,7 +132,7 @@
         closeOnSelect
         disabled={executeIntent.blockedReason !== undefined || executeIntent.pending}
         describedBy={executeIntent.blockedReason === undefined ? undefined : EXECUTE_REASON_ID}
-        textValue="Execute using this reply"
+        textValue={m.circles_reply_execute()}
         class={executeIntent.blockedReason === undefined
           ? undefined
           : "flex-col items-start gap-0.5 whitespace-normal"}
@@ -139,7 +140,7 @@
       >
         <span class="flex items-center">
           <Bot class="mr-2 size-4" />
-          Execute using this reply
+          {m.circles_reply_execute()}
         </span>
         {#if executeIntent.blockedReason !== undefined}
           <span
@@ -160,10 +161,10 @@
   >
     {#if notificationMute.isMuted}
       <Bell class="mr-2 size-4" />
-      Unmute notifications
+      {m.common_actions_unmute_notifications()}
     {:else}
       <BellOff class="mr-2 size-4" />
-      Mute notifications
+      {m.common_actions_mute_notifications()}
     {/if}
   </DropdownContextMenu.Item>
 
@@ -171,7 +172,7 @@
     <DropdownContextMenu.Separator />
     <DropdownContextMenu.Item closeOnSelect destructive onSelect={onDelete}>
       <Trash class="mr-2 size-4" />
-      Delete reply
+      {m.circles_reply_delete()}
     </DropdownContextMenu.Item>
   {/if}
 </DropdownContextMenu.Content>

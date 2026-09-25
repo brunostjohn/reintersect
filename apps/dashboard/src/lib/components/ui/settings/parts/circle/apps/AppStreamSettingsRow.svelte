@@ -6,6 +6,7 @@
   import Link from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, Dropdown, Timestamp } from "@reintersect/ui";
   import { AppStreamAvatar } from "$lib/components/identity";
   import { actorIdentity } from "$lib/identity/actorIdentity";
@@ -29,26 +30,30 @@
   const revoked = $derived(stream.revokedAt !== null);
   const failing = $derived(isAppStreamFailing(stream));
   const status = $derived.by(() => {
-    if (revoked) return { label: "Revoked", dot: "bg-destructive" };
-    if (failing) return { label: "Failing", dot: "bg-amber-500" };
+    if (revoked) return { label: m.common_status_revoked(), dot: "bg-destructive" };
+    if (failing) return { label: m.settings_circle_apps_status_failing(), dot: "bg-amber-500" };
 
-    return { label: "Active", dot: "bg-emerald-500" };
+    return { label: m.settings_circle_apps_status_active(), dot: "bg-emerald-500" };
   });
 </script>
 
 {#snippet meta(className: string)}
   <p class={className}>
-    <span>{stream.delivery === "instant" ? "Instant" : "Digest"}</span>
+    <span>
+      {stream.delivery === "instant"
+        ? m.settings_circle_apps_delivery_instant()
+        : m.settings_circle_apps_delivery_digest()}
+    </span>
     {#if !failing}
       <span aria-hidden="true">·</span>
       {#if stream.lastEventAt === null}
-        <span>No events yet</span>
+        <span>{m.settings_circle_apps_no_events()}</span>
       {:else}
         <Timestamp
           time={stream.lastEventAt}
           format="compact"
           size="xs"
-          tooltipPrefix="Last event"
+          tooltipPrefix={m.settings_circle_apps_last_event_tooltip()}
           class="text-[13px] tabular-nums text-muted-foreground"
         />
       {/if}
@@ -82,7 +87,7 @@
         <p
           class="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] text-amber-600 dark:text-amber-400"
         >
-          <span>Last event failed</span>
+          <span>{m.settings_circle_apps_last_event_failed()}</span>
           {#if stream.lastFailureReason !== null}
             <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
               <span aria-hidden="true">·</span>
@@ -95,7 +100,7 @@
               time={stream.lastFailureAt}
               format="compact"
               size="xs"
-              tooltipPrefix="Failed"
+              tooltipPrefix={m.settings_circle_apps_failed_at_tooltip()}
               class="text-[13px] tabular-nums text-amber-600 dark:text-amber-400"
             />
           </span>
@@ -114,7 +119,7 @@
             variant="ghost"
             size="icon"
             class="size-8 shrink-0 text-muted-foreground"
-            aria-label={`Actions for ${stream.name}`}
+            aria-label={m.common_a11y_actions_for({ name: stream.name })}
           >
             <Ellipsis class="size-4" />
           </Button>
@@ -126,15 +131,15 @@
           onSelect={() => copyUrl.copy(stream.id)}
         >
           <Link class="mr-2 size-4" />
-          Copy URL
+          {m.settings_circle_apps_copy_url()}
         </Dropdown.Item>
         <Dropdown.Item onSelect={() => onedit?.(stream)}>
           <Pencil class="mr-2 size-4" />
-          Edit
+          {m.common_actions_edit()}
         </Dropdown.Item>
         <Dropdown.Item disabled={revoked} onSelect={() => onregenerate?.(stream)}>
           <RefreshCw class="mr-2 size-4" />
-          Regenerate URL
+          {m.settings_circle_apps_regenerate_url()}
         </Dropdown.Item>
         <Dropdown.Separator />
         <Dropdown.Item
@@ -143,7 +148,7 @@
           onSelect={() => onrevoke?.(stream)}
         >
           <Ban class="mr-2 size-4" />
-          Revoke
+          {m.settings_circle_apps_revoke()}
         </Dropdown.Item>
       </Dropdown.Content>
     </Dropdown.Root>

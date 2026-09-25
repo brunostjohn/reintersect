@@ -2,6 +2,7 @@
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import type { ConversationPanelState } from "./panelState.svelte";
   import Plus from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, DropdownContextMenu, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
   import Shortcut from "$lib/components/Shortcut.svelte";
   import { PANEL_TAB_KIND_LIST } from "./tabKinds.ts";
@@ -38,20 +39,20 @@
                 <Button
                   {...mergeProps(tooltipProps, dropdownProps)}
                   variant="ghost"
-                  aria-label="New tab"
+                  aria-label={m.agents_panel_new_tab()}
                   class={triggerClass}
                 >
                   <Plus class="size-4" />
                 </Button>
               {/snippet}
             </Tooltip.Trigger>
-            <Tooltip.Content>New tab</Tooltip.Content>
+            <Tooltip.Content>{m.agents_panel_new_tab()}</Tooltip.Content>
           </Tooltip.Root>
         {/snippet}
       </DropdownContextMenu.Button>
     </DropdownContextMenu.Area>
     <DropdownContextMenu.Content
-      mobileAccessibleLabel="New tab"
+      mobileAccessibleLabel={m.agents_panel_new_tab()}
       dropdownAlign="end"
       dropdownSideOffset={6}
     >

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import type { ContinuityRow, DealtStarter } from "./engine";
+  import { m } from "@reintersect/copy/messages";
   import { Array, Option } from "effect";
   import { untrack } from "svelte";
   import { resolve } from "$app/paths";
@@ -242,9 +243,9 @@
         href={resolve("/settings/agents")}
         class="underline underline-offset-4 transition-colors hover:text-foreground"
       >
-        Connect a model provider
+        {m.agents_new_conversation_provider_hint_link()}
       </a>
-      to see suggestions.
+      {m.agents_new_conversation_provider_hint_suffix()}
     </p>
   {/if}
 </div>

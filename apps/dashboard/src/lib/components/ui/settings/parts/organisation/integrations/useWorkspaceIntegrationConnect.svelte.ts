@@ -1,6 +1,7 @@
 import type { IntegrationProviderValue } from "@reintersect/backend/schema";
 import type { WorkspaceIntegrationDefinition } from "./types";
 import type { useGranolaConnect } from "./useGranolaConnect.svelte";
+import { m } from "@reintersect/copy/messages";
 import { integrationProviderLabel } from "@reintersect/effect/schema";
 import { createMutation } from "@tanstack/svelte-query";
 import { Effect } from "effect";
@@ -50,7 +51,11 @@ class WorkspaceIntegrationConnectStore {
       window.location.assign(authorizeUrl);
     } catch {
       this.#connecting = null;
-      toast.error(`Failed to start connecting ${integrationProviderLabel(provider)}`);
+      toast.error(
+        m.settings_workspace_integrations_connect_failed({
+          providerLabel: integrationProviderLabel(provider),
+        }),
+      );
     }
   };
 }

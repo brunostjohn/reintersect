@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import {
     createTiptap,
     getContentStatus,
@@ -34,7 +35,7 @@
     content: editDrafts.get(editKey) ?? null,
     disableDefaultExtensions: true,
     autofocus: "end",
-    placeholder: "Edit message…",
+    placeholder: m.common_forms_edit_message_placeholder(),
     onSend: () => void handleConfirm(),
     onContentChangeSync: () => debouncedDraftUpdate(),
   });
@@ -51,12 +52,12 @@
     try {
       await client;
     } catch (e) {
-      standardErrorHandlerFactory("Failed to edit message")(e);
+      standardErrorHandlerFactory(m.dms_edit_failed())(e);
       return;
     }
     void server
       .then(() => rowSync?.refresh(messageId))
-      .catch(standardErrorHandlerFactory("Failed to edit message"));
+      .catch(standardErrorHandlerFactory(m.dms_edit_failed()));
 
     editDrafts.confirm(editKey);
   };
@@ -86,17 +87,19 @@
   </div>
   <div class="flex items-center gap-2 py-1 text-xs text-muted-foreground">
     <button type="button" onclick={handleCancel}>
-      Escape to
+      {m.dms_edit_escape_to()}
       <span class="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
-        >Cancel</span
+        >{m.common_actions_cancel()}</span
       >
     </button>
     <span class="text-muted-foreground/50">·</span>
     <button type="button" onclick={() => handleConfirm()}>
-      {sendKeys.messagesSendOnEnter ? "Enter" : `${cmdOrCtrl} Enter`}
-      to
+      {sendKeys.messagesSendOnEnter
+        ? m.common_labels_enter_key()
+        : m.common_labels_modifier_enter_key({ modifier: cmdOrCtrl })}
+      {m.dms_edit_to()}
       <span class="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
-        >Save</span
+        >{m.common_actions_save()}</span
       >
     </button>
   </div>

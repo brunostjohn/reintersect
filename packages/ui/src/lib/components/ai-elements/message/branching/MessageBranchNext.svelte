@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Button, type ButtonProps } from "#lib/components/ui/button/index.js";
   import { cn } from "#lib/utils.js";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -20,7 +21,7 @@
 </script>
 
 <Button
-  aria-label="Next branch"
+  aria-label={m.ui_branch_next()}
   disabled={isDisabled}
   onclick={() => branchContext.goToNext()}
   size="icon"

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import * as Code from "#lib/components/ai-elements/code/index.js";
 
@@ -16,7 +17,9 @@
 </script>
 
 <div {id} class={cn("space-y-2 overflow-hidden p-4", className)} {...restProps}>
-  <h4 class="text-muted-foreground text-xs font-medium tracking-wide uppercase">Parameters</h4>
+  <h4 class="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+    {m.ui_tool_parameters()}
+  </h4>
   <div class="bg-muted/50 rounded-md">
     <Code.Root code={formattedInput} lang="json" hideLines> <Code.CopyButton /> </Code.Root>
   </div>

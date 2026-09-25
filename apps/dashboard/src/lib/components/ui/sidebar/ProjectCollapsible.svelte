@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Collapsible, Sidebar } from "@reintersect/ui";
 
   interface Props {
@@ -27,7 +28,9 @@
     <Collapsible.Content>
       <Sidebar.MenuSub>
         <Sidebar.MenuSubItem>
-          <Sidebar.MenuSubButton> <a href="/projects/{id}">Sub Item 1</a> </Sidebar.MenuSubButton>
+          <Sidebar.MenuSubButton>
+            <a href="/projects/{id}">{m.sidebar_projects_placeholder_sub_item()}</a>
+          </Sidebar.MenuSubButton>
         </Sidebar.MenuSubItem>
       </Sidebar.MenuSub>
     </Collapsible.Content>

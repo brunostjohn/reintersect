@@ -1,6 +1,7 @@
 import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
 import type { GenerationControlState } from "./useGenerationControl.svelte";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { createUlid } from "@reintersect/database/ulid";
 import { mutators, queries } from "@reintersect/zero";
 import { useZeroQuery } from "@reintersect/zero-svelte";
@@ -31,31 +32,31 @@ export class ConversationQueueState {
 
   readonly #remove = useZeroMutation(() => ({
     mutator: mutators.ai.removeQueuedMessage,
-    errorMessage: "Couldn't remove that message from the queue",
+    errorMessage: m.agents_queue_remove_failed(),
     key: (args: { id: string }) => args.id,
   }));
 
   readonly #reorder = useZeroMutation(() => ({
     mutator: mutators.ai.reorderQueuedMessage,
-    errorMessage: "Couldn't reorder the queue",
+    errorMessage: m.agents_queue_reorder_failed(),
     key: (args: { id: string }) => args.id,
   }));
 
   readonly #sendNow = useZeroMutation(() => ({
     mutator: mutators.ai.sendQueuedMessageNow,
-    errorMessage: "Couldn't send that queued message",
+    errorMessage: m.agents_queue_send_now_failed(),
     key: (args: { queuedMessageId: string }) => args.queuedMessageId,
   }));
 
   readonly #compactNow = useZeroMutation(() => ({
     mutator: mutators.ai.compactConversation,
-    errorMessage: "Couldn't run the queued compaction",
+    errorMessage: m.agents_queue_compact_failed(),
     key: (args: { queuedMessageId?: string }) => args.queuedMessageId ?? "",
   }));
 
   readonly #resume = useZeroMutation(() => ({
     mutator: mutators.ai.resumeQueue,
-    errorMessage: "Couldn't resume the queue",
+    errorMessage: m.agents_queue_resume_failed(),
     key: (args: { conversationId: string }) => args.conversationId,
   }));
 
@@ -139,7 +140,7 @@ export class ConversationQueueState {
 
     if (this.#items.some((item) => item.id === queuedMessageId && item.kind === "Compact")) {
       if (generation.isGenerating || generation.isPending || generation.isStopping) {
-        toast.info("Stop the current turn to compact now");
+        toast.info(m.agents_queue_stop_turn_to_compact());
         return;
       }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import {
     getContextValue,
@@ -37,7 +38,7 @@
   {@render children?.()}
 {:else if cacheTokens}
   <div class={cn("flex items-center justify-between text-xs", className)} {...props}>
-    <span class="text-muted-foreground">Cache</span>
+    <span class="text-muted-foreground">{m.ui_context_cache()}</span>
     <TokensWithCost tokens={cacheTokens} costText={cacheCostText} />
   </div>
 {/if}

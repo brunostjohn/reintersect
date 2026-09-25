@@ -1,6 +1,7 @@
 <script lang="ts">
   import AlarmClock from "@lucide/svelte/icons/alarm-clock";
   import Calendar from "@lucide/svelte/icons/calendar";
+  import { m } from "@reintersect/copy/messages";
   import { ContextMenu, Dropdown } from "@reintersect/ui";
   import SatansNlpTimeSelector from "$lib/components/notifications/SatansNLPTimeSelector.svelte";
 
@@ -72,15 +73,15 @@
       if (diffDays < 1) {
         if (diffHours < 1) {
           const diffMinutes = Math.round(diffMs / (1000 * 60));
-          return `in ${diffMinutes} minute${diffMinutes !== 1 ? "s" : ""}`;
+          return m.common_time_in_minutes({ count: diffMinutes });
         }
         const hours = Math.round(diffHours);
-        return `in ${hours} hour${hours !== 1 ? "s" : ""}`;
+        return m.common_time_in_hours({ count: hours });
       }
 
       // Tomorrow
       if (diffDays >= 1 && diffDays < 2) {
-        return "Tomorrow";
+        return m.notifications_remind_tomorrow();
       }
 
       // This week
@@ -90,12 +91,16 @@
 
       // Next week exactly
       if (isNextWeekExact()) {
-        return "next week";
+        return m.notifications_remind_next_week();
       }
 
       // Further than next week but this year
       if (adjustedDate.getFullYear() === now.getFullYear()) {
-        return `${getDayName(adjustedDate)} ${adjustedDate.getDate()} ${getMonthName(adjustedDate)}`;
+        return m.notifications_remind_day_date_month({
+          dayName: getDayName(adjustedDate),
+          dayOfMonth: adjustedDate.getDate(),
+          monthName: getMonthName(adjustedDate),
+        });
       }
 
       // Next year or beyond
@@ -109,39 +114,50 @@
     if (diffDays < 1) {
       // Show time only if more than 2 hours in the future
       if (diffHours > 2) {
-        return `at ${timeStr}`;
+        return m.notifications_remind_at_time({ time: timeStr });
       }
       // For 2 hours or less, still show relative time
       if (diffHours < 1) {
         const diffMinutes = Math.round(diffMs / (1000 * 60));
-        return `in ${diffMinutes} minute${diffMinutes !== 1 ? "s" : ""}`;
+        return m.common_time_in_minutes({ count: diffMinutes });
       }
       const hours = Math.round(diffHours);
-      return `in ${hours} hour${hours !== 1 ? "s" : ""}`;
+      return m.common_time_in_hours({ count: hours });
     }
 
     // Tomorrow with different time
     if (diffDays >= 1 && diffDays < 2) {
-      return `Tomorrow at ${timeStr}`;
+      return m.notifications_remind_tomorrow_at_time({ time: timeStr });
     }
 
     // This week with different time
     if (diffDays < 7 && adjustedDate.getDay() !== now.getDay()) {
-      return `${getDayName(adjustedDate)} at ${timeStr}`;
+      return m.notifications_remind_day_at_time({
+        dayName: getDayName(adjustedDate),
+        time: timeStr,
+      });
     }
 
     // Next week exactly but different time
     if (isNextWeekExact()) {
-      return `${timeStr} next week`;
+      return m.notifications_remind_time_next_week({ time: timeStr });
     }
 
     // Further than next week but this year
     if (adjustedDate.getFullYear() === now.getFullYear()) {
-      return `${timeStr} ${getDayName(adjustedDate)} ${adjustedDate.getDate()} ${getMonthName(adjustedDate)}`;
+      return m.notifications_remind_time_day_date_month({
+        time: timeStr,
+        dayName: getDayName(adjustedDate),
+        dayOfMonth: adjustedDate.getDate(),
+        monthName: getMonthName(adjustedDate),
+      });
     }
 
     // Next year or beyond
-    return `${timeStr} ${adjustedDate.toLocaleDateString("en-GB")}`;
+    return m.notifications_remind_time_date({
+      time: timeStr,
+      date: adjustedDate.toLocaleDateString("en-GB"),
+    });
   };
 
   // Normalize the date to the next occurrence if it's in the past
@@ -180,7 +196,7 @@
   <ContextMenu.Sub>
     <ContextMenu.SubTrigger>
       <AlarmClock class="mr-4 size-4" />
-      Remind me later
+      {m.notifications_remind_me_later()}
     </ContextMenu.SubTrigger>
     <ContextMenu.SubContent class="w-64" side="right" align="start">
       <SatansNlpTimeSelector bind:this={satansNlpTimeSelector} onParsed={handleParsed} />
@@ -192,7 +208,7 @@
     <Dropdown.Sub>
       <Dropdown.SubTrigger>
         <AlarmClock class="mr-4 size-4" />
-        Remind me later
+        {m.notifications_remind_me_later()}
       </Dropdown.SubTrigger>
       <Dropdown.SubContent class="w-64" side="left" align="start">
         <SatansNlpTimeSelector bind:this={satansNlpTimeSelector} onParsed={handleParsed} />
@@ -208,19 +224,19 @@
       variant,
       () => onPick(new Date(Date.now() + 5 * 60 * 1000)),
       Calendar,
-      "In 5 minutes"
+      m.notifications_remind_in_five_minutes()
     )}
     {@render item(
       variant,
       () => onPick(new Date(Date.now() + 60 * 60 * 1000)),
       Calendar,
-      "In an hour"
+      m.notifications_remind_in_an_hour()
     )}
     {@render item(
       variant,
       () => onPick(new Date(Date.now() + 24 * 60 * 60 * 1000)),
       Calendar,
-      "Tomorrow"
+      m.notifications_remind_tomorrow()
     )}
   {:else if normalizedDate}
     {@render item(variant, () => onPick(normalizedDate), Calendar, formatDate(normalizedDate))}

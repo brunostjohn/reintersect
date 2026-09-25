@@ -1,12 +1,13 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { OnboardingShell, OrganisationForm, useOnboardingFlow } from "$lib/components/onboarding";
 
   const flow = useOnboardingFlow();
 </script>
 
 <OnboardingShell
-  title="Name your workspace"
-  description="Everyone you invite joins this workspace. You can change the name and logo later in Settings."
+  title={m.onboarding_workspace_title()}
+  description={m.onboarding_workspace_description()}
 >
   <OrganisationForm hideHeader onCreated={() => flow.continue()} />
 </OnboardingShell>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { m } from "@reintersect/copy/messages";
   import { getContext, tick } from "svelte";
   import { dropdownOrContextMenuContextKey } from "#lib/components/dropdownContextMenu/utils/contextKeys.js";
   import { getContextMenuInvocationState } from "#lib/components/dropdownContextMenu/utils/contextMenuInvocation.js";
@@ -85,7 +86,7 @@
     }}
   >
     <Drawer.Title class="sr-only">{title}</Drawer.Title>
-    <Drawer.Description class="sr-only">Choose an action.</Drawer.Description>
+    <Drawer.Description class="sr-only">{m.ui_action_sheet_description()}</Drawer.Description>
     <div class="min-h-0 overflow-y-auto overscroll-contain pt-4">
       {@render children?.()}
     </div>

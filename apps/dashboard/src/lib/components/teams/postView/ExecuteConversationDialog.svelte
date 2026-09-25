@@ -3,6 +3,7 @@
   import type { ExecuteSource } from "$lib/analytics/types";
   import type { AgentModelSelection } from "$lib/preferences/agentModel.svelte";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { Button, Dialog } from "@reintersect/ui";
   import ModelSelector from "$lib/components/agents/composer/ModelSelector.svelte";
@@ -32,7 +33,7 @@
 
   const tiptap = createTiptap({
     type: "resolutionNote",
-    placeholder: "Anything to add? (optional)",
+    placeholder: m.circles_execute_note_placeholder(),
     autofocus: true,
     onSend: () => void handleExecute(),
   });
@@ -85,24 +86,24 @@
   >
     <Dialog.Header class="space-y-1.5 pr-8">
       <Dialog.Title class="text-base">
-        {focusReplyId === undefined ? "Execute this conversation?" : "Execute using this reply?"}
+        {focusReplyId === undefined
+          ? m.circles_execute_title()
+          : m.circles_execute_reply_title()}
       </Dialog.Title>
       <Dialog.Description class="text-sm">
         {#if focusReplyId === undefined}
-          Reintersect hands this to {agentNoun.indefinite}, which reads the conversation, works out
-          what needs doing and does it, asking first if it's unclear.
+          {m.circles_execute_description({ nounIndefinite: agentNoun.indefinite })}
         {:else}
-          Reintersect hands this to {agentNoun.indefinite}, which reads the conversation for
-          context, then does what that reply asks, asking first if it's unclear.
+          {m.circles_execute_reply_description({ nounIndefinite: agentNoun.indefinite })}
         {/if}
         {#if circle}
-          Everyone in {circle.emoji ?? ""} {circle.name} can follow along and reply.
+          {m.circles_execute_follow_along({ emoji: circle.emoji ?? "", name: circle.name })}
         {/if}
       </Dialog.Description>
     </Dialog.Header>
     <Dialog.Close
       class="absolute right-3 top-3 inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      aria-label="Close"
+      aria-label={m.common_actions_close()}
       disabled={submitting}
     >
       <X class="size-4" />
@@ -118,12 +119,12 @@
       <div class="space-y-1.5">
         <Tiptap
           controller={tiptap}
-          aria-label="Anything to add? (optional)"
+          aria-label={m.circles_execute_note_placeholder()}
           class="max-h-[40vh] w-full min-w-0 overflow-y-auto rounded-lg border border-input px-3 py-2"
           fuckYourPadding
         />
         <p class="text-xs text-muted-foreground">
-          Point it at what matters or set limits. Most conversations need nothing.
+          {m.circles_execute_note_hint()}
         </p>
       </div>
     {/if}
@@ -132,14 +133,16 @@
         <ModelSelector onModelChange={handleModelChange} />
       </div>
       <div class="flex items-center gap-2">
-        <Button variant="ghost" onclick={() => (open = false)} disabled={submitting}>Cancel</Button>
+        <Button variant="ghost" onclick={() => (open = false)} disabled={submitting}
+          >{m.common_actions_cancel()}</Button
+        >
         <Button
           class="bg-brand-600 text-white hover:bg-brand-700"
           onclick={handleExecute}
           disabled={submitting || selection === undefined || gate.blocked}
           {...testIdProps("executeConversationSubmit")}
         >
-          Execute
+          {m.circles_execute_action()}
         </Button>
       </div>
     </Dialog.Footer>

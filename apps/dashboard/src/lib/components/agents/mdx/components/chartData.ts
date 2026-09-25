@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { numberAttr, stringAttr } from "$lib/components/agents/mdx/attrs";
 
 export interface ChartPoint {
@@ -36,7 +37,7 @@ export const chartSlicesFrom = (points: readonly ChartPoint[]) => {
       : [
           ...points.slice(0, MAX_SLICES - 1),
           {
-            label: "Other",
+            label: m.agents_mdx_chart_other(),
             value: points.slice(MAX_SLICES - 1).reduce((sum, point) => sum + point.value, 0),
           },
         ];

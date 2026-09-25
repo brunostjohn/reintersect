@@ -1,5 +1,6 @@
 <script lang="ts">
   import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { EASE, type MultiChoiceReply } from "./lib";
 
@@ -35,7 +36,7 @@
       <span
         class="bg-muted dark:bg-muted/60 text-muted-foreground ring-card-foreground/10 mx-0.5 inline-flex items-center rounded-full px-2 py-0.5 align-middle text-xs font-medium ring-1 leading-none"
       >
-        Recommended
+        {m.agents_multi_choice_recommended()}
       </span>
     {/if}
     <span class="text-muted-foreground">{choice.replySubtitle}</span>

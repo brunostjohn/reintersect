@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { dev as svelteDev } from "$app/environment";
 import {
   isPortlessDashboardLocation,
@@ -43,7 +44,7 @@ export const ZERO_URL = resolveServiceUrl("zero", isPlaywright ? "4747" : "4848"
 
 export const MEILISEARCH_URL = resolveServiceUrl("search", isPlaywright ? "7707" : "7700");
 
-export const WORKSPACE_FALLBACK_NAME = "your workspace";
+export const WORKSPACE_FALLBACK_NAME = m.common_labels_your_workspace();
 
 // mode-watcher's own default storage key, restated here for the pre-paint theme bootstrap
 // in src/app.html, which cannot import anything. constants.test.ts pins the two together.

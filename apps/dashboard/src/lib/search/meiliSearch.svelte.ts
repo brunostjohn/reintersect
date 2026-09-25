@@ -46,6 +46,7 @@ interface SearchHitsOptions {
   signal: AbortSignal;
 }
 
+// i18n-ignore: abort error message, never rendered
 const abortError = () => new DOMException("The search was superseded", "AbortError");
 
 const searchHits = ({ token, userId, queries, signal }: SearchHitsOptions) =>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ButtonProps } from "@reintersect/ui";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { AlertDialog, Button, buttonVariants, Input } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
@@ -20,7 +21,7 @@
     name,
     slug,
     onSuccess,
-    triggerLabel = "Delete Circle",
+    triggerLabel = m.circles_delete_trigger(),
     triggerVariant = "destructive",
     triggerClass,
   }: Props = $props();
@@ -30,7 +31,7 @@
 
   const confirmationMatches = $derived(confirmationName === name);
   const deleteCircleMutation = useZeroMutation(() => ({
-    errorMessage: "Failed to delete circle",
+    errorMessage: m.circles_delete_failed(),
     mutator: mutators.team.delete,
     onSuccess: async () => {
       open = false;
@@ -59,20 +60,20 @@
   </AlertDialog.Trigger>
   <AlertDialog.Content>
     <AlertDialog.Header>
-      <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
+      <AlertDialog.Title>{m.common_feedback_are_you_absolutely_sure()}</AlertDialog.Title>
       <AlertDialog.Description>
-        This action cannot be undone. This will permanently delete the circle and remove all data
-        associated with it. This includes all posts, comments, and other data. We cannot recover
-        this data once it is deleted.
+        {m.circles_delete_description()}
       </AlertDialog.Description>
     </AlertDialog.Header>
     <div class="space-y-2 py-2">
       <p class="text-sm text-muted-foreground">
-        To confirm, type <span class="font-medium text-foreground">{name}</span> below.
+        {m.circles_delete_confirm_prefix()}
+        <span class="font-medium text-foreground">{name}</span>
+        {m.circles_delete_confirm_suffix()}
       </p>
       <Input
         id="delete-circle-confirmation"
-        aria-label="Circle name"
+        aria-label={m.circles_delete_confirm_input_label()}
         bind:value={confirmationName}
         autocomplete="off"
         spellcheck={false}
@@ -80,7 +81,9 @@
       />
     </div>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel disabled={deleteCircleMutation.isPending}>Cancel</AlertDialog.Cancel>
+      <AlertDialog.Cancel disabled={deleteCircleMutation.isPending}
+        >{m.common_actions_cancel()}</AlertDialog.Cancel
+      >
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
         disabled={deleteCircleMutation.isPending || !confirmationMatches}
@@ -88,9 +91,9 @@
       >
         {#if deleteCircleMutation.isPending}
           <LoaderCircle class="size-4 animate-spin" />
-          Please wait...
+          {m.common_status_please_wait()}
         {:else}
-          Delete {name}
+          {m.circles_delete_action({ name })}
         {/if}
       </AlertDialog.Action>
     </AlertDialog.Footer>

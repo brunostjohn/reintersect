@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Skeleton } from "@reintersect/ui";
 
   const rows = [
@@ -8,7 +9,12 @@
   ];
 </script>
 
-<div class="divide-y divide-border/70" role="status" aria-busy="true" aria-label="Loading emoji">
+<div
+  class="divide-y divide-border/70"
+  role="status"
+  aria-busy="true"
+  aria-label={m.settings_workspace_emoji_loading_label()}
+>
   {#each rows as row (row.key)}
     <div class="flex items-center gap-3 px-4 py-3 sm:px-5">
       <Skeleton class="size-10 shrink-0 rounded-md" />

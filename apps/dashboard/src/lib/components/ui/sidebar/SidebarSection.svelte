@@ -3,6 +3,7 @@
   import type { SidebarSectionKey } from "$lib/preferences";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Collapsible, cn, mergeProps, Sidebar } from "@reintersect/ui";
   import { analytics } from "$lib/analytics";
   import StaggeredShow from "$lib/components/StaggeredShow.svelte";
@@ -22,7 +23,7 @@
     sectionKey,
     label,
     loading = false,
-    loadingLabel = "Loading",
+    loadingLabel = m.common_status_loading(),
     testId,
     children,
   }: Props = $props();

@@ -1,5 +1,6 @@
 <script lang="ts">
   import AlertTriangle from "@lucide/svelte/icons/alert-triangle";
+  import { m } from "@reintersect/copy/messages";
 </script>
 
 <div
@@ -8,8 +9,7 @@
   <AlertTriangle class="shrink-0 text-destructive" />
   <div class="flex flex-col gap-4">
     <p>
-      We were unable to process your payment. Please update your payment method to avoid losing
-      access to Reintersect.
+      {m.common_feedback_payment_failed_notice()}
     </p>
   </div>
 </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Link from "@lucide/svelte/icons/link";
+  import { m } from "@reintersect/copy/messages";
   import { LinkEditBlock, type TiptapController } from "@reintersect/tiptap-svelte";
   import { mergeProps, Popover, Toggle, Tooltip } from "@reintersect/ui";
   import { getMarkRange } from "@tiptap/core";
@@ -97,7 +98,7 @@
           {/snippet}
         </Tooltip.Trigger>
         <Tooltip.Content class="flex flex-col justify-center gap-1 text-center">
-          <p>Link</p>
+          <p>{m.dms_format_link()}</p>
         </Tooltip.Content>
       </Tooltip.Root>
     {/snippet}

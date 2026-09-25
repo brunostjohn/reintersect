@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { McpSetupStep } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import McpSnippet from "./McpSnippet.svelte";
 
@@ -30,7 +31,10 @@
           <p class="text-[13px] leading-relaxed text-muted-foreground">{step.description}</p>
         {/if}
         {#if step.snippet}
-          <McpSnippet code={step.snippet.value} label="Copy {step.snippet.label}" />
+          <McpSnippet
+            code={step.snippet.value}
+            label={m.settings_user_mcp_copy_snippet({ label: step.snippet.label })}
+          />
         {/if}
       </div>
     </li>

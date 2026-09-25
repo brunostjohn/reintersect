@@ -9,6 +9,7 @@
   import Square from "@lucide/svelte/icons/square";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { toast } from "svelte-sonner";
@@ -79,7 +80,7 @@
     const inserted = replyComposer?.insertMention({
       itemType: "agentConversation",
       id: run.id,
-      text: run.title ?? `${agentNoun.title} run`,
+      text: run.title ?? m.circles_run_default_title({ nounTitle: agentNoun.title }),
       contextLabel: null,
     });
     if (inserted !== true) return;
@@ -90,9 +91,9 @@
   const copyLink = async () => {
     try {
       await copyTextToClipboard(`${window.location.origin}${runPath}`);
-      toast.success("Link copied");
+      toast.success(m.common_status_link_copied());
     } catch {
-      toast.error("Couldn't copy the link");
+      toast.error(m.common_feedback_couldnt_copy_link());
     }
   };
 
@@ -118,16 +119,16 @@
   };
 </script>
 
-<DropdownContextMenu.Content mobileAccessibleLabel="Run actions">
+<DropdownContextMenu.Content mobileAccessibleLabel={m.circles_run_actions_label()}>
   <DropdownContextMenu.Item closeOnSelect onSelect={() => void goto(runPath)}>
     <ArrowUpRight class="mr-2 size-4" />
-    Open
+    {m.common_actions_open()}
   </DropdownContextMenu.Item>
 
   {#if canStop}
     <DropdownContextMenu.Item closeOnSelect onSelect={onStop}>
       <Square class="mr-2 size-4 fill-current" />
-      Stop
+      {m.common_actions_stop()}
     </DropdownContextMenu.Item>
   {/if}
 
@@ -138,7 +139,7 @@
       onSelect={runAgain}
     >
       <RefreshCw class="mr-2 size-4" />
-      Run again
+      {m.circles_run_again()}
     </DropdownContextMenu.Item>
   {/if}
 
@@ -146,17 +147,17 @@
   {#if canInsertIntoReply}
     <DropdownContextMenu.Item closeOnSelect onSelect={insertIntoReply}>
       <Reply class="mr-2 size-4" />
-      Insert into reply
+      {m.circles_insert_into_reply()}
     </DropdownContextMenu.Item>
   {/if}
   <DropdownContextMenu.Item closeOnSelect onSelect={copyLink}>
     <Link class="mr-2 size-4" />
-    Copy link
+    {m.common_actions_copy_link()}
   </DropdownContextMenu.Item>
   <SharePermalinkMenuItem
-    label="Share run"
+    label={m.circles_run_share()}
     getShareData={() => ({
-      title: `${agentNoun.title} run`,
+      title: m.circles_run_default_title({ nounTitle: agentNoun.title }),
       url: `${window.location.origin}${runPath}`,
     })}
   />
@@ -165,10 +166,10 @@
   <DropdownContextMenu.Item closeOnSelect onSelect={toggleMute}>
     {#if isMuted}
       <Bell class="mr-2 size-4" />
-      Unmute notifications
+      {m.common_actions_unmute_notifications()}
     {:else}
       <BellOff class="mr-2 size-4" />
-      Mute notifications
+      {m.common_actions_mute_notifications()}
     {/if}
   </DropdownContextMenu.Item>
 
@@ -176,7 +177,7 @@
     <DropdownContextMenu.Separator />
     <DropdownContextMenu.Item closeOnSelect destructive onSelect={onDelete}>
       <Trash2 class="mr-2 size-4" />
-      Delete run
+      {m.circles_run_delete()}
     </DropdownContextMenu.Item>
   {/if}
 </DropdownContextMenu.Content>

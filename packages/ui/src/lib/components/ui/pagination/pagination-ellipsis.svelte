@@ -2,6 +2,7 @@
   import type { WithElementRef, WithoutChildren } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -18,5 +19,5 @@
   {...restProps}
 >
   <Ellipsis class="size-4" />
-  <span class="sr-only">More pages</span>
+  <span class="sr-only">{m.ui_pagination_more_pages()}</span>
 </span>

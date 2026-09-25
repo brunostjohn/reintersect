@@ -3,6 +3,7 @@
   import type { CirclePost } from "$lib/components/teams/types";
   import type { AppConversation } from "./types";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
+  import { m } from "@reintersect/copy/messages";
   import { conversationPath } from "@reintersect/effect/schema";
   import {
     DESKTOP_REGIME,
@@ -17,7 +18,6 @@
   import { queries } from "@reintersect/zero";
   import { useResizeObserver } from "runed";
   import { FEED_CARD_IMAGE_COLUMN } from "$lib/attachments/imageSources";
-  import { pluralize } from "$lib/components/agents/parts/sentence";
   import { ActorAvatar, AppChip } from "$lib/components/identity";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
@@ -176,7 +176,7 @@
           <div class="flex items-center gap-2">
             {#if conversation.commentCount > 0}
               <span class="text-[13px] tabular-nums text-muted-foreground">
-                {pluralize(conversation.commentCount, "update")}
+                {m.circles_apps_preview_updates({ count: conversation.commentCount })}
               </span>
             {/if}
           </div>
@@ -194,7 +194,7 @@
             <span
               class="ml-auto inline-flex items-center gap-1.5 text-[13px] text-muted-foreground"
             >
-              <CircleCheck class="size-3.5" aria-hidden="true" />Moved to circle
+              <CircleCheck class="size-3.5" aria-hidden="true" />{m.circles_apps_preview_moved()}
             </span>
           {/if}
         </div>

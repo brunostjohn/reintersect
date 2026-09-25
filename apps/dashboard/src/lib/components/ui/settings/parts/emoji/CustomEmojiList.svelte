@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CustomEmojiRecord } from "@reintersect/tiptap-svelte";
+  import { m } from "@reintersect/copy/messages";
   import CustomEmojiRow from "./CustomEmojiRow.svelte";
 
   interface Props {
@@ -33,7 +34,7 @@
   }: Props = $props();
 </script>
 
-<ul class="divide-y divide-border/70" aria-label="Custom emoji">
+<ul class="divide-y divide-border/70" aria-label={m.settings_workspace_emoji_list_label()}>
   {#each rows as row (row.id)}
     <li>
       <CustomEmojiRow

@@ -1,10 +1,12 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
+
   const CIRCLE_NOTIFICATION_MUTE_OPTIONS = [
-    { label: "For 1 hour", preset: "one_hour" },
-    { label: "For 8 hours", preset: "eight_hours" },
-    { label: "For 24 hours", preset: "one_day" },
-    { label: "For 1 week", preset: "one_week" },
-    { label: "Until I turn it back on", preset: "indefinite" },
+    { label: m.circles_mute_one_hour(), preset: "one_hour" },
+    { label: m.circles_mute_eight_hours(), preset: "eight_hours" },
+    { label: m.circles_mute_one_day(), preset: "one_day" },
+    { label: m.circles_mute_one_week(), preset: "one_week" },
+    { label: m.circles_mute_indefinite(), preset: "indefinite" },
   ] as const;
 </script>
 
@@ -34,23 +36,21 @@
       <Bell class="mr-2 size-4" />
     {/if}
     <span class="min-w-0 flex-1">
-      <span class="block">Unmute</span>
+      <span class="block">{m.circles_mute_unmute()}</span>
       <span class="block text-sm leading-[1.4] md:text-[11px] text-muted-foreground">
         {muteDescription}
       </span>
     </span>
   </DropdownContextMenu.Item>
 {:else}
-  <DropdownContextMenu.Sub mobileTitle="Mute">
+  <DropdownContextMenu.Sub mobileTitle={m.circles_mute_mute()}>
     <DropdownContextMenu.SubTrigger>
       {#if showIcon}
         <BellOff class="mr-2 size-4" />
       {/if}
-      <span>Mute</span>
+      <span>{m.circles_mute_mute()}</span>
     </DropdownContextMenu.SubTrigger>
-    <DropdownContextMenu.SubContent
-      mobileDescription="Pause alerts from this circle, including mentions."
-    >
+    <DropdownContextMenu.SubContent mobileDescription={m.circles_mute_description()}>
       {#each CIRCLE_NOTIFICATION_MUTE_OPTIONS as option (option.preset)}
         {#if option.preset === "indefinite"}
           <DropdownContextMenu.Separator />

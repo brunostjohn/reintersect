@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { useOnboardingFlow } from "./useOnboardingFlow.svelte";
 
@@ -19,14 +20,14 @@
 
   const {
     showPrimary = true,
-    primaryLabel = "Continue",
+    primaryLabel = m.common_actions_continue(),
     onPrimary,
     primaryType = "button",
     form,
     primaryDisabled = false,
     primaryLoading = false,
     skippable = false,
-    skipLabel = "Skip for now",
+    skipLabel = m.onboarding_step_skip(),
     onSkip,
     hint,
   }: Props = $props();

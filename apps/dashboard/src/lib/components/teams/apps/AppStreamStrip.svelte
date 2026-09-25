@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AppStream } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
   import AppStreamChip from "./AppStreamChip.svelte";
   import { isSubscribed } from "./appConversation";
@@ -34,7 +35,7 @@
     )}
     onclick={() => onSelect(null)}
   >
-    All
+    {m.common_labels_all()}
   </button>
 
   {#each streams as stream (stream.id)}
@@ -54,7 +55,7 @@
       class="h-8 shrink-0 px-2.5 text-[13px] text-muted-foreground hover:text-foreground"
       onclick={onToggleShowAll}
     >
-      {showAll ? "Subscribed only" : "Show all"}
+      {showAll ? m.circles_apps_strip_subscribed_only() : m.circles_apps_strip_show_all()}
     </Button>
   {/if}
 </div>

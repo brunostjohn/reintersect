@@ -1,6 +1,7 @@
 <script lang="ts">
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Plus from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
   import { getInitialAgentSidebarConversationsPageQuery, queries } from "@reintersect/zero";
   import { resolve } from "$app/paths";
@@ -76,7 +77,7 @@
   sectionKey="agents"
   label={agentNoun.titlePlural}
   loading={agentQuery.incompleteWithData}
-  loadingLabel="Loading {agentNoun.lowerPlural}"
+  loadingLabel={m.sidebar_agents_loading({ nounPlural: agentNoun.lowerPlural })}
   testId="agentsSidebar"
 >
   <Sidebar.Menu>
@@ -94,7 +95,7 @@
           {#snippet child({ props })}
             <NewConversationLink {...props} onclick={closeMobileSidebar}>
               <Plus />
-              <span>New {agentNoun.title}</span>
+              <span>{m.sidebar_agents_new({ nounTitle: agentNoun.title })}</span>
             </NewConversationLink>
           {/snippet}
         </Sidebar.MenuButton>
@@ -116,7 +117,7 @@
                 onclick={closeMobileSidebar}
               >
                 <Ellipsis />
-                <span>See more</span>
+                <span>{m.sidebar_agents_see_more()}</span>
               </a>
             {/snippet}
           </Sidebar.MenuButton>

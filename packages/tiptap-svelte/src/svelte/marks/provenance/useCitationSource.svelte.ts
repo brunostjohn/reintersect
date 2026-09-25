@@ -1,4 +1,5 @@
 import type { ProvenanceSourceKind } from "@reintersect/tiptap/isomorphic";
+import { m } from "@reintersect/copy/messages";
 import { conversationPath, replyPath } from "@reintersect/effect/schema";
 import { queries } from "@reintersect/zero";
 import { useZeroQuery } from "@reintersect/zero-svelte";
@@ -12,17 +13,17 @@ const CITATION_PRESENTATION = {
   post: {
     contentType: "posts",
     label: null,
-    navigationLabel: "Open the original post",
+    navigationLabel: m.editor_provenance_open_post(),
   },
   reply: {
     contentType: "comments",
     label: null,
-    navigationLabel: "Open this reply in the thread",
+    navigationLabel: m.editor_provenance_open_reply(),
   },
   resolution_note: {
     contentType: "comments",
-    label: "Resolution note",
-    navigationLabel: "Open the conversation",
+    label: m.editor_provenance_resolution_note(),
+    navigationLabel: m.editor_provenance_open_conversation(),
   },
 } as const;
 

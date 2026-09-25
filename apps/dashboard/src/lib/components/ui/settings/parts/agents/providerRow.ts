@@ -3,8 +3,8 @@ import { Match } from "effect";
 
 export const providerDisplayName = (provider: ModelProvider) =>
   Match.value(provider).pipe(
-    Match.when("AnthropicClaudeCode", () => "Claude Code"),
-    Match.when("OpenAICodex", () => "OpenAI Codex"),
+    Match.when("AnthropicClaudeCode", () => "Claude Code"), // i18n-ignore: product name
+    Match.when("OpenAICodex", () => "OpenAI Codex"), // i18n-ignore: product name
     Match.exhaustive,
   );
 

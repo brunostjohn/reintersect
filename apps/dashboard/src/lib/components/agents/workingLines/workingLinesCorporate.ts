@@ -1,3 +1,4 @@
+// i18n-ignore-file: working-line voice pool kept as a data table, not component copy
 import { shippedAt } from "$lib/components/agents/workingLines";
 
 export const CORPORATE_LINES = shippedAt(0, [

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import { Content as HoverCardContent } from "#lib/components/ui/hover-card/index.js";
   import { getSourceContext } from "#lib/components/prompt-kit/source/source-context.svelte.js";
@@ -28,7 +29,13 @@
     class="flex flex-col gap-2 p-3"
   >
     <div class="flex items-center gap-1.5">
-      <img src={faviconUrl} alt="favicon" class="size-4 rounded-full" width="16" height="16">
+      <img
+        src={faviconUrl}
+        alt={m.ui_source_favicon_alt()}
+        class="size-4 rounded-full"
+        width="16"
+        height="16"
+      >
       <div class="text-primary truncate text-sm">
         {displayDomain}
       </div>

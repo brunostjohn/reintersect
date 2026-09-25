@@ -3,6 +3,7 @@
   import type { Snippet } from "svelte";
   import type { AgentGalleryImage } from "./types";
   import ExternalLink from "@lucide/svelte/icons/external-link";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { GalleryViewer } from "@reintersect/ui/image-gallery";
   import { onDestroy } from "svelte";
@@ -41,8 +42,8 @@
           href={image.src}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Open original"
-          title="Open original"
+          aria-label={m.common_actions_open_original()}
+          title={m.common_actions_open_original()}
         >
           <ExternalLink aria-hidden="true" />
         </Button>

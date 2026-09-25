@@ -1,4 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "@reintersect/zero-svelte";
 import { goto } from "$app/navigation";
@@ -37,7 +38,7 @@ class CopyConversation {
     this.#pending = false;
 
     if (result.type !== "success") {
-      standardErrorHandlerFactory("Couldn't copy the conversation")(result.error);
+      standardErrorHandlerFactory(m.agents_copy_conversation_failed())(result.error);
       return;
     }
 

@@ -11,6 +11,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import { m } from "@reintersect/copy/messages";
   import {
     AlertDialog,
     Button,
@@ -109,29 +110,29 @@
   const columns: ColumnDef<ApiKeyTableRow>[] = [
     {
       accessorKey: "name",
-      header: "Key name",
+      header: m.settings_user_api_keys_column_name(),
       enableSorting: false,
     },
     {
       accessorKey: "maskedKey",
-      header: "API key",
+      header: m.settings_user_api_keys_column_key(),
       enableSorting: false,
     },
     {
       accessorKey: "lastUsedAt",
-      header: "Last used",
+      header: m.settings_user_api_keys_column_last_used(),
       sortingFn: (rowA, rowB, columnId) =>
         (rowA.getValue<number | null>(columnId) ?? -1) -
         (rowB.getValue<number | null>(columnId) ?? -1),
     },
     {
       accessorKey: "access",
-      header: "Access",
+      header: m.common_labels_access(),
       filterFn: matchesSelectedValues,
     },
     {
       accessorKey: "status",
-      header: "Status",
+      header: m.settings_user_api_keys_column_status(),
       filterFn: matchesSelectedValues,
     },
     {
@@ -253,18 +254,18 @@
     <span class="mb-4 rounded-full bg-destructive/10 p-3 text-destructive">
       <TriangleAlert class="size-5" />
     </span>
-    <h4 class="font-medium">We couldn't load your API keys</h4>
+    <h4 class="font-medium">{m.settings_user_api_keys_load_error_title()}</h4>
     <p class="mt-1 max-w-sm text-sm text-muted-foreground">
-      Check your connection and try fetching them again.
+      {m.settings_user_api_keys_load_error_description()}
     </p>
-    <Button class="mt-5" variant="outline" onclick={onRetry}>Try again</Button>
+    <Button class="mt-5" variant="outline" onclick={onRetry}>{m.common_actions_try_again()}</Button>
   </div>
 {:else if loading}
-  <div class="overflow-hidden rounded-lg border" aria-label="Loading API keys">
+  <div class="overflow-hidden rounded-lg border" aria-label={m.settings_user_api_keys_loading()}>
     <div
       class="grid min-w-[780px] grid-cols-[1fr_1.25fr_0.9fr_0.75fr_0.75fr_3.5rem] bg-muted/40 px-4"
     >
-      {#each ["Key name", "API key", "Last used", "Access", "Status", ""] as heading, index (`${heading}:${index}`)}
+      {#each [m.settings_user_api_keys_column_name(), m.settings_user_api_keys_column_key(), m.settings_user_api_keys_column_last_used(), m.common_labels_access(), m.settings_user_api_keys_column_status(), ""] as heading, index (`${heading}:${index}`)}
         <div class="flex h-12 items-center text-sm font-medium text-muted-foreground">
           {heading}
         </div>
@@ -288,7 +289,7 @@
       {#if refreshing}
         <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
           <LoaderCircle class="size-3.5 animate-spin" />
-          Refreshing
+          {m.common_status_refreshing()}
         </span>
       {/if}
 
@@ -299,28 +300,32 @@
           {/snippet}
         </Dropdown.Trigger>
         <Dropdown.Content align="end" class="w-52">
-          <Dropdown.Label>Access</Dropdown.Label>
+          <Dropdown.Label>{m.common_labels_access()}</Dropdown.Label>
           {#each ACCESS_FILTERS as access (access)}
             <Dropdown.CheckboxItem
               checked={selectedAccess.includes(access)}
               onCheckedChange={(checked) => updateFilter("access", access, checked)}
             >
-              {access === "readWrite" ? "Read and write" : "Read only"}
+              {access === "readWrite"
+                ? m.common_labels_read_and_write()
+                : m.common_labels_read_only()}
             </Dropdown.CheckboxItem>
           {/each}
           <Dropdown.Separator />
-          <Dropdown.Label>Status</Dropdown.Label>
+          <Dropdown.Label>{m.settings_user_api_keys_column_status()}</Dropdown.Label>
           {#each STATUS_FILTERS as status (status)}
             <Dropdown.CheckboxItem
               checked={selectedStatuses.includes(status)}
               onCheckedChange={(checked) => updateFilter("status", status, checked)}
             >
-              {status}
+              {m.settings_user_api_keys_status({ status })}
             </Dropdown.CheckboxItem>
           {/each}
           {#if activeFilterCount > 0}
             <Dropdown.Separator />
-            <Dropdown.Item onclick={clearFilters}>Clear filters</Dropdown.Item>
+            <Dropdown.Item onclick={clearFilters}
+              >{m.settings_user_api_keys_clear_filters()}</Dropdown.Item
+            >
           {/if}
         </Dropdown.Content>
       </Dropdown.Root>
@@ -375,7 +380,9 @@
                     >
                   {:else if cell.column.id === "access"}
                     <span
-                      >{row.original.access === "readWrite" ? "Read and write" : "Read only"}</span
+                      >{row.original.access === "readWrite"
+                        ? m.common_labels_read_and_write()
+                        : m.common_labels_read_only()}</span
                     >
                   {:else if cell.column.id === "status"}
                     <span
@@ -384,14 +391,14 @@
                       <span
                         class={["size-2 rounded-full", getStatusDotClass(row.original.status)]}
                       ></span>
-                      {row.original.status}
+                      {m.settings_user_api_keys_status({ status: row.original.status })}
                     </span>
                   {:else if cell.column.id === "actions" && row.original.status === "Active"}
                     <Button
                       variant="ghost"
                       size="icon"
                       class="size-8 text-muted-foreground hover:text-destructive"
-                      aria-label={`Revoke ${row.original.name}`}
+                      aria-label={m.settings_user_api_keys_revoke_named({ name: row.original.name })}
                       onclick={() => requestRevoke(row.original)}
                     >
                       <Trash2 class="size-4" />
@@ -408,17 +415,17 @@
                     <KeyRound class="size-5" />
                   </span>
                   {#if apiKeys.length === 0}
-                    <h4 class="font-medium">No API keys yet</h4>
+                    <h4 class="font-medium">{m.settings_user_api_keys_empty_title()}</h4>
                     <p class="mt-1 text-sm text-muted-foreground">
-                      Create a key when you're ready to authenticate with the Reintersect API.
+                      {m.settings_user_api_keys_empty_description()}
                     </p>
                   {:else}
-                    <h4 class="font-medium">No matching API keys</h4>
+                    <h4 class="font-medium">{m.settings_user_api_keys_no_matches_title()}</h4>
                     <p class="mt-1 text-sm text-muted-foreground">
-                      Try changing or clearing your filters.
+                      {m.settings_user_api_keys_no_matches_description()}
                     </p>
                     <Button class="mt-4" variant="outline" size="sm" onclick={clearFilters}>
-                      Clear filters
+                      {m.settings_user_api_keys_clear_filters()}
                     </Button>
                   {/if}
                 </div>
@@ -432,14 +439,17 @@
     {#if table.getPageCount() > 1}
       <div class="flex items-center justify-between gap-4 pt-1">
         <p class="text-xs text-muted-foreground tabular-nums">
-          Page {table.getState().pagination.pageIndex + 1} / {table.getPageCount()}
+          {m.settings_user_api_keys_page({
+            page: table.getState().pagination.pageIndex + 1,
+            pageCount: table.getPageCount(),
+          })}
         </p>
         <div class="flex items-center gap-2">
           <Button
             variant="outline"
             size="icon"
             class="size-8"
-            aria-label="Previous page"
+            aria-label={m.settings_user_api_keys_previous_page()}
             onclick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
           >
@@ -449,7 +459,7 @@
             variant="outline"
             size="icon"
             class="size-8"
-            aria-label="Next page"
+            aria-label={m.settings_user_api_keys_next_page()}
             onclick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
           >
@@ -464,19 +474,22 @@
 <AlertDialog.Root bind:open={revokeDialogOpen}>
   <AlertDialog.Content>
     <AlertDialog.Header>
-      <AlertDialog.Title>Revoke API key?</AlertDialog.Title>
+      <AlertDialog.Title>{m.settings_user_api_keys_revoke_title()}</AlertDialog.Title>
       <AlertDialog.Description>
-        {revokeKey?.name ?? "This key"}
-        will stop working immediately. Existing audit history will be retained.
+        {m.settings_user_api_keys_revoke_description({
+          name: revokeKey?.name ?? m.settings_user_api_keys_revoke_this_key(),
+        })}
       </AlertDialog.Description>
     </AlertDialog.Header>
     {#if revokeFailed}
       <p class="text-sm text-destructive" role="alert">
-        The key could not be revoked. Please try again.
+        {m.settings_user_api_keys_revoke_error()}
       </p>
     {/if}
     <AlertDialog.Footer>
-      <AlertDialog.Cancel disabled={revoking}>Keep key</AlertDialog.Cancel>
+      <AlertDialog.Cancel disabled={revoking}
+        >{m.settings_user_api_keys_keep_key()}</AlertDialog.Cancel
+      >
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
         disabled={revoking}
@@ -484,9 +497,9 @@
       >
         {#if revoking}
           <LoaderCircle class="size-4 animate-spin" />
-          Revoking...
+          {m.settings_user_api_keys_revoking()}
         {:else}
-          Revoke key
+          {m.settings_user_api_keys_revoke_key()}
         {/if}
       </AlertDialog.Action>
     </AlertDialog.Footer>
@@ -494,9 +507,14 @@
 </AlertDialog.Root>
 
 {#snippet filterTrigger(_props: Record<string, unknown>)}
-  <Button {..._props} variant="outline" size="sm" aria-label="Filter API keys">
+  <Button
+    {..._props}
+    variant="outline"
+    size="sm"
+    aria-label={m.settings_user_api_keys_filter_label()}
+  >
     <ListFilter class="size-4" />
-    Filter
+    {m.settings_user_api_keys_filter()}
     {#if activeFilterCount > 0}
       <span class="rounded-sm bg-muted px-1.5 text-xs tabular-nums"> {activeFilterCount} </span>
     {/if}

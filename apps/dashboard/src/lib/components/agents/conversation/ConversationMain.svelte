@@ -38,6 +38,7 @@
 
           awayFromBottom = !entry.isIntersecting;
         },
+        // i18n-ignore: IntersectionObserver root margin
         { root: container, rootMargin: `0px 0px ${threshold}px 0px` },
       );
       tracked.observer.observe(sentinel);

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
+  import { m } from "@reintersect/copy/messages";
   import { Separator } from "@reintersect/ui";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { editorDerived } from "#svelte/editor/editorDerived.svelte.ts";
@@ -103,7 +104,7 @@
 <div
   bind:this={menuElement}
   role="toolbar"
-  aria-label="Text formatting"
+  aria-label={m.editor_bubble_toolbar_label()}
   tabindex="0"
   {@attach toolbarHotkeys}
   onfocus={handleFocus}

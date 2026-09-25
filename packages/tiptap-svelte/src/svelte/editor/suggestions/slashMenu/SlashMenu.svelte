@@ -2,6 +2,7 @@
   import type { Editor, Range } from "@tiptap/core";
   import type { SuggestionKeyDownProps } from "@tiptap/suggestion";
   import type { SlashMenuItem } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
   import { createMultiHotkeyHandler } from "@tanstack/svelte-hotkeys";
   import { tick } from "svelte";
@@ -121,7 +122,7 @@
         onclick={onNoResultsSelect}
         onmouseenter={() => (activeIndex = 0)}
       >
-        No results found
+        {m.editor_slash_no_results()}
       </button>
     {:else}
       {#each items as item, index (item.title)}

@@ -1,4 +1,5 @@
 import type { Starter, StarterEntities } from "./types.ts";
+import { m } from "@reintersect/copy/messages";
 import { Array, Option, pipe } from "effect";
 
 const withCoding = Option.liftPredicate((entities: StarterEntities) => entities.codingEnabled);
@@ -6,99 +7,97 @@ const withCoding = Option.liftPredicate((entities: StarterEntities) => entities.
 export const STARTER_POOL: ReadonlyArray<Starter> = [
   {
     key: "discuss.catch-up-circle",
-    title: "Catch up",
+    title: m.agents_starter_catch_up_title(),
     category: "discuss",
     entityFilled: true,
     text: (entities, pick) =>
       pipe(
         pick(Array.filter(entities.circles, (circle) => circle.hasUnread)),
         Option.orElse(() => pick(entities.circles)),
-        Option.map((circle) => `Catch me up on what happened in ${circle.name} this week`),
+        Option.map((circle) => m.agents_starter_catch_up_prompt({ circleName: circle.name })),
       ),
   },
   {
     key: "discuss.summarize-post",
-    title: "Summarize a thread",
+    title: m.agents_starter_summarize_thread_title(),
     category: "discuss",
     entityFilled: true,
     text: (entities, pick) =>
-      Option.map(pick(entities.unreadPosts), (post) => `Summarize the replies on "${post.title}"`),
+      Option.map(pick(entities.unreadPosts), (post) =>
+        m.agents_starter_summarize_thread_prompt({ postTitle: post.title }),
+      ),
   },
   {
     key: "discuss.reply-draft",
-    title: "Draft a reply",
+    title: m.agents_starter_draft_reply_title(),
     category: "discuss",
     entityFilled: true,
     text: (entities, pick) =>
       pipe(
         pick(entities.unreadPosts),
         Option.orElse(() => pick(entities.recentPosts)),
-        Option.map((post) => `Draft a reply to "${post.title}" that answers the open questions`),
+        Option.map((post) => m.agents_starter_draft_reply_prompt({ postTitle: post.title })),
       ),
   },
   {
     key: "discuss.just-reading",
-    title: "Pick up my reading",
+    title: m.agents_starter_pick_up_reading_title(),
     category: "discuss",
     entityFilled: false,
-    text: () =>
-      Option.some("What was I just reading? Summarize it and list anything I should respond to"),
+    text: () => Option.some(m.agents_starter_pick_up_reading_prompt()),
   },
   {
     key: "decide.decision-to-tasks",
-    title: "Turn a decision into tasks",
+    title: m.agents_starter_decision_to_tasks_title(),
     category: "decide",
     entityFilled: true,
     text: (entities, pick) =>
-      Option.map(
-        pick(entities.actionOwnerDecisions),
-        (decision) => `Turn the decision "${decision.title}" into a task list with owners`,
+      Option.map(pick(entities.actionOwnerDecisions), (decision) =>
+        m.agents_starter_decision_to_tasks_prompt({ decisionTitle: decision.title }),
       ),
   },
   {
     key: "decide.my-action-items",
-    title: "My action items",
+    title: m.agents_starter_action_items_title(),
     category: "decide",
     entityFilled: false,
     text: (entities) =>
-      Option.as(
-        Array.head(entities.actionOwnerDecisions),
-        "List the action items I own across recent decisions and what is blocking each",
-      ),
+      Option.as(Array.head(entities.actionOwnerDecisions), m.agents_starter_action_items_prompt()),
   },
   {
     key: "do.repo-tests",
-    title: "Run the tests",
+    title: m.agents_starter_repo_tests_title(),
     category: "do",
     entityFilled: true,
     text: (entities, pick) =>
       pipe(
         withCoding(entities),
         Option.flatMap((coding) => pick(coding.repositories)),
-        Option.map(
-          (repository) =>
-            `Open ${repository.fullName} and run the test suite, then fix anything failing`,
+        Option.map((repository) =>
+          m.agents_starter_repo_tests_prompt({ repository: repository.fullName }),
         ),
       ),
   },
   {
     key: "do.pr-reviews",
-    title: "Address PR reviews",
+    title: m.agents_starter_pr_reviews_title(),
     category: "do",
     entityFilled: true,
     text: (entities, pick) =>
       pipe(
         withCoding(entities),
         Option.flatMap((coding) => pick(coding.openPullRequests)),
-        Option.map(
-          (pullRequest) =>
-            `Check the reviews on PR #${pullRequest.number} in ${pullRequest.fullName} and address them`,
+        Option.map((pullRequest) =>
+          m.agents_starter_pr_reviews_prompt({
+            number: pullRequest.number,
+            repository: pullRequest.fullName,
+          }),
         ),
       ),
   },
   {
     key: "do.repo-explore",
-    title: "Explore a repo",
+    title: m.agents_starter_repo_explore_title(),
     category: "do",
     entityFilled: true,
     text: (entities, pick) =>
@@ -107,39 +106,40 @@ export const STARTER_POOL: ReadonlyArray<Starter> = [
         Option.flatMap((coding) =>
           pick(Array.filter(coding.repositories, (repository) => !repository.openedBefore)),
         ),
-        Option.map((repository) => `Open ${repository.fullName} and explain how it is organised`),
+        Option.map((repository) =>
+          m.agents_starter_repo_explore_prompt({ repository: repository.fullName }),
+        ),
       ),
   },
   {
     key: "generic.weekly-status",
-    title: "Weekly status",
+    title: m.agents_starter_weekly_status_title(),
     category: "generic",
     entityFilled: false,
-    text: () => Option.some("Write a status update from my posts and replies this week"),
+    text: () => Option.some(m.agents_starter_weekly_status_prompt()),
   },
   {
     key: "generic.search-recent",
-    title: "Dig into a search",
+    title: m.agents_starter_search_recent_title(),
     category: "generic",
     entityFilled: true,
     text: (entities, pick) =>
-      Option.map(
-        pick(entities.recentSearches),
-        (query) => `Find everything about "${query}" and summarize where it stands`,
+      Option.map(pick(entities.recentSearches), (query) =>
+        m.agents_starter_search_recent_prompt({ query }),
       ),
   },
   {
     key: "discuss.unanswered",
-    title: "Find unanswered questions",
+    title: m.agents_starter_unanswered_title(),
     category: "discuss",
     entityFilled: false,
-    text: () => Option.some("Find posts in my circles with unanswered questions"),
+    text: () => Option.some(m.agents_starter_unanswered_prompt()),
   },
   {
     key: "decide.decisions-without-followup",
-    title: "Decisions without follow-up",
+    title: m.agents_starter_decisions_without_followup_title(),
     category: "decide",
     entityFilled: false,
-    text: () => Option.some("Find decisions I own with no follow-up in the last two weeks"),
+    text: () => Option.some(m.agents_starter_decisions_without_followup_prompt()),
   },
 ];

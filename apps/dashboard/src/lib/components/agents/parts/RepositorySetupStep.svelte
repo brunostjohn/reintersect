@@ -2,6 +2,7 @@
   import type { RepositorySetupStep } from "./codingActivity";
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Collapsible } from "@reintersect/ui";
   import { formatElapsed } from "./codingActivity";
   import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
@@ -38,14 +39,14 @@
         class="text-muted-foreground flex shrink-0 items-center gap-1 text-[10px] leading-4 font-semibold"
       >
         <LoaderCircle class="size-3 motion-safe:animate-spin" aria-hidden="true" />
-        Running
+        {m.common_status_running()}
       </span>
     {:else if step.state === "failed"}
       <span
         data-setup-step-failed
         class="bg-destructive/10 text-destructive shrink-0 rounded-full px-1.5 text-[10px] leading-4 font-semibold"
       >
-        Failed
+        {m.common_status_failed()}
       </span>
     {/if}
     <ChevronDownIcon

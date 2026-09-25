@@ -6,6 +6,7 @@
   import ArchiveRestore from "@lucide/svelte/icons/archive-restore";
   import BellDot from "@lucide/svelte/icons/bell-dot";
   import BellMinus from "@lucide/svelte/icons/bell-minus";
+  import { m } from "@reintersect/copy/messages";
   import { ContextMenu, Dropdown } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { notificationTouchesWork } from "$lib/components/notifications/notificationFilters";
@@ -82,14 +83,14 @@
     variant,
     markUnread,
     BellDot,
-    "Mark as unread"
+    m.common_actions_mark_as_unread()
   )}
 {:else if !(notification.isSnoozed || notification.isArchived)}
   {@render item(
     variant,
     markRead,
     BellMinus,
-    "Mark as read"
+    m.common_actions_mark_as_read()
   )}
 {/if}
 

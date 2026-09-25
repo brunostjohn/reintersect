@@ -87,6 +87,7 @@ export const buildAssetVariantUrl = ({ base, width, format }: AssetVariantUrlOpt
 
 const variantSrcset = ({ base, format, widths }: VariantSrcsetOptions) =>
   Array.join(
+    // i18n-ignore: srcset descriptor
     Array.map(widths, (width) => `${buildAssetVariantUrl({ base, width, format })} ${width}w`),
     ", ",
   );
@@ -94,6 +95,7 @@ const variantSrcset = ({ base, format, widths }: VariantSrcsetOptions) =>
 const webpVariantCandidate = (originalKey: string, width: number) =>
   Option.map(
     Option.fromNullable(wrapApollo(entityVariantKey({ originalKey, width, format: "webp" }))),
+    // i18n-ignore: srcset descriptor
     (url) => `${url} ${width}w`,
   );
 

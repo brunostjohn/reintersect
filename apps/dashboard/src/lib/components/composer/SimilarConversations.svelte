@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { SimilarConversationHit } from "$lib/components/composer/similarConversationsQuery";
+  import { m } from "@reintersect/copy/messages";
   import { Accordion } from "@reintersect/ui";
   import { flip } from "svelte/animate";
   import { cubicInOut, cubicOut } from "svelte/easing";
@@ -79,10 +80,11 @@
           class="justify-start gap-1.5 py-1.5 pl-2 text-xs font-medium text-muted-foreground hover:no-underline [&>svg]:size-3.5"
           onclick={() => (hasUserToggled = true)}
         >
-          {hits.length}
-          similar conversation{hits.length === 1 ? "" : "s"}
+          {m.composer_similar_conversations_count({ count: hits.length })}
           {#if refreshFailed}
-            <span role="status" class="ml-auto font-normal"> May be outdated </span>
+            <span role="status" class="ml-auto font-normal">
+              {m.composer_similar_conversations_outdated()}
+            </span>
           {/if}
         </Accordion.Trigger>
         <Accordion.Content

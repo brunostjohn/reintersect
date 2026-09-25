@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
+  import { m } from "@reintersect/copy/messages";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { cn, DropdownContextMenu } from "@reintersect/ui";
   import removeMarkdown from "remove-markdown";
@@ -51,7 +52,7 @@
   const REVEAL_DURATION_MS = 200;
   const conversationTitle = $derived(
     removeMarkdown(contentToPlainText(post.title as unknown as JSONContent, "title")).trim() ||
-      "Untitled post",
+      m.common_labels_untitled_post(),
   );
   const author = $derived(actorIdentity(post.author, { fallbackId: post.authorId, teamSlug }));
 </script>
@@ -74,8 +75,8 @@
           POST_FLOATING_SURFACE_CLASS,
           "pointer-events-auto flex min-h-[50px] min-w-0 max-w-[30rem] flex-1 items-center gap-2 px-3.5 py-1.5 text-left hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         )}
-        aria-label={`${conversationTitle} — Back to top`}
-        title={`${conversationTitle} — Back to top`}
+        aria-label={m.circles_floating_header_back_to_top({ title: conversationTitle })}
+        title={m.circles_floating_header_back_to_top({ title: conversationTitle })}
         onclick={onBackToTop}
         transition:fly={{ y: -8, duration: prefersReducedMotion.current ? 0 : REVEAL_DURATION_MS }}
       >
@@ -87,7 +88,7 @@
           <span
             class="mt-0.5 flex min-w-0 items-center gap-1 text-xs leading-tight text-muted-foreground"
           >
-            <span class="truncate">{post.team?.name ?? "Circle"}</span>
+            <span class="truncate">{post.team?.name ?? m.common_labels_circle()}</span>
             <span aria-hidden="true">·</span>
             <span class="truncate">{author.name}</span>
             {#if author.kind === "app"}
@@ -95,7 +96,9 @@
             {/if}
             {#if viewerCount > 0}
               <span aria-hidden="true">·</span>
-              <span class="shrink-0 tabular-nums">{viewerCount} here</span>
+              <span class="shrink-0 tabular-nums"
+                >{m.circles_here_count({ count: viewerCount })}</span
+              >
             {/if}
           </span>
         </span>

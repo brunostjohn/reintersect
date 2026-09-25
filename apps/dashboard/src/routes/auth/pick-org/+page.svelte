@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { m } from "@reintersect/copy/messages";
   import { Separator } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, createQuery } from "@tanstack/svelte-query";
@@ -55,7 +56,7 @@
 
 <div class="flex flex-col gap-6">
   <div class="flex flex-col gap-6">
-    <BrandHeader description="Please pick an organisation to continue." />
+    <BrandHeader description={m.auth_pick_org_description()} />
     <div class="flex flex-col gap-4">
       {#if orgsQuery.data}
         {#each orgsQuery.data as org, i (org.id)}
@@ -92,13 +93,12 @@
           {/if}
         {/each}
       {:else if orgsQuery.error}
-        <div class="text-center text-sm text-destructive">"Failed to get organizations"</div>
+        <div class="text-center text-sm text-destructive">{m.auth_pick_org_load_failed()}</div>
       {/if}
 
       <div class="pt-4 text-center text-sm text-muted-foreground">
         <p>
-          If you don't see the organization you're looking for, check your email for an invitation,
-          or contact your administrator to be invited.
+          {m.auth_pick_org_help()}
         </p>
       </div>
 
@@ -110,9 +110,9 @@
       >
         <ArrowLeftIcon class="size-4" />
         {#if logoutMutation.isPending}
-          Signing out…
+          {m.common_status_signing_out()}
         {:else}
-          Sign out
+          {m.auth_sign_out()}
         {/if}
       </button>
 

@@ -2,6 +2,7 @@
   import type { ModelProvider as ModelProviderType } from "@reintersect/database";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Plus from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import { ModelProvider } from "@reintersect/database/browser";
   import { Dropdown } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -57,7 +58,7 @@
           <Plus
             class="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-foreground"
           />
-          <span class="block text-sm font-medium">Add provider</span>
+          <span class="block text-sm font-medium">{m.settings_agents_providers_add()}</span>
           <ChevronRight
             class="size-4 shrink-0 text-muted-foreground/70 transition-colors group-hover:text-foreground group-focus-visible:text-foreground mr-1 ml-auto"
           />

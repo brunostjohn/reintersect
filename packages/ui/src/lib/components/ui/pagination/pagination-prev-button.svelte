@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import { m } from "@reintersect/copy/messages";
   import { Pagination as PaginationPrimitive } from "bits-ui";
   import { buttonVariants } from "#lib/components/ui/button/index.js";
   import { cn } from "#lib/utils.js";
@@ -14,7 +15,7 @@
 
 {#snippet Fallback()}
   <ChevronLeft class="size-4" />
-  <span>Previous</span>
+  <span>{m.common_actions_previous()}</span>
 {/snippet}
 
 <PaginationPrimitive.PrevButton

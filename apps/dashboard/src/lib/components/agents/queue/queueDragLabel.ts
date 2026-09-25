@@ -1,4 +1,5 @@
 import type { QueuedMessageItem } from "$lib/components/agents/hooks";
+import { m } from "@reintersect/copy/messages";
 
 export const MAX_DRAG_LABEL_CHARS = 60;
 
@@ -9,7 +10,7 @@ interface QueueDragLabelOptions {
 }
 
 export const queueDragLabel = ({ kind, text, attachmentCount }: QueueDragLabelOptions) => {
-  if (kind === "Compact") return "Compact context";
+  if (kind === "Compact") return m.agents_slash_compact_title();
 
   const collapsed = text.replace(/\s+/gu, " ").trim();
 
@@ -18,8 +19,8 @@ export const queueDragLabel = ({ kind, text, attachmentCount }: QueueDragLabelOp
   }
 
   if (collapsed.length > 0) return collapsed;
-  if (attachmentCount === 1) return "Queued file";
-  if (attachmentCount > 1) return `${attachmentCount} queued files`;
+  if (attachmentCount === 1) return m.agents_queue_queued_file();
+  if (attachmentCount > 1) return m.agents_queue_queued_files({ count: attachmentCount });
 
-  return "Queued message";
+  return m.agents_queue_queued_message();
 };

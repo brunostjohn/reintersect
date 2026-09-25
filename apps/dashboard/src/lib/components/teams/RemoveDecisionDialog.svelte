@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { buttonVariants, ResponsiveDialog } from "@reintersect/ui";
 
   interface Props {
@@ -14,23 +15,25 @@
 <ResponsiveDialog.Root variant="alert" bind:open>
   <ResponsiveDialog.Content>
     <ResponsiveDialog.Header>
-      <ResponsiveDialog.Title>Remove this decision?</ResponsiveDialog.Title>
+      <ResponsiveDialog.Title>{m.circles_remove_decision_title()}</ResponsiveDialog.Title>
       <ResponsiveDialog.Description>
         {#if cancelsUpdate}
-          This also cancels the update in progress. You can resolve the conversation again later.
+          {m.circles_remove_decision_cancels_update()}
         {:else}
-          You can resolve the conversation again later.
+          {m.circles_remove_decision_description()}
         {/if}
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
     <ResponsiveDialog.Footer>
-      <ResponsiveDialog.Cancel disabled={removing}>Cancel</ResponsiveDialog.Cancel>
+      <ResponsiveDialog.Cancel disabled={removing}
+        >{m.common_actions_cancel()}</ResponsiveDialog.Cancel
+      >
       <ResponsiveDialog.Action
         class={buttonVariants({ variant: "destructive" })}
         disabled={removing}
         onclick={onConfirm}
       >
-        Remove decision
+        {m.circles_remove_decision_action()}
       </ResponsiveDialog.Action>
     </ResponsiveDialog.Footer>
   </ResponsiveDialog.Content>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { ConversationEventReply } from "$lib/components/teams/postView/types";
+  import { m } from "@reintersect/copy/messages";
   import {
     MaybeStaticContent,
     READ_ONLY_RICH_TEXT_CONFIG,
@@ -99,7 +100,7 @@
                       variant="secondary"
                       class="select-none bg-primary/10 px-1.5 py-0.5 text-[0.65rem] font-medium leading-none text-primary"
                     >
-                      New
+                      {m.common_labels_new_badge()}
                     </Badge>
                   </span>
                 {/if}

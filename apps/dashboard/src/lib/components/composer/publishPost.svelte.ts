@@ -1,5 +1,6 @@
 import type { TiptapController } from "@reintersect/tiptap-svelte";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { createUlid } from "@reintersect/database/ulid";
 import { contentToPlainText, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
 import { mutators } from "@reintersect/zero";
@@ -64,8 +65,8 @@ class PostPublisher {
       analytics.capture("post_create_failed", { target_circle_id: circle.id });
       // biome-ignore lint/suspicious/noConsole: publish failures need to be visible in development
       if (dev) console.error(error);
-      toast.error("This conversation couldn’t be posted.", {
-        description: "Please try again.",
+      toast.error(m.composer_publish_failed(), {
+        description: m.common_feedback_please_try_again(),
       });
     };
 

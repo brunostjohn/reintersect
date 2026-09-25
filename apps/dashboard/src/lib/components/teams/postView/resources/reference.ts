@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import {
   parseGithubFileRef,
   parseGithubJobRef,
@@ -20,7 +21,7 @@ export interface ResourceReference {
   readonly repository: string | null;
 }
 
-const MEETING_LABEL = "Meeting";
+const MEETING_LABEL = m.circles_resource_meeting();
 
 const MEETING_DATE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",

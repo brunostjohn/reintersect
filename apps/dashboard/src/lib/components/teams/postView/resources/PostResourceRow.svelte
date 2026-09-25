@@ -1,13 +1,15 @@
 <script module lang="ts">
+  import { m } from "@reintersect/copy/messages";
+
   const STATE_LABELS: Record.ReadonlyRecord<string, string> = {
-    open: "Open",
-    merged: "Merged",
-    closed: "Closed",
+    open: m.common_labels_state_open(),
+    merged: m.common_labels_state_merged(),
+    closed: m.common_labels_state_closed(),
   };
   const QUIET_STATES = ["merged", "closed"];
   const KINDS = {
-    "github:pr:": { icon: GitPullRequest, label: "Pull request" },
-    "github:issue:": { icon: CircleDot, label: "Issue" },
+    "github:pr:": { icon: GitPullRequest, label: m.circles_resource_kind_pull_request() },
+    "github:issue:": { icon: CircleDot, label: m.circles_resource_kind_issue() },
   };
 
   const referenceKind = (externalRef: string) =>
@@ -15,7 +17,7 @@
   const ROW_CLASS =
     "relative flex items-center gap-2 rounded-lg border border-border px-2.5 py-2 transition-colors [@media(hover:hover){&:hover:not(:has([data-resource-menu]:hover))}]:bg-muted/40";
   const LEAD_CLASS = "flex min-w-0 flex-1 items-center gap-2 rounded-lg";
-  const UNSYNCED_LABEL = "Not synced yet";
+  const UNSYNCED_LABEL = m.circles_resource_unsynced();
 </script>
 
 <script lang="ts">
@@ -130,9 +132,9 @@
 
     try {
       await copyTextToClipboard(href);
-      toast.success("Link copied");
+      toast.success(m.common_status_link_copied());
     } catch {
-      toast.error("Couldn't copy the link");
+      toast.error(m.common_feedback_couldnt_copy_link());
     }
   };
 </script>
@@ -229,7 +231,7 @@
             data-resource-menu
             variant="ghost"
             size="icon"
-            aria-label="{menuLabel} actions"
+            aria-label={m.circles_resource_actions_label({ name: menuLabel })}
             class="size-6 shrink-0 rounded-md text-muted-foreground"
           >
             <Ellipsis class="size-4" />
@@ -246,21 +248,21 @@
     <DropdownContextMenu.Area class="block"> {@render shell()} </DropdownContextMenu.Area>
 
     {#if hasActions && (dropdownOpen || contextMenuOpen)}
-      <DropdownContextMenu.Content mobileAccessibleLabel="Resource actions">
+      <DropdownContextMenu.Content mobileAccessibleLabel={m.circles_resource_actions()}>
         {#if href !== null}
           <DropdownContextMenu.Item closeOnSelect onSelect={openResource}>
             <ArrowUpRight class="mr-2 size-4" />
-            Open in {providerLabel}
+            {m.common_actions_open_in_provider({ provider: providerLabel })}
           </DropdownContextMenu.Item>
           {#if canInsertIntoReply}
             <DropdownContextMenu.Item closeOnSelect onSelect={insertIntoReply}>
               <Reply class="mr-2 size-4" />
-              Insert into reply
+              {m.circles_insert_into_reply()}
             </DropdownContextMenu.Item>
           {/if}
           <DropdownContextMenu.Item closeOnSelect onSelect={copyLink}>
             <Link class="mr-2 size-4" />
-            Copy link
+            {m.common_actions_copy_link()}
           </DropdownContextMenu.Item>
           {#if canManage}
             <DropdownContextMenu.Separator />
@@ -270,7 +272,7 @@
         {#if canManage}
           <DropdownContextMenu.Item closeOnSelect destructive onSelect={() => onunlink(row)}>
             <Unlink class="mr-2 size-4" />
-            Unlink
+            {m.circles_resource_unlink()}
           </DropdownContextMenu.Item>
         {/if}
       </DropdownContextMenu.Content>

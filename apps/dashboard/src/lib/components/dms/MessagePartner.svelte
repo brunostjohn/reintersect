@@ -1,6 +1,7 @@
 <script lang="ts">
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import UserX from "@lucide/svelte/icons/user-x";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Skeleton, SkeletonContext } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -42,12 +43,12 @@
   {:else if personQuery.error}
     <CircleAlert class="size-5 shrink-0 text-destructive" />
     <p class="min-w-0 truncate text-sm text-muted-foreground">
-      Couldn't load this person. Try again.
+      {m.dms_partner_load_failed()}
     </p>
   {:else if personQuery.notFound}
     <UserX class="size-5 shrink-0 text-muted-foreground" />
     <p class="min-w-0 truncate text-sm text-muted-foreground">
-      This person does not exist or has been deleted.
+      {m.dms_person_not_found()}
     </p>
   {/if}
 </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { useZero } from "$lib/components/zero";
 
@@ -15,13 +16,12 @@
 >
   <div class="flex items-center gap-2">
     <CircleAlert class="size-5 shrink-0 text-orange-600 dark:text-orange-500" />
-    <p class="font-medium leading-none">Sync error</p>
+    <p class="font-medium leading-none">{m.sidebar_warnings_zero_error_title()}</p>
   </div>
   <p class="text-sm leading-relaxed text-muted-foreground">
-    Something went wrong while syncing. You can keep browsing, but won't be able to make changes
-    until we reconnect.
+    {m.sidebar_warnings_zero_error_description()}
   </p>
   <Button variant="outline" size="sm" class="bg-background/50" onclick={retry}
-    >Retry connection</Button
+    >{m.sidebar_warnings_zero_error_retry()}</Button
   >
 </div>

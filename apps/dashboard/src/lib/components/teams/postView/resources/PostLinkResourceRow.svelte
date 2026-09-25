@@ -32,6 +32,7 @@
   import Link from "@lucide/svelte/icons/link";
   import Reply from "@lucide/svelte/icons/reply";
   import Unlink from "@lucide/svelte/icons/unlink";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { toast } from "svelte-sonner";
   import { analytics } from "$lib/analytics";
@@ -72,9 +73,9 @@
   const copyLink = async () => {
     try {
       await copyTextToClipboard(new URL(row.href, window.location.origin).toString());
-      toast.success("Link copied");
+      toast.success(m.common_status_link_copied());
     } catch {
-      toast.error("Couldn't copy the link");
+      toast.error(m.common_feedback_couldnt_copy_link());
     }
   };
 </script>
@@ -124,7 +125,7 @@
           data-resource-menu
           variant="ghost"
           size="icon"
-          aria-label="{row.title} actions"
+          aria-label={m.circles_resource_actions_label({ name: row.title })}
           class="size-6 shrink-0 rounded-md text-muted-foreground"
         >
           <Ellipsis class="size-4" />
@@ -140,29 +141,31 @@
     <DropdownContextMenu.Area class="block"> {@render shell()} </DropdownContextMenu.Area>
 
     {#if dropdownOpen || contextMenuOpen}
-      <DropdownContextMenu.Content mobileAccessibleLabel="Linked conversation actions">
+      <DropdownContextMenu.Content
+        mobileAccessibleLabel={m.circles_resource_linked_conversation_actions()}
+      >
         <DropdownContextMenu.Item closeOnSelect onSelect={() => onopen(row)}>
           <ArrowUpRight class="mr-2 size-4" />
-          Open
+          {m.common_actions_open()}
         </DropdownContextMenu.Item>
 
         {#if canInsertIntoReply}
           <DropdownContextMenu.Item closeOnSelect onSelect={insertIntoReply}>
             <Reply class="mr-2 size-4" />
-            Insert into reply
+            {m.circles_insert_into_reply()}
           </DropdownContextMenu.Item>
         {/if}
 
         <DropdownContextMenu.Item closeOnSelect onSelect={copyLink}>
           <Link class="mr-2 size-4" />
-          Copy link
+          {m.common_actions_copy_link()}
         </DropdownContextMenu.Item>
 
         {#if canManage}
           <DropdownContextMenu.Separator />
           <DropdownContextMenu.Item closeOnSelect destructive onSelect={() => onunlink(row)}>
             <Unlink class="mr-2 size-4" />
-            Unlink
+            {m.circles_resource_unlink()}
           </DropdownContextMenu.Item>
         {/if}
       </DropdownContextMenu.Content>

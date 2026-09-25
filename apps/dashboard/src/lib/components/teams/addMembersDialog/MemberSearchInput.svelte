@@ -5,6 +5,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Search from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { profileName, userDisplayName } from "@reintersect/effect/clientUtils";
   import { Badge, Command, type CommandRef, Popover } from "@reintersect/ui";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
@@ -135,7 +136,7 @@
           bind:this={inputRef}
           type="text"
           class="min-w-[120px] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
-          placeholder={selectedMembers.size === 0 ? "Search for a teammate..." : ""}
+          placeholder={selectedMembers.size === 0 ? m.circles_add_members_search_placeholder() : ""}
           bind:value={search}
           onkeydown={handleKeyDown}
           oninput={() => {
@@ -183,7 +184,7 @@
             {/each}
             {#if matchingExistingMembers.length > 0}
               <Command.Separator />
-              <Command.Group heading="Already in this circle">
+              <Command.Group heading={m.circles_add_members_already_in_circle()}>
                 {#each matchingExistingMembers as teamMember (teamMember.id)}
                   <Command.Item value={`existing-${teamMember.id}`} class="opacity-50" disabled>
                     <AvatarWrapper
@@ -204,7 +205,7 @@
       {:else if loading}
         <div class="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground" role="status">
           <LoaderCircle class="size-4 animate-spin" />
-          Loading teammates…
+          {m.circles_add_members_loading_teammates()}
         </div>
       {/if}
     {/if}

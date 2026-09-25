@@ -1,3 +1,4 @@
+<!-- i18n-ignore-file: unit test host fixture -->
 <script lang="ts">
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { DropdownContextMenu, mergeProps, Tooltip } from "@reintersect/ui";

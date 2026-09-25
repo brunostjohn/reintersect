@@ -1,5 +1,6 @@
 <script lang="ts">
   import Paperclip from "@lucide/svelte/icons/paperclip";
+  import { m } from "@reintersect/copy/messages";
   import {
     createTiptap,
     getContentStatus,
@@ -31,7 +32,7 @@
     content: editDrafts.get(titleEditKey) ?? null,
     disableDefaultExtensions: true,
     autofocus: "end",
-    placeholder: "Edit title...",
+    placeholder: m.circles_edit_post_title_placeholder(),
     onContentChangeSync: () => debouncedTitleUpdate(),
     onEscapeEnd: () => contentEditor.focus("start"),
   });
@@ -39,7 +40,7 @@
   const contentEditor = createTiptap({
     type: "posts",
     content: editDrafts.get(contentEditKey) ?? null,
-    placeholder: "Edit post...",
+    placeholder: m.circles_edit_post_placeholder(),
     onContentChangeSync: () => debouncedContentUpdate(),
     onEscapeStart: () => titleEditor.focus("end"),
   });
@@ -65,10 +66,10 @@
     try {
       await client;
     } catch (e) {
-      standardErrorHandlerFactory("Failed to edit post")(e);
+      standardErrorHandlerFactory(m.circles_edit_post_failed())(e);
       return;
     }
-    server.catch(standardErrorHandlerFactory("Failed to edit post"));
+    server.catch(standardErrorHandlerFactory(m.circles_edit_post_failed()));
 
     editDrafts.confirm(titleEditKey);
     editDrafts.confirm(contentEditKey);
@@ -132,13 +133,13 @@
         size="sm"
         class="h-8 bg-transparent text-sm md:h-7"
         onclick={handleCancel}
-        >Cancel</Button
+        >{m.common_actions_cancel()}</Button
       >
       <Button
         size="sm"
         class="h-8 border border-brand-500 bg-brand-600 text-sm text-white hover:border-brand-600 hover:bg-brand-700 md:h-7"
         onclick={() => handleConfirm()}
-        >Save</Button
+        >{m.common_actions_save()}</Button
       >
     </div>
   </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { Button, ResponsiveDialog, useIsPhone } from "@reintersect/ui";
   import { useStartPostDecision } from "$lib/hooks";
@@ -20,7 +21,7 @@
 
   const tiptap = createTiptap({
     type: "resolutionNote",
-    placeholder: "Anything to clarify? (optional)",
+    placeholder: m.circles_update_decision_note_placeholder(),
     autofocus: true,
     onSend: () => void handleResolve(),
   });
@@ -60,17 +61,16 @@
     drawerClass="max-h-[92dvh]"
   >
     <ResponsiveDialog.Header class="shrink-0 space-y-1.5 p-5 pb-4 text-left" dialogClass="pr-12">
-      <ResponsiveDialog.Title class="text-base">Resolve this conversation?</ResponsiveDialog.Title>
+      <ResponsiveDialog.Title class="text-base">{m.circles_resolve_title()}</ResponsiveDialog.Title>
       <ResponsiveDialog.Description class="text-sm">
-        The decision will be recorded along with the tradeoffs, constraints and goal, so it can
-        inform future decisions.
+        {m.circles_resolve_description()}
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
     {#if !isPhone.current}
       <Button
         variant="ghost"
         class="absolute right-3 top-3 size-8 rounded-full p-0 text-muted-foreground hover:text-foreground"
-        aria-label="Close"
+        aria-label={m.common_actions_close()}
         disabled={submitting}
         onclick={() => (open = false)}
       >
@@ -81,13 +81,12 @@
       <div class="min-h-0 space-y-1.5 overflow-x-hidden overflow-y-auto">
         <Tiptap
           controller={tiptap}
-          aria-label="Anything to clarify? (optional)"
+          aria-label={m.circles_update_decision_note_placeholder()}
           class="max-h-[min(30dvh,16rem)] w-full min-w-0 overflow-y-auto rounded-lg border border-input px-3 py-2"
           fuckYourPadding
         />
         <p class="text-xs text-muted-foreground">
-          A note here helps when the conversation left things unclear. Most conversations need
-          nothing.
+          {m.circles_resolve_note_hint()}
         </p>
       </div>
     </div>
@@ -96,7 +95,9 @@
       drawerClass="pb-[max(1.25rem,env(safe-area-inset-bottom))]"
     >
       {#if !isPhone.current}
-        <Button variant="ghost" onclick={() => (open = false)} disabled={submitting}>Cancel</Button>
+        <Button variant="ghost" onclick={() => (open = false)} disabled={submitting}
+          >{m.common_actions_cancel()}</Button
+        >
       {/if}
       <Button
         class="min-h-11 bg-brand-600 text-white hover:bg-brand-700"
@@ -104,7 +105,7 @@
         disabled={submitting}
         data-testid="resolveConversationSubmit"
       >
-        Resolve
+        {m.circles_resolve_action()}
       </Button>
     </ResponsiveDialog.Footer>
   </ResponsiveDialog.Content>

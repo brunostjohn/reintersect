@@ -7,6 +7,7 @@
     clientToolCancellations,
     connectionPurposeSentence,
   } from "@reintersect/background-jobs/ai/clientTools";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
@@ -142,7 +143,7 @@
     const start = await flow.begin(providerToolkitSlug, scope);
 
     if (!start.ok) {
-      const reason = start.reason ?? `Couldn't connect ${toolkitName}. Try again.`;
+      const reason = start.reason ?? m.onboarding_tools_connect_failed({ toolkitName });
 
       if (start.isTerminal) return await finish({ toolkitSlug, outcome: "failed", reason });
 
@@ -190,7 +191,7 @@
     <ToolkitPresentationIcon slug={toolkitSlug} name={toolkitName} size="lg" class="mt-0.5" />
     <div class="flex min-w-0 flex-col gap-0.5">
       <p class="text-sm font-medium">
-        Reintersect {agentNoun.title} would like to use {toolkitName}.
+        {m.agents_create_connection_title({ nounTitle: agentNoun.title, toolkitName })}
       </p>
       <p class="text-muted-foreground text-[13px]">{subtitle}</p>
     </div>
@@ -203,7 +204,7 @@
   {#if flow.isWaiting}
     <p class="text-muted-foreground flex items-center gap-2 text-[13px]" aria-live="polite">
       <LoaderCircleIcon class="size-3.5 animate-spin" />
-      Waiting for {toolkitName} to finish connecting
+      {m.agents_create_connection_waiting({ toolkitName })}
     </p>
   {/if}
 
@@ -217,7 +218,7 @@
       rel="noopener noreferrer"
     >
       <ExternalLinkIcon class="size-3.5" />
-      Didn't open? Continue in a new tab
+      {m.common_feedback_didnt_open_continue_in_new_tab()}
     </Button>
   {/if}
 
@@ -229,7 +230,7 @@
         class="rounded-full"
         onclick={() => void finish({ toolkitSlug, outcome: "alreadyConnected" })}
       >
-        Continue with your {toolkitName}
+        {m.agents_create_connection_continue_with_existing({ toolkitName })}
       </Button>
     {:else}
       <Button
@@ -240,11 +241,11 @@
       >
         {#if flow.isStarting && chosenScope === "member"}
           <LoaderCircleIcon class="size-3.5 animate-spin" />
-          Connecting
+          {m.common_status_connecting()}
         {:else if flow.pendingScope === "member"}
-          Sign in again
+          {m.agents_create_connection_sign_in_again()}
         {:else}
-          Sign in
+          {m.common_actions_sign_in()}
         {/if}
       </Button>
 
@@ -258,11 +259,11 @@
         >
           {#if flow.isStarting && chosenScope === "workspace"}
             <LoaderCircleIcon class="size-3.5 animate-spin" />
-            Connecting
+            {m.common_status_connecting()}
           {:else if flow.pendingScope === "workspace"}
-            Sign in again
+            {m.agents_create_connection_sign_in_again()}
           {:else}
-            Sign in for workspace
+            {m.agents_create_connection_sign_in_for_workspace()}
           {/if}
         </Button>
       {/if}
@@ -275,7 +276,7 @@
       class="rounded-full"
       onclick={() => void finish(clientToolCancellations.createConnection(input))}
     >
-      Cancel
+      {m.common_actions_cancel()}
     </Button>
   </div>
 </div>

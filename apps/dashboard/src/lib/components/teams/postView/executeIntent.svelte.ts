@@ -1,4 +1,5 @@
 import type { ExecuteSource } from "$lib/analytics/types";
+import { m } from "@reintersect/copy/messages";
 import { DefaultAgentModelStore } from "$lib/components/agents/composer";
 import { useModelProviderGate } from "$lib/components/agents/hooks";
 import { useAuthContext } from "$lib/components/authGuard/context";
@@ -53,7 +54,7 @@ export class ExecuteIntentState {
   }
 
   get label() {
-    return `Execute with ${this.#agentNoun.lower}`;
+    return m.circles_execute_with_noun({ noun: this.#agentNoun.lower });
   }
 
   get blockedReason() {

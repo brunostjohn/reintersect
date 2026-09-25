@@ -6,6 +6,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import LogOut from "@lucide/svelte/icons/log-out";
   import SquareKanban from "@lucide/svelte/icons/square-kanban";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Button, cn, Dropdown, Sidebar, Skeleton } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
@@ -29,7 +30,7 @@
   });
   const restoreSetup = useZeroMutation(() => ({
     mutator: mutators.member.restoreSetupChecklist,
-    errorMessage: "Couldn't show setup.",
+    errorMessage: m.sidebar_account_show_setup_failed(),
   }));
 
   const setupHidden = $derived(meMemberQuery.current?.setupChecklistDismissedAt != null);
@@ -58,9 +59,9 @@
       if (count < 1) return;
 
       unreadCount = count;
-      toast.info(`You have ${count} unread messages from support.`, {
+      toast.info(m.sidebar_account_support_unread_toast({ count }), {
         action: {
-          label: "View",
+          label: m.sidebar_account_support_unread_view(),
           onClick: () => {
             show();
             intercomOpen = true;
@@ -121,7 +122,7 @@
       <Dropdown.Separator />
       <Dropdown.Item class="gap-2" onSelect={intercomToggle}>
         <HeartHandshake />
-        Support
+        {m.sidebar_account_support()}
 
         {#if unreadCount > 0}
           <div
@@ -140,12 +141,12 @@
           rel="noopener noreferrer"
         >
           <SquareKanban />
-          Roadmap
+          {m.sidebar_account_roadmap()}
         </a>
       </Dropdown.Item>
       <Dropdown.Item class="gap-2" onSelect={handleChangelog}>
         <BadgePlus />
-        Changelog
+        {m.sidebar_account_changelog()}
       </Dropdown.Item>
       {#if setupHidden}
         <Dropdown.Item
@@ -156,7 +157,7 @@
           }}
         >
           <ListChecks />
-          Show setup
+          {m.sidebar_account_show_setup()}
         </Dropdown.Item>
       {/if}
       <Dropdown.Item
@@ -167,10 +168,10 @@
       >
         {#if logoutMutation.isPending}
           <LoaderCircle class="size-4 animate-spin" />
-          Signing out…
+          {m.common_status_signing_out()}
         {:else}
           <LogOut />
-          Sign out
+          {m.auth_sign_out()}
         {/if}
       </Dropdown.Item>
     </Dropdown.Content>

@@ -1,4 +1,5 @@
 import type { NotificationDelivery } from "@reintersect/effect/schema";
+import { m } from "@reintersect/copy/messages";
 import { normalizeNotificationType } from "@reintersect/effect/schema";
 import { Option, Schema } from "effect";
 
@@ -47,11 +48,15 @@ const formatPostActivityAuthorHeading = (authorNames: string[]) => {
   if (secondAuthor === undefined) return firstAuthor;
 
   const remainingAuthorCount = authorNames.length - 2;
-  if (remainingAuthorCount === 0) return `${firstAuthor} and ${secondAuthor}`;
+  if (remainingAuthorCount === 0) {
+    return m.notifications_push_two_authors({ firstAuthor, secondAuthor });
+  }
 
-  const remainingAuthorLabel = remainingAuthorCount === 1 ? "other" : "others";
-
-  return `${firstAuthor}, ${secondAuthor} and ${remainingAuthorCount} ${remainingAuthorLabel}`;
+  return m.notifications_push_authors_and_others({
+    firstAuthor,
+    secondAuthor,
+    count: remainingAuthorCount,
+  });
 };
 
 const postActivityBrowserCopy = (
@@ -74,11 +79,14 @@ const postActivityBrowserCopy = (
       return name ? [name] : [];
     }) ?? [];
   const authorHeading = formatPostActivityAuthorHeading(authorNames);
-  const replyLabel = browserData.replyCount === 1 ? "reply" : "replies";
-  const threadLabel = browserData.threadCount === 1 ? "thread" : "threads";
-  const countLine = `${browserData.replyCount} ${replyLabel} in ${browserData.threadCount} ${threadLabel}`;
+  const countLine = m.notifications_push_activity_count_line({
+    replies: m.common_counts_replies({ count: browserData.replyCount }),
+    threads: m.notifications_push_thread_count({ count: browserData.threadCount }),
+  });
   const firstReplyLine = delivery.body.split(/\r?\n/u, 1)[0] ?? delivery.body;
-  const firstReplyBody = authorNames[0] ? `${authorNames[0]}: "${firstReplyLine}"` : firstReplyLine;
+  const firstReplyBody = authorNames[0]
+    ? m.notifications_push_first_reply({ authorName: authorNames[0], line: firstReplyLine })
+    : firstReplyLine;
   const singleReplyBody = browserData.workflowVariant === "single" ? firstReplyBody : undefined;
   const digestBody = authorHeading ? `${authorHeading} · ${countLine}` : countLine;
 

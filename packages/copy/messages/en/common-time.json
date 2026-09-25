@@ -1,0 +1,10 @@
+{
+  "common_time_just_now": "just now",
+  "common_time_seconds_compact": "{seconds}s",
+  "common_time_minutes_compact": "{minutes}m",
+  "common_time_minutes_seconds_compact": "{minutes}m {seconds}s",
+  "common_time_now": "now",
+  "common_time_in_minutes": "{count, plural, one {in {count} minute} other {in {count} minutes}}",
+  "common_time_in_hours": "{count, plural, one {in {count} hour} other {in {count} hours}}",
+  "common_time_days_plain": "{days} days"
+}

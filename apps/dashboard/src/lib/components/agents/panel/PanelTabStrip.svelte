@@ -2,6 +2,7 @@
   import type { Attachment } from "svelte/attachments";
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import type { ConversationPanelState } from "./panelState.svelte";
+  import { m } from "@reintersect/copy/messages";
   import { tick, untrack } from "svelte";
   import { prefersReducedMotion } from "svelte/motion";
   import { createRowMotion } from "$lib/dnd/rowMotion.svelte";
@@ -127,7 +128,7 @@
     <div
       bind:this={scroller}
       role="tablist"
-      aria-label="Panel tabs"
+      aria-label={m.agents_panel_tabs_label()}
       aria-orientation="horizontal"
       tabindex={-1}
       class="panel-tab-strip relative flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden px-1"

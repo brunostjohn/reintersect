@@ -4,6 +4,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
   import { resolve } from "$app/paths";
   import {
@@ -40,7 +41,7 @@
     data-testid="agent-error-recovered"
   >
     <CircleCheck class="size-3.5 shrink-0" aria-hidden="true" />
-    <span>{data.title}. Recovered.</span>
+    <span>{m.agents_activity_error_recovered({ title: data.title })}</span>
   </div>
 {:else}
   <div
@@ -79,7 +80,7 @@
                 ·
               {/if}
               {#if resetsIn}
-                Resets {resetsIn}
+                {m.agents_activity_error_resets({ resetsIn })}
               {/if}
             </p>
           {/if}
@@ -91,15 +92,17 @@
           {#if canRetry}
             <Button variant={actions.reconnect ? "ghost" : "outline"} size="sm" onclick={onRetry}>
               <RotateCcw class="size-3.5" />
-              Try again
+              {m.common_actions_try_again()}
             </Button>
           {/if}
           {#if onDismiss}
-            <Button variant="ghost" size="sm" onclick={onDismiss}>Dismiss</Button>
+            <Button variant="ghost" size="sm" onclick={onDismiss}>
+              {m.common_actions_dismiss()}
+            </Button>
           {/if}
           {#if actions.reconnect}
             <Button variant="outline" size="sm" href={resolve("/settings/agents")}>
-              Reconnect
+              {m.common_actions_reconnect()}
             </Button>
           {/if}
         </div>

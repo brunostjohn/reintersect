@@ -1,5 +1,6 @@
 import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
 import type { ReferenceIdentity, ReferenceProvider } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { granolaSlashCommand } from "#svelte/editor/suggestions/slashMenu/granola.ts";
 import GranolaIcon from "#svelte/nodes/externalReference/GranolaIcon.svelte";
 import GranolaCard from "./GranolaCard.svelte";
@@ -8,10 +9,10 @@ const granolaDetails = (details: ExternalReferenceDetails) =>
   details.provider === "granola" ? details : undefined;
 
 export const granolaReferenceProvider: ReferenceProvider = {
-  label: "Granola",
+  label: m.editor_references_granola_provider_label(),
   Icon: GranolaIcon,
   Card: GranolaCard,
-  typeLabel: () => "note",
+  typeLabel: () => m.editor_references_granola_type_note(),
   detailLabel: (details) => granolaDetails(details)?.title ?? "",
   detailIdentity: (details): ReferenceIdentity => {
     const granola = granolaDetails(details);
@@ -22,17 +23,20 @@ export const granolaReferenceProvider: ReferenceProvider = {
       title: granola?.title ?? "",
     };
   },
-  chip: ({ attrs }) => ({ text: attrs.title ?? "Granola note", pill: undefined }),
+  chip: ({ attrs }) => ({
+    text: attrs.title ?? m.editor_references_granola_chip_fallback(),
+    pill: undefined,
+  }),
   settingsCopy: {
-    connectAction: "Connect or reconnect Granola in workspace settings",
-    connectPurpose: "to view this note.",
-    adminRequired: "Ask a workspace admin to connect or reconnect Granola to view this note.",
-    rateLimited: "Granola request limit reached",
+    connectAction: m.editor_references_granola_settings_connect_action(),
+    connectPurpose: m.editor_references_granola_settings_connect_purpose(),
+    adminRequired: m.editor_references_granola_settings_admin_required(),
+    rateLimited: m.editor_references_granola_rate_limited(),
   },
   cardCopy: {
-    objectName: "Note",
-    inaccessible: "This note isn’t available through this workspace’s Granola connection.",
-    removed: "This note is no longer available.",
+    objectName: m.editor_references_granola_object_name(),
+    inaccessible: m.editor_references_granola_inaccessible(),
+    removed: m.editor_references_granola_removed(),
     removedSettings: true,
   },
   slashCommand: granolaSlashCommand,

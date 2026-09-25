@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { m } from "@reintersect/copy/messages";
   import { cn, type WithElementRef } from "#lib/utils.js";
   import type { HTMLAttributes } from "svelte/elements";
   import type { Snippet } from "svelte";
@@ -15,8 +16,8 @@
 <script lang="ts">
   let {
     class: className,
-    title = "No messages yet",
-    description = "Start a conversation to see messages here",
+    title = m.ui_conversation_empty_title(),
+    description = m.ui_conversation_empty_description(),
     icon,
     children,
     ref = $bindable(null),

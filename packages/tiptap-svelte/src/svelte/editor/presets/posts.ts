@@ -1,5 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import { m } from "@reintersect/copy/messages";
 import {
   EditorIdExtension,
   EditorNavExtension,
@@ -48,7 +49,7 @@ export interface PostsPresetConfig {
 export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
   const {
     editable = true,
-    placeholder = "Start typing or press '/' for commands...",
+    placeholder = m.common_forms_editor_placeholder(),
     editorId = "",
     onEscapeStart,
     onEscapeEnd,
@@ -84,7 +85,7 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
       onPaste: HandleFilePaste,
       onValidationError: (errors) => {
         errors.forEach((error) => {
-          toast.error("file validation error", {
+          toast.error(m.editor_files_validation_error(), {
             position: "bottom-right",
             description: error.reason,
           });

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { MentionStatus } from "./mentionStatus";
+  import { m } from "@reintersect/copy/messages";
   import { personPath } from "@reintersect/effect/schema";
   import { FacehashAvatar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -69,13 +70,13 @@
   {id}
   {label}
   {serializedType}
-  typeLabel="Person"
+  typeLabel={m.mentions_type_person()}
   accessibleLabel={displayLabel}
   {emoji}
   {contextLabel}
   highlighted={isSelf}
   {status}
-  unavailableTitle="This person isn’t available to you"
+  unavailableTitle={m.mentions_person_unavailable_title()}
   class={className}
   {href}
   onActivate={activate}
@@ -118,7 +119,7 @@
     {:else if status === "loading"}
       <MentionCardSkeleton />
     {:else}
-      <MentionUnavailableCard label="Person unavailable" />
+      <MentionUnavailableCard label={m.circles_reference_person_unavailable()} />
     {/if}
   {/snippet}
 </MentionShell>

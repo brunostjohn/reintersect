@@ -1,6 +1,7 @@
 <script lang="ts">
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import Unlink from "@lucide/svelte/icons/unlink";
+  import { m } from "@reintersect/copy/messages";
   import { Separator } from "@reintersect/ui";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { Debounced } from "runed";
@@ -84,15 +85,15 @@
     <input
       value={currentUrl}
       type="url"
-      aria-label="Link URL"
-      placeholder="Paste link"
+      aria-label={m.editor_link_popover_url_label()}
+      placeholder={m.editor_link_popover_placeholder()}
       {@attach inputHotkeys}
       oninput={handleInput}
       class="h-7 w-72 bg-transparent px-2 text-sm outline-none placeholder:text-muted-foreground"
     >
     <Separator orientation="vertical" />
     <ToolbarButton
-      tooltip="Open link in a new tab"
+      tooltip={m.editor_link_popover_open()}
       onclick={handleOpenLink}
       disabled={!isValidUrl}
       class="h-7 w-7 min-w-6 hover:bg-muted/50 hover:text-primary"
@@ -101,7 +102,7 @@
     </ToolbarButton>
     <Separator orientation="vertical" />
     <ToolbarButton
-      tooltip="Clear link"
+      tooltip={m.editor_link_popover_clear()}
       onclick={onClear}
       class="h-7 w-7 min-w-6 hover:bg-muted/50 hover:text-primary"
     >

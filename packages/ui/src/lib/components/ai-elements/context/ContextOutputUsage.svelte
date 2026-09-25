@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import {
     getContextValue,
@@ -37,7 +38,7 @@
   {@render children()}
 {:else if outputTokens}
   <div class={cn("flex items-center justify-between text-xs", className)} {...props}>
-    <span class="text-muted-foreground">Output</span>
+    <span class="text-muted-foreground">{m.ui_label_output()}</span>
     <TokensWithCost tokens={outputTokens} costText={outputCostText} />
   </div>
 {/if}

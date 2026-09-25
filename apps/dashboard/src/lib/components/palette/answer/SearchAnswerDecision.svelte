@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { SearchAnswerCitation } from "@reintersect/backend/schema";
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import { provideDecisionBlockContext } from "$lib/components/teams/postView/decisionBlockContext.svelte";
   import PublishedDecision from "$lib/components/teams/postView/PublishedDecision.svelte";
@@ -41,7 +42,9 @@
       onclick={onopen}
       class="absolute inset-0 z-10 rounded-xl ring-ring/60 transition-shadow duration-150 hover:ring-2 focus-visible:outline-none focus-visible:ring-2 motion-reduce:transition-none"
     >
-      <span class="sr-only">Open the conversation behind {citation.title}</span>
+      <span class="sr-only">
+        {m.palette_answer_open_decision_conversation({ title: citation.title })}
+      </span>
     </a>
     <PublishedDecision />
   </div>

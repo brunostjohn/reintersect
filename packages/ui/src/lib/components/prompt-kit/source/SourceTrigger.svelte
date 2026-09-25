@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import { Trigger as HoverCardTrigger } from "#lib/components/ui/hover-card/index.js";
   import { getSourceContext } from "#lib/components/prompt-kit/source/source-context.svelte.js";
@@ -33,7 +34,13 @@
 		)}
   >
     {#if showFavicon}
-      <img src={faviconUrl} alt="favicon" width="14" height="14" class="size-3.5 rounded-full">
+      <img
+        src={faviconUrl}
+        alt={m.ui_source_favicon_alt()}
+        width="14"
+        height="14"
+        class="size-3.5 rounded-full"
+      >
     {/if}
     <span class="truncate text-center font-normal">{labelToShow}</span>
   </a>

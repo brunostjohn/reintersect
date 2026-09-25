@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageProps } from "./$types";
+  import { m } from "@reintersect/copy/messages";
   import AdminOnlyWorkspaceSettings from "$lib/components/ui/settings/AdminOnlyWorkspaceSettings.svelte";
   import { WorkspaceIntegrationPage } from "$lib/components/ui/settings/parts/organisation/integrations";
   import { workspaceIntegrationFor } from "$lib/components/ui/settings/parts/organisation/integrations/definitions";
@@ -10,7 +11,7 @@
   useTitle((titleStore) => {
     const { title } = workspaceIntegrationFor(data.provider);
 
-    titleStore.title = `${title} | Integrations | Workspace | Settings | Reintersect`;
+    titleStore.title = m.settings_workspace_integration_page_title({ providerLabel: title });
   });
 </script>
 

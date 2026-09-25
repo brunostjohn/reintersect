@@ -4,6 +4,7 @@ import {
   BROWSER_TOOL_NAMES,
   type BrowserToolName,
 } from "@reintersect/background-jobs/ai/codingToolNames";
+import { m } from "@reintersect/copy/messages";
 import { getCodingToolName, isRecord, stringField } from "./codingActivity";
 import { ELLIPSIS } from "./sentence";
 
@@ -101,52 +102,65 @@ export const outputTabCount = (part: CodingToolPart) => {
   return typeof tabs === "number" ? tabs : undefined;
 };
 
-export const emulatedMediaFeatures = (part: CodingToolPart) =>
-  [
-    stringField(part.input, "colorScheme")?.concat(" color scheme"),
-    stringField(part.input, "reducedMotion") === "reduce" ? "reduced motion" : undefined,
-    stringField(part.input, "forcedColors") === "active" ? "forced colors" : undefined,
-    stringField(part.input, "contrast") === "more" ? "more contrast" : undefined,
-    stringField(part.input, "media")?.concat(" media"),
+export const emulatedMediaFeatures = (part: CodingToolPart) => {
+  const colorScheme = stringField(part.input, "colorScheme");
+  const media = stringField(part.input, "media");
+
+  return [
+    colorScheme === undefined
+      ? undefined
+      : m.agents_activity_browser_media_color_scheme({ scheme: colorScheme }),
+    stringField(part.input, "reducedMotion") === "reduce"
+      ? m.agents_activity_browser_media_reduced_motion()
+      : undefined,
+    stringField(part.input, "forcedColors") === "active"
+      ? m.agents_activity_browser_media_forced_colors()
+      : undefined,
+    stringField(part.input, "contrast") === "more"
+      ? m.agents_activity_browser_media_more_contrast()
+      : undefined,
+    media === undefined ? undefined : m.agents_activity_browser_media_type({ media }),
   ].filter((feature) => feature !== undefined);
+};
 
 export const BROWSER_TOOL_ACTIONS: Record<BrowserToolName, string> = {
-  BrowserNavigate: "open the page",
-  BrowserOpenPreview: "open the preview",
-  BrowserNavigateBack: "go back",
-  BrowserSnapshot: "read the page",
-  BrowserFind: "search the page",
-  BrowserClick: "click the element",
-  BrowserType: "type into the field",
-  BrowserFillForm: "fill in the form",
-  BrowserPressKey: "press the key",
-  BrowserHover: "hover over the element",
-  BrowserSelectOption: "choose the option",
-  BrowserDrag: "drag the element",
-  BrowserWaitFor: "wait for the page",
-  BrowserScreenshot: "take a screenshot",
-  BrowserConsoleMessages: "read the console",
-  BrowserNetworkRequests: "list network requests",
-  BrowserNetworkRequest: "inspect the request",
-  BrowserResize: "resize the browser",
-  BrowserEmulateMedia: "change the media settings",
-  BrowserHandleDialog: "answer the dialog",
-  BrowserEvaluate: "run JavaScript on the page",
-  BrowserTabs: "manage the tabs",
-  BrowserClose: "close the tab",
-  EvalPlaywrightScript: "run a Playwright script",
-  RunPlaywrightScript: "run the Playwright script",
+  BrowserNavigate: m.agents_activity_browser_action_navigate(),
+  BrowserOpenPreview: m.agents_activity_browser_action_open_preview(),
+  BrowserNavigateBack: m.agents_activity_browser_action_navigate_back(),
+  BrowserSnapshot: m.agents_activity_browser_action_snapshot(),
+  BrowserFind: m.agents_activity_browser_action_find(),
+  BrowserClick: m.agents_activity_browser_action_click(),
+  BrowserType: m.agents_activity_browser_action_type(),
+  BrowserFillForm: m.agents_activity_browser_action_fill_form(),
+  BrowserPressKey: m.agents_activity_browser_action_press_key(),
+  BrowserHover: m.agents_activity_browser_action_hover(),
+  BrowserSelectOption: m.agents_activity_browser_action_select_option(),
+  BrowserDrag: m.agents_activity_browser_action_drag(),
+  BrowserWaitFor: m.agents_activity_browser_action_wait_for(),
+  BrowserScreenshot: m.agents_activity_browser_action_screenshot(),
+  BrowserConsoleMessages: m.agents_activity_browser_action_console_messages(),
+  BrowserNetworkRequests: m.agents_activity_browser_action_network_requests(),
+  BrowserNetworkRequest: m.agents_activity_browser_action_network_request(),
+  BrowserResize: m.agents_activity_browser_action_resize(),
+  BrowserEmulateMedia: m.agents_activity_browser_action_emulate_media(),
+  BrowserHandleDialog: m.agents_activity_browser_action_handle_dialog(),
+  BrowserEvaluate: m.agents_activity_browser_action_evaluate(),
+  BrowserTabs: m.agents_activity_browser_action_tabs(),
+  BrowserClose: m.agents_activity_browser_action_close(),
+  EvalPlaywrightScript: m.agents_activity_browser_action_eval_playwright_script(),
+  RunPlaywrightScript: m.agents_activity_browser_action_run_playwright_script(),
 };
 
 export const RETIRED_TOOL_ACTIONS: Record<RetiredCodingToolName, string> = {
-  CaptureScreenshot: "capture a screenshot",
+  CaptureScreenshot: m.agents_activity_browser_action_capture_screenshot(),
 };
 
-const SUBJECT_ACTIONS: Partial<Record<BrowserToolName, (subject: string) => string>> = {
-  BrowserClick: (element) => `click “${element}”`,
-  BrowserType: (element) => `type into “${element}”`,
-  BrowserHover: (element) => `hover over “${element}”`,
-  BrowserSelectOption: (element) => `choose an option in “${element}”`,
+const SUBJECT_ACTIONS: Partial<Record<BrowserToolName, (element: string) => string>> = {
+  BrowserClick: (element) => m.agents_activity_browser_action_click_subject({ element }),
+  BrowserType: (element) => m.agents_activity_browser_action_type_subject({ element }),
+  BrowserHover: (element) => m.agents_activity_browser_action_hover_subject({ element }),
+  BrowserSelectOption: (element) =>
+    m.agents_activity_browser_action_select_option_subject({ element }),
 };
 
 export const browserToolAction = (part: CodingToolPart) => {
@@ -156,12 +170,12 @@ export const browserToolAction = (part: CodingToolPart) => {
   if (name === "BrowserNavigate") {
     const page = inputPage(part);
 
-    return page ? `open ${page}` : undefined;
+    return page ? m.agents_activity_browser_action_navigate_subject({ page }) : undefined;
   }
   if (name === "BrowserPressKey") {
     const key = inputSubject(part, "key");
 
-    return key ? `press ${key}` : undefined;
+    return key ? m.agents_activity_browser_action_press_key_subject({ key }) : undefined;
   }
 
   const element = inputSubject(part, "element");
@@ -171,10 +185,10 @@ export const browserToolAction = (part: CodingToolPart) => {
 };
 
 export const BROWSER_FAILURE_REASONS: Record<string, string> = {
-  BROWSER_FAILED: "The browser could not complete the step.",
-  BROWSER_UNAVAILABLE: "The browser isn't available in this sandbox yet. Try again.",
-  SCRIPT_FAILED: "The Playwright script threw.",
-  PREVIEW_NOT_FOUND: "That preview wasn't found.",
+  BROWSER_FAILED: m.agents_activity_browser_failure_browser_failed(),
+  BROWSER_UNAVAILABLE: m.agents_activity_browser_failure_browser_unavailable(),
+  SCRIPT_FAILED: m.agents_activity_browser_failure_script_failed(),
+  PREVIEW_NOT_FOUND: m.agents_activity_browser_failure_preview_not_found(),
 };
 
 export const BROWSER_ICONS: Record<BrowserToolName, BrowserIconType> = {
@@ -208,7 +222,7 @@ export const BROWSER_ICONS: Record<BrowserToolName, BrowserIconType> = {
 export const browserGroupLabelParts = (
   parts: ReadonlyArray<GroupedCodingPart>,
 ): CountedLabelParts => ({
-  before: "Used the browser ·",
+  before: m.agents_activity_browser_group_before(),
   count: parts.length,
-  after: parts.length === 1 ? "step" : "steps",
+  after: m.agents_activity_browser_group_steps_unit({ count: parts.length }),
 });

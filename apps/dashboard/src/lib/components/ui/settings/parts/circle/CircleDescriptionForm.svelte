@@ -1,6 +1,7 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Label, Textarea, useActionFeedback } from "@reintersect/ui";
   import { mutators, TEAM_DESCRIPTION_MAX_LENGTH } from "@reintersect/zero";
   import { useDebounce } from "runed";
@@ -13,8 +14,9 @@
   }
 
   const { circleId, description }: Props = $props();
+
   const z = useZero();
-  const reportError = standardErrorHandlerFactory("Failed to update circle description");
+  const reportError = standardErrorHandlerFactory(m.settings_circle_description_update_failed());
 
   // svelte-ignore state_referenced_locally
   let draft = $state(description ?? "");
@@ -28,9 +30,9 @@
 
   const saveFeedback = useActionFeedback(() => ({
     tooltips: {
-      idle: "Description changes save automatically",
-      running: "Saving description",
-      completed: "Description saved",
+      idle: m.settings_circle_description_autosave_tooltip(),
+      running: m.settings_circle_description_saving_tooltip(),
+      completed: m.settings_circle_description_saved_tooltip(),
     },
   }));
   const showSaved = $derived(
@@ -87,9 +89,9 @@
 
 <div class="space-y-3 px-4 pb-4 sm:px-5">
   <div>
-    <Label for="circle-description">Description</Label>
+    <Label for="circle-description">{m.settings_circle_description_label()}</Label>
     <p id="circle-description-help" class="mt-px text-[13px] text-muted-foreground">
-      Give people and AI tools context about what belongs in this circle.
+      {m.settings_circle_description_help()}
     </p>
   </div>
 
@@ -99,7 +101,7 @@
     bind:value={draft}
     maxlength={TEAM_DESCRIPTION_MAX_LENGTH}
     rows={4}
-    placeholder="What is this circle for?"
+    placeholder={m.settings_circle_description_placeholder()}
     oninput={handleInput}
   />
 
@@ -114,10 +116,10 @@
     >
       {#if saveFeedback.running}
         <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />
-        <span>Saving…</span>
+        <span>{m.common_status_saving()}</span>
       {:else if showSaved}
         <Check class="size-3.5 text-green-600 dark:text-green-500" aria-hidden="true" />
-        <span>Saved</span>
+        <span>{m.settings_circle_description_saved()}</span>
       {/if}
     </div>
   </div>

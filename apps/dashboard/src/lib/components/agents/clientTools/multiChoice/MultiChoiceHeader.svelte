@@ -3,6 +3,7 @@
   import ChevronLeftIcon from "@lucide/svelte/icons/chevron-left";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
   import XIcon from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
 
   interface Props {
@@ -41,18 +42,20 @@
         variant="ghost"
         size="icon"
         class="size-7 [@media(pointer:coarse)]:size-9 rounded-full"
-        aria-label="Previous question"
+        aria-label={m.agents_multi_choice_previous_question()}
         disabled={isAdvancing || activeIndex === 0}
         onclick={onPrevious}
       >
         <ChevronLeftIcon class="size-4" />
       </Button>
-      <span class="text-sm tabular-nums">{activeIndex + 1} of {questionCount}</span>
+      <span class="text-sm tabular-nums"
+        >{m.common_counts_position({ current: activeIndex + 1, total: questionCount })}</span
+      >
       <Button
         variant="ghost"
         size="icon"
         class="size-7 [@media(pointer:coarse)]:size-9 rounded-full"
-        aria-label="Next question"
+        aria-label={m.agents_multi_choice_next_question()}
         disabled={isAdvancing || activeIndex === questionCount - 1}
         onclick={onNext}
       >
@@ -63,7 +66,7 @@
       variant="ghost"
       size="icon"
       class="size-7 rounded-full"
-      aria-label="Skip all questions"
+      aria-label={m.agents_multi_choice_skip_all()}
       disabled={isResolving}
       onclick={onClose}
     >

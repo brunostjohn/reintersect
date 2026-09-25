@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
@@ -42,7 +43,7 @@
     {:else}
       <button
         type="button"
-        aria-label="Back to circle settings"
+        aria-label={m.settings_circle_page_back_to_overview()}
         onclick={returnToOverview}
         class={BACK_CLASS}
       >

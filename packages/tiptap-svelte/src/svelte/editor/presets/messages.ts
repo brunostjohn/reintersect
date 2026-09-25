@@ -1,5 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import { m } from "@reintersect/copy/messages";
 import {
   EditorIdExtension,
   EditorNavExtension,
@@ -46,7 +47,7 @@ export interface MessagesPresetConfig {
 
 export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
   const {
-    placeholder = "Start typing or press '/' for commands...",
+    placeholder = m.common_forms_editor_placeholder(),
     editorId = "",
     onEscapeStart,
     onEscapeEnd,
@@ -64,7 +65,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
           SlashCommandExtension.configure({
             contexts,
             items: [],
-            menuLabel: "Insert reference",
+            menuLabel: m.editor_slash_insert_reference_label(),
             dismissWhenEmpty: true,
           }),
         ]
@@ -92,7 +93,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
       onPaste: HandleFilePaste,
       onValidationError: (errors) => {
         errors.forEach((error) => {
-          toast.error("file validation error", {
+          toast.error(m.editor_files_validation_error(), {
             position: "bottom-right",
             description: error.reason,
           });

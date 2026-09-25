@@ -1,5 +1,6 @@
 <script lang="ts">
   import SendHorizonal from "@lucide/svelte/icons/send-horizonal";
+  import { m } from "@reintersect/copy/messages";
   import { Button, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
   import { Shortcut } from "$lib/components";
   import { useSendKeyPreferences } from "$lib/preferences";
@@ -11,6 +12,7 @@
   }
 
   const { readyToSend, onSendMessage }: Props = $props();
+
   const isPhone = new IsPhone();
   const sendKeys = useSendKeyPreferences();
 
@@ -38,7 +40,7 @@
     {/snippet}
   </Tooltip.Trigger>
   <Tooltip.Content class="flex flex-col items-center justify-center gap-1 text-center">
-    <p>Send message</p>
+    <p>{m.common_actions_send_message()}</p>
     {#if !isPhone.current}
       <Shortcut meta={!sendKeys.messagesSendOnEnter} enter />
     {/if}

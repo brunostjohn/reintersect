@@ -4,6 +4,7 @@
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import GitCommitIcon from "@lucide/svelte/icons/git-commit-horizontal";
+  import { m } from "@reintersect/copy/messages";
   import { Collapsible, cn } from "@reintersect/ui";
   import CodingAuthorAvatar from "./CodingAuthorAvatar.svelte";
   import { createCollapsiblePresence } from "./collapsiblePresence.svelte";
@@ -124,7 +125,7 @@
 
     <button
       type="button"
-      aria-label="Copy commit hash"
+      aria-label={m.agents_activity_commit_copy_hash()}
       class="text-muted-foreground hover:text-foreground focus-visible:ring-ring shrink-0 cursor-pointer rounded transition-colors focus-visible:ring-2 focus-visible:outline-none"
       onclick={copySha}
     >
@@ -164,7 +165,7 @@
       +{commit.additions}
     </span>
     <span class="font-mono text-red-600 tabular-nums dark:text-red-400">−{commit.deletions}</span>
-    <span>{commit.filesChanged} {commit.filesChanged === 1 ? "file" : "files"} changed</span>
+    <span>{m.agents_activity_commit_files_changed({ count: commit.filesChanged })}</span>
   </p>
 
   <Collapsible.Content
@@ -193,7 +194,7 @@
               <span
                 class="text-muted-foreground shrink-0 rounded-full border px-1.5 text-[10px] leading-4"
               >
-                Binary
+                {m.agents_activity_file_binary()}
               </span>
             {:else}
               {#if file.additions > 0}
@@ -216,7 +217,10 @@
 
         {#if commit.filesTruncated}
           <p class="text-muted-foreground px-2 pt-1 text-[11px]">
-            Showing the first {files.length} of {commit.filesChanged} files.
+            {m.agents_activity_commit_files_truncated({
+              shown: files.length,
+              total: commit.filesChanged,
+            })}
           </p>
         {/if}
       </div>

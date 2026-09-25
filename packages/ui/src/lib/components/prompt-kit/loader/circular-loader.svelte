@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
 
   interface Props {
@@ -22,5 +23,5 @@
 		className
 	)}
 >
-  <span class="sr-only">Loading</span>
+  <span class="sr-only">{m.common_status_loading()}</span>
 </div>

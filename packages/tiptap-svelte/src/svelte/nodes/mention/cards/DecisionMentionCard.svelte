@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import HistoryIcon from "@lucide/svelte/icons/history";
+  import { m } from "@reintersect/copy/messages";
   import { FacehashAvatar, useTimestamp } from "@reintersect/ui";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
 
@@ -55,7 +56,9 @@
         ),
   );
   const currentActionLabel = $derived(
-    currentResolverName ? `Replaced by ${currentResolverName}` : "View current",
+    currentResolverName
+      ? m.mentions_decision_card_replaced_by({ name: currentResolverName })
+      : m.circles_decision_viewer_view_current(),
   );
 
   const SEGMENT_CLASS =
@@ -81,9 +84,9 @@
       >
         <HistoryIcon class="size-3" aria-hidden="true" />
         {#if status === "removed"}
-          Decision removed
+          {m.circles_decision_viewer_removed()}
         {:else}
-          Superseded
+          {m.common_labels_superseded()}
           {#if supersededDate}
             {supersededDate}
           {/if}
@@ -99,7 +102,7 @@
   <button
     type="button"
     class="block w-full text-left {SEGMENT_CLASS}"
-    aria-label={`Open decision: ${title}`}
+    aria-label={m.mentions_decision_card_open_label({ title })}
     onclick={onopen}
   >
     <p class="truncate text-[13px] leading-[1.35] text-muted-foreground">{parentTitle}</p>
@@ -146,20 +149,18 @@
     {/if}
     <p class="min-w-0 flex-1 truncate">
       {#if replyCount === undefined}
-        Based on replies from
+        {m.mentions_decision_card_based_on_replies_from()}
         <span class="font-medium text-muted-foreground"
-          >{contributors.length}
-          {contributors.length === 1 ? "contributor" : "contributors"}</span
+          >{m.circles_decision_footer_contributors({ count: contributors.length })}</span
         >
       {:else}
-        Based on
+        {m.circles_decision_footer_based_on()}
         <span class="font-medium text-muted-foreground"
-          >{replyCount} {replyCount === 1 ? "reply" : "replies"}</span
+          >{m.common_counts_replies({ count: replyCount })}</span
         >
-        from
+        {m.circles_decision_footer_from()}
         <span class="font-medium text-muted-foreground"
-          >{contributors.length}
-          {contributors.length === 1 ? "contributor" : "contributors"}</span
+          >{m.circles_decision_footer_contributors({ count: contributors.length })}</span
         >
       {/if}
     </p>

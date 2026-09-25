@@ -1,6 +1,7 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 import type { ColumnDef } from "@tanstack/table-core";
+import { m } from "@reintersect/copy/messages";
 import { renderComponent } from "@reintersect/ui";
 import DataTableActions from "$lib/components/ui/settings/parts/organisation/membersTable/dataTableActions.svelte";
 import RoleSelect from "$lib/components/ui/settings/parts/organisation/membersTable/roleSelect.svelte";
@@ -11,7 +12,7 @@ export const membersTableColumns: () => ColumnDef<
 >[] = () => [
   {
     accessorKey: "user",
-    header: "User",
+    header: m.common_labels_user(),
     cell: ({ row }) =>
       renderComponent(UserRow, {
         firstName: row.original.user?.firstName ?? "",
@@ -22,12 +23,12 @@ export const membersTableColumns: () => ColumnDef<
   },
   {
     accessorKey: "email",
-    header: "Email",
+    header: m.common_forms_email(),
     cell: ({ row }) => row.original.user?.email,
   },
   {
     accessorKey: "role",
-    header: "Role",
+    header: m.common_labels_role(),
     cell: ({ row }) =>
       renderComponent(RoleSelect, {
         value: row.original.role,

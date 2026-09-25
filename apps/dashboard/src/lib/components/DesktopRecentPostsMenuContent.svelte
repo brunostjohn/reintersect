@@ -1,5 +1,6 @@
 <script module lang="ts">
   import type { JSONContent } from "@tiptap/core";
+  import { m } from "@reintersect/copy/messages";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
 
   interface RecentPostMenuItem {
@@ -15,9 +16,11 @@
 
   const getTitle = (title: unknown) => {
     try {
-      return contentToPlainText(title as JSONContent, "title").trim() || "Untitled post";
+      return (
+        contentToPlainText(title as JSONContent, "title").trim() || m.common_labels_untitled_post()
+      );
     } catch {
-      return "Untitled post";
+      return m.common_labels_untitled_post();
     }
   };
 </script>
@@ -138,13 +141,13 @@
                 "size-7 text-muted-foreground desktop:hover:bg-muted-foreground/25",
                 menuOpen && "bg-muted-foreground/25 text-primary",
               )}
-              aria-label="Recent posts"
+              aria-label={m.sidebar_chrome_recent_posts()}
             >
               <Clock3 class="size-4" />
             </Button>
           {/snippet}
         </Tooltip.Trigger>
-        <Tooltip.Content>Recent posts</Tooltip.Content>
+        <Tooltip.Content>{m.sidebar_chrome_recent_posts()}</Tooltip.Content>
       </Tooltip.Root>
     {/snippet}
   </Dropdown.Trigger>
@@ -177,7 +180,7 @@
         {/each}
       </Dropdown.Group>
     {:else if recentPosts.loading}
-      <div class="flex flex-col" role="status" aria-label="Loading recent posts">
+      <div class="flex flex-col" role="status" aria-label={m.sidebar_chrome_recent_posts_loading()}>
         {#each SKELETON_ROWS as row (row)}
           <div class="flex h-8 items-center gap-2 px-2 py-1">
             <Skeleton class="size-4 rounded-sm" />
@@ -188,10 +191,12 @@
       </div>
     {:else if recentPosts.error}
       <p class="px-3 py-5 text-center text-sm text-muted-foreground">
-        Recent posts are unavailable.
+        {m.sidebar_chrome_recent_posts_unavailable()}
       </p>
     {:else}
-      <p class="px-3 py-5 text-center text-sm text-muted-foreground">No recent posts available.</p>
+      <p class="px-3 py-5 text-center text-sm text-muted-foreground">
+        {m.sidebar_chrome_recent_posts_empty()}
+      </p>
     {/if}
   </Dropdown.Content>
 </Dropdown.Root>

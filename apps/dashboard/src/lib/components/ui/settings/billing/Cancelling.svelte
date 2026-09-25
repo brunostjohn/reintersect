@@ -1,5 +1,6 @@
 <script lang="ts">
   import AlertTriangle from "@lucide/svelte/icons/alert-triangle";
+  import { m } from "@reintersect/copy/messages";
 
   interface Props {
     cancelWhen: string;
@@ -14,8 +15,7 @@
   <AlertTriangle class="shrink-0 text-destructive" />
   <div class="flex flex-col gap-4">
     <p>
-      Your subscription will be cancelled on {cancelWhen}. If you would like to continue using
-      Reintersect, please go to Stripe and undo the cancellation.
+      {m.billing_cancelling_notice({ cancelWhen })}
     </p>
   </div>
 </div>

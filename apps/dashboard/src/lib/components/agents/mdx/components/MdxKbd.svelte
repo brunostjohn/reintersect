@@ -1,4 +1,5 @@
 <script lang="ts">
+  // i18n-ignore-file: keyboard key glyph table rendered as keycaps
   import { stringAttr } from "$lib/components/agents/mdx/attrs";
 
   interface Props {

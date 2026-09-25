@@ -5,6 +5,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Sticker from "@lucide/svelte/icons/sticker";
+  import { m } from "@reintersect/copy/messages";
   import { circlePath } from "@reintersect/effect/schema";
   import { queries } from "@reintersect/zero";
   import { page } from "$app/state";
@@ -38,7 +39,9 @@
     teamSlug: slug,
   }));
 
-  const sectionLabel = $derived(page.route.id?.endsWith("/app-streams") ? "App streams" : null);
+  const sectionLabel = $derived(
+    page.route.id?.endsWith("/app-streams") ? m.circles_apps_label() : null,
+  );
   const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
   let descriptionExpanded = $state(false);
   let hasDescriptionOverflow = $state(false);
@@ -111,7 +114,9 @@
                 class="size-4 shrink-0 translate-y-px text-muted-foreground"
                 aria-hidden="true"
               />
-              <span class="shrink-0 translate-y-px text-[15px] font-normal leading-none text-muted-foreground">
+              <span
+                class="shrink-0 translate-y-px text-[15px] font-normal leading-none text-muted-foreground"
+              >
                 {sectionLabel}
               </span>
             </div>
@@ -146,8 +151,8 @@
                 class={`hidden size-[22px] shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex ${descriptionExpanded ? "order-3 self-center" : "order-4 self-end"}`}
                 aria-expanded={descriptionExpanded}
                 aria-label={descriptionExpanded
-                  ? "Collapse circle description"
-                  : "Expand circle description"}
+                  ? m.circles_description_collapse()
+                  : m.circles_description_expand()}
                 onclick={toggleDescription}
               >
                 <ChevronDown class={`size-3.5 ${descriptionExpanded ? "rotate-180" : ""}`} />
@@ -193,7 +198,7 @@
   <div class="flex h-[400px] flex-col items-center justify-center gap-2">
     <Sticker class="size-10 text-muted-foreground" />
     <p class="max-w-sm text-center text-muted-foreground">
-      This circle does not exist or has been deleted.
+      {m.circles_not_found()}
     </p>
   </div>
 {:else if thisCircleQuery.incomplete}
@@ -202,7 +207,7 @@
   <div class="flex h-[400px] flex-col items-center justify-center gap-2">
     <Sticker class="size-10 text-muted-foreground" />
     <p class="max-w-sm text-center text-muted-foreground">
-      An error occurred while loading this circle.
+      {m.circles_load_failed()}
     </p>
   </div>
 {/if}

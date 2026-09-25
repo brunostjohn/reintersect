@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { integrationLabelForSlug } from "@reintersect/effect/schema";
   import { Button } from "@reintersect/ui";
   import { Option } from "effect";
@@ -13,11 +14,17 @@
     ),
   );
 
-  const heading = $derived(providerLabel === null ? "Connected" : `${providerLabel} connected`);
+  const heading = $derived(
+    providerLabel === null
+      ? m.common_status_connected()
+      : m.settings_workspace_integrations_complete_heading_provider({ providerLabel }),
+  );
 
   useTitle((titleStore) => {
     titleStore.title =
-      providerLabel === null ? "Connected | Reintersect" : `${providerLabel} | Reintersect`;
+      providerLabel === null
+        ? m.settings_workspace_integrations_complete_page_title()
+        : m.settings_workspace_integrations_complete_provider_page_title({ providerLabel });
   });
 
   onMount(() => {
@@ -28,9 +35,11 @@
 <div class="flex min-h-full w-full items-center justify-center px-4 py-16">
   <div class="w-full max-w-sm rounded-lg border border-border/70 p-6 text-center">
     <h1 class="text-lg font-semibold">{heading}</h1>
-    <p class="mt-2 text-sm text-muted-foreground">You can close this tab.</p>
+    <p class="mt-2 text-sm text-muted-foreground">
+      {m.settings_workspace_integrations_complete_close_tab()}
+    </p>
     <Button variant="ghost" size="sm" class="mt-4 text-muted-foreground" href="/onboarding/tools">
-      Back to tools
+      {m.settings_workspace_integrations_complete_back_to_tools()}
     </Button>
   </div>
 </div>

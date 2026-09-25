@@ -1,5 +1,6 @@
 <script lang="ts">
   import Paperclip from "@lucide/svelte/icons/paperclip";
+  import { m } from "@reintersect/copy/messages";
   import {
     createTiptap,
     getContentStatus,
@@ -33,7 +34,7 @@
     type: "comments",
     content: editDrafts.get(editKey) ?? null,
     autofocus: "end",
-    placeholder: "Edit comment...",
+    placeholder: m.circles_edit_comment_placeholder(),
     onSend: () => void handleConfirm(),
     onContentChangeSync: () => debouncedDraftUpdate(),
   });
@@ -54,12 +55,12 @@
     try {
       await client;
     } catch (e) {
-      standardErrorHandlerFactory("Failed to edit comment")(e);
+      standardErrorHandlerFactory(m.circles_edit_comment_failed())(e);
       return;
     }
     void server
       .then(() => rowSync?.refresh(commentId))
-      .catch(standardErrorHandlerFactory("Failed to edit comment"));
+      .catch(standardErrorHandlerFactory(m.circles_edit_comment_failed()));
 
     editDrafts.confirm(editKey);
   };
@@ -102,13 +103,13 @@
         size="sm"
         class="h-8 bg-transparent text-sm md:h-7"
         onclick={handleCancel}
-        >Cancel</Button
+        >{m.common_actions_cancel()}</Button
       >
       <Button
         size="sm"
         class="h-8 border border-brand-500 bg-brand-600 text-sm text-white hover:border-brand-600 hover:bg-brand-700 md:h-7"
         onclick={() => handleConfirm()}
-        >Save</Button
+        >{m.common_actions_save()}</Button
       >
     </div>
   </div>

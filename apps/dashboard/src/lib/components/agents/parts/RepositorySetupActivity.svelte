@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CodingToolPart, OpenedRepositoryOutput } from "./codingActivity";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { Array } from "effect";
@@ -84,7 +85,7 @@
         <span
           class="bg-muted text-muted-foreground shrink-0 rounded-full px-2 py-0.5 font-mono text-[11px] tabular-nums"
         >
-          {(setupDurationMs / 1000).toFixed(1)}s
+          {m.common_time_seconds_compact({ seconds: (setupDurationMs / 1000).toFixed(1) })}
         </span>
       {/if}
     </div>

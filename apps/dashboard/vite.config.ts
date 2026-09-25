@@ -2,6 +2,8 @@ import { execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { partytownVite } from "@qwik.dev/partytown/utils";
+import pwa from "@reintersect/copy/messages/en/pwa.json" with { type: "json" };
+import { copyVitePlugin } from "@reintersect/copy/vite";
 import { sentrySvelteKit } from "@sentry/sveltekit";
 import { sveltekit } from "@sveltejs/kit/vite";
 import { svelteTesting } from "@testing-library/svelte/vite";
@@ -120,7 +122,7 @@ export default defineConfig({
     sourcemap: true,
   },
   plugins: process.env.VITEST
-    ? [sveltekit(), partytownVite({})]
+    ? [sveltekit(), copyVitePlugin(), partytownVite({})]
     : [
         sentrySvelteKit({
           autoUploadSourceMaps: commitHash.length > 0,
@@ -139,6 +141,7 @@ export default defineConfig({
           autoInstrument: false,
         }),
         sveltekit(),
+        copyVitePlugin(),
         SvelteKitPWA({
           strategies: "injectManifest",
           scope: "/",
@@ -163,11 +166,11 @@ export default defineConfig({
             adapterFallback: "index.html",
           },
           manifest: {
-            short_name: "Reintersect",
-            name: "Reintersect",
+            short_name: pwa.pwa_short_name,
+            name: pwa.pwa_name,
             start_url: "/",
             scope: "/",
-            description: "",
+            description: pwa.pwa_description,
             display: "standalone",
             theme_color: "#9068F7",
             // Static per manifest spec, so it cannot follow the theme. Brand purple reads
@@ -200,9 +203,9 @@ export default defineConfig({
             ],
             shortcuts: [
               {
-                name: "New Conversation",
-                short_name: "New Conversation",
-                description: "Start a new conversation",
+                name: pwa.pwa_shortcut_new_conversation_name,
+                short_name: pwa.pwa_shortcut_new_conversation_name,
+                description: pwa.pwa_shortcut_new_conversation_description,
                 url: "/?compose=true",
                 icons: [
                   {
@@ -213,9 +216,9 @@ export default defineConfig({
                 ],
               },
               {
-                name: "Unread",
-                short_name: "Unread",
-                description: "View unread activity",
+                name: pwa.pwa_shortcut_unread_name,
+                short_name: pwa.pwa_shortcut_unread_name,
+                description: pwa.pwa_shortcut_unread_description,
                 url: "/?unread=true",
                 icons: [
                   {
@@ -226,9 +229,9 @@ export default defineConfig({
                 ],
               },
               {
-                name: "Search",
-                short_name: "Search",
-                description: "Search Reintersect",
+                name: pwa.pwa_shortcut_search_name,
+                short_name: pwa.pwa_shortcut_search_name,
+                description: pwa.pwa_shortcut_search_description,
                 url: "/?search=",
                 icons: [
                   {
@@ -248,6 +251,7 @@ export default defineConfig({
       ],
   optimizeDeps: {
     exclude: [
+      "@reintersect/copy",
       "@reintersect/ui",
       "@reintersect/tiptap",
       "@reintersect/tiptap-svelte",

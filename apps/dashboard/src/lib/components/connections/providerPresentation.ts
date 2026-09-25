@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { isWebSearchToolkit } from "@reintersect/effect/schema";
 
 export interface ToolkitIdentity {
@@ -13,7 +14,7 @@ export interface ToolkitPresentation {
 
 export const presentToolkit = ({ slug, name }: ToolkitIdentity): ToolkitPresentation =>
   isWebSearchToolkit({ slug, name })
-    ? { kind: "webSearch", name: "Web search" }
+    ? { kind: "webSearch", name: m.connections_web_search_name() }
     : { kind: "connectedApp", name };
 
 export {
@@ -26,17 +27,17 @@ export const presentConnectionReason = (reason: string | null) => {
   if (reason === null) return null;
 
   return reason
-    .replaceAll(/composio search/giu, "web search")
-    .replaceAll(/composio connection/giu, "connection")
-    .replaceAll(/composio authorization/giu, "authorization")
-    .replaceAll(/composio/giu, "the connector");
+    .replaceAll(/composio search/giu, m.connections_reason_web_search())
+    .replaceAll(/composio connection/giu, m.connections_reason_connection())
+    .replaceAll(/composio authorization/giu, m.connections_reason_authorization())
+    .replaceAll(/composio/giu, m.connections_reason_connector());
 };
 
 export const presentToolkitSummary = <Toolkit extends ToolkitIdentity>(toolkit: Toolkit) => {
   const presentation = presentToolkit(toolkit);
   const description =
     presentation.kind === "webSearch" && "description" in toolkit
-      ? { description: "Search the web for current information and sources." }
+      ? { description: m.connections_web_search_description() }
       : {};
 
   return { ...toolkit, ...description, name: presentation.name };

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TeamVisibility } from "@reintersect/database/zero";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { mutators } from "@reintersect/zero";
   import { toast } from "svelte-sonner";
   import { useZero } from "$lib/components/zero";
@@ -53,7 +54,9 @@
   const isBusy = $derived(bulkInviteMembersMutation.isPending || isFinishing);
 
   const addMembersToCircle = async (circle: TargetCircle, memberIds: readonly string[]) => {
-    const reportFailure = standardErrorHandlerFactory("Failed to add to circle");
+    const reportFailure = standardErrorHandlerFactory(
+      m.settings_workspace_invite_add_to_circle_failed(),
+    );
     const createdAt = Date.now();
 
     const clientResults = await Promise.all(
@@ -91,11 +94,19 @@
     const failedCount = result.failures.length;
 
     if (invitedCount > 0 && failedCount === 0) {
-      toast.success(withAdditions || invitedCount > 1 ? "Invites sent" : "Invite sent");
+      toast.success(
+        withAdditions || invitedCount > 1
+          ? m.settings_workspace_invite_sent_many()
+          : m.settings_workspace_invite_sent_one(),
+      );
       return true;
     }
 
-    toast.error(invitedCount > 0 ? "Some invites could not be sent" : "No invites sent");
+    toast.error(
+      invitedCount > 0
+        ? m.settings_workspace_invite_some_failed()
+        : m.settings_workspace_invite_none_sent(),
+    );
     emailChips.setFailedEmails(result.failures.map(({ email }) => email).filter(Boolean));
     return false;
   };
@@ -118,7 +129,7 @@
         emailsToInvite.length > 0 ? await sendInvites(emailsToInvite, memberIds.length > 0) : true;
       if (!invited) return;
 
-      if (emailsToInvite.length === 0) toast.success("Added to circle");
+      if (emailsToInvite.length === 0) toast.success(m.settings_workspace_invite_added_to_circle());
 
       emailChips.clear();
       await onInvited();

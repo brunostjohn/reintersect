@@ -5,6 +5,7 @@
   import Brain from "@lucide/svelte/icons/brain";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import MessageSquareText from "@lucide/svelte/icons/message-square-text";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { analytics } from "$lib/analytics";
   import SearchAnswerDecision from "./SearchAnswerDecision.svelte";
@@ -23,13 +24,13 @@
   const { answer, query, retry, state, onOpen }: Props = $props();
 
   const MEMORY_KIND_LABELS: Record<MemoryCitationKind, string> = {
-    commitment: "Commitment",
-    decision: "Decision",
-    knowledge: "Knowledge",
-    personal: "Personal",
-    preference: "Preference",
-    profile: "Profile",
-    work_state: "Work in progress",
+    commitment: m.palette_answer_memory_kind_commitment(),
+    decision: m.common_labels_decision(),
+    knowledge: m.palette_answer_memory_kind_knowledge(),
+    personal: m.palette_answer_memory_kind_personal(),
+    preference: m.palette_answer_memory_kind_preference(),
+    profile: m.common_labels_profile(),
+    work_state: m.palette_answer_memory_kind_work_state(),
   };
   const ROW =
     "flex items-start gap-2.5 rounded-lg px-2 py-2 text-left transition-colors duration-150";
@@ -66,14 +67,14 @@
     citation.kind === "memory"
       ? [
           MEMORY_KIND_LABELS[citation.memoryKind],
-          `Recorded ${citationDate(citation.recordedOn)}`,
+          m.palette_answer_recorded_on({ date: citationDate(citation.recordedOn) }),
           ...(citation.sourceLabel ? [citation.sourceLabel] : []),
         ]
-      : ["Conversation", citationDate(citation.date)];
+      : [m.palette_answer_source_conversation(), citationDate(citation.date)];
 
   const sourceTitle = (citation: SourceCitation) =>
     citation.kind === "memory"
-      ? (citation.sourceLabel ?? "the source for this memory")
+      ? (citation.sourceLabel ?? m.palette_answer_memory_source_fallback())
       : citation.title;
 
   const openCitation = (citation: SearchAnswerCitation, position: number) => {
@@ -161,26 +162,28 @@
 {/snippet}
 
 {#if state === "populated" || state === "error"}
-  <section aria-label="Answer" class="w-full shrink-0 px-4 pb-2 pt-3">
+  <section aria-label={m.palette_answer_heading()} class="w-full shrink-0 px-4 pb-2 pt-3">
     <div class="rounded-xl border border-border/70 bg-muted/20 px-4 py-3.5">
       <div class="flex items-center justify-between gap-3">
         <h2
           class="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
         >
           <MessageSquareText class="size-3.5" aria-hidden="true" />
-          Answer
+          {m.palette_answer_heading()}
         </h2>
         {#if state === "populated" && sourceCount > 0}
           <span class="text-[11px] tabular-nums text-muted-foreground">
-            {sourceCount === 1 ? "1 source" : `${sourceCount} sources`}
+            {m.palette_answer_source_count({ count: sourceCount })}
           </span>
         {/if}
       </div>
 
       {#if state === "error"}
         <div class="mt-2 flex flex-wrap items-center gap-3">
-          <p class="text-[13px] text-muted-foreground">Couldn't answer that. Try again.</p>
-          <Button size="sm" variant="outline" onclick={retry}>Try again</Button>
+          <p class="text-[13px] text-muted-foreground">{m.palette_answer_failed()}</p>
+          <Button size="sm" variant="outline" onclick={retry}
+            >{m.common_actions_try_again()}</Button
+          >
         </div>
       {:else if answer}
         {@render prose(answer.answer, "mt-2 max-w-3xl text-pretty text-[15px]")}
@@ -190,7 +193,9 @@
         {/each}
 
         {#if sources.length > 0}
-          <h3 class="mt-3 text-[11px] font-medium text-muted-foreground">Sources</h3>
+          <h3 class="mt-3 text-[11px] font-medium text-muted-foreground">
+            {m.palette_answer_sources_heading()}
+          </h3>
           <ul class="mt-1 divide-y divide-border/60">
             {#each sources as { citation, position } (citationKey(citation))}
               <li class="min-w-0">
@@ -201,7 +206,9 @@
                       class="absolute inset-0 z-10 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                       onclick={() => openCitation(citation, position)}
                     >
-                      <span class="sr-only">Open {sourceTitle(citation)}</span>
+                      <span class="sr-only">
+                        {m.palette_answer_open_source({ title: sourceTitle(citation) })}
+                      </span>
                     </a>
                     <div class="{ROW} {LINKED_ROW}">{@render sourceBody(citation, true)}</div>
                   {:else}

@@ -4,6 +4,7 @@
   import type { ZeroVirtualListController } from "$lib/components/zero";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { untrack } from "svelte";
@@ -96,7 +97,7 @@
       neighbor = undefined;
     };
     const fail = () => {
-      notice = "Could not load that thread. Try again.";
+      notice = m.circles_unread_thread_load_failed();
       cancel();
     };
 
@@ -182,7 +183,7 @@
 
 {#if controller && listReady}
   <nav
-    aria-label="Post navigation"
+    aria-label={m.circles_unread_navigation_label()}
     data-testid="post-unread-navigation"
     class={cn("relative shrink-0", !unreadTarget && "mr-2 @md:mr-0")}
   >
@@ -192,8 +193,8 @@
       <button
         type="button"
         class={cn(iconClass, "hidden @md:inline-flex")}
-        aria-label="Previous thread"
-        title="Previous thread"
+        aria-label={m.circles_unread_previous_thread()}
+        title={m.circles_unread_previous_thread()}
         disabled={busy || (controller.viewportPosition === null && threadAnchor === undefined && navigationAnchor === undefined)}
         onclick={() => jumpThread("previous")}
       >
@@ -202,8 +203,8 @@
       <button
         type="button"
         class={cn(iconClass, unreadTarget ? "hidden @md:inline-flex" : "-m-1 size-8 @md:m-0 @md:size-7")}
-        aria-label="Next thread"
-        title="Next thread"
+        aria-label={m.circles_unread_next_thread()}
+        title={m.circles_unread_next_thread()}
         disabled={busy || (controller.viewportPosition === null && threadAnchor === undefined && navigationAnchor === undefined)}
         onclick={() => jumpThread("next")}
       >
@@ -217,12 +218,12 @@
           <ActivityPill
             inline
             direction={unread.unreadDirection}
-            label={`${unread.totalUnread} unread, jump to first unread reply`}
+            label={m.circles_unread_jump_label({ count: unread.totalUnread })}
             {busy}
             onclick={() => jump(ref)}
           >
             {unread.totalUnread}
-            <span class="hidden @md:inline">unread</span>
+            <span class="hidden @md:inline">{m.circles_unread_pill_label()}</span>
           </ActivityPill>
         </div>
       {/if}
@@ -231,13 +232,15 @@
 {/if}
 <span class="sr-only" data-testid="post-unread-count">
   {#if unread.ready}
-    {unread.totalUnread > 0 ? `${unread.totalUnread} unread` : "All replies read"}
+    {unread.totalUnread > 0
+      ? m.circles_unread_count({ count: unread.totalUnread })
+      : m.circles_unread_all_read()}
   {/if}
 </span>
 <span
   role="status"
   class="absolute bottom-full left-2 mb-2 rounded bg-popover px-2 py-1 text-xs text-foreground empty:hidden"
-  >{controller?.navigationFailed ? "Could not load that reply. Try again." : notice}</span
+  >{controller?.navigationFailed ? m.circles_unread_reply_load_failed() : notice}</span
 >
 
 <style>

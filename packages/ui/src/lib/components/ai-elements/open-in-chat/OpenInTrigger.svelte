@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -16,7 +17,7 @@
     {@render children()}
   {:else}
     <Button type="button" variant="outline">
-      Open in chat
+      {m.ui_open_in_chat()}
       <ChevronDown class="ml-2 size-4" />
     </Button>
   {/if}

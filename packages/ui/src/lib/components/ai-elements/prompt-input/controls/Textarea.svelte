@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { getAttachmentsContext } from "#lib/components/ai-elements/prompt-input/context/attachments.svelte.js";
@@ -16,7 +17,7 @@
   let {
     ref = $bindable(null),
     class: className,
-    placeholder = "What would you like to know?",
+    placeholder = m.ui_prompt_input_placeholder(),
     value = $bindable(""),
     onchange,
     ...props

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Unplug from "@lucide/svelte/icons/unplug";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { useAppUpdate } from "$lib/updates";
 
@@ -15,11 +16,12 @@
 >
   <div class="flex items-center gap-2">
     <Unplug class="size-5 shrink-0 text-violet-600 dark:text-violet-400" />
-    <p class="font-medium leading-none">Connection closed</p>
+    <p class="font-medium leading-none">{m.sidebar_warnings_zero_closed_title()}</p>
   </div>
   <p class="text-sm leading-relaxed text-muted-foreground">
-    You're disconnected from our servers. You can still view Reintersect, but you'll need to refresh
-    the page to make new posts and edit things.
+    {m.sidebar_warnings_zero_closed_description()}
   </p>
-  <Button variant="outline" size="sm" class="bg-background/50" onclick={refresh}>Refresh</Button>
+  <Button variant="outline" size="sm" class="bg-background/50" onclick={refresh}
+    >{m.common_actions_refresh()}</Button
+  >
 </div>

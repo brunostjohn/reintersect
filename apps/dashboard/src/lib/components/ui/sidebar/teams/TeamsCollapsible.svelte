@@ -4,6 +4,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import Lock from "@lucide/svelte/icons/lock";
+  import { m } from "@reintersect/copy/messages";
   import { circlePath } from "@reintersect/effect/schema";
   import { DropdownContextMenu, Sidebar } from "@reintersect/ui";
   import { useIntersectionObserver } from "runed";
@@ -113,7 +114,7 @@
               {team.name}
             </span>
             {#if !isNotify && hasAmbientActivity}
-              <span class="sr-only">New activity</span>
+              <span class="sr-only">{m.common_labels_new_activity()}</span>
             {/if}
             {#if team.visibility === "private"}
               <Lock class="!size-3 text-muted-foreground" />

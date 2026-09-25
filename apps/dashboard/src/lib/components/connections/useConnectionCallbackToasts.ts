@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { toast } from "svelte-sonner";
 import { afterNavigate, replaceState } from "$app/navigation";
 import { page } from "$app/state";
@@ -23,7 +24,7 @@ export const useConnectionCallbackToasts = ({
     if (connected === null && reason === null) return;
 
     if (connected !== null) {
-      toast.success(`${connectionLabelForSlug(connected)} connected`);
+      toast.success(m.connections_callback_connected({ app: connectionLabelForSlug(connected) }));
       onConnected?.(connected);
     }
 

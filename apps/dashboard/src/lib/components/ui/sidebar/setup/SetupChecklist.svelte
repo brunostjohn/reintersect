@@ -2,6 +2,7 @@
   import type { TransitionConfig } from "svelte/transition";
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { cn, Sidebar } from "@reintersect/ui";
   import { mode } from "mode-watcher";
   import { watch } from "runed";
@@ -80,11 +81,13 @@
   <div class="shrink-0 border-t border-border/70" transition:groupReveal>
     <Sidebar.Group class="gap-1 max-h-[40dvh]" {...testIdProps("setupChecklist")}>
       <Sidebar.GroupLabel class="pr-8 text-sm font-medium text-sidebar-foreground">
-        <span class="setup-label truncate" style={washStyle}>Set up {checklist.workspaceName}</span>
+        <span class="setup-label truncate" style={washStyle}>
+          {m.sidebar_setup_title({ workspaceName: checklist.workspaceName })}
+        </span>
       </Sidebar.GroupLabel>
       <Sidebar.GroupAction
         class="text-muted-foreground [&>svg]:size-3.5"
-        aria-label="Hide setup"
+        aria-label={m.sidebar_setup_hide()}
         onclick={() => checklist.dismiss()}
       >
         <X />
@@ -94,7 +97,7 @@
         <div
           class="flex flex-1 gap-0.5"
           role="progressbar"
-          aria-label="Setup progress"
+          aria-label={m.common_a11y_setup_progress()}
           aria-valuemin={0}
           aria-valuemax={checklist.total}
           aria-valuenow={checklist.doneCount}
@@ -109,8 +112,10 @@
           {/each}
         </div>
         <span class="shrink-0 text-xs tabular-nums text-muted-foreground">
-          {checklist.doneCount}
-          of {checklist.total}
+          {m.sidebar_setup_progress_count({
+            doneCount: checklist.doneCount,
+            total: checklist.total,
+          })}
         </span>
       </div>
 
@@ -133,7 +138,7 @@
             class="mt-1 flex h-7 items-center gap-1 px-2 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
             onclick={closeMobileSidebar}
           >
-            See all steps
+            {m.sidebar_setup_see_all_steps()}
             <ArrowRight class="size-3.5" aria-hidden="true" />
           </a>
         {/if}

@@ -3,6 +3,7 @@
   import type { JSONContent } from "@tiptap/core";
   import type { PageProps } from "./$types";
   import Sticker from "@lucide/svelte/icons/sticker";
+  import { m } from "@reintersect/copy/messages";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { queries } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -42,7 +43,11 @@
       try {
         const title = contentToPlainText(thisPostQuery.current?.title as JSONContent, "title");
 
-        titleStore.title = `${title} | ${thisPostQuery.current?.team?.emoji}${thisPostQuery.current?.team?.name} | Reintersect`;
+        titleStore.title = m.circles_conversation_page_title({
+          title,
+          emoji: `${thisPostQuery.current?.team?.emoji}`,
+          name: `${thisPostQuery.current?.team?.name}`,
+        });
       } catch {
         // Title generation is best-effort; leave the existing title unchanged on malformed content.
       }
@@ -66,7 +71,7 @@
     <div class="flex h-[400px] flex-col items-center justify-center gap-2">
       <Sticker class="size-10 text-muted-foreground" />
       <p class="max-w-sm text-center text-muted-foreground">
-        This post does not exist or has been deleted.
+        {m.circles_conversation_not_found()}
       </p>
     </div>
   </div>

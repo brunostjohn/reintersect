@@ -4,6 +4,7 @@
   import PlugZap from "@lucide/svelte/icons/plug-zap";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { resolve } from "$app/paths";
   import { providerDisplayName } from "$lib/components/ui/settings/parts/agents/providerRow";
@@ -40,31 +41,39 @@
 
   const heading = $derived.by(() => {
     if (isModelGap && requiredProvider !== null) {
-      return `This conversation runs on ${providerDisplayName(requiredProvider)}`;
+      return m.agents_no_provider_heading_required({
+        provider: providerDisplayName(requiredProvider),
+      });
     }
-    if (isModelGap) return "This conversation runs on a provider you haven't connected";
-    if (!isStale) return "No model provider connected";
+    if (isModelGap) return m.agents_no_provider_heading_model_gap();
+    if (!isStale) return m.agents_no_provider_heading_none();
 
     const [only] = staleNames;
 
-    if (staleNames.length === 1 && only) return `${only} needs reconnecting`;
+    if (staleNames.length === 1 && only)
+      return m.common_feedback_provider_needs_reconnecting({ provider: only });
 
-    return "Your model providers need reconnecting";
+    return m.agents_no_provider_heading_stale_many();
   });
 
   const body = $derived.by(() => {
-    if (isModelGap) return "Switch it to a model from a provider you've connected to reply.";
+    if (isModelGap) return m.agents_no_provider_body_model_gap();
     if (!isStale && isShared) {
-      return "You can read this shared conversation, but replying needs your own Claude or ChatGPT plan. Connect a provider to join in.";
+      return m.agents_no_provider_body_shared();
     }
     if (!isStale) {
-      return `${agentNoun.titlePlural} run on your own Claude or ChatGPT plan. Connect a provider to start a conversation.`;
+      return m.agents_no_provider_body_none({ nounTitlePlural: agentNoun.titlePlural });
     }
 
-    return `${staleNames.join(" and ")} rejected your saved credentials, so ${agentNoun.lowerPlural} can't run until you sign in again.`;
+    return m.circles_execute_blocked_stale({
+      providers: staleNames.join(" and "),
+      nounPlural: agentNoun.lowerPlural,
+    });
   });
 
-  const action = $derived(isStale ? "Reconnect" : "Connect a provider");
+  const action = $derived(
+    isStale ? m.common_actions_reconnect() : m.agents_no_provider_connect_action(),
+  );
 </script>
 
 <div

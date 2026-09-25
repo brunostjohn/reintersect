@@ -2,6 +2,7 @@ import type { FavouriteTarget } from "@reintersect/zero/mutations";
 import type { FavoriteMoveMethod } from "$lib/analytics";
 import type { ReorderIntent } from "$lib/dnd/sortable";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { mutators, queries } from "@reintersect/zero";
 import { generateKeyBetween } from "jittered-fractional-indexing";
 import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
@@ -17,17 +18,17 @@ export class FavouritesState {
   readonly #query = useZeroQuery(() => queries.favourites.mine());
   readonly #add = useZeroMutation(() => ({
     mutator: mutators.favourite.add,
-    errorMessage: "Couldn't add to favorites.",
+    errorMessage: m.sidebar_favourites_add_failed(),
     key: (args: { target: FavouriteTarget }) => favouriteTargetKey(args.target),
   }));
   readonly #remove = useZeroMutation(() => ({
     mutator: mutators.favourite.remove,
-    errorMessage: "Couldn't remove from favorites.",
+    errorMessage: m.sidebar_favourites_remove_failed(),
     key: (args: { target: FavouriteTarget }) => favouriteTargetKey(args.target),
   }));
   readonly #reorder = useZeroMutation(() => ({
     mutator: mutators.favourite.reorder,
-    errorMessage: "Couldn't reorder favorites.",
+    errorMessage: m.sidebar_favourites_reorder_failed(),
     key: (args: { id: string }) => args.id,
   }));
   readonly #rows = $derived((this.#query.current ?? []).filter(hasResolvedTarget));

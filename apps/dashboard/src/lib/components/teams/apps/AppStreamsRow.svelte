@@ -1,5 +1,6 @@
 <script lang="ts">
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { m } from "@reintersect/copy/messages";
   import { appStreamsPath } from "@reintersect/effect/schema";
   import { cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -19,7 +20,6 @@
 
   const STACK_LIMIT = 3;
   const OVERFLOW_MAX = 99;
-  const LABEL = "App streams";
 
   const streamsQuery = useZeroQuery(
     () => (teamId ? queries.appStreams.forCircle({ teamId }) : undefined),
@@ -30,13 +30,16 @@
   const overflowing = $derived(streams.length > STACK_LIMIT);
   const stacked = $derived(overflowing ? streams.slice(0, STACK_LIMIT - 1) : streams);
   const overflowCount = $derived(Math.min(streams.length - stacked.length, OVERFLOW_MAX));
-  const newLabel = $derived(`${unseenLabel(unseen.total)} new`);
+  const unseenCount = $derived(unseenLabel(unseen.total));
+  const newLabel = $derived(m.circles_apps_row_unseen({ count: unseenCount }));
 </script>
 
 {#if streams.length > 0}
   <a
     href={appStreamsPath({ teamSlug })}
-    aria-label={unseen.total > 0 ? `${LABEL}, ${newLabel}` : LABEL}
+    aria-label={unseen.total > 0
+      ? m.circles_apps_row_label_with_unseen({ count: unseenCount })
+      : m.circles_apps_label()}
     class="@container group mt-2 flex h-12 items-center gap-2.5 rounded-xl border border-muted-foreground/20 px-3 transition-colors hover:border-muted-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:mt-0"
   >
     <span class="flex shrink-0 items-center gap-1.5">
@@ -55,7 +58,7 @@
       {/if}
     </span>
 
-    <span class="truncate text-[13px]">{LABEL}</span>
+    <span class="truncate text-[13px]">{m.circles_apps_label()}</span>
 
     {#if unseen.total > 0}
       <span class="shrink-0 text-[11px] tabular-nums text-muted-foreground">{newLabel}</span>

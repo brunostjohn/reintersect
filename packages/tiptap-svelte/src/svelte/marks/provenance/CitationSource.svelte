@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ProvenanceSourceKind } from "@reintersect/tiptap/isomorphic";
   import type { JSONContent } from "@tiptap/core";
+  import { m } from "@reintersect/copy/messages";
   import { actorDisplayName } from "@reintersect/effect/clientUtils";
   import { Timestamp, useIsPhone } from "@reintersect/ui";
   import { captureException } from "@sentry/svelte";
@@ -30,7 +31,9 @@
   const citation = $derived(citationSource.current);
   const source = $derived(citation.source);
 
-  const authorName = $derived(actorDisplayName(source?.author, "Unknown"));
+  const authorName = $derived(
+    actorDisplayName(source?.author, m.editor_provenance_unknown_author()),
+  );
   const authorIsApp = $derived(source?.author?.kind === "app");
 
   const collapse = (value: string) => value.replace(/\s+/gu, " ").trim();
@@ -97,7 +100,7 @@
     <div class="flex min-h-5 items-center gap-[7px] text-xs">
       <span class="min-w-0 truncate font-medium text-foreground/75">{authorName}</span>
       {#if kind === "reply"}
-        <span class="shrink-0 text-muted-foreground">replied</span>
+        <span class="shrink-0 text-muted-foreground">{m.common_labels_replied()}</span>
       {/if}
       {#if createdAt !== null}
         <Timestamp
@@ -113,7 +116,7 @@
           aria-label={citation.navigationLabel}
           class="-my-1 -mr-1 inline-flex min-h-8 shrink-0 items-center px-1 text-xs font-medium text-brand-500 no-underline transition-colors hover:text-brand-600 focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
-          Open
+          {m.common_actions_open()}
         </a>
       {/if}
     </div>
@@ -125,7 +128,9 @@
     {/if}
 
     {#if body === ""}
-      <p class="mt-1 text-[13px] leading-[1.5] text-muted-foreground">Message unavailable</p>
+      <p class="mt-1 text-[13px] leading-[1.5] text-muted-foreground">
+        {m.editor_provenance_message_unavailable()}
+      </p>
     {:else if matchIndex < 0}
       <p class="mt-1 text-[13px] leading-[1.5] text-muted-foreground">{body}</p>
     {:else}
@@ -135,7 +140,9 @@
     {/if}
 
     {#if editedSinceDecision}
-      <p class="mt-1 text-xs text-muted-foreground">Edited since this decision</p>
+      <p class="mt-1 text-xs text-muted-foreground">
+        {m.editor_provenance_edited_since_decision()}
+      </p>
     {/if}
   </div>
 

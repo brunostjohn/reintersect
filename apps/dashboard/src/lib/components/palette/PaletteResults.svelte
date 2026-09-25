@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { RankedResult, SearchResult } from "$lib/search/types";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { Command, cn } from "@reintersect/ui";
   import { useAgentNoun } from "$lib/preferences";
   import PaletteResultRow from "./PaletteResultRow.svelte";
@@ -31,7 +32,9 @@
 
   const agentNoun = useAgentNoun();
   const hint = $derived(
-    agentsEnabled ? `Try a name, title, or ask the ${agentNoun.lower}.` : "Try a name or title.",
+    agentsEnabled
+      ? m.palette_results_hint_with_agent({ noun: agentNoun.lower })
+      : m.palette_results_hint(),
   );
 </script>
 
@@ -45,15 +48,18 @@
         <CircleAlert aria-hidden="true" class="size-4" />
       </span>
       <span class="flex min-w-0 flex-col">
-        <span class="text-sm font-medium text-foreground">Search is unavailable right now</span>
-        <span class="text-xs">Showing matches that are already on this device.</span>
+        <span class="text-sm font-medium text-foreground">
+          {m.palette_results_unavailable_title()}
+        </span>
+        <span class="text-xs">{m.palette_results_unavailable_description()}</span>
       </span>
     </div>
   {/if}
 
   {#if noMatches}
+    <!-- biome-ignore format: a line break here renders a visible space around the quoted query -->
     <p class="px-3 py-3 text-sm text-muted-foreground">
-      No matches for “<span class="text-foreground">{query}</span>”. {hint}
+      {m.palette_results_no_matches_prefix()}<span class="text-foreground">{query}</span>{m.palette_results_no_matches_suffix()} {hint}
     </p>
   {/if}
 

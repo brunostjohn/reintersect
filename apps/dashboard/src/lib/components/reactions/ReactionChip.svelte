@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ReactionActor } from "$lib/components/reactions/reactionActors";
+  import { m } from "@reintersect/copy/messages";
   import { profileName } from "@reintersect/effect/clientUtils";
   import { decodeReactionKey } from "@reintersect/effect/schema";
   import { useOptionalCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
@@ -63,20 +64,20 @@
   const label = $derived.by(() => {
     if (customRecord) return `:${customRecord.name}:`;
 
-    return isCustom ? "Unavailable custom emoji" : emoji;
+    return isCustom ? m.composer_reaction_unavailable_custom_emoji() : emoji;
   });
   const isLizard = $derived(emoji === "🦎");
   const count = $derived(actors.length);
   const isReacted = $derived(actors.some((actor) => actor.userId === auth.userId));
   const canToggle = $derived(isReacted ? onUnreact !== undefined : onReact !== undefined);
   const showTooltip = $derived(live && !(hideTooltipOnPhone && isPhone.current));
-  const reactionCountText = $derived(
-    `${count} ${count === 1 ? "person has" : "people have"} reacted.`,
-  );
+  const reactionCountText = $derived(m.composer_reaction_count({ count }));
   const reactionAriaLabel = $derived.by(() => {
-    if (!canToggle) return `${label} reaction. ${reactionCountText}`;
+    if (!canToggle) return m.composer_reaction_label({ label, countText: reactionCountText });
 
-    return `${isReacted ? "Remove" : "Add"} ${label} reaction. ${reactionCountText}`;
+    return isReacted
+      ? m.composer_reaction_remove_label({ label, countText: reactionCountText })
+      : m.composer_reaction_add_label({ label, countText: reactionCountText });
   });
 
   let userClicked = $state(false);
@@ -192,7 +193,7 @@
           {#if isLizard}
             <div class="flex items-center gap-2.5">
               🦎
-              <p class="text-sm">Lizard</p>
+              <p class="text-sm">{m.composer_reaction_lizard()}</p>
             </div>
           {/if}
           {#each actors as actor (actor.userId ?? actor.memberId ?? actor.id)}

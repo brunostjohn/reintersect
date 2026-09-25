@@ -2,6 +2,7 @@
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { createUlid } from "@reintersect/database/ulid";
   import { Button, cn } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
@@ -18,7 +19,7 @@
   const promote = useZeroMutation(() => ({
     mutator: mutators.post.promote,
     key: (args) => args.postId,
-    errorMessage: "Couldn't move it into the circle.",
+    errorMessage: m.circles_apps_discuss_failed(),
   }));
 
   const pending = $derived(promote.isPendingFor(postId));
@@ -41,7 +42,7 @@
 <Button
   variant="outline"
   size="sm"
-  title="Moves it into the circle and notifies everyone"
+  title={m.circles_apps_discuss_tooltip()}
   class={cn(
     "relative",
     !alwaysVisible &&
@@ -53,7 +54,7 @@
   onclick={handleClick}
 >
   <ArrowRight class={cn(pending && "invisible")} aria-hidden="true" />
-  <span class={cn(pending && "invisible")}>Move to circle</span>
+  <span class={cn(pending && "invisible")}>{m.circles_apps_discuss_action()}</span>
   {#if pending}
     <LoaderCircle class="absolute animate-spin" aria-hidden="true" />
   {/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AppStreamAvatarChoice, AppStreamFormValues } from "./appStreamFormSchema";
   import type { AppStreamSettingsRowData } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { createMutation } from "@tanstack/svelte-query";
@@ -21,19 +22,17 @@
 
   const { open, slug, stream, onOpenChange }: Props = $props();
 
-  const SAVE_ERROR = "Couldn't save the stream.";
-
   const isPhone = new IsPhone();
   const update = useZeroMutation(() => ({
     mutator: mutators.appStream.update,
-    errorMessage: SAVE_ERROR,
+    errorMessage: m.settings_circle_apps_edit_save_failed(),
   }));
   const setDelivery = useZeroMutation(() => ({
     mutator: mutators.appStream.setDelivery,
-    errorMessage: SAVE_ERROR,
+    errorMessage: m.settings_circle_apps_edit_save_failed(),
   }));
 
-  const title = $derived(`Edit ${stream.name}`);
+  const title = $derived(m.settings_circle_apps_edit_title({ name: stream.name }));
   const initial = $derived({
     fields: { name: stream.name, delivery: stream.delivery },
     avatar: appStreamAvatar(stream),
@@ -73,7 +72,7 @@
         ),
       onSuccess: applyChanges,
       onError: () => {
-        toast.error(`${SAVE_ERROR} Try again.`);
+        toast.error(m.settings_circle_apps_edit_save_failed_try_again());
       },
     }),
   );

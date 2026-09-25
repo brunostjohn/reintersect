@@ -59,7 +59,8 @@
         "transit",
         "codegen",
         "@reintersect/database#db:generate",
-        "@reintersect/ui#codegen"
+        "@reintersect/ui#codegen",
+        "@reintersect/copy#codegen"
       ],
       "outputs": [
         ".svelte-kit/**",
@@ -123,22 +124,32 @@
       ]
     },
     "sync": {
-      "dependsOn": ["transit", "@reintersect/ui#codegen"],
+      "dependsOn": ["transit", "@reintersect/ui#codegen", "@reintersect/copy#codegen"],
       "outputs": [".svelte-kit/**"]
     },
     "typecheck": {
-      "dependsOn": ["transit", "@reintersect/database#db:generate", "@reintersect/ui#codegen"]
+      "dependsOn": [
+        "transit",
+        "@reintersect/database#db:generate",
+        "@reintersect/ui#codegen",
+        "@reintersect/copy#codegen"
+      ]
     },
     "typecheck:ci": {
       "dependsOn": [
         "transit",
         "codegen",
         "@reintersect/database#db:generate",
-        "@reintersect/ui#codegen"
+        "@reintersect/ui#codegen",
+        "@reintersect/copy#codegen"
       ]
     },
     "dev": {
-      "dependsOn": ["@reintersect/database#db:generate", "@reintersect/ui#codegen"],
+      "dependsOn": [
+        "@reintersect/database#db:generate",
+        "@reintersect/ui#codegen",
+        "@reintersect/copy#codegen"
+      ],
       "persistent": true,
       "interruptible": false,
       "cache": false,
@@ -207,7 +218,8 @@
         "transit",
         "codegen",
         "@reintersect/database#db:generate",
-        "@reintersect/ui#codegen"
+        "@reintersect/ui#codegen",
+        "@reintersect/copy#codegen"
       ],
       "cache": false,
       "env": ["STACK_REGISTRY_PROCESS_STATE", "STACK_REGISTRY_PROCESS_WORKTREE"],
@@ -218,7 +230,8 @@
         "transit",
         "codegen",
         "@reintersect/database#db:generate",
-        "@reintersect/ui#codegen"
+        "@reintersect/ui#codegen",
+        "@reintersect/copy#codegen"
       ],
       "cache": false,
       "env": ["STACK_REGISTRY_PROCESS_STATE", "STACK_REGISTRY_PROCESS_WORKTREE"],
@@ -236,7 +249,8 @@
         "transit",
         "codegen",
         "@reintersect/database#db:generate",
-        "@reintersect/ui#codegen"
+        "@reintersect/ui#codegen",
+        "@reintersect/copy#codegen"
       ],
       "cache": false
     },
@@ -245,7 +259,8 @@
         "transit",
         "codegen",
         "@reintersect/database#db:generate",
-        "@reintersect/ui#codegen"
+        "@reintersect/ui#codegen",
+        "@reintersect/copy#codegen"
       ],
       "cache": false,
       "passThroughEnv": [
@@ -261,7 +276,8 @@
         "transit",
         "codegen",
         "@reintersect/database#db:generate",
-        "@reintersect/ui#codegen"
+        "@reintersect/ui#codegen",
+        "@reintersect/copy#codegen"
       ],
       "cache": false,
       "passThroughEnv": [
@@ -279,7 +295,8 @@
         "transit",
         "codegen",
         "@reintersect/database#db:generate",
-        "@reintersect/ui#codegen"
+        "@reintersect/ui#codegen",
+        "@reintersect/copy#codegen"
       ],
       "cache": false,
       "persistent": true

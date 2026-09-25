@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import {
     getContextValue,
     ICON_RADIUS,
@@ -15,7 +16,7 @@
 </script>
 
 <svg
-  aria-label="Model context usage"
+  aria-label={m.ui_context_usage_label()}
   height="20"
   role="img"
   style="color: currentcolor"

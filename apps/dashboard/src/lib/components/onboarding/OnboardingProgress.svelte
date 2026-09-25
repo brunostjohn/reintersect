@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { Option } from "effect";
   import { useOnboardingFlow } from "./useOnboardingFlow.svelte";
@@ -19,7 +20,7 @@
   <div
     class="flex gap-1"
     role="progressbar"
-    aria-label="Setup progress"
+    aria-label={m.common_a11y_setup_progress()}
     aria-valuemin={1}
     aria-valuemax={total}
     aria-valuenow={position}
@@ -35,11 +36,11 @@
   </div>
 
   <div class="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
-    <span class="tabular-nums">Step {position} of {total}</span>
+    <span class="tabular-nums">{m.onboarding_progress_position({ position, total })}</span>
     {#if upcoming}
-      <span class="truncate">Next: {upcoming}</span>
+      <span class="truncate">{m.onboarding_progress_next({ label: upcoming })}</span>
     {:else}
-      <span>Last step</span>
+      <span>{m.onboarding_progress_last_step()}</span>
     {/if}
   </div>
 </div>

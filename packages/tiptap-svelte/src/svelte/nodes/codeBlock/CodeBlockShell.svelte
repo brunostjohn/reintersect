@@ -5,6 +5,7 @@
   import ChevronsDownUp from "@lucide/svelte/icons/chevrons-down-up";
   import ClipboardCopy from "@lucide/svelte/icons/clipboard-copy";
   import WrapText from "@lucide/svelte/icons/wrap-text";
+  import { m } from "@reintersect/copy/messages";
   import {
     CODE_BLOCK_COLLAPSE_LINES,
     formatLanguageLabel,
@@ -85,11 +86,11 @@
     visible: isHovering || isPhone.current,
     showFailedState: true,
     tooltips: {
-      running: "Copying...",
-      completed: "Copied!",
-      idle: "Copy code",
-      failed: "Copy failed. Try again.",
-      toast: "Copied to clipboard",
+      running: m.common_status_copying(),
+      completed: m.common_status_copied_exclaim(),
+      idle: m.editor_code_block_copy(),
+      failed: m.common_feedback_copy_failed_try_again(),
+      toast: m.editor_code_block_copy_toast(),
     },
   }));
 
@@ -108,7 +109,7 @@
   const contextActions = useRichContentActions(() => [
     {
       id: "code-block.copy-contents",
-      label: "Copy contents",
+      label: m.editor_code_block_copy_contents(),
       icon: ClipboardCopy,
       enabled: copyText().length > 0 && !copyFeedback.running,
       execute: () => copyFeedback.run(copyCode),
@@ -181,14 +182,14 @@
                 variant="ghost"
                 class="flex h-7 w-7 flex-row rounded-none bg-transparent p-0 text-muted-foreground hover:bg-transparent hover:text-foreground"
                 tabindex={showCollapseToggle ? 0 : -1}
-                aria-label="Collapse code block"
+                aria-label={m.editor_code_block_collapse_label()}
                 onclick={collapseFromToolbar}
               >
                 <ChevronsDownUp class="size-4" />
               </Button>
             {/snippet}
           </Tooltip.Trigger>
-          <Tooltip.Content side="bottom">Collapse</Tooltip.Content>
+          <Tooltip.Content side="bottom">{m.common_actions_collapse()}</Tooltip.Content>
         </Tooltip.Root>
       {:else if collapsible}
         {@render inertToolButton(ChevronsDownUp)}
@@ -211,16 +212,22 @@
                 wrapped && "text-foreground",
               )}
               aria-pressed={wrapped}
-              aria-label={wrapped ? "Unwrap code lines" : "Wrap code lines"}
+              aria-label={wrapped ? m.editor_code_block_unwrap_label() : m.editor_code_block_wrap_label()}
               onclick={toggleWrapped}
             >
               <WrapText class="size-4" />
             </Button>
           {/snippet}
         </Tooltip.Trigger>
-        <Tooltip.Content side="bottom">{wrapped ? "Unwrap lines" : "Wrap lines"}</Tooltip.Content>
+        <Tooltip.Content side="bottom"
+          >{wrapped ? m.editor_code_block_unwrap() : m.editor_code_block_wrap()}</Tooltip.Content
+        >
       </Tooltip.Root>
-      <AsyncActionButton feedback={copyFeedback} run={copyCode} aria-label="Copy code">
+      <AsyncActionButton
+        feedback={copyFeedback}
+        run={copyCode}
+        aria-label={m.editor_code_block_copy()}
+      >
         <ClipboardCopy class="size-4" />
       </AsyncActionButton>
     {:else}
@@ -260,7 +267,9 @@
           "opacity-100 transition-opacity duration-200 ease-out motion-reduce:transition-none",
           "md:opacity-0 md:focus-visible:opacity-100 md:group-hover/node-codeblock:opacity-100",
         )}
-        aria-label={collapsed ? `Expand code block (${lineCount} lines)` : "Collapse code block"}
+        aria-label={collapsed
+          ? m.editor_code_block_expand_label({ count: lineCount })
+          : m.editor_code_block_collapse_label()}
         onclick={() => (expanded = collapsed)}
       >
         {#if collapsed}
@@ -268,7 +277,7 @@
         {:else}
           <ChevronUp class="size-3.5" />
         {/if}
-        {collapsed ? `Expand (${lineCount} lines)` : "Collapse"}
+        {collapsed ? m.editor_code_block_expand({ count: lineCount }) : m.common_actions_collapse()}
       </Button>
     </div>
   {/if}

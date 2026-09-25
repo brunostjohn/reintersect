@@ -1,4 +1,5 @@
 import type { QueryResultType } from "@reintersect/database/zero";
+import { m } from "@reintersect/copy/messages";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { queries } from "@reintersect/zero";
 import { Debounced } from "runed";
@@ -23,7 +24,7 @@ export interface InviteMemberSuggestionPendingInvitation {
   kind: "pendingInvitation";
   id: string;
   invitation: PendingInvitation;
-  title: "Pending Invite";
+  title: string;
   subtitle: string;
 }
 
@@ -34,7 +35,10 @@ export type InviteMemberSuggestion =
 export const normalizeInviteEmail = (email: string) => email.trim().toLowerCase();
 
 const memberName = (member: OrgMember) =>
-  userDisplayName(member.user, member.user?.email || "Workspace member");
+  userDisplayName(
+    member.user,
+    member.user?.email || m.settings_workspace_invite_suggestion_workspace_member(),
+  );
 
 class InviteMemberSuggestionsStore {
   #debouncedInviteSearch;
@@ -94,7 +98,7 @@ class InviteMemberSuggestionsStore {
         kind: "pendingInvitation" as const,
         id: invitation.id,
         invitation,
-        title: "Pending Invite",
+        title: m.settings_workspace_invite_suggestion_pending_invite(),
         subtitle: invitation.email,
       }));
 

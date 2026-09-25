@@ -4,6 +4,7 @@
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import BellRing from "@lucide/svelte/icons/bell-ring";
+  import { m } from "@reintersect/copy/messages";
   import { Button, DropdownContextMenu, IsPhone, mergeProps, Tooltip } from "@reintersect/ui";
   import CircleAppStreamNotificationItems from "$lib/components/teams/CircleAppStreamNotificationItems.svelte";
   import CircleNotificationModeItems from "$lib/components/teams/CircleNotificationModeItems.svelte";
@@ -37,7 +38,7 @@
                 variant="ghost"
                 class="size-11 p-0 text-muted-foreground hover:text-foreground sm:size-8"
                 disabled={!circleMute.isReady || circleMute.isPending}
-                aria-label="Notification settings"
+                aria-label={m.circles_notification_settings()}
               >
                 {#if circleMute.isMuted}
                   <BellOff class="size-[15px]" />
@@ -49,14 +50,14 @@
               </Button>
             {/snippet}
           </Tooltip.Trigger>
-          <Tooltip.Content>Notification settings</Tooltip.Content>
+          <Tooltip.Content>{m.circles_notification_settings()}</Tooltip.Content>
         </Tooltip.Root>
       {/snippet}
     </DropdownContextMenu.Button>
   </DropdownContextMenu.Area>
 
   <DropdownContextMenu.Content
-    mobileAccessibleLabel="Notification settings"
+    mobileAccessibleLabel={m.circles_notification_settings()}
     dropdownAlign="end"
     onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
   >

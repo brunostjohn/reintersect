@@ -1,5 +1,6 @@
 import type { Component } from "svelte";
 import type { SVGAttributes } from "svelte/elements";
+import { m } from "@reintersect/copy/messages";
 import { ClaudeIcon, OpenAIIcon } from "$lib/components/agents/icons";
 
 const VERSION_TOKEN = /^[\d.]+$/;
@@ -34,18 +35,12 @@ export const formatAgentModelName = (modelId: string | null) => {
   return formatTokens(tokens);
 };
 
-export const formatMessageCount = (count: number) => {
-  if (count <= 0) return undefined;
-
-  return count === 1 ? "1 message" : `${count} messages`;
-};
-
 const REASONING_EFFORT_LABELS: Partial<Record<string, string>> = {
-  low: "Low",
-  medium: "Medium",
-  high: "High",
-  xhigh: "Extra High",
-  max: "Max",
+  low: m.agents_reasoning_effort_low(),
+  medium: m.agents_reasoning_effort_medium(),
+  high: m.agents_reasoning_effort_high(),
+  xhigh: m.agents_reasoning_effort_xhigh(),
+  max: m.agents_reasoning_effort_max(),
 };
 
 export const formatReasoningEffort = (effort: string | null) => {

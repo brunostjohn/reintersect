@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Download, FileText, Link2 } from "@lucide/svelte/icons";
+  import { m } from "@reintersect/copy/messages";
   import { AsyncActionButton, cn, useActionFeedback } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
@@ -26,7 +27,7 @@
 
   const {
     id,
-    title = "New File",
+    title = m.editor_file_default_title(),
     size = 0,
     type,
     file,
@@ -79,8 +80,9 @@
         await navigator.clipboard.writeText(await getShareUrl(id));
       }
     } catch (error) {
-      toast.error("Failed to copy link", {
-        description: DEV && error instanceof Error ? error.message : "Failed to copy link",
+      toast.error(m.editor_file_copy_link_failed(), {
+        description:
+          DEV && error instanceof Error ? error.message : m.editor_file_copy_link_failed(),
       });
       throw error;
     }
@@ -90,7 +92,7 @@
     const actions = [
       {
         id: "file.download",
-        label: "Download file",
+        label: m.editor_file_download(),
         icon: Download,
         enabled: Boolean(file || id) && !downloadFeedback.running,
         execute: () => downloadFeedback.run(onDownload),
@@ -100,7 +102,7 @@
     if (id && !editable) {
       actions.push({
         id: "file.copy-share-link",
-        label: "Copy share link",
+        label: m.editor_file_copy_share_link(),
         icon: Link2,
         enabled: !copyLinkFeedback.running,
         execute: () => copyLinkFeedback.run(onCopyLink),
@@ -117,8 +119,8 @@
         downloadFile(data.url, data.fileName);
       },
       onError: (error) => {
-        toast.error("Failed to download file", {
-          description: DEV ? error.message : "Failed to download file",
+        toast.error(m.editor_file_download_failed(), {
+          description: DEV ? error.message : m.editor_file_download_failed(),
         });
       },
     });
@@ -185,12 +187,20 @@
     </div>
 
     <div class="ml-auto flex shrink-0 flex-row gap-1 pl-2">
-      <AsyncActionButton feedback={downloadFeedback} run={onDownload} aria-label="Download file">
+      <AsyncActionButton
+        feedback={downloadFeedback}
+        run={onDownload}
+        aria-label={m.editor_file_download()}
+      >
         <Download class="size-4" />
       </AsyncActionButton>
 
       {#if !!id && !editable}
-        <AsyncActionButton feedback={copyLinkFeedback} run={onCopyLink} aria-label="Copy file link">
+        <AsyncActionButton
+          feedback={copyLinkFeedback}
+          run={onCopyLink}
+          aria-label={m.editor_file_copy_link()}
+        >
           <Link2 class="size-4" />
         </AsyncActionButton>
       {/if}

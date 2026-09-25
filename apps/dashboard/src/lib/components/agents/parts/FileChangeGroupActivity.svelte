@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { GroupedCodingPart } from "./chainGroups";
   import PencilIcon from "@lucide/svelte/icons/pencil";
+  import { m } from "@reintersect/copy/messages";
   import ChainStep from "./ChainStep.svelte";
   import CountedLine from "./CountedLine.svelte";
   import {
@@ -67,13 +68,19 @@
       <span
         class="shrink-0 font-mono text-[13px] text-emerald-600 tabular-nums dark:text-emerald-400"
       >
-        +<ReelNumber value={totals.additions} label={`${totals.additions} lines added`} />
+        +<ReelNumber
+          value={totals.additions}
+          label={m.agents_activity_file_lines_added({ count: totals.additions })}
+        />
       </span>
     {/if}
 
     {#if totals.deletions > 0}
       <span class="shrink-0 font-mono text-[13px] text-red-600 tabular-nums dark:text-red-400">
-        −<ReelNumber value={totals.deletions} label={`${totals.deletions} lines removed`} />
+        −<ReelNumber
+          value={totals.deletions}
+          label={m.agents_activity_file_lines_removed({ count: totals.deletions })}
+        />
       </span>
     {/if}
   </span>

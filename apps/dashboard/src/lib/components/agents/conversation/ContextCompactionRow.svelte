@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CompactionRow } from "$lib/components/agents/model";
   import FoldVertical from "@lucide/svelte/icons/fold-vertical";
+  import { m } from "@reintersect/copy/messages";
   import { Checkpoint, Shimmer } from "@reintersect/ui";
   import { formatDuration } from "$lib/components/agents/messages";
 
@@ -27,12 +28,14 @@
   });
 
   const withDuration = (base: string, durationMs: number) =>
-    durationMs < 1000 ? base : `${base} (${formatDuration(durationMs)})`;
+    durationMs < 1000
+      ? base
+      : m.common_labels_label_with_duration({ label: base, duration: formatDuration(durationMs) });
 
   const label = $derived(
     row.state.status === "done"
-      ? withDuration("Compacted context.", row.state.durationMs)
-      : withDuration("Compacting context…", elapsedMs),
+      ? withDuration(m.agents_compaction_done(), row.state.durationMs)
+      : withDuration(m.agents_compaction_running(), elapsedMs),
   );
 </script>
 

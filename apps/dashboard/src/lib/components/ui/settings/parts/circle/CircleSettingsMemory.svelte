@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import { MemoryProfileCard } from "$lib/components/ui/settings/parts/memory";
   import { useZeroQuery } from "$lib/components/zero";
@@ -19,13 +20,13 @@
 
 <CircleSettingsPage
   {slug}
-  title="Memory"
-  description={`Your ${agentNoun.lowerPlural} keep a short summary of this circle, and rewrite it as they learn more.`}
+  title={m.common_labels_memory()}
+  description={m.settings_circle_memory_description({ nounPlural: agentNoun.lowerPlural })}
 >
   <MemoryProfileCard
     memoryScope="circle"
     {teamId}
-    heading={`What your ${agentNoun.lowerPlural} know about this circle`}
-    blurb="Drawn from this circle's conversations. Every member of the circle can see it."
+    heading={m.settings_circle_memory_heading({ nounPlural: agentNoun.lowerPlural })}
+    blurb={m.settings_circle_memory_blurb()}
   />
 </CircleSettingsPage>

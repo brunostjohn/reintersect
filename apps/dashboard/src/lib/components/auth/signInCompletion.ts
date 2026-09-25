@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { captureException } from "@sentry/sveltekit";
 import { createMutation, useQueryClient } from "@tanstack/svelte-query";
 import { Effect, Option } from "effect";
@@ -21,8 +22,8 @@ export interface SignInCompletionInput {
 }
 
 const SESSION_FAILED_COPY = {
-  email_otp: "Couldn't sign in. Please try again.",
-  google: "Couldn't sign in with Google. Please try again.",
+  email_otp: m.auth_sign_in_failed(),
+  google: m.auth_google_sign_in_failed(),
 } satisfies Record<SignInMethod, string>;
 
 export const createSignInCompletion = () => {

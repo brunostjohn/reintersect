@@ -7,6 +7,7 @@
   import Settings from "@lucide/svelte/icons/settings";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import Users from "@lucide/svelte/icons/users";
+  import { m } from "@reintersect/copy/messages";
   import { useOptionalCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
   import { queries } from "@reintersect/zero";
   import { Array } from "effect";
@@ -55,8 +56,8 @@
   );
   const accessDescription = $derived(
     circleQuery.current?.visibility === "public"
-      ? "Accessible to all workspace members"
-      : "Accessible only to Invited members",
+      ? m.settings_circle_overview_public_access()
+      : m.settings_circle_overview_private_access(),
   );
   const rows = $derived<OverviewRow[]>([
     ...(canManage
@@ -64,20 +65,20 @@
           {
             path: "general",
             icon: Settings,
-            title: "General",
-            description: "Banner and appearance",
+            title: m.common_labels_general(),
+            description: m.settings_circle_overview_general_description(),
           },
           {
             path: "access",
             icon: Lock,
-            title: "Access",
-            description: "Visibility and permissions",
+            title: m.common_labels_access(),
+            description: m.settings_circle_overview_access_description(),
           },
           {
             path: "members",
             icon: Users,
-            title: "Members",
-            description: "Manage circle members",
+            title: m.common_labels_members(),
+            description: m.settings_circle_overview_members_description(),
             count: memberCount,
           },
         ]
@@ -85,21 +86,21 @@
     {
       path: "emoji",
       icon: SmilePlus,
-      title: "Emoji",
-      description: "Custom emoji for this circle",
+      title: m.common_labels_emoji(),
+      description: m.settings_circle_overview_emoji_description(),
       count: emojiCount > 0 ? emojiCount : undefined,
     },
     {
       path: "notifications",
       icon: Bell,
-      title: "Notifications",
-      description: "How this circle reaches you",
+      title: m.common_labels_notifications(),
+      description: m.settings_circle_overview_notifications_description(),
     },
     {
       path: "apps",
       icon: Blocks,
-      title: "Apps",
-      description: "App streams that post here",
+      title: m.common_labels_apps(),
+      description: m.settings_circle_apps_overview_description(),
       count: activeAppStreamCount,
     },
     ...(memoryFeature.current
@@ -107,8 +108,8 @@
           {
             path: "memory",
             icon: Brain,
-            title: "Memory",
-            description: "What agents remember",
+            title: m.common_labels_memory(),
+            description: m.settings_circle_overview_memory_description(),
           },
         ]
       : []),
@@ -117,9 +118,8 @@
           {
             path: "integrations",
             icon: Blocks,
-            title: "Integrations",
-            description:
-              "Link GitHub repositories, Linear teams and Granola folders to this circle",
+            title: m.common_labels_integrations(),
+            description: m.settings_circle_overview_integrations_description(),
           },
         ]
       : []),
@@ -136,7 +136,10 @@
             <span class="text-[22px] leading-none" aria-hidden="true">{circle.emoji}</span>
             <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">{circle.name}</h1>
             {#if circle.visibility === "private"}
-              <Lock class="size-3.5 shrink-0 text-muted-foreground" aria-label="Private circle" />
+              <Lock
+                class="size-3.5 shrink-0 text-muted-foreground"
+                aria-label={m.common_labels_private_circle()}
+              />
             {/if}
           </div>
           <p class="text-[13px] text-muted-foreground sm:text-[13.5px]">{accessDescription}</p>
@@ -145,14 +148,14 @@
           href={`/circles/${slug}`}
           class="inline-flex h-8 shrink-0 items-center gap-1 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          View circle
+          {m.settings_circle_overview_view_circle()}
           <ChevronRight class="size-3.5" />
         </a>
       </div>
     </header>
 
     <nav
-      aria-label={`${circle.name} settings`}
+      aria-label={m.settings_circle_overview_nav_label({ name: circle.name })}
       class="overflow-hidden rounded-xl border border-muted-foreground/20"
     >
       {#each rows as row, index (row.path)}

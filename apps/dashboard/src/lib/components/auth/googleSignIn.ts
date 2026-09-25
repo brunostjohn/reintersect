@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { Match } from "effect";
 
 export const GOOGLE_INVITE_ID_STORAGE_KEY = "reintersect::googleInviteId";
@@ -11,9 +12,8 @@ export type GoogleCallbackOutcome =
   | "failed";
 
 export const GOOGLE_SIGN_IN_ERROR_COPY = {
-  unverified_google_email:
-    "Google hasn't verified that email address. Verify it with Google, or sign in with a one-time code instead.",
-  failed: "Couldn't sign in with Google. Please try again.",
+  unverified_google_email: m.auth_google_unverified_email(),
+  failed: m.auth_google_sign_in_failed(),
 } as const;
 
 interface GoogleSignInContext {

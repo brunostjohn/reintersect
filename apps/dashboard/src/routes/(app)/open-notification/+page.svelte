@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { captureException } from "@sentry/sveltekit";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { onMount } from "svelte";
@@ -28,7 +29,9 @@
       });
     } catch (error) {
       captureException(error);
-      toast.error("Failed to open notification.", { description: "Please try again." });
+      toast.error(m.notifications_open_failed(), {
+        description: m.common_feedback_please_try_again(),
+      });
       await goto("/", { replaceState: true });
     }
   };
@@ -39,7 +42,7 @@
 </script>
 
 <svelte:head>
-  <title>Opening notification...</title>
+  <title>{m.notifications_opening_page_title()}</title>
 </svelte:head>
 
 <div
@@ -47,5 +50,5 @@
   aria-live="polite"
 >
   <LoaderCircle aria-hidden="true" class="size-5 animate-spin" />
-  <span>Opening notification...</span>
+  <span>{m.notifications_opening()}</span>
 </div>

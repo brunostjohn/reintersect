@@ -3,6 +3,7 @@
   import Info from "@lucide/svelte/icons/info";
   import Scaling from "@lucide/svelte/icons/scaling";
   import Trash from "@lucide/svelte/icons/trash";
+  import { m } from "@reintersect/copy/messages";
   import { BlurhashCanvas, cn } from "@reintersect/ui";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import { useImageGallery } from "#svelte/nodes/image/gallery/context.svelte.ts";
@@ -162,7 +163,9 @@
           {#if imageStatus === "error"}
             <div class="absolute inset-0 flex flex-col items-center justify-center">
               <Info class="size-8 text-destructive" />
-              <p class="mt-2 text-sm text-muted-foreground">Failed to load image</p>
+              <p class="mt-2 text-sm text-muted-foreground">
+                {m.common_feedback_failed_to_load_image()}
+              </p>
             </div>
           {/if}
 
@@ -205,7 +208,7 @@
 
           {#if imageStatus === "error"}
             <ActionWrapper>
-              <ActionButton tooltip="Remove image" onclick={deleteNode}>
+              <ActionButton tooltip={m.common_actions_remove_image()} onclick={deleteNode}>
                 <Trash className="size-4" />
               </ActionButton>
             </ActionWrapper>
@@ -213,7 +216,10 @@
 
           {#if imageStatus === "loaded"}
             <ActionWrapper>
-              <ActionButton tooltip="View image" onclick={(event) => gallery?.open(event)}>
+              <ActionButton
+                tooltip={m.common_a11y_view_image()}
+                onclick={(event) => gallery?.open(event)}
+              >
                 <Scaling class="size-4" />
               </ActionButton>
             </ActionWrapper>

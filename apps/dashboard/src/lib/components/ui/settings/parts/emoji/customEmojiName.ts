@@ -1,4 +1,5 @@
 import type { CustomEmojiNameIssue } from "./types";
+import { m } from "@reintersect/copy/messages";
 import {
   CUSTOM_EMOJI_NAME_MAX_LENGTH,
   CUSTOM_EMOJI_NAME_PATTERN,
@@ -12,9 +13,9 @@ interface ValidateCustomEmojiNameOptions {
 }
 
 export const CUSTOM_EMOJI_NAME_ISSUE_COPY: Record<CustomEmojiNameIssue, string> = {
-  format: "Use 2 to 32 lowercase letters, numbers, - or _.",
-  reserved: "That's a standard emoji shortcode.",
-  taken: "That name is taken.",
+  format: m.settings_workspace_emoji_name_issue_format(),
+  reserved: m.settings_workspace_emoji_name_issue_reserved(),
+  taken: m.settings_workspace_emoji_name_issue_taken(),
 };
 
 const EDGE_SEPARATORS = /^[-_]+|[-_]+$/g;

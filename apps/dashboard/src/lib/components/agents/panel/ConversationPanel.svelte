@@ -4,6 +4,7 @@
   import type { ConversationPanelState } from "./panelState.svelte";
   import type { PanelTabDnd } from "./panelTabDnd.svelte";
   import type { PanelTabRow } from "./types.ts";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import PanelEmptyState from "./PanelEmptyState.svelte";
   import PanelErrorState from "./PanelErrorState.svelte";
@@ -22,7 +23,7 @@
 </script>
 
 <aside
-  aria-label="Conversation panel"
+  aria-label={m.agents_panel_label()}
   class={cn(
     "flex h-full min-w-0 flex-col border-l border-border/70 bg-background",
     !panel.open && "invisible transition-[visibility] duration-[180ms] motion-reduce:transition-none",

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Share from "@lucide/svelte/icons/share";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, Popover } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import AvatarStack from "$lib/components/agents/rows/AvatarStack.svelte";
@@ -49,7 +50,7 @@
       <Button
         {...props}
         variant="ghost"
-        aria-label="Share conversation"
+        aria-label={m.common_actions_share_conversation()}
         class={cn(
           "h-8 gap-1.5 rounded-md px-2.5 text-sm",
           hasShares
@@ -66,7 +67,7 @@
         {:else}
           <Share />
         {/if}
-        Share
+        {m.common_actions_share()}
       </Button>
     {/snippet}
   </Popover.Trigger>
@@ -76,7 +77,9 @@
     class="w-[264px] rounded-xl border-card-foreground/15 bg-primary-foreground p-1 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
     {...testIdProps("shareConversationPopoverContent")}
   >
-    <h2 class="px-2 py-1.5 text-xs font-semibold text-muted-foreground">In this conversation</h2>
+    <h2 class="px-2 py-1.5 text-xs font-semibold text-muted-foreground">
+      {m.agents_share_in_this_conversation()}
+    </h2>
     {#if convo.current}
       <SharedAccessMenu conversation={convo.current} {isOwner} {shares} onAddPeople={addPeople} />
     {/if}

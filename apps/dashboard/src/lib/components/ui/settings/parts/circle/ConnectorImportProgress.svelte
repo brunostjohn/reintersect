@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ConnectorImportRow } from "./connectorRows";
+  import { m } from "@reintersect/copy/messages";
   import { syncShimmerPhase } from "@reintersect/ui";
   import { connectorImportLine } from "./connectorRows";
 
@@ -27,7 +28,7 @@
       class="shrink-0 underline underline-offset-2 hover:text-foreground"
       href="/settings/workspace/billing"
     >
-      See plans
+      {m.settings_circle_history_select_see_plans()}
     </a>
   {/if}
 </span>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { IntegrationProviderValue } from "@reintersect/backend/schema";
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import { ConnectionsSkeleton } from "$lib/components/ui/settings/parts/connections";
   import {
@@ -16,7 +17,7 @@
   import CircleSettingsPage from "./CircleSettingsPage.svelte";
 
   const WORKSPACE_HREF = "/settings/workspace/integrations";
-  const PAGE_DESCRIPTION = "What this circle takes in from the apps connected to your workspace.";
+  const PAGE_DESCRIPTION = m.settings_circle_integrations_description();
   const LIST_CLASS = "overflow-hidden rounded-xl border border-muted-foreground/20";
   const LINK_CLASS =
     "inline-flex h-8 items-center rounded-md text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -46,13 +47,13 @@
   );
   const emptyLine = $derived(
     extras.current
-      ? "Connect Linear, GitHub or Granola to this workspace to link teams, repositories and folders to this circle."
-      : "Connect Linear or GitHub to this workspace to link teams and repositories to this circle.",
+      ? m.settings_circle_integrations_empty_with_granola()
+      : m.settings_circle_integrations_empty(),
   );
 
   const detailFor = (provider: IntegrationProviderValue, lostAccess: boolean) => {
-    if (lostAccess) return "Reintersect lost access";
-    if (linksQuery.error !== undefined) return "Couldn't load what's linked";
+    if (lostAccess) return m.settings_circle_integration_lost_access();
+    if (linksQuery.error !== undefined) return m.settings_circle_integrations_links_load_failed();
 
     return describeLinks(
       provider,
@@ -72,7 +73,7 @@
         href: `/settings/circle/${slug}/integrations/${providerParam(definition.provider)}`,
         detail: connected
           ? detailFor(definition.provider, lostAccess)
-          : "Not connected to the workspace",
+          : m.settings_circle_integration_not_connected(),
       };
     }),
   );
@@ -85,11 +86,11 @@
     onclick={(event) => navigateWithinSettings(event, WORKSPACE_HREF)}
     class={LINK_CLASS}
   >
-    Workspace integrations
+    {m.settings_circle_integrations_workspace_link()}
   </a>
 {/snippet}
 
-<CircleSettingsPage {slug} title="Integrations" description={PAGE_DESCRIPTION}>
+<CircleSettingsPage {slug} title={m.common_labels_integrations()} description={PAGE_DESCRIPTION}>
   {#if loading}
     <div class={LIST_CLASS}>
       <ConnectionsSkeleton rows={listed.length} />

@@ -2,6 +2,7 @@
   import type { ExternalReferenceProps } from "./types";
   import type { ConnectorReference } from "./useConnectorReference.svelte.ts";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { withoutTypographicDashes } from "@reintersect/effect/schema";
   import { referenceProviders } from "#svelte/nodes/externalReference/providers/index.ts";
   import { EXTERNAL_REFERENCE_CHIP_PILL_CLASS } from "./visual";
@@ -41,7 +42,7 @@
 </span>
 <span class="min-w-0 max-w-[40ch] truncate" class:line-through={removed}>{text}</span>
 {#if removed}
-  <span class={EXTERNAL_REFERENCE_CHIP_PILL_CLASS}>Removed</span>
+  <span class={EXTERNAL_REFERENCE_CHIP_PILL_CLASS}>{m.editor_references_chip_removed()}</span>
 {:else if chip.pill}
   <span class={EXTERNAL_REFERENCE_CHIP_PILL_CLASS}>{chip.pill}</span>
 {/if}

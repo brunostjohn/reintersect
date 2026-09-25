@@ -3,6 +3,7 @@
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { AlertDialog, Button, buttonVariants, copyTextToClipboard } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { watch } from "runed";
@@ -41,9 +42,9 @@
     try {
       await copyTextToClipboard(url);
       copied = true;
-      toast.success("URL copied");
+      toast.success(m.settings_circle_apps_url_copied());
     } catch {
-      toast.error("Couldn't copy the URL");
+      toast.error(m.settings_circle_apps_copy_url_failed());
     }
   };
 </script>
@@ -51,9 +52,9 @@
 <AlertDialog.Root {open} {onOpenChange}>
   <AlertDialog.Content escapeKeydownBehavior={rotate.isPending ? "ignore" : "close"}>
     <AlertDialog.Header>
-      <AlertDialog.Title>Regenerate URL?</AlertDialog.Title>
+      <AlertDialog.Title>{m.settings_circle_apps_regenerate_title()}</AlertDialog.Title>
       <AlertDialog.Description>
-        The current URL stops working right away. Paste the new one wherever the old one was.
+        {m.settings_circle_apps_regenerate_description()}
       </AlertDialog.Description>
     </AlertDialog.Header>
 
@@ -65,23 +66,29 @@
         >
       </div>
       <AlertDialog.Footer>
-        <Button variant="outline" onclick={() => onOpenChange(false)}>Done</Button>
+        <Button variant="outline" onclick={() => onOpenChange(false)}
+          >{m.common_actions_done()}</Button
+        >
         <Button class="bg-brand-600 text-white hover:bg-brand-700" onclick={() => copyUrl(url)}>
           {#if copied}
             <Check class="size-4" />
-            Copied
+            {m.common_status_copied()}
           {:else}
             <Copy class="size-4" />
-            Copy URL
+            {m.settings_circle_apps_copy_url()}
           {/if}
         </Button>
       </AlertDialog.Footer>
     {:else}
       {#if rotate.isError}
-        <p class="text-sm text-destructive" role="alert">Couldn't regenerate the URL. Try again.</p>
+        <p class="text-sm text-destructive" role="alert">
+          {m.settings_circle_apps_regenerate_failed()}
+        </p>
       {/if}
       <AlertDialog.Footer>
-        <AlertDialog.Cancel disabled={rotate.isPending}>Keep current URL</AlertDialog.Cancel>
+        <AlertDialog.Cancel disabled={rotate.isPending}>
+          {m.settings_circle_apps_regenerate_keep()}
+        </AlertDialog.Cancel>
         <AlertDialog.Action
           class={buttonVariants({ variant: "destructive" })}
           disabled={rotate.isPending}
@@ -89,9 +96,9 @@
         >
           {#if rotate.isPending}
             <LoaderCircle class="size-4 animate-spin motion-reduce:animate-none" />
-            Regenerating…
+            {m.settings_circle_apps_regenerating()}
           {:else}
-            Regenerate URL
+            {m.settings_circle_apps_regenerate_url()}
           {/if}
         </AlertDialog.Action>
       </AlertDialog.Footer>

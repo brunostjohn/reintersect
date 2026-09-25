@@ -1,6 +1,7 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
+  import { m } from "@reintersect/copy/messages";
   import { Button, copyTextToClipboard } from "@reintersect/ui";
   import { toast } from "svelte-sonner";
 
@@ -16,6 +17,7 @@
   let copied = $state(false);
 
   const curlSnippet = $derived(
+    // i18n-ignore: shell command sample
     `curl -X POST '${url}' -H 'Content-Type: application/json' -d '${SAMPLE_PAYLOAD}'`,
   );
 
@@ -23,9 +25,9 @@
     try {
       await copyTextToClipboard(url);
       copied = true;
-      toast.success("URL copied");
+      toast.success(m.settings_circle_apps_url_copied());
     } catch {
-      toast.error("Couldn't copy the URL");
+      toast.error(m.settings_circle_apps_copy_url_failed());
     }
   };
 </script>
@@ -36,26 +38,25 @@
   </div>
 
   <div class="space-y-2">
-    <p class="text-sm font-medium">Try it</p>
+    <p class="text-sm font-medium">{m.settings_circle_apps_setup_try_it()}</p>
     <pre
       class="overflow-x-auto whitespace-pre-wrap break-all rounded-md border bg-muted/40 p-3 font-mono text-xs"
     >{curlSnippet}</pre>
   </div>
 
   <p class="text-[13px] text-muted-foreground">
-    For GitHub, paste it as the payload URL with content type application/json and leave the secret
-    empty. Events are detected automatically.
+    {m.settings_circle_apps_setup_github_hint()}
   </p>
 
   <div class="flex flex-col-reverse gap-2 @md:flex-row @md:justify-end">
-    <Button type="button" variant="outline" onclick={onDone}>Done</Button>
+    <Button type="button" variant="outline" onclick={onDone}>{m.common_actions_done()}</Button>
     <Button type="button" class="bg-brand-600 text-white hover:bg-brand-700" onclick={copyUrl}>
       {#if copied}
         <Check class="size-4" />
-        Copied
+        {m.common_status_copied()}
       {:else}
         <Copy class="size-4" />
-        Copy URL
+        {m.settings_circle_apps_copy_url()}
       {/if}
     </Button>
   </div>

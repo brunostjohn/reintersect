@@ -1,13 +1,14 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { ConnectorHistoryDays } from "@reintersect/effect/schema";
 import type { queries } from "@reintersect/zero";
+import { m } from "@reintersect/copy/messages";
 import { Array, Order } from "effect";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const CONNECTOR_IMPORT_ERROR_LINES: Record<string, string> = {
-  not_connected: "connect the tool again",
-  provider_unavailable: "the tool didn't respond",
+  not_connected: m.settings_circle_import_error_not_connected(),
+  provider_unavailable: m.settings_circle_import_error_provider_unavailable(),
 };
 
 const HISTORY_DAY_OPTIONS: readonly ConnectorHistoryDays[] = [30, 90, 365];
@@ -96,14 +97,12 @@ export const latestConnectorImports = <T extends ConnectorImportTarget>(rows: re
       .map((row) => [connectorImportKey(row.provider, row.externalId), row] as const),
   );
 
-const importedItems = (imported: number) => (imported === 1 ? "1 item" : `${imported} items`);
-
 const failedImportLine = (error: string | null) => {
-  if (error === null) return "Import failed";
+  if (error === null) return m.settings_circle_import_failed();
 
-  const known = CONNECTOR_IMPORT_ERROR_LINES[error];
-
-  return known === undefined ? `Import failed (${error})` : `Import failed, ${known}`;
+  return (
+    CONNECTOR_IMPORT_ERROR_LINES[error] ?? m.settings_circle_import_failed_with_error({ error })
+  );
 };
 
 export const connectorImportLine = ({
@@ -113,12 +112,12 @@ export const connectorImportLine = ({
   sinceAt,
   createdAt,
 }: ConnectorImportLineRow) => {
-  if (status === "skipped_unpaid") return "History import needs a paid plan";
+  if (status === "skipped_unpaid") return m.settings_circle_import_needs_paid_plan();
   if (status === "failed") return failedImportLine(error);
 
   const days = Math.round((createdAt - sinceAt) / DAY_MS);
 
-  if (status === "done") return `Imported ${importedItems(imported)} from the last ${days} days`;
+  if (status === "done") return m.settings_circle_import_done({ imported, days });
 
-  return `Importing the last ${days} days · ${imported} imported`;
+  return m.settings_circle_import_running({ days, imported });
 };

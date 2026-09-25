@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ClientToolProps } from "$lib/components/agents/parts/types";
   import type { MultiChoiceAnswer } from "./lib";
+  import { m } from "@reintersect/copy/messages";
   import FreeTextRow from "./FreeTextRow.svelte";
   import { ANSWER_ECHO_MS } from "./lib";
   import MultiChoiceHeader from "./MultiChoiceHeader.svelte";
@@ -24,10 +25,12 @@
   );
 
   const typedPillLabel = $derived.by(() => {
-    if (activeDraft.trim()) return hasOtherUnresolved ? "Next" : "Done";
-    if (activeAnswer?.selected === "skipped") return "Skipped";
+    if (activeDraft.trim()) {
+      return hasOtherUnresolved ? m.common_actions_next() : m.common_actions_done();
+    }
+    if (activeAnswer?.selected === "skipped") return m.common_status_skipped();
 
-    return "Skip";
+    return m.agents_multi_choice_skip();
   });
 
   const buildOutput = (fallback: MultiChoiceAnswer) => ({

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import AdminOnlyWorkspaceSettings from "$lib/components/ui/settings/AdminOnlyWorkspaceSettings.svelte";
   import { WorkspaceConnectors } from "$lib/components/ui/settings/parts/organisation/connectors";
   import { useTitle } from "$lib/hooks";
@@ -7,7 +8,9 @@
   const agentNoun = useAgentNoun();
 
   useTitle((titleStore) => {
-    titleStore.title = `Connectors | ${agentNoun.titlePlural} | Workspace | Settings | Reintersect`;
+    titleStore.title = m.settings_agents_workspace_connectors_page_title({
+      nounTitlePlural: agentNoun.titlePlural,
+    });
   });
 </script>
 

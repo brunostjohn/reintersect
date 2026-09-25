@@ -1,6 +1,7 @@
 import type { AgentMemoryKind } from "@reintersect/database";
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
+import { m } from "@reintersect/copy/messages";
 
 export type CatchUpMemory = QueryResultType<typeof queries.memories.sinceLastLook>[number];
 
@@ -18,9 +19,9 @@ interface CatchUpGroup {
 }
 
 const CATCH_UP_GROUPS: readonly CatchUpGroup[] = [
-  { kinds: ["decision"], label: "Decided" },
-  { kinds: ["profile", "work_state"], label: "Ownership and work" },
-  { kinds: ["commitment"], label: "Committed" },
+  { kinds: ["decision"], label: m.common_labels_decided() },
+  { kinds: ["profile", "work_state"], label: m.circles_catch_up_group_ownership() },
+  { kinds: ["commitment"], label: m.circles_catch_up_group_committed() },
 ];
 
 const newestOf = (rows: readonly CatchUpMemory[], kinds: readonly AgentMemoryKind[]) =>

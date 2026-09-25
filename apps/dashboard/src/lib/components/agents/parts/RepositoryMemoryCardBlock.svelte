@@ -1,5 +1,6 @@
 <script module lang="ts">
   import type { RepositoryMemoryCard } from "./repositoryMemoryCardQuery";
+  import { m } from "@reintersect/copy/messages";
 
   type RepositoryMemoryFact = RepositoryMemoryCard["facts"][number];
 
@@ -7,13 +8,13 @@
   const ROW =
     "flex items-start gap-x-3 py-1.5 text-left transition-colors max-sm:flex-wrap max-sm:gap-y-0.5";
   const KIND_WORDS: Record<RepositoryMemoryFact["kind"], string> = {
-    commitment: "committed",
-    decision: "decided",
-    knowledge: "know-how",
-    personal: "personal",
-    preference: "preference",
-    profile: "profile",
-    work_state: "in progress",
+    commitment: m.agents_activity_repository_memory_kind_commitment(),
+    decision: m.agents_activity_repository_memory_kind_decision(),
+    knowledge: m.agents_activity_repository_memory_kind_knowledge(),
+    personal: m.agents_activity_repository_memory_kind_personal(),
+    preference: m.agents_activity_repository_memory_kind_preference(),
+    profile: m.agents_activity_repository_memory_kind_profile(),
+    work_state: m.agents_activity_repository_memory_kind_work_state(),
   };
 
   const capturedRepositories = new Set<string>();
@@ -78,13 +79,13 @@
 
 {#if populated}
   <section
-    aria-label="Repository memory"
+    aria-label={m.agents_activity_repository_memory_label()}
     class="rounded-md border border-border/70 bg-muted/20 p-3"
     data-repository-memory
   >
     <h3 class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
       <Brain class="size-3.5 shrink-0" aria-hidden="true" />
-      <span class="font-medium">From memory</span>
+      <span class="font-medium">{m.common_labels_from_memory()}</span>
       <span aria-hidden="true">·</span>
       <span class="min-w-0 truncate font-mono">{fullName}</span>
     </h3>
@@ -114,7 +115,7 @@
 
     {#if lastChange}
       <p class="mt-3.5 truncate text-[11px] text-muted-foreground">
-        Last change:
+        {m.agents_activity_repository_memory_last_change()}
         {#if lastChange.permalink}
           <a
             href={lastChange.permalink}

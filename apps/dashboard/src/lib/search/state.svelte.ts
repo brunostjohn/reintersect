@@ -11,6 +11,7 @@ import type {
   SearchMode,
 } from "./types";
 import type { ZeroInstantSource } from "./zeroInstant.svelte";
+import { m } from "@reintersect/copy/messages";
 import { analytics } from "$lib/analytics";
 import { localRuntime } from "$lib/constants";
 import { recentResultOf } from "./frecency.svelte";
@@ -64,7 +65,7 @@ export const askRow = (query: string): AskAgentSearchResult => ({
   kind: "askAgent",
   id: "ask",
   title: query.trim(),
-  context: "Ask agent",
+  context: m.palette_ask_agent_context(),
 });
 
 export const phaseOf = ({ query, keywordCurrent, hybridCurrent }: PhaseOfOptions): PalettePhase => {

@@ -14,6 +14,7 @@ export const contentToClipboardPayload = (
   const extensions = getBaseExtensions({ type });
 
   return {
+    // i18n-ignore: clipboard HTML payload
     html: `<div ${REI_CLIPBOARD_ORIGIN_MARKER}>${generateHTML(content, extensions)}</div>`,
     text: generateText(content, extensions, { blockSeparator: BLOCK_SEPARATOR }),
   };

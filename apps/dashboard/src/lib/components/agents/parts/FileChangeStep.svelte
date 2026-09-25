@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CodingToolName, FileChange } from "./codingActivity";
   import type { CodingLabelSegment } from "./codingLabels";
+  import { m } from "@reintersect/copy/messages";
   import AgentDiffBlock from "./AgentDiffBlock.svelte";
   import ChainStep from "./ChainStep.svelte";
   import PartActivity from "./PartActivity.svelte";
@@ -15,10 +16,10 @@
   const { change, operation, isLast, shimmer }: Props = $props();
 
   const FILE_CHANGE_VERBS = {
-    created: "Created",
-    deleted: "Deleted",
-    modified: "Edited",
-    renamed: "Renamed",
+    created: m.agents_activity_file_created(),
+    deleted: m.agents_activity_file_deleted(),
+    modified: m.agents_activity_file_edited(),
+    renamed: m.agents_activity_file_renamed(),
   } as const;
 
   const baseName = (path: string) => path.split("/").at(-1) ?? path;
@@ -28,7 +29,7 @@
   const labelParts: CodingLabelSegment[] = $derived(
     change.status === "renamed" && change.previousPath
       ? [
-          { text: "Renamed ", kind: "text" },
+          { text: `${FILE_CHANGE_VERBS.renamed} `, kind: "text" },
           { text: baseName(change.previousPath), kind: "subject" },
           { text: " → ", kind: "text" },
           { text: fileName, kind: "subject" },
@@ -52,7 +53,7 @@
 
 {#snippet detail()}
   {#if change.binary}
-    <p class="text-muted-foreground py-2 text-xs">Binary files don't have a text diff.</p>
+    <p class="text-muted-foreground py-2 text-xs">{m.agents_activity_file_binary_no_diff()}</p>
   {:else if change.patch}
     <AgentDiffBlock
       patch={change.patch}
@@ -66,7 +67,7 @@
 {#snippet suffix()}
   {#if change.binary}
     <span class="text-muted-foreground rounded-full border px-1.5 text-[10px] leading-4">
-      Binary
+      {m.agents_activity_file_binary()}
     </span>
   {:else}
     {#if change.additions > 0}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { WithoutChildren } from "bits-ui";
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
+  import { m } from "@reintersect/copy/messages";
   import { Button, type Props } from "#lib/components/ui/button/index.js";
   import { getEmblaContext } from "#lib/components/ui/carousel/context.js";
   import { cn } from "#lib/utils.js";
@@ -33,5 +34,5 @@
   {...restProps}
 >
   <ArrowRight class="size-4" />
-  <span class="sr-only">Next slide</span>
+  <span class="sr-only">{m.ui_carousel_next_slide()}</span>
 </Button>

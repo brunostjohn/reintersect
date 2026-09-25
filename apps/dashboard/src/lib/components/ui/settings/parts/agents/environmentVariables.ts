@@ -1,3 +1,5 @@
+import { m } from "@reintersect/copy/messages";
+
 export type AgentEnvironmentVariableScope = "personal" | "workspace";
 
 export interface AgentEnvironmentVariableRow {
@@ -29,17 +31,17 @@ export const validateAgentEnvironmentVariable = ({
 }: ValidateAgentEnvironmentVariableOptions) => {
   const normalizedKey = key.trim();
 
-  if (!normalizedKey) return "Enter a variable name.";
-  if (normalizedKey.length > 128) return "Variable names must be 128 characters or fewer.";
+  if (!normalizedKey) return m.settings_agents_env_var_validation_name_required();
+  if (normalizedKey.length > 128) return m.settings_agents_env_var_validation_name_too_long();
   if (!KEY_PATTERN.test(normalizedKey)) {
-    return "Use letters, numbers, and underscores, starting with a letter or underscore.";
+    return m.settings_agents_env_var_validation_name_pattern();
   }
   if (existingKeys.some((existing) => existing === normalizedKey && existing !== originalKey)) {
-    return "A variable with this name already exists.";
+    return m.settings_agents_env_var_validation_name_duplicate();
   }
-  if (valueRequired && !value) return "Enter a value.";
+  if (valueRequired && !value) return m.settings_agents_env_var_validation_value_required();
   if (value.length > AGENT_ENVIRONMENT_VARIABLE_VALUE_LIMIT) {
-    return "Values must be 32 KB or smaller.";
+    return m.settings_agents_env_var_validation_value_too_large();
   }
 
   return null;
@@ -47,7 +49,7 @@ export const validateAgentEnvironmentVariable = ({
 
 export const formatAgentEnvironmentVariableDate = (value: Date | number | string) => {
   const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return "recently";
+  if (Number.isNaN(date.getTime())) return m.settings_agents_env_var_updated_recently();
 
   return new Intl.DateTimeFormat("en-GB", {
     day: "numeric",

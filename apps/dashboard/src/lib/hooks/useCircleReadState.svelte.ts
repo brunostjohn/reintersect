@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
@@ -29,10 +30,10 @@ class CircleReadState {
     void server.then(
       (result) => {
         if (result.type === "error") {
-          standardErrorHandler("Failed to mark circle as read", result.error);
+          standardErrorHandler(m.errors_circle_mark_read_failed(), result.error);
         }
       },
-      (error) => standardErrorHandler("Failed to mark circle as read", error),
+      (error) => standardErrorHandler(m.errors_circle_mark_read_failed(), error),
     );
   };
 }

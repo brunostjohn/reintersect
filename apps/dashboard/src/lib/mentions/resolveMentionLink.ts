@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import { m } from "@reintersect/copy/messages";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { MentionIdSchema, makeMentionNode } from "@reintersect/tiptap/isomorphic";
 import { contentToPlainText, type MentionLinkResolver } from "@reintersect/tiptap-svelte";
@@ -61,7 +62,7 @@ export const useResolveMentionLink = (): MentionLinkResolver => {
           return makeMentionNode({
             id: MentionIdSchema.make(conversation.id),
             itemType: "agentConversation",
-            text: conversation.title ?? "Untitled conversation",
+            text: conversation.title ?? m.common_labels_untitled_conversation(),
             contextLabel: null,
           });
         },
@@ -75,8 +76,9 @@ export const useResolveMentionLink = (): MentionLinkResolver => {
         if (!post?.team) return;
 
         const text = post.title
-          ? contentToPlainText(post.title as JSONContent, "title") || "Untitled post"
-          : "Untitled post";
+          ? contentToPlainText(post.title as JSONContent, "title") ||
+            m.common_labels_untitled_post()
+          : m.common_labels_untitled_post();
         return makeMentionNode({
           id: MentionIdSchema.make(post.id),
           itemType: "post",

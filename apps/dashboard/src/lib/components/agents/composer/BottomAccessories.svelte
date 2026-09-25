@@ -6,6 +6,7 @@
   import ListPlusIcon from "@lucide/svelte/icons/list-plus";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import SquareIcon from "@lucide/svelte/icons/square";
+  import { m } from "@reintersect/copy/messages";
   import { Tiptap } from "@reintersect/tiptap-svelte";
   import { Button } from "@reintersect/ui";
   import ClientToolResolver from "$lib/components/agents/clientTools/ClientToolResolver.svelte";
@@ -18,13 +19,13 @@
   import NoModelProvider from "./NoModelProvider.svelte";
 
   const SEND_ACTION_LABELS = {
-    send: "Send message",
-    queue: "Queue message",
-    stop: "Stop generating",
-    stopping: "Stop generating",
+    send: m.common_actions_send_message(),
+    queue: m.agents_composer_queue_message(),
+    stop: m.agents_composer_stop_generating(),
+    stopping: m.agents_composer_stop_generating(),
   } as const;
-  const QUEUE_HINT = `Enter to queue · ${cmdOrCtrl}+Enter to send now`;
-  const QUEUE_ONLY_HINT = "Enter to queue";
+  const QUEUE_HINT = m.agents_composer_queue_hint({ modifier: cmdOrCtrl });
+  const QUEUE_ONLY_HINT = m.agents_composer_queue_only_hint();
 
   interface Props {
     core: ConversationCore;
@@ -94,8 +95,8 @@
 
   const sendTitle = $derived.by(() => {
     if (action === "stop" || action === "stopping") return undefined;
-    if (hasFailedUpload) return "Retry or remove the failed attachments before sending";
-    if (uploadsUnfinished) return "Attachments are still uploading";
+    if (hasFailedUpload) return m.agents_composer_failed_uploads_hint();
+    if (uploadsUnfinished) return m.agents_composer_uploads_unfinished_hint();
     if (action === "queue") return core.composerSend.canSteer ? QUEUE_HINT : QUEUE_ONLY_HINT;
 
     return undefined;
@@ -152,7 +153,7 @@
         />
       {:else}
         <div aria-hidden="true" class="min-h-[44px] px-4 pt-3 pb-2 text-base leading-[1.3]">
-          <p class="text-muted-foreground">Ask anything</p>
+          <p class="text-muted-foreground">{m.common_forms_ask_anything_placeholder()}</p>
         </div>
       {/if}
       <div class="mt-5 flex w-full items-center justify-between gap-2 px-3 pb-3">

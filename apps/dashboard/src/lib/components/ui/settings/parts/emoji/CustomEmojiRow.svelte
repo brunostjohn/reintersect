@@ -5,6 +5,7 @@
   import MessageSquareText from "@lucide/svelte/icons/message-square-text";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Trash from "@lucide/svelte/icons/trash-2";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { isStandardEmojiShortcode } from "@reintersect/tiptap/isomorphic/emoji";
   import { Badge, Button, copyTextToClipboard, Dropdown, Timestamp } from "@reintersect/ui";
@@ -124,8 +125,8 @@
 
   const copyShortcode = () => {
     void copyTextToClipboard(shortcode).then(
-      () => toast.success("Copied"),
-      () => toast.error("Couldn't copy that."),
+      () => toast.success(m.common_status_copied()),
+      () => toast.error(m.settings_workspace_emoji_copy_failed()),
     );
   };
 </script>
@@ -147,7 +148,7 @@
         <span class="max-w-full shrink-0 font-mono text-[13px] text-foreground">
           :<input
             bind:value={draft}
-            aria-label={`Rename ${shortcode}`}
+            aria-label={m.settings_workspace_emoji_rename_input_label({ shortcode })}
             aria-invalid={Option.isSome(draftIssue)}
             aria-describedby={Option.isSome(draftIssue) ? issueId : undefined}
             class="min-w-[1ch] max-w-[33ch] border-0 bg-transparent p-0 leading-[inherit] text-foreground caret-foreground shadow-none outline-none ring-0 [field-sizing:content] focus:outline-none focus-visible:ring-0"
@@ -164,7 +165,7 @@
       {:else if manageable}
         <button
           type="button"
-          title="Rename"
+          title={m.common_actions_rename()}
           class="max-w-full shrink-0 truncate rounded-sm font-mono text-[13px] text-foreground transition-colors hover:text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onclick={startRename}
         >
@@ -185,7 +186,7 @@
       {:else if row.meaning !== null && manageable}
         <button
           type="button"
-          title="Edit meaning"
+          title={m.settings_workspace_emoji_edit_meaning()}
           class="min-w-0 max-w-full truncate rounded-sm text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-busy:opacity-60"
           aria-busy={savingMeaning}
           onclick={onStartEditMeaning}
@@ -204,7 +205,7 @@
 
     <div class="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       {#if row.addedByMemberId !== null}
-        <span class="shrink-0">Added by</span>
+        <span class="shrink-0">{m.common_labels_added_by()}</span>
         <AvatarWrapper
           sizes="16px"
           memberId={row.addedByMemberId}
@@ -224,7 +225,7 @@
       />
       {#if row.animated}
         <Badge variant="outline" class="ml-0.5 shrink-0 px-1.5 py-0 text-[11px] font-medium">
-          Animated
+          {m.settings_workspace_emoji_animated()}
         </Badge>
       {/if}
     </div>
@@ -238,7 +239,7 @@
           variant="ghost"
           size="icon"
           class="size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-          aria-label={`Options for ${shortcode}`}
+          aria-label={m.settings_workspace_emoji_options_label({ shortcode })}
         >
           <Ellipsis class="size-4" />
         </Button>
@@ -247,16 +248,16 @@
     <Dropdown.Content align="end" onCloseAutoFocus={handleMenuCloseAutoFocus}>
       <Dropdown.Item class="gap-2" onSelect={copyShortcode}>
         <Copy />
-        Copy {shortcode}
+        {m.common_actions_copy_shortcode({ shortcode })}
       </Dropdown.Item>
       {#if manageable}
         <Dropdown.Item class="gap-2" onSelect={requestRename}>
           <Pencil />
-          Rename
+          {m.common_actions_rename()}
         </Dropdown.Item>
         <Dropdown.Item class="gap-2" onSelect={requestEditMeaning}>
           <MessageSquareText />
-          Edit meaning
+          {m.settings_workspace_emoji_edit_meaning()}
         </Dropdown.Item>
         <Dropdown.Separator />
         <Dropdown.Item
@@ -264,7 +265,7 @@
           onSelect={onRemove}
         >
           <Trash />
-          Remove
+          {m.common_actions_remove()}
         </Dropdown.Item>
       {/if}
     </Dropdown.Content>

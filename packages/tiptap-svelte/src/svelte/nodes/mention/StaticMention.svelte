@@ -1,5 +1,6 @@
 <script lang="ts">
   import CircleHelp from "@lucide/svelte/icons/circle-help";
+  import { m } from "@reintersect/copy/messages";
   import { BlobatarAvatar, cn } from "@reintersect/ui";
   import { useZero } from "@reintersect/zero-svelte";
   import { normalizeMentionType } from "./mentionType";
@@ -22,10 +23,10 @@
   const glyph = $derived(emoji ?? "#");
   const isSelf = $derived(type === "person" && id === z.context?.memberId);
   const accessibleLabel = $derived.by(() => {
-    if (type === "agentConversation") return `Agent conversation mention: ${label}`;
+    if (type === "agentConversation") return m.mentions_static_agent_conversation_label({ label });
     if (type !== "post") return;
-    if (contextLabel) return `Post mention: ${contextLabel}, ${label}`;
-    return `Post mention: ${label}`;
+    if (contextLabel) return m.mentions_static_post_with_context_label({ contextLabel, label });
+    return m.mentions_static_post_label({ label });
   });
 </script>
 

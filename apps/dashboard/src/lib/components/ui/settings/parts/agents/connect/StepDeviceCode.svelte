@@ -3,11 +3,12 @@
   import type { DeviceSetupFlow } from "@reintersect/effect/schema";
   import Copy from "@lucide/svelte/icons/copy";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button, copyTextToClipboard, useInterval } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createQuery } from "@tanstack/svelte-query";
   import { Duration, Effect, Match } from "effect";
-  import ProviderDisplayName from "$lib/components/ui/settings/parts/agents/ProviderDisplayName.svelte";
+  import { providerDisplayName } from "$lib/components/ui/settings/parts/agents/providerRow";
   import { eq, ModelRPCClient } from "$lib/effect";
   import DeviceCodeBlock from "./DeviceCodeBlock.svelte";
   import DeviceFlowFooter from "./DeviceFlowFooter.svelte";
@@ -119,14 +120,15 @@
   {#if isWaiting}
     <div class="flex flex-col items-center gap-2 text-center" role="status">
       <LoaderCircle class="size-6 animate-spin text-muted-foreground" aria-hidden="true" />
-      <p class="text-sm font-medium">Waiting for approval</p>
+      <p class="text-sm font-medium">{m.common_status_waiting_for_approval()}</p>
       <p class="max-w-[36ch] text-[13px] text-muted-foreground">
-        Approve the connection in the <ProviderDisplayName {provider} textOnly /> tab that just
-        opened.
+        {m.settings_agents_connect_approve_in_tab({ provider: providerDisplayName(provider) })}
       </p>
     </div>
   {:else}
-    <p class="text-sm text-muted-foreground">You'll enter this code on the next page.</p>
+    <p class="text-sm text-muted-foreground">
+      {m.settings_agents_connect_enter_code_next_page()}
+    </p>
   {/if}
 
   <DeviceCodeBlock code={flow.userCode} />
@@ -134,20 +136,22 @@
   {#if isWaiting}
     {#if copyBlocked}
       <p class="text-center text-[13px] text-destructive" role="alert">
-        Couldn't reach your clipboard. Select the code above and copy it yourself.
+        {m.settings_agents_connect_clipboard_copy_blocked()}
       </p>
     {/if}
 
     <p class="break-all text-center text-[13px] text-muted-foreground">
-      Lost the tab?
+      {m.settings_agents_connect_lost_tab()}
       <button
         type="button"
         class="underline underline-offset-4 transition-colors hover:text-foreground"
         onclick={openVerificationPage}
       >
-        Reopen the page
+        {m.settings_agents_connect_reopen_the_page()}
       </button>
-      or visit <span class="select-all font-mono">{flow.verificationUrl}</span> on another device.
+      {m.settings_agents_connect_or_visit_lower()}
+      <span class="select-all font-mono">{flow.verificationUrl}</span>
+      {m.settings_agents_connect_on_another_device()}
     </p>
   {:else}
     <Button
@@ -156,10 +160,12 @@
       disabled={isExpired}
     >
       <Copy class="size-4" />
-      Copy code and continue
+      {m.settings_agents_connect_copy_code_and_continue()}
     </Button>
     <p class="break-all text-center text-[13px] text-muted-foreground">
-      Or visit <span class="select-all font-mono">{flow.verificationUrl}</span> on another device.
+      {m.settings_agents_connect_or_visit()}
+      <span class="select-all font-mono">{flow.verificationUrl}</span>
+      {m.settings_agents_connect_on_another_device()}
     </p>
   {/if}
 

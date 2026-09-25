@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { InviteEmailChipsStore } from "./useInviteEmailChips.svelte";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Popover, Textarea } from "@reintersect/ui";
   import InviteEmailChip from "./InviteEmailChip.svelte";
   import InviteMemberSuggestions from "./InviteMemberSuggestions.svelte";
@@ -96,7 +97,9 @@
 
 <div class="grid min-w-0 gap-3">
   <div class="grid min-w-0 gap-2">
-    <label for="workspace-invite-emails" class="text-sm font-medium">Emails</label>
+    <label for="workspace-invite-emails" class="text-sm font-medium">
+      {m.settings_workspace_invite_emails_label()}
+    </label>
     <Popover.Root open={showSuggestions}>
       <Popover.Trigger>
         {#snippet child({ props })}
@@ -154,16 +157,16 @@
   </div>
 
   <Button
-    aria-label="Send Invite"
+    aria-label={m.settings_workspace_invite_send_label()}
     class="mt-1 w-full bg-brand-600 text-white hover:bg-brand-700"
     disabled={isBusy || !chips.canSubmit(input) || chips.hasRejectedEmail}
     onclick={() => void submitValue()}
   >
     {#if isBusy}
       <LoaderCircle class="size-4 animate-spin" />
-      Inviting...
+      {m.common_status_inviting()}
     {:else}
-      Invite
+      {m.common_actions_invite()}
     {/if}
   </Button>
 </div>

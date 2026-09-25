@@ -2,6 +2,7 @@
   import type { PostNotificationPreference } from "@reintersect/zero/mutations";
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
+  import { m } from "@reintersect/copy/messages";
   import { Tooltip } from "@reintersect/ui";
   import { usePostNotificationPreference } from "$lib/hooks";
 
@@ -19,8 +20,8 @@
 
   const actionLabel = $derived(
     notificationPreference.isReceivingNotifications
-      ? "Turn off notifications for this conversation"
-      : "Follow conversation",
+      ? m.circles_post_notifications_turn_off()
+      : m.circles_post_notifications_follow(),
   );
 
   const handleToggleNotifications = (event: MouseEvent) => {

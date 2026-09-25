@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { AgentConversationFilter } from "@reintersect/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Skeleton, SkeletonContext } from "@reintersect/ui";
   import {
     AGENT_CONVERSATIONS_PAGE_SIZE,
@@ -56,20 +57,20 @@
 
   const filteredEmptyCopy = $derived({
     running: {
-      title: "No conversations are running",
-      body: `${agentNoun.titlePlural} that are currently responding will show up here.`,
+      title: m.agents_list_empty_running_title(),
+      body: m.agents_list_empty_running_body({ nounTitlePlural: agentNoun.titlePlural }),
     },
     failed: {
-      title: "No failed conversations",
-      body: "Conversations whose last response failed will show up here.",
+      title: m.agents_list_empty_failed_title(),
+      body: m.agents_list_empty_failed_body(),
     },
     sharedWithMe: {
-      title: "Nothing shared with you yet",
-      body: "Conversations teammates share with you will show up here.",
+      title: m.agents_list_empty_shared_with_me_title(),
+      body: m.agents_list_empty_shared_with_me_body(),
     },
     sharedByMe: {
-      title: "You haven't shared any conversations",
-      body: "Share a conversation from its page to work on it together.",
+      title: m.agents_list_empty_shared_by_me_title(),
+      body: m.agents_list_empty_shared_by_me_body(),
     },
   });
 
@@ -140,7 +141,7 @@
 {#if searchEnabled}
   <AgentConversationSearchInput
     bind:value={search}
-    placeholder={`Search ${agentNoun.lowerPlural}`}
+    placeholder={m.agents_list_search_placeholder({ nounPlural: agentNoun.lowerPlural })}
     {searching}
   />
 {/if}

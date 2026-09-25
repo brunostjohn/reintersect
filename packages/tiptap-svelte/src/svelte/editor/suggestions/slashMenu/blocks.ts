@@ -7,65 +7,66 @@ import List from "@lucide/svelte/icons/list";
 import ListOrdered from "@lucide/svelte/icons/list-ordered";
 import Quote from "@lucide/svelte/icons/quote";
 import SeparatorHorizontal from "@lucide/svelte/icons/separator-horizontal";
+import { m } from "@reintersect/copy/messages";
 
 export const blocks: SlashMenuItem[] = [
   {
-    title: "Heading 1",
-    description: "The largest heading",
+    title: m.editor_heading_1(),
+    description: m.editor_slash_heading_1_description(),
     alias: ["h1"],
     icon: Heading1,
     command: ({ editor, range }) =>
       editor.chain().focus().deleteRange(range).setNode("heading", { level: 1 }).run(),
   },
   {
-    title: "Heading 2",
-    description: "The second largest heading",
+    title: m.editor_heading_2(),
+    description: m.editor_slash_heading_2_description(),
     alias: ["h2"],
     icon: Heading2,
     command: ({ editor, range }) =>
       editor.chain().focus().deleteRange(range).setNode("heading", { level: 2 }).run(),
   },
   {
-    title: "Heading 3",
-    description: "The third largest heading",
+    title: m.editor_heading_3(),
+    description: m.editor_slash_heading_3_description(),
     alias: ["h3"],
     icon: Heading3,
     command: ({ editor, range }) =>
       editor.chain().focus().deleteRange(range).setNode("heading", { level: 3 }).run(),
   },
   {
-    title: "Quote",
-    description: "Block quote",
+    title: m.editor_slash_quote_title(),
+    description: m.editor_slash_quote_description(),
     alias: ["quote", "blockquote"],
     icon: Quote,
     command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setBlockquote().run(),
   },
   {
-    title: "List",
-    description: "Bullet list",
+    title: m.editor_slash_list_title(),
+    description: m.editor_slash_list_description(),
     alias: ["list", "ul"],
     icon: List,
     command: ({ editor, range }) =>
       editor.chain().focus().deleteRange(range).toggleBulletList().run(),
   },
   {
-    title: "Numbered List",
-    description: "Numbered list",
+    title: m.editor_slash_numbered_list_title(),
+    description: m.editor_numbered_list(),
     alias: ["numbered-list", "ol"],
     icon: ListOrdered,
     command: ({ editor, range }) =>
       editor.chain().focus().deleteRange(range).toggleOrderedList().run(),
   },
   {
-    title: "Code Block",
-    description: "Code block",
+    title: m.editor_slash_code_block_title(),
+    description: m.editor_code_block(),
     alias: ["code-block", "code"],
     icon: Code,
     command: ({ editor, range }) => editor.chain().focus().deleteRange(range).setCodeBlock().run(),
   },
   {
-    title: "Separator",
-    description: "Horizontal line",
+    title: m.editor_slash_separator_title(),
+    description: m.editor_slash_separator_description(),
     alias: ["separator", "hr"],
     icon: SeparatorHorizontal,
     command: ({ editor, range }) =>

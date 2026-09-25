@@ -29,6 +29,7 @@
   import type { Snippet } from "svelte";
   import MessageSquareOff from "@lucide/svelte/icons/message-square-off";
   import MessageSquareReply from "@lucide/svelte/icons/message-square-reply";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Skeleton, Switch, Tooltip } from "@reintersect/ui";
   import ConnectorHistorySelect from "./ConnectorHistorySelect.svelte";
   import ConnectorImportProgress from "./ConnectorImportProgress.svelte";
@@ -84,12 +85,14 @@
   const remaining = $derived(Math.max(rows.length - LISTED_ROW_LIMIT, 0));
   const linkedCount = $derived(rows.filter((row) => row.checked).length);
   const countLabel = $derived(
-    linkedCount === 0 ? "None linked" : `${linkedCount} of ${rows.length} linked`,
+    linkedCount === 0
+      ? m.common_labels_none_linked()
+      : m.settings_circle_link_list_linked_count({ linkedCount, total: rows.length }),
   );
   const showAllLabel = $derived.by(() => {
-    if (showAll) return "Show fewer";
+    if (showAll) return m.common_actions_show_fewer();
 
-    return remaining === 1 ? `Show 1 more ${itemNoun}` : `Show ${remaining} more ${itemNounPlural}`;
+    return m.settings_circle_link_list_show_more({ count: remaining, itemNoun, itemNounPlural });
   });
 </script>
 
@@ -136,7 +139,7 @@
           class="-ml-2 mt-2 h-8 px-2 text-[13px] text-muted-foreground"
           onclick={onretry}
         >
-          Try again
+          {m.common_actions_try_again()}
         </Button>
       </div>
     {:else if rows.length === 0}
@@ -159,7 +162,7 @@
                 {@render meta(row, rowId)}
                 {#if row.inherited}
                   <span class="shrink-0" aria-hidden="true">·</span>
-                  <span class="shrink-0">Linked for everyone</span>
+                  <span class="shrink-0">{m.common_labels_linked_for_everyone()}</span>
                 {/if}
                 {#if row.importRow}
                   <span class="shrink-0" aria-hidden="true">·</span>
@@ -179,7 +182,7 @@
                         class="h-8 w-8 [&_svg]:size-3.5 {row.commentsBack
                           ? 'text-foreground'
                           : 'text-muted-foreground'}"
-                        aria-label="Comment context back on {commentBackNoun}"
+                        aria-label={m.settings_circle_link_list_comment_back_label({ commentBackNoun })}
                         aria-pressed={row.commentsBack}
                         disabled={isPending(row.externalId)}
                         onclick={() => oncommentback(row.externalId, !row.commentsBack)}
@@ -194,8 +197,8 @@
                   </Tooltip.Trigger>
                   <Tooltip.Content>
                     {row.commentsBack
-                      ? `Comments Reintersect context back on ${commentBackNoun}`
-                      : `Not commenting back on ${commentBackNoun}`}
+                      ? m.settings_circle_link_list_commenting_back({ commentBackNoun })
+                      : m.settings_circle_link_list_not_commenting_back({ commentBackNoun })}
                   </Tooltip.Content>
                 </Tooltip.Root>
               {/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
@@ -61,7 +62,7 @@
   });
 
   useTitle((titleStore) => {
-    titleStore.title = "Join workspace | Reintersect";
+    titleStore.title = m.onboarding_join_workspace_page_title();
   });
 
   const signOut = () => {
@@ -109,7 +110,7 @@
       },
       onError: (e) => {
         captureException(e);
-        toast.error("Couldn't join the workspace. Try again.");
+        toast.error(m.onboarding_join_failed());
       },
     }),
   );
@@ -128,7 +129,7 @@
 <div class="align-center flex min-h-full w-full flex-row justify-center gap-4">
   <div class="min-w-md my-auto flex w-full max-w-sm flex-col gap-6 pb-24">
     <div class="flex flex-col items-center gap-6 text-center">
-      <BrandHeader description="You have an invite." />
+      <BrandHeader description={m.onboarding_join_workspace_description()} />
 
       <div class="mx-auto flex w-fit items-center gap-2" data-testid="joinWorkspaceOrg">
         <OrgAvatarWrapper
@@ -146,8 +147,9 @@
       {#if inviteQuery.data}
         <div class="flex flex-col gap-2">
           <p class="text-sm text-muted-foreground">
-            {inviteQuery.data.inviterFirstName}
-            invited you to join their workspace
+            {m.onboarding_join_workspace_invited_by({
+              inviterName: inviteQuery.data.inviterFirstName,
+            })}
           </p>
         </div>
       {/if}
@@ -157,7 +159,7 @@
           class="w-full bg-brand-600 text-white transition-colors hover:bg-brand-700"
           onclick={handleJoin}
           disabled={joinWorkspaceMutation.isPending || logoutMutation.isPending}
-          >Join workspace</Button
+          >{m.onboarding_join_workspace_join()}</Button
         >
 
         <div class="flex flex-row items-center justify-center gap-2 text-sm text-muted-foreground">
@@ -169,9 +171,9 @@
           >
             <ArrowLeftIcon class="size-4" />
             {#if logoutMutation.isPending}
-              Signing out…
+              {m.common_status_signing_out()}
             {:else}
-              Use a different account
+              {m.onboarding_use_different_account()}
             {/if}
           </button>
         </div>

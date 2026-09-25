@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { captureException } from "@sentry/sveltekit";
 import { platform } from "@todesktop/client-core";
 import { toast } from "svelte-sonner";
@@ -48,7 +49,7 @@ export const standardErrorHandler = (
   captureException(e, hint);
   if (dev) console.error(e);
   toast.error(msg, {
-    description: dev ? JSON.stringify(e) : "Try again.",
+    description: dev ? JSON.stringify(e) : m.common_feedback_try_again_sentence(),
   });
 };
 

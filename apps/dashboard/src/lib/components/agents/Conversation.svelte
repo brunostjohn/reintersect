@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AgentEventRow } from "$lib/components/agents/model";
   import type { ZeroVirtualListController } from "$lib/components/zero";
+  import { m } from "@reintersect/copy/messages";
   import { cn, IsTabletOrBelow, Resizable, useIsPhone } from "@reintersect/ui";
   import { createHotkey } from "@tanstack/svelte-hotkeys";
   import { untrack } from "svelte";
@@ -52,8 +53,10 @@
 
   useTitle((ts) => {
     ts.title = core.conversationMissing
-      ? "Not found - Reintersect"
-      : `${core.convo.current?.title ?? "New Chat"} - Reintersect`;
+      ? m.agents_conversation_not_found_page_title()
+      : m.agents_conversation_page_title({
+          title: core.convo.current?.title ?? m.common_labels_new_chat(),
+        });
   });
 
   useConversationAttention({
@@ -211,7 +214,11 @@
       {/if}
     </div>
     {#if showDrawer}
-      <ConversationPanelDrawer {core} {panel} title={core.convo.current?.title ?? "New Chat"} />
+      <ConversationPanelDrawer
+        {core}
+        {panel}
+        title={core.convo.current?.title ?? m.common_labels_new_chat()}
+      />
     {/if}
   {/if}
 </main>

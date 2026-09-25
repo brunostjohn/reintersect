@@ -3,6 +3,7 @@
   import type { Editor, Range } from "@tiptap/core";
   import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/types.ts";
   import SearchX from "@lucide/svelte/icons/search-x";
+  import { m } from "@reintersect/copy/messages";
   import { makeExternalReferenceNode } from "@reintersect/tiptap/isomorphic";
   import { buttonVariants, COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
   import { untrack } from "svelte";
@@ -32,9 +33,9 @@
   const scope = untrack(() => adapter.scopeKey());
   const menuId = $props.id();
   const filters: ReadonlyArray<{ value: LinearIssueSearchFilter; label: string }> = [
-    { value: "all", label: "All issues" },
-    { value: "assigned", label: "Assigned to me" },
-    { value: "active", label: "Recently active" },
+    { value: "all", label: m.editor_references_linear_filter_all() },
+    { value: "assigned", label: m.editor_references_linear_filter_assigned() },
+    { value: "active", label: m.editor_references_linear_filter_active() },
   ];
   const searchState = useLinearIssueSearch({
     adapter: () => adapter,
@@ -116,7 +117,7 @@
   data-vaul-no-drag
   role="menu"
   id={menuId}
-  aria-label="Linear issues"
+  aria-label={m.editor_references_linear_results_label()}
 >
   <div class="flex shrink-0 items-center gap-1 px-1 py-1.5">
     {#each filters as item (item.value)}
@@ -145,53 +146,52 @@
     {#if normalizedQuery.length === 1}
       <div class="px-4 py-7 text-center" role="status">
         <SearchX class="mx-auto mb-2 size-5 text-muted-foreground" aria-hidden="true" />
-        <p class="text-sm font-medium">Search Linear issues</p>
+        <p class="text-sm font-medium">{m.editor_references_linear_search_title()}</p>
         <p class="mt-1 text-xs text-muted-foreground">
-          Keep typing an issue ID or title after /linear.
+          {m.editor_references_linear_search_hint()}
         </p>
       </div>
     {:else if !validQuery}
       <p class="px-2 py-3 text-xs text-muted-foreground" role="status">
-        Search with up to 200 characters, or paste a full Linear issue URL.
+        {m.editor_references_linear_query_invalid()}
       </p>
     {:else if waiting}
-      <SearchShimmer label="Searching Linear…" />
+      <SearchShimmer label={m.editor_references_linear_searching()} />
     {:else if failure}
       <div class="px-4 py-6 text-center" role="status">
         {#if accountRequired}
           <p class="text-sm font-medium">
-            {accountMismatch ? "Connect the matching Linear account" : "Connect your Linear account"}
+            {accountMismatch
+              ? m.editor_references_linear_connect_matching_account()
+              : m.editor_references_linear_connect_your_account()}
           </p>
           <p class="mt-1 text-xs text-muted-foreground">
             {#if accountMismatch}
-              Your Linear account doesn’t match this workspace. Connect an account from the same
-              Linear workspace to see your assigned issues.
+              {m.editor_references_linear_account_mismatch_description()}
             {:else}
-              Connect your personal Linear account to see issues assigned to you.
+              {m.editor_references_linear_account_required_description()}
             {/if}
           </p>
         {:else if cooldown.message}
-          <p class="text-sm font-medium">Linear request limit reached</p>
+          <p class="text-sm font-medium">{m.editor_references_linear_rate_limited()}</p>
           <p class="mt-1 text-xs text-muted-foreground" aria-live="off">{cooldown.message}</p>
         {:else}
-          <p class="text-sm font-medium">Search is unavailable</p>
+          <p class="text-sm font-medium">{m.common_feedback_search_unavailable()}</p>
           <p class="mt-1 text-xs text-muted-foreground">
             {#if disconnected}
               {#if hasRecovery}
-                Connect or reconnect Linear in workspace settings to search issues.
+                {m.editor_references_linear_search_disconnected_recoverable()}
               {:else}
-                Ask a workspace admin to connect or reconnect Linear.
+                {m.editor_references_linear_search_disconnected_ask_admin()}
               {/if}
             {:else if errorTag === "ExternalReferenceNotFound"}
-              This workspace’s Linear connection couldn’t find or access that issue. Check the issue
-              ID or link, and confirm the connection has access.
+              {m.editor_references_linear_search_not_found()}
             {:else if errorTag === "ExternalReferenceWorkspaceMismatch"}
-              This link belongs to a different Linear workspace. Use an issue from this workspace’s
-              connected Linear workspace.
+              {m.editor_references_linear_search_workspace_mismatch()}
             {:else if errorTag === "ExternalReferenceInvalidTarget"}
-              Enter a valid Linear issue URL or issue ID, such as REI-123.
+              {m.editor_references_linear_search_invalid_target()}
             {:else}
-              Keep typing or try again in a moment.
+              {m.common_feedback_keep_typing_or_try_again()}
             {/if}
           </p>
         {/if}
@@ -207,8 +207,10 @@
               class={cn(buttonVariants({ variant: "secondary", size: "sm" }), "text-xs", selectedId === `${menuId}-connect` && "bg-secondary/80")}
               onmousedown={(event) => event.preventDefault()}
               onmouseenter={() => selectAction(`${menuId}-connect`)}
-              >{accountRequired ? "Connect account" : "Connect Linear"}
-              <span class="sr-only"> (opens in a new tab)</span></a
+              >{accountRequired
+                ? m.editor_references_linear_connect_account()
+                : m.editor_references_linear_connect()}
+              <span class="sr-only"> {m.common_a11y_opens_in_new_tab()}</span></a
             >
           {/if}
           <button
@@ -224,11 +226,11 @@
             onmouseenter={() => selectAction(`${menuId}-retry`)}
           >
             {#if accountRequired}
-              Refresh
+              {m.common_actions_refresh()}
             {:else if denied}
-              Check again
+              {m.editor_references_search_check_again()}
             {:else}
-              Try again
+              {m.common_actions_try_again()}
             {/if}
           </button>
         </div>
@@ -238,25 +240,30 @@
         <SearchX class="mx-auto mb-2 size-5 text-muted-foreground" aria-hidden="true" />
         {#if filter === "assigned"}
           <p class="break-words text-sm font-medium">
-            {normalizedQuery ? `No assigned issues match “${normalizedQuery}”` : "No assigned issues found"}
+            {normalizedQuery
+              ? m.editor_references_linear_assigned_no_matches({ query: normalizedQuery })
+              : m.editor_references_linear_assigned_empty()}
           </p>
           <p class="mt-1 text-xs text-muted-foreground">
-            No matching issues assigned to your linked Linear account are available through this
-            workspace’s connection.
+            {m.editor_references_linear_assigned_empty_description()}
           </p>
         {:else if filter === "active" && normalizedQuery.length === 0}
-          <p class="text-sm font-medium">No recently active issues found</p>
+          <p class="text-sm font-medium">{m.editor_references_linear_active_empty()}</p>
           <p class="mt-1 text-xs text-muted-foreground">
-            No recently active issues are available through this workspace’s Linear connection.
+            {m.editor_references_linear_active_empty_description()}
           </p>
         {:else if normalizedQuery.length === 0}
-          <p class="text-sm font-medium">No issues yet</p>
+          <p class="text-sm font-medium">{m.editor_references_linear_empty()}</p>
           <p class="mt-1 text-xs text-muted-foreground">
-            Type to search Linear by title or identifier.
+            {m.editor_references_linear_empty_description()}
           </p>
         {:else}
-          <p class="break-words text-sm font-medium">No matches for “{normalizedQuery}”</p>
-          <p class="mt-1 text-xs text-muted-foreground">Try an issue title or full identifier.</p>
+          <p class="break-words text-sm font-medium">
+            {m.common_feedback_no_matches_for({ query: normalizedQuery })}
+          </p>
+          <p class="mt-1 text-xs text-muted-foreground">
+            {m.editor_references_linear_no_matches_description()}
+          </p>
         {/if}
       </div>
     {:else}
@@ -277,9 +284,9 @@
   </SuggestionScrollArea>
   <span class="sr-only" role="status"
     >{#if cooldown.message}
-      {cooldown.active ? "Linear request limit reached. Retry is temporarily unavailable." : "Retry is available."}
+      {cooldown.active ? m.editor_references_linear_rate_limited_status() : m.common_feedback_retry_is_available()}
     {:else}
-      {search.isFetching ? "Searching Linear" : `${issues.length} issues loaded`}
+      {search.isFetching ? m.editor_references_linear_searching_status() : m.editor_references_linear_results_loaded({ count: issues.length })}
     {/if}</span
   >
 </div>

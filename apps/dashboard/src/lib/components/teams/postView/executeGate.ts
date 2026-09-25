@@ -1,6 +1,7 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { ModelProviderBlock } from "$lib/components/agents/hooks/useModelProviderGate.svelte";
 import type { AgentNounForms } from "$lib/preferences/types";
+import { m } from "@reintersect/copy/messages";
 import { providerDisplayName } from "$lib/components/ui/settings/parts/agents/providerRow";
 
 interface ExecuteGateCopyOptions {
@@ -15,11 +16,14 @@ export const getExecuteBlockedReason = ({
   agentNoun,
 }: ExecuteGateCopyOptions) => {
   if (blockedBy === "none") {
-    return `${agentNoun.titlePlural} run on your own Claude or ChatGPT plan. Connect a provider in Settings › ${agentNoun.titlePlural} to execute.`;
+    return m.circles_execute_blocked_no_provider({ nounTitlePlural: agentNoun.titlePlural });
   }
 
   if (blockedBy === "stale") {
-    return `${staleProviders.map(providerDisplayName).join(" and ")} rejected your saved credentials, so ${agentNoun.lowerPlural} can't run until you sign in again.`;
+    return m.circles_execute_blocked_stale({
+      providers: staleProviders.map(providerDisplayName).join(" and "),
+      nounPlural: agentNoun.lowerPlural,
+    });
   }
 
   return undefined;

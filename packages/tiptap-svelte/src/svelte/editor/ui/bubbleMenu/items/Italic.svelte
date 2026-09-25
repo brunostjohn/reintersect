@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import Italic from "@lucide/svelte/icons/italic";
+  import { m } from "@reintersect/copy/messages";
   import MenuItemBase from "./MenuItemBase.svelte";
 
   interface Props {
@@ -15,4 +16,10 @@
   };
 </script>
 
-<MenuItemBase label="Italic" icon={Italic} shortcut="I" {pressed} {onPressedChange} />
+<MenuItemBase
+  label={m.editor_bubble_italic()}
+  icon={Italic}
+  shortcut="I"
+  {pressed}
+  {onPressedChange}
+/>

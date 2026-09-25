@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import { toast } from "svelte-sonner";
   import { auth as authClient } from "$lib/authClient";
@@ -16,17 +17,17 @@
   const revokeApiKey = async (keyId: string) => {
     const result = await authClient.apiKey.update({ keyId, enabled: false });
     if (result.error) {
-      toast.error("Failed to revoke API key");
+      toast.error(m.settings_user_api_keys_revoke_failed_toast());
       throw result.error;
     }
 
-    toast.success("API key revoked");
+    toast.success(m.settings_user_api_keys_revoked_toast());
   };
 </script>
 
 <SettingPartContainer
-  title="API Keys"
-  description="API keys authenticate requests made to the Reintersect API."
+  title={m.settings_user_nav_api_keys()}
+  description={m.settings_user_api_keys_description()}
 >
   {#snippet actions()}
     <CreateApiKeyDialog />

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import { getWebPreviewContext } from "#lib/components/ai-elements/web-preview/web-preview-context.svelte.js";
 
@@ -24,7 +25,7 @@
     class={cn("size-full", className)}
     sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-presentation"
     src={finalSrc}
-    title="Preview"
+    title={m.ui_web_preview_title()}
     {...restProps}
   ></iframe>
   {#if loading}

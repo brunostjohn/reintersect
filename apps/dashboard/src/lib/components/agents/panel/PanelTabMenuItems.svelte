@@ -6,6 +6,7 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import SquareX from "@lucide/svelte/icons/square-x";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu } from "@reintersect/ui";
 
   interface Props {
@@ -21,30 +22,30 @@
 
 <DropdownContextMenu.Item onSelect={onRename}>
   <Pencil class="mr-2 size-4" />
-  <span>Rename</span>
+  <span>{m.common_actions_rename()}</span>
 </DropdownContextMenu.Item>
 <DropdownContextMenu.Item
   disabled={!panel.canMove(tab.id, "left")}
   onSelect={() => panel.move(tab.id, "left")}
 >
   <ArrowLeft class="mr-2 size-4" />
-  <span>Move left</span>
+  <span>{m.agents_panel_move_left()}</span>
 </DropdownContextMenu.Item>
 <DropdownContextMenu.Item
   disabled={!panel.canMove(tab.id, "right")}
   onSelect={() => panel.move(tab.id, "right")}
 >
   <ArrowRight class="mr-2 size-4" />
-  <span>Move right</span>
+  <span>{m.agents_panel_move_right()}</span>
 </DropdownContextMenu.Item>
 
 <DropdownContextMenu.Separator />
 
 <DropdownContextMenu.Item onSelect={() => panel.closeTab(tab.id)}>
   <X class="mr-2 size-4" />
-  <span>Close</span>
+  <span>{m.common_actions_close()}</span>
 </DropdownContextMenu.Item>
 <DropdownContextMenu.Item disabled={!hasOthers} onSelect={() => panel.closeOthers(tab.id)}>
   <SquareX class="mr-2 size-4" />
-  <span>Close others</span>
+  <span>{m.agents_panel_close_others()}</span>
 </DropdownContextMenu.Item>

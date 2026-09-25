@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { HTMLAttributes } from "svelte/elements";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, Input, Label } from "@reintersect/ui";
 
   interface LinkEditorProps extends HTMLAttributes<HTMLDivElement> {
@@ -39,17 +40,17 @@
 <div {...rest} bind:this={formRef}>
   <div class={cn("space-y-4", className)}>
     <div class="space-y-1">
-      <Label>URL</Label>
-      <Input type="url" required placeholder="Enter URL" bind:value={url} />
+      <Label>{m.editor_link_url_label()}</Label>
+      <Input type="url" required placeholder={m.editor_link_url_placeholder()} bind:value={url} />
     </div>
 
     <div class="space-y-1">
-      <Label>Display Text (optional)</Label>
-      <Input type="text" placeholder="Enter display text" bind:value={text} />
+      <Label>{m.editor_link_text_label()}</Label>
+      <Input type="text" placeholder={m.editor_link_text_placeholder()} bind:value={text} />
     </div>
 
     <div class="flex justify-end space-x-2">
-      <Button type="button" onclick={handleSave}>Save</Button>
+      <Button type="button" onclick={handleSave}>{m.common_actions_save()}</Button>
     </div>
   </div>
 </div>

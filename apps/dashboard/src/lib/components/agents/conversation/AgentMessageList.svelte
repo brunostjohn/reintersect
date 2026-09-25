@@ -7,6 +7,7 @@
   } from "$lib/components/zero";
   import type { ConversationCore } from "./conversationCore.svelte";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { cn, MessageKit } from "@reintersect/ui";
   import {
     AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
@@ -183,6 +184,8 @@
   {/snippet}
 
   {#snippet permalinkNotFound()}
-    <p class="p-8 text-center text-muted-foreground">That message is no longer available.</p>
+    <p class="p-8 text-center text-muted-foreground">
+      {m.agents_conversation_permalink_not_found()}
+    </p>
   {/snippet}
 </ZeroVirtualListTailed>

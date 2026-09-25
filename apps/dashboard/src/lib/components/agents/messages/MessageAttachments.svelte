@@ -2,6 +2,7 @@
   import type { MessageAttachmentView } from "$lib/components/agents/model";
   import DownloadIcon from "@lucide/svelte/icons/download";
   import FileIcon from "@lucide/svelte/icons/file";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -85,7 +86,7 @@
         <button
           type="button"
           title={view.fileName}
-          aria-label={`Download ${view.fileName}`}
+          aria-label={m.common_actions_download_file({ fileName: view.fileName })}
           aria-disabled={!view.downloadable}
           class={cn(
           "border-border/70 bg-muted/45 hover:bg-muted/60 group/attachment relative flex h-16 w-40 items-center gap-2.5 rounded-xl border px-2.5 text-left transition-colors",

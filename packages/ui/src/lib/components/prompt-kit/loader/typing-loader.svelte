@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
 
   interface Props {
@@ -28,5 +29,5 @@
       style:animation-delay="{i * 250}ms"
     ></div>
   {/each}
-  <span class="sr-only">Loading</span>
+  <span class="sr-only">{m.common_status_loading()}</span>
 </div>

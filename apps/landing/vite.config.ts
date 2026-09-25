@@ -1,3 +1,4 @@
+import { copyVitePlugin } from "@reintersect/copy/vite";
 import { enhancedImages } from "@sveltejs/enhanced-img";
 import { sveltekit } from "@sveltejs/kit/vite";
 import lucideSprite from "vite-plugin-lucide-sprite";
@@ -44,10 +45,11 @@ export default defineConfig({
     lucideSprite({ icon_component_path: "src/lib/components/Icon.svelte" }),
     enhancedImages(),
     sveltekit(),
+    copyVitePlugin(),
     bannerPlugin,
   ],
   optimizeDeps: {
-    exclude: ["@reintersect/ui"],
+    exclude: ["@reintersect/copy", "@reintersect/ui"],
   },
   ssr: {
     // react-email (reached through @reintersect/emails source) imports

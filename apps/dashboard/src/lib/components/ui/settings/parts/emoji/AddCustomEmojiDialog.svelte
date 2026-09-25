@@ -2,6 +2,7 @@
   import type { CustomEmojiScope } from "./types";
   import ImageUp from "@lucide/svelte/icons/image-up";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { CUSTOM_EMOJI_MEANING_MAX_LENGTH } from "@reintersect/effect/schema";
   import { isStandardEmojiShortcode } from "@reintersect/tiptap/isomorphic/emoji";
   import { Button, cn, Dialog, Input, Label } from "@reintersect/ui";
@@ -57,8 +58,8 @@
   const previewName = $derived(normalizeCustomEmojiName(name) || "emoji");
   const audience = $derived(
     emojiScope.kind === "circle"
-      ? `Members of ${emojiScope.teamName} can use it.`
-      : "Everyone in your workspace can use it.",
+      ? m.settings_workspace_emoji_add_audience_circle({ circleName: emojiScope.teamName })
+      : m.settings_workspace_emoji_add_audience_workspace(),
   );
 
   $effect(() => {
@@ -155,7 +156,7 @@
     interactOutsideBehavior={pending ? "ignore" : "close"}
   >
     <Dialog.Header>
-      <Dialog.Title>Add emoji</Dialog.Title>
+      <Dialog.Title>{m.common_actions_add_emoji()}</Dialog.Title>
       <Dialog.Description>{audience}</Dialog.Description>
     </Dialog.Header>
 
@@ -169,11 +170,11 @@
         ondragleave={() => (dragging = false)}
         ondrop={handleDrop}
       >
-        <legend class="sr-only">Emoji image</legend>
+        <legend class="sr-only">{m.settings_workspace_emoji_add_image_legend()}</legend>
         {#if previewUrl}
           <div
             class="grid w-full grid-cols-2 overflow-hidden rounded-lg border border-muted-foreground/20"
-            aria-label="Preview on light and dark backgrounds"
+            aria-label={m.settings_workspace_emoji_add_preview_label()}
             role="img"
           >
             <div class="flex h-20 items-center justify-center gap-4 bg-white">
@@ -186,7 +187,7 @@
         {:else}
           <ImageUp class="size-5 text-muted-foreground" strokeWidth={1.75} />
           <p class="max-w-64 text-[13px] text-muted-foreground">
-            Drop a square image here. PNG, JPEG, GIF, WebP or AVIF, up to 2 MB.
+            {m.settings_workspace_emoji_add_drop_hint()}
           </p>
         {/if}
         <Button
@@ -196,7 +197,9 @@
           disabled={pending}
           onclick={() => fileInput?.click()}
         >
-          {file ? "Choose another image" : "Choose an image"}
+          {file
+            ? m.settings_workspace_emoji_add_choose_another_image()
+            : m.settings_workspace_emoji_add_choose_image()}
         </Button>
         <input
           bind:this={fileInput}
@@ -216,12 +219,12 @@
       {/if}
 
       <div class="space-y-2">
-        <Label for="custom-emoji-name">Name</Label>
+        <Label for="custom-emoji-name">{m.common_forms_name()}</Label>
         <Input
           id="custom-emoji-name"
           bind:value={name}
           maxlength={32}
-          placeholder="e.g. shipit"
+          placeholder={m.settings_workspace_emoji_add_name_placeholder()}
           class="font-mono"
           autocapitalize="none"
           spellcheck={false}
@@ -242,28 +245,32 @@
           {#if name.length > 0 && Option.isSome(nameIssue)}
             {CUSTOM_EMOJI_NAME_ISSUE_COPY[nameIssue.value]}
           {:else if name.length > 0}
-            Type <span class="font-mono text-foreground">:{previewName}:</span> to use it.
+            {m.settings_workspace_emoji_add_usage_prefix()}
+            <span class="font-mono text-foreground">:{previewName}:</span>
+            {m.settings_workspace_emoji_add_usage_suffix()}
           {:else}
-            Use 2 to 32 lowercase letters, numbers, - or _.
+            {m.settings_workspace_emoji_name_issue_format()}
           {/if}
         </p>
       </div>
 
       <div class="space-y-2">
         <Label for="custom-emoji-meaning">
-          What it means
-          <span class="font-normal text-muted-foreground">Optional</span>
+          {m.settings_workspace_emoji_add_meaning_label()}
+          <span class="font-normal text-muted-foreground"
+            >{m.settings_workspace_emoji_add_optional()}</span
+          >
         </Label>
         <Input
           id="custom-emoji-meaning"
           bind:value={meaning}
           maxlength={CUSTOM_EMOJI_MEANING_MAX_LENGTH}
-          placeholder="e.g. Shipped and celebrating"
+          placeholder={m.settings_workspace_emoji_meaning_placeholder()}
           disabled={pending}
           aria-describedby="custom-emoji-meaning-hint"
         />
         <p id="custom-emoji-meaning-hint" class="text-[13px] text-muted-foreground">
-          Helps Reintersect and newcomers read it the way your team does.
+          {m.settings_workspace_emoji_add_meaning_hint()}
         </p>
       </div>
 
@@ -278,7 +285,7 @@
           disabled={pending}
           onclick={() => handleOpenChange(false)}
         >
-          Cancel
+          {m.common_actions_cancel()}
         </Button>
         <Button
           type="submit"
@@ -287,9 +294,9 @@
         >
           {#if pending}
             <LoaderCircle class="size-4 animate-spin" />
-            Adding…
+            {m.settings_workspace_emoji_add_submitting()}
           {:else}
-            Add emoji
+            {m.common_actions_add_emoji()}
           {/if}
         </Button>
       </Dialog.Footer>

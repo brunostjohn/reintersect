@@ -1,4 +1,5 @@
 import type { ConnectionStatus } from "@reintersect/backend/schema";
+import { m } from "@reintersect/copy/messages";
 import { Match } from "effect";
 
 export type ConnectionTone = "connected" | "pending" | "attention" | "muted";
@@ -10,13 +11,28 @@ export interface ConnectionStatusDisplay {
 
 export const connectionStatusDisplay = (status: ConnectionStatus): ConnectionStatusDisplay =>
   Match.value(status).pipe(
-    Match.when("ACTIVE", () => ({ label: "Connected", tone: "connected" }) as const),
-    Match.when("INITIALIZING", () => ({ label: "Connecting", tone: "pending" }) as const),
-    Match.when("INITIATED", () => ({ label: "Waiting for approval", tone: "pending" }) as const),
-    Match.when("FAILED", () => ({ label: "Connection failed", tone: "attention" }) as const),
-    Match.when("EXPIRED", () => ({ label: "Expired", tone: "attention" }) as const),
-    Match.when("REVOKED", () => ({ label: "Revoked", tone: "attention" }) as const),
-    Match.when("INACTIVE", () => ({ label: "Disabled", tone: "muted" }) as const),
+    Match.when(
+      "ACTIVE",
+      () => ({ label: m.common_status_connected(), tone: "connected" }) as const,
+    ),
+    Match.when(
+      "INITIALIZING",
+      () => ({ label: m.common_status_connecting(), tone: "pending" }) as const,
+    ),
+    Match.when(
+      "INITIATED",
+      () => ({ label: m.common_status_waiting_for_approval(), tone: "pending" }) as const,
+    ),
+    Match.when(
+      "FAILED",
+      () => ({ label: m.connections_status_failed(), tone: "attention" }) as const,
+    ),
+    Match.when("EXPIRED", () => ({ label: m.common_status_expired(), tone: "attention" }) as const),
+    Match.when("REVOKED", () => ({ label: m.common_status_revoked(), tone: "attention" }) as const),
+    Match.when(
+      "INACTIVE",
+      () => ({ label: m.connections_status_disabled(), tone: "muted" }) as const,
+    ),
     Match.exhaustive,
   );
 

@@ -1,5 +1,6 @@
 import type { PartByType } from "$lib/components/agents/parts/types";
 import type { PartActivity } from "./activity";
+import { m } from "@reintersect/copy/messages";
 import { lowerFirst, ongoingLabel, settledLabel } from "./sentence";
 
 const SENTENCE_SEGMENTER = new Intl.Segmenter(undefined, { granularity: "sentence" });
@@ -76,15 +77,19 @@ interface ReasoningLabelOptions {
 const getReasoningLabel = ({ description, streaming, duration }: ReasoningLabelOptions) => {
   if (description) {
     return streaming
-      ? ongoingLabel(`Thinking about ${description}`)
-      : settledLabel(`Thought about ${description}`);
+      ? ongoingLabel(m.agents_activity_reasoning_thinking_about({ description }))
+      : settledLabel(m.agents_activity_reasoning_thought_about({ description }));
   }
 
   if (streaming) {
-    return duration ? `${ongoingLabel("Thinking")} (${duration})` : ongoingLabel("Thinking");
+    const thinking = ongoingLabel(m.common_status_thinking());
+
+    return duration ? m.common_labels_label_with_duration({ label: thinking, duration }) : thinking;
   }
 
-  return duration ? `Thought for ${duration}.` : "Reasoned.";
+  return duration
+    ? m.agents_activity_reasoning_thought_for({ duration })
+    : m.agents_activity_reasoning_reasoned();
 };
 
 export const getReasoningActivity = (

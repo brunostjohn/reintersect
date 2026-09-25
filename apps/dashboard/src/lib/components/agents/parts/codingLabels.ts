@@ -4,6 +4,7 @@ import type {
   CodingToolPart,
   RepositorySetupState,
 } from "./codingActivity";
+import { m } from "@reintersect/copy/messages";
 import {
   describePullRequestChecks,
   displayInputPath,
@@ -30,7 +31,7 @@ import {
   RETIRED_TOOL_ACTIONS,
 } from "./codingBrowserActivity";
 import { BROWSER_ACTIVITY_LABELS, RETIRED_ACTIVITY_LABELS } from "./codingBrowserLabels";
-import { ELLIPSIS, ongoingLabel, pluralize, settledLabel } from "./sentence";
+import { ELLIPSIS, ongoingLabel, settledLabel } from "./sentence";
 
 type CodingActivityIconType =
   | "bookOpen"
@@ -95,35 +96,36 @@ export const getCodingActivityIcon = (name: CodingToolName): { type: CodingActiv
 const TOOL_ACTIONS: Record<CodingToolName, string> = {
   ...BROWSER_TOOL_ACTIONS,
   ...RETIRED_TOOL_ACTIONS,
-  ListFiles: "list the files",
-  ReadFile: "read the file",
-  DownloadAsset: "download the attachment",
-  SearchFiles: "search the files",
-  GitStatus: "check Git status",
-  GitDiff: "review the changes",
-  EditFile: "edit the file",
-  CreateFile: "create the file",
-  DeleteFile: "delete the file",
-  RunCommand: "run the command",
-  StartCommand: "start the command",
-  CheckCommand: "check the command",
-  AwaitTasks: "wait for background tasks",
-  CheckTasks: "check background tasks",
-  ReadCommandOutput: "read the command output",
-  SendCommandInput: "send input to the command",
-  StopCommand: "stop the command",
-  StartPreview: "publish the previews",
-  ListPreviews: "check the previews",
-  StopPreview: "unpublish the preview",
-  RunCode: "run the code",
-  PublishFiles: "publish the files",
-  CommitChanges: "commit the changes",
-  SubmitDraftPullRequest: "open the draft pull request",
-  SubmitWorkspaceConfigurationPullRequest: "open the setup pull request",
-  ListRepositories: "list the repositories",
-  OpenRepository: "open the repository",
-  CheckPullRequest: "check the pull request",
-  GetWorkStatus: "check the work status",
+  ListFiles: m.agents_activity_coding_action_list_files(),
+  ReadFile: m.agents_activity_coding_action_read_file(),
+  DownloadAsset: m.agents_activity_coding_action_download_asset(),
+  SearchFiles: m.agents_activity_coding_action_search_files(),
+  GitStatus: m.agents_activity_coding_action_git_status(),
+  GitDiff: m.agents_activity_coding_action_git_diff(),
+  EditFile: m.agents_activity_coding_action_edit_file(),
+  CreateFile: m.agents_activity_coding_action_create_file(),
+  DeleteFile: m.agents_activity_coding_action_delete_file(),
+  RunCommand: m.agents_activity_coding_action_run_command(),
+  StartCommand: m.agents_activity_coding_action_start_command(),
+  CheckCommand: m.agents_activity_coding_action_check_command(),
+  AwaitTasks: m.agents_activity_coding_action_await_tasks(),
+  CheckTasks: m.agents_activity_coding_action_check_tasks(),
+  ReadCommandOutput: m.agents_activity_coding_action_read_command_output(),
+  SendCommandInput: m.agents_activity_coding_action_send_command_input(),
+  StopCommand: m.agents_activity_coding_action_stop_command(),
+  StartPreview: m.agents_activity_coding_action_start_preview(),
+  ListPreviews: m.agents_activity_coding_action_list_previews(),
+  StopPreview: m.agents_activity_coding_action_stop_preview(),
+  RunCode: m.agents_activity_coding_action_run_code(),
+  PublishFiles: m.agents_activity_coding_action_publish_files(),
+  CommitChanges: m.agents_activity_coding_action_commit_changes(),
+  SubmitDraftPullRequest: m.agents_activity_coding_action_submit_draft_pull_request(),
+  SubmitWorkspaceConfigurationPullRequest:
+    m.agents_activity_coding_action_submit_workspace_configuration_pull_request(),
+  ListRepositories: m.agents_activity_coding_action_list_repositories(),
+  OpenRepository: m.agents_activity_coding_action_open_repository(),
+  CheckPullRequest: m.agents_activity_coding_action_check_pull_request(),
+  GetWorkStatus: m.agents_activity_coding_action_get_work_status(),
 };
 
 export interface CodingLabelContext {
@@ -156,24 +158,24 @@ const subjectSentence = (
 
 const FAILURE_REASONS: Record<string, string> = {
   ...BROWSER_FAILURE_REASONS,
-  EDIT_TARGET_AMBIGUOUS: "The text to replace appears more than once.",
-  EDIT_TARGET_NOT_FOUND: "The text to replace wasn't there.",
-  EDIT_TARGETS_OVERLAP: "Two edits covered the same lines.",
-  NOTHING_TO_COMMIT: "Nothing has changed since the last commit.",
-  NO_PULL_REQUEST: "There's no draft pull request yet.",
-  OUTPUT_LIMIT_EXCEEDED: "It produced too much output.",
-  REPOSITORY_AMBIGUOUS: "Several repositories are open.",
-  REPOSITORY_NOT_FOUND: "That repository wasn't found.",
-  REPOSITORY_NOT_OPEN: "That repository isn't open.",
-  SCREENSHOT_FAILED: "The browser could not complete the capture.",
-  SETUP_FAILED: "The setup commands failed.",
-  STALE_FILE: "The file changed since it was last read.",
-  PERMISSION_DENIED: "The coding environment denied permission.",
-  UNSUPPORTED_MEDIA: "That file isn't text.",
-  ENVIRONMENT_UNAVAILABLE: "The coding environment isn't available. Try again.",
-  INTERNAL_FAILURE: "The coding environment hit an error. Try again.",
-  PATH_NOT_FOUND: "That path doesn't exist.",
-  NOT_A_DIRECTORY: "That path isn't a directory.",
+  EDIT_TARGET_AMBIGUOUS: m.agents_activity_coding_failure_edit_target_ambiguous(),
+  EDIT_TARGET_NOT_FOUND: m.agents_activity_coding_failure_edit_target_not_found(),
+  EDIT_TARGETS_OVERLAP: m.agents_activity_coding_failure_edit_targets_overlap(),
+  NOTHING_TO_COMMIT: m.agents_activity_coding_failure_nothing_to_commit(),
+  NO_PULL_REQUEST: m.agents_activity_coding_failure_no_pull_request(),
+  OUTPUT_LIMIT_EXCEEDED: m.agents_activity_coding_failure_output_limit_exceeded(),
+  REPOSITORY_AMBIGUOUS: m.agents_activity_coding_failure_repository_ambiguous(),
+  REPOSITORY_NOT_FOUND: m.agents_activity_coding_failure_repository_not_found(),
+  REPOSITORY_NOT_OPEN: m.agents_activity_coding_failure_repository_not_open(),
+  SCREENSHOT_FAILED: m.agents_activity_coding_failure_screenshot_failed(),
+  SETUP_FAILED: m.agents_activity_coding_failure_setup_failed(),
+  STALE_FILE: m.agents_activity_coding_failure_stale_file(),
+  PERMISSION_DENIED: m.agents_activity_coding_failure_permission_denied(),
+  UNSUPPORTED_MEDIA: m.agents_activity_coding_failure_unsupported_media(),
+  ENVIRONMENT_UNAVAILABLE: m.agents_activity_coding_failure_environment_unavailable(),
+  INTERNAL_FAILURE: m.agents_activity_coding_failure_internal_failure(),
+  PATH_NOT_FOUND: m.agents_activity_coding_failure_path_not_found(),
+  NOT_A_DIRECTORY: m.agents_activity_coding_failure_not_a_directory(),
 };
 
 const notFoundLabel = (
@@ -182,13 +184,28 @@ const notFoundLabel = (
   path: string | undefined,
 ): CodingLabelSegment[] => {
   if (path && name === "ReadFile") {
-    return [textSegment("No file at "), subjectSegment(path), textSegment(".")];
+    return [
+      textSegment(m.agents_activity_coding_no_file_at()),
+      subjectSegment(path),
+      textSegment("."),
+    ];
   }
   if (path && name === "ListFiles") {
-    return [textSegment("No directory at "), subjectSegment(path), textSegment(".")];
+    return [
+      textSegment(m.agents_activity_coding_no_directory_at()),
+      subjectSegment(path),
+      textSegment("."),
+    ];
   }
 
-  return [textSegment(`Couldn't ${action}. ${FAILURE_REASONS.PATH_NOT_FOUND}`)];
+  return [
+    textSegment(
+      m.agents_activity_coding_failed_with_reason({
+        action,
+        reason: m.agents_activity_coding_failure_path_not_found(),
+      }),
+    ),
+  ];
 };
 
 const structuredFailureLabel = (
@@ -200,12 +217,17 @@ const structuredFailureLabel = (
 
   if (error.code === "PATH_NOT_FOUND") return notFoundLabel(name, action, path);
   if (error.code === "NOT_A_DIRECTORY" && path) {
-    return [subjectSegment(path), textSegment(" isn't a directory.")];
+    return [
+      subjectSegment(path),
+      textSegment(m.agents_activity_coding_is_not_a_directory_suffix()),
+    ];
   }
 
   const reason = FAILURE_REASONS[error.code];
 
-  return reason ? [textSegment(`Couldn't ${action}. ${reason}`)] : undefined;
+  return reason
+    ? [textSegment(m.agents_activity_coding_failed_with_reason({ action, reason }))]
+    : undefined;
 };
 
 const terminalFailureLabel = (
@@ -214,7 +236,9 @@ const terminalFailureLabel = (
 ): CodingLabelSegment[] | undefined => {
   const action = browserToolAction(part) ?? TOOL_ACTIONS[name];
 
-  if (part.state === "output-denied") return [textSegment(`You declined to ${action}.`)];
+  if (part.state === "output-denied") {
+    return [textSegment(m.agents_activity_coding_declined({ action }))];
+  }
   if (part.state !== "output-error") return;
 
   const structured = getCodingToolError(part);
@@ -222,25 +246,49 @@ const terminalFailureLabel = (
 
   if (structuredLabel) return structuredLabel;
   if (part.errorText && /\b(?:timed?\s*out|timeout)\b/i.test(part.errorText)) {
-    return [textSegment(`Timed out trying to ${action}. Try again.`)];
+    return [textSegment(m.agents_activity_coding_timed_out({ action }))];
   }
 
-  return [textSegment(`Couldn't ${action}. Try again.`)];
+  return [textSegment(m.agents_activity_coding_failed({ action }))];
 };
 
 const readLabel = ({ path, settled }: CodingLabelContext) =>
   settled
-    ? subjectSentence("Read ", path, "a file", ".")
-    : subjectSentence("Reading ", path, "a file", ELLIPSIS);
+    ? subjectSentence(
+        m.agents_activity_coding_read_lead(),
+        path,
+        m.agents_activity_coding_a_file(),
+        ".",
+      )
+    : subjectSentence(
+        m.agents_activity_coding_reading_lead(),
+        path,
+        m.agents_activity_coding_a_file(),
+        ELLIPSIS,
+      );
 
 const searchLabel = ({ query, settled }: CodingLabelContext) => {
   if (!query) {
-    return [textSegment(settled ? "Searched files." : ongoingLabel("Searching files"))];
+    return [
+      textSegment(
+        settled
+          ? m.agents_activity_coding_searched_files()
+          : ongoingLabel(m.agents_activity_coding_searching_files()),
+      ),
+    ];
   }
 
   return settled
-    ? [textSegment("Searched files for “"), subjectSegment(query), textSegment("”.")]
-    : [textSegment("Searching files for “"), subjectSegment(query), textSegment(`”${ELLIPSIS}`)];
+    ? [
+        textSegment(m.agents_activity_coding_searched_files_for_lead()),
+        subjectSegment(query),
+        textSegment("”."),
+      ]
+    : [
+        textSegment(m.agents_activity_coding_searching_files_for_lead()),
+        subjectSegment(query),
+        textSegment(`”${ELLIPSIS}`),
+      ];
 };
 
 const mutationLabel = (context: CodingLabelContext, verb: string): CodingLabelSegment[] => {
@@ -248,31 +296,35 @@ const mutationLabel = (context: CodingLabelContext, verb: string): CodingLabelSe
 
   if (output) return [textSegment(settledLabel(output.summary))];
 
-  return subjectSentence(`${verb} `, context.path, "files", ELLIPSIS);
+  return subjectSentence(`${verb} `, context.path, m.agents_activity_coding_files(), ELLIPSIS);
 };
 
 interface PublishedCountLabelOptions {
   get: (part: CodingToolPart) => ReadonlyArray<unknown> | undefined;
   ongoing: string;
-  noun: string;
+  published: (inputs: { count: number }) => string;
 }
 
 const publishedCountLabel =
-  ({ get, ongoing, noun }: PublishedCountLabelOptions) =>
+  ({ get, ongoing, published }: PublishedCountLabelOptions) =>
   ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
-    const published = settled ? get(part) : undefined;
+    const items = settled ? get(part) : undefined;
 
-    if (!published) return [textSegment(ongoingLabel(ongoing))];
+    if (!items) return [textSegment(ongoingLabel(ongoing))];
 
-    return [textSegment(`Published ${pluralize(published.length, noun)}.`)];
+    return [textSegment(published({ count: items.length }))];
   };
 
 const awaitTasksLabel = ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
-  if (!settled) return [textSegment(ongoingLabel("Waiting for background tasks"))];
+  if (!settled) {
+    return [textSegment(ongoingLabel(m.agents_activity_coding_waiting_for_background_tasks()))];
+  }
 
   return [
     textSegment(
-      getTasksOutput(part)?.allDone ? "Background tasks finished." : "Waited for background tasks.",
+      getTasksOutput(part)?.allDone
+        ? m.agents_activity_coding_background_tasks_finished()
+        : m.agents_activity_coding_waited_for_background_tasks(),
     ),
   ];
 };
@@ -280,10 +332,10 @@ const awaitTasksLabel = ({ part, settled }: CodingLabelContext): CodingLabelSegm
 const commitLabel = ({ part }: CodingLabelContext): CodingLabelSegment[] => {
   const commit = getCommitOutput(part);
 
-  if (!commit) return [textSegment(ongoingLabel("Committing changes"))];
+  if (!commit) return [textSegment(ongoingLabel(m.agents_activity_coding_committing_changes()))];
 
   return [
-    textSegment("Committed "),
+    textSegment(m.agents_activity_coding_committed_lead()),
     subjectSegment(commit.sha.slice(0, 7)),
     textSegment(`: ${commit.message}`),
   ];
@@ -292,14 +344,18 @@ const commitLabel = ({ part }: CodingLabelContext): CodingLabelSegment[] => {
 const pullRequestLabel = ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
   const status = getOutputStatus(part);
 
-  if (status === "alreadyConfigured") return [textSegment("Repository is already configured.")];
+  if (status === "alreadyConfigured") {
+    return [textSegment(m.agents_activity_coding_repository_already_configured())];
+  }
 
   const pullRequest = getPullRequestOutput(part);
 
   if (!pullRequest) {
     return [
       textSegment(
-        settled ? "Opened a draft pull request." : ongoingLabel("Opening a draft pull request"),
+        settled
+          ? m.agents_activity_coding_opened_a_draft_pull_request()
+          : ongoingLabel(m.agents_activity_coding_opening_a_draft_pull_request()),
       ),
     ];
   }
@@ -309,32 +365,50 @@ const pullRequestLabel = ({ part, settled }: CodingLabelContext): CodingLabelSeg
 
   if (status === "recreated") {
     return settled
-      ? [textSegment("Opened new draft pull request "), number, title]
-      : [textSegment("Opening new draft pull request "), number, textSegment(ELLIPSIS)];
+      ? [textSegment(m.agents_activity_coding_opened_new_draft_pull_request_lead()), number, title]
+      : [
+          textSegment(m.agents_activity_coding_opening_new_draft_pull_request_lead()),
+          number,
+          textSegment(ELLIPSIS),
+        ];
   }
   if (status === "updated" && pullRequest.draft === false) {
     return settled
-      ? [textSegment("Updated pull request "), number, title]
-      : [textSegment("Updating pull request "), number, textSegment(ELLIPSIS)];
+      ? [textSegment(m.agents_activity_coding_updated_pull_request_lead()), number, title]
+      : [
+          textSegment(m.agents_activity_coding_updating_pull_request_lead()),
+          number,
+          textSegment(ELLIPSIS),
+        ];
   }
   if (status === "updated") {
     return settled
-      ? [textSegment("Updated draft pull request "), number, title]
-      : [textSegment("Updating draft pull request "), number, textSegment(ELLIPSIS)];
+      ? [textSegment(m.agents_activity_coding_updated_draft_pull_request_lead()), number, title]
+      : [
+          textSegment(m.agents_activity_coding_updating_draft_pull_request_lead()),
+          number,
+          textSegment(ELLIPSIS),
+        ];
   }
 
   return settled
-    ? [textSegment("Opened draft pull request "), number, title]
-    : [textSegment("Opening draft pull request "), number, textSegment(ELLIPSIS)];
+    ? [textSegment(m.agents_activity_coding_opened_draft_pull_request_lead()), number, title]
+    : [
+        textSegment(m.agents_activity_coding_opening_draft_pull_request_lead()),
+        number,
+        textSegment(ELLIPSIS),
+      ];
 };
 
 const pullRequestStatusLabel = ({ part, settled }: CodingLabelContext): CodingLabelSegment[] => {
   const status = getPullRequestStatusOutput(part);
 
-  if (!(settled && status)) return [textSegment(ongoingLabel("Checking the pull request"))];
+  if (!(settled && status)) {
+    return [textSegment(ongoingLabel(m.agents_activity_coding_checking_pull_request()))];
+  }
 
   return [
-    textSegment("Checked pull request "),
+    textSegment(m.agents_activity_coding_checked_pull_request_lead()),
     subjectSegment(`#${status.number}`),
     textSegment(`. ${describePullRequestChecks(status)}`),
   ];
@@ -349,19 +423,41 @@ export const repositorySetupLabelParts = ({
   fullName,
   state,
 }: RepositorySetupLabelOptions): CodingLabelSegment[] => {
+  const repository = m.common_labels_repository_noun();
+
   switch (state) {
     case "running":
-      return subjectSentence("Setting up ", fullName, "repository", ELLIPSIS);
+      return subjectSentence(
+        m.agents_activity_coding_setting_up_lead(),
+        fullName,
+        repository,
+        ELLIPSIS,
+      );
     case "completed":
-      return subjectSentence("Set up ", fullName, "repository", ".");
+      return subjectSentence(m.agents_activity_coding_set_up_lead(), fullName, repository, ".");
     case "failed":
-      return subjectSentence("Couldn't set up ", fullName, "repository", ".");
+      return subjectSentence(
+        m.agents_activity_coding_couldnt_set_up_lead(),
+        fullName,
+        repository,
+        ".",
+      );
     case "cancelled":
-      return subjectSentence("Stopped setting up ", fullName, "repository", ".");
+      return subjectSentence(
+        m.agents_activity_coding_stopped_setting_up_lead(),
+        fullName,
+        repository,
+        ".",
+      );
     case "lost":
-      return subjectSentence("Lost track of setting up ", fullName, "repository", ".");
+      return subjectSentence(
+        m.agents_activity_coding_lost_track_of_setting_up_lead(),
+        fullName,
+        repository,
+        ".",
+      );
     default:
-      return subjectSentence("Opened ", fullName, "repository", ".");
+      return subjectSentence(m.agents_activity_coding_opened_lead(), fullName, repository, ".");
   }
 };
 
@@ -379,8 +475,18 @@ const listFilesLabel = ({ path, settled }: CodingLabelContext): CodingLabelSegme
   const target = path === "." || path === undefined ? undefined : path;
 
   return settled
-    ? subjectSentence("Listed ", target, "repository files", ".")
-    : subjectSentence("Listing ", target, "repository files", ELLIPSIS);
+    ? subjectSentence(
+        m.agents_activity_coding_listed_lead(),
+        target,
+        m.agents_activity_coding_repository_files(),
+        ".",
+      )
+    : subjectSentence(
+        m.agents_activity_coding_listing_lead(),
+        target,
+        m.agents_activity_coding_repository_files(),
+        ELLIPSIS,
+      );
 };
 
 const CODING_ACTIVITY_LABELS: Record<
@@ -394,65 +500,121 @@ const CODING_ACTIVITY_LABELS: Record<
   ListFiles: listFilesLabel,
   ReadFile: readLabel,
   DownloadAsset: ({ settled }) => [
-    textSegment(settled ? "Downloaded an attachment." : ongoingLabel("Downloading an attachment")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_downloaded_an_attachment()
+        : ongoingLabel(m.agents_activity_coding_downloading_an_attachment()),
+    ),
   ],
   SearchFiles: searchLabel,
   GitStatus: ({ settled }) => [
-    textSegment(settled ? "Checked Git status." : ongoingLabel("Checking Git status")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_checked_git_status()
+        : ongoingLabel(m.agents_activity_coding_checking_git_status()),
+    ),
   ],
   GitDiff: ({ settled }) => [
-    textSegment(settled ? "Reviewed changes." : ongoingLabel("Reviewing changes")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_reviewed_changes()
+        : ongoingLabel(m.agents_activity_coding_reviewing_changes()),
+    ),
   ],
-  EditFile: (context) => mutationLabel(context, "Editing"),
-  CreateFile: (context) => mutationLabel(context, "Creating"),
-  DeleteFile: (context) => mutationLabel(context, "Deleting"),
+  EditFile: (context) => mutationLabel(context, m.agents_activity_coding_editing()),
+  CreateFile: (context) => mutationLabel(context, m.agents_activity_coding_creating()),
+  DeleteFile: (context) => mutationLabel(context, m.agents_activity_coding_deleting()),
   RunCommand: ({ settled }) => [
-    textSegment(settled ? "Ran command." : ongoingLabel("Running command")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_ran_command()
+        : ongoingLabel(m.agents_activity_coding_running_command()),
+    ),
   ],
   StartCommand: ({ settled }) => [
-    textSegment(settled ? "Ran command." : ongoingLabel("Running command")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_ran_command()
+        : ongoingLabel(m.agents_activity_coding_running_command()),
+    ),
   ],
   CheckCommand: ({ settled }) => [
-    textSegment(settled ? "Checked the command." : ongoingLabel("Checking the command")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_checked_the_command()
+        : ongoingLabel(m.agents_activity_coding_checking_the_command()),
+    ),
   ],
   AwaitTasks: awaitTasksLabel,
   CheckTasks: ({ settled }) => [
-    textSegment(settled ? "Checked background tasks." : ongoingLabel("Checking background tasks")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_checked_background_tasks()
+        : ongoingLabel(m.agents_activity_coding_checking_background_tasks()),
+    ),
   ],
   ReadCommandOutput: ({ settled }) => [
-    textSegment(settled ? "Read command output." : ongoingLabel("Reading command output")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_read_command_output()
+        : ongoingLabel(m.agents_activity_coding_reading_command_output()),
+    ),
   ],
   SendCommandInput: ({ settled }) => [
-    textSegment(settled ? "Sent command input." : ongoingLabel("Sending command input")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_sent_command_input()
+        : ongoingLabel(m.agents_activity_coding_sending_command_input()),
+    ),
   ],
   StopCommand: ({ settled }) => [
-    textSegment(settled ? "Stopped the command." : ongoingLabel("Stopping the command")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_stopped_the_command()
+        : ongoingLabel(m.agents_activity_coding_stopping_the_command()),
+    ),
   ],
   StartPreview: publishedCountLabel({
     get: getStartedPreviews,
-    ongoing: "Publishing previews",
-    noun: "preview",
+    ongoing: m.agents_activity_coding_publishing_previews(),
+    published: m.agents_activity_coding_published_previews,
   }),
   ListPreviews: ({ settled }) => [
-    textSegment(settled ? "Checked the previews." : ongoingLabel("Checking the previews")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_checked_the_previews()
+        : ongoingLabel(m.agents_activity_coding_checking_the_previews()),
+    ),
   ],
   StopPreview: ({ settled }) => [
-    textSegment(settled ? "Unpublished the preview." : ongoingLabel("Unpublishing the preview")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_unpublished_the_preview()
+        : ongoingLabel(m.agents_activity_coding_unpublishing_the_preview()),
+    ),
   ],
   RunCode: ({ settled }) => [
-    textSegment(settled ? "Ran command." : ongoingLabel("Running command")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_ran_command()
+        : ongoingLabel(m.agents_activity_coding_running_command()),
+    ),
   ],
   PublishFiles: publishedCountLabel({
     get: getPublishedFiles,
-    ongoing: "Publishing files",
-    noun: "file",
+    ongoing: m.agents_activity_coding_publishing_files(),
+    published: m.agents_activity_coding_published_files,
   }),
   CommitChanges: commitLabel,
   SubmitDraftPullRequest: pullRequestLabel,
   CheckPullRequest: pullRequestStatusLabel,
   SubmitWorkspaceConfigurationPullRequest: pullRequestLabel,
   GetWorkStatus: ({ settled }) => [
-    textSegment(settled ? "Checked work status." : ongoingLabel("Checking work status")),
+    textSegment(
+      settled
+        ? m.agents_activity_coding_checked_work_status()
+        : ongoingLabel(m.agents_activity_coding_checking_work_status()),
+    ),
   ],
 };
 

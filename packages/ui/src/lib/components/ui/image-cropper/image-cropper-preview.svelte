@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ImageCropperPreviewProps } from "#lib/components/ui/image-cropper/types.js";
   import Upload from "@lucide/svelte/icons/upload";
+  import { m } from "@reintersect/copy/messages";
   import * as Avatar from "#lib/components/ui/avatar/index.js";
   import { useImageCropperPreview } from "#lib/components/ui/image-cropper/image-cropper-hooks.svelte.js";
   import { cn } from "#lib/utils.js";
@@ -19,7 +20,7 @@
     <Avatar.Image src={previewState.rootState.src} />
     <Avatar.Fallback>
       <Upload class="size-4" />
-      <span class="sr-only">Upload image</span>
+      <span class="sr-only">{m.ui_image_cropper_upload_image()}</span>
     </Avatar.Fallback>
   </Avatar.Root>
 {/if}

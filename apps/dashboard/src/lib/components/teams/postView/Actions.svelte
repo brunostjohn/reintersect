@@ -3,6 +3,7 @@
   import Gavel from "@lucide/svelte/icons/gavel";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
@@ -33,7 +34,9 @@
   const z = useZero();
   const decisions = usePostDecisionState();
   const decisionLabel = $derived(
-    decisions.decided ? "Update decision" : "Resolve this conversation",
+    decisions.decided
+      ? m.circles_post_actions_update_decision()
+      : m.circles_post_actions_resolve_this(),
   );
   const executeIntent = useExecuteIntent(() => ({
     postId: post.id,
@@ -91,7 +94,7 @@
                     onclick: createNonPropagatingHandler(handlePressAddReaction),
                   })}
                   variant="ghost"
-                  aria-label="Add reaction"
+                  aria-label={m.common_actions_add_reaction()}
                   class={cn(
                     "aspect-square rounded-full p-0 transition-colors hover:text-primary",
                     "size-10 md:size-auto md:p-2",
@@ -106,7 +109,7 @@
         {/snippet}
       </Tooltip.Trigger>
       <Tooltip.Content>
-        <p>Add a reaction</p>
+        <p>{m.common_actions_add_a_reaction()}</p>
       </Tooltip.Content>
     </Tooltip.Root>
   {/if}
@@ -131,7 +134,7 @@
         {/snippet}
       </Tooltip.Trigger>
       <Tooltip.Content>
-        <p>{decisions.pending ? "Working on it…" : decisionLabel}</p>
+        <p>{decisions.pending ? m.circles_decision_working() : decisionLabel}</p>
         {#if !decisions.pending}
           <HoldToSkipHint />
         {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  // i18n-ignore-file: unit test host fixture
   interface Props {
     canResolve?: boolean;
     onSend: () => void;

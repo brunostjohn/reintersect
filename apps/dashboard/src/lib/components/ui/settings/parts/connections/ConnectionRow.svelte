@@ -5,6 +5,7 @@
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import Settings2 from "@lucide/svelte/icons/settings-2";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu } from "@reintersect/ui";
   import {
     connectionStatusDisplay,
@@ -41,7 +42,7 @@
   const isStale = $derived(needsReconnect(connection.status));
 
   const summary = $derived.by(() => {
-    if (reconnecting) return "Reconnecting";
+    if (reconnecting) return m.common_status_reconnecting();
 
     if (isPendingStatus(connection.status) || connection.status === "INACTIVE") {
       return connectionStatusDisplay(connection.status).label;
@@ -49,7 +50,9 @@
 
     const connectedOn = formatConnectionDate(connection.createdAt);
 
-    return connectedOn === null ? "Connected" : `Connected since ${connectedOn}`;
+    return connectedOn === null
+      ? m.common_status_connected()
+      : m.settings_agents_connectors_connected_since({ date: connectedOn });
   });
 </script>
 
@@ -65,15 +68,17 @@
             <button
               type="button"
               class={PILL_CLASS}
-              aria-label="Reconnect {connection.toolkitName}"
+              aria-label={m.settings_agents_connectors_reconnect_label({
+                toolkit: connection.toolkitName,
+              })}
               disabled={reconnecting}
               onclick={() => onRequestReconnect(connection)}
             >
               {#if reconnecting}
                 <LoaderCircle class="size-3 animate-spin" />
-                Reconnecting
+                {m.common_status_reconnecting()}
               {:else}
-                Needs reconnection
+                {m.common_status_needs_reconnection()}
               {/if}
             </button>
           {/if}
@@ -91,7 +96,7 @@
           <button
             type="button"
             class="rounded-full p-1 transition-colors hover:bg-muted-foreground/10"
-            aria-label="Actions for {connection.toolkitName}"
+            aria-label={m.settings_agents_connectors_actions_label({ toolkit: connection.toolkitName })}
             {...props}
           >
             <Ellipsis class="size-4 shrink-0 text-muted-foreground transition-colors" />
@@ -107,7 +112,9 @@
         onSelect={() => onRequestManage()}
       >
         <Settings2 class="size-4 shrink-0 text-muted-foreground transition-colors" />
-        <span class="block text-sm font-medium">Manage in Integrations</span>
+        <span class="block text-sm font-medium"
+          >{m.settings_agents_connectors_manage_in_integrations()}</span
+        >
       </DropdownContextMenu.Item>
     {:else}
       {#if isStale}
@@ -118,10 +125,10 @@
         >
           {#if reconnecting}
             <LoaderCircle class="size-4 shrink-0 animate-spin text-muted-foreground" />
-            <span class="block text-sm font-medium">Reconnecting</span>
+            <span class="block text-sm font-medium">{m.common_status_reconnecting()}</span>
           {:else}
             <RotateCcw class="size-4 shrink-0 text-muted-foreground transition-colors" />
-            <span class="block text-sm font-medium">Reconnect</span>
+            <span class="block text-sm font-medium">{m.common_actions_reconnect()}</span>
           {/if}
         </DropdownContextMenu.Item>
       {/if}
@@ -131,7 +138,7 @@
         onSelect={() => onRequestRemove(connection)}
       >
         <Trash2 class="size-4 shrink-0 text-muted-foreground transition-colors" />
-        <span class="block text-sm font-medium">Remove</span>
+        <span class="block text-sm font-medium">{m.common_actions_remove()}</span>
       </DropdownContextMenu.Item>
     {/if}
   </DropdownContextMenu.Content>

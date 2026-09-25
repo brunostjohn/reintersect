@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import LinkIcon from "@lucide/svelte/icons/link";
+  import { m } from "@reintersect/copy/messages";
   import { cn, Tooltip, toggleVariants } from "@reintersect/ui";
 
   interface LinkProps {
@@ -28,7 +29,7 @@
       <button
         {...props}
         type="button"
-        aria-label="Create link"
+        aria-label={m.editor_bubble_create_link()}
         onpointerdown={createLink}
         onclick={createLinkFromKeyboard}
         class={cn(
@@ -42,7 +43,8 @@
     {/snippet}
   </Tooltip.Trigger>
   <Tooltip.Content sideOffset={8} class="flex flex-row items-center gap-2">
-    <p>Create link</p>
+    <p>{m.editor_bubble_create_link()}</p>
+    <!-- i18n-ignore: keyboard shortcut -->
     <span class="rounded-sm bg-muted px-1 py-0.5 text-xs text-muted-foreground">⇧⌘K</span>
   </Tooltip.Content>
 </Tooltip.Root>

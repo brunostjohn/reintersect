@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { formatLanguageLabel, lowlight } from "@reintersect/tiptap/isomorphic/codeBlock";
   import { cn, Select } from "@reintersect/ui";
 
@@ -32,7 +33,7 @@
       "h-7 w-auto gap-1 rounded-none border-none bg-transparent px-2 py-0 text-xs text-muted-foreground shadow-none",
       "ring-offset-primary-foreground hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
     )}
-    aria-label="Code block language"
+    aria-label={m.editor_code_block_language_label()}
   >
     {formatLanguageLabel(language)}
   </Select.Trigger>
@@ -54,6 +55,7 @@
       value={PLAINTEXT_VALUE}
       class="rounded-lg py-1.5 pl-7 pr-2 text-xs text-primary data-[highlighted]:bg-muted/50 data-[highlighted]:text-primary"
     >
+      <!-- i18n-ignore: code-block language name -->
       Plaintext
     </Select.Item>
     {#each languageOptions as lang (lang)}

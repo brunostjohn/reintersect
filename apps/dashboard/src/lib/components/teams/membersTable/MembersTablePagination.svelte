@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
 
   interface Props {
@@ -19,7 +20,7 @@
     onclick={onPrevious}
     disabled={!canGoPrevious}
   >
-    Previous
+    {m.common_actions_previous()}
   </Button>
   <Button
     variant="outline"
@@ -28,6 +29,6 @@
     onclick={onNext}
     disabled={!canGoNext}
   >
-    Next
+    {m.common_actions_next()}
   </Button>
 </div>

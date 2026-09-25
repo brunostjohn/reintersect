@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ProvenanceSource } from "@reintersect/tiptap/isomorphic";
   import type { Snippet } from "svelte";
+  import { m } from "@reintersect/copy/messages";
   import { Drawer, Popover, ScrollArea, useIsPhone } from "@reintersect/ui";
   import { getPostMentionDisplayLabel } from "#svelte/nodes/mention/displayLabel.ts";
   import CitationSource from "./CitationSource.svelte";
@@ -28,7 +29,7 @@
       {/snippet}
     </Drawer.Trigger>
     <Drawer.Content class="max-h-[90dvh] overflow-hidden">
-      <Drawer.Title class="sr-only">Citation sources</Drawer.Title>
+      <Drawer.Title class="sr-only">{m.editor_provenance_sources_title()}</Drawer.Title>
       <div class="min-h-0 pb-6 pt-2">{@render sourceList()}</div>
     </Drawer.Content>
   </Drawer.Root>

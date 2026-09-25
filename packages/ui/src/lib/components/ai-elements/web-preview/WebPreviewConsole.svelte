@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import {
@@ -46,7 +47,7 @@
       class="hover:bg-muted/50 flex w-full items-center justify-between p-4 text-left font-medium"
       variant="ghost"
     >
-      Console
+      {m.ui_web_preview_console()}
       <ChevronDown
         class={cn(
 					"h-4 w-4 transition-transform duration-200",
@@ -63,7 +64,7 @@
   >
     <div class="max-h-48 space-y-1 overflow-y-auto">
       {#if logsWithIds.length === 0}
-        <p class="text-muted-foreground">No console output</p>
+        <p class="text-muted-foreground">{m.ui_web_preview_no_console_output()}</p>
       {:else}
         {#each logsWithIds as log (log.id)}
           <div

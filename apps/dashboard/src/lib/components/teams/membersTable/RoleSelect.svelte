@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TeamRole } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { AlertDialog, buttonVariants, cn, Select } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -48,12 +49,12 @@
         role: newRole as TeamRole,
       }),
     );
-    server.catch(standardErrorHandlerFactory("Failed to update role"));
+    server.catch(standardErrorHandlerFactory(m.common_feedback_update_role_failed()));
 
     try {
       await client;
     } catch (error) {
-      standardErrorHandler("Failed to update role", error);
+      standardErrorHandler(m.common_feedback_update_role_failed(), error);
     }
     isUpdating = false;
   };
@@ -93,21 +94,21 @@
     {#if iAmOwner}
       <Select.Item value="owner">
         <div class="flex flex-col justify-start gap-1 text-left">
-          <span class="text-primary">Owner</span>
-          <p class="text-xs text-muted-foreground">Full control over this circle</p>
+          <span class="text-primary">{m.common_labels_owner()}</span>
+          <p class="text-xs text-muted-foreground">{m.circles_members_role_owner_description()}</p>
         </div>
       </Select.Item>
     {/if}
     <Select.Item value="admin">
       <div class="flex flex-col justify-start gap-1 text-left">
-        <span class="text-primary">Admin</span>
-        <p class="text-xs text-muted-foreground">Can manage this circle</p>
+        <span class="text-primary">{m.common_labels_admin()}</span>
+        <p class="text-xs text-muted-foreground">{m.circles_members_role_admin_description()}</p>
       </div>
     </Select.Item>
     <Select.Item value="member">
       <div class="flex flex-col justify-start gap-1 text-left">
-        <span class="text-primary">Member</span>
-        <p class="text-xs text-muted-foreground">Can participate in this circle</p>
+        <span class="text-primary">{m.common_labels_member()}</span>
+        <p class="text-xs text-muted-foreground">{m.circles_members_role_member_description()}</p>
       </div>
     </Select.Item>
   </Select.Content>
@@ -116,10 +117,9 @@
 <AlertDialog.Root bind:open={confirmTransferOpen}>
   <AlertDialog.Content>
     <AlertDialog.Header>
-      <AlertDialog.Title>Transfer ownership?</AlertDialog.Title>
+      <AlertDialog.Title>{m.circles_members_transfer_title()}</AlertDialog.Title>
       <AlertDialog.Description>
-        This will make this member the owner of the circle. You will be demoted to Admin. This
-        action cannot be undone.
+        {m.circles_members_transfer_description()}
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
@@ -128,7 +128,7 @@
         onclick={() => {
           pendingNewOwnerRole = null;
         }}
-        >Cancel</AlertDialog.Cancel
+        >{m.common_actions_cancel()}</AlertDialog.Cancel
       >
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
@@ -138,7 +138,7 @@
         {#if isUpdating}
           <LoaderCircle class="mr-2 size-4 animate-spin" />
         {/if}
-        Transfer ownership
+        {m.circles_members_transfer_action()}
       </AlertDialog.Action>
     </AlertDialog.Footer>
   </AlertDialog.Content>

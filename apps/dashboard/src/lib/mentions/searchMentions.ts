@@ -14,8 +14,8 @@ import type {
 import type { Hit } from "meilisearch";
 import type { FrecencyAdapter } from "$lib/search/frecency.svelte";
 import type { CircleMembershipRow, PersonRow } from "$lib/search/zeroInstant.svelte";
+import { m } from "@reintersect/copy/messages";
 import { Array, Option } from "effect";
-import { pluralize } from "$lib/components/agents/parts/sentence";
 import { createMatchIndex } from "$lib/search/fuzzyMatch";
 import { getMeilisearchClient } from "$lib/search/meiliClient";
 import { buildMentionQueries, MENTION_FEDERATION_LIMIT } from "$lib/search/meiliQueries";
@@ -91,7 +91,7 @@ const toMentionItem = (hit: Hit): Option.Option<MentionSuggestionItem> => {
       type: "agentConversation",
       text: conversation.title,
       imageUrl: null,
-      contextLabel: pluralize(conversation.messageCount, "message"),
+      contextLabel: m.common_counts_messages({ count: conversation.messageCount }),
       subtitle: conversation.summary || null,
     });
   }
@@ -101,11 +101,16 @@ const toMentionItem = (hit: Hit): Option.Option<MentionSuggestionItem> => {
 
     const post = hit;
     const author = (post.author?.name ?? post.authorName ?? "").trim();
-    const subtitle = [author && `by ${author}`, post.circle.name].filter(Boolean).join(" · ");
+    const subtitle = [
+      author && m.sidebar_chrome_mention_post_by_author({ author }),
+      post.circle.name,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     return Option.some({
       id: post.id,
       type: "post",
-      text: post.titleWithoutMarkdown || "Untitled post",
+      text: post.titleWithoutMarkdown || m.common_labels_untitled_post(),
       imageUrl: post.author?.avatar ?? null,
       emoji: post.circle.emoji,
       contextLabel: post.circle.name,

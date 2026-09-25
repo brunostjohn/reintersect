@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { useOrgMembersPrefetchIntent } from "$lib/prefetches/useOrgMembersPrefetchIntent.svelte";
   import { openAddMembersDialog } from "./addMembersDialogState.svelte";
@@ -22,5 +23,5 @@
     openAddMembersDialog(slug);
   }}
 >
-  Add members
+  {m.circles_actions_add_members()}
 </Button>

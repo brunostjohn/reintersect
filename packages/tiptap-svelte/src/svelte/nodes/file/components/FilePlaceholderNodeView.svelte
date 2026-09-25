@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
   import { FileText, LoaderCircle, RefreshCcw, XCircle } from "@lucide/svelte/icons";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
@@ -34,7 +35,7 @@
       { file, abortSignal },
       {
         onSuccess: ({ id: uploadedId }) => {
-          toast.success("File uploaded successfully");
+          toast.success(m.editor_file_upload_success());
           editor.commands.replaceFilePlaceholder(id, {
             id: uploadedId,
             title,
@@ -44,8 +45,8 @@
           editor.storage.fileHandler?.pendingFiles.delete(id);
         },
         onError: (error) => {
-          toast.error("Failed to upload file", {
-            description: DEV ? error.message : "Failed to upload file",
+          toast.error(m.editor_file_upload_failed(), {
+            description: DEV ? error.message : m.editor_file_upload_failed(),
           });
         },
       },
@@ -57,7 +58,7 @@
       const file = getFile();
 
       if (!file) {
-        toast.error("Upload state lost — please re-add the file", {
+        toast.error(m.editor_file_upload_state_lost(), {
           description: title,
         });
         return;
@@ -91,19 +92,19 @@
       {#if uploadMutation.isPending}
         <div class="flex items-center gap-2 text-xs text-muted-foreground">
           <LoaderCircle class="size-4 animate-spin" />
-          <span>Uploading...</span>
+          <span>{m.editor_upload_uploading()}</span>
         </div>
       {:else if uploadMutation.isError}
         <div class="flex items-center gap-2 text-xs text-muted-foreground">
           <XCircle class="size-4 text-red-500" />
-          <span>Failed to upload file</span>
+          <span>{m.editor_file_upload_failed()}</span>
         </div>
       {/if}
     </div>
 
     <div class="ml-auto flex shrink-0 flex-row gap-1 pl-2">
       {#if uploadMutation.isError}
-        <ActionButton onclick={onRetry} tooltip="Retry upload">
+        <ActionButton onclick={onRetry} tooltip={m.editor_upload_retry()}>
           <RefreshCcw class="size-4" />
         </ActionButton>
       {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
@@ -25,9 +26,9 @@
 
 <SidebarSection
   sectionKey="circles"
-  label="Circles"
+  label={m.common_labels_circles()}
   loading={teamsQuery.incompleteWithData}
-  loadingLabel="Loading circles"
+  loadingLabel={m.sidebar_circles_loading()}
   testId="circlesSidebar"
 >
   <Sidebar.Menu>

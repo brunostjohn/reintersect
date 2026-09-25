@@ -1,5 +1,6 @@
 import type { Editor, JSONContent, Range } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { NodeSelection } from "@tiptap/pm/state";
 import { DEV } from "esm-env";
 import { toast } from "svelte-sonner";
@@ -76,11 +77,11 @@ const processFile = async (editor: Editor, file: File, pos?: number) => {
     await handleGenericFile(editor, file, insertPosition);
   } catch (err) {
     if (err instanceof Error) {
-      toast.error("File processing error", {
+      toast.error(m.editor_file_processing_error(), {
         position: "bottom-right",
         description: DEV
           ? err.message
-          : `An error occurred while processing the file: ${file.name}.`,
+          : m.editor_file_processing_error_description({ fileName: file.name }),
       });
     }
   }

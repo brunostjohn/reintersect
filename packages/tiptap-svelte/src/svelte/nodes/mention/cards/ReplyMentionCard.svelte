@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useIsPhone, useTimestamp } from "@reintersect/ui";
+  import { m } from "@reintersect/copy/messages";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
   import AuthorFace from "./AuthorFace.svelte";
 
@@ -80,7 +81,7 @@
       {/if}
       <span class="min-w-0 truncate font-medium text-muted-foreground">{authorName}</span>
     </a>
-    <span class="shrink-0 select-none">replied</span>
+    <span class="shrink-0 select-none">{m.common_labels_replied()}</span>
   </div>
 
   {#if isPhone.current && href}
@@ -88,7 +89,7 @@
       {href}
       class="mt-1 flex min-h-11 w-full items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-medium text-white no-underline transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
     >
-      Open reply
+      {m.mentions_reply_card_open()}
     </a>
   {/if}
 </div>

@@ -3,6 +3,7 @@
   import type { StagedCircleShare, StagedMemberShare, StagedShare } from "./types";
   import Search from "@lucide/svelte/icons/search";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Badge, Command, type CommandRef, Popover } from "@reintersect/ui";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { testIdProps } from "$lib/utils";
@@ -116,7 +117,7 @@
             <span>{entryLabel(entry)}</span>
             <button
               type="button"
-              aria-label={`Remove ${entryLabel(entry)}`}
+              aria-label={m.agents_share_remove_staged({ name: entryLabel(entry) })}
               class="ml-0.5 rounded-full p-0.5 hover:bg-muted"
               onclick={(e) => {
                 e.stopPropagation();
@@ -132,8 +133,8 @@
           bind:this={inputRef}
           type="text"
           class="min-w-[120px] flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
-          placeholder={staged.size === 0 ? "Add people or circles…" : ""}
-          aria-label="Add people or circles"
+          placeholder={staged.size === 0 ? m.agents_share_search_placeholder() : ""}
+          aria-label={m.agents_share_add_people()}
           {...testIdProps("shareSearchInput")}
           bind:value={search}
           onkeydown={handleKeyDown}
@@ -159,7 +160,7 @@
       <Command.Root shouldFilter={false} bind:commandRef>
         <Command.List>
           {#if circleOptions.length > 0}
-            <Command.Group heading="Circles">
+            <Command.Group heading={m.common_labels_circles()}>
               {#each circleOptions as circle (circle.teamId)}
                 <Command.Item
                   value={`circle-${circle.teamId}`}
@@ -177,7 +178,7 @@
           {/if}
 
           {#if peopleOptions.length > 0}
-            <Command.Group heading="People">
+            <Command.Group heading={m.common_labels_people()}>
               {#each peopleOptions as person (person.memberId)}
                 <Command.Item
                   value={`member-${person.memberId}`}
@@ -197,7 +198,7 @@
 
           {#if alreadyShared.length > 0}
             <Command.Separator />
-            <Command.Group heading="Already has access">
+            <Command.Group heading={m.agents_share_already_has_access()}>
               {#each alreadyShared as entry (stageKey(entry))}
                 <Command.Item value={`existing-${stageKey(entry)}`} class="opacity-50" disabled>
                   {#if entry.kind === "member"}
@@ -222,7 +223,7 @@
 
           {#if nothingFound}
             <Command.Empty class="p-4 text-sm text-muted-foreground">
-              No people or circles found.
+              {m.agents_share_no_results()}
             </Command.Empty>
           {/if}
         </Command.List>

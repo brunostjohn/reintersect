@@ -3,6 +3,7 @@
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ImageOff from "@lucide/svelte/icons/image-off";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { prefersReducedMotion } from "svelte/motion";
   import { SvelteSet } from "svelte/reactivity";
@@ -123,7 +124,9 @@
             {:else}
               <button
                 type="button"
-                aria-label={`View image ${index + 1}${image.alt ? `: ${image.alt}` : ""}`}
+                aria-label={image.alt
+                  ? m.agents_mdx_gallery_view_image_with_alt({ position: index + 1, alt: image.alt })
+                  : m.agents_mdx_gallery_view_image({ position: index + 1 })}
                 class="focus-visible:ring-ring focus-visible:ring-offset-background block cursor-zoom-in rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
                 {@attach imageAttachment}
               >
@@ -145,7 +148,7 @@
             variant="secondary"
             size="icon"
             class="absolute left-2 top-1/2 size-8 [@media(pointer:coarse)]:size-9 -translate-y-1/2 rounded-full shadow-md"
-            aria-label="Scroll images left"
+            aria-label={m.agents_mdx_gallery_scroll_left()}
             onclick={() => scrollStrip(-1)}
           >
             <ChevronLeft class="size-4" />
@@ -157,7 +160,7 @@
             variant="secondary"
             size="icon"
             class="absolute right-2 top-1/2 size-8 [@media(pointer:coarse)]:size-9 -translate-y-1/2 rounded-full shadow-md"
-            aria-label="Scroll images right"
+            aria-label={m.agents_mdx_gallery_scroll_right()}
             onclick={() => scrollStrip(1)}
           >
             <ChevronRight class="size-4" />

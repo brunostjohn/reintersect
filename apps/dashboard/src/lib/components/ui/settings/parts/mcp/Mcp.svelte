@@ -1,5 +1,6 @@
 <script lang="ts">
   import Plug from "@lucide/svelte/icons/plug";
+  import { m } from "@reintersect/copy/messages";
   import { createQuery } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { eq, McpRPCClient } from "$lib/effect";
@@ -8,8 +9,8 @@
   import McpConnections from "./McpConnections.svelte";
   import McpSetup from "./McpSetup.svelte";
 
-  const PLUGIN_HEADING = "Coding agents";
-  const CLIENTS_HEADING = "MCP clients";
+  const PLUGIN_HEADING = m.settings_user_mcp_plugin_heading();
+  const CLIENTS_HEADING = m.settings_user_mcp_clients_heading();
 
   const connectionsQuery = createQuery(() =>
     eq.queryOptions({
@@ -30,10 +31,12 @@
     <div class="min-w-0 space-y-1">
       <div class="flex min-w-0 items-center gap-2.5">
         <Plug class="size-6 shrink-0 text-muted-foreground" />
-        <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">MCP</h1>
+        <h1 class="truncate text-xl font-semibold tracking-[-0.02em]">
+          {m.settings_user_nav_mcp()}
+        </h1>
       </div>
       <p class="text-[13px] text-muted-foreground sm:text-[13.5px]">
-        Bring what your team knows into your coding agents and MCP clients.
+        {m.settings_user_mcp_description()}
       </p>
     </div>
   </header>
@@ -44,16 +47,15 @@
         {PLUGIN_HEADING}
       </h2>
       <p class="text-[13px] leading-relaxed text-muted-foreground">
-        The
+        {m.settings_user_mcp_plugin_description_prefix()}
         <a
           href={PLUGIN_REPOSITORY_URL}
           target="_blank"
           rel="noreferrer"
           class="text-foreground underline decoration-muted-foreground/40 underline-offset-2 transition-colors hover:decoration-foreground"
-          >Reintersect plugin</a
+          >{m.settings_user_mcp_plugin_description_link()}</a
         >
-        gives Claude Code, Codex, Cursor and OpenCode your team's memory and sends back what the
-        agent learns. One sign-in covers every agent on the machine.
+        {m.settings_user_mcp_plugin_description_suffix()}
       </p>
     </div>
     <McpSetup clients={PLUGIN_HOSTS} initial="claude-code" label={PLUGIN_HEADING} />
@@ -65,14 +67,16 @@
         {CLIENTS_HEADING}
       </h2>
       <p class="text-[13px] leading-relaxed text-muted-foreground">
-        Any MCP client can connect directly over Streamable HTTP.
+        {m.settings_user_mcp_clients_description()}
       </p>
     </div>
     <McpSetup clients={MCP_CLIENTS} initial="claude" label={CLIENTS_HEADING} />
   </section>
 
   <div class="space-y-2">
-    <span class="block text-sm font-medium text-muted-foreground">Connected clients</span>
+    <span class="block text-sm font-medium text-muted-foreground"
+      >{m.settings_user_mcp_connected_clients()}</span
+    >
     <McpConnections
       {rows}
       loading={connectionsQuery.isPending}

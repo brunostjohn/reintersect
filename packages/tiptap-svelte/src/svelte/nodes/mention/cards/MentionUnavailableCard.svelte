@@ -1,5 +1,6 @@
 <script lang="ts">
   import EyeOff from "@lucide/svelte/icons/eye-off";
+  import { m } from "@reintersect/copy/messages";
 
   interface Props {
     label: string;
@@ -17,7 +18,7 @@
   <div class="min-w-0">
     <p class="truncate text-sm font-medium leading-tight">{label}</p>
     <p class="mt-1 text-xs leading-tight text-muted-foreground">
-      Deleted, or you don’t have access
+      {m.mentions_unavailable_description()}
     </p>
   </div>
 </div>

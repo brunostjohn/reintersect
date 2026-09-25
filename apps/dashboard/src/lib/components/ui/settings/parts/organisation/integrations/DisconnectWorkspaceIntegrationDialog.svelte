@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { buttonVariants, ResponsiveDialog } from "@reintersect/ui";
   import { useAgentNoun } from "$lib/preferences";
 
@@ -17,21 +18,22 @@
   <ResponsiveDialog.Content>
     <ResponsiveDialog.Header>
       <ResponsiveDialog.Title
-        >Disconnect {providerLabel} from this workspace?</ResponsiveDialog.Title
+        >{m.settings_workspace_integrations_disconnect_title({ providerLabel })}</ResponsiveDialog.Title
       >
       <ResponsiveDialog.Description>
-        {agentNoun.titlePlural}
-        and workspace features lose {providerLabel} access for everyone, and the stored credentials
-        are deleted. Personal {providerLabel} connectors aren't affected.
+        {m.settings_workspace_integrations_disconnect_description({
+          nounTitlePlural: agentNoun.titlePlural,
+          providerLabel,
+        })}
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
     <ResponsiveDialog.Footer>
-      <ResponsiveDialog.Cancel>Cancel</ResponsiveDialog.Cancel>
+      <ResponsiveDialog.Cancel>{m.common_actions_cancel()}</ResponsiveDialog.Cancel>
       <ResponsiveDialog.Action
         class={buttonVariants({ variant: "destructive" })}
         onclick={onConfirm}
       >
-        Disconnect
+        {m.common_actions_disconnect()}
       </ResponsiveDialog.Action>
     </ResponsiveDialog.Footer>
   </ResponsiveDialog.Content>

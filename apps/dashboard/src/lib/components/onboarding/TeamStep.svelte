@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -15,11 +16,15 @@
 
   const claimedDomain = $derived(orgQuery.current?.emailDomain ?? "");
   const autoJoin = $derived(orgQuery.current?.letUsersJoinByDomain === true);
-  const title = $derived(claimedDomain && autoJoin ? "Tell people they can join" : "Invite people");
+  const title = $derived(
+    claimedDomain && autoJoin
+      ? m.onboarding_team_title_auto_join()
+      : m.common_labels_invite_people(),
+  );
   const description = $derived(
     claimedDomain && autoJoin
-      ? `Anyone with @${claimedDomain} joins on their own. Invite the people you want here first.`
-      : "Reintersect works best once the people you work with have joined.",
+      ? m.onboarding_team_description_auto_join({ domain: claimedDomain })
+      : m.onboarding_team_description(),
   );
 
   const goToInvitesSettings = async () => {

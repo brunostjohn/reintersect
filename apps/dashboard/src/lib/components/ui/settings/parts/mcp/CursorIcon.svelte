@@ -9,6 +9,7 @@
 </script>
 
 <svg {...props} class={className} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- i18n-ignore: product name -->
   <title>Cursor</title>
 
   <polygon fill="#BCBCBC" points="23.974,4 6.97,14 6.97,34 23.998,44 40.97,34 40.97,14" />

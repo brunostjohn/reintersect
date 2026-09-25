@@ -3,6 +3,7 @@
   import type { KeyboardInset } from "@reintersect/ui";
   import type { queries } from "@reintersect/zero";
   import type { ComposerCloseReason, ResolvedComposerSource } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { createTiptap, getDocStatus } from "@reintersect/tiptap-svelte";
   import { AlertDialog, IsPhone } from "@reintersect/ui";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -36,7 +37,7 @@
   const seed = getComposerSeed(source);
   const titleEditor = createTiptap({
     type: "title",
-    placeholder: "What is this conversation about?",
+    placeholder: m.composer_title_placeholder(),
     disableDefaultExtensions: true,
     ...(seed ? { content: seed.title } : {}),
     onIgnoredEnter: () => contentEditor.focus(),
@@ -123,7 +124,7 @@
   {circles}
   selectedCircleId={persistence.teamId}
   onCircleSelect={handleCircleSelect}
-  primaryLabel="Post"
+  primaryLabel={m.common_actions_post()}
   primaryDisabled={!isSubmittable}
   primaryPending={composer.primaryPending}
   onPrimary={submit}
@@ -157,7 +158,7 @@
         class="inline-flex h-9 items-center justify-center rounded-full px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onclick={saveDraft}
       >
-        Save as draft
+        {m.composer_save_as_draft()}
       </button>
     {/if}
   {/snippet}
@@ -169,12 +170,12 @@
   <AlertDialog.Root bind:open={composer.promptOpen}>
     <AlertDialog.Content {...testIdProps("composerClosePrompt")}>
       <AlertDialog.Header>
-        <AlertDialog.Title>Save to drafts?</AlertDialog.Title>
+        <AlertDialog.Title>{m.composer_close_prompt_title()}</AlertDialog.Title>
         <AlertDialog.Description>
           {#if persistence.hasUnresolvedUploads}
-            A file is still uploading. Wait for it to finish, or discard this conversation.
+            {m.composer_close_prompt_uploading()}
           {:else}
-            You can pick this conversation up later from your drafts.
+            {m.composer_close_prompt_description()}
           {/if}
         </AlertDialog.Description>
       </AlertDialog.Header>
@@ -184,17 +185,19 @@
           class="border border-input bg-background text-foreground hover:bg-accent hover:text-accent-foreground"
           onclick={() => composer.discard()}
         >
-          Discard
+          {m.composer_close_prompt_discard()}
         </AlertDialog.Action>
         <div class="flex flex-col-reverse gap-2 sm:flex-row">
-          <AlertDialog.Cancel onclick={() => composer.keepEditing()}>Cancel</AlertDialog.Cancel>
+          <AlertDialog.Cancel onclick={() => composer.keepEditing()}
+            >{m.common_actions_cancel()}</AlertDialog.Cancel
+          >
           <AlertDialog.Action
             {...testIdProps("saveDraftAction")}
             class="bg-brand-600 text-white hover:bg-brand-700"
             disabled={!canSaveDraft}
             onclick={saveDraft}
           >
-            Save
+            {m.common_actions_save()}
           </AlertDialog.Action>
         </div>
       </div>

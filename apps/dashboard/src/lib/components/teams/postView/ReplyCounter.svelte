@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
+  import { m } from "@reintersect/copy/messages";
   import { fly } from "svelte/transition";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
@@ -26,7 +27,10 @@
   </div>
   <div class="relative">
     <p class="text-sm text-transparent">
-      {post.commentCount} <span class="text-muted-foreground">replies</span>
+      {post.commentCount}
+      <span class="text-muted-foreground"
+        >{m.circles_high_commenters_replies({ count: post.commentCount })}</span
+      >
     </p>
     {#key post.commentCount}
       <p

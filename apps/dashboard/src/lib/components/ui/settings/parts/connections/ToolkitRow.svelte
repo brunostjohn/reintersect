@@ -2,6 +2,7 @@
   import type { ToolkitSummary } from "@reintersect/backend/schema";
   import Check from "@lucide/svelte/icons/check";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { ToolkitPresentationIcon } from "$lib/components/connections";
 
@@ -32,7 +33,7 @@
     {#if connected}
       <span class="flex items-center gap-1.5 text-[13px] text-muted-foreground">
         <Check class="size-4" />
-        Connected
+        {m.common_status_connected()}
       </span>
     {:else}
       <Button
@@ -44,9 +45,9 @@
       >
         {#if busy}
           <LoaderCircle class="size-3.5 animate-spin" />
-          Connecting
+          {m.common_status_connecting()}
         {:else}
-          Connect
+          {m.common_actions_connect()}
         {/if}
       </Button>
     {/if}

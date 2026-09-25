@@ -2,6 +2,7 @@
   import type { ExternalReferenceAdapter } from "./types";
   import type { ConnectorReference } from "./useConnectorReference.svelte.ts";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { withoutTypographicDashes } from "@reintersect/effect/schema";
   import { Predicate } from "effect";
   import { referenceProviders } from "#svelte/nodes/externalReference/providers/index.ts";
@@ -31,7 +32,7 @@
       state: undefined,
     }).text,
   );
-  const pending = $derived(`We don’t have the details for this ${typeLabel} yet.`);
+  const pending = $derived(m.editor_references_preview_pending({ typeLabel }));
   const settingsHref = $derived(adapter?.settingsHref(provider));
   const errorTag = $derived(
     Predicate.hasProperty(reference.error, "_tag") ? String(reference.error._tag) : undefined,
@@ -79,7 +80,7 @@
 
 <div bind:this={element} aria-live="polite">
   {#if disconnected}
-    <MentionUnavailableCard label={`${objectName} unavailable`} />
+    <MentionUnavailableCard label={m.editor_references_preview_unavailable({ objectName })} />
     <p class="px-4 pb-3 text-xs text-muted-foreground">
       {#if settingsHref}
         <a
@@ -87,7 +88,11 @@
           href={settingsHref}
           target="_blank"
           rel="noopener noreferrer"
-          >{settings.connectAction}<span class="sr-only"> (opens in a new tab)</span></a
+          ><!-- biome-ignore format: a line break here renders a visible space before the sr-only hint -->{settings.connectAction}<span
+            class="sr-only"
+          >
+            {m.common_a11y_opens_in_new_tab()}</span
+          ></a
         >
         {settings.connectPurpose}
       {:else}
@@ -95,10 +100,10 @@
       {/if}
     </p>
   {:else if unavailable}
-    <MentionUnavailableCard label={`${objectName} unavailable`} />
+    <MentionUnavailableCard label={m.editor_references_preview_unavailable({ objectName })} />
     <p class="px-4 pb-3 text-xs text-muted-foreground">{copy.inaccessible}</p>
   {:else if reference.status === "removed"}
-    <MentionUnavailableCard label={`${objectName} removed`} />
+    <MentionUnavailableCard label={m.editor_references_preview_removed({ objectName })} />
     <p class="px-4 pb-3 text-xs text-muted-foreground">
       {copy.removed}
       {#if copy.removedSettings && settingsHref}
@@ -107,8 +112,10 @@
           href={settingsHref}
           target="_blank"
           rel="noopener noreferrer"
-          >Check {providerName} in workspace settings<span class="sr-only">
-            (opens in a new tab)</span
+          ><!-- biome-ignore format: a line break here renders a visible space before the sr-only hint -->{m.editor_references_preview_check_settings({ provider: providerName })}<span
+            class="sr-only"
+          >
+            {m.common_a11y_opens_in_new_tab()}</span
           ></a
         >
       {/if}
@@ -120,13 +127,13 @@
       <p class="px-4 pb-2 pt-4 text-sm font-medium">{settings.rateLimited}</p>
       <p class="px-4 text-xs text-muted-foreground" aria-live="off">{cooldown.message}</p>
     {:else}
-      <MentionErrorCard label={`${objectName} details couldn’t be loaded`} />
+      <MentionErrorCard label={m.editor_references_preview_load_failed({ objectName })} />
     {/if}
   {:else if reference.fetching}
     {@render known(undefined)}
     <p class="flex items-center gap-1.5 px-4 pb-1 text-xs text-muted-foreground">
       <LoaderCircle class="size-3.5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
-      Fetching from {providerName}
+      {m.editor_references_preview_fetching({ provider: providerName })}
     </p>
   {:else if reference.status === "loading"}
     {@render known(undefined)}
@@ -140,12 +147,14 @@
       class="mx-4 mb-3 min-h-11 text-xs underline underline-offset-2 disabled:opacity-60"
       onclick={(event) => retry(event.currentTarget)}
     >
-      Try again
+      {m.common_actions_try_again()}
     </button>
   {/if}
   {#if cooldown.message}
     <span class="sr-only" role="status"
-      >{cooldown.active ? "Retry is temporarily unavailable." : "Retry is available."}</span
+      >{cooldown.active
+        ? m.editor_references_retry_temporarily_unavailable()
+        : m.common_feedback_retry_is_available()}</span
     >
   {/if}
   {#if !Card}
@@ -155,7 +164,7 @@
       rel="noopener noreferrer"
       class="mx-4 mb-3 inline-flex items-center gap-1.5 text-xs font-medium underline-offset-2 hover:underline"
     >
-      Open in {providerName}
+      {m.common_actions_open_in_provider({ provider: providerName })}
     </a>
   {/if}
 </div>

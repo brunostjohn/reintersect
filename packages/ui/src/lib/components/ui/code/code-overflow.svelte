@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import Button from "#lib/components/ui/button/button.svelte";
   import { useCodeOverflow } from "./code-state.svelte.js";
   import { box } from "svelte-toolbelt";
@@ -39,7 +40,7 @@
       class="absolute bottom-2 left-1/2 z-20 w-fit -translate-x-1/2"
       onclick={state.toggleCollapsed}
     >
-      Expand
+      {m.ui_code_overflow_expand()}
     </Button>
   {:else}
     <Button
@@ -48,7 +49,7 @@
       class="absolute bottom-4 left-1/2 z-20 w-fit -translate-x-1/2"
       onclick={state.toggleCollapsed}
     >
-      Collapse
+      {m.common_actions_collapse()}
     </Button>
   {/if}
 </div>

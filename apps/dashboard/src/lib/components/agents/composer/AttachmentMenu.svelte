@@ -3,6 +3,7 @@
   import ImagePlusIcon from "@lucide/svelte/icons/image-plus";
   import MonitorUpIcon from "@lucide/svelte/icons/monitor-up";
   import PlusIcon from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import { Drawer, IsPhone, Popover, PromptInput } from "@reintersect/ui";
   import { tick } from "svelte";
   import { toast } from "svelte-sonner";
@@ -79,8 +80,7 @@
       .catch((error: unknown) => {
         const cancelled =
           error instanceof DOMException && CAPTURE_CANCELLED_ERRORS.includes(error.name);
-        if (!cancelled)
-          toast.error("Couldn't start screen capture. Try again, or attach a file instead.");
+        if (!cancelled) toast.error(m.agents_attachment_menu_capture_start_failed());
 
         return undefined;
       });
@@ -93,7 +93,7 @@
 
     const blob = await captureFrame(stream).catch(() => null);
     if (blob === null) {
-      toast.error("Couldn't capture the screenshot. Try again.");
+      toast.error(m.agents_attachment_menu_capture_failed());
       return;
     }
 
@@ -108,7 +108,7 @@
   multiple
   tabindex="-1"
   onchange={addSelectedFiles}
-  aria-label="Choose attachments"
+  aria-label={m.agents_attachment_menu_choose_files()}
 >
 
 {#if isPhone.current}
@@ -119,7 +119,7 @@
       {/snippet}
     </Drawer.Trigger>
     <Drawer.Content class="px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-      <Drawer.Title class="sr-only">Add attachment</Drawer.Title>
+      <Drawer.Title class="sr-only">{m.agents_attachment_menu_add_attachment()}</Drawer.Title>
       {@render menuItems()}
     </Drawer.Content>
   </Drawer.Root>
@@ -150,7 +150,7 @@
   <PromptInput.Button
     {...props}
     class="border-card-foreground/15 rounded-full border"
-    aria-label="Add attachment"
+    aria-label={m.agents_attachment_menu_add_attachment()}
   >
     <PlusIcon class="size-4" />
   </PromptInput.Button>
@@ -159,12 +159,12 @@
 {#snippet menuItems()}
   <button type="button" class={MENU_ITEM_CLASS} onclick={chooseFiles}>
     <ImagePlusIcon class="text-muted-foreground" />
-    Add photos or files
+    {m.common_actions_add_photos_or_files()}
   </button>
   {#if supportsScreenshot}
     <button type="button" class={MENU_ITEM_CLASS} onclick={() => void takeScreenshot()}>
       <MonitorUpIcon class="text-muted-foreground" />
-      Take screenshot
+      {m.agents_attachment_menu_take_screenshot()}
     </button>
   {/if}
 {/snippet}

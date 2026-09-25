@@ -7,6 +7,7 @@
     TerminalViewAction,
     WakePhase,
   } from "./types.ts";
+  import { m } from "@reintersect/copy/messages";
   import { useIsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { createMutation } from "@tanstack/svelte-query";
@@ -207,7 +208,7 @@
   <div class="flex h-full flex-col">
     {#if view.showTerminal}
       <div
-        aria-label={`Terminal ${tab.title}`}
+        aria-label={m.agents_terminal_tab_label({ title: tab.title })}
         class="interactive-terminal relative min-h-0 flex-1 px-2 pt-2"
         role="application"
       >

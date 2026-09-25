@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { JSONContent } from "@tiptap/core";
+  import { m } from "@reintersect/copy/messages";
   import { appStreamsPath, conversationPath } from "@reintersect/effect/schema";
   import { MaybeStaticContent, READ_ONLY_TITLE_CONFIG } from "@reintersect/tiptap-svelte";
   import { Breadcrumb } from "@reintersect/ui";
@@ -31,7 +32,7 @@
         {#if post.appStreamId}
           <Breadcrumb.Item class="shrink-0">
             <Breadcrumb.Link href={appStreamsPath({ teamSlug, streamId: post.appStreamId })}>
-              Apps
+              {m.common_labels_apps()}
             </Breadcrumb.Link>
           </Breadcrumb.Item>
           <Breadcrumb.Separator class="shrink-0" />

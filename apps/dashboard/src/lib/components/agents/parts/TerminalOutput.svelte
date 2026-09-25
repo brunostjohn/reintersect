@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TerminalOutputChunk } from "./terminalWriter";
+  import { m } from "@reintersect/copy/messages";
   import { mode } from "mode-watcher";
   import { TerminalSession } from "./terminalSession.svelte";
   import "@xterm/xterm/css/xterm.css";
@@ -33,7 +34,7 @@
 </script>
 
 <div
-  aria-label="Command output"
+  aria-label={m.agents_activity_command_output_label()}
   class="terminal-output relative overflow-hidden px-3 py-2"
   data-command-output
   data-overflow-above={session.overflowAbove ? "" : undefined}

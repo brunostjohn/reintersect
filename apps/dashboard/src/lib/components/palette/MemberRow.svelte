@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { MemberSearchResult, SearchResult } from "$lib/search/types";
+  import { m } from "@reintersect/copy/messages";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import PaletteRow from "./PaletteRow.svelte";
   import SnippetText from "./SnippetText.svelte";
@@ -25,7 +26,7 @@
     {#if result.snippet}
       <SnippetText tokens={result.snippet} />
     {:else}
-      {result.subtitle || "Person"}
+      {result.subtitle || m.palette_row_person_fallback()}
     {/if}
   {/snippet}
 </PaletteRow>

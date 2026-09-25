@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TeamNotificationMode } from "@reintersect/zero/mutations";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
+  import { m } from "@reintersect/copy/messages";
   import { RadioGroup, Switch } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import {
@@ -26,7 +27,7 @@
     teamSlug: slug,
   }));
   const updateNotificationMode = useZeroMutation(() => ({
-    errorMessage: "Failed to update circle notifications",
+    errorMessage: m.circles_notifications_update_failed(),
     mutator: mutators.teamMember.setNotificationMode,
   }));
 
@@ -36,7 +37,7 @@
   const muteDescription = $derived(
     circleMute.isMuted
       ? describeCircleMute(circleMute)
-      : "Pause alerts from this circle, including mentions",
+      : m.settings_circle_notifications_mute_description(),
   );
 
   const setMode = (value: string) => {
@@ -49,13 +50,13 @@
 
 <CircleSettingsPage
   {slug}
-  title="Notifications"
-  description="Choose how this circle reaches you. Other members keep their own settings."
+  title={m.common_labels_notifications()}
+  description={m.settings_circle_notifications_description()}
 >
   {#if memberQuery.current}
     <div class="space-y-2">
       <h2 id="circle-notification-mode" class="text-sm font-medium text-muted-foreground">
-        Notify me about
+        {m.settings_circle_notifications_mode_heading()}
       </h2>
       <RadioGroup.Root
         value={selectedMode}
@@ -89,7 +90,9 @@
     <div class="mt-8 overflow-hidden rounded-xl border border-muted-foreground/20">
       <div class="flex items-center gap-4 px-4 py-4 sm:px-5">
         <label for="circle-notification-mute" class="min-w-0 flex-1 cursor-pointer select-none">
-          <span class="block text-sm font-medium">Mute this circle</span>
+          <span class="block text-sm font-medium"
+            >{m.settings_circle_notifications_mute_title()}</span
+          >
           <span class="mt-px block text-[13px] text-muted-foreground">{muteDescription}</span>
         </label>
         <Switch
@@ -112,7 +115,7 @@
     >
       <CircleAlert class="size-4 shrink-0 text-destructive" />
       <p class="text-[13px] text-muted-foreground">
-        Couldn’t load your notification settings. Reload the page to try again.
+        {m.settings_circle_notifications_load_failed()}
       </p>
     </div>
   {/if}

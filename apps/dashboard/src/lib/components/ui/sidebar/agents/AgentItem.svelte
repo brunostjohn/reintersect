@@ -5,6 +5,7 @@
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import UsersRound from "@lucide/svelte/icons/users-round";
+  import { m } from "@reintersect/copy/messages";
   import { cn, DropdownContextMenu, Sidebar } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -90,7 +91,7 @@
               {@render agentAvatar()}
               <input
                 type="text"
-                aria-label="Conversation title"
+                aria-label={m.common_a11y_conversation_title()}
                 class="min-w-0 flex-1 bg-transparent focus:outline-none"
                 class:font-medium={readState.hasUnread}
                 onblur={rename.commit}
@@ -118,12 +119,12 @@
               {@render agentAvatar()}
               <span class="flex min-w-0 flex-1 items-center gap-1.5">
                 <span class="truncate" class:font-medium={readState.hasUnread}
-                  >{agent.title ?? "New Chat"}</span
+                  >{agent.title ?? m.common_labels_new_chat()}</span
                 >
                 {#if isShared}
                   <UsersRound
                     class="size-3.5 shrink-0 text-muted-foreground"
-                    aria-label={isOwner ? "Shared chat" : "Shared with you"}
+                    aria-label={isOwner ? m.sidebar_agents_shared_chat() : m.sidebar_agents_shared_with_you()}
                   />
                 {/if}
               </span>
@@ -133,7 +134,10 @@
         {#if readState.hasUnread || isGenerating || agent.hasError || muteState.isMuted}
           <Sidebar.MenuBadge class="gap-1 transition-opacity group-hover/menu-item:lg:opacity-0">
             {#if muteState.isMuted}
-              <BellOff class="text-muted-foreground size-3.5" aria-label="Notifications muted" />
+              <BellOff
+                class="text-muted-foreground size-3.5"
+                aria-label={m.common_status_notifications_muted()}
+              />
             {/if}
 
             <ConversationStatusIcon {isGenerating} hasError={agent.hasError} class="size-3.5" />
@@ -149,7 +153,11 @@
         <div>
           <DropdownContextMenu.Button>
             {#snippet child({ props: dropdownProps })}
-              <Sidebar.MenuAction showOnHover aria-label="Conversation actions" {...dropdownProps}>
+              <Sidebar.MenuAction
+                showOnHover
+                aria-label={m.common_a11y_conversation_actions()}
+                {...dropdownProps}
+              >
                 <Ellipsis />
               </Sidebar.MenuAction>
             {/snippet}

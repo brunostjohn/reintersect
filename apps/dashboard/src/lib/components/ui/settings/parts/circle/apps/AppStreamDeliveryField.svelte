@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SuperForm } from "sveltekit-superforms";
   import type { AppStreamFieldValues } from "./appStreamFormSchema";
+  import { m } from "@reintersect/copy/messages";
   import { Form, Select } from "@reintersect/ui";
   import { Schema } from "effect";
   import { AppStreamDeliverySchema } from "./appStreamFormSchema";
@@ -12,7 +13,10 @@
 
   const { form, disabled }: Props = $props();
 
-  const DELIVERY_LABELS = { digest: "Digest", instant: "Instant" } as const;
+  const DELIVERY_LABELS = {
+    digest: m.settings_circle_apps_delivery_digest(),
+    instant: m.settings_circle_apps_delivery_instant(),
+  } as const;
   const isDelivery = Schema.is(AppStreamDeliverySchema);
 
   // svelte-ignore state_referenced_locally
@@ -26,12 +30,12 @@
 <Form.Field {form} name="delivery">
   <Form.Control>
     {#snippet children({ props })}
-      <Form.Label>Delivery</Form.Label>
+      <Form.Label>{m.settings_circle_apps_delivery_label()}</Form.Label>
       <Select.Root type="single" value={$formData.delivery} onValueChange={setDelivery} {disabled}>
         <Select.Trigger {...props}>{DELIVERY_LABELS[$formData.delivery]}</Select.Trigger>
         <Select.Content>
-          {@render deliveryOption("digest", "One notification per burst of events")}
-          {@render deliveryOption("instant", "A notification for every event")}
+          {@render deliveryOption("digest", m.settings_circle_apps_delivery_digest_description())}
+          {@render deliveryOption("instant", m.settings_circle_apps_delivery_instant_description())}
         </Select.Content>
       </Select.Root>
     {/snippet}

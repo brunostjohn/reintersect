@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import { createQuery } from "@tanstack/svelte-query";
   import { Array, Effect, Option } from "effect";
@@ -49,10 +50,12 @@
   const suggestions = $derived(suggestionsForFlow(flow.flow));
   const description = $derived(
     isOwner
-      ? `Connect the apps your people already use. ${agentNoun.titlePlural} can read from them and act in them.`
-      : `Connect the apps you already use. Your ${agentNoun.lowerPlural} can then work in them with you.`,
+      ? m.onboarding_tools_owner_description({ nounTitlePlural: agentNoun.titlePlural })
+      : m.onboarding_tools_member_description({ nounPlural: agentNoun.lowerPlural }),
   );
-  const connectorsTagline = $derived(`Apps your ${agentNoun.lowerPlural} can act in`);
+  const connectorsTagline = $derived(
+    m.onboarding_tools_connectors_tagline({ nounPlural: agentNoun.lowerPlural }),
+  );
   const browseHref = $derived(
     isOwner
       ? resolve("/settings/workspace/agents/connectors/add")
@@ -77,12 +80,12 @@
   };
 </script>
 
-<OnboardingShell title="Connect your tools" {description}>
+<OnboardingShell title={m.onboarding_tools_title()} {description}>
   {#if isOwner}
     <section class="flex flex-col gap-3">
       <div class="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
-        <h2 class="text-sm font-medium">Integrations</h2>
-        <p class="text-[13px] text-muted-foreground">Code and issues, wired into conversations</p>
+        <h2 class="text-sm font-medium">{m.common_labels_integrations()}</h2>
+        <p class="text-[13px] text-muted-foreground">{m.onboarding_tools_integrations_tagline()}</p>
       </div>
       <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
         <IntegrationConnectRow provider="Github" />
@@ -97,7 +100,7 @@
 
   <section id="connectors" class={cn("flex flex-col gap-3", isOwner && "mt-6")}>
     <div class="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
-      <h2 class="text-sm font-medium">Connectors</h2>
+      <h2 class="text-sm font-medium">{m.common_labels_connectors()}</h2>
       <p class="text-[13px] text-muted-foreground">{connectorsTagline}</p>
     </div>
     <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -114,9 +117,14 @@
       class="inline-flex self-start text-[13px] text-muted-foreground transition-colors hover:text-foreground"
       onclick={() => analytics.capture("onboarding_browse_connectors_clicked", { scope })}
     >
-      Browse all connectors
+      {m.onboarding_tools_browse_connectors()}
     </a>
   </section>
 
-  <StepActions primaryLabel="Continue" onPrimary={() => flow.continue()} skippable onSkip={skip} />
+  <StepActions
+    primaryLabel={m.common_actions_continue()}
+    onPrimary={() => flow.continue()}
+    skippable
+    onSkip={skip}
+  />
 </OnboardingShell>

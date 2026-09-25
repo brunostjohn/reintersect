@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import { getWebPreviewContext } from "#lib/components/ai-elements/web-preview/web-preview-context.svelte.js";
 
@@ -49,7 +50,7 @@
 	)}
   onchange={handleChange}
   onkeydown={handleKeyDown}
-  placeholder="Enter URL..."
+  placeholder={m.ui_web_preview_url_placeholder()}
   value={displayValue}
   {...restProps}
 >

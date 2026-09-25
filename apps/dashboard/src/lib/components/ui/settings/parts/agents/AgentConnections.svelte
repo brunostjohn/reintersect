@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { ConnectionsList } from "$lib/components/ui/settings/parts/connections";
   import SettingsPageShell from "$lib/components/ui/settings/parts/SettingsPageShell.svelte";
   import { useAgentNoun } from "$lib/preferences";
@@ -9,8 +10,8 @@
 </script>
 
 <SettingsPageShell
-  title="Connectors"
-  description="Manage what your {agentNoun.lowerPlural} can access. Connected apps become available as tools during a conversation."
+  title={m.common_labels_connectors()}
+  description={m.settings_agents_connectors_description({ nounPlural: agentNoun.lowerPlural })}
   back={{ href: AGENTS_HREF, label: agentNoun.titlePlural }}
 >
   <ConnectionsList />

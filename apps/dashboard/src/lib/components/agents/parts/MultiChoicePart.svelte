@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ChainPartProps } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import ChainPartActivity from "$lib/components/agents/parts/ChainPartActivity.svelte";
   import ChainStep from "$lib/components/agents/parts/ChainStep.svelte";
 
@@ -15,7 +16,7 @@
   }
 
   const answerLine = (answer: Answer) => {
-    if (answer.selected === "skipped") return "Skipped";
+    if (answer.selected === "skipped") return m.common_status_skipped();
     if (answer.selected === "userTyped") return answer.answer ?? "";
 
     const question =
@@ -26,7 +27,9 @@
       ({ reply, recommended }) => reply === answer.reply && recommended === true,
     );
 
-    return isRecommended ? `${answer.reply} (Recommended)` : (answer.reply ?? "");
+    return isRecommended
+      ? m.agents_activity_questions_answer_recommended({ reply: answer.reply ?? "" })
+      : (answer.reply ?? "");
   };
 </script>
 

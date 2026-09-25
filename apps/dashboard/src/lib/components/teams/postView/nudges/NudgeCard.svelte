@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Component } from "svelte";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
   import { prefersReducedMotion } from "svelte/motion";
   import { fade, fly } from "svelte/transition";
@@ -53,7 +54,7 @@
   <div class="col-start-2 flex items-center gap-1 sm:col-start-3 sm:row-start-1">
     <Button size="sm" onclick={onAction}>{action}</Button>
     <Button variant="ghost" size="sm" class="text-muted-foreground sm:hidden" onclick={onDismiss}>
-      Dismiss
+      {m.common_actions_dismiss()}
     </Button>
     <Button
       variant="ghost"

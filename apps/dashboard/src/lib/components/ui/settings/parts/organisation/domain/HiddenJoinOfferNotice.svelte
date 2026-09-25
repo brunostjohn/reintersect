@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -28,14 +29,16 @@
         await queryClient.invalidateQueries({ queryKey: ["authContext"] });
         await queryClient.refetchQueries({ queryKey: ["authContext"] });
       },
-      onError: () => toast.error("Saving that choice didn't work. Try again."),
+      onError: () => toast.error(m.settings_workspace_domain_hidden_offer_restore_failed()),
     }),
   );
 </script>
 
 {#if hidden}
-  <SettingPartContainer title="Joining by email domain">
-    <p class="text-sm text-muted-foreground">You hid the offer to join {hidden.name}.</p>
+  <SettingPartContainer title={m.settings_workspace_domain_hidden_offer_title()}>
+    <p class="text-sm text-muted-foreground">
+      {m.settings_workspace_domain_hidden_offer_description({ workspaceName: hidden.name })}
+    </p>
 
     <Button
       variant="outline"
@@ -47,7 +50,7 @@
       {#if clearMutation.isPending}
         <LoaderCircle class="mr-2 size-4 animate-spin" />
       {/if}
-      Show it again
+      {m.settings_workspace_domain_hidden_offer_show_again()}
     </Button>
   </SettingPartContainer>
 {/if}

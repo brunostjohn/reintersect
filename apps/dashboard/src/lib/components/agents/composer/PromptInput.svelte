@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ConversationCore } from "$lib/components/agents/conversation";
   import type { ComposerSend } from "$lib/components/agents/hooks";
+  import { m } from "@reintersect/copy/messages";
   import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { watch } from "runed";
   import { onMount } from "svelte";
@@ -41,7 +42,7 @@
 
   const tiptap = createTiptap({
     type: "agentPrompt",
-    placeholder: "Ask anything",
+    placeholder: m.common_forms_ask_anything_placeholder(),
     editorClass:
       "min-h-[44px] max-h-[min(40dvh,20rem)] overflow-y-auto overscroll-contain px-4 pt-3 pb-2",
     onSend: () => handleSubmit(),
@@ -178,7 +179,7 @@
           ...(conversation.sharedWithMembers ?? []).map(({ memberId }) => memberId),
         ],
         teamIds: (conversation.sharedWithCircles ?? []).map(({ teamId }) => teamId),
-        name: "everyone in this conversation",
+        name: m.agents_composer_mention_audience_everyone(),
       };
     },
     surface: "agent",
@@ -250,7 +251,7 @@
 </script>
 
 <section
-  aria-label="Message composer"
+  aria-label={m.common_a11y_message_composer()}
   bind:clientHeight={bottomInset}
   class="bg-transparent z-10 shrink-0 px-3 pb-3 md:px-5 md:pb-5 absolute bottom-0 left-0 right-0 w-full"
   style:bottom="{keyboardInset}px"

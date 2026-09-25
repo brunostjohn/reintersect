@@ -1,4 +1,5 @@
 import type { ComposerEditors, ComposerPersistence, SimilarSearchOutcome } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { toast } from "svelte-sonner";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
@@ -40,7 +41,7 @@ export const usePostComposerPublication = (options: PostComposerPublicationOptio
     const navigation = goto(publication.path)
       .then(() => true)
       .catch(() => {
-        toast.error("The conversation couldn’t be opened.");
+        toast.error(m.composer_open_conversation_failed());
         return false;
       });
 

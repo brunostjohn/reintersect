@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { GithubReferenceDetails } from "@reintersect/effect/schema";
+  import { m } from "@reintersect/copy/messages";
   import { githubActionState, githubDuration } from "./GithubPresentation";
   import GithubStatusIcon from "./GithubStatusIcon.svelte";
 
@@ -12,14 +13,14 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the stage list.) -->
 <section
-  aria-label="Job stages"
+  aria-label={m.editor_references_github_job_stages_label()}
   tabindex="0"
   class="max-h-48 overflow-y-auto overscroll-contain rounded-lg bg-black/[0.04] p-2.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring dark:bg-black/25"
 >
   {#if details.steps?.length}
     <ol
       class="flex list-none flex-col gap-2 p-0 text-[13px] text-muted-foreground"
-      aria-label="Job steps"
+      aria-label={m.editor_references_github_job_steps_label()}
     >
       {#each details.steps as step (step.number)}
         {@const state = githubActionState(step.status, step.conclusion)}
@@ -40,11 +41,13 @@
     </ol>
   {:else if details.steps === null}
     <p class="text-xs text-muted-foreground">
-      Step details unavailable. Open in GitHub to see the job.
+      {m.editor_references_github_steps_unavailable()}
     </p>
   {:else}
     <p class="text-xs text-muted-foreground">
-      {details.status === "completed" ? "No steps reported for this job." : "No steps yet."}
+      {details.status === "completed"
+        ? m.editor_references_github_steps_empty_completed()
+        : m.editor_references_github_steps_empty()}
     </p>
   {/if}
 </section>

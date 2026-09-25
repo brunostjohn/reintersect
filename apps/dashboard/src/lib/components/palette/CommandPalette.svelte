@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SearchResult } from "$lib/search/types";
   import type { SearchAnswerStore } from "./answer";
+  import { m } from "@reintersect/copy/messages";
   import { Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { untrack } from "svelte";
@@ -113,9 +114,9 @@
       hideHandle
       class="left-0 top-0 mt-0 h-[100dvh] max-h-[100dvh] w-screen overflow-hidden rounded-none border-0 bg-primary-foreground p-0 pt-[env(safe-area-inset-top)] text-primary"
     >
-      <Drawer.Title class="sr-only">Search</Drawer.Title>
+      <Drawer.Title class="sr-only">{m.palette_title()}</Drawer.Title>
       <Drawer.Description class="sr-only">
-        Find conversations, people, circles, decisions, and files.
+        {m.palette_description_mobile()}
       </Drawer.Description>
       {@render panel(true)}
     </Drawer.Content>
@@ -126,9 +127,9 @@
       hideClose
       class="top-[12%] w-[min(calc(100vw-2rem),42rem)] max-w-none translate-y-0 gap-0 overflow-hidden rounded-xl border-card-foreground/15 bg-primary-foreground p-0 text-primary shadow-lg sm:rounded-xl data-[state=closed]:![--tw-exit-translate-y:-0.5rem] data-[state=open]:![--tw-enter-translate-y:-0.5rem]"
     >
-      <Dialog.Title class="sr-only">Search</Dialog.Title>
+      <Dialog.Title class="sr-only">{m.palette_title()}</Dialog.Title>
       <Dialog.Description class="sr-only">
-        Find conversations, people, circles, decisions, and files, or ask a question.
+        {m.palette_description_desktop()}
       </Dialog.Description>
       {@render panel(false)}
     </Dialog.Content>

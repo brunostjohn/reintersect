@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SavedDraftCircles, SavedDraftRow } from "$lib/components/drafts/draftDisplay";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import { m } from "@reintersect/copy/messages";
   import { Timestamp } from "@reintersect/ui";
   import {
     draftCircle,
@@ -51,13 +52,13 @@
             {circle.name}
           </span>
         {:else}
-          <span class="text-xs text-muted-foreground/70">No circle</span>
+          <span class="text-xs text-muted-foreground/70">{m.composer_drafts_card_no_circle()}</span>
         {/if}
         <Timestamp
           time={draft.updatedAt}
           format="compact"
           size="xs"
-          tooltipPrefix="Last edited"
+          tooltipPrefix={m.composer_drafts_card_last_edited()}
           class="ml-auto cursor-default tabular-nums text-muted-foreground/80"
         />
       </div>
@@ -67,8 +68,8 @@
     type="button"
     {...testIdProps("deleteDraftButton")}
     class="absolute right-4 top-4 inline-flex size-8 items-center justify-center rounded-full bg-card/90 text-muted-foreground/60 opacity-0 transition-[background-color,color,opacity] duration-150 hover:bg-muted hover:text-destructive-foreground group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    aria-label="Delete draft"
-    title="Delete draft"
+    aria-label={m.composer_drafts_delete_draft()}
+    title={m.composer_drafts_delete_draft()}
     onclick={() => onDelete(title)}
   >
     <Trash2 class="size-3.5" strokeWidth={2} />

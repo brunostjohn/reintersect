@@ -35,6 +35,7 @@ Load the relevant `.agents/skills/<name>/SKILL.md` before acting. Important rout
 | Virtualized list surfaces, prefetches, skeletons, or row interactivity | `zero-frontend` |
 | Svelte files | `svelte-code-writer` and `svelte5-best-practices` |
 | Blank-line rhythm in any source file | `whitespace-rhythm` |
+| User-visible copy, the message catalog, ICU plurals, and the copy audit | `app-copy` |
 | BullMQ jobs | `background-jobs` |
 | AI eval CLI, prompts, models, judges, corpora, tool calls, system prompts, and Decisions evaluations | `ai-evals` |
 | User-observable outcomes and product analytics | `product-analytics` |
@@ -60,6 +61,13 @@ Report stale instructions; update them only when the task scope includes them.
   constraints in naming, types, structure, `docs/`, or the relevant skill.
 - Machine directives such as `biome-ignore`, `svelte-ignore`, `@ts-expect-error`, and
   `@vitest-environment` remain allowed when required.
+
+### Product copy
+
+- All product copy (labels, toasts, aria text, page titles, placeholders) lives in
+  `packages/copy/messages/en/<area>.json` and is referenced with `m.<key>()` from
+  `@reintersect/copy/messages`; never hardcode English in components or helpers. Plurals are ICU
+  messages. Load `app-copy` for the conventions; `pnpm lint:copy` fails CI on any literal.
 
 ### Product analytics
 

@@ -7,6 +7,7 @@
   import type { floatingReplyPane } from "./floatingReplyPane.svelte";
   import type { ConversationEvent } from "./types";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { createUlid } from "@reintersect/database/ulid";
   import { actorDisplayName } from "@reintersect/effect/clientUtils";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
@@ -91,8 +92,8 @@
 
   const tiptap = createTiptap({
     type: "comments",
-    placeholder: "Leave a reply...",
-    editorLabel: "Reply",
+    placeholder: m.circles_reply_placeholder(),
+    editorLabel: m.circles_reply_editor_label(),
     editorClass: "px-6",
     onSend: () => handleSend(),
     onEmptyEscape: () => {
@@ -120,8 +121,10 @@
     return author?.member?.user?.firstName?.trim() || actorDisplayName(author, "");
   });
   const targetLabel = $derived.by(() => {
-    if (targetError) return "Could not load thread";
-    return targetName ? `Replying to ${targetName}’s thread` : "Replying to thread";
+    if (targetError) return m.circles_reply_target_load_failed();
+    return targetName
+      ? m.circles_reply_target_named_thread({ name: targetName })
+      : m.circles_reply_target_thread();
   });
 
   watch(
@@ -146,7 +149,7 @@
     if (!targetId || target.stale || !target.complete || target.error || target.current?.reply)
       return;
     composer.clearFloatingTarget();
-    toast.info("This thread is no longer available. Your draft is now replying to the post.");
+    toast.info(m.circles_reply_target_thread_unavailable());
   });
 
   const clearTarget = () => {
@@ -181,14 +184,14 @@
       restore();
       return;
     }
-    const notice = toast.error("Your reply wasn’t sent. Your new draft is safe.", {
+    const notice = toast.error(m.circles_reply_unsent_notice(), {
       duration: Number.POSITIVE_INFINITY,
       action: {
-        label: "Restore unsent reply",
+        label: m.circles_reply_restore_unsent(),
         onClick: (event) => {
           event.preventDefault();
           if (!getDocStatus(tiptap.editor.state.doc).isEmpty) {
-            toast.info("Send or clear your current draft before restoring the unsent reply.");
+            toast.info(m.circles_reply_restore_blocked());
             return;
           }
           restore();
@@ -200,7 +203,7 @@
 
   const send = useZeroMutation(() => ({
     mutator: mutators.comment.create,
-    errorMessage: "Failed to send reply",
+    errorMessage: m.circles_reply_send_failed(),
     onMutate: () => {
       resolvingReplySend = decisions.enabled && resolveOnSend;
       return {

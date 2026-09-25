@@ -3,6 +3,7 @@
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import LockKeyhole from "@lucide/svelte/icons/lock-keyhole";
+  import { m } from "@reintersect/copy/messages";
   import { cn, Drawer, HoverCard, mergeProps, useIsPhone } from "@reintersect/ui";
   import { onDestroy, type Snippet } from "svelte";
 
@@ -130,7 +131,7 @@
     <span
       class="text-muted-foreground flex size-3 shrink-0 items-center justify-center"
       data-mention-unavailable
-      aria-label={`${typeLabel} mention unavailable`}
+      aria-label={m.mentions_shell_unavailable_label({ typeLabel })}
       title={unavailableTitle}
     >
       <LockKeyhole class="size-3" aria-hidden="true" />
@@ -139,15 +140,15 @@
     <span
       class="text-destructive flex size-3 shrink-0 items-center justify-center"
       data-mention-error
-      aria-label={`${typeLabel} mention could not be loaded`}
-      title="This mention could not be loaded"
+      aria-label={m.mentions_shell_error_label({ typeLabel })}
+      title={m.mentions_shell_error_title()}
     >
       <CircleAlert class="size-3" aria-hidden="true" />
     </span>
   {:else if status === "unsupported"}
     <span
       class="text-muted-foreground flex size-3 shrink-0 items-center justify-center"
-      aria-label="Unsupported mention type"
+      aria-label={m.mentions_shell_unsupported_label()}
       title={unavailableTitle}
     >
       <CircleHelp class="size-3" aria-hidden="true" />
@@ -164,7 +165,9 @@
     </Drawer.Trigger>
 
     <Drawer.Content class="max-h-[85dvh] overflow-hidden">
-      <Drawer.Title class="sr-only">{accessibleLabel} mention details</Drawer.Title>
+      <Drawer.Title class="sr-only">
+        {m.mentions_shell_details_label({ label: accessibleLabel })}
+      </Drawer.Title>
       <div class="min-h-0 overflow-y-auto pb-6 pt-2">{@render details()}</div>
     </Drawer.Content>
   </Drawer.Root>
@@ -183,7 +186,7 @@
       align="start"
       sideOffset={6}
       role="dialog"
-      aria-label={`${accessibleLabel} mention details`}
+      aria-label={m.mentions_shell_details_label({ label: accessibleLabel })}
       onpointerenter={beginDetails}
       onfocusin={focusDetails}
       onfocusout={scheduleClose}
@@ -213,7 +216,7 @@
       {...clipboardAttrs}
       type="button"
       class={chipClass}
-      aria-label={`${typeLabel} mention: ${accessibleLabel}`}
+      aria-label={m.mentions_shell_chip_label({ typeLabel, label: accessibleLabel })}
       aria-haspopup="dialog"
       aria-expanded={open}
     >
@@ -226,7 +229,7 @@
       href={actionable ? href : undefined}
       draggable="false"
       class={chipClass}
-      aria-label={`${typeLabel} mention: ${accessibleLabel}`}
+      aria-label={m.mentions_shell_chip_label({ typeLabel, label: accessibleLabel })}
       aria-haspopup="dialog"
       aria-expanded={open}
     >

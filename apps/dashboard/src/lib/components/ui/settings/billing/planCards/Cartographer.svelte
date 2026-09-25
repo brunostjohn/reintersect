@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { BillingPlanSubscription } from "$lib/trial";
   import Telescope from "@lucide/svelte/icons/telescope";
+  import { m } from "@reintersect/copy/messages";
   import { Card } from "@reintersect/ui";
   import { LightPillar } from "$lib/components/ui/settings/billing/planCards/lightPillar";
 
@@ -20,15 +21,21 @@
   const cancelWhen = $derived(sub.cancelAt ? new Date(sub.cancelAt).toLocaleDateString() : null);
 
   const billingText = $derived.by(() => {
-    if (!cancelled) {
-      return nextBillingDate
-        ? `Billed ${isAnnual ? "annually" : "monthly"}. Next billing date: ${nextBillingDate}.`
-        : `Billed ${isAnnual ? "annually" : "monthly"}.`;
+    if (!cancelled && nextBillingDate) {
+      return isAnnual
+        ? m.billing_plan_cartographer_billed_annually_next_date({ nextBillingDate })
+        : m.billing_plan_cartographer_billed_monthly_next_date({ nextBillingDate });
     }
 
-    return cancelWhen
-      ? `Billed ${isAnnual ? "annually" : "monthly"}. Canceling at: ${cancelWhen}.`
-      : `Billed ${isAnnual ? "annually" : "monthly"}.`;
+    if (cancelled && cancelWhen) {
+      return isAnnual
+        ? m.billing_plan_cartographer_billed_annually_canceling({ cancelWhen })
+        : m.billing_plan_cartographer_billed_monthly_canceling({ cancelWhen });
+    }
+
+    return isAnnual
+      ? m.billing_plan_cartographer_billed_annually()
+      : m.billing_plan_cartographer_billed_monthly();
   });
 </script>
 
@@ -37,16 +44,17 @@
 >
   <LightPillar pillarRotation={50} topColor="#9068F7" bottomColor="#9068F7" />
   <Card.Header>
-    <Card.Title class="flex items-center gap-2"> <Telescope />Cartographer </Card.Title>
+    <Card.Title class="flex items-center gap-2">
+      <Telescope />{m.billing_plan_cartographer_title()}
+    </Card.Title>
     <Card.Description class="max-w-[70%]">
-      Everything. Unlimited. At the rate reserved for those who arrived first. The Cartographer
-      programme is how we build the next decade of human potential - together.
+      {m.billing_plan_cartographer_description()}
     </Card.Description>
   </Card.Header>
   <Card.Content>
     <p>
       <sup class="text-2xl font-semibold">$</sup><span class="text-5xl font-bold">{price}</span
-      ><span class="text-sm">/seat</span>
+      ><span class="text-sm">{m.billing_plan_per_seat()}</span>
     </p>
   </Card.Content>
   <Card.Footer> <p class="text-sm text-primary/50">{billingText}</p> </Card.Footer>

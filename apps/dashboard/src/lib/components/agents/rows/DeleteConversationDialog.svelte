@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { buttonVariants, ResponsiveDialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useZeroMutation } from "$lib/components/zero";
@@ -13,7 +14,7 @@
   let { conversationId, open = $bindable(), onDeleted }: Props = $props();
 
   const deleteConversation = useZeroMutation(() => ({
-    errorMessage: "Failed to delete conversation",
+    errorMessage: m.common_feedback_delete_conversation_failed(),
     mutator: mutators.ai.deleteConversation,
     onSuccess: () => {
       open = false;
@@ -25,14 +26,14 @@
 <ResponsiveDialog.Root variant="alert" bind:open>
   <ResponsiveDialog.Content>
     <ResponsiveDialog.Header>
-      <ResponsiveDialog.Title>Delete conversation</ResponsiveDialog.Title>
+      <ResponsiveDialog.Title>{m.common_actions_delete_conversation()}</ResponsiveDialog.Title>
       <ResponsiveDialog.Description>
-        Are you sure you want to delete this conversation? This action cannot be undone.
+        {m.agents_delete_description()}
       </ResponsiveDialog.Description>
     </ResponsiveDialog.Header>
     <ResponsiveDialog.Footer>
       <ResponsiveDialog.Cancel disabled={deleteConversation.isPending}>
-        Cancel
+        {m.common_actions_cancel()}
       </ResponsiveDialog.Cancel>
       <ResponsiveDialog.Action
         class={buttonVariants({ variant: "destructive" })}
@@ -41,9 +42,9 @@
       >
         {#if deleteConversation.isPending}
           <LoaderCircle class="size-4 animate-spin" />
-          Deleting…
+          {m.common_status_deleting()}
         {:else}
-          Delete
+          {m.common_actions_delete()}
         {/if}
       </ResponsiveDialog.Action>
     </ResponsiveDialog.Footer>

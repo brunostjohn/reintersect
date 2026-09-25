@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Attachment } from "svelte/attachments";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import { m } from "@reintersect/copy/messages";
 
   interface Props {
     description: string;
@@ -57,7 +58,7 @@
       type="button"
       class="inline-flex size-10 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       aria-expanded={expanded}
-      aria-label={expanded ? "Collapse circle description" : "Expand circle description"}
+      aria-label={expanded ? m.circles_description_collapse() : m.circles_description_expand()}
       onclick={toggleExpanded}
     >
       <ChevronDown class={`size-3.5 ${expanded ? "rotate-180" : ""}`} />

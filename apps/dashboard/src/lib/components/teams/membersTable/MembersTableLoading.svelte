@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Skeleton } from "@reintersect/ui";
 
   interface Props {
@@ -11,7 +12,7 @@
 {#if isPhone}
   <div
     class="overflow-hidden rounded-xl border border-muted-foreground/20"
-    aria-label="Loading circle members"
+    aria-label={m.circles_members_loading()}
     aria-busy="true"
   >
     {#each ["member-1", "member-2", "member-3"] as row, index (row)}
@@ -32,7 +33,7 @@
 {:else}
   <div
     class="overflow-hidden rounded-xl border border-muted-foreground/20"
-    aria-label="Loading circle members"
+    aria-label={m.circles_members_loading()}
     aria-busy="true"
   >
     <div class="grid h-10 grid-cols-[10rem_1fr_11rem_4.5rem] items-center gap-5 border-b px-5">

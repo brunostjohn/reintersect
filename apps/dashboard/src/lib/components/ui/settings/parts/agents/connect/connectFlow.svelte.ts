@@ -1,4 +1,5 @@
 import type { SetupFlow, SetupFlowKind } from "@reintersect/effect/schema";
+import { m } from "@reintersect/copy/messages";
 import { Match } from "effect";
 
 export type ConnectStep = 1 | 2;
@@ -33,17 +34,13 @@ export const isRecoverableInPlace = (failure: ConnectFailure) =>
 
 export const failureMessage = (failure: ConnectFailure) =>
   Match.value(failure).pipe(
-    Match.tag(
-      "InvalidGrant",
-      () => "Couldn't read a code out of that. Copy the whole thing again from the tab you opened.",
+    Match.tag("InvalidGrant", () => m.settings_agents_connect_failure_invalid_grant()),
+    Match.tag("GrantRejected", () => m.settings_agents_connect_failure_grant_rejected()),
+    Match.tag("SessionExpired", () => m.settings_agents_connect_failure_session_expired()),
+    Match.tag("ProviderUnreachable", () =>
+      m.settings_agents_connect_failure_provider_unreachable(),
     ),
-    Match.tag(
-      "GrantRejected",
-      () => "The provider turned that code down. It may already have been used.",
-    ),
-    Match.tag("SessionExpired", () => "This request took too long. Start again to get a new code."),
-    Match.tag("ProviderUnreachable", () => "Couldn't reach the provider. Try again in a moment."),
-    Match.tag("Unknown", () => "Something went wrong connecting your account."),
+    Match.tag("Unknown", () => m.settings_agents_connect_failure_unknown()),
     Match.exhaustive,
   );
 

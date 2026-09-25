@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { getContext, setContext } from "svelte";
 
 export interface ProviderConfig {
@@ -44,18 +45,18 @@ export function getOpenInContext(): OpenInContextClass {
 
 export const providers = {
   github: {
-    title: "Open in GitHub",
+    title: m.common_actions_open_in_provider({ provider: "GitHub" }),
     createUrl: (url: string) => url,
   },
   scira: {
-    title: "Open in Scira",
+    title: m.common_actions_open_in_provider({ provider: "Scira" }),
     createUrl: (q: string) =>
       `https://scira.ai/?${new URLSearchParams({
         q,
       })}`,
   },
   chatgpt: {
-    title: "Open in ChatGPT",
+    title: m.common_actions_open_in_provider({ provider: "ChatGPT" }),
     createUrl: (q: string) =>
       `https://chatgpt.com/?${new URLSearchParams({
         hints: "search",
@@ -63,21 +64,22 @@ export const providers = {
       })}`,
   },
   claude: {
-    title: "Open in Claude",
+    title: m.common_actions_open_in_provider({ provider: "Claude" }),
     createUrl: (q: string) =>
       `https://claude.ai/new?${new URLSearchParams({
         q,
       })}`,
   },
   t3: {
-    title: "Open in T3 Chat",
+    // i18n-ignore: product name
+    title: m.common_actions_open_in_provider({ provider: "T3 Chat" }),
     createUrl: (q: string) =>
       `https://t3.chat/new?${new URLSearchParams({
         q,
       })}`,
   },
   v0: {
-    title: "Open in v0",
+    title: m.common_actions_open_in_provider({ provider: "v0" }),
     createUrl: (q: string) =>
       `https://v0.app?${new URLSearchParams({
         q,

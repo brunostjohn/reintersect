@@ -3,6 +3,7 @@
   import type { UnfinishedConversation } from "./useSuggestionSignals.svelte";
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, DropdownContextMenu, Shimmer, Timestamp } from "@reintersect/ui";
   import { resolve } from "$app/paths";
   import { useConversationReadState } from "$lib/components/agents/hooks";
@@ -99,7 +100,7 @@
               </span>
             {/if}
             {#if row.isRunning}
-              <span class="sr-only">Responding</span>
+              <span class="sr-only">{m.agents_row_responding()}</span>
             {/if}
             {#if readState.hasUnread}
               <UnreadDot
@@ -131,7 +132,7 @@
           variant="ghost"
           size="icon"
           disabled={!interactive.ready}
-          aria-label="Hide from this list"
+          aria-label={m.agents_continuity_hide()}
           class="absolute right-3 top-1/2 size-8 -translate-y-1/2 rounded-full text-muted-foreground hover:text-foreground"
           onclick={() => onDismiss(row, position)}
         >
@@ -143,7 +144,7 @@
   <DropdownContextMenu.Content>
     <DropdownContextMenu.Item onSelect={() => onDismiss(row, position)}>
       <EyeOff class="mr-2 size-4" />
-      <span>Hide from this list</span>
+      <span>{m.agents_continuity_hide()}</span>
     </DropdownContextMenu.Item>
   </DropdownContextMenu.Content>
 </DropdownContextMenu.Root>

@@ -1,6 +1,6 @@
 import type { ContinuityRow } from "./engine";
+import { m } from "@reintersect/copy/messages";
 import { relativeAge } from "@reintersect/ui/relativeAge";
-import { pluralize } from "$lib/components/agents/parts/sentence";
 
 export interface ContinuityReasonLine {
   readonly label: string | null;
@@ -14,8 +14,8 @@ export interface ContinuityReasonOptions {
 }
 
 const todoLabel = (row: ContinuityRow) => {
-  if (row.nextTodo !== null) return `Next · ${row.nextTodo}`;
-  if (row.openTodoCount > 0) return `${pluralize(row.openTodoCount, "todo")} left`;
+  if (row.nextTodo !== null) return m.agents_continuity_next_todo({ todo: row.nextTodo });
+  if (row.openTodoCount > 0) return m.agents_continuity_todos_left({ count: row.openTodoCount });
 
   return null;
 };
@@ -26,23 +26,33 @@ const pullRequestRef = (row: ContinuityRow) =>
 export const pullRequestBadgeLabel = (row: ContinuityRow) => {
   if (row.pullRequest === null) return null;
 
-  return row.pullRequest.state === "draft" ? "Draft PR" : "Open PR";
+  return row.pullRequest.state === "draft"
+    ? m.agents_continuity_draft_pr()
+    : m.agents_continuity_open_pr();
 };
 
 export const continuityReason = ({ row, now }: ContinuityReasonOptions): ContinuityReasonLine => {
   if (row.reason === "running") {
-    return { label: "Working now", mono: pullRequestRef(row), shimmer: true };
+    return { label: m.agents_continuity_working_now(), mono: pullRequestRef(row), shimmer: true };
   }
   if (row.reason === "failed") {
-    return { label: "Last reply failed", mono: pullRequestRef(row), shimmer: false };
+    return {
+      label: m.agents_status_last_reply_failed(),
+      mono: pullRequestRef(row),
+      shimmer: false,
+    };
   }
   if (row.reason === "unreadReply") {
-    return { label: "Replied while you were away", mono: pullRequestRef(row), shimmer: false };
+    return {
+      label: m.agents_continuity_replied_while_away(),
+      mono: pullRequestRef(row),
+      shimmer: false,
+    };
   }
   if (row.reason === "recent") {
     const relative = relativeAge(row.lastMessageAt, now);
 
-    return { label: `Last active ${relative}`, mono: null, shimmer: false };
+    return { label: m.agents_continuity_last_active({ relative }), mono: null, shimmer: false };
   }
 
   return { label: todoLabel(row), mono: pullRequestRef(row), shimmer: false };

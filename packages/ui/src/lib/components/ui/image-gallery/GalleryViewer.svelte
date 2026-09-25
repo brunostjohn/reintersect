@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { GalleryItem, GalleryRequest } from "./types.ts";
+  import { m } from "@reintersect/copy/messages";
   import { Dialog } from "bits-ui";
   import { createGalleryViewer } from "./createGalleryViewer.svelte.ts";
   import GalleryControls from "./GalleryControls.svelte";
@@ -49,15 +50,15 @@
       onCloseAutoFocus={gallery.restoreFocus}
       onEscapeKeydown={(event) => { event.preventDefault(); gallery.close(); }}
     >
-      <Dialog.Title class="sr-only">Image viewer</Dialog.Title>
-      <Dialog.Description class="sr-only"
-        >Pinch or double-tap to zoom. Drag to pan. Use the arrows to view other images.</Dialog.Description
-      >
+      <Dialog.Title class="sr-only">{m.ui_gallery_viewer_title()}</Dialog.Title>
+      <Dialog.Description class="sr-only">{m.ui_gallery_viewer_description()}</Dialog.Description>
       <div bind:this={container} tabindex="-1" class="image-gallery-container"></div>
       {#if !gallery.ready}
-        <div class="image-gallery-loading" role="status">Opening image…</div>
+        <div class="image-gallery-loading" role="status">{m.ui_gallery_opening_image()}</div>
       {/if}
-      <p class="sr-only" aria-live="polite">Image {gallery.activeIndex + 1} of {images.length}</p>
+      <p class="sr-only" aria-live="polite">
+        {m.ui_gallery_position({ current: gallery.activeIndex + 1, total: images.length })}
+      </p>
       <GalleryControls
         image={gallery.activeImage}
         {actions}

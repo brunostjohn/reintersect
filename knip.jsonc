@@ -65,6 +65,9 @@
         "scripts/*.mjs"
       ]
     },
+    "packages/copy": {
+      "ignore": ["src/paraglide/**"]
+    },
     "packages/ui": {
       "ignore": [
         "src/lib/components/ui/**/*.ts",

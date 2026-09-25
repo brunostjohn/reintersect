@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PickerCell } from "#lib/components/emojiPicker/types.js";
   import Plus from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import CustomEmojiImage from "#lib/components/emojiPicker/CustomEmojiImage.svelte";
   import {
     COMPACT_COLUMN_COUNT,
@@ -107,7 +108,7 @@
                 <button
                   {...props}
                   type="button"
-                  aria-label="Add emoji"
+                  aria-label={m.common_actions_add_emoji()}
                   class={cellButtonClass}
                   onclick={() => onSelect(cell, row.sectionId)}
                 >
@@ -123,7 +124,9 @@
               {/snippet}
             </Tooltip.Trigger>
             <Tooltip.Portal>
-              <Tooltip.Content class="[@media(pointer:coarse)]:hidden">Add emoji</Tooltip.Content>
+              <Tooltip.Content class="[@media(pointer:coarse)]:hidden"
+                >{m.common_actions_add_emoji()}</Tooltip.Content
+              >
             </Tooltip.Portal>
           </Tooltip.Root>
         {/if}

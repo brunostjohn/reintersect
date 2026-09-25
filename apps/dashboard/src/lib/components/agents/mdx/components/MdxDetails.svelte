@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { m } from "@reintersect/copy/messages";
   import { boolAttr, stringAttr } from "$lib/components/agents/mdx/attrs";
 
   interface Props {
@@ -10,7 +11,7 @@
 
   const { props: attributes, children }: Props = $props();
 
-  const title = $derived(stringAttr(attributes.title) ?? "Details");
+  const title = $derived(stringAttr(attributes.title) ?? m.agents_mdx_details_default_title());
   const open = $derived(boolAttr(attributes.open));
 </script>
 

@@ -2,6 +2,7 @@
   import type { JSONContent } from "@tiptap/core";
   import type { CirclePost } from "$lib/components/teams/types";
   import Gavel from "@lucide/svelte/icons/gavel";
+  import { m } from "@reintersect/copy/messages";
   import { decisionSummaryDocument } from "@reintersect/decisions";
   import { conversationPath } from "@reintersect/effect/schema";
   import {
@@ -72,7 +73,7 @@
   );
   const latestAmbientActivityId = $derived(post.activity?.[0]?.id);
   const ambientActivityLabel = $derived.by(() => {
-    if (post.subscribers?.hasUnreadActivity) return "New activity";
+    if (post.subscribers?.hasUnreadActivity) return m.common_labels_new_activity();
     if (
       lastLookActivityId === undefined ||
       latestAmbientActivityId === undefined ||
@@ -82,7 +83,9 @@
       return null;
     }
 
-    return latestAmbientActivityId === feedEventId ? "New post" : "New activity";
+    return latestAmbientActivityId === feedEventId
+      ? m.circles_post_preview_new_post()
+      : m.common_labels_new_activity();
   });
 
   const openPost = () => {
@@ -188,8 +191,7 @@
               {#if author.kind === "app"}
                 <span class="inline-flex items-center gap-1.5">{author.name}<AppChip /></span>
               {:else}
-                {author.name}
-                posted...
+                {m.circles_post_preview_posted({ name: author.name })}
               {/if}
             </p>
             {#if author.subtitle}
@@ -207,7 +209,7 @@
             {#if decision}
               <Badge variant="secondary" class="select-none gap-1.5 rounded-full font-medium">
                 <Gavel class="size-3 text-muted-foreground" />
-                Resolved
+                {m.circles_post_preview_resolved()}
               </Badge>
             {/if}
             <Timestamp
@@ -242,7 +244,9 @@
             <div class="pointer-events-none relative px-4 pt-3 sm:px-6">
               <div class="flex items-center gap-2 text-muted-foreground">
                 <Gavel class="size-3.5" />
-                <p class="text-[11px] font-semibold uppercase tracking-[0.08em]">Decision</p>
+                <p class="text-[11px] font-semibold uppercase tracking-[0.08em]">
+                  {m.common_labels_decision()}
+                </p>
               </div>
               <p
                 class="mt-1.5 text-[14px] font-semibold leading-snug text-foreground [text-wrap:pretty]"

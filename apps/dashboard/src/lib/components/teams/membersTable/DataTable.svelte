@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Input, IsPhone } from "@reintersect/ui";
   import InviteTrigger from "$lib/components/teams/InviteTrigger.svelte";
   import MemberDrawer from "$lib/components/teams/membersTable/MemberDrawer.svelte";
@@ -14,6 +15,7 @@
   }
 
   const { slug }: Props = $props();
+
   const isPhone = new IsPhone();
   const controller = useMembersTable(() => ({ slug }));
 </script>
@@ -21,7 +23,7 @@
 <div aria-busy={controller.refreshing}>
   <div class="flex items-center gap-3 pb-4">
     <Input
-      placeholder="Filter names or emails..."
+      placeholder={m.circles_members_filter_placeholder()}
       class="h-9 min-w-0 flex-1 rounded-md bg-transparent text-base md:max-w-80 md:text-[13px]"
       bind:value={controller.searchValue}
       disabled={controller.controlsDisabled}

@@ -69,6 +69,7 @@ export const auth = createAuthClient({
 
         scope.setFingerprint([request.url.toString(), request.method, error.status.toString()]);
 
+        // i18n-ignore: Sentry capture text, never rendered
         const msg = error.statusText ?? error.message ?? "Unknown error";
 
         if (!msg.includes("No error message"))

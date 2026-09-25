@@ -1,4 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandlerFactory } from "$lib/utils";
@@ -16,7 +17,7 @@ interface MutationOutcome {
 export const useConversationShares = (inputs: () => ConversationSharesInputs) => {
   const z = useZero();
 
-  const reportFailure = standardErrorHandlerFactory("Couldn't update sharing");
+  const reportFailure = standardErrorHandlerFactory(m.agents_share_update_failed());
 
   const watchServer = (server: Promise<MutationOutcome>) => {
     server.then((result) => {

@@ -2,6 +2,7 @@ import type { AgentErrorData, AgentUIMessage } from "@reintersect/background-job
 import type { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
 import { Chat } from "@ai-sdk/svelte";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { captureException } from "@sentry/sveltekit";
 import { AgentDevtoolsSeamTransport } from "$lib/components/agents/devtools";
 import { AgentTailEvents } from "$lib/components/agents/model";
@@ -180,8 +181,8 @@ export class ConversationSession {
       kind: "internal",
       phase: "failed",
       provider: null,
-      title: "Couldn't send that message",
-      detail: `The message was rejected before it reached the ${useAgentNoun().lower}. It has not been charged.`,
+      title: m.errors_agent_send_rejected_title(),
+      detail: m.errors_agent_send_rejected_detail({ noun: useAgentNoun().lower }),
       retryable: false,
     };
   };

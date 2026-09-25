@@ -1,3 +1,4 @@
+// i18n-ignore-file: provider product names used as data
 import type { OnboardingFlow } from "$lib/components/onboarding/steps";
 
 export interface SuggestedToolkit {

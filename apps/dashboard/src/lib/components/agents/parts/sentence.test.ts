@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  lowerFirst,
-  ongoingLabel,
-  pluralize,
-  settledLabel,
-} from "$lib/components/agents/parts/sentence";
+import { lowerFirst, ongoingLabel, settledLabel } from "$lib/components/agents/parts/sentence";
 
 describe("settledLabel", () => {
   it("supplies the period a model-written tail left off", () => {
@@ -59,20 +54,6 @@ describe("ongoingLabel", () => {
 
   it("trims a half-streamed heading so no gap opens before the ellipsis", () => {
     expect(ongoingLabel("Planning the retry ladder ")).toBe("Planning the retry ladder…");
-  });
-});
-
-describe("pluralize", () => {
-  it("keeps the noun singular for one", () => {
-    expect(pluralize(1, "reviewer")).toBe("1 reviewer");
-  });
-
-  it("adds an s for any other count", () => {
-    expect(pluralize(2, "reviewer")).toBe("2 reviewers");
-  });
-
-  it("uses the given plural when an s would be wrong", () => {
-    expect(pluralize(3, "entry", "entries")).toBe("3 entries");
   });
 });
 

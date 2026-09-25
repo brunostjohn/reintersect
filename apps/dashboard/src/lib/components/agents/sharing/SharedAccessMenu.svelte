@@ -2,6 +2,7 @@
   import type { ShareConversation } from "./types";
   import type { ConversationShares } from "./useConversationShares.svelte";
   import UserRoundPlus from "@lucide/svelte/icons/user-round-plus";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import SharedAccessList from "./SharedAccessList.svelte";
 
@@ -32,6 +33,6 @@
     <span class="grid w-6 place-items-center text-muted-foreground"
       ><UserRoundPlus class="size-4" /></span
     >
-    Add people or circles
+    {m.agents_share_add_people()}
   </Button>
 {/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import CircleHelp from "@lucide/svelte/icons/circle-help";
+  import { m } from "@reintersect/copy/messages";
   import { captureMessage } from "@sentry/svelte";
   import { onMount } from "svelte";
   import MentionShell from "./MentionShell.svelte";
@@ -28,11 +29,11 @@
   {id}
   {label}
   {serializedType}
-  typeLabel="Unknown"
+  typeLabel={m.mentions_type_unknown()}
   {emoji}
   {contextLabel}
   status="unsupported"
-  unavailableTitle="This mention type isn’t supported yet"
+  unavailableTitle={m.mentions_unsupported_type()}
   class={className}
 >
   {#snippet chip()}
@@ -52,7 +53,7 @@
       <div class="min-w-0">
         <p class="truncate text-sm font-medium leading-tight">{label}</p>
         <p class="text-muted-foreground mt-1 text-xs leading-tight">
-          This mention type isn’t supported yet
+          {m.mentions_unsupported_type()}
         </p>
       </div>
     </div>

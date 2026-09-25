@@ -2,6 +2,7 @@
   import Pencil from "@lucide/svelte/icons/pencil";
   import Smile from "@lucide/svelte/icons/smile";
   import Trash2 from "@lucide/svelte/icons/trash-2";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
   import MessageBoardPostReactionPicker from "$lib/components/teams/MessageBoardPostReactionPicker.svelte";
   import { createNonPropagatingHandler } from "$lib/utils";
@@ -47,7 +48,7 @@
                   variant="ghost"
                   disabled={false}
                   class={cn(actionButtonClass, open && "text-primary")}
-                  aria-label="Add reaction"
+                  aria-label={m.common_actions_add_reaction()}
                 >
                   <Smile class="!size-4" />
                 </Button>
@@ -57,7 +58,7 @@
         </div>
       {/snippet}
     </Tooltip.Trigger>
-    <Tooltip.Content>Add reaction</Tooltip.Content>
+    <Tooltip.Content>{m.common_actions_add_reaction()}</Tooltip.Content>
   </Tooltip.Root>
 
   {#if isOwnMessage}
@@ -70,13 +71,13 @@
               })}
             variant="ghost"
             class={actionButtonClass}
-            aria-label="Edit message"
+            aria-label={m.dms_edit_message()}
           >
             <Pencil class="!size-4" />
           </Button>
         {/snippet}
       </Tooltip.Trigger>
-      <Tooltip.Content>Edit message</Tooltip.Content>
+      <Tooltip.Content>{m.dms_edit_message()}</Tooltip.Content>
     </Tooltip.Root>
     <Tooltip.Root>
       <Tooltip.Trigger>
@@ -87,13 +88,13 @@
               })}
             variant="ghost"
             class={actionButtonClass}
-            aria-label="Delete message"
+            aria-label={m.dms_delete_title()}
           >
             <Trash2 class="!size-4" />
           </Button>
         {/snippet}
       </Tooltip.Trigger>
-      <Tooltip.Content>Delete message</Tooltip.Content>
+      <Tooltip.Content>{m.dms_delete_title()}</Tooltip.Content>
     </Tooltip.Root>
   {/if}
 </div>

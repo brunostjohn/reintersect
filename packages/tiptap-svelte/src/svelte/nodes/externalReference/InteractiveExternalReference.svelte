@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ExternalReferenceProps } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { cn, Drawer, mergeProps, Popover, useIsPhone } from "@reintersect/ui";
   import { onDestroy } from "svelte";
   import { on } from "svelte/events";
@@ -142,9 +143,11 @@
       <Preview {reference} {adapter} fallbackTitle={label ?? title ?? identifier} />
     {:else}
       <div class="space-y-2 p-4 text-sm">
-        <p>{presentation.providerName} details aren’t available here.</p>
+        <p>
+          {m.editor_references_details_unavailable_here({ provider: presentation.providerName })}
+        </p>
         <a href={url} target="_blank" rel="noopener noreferrer" class="text-xs underline"
-          >Open in {presentation.providerName}</a
+          >{m.common_actions_open_in_provider({ provider: presentation.providerName })}</a
         >
       </div>
     {/if}
@@ -160,7 +163,10 @@
     </Drawer.Trigger>
     <Drawer.Content class="max-h-[85dvh] pt-2">
       <Drawer.Title class="sr-only"
-        >{accessibleLabel} {presentation.typeLabel} details</Drawer.Title
+        >{m.editor_references_details_label({
+          label: accessibleLabel,
+          typeLabel: presentation.typeLabel,
+        })}</Drawer.Title
       >
       <div class="min-h-0 overflow-y-auto overscroll-contain pb-6">
         {@render details()}
@@ -180,7 +186,10 @@
       align="start"
       sideOffset={6}
       role="dialog"
-      aria-label={`${accessibleLabel} ${presentation.typeLabel} details`}
+      aria-label={m.editor_references_details_label({
+        label: accessibleLabel,
+        typeLabel: presentation.typeLabel,
+      })}
       trapFocus={false}
       onOpenAutoFocus={(event) => event.preventDefault()}
       onCloseAutoFocus={(event) => event.preventDefault()}
@@ -213,7 +222,11 @@
     rel={editable ? undefined : "noopener noreferrer"}
     draggable="false"
     class={cn(EXTERNAL_REFERENCE_CHIP_CLASS, className)}
-    aria-label={`${presentation.providerName} ${presentation.typeLabel}: ${accessibleLabel}`}
+    aria-label={m.editor_references_chip_label({
+      provider: presentation.providerName,
+      typeLabel: presentation.typeLabel,
+      label: accessibleLabel,
+    })}
     aria-haspopup="dialog"
     aria-expanded={open}
     aria-busy={reference.fetching ? "true" : undefined}

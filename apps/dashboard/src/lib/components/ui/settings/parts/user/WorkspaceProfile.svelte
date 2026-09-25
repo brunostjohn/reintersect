@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import {
     HiddenJoinOfferNotice,
@@ -12,8 +13,8 @@
 </script>
 
 <SettingPartContainer
-  title="Workspace Profile"
-  description="This is how others will see you in this Workspace."
+  title={m.settings_user_nav_workspace_profile()}
+  description={m.settings_user_workspace_profile_description()}
 >
   {#if meMemberQuery.current}
     <WorkspaceProfileForm query={meMemberQuery.current} />

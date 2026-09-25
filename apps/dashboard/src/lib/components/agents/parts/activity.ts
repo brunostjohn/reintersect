@@ -1,5 +1,6 @@
 import type { PartByType } from "$lib/components/agents/parts/types";
 import type { CodingLabelSegment } from "./codingLabels";
+import { m } from "@reintersect/copy/messages";
 import { presentToolkit } from "$lib/components/connections/providerPresentation";
 import { lowerFirst, ongoingLabel, settledLabel } from "./sentence";
 
@@ -93,22 +94,25 @@ export const getTodoActivity = (part: TodoToolPart): PartActivity => {
   const completed = todos.filter(({ status }) => status === "completed").length;
 
   if (part.state === "output-error") {
-    return { icon: ALERT_ICON, label: settledLabel("Couldn't update the todos. Try again") };
+    return {
+      icon: ALERT_ICON,
+      label: settledLabel(m.agents_activity_todo_couldnt_update_todos()),
+    };
   }
 
   if (part.state === "input-streaming" || part.state === "input-available") {
     const active = todos.find(({ status }) => status === "in_progress");
     const subject = active === undefined ? "" : todoLabelOf(active, true);
 
-    return { icon, label: ongoingLabel(subject || "Updating the todos") };
+    return { icon, label: ongoingLabel(subject || m.agents_activity_todo_updating_todos()) };
   }
 
   return {
     icon,
     label: settledLabel(
       todos.length === 0
-        ? "Cleared the todos"
-        : `Updated the todos. ${completed} of ${todos.length} done`,
+        ? m.agents_activity_todo_cleared_todos()
+        : m.agents_activity_todo_updated_todos({ completed, total: todos.length }),
     ),
   };
 };
@@ -119,28 +123,39 @@ const todoProgressOf = (output: TodoToolOutput) => {
   const todos = output?.todos ?? [];
   const completed = todos.filter(({ status }) => status === "completed").length;
 
-  return todos.length === 0 ? "" : ` ${completed} of ${todos.length} done.`;
+  return todos.length === 0
+    ? ""
+    : ` ${m.agents_activity_todo_progress({ completed, total: todos.length })}`;
 };
 
 const todoSubject = (title: string | undefined) =>
-  title === undefined ? "a todo" : `the todo "${title}"`;
+  title === undefined
+    ? m.agents_activity_todo_subject_untitled()
+    : m.agents_activity_todo_subject_titled({ title });
 
 export const getAddTodoActivity = (part: PartByType<"tool-AddTodo">): PartActivity => {
   const icon = { type: "listTodo" as const };
 
   if (part.state === "output-error") {
-    return { icon: ALERT_ICON, label: settledLabel("Couldn't add the todo. Try again") };
+    return { icon: ALERT_ICON, label: settledLabel(m.agents_activity_todo_couldnt_add_todo()) };
   }
 
   const title = part.input?.title;
 
   if (part.state === "input-streaming" || part.state === "input-available") {
-    return { icon, label: ongoingLabel(title ? `Adding a todo: ${title}` : "Adding a todo") };
+    return {
+      icon,
+      label: ongoingLabel(
+        title ? m.agents_activity_todo_adding_titled({ title }) : m.agents_activity_todo_adding(),
+      ),
+    };
   }
 
   return {
     icon,
-    label: settledLabel(title ? `Added a todo: ${title}` : "Added a todo"),
+    label: settledLabel(
+      title ? m.agents_activity_todo_added_titled({ title }) : m.agents_activity_todo_added(),
+    ),
   };
 };
 
@@ -148,11 +163,11 @@ export const getMarkTodoDoneActivity = (part: PartByType<"tool-MarkTodoDone">): 
   const icon = { type: "listTodo" as const };
 
   if (part.state === "output-error") {
-    return { icon: ALERT_ICON, label: settledLabel("Couldn't update the todo. Try again") };
+    return { icon: ALERT_ICON, label: settledLabel(m.agents_activity_todo_couldnt_update_todo()) };
   }
 
   if (part.state === "input-streaming" || part.state === "input-available") {
-    return { icon, label: ongoingLabel("Checking off a todo") };
+    return { icon, label: ongoingLabel(m.agents_activity_todo_checking_off()) };
   }
 
   const output = part.output as TodoToolOutput;
@@ -160,14 +175,16 @@ export const getMarkTodoDoneActivity = (part: PartByType<"tool-MarkTodoDone">): 
 
   return {
     icon,
-    label: settledLabel(`Marked ${todoSubject(doneTitle)} done.${todoProgressOf(output)}`),
+    label: settledLabel(
+      `${m.agents_activity_todo_marked_done({ subject: todoSubject(doneTitle) })}${todoProgressOf(output)}`,
+    ),
   };
 };
 
-const TODO_STATUS_VERBS = {
-  pending: "Reopened",
-  in_progress: "Started",
-  completed: "Completed",
+const TODO_STATUS_COPY = {
+  pending: m.agents_activity_todo_reopened,
+  in_progress: m.agents_activity_todo_started,
+  completed: m.agents_activity_todo_completed,
 } as const;
 
 export const getUpdateTodoStatusActivity = (
@@ -176,43 +193,46 @@ export const getUpdateTodoStatusActivity = (
   const icon = { type: "listTodo" as const };
 
   if (part.state === "output-error") {
-    return { icon: ALERT_ICON, label: settledLabel("Couldn't update the todo. Try again") };
+    return { icon: ALERT_ICON, label: settledLabel(m.agents_activity_todo_couldnt_update_todo()) };
   }
 
   if (part.state === "input-streaming" || part.state === "input-available") {
-    return { icon, label: ongoingLabel("Updating a todo") };
+    return { icon, label: ongoingLabel(m.agents_activity_todo_updating_todo()) };
   }
 
   const output = part.output as TodoToolOutput;
   const title = output?.todos?.find((todo) => todo.id === part.input?.id)?.title;
   const status = part.input?.status;
-  const verb = status === undefined ? "Updated" : TODO_STATUS_VERBS[status];
+  const describe = status === undefined ? m.agents_activity_todo_updated : TODO_STATUS_COPY[status];
 
   return {
     icon,
-    label: settledLabel(`${verb} ${todoSubject(title)}.${todoProgressOf(output)}`),
+    label: settledLabel(`${describe({ subject: todoSubject(title) })}${todoProgressOf(output)}`),
   };
 };
 
 const getToolSearchTerminalActivity = (state: string): PartActivity | undefined => {
   if (state === "output-error") {
-    return { icon: ALERT_ICON, label: "Tool search failed." };
+    return { icon: ALERT_ICON, label: m.agents_activity_tool_search_failed() };
   }
 
   if (state === "output-denied") {
-    return { icon: BAN_ICON, label: "Tool search declined." };
+    return { icon: BAN_ICON, label: m.agents_activity_tool_search_declined() };
   }
 };
 
 type SearchQueries = NonNullable<PartByType<"tool-SearchConnectorTools">["input"]>["queries"];
 
 const getSearchSubject = (queries: SearchQueries) => {
-  if (queries === undefined || queries.length === 0) return "tools";
-  if (queries.length > 1) return `${queries.length} tools`;
+  if (queries === undefined || queries.length === 0) return m.agents_activity_tool_search_tools();
+  if (queries.length > 1)
+    return m.agents_activity_tool_search_counted_tools({ count: queries.length });
 
   const useCase = queries[0]?.use_case;
 
-  return useCase ? `a tool that can ${useCase}` : "a tool";
+  return useCase
+    ? m.agents_activity_tool_search_tool_that_can({ useCase })
+    : m.agents_activity_tool_search_a_tool();
 };
 
 export const getSearchToolsActivity = (
@@ -228,73 +248,95 @@ export const getSearchToolsActivity = (
   );
 
   if (part.state !== "output-available") {
-    return { icon, label: ongoingLabel(`Searching for ${subject}`) };
+    return { icon, label: ongoingLabel(m.agents_activity_tool_search_searching({ subject })) };
   }
 
-  return { icon, label: settledLabel(`Searched for ${subject}`) };
+  return { icon, label: settledLabel(m.agents_activity_tool_search_searched({ subject })) };
 };
 
 export const getWorkbenchActivity = (part: PartByType<"tool-ConnectorWorkbench">): PartActivity => {
   const icon = { type: "workbench" } as const;
 
-  if (part.state === "output-error") return { icon: ALERT_ICON, label: "Workbench failed." };
-  if (part.state === "output-denied") return { icon: BAN_ICON, label: "Workbench declined." };
+  if (part.state === "output-error") {
+    return { icon: ALERT_ICON, label: m.agents_activity_workbench_failed() };
+  }
+  if (part.state === "output-denied") {
+    return { icon: BAN_ICON, label: m.agents_activity_workbench_declined() };
+  }
 
   const thought = part.state === "input-streaming" ? undefined : part.input?.thought?.trim();
 
   if (part.state !== "output-available") {
-    if (!thought) return { icon, label: ongoingLabel("Using workbench") };
+    if (!thought) return { icon, label: ongoingLabel(m.agents_activity_workbench_using()) };
 
     return {
       icon,
-      label: ongoingLabel(`Using workbench to ${lowerFirst(thought)}`),
+      label: ongoingLabel(m.agents_activity_workbench_using_to({ thought: lowerFirst(thought) })),
     };
   }
 
-  if (!thought) return { icon, label: "Used workbench." };
+  if (!thought) return { icon, label: m.agents_activity_workbench_used() };
 
-  return { icon, label: settledLabel(`Used workbench to ${lowerFirst(thought)}`) };
+  return {
+    icon,
+    label: settledLabel(m.agents_activity_workbench_used_to({ thought: lowerFirst(thought) })),
+  };
 };
 
 export const getViewAssetActivity = (part: PartByType<"tool-ViewAsset">): PartActivity => {
   const icon = { type: "file" } as const;
 
   if (part.state === "output-error") {
-    return { icon: ALERT_ICON, label: "Couldn't view the attachment." };
+    return { icon: ALERT_ICON, label: m.agents_activity_view_asset_failed() };
   }
   if (part.state === "output-denied") {
-    return { icon: BAN_ICON, label: "You declined to view the attachment." };
+    return { icon: BAN_ICON, label: m.agents_activity_view_asset_declined() };
   }
   if (part.state !== "output-available") {
-    return { icon, label: ongoingLabel("Viewing an attachment") };
+    return { icon, label: ongoingLabel(m.agents_activity_view_asset_viewing()) };
   }
 
   const fileName = part.output.fileName.trim();
 
-  return { icon, label: settledLabel(fileName ? `Viewed ${fileName}` : "Viewed an attachment") };
+  return {
+    icon,
+    label: settledLabel(
+      fileName
+        ? m.agents_activity_view_asset_viewed_named({ fileName })
+        : m.agents_activity_view_asset_viewed(),
+    ),
+  };
 };
 
 export const getMultiChoiceActivity = (part: PartByType<"tool-multiChoice">): PartActivity => {
-  const questionCount = part.input?.questions?.length ?? 0;
-  const questionNoun = questionCount === 1 ? "question" : "questions";
+  const count = part.input?.questions?.length ?? 0;
 
   switch (part.state) {
     case "input-streaming":
-      return { icon: { type: "questions" }, label: ongoingLabel("Asking questions") };
+      return {
+        icon: { type: "questions" },
+        label: ongoingLabel(m.agents_activity_questions_asking()),
+      };
     case "input-available":
-      return { icon: { type: "questions" }, label: ongoingLabel(`Asking ${questionNoun}`) };
+      return {
+        icon: { type: "questions" },
+        label: ongoingLabel(m.agents_activity_questions_asking_counted({ count })),
+      };
     case "output-available":
       return {
         icon: { type: "questions" },
-        label: `Asked ${questionCount} ${questionNoun}.`,
+        label: m.agents_activity_questions_asked({ count }),
       };
     case "output-error":
-      return { icon: ALERT_ICON, label: "Questions failed." };
+      return { icon: ALERT_ICON, label: m.agents_activity_questions_failed() };
     case "output-denied":
-      return { icon: BAN_ICON, label: "Questions declined." };
+      return { icon: BAN_ICON, label: m.agents_activity_questions_declined() };
     case "approval-requested":
     case "approval-responded":
-      return { icon: { type: "questions" }, label: ongoingLabel(`Asking ${questionNoun}`) };
+      return {
+        icon: { type: "questions" },
+        label: ongoingLabel(m.agents_activity_questions_asking_counted({ count })),
+      };
   }
 };
 
@@ -306,7 +348,7 @@ export const getConnectionActivity = (
   const toolkitSlug = toolkit?.slug ?? inputSlug ?? "";
   const presentation = presentToolkit({
     slug: toolkitSlug,
-    name: toolkit?.name ?? inputSlug ?? "an app",
+    name: toolkit?.name ?? inputSlug ?? m.common_labels_an_app(),
   });
   const toolkitName = presentation.name;
   const toolkitIcon =
@@ -318,29 +360,46 @@ export const getConnectionActivity = (
     case "input-streaming":
       return {
         icon: { type: "connection" },
-        label: ongoingLabel("Requesting access"),
+        label: ongoingLabel(m.agents_activity_connection_requesting_access()),
       };
     case "input-available":
-      return { icon: toolkitIcon, label: ongoingLabel(`Requesting access to ${toolkitName}`) };
+      return {
+        icon: toolkitIcon,
+        label: ongoingLabel(m.agents_activity_connection_requesting_access_to({ toolkitName })),
+      };
     case "output-error":
-      return { icon: ALERT_ICON, label: "Connection request failed." };
+      return { icon: ALERT_ICON, label: m.agents_activity_connection_request_failed() };
     case "output-denied":
-      return { icon: toolkitIcon, label: `Declined to connect ${toolkitName}.` };
+      return { icon: toolkitIcon, label: m.agents_activity_connection_declined({ toolkitName }) };
     case "approval-requested":
     case "approval-responded":
-      return { icon: toolkitIcon, label: ongoingLabel(`Requesting access to ${toolkitName}`) };
+      return {
+        icon: toolkitIcon,
+        label: ongoingLabel(m.agents_activity_connection_requesting_access_to({ toolkitName })),
+      };
     case "output-available": {
       switch (part.output.outcome) {
         case "connected":
-          return { icon: toolkitIcon, label: `Connected ${toolkitName}.` };
+          return {
+            icon: toolkitIcon,
+            label: m.agents_activity_connection_connected({ toolkitName }),
+          };
         case "alreadyConnected":
-          return { icon: toolkitIcon, label: `${toolkitName} was already connected.` };
+          return {
+            icon: toolkitIcon,
+            label: m.agents_activity_connection_already_connected({ toolkitName }),
+          };
         case "cancelled":
-          return { icon: toolkitIcon, label: `Declined to connect ${toolkitName}.` };
+          return {
+            icon: toolkitIcon,
+            label: m.agents_activity_connection_declined({ toolkitName }),
+          };
         case "failed":
           return {
             icon: toolkitIcon,
-            label: settledLabel(`Couldn't connect ${toolkitName}: ${part.output.reason}`),
+            label: settledLabel(
+              m.agents_activity_connection_failed({ toolkitName, reason: part.output.reason }),
+            ),
           };
       }
     }

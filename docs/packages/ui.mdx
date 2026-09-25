@@ -5,6 +5,8 @@ description: "Reference for @reintersect/ui and @reintersect/effect-atom-svelte 
 
 ## `@reintersect/ui`
 
+User-visible strings in the components the product renders (dialog close labels, sidebar toggles, pagination, the image gallery, the emoji picker, copy buttons, relative timestamps) come from [`@reintersect/copy`](/packages/copy) (`ui.json`) through `m.<key>()`; the package depends on the catalog and never carries its own English literals for those surfaces.
+
 `packages/ui` is the shared Svelte component library. It uses Svelte 5, bits-ui, shadcn-style components, Storybook, and the shared Tailwind config.
 
 ### Scrollbar visibility

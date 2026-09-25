@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CodingSessionRowData } from "./codingSessions";
+  import { m } from "@reintersect/copy/messages";
   import { useTimestamp } from "@reintersect/ui";
   import McpClientIcon from "$lib/components/ui/settings/parts/mcp/McpClientIcon.svelte";
   import { HOST_CLIENTS, HOST_LABELS } from "./codingSessions";
@@ -21,7 +22,9 @@
     {#if session.repositoryFullName}
       <p class="truncate text-sm font-medium">{session.repositoryFullName}</p>
     {:else}
-      <p class="text-muted-foreground truncate text-sm">No repository</p>
+      <p class="text-muted-foreground truncate text-sm">
+        {m.settings_agents_coding_no_repository()}
+      </p>
     {/if}
     <p class="text-muted-foreground flex items-baseline gap-1.5 overflow-hidden text-[13px]">
       <span class="shrink-0">{HOST_LABELS[session.host]}</span>

@@ -32,6 +32,7 @@
       return "linear-gradient(rgba(0,0,0,0) 0%, rgba(0,0,0,1) 5%, rgba(0,0,0,1) 95%, rgba(0,0,0,0) 100%)";
     }
 
+    // i18n-ignore: CSS gradient direction
     const direction = position === "top" ? "to top" : "to bottom";
     if (layerCount === 1) {
       return `linear-gradient(${direction}, rgba(0,0,0,0) 0%, rgba(0,0,0,1) 100%)`;

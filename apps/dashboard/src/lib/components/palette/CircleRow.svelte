@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CircleSearchResult, SearchResult } from "$lib/search/types";
+  import { m } from "@reintersect/copy/messages";
   import PaletteRow from "./PaletteRow.svelte";
   import SnippetText from "./SnippetText.svelte";
 
@@ -24,7 +25,7 @@
     {#if result.snippet}
       <SnippetText tokens={result.snippet} />
     {:else}
-      {result.context || "Circle"}
+      {result.context || m.common_labels_circle()}
     {/if}
   {/snippet}
 </PaletteRow>

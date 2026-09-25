@@ -3,6 +3,7 @@
   import type { EmojiPick } from "$lib/customEmoji";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
+  import { m } from "@reintersect/copy/messages";
   import { Popover } from "@reintersect/ui";
   import ActionTrigger from "$lib/components/dms/ActionTrigger.svelte";
   import SendMessageButton from "$lib/components/dms/SendMessageButton.svelte";
@@ -36,9 +37,9 @@
         option
         key="A"
         icon={Paperclip}
-        label="Attach"
+        label={m.dms_composer_attach()}
       >
-        Attach
+        {m.dms_composer_attach()}
       </ActionTrigger>
       <Popover.Root bind:open={emojiPickerOpen}>
         <Popover.Trigger>
@@ -47,7 +48,7 @@
               type="button"
               {...props}
               class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="Insert emoji"
+              aria-label={m.common_actions_insert_emoji()}
             >
               <SmilePlus class="size-4" />
             </button>

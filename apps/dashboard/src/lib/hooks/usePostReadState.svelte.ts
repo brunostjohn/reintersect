@@ -1,4 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
@@ -40,10 +41,10 @@ class PostReadState {
     void server.then(
       (result) => {
         if (result.type === "error") {
-          standardErrorHandler("Failed to mark post as read", result.error);
+          standardErrorHandler(m.errors_post_mark_read_failed(), result.error);
         }
       },
-      (error) => standardErrorHandler("Failed to mark post as read", error),
+      (error) => standardErrorHandler(m.errors_post_mark_read_failed(), error),
     );
 
     onMarkRead();
@@ -55,10 +56,10 @@ class PostReadState {
     void server.then(
       (result) => {
         if (result.type === "error") {
-          standardErrorHandler("Failed to mark post activity as unread", result.error);
+          standardErrorHandler(m.errors_post_mark_unread_failed(), result.error);
         }
       },
-      (error) => standardErrorHandler("Failed to mark post activity as unread", error),
+      (error) => standardErrorHandler(m.errors_post_mark_unread_failed(), error),
     );
   };
 

@@ -2,11 +2,12 @@ import type {
   ConversationPermalinkOptions,
   ReplyPermalinkOptions,
 } from "@reintersect/effect/schema";
+import { m } from "@reintersect/copy/messages";
 import { getConversationPermalink, getReplyPermalink } from "@reintersect/effect/schema";
 import { captureException } from "@sentry/sveltekit";
 import { toast } from "svelte-sonner";
 
-export const REPLY_SHARE_TITLE = "Reply on Reintersect";
+export const REPLY_SHARE_TITLE = m.sidebar_chrome_share_reply_title();
 
 interface ConversationShareDataOptions extends ConversationPermalinkOptions {
   title: string;
@@ -56,8 +57,8 @@ export const sharePermalink = (
     if (isShareCancellation(error)) return;
 
     captureException(error);
-    toast.error("Couldn't share this link", {
-      description: "Use Copy link instead.",
+    toast.error(m.common_feedback_couldnt_share_link(), {
+      description: m.sidebar_chrome_share_use_copy_link(),
     });
   });
 

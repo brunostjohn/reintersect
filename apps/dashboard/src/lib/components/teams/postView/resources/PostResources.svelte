@@ -2,6 +2,7 @@
   import type { PostLinkRowData } from "./PostLinkResourceRow.svelte";
   import type { ResourceRow } from "./types";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { mutators, queries } from "@reintersect/zero";
   import { SvelteSet } from "svelte/reactivity";
   import { toast } from "svelte-sonner";
@@ -62,14 +63,14 @@
 
   const dismiss = useZeroMutation(() => ({
     mutator: mutators.post.dismissResource,
-    errorMessage: "Couldn't remove that resource",
+    errorMessage: m.circles_resource_remove_failed(),
     onServerFailure: (_failure, args) => {
       dismissedRefs.delete(args.externalRef);
     },
   }));
   const restore = useZeroMutation(() => ({
     mutator: mutators.post.restoreResource,
-    errorMessage: "Couldn't put that resource back",
+    errorMessage: m.circles_resource_restore_failed(),
   }));
 
   const undo = (row: ResourceRow) => {
@@ -79,7 +80,7 @@
 
   const dismissLink = useZeroMutation(() => ({
     mutator: mutators.post.dismissLink,
-    errorMessage: "Couldn't remove that conversation",
+    errorMessage: m.circles_resource_remove_conversation_failed(),
   }));
 
   const unlinkPost = (row: PostLinkRowData) => {
@@ -100,8 +101,8 @@
       ...(row.url === null ? {} : { url: row.url }),
       title: row.title,
     });
-    toast("Removed from this conversation", {
-      action: { label: "Undo", onClick: () => undo(row) },
+    toast(m.circles_resource_removed(), {
+      action: { label: m.circles_resource_undo(), onClick: () => undo(row) },
     });
   };
 </script>

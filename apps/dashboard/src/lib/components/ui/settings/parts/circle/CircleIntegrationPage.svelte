@@ -4,6 +4,7 @@
   import type { ConnectorHistoryDays } from "@reintersect/effect/schema";
   import type { GranolaFolderTarget } from "$lib/components/ui/settings/parts/organisation/integrations/useGranolaConnect.svelte";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { clampImportWindow, GRANOLA_WORKSPACE_FOLDER_ID } from "@reintersect/effect/schema";
   import { mutators, queries } from "@reintersect/zero";
   import { createQuery } from "@tanstack/svelte-query";
@@ -45,9 +46,9 @@
     "rounded-sm text-[13px] text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
   const SECTION_LINES = {
-    Github: "Repositories this circle takes in.",
-    Linear: "Teams this circle takes in.",
-    Granola: "Folders whose notes become this circle's memory.",
+    Github: m.settings_circle_integration_github_section(),
+    Linear: m.settings_circle_integration_linear_section(),
+    Granola: m.settings_circle_integration_granola_section(),
   } satisfies Record<IntegrationProviderValue, string>;
 
   interface Props {
@@ -89,16 +90,18 @@
     failedAt === null ? null : formatConnectionDate(new Date(failedAt).toISOString()),
   );
   const facts = $derived.by(() => {
-    if (!connected) return "Not connected to the workspace";
+    if (!connected) return m.settings_circle_integration_not_connected();
     if (tone === "failed") {
       return failedOn === null
-        ? "Reintersect lost access"
-        : `Reintersect lost access on ${failedOn}`;
+        ? m.settings_circle_integration_lost_access()
+        : m.settings_circle_integration_lost_access_on({ failedOn });
     }
 
     const circle = circleQuery.current;
 
-    return circle === undefined ? "In this circle" : `In ${circle.emoji} ${circle.name}`;
+    return circle === undefined
+      ? m.settings_circle_integration_in_this_circle()
+      : m.settings_circle_integration_in_circle({ emoji: circle.emoji, name: circle.name });
   });
 
   const teamsQuery = createQuery(() =>
@@ -127,7 +130,11 @@
   const linkedCount = $derived(
     new Set([...circleLinks, ...workspaceLinks].map((link) => link.externalId)).size,
   );
-  const countLabel = $derived(linkedCount === 0 ? "None linked" : `${linkedCount} linked`);
+  const countLabel = $derived(
+    linkedCount === 0
+      ? m.common_labels_none_linked()
+      : m.common_counts_linked({ count: linkedCount }),
+  );
   const everything = $derived(
     workspaceLinks.some((link) => link.externalId === GRANOLA_WORKSPACE_FOLDER_ID),
   );
@@ -171,22 +178,22 @@
 
   const linkToCircle = useZeroMutation(() => ({
     mutator: mutators.workspaceIntegrations.linkCircle,
-    errorMessage: "Couldn't link it to this circle.",
+    errorMessage: m.settings_circle_integration_link_failed(),
     key: (args: { externalId: string }) => args.externalId,
   }));
   const unlinkFromCircle = useZeroMutation(() => ({
     mutator: mutators.workspaceIntegrations.unlinkCircle,
-    errorMessage: "Couldn't unlink it from this circle.",
+    errorMessage: m.settings_circle_integration_unlink_failed(),
     key: (args: { externalId: string }) => args.externalId,
   }));
   const setCommentBack = useZeroMutation(() => ({
     mutator: mutators.workspaceIntegrations.setCommentBack,
-    errorMessage: "Couldn't save the comment setting.",
+    errorMessage: m.settings_circle_integration_comment_back_failed(),
     key: (args: { externalId: string }) => args.externalId,
   }));
   const setHistoryDays = useZeroMutation(() => ({
     mutator: mutators.workspaceIntegrations.setHistoryDays,
-    errorMessage: "Couldn't change the import history.",
+    errorMessage: m.settings_workspace_integrations_history_days_failed(),
   }));
 
   const isPending = (externalId: string) =>
@@ -249,7 +256,7 @@
 {/snippet}
 
 {#snippet reconnectLink()}
-  {@render workspaceLink("Reconnect in Workspace settings")}
+  {@render workspaceLink(m.settings_circle_integration_reconnect())}
 {/snippet}
 
 {#snippet heading()}
@@ -271,24 +278,30 @@
 <CircleSettingsPage
   {slug}
   title={definition.title}
-  back={{ href: `/settings/circle/${slug}/integrations`, label: "Integrations" }}
+  back={{ href: `/settings/circle/${slug}/integrations`, label: m.common_labels_integrations() }}
   {heading}
 >
   {#if connected}
     <div class="space-y-4">
-      <IntegrationSection title="Settings">
+      <IntegrationSection title={m.common_labels_settings()}>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3">
           <div class="min-w-0 flex-1 basis-56">
-            <p class="text-[13px] font-medium leading-tight">Import history</p>
+            <p class="text-[13px] font-medium leading-tight">
+              {m.common_labels_import_history()}
+            </p>
             <p class="mt-px text-[11px] leading-snug text-muted-foreground">
-              How far back Reintersect reads. Changing it re-imports every linked item.
+              {m.settings_workspace_integrations_history_description()}
             </p>
           </div>
           <ConnectorHistorySelect value={historyDays} {paid} onchange={chooseHistoryDays} />
         </div>
       </IntegrationSection>
 
-      <IntegrationSection title="In this circle" description={SECTION_LINES[provider]} {aside}>
+      <IntegrationSection
+        title={m.settings_circle_integration_in_this_circle()}
+        description={SECTION_LINES[provider]}
+        {aside}
+      >
         {#if provider === "Github"}
           <RepositoryList
             {repositories}
@@ -348,13 +361,13 @@
   {:else}
     <div class="rounded-xl border border-muted-foreground/20 px-4 py-4">
       <p class="text-[13px] text-muted-foreground" role="status">
-        Connect {definition.title} in
+        {m.settings_circle_integration_connect_first_prefix({ provider: definition.title })}
         {#if isWorkspaceAdmin}
-          {@render workspaceLink("Workspace settings")}
+          {@render workspaceLink(m.common_labels_workspace_settings())}
         {:else}
-          Workspace settings
+          {m.common_labels_workspace_settings()}
         {/if}
-        first.
+        {m.settings_circle_integration_connect_first_suffix()}
       </p>
     </div>
   {/if}

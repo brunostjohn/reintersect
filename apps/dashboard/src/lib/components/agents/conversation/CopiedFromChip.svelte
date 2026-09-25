@@ -1,5 +1,6 @@
 <script lang="ts">
   import Copy from "@lucide/svelte/icons/copy";
+  import { m } from "@reintersect/copy/messages";
   import { queries } from "@reintersect/zero";
   import { useZeroQuery } from "@reintersect/zero-svelte";
   import { resolve } from "$app/paths";
@@ -19,7 +20,7 @@
 
 {#snippet body()}
   <Copy class="size-3 shrink-0" />
-  <span class="min-w-0 truncate">Copied from a shared conversation</span>
+  <span class="min-w-0 truncate">{m.agents_conversation_copied_from()}</span>
 {/snippet}
 
 {#if reachable}

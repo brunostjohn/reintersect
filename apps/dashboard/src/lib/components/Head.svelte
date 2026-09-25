@@ -9,6 +9,7 @@
 </script>
 
 <svelte:head>
+  <!-- i18n-ignore: inline partytown script markup -->
   {@html '<script>' + ptSnippet + '</script>'}
   {@html webManifest}
   {#if pwaAssetsHead.themeColor}

@@ -1,9 +1,10 @@
 import type { PaletteIndex, SearchCategory, SearchCategoryDefinition, SearchKind } from "./types";
+import { m } from "@reintersect/copy/messages";
 
 export const CATEGORIES: readonly SearchCategoryDefinition[] = [
   {
     id: "everything",
-    label: "Everything",
+    label: m.palette_category_everything(),
     kinds: [
       "post",
       "reply",
@@ -19,17 +20,22 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
   },
   {
     id: "conversations",
-    label: "Conversations",
+    label: m.palette_category_conversations(),
     kinds: ["post", "reply"],
     meiliIndexes: ["posts", "comments"],
   },
-  { id: "people", label: "People", kinds: ["member"], meiliIndexes: ["members"] },
-  { id: "circles", label: "Circles", kinds: ["circle"], meiliIndexes: ["circles"] },
-  { id: "decisions", label: "Decisions", kinds: ["decision"], meiliIndexes: ["decisions"] },
-  { id: "files", label: "Files", kinds: ["file"], meiliIndexes: ["assets"] },
+  { id: "people", label: m.common_labels_people(), kinds: ["member"], meiliIndexes: ["members"] },
+  { id: "circles", label: m.common_labels_circles(), kinds: ["circle"], meiliIndexes: ["circles"] },
+  {
+    id: "decisions",
+    label: m.palette_category_decisions(),
+    kinds: ["decision"],
+    meiliIndexes: ["decisions"],
+  },
+  { id: "files", label: m.palette_category_files(), kinds: ["file"], meiliIndexes: ["assets"] },
   {
     id: "agentChats",
-    label: "Agent chats",
+    label: m.palette_category_agent_chats(),
     kinds: ["agentConversation"],
     meiliIndexes: ["agentConversations"],
   },

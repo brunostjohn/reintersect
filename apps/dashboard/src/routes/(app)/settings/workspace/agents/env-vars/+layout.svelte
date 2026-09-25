@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { LayoutProps } from "./$types";
+  import { m } from "@reintersect/copy/messages";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
@@ -34,6 +35,6 @@
   {@render children()}
 {:else if agentsState === "disabled"}
   <p class="mx-auto flex min-h-80 items-center px-4 text-sm text-muted-foreground" role="status">
-    Environment variables aren't available in this workspace.
+    {m.settings_agents_workspace_env_vars_unavailable()}
   </p>
 {/if}

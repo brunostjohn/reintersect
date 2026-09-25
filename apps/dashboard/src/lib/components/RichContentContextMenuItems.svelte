@@ -4,6 +4,7 @@
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import LinkIcon from "@lucide/svelte/icons/link";
   import Search from "@lucide/svelte/icons/search";
+  import { m } from "@reintersect/copy/messages";
   import {
     buildClipboardPayload,
     getRichContentActionRegistry,
@@ -48,8 +49,12 @@
   });
   const hasTargetActions = $derived(Boolean(selectionText || linkHref || nodeActions.length));
 
-  const handleCopyError = standardErrorHandlerFactory("Failed to copy the selected text.");
-  const handleCopyLinkError = standardErrorHandlerFactory("Failed to copy the link address.");
+  const handleCopyError = standardErrorHandlerFactory(
+    m.sidebar_chrome_context_copy_selection_failed(),
+  );
+  const handleCopyLinkError = standardErrorHandlerFactory(
+    m.sidebar_chrome_context_copy_link_failed(),
+  );
 
   const handleCopySelection = async () => {
     if (!selectionText) return;
@@ -99,14 +104,14 @@
   {#if selectionText}
     <DropdownContextMenu.Item onSelect={handleCopySelection}>
       <Copy class="mr-2 size-4" />
-      Copy
+      {m.common_actions_copy()}
       <DropdownContextMenu.Shortcut>{formatForDisplay("Mod+C")}</DropdownContextMenu.Shortcut>
     </DropdownContextMenu.Item>
     <DropdownContextMenu.Separator />
     <DropdownContextMenu.Item onSelect={handleSearch}>
       <Search class="mr-2 size-4" />
-      Search with Google
-      <span class="sr-only"> (opens in a new tab)</span>
+      {m.sidebar_chrome_context_search_google()}
+      <span class="sr-only"> {m.common_a11y_opens_in_new_tab()}</span>
     </DropdownContextMenu.Item>
   {/if}
 
@@ -116,12 +121,12 @@
     {/if}
     <DropdownContextMenu.Item onSelect={handleOpenLink}>
       <ExternalLink class="mr-2 size-4" />
-      Open link
-      <span class="sr-only"> (opens in a new tab)</span>
+      {m.sidebar_chrome_context_open_link()}
+      <span class="sr-only"> {m.common_a11y_opens_in_new_tab()}</span>
     </DropdownContextMenu.Item>
     <DropdownContextMenu.Item onSelect={handleCopyLink}>
       <LinkIcon class="mr-2 size-4" />
-      Copy link address
+      {m.sidebar_chrome_context_copy_link_address()}
     </DropdownContextMenu.Item>
   {/if}
 

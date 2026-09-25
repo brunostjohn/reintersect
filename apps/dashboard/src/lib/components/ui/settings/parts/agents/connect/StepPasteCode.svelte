@@ -6,6 +6,7 @@
   import Check from "@lucide/svelte/icons/check";
   import ClipboardPaste from "@lucide/svelte/icons/clipboard-paste";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { parseAuthorizationGrant } from "@reintersect/effect/schema";
   import { Button, Input, Label } from "@reintersect/ui";
   import { createMutation } from "@tanstack/svelte-query";
@@ -39,11 +40,11 @@
 
   const localProblem = $derived.by(() => {
     if (isEmpty || looksComplete) return null;
-    if (providerError) return `The authorization page reported: ${providerError}.`;
+    if (providerError) return m.settings_agents_connect_provider_reported({ error: providerError });
 
     return fromDeadPage
-      ? "That doesn't look like the full address. Copy it again from the tab, start to finish."
-      : "That doesn't look like a complete code. Copy everything the authorization page gave you.";
+      ? m.settings_agents_connect_incomplete_address()
+      : m.settings_agents_connect_incomplete_code();
   });
 
   const shownProblem = $derived.by(() => {
@@ -82,12 +83,14 @@
   <div class="space-y-2">
     <div class="flex items-center justify-between gap-2">
       <Label for="authorization-grant">
-        {fromDeadPage ? "Page address" : "Authorization code"}
+        {fromDeadPage
+          ? m.settings_agents_connect_page_address_label()
+          : m.settings_agents_connect_authorization_code_label()}
       </Label>
       {#if looksComplete}
         <span class="flex items-center gap-1 text-[13px] font-medium text-brand-600">
           <Check class="size-3.5" />
-          Looks right
+          {m.settings_agents_connect_looks_right()}
         </span>
       {/if}
     </div>
@@ -110,7 +113,7 @@
         variant="outline"
         onclick={pasteFromClipboard}
         disabled={completeMutation.isPending}
-        aria-label="Paste from clipboard"
+        aria-label={m.settings_agents_connect_paste_from_clipboard()}
       >
         <ClipboardPaste class="size-4" />
       </Button>
@@ -122,20 +125,21 @@
       </p>
     {:else if clipboardBlocked}
       <p class="text-[13px] text-muted-foreground">
-        Your browser wouldn't share the clipboard. Paste with
+        {m.settings_agents_connect_clipboard_paste_blocked_prefix()}
+        <!-- i18n-ignore: keyboard shortcut -->
         {navigator.platform.includes("Mac")
           ? "⌘V"
           : "Ctrl+V"}
-        instead.
+        {m.settings_agents_connect_clipboard_paste_blocked_suffix()}
       </p>
     {:else if fromDeadPage}
       <p class="text-[13px] text-muted-foreground">
-        Copy the whole address from that tab, error page and all. The code is in there.
+        {m.settings_agents_connect_dead_page_hint()}
       </p>
     {:else}
       <p class="text-[13px] text-muted-foreground">
-        Paste the code shown on the authorization page. The whole thing, including anything after
-        the <code class="font-mono">#</code>.
+        {m.settings_agents_connect_code_hint_prefix()}
+        <code class="font-mono">#</code>.
       </p>
     {/if}
   </div>
@@ -149,7 +153,7 @@
         class="text-muted-foreground"
       >
         <ArrowLeft class="size-3.5" />
-        Back
+        {m.common_actions_back()}
       </Button>
       <Button
         variant="ghost"
@@ -157,7 +161,7 @@
         class="text-muted-foreground"
         onclick={() => window.open(flow.authoriseUrl, "_blank", "noopener,noreferrer")}
       >
-        Reopen page
+        {m.settings_agents_connect_reopen_page()}
       </Button>
     </div>
     <Button
@@ -167,9 +171,9 @@
     >
       {#if completeMutation.isPending}
         <LoaderCircle class="size-4 animate-spin" />
-        Connecting…
+        {m.settings_agents_connect_connecting()}
       {:else}
-        Connect
+        {m.common_actions_connect()}
       {/if}
     </Button>
   </div>

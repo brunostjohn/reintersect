@@ -4,6 +4,7 @@ import type {
   ConnectionStatus,
 } from "@reintersect/backend/schema";
 import { ConnectionError } from "@reintersect/backend/client";
+import { m } from "@reintersect/copy/messages";
 import { createMutation, createQuery } from "@tanstack/svelte-query";
 import { Effect } from "effect";
 import { untrack } from "svelte";
@@ -176,7 +177,11 @@ export class ConnectionFlow {
         if (redirectUrl === null) {
           this.reset();
 
-          return { ok: false, reason: "No authorization URL was returned", isTerminal: true };
+          return {
+            ok: false,
+            reason: m.connections_flow_no_authorization_url(),
+            isTerminal: true,
+          };
         }
 
         window.location.assign(redirectUrl);
@@ -187,7 +192,7 @@ export class ConnectionFlow {
       if (connectedAccountId === null) {
         this.reset();
 
-        return { ok: false, reason: "No connection was created", isTerminal: true };
+        return { ok: false, reason: m.connections_flow_no_connection_created(), isTerminal: true };
       }
 
       this.#pending = { connectedAccountId, scope: scope ?? "member" };

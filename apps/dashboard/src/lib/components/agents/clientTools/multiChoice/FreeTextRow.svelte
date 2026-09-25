@@ -1,5 +1,6 @@
 <script lang="ts">
   import PencilLineIcon from "@lucide/svelte/icons/pencil-line";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
   import { EASE } from "./lib";
 
@@ -53,7 +54,7 @@
   </span>
   <input
     {@attach blurWhenQuestionChanges}
-    placeholder="Answer in your own words…"
+    placeholder={m.agents_multi_choice_free_text_placeholder()}
     {disabled}
     class="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm leading-6 outline-none"
     value={draft}
@@ -63,10 +64,10 @@
   <Button
     type="button"
     size="sm"
-    variant={pillLabel === "Skip" ? "outline" : "default"}
+    variant={pillLabel === m.agents_multi_choice_skip() ? "outline" : "default"}
     class={cn(
       "h-8 shrink-0 rounded-full px-3.5 text-sm",
-      pillLabel === "Skip" && "border-card-foreground/15 bg-muted/70 hover:bg-muted",
+      pillLabel === m.agents_multi_choice_skip() && "border-card-foreground/15 bg-muted/70 hover:bg-muted",
     )}
     {disabled}
     onclick={onCommit}

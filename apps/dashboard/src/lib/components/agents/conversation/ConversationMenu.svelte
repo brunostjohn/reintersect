@@ -2,6 +2,7 @@
   import type { useInlineEdit } from "$lib/components/agents/hooks";
   import type { ConversationCore } from "./conversationCore.svelte";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
   import ConversationMenuDropdown from "./ConversationMenuDropdown.svelte";
 
@@ -30,7 +31,12 @@
     class={triggerClass}
   />
 {:else}
-  <Button variant="ghost" disabled aria-label="Conversation actions" class={triggerClass}>
+  <Button
+    variant="ghost"
+    disabled
+    aria-label={m.common_a11y_conversation_actions()}
+    class={triggerClass}
+  >
     <Ellipsis class="size-4" />
   </Button>
 {/if}

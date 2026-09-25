@@ -1,13 +1,13 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Button, Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { parseAsBoolean, parseAsString, useQueryState } from "nuqs-svelte";
   import InviteMemberForm from "$lib/components/ui/settings/parts/organisation/membersTable/inviteMemberForm.svelte";
   import { useZeroQuery } from "$lib/components/zero";
 
-  const INVITE_DESCRIPTION =
-    "They'll receive an email to join. Once they accept, they'll be added to your Reintersect subscription.";
-  const INVITE_LANDING_LINE = "They'll open this conversation after they join.";
+  const INVITE_DESCRIPTION = m.settings_workspace_invite_description();
+  const INVITE_LANDING_LINE = m.settings_workspace_invite_landing_line();
 
   interface Props {
     disabled?: boolean;
@@ -42,15 +42,17 @@
     </Drawer.Trigger>
     <Drawer.Content class="max-h-[90dvh] overflow-hidden border-0">
       <Drawer.Header class="shrink-0 text-left">
-        <Drawer.Title>Invite members</Drawer.Title>
+        <Drawer.Title>{m.settings_workspace_invite_title()}</Drawer.Title>
         <Drawer.Description>{INVITE_DESCRIPTION}</Drawer.Description>
         {#if landingPath}
           <p class="text-xs text-muted-foreground">{INVITE_LANDING_LINE}</p>
         {/if}
         {#if targetCircle}
           <p class="text-xs text-muted-foreground">
-            They'll be added to {targetCircle.emoji}
-            {targetCircle.name}.
+            {m.settings_workspace_invite_target_circle({
+              circleEmoji: targetCircle.emoji,
+              circleName: targetCircle.name,
+            })}
           </p>
         {/if}
       </Drawer.Header>
@@ -68,15 +70,17 @@
     </Dialog.Trigger>
     <Dialog.Content class="max-w-xl">
       <Dialog.Header>
-        <Dialog.Title>Invite members</Dialog.Title>
+        <Dialog.Title>{m.settings_workspace_invite_title()}</Dialog.Title>
         <Dialog.Description>{INVITE_DESCRIPTION}</Dialog.Description>
         {#if landingPath}
           <p class="text-xs text-muted-foreground">{INVITE_LANDING_LINE}</p>
         {/if}
         {#if targetCircle}
           <p class="text-xs text-muted-foreground">
-            They'll be added to {targetCircle.emoji}
-            {targetCircle.name}.
+            {m.settings_workspace_invite_target_circle({
+              circleEmoji: targetCircle.emoji,
+              circleName: targetCircle.name,
+            })}
           </p>
         {/if}
       </Dialog.Header>
@@ -89,19 +93,21 @@
 
 {#snippet trigger(props: Record<string, unknown>)}
   <Button
-    aria-label="Invite member"
+    aria-label={m.settings_workspace_invite_trigger_label()}
     {...props}
     class={["ml-auto", buttonClass]}
     variant="secondary"
     {disabled}
-    >Invite</Button
+    >{m.common_actions_invite()}</Button
   >
 {/snippet}
 
 {#snippet inviteForm()}
   {#if circleId && !targetCircle}
     <p role="status" class="text-sm text-muted-foreground">
-      {circleQuery.details?.type === "complete" ? "This circle is unavailable." : "Loading circle..."}
+      {circleQuery.details?.type === "complete"
+        ? m.settings_workspace_invite_circle_unavailable()
+        : m.settings_workspace_invite_circle_loading()}
     </p>
   {:else}
     <InviteMemberForm {landingPath} {circleId} {targetCircle} onInvited={closeInvite} />

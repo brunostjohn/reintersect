@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PageProps } from "./$types";
+  import { m } from "@reintersect/copy/messages";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { CircleSettingsMemory } from "$lib/components/ui/settings/parts/circle";
@@ -10,7 +11,7 @@
   const memoryFeature = useAgentMemoryFeature();
 
   useTitle((titleStore) => {
-    titleStore.title = "Circle Memory | Settings | Reintersect";
+    titleStore.title = m.settings_circle_memory_page_title();
   });
 
   $effect(() => {

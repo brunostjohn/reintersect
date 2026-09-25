@@ -1,6 +1,7 @@
 <script lang="ts">
   import CheckIcon from "@lucide/svelte/icons/check";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { useActionFeedback } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { onMount } from "svelte";
@@ -26,10 +27,10 @@
 
   const resendOTPFeedback = useActionFeedback(() => ({
     tooltips: {
-      idle: "Didn't receive a code?",
-      running: "Resending...",
-      completed: "Sent!",
-      errorToast: "Failed to resend code. Please try again.",
+      idle: m.auth_otp_resend_idle(),
+      running: m.auth_otp_resend_running(),
+      completed: m.auth_otp_resend_completed(),
+      errorToast: m.auth_otp_resend_failed(),
     },
   }));
 
@@ -54,7 +55,8 @@
   };
 
   const buttonLabel = $derived.by(() => {
-    if (resendCooldown > 0 && resendOTPFeedback.status === "idle") return "Resend in";
+    if (resendCooldown > 0 && resendOTPFeedback.status === "idle")
+      return m.auth_otp_resend_cooldown();
     return resendOTPFeedback.tooltip;
   });
 
@@ -115,7 +117,9 @@
         {/if}
         <span>{buttonLabel}</span>
         {#if resendCooldown > 0 && resendOTPFeedback.status === "idle"}
-          <span class="inline-block min-w-[2ch] text-left tabular-nums">{resendCooldown}s</span>
+          <span class="inline-block min-w-[2ch] text-left tabular-nums"
+            >{m.common_time_seconds_compact({ seconds: resendCooldown })}</span
+          >
         {/if}
       </span>
     {/key}

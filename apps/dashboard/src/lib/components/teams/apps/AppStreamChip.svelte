@@ -2,6 +2,7 @@
   import type { AppStream } from "./types";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import { m } from "@reintersect/copy/messages";
   import { cn, DropdownContextMenu, IsPhone } from "@reintersect/ui";
   import { AppStreamAvatar } from "$lib/components/identity";
   import { appStreamAvatar } from "$lib/identity/actorIdentity";
@@ -53,11 +54,11 @@
           <span
             class="shrink-0 rounded-full bg-muted px-1.5 py-px text-[10px] font-medium leading-4 text-muted-foreground"
           >
-            Revoked
+            {m.common_status_revoked()}
           </span>
         {/if}
         {#if unsubscribed}
-          <BellOff class="size-3 shrink-0" aria-label="Unsubscribed" />
+          <BellOff class="size-3 shrink-0" aria-label={m.circles_apps_chip_unsubscribed()} />
         {/if}
         {#if count > 0}
           <span class="text-[11px] tabular-nums text-muted-foreground">{countLabel}</span>
@@ -68,7 +69,7 @@
           <button
             {...props}
             type="button"
-            aria-label={`${stream.name} options`}
+            aria-label={m.circles_apps_chip_options({ name: stream.name })}
             aria-haspopup="menu"
             aria-expanded={dropdownOpen}
             class="mr-1.5 flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

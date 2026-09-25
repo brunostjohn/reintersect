@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { getAttachmentsContext } from "#lib/components/ai-elements/prompt-input/context/attachments.svelte.js";
   import ActionMenuItem from "#lib/components/ai-elements/prompt-input/action-menu/ActionMenuItem.svelte";
   import ImageIcon from "@lucide/svelte/icons/image";
@@ -10,7 +11,12 @@
     class?: string;
   }
 
-  let { onSelect, label = "Add photos or files", class: className, ...props }: Props = $props();
+  let {
+    onSelect,
+    label = m.common_actions_add_photos_or_files(),
+    class: className,
+    ...props
+  }: Props = $props();
 
   let attachments = getAttachmentsContext();
 

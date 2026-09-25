@@ -2,6 +2,7 @@
   import type { useInlineEdit } from "$lib/components/agents/hooks";
   import type { ConversationCore } from "./conversationCore.svelte";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
+  import { m } from "@reintersect/copy/messages";
   import { Button, DropdownContextMenu, mergeProps, Tooltip } from "@reintersect/ui";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -49,20 +50,20 @@
               <Button
                 {...mergeProps(tooltipProps, dropdownProps)}
                 variant="ghost"
-                aria-label="Conversation actions"
+                aria-label={m.common_a11y_conversation_actions()}
                 class={className}
               >
                 <Ellipsis class="size-4" />
               </Button>
             {/snippet}
           </Tooltip.Trigger>
-          <Tooltip.Content>Conversation actions</Tooltip.Content>
+          <Tooltip.Content>{m.common_a11y_conversation_actions()}</Tooltip.Content>
         </Tooltip.Root>
       {/snippet}
     </DropdownContextMenu.Button>
   </DropdownContextMenu.Area>
   <DropdownContextMenu.Content
-    mobileAccessibleLabel="Conversation actions"
+    mobileAccessibleLabel={m.common_a11y_conversation_actions()}
     dropdownAlign="end"
     dropdownSideOffset={6}
     onCloseAutoFocus={rename.handleMenuCloseAutoFocus}

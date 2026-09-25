@@ -2,6 +2,7 @@
   import type { ConversationEventReply } from "$lib/components/teams/postView/types";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, Popover, Tooltip, useIsPhone } from "@reintersect/ui";
   import { mergeProps } from "@reintersect/ui/utils";
   import { mutators } from "@reintersect/zero";
@@ -104,7 +105,7 @@
                   {@render pickerButton(mergeProps(tooltipProps, popoverProps))}
                 {/snippet}
               </Tooltip.Trigger>
-              <Tooltip.Content> <p>Add a reaction</p> </Tooltip.Content>
+              <Tooltip.Content> <p>{m.common_actions_add_a_reaction()}</p> </Tooltip.Content>
             {/snippet}
           </Popover.Trigger>
         </ReactionPicker>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Tooltip from "#lib/components/ui/tooltip/index.js";
@@ -39,7 +40,7 @@
       <Tooltip.Root delayDuration={400}>
         <Tooltip.Trigger class="min-w-0 flex-1">
           <h4 class="w-full truncate text-left text-sm font-medium">
-            {data.filename || "Unknown file"}
+            {data.filename || m.ui_attachment_unknown_file()}
           </h4>
         </Tooltip.Trigger>
         <Tooltip.Content>
@@ -47,7 +48,7 @@
             <h4
               class="max-w-60 overflow-hidden text-left text-sm font-semibold wrap-break-word whitespace-normal"
             >
-              {data.filename || "Unknown file"}
+              {data.filename || m.ui_attachment_unknown_file()}
             </h4>
             {#if data.mediaType}
               <div>{data.mediaType}</div>
@@ -61,7 +62,7 @@
     <Tooltip.Trigger>
       {#snippet child({ props: tooltipTriggerProps })}
         <Button
-          aria-label={mediaType === "image" ? "Remove image" : "Remove file"}
+          aria-label={mediaType === "image" ? m.common_actions_remove_image() : m.ui_attachment_remove_file()}
           class="absolute top-0.5 right-0.5 size-5 rounded-full opacity-0 group-hover:opacity-100"
           {...tooltipTriggerProps}
           onclick={(event) => {
@@ -76,6 +77,8 @@
         </Button>
       {/snippet}
     </Tooltip.Trigger>
-    <Tooltip.Content> {mediaType === "image" ? "Remove image" : "Remove file"} </Tooltip.Content>
+    <Tooltip.Content>
+      {mediaType === "image" ? m.common_actions_remove_image() : m.ui_attachment_remove_file()}
+    </Tooltip.Content>
   </Tooltip.Root>
 </div>

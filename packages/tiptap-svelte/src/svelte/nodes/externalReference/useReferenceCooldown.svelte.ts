@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { ExternalReferenceRateLimited } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { useInterval, watch } from "runed";
@@ -38,9 +39,9 @@ export const useReferenceCooldown = (getError: () => unknown) => {
     },
     get message() {
       if (!rateLimit) return undefined;
-      if (seconds === 0) return "You can try again now.";
+      if (seconds === 0) return m.editor_references_cooldown_ready();
 
-      return `Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
+      return m.editor_references_cooldown_wait({ count: seconds });
     },
   };
 };

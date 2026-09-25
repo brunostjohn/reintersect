@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { composerState } from "$lib/components/composer/composerState.svelte";
   import { UserAvatar } from "$lib/components/ui";
   import { testIdProps } from "$lib/utils";
@@ -26,7 +27,7 @@
       onclick={handleOpenComposer}
     >
       <p class="truncate text-left text-xs text-muted-foreground sm:text-sm">
-        Start a conversation on {circleName}&apos;s message board...
+        {m.circles_new_post_prompt({ circleName: circleName ?? "" })}
       </p>
     </button>
   </div>

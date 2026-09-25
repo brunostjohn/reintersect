@@ -2,6 +2,7 @@
   import type { AppAvatar } from "$lib/identity/actorIdentity";
   import type { PostSearchResult, SearchResult } from "$lib/search/types";
   import CheckCheck from "@lucide/svelte/icons/check-check";
+  import { m } from "@reintersect/copy/messages";
   import { Badge } from "@reintersect/ui";
   import { AppChip, AppStreamAvatar } from "$lib/components/identity";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
@@ -47,7 +48,7 @@
       {#if result.author.kind === "app"}
         <AppChip class="align-middle" />
       {/if}
-      in {circle}
+      {m.palette_row_post_byline_suffix({ circle })}
     {:else}
       {circle}
     {/if}
@@ -64,7 +65,7 @@
         class="shrink-0 gap-1 rounded-full px-1.5 py-0 text-[10px] font-medium"
       >
         <CheckCheck class="size-2.5 text-muted-foreground" />
-        Decided
+        {m.common_labels_decided()}
       </Badge>
     {/if}
   {/snippet}

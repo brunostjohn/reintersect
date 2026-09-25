@@ -5,6 +5,7 @@
   import type { PanelTabRow } from "./types.ts";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { cn, DropdownContextMenu, mergeProps } from "@reintersect/ui";
   import { PANEL_TAB_TITLE_MAX_LENGTH } from "@reintersect/zero/mutations";
   import { useInlineEdit } from "$lib/components/agents/hooks";
@@ -97,7 +98,7 @@
         {#if rename.isEditing}
           <input
             type="text"
-            aria-label="Tab title"
+            aria-label={m.agents_panel_tab_title_label()}
             maxlength={PANEL_TAB_TITLE_MAX_LENGTH}
             size={Math.max(2, rename.draft.length)}
             class="min-w-[2ch] max-w-[200px] border-0 bg-transparent p-0 text-base leading-[inherit] text-foreground caret-foreground shadow-none outline-none ring-0 [field-sizing:content] focus:outline-none focus-visible:ring-0 md:text-[13px]"
@@ -113,7 +114,7 @@
         <button
           type="button"
           tabindex={-1}
-          aria-label={`Close ${tab.title}`}
+          aria-label={m.agents_panel_close_tab({ title: tab.title })}
           class={cn(
             "absolute right-1 grid size-5 place-items-center rounded text-muted-foreground opacity-0 transition-colors hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
             active && "opacity-100",
@@ -126,7 +127,7 @@
     {/snippet}
   </DropdownContextMenu.Area>
   <DropdownContextMenu.Content
-    mobileAccessibleLabel="Tab actions"
+    mobileAccessibleLabel={m.agents_panel_tab_actions()}
     onCloseAutoFocus={rename.handleMenuCloseAutoFocus}
   >
     <PanelTabMenuItems {panel} {tab} onRename={rename.request} />

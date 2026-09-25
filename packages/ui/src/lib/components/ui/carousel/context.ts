@@ -48,6 +48,7 @@ export function setEmblaContext(config: EmblaContext): EmblaContext {
   return config;
 }
 
+// i18n-ignore: developer error message subject
 export function getEmblaContext(name = "This component") {
   if (!hasContext(EMBLA_CAROUSEL_CONTEXT)) {
     throw new Error(`${name} must be used within a <Carousel.Root> component`);

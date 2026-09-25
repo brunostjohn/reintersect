@@ -4,6 +4,7 @@
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import Heart from "@lucide/svelte/icons/heart";
   import HeartOff from "@lucide/svelte/icons/heart-off";
+  import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu } from "@reintersect/ui";
   import { isFavouritesRowScope } from "./favouritesRowScope";
   import { useFavourites } from "./useFavourites.svelte";
@@ -26,10 +27,10 @@
 >
   {#if isFavourited}
     <HeartOff class="mr-2 size-4" />
-    <span>Remove from favorites</span>
+    <span>{m.sidebar_favourites_remove()}</span>
   {:else}
     <Heart class="mr-2 size-4" />
-    <span>Add to favorites</span>
+    <span>{m.sidebar_favourites_add()}</span>
   {/if}
 </DropdownContextMenu.Item>
 
@@ -39,14 +40,14 @@
     onSelect={() => favourites.move(target, "up")}
   >
     <ArrowUp class="mr-2 size-4" />
-    <span>Move up</span>
+    <span>{m.sidebar_favourites_move_up()}</span>
   </DropdownContextMenu.Item>
   <DropdownContextMenu.Item
     disabled={!favourites.canMove(target, "down")}
     onSelect={() => favourites.move(target, "down")}
   >
     <ArrowDown class="mr-2 size-4" />
-    <span>Move down</span>
+    <span>{m.sidebar_favourites_move_down()}</span>
   </DropdownContextMenu.Item>
 {/if}
 

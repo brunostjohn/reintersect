@@ -5,6 +5,7 @@
 <script lang="ts">
   import Blocks from "@lucide/svelte/icons/blocks";
   import Search from "@lucide/svelte/icons/search";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Input, Popover } from "@reintersect/ui";
   import { createQuery } from "@tanstack/svelte-query";
   import { Effect } from "effect";
@@ -57,7 +58,7 @@
     {#snippet child({ props })}
       <Button {...props} type="button" variant="outline" size="sm" class={className}>
         <Blocks />
-        Pick a logo
+        {m.settings_circle_apps_logos_pick()}
       </Button>
     {/snippet}
   </Popover.Trigger>
@@ -69,8 +70,8 @@
       />
       <Input
         bind:value={search}
-        placeholder="Search logos…"
-        aria-label="Search logos"
+        placeholder={m.settings_circle_apps_logos_search_placeholder()}
+        aria-label={m.settings_circle_apps_logos_search_label()}
         class="h-9 pl-8 md:text-[13px]"
       />
     </div>

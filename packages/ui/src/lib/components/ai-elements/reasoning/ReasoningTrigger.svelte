@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "#lib/utils.js";
   import { CollapsibleTrigger } from "#lib/components/ui/collapsible/index.js";
   import { getReasoningContext } from "#lib/components/ai-elements/reasoning/reasoning-context.svelte.js";
@@ -18,12 +19,12 @@
     let { isStreaming, duration } = reasoningContext;
 
     if (isStreaming || duration === 0) {
-      return "Thinking...";
+      return m.ui_reasoning_thinking();
     }
     if (duration === undefined) {
-      return "Thought for a few seconds";
+      return m.ui_reasoning_thought_for_a_few_seconds();
     }
-    return `Thought for ${duration} seconds`;
+    return m.ui_reasoning_thought_for_seconds({ count: duration });
   });
 </script>
 

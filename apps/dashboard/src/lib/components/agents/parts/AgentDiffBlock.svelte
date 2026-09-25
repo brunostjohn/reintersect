@@ -3,6 +3,7 @@
   import CheckIcon from "@lucide/svelte/icons/check";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import { FileDiff, parsePatchFiles } from "@pierre/diffs";
+  import { m } from "@reintersect/copy/messages";
 
   interface Props {
     patch: string;
@@ -73,7 +74,7 @@
 
     scroller.tabIndex = 0;
     scroller.setAttribute("role", "group");
-    scroller.setAttribute("aria-label", `${path} diff`);
+    scroller.setAttribute("aria-label", m.agents_activity_diff_scroller_label({ path }));
   };
 
   const OPTIONS = {
@@ -161,7 +162,7 @@
 
     <button
       type="button"
-      aria-label="Copy patch"
+      aria-label={m.agents_activity_diff_copy_patch()}
       class="text-muted-foreground hover:text-foreground shrink-0 transition-colors"
       onclick={copyPatch}
     >

@@ -3,6 +3,7 @@
   import Settings from "@lucide/svelte/icons/settings";
   import User from "@lucide/svelte/icons/user";
   import Users from "@lucide/svelte/icons/users";
+  import { m } from "@reintersect/copy/messages";
   import { Sidebar } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { parseAsStringLiteral, useQueryState } from "nuqs-svelte";
@@ -31,19 +32,19 @@
 
   const data = $derived({
     user: {
-      name: "User",
-      subsections: { profile: { name: "Profile", icon: User, component: Profile } },
+      name: m.common_labels_user(),
+      subsections: { profile: { name: m.common_labels_profile(), icon: User, component: Profile } },
     },
     workspace: {
-      name: "Workspace",
+      name: m.common_labels_workspace(),
       subsections: {
-        profile: { name: "Profile", icon: User, component: WorkspaceProfile },
+        profile: { name: m.common_labels_profile(), icon: User, component: WorkspaceProfile },
         ...(isAdminOrOwner
           ? {
-              general: { name: "General", icon: Settings, component: General },
-              members: { name: "Members", icon: Users, component: Members },
+              general: { name: m.common_labels_general(), icon: Settings, component: General },
+              members: { name: m.common_labels_members(), icon: Users, component: Members },
               invites: {
-                name: "Invites",
+                name: m.common_labels_invites(),
                 icon: Mail,
                 component: Invites,
                 badge: pendingInvitesCount,

@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { queries } from "@reintersect/zero";
 import { createMutation, createQuery, useQueryClient } from "@tanstack/svelte-query";
 import { Effect } from "effect";
@@ -9,7 +10,7 @@ import { isIntegrationLive, linearEmojiProvisioned } from "./workspaceIntegratio
 
 export type LinearEmojiStatus = "loading" | "present" | "missing" | "failed";
 
-const LINEAR_EMOJI_FAILED_LINE = "Couldn't add the emoji to Linear. Try again in a moment.";
+const LINEAR_EMOJI_FAILED_LINE = m.settings_workspace_linear_emoji_add_failed();
 
 const EMOJI_STALE_TIME_MS = 5 * 60 * 1000;
 

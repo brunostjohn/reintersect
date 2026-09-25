@@ -1,5 +1,6 @@
 <script lang="ts">
   import BellOff from "@lucide/svelte/icons/bell-off";
+  import { m } from "@reintersect/copy/messages";
   import { Tooltip } from "@reintersect/ui";
   import { useThreadNotificationMute } from "$lib/hooks";
 
@@ -12,7 +13,7 @@
 
   const notificationMute = useThreadNotificationMute(() => ({ rootReplyId: commentId }));
 
-  const actionLabel = "Unmute thread";
+  const actionLabel = m.circles_reply_unmute_thread();
 </script>
 
 {#if notificationMute.isMuted && !live}

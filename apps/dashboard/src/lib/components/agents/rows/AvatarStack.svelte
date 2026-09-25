@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AvatarStackEntry } from "./shareEntries";
+  import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
 
@@ -28,7 +29,7 @@
 <div
   class={cn("flex items-center -space-x-2", className)}
   role="img"
-  aria-label={`Shared with ${sharedWithCount} ${sharedWithCount === 1 ? "participant" : "participants"}`}
+  aria-label={m.agents_row_shared_with_participants({ count: sharedWithCount })}
 >
   {#each visible as entry (entry.kind + entry.id)}
     {#if entry.kind === "member"}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ReasoningEffort } from "@reintersect/effect/schema";
   import CheckIcon from "@lucide/svelte/icons/check";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, DropdownContextMenu, Separator } from "@reintersect/ui";
   import { Match } from "effect";
 
@@ -16,11 +17,11 @@
   let dropdownOpen = $state(false);
 
   const reasoningEffortToLabel = Match.type<ReasoningEffort>().pipe(
-    Match.when(Match.is("low"), () => "Low"),
-    Match.when(Match.is("medium"), () => "Medium"),
-    Match.when(Match.is("high"), () => "High"),
-    Match.when(Match.is("xhigh"), () => "Extra High"),
-    Match.when(Match.is("max"), () => "Max"),
+    Match.when(Match.is("low"), () => m.agents_reasoning_effort_low()),
+    Match.when(Match.is("medium"), () => m.agents_reasoning_effort_medium()),
+    Match.when(Match.is("high"), () => m.agents_reasoning_effort_high()),
+    Match.when(Match.is("xhigh"), () => m.agents_reasoning_effort_xhigh()),
+    Match.when(Match.is("max"), () => m.agents_reasoning_effort_max()),
     Match.exhaustive,
   );
 </script>
@@ -46,9 +47,14 @@
         {/snippet}
       </DropdownContextMenu.Button>
     </DropdownContextMenu.Area>
-    <DropdownContextMenu.Content mobileAccessibleLabel="Reasoning effort" dropdownSideOffset={4}>
+    <DropdownContextMenu.Content
+      mobileAccessibleLabel={m.agents_reasoning_effort_label()}
+      dropdownSideOffset={4}
+    >
       <DropdownContextMenu.RadioGroup value={selectedEffort ?? ""}>
-        <DropdownContextMenu.GroupHeading>Reasoning effort</DropdownContextMenu.GroupHeading>
+        <DropdownContextMenu.GroupHeading>
+          {m.agents_reasoning_effort_label()}
+        </DropdownContextMenu.GroupHeading>
         {#each efforts as reasoningEffort (reasoningEffort)}
           <DropdownContextMenu.RadioItem
             value={reasoningEffort}

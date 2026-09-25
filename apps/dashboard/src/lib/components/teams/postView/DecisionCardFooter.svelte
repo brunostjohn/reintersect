@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { PublishedDecisionRecord } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { MaybeStaticContent, READ_ONLY_RICH_TEXT_CONFIG } from "@reintersect/tiptap-svelte";
   import { FacehashAvatar, useTimestamp } from "@reintersect/ui";
@@ -21,18 +22,19 @@
   const visibleParticipants = $derived(participants.slice(0, 3));
   const wideOverflowCount = $derived(Math.max(0, participants.length - 3));
   const narrowOverflowCount = $derived(Math.max(0, participants.length - 2));
-  const resolverName = $derived(userDisplayName(decision.resolvedBy?.user, "a former member"));
+  const resolverName = $derived(
+    userDisplayName(decision.resolvedBy?.user, m.circles_former_member()),
+  );
   const decisionDate = $derived(new Date(decision.createdAt));
   const decisionTimestamp = useTimestamp(() => ({ time: decisionDate }));
   const participantName = (participant: PublishedDecisionRecord["participants"][number]) =>
     userDisplayName(participant.member?.user);
   const replyLabel = $derived.by(() => {
     if (replyCount === undefined) return null;
-    const noun = replyCount === 1 ? "reply" : "replies";
-    return `${replyCount} ${noun}`;
+    return m.common_counts_replies({ count: replyCount });
   });
   const participantLabel = $derived(
-    `${participants.length} ${participants.length === 1 ? "contributor" : "contributors"}`,
+    m.circles_decision_footer_contributors({ count: participants.length }),
   );
 </script>
 
@@ -77,9 +79,11 @@
     <div class="min-w-0">
       {#if replyLabel}
         <p class="truncate text-[12.5px] leading-none text-muted-foreground">
-          Based on <span class="text-foreground/90">{replyLabel}</span>
+          {m.circles_decision_footer_based_on()}
+          <span class="text-foreground/90">{replyLabel}</span>
           {#if participants.length > 0}
-            from <span class="text-foreground/90">{participantLabel}</span>
+            {m.circles_decision_footer_from()}
+            <span class="text-foreground/90">{participantLabel}</span>
           {/if}
         </p>
       {/if}
@@ -88,7 +92,8 @@
         class:mt-1={replyLabel !== null}
       >
         <span class="truncate"
-          >Resolved by <span class="text-foreground/90">{resolverName}</span></span
+          >{m.circles_decision_footer_resolved_by()}
+          <span class="text-foreground/90">{resolverName}</span></span
         >
         <time
           class="shrink-0"
@@ -104,7 +109,7 @@
             aria-controls={noteId}
             onclick={() => (noteOpen = !noteOpen)}
           >
-            with note
+            {m.circles_decision_footer_with_note()}
           </button>
         {/if}
       </p>

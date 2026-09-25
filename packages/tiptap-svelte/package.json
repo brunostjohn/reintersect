@@ -50,6 +50,7 @@
     "@humanspeak/svelte-render": "catalog:",
     "@lucide/svelte": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
+    "@reintersect/copy": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/frecency": "workspace:*",
     "@reintersect/tiptap": "workspace:*",

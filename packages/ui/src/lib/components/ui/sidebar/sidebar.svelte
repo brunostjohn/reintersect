@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { WithElementRef } from "bits-ui";
   import type { HTMLAttributes } from "svelte/elements";
+  import { m } from "@reintersect/copy/messages";
   import * as Sheet from "#lib/components/ui/sheet/index.js";
   import { SIDEBAR_WIDTH_MOBILE } from "#lib/components/ui/sidebar/constants.js";
   import { useSidebar } from "#lib/components/ui/sidebar/context.svelte.js";
@@ -45,7 +46,7 @@
       style="--sidebar-width: {SIDEBAR_WIDTH_MOBILE};"
       {side}
     >
-      <Sheet.Title class="sr-only">Navigation</Sheet.Title>
+      <Sheet.Title class="sr-only">{m.ui_sidebar_navigation()}</Sheet.Title>
       <div class="flex h-full w-full flex-col">{@render children?.()}</div>
     </Sheet.Content>
   </Sheet.Root>

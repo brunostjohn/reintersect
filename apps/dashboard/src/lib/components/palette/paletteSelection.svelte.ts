@@ -1,6 +1,7 @@
 import type { PalettePhase } from "$lib/search/state.svelte";
 import type { FileSearchResult, SearchResult } from "$lib/search/types";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
 import { Match } from "effect";
@@ -111,7 +112,7 @@ export const useSelectResult = () => {
     const outcome = await agent.start(query, phase === "idle" ? "instant" : phase);
 
     if (outcome === "no_model") await goto(resolve("/settings/agents"));
-    if (outcome === "failed") toast.error("Couldn't start the agent chat. Try again.");
+    if (outcome === "failed") toast.error(m.palette_start_agent_chat_failed());
   };
 
   const run = async (result: SearchResult, options: SelectResultOptions) => {

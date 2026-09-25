@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
 
   interface Props {
@@ -22,10 +23,12 @@
         {/if}
       </span>
       <span class="truncate">
-        Waiting for approval · expires in <span role="timer">{countdown}</span>
+        {m.settings_agents_connect_waiting_expires_in()} <span role="timer">{countdown}</span>
       </span>
     {:else}
-      <span class="truncate">Expires in <span role="timer">{countdown}</span></span>
+      <span class="truncate"
+        >{m.settings_agents_connect_expires_in()} <span role="timer">{countdown}</span></span
+      >
     {/if}
   </p>
   <Button
@@ -34,6 +37,6 @@
     class="h-9 shrink-0 px-2 text-[13px] text-muted-foreground hover:text-foreground"
     onclick={onUseLinkInstead}
   >
-    Use a link instead
+    {m.settings_agents_connect_use_link_instead()}
   </Button>
 </div>

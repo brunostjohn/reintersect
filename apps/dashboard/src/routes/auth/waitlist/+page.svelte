@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
@@ -27,7 +28,7 @@
   });
 
   useTitle((titleStore) => {
-    titleStore.title = "You're on the waitlist | Reintersect";
+    titleStore.title = m.auth_waitlist_page_title();
   });
 </script>
 
@@ -36,23 +37,23 @@
     <BrandHeader />
     <div class="flex flex-col gap-6">
       <div class="flex flex-col gap-4 text-center">
-        <h2 class="text-2xl font-semibold">You're on the waitlist!</h2>
+        <h2 class="text-2xl font-semibold">{m.auth_waitlist_heading()}</h2>
         <p class="text-sm text-muted-foreground">
           {#if alreadyOnWaitlist}
-            <strong>{email ?? "you"}</strong>
-            {email ? "is" : "are"}
-            already on our waitlist. We'll notify you when your account is ready.
+            <strong>{email ?? m.auth_waitlist_email_fallback()}</strong>
+            {email ? m.auth_waitlist_already_on_single() : m.auth_waitlist_already_on_fallback()}
           {:else}
-            We've added <strong>{email ?? "you"}</strong> to our waitlist. We'll notify you when
-            your account is ready.
+            {m.auth_waitlist_added_prefix()}
+            <strong>{email ?? m.auth_waitlist_email_fallback()}</strong>
+            {m.auth_waitlist_added_suffix()}
           {/if}
           <br>
           <br>
-          If you've received an invitation, use it to skip the wait and get started!
+          {m.auth_waitlist_invitation_hint()}
         </p>
       </div>
       <Button href={resolve("/")} class="w-full bg-brand-700 text-white hover:bg-brand-600">
-        Return to Login
+        {m.auth_waitlist_return_to_login()}
       </Button>
     </div>
   </div>

@@ -1,4 +1,5 @@
 import type { ComposerMutation, PostComposerSessionOptions } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { onDestroy, onMount, tick } from "svelte";
 import { toast } from "svelte-sonner";
 import { goto } from "$app/navigation";
@@ -62,12 +63,12 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
 
   const showBlockedClose = (reason: "saving" | "uploading"): void => {
     if (reason === "uploading") {
-      toast.error("A file is still uploading. Wait for it to finish before closing.");
+      toast.error(m.composer_close_blocked_uploading());
     }
   };
 
   const navigate = (destination: string): void => {
-    void goto(destination).catch(() => toast.error("The conversation couldn’t be opened."));
+    void goto(destination).catch(() => toast.error(m.composer_open_conversation_failed()));
   };
 
   const startSavingClose = (mutation: ComposerMutation, destination?: string): void => {
@@ -75,7 +76,7 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
     void mutation.client.then((saved) => {
       closePending = false;
       if (!saved) {
-        toast.error("The draft could not be saved. Your changes are still open.");
+        toast.error(m.composer_close_save_failed());
         return;
       }
 
@@ -85,8 +86,8 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
       void mutation.server.then((settled) => {
         if (settled) return;
 
-        toast.error("Your latest changes weren’t saved.", {
-          description: "The rest of your draft is safe.",
+        toast.error(m.composer_latest_changes_not_saved(), {
+          description: m.composer_latest_changes_not_saved_description(),
         });
       });
     });
@@ -116,8 +117,8 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
     if (!mutation) return;
 
     if (!(await mutation.client)) {
-      toast.error("Something went wrong while saving the draft.", {
-        description: "Your work is still here. Please try again.",
+      toast.error(m.composer_save_draft_failed(), {
+        description: m.composer_save_draft_failed_description(),
       });
       return;
     }
@@ -128,8 +129,8 @@ export const usePostComposerSession = (options: PostComposerSessionOptions) => {
     void mutation.server.then((saved) => {
       if (saved) return;
 
-      toast.error("This draft couldn’t be saved.", {
-        description: "Your work is still available in the composer.",
+      toast.error(m.composer_save_draft_server_failed(), {
+        description: m.composer_save_draft_server_failed_description(),
       });
     });
   };

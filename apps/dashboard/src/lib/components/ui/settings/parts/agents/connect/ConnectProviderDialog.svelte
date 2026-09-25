@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { ModelProvider } from "@reintersect/database";
+  import { m } from "@reintersect/copy/messages";
   import { ResponsiveDialog } from "@reintersect/ui";
-  import ProviderDisplayName from "$lib/components/ui/settings/parts/agents/ProviderDisplayName.svelte";
   import ProviderIcon from "$lib/components/ui/settings/parts/agents/ProviderIcon.svelte";
+  import { providerDisplayName } from "$lib/components/ui/settings/parts/agents/providerRow";
   import { useAgentNoun } from "$lib/preferences";
   import ConnectSteps from "./ConnectSteps.svelte";
 
@@ -28,12 +29,13 @@
         </div>
         <div class="min-w-0 space-y-0.5 text-left">
           <ResponsiveDialog.Title class="text-base">
-            Connect <ProviderDisplayName {provider} textOnly />
+            {m.settings_agents_connect_title({ provider: providerDisplayName(provider) })}
           </ResponsiveDialog.Title>
           <ResponsiveDialog.Description class="text-[13px]">
-            Use your own <ProviderDisplayName {provider} textOnly /> subscription for
-            {agentNoun.lower}
-            runs.
+            {m.settings_agents_connect_description({
+              provider: providerDisplayName(provider),
+              noun: agentNoun.lower,
+            })}
           </ResponsiveDialog.Description>
         </div>
       </div>

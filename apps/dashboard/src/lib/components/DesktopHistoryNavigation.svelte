@@ -1,6 +1,7 @@
 <script lang="ts">
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { m } from "@reintersect/copy/messages";
   import { Button, Tooltip } from "@reintersect/ui";
   import { createHotkey, formatForDisplay } from "@tanstack/svelte-hotkeys";
   import DesktopRecentPostsMenu from "$lib/components/DesktopRecentPostsMenu.svelte";
@@ -49,7 +50,7 @@
             variant="ghost"
             size="icon"
             class="size-7 text-muted-foreground desktop:hover:bg-muted-foreground/25 aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground desktop:aria-disabled:hover:bg-transparent"
-            aria-label="Go back"
+            aria-label={m.common_actions_go_back()}
             aria-disabled={!navigation.canGoBack}
             onclick={handleBackClick}
           >
@@ -58,7 +59,7 @@
         {/snippet}
       </Tooltip.Trigger>
       <Tooltip.Content class="flex items-center gap-2">
-        <span>Go back</span>
+        <span>{m.common_actions_go_back()}</span>
         <span class="text-xs text-muted-foreground">{formatForDisplay("Mod+[")}</span>
       </Tooltip.Content>
     </Tooltip.Root>
@@ -71,7 +72,7 @@
             variant="ghost"
             size="icon"
             class="size-7 text-muted-foreground desktop:hover:bg-muted-foreground/25 aria-disabled:cursor-default aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground desktop:aria-disabled:hover:bg-transparent"
-            aria-label="Go forward"
+            aria-label={m.sidebar_chrome_history_go_forward()}
             aria-disabled={!navigation.canGoForward}
             onclick={handleForwardClick}
           >
@@ -80,7 +81,7 @@
         {/snippet}
       </Tooltip.Trigger>
       <Tooltip.Content class="flex items-center gap-2">
-        <span>Go forward</span>
+        <span>{m.sidebar_chrome_history_go_forward()}</span>
         <span class="text-xs text-muted-foreground">{formatForDisplay("Mod+]")}</span>
       </Tooltip.Content>
     </Tooltip.Root>

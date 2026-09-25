@@ -5,6 +5,7 @@
 
 <script lang="ts">
   import type { ResourceChipState } from "./resourceChip";
+  import { m } from "@reintersect/copy/messages";
   import { singleLineText } from "@reintersect/effect/schema";
   import { cn, Drawer, HoverCard, useIsPhone } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
@@ -50,7 +51,7 @@
     {/if}
     {#if savedLabel}
       <p class="text-[13px] leading-5 text-muted-foreground">
-        Saved in this conversation as: {savedLabel}
+        {m.circles_resource_saved_as({ label: savedLabel })}
       </p>
     {/if}
   </div>

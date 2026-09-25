@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { AgentMemoryPage } from "$lib/components/ui/settings/parts/memory";
@@ -10,7 +11,9 @@
   const memoryFeature = useAgentMemoryFeature();
 
   useTitle((titleStore) => {
-    titleStore.title = `Memory | ${agentNoun.titlePlural} | Settings | Reintersect`;
+    titleStore.title = m.settings_agents_memory_page_title({
+      nounTitlePlural: agentNoun.titlePlural,
+    });
   });
 
   $effect(() => {
@@ -21,8 +24,8 @@
 </script>
 
 <SettingsPageShell
-  title="Memory"
-  description={`Your ${agentNoun.lowerPlural} keep a short summary of you and your work, and rewrite it as they learn more.`}
+  title={m.common_labels_memory()}
+  description={m.settings_agents_memory_description({ nounPlural: agentNoun.lowerPlural })}
   back={{ href: "/settings/agents", label: agentNoun.titlePlural }}
 >
   {#if memoryFeature.current}

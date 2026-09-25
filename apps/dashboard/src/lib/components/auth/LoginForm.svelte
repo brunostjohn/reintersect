@@ -1,6 +1,7 @@
 <script lang="ts">
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button, cn, Form, Input, Label } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createQuery } from "@tanstack/svelte-query";
@@ -70,10 +71,10 @@
           await requestSignInOtp();
         } catch (error) {
           captureException(error);
-          toast.error("Failed to process request.", {
+          toast.error(m.auth_login_request_failed(), {
             description: dev
-              ? `${error instanceof Error ? error.message : "Failed to process request."}`
-              : "Try again.",
+              ? `${error instanceof Error ? error.message : m.auth_login_request_failed()}`
+              : m.common_feedback_try_again_sentence(),
           });
         }
       },
@@ -100,7 +101,7 @@
       if (error) throw error;
     } catch (error) {
       captureException(error);
-      toast.error("Couldn't start Google sign-in. Please try again.");
+      toast.error(m.auth_login_google_start_failed());
       googlePending = false;
     }
   };
@@ -163,7 +164,7 @@
   const id = $props.id();
 
   useTitle((titleStore) => {
-    titleStore.title = "Sign in | Reintersect";
+    titleStore.title = m.auth_login_page_title();
   });
 </script>
 
@@ -191,18 +192,19 @@
           </div>
           {#if expired}
             <p class="text-center text-xs font-semibold text-destructive">
-              This invitation has expired. Please ask the inviter to send you a new one.
+              {m.auth_invite_expired()}
             </p>
           {:else}
             <div class="text-center text-sm text-muted-foreground">
-              You've been invited to join {getInviteQuery.data.orgName} by
-              {getInviteQuery.data
-                .inviterName}. To continue, sign in or create an account.
+              {m.auth_login_invited_description({
+                workspaceName: getInviteQuery.data.orgName,
+                inviterName: getInviteQuery.data.inviterName,
+              })}
             </div>
           {/if}
         {:else}
           <div class="text-center text-sm text-muted-foreground">
-            {overrideDescription ?? "It's good to see you."}
+            {overrideDescription ?? m.auth_login_default_description()}
           </div>
         {/if}
       </BrandHeader>
@@ -212,7 +214,7 @@
             <Form.Field {form} name="email">
               <Form.Control>
                 {#snippet children({ props })}
-                  <Label for="email-{id}">Email</Label>
+                  <Label for="email-{id}">{m.common_forms_email()}</Label>
                   <Input
                     {...props}
                     id="email-{id}"
@@ -239,9 +241,9 @@
           >
             {#if $delayed}
               <LoaderCircle class="animate-spin" />
-              Working on it...
+              {m.common_status_working_on_it()}
             {:else}
-              Continue
+              {m.common_actions_continue()}
             {/if}
           </Button>
         </div>
@@ -252,7 +254,7 @@
           onclick={() => goto(resolve("/"))}
         >
           <ArrowLeftIcon class="size-4" />
-          Go back
+          {m.common_actions_go_back()}
         </button>
       {/if}
     </div>
@@ -260,7 +262,7 @@
   {#if !(expired || isDesktop.current || standaloneIos)}
     <div class="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
       <span class="h-px flex-1 bg-border"></span>
-      or
+      {m.auth_login_divider()}
       <span class="h-px flex-1 bg-border"></span>
     </div>
     <Button
@@ -275,7 +277,7 @@
       {:else}
         <Google class="size-4" aria-hidden="true" />
       {/if}
-      Continue with Google
+      {m.auth_login_continue_with_google()}
     </Button>
   {/if}
 </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { AlertDialog, buttonVariants, Dropdown } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useZero } from "$lib/components/zero";
@@ -29,14 +30,14 @@
     try {
       await client;
     } catch (error) {
-      standardErrorHandler("Failed to remove member", error);
+      standardErrorHandler(m.common_feedback_remove_member_failed(), error);
     } finally {
       openDeleteDialog = false;
       onSuccess?.();
       isMutating = false;
     }
 
-    server.catch(standardErrorHandlerFactory("Failed to remove member"));
+    server.catch(standardErrorHandlerFactory(m.common_feedback_remove_member_failed()));
   };
 </script>
 
@@ -44,22 +45,20 @@
   <AlertDialog.Trigger>
     {#snippet child({ props })}
       <Dropdown.Item {...props} closeOnSelect={!open} class="text-destructive"
-        >Remove member</Dropdown.Item
+        >{m.common_actions_remove_member()}</Dropdown.Item
       >
     {/snippet}
   </AlertDialog.Trigger>
   <AlertDialog.Content>
     <AlertDialog.Header>
-      <AlertDialog.Title>Are you absolutely sure?</AlertDialog.Title>
+      <AlertDialog.Title>{m.common_feedback_are_you_absolutely_sure()}</AlertDialog.Title>
       <AlertDialog.Description>
-        This action cannot be undone. This will permanently remove this user from your workspace.
-        The subscription will be updated to reflect the smaller number of workspace members. They
-        can only be added back if you re-invite them.
+        {m.settings_workspace_members_remove_description()}
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel onclick={() => (open = false)} disabled={isMutating}>
-        Cancel
+        {m.common_actions_cancel()}
       </AlertDialog.Cancel>
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
@@ -68,9 +67,9 @@
       >
         {#if isMutating}
           <LoaderCircle class="mr-2 size-4 animate-spin" />
-          Please wait...
+          {m.common_status_please_wait()}
         {:else}
-          Continue
+          {m.common_actions_continue()}
         {/if}
       </AlertDialog.Action>
     </AlertDialog.Footer>

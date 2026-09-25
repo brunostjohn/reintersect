@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { LinearReferenceDetails } from "@reintersect/effect/schema";
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
+  import { m } from "@reintersect/copy/messages";
   import { useIsPhone, useTimestamp } from "@reintersect/ui";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
   import LinearIcon from "./LinearIcon.svelte";
@@ -29,7 +30,7 @@
 
 {#snippet openLink(cls: string, size: string)}
   <a href={issue.url} target="_blank" rel="noopener noreferrer" class={cls}>
-    Open in Linear <ArrowUpRight class={size} aria-hidden="true" />
+    {m.editor_references_linear_open()} <ArrowUpRight class={size} aria-hidden="true" />
   </a>
 {/snippet}
 
@@ -49,7 +50,7 @@
     </a>
     {#if issue.updatedAt}
       <span class="ml-auto shrink-0 whitespace-nowrap text-muted-foreground/70"
-        >Updated {timestamp.time}</span
+        >{m.common_status_updated_at({ time: timestamp.time })}</span
       >
     {/if}
   </div>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import Plus from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import { Dialog, Drawer, IsPhone, Sidebar } from "@reintersect/ui";
   import TeamsForm from "$lib/components/ui/sidebar/teams/TeamsForm.svelte";
 
@@ -10,6 +11,7 @@
   }
 
   let { open = $bindable(false), showMenuTrigger = false }: Props = $props();
+
   const isPhone = new IsPhone();
 </script>
 
@@ -24,10 +26,8 @@
     {/if}
     <Drawer.Content class="max-h-[90dvh]">
       <Drawer.Header class="text-left">
-        <Drawer.Title>Create new circle</Drawer.Title>
-        <Drawer.Description
-          >Create a new circle for your team to collaborate in.</Drawer.Description
-        >
+        <Drawer.Title>{m.sidebar_circles_create_title()}</Drawer.Title>
+        <Drawer.Description>{m.sidebar_circles_create_description()}</Drawer.Description>
       </Drawer.Header>
       <div class="overflow-y-auto px-4 pb-6">
         <TeamsForm hideCancel onCancel={() => (open = false)} />
@@ -45,10 +45,8 @@
     {/if}
     <Dialog.Content onCloseAutoFocus={(e) => e.preventDefault()}>
       <Dialog.Header>
-        <Dialog.Title>Create new circle</Dialog.Title>
-        <Dialog.Description
-          >Create a new circle for your team to collaborate in.</Dialog.Description
-        >
+        <Dialog.Title>{m.sidebar_circles_create_title()}</Dialog.Title>
+        <Dialog.Description>{m.sidebar_circles_create_description()}</Dialog.Description>
       </Dialog.Header>
       <TeamsForm onCancel={() => (open = false)} />
     </Dialog.Content>
@@ -62,7 +60,7 @@
       class="text-muted-foreground hover:text-primary desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
     >
       <Plus />
-      <span>Create new circle</span>
+      <span>{m.sidebar_circles_create_title()}</span>
     </Sidebar.MenuButton>
   </Sidebar.MenuItem>
 {/snippet}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Tooltip } from "@reintersect/ui";
 
   interface Props {
@@ -10,7 +11,9 @@
 </script>
 
 {#snippet label(triggerProps: Record<string, unknown>)}
-  <span class="text-xs text-muted-foreground" {...triggerProps}>(edited)</span>
+  <span class="text-xs text-muted-foreground" {...triggerProps}
+    >{m.sidebar_chrome_edited_label()}</span
+  >
 {/snippet}
 
 {#if live}
@@ -21,7 +24,7 @@
       {/snippet}
     </Tooltip.Trigger>
     <Tooltip.Content>
-      Edited at
+      {m.sidebar_chrome_edited_at()}
       {new Date(editedAt).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}
     </Tooltip.Content>
   </Tooltip.Root>

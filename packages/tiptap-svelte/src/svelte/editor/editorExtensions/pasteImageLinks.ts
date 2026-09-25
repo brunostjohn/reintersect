@@ -1,5 +1,6 @@
 import type { Node } from "@tiptap/pm/model";
 import type { ImageLinkAdapter } from "#svelte/nodes/image/types.ts";
+import { m } from "@reintersect/copy/messages";
 import { MediaPlaceholder } from "@reintersect/tiptap/isomorphic";
 import { Extension } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
@@ -34,12 +35,12 @@ export const PasteImageLinks = Extension.create<PasteImageLinksOptions>({
         const dom = document.createElement("div");
         dom.className = "flex items-center gap-2 py-1 text-sm font-normal text-muted-foreground";
         dom.setAttribute("role", "status");
-        dom.setAttribute("aria-label", "Loading media");
+        dom.setAttribute("aria-label", m.editor_media_loading_label());
         const spinner = document.createElement("span");
         spinner.className =
           "size-3.5 shrink-0 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin";
         spinner.setAttribute("aria-hidden", "true");
-        dom.append(spinner, "Loading media…");
+        dom.append(spinner, m.editor_media_loading());
         return { dom };
       },
     }),
@@ -86,7 +87,10 @@ export const PasteImageLinks = Extension.create<PasteImageLinksOptions>({
             target && schema.marks.link ? [schema.marks.link.create({ href: url })] : [];
           const replacement = src
             ? schema.nodes.image.create({ src })
-            : schema.nodes.paragraph.create(null, schema.text(url || "Preview unavailable", marks));
+            : schema.nodes.paragraph.create(
+                null,
+                schema.text(url || m.editor_media_preview_unavailable(), marks),
+              );
           const caretFollows =
             selection.empty &&
             selection.$from.depth > 0 &&
@@ -153,7 +157,7 @@ export const PasteImageLinks = Extension.create<PasteImageLinksOptions>({
                 () => {
                   const hint = document.createElement("span");
                   hint.className = "ml-2 text-xs font-normal text-muted-foreground";
-                  hint.textContent = "Preview unavailable";
+                  hint.textContent = m.editor_media_preview_unavailable();
                   hint.setAttribute("role", "status");
                   return hint;
                 },

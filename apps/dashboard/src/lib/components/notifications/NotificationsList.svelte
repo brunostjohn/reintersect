@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { normalizeNotificationType } from "@reintersect/effect/schema";
   import { IsTabletOrBelow } from "@reintersect/ui";
   import { getNotificationsPageQuery, NOTIFICATIONS_PAGE_SIZE, queries } from "@reintersect/zero";
@@ -212,7 +213,7 @@
 
   {#snippet permalinkNotFound()}
     <p class="p-8 text-center text-muted-foreground">
-      The linked notification is no longer available.
+      {m.notifications_permalink_not_found()}
     </p>
   {/snippet}
 

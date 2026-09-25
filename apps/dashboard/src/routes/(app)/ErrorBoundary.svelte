@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { onMount } from "svelte";
@@ -14,7 +15,7 @@
 
   const normalizedError = $derived(error instanceof Error ? error : new Error(String(error)));
   const errorName = $derived(normalizedError.name ?? "UnknownError");
-  const errorMessage = $derived(normalizedError.message ?? "Unknown error");
+  const errorMessage = $derived(normalizedError.message ?? m.common_feedback_unknown_error());
 
   onMount(() => {
     const route = location.pathname;
@@ -37,9 +38,9 @@
 </script>
 
 <div class="mx-auto mt-12 flex max-w-screen-md flex-col gap-2 p-4">
-  <h1 class="text-center text-2xl font-bold">Something went wrong.</h1>
+  <h1 class="text-center text-2xl font-bold">{m.common_feedback_something_went_wrong()}</h1>
   <p class="mb-4 text-center text-sm text-muted-foreground">
-    Reintersect has encountered an error. Please press the button below to try again.
+    {m.errors_boundary_description()}
   </p>
   <pre
     class="mb-2 overflow-x-auto rounded-md bg-muted p-4 text-xs"
@@ -49,5 +50,7 @@
         >{JSON.stringify(error, null, 2)}</code
       ></pre>
   {/if}
-  <Button variant="outline" class="mx-auto mt-4 w-fit" onclick={reset}>Try again</Button>
+  <Button variant="outline" class="mx-auto mt-4 w-fit" onclick={reset}
+    >{m.common_actions_try_again()}</Button
+  >
 </div>

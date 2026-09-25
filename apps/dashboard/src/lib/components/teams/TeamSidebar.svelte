@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import Plus from "@lucide/svelte/icons/plus";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { queries } from "@reintersect/zero";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
@@ -22,9 +23,9 @@
 
 <aside class="hidden xl:col-start-2 xl:row-start-1 xl:block">
   <p class="mb-3 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-    Members
+    {m.common_labels_members()}
   </p>
-  <ul class="flex w-full flex-col gap-1" aria-label="Circle members">
+  <ul class="flex w-full flex-col gap-1" aria-label={m.circles_sidebar_members_label()}>
     {#if meMemberQuery.current}
       <li class="flex min-w-0 items-center gap-2.5 px-1 py-1">
         <AvatarWrapper
@@ -62,7 +63,7 @@
           <span class="flex size-6 shrink-0 items-center justify-center" aria-hidden="true">
             <Plus class="size-3.5" />
           </span>
-          <span>Add member</span>
+          <span>{m.circles_sidebar_add_member()}</span>
         </button>
       </li>
     {/if}

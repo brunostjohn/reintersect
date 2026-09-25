@@ -1,6 +1,7 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { ConversationNudgeKind } from "$lib/analytics/types";
 import type { NudgeSignals } from "./nudgeTriggers";
+import { m } from "@reintersect/copy/messages";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { mutators, queries } from "@reintersect/zero";
 import { Array, Option } from "effect";
@@ -37,7 +38,7 @@ export class ConversationNudgesState {
   readonly #dismissalsQuery;
   readonly #dismissal = useZeroMutation(() => ({
     mutator: mutators.conversationNudges.dismiss,
-    errorMessage: "Couldn't hide this suggestion.",
+    errorMessage: m.circles_nudge_hide_failed(),
   }));
   readonly #permissions = useOrgPermissions();
   readonly #others: readonly string[];

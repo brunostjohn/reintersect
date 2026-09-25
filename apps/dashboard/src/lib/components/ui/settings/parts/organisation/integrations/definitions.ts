@@ -1,5 +1,6 @@
 import type { IntegrationProviderValue } from "@reintersect/backend/schema";
 import type { WorkspaceIntegrationDefinition } from "./types";
+import { m } from "@reintersect/copy/messages";
 import GithubIcon from "./GithubIcon.svelte";
 import GranolaIcon from "./GranolaIcon.svelte";
 import LinearIcon from "./LinearIcon.svelte";
@@ -8,24 +9,25 @@ const DEFINITIONS = {
   Github: {
     provider: "Github",
     auth: "oauth",
+    // i18n-ignore: product name
     title: "GitHub",
-    description:
-      "Issues and PRs show up in conversations, and decisions can ship as pull requests.",
+    description: m.settings_workspace_integrations_github_description(),
     icon: GithubIcon,
   },
   Linear: {
     provider: "Linear",
     auth: "oauth",
+    // i18n-ignore: product name
     title: "Linear",
-    description:
-      "Issues show up in conversations, and action items from decisions become Linear tasks.",
+    description: m.settings_workspace_integrations_linear_description(),
     icon: LinearIcon,
   },
   Granola: {
     provider: "Granola",
     auth: "apiKey",
+    // i18n-ignore: product name
     title: "Granola",
-    description: "Meeting notes and transcripts become memory for the circles you choose.",
+    description: m.settings_workspace_integrations_granola_description(),
     icon: GranolaIcon,
   },
 } satisfies {

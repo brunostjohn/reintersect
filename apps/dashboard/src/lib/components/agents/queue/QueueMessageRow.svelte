@@ -6,6 +6,7 @@
   import GripVerticalIcon from "@lucide/svelte/icons/grip-vertical";
   import SendHorizontalIcon from "@lucide/svelte/icons/send-horizontal";
   import XIcon from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { attachmentThumbUrl, MaybeStaticContent } from "@reintersect/tiptap-svelte";
   import { cn, Queue, Shimmer } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -83,7 +84,7 @@
         data-drag-handle
         role="button"
         tabindex="0"
-        aria-label={`Reorder ${dragLabel}`}
+        aria-label={m.agents_queue_reorder({ label: dragLabel })}
         class={cn(
           "text-muted-foreground hover:text-foreground focus-visible:ring-ring absolute -inset-1 flex cursor-grab touch-none items-center justify-center rounded focus-visible:ring-2 focus-visible:outline-none [@media(hover:none)]:opacity-100",
           revealOnHover,
@@ -97,7 +98,9 @@
   <div
     id={contentId}
     class="min-w-0 grow"
-    title={author !== undefined ? `Queued by ${authorDisplayName(author)}` : undefined}
+    title={author !== undefined
+      ? m.agents_queue_queued_by({ name: authorDisplayName(author) })
+      : undefined}
     {@attach clamp.watch(`${item.id}:${item.updatedAt}:${expanded}`)}
   >
     <MaybeStaticContent
@@ -146,7 +149,7 @@
             <span
               class="border-border/60 bg-muted/40 text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-md border"
               role="img"
-              aria-label="Queued file"
+              aria-label={m.agents_queue_queued_file()}
             >
               <FileIcon class="size-3.5" />
             </span>
@@ -158,14 +161,14 @@
 
   {#if sending}
     <span class="flex h-5 shrink-0 items-center">
-      <Shimmer class="text-[11px] leading-4">Sending…</Shimmer>
+      <Shimmer class="text-[11px] leading-4">{m.agents_queue_sending()}</Shimmer>
     </span>
   {:else}
     <Queue.ItemActions class="shrink-0">
       {#if clamp.overflowing || expanded}
         <Queue.ItemAction
-          aria-label={expanded ? "Collapse message" : "Expand message"}
-          title={expanded ? "Collapse message" : "Expand message"}
+          aria-label={expanded ? m.agents_queue_collapse_message() : m.agents_queue_expand_message()}
+          title={expanded ? m.agents_queue_collapse_message() : m.agents_queue_expand_message()}
           aria-expanded={expanded}
           aria-controls={contentId}
           class={actionClass}
@@ -177,8 +180,10 @@
 
       {@const isCompact = item.kind === "Compact"}
       <Queue.ItemAction
-        aria-label="Send now"
-        title={isCompact && turnActive ? "Stop the current turn to compact now" : "Send now"}
+        aria-label={m.agents_queue_send_now()}
+        title={isCompact && turnActive
+          ? m.agents_queue_stop_turn_to_compact()
+          : m.agents_queue_send_now()}
         disabled={pending || (isCompact && turnActive)}
         class={actionClass}
         onclick={() => onSendNow(item.id)}
@@ -187,8 +192,8 @@
       </Queue.ItemAction>
 
       <Queue.ItemAction
-        aria-label="Remove from queue"
-        title="Remove from queue"
+        aria-label={m.agents_queue_remove()}
+        title={m.agents_queue_remove()}
         disabled={pending}
         class={actionClass}
         onclick={() => onRemove(item.id)}

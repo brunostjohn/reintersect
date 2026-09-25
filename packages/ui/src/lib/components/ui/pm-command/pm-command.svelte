@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { m } from "@reintersect/copy/messages";
   import { tv, type VariantProps } from "tailwind-variants";
 
   const style = tv({
@@ -77,7 +78,7 @@
             </CopyButton>
           {/snippet}
         </Tooltip.Trigger>
-        <Tooltip.Content>Copy to Clipboard</Tooltip.Content>
+        <Tooltip.Content>{m.ui_pm_command_copy_to_clipboard()}</Tooltip.Content>
       </Tooltip.Root>
     </Tooltip.Provider>
   </div>

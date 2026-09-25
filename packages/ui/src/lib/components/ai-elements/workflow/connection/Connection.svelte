@@ -7,6 +7,7 @@
   let pathD: string | null = $derived.by(() => {
     if (connection.current.inProgress) {
       const { from, to } = connection.current;
+      // i18n-ignore: SVG path data
       return `M${from.x},${from.y} C ${from.x + (to.x - from.x) * HALF},${from.y} ${from.x + (to.x - from.x) * HALF},${to.y} ${to.x},${to.y}`;
     }
     return null;

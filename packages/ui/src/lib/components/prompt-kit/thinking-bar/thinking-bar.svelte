@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { m } from "@reintersect/copy/messages";
   import type { HTMLAttributes } from "svelte/elements";
 
   export type ThinkingBarProps = HTMLAttributes<HTMLDivElement> & {
@@ -22,9 +23,9 @@
 
   let {
     class: className,
-    text = "Thinking",
+    text = m.common_status_thinking(),
     onStop,
-    stopLabel = "Answer now",
+    stopLabel = m.ui_thinking_bar_answer_now(),
     onclick,
     ...restProps
   }: ThinkingBarProps = $props();

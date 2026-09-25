@@ -1,6 +1,7 @@
 import type { QueryResultType, TeamRole, TeamVisibility } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 import type { ColumnDef } from "@tanstack/table-core";
+import { m } from "@reintersect/copy/messages";
 import { renderComponent } from "@reintersect/ui";
 import DataTableActions from "$lib/components/teams/membersTable/DataTableActions.svelte";
 import EmailCell from "$lib/components/teams/membersTable/EmailCell.svelte";
@@ -14,7 +15,7 @@ export const membersTableColumns = (
 ): ColumnDef<QueryResultType<typeof queries.circles.members>[number]>[] => [
   {
     accessorKey: "user",
-    header: "User",
+    header: m.common_labels_user(),
     cell: ({ row }) =>
       renderComponent(UserRow, {
         firstName: row?.original?.member?.user?.firstName ?? "",
@@ -25,7 +26,7 @@ export const membersTableColumns = (
   },
   {
     accessorKey: "email",
-    header: "Email",
+    header: m.common_forms_email(),
     cell: ({ row }) =>
       renderComponent(EmailCell, {
         email: row?.original?.member?.user?.email ?? "",
@@ -33,7 +34,7 @@ export const membersTableColumns = (
   },
   {
     accessorKey: "role",
-    header: "Role",
+    header: m.common_labels_role(),
     cell: ({ row }) =>
       renderComponent(RoleSelect, {
         value: row.original?.role,

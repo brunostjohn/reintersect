@@ -3,6 +3,7 @@ import type {
   PostNotificationPreferenceAction,
 } from "@reintersect/zero/mutations";
 import { createId } from "@paralleldrive/cuid2";
+import { m } from "@reintersect/copy/messages";
 import { mutators, type Schema } from "@reintersect/zero";
 import { useCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
 import { useZero, type Z } from "$lib/components/zero";
@@ -84,10 +85,10 @@ class PostNotificationPreferenceStore {
       void server.then(
         (result) => {
           if (result.type === "error") {
-            standardErrorHandler("Failed to update post notifications", result.error);
+            standardErrorHandler(m.errors_post_notifications_update_failed(), result.error);
           }
         },
-        (error) => standardErrorHandler("Failed to update post notifications", error),
+        (error) => standardErrorHandler(m.errors_post_notifications_update_failed(), error),
       );
 
       const optimistic = await client.catch(() => ({ type: "error" as const }));

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
   import Strikethrough from "@lucide/svelte/icons/strikethrough";
+  import { m } from "@reintersect/copy/messages";
   import MenuItemBase from "./MenuItemBase.svelte";
 
   interface Props {
@@ -15,4 +16,10 @@
   };
 </script>
 
-<MenuItemBase label="Strike" icon={Strikethrough} shortcut="S" {pressed} {onPressedChange} />
+<MenuItemBase
+  label={m.editor_bubble_strike()}
+  icon={Strikethrough}
+  shortcut="S"
+  {pressed}
+  {onPressedChange}
+/>

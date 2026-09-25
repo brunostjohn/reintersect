@@ -3,6 +3,7 @@
   import type { floatingReplyPane } from "./floatingReplyPane.svelte";
   import CornerUpLeft from "@lucide/svelte/icons/corner-up-left";
   import X from "@lucide/svelte/icons/x";
+  import { m } from "@reintersect/copy/messages";
   import { cn, ScrollArea } from "@reintersect/ui";
   import { prefersReducedMotion } from "svelte/motion";
   import { dismissComposerOnSwipe } from "./composerTouchGesture";
@@ -96,9 +97,11 @@
         <CornerUpLeft class="hidden size-3.5 shrink-0 text-muted-foreground @md:block" />
         <span class="truncate">
           {#if targetName && !targetPending && !targetError}
-            <span class="hidden text-muted-foreground @md:inline">{"Replying to "}</span>
+            <span class="hidden text-muted-foreground @md:inline"
+              >{m.circles_reply_target_prefix()}</span
+            >
             <span class="text-muted-foreground @md:font-medium @md:text-foreground"
-              >{targetName}’s thread</span
+              >{m.circles_reply_target_name_thread({ name: targetName })}</span
             >
           {:else}
             {targetLabel}
@@ -107,7 +110,7 @@
       </button>
       <button
         type="button"
-        aria-label="Reply to post instead"
+        aria-label={m.circles_reply_target_clear()}
         class="relative flex h-8 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @md:w-7"
         onclick={onClearTarget}
         onpointerdown={onTargetPressStart}
@@ -129,7 +132,7 @@
 >
   <div class="composer-content pointer-events-none shrink-0" bind:this={ref} {@attach measure}>
     <section
-      aria-label="Reply composer"
+      aria-label={m.circles_reply_composer_label()}
       data-testid="post-floating-composer"
       class="pointer-events-auto relative mx-auto flex max-w-screen-xl touch-pinch-zoom flex-col gap-2.5 px-2 @md:gap-2 sm:px-6 lg:px-8"
       {@attach dismissComposerOnSwipe}
@@ -139,7 +142,7 @@
         class="composer-bottom-fade pointer-events-none absolute inset-x-2 bg-background sm:inset-x-6 lg:inset-x-8"
       ></div>
       <span class="sr-only" role="status" aria-atomic="true">
-        {hasTarget ? targetLabel : "Replying to post"}
+        {hasTarget ? targetLabel : m.circles_reply_target_post()}
       </span>
       <div
         class="composer-context relative grid min-w-0 items-center gap-x-2 gap-y-2.5 @md:gap-y-2"

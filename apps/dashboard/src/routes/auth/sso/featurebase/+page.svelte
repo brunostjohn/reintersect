@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { m } from "@reintersect/copy/messages";
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect, Option } from "effect";
   import { onMount } from "svelte";
@@ -39,7 +40,7 @@
     try {
       await openFeaturebaseFromDesktopMutation.mutateAsync();
     } catch (error) {
-      standardErrorHandler("Failed to open the feedback portal.", error);
+      standardErrorHandler(m.auth_featurebase_open_failed(), error);
     } finally {
       // The desktop window stays on the SPA — bring it back somewhere useful.
       void goto(resolve("/"));

@@ -1,3 +1,4 @@
+// i18n-ignore-file: fake sandbox terminal output for the playground and tests
 import type { TerminalCloseReason, TerminalTransport, TerminalTransportOptions } from "./types.ts";
 
 export type FakeTerminalOutcome =

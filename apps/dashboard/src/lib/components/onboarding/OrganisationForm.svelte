@@ -2,6 +2,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { cn, Form, ImageCropper, Input } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
   import { createMutation, useQueryClient } from "@tanstack/svelte-query";
@@ -69,7 +70,7 @@
       }),
       onError: (e) => {
         captureException(e);
-        toast.error("Failed to create workspace");
+        toast.error(m.onboarding_workspace_create_failed());
       },
     }),
   );
@@ -99,7 +100,7 @@
   };
 
   useTitle((titleStore) => {
-    titleStore.title = "Your workspace's details | Reintersect";
+    titleStore.title = m.onboarding_workspace_page_title();
   });
 </script>
 
@@ -112,7 +113,7 @@
   >
     <fieldset class="m-0 flex min-w-0 flex-col border-0 p-0" disabled={logoutMutation.isPending}>
       {#if renderInCard && !hideHeader}
-        <BrandHeader class="mb-8" description="Let's get your workspace set up." />
+        <BrandHeader class="mb-8" description={m.onboarding_workspace_form_description()} />
       {/if}
       <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
         {#key createOrgMutation.isError}
@@ -128,9 +129,9 @@
           </ImageCropper.Root>
         {/key}
         <div>
-          <p class="text-sm font-medium">Your workspace's profile picture</p>
+          <p class="text-sm font-medium">{m.onboarding_workspace_picture_label()}</p>
           <small class="m-0 p-0 text-xs leading-none text-muted-foreground">
-            It'll help your team recognise your workspace.
+            {m.onboarding_workspace_picture_hint()}
           </small>
         </div>
       </div>
@@ -138,7 +139,7 @@
       <Form.Field {form} name="name" class="mb-2">
         <Form.Control>
           {#snippet children(_inputControl)}
-            <Form.Label>Your workspace's name</Form.Label>
+            <Form.Label>{m.onboarding_workspace_name_label()}</Form.Label>
             <Input
               {..._inputControl.props}
               bind:value={$formData.name}
@@ -157,9 +158,9 @@
       >
         {#if $delayed || createOrgMutation.isPending}
           <LoaderCircle class="size-4 animate-spin" />
-          Please wait...
+          {m.common_status_please_wait()}
         {:else}
-          Continue
+          {m.common_actions_continue()}
         {/if}
       </Form.Button>
 
@@ -173,10 +174,10 @@
           >
             {#if logoutMutation.isPending}
               <LoaderCircle class="size-4 animate-spin" />
-              Signing out…
+              {m.common_status_signing_out()}
             {:else}
               <ArrowLeftIcon class="size-4" />
-              not {authQuery.data?.user?.email}?
+              {m.onboarding_workspace_not_you({ email: authQuery.data?.user?.email ?? "" })}
             {/if}
           </button>
         </div>

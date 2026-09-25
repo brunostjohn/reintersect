@@ -6,6 +6,7 @@
   } from "@reintersect/tiptap/isomorphic";
   import type { SuggestionKeyDownProps, SuggestionProps } from "@tiptap/suggestion";
   import SearchX from "@lucide/svelte/icons/search-x";
+  import { m } from "@reintersect/copy/messages";
   // biome-ignore lint/correctness/noUnusedImports: Svelte's attach directive references syncShimmerPhase.
   import { COMPACT_MENU_CONTENT_CLASS, Command, cn, syncShimmerPhase } from "@reintersect/ui";
   import { useSuggestionState } from "#svelte/editor/editorExtensions/suggestionState.svelte.ts";
@@ -25,12 +26,15 @@
 
   // null = "All". Tab cycles through these in order; the tabs are also clickable.
   const BASE_TABS: { label: string; value: Mentionable | null }[] = [
-    { label: "All", value: null },
-    { label: "People", value: "person" },
-    { label: "Circles", value: "circle" },
-    { label: "Posts", value: "post" },
+    { label: m.common_labels_all(), value: null },
+    { label: m.common_labels_people(), value: "person" },
+    { label: m.common_labels_circles(), value: "circle" },
+    { label: m.mentions_suggestion_tab_posts(), value: "post" },
   ];
-  const AGENT_TAB = { label: "Agents", value: "agentConversation" } as const;
+  const AGENT_TAB = {
+    label: m.mentions_suggestion_tab_agents(),
+    value: "agentConversation",
+  } as const;
 
   const TABS = $derived(conversationMentions?.enabled ? [...BASE_TABS, AGENT_TAB] : BASE_TABS);
   const TYPE_CYCLE: (Mentionable | null)[] = $derived(TABS.map((tab) => tab.value));
@@ -72,7 +76,7 @@
 <div
   data-vaul-no-drag
   class={cn(COMPACT_MENU_CONTENT_CLASS, "group flex w-[min(22rem,calc(100vw-1rem))] min-w-0 max-w-[var(--suggestion-available-width,calc(100vw-1rem))] max-h-[var(--suggestion-available-height,24rem)] flex-col overflow-hidden")}
-  aria-label="Mention suggestions"
+  aria-label={m.mentions_suggestion_label()}
 >
   <div class="flex shrink-0 items-center gap-1 px-1 py-1.5">
     <div class="flex items-center gap-1">
@@ -111,7 +115,11 @@
         class="max-h-none overflow-visible p-0.5 pt-1"
       >
         {#if state.items.length === 0 && state.loading}
-          <div class="space-y-1 p-1.5" aria-label="Searching" {@attach syncShimmerPhase}>
+          <div
+            class="space-y-1 p-1.5"
+            aria-label={m.mentions_suggestion_searching()}
+            {@attach syncShimmerPhase}
+          >
             {#each Array(3) as _, index (index)}
               <div class="flex items-center gap-2.5 rounded-lg px-2 py-2">
                 <span class="bg-muted shimmer-block size-7 rounded-md"></span>
@@ -122,22 +130,26 @@
           </div>
         {:else if state.failed}
           <div class="px-4 py-6 text-center">
-            <p class="text-sm font-medium">Search is unavailable</p>
-            <p class="text-muted-foreground mt-1 text-xs">Keep typing or try again in a moment.</p>
+            <p class="text-sm font-medium">{m.common_feedback_search_unavailable()}</p>
+            <p class="text-muted-foreground mt-1 text-xs">
+              {m.common_feedback_keep_typing_or_try_again()}
+            </p>
           </div>
         {:else}
           {#if state.items.length === 0}
             <Command.Empty class="px-4 py-7 text-center">
               <SearchX class="text-muted-foreground mx-auto mb-2 size-5" />
               {#if query.trim().length < 1}
-                <p class="text-sm font-medium">No people or circles to mention yet</p>
+                <p class="text-sm font-medium">{m.mentions_suggestion_empty()}</p>
                 <p class="text-muted-foreground mt-1 text-xs">
-                  Type to search people, circles, posts, or agent conversations.
+                  {m.mentions_suggestion_empty_description()}
                 </p>
               {:else}
-                <p class="text-sm font-medium">No matches for “{query.trim()}”</p>
+                <p class="text-sm font-medium">
+                  {m.common_feedback_no_matches_for({ query: query.trim() })}
+                </p>
                 <p class="text-muted-foreground mt-1 text-xs">
-                  Try a name, a circle, or a conversation title.
+                  {m.mentions_suggestion_no_matches_description()}
                 </p>
               {/if}
             </Command.Empty>
@@ -168,7 +180,9 @@
                   {/each}
                 </p>
                 {#if item.subtitle}
-                  <p class="text-muted-foreground truncate text-xs leading-tight">{item.subtitle}</p>
+                  <p class="text-muted-foreground truncate text-xs leading-tight">
+                    {item.subtitle}
+                  </p>
                 {/if}
               </div>
             </Command.Item>

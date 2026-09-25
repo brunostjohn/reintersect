@@ -1,5 +1,6 @@
 import type { RasterImageMimeType } from "@reintersect/effect/imageVariants";
 import type { CustomEmojiNameIssue, CustomEmojiUploadIssue } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { CUSTOM_EMOJI_MAX_BYTES } from "@reintersect/effect/imageVariants";
 import { Match, Option, Predicate } from "effect";
 import { sanitizeFileName } from "$lib/sanitizeFileName";
@@ -28,14 +29,13 @@ export const ACCEPTED_CUSTOM_EMOJI_TYPES = [
 ] as const satisfies ReadonlyArray<RasterImageMimeType>;
 
 export const CUSTOM_EMOJI_UPLOAD_ISSUE_COPY: Record<CustomEmojiUploadIssue, string> = {
-  tooLarge: "Pick an image under 2 MB.",
-  unsupportedType: "Use a PNG, JPEG, GIF, WebP or AVIF.",
+  tooLarge: m.settings_workspace_emoji_upload_issue_too_large(),
+  unsupportedType: m.settings_workspace_emoji_upload_issue_unsupported_type(),
 };
 
-export const CUSTOM_EMOJI_UPLOAD_FAILED_LINE = "Couldn't add that emoji.";
+export const CUSTOM_EMOJI_UPLOAD_FAILED_LINE = m.settings_workspace_emoji_upload_failed();
 
-export const CUSTOM_EMOJI_RATE_LIMITED_LINE =
-  "You've added a lot of emoji recently. Try again in a bit.";
+export const CUSTOM_EMOJI_RATE_LIMITED_LINE = m.settings_workspace_emoji_upload_rate_limited();
 
 const isAcceptedType = (type: string) =>
   ACCEPTED_CUSTOM_EMOJI_TYPES.some((accepted) => accepted === type);

@@ -9,6 +9,7 @@
     SavedDraftRow,
   } from "./types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { watch } from "runed";
@@ -25,6 +26,7 @@
   }
 
   const { source, keyboardInset, circles, finalizeClose }: Props = $props();
+
   const dismiss = () => finalizeClose("dismissed");
 
   const draftQuery = useZeroQuery(() =>
@@ -59,7 +61,7 @@
   />
 {:else if draftQuery.error}
   <DraftErrorState
-    message="This draft could not be loaded."
+    message={m.composer_draft_load_failed()}
     onRetry={() => draftQuery.refetch()}
     onClose={dismiss}
   />
@@ -69,9 +71,9 @@
     {...testIdProps("savedDraftMissing")}
   >
     <p class="text-sm text-muted-foreground">
-      This draft is no longer available. It may have been deleted or already published.
+      {m.composer_draft_missing()}
     </p>
-    <Button variant="outline" onclick={dismiss}>Close</Button>
+    <Button variant="outline" onclick={dismiss}>{m.common_actions_close()}</Button>
   </div>
 {:else}
   <div
@@ -79,6 +81,8 @@
     {...testIdProps("savedDraftLoading")}
   >
     <LoaderCircle class="size-5 animate-spin text-muted-foreground" />
-    <Button variant="outline" aria-label="Close composer" onclick={dismiss}>Close</Button>
+    <Button variant="outline" aria-label={m.common_a11y_close_composer()} onclick={dismiss}
+      >{m.common_actions_close()}</Button
+    >
   </div>
 {/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CircleMember } from "$lib/components/teams/membersTable/types";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
@@ -21,7 +22,7 @@
         type="button"
         class="flex min-h-16 w-full items-center gap-3 px-4 text-left transition-colors [-webkit-tap-highlight-color:transparent] hover:bg-accent/30 focus-visible:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         onclick={() => onSelect(member)}
-        aria-label={`Manage ${userDisplayName(user)}`}
+        aria-label={m.circles_members_manage_person({ name: userDisplayName(user) })}
       >
         <AvatarWrapper
           sizes="36px"
@@ -41,6 +42,8 @@
       {/if}
     {/if}
   {:else}
-    <div class="p-6 text-center text-sm text-muted-foreground">No results.</div>
+    <div class="p-6 text-center text-sm text-muted-foreground">
+      {m.common_feedback_no_results()}
+    </div>
   {/each}
 </div>

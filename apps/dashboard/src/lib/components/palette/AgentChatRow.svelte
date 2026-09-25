@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { AgentConversationSearchResult, SearchResult } from "$lib/search/types";
+  import { m } from "@reintersect/copy/messages";
   import AgentAvatar from "$lib/components/agents/rows/AgentAvatar.svelte";
   import { useAgentNoun } from "$lib/preferences";
   import PaletteRow from "./PaletteRow.svelte";
@@ -29,8 +30,7 @@
   {/snippet}
 
   {#snippet context()}
-    {agentNoun.title}
-    chat
+    {m.palette_row_agent_chat_context({ nounTitle: agentNoun.title })}
     {#if result.snippet}
       <span aria-hidden="true">·</span>
       <SnippetText tokens={result.snippet} />

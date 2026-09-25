@@ -1,4 +1,5 @@
 import type { TeamNotificationMutePreset } from "@reintersect/zero/mutations";
+import { m } from "@reintersect/copy/messages";
 import { mutators } from "@reintersect/zero";
 import { useZero } from "$lib/components/zero";
 import { standardErrorHandler } from "$lib/utils";
@@ -59,10 +60,10 @@ export const useCircleNotificationMute = (options: () => UseCircleNotificationMu
       void server.then(
         (result) => {
           if (result.type === "error") {
-            standardErrorHandler("Failed to update circle mute", result.error);
+            standardErrorHandler(m.errors_circle_mute_update_failed(), result.error);
           }
         },
-        (error) => standardErrorHandler("Failed to update circle mute", error),
+        (error) => standardErrorHandler(m.errors_circle_mute_update_failed(), error),
       );
 
       const optimistic = await client.catch(() => ({ type: "error" as const }));

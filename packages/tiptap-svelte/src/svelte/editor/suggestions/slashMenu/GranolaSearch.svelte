@@ -5,6 +5,7 @@
   import CalendarDays from "@lucide/svelte/icons/calendar-days";
   import Folder from "@lucide/svelte/icons/folder";
   import SearchX from "@lucide/svelte/icons/search-x";
+  import { m } from "@reintersect/copy/messages";
   import { makeExternalReferenceNode } from "@reintersect/tiptap/isomorphic";
   import { buttonVariants, COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
   import { Array, Option } from "effect";
@@ -93,7 +94,7 @@
   data-vaul-no-drag
   role="menu"
   id={menuId}
-  aria-label="Granola notes"
+  aria-label={m.editor_references_granola_results_label()}
 >
   <SuggestionScrollArea class="max-h-72">
     {#if notes.length > 0}
@@ -153,18 +154,20 @@
       </div>
     {:else if waiting}
       <p class="px-2 py-3 text-xs text-muted-foreground" role="status">
-        Searching your Granola notes
+        {m.editor_references_granola_searching()}
       </p>
     {:else}
       <div class="px-4 py-7 text-center" role="status">
         <SearchX class="mx-auto mb-2 size-5 text-muted-foreground" aria-hidden="true" />
         <p class="text-sm font-medium">
-          {normalizedQuery ? "No matching notes" : "No Granola notes yet"}
+          {normalizedQuery
+            ? m.editor_references_granola_no_matches()
+            : m.editor_references_granola_empty()}
         </p>
         <p class="mt-1 text-xs text-muted-foreground">
           {normalizedQuery
-            ? "Try a different search."
-            : "Notes will appear here after Granola is connected and synced."}
+            ? m.editor_references_granola_no_matches_description()
+            : m.editor_references_granola_empty_description()}
         </p>
         {#if showSettings}
           <a
@@ -177,13 +180,19 @@
             class={cn(buttonVariants({ variant: "secondary", size: "sm" }), "mt-4 text-xs", selection.selectedId === `${menuId}-connect` && "bg-secondary/80")}
             onmousedown={(event) => event.preventDefault()}
             onmouseenter={() => selection.select(`${menuId}-connect`)}
-            >Workspace settings<span class="sr-only"> (opens in a new tab)</span></a
+            ><!-- biome-ignore format: a line break here renders a visible space before the sr-only hint -->{m.common_labels_workspace_settings()}<span
+              class="sr-only"
+            >
+              {m.common_a11y_opens_in_new_tab()}</span
+            ></a
           >
         {/if}
       </div>
     {/if}
   </SuggestionScrollArea>
   <span class="sr-only" role="status"
-    >{waiting ? "Searching Granola notes" : `${notes.length} notes loaded`}</span
+    >{waiting
+      ? m.editor_references_granola_searching_status()
+      : m.editor_references_granola_results_loaded({ count: notes.length })}</span
   >
 </div>

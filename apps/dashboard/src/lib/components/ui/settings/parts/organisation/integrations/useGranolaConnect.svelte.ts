@@ -1,4 +1,5 @@
 import type { WorkspaceGranolaFolder } from "@reintersect/effect/schema";
+import { m } from "@reintersect/copy/messages";
 import { Effect, Redacted } from "effect";
 import { analytics } from "$lib/analytics";
 import { IntegrationsRPCClient, ReintersectClientRuntime } from "$lib/effect";
@@ -24,10 +25,9 @@ export interface GranolaFolderTarget {
   readonly chosen: boolean;
 }
 
-export const GRANOLA_KEY_REJECTED_LINE =
-  "Granola didn't accept that key. Check it in Granola and paste it again.";
-export const GRANOLA_KEY_FAILED_LINE = "Couldn't reach Granola. Try again in a moment.";
-export const GRANOLA_REGISTER_FAILED_LINE = "Couldn't turn on instant sync. Try again.";
+export const GRANOLA_KEY_REJECTED_LINE = m.settings_workspace_granola_key_rejected();
+export const GRANOLA_KEY_FAILED_LINE = m.settings_workspace_granola_key_failed();
+export const GRANOLA_REGISTER_FAILED_LINE = m.settings_workspace_granola_register_failed();
 
 const connectWorkspace = (apiKey: string) =>
   ReintersectClientRuntime.runPromise(

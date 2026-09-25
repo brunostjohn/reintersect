@@ -3,6 +3,7 @@
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import List from "@lucide/svelte/icons/list";
   import User from "@lucide/svelte/icons/user";
+  import { m } from "@reintersect/copy/messages";
   import { useIsPhone } from "@reintersect/ui";
   import { String as EffectString } from "effect";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
@@ -33,13 +34,13 @@
   const issues = $derived(
     project.issueCount === null
       ? undefined
-      : `${project.issueCount} ${project.issueCount === 1 ? "issue" : "issues"}`,
+      : m.editor_references_linear_project_issue_count({ count: project.issueCount }),
   );
 </script>
 
 {#snippet openLink(cls: string, size: string)}
   <a href={project.url} target="_blank" rel="noopener noreferrer" class={cls}>
-    Open in Linear <ArrowUpRight class={size} aria-hidden="true" />
+    {m.editor_references_linear_open()} <ArrowUpRight class={size} aria-hidden="true" />
   </a>
 {/snippet}
 
@@ -52,7 +53,9 @@
       class="flex min-w-0 items-center gap-1.5 {REFERENCE_CARD_SEGMENT_CLASS}"
     >
       <span class="flex shrink-0 [&>svg]:size-3"><LinearIcon /></span>
-      <span class="whitespace-nowrap font-medium">Project</span>
+      <span class="whitespace-nowrap font-medium"
+        >{m.editor_references_linear_project_label()}</span
+      >
       {#if teams}
         <span class="min-w-0 truncate">{teams}</span>
       {/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { m } from "@reintersect/copy/messages";
   import { AlertDialog, buttonVariants } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useRowSync, useZero } from "$lib/components/zero";
@@ -33,13 +34,13 @@
       try {
         await client;
       } catch (e) {
-        standardErrorHandlerFactory("Failed to delete message")(e);
+        standardErrorHandlerFactory(m.dms_delete_failed())(e);
       }
 
       editDrafts.cancel(messageEditKey(messageId));
       rowSync?.remove([messageId]);
 
-      server.catch(standardErrorHandlerFactory("Failed to delete message"));
+      server.catch(standardErrorHandlerFactory(m.dms_delete_failed()));
 
       open = false;
     } catch (error) {
@@ -52,13 +53,13 @@
 <AlertDialog.Root bind:open>
   <AlertDialog.Content onClosed={() => (isPending = false)}>
     <AlertDialog.Header>
-      <AlertDialog.Title>Delete message</AlertDialog.Title>
+      <AlertDialog.Title>{m.dms_delete_title()}</AlertDialog.Title>
       <AlertDialog.Description>
-        Are you sure you want to delete this message? This action cannot be undone.
+        {m.dms_delete_description()}
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
-      <AlertDialog.Cancel disabled={isPending}>Cancel</AlertDialog.Cancel>
+      <AlertDialog.Cancel disabled={isPending}>{m.common_actions_cancel()}</AlertDialog.Cancel>
       <AlertDialog.Action
         class={buttonVariants({ variant: "destructive" })}
         disabled={isPending}
@@ -66,9 +67,9 @@
       >
         {#if isPending}
           <LoaderCircle class="size-4 animate-spin" />
-          Deleting...
+          {m.dms_delete_pending()}
         {:else}
-          Delete
+          {m.common_actions_delete()}
         {/if}
       </AlertDialog.Action>
     </AlertDialog.Footer>

@@ -2,6 +2,7 @@
   import type { PaletteEngine } from "$lib/search/state.svelte";
   import type { SearchCategory, SearchCategoryDefinition, SearchResult } from "$lib/search/types";
   import type { SearchAnswerStore } from "./answer";
+  import { m } from "@reintersect/copy/messages";
   import { Command, cn } from "@reintersect/ui";
   import { Debounced } from "runed";
   import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
@@ -72,9 +73,9 @@
 
   const announcement = $derived.by(() => {
     if (query.length === 0) return "";
-    if (noMatches) return "No results";
+    if (noMatches) return m.common_feedback_no_results_plain();
 
-    return `${matchCount} ${matchCount === 1 ? "result" : "results"}`;
+    return m.palette_announcement_results({ count: matchCount });
   });
   const debouncedAnnouncement = new Debounced(() => announcement, 300);
 

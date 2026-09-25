@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { BillingPlanSubscription } from "$lib/trial";
+  import { m } from "@reintersect/copy/messages";
   import Cartographer from "$lib/components/ui/settings/billing/planCards/Cartographer.svelte";
   import Partner from "$lib/components/ui/settings/billing/planCards/Partner.svelte";
   import Trial from "$lib/components/ui/settings/billing/planCards/Trial.svelte";
@@ -25,7 +26,7 @@
     <p
       class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 data-[fs-error]:text-destructive"
     >
-      Your plan.
+      {m.billing_plan_heading()}
     </p>
 
     {#if isUnsubscribedTrial}

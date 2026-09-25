@@ -1,5 +1,6 @@
 <script lang="ts">
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import { Switch } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { AppStreamAvatar } from "$lib/components/identity";
@@ -17,12 +18,12 @@
   const streams = $derived((streamsQuery.current ?? []).filter((stream) => !isRevoked(stream)));
 
   const subscribe = useZeroMutation(() => ({
-    errorMessage: "Couldn't update the subscription.",
+    errorMessage: m.circles_apps_subscription_update_failed(),
     mutator: mutators.appStream.subscribe,
     key: ({ appStreamId }) => appStreamId,
   }));
   const unsubscribe = useZeroMutation(() => ({
-    errorMessage: "Couldn't update the subscription.",
+    errorMessage: m.circles_apps_subscription_update_failed(),
     mutator: mutators.appStream.unsubscribe,
     key: ({ appStreamId }) => appStreamId,
   }));
@@ -40,9 +41,9 @@
 {#if !streamsQuery.error && streams.length > 0}
   <div class="mt-8 space-y-2">
     <div>
-      <h2 class="text-sm font-medium text-muted-foreground">App streams</h2>
+      <h2 class="text-sm font-medium text-muted-foreground">{m.circles_apps_label()}</h2>
       <p class="mt-px text-[13px] text-muted-foreground">
-        Subscribed streams notify you about new app conversations.
+        {m.settings_circle_apps_subscriptions_description()}
       </p>
     </div>
     <ul class="overflow-hidden rounded-xl border border-muted-foreground/20">

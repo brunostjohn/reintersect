@@ -14,7 +14,8 @@
     "expo.vscode-expo-tools",
     "typescriptteam.native-preview",
     "graphite.gti-vscode",
-    "SocketSecurity.vscode-socket-security"
+    "SocketSecurity.vscode-socket-security",
+    "inlang.vs-code-extension"
   ],
   "unwantedRecommendations": [
     "esbenp.prettier-vscode",
