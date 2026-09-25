@@ -394,6 +394,15 @@ test.describe("Mobile keyboard typing stability", () => {
 
         await page.evaluate((height) => {
           Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+          (window as unknown as KeyboardWindow).__setKeyboardInset(0);
+        }, keyboardTop);
+        await expect(page.locator("#main-content")).toHaveCSS(
+          "padding-bottom",
+          `${KEYBOARD_INSET}px`,
+        );
+
+        await page.evaluate((height) => {
+          Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
         }, VIEWPORT.height);
         await page.setViewportSize({ width: VIEWPORT.width, height: keyboardTop });
         await openKeyboard(page);

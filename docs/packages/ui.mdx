@@ -86,6 +86,11 @@ text selection contained by that boundary and intersected by a right-click or to
 Its selection snapshot retains cloned ranges so semantic clipboard actions can build HTML after
 focus moves into the menu. The snapshot is cleared when the context menu closes.
 
+The default `Area` wrapper is not focusable while its menu is closed. Tapping read-only prose
+does not transfer focus to the entire context-menu region. An open menu retains its wrapper as
+a programmatic keyboard anchor so Tab and Shift+Tab reach adjacent controls. Nested editors,
+links, buttons, and custom child controls keep their own focus behavior.
+
 A `Root` may nest inside another `Root`'s `Area`, which is what a run card under a post body does.
 Each menu-tree wrapper sets its own context key *and clears its sibling's*, so `whichOne()` resolves
 to the nearest `Root` rather than seeing both keys and throwing "DropdownMenu and ContextMenu cannot
@@ -278,14 +283,19 @@ still reset on close.
 `useActionFeedback` owns inline async action states (`idle`, `running`, `completed`, `failed`). Use `tooltips` as the state copy source, `runningMinDuration` to keep short async actions from flickering, and `completedDuration` / `failedDuration` for transient end-state dwell times.
 
 `KeyboardInset` exposes a reactive `current` getter for the part of the layout viewport obscured by
-the on-screen keyboard. It listens to visual-viewport resize and scroll events, accounts for
-browser panning, ignores pinch zoom, and returns zero when the Visual Viewport API is
-unavailable. Use it to add keyboard-dependent space at a scroll or dialog boundary rather than
-configuring individual editors.
+the on-screen keyboard. Both `current` and `scrollPadding` use the larger of `window.innerHeight`
+and `document.documentElement.clientHeight` as the layout baseline, so iOS shrinking `innerHeight`
+alone does not remove keyboard space while the CSS layout stays full height. `current` subtracts
+visual-viewport panning; `scrollPadding` preserves the full covered height so scrolling still reaches
+the content beneath the keyboard. It listens to visual-viewport resize and scroll events, ignores
+pinch zoom, and returns zero when the Visual Viewport API is unavailable. Use `scrollPadding` at a
+scroll boundary and `current` for fixed surfaces rather than configuring individual editors.
 
 The dashboard shell uses `100dvh`, which can shrink independently of `window.innerHeight`
 during a mobile keyboard transition. Its bottom padding is the positive difference between
-`100dvh` and the visible viewport height (`window.innerHeight - keyboardInset.scrollPadding`).
+`100dvh` and the visible viewport height. Recover visible height by subtracting `scrollPadding`
+from the same maximum of `window.innerHeight` and `document.documentElement.clientHeight`
+used by `KeyboardInset`.
 Applying `scrollPadding` directly subtracts keyboard space twice when the CSS viewport has
 already shrunk, pushing bottom composers upward and clipping them. Regression coverage must
 exercise both an overlaid keyboard and a shrinking CSS viewport.

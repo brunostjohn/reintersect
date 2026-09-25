@@ -66,7 +66,13 @@
   {#if childMaybe}
     {@render childMaybe({ props })}
   {:else}
-    {@render children?.()}
+    {@const passiveProps = {
+      ...props,
+      tabindex: props["data-state"] === "open" ? -1 : undefined,
+    }}
+    <div {...passiveProps}>
+      {@render children?.()}
+    </div>
   {/if}
 {/snippet}
 
@@ -80,10 +86,6 @@
     onpointerdowncapture={handlePointerDown}
     onpointermovecapture={handlePointerEnd}
     onpointerupcapture={handlePointerEnd}
-    child={childMaybe ? child : undefined}
-  >
-    {#if !childMaybe}
-      {@render children?.()}
-    {/if}
-  </ContextMenu.Trigger>
+    {child}
+  />
 {/if}

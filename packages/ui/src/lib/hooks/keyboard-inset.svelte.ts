@@ -21,7 +21,8 @@ export class KeyboardInset {
     if (!viewport) return 0;
     if (Math.abs(viewport.scale - 1) > PINCH_ZOOM_SCALE_TOLERANCE) return 0;
 
-    return Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+    const layoutHeight = Math.max(window.innerHeight, document.documentElement.clientHeight);
+    return Math.max(0, layoutHeight - viewport.height - viewport.offsetTop);
   }
 
   get scrollPadding() {
@@ -32,7 +33,8 @@ export class KeyboardInset {
     if (!viewport) return 0;
     if (Math.abs(viewport.scale - 1) > PINCH_ZOOM_SCALE_TOLERANCE) return 0;
 
-    return Math.max(0, window.innerHeight - viewport.height);
+    const layoutHeight = Math.max(window.innerHeight, document.documentElement.clientHeight);
+    return Math.max(0, layoutHeight - viewport.height);
   }
 
   get viewportOffsetTop() {
