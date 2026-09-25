@@ -51,9 +51,9 @@ test.describe("turn taking and typing", () => {
       .poll(() => getLiveAgentTypingMemberIds(conversationId), { timeout: 15_000 })
       .toContain(workspaceActors.user.memberId);
 
-    const indicator = adminPage.getByText(`${workspaceActors.user.name} is typing…`, {
-      exact: true,
-    });
+    const indicator = adminPage
+      .locator(".typing-panel")
+      .filter({ hasText: `${workspaceActors.user.name} is typing…` });
     await expect(indicator).toBeVisible({ timeout: 15_000 });
 
     await pickAgentModel(userPage, "Fixture: Slow stream");

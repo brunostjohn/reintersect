@@ -14,6 +14,14 @@ const JORDAN = { id: "jordan", firstName: "Jordan", lastName: "Lee" };
 const STAMP = 1_756_000_000_000;
 
 beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class ResizeObserverStub {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   typingIndicatorDevTools.setWorkspace("workspace");
   typingIndicatorDevTools.selectedMemberCount = 0;
   Object.defineProperty(Element.prototype, "getAnimations", {
@@ -22,7 +30,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("typing member continuity", () => {
   it("resolves simulated workspace IDs through Zero and gives live typing precedence", async () => {

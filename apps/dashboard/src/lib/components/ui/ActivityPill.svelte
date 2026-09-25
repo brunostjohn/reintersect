@@ -3,6 +3,7 @@
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { cn } from "@reintersect/ui";
 
   interface Props {
     children: Snippet;
@@ -18,7 +19,12 @@
 
 <button
   type="button"
-  class="pointer-events-auto relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full pl-2.5 pr-3 text-xs font-medium text-muted-foreground transition-[background-color,border-color] duration-150 before:absolute before:-inset-y-2 before:inset-x-0 [@media(hover:hover)]:hover:bg-muted active:bg-muted [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-wait motion-reduce:transition-none"
+  class={cn(
+    "pointer-events-auto relative inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-full text-xs transition-[background-color,border-color] duration-150 before:absolute before:-inset-y-2 before:inset-x-0 [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-wait motion-reduce:transition-none",
+    inline
+      ? "bg-brand-600/[0.18] px-2.5 font-normal text-brand-700 dark:text-muted-foreground [@media(hover:hover)]:hover:bg-brand-600/30 active:bg-brand-600/30"
+      : "pl-2.5 pr-3 font-medium text-muted-foreground [@media(hover:hover)]:hover:bg-muted active:bg-muted",
+  )}
   class:border={!inline}
   class:border-border={!inline}
   class:bg-popover={!inline}
@@ -29,16 +35,19 @@
   disabled={busy}
   {onclick}
 >
-  <span class="size-1.5 rounded-full bg-brand-600" aria-hidden="true"></span>
+  <span
+    class={cn("size-1.5 shrink-0 rounded-full bg-brand-600", inline && "dark:bg-brand-400")}
+    aria-hidden="true"
+  ></span>
   <span class="tabular-nums">{@render children()}</span>
   {#if busy}
     <LoaderCircle
-      class="size-3 animate-spin text-muted-foreground motion-reduce:animate-none"
+      class="size-3 shrink-0 animate-spin motion-reduce:animate-none"
       aria-hidden="true"
     />
   {:else if direction === "above"}
-    <ArrowUp class="size-3 text-muted-foreground" strokeWidth={2.25} aria-hidden="true" />
+    <ArrowUp class="size-3 shrink-0" strokeWidth={2.25} aria-hidden="true" />
   {:else}
-    <ArrowDown class="size-3 text-muted-foreground" strokeWidth={2.25} aria-hidden="true" />
+    <ArrowDown class="size-3 shrink-0" strokeWidth={2.25} aria-hidden="true" />
   {/if}
 </button>
