@@ -19,6 +19,7 @@ export interface TiptapConfig {
   placeholder?: string;
   /** Create-time only. Classes for the editable element itself. */
   editorClass?: string;
+  editorLabel?: string;
   content?: JSONContent | null;
   /** Create-time only. */
   disableDefaultExtensions?: boolean;
@@ -28,6 +29,7 @@ export interface TiptapConfig {
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
   onSend?: () => void;
+  onEmptyEscape?: () => boolean;
   /** Return true to consume Mod-Enter; false falls through to the default newline/send. */
   onModSend?: () => boolean;
   /** Create-time only. Return true to consume the paste; false falls through to ProseMirror. */

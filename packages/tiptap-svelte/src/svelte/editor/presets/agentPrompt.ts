@@ -23,6 +23,7 @@ export interface AgentPromptPresetConfig {
   editorId?: string;
   onSend?: () => void;
   onModSend?: () => boolean;
+  onEmptyEscape?: () => boolean;
   slashCommands?: SlashMenuItem[];
   contexts: Contexts;
 }
@@ -33,6 +34,7 @@ export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extension
     editorId = "",
     onSend,
     onModSend,
+    onEmptyEscape,
     slashCommands = [],
     contexts,
   } = config;
@@ -62,7 +64,7 @@ export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extension
         ]
       : []),
     PasteCleanup,
-    collapseSelectionOnEscape,
+    collapseSelectionOnEscape.configure({ onEmptyEscape }),
     agentShiftEnter,
     sendBehavior.configure({ contexts, surface: "agentPrompt", onSend, onModSend }),
   ];

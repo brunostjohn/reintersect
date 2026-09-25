@@ -81,6 +81,9 @@ at the scroll or dialog boundary through `KeyboardInset`.
 
 The package owns editor mechanics, not product persistence. `controller.restoreContent(content)` replaces the document without emitting an update event, so persistence layers can restore without feeding their own capture callbacks; the dashboard's local draft hooks (`useLocalEditorDraft`, `useLocalPostComposition` in `$lib/hooks`, described in `docs/architecture/local-editor-drafts.mdx`) build on it together with `onContentChangeSync`/`editor.on("update")` capture.
 
+`createTiptap({ editorLabel })` labels the editable textbox itself for assistive technology.
+An `aria-label` on the surrounding `Tiptap` wrapper does not label the inner contenteditable.
+
 `class` on `<Tiptap>` styles a wrapper around the editor, not the editable element: ProseMirror creates its own `contenteditable` div inside the mount node and sizes it by content. Box metrics placed on the wrapper (padding, `min-height`) therefore become dead space that swallows clicks instead of placing the caret. Put them on `config.editorClass`, which is applied to the editable element itself so ProseMirror's own hit-testing covers the padded area, and reserve `class` for typography and layout the editable should inherit:
 
 ```ts
@@ -769,7 +772,7 @@ Use `tiptap.derived(selector, equals?)` in application code and the internal `ed
 | Shortcut | Action |
 | --- | --- |
 | `Mod-Shift-K` | Create or edit a link on the current selection. |
-| `Escape` | Collapse a non-empty selection (dismisses the bubble menu without blurring the editor). |
+| `Escape` | Collapse a non-empty selection (dismisses the bubble menu without blurring the editor). Every preset first offers empty documents to `onEmptyEscape?: () => boolean`; returning `true` consumes the key for a surface action such as clearing a reply target. Upload placeholders and attachments are nonempty. |
 | `Backspace` | When immediately after a mention, selects the mention first; a second press deletes it without restoring `@`. |
 | `Enter` / `Mod-Enter` | On sendable surfaces `sendBehavior` decides: the preferred key sends, the other performs the normal Enter editing chain. On `posts`/`title`, `ignoreEnter`/`ignoreCmdEnter` hand the keys to the composer's form layer. |
 

@@ -39,6 +39,7 @@ export interface MessagesPresetConfig {
   editorId?: string;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
+  onEmptyEscape?: () => boolean;
   onSend?: () => void;
   contexts: Contexts;
 }
@@ -49,6 +50,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     editorId = "",
     onEscapeStart,
     onEscapeEnd,
+    onEmptyEscape,
     onSend,
     contexts,
   } = config;
@@ -100,7 +102,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     sharedEmoji(),
     CustomEmoji.configure({ contexts }),
     PasteCleanup,
-    collapseSelectionOnEscape,
+    collapseSelectionOnEscape.configure({ onEmptyEscape }),
     EditorNavExtension.configure({
       onEscapeStart,
       onEscapeEnd,

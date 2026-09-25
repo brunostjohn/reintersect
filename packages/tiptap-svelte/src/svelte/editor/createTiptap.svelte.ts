@@ -39,7 +39,10 @@ export class TiptapController {
   constructor(config: TiptapConfig) {
     const contexts = new Map(getAllContexts());
     contexts.set(IMAGE_GALLERY_CONTEXT_KEY, this.imageGallery);
-    const editorAttributes = config.editorClass ? { class: config.editorClass } : undefined;
+    const editorAttributes = {
+      ...(config.editorClass ? { class: config.editorClass } : {}),
+      ...(config.editorLabel ? { "aria-label": config.editorLabel } : {}),
+    };
     const { onPaste } = config;
 
     editorSequence += 1;
@@ -72,6 +75,7 @@ export class TiptapController {
             onEscapeStart: config.onEscapeStart,
             onEscapeEnd: config.onEscapeEnd,
             onSend: config.onSend,
+            onEmptyEscape: config.onEmptyEscape,
             onModSend: config.onModSend,
             disableDefaultExtensions: config.disableDefaultExtensions ?? false,
             allowUploads: config.allowUploads ?? true,

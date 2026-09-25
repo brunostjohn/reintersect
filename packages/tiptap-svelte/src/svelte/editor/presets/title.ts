@@ -16,6 +16,7 @@ export interface TitlePresetConfig {
   onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
+  onEmptyEscape?: () => boolean;
   contexts: Contexts;
 }
 
@@ -27,6 +28,7 @@ export const getTitlePreset = (config: TitlePresetConfig): Extensions => {
     onEscapeStart,
     onEscapeEnd,
     contexts,
+    onEmptyEscape,
   } = config;
 
   return [
@@ -40,7 +42,7 @@ export const getTitlePreset = (config: TitlePresetConfig): Extensions => {
     typography(),
     sharedEmoji(),
     CustomEmoji.configure({ contexts }),
-    collapseSelectionOnEscape,
+    collapseSelectionOnEscape.configure({ onEmptyEscape }),
     ignoreEnter.configure({ onIgnoredEnter }),
     ignoreCmdEnter,
     EditorNavExtension.configure({

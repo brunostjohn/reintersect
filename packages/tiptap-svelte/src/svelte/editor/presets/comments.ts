@@ -34,6 +34,7 @@ export interface CommentsPresetConfig {
   placeholder?: string;
   editorId?: string;
   onSend?: () => void;
+  onEmptyEscape?: () => boolean;
   allowUploads?: boolean;
   contexts: Contexts;
 }
@@ -45,6 +46,7 @@ export const getResolutionNotePreset = (
     placeholder = "Start typing or press '/' for commands...",
     editorId = "",
     onSend,
+    onEmptyEscape,
     contexts,
   } = config;
 
@@ -68,7 +70,7 @@ export const getResolutionNotePreset = (
     sharedEmoji(),
     CustomEmoji.configure({ contexts }),
     PasteCleanup,
-    collapseSelectionOnEscape,
+    collapseSelectionOnEscape.configure({ onEmptyEscape }),
     sendBehavior.configure({ contexts, surface: "comments", onSend }),
   ];
 };

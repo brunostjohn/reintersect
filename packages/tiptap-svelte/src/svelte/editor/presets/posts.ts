@@ -41,6 +41,7 @@ export interface PostsPresetConfig {
   editorId?: string;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
+  onEmptyEscape?: () => boolean;
   contexts: Contexts;
 }
 
@@ -51,6 +52,7 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
     editorId = "",
     onEscapeStart,
     onEscapeEnd,
+    onEmptyEscape,
     contexts,
   } = config;
 
@@ -92,7 +94,7 @@ export const getPostsPreset = (config: PostsPresetConfig): Extensions => {
     sharedEmoji(),
     CustomEmoji.configure({ contexts }),
     PasteCleanup,
-    collapseSelectionOnEscape,
+    collapseSelectionOnEscape.configure({ onEmptyEscape }),
     ignoreCmdEnter,
     ...(editable
       ? [

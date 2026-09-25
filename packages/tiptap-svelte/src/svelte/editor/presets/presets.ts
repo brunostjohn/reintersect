@@ -19,6 +19,7 @@ export interface PresetConfig {
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
   onSend?: () => void;
+  onEmptyEscape?: () => boolean;
   onModSend?: () => boolean;
   disableDefaultExtensions?: boolean;
   allowUploads?: boolean;
