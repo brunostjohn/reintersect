@@ -31,7 +31,7 @@
   class="relative z-10 -mt-6 w-full shrink-0 px-1.5 pb-[var(--dm-bottom-gap)] sm:px-4"
   style:--dm-bottom-gap={keyboardInset.scrollPadding > 0
     ? "0.5rem"
-    : "calc(0.75rem + env(safe-area-inset-bottom, 0px))"}
+    : "max(0.75rem, env(safe-area-inset-bottom, 0px))"}
   {@attach editLastMessageHotkey}
 >
   <TypersWrapper

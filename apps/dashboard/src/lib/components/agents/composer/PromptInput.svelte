@@ -3,6 +3,7 @@
   import type { ComposerSend } from "$lib/components/agents/hooks";
   import { m } from "@reintersect/copy/messages";
   import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
+  import { KeyboardInset } from "@reintersect/ui";
   import { watch } from "runed";
   import { onMount } from "svelte";
   import QueuePanel from "$lib/components/agents/queue/QueuePanel.svelte";
@@ -91,6 +92,7 @@
   );
 
   let keyboardInset = $state(0);
+  const keyboard = new KeyboardInset();
   let dragDepth = $state(0);
 
   const dropActive = $derived(dragDepth > 0);
@@ -253,7 +255,8 @@
 <section
   aria-label={m.common_a11y_message_composer()}
   bind:clientHeight={bottomInset}
-  class="bg-transparent z-10 shrink-0 px-3 pb-3 md:px-5 md:pb-5 absolute bottom-0 left-0 right-0 w-full"
+  class="bg-transparent z-10 shrink-0 px-3 pb-[max(0.75rem,var(--agent-safe-bottom))] md:px-5 md:pb-[max(1.25rem,var(--agent-safe-bottom))] absolute bottom-0 left-0 right-0 w-full"
+  style:--agent-safe-bottom={keyboard.scrollPadding > 0 ? "0px" : "env(safe-area-inset-bottom, 0px)"}
   style:bottom="{keyboardInset}px"
   ondragenter={trackDragEnter}
   ondragleave={trackDragLeave}

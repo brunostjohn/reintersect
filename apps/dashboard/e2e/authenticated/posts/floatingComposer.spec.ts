@@ -292,9 +292,10 @@ test.describe("floating reply composer", () => {
     post,
     thread,
     userPage,
-  }) => {
+  }, testInfo) => {
     await post.navigateTo({ page: adminPage });
     await openThreadTarget(adminPage, thread.rootReply.id);
+    await attachScreenshot(adminPage, testInfo, "selected-thread-neutral-outline");
 
     const content = "A durable reply from the floating thread composer.";
     const composer = floatingComposer(adminPage);
@@ -614,7 +615,7 @@ test.describe("floating reply composer", () => {
     await attachScreenshot(adminPage, testInfo, "floating-composer-long-draft-desktop");
   });
 
-  test("fits the last reply above the measured composer with an eight-pixel gap", async ({
+  test("fits the last reply above the measured composer with a sixteen-pixel thread gap", async ({
     adminPage,
     post,
     thread,
@@ -633,9 +634,18 @@ test.describe("floating reply composer", () => {
         const lastReply = await adminPage.locator("[data-permalink-ring]").last().boundingBox();
         const controls = await composer.boundingBox();
         if (!(lastReply && controls)) return Number.POSITIVE_INFINITY;
-        return Math.abs(controls.y - lastReply.y - lastReply.height - 8);
+        return Math.abs(controls.y - lastReply.y - lastReply.height - 16);
       })
       .toBeLessThanOrEqual(1);
+    const scrollbar = composer.locator('[data-scroll-area-scrollbar][data-orientation="vertical"]');
+    await expect(scrollbar).toBeVisible();
+    const scrollbarBounds = await scrollbar.boundingBox();
+    const sendBounds = await composer
+      .getByRole("button", { name: "Send", exact: true })
+      .boundingBox();
+    if (!(scrollbarBounds && sendBounds)) throw new Error("Composer controls have no bounds");
+    expect(sendBounds.y - scrollbarBounds.y - scrollbarBounds.height).toBeGreaterThanOrEqual(4);
+    expect(sendBounds.y - scrollbarBounds.y - scrollbarBounds.height).toBeLessThanOrEqual(8);
     await attachScreenshot(adminPage, testInfo, "floating-composer-bottom-gap");
   });
 });

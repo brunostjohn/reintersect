@@ -224,14 +224,24 @@
   >
     <div
       class={cn(
-        "mx-auto flex flex-col border-x",
+        "relative mx-auto flex flex-col border-x",
         isSelectedThread ? "bg-brand-500/[0.08] dark:bg-brand-400/[0.08]" : "bg-muted/50",
-        isBlockStart && "rounded-t-[32px] border-t",
-        isBlockEnd && "rounded-b-[32px] border-b",
+        isBlockStart && "rounded-t-3xl border-t",
+        isBlockEnd && "rounded-b-3xl border-b",
       )}
       data-selected-thread={isSelectedThread}
       data-permalink-ring=""
     >
+      {#if isSelectedThread}
+        <div
+          aria-hidden="true"
+          class={cn(
+            "pointer-events-none absolute -inset-x-px inset-y-0 rounded-[inherit] border-x border-zinc-500",
+            isBlockStart && "-top-px border-t",
+            isBlockEnd && "-bottom-px border-b",
+          )}
+        ></div>
+      {/if}
       {#if depth === 0}
         <Reply reply={event.reply} {teamId} {teamSlug} onDeleted={handleDeleted} />
       {:else}

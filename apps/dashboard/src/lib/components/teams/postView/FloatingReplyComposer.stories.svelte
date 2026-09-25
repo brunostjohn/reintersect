@@ -80,7 +80,7 @@
   const editorPlaceholder = "Leave a reply...";
 
   const editorClass =
-    "rounded-md py-1 px-6 text-sm leading-6 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    "rounded-md py-1 px-5 text-sm leading-6 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
   const navigationButtonClass =
     "pointer-events-auto relative inline-flex size-6 before:absolute before:-inset-2.5 @md:before:hidden @md:size-7 items-center justify-center rounded-full text-muted-foreground transition-colors [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40";
 

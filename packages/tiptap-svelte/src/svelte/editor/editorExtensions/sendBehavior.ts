@@ -58,6 +58,7 @@ export const sendBehavior = Extension.create<SendBehaviorOptions>({
     };
 
     return {
+      "Shift-Enter": ({ editor }) => editor.chain().setHardBreak().scrollIntoView().run(),
       Enter: ({ editor }) => {
         const { onSend } = this.options;
         if (!onSend) return false;

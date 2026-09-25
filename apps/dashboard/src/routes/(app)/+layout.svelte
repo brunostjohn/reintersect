@@ -171,7 +171,7 @@
                 >
                   <div
                     data-testid="mobile-app-header"
-                    class="app-mobile-header fixed inset-x-0 top-0 z-40 min-h-14 touch-pinch-zoom overflow-hidden border-b bg-background lg:hidden desktop:pt-4"
+                    class="app-mobile-header fixed inset-x-0 top-0 z-40 min-h-14 touch-pinch-zoom overflow-hidden border-b bg-background pt-[env(safe-area-inset-top,0px)] lg:hidden desktop:pt-4"
                   >
                     <div class="flex h-14 items-center px-3">
                       {#if isSettingsRoute}
@@ -195,7 +195,7 @@
                   </div>
                   <main
                     bind:this={appShell.mainContent}
-                    style:--mobile-topbar-offset="3.5rem"
+                    style:--mobile-topbar-offset="calc(3.5rem + env(safe-area-inset-top, 0px))"
                     style:padding-bottom={mainKeyboardPadding}
                     class="relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable] bg-background lg:pt-0 desktop:max-h-full desktop:border desktop:border-border/70 scroll-pt-14 pt-14"
                     id="main-content"
@@ -223,14 +223,28 @@
 </AuthGuard>
 
 <style>
+  .app-shell {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  .app-mobile-header {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  @media (max-width: 1023px) {
+    .app-shell > main {
+      padding-top: var(--mobile-topbar-offset);
+      scroll-padding-top: var(--mobile-topbar-offset);
+    }
+  }
   @media (max-width: 447px) {
     .app-shell:has(:global([data-post-reply-editor]:focus-within)) > .app-mobile-header {
       display: none;
     }
 
     .app-shell:has(:global([data-post-reply-editor]:focus-within)) > main {
-      padding-top: 0;
-      scroll-padding-top: 0;
+      padding-top: env(safe-area-inset-top, 0px);
+      scroll-padding-top: env(safe-area-inset-top, 0px);
     }
   }
 </style>

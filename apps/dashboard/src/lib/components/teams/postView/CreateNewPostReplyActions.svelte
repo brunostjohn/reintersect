@@ -85,7 +85,7 @@
 <div
   class={cn("reply-actions mt-auto flex w-full items-center justify-between gap-3 @md:gap-2", className)}
 >
-  <div class="composer-toolbar flex shrink-0 items-center gap-3 @md:gap-0">
+  <div class="composer-toolbar flex shrink-0 items-center gap-3 @md:gap-2">
     <Button
       variant="ghost"
       class="composer-action relative size-6 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -223,7 +223,7 @@
   }
 
   .reply-actions {
-    --composer-control-size: 2.5rem;
+    --composer-control-size: 2rem;
     --composer-icon-size: 1.25rem;
     --composer-hit-outset: 0px;
   }
@@ -285,16 +285,20 @@
       transition: none;
     }
     .reply-actions {
-      --composer-control-size: 2.25rem;
-      --composer-icon-size: 1.25rem;
+      --composer-icon-size: 1rem;
       --composer-hit-outset: 0px;
     }
     .composer-send :global(button) {
-      width: 1.75rem;
-      height: 1.75rem;
+      width: 1.5rem;
+      height: 1.5rem;
     }
     .composer-send {
       padding: 4px;
+    }
+    @media (pointer: coarse) {
+      .composer-send :global(button)::before {
+        inset: -10px;
+      }
     }
   }
 

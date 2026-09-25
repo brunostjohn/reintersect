@@ -4,7 +4,8 @@
   import CornerUpLeft from "@lucide/svelte/icons/corner-up-left";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
-  import { cn, ScrollArea } from "@reintersect/ui";
+  import { cn, KeyboardInset, ScrollArea } from "@reintersect/ui";
+  import { on } from "svelte/events";
   import { prefersReducedMotion } from "svelte/motion";
   import { dismissComposerOnSwipe } from "./composerTouchGesture";
   import { POST_FLOATING_SURFACE_CLASS } from "./postFloatingSurface";
@@ -51,6 +52,7 @@
 
   let editorScrollArea = $state<HTMLDivElement | null>(null);
   let chromeHeight = $state(0);
+  const keyboardInset = new KeyboardInset();
   const availableHeight = $derived(Math.max(0, (bounds?.bottom ?? 0) - (bounds?.top ?? 0)));
   const editorMaxHeight = $derived(Math.max(48, availableHeight - 224));
   const mobileEditorMaxHeight = $derived(Math.max(0, availableHeight - chromeHeight));
@@ -130,7 +132,12 @@
   style:width="{bounds?.width ?? 0}px"
   style:visibility={bounds ? "visible" : "hidden"}
 >
-  <div class="composer-content pointer-events-none shrink-0" bind:this={ref} {@attach measure}>
+  <div
+    class="composer-content pointer-events-none shrink-0"
+    style:--composer-safe-bottom={keyboardInset.scrollPadding > 0 ? "0px" : "env(safe-area-inset-bottom, 0px)"}
+    bind:this={ref}
+    {@attach measure}
+  >
     <section
       aria-label={m.circles_reply_composer_label()}
       data-testid="post-floating-composer"
@@ -171,8 +178,22 @@
         {@render target()}
       </div>
       <div
-        class="composer-box relative flex flex-col overflow-hidden border border-muted-foreground/25 pb-4 focus-within:border-muted-foreground/40"
+        class="composer-box relative flex flex-col overflow-hidden border border-muted-foreground/25 pb-3 focus-within:border-muted-foreground/40"
         class:composer-expanded={expanded}
+        {@attach (element) => {
+          const preserveFocus = (event: MouseEvent) => {
+            if (!(event.target instanceof Element)) return;
+            if (event.target.closest(".composer-editor, .composer-actions")) return;
+            if (!element.querySelector("[contenteditable=true]:focus")) return;
+            event.preventDefault();
+          };
+          const offPointer = on(element, "pointerdown", preserveFocus);
+          const offMouse = on(element, "mousedown", preserveFocus);
+          return () => {
+            offPointer();
+            offMouse();
+          };
+        }}
       >
         <div
           aria-hidden="true"
@@ -187,18 +208,18 @@
           <ScrollArea.Root
             bind:ref={editorScrollArea}
             type="auto"
-            class="max-h-[min(var(--composer-mobile-max-height),var(--composer-mobile-available-height))] @md:max-h-[min(250px,var(--composer-available-height))] [&_[data-scroll-area-viewport]]:overscroll-contain [&_[data-scroll-area-viewport]]:[touch-action:pan-y_pinch-zoom]"
-            scrollbarYClasses="mt-4 mr-1 h-[calc(100%-1rem)] w-1.5 border-0 p-0 [&_[data-scroll-area-thumb]]:bg-muted-foreground/40"
+            class="overflow-visible max-h-[min(var(--composer-mobile-max-height),var(--composer-mobile-available-height))] @md:max-h-[min(312.5px,var(--composer-available-height))] [&_[data-scroll-area-viewport]]:overscroll-contain [&_[data-scroll-area-viewport]]:[touch-action:pan-y_pinch-zoom]"
+            scrollbarYClasses="mt-4 mr-1 h-[calc(100%-0.75rem)] w-1.5 border-0 p-0 [&_[data-scroll-area-thumb]]:bg-muted-foreground/40"
           >
-            <div class="pt-4">
+            <div class="pt-3">
               {@render editor()}
             </div>
           </ScrollArea.Root>
         </div>
         <div class="composer-toolbar-space" aria-hidden="true">
-          <div class="overflow-hidden"><div class="h-12 @md:h-11"></div></div>
+          <div class="overflow-hidden"><div class="h-10"></div></div>
         </div>
-        <div class="composer-actions pointer-events-none absolute bottom-4 inset-x-4">
+        <div class="composer-actions pointer-events-none absolute bottom-3 inset-x-3">
           {@render actions()}
         </div>
       </div>
@@ -209,7 +230,8 @@
 <style>
   .composer-content {
     --composer-bottom-gap: 12px;
-    padding-bottom: var(--composer-bottom-gap);
+    padding-top: 8px;
+    padding-bottom: max(var(--composer-bottom-gap), var(--composer-safe-bottom));
   }
   .composer-bottom-fade {
     --composer-cover-extension: max(0px, calc(100dvh - var(--composer-viewport-bottom)));
@@ -227,18 +249,15 @@
   }
   .composer-box {
     --composer-resize-duration: 100ms;
-    border-radius: 36px;
-    transition:
-      border-radius var(--composer-resize-duration) cubic-bezier(0.23, 1, 0.32, 1),
-      border-color 150ms;
+    border-radius: 24px;
+    transition: border-color 150ms;
   }
   .composer-expanded {
     --composer-resize-duration: 180ms;
-    border-radius: 32px;
   }
   .composer-editor {
     --composer-mobile-max-height: 176px;
-    padding: 8px 48px;
+    padding: 0 32px;
   }
   .composer-expanded .composer-editor {
     padding: 0;
@@ -251,16 +270,19 @@
   .composer-expanded .composer-toolbar-space {
     grid-template-rows: 1fr;
   }
+  @container (width < 28rem) {
+    .composer-box:not(.composer-expanded) .composer-actions {
+      top: 50%;
+      bottom: auto;
+      transform: translateY(-50%);
+    }
+  }
   @media (display-mode: standalone) {
     .composer-editor {
       --composer-mobile-max-height: 224px;
     }
   }
   @container (min-width: 28rem) {
-    .composer-box {
-      border-radius: 32px;
-      transition-property: border-color;
-    }
     .composer-editor {
       padding: 0;
     }
@@ -277,6 +299,11 @@
   }
   .composer-context {
     grid-template-columns: fit-content(55%) minmax(0, 1fr);
+  }
+  .composer-context:has(.composer-typing:empty):not(
+    :has(.composer-target, .composer-navigation button)
+  ) {
+    display: none;
   }
   .composer-typing {
     grid-column: 2;

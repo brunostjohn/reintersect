@@ -94,7 +94,7 @@
     type: "comments",
     placeholder: m.circles_reply_placeholder(),
     editorLabel: m.circles_reply_editor_label(),
-    editorClass: "px-6",
+    editorClass: "px-5",
     onSend: () => handleSend(),
     onEmptyEscape: () => {
       if (!targetId) return false;

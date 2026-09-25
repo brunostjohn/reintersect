@@ -66,7 +66,7 @@ export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extension
       : []),
     PasteCleanup,
     collapseSelectionOnEscape.configure({ onEmptyEscape }),
-    agentShiftEnter,
     sendBehavior.configure({ contexts, surface: "agentPrompt", onSend, onModSend }),
+    agentShiftEnter,
   ];
 };

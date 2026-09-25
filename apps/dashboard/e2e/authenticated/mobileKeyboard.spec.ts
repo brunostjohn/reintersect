@@ -107,17 +107,6 @@ const panVisualViewport = (page: Page, offsetTop: number) =>
     offsetTop,
   );
 
-const typeCollectingEditorTops = async (editor: Locator, characters: string) => {
-  const tops: number[] = [];
-  for (const character of characters) {
-    await editor.pressSequentially(character);
-    const box = await editor.boundingBox();
-    expect(box).not.toBeNull();
-    if (box) tops.push(box.y);
-  }
-  return tops;
-};
-
 interface TypeCollectingElementBottomsOptions {
   editor: Locator;
   element: Locator;
@@ -290,6 +279,68 @@ test.describe("Mobile keyboard typing stability", () => {
     }
   });
 
+  test("composers respect safe areas without stacking them above the keyboard", async ({
+    browser,
+    workspaceActors,
+  }) => {
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
+    const post = await createPost({ authorMemberId: workspaceActors.admin.memberId, circle });
+    try {
+      await withMobileKeyboardContext({
+        browser,
+        workspaceActors,
+        run: async (page) => {
+          const session = await page.context().newCDPSession(page);
+          await session.send("Emulation.setSafeAreaInsetsOverride", {
+            insets: { top: 47, bottom: 34, left: 20, right: 12 },
+          });
+          await post.navigateTo({ page });
+          const reply = page.getByTestId("post-floating-composer");
+          await expect(reply).toBeVisible();
+          await expect(page.getByTestId("mobile-app-header")).toHaveCSS("padding-top", "47px");
+          await expect(page.locator("#main-content")).toHaveCSS("padding-top", "103px");
+          await page.getByRole("button", { name: "Toggle Sidebar", exact: true }).click();
+          await expect(
+            page.locator('[data-sidebar="sidebar"][data-mobile="true"] > div').last(),
+          ).toHaveCSS("padding-top", "47px");
+          await page.keyboard.press("Escape");
+          await expect(reply.locator("..")).toHaveCSS("padding-bottom", "34px");
+          await reply.getByRole("textbox").tap();
+          await openKeyboard(page);
+          await expect(reply.locator("..")).toHaveCSS("padding-bottom", "0px");
+          await expect(page.locator("#main-content")).toHaveCSS("padding-top", "47px");
+          await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
+
+          await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
+          const dm = page.getByRole("group", { name: "Message composer", exact: true });
+          await expect(dm).toBeVisible();
+          await expect(dm.locator("..")).toHaveCSS("padding-bottom", "34px");
+          await dm.getByRole("textbox").tap();
+          await openKeyboard(page);
+          await expect(dm.locator("..")).toHaveCSS("padding-bottom", "8px");
+          await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
+
+          await page.goto("/agents");
+          const agent = page.getByRole("region", { name: "Message composer", exact: true });
+          await expect(agent).toBeVisible();
+          await expect(agent).toHaveCSS("padding-bottom", "34px");
+          await openKeyboard(page);
+          await expect(agent).toHaveCSS("padding-bottom", "12px");
+          await page.evaluate(() =>
+            (window as unknown as KeyboardWindow).__setVisualViewportOffsetTop(300),
+          );
+          await expect(agent).toHaveCSS("padding-bottom", "12px");
+        },
+      });
+    } finally {
+      await post.deletePost();
+      await circle.deleteCircle();
+    }
+  });
+
   test("mobile reply expands without moving its bottom edge and keeps drafts open", async ({
     browser,
     workspaceActors,
@@ -316,11 +367,40 @@ test.describe("Mobile keyboard typing stability", () => {
           await expect(emoji).toBeHidden();
           await expect(composer.getByRole("button", { name: "Attach file" })).toBeVisible();
           await expect(composer.getByTestId("sendReplyButton")).toBeVisible();
+          const editorCenter = await editor.evaluate((element) => {
+            const bounds = element.getBoundingClientRect();
+            return bounds.top + bounds.height / 2;
+          });
+
+          for (const button of [
+            composer.getByRole("button", { name: "Attach file" }),
+            composer.getByTestId("sendReplyButton"),
+          ]) {
+            await expect
+              .poll(() =>
+                button.evaluate((element) => {
+                  const bounds = element.getBoundingClientRect();
+                  return bounds.top + bounds.height / 2;
+                }),
+              )
+              .toBeCloseTo(editorCenter, 0);
+          }
           await page.screenshot({ path: testInfo.outputPath("mobile-reply-compact.png") });
           const editorNode = await editor.elementHandle();
 
           for (const inset of [300, 360, 300]) {
             await editor.tap();
+            await expect(editor).toBeFocused();
+            await expect(emoji).toBeVisible();
+            const sendBounds = await composer
+              .getByRole("button", { name: "Send", exact: true })
+              .boundingBox();
+            const emojiBounds = await emoji.boundingBox();
+            if (!(sendBounds && emojiBounds)) throw new Error("Composer actions have no bounds");
+            await page.touchscreen.tap(
+              (emojiBounds.x + emojiBounds.width + sendBounds.x) / 2,
+              sendBounds.y + sendBounds.height / 2,
+            );
             await expect(editor).toBeFocused();
             await expect(emoji).toBeVisible();
             await expect
@@ -792,8 +872,12 @@ test.describe("Mobile keyboard typing stability", () => {
         expect(editorBox).not.toBeNull();
         if (editorBox) expect(editorBox.height).toBeGreaterThan(30);
 
-        const tops = await typeCollectingEditorTops(editor, "steady as we type");
-        expectSteady(tops);
+        const bottoms = await typeCollectingElementBottoms({
+          editor,
+          element: scrollViewport,
+          characters: "steady as we type",
+        });
+        expectSteady(bottoms);
 
         const scrollY = await page.evaluate(() => window.scrollY);
         expect(scrollY).toBe(0);
