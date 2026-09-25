@@ -11,7 +11,7 @@ test.describe("waitlist flows", () => {
 
     await page.goto("/auth");
     await page.getByLabel("Email").fill(email);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
 
     await expect(page).toHaveURL(/\/auth\/waitlist/);
     await expect(page.getByText("You're on the waitlist!")).toBeVisible();
@@ -29,13 +29,13 @@ test.describe("waitlist flows", () => {
     // First visit — adds to waitlist
     await page.goto("/auth");
     await page.getByLabel("Email").fill(email);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page).toHaveURL(/\/auth\/waitlist/);
 
     // Go back and try again
     await page.goto("/auth");
     await page.getByLabel("Email").fill(email);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
 
     await expect(page).toHaveURL(/\/auth\/waitlist/);
     await expect(page.getByText("already on our waitlist")).toBeVisible();
@@ -51,7 +51,7 @@ test.describe("waitlist flows", () => {
     // First, trigger waitlist creation via the auth flow
     await page.goto("/auth");
     await page.getByLabel("Email").fill(email);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page).toHaveURL(/\/auth\/waitlist/);
 
     // Accept the waitlist entry via test API
@@ -60,7 +60,7 @@ test.describe("waitlist flows", () => {
     // Now the user should be able to proceed past the waitlist check
     await page.goto("/auth");
     await page.getByLabel("Email").fill(email);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
 
     // Should go to OTP page (not waitlist), meaning the waitlist check passed
     await expect(page).toHaveURL(/\/auth\/otp/);
@@ -84,14 +84,14 @@ test.describe("waitlist flows", () => {
     // First visit with mixed-case email — adds to waitlist
     await page.goto("/auth");
     await page.getByLabel("Email").fill(mixedCaseEmail);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page).toHaveURL(/\/auth\/waitlist/);
     await expect(page.getByText("You're on the waitlist!")).toBeVisible();
 
     // Second visit with ALL LOWERCASE — should detect "already on waitlist"
     await page.goto("/auth");
     await page.getByLabel("Email").fill(lowerCaseEmail);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page).toHaveURL(/\/auth\/waitlist/);
     await expect(page.getByText("already on our waitlist")).toBeVisible();
 
@@ -108,7 +108,7 @@ test.describe("waitlist flows", () => {
     // Create waitlist entry with mixed-case email
     await page.goto("/auth");
     await page.getByLabel("Email").fill(mixedCaseEmail);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(page).toHaveURL(/\/auth\/waitlist/);
 
     // Accept the waitlist entry using the lowercase version
@@ -117,7 +117,7 @@ test.describe("waitlist flows", () => {
     // Log in with the original mixed-case email
     await page.goto("/auth");
     await page.getByLabel("Email").fill(mixedCaseEmail);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
 
     // Should reach OTP page — both waitlist.add and sendVerificationOTP passed
     await expect(page).toHaveURL(/\/auth\/otp/);

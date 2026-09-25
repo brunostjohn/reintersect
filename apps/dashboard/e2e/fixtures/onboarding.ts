@@ -7,7 +7,7 @@ import { getCurrentWorkspaceName } from "$e2e/fixtures/workspace";
 
 const TEST_OTP = "111111";
 const inviteEntryState = async (page: Page) => {
-  const continueButton = page.getByRole("button", { name: "Continue" });
+  const continueButton = page.getByRole("button", { name: "Continue", exact: true });
   const signOutAndContinueButton = page.getByRole("button", { name: "Sign out and continue" });
 
   await expect
@@ -49,7 +49,7 @@ export const requestOTPForNewEmail = async (browser: Browser, email: string) => 
 
   await page.goto("/auth");
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.waitForURL("/auth/otp");
 
   return { page, context, email };
@@ -64,7 +64,7 @@ export const completeOTP = async (page: Page) => {
  *  Assumes the page is on /auth or a page with the login form. */
 export const loginViaOTP = async (page: Page, email: string) => {
   await page.getByLabel("Email").fill(email);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.waitForURL("/auth/otp");
   await completeOTP(page);
 };
@@ -109,7 +109,7 @@ export const completeProfileSetup = async ({
 
   await page.getByLabel("Your first name").fill(firstName);
   await page.getByLabel("Your last name").fill(lastName);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   return { firstName, lastName };
 };
 
@@ -148,7 +148,7 @@ const claimDomainStep = async (page: Page) => {
   await page.getByRole("button", { name: "Claim domain" }).click();
   await expect(page.getByText("joins automatically")).toBeVisible();
 
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page).toHaveURL(/\/onboarding\/team/, { timeout: 30_000 });
 };
 
@@ -179,7 +179,7 @@ export const completeWorkspaceSetup = async ({
   }
 
   await page.getByLabel("Your workspace's name").fill(name);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page).toHaveURL(/\/onboarding\/domain/, { timeout: 30_000 });
 
   if (claimDomain) {
@@ -221,7 +221,7 @@ export const acceptOrgInvite = async ({
   }
 
   if (entryState === "login") {
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForURL("/auth/otp");
     await completeOTP(page);
   }

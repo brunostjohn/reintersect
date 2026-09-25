@@ -113,6 +113,7 @@ export const getAuthRouteDecision = (
   currentPath: string,
 ): AuthRouteDecision => {
   if (currentPath.startsWith("/auth/accept-invite")) return { status: "ready" };
+  if (currentPath === "/auth/google/complete") return { status: "ready" };
   if (currentPath.startsWith("/auth/mcp")) return { status: "ready" };
 
   const destination = getAuthRedirectDestination(data);

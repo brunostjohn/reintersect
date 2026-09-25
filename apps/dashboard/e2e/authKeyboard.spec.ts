@@ -33,7 +33,7 @@ for (const hasTouch of [false, true]) {
       );
       await page.goto("/auth");
       await page.getByRole("textbox", { name: "Email" }).fill("keyboard@example.com");
-      await page.getByRole("button", { name: "Continue" }).click();
+      await page.getByRole("button", { name: "Continue", exact: true }).click();
 
       await expect(page).toHaveURL(/\/auth\/otp$/u);
       const otp = page.locator("[data-pin-input-input]");

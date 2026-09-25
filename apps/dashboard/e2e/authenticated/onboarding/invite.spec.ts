@@ -25,13 +25,13 @@ test.describe("invite flows", () => {
 
     await page.goto(formatInviteUrl(invite.id, invite.email));
 
-    await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeVisible();
 
     // Email should be pre-filled
     await expect(page.getByLabel("Email")).toHaveValue(email);
 
     // Continue through OTP
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForURL("/auth/otp");
     await completeOTP(page);
 
@@ -57,7 +57,7 @@ test.describe("invite flows", () => {
 
     // Form fields should be hidden when expired
     await expect(page.getByLabel("Email")).not.toBeVisible();
-    await expect(page.getByRole("button", { name: "Continue" })).not.toBeVisible();
+    await expect(page.getByRole("button", { name: "Continue", exact: true })).not.toBeVisible();
 
     // "Go back" button should be visible
     await expect(page.getByText("Go back")).toBeVisible();
@@ -87,7 +87,7 @@ test.describe("invite flows", () => {
 
     // Clear and enter a different email
     await page.getByLabel("Email").fill(wrongEmail);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
 
     // The wrong email has no invite and no access — should land on waitlist
     await expect(page).toHaveURL(/\/auth\/waitlist/);

@@ -1,0 +1,98 @@
+import { captureException } from "@sentry/sveltekit";
+import { createMutation, useQueryClient } from "@tanstack/svelte-query";
+import { Effect, Option } from "effect";
+import { toast } from "svelte-sonner";
+import { goto } from "$app/navigation";
+import { resolve } from "$app/paths";
+import { analytics, type SignInMethod } from "$lib/analytics";
+import { auth } from "$lib/authClient";
+import { getAuthRedirectDestination } from "$lib/components/authGuard/decision";
+import { createAuthQuery } from "$lib/components/authQuery";
+import { ONBOARDING_FINISH_PATH_STORAGE_KEY } from "$lib/components/onboarding/useOnboardingFlow.svelte";
+import { eq, InviteRPCClient } from "$lib/effect";
+import { leaveAppForUrl } from "$lib/utils";
+
+export const PENDING_INVITE_ID_STORAGE_KEY = "reintersect::pendingInviteId";
+
+export interface SignInCompletionInput {
+  readonly method: SignInMethod;
+  readonly inviteId?: string | null;
+  readonly continueTo?: string | null;
+}
+
+const SESSION_FAILED_COPY = {
+  email_otp: "Couldn't sign in. Please try again.",
+  google: "Couldn't sign in with Google. Please try again.",
+} satisfies Record<SignInMethod, string>;
+
+export const createSignInCompletion = () => {
+  const queryClient = useQueryClient();
+  const authQuery = createAuthQuery();
+  const acceptInviteMutation = createMutation(() =>
+    eq.mutationOptions({
+      mutationFn: Effect.fnUntraced(function* (inviteId: string) {
+        const client = yield* InviteRPCClient;
+
+        return yield* client.AcceptInvite({ id: inviteId });
+      }),
+    }),
+  );
+
+  const acceptInvite = async (inviteId: string) => {
+    try {
+      const result = await acceptInviteMutation.mutateAsync(inviteId);
+      const organizationId = result.invitation?.organizationId;
+      if (organizationId) await auth.organization.setActive({ organizationId });
+
+      return Option.some({ landingPath: result.landingPath });
+    } catch (error) {
+      captureException(error);
+      return Option.none();
+    } finally {
+      localStorage.removeItem(PENDING_INVITE_ID_STORAGE_KEY);
+    }
+  };
+
+  const complete = async ({
+    method,
+    inviteId: requestedInviteId,
+    continueTo,
+  }: SignInCompletionInput) => {
+    const { data: session, error } = await auth.getSession({ query: { disableCookieCache: true } });
+
+    if (error || !(session?.session && session.user)) {
+      analytics.capture("sign_in_session_failed", {
+        method,
+        reason: error ? "session_error" : "missing_session",
+      });
+      toast.error(SESSION_FAILED_COPY[method]);
+      await goto(resolve("/auth"));
+      return;
+    }
+
+    const inviteId = requestedInviteId || localStorage.getItem(PENDING_INVITE_ID_STORAGE_KEY);
+    const accepted = inviteId ? await acceptInvite(inviteId) : Option.none();
+
+    Option.match(
+      Option.flatMap(accepted, ({ landingPath }) => Option.fromNullable(landingPath)),
+      {
+        onNone: () => sessionStorage.removeItem(ONBOARDING_FINISH_PATH_STORAGE_KEY),
+        onSome: (landingPath) =>
+          sessionStorage.setItem(ONBOARDING_FINISH_PATH_STORAGE_KEY, landingPath),
+      },
+    );
+
+    if (continueTo) {
+      await leaveAppForUrl(continueTo);
+      return;
+    }
+
+    await queryClient.invalidateQueries({ queryKey: ["authContext"] });
+    const { data } = await authQuery.refetch();
+    const pendingInviteId = Option.isSome(accepted) ? undefined : (inviteId ?? undefined);
+
+    await goto(resolve(getAuthRedirectDestination(data, pendingInviteId).targetPath));
+  };
+
+  return { complete };
+};

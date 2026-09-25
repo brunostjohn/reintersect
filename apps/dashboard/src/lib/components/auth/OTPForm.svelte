@@ -3,8 +3,6 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { Button, cn, Form, InputOTP, Label } from "@reintersect/ui";
   import { captureException } from "@sentry/sveltekit";
-  import { createMutation, useQueryClient } from "@tanstack/svelte-query";
-  import { Effect } from "effect";
   import { onMount } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { toast } from "svelte-sonner";
@@ -14,15 +12,11 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
-  import { analytics } from "$lib/analytics";
   import { auth } from "$lib/authClient";
   import { BrandHeader } from "$lib/components";
   import OTPResendAction from "$lib/components/auth/OTPResendAction.svelte";
   import { OTPFormSchema } from "$lib/components/auth/otpFormSchema";
-  import { getAuthRedirectDestination } from "$lib/components/authGuard/decision";
-  import { createAuthQuery } from "$lib/components/authQuery";
-  import { ONBOARDING_FINISH_PATH_STORAGE_KEY } from "$lib/components/onboarding/useOnboardingFlow.svelte";
-  import { eq, InviteRPCClient } from "$lib/effect";
+  import { createSignInCompletion } from "$lib/components/auth/signInCompletion";
   import { useTitle } from "$lib/hooks";
   import { dev, leaveAppForUrl } from "$lib/utils";
 
@@ -32,8 +26,7 @@
 
   const { class: className, ...props }: Props = $props();
 
-  const queryClient = useQueryClient();
-  const authQuery = createAuthQuery();
+  const completion = createSignInCompletion();
   const canAutoFocus = new MediaQuery("(hover: hover) and (pointer: fine)", false);
 
   let hasInvalidOTP = $state(false);
@@ -90,16 +83,6 @@
     };
   };
 
-  const acceptInviteMutation = createMutation(() =>
-    eq.mutationOptions({
-      mutationFn: Effect.fnUntraced(function* (inviteId: string) {
-        const client = yield* InviteRPCClient;
-
-        return yield* client.AcceptInvite({ id: inviteId });
-      }),
-    }),
-  );
-
   interface GenericError {
     code?: string;
     message?: string;
@@ -116,30 +99,6 @@
     });
     await goto(resolve("/auth"));
     return;
-  };
-
-  const handleAcceptInvite = async (inviteId?: string | null) => {
-    if (!inviteId) {
-      return false;
-    }
-
-    try {
-      const result = await acceptInviteMutation.mutateAsync(inviteId);
-      if (result.invitation?.organizationId) {
-        await auth.organization.setActive({ organizationId: result.invitation.organizationId });
-        localStorage.removeItem("reintersect::pendingInviteId");
-        localStorage.setItem("reintersect::acceptedRecentInvite", result.invitation.organizationId);
-      }
-
-      return {
-        organizationId: result.invitation?.organizationId as string,
-        landingPath: result.landingPath,
-      };
-    } catch (error) {
-      captureException(error);
-      localStorage.removeItem("reintersect::pendingInviteId");
-      return false;
-    }
   };
 
   const handleContinue = async () => {
@@ -175,49 +134,10 @@
       return;
     }
 
-    const { data: sessionData, error: sessionError } = await auth.getSession();
-    if (sessionError) {
-      await genericErrorHandler(sessionError);
-      await goto(resolve("/auth"));
-      return;
-    }
-
-    if (!(sessionData?.session && sessionData.user)) {
-      analytics.capture("sign_in_session_failed", {
-        method: "email_otp",
-        reason: "missing_session",
-      });
-      toast.error("Couldn't sign in. Please try again.");
-      await goto(resolve("/auth"));
-      return;
-    }
-
-    const inviteId = page.state.inviteId || localStorage.getItem("reintersect::pendingInviteId");
-
-    const acceptedInvite = await handleAcceptInvite(inviteId);
-    const landingPath = acceptedInvite ? acceptedInvite.landingPath : null;
-
-    if (landingPath) {
-      sessionStorage.setItem(ONBOARDING_FINISH_PATH_STORAGE_KEY, landingPath);
-    } else {
-      sessionStorage.removeItem(ONBOARDING_FINISH_PATH_STORAGE_KEY);
-    }
-
-    if (page.state.continueTo) {
-      await leaveAppForUrl(page.state.continueTo);
-      return;
-    }
-
-    await queryClient.invalidateQueries({ queryKey: ["authContext"] });
-    const { data } = await authQuery.refetch();
-
-    const pendingInviteId = acceptedInvite ? undefined : (inviteId ?? undefined);
-    const destination = getAuthRedirectDestination(data, pendingInviteId);
-
-    await goto(resolve(destination.targetPath), {
-      state: acceptedInvite
-        ? { acceptedInvite: { organizationId: acceptedInvite.organizationId } }
-        : undefined,
+    await completion.complete({
+      method: "email_otp",
+      inviteId: page.state.inviteId,
+      continueTo: page.state.continueTo,
     });
   };
 

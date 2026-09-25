@@ -45,7 +45,7 @@ const joinFromInvite = async ({ email, page }: JoinFromInviteOptions) => {
   const invite = await getTestInviteByEmail(email);
 
   await page.goto(formatInviteUrl(invite.id, invite.email));
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.waitForURL("/auth/otp");
   await completeOTP(page);
 

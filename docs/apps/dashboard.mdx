@@ -33,6 +33,14 @@ image removed it. Keep this treatment on both the loading and form states. `desk
 leaves the native window material visible. Email and OTP material overrides use `desktop:` so
 ordinary browser controls retain their shared styling.
 
+## Google sign-in
+
+`/auth/google/complete` finishes Google sign-in. Email OTP and Google share
+`createSignInCompletion` in `src/lib/components/auth/signInCompletion.ts`, which checks the
+session, accepts a pending invite, and picks the redirect. The Google button is hidden in the
+desktop app and in iOS home-screen (standalone) PWAs until a device test passes. The
+**Google loading** story covers the pending state.
+
 ## Storybook
 
 Run `pnpm stack exec -- pnpm --filter @reintersect/dashboard storybook --ci --exact-port`

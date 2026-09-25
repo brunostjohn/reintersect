@@ -13,7 +13,7 @@ test.describe("OTP flows", () => {
     );
     await page.goto("/auth");
     await page.getByLabel("Email").fill(email);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForURL("/auth/otp");
     await page.locator("[data-pin-input-input]").fill("111111");
 
@@ -30,7 +30,7 @@ test.describe("OTP flows", () => {
 
     await page.goto("/auth");
     await page.getByLabel("Email").fill(email);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForURL("/auth/otp");
 
     await page.locator("[data-pin-input-input]").fill("000000");
@@ -49,7 +49,7 @@ test.describe("OTP flows", () => {
 
     await page.goto("/auth");
     await page.getByLabel("Email").fill(email);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForURL("/auth/otp");
 
     // Fill the correct OTP — the form should auto-submit without clicking "Sign in"
@@ -76,7 +76,7 @@ test.describe("OTP flows", () => {
 
     await page.goto("/auth");
     await page.getByLabel("Email").fill(email);
-    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.waitForURL("/auth/otp");
     await expect.poll(() => sendOTPRequests).toBe(1);
     await expect(page.getByRole("button", { name: /Resend in \d+s/ })).toBeDisabled();

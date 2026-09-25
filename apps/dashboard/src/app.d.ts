@@ -61,6 +61,7 @@ declare global {
     // interface PageData {}
     interface PageState {
       alreadyOnWaitlist?: boolean;
+      fromGoogle?: boolean;
       invitationExists?: boolean;
       email?: string;
       inviteId?: string;
@@ -73,7 +74,6 @@ declare global {
         memberCount: number;
       };
       focusReply?: boolean;
-      acceptedInvite?: { organizationId: string };
       settingsReturnMeToUrl?: string;
       activeAgentConversationId?: string;
     }

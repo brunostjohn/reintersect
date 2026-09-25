@@ -10,13 +10,15 @@
   import { effect, effectClient } from "sveltekit-superforms/adapters";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
-  // import { Google, Microsoft } from "$lib/components/icons";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { auth } from "$lib/authClient";
   import { BrandHeader, OrgAvatarWrapper } from "$lib/components";
+  import { stashGoogleSignInContext } from "$lib/components/auth/googleSignIn";
   import { LoginFormSchema } from "$lib/components/auth/loginFormSchema";
+  import { Google } from "$lib/components/icons";
   import { APIClient, eq } from "$lib/effect";
-  import { useTitle } from "$lib/hooks";
+  import { useIsDesktop, useTitle } from "$lib/hooks";
+  import { isStandaloneIos } from "$lib/product";
   import { dev, wrapApollo } from "$lib/utils";
 
   interface Props {
@@ -79,6 +81,29 @@
   );
 
   const { form: formData, delayed, enhance } = form;
+  const isDesktop = useIsDesktop();
+  const standaloneIos = isStandaloneIos();
+  let googlePending = $state(false);
+
+  const signInWithGoogle = async () => {
+    googlePending = true;
+    try {
+      stashGoogleSignInContext({ inviteId, continueTo });
+
+      const callbackURL = new URL(resolve("/auth/google/complete"), window.location.href).href;
+      const { error } = await auth.signIn.social({
+        provider: "google",
+        callbackURL,
+        errorCallbackURL: callbackURL,
+      });
+
+      if (error) throw error;
+    } catch (error) {
+      captureException(error);
+      toast.error("Couldn't start Google sign-in. Please try again.");
+      googlePending = false;
+    }
+  };
 
   const checkWaitlistAccess = async (emailAddress: string) => {
     const { error: waitlistError, data: waitlistData } = await auth.waitlist.add({
@@ -232,4 +257,25 @@
       {/if}
     </div>
   </form>
+  {#if !(expired || isDesktop.current || standaloneIos)}
+    <div class="flex items-center gap-3 text-xs text-muted-foreground" aria-hidden="true">
+      <span class="h-px flex-1 bg-border"></span>
+      or
+      <span class="h-px flex-1 bg-border"></span>
+    </div>
+    <Button
+      type="button"
+      variant="outline"
+      class="w-full"
+      disabled={googlePending || $delayed}
+      onclick={signInWithGoogle}
+    >
+      {#if googlePending}
+        <LoaderCircle class="size-4 animate-spin" />
+      {:else}
+        <Google class="size-4" aria-hidden="true" />
+      {/if}
+      Continue with Google
+    </Button>
+  {/if}
 </div>

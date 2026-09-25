@@ -214,6 +214,11 @@ describe("getAuthGuardDecision", () => {
 });
 
 describe("getAuthRouteDecision", () => {
+  it("keeps the Google callback page reachable after sign-in", () => {
+    expect(getAuthRouteDecision(fullAuthData, "/auth/google/complete")).toEqual({
+      status: "ready",
+    });
+  });
   it("renders auth routes for signed-out users", () => {
     expect(getAuthRouteDecision(undefined, "/auth")).toEqual({ status: "ready" });
   });

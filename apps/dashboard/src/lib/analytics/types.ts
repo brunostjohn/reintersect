@@ -28,6 +28,8 @@ export type AgentAttachmentMediaCategory = "audio" | "document" | "image" | "oth
 
 export type AgentAttachmentSource = "picker" | "drop" | "clipboard" | "long_text" | "screenshot";
 
+export type SignInMethod = "email_otp" | "google";
+
 export type ComposerEntrypoint =
   | "app_shortcut"
   | "keyboard_shortcut"
@@ -146,8 +148,8 @@ export interface FrontendAnalyticsEventProperties {
     source: "paste_url" | "paste_identifier" | "search" | "resource_ledger";
   };
   sign_in_session_failed: {
-    method: "email_otp";
-    reason: "missing_session";
+    method: SignInMethod;
+    reason: "missing_session" | "session_error";
   };
   image_gallery_opened: {
     image_count: number;

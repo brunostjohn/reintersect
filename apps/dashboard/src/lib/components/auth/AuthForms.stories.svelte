@@ -21,7 +21,12 @@
   });
 </script>
 
-<Story name="Email empty">
+<Story
+  name="Email empty"
+  play={async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  }}
+>
   <AuthStoryFrame><LoginForm /></AuthStoryFrame>
 </Story>
 
@@ -53,6 +58,17 @@
   }}
 >
   <AuthStoryFrame pending><LoginForm email="alex@example.com" /></AuthStoryFrame>
+</Story>
+
+<Story
+  name="Google loading"
+  play={async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole("button", { name: "Continue with Google" });
+    await userEvent.click(button);
+    await expect(button).toBeDisabled();
+  }}
+>
+  <AuthStoryFrame pending><LoginForm /></AuthStoryFrame>
 </Story>
 
 <Story name="Code empty">

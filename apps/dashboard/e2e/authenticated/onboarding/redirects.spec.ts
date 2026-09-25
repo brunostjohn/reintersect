@@ -113,7 +113,7 @@ test.describe("onboarding redirect guards", () => {
 
     await page.getByLabel("Your workspace's name").fill(workspaceName);
     await page
-      .getByRole("button", { name: "Continue" })
+      .getByRole("button", { name: "Continue", exact: true })
       .dblclick()
       .catch(() => {});
 

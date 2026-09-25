@@ -8,13 +8,18 @@
   import { useTitle } from "$lib/hooks";
 
   const pageState = page.state as
-    | { email: string; alreadyOnWaitlist?: boolean; invitationExists?: boolean }
+    | {
+        email?: string;
+        alreadyOnWaitlist?: boolean;
+        invitationExists?: boolean;
+        fromGoogle?: boolean;
+      }
     | undefined;
   const email = pageState?.email;
   const alreadyOnWaitlist = pageState?.alreadyOnWaitlist ?? false;
 
   onMount(() => {
-    if (!page.state.email) {
+    if (!(page.state.email || pageState?.fromGoogle)) {
       console.error("You are not allowed to access this page directly");
       goto(resolve("/auth"));
       return;
