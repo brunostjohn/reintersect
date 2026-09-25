@@ -681,6 +681,68 @@ export const createCommentThread = async ({
     };
   }).pipe(TestRuntime.runPromise);
 
+interface CreateThreadRepliesOptions {
+  authorMemberId: string;
+  post: Pick<TestPost, "id">;
+  rootReplyId: string;
+  contents: readonly string[];
+}
+
+export const createThreadReplies = ({
+  authorMemberId,
+  post,
+  rootReplyId,
+  contents,
+}: CreateThreadRepliesOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const rootEvent = yield* db.teamMessageBoardPostEvent
+      .findFirst({ where: { rootPostId: post.id, replyId: rootReplyId, parentId: null } })
+      .pipe(Effect.andThen(Option.fromNullable));
+    const now = yield* Clock.currentTimeMillis;
+    const replies = contents.map((content, index) => ({
+      id: createId(),
+      eventId: createUlid(now + index),
+      createdAt: new Date(now + index),
+      content,
+    }));
+
+    yield* db.$transaction(
+      Effect.gen(function* () {
+        yield* db.teamMessageBoardPostComment.createMany({
+          data: replies.map(({ id, createdAt, content }) => ({
+            id,
+            authorId: authorMemberId,
+            content: textDocument(content),
+            createdAt,
+            updatedAt: createdAt,
+            postId: post.id,
+            repliesToId: rootReplyId,
+          })),
+        });
+        yield* db.teamMessageBoardPostEvent.createMany({
+          data: replies.map(({ id, eventId }) => ({
+            id: eventId,
+            parentId: rootEvent.id,
+            replyId: id,
+            rootPostId: post.id,
+            sortPath: buildSortPath(rootEvent.sortPath, eventId),
+          })),
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: post.id },
+          data: {
+            commentCount: { increment: replies.length },
+            eventCount: { increment: replies.length },
+          },
+        });
+      }),
+    );
+
+    return replies;
+  }).pipe(TestRuntime.runPromise);
+
 interface CreateTestTopCommentersOptions {
   memberIds: readonly string[];
   post: Pick<TestPost, "id">;

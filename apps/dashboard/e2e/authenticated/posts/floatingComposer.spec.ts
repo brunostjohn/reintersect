@@ -8,6 +8,7 @@ import {
   type TestCircle,
   type TestPost,
 } from "$e2e/fixtures";
+import { PHONE_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import { collectFailures } from "$e2e/fixtures/virtualLists";
 
 type TestThread = Awaited<ReturnType<typeof createCommentThread>>;
@@ -638,3 +639,91 @@ test.describe("floating reply composer", () => {
     await attachScreenshot(adminPage, testInfo, "floating-composer-bottom-gap");
   });
 });
+
+const phoneTest = test.extend({
+  adminContext: async ({ browser, workspaceActors }, use) => {
+    const context = await browser.newContext({
+      ...PHONE_CONTEXT_OPTIONS,
+      storageState: workspaceActors.adminStorageState,
+    });
+    await use(context);
+    await context.close();
+  },
+});
+
+phoneTest("attachment touch preserves the existing editor focus", async ({ adminPage, post }) => {
+  await adminPage.goto(post.url);
+  const editor = floatingEditor(adminPage);
+  await editor.fill("Keep typing while choosing an attachment");
+  await editor.evaluate((element) => {
+    element.setAttribute("data-blur-count", "0");
+    element.addEventListener("blur", () => {
+      element.setAttribute(
+        "data-blur-count",
+        String(Number(element.getAttribute("data-blur-count")) + 1),
+      );
+    });
+  });
+  const attachment = floatingComposer(adminPage).getByRole("button", {
+    name: "Attach file",
+    exact: true,
+  });
+  const [picker] = await Promise.all([adminPage.waitForEvent("filechooser"), attachment.tap()]);
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveAttribute("data-blur-count", "0");
+  await picker.setFiles([]);
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveText("Keep typing while choosing an attachment");
+
+  await editor.evaluate((element) => element.blur());
+  const [unfocusedPicker] = await Promise.all([
+    adminPage.waitForEvent("filechooser"),
+    attachment.tap(),
+  ]);
+  await expect(editor).not.toBeFocused();
+  await unfocusedPicker.setFiles([]);
+  await expect(editor).not.toBeFocused();
+});
+
+phoneTest(
+  "thread pill touch preserves active editor focus without reopening an unfocused editor",
+  async ({ adminPage, post, thread }) => {
+    await adminPage.goto(`${post.url}#reply-${thread.rootReply.id}`);
+    const row = adminPage.locator(`[data-vrow-key="${thread.rootReply.id}"]`);
+    await row.getByRole("button", { name: /^(Reply|Reply to Thread)$/u }).tap();
+    const editor = floatingEditor(adminPage);
+    await editor.fill("Keep this draft focused");
+    await expect(editor).toBeFocused();
+    await editor.evaluate((element) => {
+      element.setAttribute("data-blur-count", "0");
+      element.addEventListener("blur", () => {
+        element.setAttribute(
+          "data-blur-count",
+          String(Number(element.getAttribute("data-blur-count")) + 1),
+        );
+      });
+    });
+
+    await threadTarget(adminPage).tap();
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveAttribute("data-blur-count", "0");
+    await expect(editor).toHaveText("Keep this draft focused");
+    await expect(adminPage.getByTestId("mobile-app-header")).toBeHidden();
+
+    await row
+      .getByText("The thread target should remain available after navigation.", { exact: true })
+      .tap();
+    await expect(editor).not.toBeFocused();
+    await threadTarget(adminPage).tap();
+    await expect(editor).not.toBeFocused();
+    await expect(adminPage.getByTestId("mobile-app-header")).toBeVisible();
+
+    await editor.tap();
+    await expect(editor).toBeFocused();
+    await editor.evaluate((element) => element.setAttribute("data-blur-count", "0"));
+    await postTarget(adminPage).tap();
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveAttribute("data-blur-count", "0");
+    await expect(threadTarget(adminPage)).toBeHidden();
+  },
+);
