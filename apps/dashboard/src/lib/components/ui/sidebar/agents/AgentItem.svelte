@@ -71,7 +71,15 @@
 
 <DropdownContextMenu.Root>
   <DropdownContextMenu.Area shouldOpen={() => !rename.isEditing}>
-    <Sidebar.MenuItem {...rest} class={cn("group/agent", className)}>
+    <Sidebar.MenuItem
+      {...rest}
+      class={cn("group/agent", className)}
+      data-sidebar-activity={`agent:${agent.id}`}
+      data-sidebar-unread={!muteState.isMuted && readState.hasUnread &&
+        (isAgentInitiated || readState.unreadVariant === "self")}
+      data-sidebar-ambient={!muteState.isMuted && readState.hasUnread &&
+        !isAgentInitiated && readState.unreadVariant === "other"}
+    >
       {#if rename.isEditing}
         <Sidebar.MenuButton
           isActive={isActiveConversation}

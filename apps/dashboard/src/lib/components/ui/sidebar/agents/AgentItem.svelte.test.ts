@@ -165,6 +165,9 @@ describe("AgentItem", () => {
     });
 
     expect(screen.getByText("Your agent started this")).toBeTruthy();
+    expect(
+      screen.getByTestId("agentButton").closest("li")?.getAttribute("data-sidebar-unread"),
+    ).toBe("true");
     expect(screen.queryByText("Unread response from a teammate")).toBeNull();
   });
 
@@ -172,6 +175,12 @@ describe("AgentItem", () => {
     renderItem({ ...AGENT, lastRespondedAt: 2, lastRespondedById: "member-other" });
 
     expect(screen.getByText("Unread response from a teammate")).toBeTruthy();
+    expect(
+      screen.getByTestId("agentButton").closest("li")?.getAttribute("data-sidebar-ambient"),
+    ).toBe("true");
+    expect(
+      screen.getByTestId("agentButton").closest("li")?.getAttribute("data-sidebar-unread"),
+    ).toBe("false");
     expect(screen.queryByText("Your agent started this")).toBeNull();
   });
 

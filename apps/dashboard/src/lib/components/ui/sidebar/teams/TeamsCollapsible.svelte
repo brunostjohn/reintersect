@@ -93,7 +93,14 @@
 
 <DropdownContextMenu.Root>
   <DropdownContextMenu.Area>
-    <Sidebar.MenuItem {...rest} bind:ref={row} {@attach prefetchIntent.attach}>
+    <Sidebar.MenuItem
+      {...rest}
+      bind:ref={row}
+      data-sidebar-activity={`circle:${teamId}`}
+      data-sidebar-unread={isNotify}
+      data-sidebar-ambient={hasAmbientActivity}
+      {@attach prefetchIntent.attach}
+    >
       <Sidebar.MenuButton
         class="group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground desktop:hover:bg-muted-foreground/25 desktop:data-[active=true]:bg-muted-foreground/25"
         {isActive}

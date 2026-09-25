@@ -52,6 +52,13 @@ interface ObserverRecord {
 const observers: ObserverRecord[] = [];
 
 beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class ResizeObserverStub {
+      observe() {}
+      disconnect() {}
+    },
+  );
   observers.length = 0;
   vi.stubGlobal(
     "IntersectionObserver",
@@ -141,6 +148,9 @@ const setup = async (overrides: Partial<RowProps> = {}, mobile = false) => {
 
 test("warms a visible unread circle and releases it when it leaves the viewport", async () => {
   const fixture = await setup({ notificationCount: 2 });
+  expect(
+    fixture.view.getByTestId("circleButton").closest("li")?.getAttribute("data-sidebar-unread"),
+  ).toBe("true");
   expect(fixture.activePrefetches()).toHaveLength(0);
 
   await fixture.intersect(true, 0);
@@ -168,6 +178,9 @@ test("warms an ambient-activity circle without a numeric count", async () => {
   await fixture.intersect(true);
 
   expect(fixture.view.getByText("New activity")).toBeTruthy();
+  expect(
+    fixture.view.getByTestId("circleButton").closest("li")?.getAttribute("data-sidebar-ambient"),
+  ).toBe("true");
   expect(fixture.activePrefetches()).toHaveLength(1);
 });
 

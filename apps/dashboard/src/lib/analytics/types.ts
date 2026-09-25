@@ -563,6 +563,10 @@ export interface FrontendAnalyticsEventProperties {
     conversation_id?: string;
     post_id?: string;
   };
+  sidebar_activity_navigation_requested: {
+    direction: "above" | "below";
+    strength: "unread" | "ambient";
+  };
   sidebar_section_toggled: {
     section: SidebarSectionKey;
     collapsed: boolean;

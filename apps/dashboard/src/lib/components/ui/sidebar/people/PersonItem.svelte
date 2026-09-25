@@ -74,7 +74,12 @@
 
 <DropdownContextMenu.Root>
   <DropdownContextMenu.Area>
-    <Sidebar.MenuItem {...rest} {@attach prefetchIntent.attach}>
+    <Sidebar.MenuItem
+      {...rest}
+      data-sidebar-activity={`person:${id}`}
+      data-sidebar-unread={!muteState.isMuted && (displayedUnreadCount > 0 || readState.isMarkedUnread)}
+      {@attach prefetchIntent.attach}
+    >
       <Sidebar.MenuButton
         isActive={page.url.pathname === `/people/${id}`}
         {...testIdProps("personButton")}

@@ -108,6 +108,9 @@ describe("PersonItem", () => {
     renderItem(conversation({ unreadCount: 4 }));
 
     expect(screen.queryByText("4")).not.toBeNull();
+    expect(
+      screen.getByTestId("personButton").closest("li")?.getAttribute("data-sidebar-unread"),
+    ).toBe("true");
     expect(screen.queryByText("Marked unread")).toBeNull();
   });
 

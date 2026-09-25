@@ -914,6 +914,21 @@ replaces the list when it resolves. Changing the tab type filter clears rows of 
 `agents` flag is off there is no Ask row and no agent-chat category; when no model is connected the
 Ask row is disabled with a hint pointing at agent settings.
 
+## Sidebar offscreen activity
+
+`ActivityViewport.svelte` owns the sidebar scroll viewport and matching “New activity” controls at
+its top and bottom edges. Both controls reuse the composer floating surface with muted text and a
+purple dot; activity strength affects targeting only. Rows expose their existing unread and ambient state through
+`data-sidebar-activity` (a kind-prefixed identity), `data-sidebar-unread`, and `data-sidebar-ambient`.
+Circles and DMs with unread counts and personal agent responses take precedence over ambient circle
+or teammate activity. Muted rows do not contribute. Running agents alone do not imply unread activity.
+
+Each control centers the strongest offscreen row in its direction; ties select the nearest row.
+Scrolling stays inside the sidebar, respects reduced motion, and never opens or marks a conversation
+read. A visible favorite suppresses the duplicate destination's offscreen signal. Collapsed section
+contents and conversations beyond the sidebar's loaded page are excluded: scrolling cannot reveal
+them. Row counts retain their original units and are never summed into a mixed activity total.
+
 ## Sidebar setup checklist
 
 `$lib/components/setup` owns the setup checklist model and its Home block; `$lib/components/ui/sidebar/setup`
@@ -1418,6 +1433,7 @@ Current event groups:
 | Search answer | `search_answer_shown` (`query_length`, `search_surface`, `citation_count`, `memory_citation_count`, `conversation_citation_count`, `latency_ms`, `model_provider`, `prompt_version`), `search_answer_clicked` (`citation_kind`, `position`, `query_length`, `search_surface`) | The palette answer card settles with an answer, once per query; the click event fires when a member opens a citation. Both carry `search_surface: "palette"`. |
 | Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results"`) | A primary empty state mounts. |
 | Favorites | `favorite_added`, `favorite_removed`, `favorite_moved` (`method: "drag" \| "menu"`, `from_index`, `to_index`) | A member pins, unpins, or reorders a circle, person, or agent conversation in the sidebar Favorites group; every event carries `target_kind`, `target_id`, and the resulting `favorite_count`. |
+| Sidebar activity | `sidebar_activity_navigation_requested` (`direction: "above" \| "below"`, `strength: "unread" \| "ambient"`) | A member requests that the sidebar reveal offscreen activity; no read state changes. |
 | Sidebar sections | `sidebar_section_toggled` (`section`, `collapsed`) | A member collapses or expands the Favorites, Circles, Agents, or People group; the state persists per user in local storage. |
 | Agent memory | `agent_memory_page_viewed` (`scope: "personal" \| "circle" \| "workspace"`, `target_circle_id`, `has_profile`, `summary_kind`) | A memory profile card settles, once per card. Memory is invisible outside Settings and a circle's Memory tab, and those cards show the narrated profile only, so there is no per-fact event. |
 | Auth | `auth_guard_redirected` | `AuthGuard` redirects with `reason`, `target_path`, and optional `source_path`. |

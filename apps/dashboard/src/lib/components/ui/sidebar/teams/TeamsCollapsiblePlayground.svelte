@@ -2,6 +2,7 @@
   import { Sidebar, setIsPhoneContext } from "@reintersect/ui";
   import { setContext } from "svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import ActivityViewport from "$lib/components/ui/sidebar/ActivityViewport.svelte";
   import SidebarSection from "$lib/components/ui/sidebar/SidebarSection.svelte";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import { useSidebarSections } from "$lib/preferences";
@@ -84,8 +85,8 @@
 </script>
 
 <div class="w-72 bg-background p-2 text-foreground">
-  <Sidebar.Provider class="min-h-0">
-    <Sidebar.Content class="max-h-64">
+  <Sidebar.Provider class="min-h-0 max-h-64 flex-col">
+    <ActivityViewport>
       <SidebarSection sectionKey="circles" label="Circles">
         <Sidebar.Menu>
           {#if state === "loading"}
@@ -132,6 +133,6 @@
           {/if}
         </Sidebar.Menu>
       </SidebarSection>
-    </Sidebar.Content>
+    </ActivityViewport>
   </Sidebar.Provider>
 </div>
