@@ -7,6 +7,7 @@ import {
   shortId,
   waitForGenerationSettled,
 } from "$e2e/fixtures";
+import { isPhoneViewport } from "$e2e/fixtures/browserContext";
 
 export const AGENT_CONVERSATION_URL_PATTERN = /\/agents\/[a-z0-9]{20,}$/;
 
@@ -65,12 +66,21 @@ export const pickAgentModel = async (page: Page, displayName: string) => {
   await expect(trigger).toContainText(displayName);
 };
 
+export const submitAgentComposer = async (page: Page) => {
+  if (isPhoneViewport(page)) {
+    await sendMessageButton(page).click();
+    return;
+  }
+
+  await agentComposerInput(page).press("Enter");
+};
+
 export const sendAgentPrompt = async (page: Page, text: string) => {
   const input = agentComposerInput(page);
   await input.click();
   await input.pressSequentially(text);
   await expect(input).toContainText(text);
-  await input.press("Enter");
+  await submitAgentComposer(page);
 };
 
 export const conversationIdFromPage = (page: Page) => {

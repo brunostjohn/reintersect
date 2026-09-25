@@ -5,7 +5,7 @@ import {
   getConversationQueueState,
   getQueuedMessages,
 } from "$e2e/fixtures/agentQueue";
-import { PHONE_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
+import { isPhoneViewport, PHONE_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 import {
   AGENT_CONVERSATION_URL_PATTERN,
   agentComposerInput,
@@ -56,6 +56,12 @@ const queueDuringTurn = async (page: Page, text: string) => {
   await input.click();
   await input.pressSequentially(text);
   await expect(queueMessageButton(page)).toBeVisible();
+
+  if (isPhoneViewport(page)) {
+    await queueMessageButton(page).click();
+    return;
+  }
+
   await input.press("Enter");
 };
 
