@@ -33,6 +33,7 @@
     editor.view.dispatch(editor.state.tr.insertText(text));
   };
   export const editorText = () => tiptap.editor.state.doc.textContent;
+  export const clear = () => tiptap.clear();
   export const replyTarget = () => activeTarget;
   export const selectTarget = (id: string | null) => {
     activeTarget = id;

@@ -1,7 +1,7 @@
 import type { TiptapController } from "@reintersect/tiptap-svelte";
 import type { JSONContent } from "@tiptap/core";
 import type { PendingDocument } from "$lib/hooks/draftDebounce";
-import { JsonContentSchema } from "@reintersect/tiptap/isomorphic";
+import { isEmptyContent, JsonContentSchema } from "@reintersect/tiptap/isomorphic";
 import { Duration, Option, pipe, Schema } from "effect";
 import { PersistedState, watch } from "runed";
 import { onDestroy } from "svelte";
@@ -74,7 +74,10 @@ const parseDraft = (raw: string): PersistedEditorDraft | null =>
 
 const draftSerializer = {
   serialize: JSON.stringify,
-  deserialize: parseDraft,
+  deserialize: (raw: string) => {
+    const draft = parseDraft(raw);
+    return draft && isEmptyContent(draft.content) ? { ...draft, targetReplyId: null } : draft;
+  },
 };
 
 const isEditorDraftKey = (key: string): boolean => {
@@ -172,10 +175,11 @@ class LocalEditorDraft {
   #debouncer = new DraftDebouncer(() => {
     if (this.#pendingDocument === null) return;
 
+    const content = this.#pendingDocument.toJSON();
     this.#persisted.current = {
-      content: this.#pendingDocument.toJSON(),
+      content,
       updatedAt: Date.now(),
-      targetReplyId: this.#pendingTargetReplyId,
+      targetReplyId: isEmptyContent(content) ? null : this.#pendingTargetReplyId,
     };
   });
 

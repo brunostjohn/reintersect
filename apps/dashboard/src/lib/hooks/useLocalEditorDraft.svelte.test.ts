@@ -56,7 +56,9 @@ const unmountHarness = async (component: ReturnType<typeof mountHarness>) => {
 
 const storedDraft = (key: string) => {
   const raw = localStorage.getItem(`drafts::${key}`);
-  return raw === null ? undefined : (JSON.parse(raw) as { content?: unknown; updatedAt?: number });
+  return raw === null
+    ? undefined
+    : (JSON.parse(raw) as { content?: unknown; updatedAt?: number; targetReplyId?: string | null });
 };
 
 const storedText = (key: string) => {
@@ -131,6 +133,45 @@ describe("useLocalEditorDraft", () => {
     expect(second.editorText()).toBe("now for the post");
     expect(second.replyTarget()).toBeNull();
   });
+
+  it.each([false, true])(
+    "drops an empty draft's target on leave (cleared: %s)",
+    async (cleared) => {
+      const first = mountHarness({ scope: "reply", initialId: "post1" });
+      flushSync(() => first.selectTarget("thread1"));
+      if (cleared) {
+        first.insertText("removed draft");
+        first.clear();
+      }
+      expect(first.replyTarget()).toBe("thread1");
+
+      await unmountHarness(first);
+
+      expect(storedDraft("org1::member1::reply::post1")?.targetReplyId).toBeNull();
+      const second = mountHarness({ scope: "reply", initialId: "post1" });
+      expect(second.editorText()).toBe("");
+      expect(second.replyTarget()).toBeNull();
+    },
+  );
+
+  it.each([{ type: "doc", content: [{ type: "paragraph" }] }, doc("   ")])(
+    "ignores stored targets for empty content on mount and post switch: %j",
+    (content) => {
+      localStorage.setItem(
+        "drafts::org1::member1::reply::post1",
+        JSON.stringify({ content, updatedAt: Date.now(), targetReplyId: "thread1" }),
+      );
+
+      const component = mountHarness({ scope: "reply", initialId: "post1" });
+      expect(component.replyTarget()).toBeNull();
+
+      flushSync(() => component.switchId("post2"));
+      flushSync(() => component.selectTarget("thread2"));
+      flushSync(() => component.switchId("post1"));
+      expect(component.replyTarget()).toBeNull();
+      expect(storedDraft("org1::member1::reply::post2")?.targetReplyId).toBeNull();
+    },
+  );
 
   it("keeps each post's content and target paired across switches", async () => {
     const component = mountHarness({ scope: "reply", initialId: "post1" });
