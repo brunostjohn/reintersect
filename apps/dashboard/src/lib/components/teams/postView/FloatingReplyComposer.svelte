@@ -1,0 +1,363 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import type { floatingReplyPane } from "./floatingReplyPane.svelte";
+  import CornerUpLeft from "@lucide/svelte/icons/corner-up-left";
+  import X from "@lucide/svelte/icons/x";
+  import { cn, ScrollArea } from "@reintersect/ui";
+  import { prefersReducedMotion } from "svelte/motion";
+  import { dismissComposerOnSwipe } from "./composerTouchGesture";
+  import { POST_FLOATING_SURFACE_CLASS } from "./postFloatingSurface";
+
+  interface Props {
+    bounds: ReturnType<typeof floatingReplyPane>["bounds"];
+    targetLabel: string;
+    targetName?: string;
+    hasTarget: boolean;
+    targetPending?: boolean;
+    targetError?: boolean;
+    expanded?: boolean;
+    onClearTarget: () => void;
+    onClearTargetPointerDown?: (event: PointerEvent) => void;
+    onNavigateTarget: () => void;
+    editor: Snippet;
+    actions: Snippet;
+    typing: Snippet;
+    navigation?: Snippet;
+    ref?: HTMLDivElement;
+    height?: number;
+  }
+
+  let {
+    bounds,
+    targetLabel,
+    targetName,
+    hasTarget,
+    targetPending = false,
+    targetError = false,
+    expanded = true,
+    onClearTarget,
+    onClearTargetPointerDown,
+    onNavigateTarget,
+    editor,
+    actions,
+    typing,
+    navigation,
+    ref = $bindable(),
+    height = $bindable(0),
+  }: Props = $props();
+
+  let editorScrollArea = $state<HTMLDivElement | null>(null);
+  let chromeHeight = $state(0);
+  const availableHeight = $derived(Math.max(0, (bounds?.bottom ?? 0) - (bounds?.top ?? 0)));
+  const editorMaxHeight = $derived(Math.max(48, availableHeight - 224));
+  const mobileEditorMaxHeight = $derived(Math.max(0, availableHeight - chromeHeight));
+
+  const measure = (element: HTMLElement) => {
+    const scrollArea = editorScrollArea;
+    const update = () => {
+      height = element.offsetHeight;
+      chromeHeight = height - (scrollArea?.offsetHeight ?? 0);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(element, { box: "border-box" });
+    if (scrollArea) observer.observe(scrollArea, { box: "border-box" });
+    return () => observer.disconnect();
+  };
+</script>
+
+{#snippet target()}
+  {#if hasTarget}
+    <div
+      class={cn(
+        POST_FLOATING_SURFACE_CLASS,
+        "composer-target ml-auto flex max-w-full min-w-0 items-center pr-1 text-xs transition-colors duration-150 motion-reduce:transition-none",
+      )}
+    >
+      <button
+        type="button"
+        class="relative mr-2 flex min-h-8 min-w-0 items-center gap-1.5 rounded-full pl-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:text-muted-foreground @md:mr-0 @md:pl-3 @md:pr-2"
+        disabled={targetPending || targetError}
+        onclick={onNavigateTarget}
+        aria-label={targetLabel}
+      >
+        <CornerUpLeft class="hidden size-3.5 shrink-0 text-muted-foreground @md:block" />
+        <span class="truncate">
+          {#if targetName && !targetPending && !targetError}
+            <span class="hidden text-muted-foreground @md:inline">{"Replying to "}</span>
+            <span class="text-muted-foreground @md:font-medium @md:text-foreground"
+              >{targetName}’s thread</span
+            >
+          {:else}
+            {targetLabel}
+          {/if}
+        </span>
+      </button>
+      <button
+        type="button"
+        aria-label="Reply to post instead"
+        class="relative flex h-8 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @md:w-7"
+        onclick={onClearTarget}
+        onpointerdown={onClearTargetPointerDown}
+      >
+        <X class="size-3.5" />
+      </button>
+    </div>
+  {/if}
+{/snippet}
+
+<div
+  class="pointer-events-none fixed top-0 z-30 flex flex-col justify-end @container"
+  style:left="{bounds?.left ?? 0}px"
+  style:height="{Math.max(0, bounds?.bottom ?? 0)}px"
+  style:--composer-viewport-bottom="{bounds?.bottom ?? 0}px"
+  style:width="{bounds?.width ?? 0}px"
+  style:visibility={bounds ? "visible" : "hidden"}
+>
+  <div class="composer-content pointer-events-none shrink-0" bind:this={ref} {@attach measure}>
+    <section
+      aria-label="Reply composer"
+      data-testid="post-floating-composer"
+      class="pointer-events-auto relative mx-auto flex max-w-screen-xl touch-pinch-zoom flex-col gap-2.5 px-2 @md:gap-2 sm:px-6 lg:px-8"
+      {@attach dismissComposerOnSwipe}
+    >
+      <div
+        aria-hidden="true"
+        class="composer-bottom-fade pointer-events-none absolute inset-x-2 bg-background sm:inset-x-6 lg:inset-x-8"
+      ></div>
+      <span class="sr-only" role="status" aria-atomic="true">
+        {hasTarget ? targetLabel : "Replying to post"}
+      </span>
+      <div
+        class="composer-context relative grid min-w-0 items-center gap-x-2 gap-y-2.5 @md:gap-y-2"
+      >
+        <div class="composer-typing min-w-0 empty:hidden">
+          {@render typing()}
+        </div>
+        <div
+          class="composer-navigation flex min-w-0 justify-end empty:hidden"
+          {@attach (element) => {
+          const placement = hasTarget ? "above" : "inline";
+          if (element.dataset.placement === placement) return;
+          element.dataset.placement = placement;
+          if (prefersReducedMotion.current || (bounds?.width ?? 0) >= 448) return;
+          const animation = element.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 180,
+            easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+          });
+          return () => animation.cancel();
+        }}
+        >
+          {#if navigation}
+            {@render navigation()}
+          {/if}
+        </div>
+        {@render target()}
+      </div>
+      <div
+        class="composer-box relative flex flex-col border border-muted-foreground/25 pb-2.5 pt-2 focus-within:border-muted-foreground/40 @md:py-3"
+        class:composer-expanded={expanded}
+      >
+        <div
+          aria-hidden="true"
+          class={cn(POST_FLOATING_SURFACE_CLASS, "pointer-events-none absolute inset-0 rounded-[inherit] border-0")}
+        ></div>
+        <div
+          class="composer-editor relative min-w-0 flex-1"
+          style:--composer-available-height="{editorMaxHeight}px"
+          style:--composer-mobile-available-height="{mobileEditorMaxHeight}px"
+        >
+          <ScrollArea.Root
+            bind:ref={editorScrollArea}
+            type="auto"
+            class="max-h-[min(var(--composer-mobile-max-height),var(--composer-mobile-available-height))] @md:max-h-[min(250px,var(--composer-available-height))] [&_[data-scroll-area-viewport]]:overscroll-contain [&_[data-scroll-area-viewport]]:[touch-action:pan-y_pinch-zoom]"
+            scrollbarYClasses="mr-1 w-1.5 border-0 p-0 [&_[data-scroll-area-thumb]]:bg-muted-foreground/40"
+          >
+            {@render editor()}
+          </ScrollArea.Root>
+        </div>
+        <div class="composer-toolbar-space" aria-hidden="true">
+          <div class="overflow-hidden"><div class="h-[42px] @md:h-10"></div></div>
+        </div>
+        <div
+          class="composer-actions pointer-events-none absolute bottom-2.5 inset-x-2 @md:bottom-2"
+        >
+          {@render actions()}
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<style>
+  .composer-content {
+    --composer-bottom-gap: 12px;
+    padding-bottom: var(--composer-bottom-gap);
+  }
+  .composer-bottom-fade {
+    --composer-cover-extension: max(0px, calc(100dvh - var(--composer-viewport-bottom)));
+    height: calc(3rem + var(--composer-cover-extension));
+    bottom: calc(-1 * (var(--composer-bottom-gap) + var(--composer-cover-extension)));
+    mask-image: linear-gradient(to bottom, transparent, black 2.25rem);
+  }
+  @media (pointer: coarse) {
+    .composer-content {
+      --composer-bottom-gap: 8px;
+    }
+    .composer-content:has(.composer-editor:focus-within) {
+      --composer-bottom-gap: 0px;
+    }
+  }
+  .composer-box {
+    --composer-resize-duration: 100ms;
+    border-radius: 28px;
+    transition:
+      border-radius var(--composer-resize-duration) cubic-bezier(0.23, 1, 0.32, 1),
+      border-color 150ms;
+  }
+  .composer-expanded {
+    --composer-resize-duration: 180ms;
+    border-radius: 24px;
+  }
+  .composer-editor {
+    --composer-mobile-max-height: 176px;
+    padding: 4px 42px;
+    transition: padding var(--composer-resize-duration) cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .composer-expanded .composer-editor {
+    padding: 0;
+  }
+  .composer-toolbar-space {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows var(--composer-resize-duration) cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .composer-expanded .composer-toolbar-space {
+    grid-template-rows: 1fr;
+  }
+  @media (display-mode: standalone) {
+    .composer-editor {
+      --composer-mobile-max-height: 224px;
+    }
+  }
+  @container (min-width: 28rem) {
+    .composer-box {
+      border-radius: 24px;
+      transition-property: border-color;
+    }
+    .composer-editor {
+      padding: 0;
+      transition: none;
+    }
+    .composer-toolbar-space {
+      grid-template-rows: 1fr;
+      transition: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .composer-box,
+    .composer-editor,
+    .composer-toolbar-space {
+      transition: none;
+    }
+  }
+  .composer-context {
+    grid-template-columns: minmax(0, 1fr) fit-content(55%);
+  }
+  .composer-typing {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .composer-navigation {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .composer-navigation:not(:has(button)) {
+    display: none;
+  }
+  .composer-target {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .composer-context:has(.composer-target) .composer-typing {
+    grid-row: 2;
+  }
+  .composer-target button::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: 44px;
+    transform: translateY(-50%);
+  }
+  @media (pointer: coarse) {
+    .composer-target button:last-child::before {
+      left: -8px;
+      right: -12px;
+    }
+  }
+  @media (hover: hover) {
+    .composer-target:has(button:enabled:hover) {
+      background-color: hsl(var(--muted) / 0.6);
+      border-color: hsl(var(--muted-foreground) / 0.3);
+    }
+  }
+  .composer-target:has(button:enabled:active) {
+    background-color: hsl(var(--muted) / 0.8);
+  }
+  .composer-context:has(.composer-typing:empty) .composer-target {
+    grid-column: 1 / -1;
+  }
+  .composer-context:not(:has(.composer-navigation button)) .composer-target,
+  .composer-context:not(:has(.composer-navigation button)) .composer-typing {
+    grid-row: 1;
+  }
+  @container (min-width: 28rem) {
+    .composer-target button:last-child::before {
+      inset-inline: 0;
+    }
+    @media (pointer: coarse) {
+      .composer-target button:last-child {
+        width: 44px;
+      }
+    }
+    .composer-context {
+      grid-template-columns: minmax(0, 1fr) fit-content(75%);
+    }
+    .composer-navigation {
+      grid-column: 1 / -1;
+      justify-content: center;
+    }
+    .composer-typing {
+      grid-row: 2;
+    }
+    .composer-context:not(:has(.composer-target)) .composer-typing {
+      grid-column: 1 / -1;
+    }
+  }
+  @container (min-width: 42rem) {
+    .composer-context {
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    }
+    .composer-context:has(.composer-target) .composer-typing,
+    .composer-typing {
+      grid-row: 1;
+    }
+    .composer-navigation {
+      grid-column: 2;
+    }
+    .composer-target {
+      grid-column: 3;
+      grid-row: 1;
+    }
+    .composer-context:has(.composer-typing:empty) .composer-target {
+      grid-column: 3;
+    }
+    .composer-context:not(:has(.composer-target)) .composer-typing {
+      grid-column: 1;
+    }
+  }
+  .composer-editor :global(.tiptap) {
+    min-height: 1.5rem;
+  }
+</style>
