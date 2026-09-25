@@ -111,7 +111,7 @@
                 class="size-4 shrink-0 translate-y-px text-muted-foreground"
                 aria-hidden="true"
               />
-              <span class="shrink-0 translate-y-[2px] text-[15px] font-normal leading-none text-muted-foreground">
+              <span class="shrink-0 translate-y-px text-[15px] font-normal leading-none text-muted-foreground">
                 {sectionLabel}
               </span>
             </div>
