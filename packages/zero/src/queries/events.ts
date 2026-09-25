@@ -66,6 +66,20 @@ const accessibleScalarPost =
         { scalar: true },
       );
 
+const accessibleConversationEvents = ({ ctx, postId, teamId }: AccessiblePostOptions) =>
+  withVisibleEventKinds(ctx)(
+    builder.teamMessageBoardPostEvent
+      .where("rootPostId", "=", postId)
+      .whereExists(
+        "rootPost",
+        (q) =>
+          q
+            .where("id", "=", postId)
+            .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
+        { scalar: true },
+      ),
+  );
+
 export const eventQueries = {
   replyReferences: defineQuery(
     Schema.Struct({ postId: Schema.String, teamId: Schema.String }),
@@ -123,19 +137,12 @@ export const eventQueries = {
   conversationEventCursors: defineQuery(
     Schema.Struct({ postId: Schema.String, teamId: Schema.String }).pipe(WithPagination()),
     ({ args: { limit, start, dir, postId, teamId }, ctx }) =>
-      paginate(
-        withVisibleEventKinds(ctx)(
-          builder.teamMessageBoardPostEvent.whereExists(
-            "rootPost",
-            (q) =>
-              q
-                .where("id", "=", postId)
-                .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-            { scalar: true },
-          ),
-        ),
-        { limit, dir, start, orderBy: "sortPath" },
-      ),
+      paginate(accessibleConversationEvents({ ctx, postId, teamId }), {
+        limit,
+        dir,
+        start,
+        orderBy: "sortPath",
+      }),
   ),
   circleFeedCursors: defineQuery(
     Schema.Struct({ teamId: Schema.String, sort: CircleFeedSort }).pipe(
@@ -157,16 +164,7 @@ export const eventQueries = {
     }).pipe(WithPagination()),
     ({ args: { limit, start, dir, postId, teamId, inclusive }, ctx }) =>
       paginate(
-        withVisibleEventKinds(ctx)(
-          builder.teamMessageBoardPostEvent.whereExists(
-            "rootPost",
-            (q) =>
-              q
-                .where("id", "=", postId)
-                .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true }),
-            { scalar: true },
-          ),
-        )
+        accessibleConversationEvents({ ctx, postId, teamId })
           .related("reply", (q) =>
             q
               .related("author", (q) => q.related("user"))
@@ -178,6 +176,27 @@ export const eventQueries = {
           .related("actorMember", (q) => q.related("user")),
         { limit, dir, start, inclusive, orderBy: "sortPath" },
       ),
+  ),
+  threadReplyTail: defineQuery(
+    Schema.Struct({ postId: Schema.String, teamId: Schema.String, rootReplyId: Schema.String }),
+    ({ args: { postId, teamId, rootReplyId }, ctx }) =>
+      accessibleConversationEvents({ ctx, postId, teamId })
+        .where("kind", "=", "reply")
+        .where(({ or, cmp, exists }) =>
+          or(
+            cmp("replyId", "=", rootReplyId),
+            exists("parent", (parent) =>
+              parent
+                .where("rootPostId", "=", postId)
+                .where("replyId", "=", rootReplyId)
+                .whereExists("reply", (reply) => reply.where("postId", "=", postId)),
+            ),
+          ),
+        )
+        .whereExists("reply", (reply) => reply.where("postId", "=", postId))
+        .orderBy("sortPath", "desc")
+        .limit(1)
+        .one(),
   ),
   circleFeed: defineQuery(
     Schema.Struct({

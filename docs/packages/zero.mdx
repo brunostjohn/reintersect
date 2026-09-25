@@ -51,6 +51,26 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 - `apps/background-jobs` takes `@reintersect/zero` as a dev dependency only: its agent-tool authorization tests use the seeded PGlite/Prisma harness from `@reintersect/zero/test`, and its vitest config runs `packages/zero/src/__test__/dbSetup.ts` as a global setup alongside the Redis fixture.
 - `@reintersect/tiptap-svelte` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` for editor-owned interactive UI (see the tiptap-svelte package page). `@reintersect/tiptap` itself never imports Zero.
 
+### Selected thread navigation
+
+`events.threadReplyTail({ postId, teamId, rootReplyId })` returns at most one authorized,
+live reply event: the selected thread's latest subreply, or its root when it has no subreplies.
+The dashboard uses this only when its contiguous loaded run cannot prove the thread's end.
+A following event outside the thread, or a proven collection end, supplies an immediate loaded
+destination without a tail query. An unloaded destination hydrates through the virtual list's
+bounded navigation window rather than loading the entire thread.
+
+Explicit Reply and target-pill actions start following; restored drafts preserve the reading
+position. User navigation stops following without clearing the draft or target. New replies and
+sending while paused do not resume it. `post_thread_follow_requested` records the browser-owned
+intent with `source: reply | target_pill`; incoming synchronization emits no new product event.
+
+On phone layouts, scroll targeting reserves the editor and at most one row of floating pills.
+The complete composer height still supplies the list's bottom spacer. Focusing the post reply
+editor hides the mobile app header and its top inset; blur restores them without keyboard timers.
+The selected thread's typing appears only in the composer pill, while other threads retain their
+inline indicators.
+
 ### DM unread badge
 
 The DM badge shares the sidebar's exact `people.myPeople()` query and sums its incoming

@@ -592,6 +592,59 @@ describe("events.conversationEvents", () => {
   );
 });
 
+describe("events.threadReplyTail", () => {
+  it.effect(
+    "returns the authorized thread tail, excludes deleted subreplies, and falls back to the root",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const postId = ALL_HANDS_DISCUSSION_POST_ID;
+        const teamId = ALL_HANDS_TEAM_ID;
+        const root = yield* db.teamMessageBoardPostComment.findFirstOrThrow({
+          where: { postId, repliesToId: null, replies: { some: {} } },
+          orderBy: { createdAt: "asc" },
+          select: { id: true },
+        });
+        const rootEvent = yield* db.teamMessageBoardPostEvent.findUniqueOrThrow({
+          where: { replyId: root.id },
+          select: { id: true, sortPath: true, replyId: true },
+        });
+        const latestChild = yield* db.teamMessageBoardPostEvent.findFirstOrThrow({
+          where: { parentId: rootEvent.id, kind: "reply" },
+          orderBy: { sortPath: "desc" },
+          select: { id: true, sortPath: true, replyId: true },
+        });
+        const query = (ctx: typeof brunoCtx, requestedTeamId = teamId) =>
+          runZQL(
+            eventQueries.threadReplyTail.fn({
+              args: { postId, teamId: requestedTeamId, rootReplyId: root.id },
+              ctx,
+            }),
+          );
+
+        expect(yield* query(brunoCtx)).toMatchObject(latestChild);
+
+        yield* db.teamMessageBoardPostComment.deleteMany({ where: { repliesToId: root.id } });
+
+        expect(yield* query(brunoCtx)).toMatchObject(rootEvent);
+
+        const sandboxMember = yield* db.member.findFirstOrThrow({
+          where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+          select: { id: true },
+        });
+        expect(
+          yield* query({
+            memberId: sandboxMember.id,
+            orgId: SANDBOX_ORG_ID,
+            userId: BRUNO_USER_ID,
+          }),
+        ).toBeUndefined();
+        expect(yield* query(brunoCtx, FABIA_TEAM_ID)).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
 describe("events.replyReferences", () => {
   it("requests only compact event references", () => {
     const query = eventQueries.replyReferences.fn({
