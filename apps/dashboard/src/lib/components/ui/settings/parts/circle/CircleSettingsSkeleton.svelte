@@ -6,9 +6,10 @@
 
   interface Props {
     variant: "overview" | "general" | "access" | "members" | "memory" | "emoji" | "notifications";
+    canManage?: boolean;
   }
 
-  const { variant }: Props = $props();
+  const { variant, canManage = true }: Props = $props();
 
   const isPhone = new IsPhone();
   const memoryFeature = useAgentMemoryFeature();
@@ -20,13 +21,17 @@
     { key: "relevant", title: "w-28", subtitle: "w-52" },
   ];
   const overviewRows = $derived([
-    { key: "general", subtitle: "w-36" },
-    { key: "access", subtitle: "w-44" },
-    { key: "members", subtitle: "w-40", counted: true },
+    ...(canManage
+      ? [
+          { key: "general", subtitle: "w-36" },
+          { key: "access", subtitle: "w-44" },
+          { key: "members", subtitle: "w-40", counted: true },
+        ]
+      : []),
     { key: "emoji", subtitle: "w-44", counted: true },
     { key: "notifications", subtitle: "w-40" },
     ...(memoryFeature.current ? [{ key: "memory", subtitle: "w-36" }] : []),
-    ...(extrasFeature.current ? [{ key: "integrations", subtitle: "w-64" }] : []),
+    ...(canManage && extrasFeature.current ? [{ key: "integrations", subtitle: "w-64" }] : []),
   ]);
 </script>
 

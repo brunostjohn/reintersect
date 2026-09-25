@@ -8,12 +8,20 @@
   import { CircleSettingsSkeleton } from "$lib/components/ui/settings/parts/circle";
   import { useZeroQuery } from "$lib/components/zero";
   import { useCirclePermissions } from "$lib/hooks";
+  import { hasCurrentRole } from "$lib/hooks/rolePermissions";
 
   const { data, children }: LayoutProps = $props();
 
   const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug: data.slug }));
   const memberQuery = circlePermissions.query;
+  const sidebarCircles = useZeroQuery(() => queries.circles.myCircles());
+  const sidebarRole = $derived(
+    sidebarCircles.current.find(({ team }) => team?.slug === data.slug)?.role,
+  );
+  const skeletonCanManage = $derived(
+    sidebarRole === undefined || hasCurrentRole(sidebarRole, ["owner", "admin"]),
+  );
   const readableByEveryMember = $derived(
     page.route.id === "/(app)/settings/circle/[slug]" ||
       ["/memory", "/emoji", "/notifications"].some((suffix) => page.route.id?.endsWith(suffix)),
@@ -86,5 +94,5 @@
     You don’t have access to these settings. Returning to the circle…
   </p>
 {:else}
-  <CircleSettingsSkeleton variant={skeletonVariant} />
+  <CircleSettingsSkeleton variant={skeletonVariant} canManage={skeletonCanManage} />
 {/if}

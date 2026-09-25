@@ -33,6 +33,12 @@
   </div>
 </Story>
 
+<Story name="Overview loading as member">
+  <div class="min-h-screen bg-background text-foreground">
+    <CircleSettingsSkeleton variant="overview" canManage={false} />
+  </div>
+</Story>
+
 <Story name="Emoji loading">
   <div class="min-h-screen bg-background text-foreground">
     <CircleSettingsSkeleton variant="emoji" />
