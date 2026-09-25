@@ -53,6 +53,7 @@
   import { provideReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
   import { PostResources } from "$lib/components/teams/postView/resources";
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
+  import { threadFollow } from "$lib/components/teams/postView/threadFollow.svelte";
   import UnreadReplies from "$lib/components/teams/postView/UnreadReplies.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
@@ -83,7 +84,14 @@
     $state.raw<ZeroVirtualListController<ConversationEvent, { id: string; sortPath: string }>>();
 
   let composerHeight = $state(0);
+  let composerViewportInsetHeight = $state(0);
   let composerRef = $state<HTMLDivElement>();
+  const follow = threadFollow(() => ({
+    postId: post.id,
+    teamId: post.teamId,
+    composer: threadComposer,
+    controller,
+  }));
   const unread = providePostUnread(() => ({
     postId: post.id,
     teamId: post.teamId,
@@ -112,10 +120,7 @@
   }));
 
   const backToTop = () => {
-    appShell.mainContent?.scrollTo({
-      top: 0,
-      behavior: "instant",
-    });
+    controller?.scrollToStart();
     analytics.capture("post_navigation_requested", { post_id: post.id, destination: "top" });
   };
 
@@ -364,11 +369,18 @@
   itemSize={200}
   overscan={replyOverscan}
   viewportInsetTop={Math.max(pane.viewportInsets.top, pinnedHeader.viewportInset)}
-  viewportInsetBottom={pane.viewportInsets.bottom + composerHeight}
+  viewportInsetBottom={pane.viewportInsets.bottom + composerViewportInsetHeight}
   class="mx-auto max-w-screen-xl"
 >
   {#snippet children(event, _index, previousEvent, nextEvent)}
-    <ConversationEventRow {event} {previousEvent} {nextEvent} teamId={post.teamId} {teamSlug} />
+    <ConversationEventRow
+      {event}
+      {previousEvent}
+      {nextEvent}
+      teamId={post.teamId}
+      {teamSlug}
+      selectedThreadId={threadComposer.floatingTargetId}
+    />
   {/snippet}
   {#snippet permalinkNotFound()}
     <p class="p-8 text-center text-muted-foreground">The linked reply is no longer available.</p>
@@ -393,12 +405,12 @@
   {pane}
   bind:ref={composerRef}
   bind:height={composerHeight}
-  onCreated={(id) => {
+  bind:viewportInsetHeight={composerViewportInsetHeight}
+  onCreated={(id, targetId) => {
     composerHeight = composerRef?.offsetHeight ?? composerHeight;
-    controller?.refresh(id, { allowInsert: true });
-    controller?.ensureVisible(id);
+    follow.created(id, targetId);
   }}
-  onNavigateTarget={(row) => controller?.navigateToKey(row.replyId, { id: row.id, sortPath: row.sortPath })}
+  onNavigateTarget={follow.resume}
 >
   {#snippet navigation()}
     <UnreadReplies {unread} postId={post.id} teamId={post.teamId} {controller} />

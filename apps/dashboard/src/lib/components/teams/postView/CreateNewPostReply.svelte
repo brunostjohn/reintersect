@@ -35,11 +35,10 @@
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
     ref?: HTMLDivElement;
     height?: number;
+    viewportInsetHeight?: number;
     pane: ReturnType<typeof floatingReplyPane>;
-    onCreated: (replyId: string) => void;
-    onNavigateTarget: (
-      row: Pick<ConversationEvent, "id" | "sortPath"> & { replyId: string },
-    ) => void;
+    onCreated: (replyId: string, targetReplyId?: string) => void;
+    onNavigateTarget: () => void;
   }
 
   let {
@@ -51,6 +50,7 @@
     onNavigateTarget,
     ref = $bindable(),
     height = $bindable(0),
+    viewportInsetHeight = $bindable(0),
   }: Props = $props();
 
   const composer = useThreadComposerState();
@@ -154,13 +154,11 @@
       focus: !isPhone.current || tiptap.isFocused || keyboardInset.scrollPadding > 0,
     });
   };
-  const clearTargetPointerDown = (event: PointerEvent) => {
+  const preserveEditorFocus = (event: MouseEvent) => {
     if (tiptap.isFocused) event.preventDefault();
   };
   const navigateTarget = () => {
-    const row = targetRow;
-    if (row?.replyId)
-      onNavigateTarget({ id: row.id, sortPath: row.sortPath, replyId: row.replyId });
+    if (targetRow?.replyId) onNavigateTarget();
   };
 
   const registerComposer: Attachment<HTMLElement> = (element) =>
@@ -216,7 +214,7 @@
         tiptap.clear();
         typingState.stopTyping();
       }
-      onCreated(args.id);
+      onCreated(args.id, args.repliesToId);
     },
     onError: () => {
       resolvingReplySend = false;
@@ -319,10 +317,11 @@
   {targetPending}
   {targetError}
   onClearTarget={clearTarget}
-  onClearTargetPointerDown={clearTargetPointerDown}
+  onTargetPressStart={preserveEditorFocus}
   onNavigateTarget={navigateTarget}
   bind:ref
   bind:height
+  bind:viewportInsetHeight
 >
   {#snippet typing()}
     <TypersWrapper

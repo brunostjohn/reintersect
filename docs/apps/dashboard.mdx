@@ -47,8 +47,11 @@ The editor owns one post-scoped local draft. Selecting a thread changes the send
 without replacing text, attachments, or selection. Sending retains the target; scrolling and
 blur do not clear it. Escape returns an empty composer to the post after editor menus have
 handled the key. The explicit clear button preserves a nonempty draft and the editor's existing
-focus state. Mobile sends dismiss the keyboard; desktop sends keep the editor focused. On desktop,
-the composer always uses its two-row layout. Below the 28rem container threshold, an empty,
+focus state. Mobile sends dismiss the keyboard; desktop sends keep the editor focused.
+Reply actions prevent pointer-down focus transfer before opening the selected thread. This keeps
+the focused editor and mobile header layout stable until the click completes; keyboard activation
+still focuses the composer through the same reply action.
+On desktop, the composer always uses its two-row layout. Below the 28rem container threshold, an empty,
 unfocused composer is compact: attachment, editor, and send sit in one row. Focusing the empty
 editor expands that same composer into two rows; a draft stays expanded after blur, as do active
 actions and reply-and-resolve. Draft content grows naturally, with internal scrolling for long

@@ -27,9 +27,17 @@
     nextEvent?: ConversationEvent | null | undefined;
     teamId: string;
     teamSlug: string;
+    selectedThreadId?: string | null | undefined;
   }
 
-  const { event, previousEvent, nextEvent, teamId, teamSlug }: Props = $props();
+  const {
+    event,
+    previousEvent,
+    nextEvent,
+    teamId,
+    teamSlug,
+    selectedThreadId = null,
+  }: Props = $props();
 
   const composer = useThreadComposerState();
   const rowSync = useRowSync<ConversationEvent>();
@@ -49,6 +57,7 @@
     if (depth === 0) return event.reply.id;
     return event.reply.repliesToId ?? event.reply.id;
   });
+  const isSelectedThread = $derived(rootReplyId !== null && rootReplyId === selectedThreadId);
 
   const handleThreadReplyClick = () => {
     if (rootReplyId === null) return;
@@ -194,10 +203,12 @@
   >
     <div
       class={cn(
-        "mx-auto flex flex-col border-x bg-muted/50",
+        "mx-auto flex flex-col border-x",
+        isSelectedThread ? "bg-brand-500/[0.08] dark:bg-brand-400/[0.08]" : "bg-muted/50",
         isBlockStart && "rounded-t-lg border-t",
         isBlockEnd && "rounded-b-lg border-b",
       )}
+      data-selected-thread={isSelectedThread}
       data-permalink-ring=""
     >
       {#if depth === 0}

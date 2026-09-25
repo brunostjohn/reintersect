@@ -26,6 +26,9 @@ vi.mock("./useDecisionRevision.svelte", () => ({
   useDecisionRevision: () => ({ state: { kind: "loading" } }),
 }));
 vi.mock("./threadComposerState.svelte", () => ({ useThreadComposerState: () => undefined }));
+vi.mock("./Reply.svelte", () => ({ default: () => undefined }));
+vi.mock("./Subreply.svelte", () => ({ default: () => undefined }));
+vi.mock("./ThreadFooter.svelte", () => ({ default: () => undefined }));
 
 const eventOfKind = (kind: string) => {
   const id = createUlid(1000);
@@ -38,6 +41,22 @@ const eventOfKind = (kind: string) => {
     decisionId: null,
   } as ConversationEvent;
 };
+
+const replyEvent = (id: string, repliesToId: string | null = null) =>
+  ({
+    id,
+    sortPath: repliesToId === null ? id : `${repliesToId}${id}`,
+    kind: "reply",
+    rootPostId: "post",
+    replyId: id,
+    actorMemberId: null,
+    decisionId: null,
+    reply: { id, repliesToId },
+  }) as unknown as ConversationEvent;
+
+const selectedRootId = createUlid(1000);
+const selectedSubreplyId = createUlid(2000);
+const otherThreadId = createUlid(3000);
 
 test("unknown events render neither an activity row nor a reply skeleton", async () => {
   const target = document.createElement("div");
@@ -77,6 +96,33 @@ test.each([
 
   try {
     expect(target.querySelectorAll('span[aria-hidden="true"]')).toHaveLength(count);
+  } finally {
+    await unmount(component);
+  }
+});
+
+test.each([
+  [replyEvent(selectedRootId), true],
+  [replyEvent(selectedSubreplyId, selectedRootId), true],
+  [replyEvent(otherThreadId), false],
+])("applies the selected-thread wash to %s", async (event, selected) => {
+  const target = document.createElement("div");
+  const component = mount(ConversationEventRow, {
+    target,
+    props: {
+      event,
+      teamId: "circle",
+      teamSlug: "circle",
+      selectedThreadId: selectedRootId,
+    },
+  });
+  flushSync();
+
+  try {
+    const threadSurface = target.querySelector("[data-permalink-ring]");
+    expect(threadSurface?.getAttribute("data-selected-thread")).toBe(String(selected));
+    expect(threadSurface?.classList.contains("bg-brand-500/[0.08]")).toBe(selected);
+    expect(threadSurface?.classList.contains("bg-muted/50")).toBe(!selected);
   } finally {
     await unmount(component);
   }

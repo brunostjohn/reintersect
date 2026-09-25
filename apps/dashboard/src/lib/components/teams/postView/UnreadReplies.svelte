@@ -27,6 +27,7 @@
   let threadAnchor = $state<string>();
   let ownedNavigation = $state<number>();
   let neighbor = $state<{ sortPath: string; direction: "previous" | "next" }>();
+  const following = $derived(controller?.followingKey != null);
   const listReady = $derived(
     controller !== undefined && (controller.loadedRows.length > 0 || controller.complete),
   );
@@ -111,8 +112,9 @@
 
   $effect(() => {
     const interaction = controller?.navigationInteraction;
+    const followActive = following;
     untrack(() => {
-      if (interaction === ownedNavigation) return;
+      if (interaction === ownedNavigation && !followActive) return;
       neighbor = undefined;
       threadAnchor = undefined;
     });

@@ -78,12 +78,14 @@ const mount = (
     center: "a",
     navigationInteraction: 0,
     navigationKey: null as string | null,
+    followingKey: null as string | null,
     position: "before" as "before" | "after" | null,
   });
   const scroller = document.createElement("div");
   mocks.result = () => result;
   mocks.scroller = () => scroller;
   const navigateToKey = vi.fn(() => {
+    state.followingKey = null;
     state.navigationInteraction++;
     flushSync();
   });
@@ -105,6 +107,9 @@ const mount = (
     },
     get navigationKey() {
       return state.navigationKey;
+    },
+    get followingKey() {
+      return state.followingKey;
     },
     get viewportPosition() {
       return state.hasViewport ? "inside" : state.position;
@@ -476,6 +481,57 @@ describe("floating post navigation", () => {
     flushSync();
     await fireEvent.click(next());
     expect(navigateToKey).toHaveBeenLastCalledWith("b", { id: "b", sortPath: "b" });
+  });
+
+  it("forgets the previous navigation anchor when the composer resumes following a thread", async () => {
+    const rows = ["a", "b", "c"].map((id) => ({
+      id,
+      replyId: id,
+      sortPath: id,
+      kind: "reply" as const,
+      parentId: null,
+      reply: {},
+    })) as unknown as ConversationEvent[];
+    const { state, navigateToKey } = mount({}, rows);
+    await fireEvent.click(next());
+    expect(navigateToKey).toHaveBeenLastCalledWith("b", { id: "b", sortPath: "b" });
+    state.followingKey = "a";
+    state.navigationKey = "a";
+    flushSync();
+
+    await fireEvent.click(next());
+    expect(navigateToKey).toHaveBeenLastCalledWith("b", { id: "b", sortPath: "b" });
+    await fireEvent.click(next());
+    expect(navigateToKey).toHaveBeenLastCalledWith("c", { id: "c", sortPath: "c" });
+  });
+
+  it("discards a pending neighbor when following takes over without a user-scroll interaction", async () => {
+    const { result, state, navigateToKey } = mount();
+    await fireEvent.click(next());
+    await resolve(result, "b");
+    result.complete = false;
+    await fireEvent.click(next());
+    state.followingKey = "a";
+    state.navigationKey = "a";
+    flushSync();
+
+    await resolve(result, "c");
+    expect(navigateToKey).toHaveBeenCalledTimes(1);
+    expect(next().hasAttribute("disabled")).toBe(false);
+  });
+
+  it("keeps a requested neighbor when the already-followed thread receives a new reply", async () => {
+    const { result, state, navigateToKey } = mount();
+    state.followingKey = "a";
+    state.navigationKey = "a";
+    flushSync();
+    await fireEvent.click(next());
+    state.followingKey = "a-new-tail";
+    state.navigationKey = "a-new-tail";
+    flushSync();
+
+    await resolve(result, "b");
+    expect(navigateToKey).toHaveBeenCalledExactlyOnceWith("b", { id: "b", sortPath: "b" });
   });
 
   it("keeps next-thread navigation usable until a concrete unread destination arrives", async () => {

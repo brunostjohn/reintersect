@@ -520,6 +520,7 @@ test.describe("Mobile keyboard typing stability", () => {
           await expect(editor).toHaveText("Keep this draft while changing targets");
 
           await replyButton.tap();
+          await expect(clearTarget).toBeVisible();
           await page
             .locator(`#reply-${rootReply.id}`)
             .getByText(/^Mobile reply target/)

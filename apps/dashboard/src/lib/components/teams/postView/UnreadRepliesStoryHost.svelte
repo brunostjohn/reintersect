@@ -72,6 +72,9 @@
         destination = key;
         navigate("Revealed reply");
       },
+      followKey: () => undefined,
+      stopFollowing: () => undefined,
+      followingKey: null,
       get navigationInteraction() {
         return interaction;
       },

@@ -46,5 +46,6 @@ export const setStoryZero = (viewFor: StoryZeroViewFor) => {
     current: {},
     destroyView: () => undefined,
     materialize,
+    mutate: () => undefined,
   });
 };

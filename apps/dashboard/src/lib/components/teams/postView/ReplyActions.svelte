@@ -14,7 +14,7 @@
   import { testIdProps } from "$lib/utils";
 
   interface Props {
-    reply: ConversationEventReply;
+    reply: Pick<ConversationEventReply, "id" | "postId" | "repliesToId">;
     teamId?: string | null;
     hovering: boolean;
     onReplyClick?: () => void;
@@ -43,6 +43,10 @@
   const z = useZero();
 
   const isSubReply = $derived(reply.repliesToId !== null);
+  const replyButtonProps = {
+    onpointerdown: (event: PointerEvent) => event.preventDefault(),
+    onmousedown: (event: MouseEvent) => event.preventDefault(),
+  };
 
   const handleReactionSelect = (emoji: string) => {
     analytics.capture("comment_reaction_selected", {
@@ -77,6 +81,7 @@
       icon={ReplyIcon}
       tooltip={isSubReply ? "Reply to Thread" : "Reply"}
       onClick={onReplyClick}
+      buttonProps={replyButtonProps}
       {live}
     />
     {#if live}
@@ -105,6 +110,7 @@
       icon={ReplyIcon}
       tooltip={isSubReply ? "Reply to Thread" : "Reply"}
       onClick={onReplyClick}
+      buttonProps={replyButtonProps}
       mobile
       {live}
     />

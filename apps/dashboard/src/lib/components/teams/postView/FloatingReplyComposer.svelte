@@ -17,7 +17,7 @@
     targetError?: boolean;
     expanded?: boolean;
     onClearTarget: () => void;
-    onClearTargetPointerDown?: (event: PointerEvent) => void;
+    onTargetPressStart?: (event: MouseEvent) => void;
     onNavigateTarget: () => void;
     editor: Snippet;
     actions: Snippet;
@@ -25,6 +25,7 @@
     navigation?: Snippet;
     ref?: HTMLDivElement;
     height?: number;
+    viewportInsetHeight?: number;
   }
 
   let {
@@ -36,7 +37,7 @@
     targetError = false,
     expanded = true,
     onClearTarget,
-    onClearTargetPointerDown,
+    onTargetPressStart,
     onNavigateTarget,
     editor,
     actions,
@@ -44,6 +45,7 @@
     navigation,
     ref = $bindable(),
     height = $bindable(0),
+    viewportInsetHeight = $bindable(0),
   }: Props = $props();
 
   let editorScrollArea = $state<HTMLDivElement | null>(null);
@@ -54,14 +56,22 @@
 
   const measure = (element: HTMLElement) => {
     const scrollArea = editorScrollArea;
+    const context = element.querySelector<HTMLElement>(".composer-context");
     const update = () => {
       height = element.offsetHeight;
       chromeHeight = height - (scrollArea?.offsetHeight ?? 0);
+      const rowHeight = Math.max(
+        0,
+        ...Array.from(context?.children ?? [], (child) => child.getBoundingClientRect().height),
+      );
+      const extraRows = Math.max(0, (context?.offsetHeight ?? 0) - rowHeight);
+      viewportInsetHeight = height - (element.clientWidth < 448 ? extraRows : 0);
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element, { box: "border-box" });
     if (scrollArea) observer.observe(scrollArea, { box: "border-box" });
+    if (context) observer.observe(context, { box: "border-box" });
     return () => observer.disconnect();
   };
 </script>
@@ -79,6 +89,8 @@
         class="relative mr-2 flex min-h-8 min-w-0 items-center gap-1.5 rounded-full pl-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default disabled:text-muted-foreground @md:mr-0 @md:pl-3 @md:pr-2"
         disabled={targetPending || targetError}
         onclick={onNavigateTarget}
+        onpointerdown={onTargetPressStart}
+        onmousedown={onTargetPressStart}
         aria-label={targetLabel}
       >
         <CornerUpLeft class="hidden size-3.5 shrink-0 text-muted-foreground @md:block" />
@@ -98,7 +110,8 @@
         aria-label="Reply to post instead"
         class="relative flex h-8 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @md:w-7"
         onclick={onClearTarget}
-        onpointerdown={onClearTargetPointerDown}
+        onpointerdown={onTargetPressStart}
+        onmousedown={onTargetPressStart}
       >
         <X class="size-3.5" />
       </button>
@@ -163,6 +176,7 @@
           class={cn(POST_FLOATING_SURFACE_CLASS, "pointer-events-none absolute inset-0 rounded-[inherit] border-0")}
         ></div>
         <div
+          data-post-reply-editor
           class="composer-editor relative min-w-0 flex-1"
           style:--composer-available-height="{editorMaxHeight}px"
           style:--composer-mobile-available-height="{mobileEditorMaxHeight}px"

@@ -7,6 +7,75 @@
   import ConversationEventRow from "./ConversationEventRow.svelte";
 
   const NOW = new Date("2026-09-17T18:00:00.000Z").getTime();
+  const selectedThreadId = createUlid(NOW - 10 * 60_000);
+  const selectedSubreplyId = createUlid(NOW - 5 * 60_000);
+  const replyContent = (text: string) => ({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+  });
+  interface ReplyEventOptions {
+    id: string;
+    repliesToId: string | null;
+    memberId: string;
+    firstName: string;
+    name: string;
+    text: string;
+    createdAt: number;
+  }
+
+  const replyEvent = ({
+    id,
+    repliesToId,
+    memberId,
+    firstName,
+    name,
+    text,
+    createdAt,
+  }: ReplyEventOptions) =>
+    ({
+      id,
+      sortPath: repliesToId === null ? id : `${selectedThreadId}${id}`,
+      kind: "reply",
+      rootPostId: "post-reply-thread-story",
+      replyId: id,
+      parentId: repliesToId,
+      decisionId: null,
+      actorMemberId: memberId,
+      actorMember: { user: { firstName, name } },
+      reply: {
+        id,
+        repliesToId,
+        authorId: memberId,
+        author: { user: { id: `user-${memberId}`, firstName, name } },
+        content: replyContent(text),
+        createdAt: new Date(createdAt),
+        updatedAt: new Date(createdAt),
+        editedAt: null,
+        reactions: [],
+      },
+      sourcePost: null,
+      sourceComment: null,
+    }) as unknown as ConversationEvent;
+  const replyEvents = [
+    replyEvent({
+      id: selectedThreadId,
+      repliesToId: null,
+      memberId: "member-austin",
+      firstName: "Austin",
+      name: "Austin Powers",
+      text: "The selected thread keeps its context visible while I reply.",
+      createdAt: NOW - 10 * 60_000,
+    }),
+    replyEvent({
+      id: selectedSubreplyId,
+      repliesToId: selectedThreadId,
+      memberId: "member-bruno",
+      firstName: "Bruno",
+      name: "Bruno Mars",
+      text: "The wash follows the whole thread, including this reply.",
+      createdAt: NOW - 5 * 60_000,
+    }),
+  ];
   const events = ["postMentioned", "postResolved", "postDecisionUpdated", "postMentioned"].map(
     (kind, index) =>
       ({
@@ -31,6 +100,31 @@
     component: ConversationEventRow,
     parameters: { layout: "fullscreen" },
   });
+</script>
+
+<script lang="ts">
+  import type { AuthContext } from "$lib/components/authGuard/types";
+  import { setContext } from "svelte";
+  import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
+  import WorkspaceEmojiPickerPlayground from "$lib/components/ui/WorkspaceEmojiPickerPlayground.svelte";
+
+  const AUTH_CONTEXT: AuthContext = {
+    memberId: "member-austin",
+    orgId: "organization-story",
+    userId: "user-austin",
+    featurebaseHash: undefined,
+    featurebaseToken: undefined,
+    intercomHash: undefined,
+    intercomToken: undefined,
+    meilisearchToken: undefined,
+    usesPublicEmailDomain: false,
+    activeSubscription: undefined,
+    subscriptions: [],
+  };
+
+  setContext(AUTH_CTX_KEY, AUTH_CONTEXT);
+  provideThreadComposerState();
 </script>
 
 {#snippet timeline(state: DecisionStoryState, loadingMention = false)}
@@ -59,4 +153,23 @@
 
 <Story asChild name="Empty">
   <DecisionStoryProvider state="populated"><div></div></DecisionStoryProvider>
+</Story>
+
+<Story asChild name="Selected reply thread">
+  <div class="contents [&>main]:contents">
+    <WorkspaceEmojiPickerPlayground>
+      <DecisionStoryProvider state="populated">
+        {#each replyEvents as event, index (event.id)}
+          <ConversationEventRow
+            {event}
+            previousEvent={replyEvents[index - 1]}
+            nextEvent={replyEvents[index + 1]}
+            teamId="team-reply-thread-story"
+            teamSlug="product"
+            {selectedThreadId}
+          />
+        {/each}
+      </DecisionStoryProvider>
+    </WorkspaceEmojiPickerPlayground>
+  </div>
 </Story>

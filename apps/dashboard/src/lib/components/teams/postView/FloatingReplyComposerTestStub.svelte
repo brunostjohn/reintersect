@@ -7,7 +7,7 @@
     hasTarget?: boolean;
     navigation?: Snippet;
     onClearTarget?: () => void;
-    onClearTargetPointerDown?: (event: PointerEvent) => void;
+    onTargetPressStart?: (event: MouseEvent) => void;
     typing: Snippet;
   }
 
@@ -17,7 +17,7 @@
     hasTarget = false,
     navigation,
     onClearTarget,
-    onClearTargetPointerDown,
+    onTargetPressStart,
     typing,
   }: Props = $props();
 </script>
@@ -27,7 +27,8 @@
     <button
       type="button"
       data-testid="test-clear-target"
-      onpointerdown={onClearTargetPointerDown}
+      onpointerdown={onTargetPressStart}
+      onmousedown={onTargetPressStart}
       onclick={onClearTarget}
     >
       Clear target

@@ -88,6 +88,8 @@
       class="composer-action relative size-6 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       size="icon"
       aria-label="Attach file"
+      onpointerdown={preserveEditorFocus}
+      onmousedown={preserveEditorFocus}
       onclick={onAttachFile}
     >
       <Paperclip />

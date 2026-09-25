@@ -167,10 +167,11 @@
                 class="h-full min-h-0 min-w-0 max-w-full overflow-hidden bg-background desktop:!bg-transparent"
               >
                 <div
-                  class="relative flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden bg-background"
+                  class="app-shell relative flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden bg-background"
                 >
                   <div
-                    class="fixed inset-x-0 top-0 z-40 min-h-14 touch-pinch-zoom overflow-hidden border-b bg-background lg:hidden desktop:pt-4"
+                    data-testid="mobile-app-header"
+                    class="app-mobile-header fixed inset-x-0 top-0 z-40 min-h-14 touch-pinch-zoom overflow-hidden border-b bg-background lg:hidden desktop:pt-4"
                   >
                     <div class="flex h-14 items-center px-3">
                       {#if isSettingsRoute}
@@ -220,3 +221,16 @@
     </PushNotificationsProvider>
   </UserPreferencesProvider>
 </AuthGuard>
+
+<style>
+  @media (max-width: 447px) {
+    .app-shell:has(:global([data-post-reply-editor]:focus-within)) > .app-mobile-header {
+      display: none;
+    }
+
+    .app-shell:has(:global([data-post-reply-editor]:focus-within)) > main {
+      padding-top: 0;
+      scroll-padding-top: 0;
+    }
+  }
+</style>

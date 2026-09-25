@@ -1,10 +1,23 @@
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
 import type { JSONContent } from "@tiptap/core";
+import type { ZeroVirtualListController } from "$lib/components/zero";
 
 export type ConversationEvent = NonNullable<
   QueryResultType<typeof queries.events.conversationEvents>
 >[number];
+
+export type ConversationListController = ZeroVirtualListController<
+  ConversationEvent,
+  { id: string; sortPath: string }
+>;
+
+export interface ThreadFollowRequest {
+  postId: string;
+  targetId: string;
+  interaction: number;
+  started: boolean;
+}
 
 export type DecisionRevisionRecord = NonNullable<QueryResultType<typeof queries.decisions.byId>>;
 

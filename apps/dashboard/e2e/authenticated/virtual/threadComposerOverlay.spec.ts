@@ -406,8 +406,16 @@ test.describe("floating thread composer continuity", () => {
       .toBe(0);
 
     await targetButton.click();
-    const target = await expectNavigationTarget(virtualPage);
-    await expect(target).toContainText(rootText);
+    const target = virtualPage.getByText(rootText, { exact: true });
+    await expect(target).toBeInViewport();
+    await expect
+      .poll(async () => {
+        const bounds = await target.boundingBox();
+        return (
+          bounds !== null && bounds.y + bounds.height <= (await composerViewportTop(virtualPage))
+        );
+      })
+      .toBe(true);
 
     const navigation = composer.getByRole("navigation", { name: "Post navigation" });
     const previous = navigation.getByRole("button", { name: "Previous thread" });
