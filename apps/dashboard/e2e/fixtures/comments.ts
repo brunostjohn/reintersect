@@ -25,7 +25,13 @@ export const makeComment = async ({
 
   const content = rawContent ?? `E2E comment ${shortId()}`;
 
-  const composer = page.locator("svelte=CreateNewPostReply");
+  const composer = page.getByTestId("post-floating-composer");
+
+  const replyToPostButton = composer.getByRole("button", {
+    name: "Reply to post instead",
+    exact: true,
+  });
+  if (await replyToPostButton.count()) await replyToPostButton.click();
 
   await fillEditor({ locator: composer, text: content });
 
@@ -84,7 +90,7 @@ export const makeThreadReply = async ({
   await expect(replyButton).toBeVisible();
   await replyButton.click();
 
-  const threadComposer = page.locator("svelte=CreateNewThreadReply");
+  const threadComposer = page.getByTestId("post-floating-composer");
   await fillEditor({ locator: threadComposer, text: content });
 
   const sendButton = threadComposer.getByTestId("sendReplyButton");

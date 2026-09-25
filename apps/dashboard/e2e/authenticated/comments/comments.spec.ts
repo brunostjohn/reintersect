@@ -255,7 +255,7 @@ test.describe
 
       const content = `Keyboard shortcut comment ${shortId()}`;
 
-      const composer = adminPage.locator("svelte=CreateNewPostReply");
+      const composer = adminPage.getByTestId("post-floating-composer");
 
       await fillEditor({ locator: composer, text: content });
 
@@ -281,7 +281,7 @@ test.describe
 
       await post.navigateTo({ page: adminPage });
 
-      const composer = adminPage.locator("svelte=CreateNewPostReply");
+      const composer = adminPage.getByTestId("post-floating-composer");
       const sendButton = composer.getByTestId("sendReplyButton");
 
       await expect(sendButton).toBeDisabled();
@@ -344,7 +344,7 @@ test.describe
       await parentReply.hover();
       await parentReply.getByRole("button", { name: "Reply", exact: true }).click();
 
-      const threadComposer = adminPage.locator("svelte=CreateNewThreadReply");
+      const threadComposer = adminPage.getByTestId("post-floating-composer");
       const sendButton = threadComposer.getByTestId("sendReplyButton");
       await expect(sendButton).toBeDisabled();
 

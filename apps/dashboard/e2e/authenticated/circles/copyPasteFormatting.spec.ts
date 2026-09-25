@@ -81,7 +81,7 @@ test.describe("Rich text copy/paste round-trip", () => {
     await adminPage.evaluate(selectRenderedPostBody);
     await adminPage.keyboard.press("ControlOrMeta+c");
 
-    const replyComposer = adminPage.locator("svelte=CreateNewPostReply");
+    const replyComposer = adminPage.getByTestId("post-floating-composer");
     const replyTextbox = replyComposer.getByRole("textbox");
     await replyTextbox.click();
     await adminPage.keyboard.press("ControlOrMeta+v");

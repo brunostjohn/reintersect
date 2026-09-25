@@ -170,7 +170,7 @@
                   class="relative flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden bg-background"
                 >
                   <div
-                    class="fixed inset-x-0 top-0 z-30 min-h-14 overflow-hidden border-b bg-background lg:hidden desktop:pt-4"
+                    class="fixed inset-x-0 top-0 z-40 min-h-14 touch-pinch-zoom overflow-hidden border-b bg-background lg:hidden desktop:pt-4"
                   >
                     <div class="flex h-14 items-center px-3">
                       {#if isSettingsRoute}

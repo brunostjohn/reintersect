@@ -106,6 +106,65 @@ describe("useLocalEditorDraft", () => {
     expect(second.editorText()).toBe("kept across remount");
   });
 
+  it("restores a target-only change with the draft after immediate unmount", async () => {
+    const first = mountHarness({ scope: "reply", initialId: "post1" });
+    first.insertText("belongs in the second thread");
+    flushSync(() => first.selectTarget("thread1"));
+    flushSync(() => first.selectTarget("thread2"));
+    await unmountHarness(first);
+
+    const second = mountHarness({ scope: "reply", initialId: "post1" });
+
+    expect(second.editorText()).toBe("belongs in the second thread");
+    expect(second.replyTarget()).toBe("thread2");
+  });
+
+  it("persists clearing the target without another document edit", async () => {
+    const first = mountHarness({ scope: "reply", initialId: "post1" });
+    first.insertText("now for the post");
+    flushSync(() => first.selectTarget("thread1"));
+    flushSync(() => first.selectTarget(null));
+    await unmountHarness(first);
+
+    const second = mountHarness({ scope: "reply", initialId: "post1" });
+
+    expect(second.editorText()).toBe("now for the post");
+    expect(second.replyTarget()).toBeNull();
+  });
+
+  it("keeps each post's content and target paired across switches", async () => {
+    const component = mountHarness({ scope: "reply", initialId: "post1" });
+    component.insertText("first post draft");
+    flushSync(() => component.selectTarget("thread1"));
+
+    flushSync(() => component.switchId("post2"));
+    expect(component.editorText()).toBe("");
+    expect(component.replyTarget()).toBeNull();
+    component.insertText("second post draft");
+    flushSync(() => component.selectTarget("thread2"));
+
+    flushSync(() => component.switchId("post1"));
+    expect(component.editorText()).toBe("first post draft");
+    expect(component.replyTarget()).toBe("thread1");
+
+    await unmountHarness(component);
+    const second = mountHarness({ scope: "reply", initialId: "post2" });
+    expect(second.editorText()).toBe("second post draft");
+    expect(second.replyTarget()).toBe("thread2");
+  });
+
+  it("restores a shipped content-only draft to the post", () => {
+    localStorage.setItem(
+      "drafts::org1::member1::reply::post1",
+      JSON.stringify({ content: doc("existing draft"), updatedAt: Date.now() }),
+    );
+
+    const component = mountHarness({ scope: "reply", initialId: "post1" });
+
+    expect(component.editorText()).toBe("existing draft");
+    expect(component.replyTarget()).toBeNull();
+  });
+
   it("keeps independent content per id across switches", async () => {
     const component = mountHarness({ scope: "message", initialId: "personA" });
     component.insertText("for A");

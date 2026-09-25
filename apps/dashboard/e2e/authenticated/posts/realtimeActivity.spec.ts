@@ -54,7 +54,7 @@ test.describe("Realtime post activity", () => {
   }) => {
     await Promise.all([post.navigateTo({ page: adminPage }), post.navigateTo({ page: userPage })]);
 
-    const userComposer = userPage.locator("svelte=CreateNewPostReply");
+    const userComposer = userPage.getByTestId("post-floating-composer");
     await userComposer.getByRole("textbox").pressSequentially("Typing from another browser");
 
     const typingIndicator = adminPage

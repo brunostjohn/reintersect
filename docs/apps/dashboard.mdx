@@ -24,6 +24,114 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 | `playwright.config.ts` | E2E services, projects, env, sharding behavior. |
 | `playwright.pwa.config.ts` | Chrome PWA coverage: `offline.pwa.ts` attaches to a running `preview:pwa` (manual-only); `update.pwa.ts` self-provisions two builds, drives the app-update flow (incl. hidden-tab auto-apply), and runs in CI. |
 
+## Floating post reply composer
+
+`PostView` keeps one `CreateNewPostReply` editor mounted at the bottom of the pane. Its
+`FloatingReplyComposer` shell stays anchored to the pane's bottom edge so navigation, read marking,
+and the virtual list keep their existing relationship to the covered area. Visual viewport changes
+keep it above the keyboard. Desktop keeps its 12px bottom gap. On coarse-pointer devices, an 8px
+gap becomes zero while the editor has focus; this CSS rule does not depend on viewport-based
+keyboard detection. The
+bottom fade stays within the composer's horizontal bounds so it does not cover the pane scrollbar.
+Its opaque tail extends to the layout viewport's bottom while the keyboard is open, preventing
+replies from flashing through as the keyboard dismisses before visual viewport updates arrive.
+The gradient keeps its fixed 36px transition regardless of that tail's length.
+Desktop composer edges align with the reply cards, allowing the fade to cover their full width
+without exposed side strips.
+The post-view header and glass treatment remain unchanged.
+The app's static mobile top bar allows taps and pinch zoom but does not start one-finger panning,
+preventing drags on its empty area from moving the visual viewport while the keyboard is open.
+Its opaque surface stays above the floating composer's full-height dock in the stacking order.
+
+The editor owns one post-scoped local draft. Selecting a thread changes the send destination
+without replacing text, attachments, or selection. Sending retains the target; scrolling and
+blur do not clear it. Escape returns an empty composer to the post after editor menus have
+handled the key. The explicit clear button preserves a nonempty draft and the editor's existing
+focus state. Mobile sends dismiss the keyboard; desktop sends keep the editor focused. On desktop,
+the composer always uses its two-row layout. Below the 28rem container threshold, an empty,
+unfocused composer is compact: attachment, editor, and send sit in one row. Focusing the empty
+editor expands that same composer into two rows; a draft stays expanded after blur, as do active
+actions and reply-and-resolve. Draft content grows naturally, with internal scrolling for long
+drafts. A top-positioned viewport dock bottom-aligns the composer with flex layout: expansion grows
+upward and collapse shrinks downward without moving its bottom edge. Only the inner composer is
+measured for virtual-list coverage, including its bottom gap. The dock follows viewport geometry without a CSS transition;
+it avoids combining native fixed-bottom adjustment with a second viewport correction. The empty
+composer expands in 180ms and collapses in 100ms. While the keyboard is open, the visual viewport
+alone supplies the bottom edge, so native focus scrolling cannot pull it up with the page pane.
+Attachment and send stay visible in compact mode, while the expanded
+toolbar restores emoji and resolve actions.
+Desktop controls use 20px icons in 28px buttons with an 8px corner inset; mobile uses 20px icons in 32px buttons with expanded
+touch areas. The collapsed mobile pill transitions
+to 24-pixel corners when expanded. The desktop composer also uses 24-pixel corners.
+The mobile editor has a stable 176-pixel height limit in browser
+tabs and 224px in standalone home-screen apps, selected by the `display-mode` media query. These
+limits stay the same across focus and keyboard changes; the shared scroll area keeps its thumb visible whenever the draft
+overflows, without reserving a scrollbar gutter.
+Toggling Resolve preserves the editor's current focus instead of dismissing or opening the keyboard.
+Single-finger drags on the floating composer do not pan the page. A short downward swipe dismisses
+the focused editor; native draft scrolling takes precedence when it can move in the gesture's direction.
+Range selections, long presses, and pinch zoom retain their native behavior.
+Reply context-menu wrappers do not receive focus when tapping read-only content; nested editors
+and actual controls retain their normal focus behavior.
+The emoji action opens a full-width drawer on phones and a popover on desktop. Opening the drawer
+focuses the first category instead of its search input. Selection closes the modal focus scope before
+inserting the emoji and returning focus to the reply; dismissal returns focus to the emoji trigger.
+The glass effect sits on a decorative layer behind the editor, keeping fixed formatting menus
+outside the backdrop filter's containing block in WebKit.
+
+On desktop, unread and thread navigation remain directly above the editor, with the target
+right-aligned in that row. On mobile, the compact target is a muted context pill above the
+editor, immediately to the right of typing. When a target is selected, navigation sits in the
+row above that typing and target row; without a target, navigation shares the typing row and is
+right-aligned. Mobile navigation shows the unread count and direction only when the first unread
+reply is a usable target; otherwise it shows Next and never Previous. The target's visible label
+uses the author's first name and thread, while its accessible label retains the full reply
+destination. Mobile action hit areas extend beyond their compact visible controls without
+overlapping adjacent actions. Loading and error labels remain disabled while clearing the
+destination stays available. The default post target has no pill, and navigation has no separate
+reply button.
+
+A polite status announces the current reply destination when it changes. Coarse-pointer action
+areas retain their expanded hit coverage on wider containers while the visible icons stay compact.
+The selected resolve toggle uses a fixed icon position and a width reveal, with the shorter
+`Resolve` label on mobile. Typing-label layout transitions preserve the text's dimensions.
+
+Typing uses the shared `TypingIndicator` in every surface. Its existing avatar stack remains;
+one person uses their full name, while multiple people use first names, keeping full names for
+duplicate first names. A single name shortens when needed, and tight slots fall back to a count
+with an ellipsis when it fits. The accessible label always retains full names. Transport scopes remain tied to
+the selected destination, and inline presence keeps its existing flow; the floating composer does
+not reserve a blank footer strip for a thread target. These presentation changes reuse
+`post_navigation_requested` and `post_reply_target_changed` rather than emitting a new outcome event.
+Target selection reuses the loaded Zero conversation row immediately; a cached singular result
+also enables the composer before server completeness. The target query stays subscribed for updates
+and confirmed deletion, without showing a loading label.
+
+Typing follows the selected destination and defaults to the post. Other thread cards keep
+their own typing indicators; the selected thread shows typing only beside the composer. `ThreadComposerState` routes reply actions to the floating target;
+the previous inline implementation is retained but is not opened on this surface. Previously
+saved per-thread drafts are intentionally not migrated or restored into the floating draft.
+Target loading and errors disable sending. A removed target resets to the post with a notice
+and preserves the draft. The post-scoped draft stores its selected thread with the document and
+restores both without opening the keyboard. Mobile editor height is capped by the available pane
+height after measuring the context rows, toolbar, and padding, so a long draft scrolls while its
+target and send controls remain visible. These local persistence and layout corrections add no
+analytics event; existing target-change and committed reply events retain ownership.
+Local optimistic acceptance clears only the submitted document if it
+has not been edited meanwhile. A server rejection restores that draft and its target when the
+composer is empty; otherwise a persistent restore action preserves the newer draft. Reply-and-resolve
+still waits for server acceptance before resolving the post. Own replies are revealed only when
+outside the usable viewport, without the permalink highlight.
+
+Reply-and-resolve can replace an active decision run through the existing decision mutation's
+supersession path. The toggle remains available during that run so an ordinary reply is always
+an option. Local duplicate starts remain blocked, and replacing an already-published decision
+retains its confirmation. Existing decision-submission and committed-outcome analytics own these
+requests; the presentation and accessibility refinements do not add events.
+
+`post_reply_target_changed` records the destination kind and whether a draft exists. Durable
+reply creation remains owned by the existing backend `message_board_post_comment_created` event.
+
 ## Auth page background
 
 The auth layout paints its browser background with a constant-color CSS gradient using

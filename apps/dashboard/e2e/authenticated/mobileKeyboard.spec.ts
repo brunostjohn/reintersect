@@ -419,7 +419,7 @@ test.describe("Mobile keyboard typing stability", () => {
     });
   });
 
-  test("reply field scrolls clear of the keyboard and stays still on the second line", async ({
+  test("reply composer stays anchored above the keyboard while text wraps", async ({
     browser,
     workspaceActors,
   }) => {
@@ -447,7 +447,7 @@ test.describe("Mobile keyboard typing stability", () => {
 
           await post.navigateTo({ page });
 
-          const composer = page.locator("svelte=CreateNewPostReply");
+          const composer = page.getByTestId("post-floating-composer");
           const editor = composer.getByRole("textbox");
           await editor.click();
           await openKeyboard(page);
@@ -469,8 +469,13 @@ test.describe("Mobile keyboard typing stability", () => {
             })
             .toBeLessThanOrEqual(keyboardTop);
 
-          const tops = await typeCollectingEditorTops(editor, "steady as we type");
-          expectSteady(tops);
+          const bottoms = await typeCollectingElementBottoms({
+            editor,
+            element: composer,
+            characters: "steady as we type",
+          });
+          expectSteady(bottoms);
+          await expect.poll(() => caretBottom(editor)).toBeLessThanOrEqual(keyboardTop);
 
           const finalBoxes = await Promise.all([
             attachButton.boundingBox(),
@@ -531,15 +536,15 @@ test.describe("Mobile keyboard typing stability", () => {
           await expect(replyButton).toBeVisible();
           await replyButton.dispatchEvent("click");
 
-          const overlay = page.getByTestId("threadComposerOverlay");
-          const editor = overlay.getByRole("textbox");
+          const composer = page.getByTestId("post-floating-composer");
+          const editor = composer.getByRole("textbox");
           await expect(editor).toBeFocused();
           await openKeyboard(page);
           await editor.pressSequentially(WRAPPING_TEXT);
 
           const keyboardTop = VIEWPORT.height - KEYBOARD_INSET;
-          const attachButton = overlay.getByRole("button", { name: "Attach file" });
-          const sendButton = overlay.getByTestId("sendReplyButton");
+          const attachButton = composer.getByRole("button", { name: "Attach file" });
+          const sendButton = composer.getByTestId("sendReplyButton");
           await expect
             .poll(async () => {
               const boxes = await Promise.all([
@@ -552,24 +557,24 @@ test.describe("Mobile keyboard typing stability", () => {
             })
             .toBeLessThanOrEqual(keyboardTop);
 
-          const pinnedTop = await overlay.evaluate(
+          const pinnedTop = await composer.evaluate(
             (element) => element.getBoundingClientRect().top,
           );
           const bottoms = await typeCollectingElementBottoms({
             editor,
-            element: overlay,
+            element: composer,
             characters: "steady as we type",
           });
           expectSteady(bottoms);
           await expect
-            .poll(() => overlay.evaluate((element) => element.getBoundingClientRect().top))
+            .poll(() => composer.evaluate((element) => element.getBoundingClientRect().top))
             .toBeLessThanOrEqual(pinnedTop + 1);
           expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
           await page.locator("#main-content").evaluate((element) => {
             element.scrollTo({ top: 0, behavior: "instant" });
           });
-          await expect(overlay).not.toBeInViewport();
+          await expect(composer).toBeInViewport();
           await expect(editor).toBeFocused();
           await expect(
             page.getByRole("navigation", { name: "Post navigation" }),

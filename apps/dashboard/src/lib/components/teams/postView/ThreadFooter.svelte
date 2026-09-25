@@ -36,6 +36,6 @@
     style:height="{composer.overlayHeightOf(rootReplyId) ?? SPACER_FALLBACK_HEIGHT}px"
     {@attach slotAttachment}
   ></div>
-{:else}
+{:else if composer.floatingTargetId !== rootReplyId}
   <TypersWrapper typers={typing.activeTypers} containerClass="px-2 pb-3 sm:px-4 sm:pb-4" />
 {/if}

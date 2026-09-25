@@ -159,7 +159,7 @@ test("thread: a subreply sent mid-thread in a huge conversation lands under its 
   await parent.hover({ position: { x: 120, y: 40 } });
   await parent.getByRole("button", { name: "Reply", exact: true }).click();
 
-  const composer = virtualPage.locator("svelte=CreateNewThreadReply");
+  const composer = virtualPage.getByTestId("post-floating-composer");
   await fillEditor({ locator: composer, text: content });
   await composer.getByTestId("sendReplyButton").click();
 

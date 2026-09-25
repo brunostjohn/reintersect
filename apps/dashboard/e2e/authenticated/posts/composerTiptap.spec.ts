@@ -454,7 +454,7 @@ test.describe("Composer TipTap menus", () => {
         },
       ]);
       await source.navigateTo({ page: adminPage });
-      const composer = adminPage.locator("svelte=CreateNewPostReply");
+      const composer = adminPage.getByTestId("post-floating-composer");
       const textbox = composer.getByRole("textbox");
       await textbox.click();
       await textbox.pressSequentially("Linked from @target");

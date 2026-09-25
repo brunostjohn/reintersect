@@ -141,7 +141,7 @@ test.describe("post unread replies", () => {
     userPage,
     post,
     replies,
-  }) => {
+  }, testInfo) => {
     await post.navigateTo({ page: userPage });
 
     const count = userPage.getByTestId("post-unread-count");
@@ -159,7 +159,20 @@ test.describe("post unread replies", () => {
     await expect(postNavigation).toBeVisible();
     await expect(postNavigation.getByRole("button", { name: "Previous thread" })).toBeEnabled();
     await expect(postNavigation.getByRole("button", { name: "Next thread" })).toBeEnabled();
-    await expect(postNavigation.getByRole("button", { name: "Reply to post" })).toBeEnabled();
+    await userPage.evaluate(() => localStorage.setItem("mode-watcher-mode", "light"));
+    await userPage.reload();
+    await expect(userPage.locator("html")).not.toHaveClass(/dark/u);
+    await expect(postNavigation.getByRole("button", { name: /\d+ unread, jump/ })).toBeVisible();
+    await userPage.screenshot({
+      path: testInfo.outputPath("unread-light-desktop.png"),
+      animations: "disabled",
+    });
+    await userPage.setViewportSize({ width: 390, height: 844 });
+    await expect(postNavigation).toBeVisible();
+    await userPage.screenshot({
+      path: testInfo.outputPath("unread-light-mobile.png"),
+      animations: "disabled",
+    });
   });
 
   test("single unread pill and post navigation keep the same post", async ({
@@ -167,7 +180,7 @@ test.describe("post unread replies", () => {
     userPage,
     post,
     replies,
-  }) => {
+  }, testInfo) => {
     const targetReply = replies[Math.floor(replies.length / 2)];
     if (targetReply === undefined) throw new Error("Target reply fixture is missing");
 
@@ -188,6 +201,15 @@ test.describe("post unread replies", () => {
       await userPage.setViewportSize({ width: 390, height: 844 });
       await expect(unreadPill).toBeVisible();
       await expect(unreadPill).toHaveCount(1);
+      await expect(navigation.getByRole("button", { name: "Previous thread" })).toBeHidden();
+      await expect(navigation.getByRole("button", { name: "Next thread" })).toBeHidden();
+      expect((await unreadPill.innerText()).trim()).toMatch(/^\d+$/u);
+      const screenshot = testInfo.outputPath("mobile-unread-navigation.png");
+      await userPage.screenshot({ path: screenshot, animations: "disabled" });
+      await testInfo.attach("mobile-unread-navigation", {
+        path: screenshot,
+        contentType: "image/png",
+      });
       await userPage.setViewportSize({ width: 1440, height: 900 });
     }
 
@@ -242,11 +264,9 @@ test.describe("post unread replies", () => {
     );
     expect(targetAfterPreviousThread).not.toBe(targetAfterSecondNextThread);
 
-    const composer = userPage.locator("svelte=CreateNewPostReply").getByRole("textbox");
-    const replyToPost = postNavigation.getByRole("button", { name: "Reply to post" });
-    await expect(replyToPost).toBeEnabled();
-    await replyToPost.click();
-    await expect(composer).toBeFocused();
+    const composer = userPage.getByTestId("post-floating-composer");
+    await expect(composer).toBeVisible();
+    await expect(composer.getByRole("textbox")).toBeVisible();
     await expect(userPage).toHaveURL(initialUrl);
   });
 

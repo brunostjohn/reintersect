@@ -64,11 +64,11 @@ const openComposerOn = async (page: Page, replyText: string) => {
     await replyButton.click();
   }
 
-  const overlay = page.getByTestId("threadComposerOverlay");
-  const editor = overlay.locator(".ProseMirror[contenteditable=true]");
+  const composer = page.getByTestId("post-floating-composer");
+  const editor = composer.locator(".ProseMirror[contenteditable=true]");
   await expect(editor).toBeVisible({ timeout: 10_000 });
   await expect(editor).toBeFocused({ timeout: 10_000 });
-  return { overlay, editor };
+  return { composer, editor };
 };
 
 const openThreadComposer = async (page: Page, rootText: string) => {
@@ -76,55 +76,60 @@ const openThreadComposer = async (page: Page, rootText: string) => {
   return openComposerOn(page, rootText);
 };
 
-const overlaySlotAlignment = (page: Page) =>
+const floatingComposerGeometry = (page: Page) =>
   page.evaluate(() => {
-    const slot = document.querySelector("[data-thread-composer-slot]");
-    const overlay = document.querySelector('[data-testid="threadComposerOverlay"]');
-    if (!(slot && overlay)) throw new Error("slot or overlay missing");
-    const slotRect = slot.getBoundingClientRect();
-    const overlayRect = overlay.getBoundingClientRect();
+    const composer = document.querySelector('[data-testid="post-floating-composer"]');
+    if (!(composer instanceof HTMLElement)) throw new Error("floating composer missing");
+    const rect = composer.getBoundingClientRect();
     return {
-      topDelta: Math.abs(slotRect.top - overlayRect.top),
-      leftDelta: Math.abs(slotRect.left - overlayRect.left),
-      widthDelta: Math.abs(slotRect.width - overlayRect.width),
-      heightDelta: Math.abs(slotRect.height - overlayRect.height),
+      top: rect.top,
+      left: rect.left,
+      right: rect.right,
+      bottom: rect.bottom,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
     };
   });
 
-const activeElementInOverlay = (page: Page) =>
+const activeElementInComposer = (page: Page) =>
   page.evaluate(() => {
     const active = document.activeElement;
     return (
       active instanceof HTMLElement &&
-      active.closest('[data-testid="threadComposerOverlay"]') !== null
+      active.closest('[data-testid="post-floating-composer"]') !== null
     );
   });
 
-const overlayViewportTop = (page: Page) =>
+const composerViewportTop = (page: Page) =>
   page.evaluate(() => {
-    const host = [...document.querySelectorAll('[data-testid="threadComposerOverlay"]')].find(
-      (el): el is HTMLElement => el instanceof HTMLElement && el.style.display !== "none",
-    );
-    if (!host) throw new Error("no visible thread composer overlay");
-    return host.getBoundingClientRect().top;
+    const composer = document.querySelector('[data-testid="post-floating-composer"]');
+    if (!(composer instanceof HTMLElement)) throw new Error("no floating composer");
+    return composer.getBoundingClientRect().top;
   });
 
-test.describe("thread composer overlay continuity", () => {
-  test("caret survives a concurrent same-thread reply and the overlay tracks its slot", async ({
+const expectNavigationTarget = async (page: Page) => {
+  const target = page.locator("[data-navigation-target]");
+  await expect(target).toHaveCount(1, { timeout: 30_000 });
+  await expect(target).toBeVisible();
+  return target;
+};
+
+test.describe("floating thread composer continuity", () => {
+  test("caret survives a concurrent same-thread reply and the composer stays fixed", async ({
     browser,
     virtualPage,
   }) => {
     test.setTimeout(180_000);
     const marker = Date.now();
-    const rootText = `overlay caret root ${marker}`;
-    const arrivalText = `overlay caret arrival ${marker}`;
+    const rootText = `floating caret root ${marker}`;
+    const arrivalText = `floating caret arrival ${marker}`;
 
     const posterContext = await newVirtualContext(browser);
     const poster = await posterContext.newPage();
     const { postUrl } = await makePostThroughUI({
       page: poster,
       circle: "frens",
-      postTitle: "Overlay caret continuity",
+      postTitle: "Floating caret continuity",
       postContent: "Composer continuity fixture post.",
     });
 
@@ -141,30 +146,29 @@ test.describe("thread composer overlay continuity", () => {
       for (const _ of Array.from({ length: 6 }).keys()) {
         await virtualPage.keyboard.press("ArrowLeft");
       }
-      const pinnedTop = await overlayViewportTop(virtualPage);
+      const pinnedTop = await composerViewportTop(virtualPage);
 
-      const { overlay: posterOverlay, editor: posterEditor } = await openThreadComposer(
+      const { composer: posterComposer, editor: posterEditor } = await openThreadComposer(
         poster,
         rootText,
       );
       await posterEditor.pressSequentially(arrivalText, { delay: 5 });
-      await posterOverlay.getByTestId("sendReplyButton").click();
+      await posterComposer.getByTestId("sendReplyButton").click();
 
       await expect(virtualPage.getByText(arrivalText, { exact: true })).toBeVisible({
         timeout: 30_000,
       });
       await virtualPage.waitForTimeout(600);
 
-      expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
-      expect(await activeElementInOverlay(virtualPage)).toBe(true);
+      expect(Math.abs((await composerViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+      expect(await activeElementInComposer(virtualPage)).toBe(true);
       await virtualPage.keyboard.type("X", { delay: 30 });
       await expect(editor).toHaveText("helloX world");
 
-      const alignment = await overlaySlotAlignment(virtualPage);
-      expect(alignment.topDelta).toBeLessThanOrEqual(1);
-      expect(alignment.leftDelta).toBeLessThanOrEqual(1);
-      expect(alignment.widthDelta).toBeLessThanOrEqual(1);
-      expect(alignment.heightDelta).toBeLessThanOrEqual(1);
+      const geometry = await floatingComposerGeometry(virtualPage);
+      expect(geometry.left).toBeGreaterThanOrEqual(0);
+      expect(geometry.right).toBeLessThanOrEqual(geometry.viewportWidth);
+      expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight);
 
       await expectNoBoundary(virtualPage);
     } finally {
@@ -178,15 +182,15 @@ test.describe("thread composer overlay continuity", () => {
   }) => {
     test.setTimeout(180_000);
     const marker = Date.now();
-    const rootText = `overlay mention root ${marker}`;
-    const arrivalText = `overlay mention arrival ${marker}`;
+    const rootText = `floating mention root ${marker}`;
+    const arrivalText = `floating mention arrival ${marker}`;
 
     const posterContext = await newVirtualContext(browser);
     const poster = await posterContext.newPage();
     const { postUrl } = await makePostThroughUI({
       page: poster,
       circle: "frens",
-      postTitle: "Overlay mention continuity",
+      postTitle: "Floating mention continuity",
       postContent: "Composer continuity fixture post.",
     });
 
@@ -203,23 +207,23 @@ test.describe("thread composer overlay continuity", () => {
       const suggestionList = virtualPage.getByTestId("mention-suggestion-list");
       await expect(suggestionList).toBeVisible({ timeout: 10_000 });
       await expectFloatingMenuInView(virtualPage.getByLabel("Mention suggestions"));
-      const pinnedTop = await overlayViewportTop(virtualPage);
+      const pinnedTop = await composerViewportTop(virtualPage);
 
-      const { overlay: posterOverlay, editor: posterEditor } = await openThreadComposer(
+      const { composer: posterComposer, editor: posterEditor } = await openThreadComposer(
         poster,
         rootText,
       );
       await posterEditor.pressSequentially(arrivalText, { delay: 5 });
-      await posterOverlay.getByTestId("sendReplyButton").click();
+      await posterComposer.getByTestId("sendReplyButton").click();
 
       await expect(virtualPage.getByText(arrivalText, { exact: true })).toBeVisible({
         timeout: 30_000,
       });
       await virtualPage.waitForTimeout(600);
 
-      expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+      expect(Math.abs((await composerViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
       await expect(suggestionList).toBeVisible();
-      expect(await activeElementInOverlay(virtualPage)).toBe(true);
+      expect(await activeElementInComposer(virtualPage)).toBe(true);
 
       await virtualPage.keyboard.press("Escape");
       await expect(suggestionList).not.toBeVisible();
@@ -230,18 +234,18 @@ test.describe("thread composer overlay continuity", () => {
     }
   });
 
-  test("the subreply formatting toolbar stays in main content without releasing its overlay", async ({
+  test("the subreply formatting toolbar stays in view without releasing its composer", async ({
     virtualPage,
   }) => {
     test.setTimeout(180_000);
     const marker = Date.now();
-    const rootText = `overlay formatting root ${marker}`;
-    const subreplyText = `overlay formatting subreply ${marker}`;
+    const rootText = `floating formatting root ${marker}`;
+    const subreplyText = `floating formatting subreply ${marker}`;
 
     const { postUrl } = await makePostThroughUI({
       page: virtualPage,
       circle: "frens",
-      postTitle: "Overlay formatting menu",
+      postTitle: "Floating formatting menu",
       postContent: "Formatting menu fixture post.",
     });
     await sendTopLevelReply(virtualPage, rootText);
@@ -249,41 +253,41 @@ test.describe("thread composer overlay continuity", () => {
     await virtualPage.goto(postUrl, { waitUntil: "load" });
     await settleSurface(virtualPage, 1);
 
-    const { editor: firstEditor, overlay: firstOverlay } = await openThreadComposer(
+    const { editor: firstEditor, composer: firstComposer } = await openThreadComposer(
       virtualPage,
       rootText,
     );
     await firstEditor.pressSequentially(subreplyText, { delay: 5 });
-    await firstOverlay.getByTestId("sendReplyButton").click();
+    await firstComposer.getByTestId("sendReplyButton").click();
     await expect(virtualPage.getByText(subreplyText, { exact: true })).toBeVisible({
       timeout: 30_000,
     });
 
     const { editor } = await openComposerOn(virtualPage, subreplyText);
     await editor.pressSequentially("format this reply", { delay: 5 });
-    const pinnedTop = await overlayViewportTop(virtualPage);
+    const pinnedTop = await composerViewportTop(virtualPage);
     await doubleClickFirstEditorWord(editor);
 
     const toolbar = virtualPage.getByRole("toolbar", { name: "Text formatting" });
     await expectFloatingMenuInView(toolbar);
-    expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await composerViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
 
     await virtualPage.keyboard.press("Tab");
     await expect(toolbar.getByRole("button", { name: "Text style" })).toBeFocused();
-    expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await composerViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
 
     await virtualPage.keyboard.press("Escape");
     await expect(toolbar).not.toBeVisible();
     await expect(editor).toBeFocused();
-    await expect(virtualPage.getByTestId("threadComposerOverlay")).toBeVisible();
-    expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+    await expect(virtualPage.getByTestId("post-floating-composer")).toBeVisible();
+    expect(Math.abs((await composerViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
 
     await doubleClickFirstEditorWord(editor);
     await expectFloatingMenuInView(toolbar);
     await toolbar.getByRole("button", { name: "Bold" }).click();
     await expect(editor).toBeFocused();
-    await expect(virtualPage.getByTestId("threadComposerOverlay")).toBeVisible();
-    expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+    await expect(virtualPage.getByTestId("post-floating-composer")).toBeVisible();
+    expect(Math.abs((await composerViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
 
     await virtualPage.getByTestId("postTitle").click();
     await expect(toolbar).not.toBeVisible();
@@ -292,13 +296,13 @@ test.describe("thread composer overlay continuity", () => {
   test("sending your own reply keeps the composer pinned in place", async ({ virtualPage }) => {
     test.setTimeout(180_000);
     const marker = Date.now();
-    const rootText = `overlay pin root ${marker}`;
-    const sentText = `overlay pin sent ${marker}`;
+    const rootText = `floating pin root ${marker}`;
+    const sentText = `floating pin sent ${marker}`;
 
     const { postUrl } = await makePostThroughUI({
       page: virtualPage,
       circle: "frens",
-      postTitle: "Overlay own-send pinning",
+      postTitle: "Floating own-send pinning",
       postContent: "Composer pinning fixture post.",
     });
     await seedFillerReplies(virtualPage, marker, 10);
@@ -307,22 +311,22 @@ test.describe("thread composer overlay continuity", () => {
     await virtualPage.goto(postUrl, { waitUntil: "load" });
     await settleSurface(virtualPage, 1);
 
-    const { overlay, editor } = await openThreadComposer(virtualPage, rootText);
+    const { composer, editor } = await openThreadComposer(virtualPage, rootText);
     expect(await mainScrollSlack(virtualPage)).toBeGreaterThan(150);
     await editor.pressSequentially(sentText, { delay: 5 });
-    const pinnedTop = await overlayViewportTop(virtualPage);
+    const pinnedTop = await composerViewportTop(virtualPage);
 
-    await overlay.getByTestId("sendReplyButton").click();
+    await composer.getByTestId("sendReplyButton").click();
 
     const sentRow = virtualPage.locator("[data-vrow-index]").getByText(sentText, { exact: true });
     await expect(sentRow).toBeVisible({ timeout: 30_000 });
     await virtualPage.waitForTimeout(600);
 
-    expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
-    expect(await activeElementInOverlay(virtualPage)).toBe(true);
+    expect(Math.abs((await composerViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+    expect(await activeElementInComposer(virtualPage)).toBe(true);
 
     const sentBottom = await sentRow.evaluate((element) => element.getBoundingClientRect().bottom);
-    expect(sentBottom).toBeLessThanOrEqual((await overlayViewportTop(virtualPage)) + 2);
+    expect(sentBottom).toBeLessThanOrEqual((await composerViewportTop(virtualPage)) + 2);
 
     await expectNoBoundary(virtualPage);
   });
@@ -330,13 +334,13 @@ test.describe("thread composer overlay continuity", () => {
   test("a keyboard send keeps a composer above later threads pinned", async ({ virtualPage }) => {
     test.setTimeout(240_000);
     const marker = Date.now();
-    const rootText = `overlay splice root ${marker}`;
-    const sentText = `overlay splice sent ${marker}`;
+    const rootText = `floating splice root ${marker}`;
+    const sentText = `floating splice sent ${marker}`;
 
     const { postUrl } = await makePostThroughUI({
       page: virtualPage,
       circle: "frens",
-      postTitle: "Overlay splice pinning",
+      postTitle: "Floating splice pinning",
       postContent: "Composer splice fixture post.",
     });
     await sendTopLevelReply(virtualPage, rootText);
@@ -352,7 +356,7 @@ test.describe("thread composer overlay continuity", () => {
 
     const { editor } = await openComposerOn(virtualPage, rootText);
     await editor.pressSequentially(sentText, { delay: 5 });
-    const pinnedTop = await overlayViewportTop(virtualPage);
+    const pinnedTop = await composerViewportTop(virtualPage);
 
     await virtualPage.keyboard.press("ControlOrMeta+Enter");
 
@@ -360,9 +364,66 @@ test.describe("thread composer overlay continuity", () => {
     await expect(sentRow).toBeVisible({ timeout: 30_000 });
     await virtualPage.waitForTimeout(600);
 
-    expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
-    expect(await activeElementInOverlay(virtualPage)).toBe(true);
+    expect(Math.abs((await composerViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+    expect(await activeElementInComposer(virtualPage)).toBe(true);
 
+    await expectNoBoundary(virtualPage);
+  });
+
+  test("a selected thread can jump back into view before navigating between threads", async ({
+    virtualPage,
+  }) => {
+    test.setTimeout(180_000);
+    const marker = Date.now();
+    const rootText = `floating target jump root ${marker}`;
+    const post = await makePostThroughUI({
+      page: virtualPage,
+      circle: "frens",
+      postTitle: "Floating target navigation",
+      postContent: "Target navigation fixture post.",
+    });
+
+    await seedFillerReplies(virtualPage, marker, 5);
+    await sendTopLevelReply(virtualPage, rootText);
+    await seedFillerReplies(virtualPage, marker + 1, 5);
+
+    await virtualPage.goto(post.postUrl, { waitUntil: "load" });
+    await settleSurface(virtualPage, 1);
+
+    const { composer } = await openThreadComposer(virtualPage, rootText);
+    const targetButton = composer
+      .getByRole("button", {
+        name: /^Replying to .+’s thread$/u,
+      })
+      .filter({ visible: true });
+    await expect(targetButton).toBeVisible();
+
+    await virtualPage.locator("#main-content").evaluate((element) => {
+      element.scrollTo({ top: 0, behavior: "instant" });
+    });
+    await expect
+      .poll(() => virtualPage.locator("#main-content").evaluate((element) => element.scrollTop))
+      .toBe(0);
+
+    await targetButton.click();
+    const target = await expectNavigationTarget(virtualPage);
+    await expect(target).toContainText(rootText);
+
+    const navigation = composer.getByRole("navigation", { name: "Post navigation" });
+    const previous = navigation.getByRole("button", { name: "Previous thread" });
+    const next = navigation.getByRole("button", { name: "Next thread" });
+    await expect(previous).toBeEnabled();
+    await expect(next).toBeEnabled();
+
+    await previous.click();
+    const previousTarget = await expectNavigationTarget(virtualPage);
+    await expect(previousTarget).toContainText(`filler 4 ${marker}`);
+    await expect(next).toBeEnabled();
+
+    await next.click();
+    const nextTarget = await expectNavigationTarget(virtualPage);
+    await expect(nextTarget).toContainText(rootText);
+    await expect(composer).toBeVisible();
     await expectNoBoundary(virtualPage);
   });
 
@@ -372,15 +433,15 @@ test.describe("thread composer overlay continuity", () => {
   }) => {
     test.setTimeout(240_000);
     const marker = Date.now();
-    const rootText = `overlay emoji root ${marker}`;
-    const arrivalText = `overlay emoji arrival ${marker}`;
+    const rootText = `floating emoji root ${marker}`;
+    const arrivalText = `floating emoji arrival ${marker}`;
 
     const posterContext = await newVirtualContext(browser);
     const poster = await posterContext.newPage();
     const { postUrl } = await makePostThroughUI({
       page: poster,
       circle: "frens",
-      postTitle: "Overlay emoji continuity",
+      postTitle: "Floating emoji continuity",
       postContent: "Composer continuity fixture post.",
     });
 
@@ -391,21 +452,21 @@ test.describe("thread composer overlay continuity", () => {
       await virtualPage.goto(postUrl, { waitUntil: "load" });
       await settleSurface(virtualPage, 1);
 
-      const { overlay, editor } = await openThreadComposer(virtualPage, rootText);
+      const { composer, editor } = await openThreadComposer(virtualPage, rootText);
       expect(await mainScrollSlack(virtualPage)).toBeGreaterThan(150);
       await editor.pressSequentially("emoji hold", { delay: 10 });
-      await overlay.getByRole("button", { name: "Insert emoji" }).click();
+      await composer.getByRole("button", { name: "Insert emoji" }).click();
       const search = virtualPage.getByPlaceholder("Search for an emoji...");
       await expect(search).toBeVisible({ timeout: 10_000 });
       await virtualPage.waitForTimeout(6000);
-      const pinnedTop = await overlayViewportTop(virtualPage);
+      const pinnedTop = await composerViewportTop(virtualPage);
 
-      const { overlay: posterOverlay, editor: posterEditor } = await openThreadComposer(
+      const { composer: posterComposer, editor: posterEditor } = await openThreadComposer(
         poster,
         rootText,
       );
       await posterEditor.pressSequentially(arrivalText, { delay: 5 });
-      await posterOverlay.getByTestId("sendReplyButton").click();
+      await posterComposer.getByTestId("sendReplyButton").click();
 
       const arrivalRow = virtualPage
         .locator("[data-vrow-index]")
@@ -413,7 +474,7 @@ test.describe("thread composer overlay continuity", () => {
       await expect(arrivalRow).toBeVisible({ timeout: 30_000 });
       await virtualPage.waitForTimeout(600);
 
-      expect(Math.abs((await overlayViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
+      expect(Math.abs((await composerViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
       await expect(search).toBeVisible();
 
       await expectNoBoundary(virtualPage);
@@ -422,21 +483,21 @@ test.describe("thread composer overlay continuity", () => {
     }
   });
 
-  test("a deleted thread root closes the composer and discards the draft", async ({
+  test("a deleted thread root falls back to the post composer and preserves the draft", async ({
     browser,
     virtualPage,
   }) => {
     test.setTimeout(240_000);
     const marker = Date.now();
-    const rootText = `overlay deletion root ${marker}`;
-    const draftText = `overlay deletion draft ${marker}`;
+    const rootText = `floating deletion root ${marker}`;
+    const draftText = `floating deletion draft ${marker}`;
 
     const posterContext = await newVirtualContext(browser);
     const poster = await posterContext.newPage();
     const { postUrl } = await makePostThroughUI({
       page: poster,
       circle: "frens",
-      postTitle: "Overlay deletion close",
+      postTitle: "Floating deletion recovery",
       postContent: "Composer deletion fixture post.",
     });
 
@@ -446,7 +507,7 @@ test.describe("thread composer overlay continuity", () => {
       await virtualPage.goto(postUrl, { waitUntil: "load" });
       await settleSurface(virtualPage, 1);
 
-      const { overlay, editor } = await openThreadComposer(virtualPage, rootText);
+      const { composer, editor } = await openThreadComposer(virtualPage, rootText);
       await editor.pressSequentially(draftText, { delay: 10 });
 
       const posterRoot = poster.getByText(rootText, { exact: true });
@@ -457,19 +518,21 @@ test.describe("thread composer overlay continuity", () => {
       await poster.getByRole("menuitem", { name: "Delete reply", exact: true }).click();
       await poster.getByRole("button", { name: "Delete my reply" }).click();
 
-      await expect(overlay).toHaveCount(0, { timeout: 30_000 });
-      await expect(virtualPage.getByText("This thread is no longer available")).toBeVisible({
+      await expect(composer).toBeVisible({ timeout: 30_000 });
+      await expect(
+        virtualPage.getByText(
+          "This thread is no longer available. Your draft is now replying to the post.",
+        ),
+      ).toBeVisible({
         timeout: 10_000,
       });
-
-      const draftLeaked = await virtualPage.evaluate(
-        (markerText) =>
-          Object.entries(localStorage).some(
-            ([key, value]) => key.includes("::threadReply::") && value.includes(markerText),
-          ),
-        draftText,
-      );
-      expect(draftLeaked).toBe(false);
+      await expect(
+        composer.getByRole("button", { name: /^Replying to .+’s thread$/u }),
+      ).toHaveCount(0);
+      await expect(
+        composer.getByRole("button", { name: "Reply to post instead", exact: true }),
+      ).toHaveCount(0);
+      await expect(editor).toContainText(draftText);
 
       await expectNoBoundary(virtualPage);
     } finally {

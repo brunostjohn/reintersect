@@ -14,6 +14,8 @@ interface LocalEditorDraftOptions {
   scope: LocalEditorDraftScope;
   id: () => string;
   controller: TiptapController;
+  targetReplyId?: () => string | null;
+  onRestoreTarget?: (targetReplyId: string | null) => void;
 }
 
 interface DraftKeyParts {
@@ -30,6 +32,7 @@ interface StashLocalEditorDraftOptions extends DraftKeyParts {
 const PersistedEditorDraftSchema = Schema.Struct({
   content: JsonContentSchema,
   updatedAt: Schema.Number,
+  targetReplyId: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
 type PersistedEditorDraft = typeof PersistedEditorDraftSchema.Type;
@@ -162,27 +165,34 @@ export const stashLocalEditorDraft = ({
 
 class LocalEditorDraft {
   #persisted: PersistedState<PersistedEditorDraft | null>;
+  #key: string;
   #pendingDocument: PendingDocument | null = null;
+  #pendingTargetReplyId: string | null | undefined;
   #debouncer = new DraftDebouncer(() => {
     if (this.#pendingDocument === null) return;
 
     this.#persisted.current = {
       content: this.#pendingDocument.toJSON(),
       updatedAt: Date.now(),
+      targetReplyId: this.#pendingTargetReplyId,
     };
   });
 
-  constructor({ scope, id, controller }: LocalEditorDraftOptions) {
+  constructor({ scope, id, controller, targetReplyId, onRestoreTarget }: LocalEditorDraftOptions) {
     const auth = useAuthContext();
     const keyParts = () => ({ orgId: auth.orgId, memberId: auth.memberId, id: id() });
 
+    this.#key = draftKey(scope, keyParts());
     this.#persisted = openDraft(scope, keyParts());
     if (this.#persisted.current) {
       controller.restoreContent(this.#persisted.current.content);
     }
+    onRestoreTarget?.(this.#persisted.current?.targetReplyId ?? null);
+    this.#pendingTargetReplyId = targetReplyId?.();
 
     const capture = () => {
       this.#pendingDocument = controller.editor.state.doc;
+      this.#pendingTargetReplyId = targetReplyId?.();
       this.#debouncer.markChanged();
     };
     controller.editor.on("update", capture);
@@ -192,13 +202,20 @@ class LocalEditorDraft {
     });
 
     watch(
-      () => draftKey(scope, keyParts()),
-      (nextKey, previousKey) => {
-        if (nextKey === previousKey) return;
+      [() => draftKey(scope, keyParts()), () => targetReplyId?.()],
+      ([nextKey, nextTarget]) => {
+        if (nextKey === this.#key) {
+          if (nextTarget !== this.#pendingTargetReplyId) capture();
+          return;
+        }
 
         this.#debouncer.flushNow();
+        this.#key = nextKey;
         this.#persisted = openDraft(scope, keyParts());
         controller.restoreContent(this.#persisted.current?.content ?? null);
+        onRestoreTarget?.(this.#persisted.current?.targetReplyId ?? null);
+        this.#pendingDocument = null;
+        this.#pendingTargetReplyId = targetReplyId?.();
       },
       { lazy: true },
     );

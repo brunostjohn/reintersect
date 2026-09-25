@@ -59,7 +59,6 @@
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import {
     type OverlayGeometry,
-    useFollowSoft,
     ZeroVirtualList,
     type ZeroVirtualListController,
   } from "$lib/components/zero";
@@ -81,34 +80,15 @@
   const pane = floatingReplyPane(() => appShell.mainContent);
   const permalink = usePermalinkHash(() => "reply");
 
-  const threadComposer = provideThreadComposerState();
+  const threadComposer = provideThreadComposerState({ floating: true });
   const decisions = providePostDecisionState(() => post);
   provideDecisionContext(() => ({ post, decision: decisions.decision }));
 
   let controller =
     $state.raw<ZeroVirtualListController<ConversationEvent, { id: string; sortPath: string }>>();
 
-  let composerFocused = $state(false);
+  let composerHeight = $state(0);
   let composerRef = $state<HTMLDivElement>();
-  let stickyIntent = $state(false);
-  $effect(() => {
-    if (composerFocused) {
-      stickyIntent = true;
-      return;
-    }
-    if (!stickyIntent) return;
-    const timeout = setTimeout(() => {
-      stickyIntent = false;
-    }, 5000);
-    return () => clearTimeout(timeout);
-  });
-
-  useFollowSoft({
-    getScrollElement: () => appShell.mainContent,
-    total: () => controller?.total ?? 0,
-    enabled: () => stickyIntent,
-  });
-
   const unread = providePostUnread(() => ({
     postId: post.id,
     teamId: post.teamId,
@@ -206,7 +186,6 @@
     (permalink.id !== null && controller?.provenStart !== true) ||
       (hasRows && controller?.provenStart === false),
   );
-  const endCovered = $derived(hasRows && controller?.provenEnd === false);
 </script>
 
 {#snippet edgeCover(edge: "start" | "end")}
@@ -357,16 +336,6 @@
   {/if}
 </article>
 
-<UnreadReplies
-  {pane}
-  {unread}
-  postId={post.id}
-  teamId={post.teamId}
-  {controller}
-  {composerRef}
-  composing={threadComposer.engagedInView}
-/>
-
 <ZeroVirtualList
   bind:controller
   getScrollElement={() => appShell.mainContent}
@@ -400,7 +369,7 @@
   itemSize={200}
   overscan={replyOverscan}
   viewportInsetTop={Math.max(pane.viewportInsets.top, pinnedHeader.viewportInset)}
-  viewportInsetBottom={pane.viewportInsets.bottom}
+  viewportInsetBottom={pane.viewportInsets.bottom + composerHeight}
   class="mx-auto max-w-screen-xl"
 >
   {#snippet children(event, _index, previousEvent, nextEvent)}
@@ -427,10 +396,21 @@
   {/snippet}
 </ZeroVirtualList>
 
-<div class="relative" inert={endCovered && !composerFocused}>
-  <CreateNewPostReply {post} bind:ref={composerRef} bind:focused={composerFocused} />
-
-  {#if endCovered}
-    {@render edgeCover("end")}
-  {/if}
-</div>
+<CreateNewPostReply
+  loadedTarget={controller?.loadedRows.find((row) => row.replyId === threadComposer.floatingTargetId)}
+  {post}
+  {pane}
+  bind:ref={composerRef}
+  bind:height={composerHeight}
+  onCreated={(id) => {
+    composerHeight = composerRef?.offsetHeight ?? composerHeight;
+    controller?.refresh(id, { allowInsert: true });
+    controller?.ensureVisible(id);
+  }}
+  onNavigateTarget={(row) => controller?.navigateToKey(row.replyId, { id: row.id, sortPath: row.sortPath })}
+>
+  {#snippet navigation()}
+    <UnreadReplies {unread} postId={post.id} teamId={post.teamId} {controller} />
+  {/snippet}
+</CreateNewPostReply>
+<div aria-hidden="true" style:height="{composerHeight}px"></div>

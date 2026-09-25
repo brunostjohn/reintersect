@@ -20,8 +20,9 @@ const openReactionPicker = async (page: Page, text: string) => {
   const addReactionButton = reply.getByRole("button", { name: "Add reaction", exact: true });
 
   await expect(async () => {
+    await page.mouse.move(0, 0);
     await reply.hover();
-    await expect(addReactionButton).toBeVisible({ timeout: 1000 });
+    await addReactionButton.click({ trial: true, timeout: 1000 });
   }).toPass();
   await addReactionButton.click();
   await expect(locateEmojiPicker(page)).toBeVisible();
@@ -70,7 +71,7 @@ test.describe("Custom emoji", () => {
     await test.step("insert it from the composer suggestions", async () => {
       await post.navigateTo({ page });
 
-      const composer = page.locator("svelte=CreateNewPostReply");
+      const composer = page.getByTestId("post-floating-composer");
       const editor = composer.getByRole("textbox");
       await editor.click();
       await editor.pressSequentially(`${replyText} :${name}`);

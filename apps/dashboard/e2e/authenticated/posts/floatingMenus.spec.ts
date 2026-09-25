@@ -116,10 +116,10 @@ const expectEditorMenusInView = async ({
   await expect(emojiMenu).not.toBeVisible();
 };
 
-const expectBubbleMenuTracksScroll = async (toolbar: Locator) => {
+const expectBubbleMenuStaysFixed = async (toolbar: Locator) => {
   const movement = await toolbar.evaluate(async (element) => {
-    const mainContent = element.closest<HTMLElement>("#main-content");
-    if (!mainContent) throw new Error("Bubble menu is not inside main content");
+    const mainContent = document.getElementById("main-content");
+    if (!mainContent) throw new Error("main-content missing");
 
     const startScrollTop = mainContent.scrollTop;
     const startToolbarTop = element.getBoundingClientRect().top;
@@ -143,8 +143,7 @@ const expectBubbleMenuTracksScroll = async (toolbar: Locator) => {
   });
 
   expect(Math.abs(movement.scrollDelta)).toBeGreaterThan(24);
-  expect(Math.abs(movement.toolbarDelta)).toBeGreaterThan(12);
-  expect(movement.scrollDelta * movement.toolbarDelta).toBeLessThan(0);
+  expect(Math.abs(movement.toolbarDelta)).toBeLessThanOrEqual(2);
 };
 
 const openSubreplyComposer = async (page: Page, replyText: string) => {
@@ -158,8 +157,8 @@ const openSubreplyComposer = async (page: Page, replyText: string) => {
   await expect(replyButton).toBeVisible();
   await replyButton.click();
 
-  const overlay = page.getByTestId("threadComposerOverlay");
-  const editor = overlay.getByRole("textbox");
+  const composer = page.getByTestId("post-floating-composer");
+  const editor = composer.getByRole("textbox");
   await expect(editor).toBeFocused({ timeout: 10_000 });
   return editor;
 };
@@ -208,7 +207,7 @@ test.describe("floating editor menus", () => {
     });
 
     await post.navigateTo({ page: adminPage });
-    const editor = adminPage.locator("svelte=CreateNewPostReply").getByRole("textbox");
+    const editor = adminPage.getByTestId("post-floating-composer").getByRole("textbox");
     await expectEditorMenusInView({
       page: adminPage,
       editor,
@@ -217,7 +216,7 @@ test.describe("floating editor menus", () => {
     });
   });
 
-  test("reply composer bubble menu tracks continuous scrolling", async ({
+  test("reply composer bubble menu stays fixed during continuous scrolling", async ({
     adminPage,
     circle,
     workspaceActors,
@@ -233,13 +232,13 @@ test.describe("floating editor menus", () => {
     });
 
     await post.navigateTo({ page: adminPage });
-    const editor = adminPage.locator("svelte=CreateNewPostReply").getByRole("textbox");
+    const editor = adminPage.getByTestId("post-floating-composer").getByRole("textbox");
     await editor.fill("Floating toolbar follows scrolling");
     await doubleClickFirstEditorWord(editor);
 
     const toolbar = adminPage.getByRole("toolbar", { name: "Text formatting" });
     await expectFloatingMenuInView(toolbar);
-    await expectBubbleMenuTracksScroll(toolbar);
+    await expectBubbleMenuStaysFixed(toolbar);
   });
 
   test("subreply composer keeps floating menus in view", async ({
@@ -322,7 +321,7 @@ test.describe("floating editor menus", () => {
       .first()
       .locator("[contenteditable]")
       .last();
-    const replyEditor = adminPage.locator("svelte=CreateNewPostReply").getByRole("textbox");
+    const replyEditor = adminPage.getByTestId("post-floating-composer").getByRole("textbox");
 
     await replyEditor.fill("@visible");
     await expect(adminPage.getByLabel("Mention suggestions")).toBeVisible();

@@ -1,11 +1,9 @@
 <script lang="ts">
-  import type { floatingReplyPane } from "$lib/components/teams/postView/floatingReplyPane.svelte";
   import type { PostUnreadState } from "$lib/components/teams/postView/postUnreadState.svelte";
   import type { ConversationEvent, UnreadReplyRef } from "$lib/components/teams/postView/types";
   import type { ZeroVirtualListController } from "$lib/components/zero";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
-  import Reply from "@lucide/svelte/icons/reply";
   import { cn } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { untrack } from "svelte";
@@ -13,66 +11,36 @@
   import { POST_FLOATING_SURFACE_CLASS } from "$lib/components/teams/postView/postFloatingSurface";
   import ActivityPill from "$lib/components/ui/ActivityPill.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useAppShellContext } from "$lib/stores/appShell.svelte";
 
   interface Props {
-    pane: ReturnType<typeof floatingReplyPane>;
     unread: PostUnreadState;
     postId: string;
     teamId: string;
     controller:
       | ZeroVirtualListController<ConversationEvent, { id: string; sortPath: string }>
       | undefined;
-    composerRef: HTMLDivElement | undefined;
-    composing: boolean;
   }
 
-  const { unread, postId, teamId, controller, composerRef, composing, pane }: Props = $props();
+  const { unread, postId, teamId, controller }: Props = $props();
 
-  const shell = useAppShellContext();
-  let hidden = $state(false);
-  let composerVisible = $state(false);
-  const hasUnreadNavigation = $derived(
-    unread.ready && unread.firstUnread !== undefined && unread.unreadDirection !== undefined,
-  );
-  const navigationHidden = $derived(hidden || (composerVisible && !hasUnreadNavigation));
-
-  $effect(() => {
-    const root = shell.mainContent;
-    const composer = composerRef;
-    composerVisible = false;
-    if (!(root && composer)) return;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        composerVisible = entry?.isIntersecting ?? false;
-      },
-      { root },
-    );
-    observer.observe(composer);
-    return () => observer.disconnect();
-  });
-  let replyRequested = $state(false);
-  let replyNavigation = $state<number>();
   let notice = $state("");
   let threadAnchor = $state<string>();
+  let ownedNavigation = $state<number>();
   let neighbor = $state<{ sortPath: string; direction: "previous" | "next" }>();
   const listReady = $derived(
     controller !== undefined && (controller.loadedRows.length > 0 || controller.complete),
   );
   const isParent = (row: ConversationEvent) =>
     row.kind === "reply" && row.parentId === null && row.replyId !== null && row.reply != null;
+  const navigationAnchor = $derived(
+    controller?.loadedRows.find((row) => (row.replyId ?? row.id) === controller?.navigationKey)
+      ?.sortPath,
+  );
   const nextPreload = $derived.by(() => {
-    if (
-      !(listReady && controller) ||
-      controller.navigationPending ||
-      controller.provenEnd ||
-      composing ||
-      replyRequested
-    )
+    if (!(listReady && controller) || controller.navigationPending || controller.provenEnd)
       return undefined;
     const rows = controller.loadedRows;
-    const anchor = threadAnchor ?? controller.viewportRows?.center.sortPath;
+    const anchor = threadAnchor ?? navigationAnchor ?? controller.viewportRows?.center.sortPath;
     const index = rows.findIndex((row) => row.sortPath === anchor);
     if (index === -1 || rows.slice(index + 1).some(isParent)) return undefined;
     return rows.at(-1)?.sortPath;
@@ -90,56 +58,35 @@
     },
     { ttl: "none" },
   );
-  const busy = $derived(
-    neighbor !== undefined || controller?.navigationPending === true || replyRequested,
+  const busy = $derived(neighbor !== undefined || controller?.navigationPending === true);
+  const unreadTarget = $derived(
+    unread.ready && unread.unreadDirection ? unread.firstUnread : undefined,
   );
 
   $effect(() => {
-    if (composing) {
-      hidden = true;
-      return;
-    }
-    const timeout = setTimeout(() => {
-      hidden = false;
-    }, 120);
-    return () => clearTimeout(timeout);
-  });
-
-  $effect(() => {
     if (!neighbor || parent.stale || !parent.complete) return;
+    const request = neighbor;
     const row = parent.current;
-    untrack(() => {
+    const dispatch = { cancelled: false };
+    queueMicrotask(() => {
+      if (dispatch.cancelled || neighbor !== request) return;
+
+      neighbor = undefined;
+      ownedNavigation = (controller?.navigationInteraction ?? 0) + 1;
       if (row?.replyId) {
         threadAnchor = row.sortPath;
         controller?.navigateToKey(row.replyId, { id: row.id, sortPath: row.sortPath });
-      } else if (neighbor?.direction === "previous") {
+      } else if (request.direction === "previous") {
         threadAnchor = "";
-        shell.mainContent?.scrollTo({
-          top: 0,
-          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "instant"
-            : "smooth",
-        });
+        controller?.scrollToStart();
       } else {
         threadAnchor = undefined;
         controller?.navigateToEnd();
       }
-      neighbor = undefined;
     });
-  });
-
-  $effect(() => {
-    if (replyRequested && !controller?.navigationPending && !controller?.provenEnd)
-      replyRequested = false;
-  });
-
-  $effect(() => {
-    if (!(replyRequested && controller?.provenEnd && composerRef)) return;
-    const editor = composerRef.querySelector<HTMLElement>('[contenteditable="true"]');
-    if (!editor) return;
-    replyRequested = false;
-    editor.focus({ preventScroll: true });
-    composerRef.scrollIntoView({ block: "end", behavior: "auto" });
+    return () => {
+      dispatch.cancelled = true;
+    };
   });
 
   $effect(() => {
@@ -165,9 +112,9 @@
   $effect(() => {
     const interaction = controller?.navigationInteraction;
     untrack(() => {
+      if (interaction === ownedNavigation) return;
       neighbor = undefined;
       threadAnchor = undefined;
-      if (interaction !== replyNavigation) replyRequested = false;
     });
   });
 
@@ -180,6 +127,7 @@
       direction: "first",
       unread_count: unread.totalUnread,
     });
+    ownedNavigation = (controller?.navigationInteraction ?? 0) + 1;
     controller?.navigateToKey(ref.replyId, { id: ref.eventId, sortPath: ref.sortPath });
   };
 
@@ -188,10 +136,18 @@
     const viewport = controller.viewportRows;
     const before = controller.viewportPosition === "before";
     const after = controller.viewportPosition === "after";
-    if (!viewport && threadAnchor === undefined && !before && !after) return;
+    if (
+      !viewport &&
+      threadAnchor === undefined &&
+      navigationAnchor === undefined &&
+      !before &&
+      !after
+    )
+      return;
     notice = "";
     analytics.capture("post_navigation_requested", { post_id: postId, destination: direction });
-    const sortPath = threadAnchor ?? viewport?.center.sortPath ?? (before ? "" : "\uffff");
+    const sortPath =
+      threadAnchor ?? navigationAnchor ?? viewport?.center.sortPath ?? (before ? "" : "\uffff");
     const rows = controller?.loadedRows ?? [];
     const anchorIndex = rows.findIndex((row) => row.sortPath === sortPath);
     const loadedParent =
@@ -204,6 +160,7 @@
       loadedParent?.replyId
     ) {
       threadAnchor = loadedParent.sortPath;
+      ownedNavigation = controller.navigationInteraction + 1;
       controller?.navigateToKey(loadedParent.replyId, {
         id: loadedParent.id,
         sortPath: loadedParent.sortPath,
@@ -217,81 +174,52 @@
     neighbor = { sortPath, direction };
   };
 
-  const replyToPost = () => {
-    notice = "";
-    threadAnchor = undefined;
-    analytics.capture("post_navigation_requested", { post_id: postId, destination: "reply" });
-    replyRequested = true;
-    replyNavigation = (controller?.navigationInteraction ?? 0) + 1;
-    controller?.navigateToEnd();
-  };
-
   const iconClass =
-    "pointer-events-auto relative inline-flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40";
+    "thread-navigation-button pointer-events-auto relative inline-flex size-6 before:absolute before:-inset-2.5 @md:before:hidden @md:size-7 items-center justify-center rounded-full text-muted-foreground transition-colors [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted [-webkit-tap-highlight-color:transparent] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40";
 </script>
 
-{#if pane.bounds && controller && listReady}
-  {@const bounds = pane.bounds}
-  <nav
-    aria-label="Post navigation"
-    data-testid="post-unread-navigation"
-    class="pointer-events-none fixed z-30 flex justify-center"
-    aria-hidden={navigationHidden}
-    style:left="{bounds.left}px"
-    style:width="{bounds.width}px"
-    style:top="{bounds.bottom - 68}px"
-    inert={navigationHidden}
-  >
+{#if controller && listReady}
+  <nav aria-label="Post navigation" data-testid="post-unread-navigation" class="relative shrink-0">
     <div
-      class={cn(POST_FLOATING_SURFACE_CLASS, "pointer-events-auto flex items-center gap-1 p-1 [&>button]:h-10 [&>button]:text-sm transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none")}
-      class:opacity-0={navigationHidden}
-      class:translate-y-2={navigationHidden}
+      class={cn(POST_FLOATING_SURFACE_CLASS, "navigation-controls pointer-events-auto flex items-center gap-1 p-1 [&>button]:h-6 @md:[&>button]:h-7 [&>button]:text-sm @md:[&>button]:text-xs transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none")}
     >
       <button
         type="button"
-        class={iconClass}
+        class={cn(iconClass, "hidden @md:inline-flex")}
         aria-label="Previous thread"
         title="Previous thread"
-        disabled={busy || (controller.viewportPosition === null && threadAnchor === undefined)}
+        disabled={busy || (controller.viewportPosition === null && threadAnchor === undefined && navigationAnchor === undefined)}
         onclick={() => jumpThread("previous")}
       >
         <ChevronUp class="size-4" />
       </button>
       <button
         type="button"
-        class={iconClass}
+        class={cn(iconClass, unreadTarget && "hidden @md:inline-flex")}
         aria-label="Next thread"
         title="Next thread"
-        disabled={busy || (controller.viewportPosition === null && threadAnchor === undefined)}
+        disabled={busy || (controller.viewportPosition === null && threadAnchor === undefined && navigationAnchor === undefined)}
         onclick={() => jumpThread("next")}
       >
         <ChevronDown class="size-4" />
       </button>
-      {#if unread.ready && unread.firstUnread && unread.unreadDirection}
-        <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true"></span>
-        {@const ref = unread.firstUnread}
-        <ActivityPill
-          inline
-          direction={unread.unreadDirection}
-          label={`${unread.totalUnread} unread, jump to first unread reply`}
-          {busy}
-          onclick={() => jump(ref)}
+      {#if unreadTarget && unread.unreadDirection}
+        {@const ref = unreadTarget}
+        <div
+          class="flex items-center [&>button]:h-6 [&>button]:before:-inset-y-2.5 @md:[&>button]:h-7 @md:[&>button]:before:-inset-y-2"
         >
-          {unread.totalUnread}
-          unread
-        </ActivityPill>
+          <ActivityPill
+            inline
+            direction={unread.unreadDirection}
+            label={`${unread.totalUnread} unread, jump to first unread reply`}
+            {busy}
+            onclick={() => jump(ref)}
+          >
+            {unread.totalUnread}
+            <span class="hidden @md:inline">unread</span>
+          </ActivityPill>
+        </div>
       {/if}
-      <span class="mx-0.5 h-4 w-px bg-border" aria-hidden="true"></span>
-      <button
-        type="button"
-        class={iconClass}
-        aria-label="Reply to post"
-        title="Reply to post"
-        disabled={busy}
-        onclick={replyToPost}
-      >
-        <Reply class="size-4" />
-      </button>
     </div>
   </nav>
 {/if}
@@ -302,9 +230,20 @@
 </span>
 <span
   role="status"
-  class="pointer-events-none fixed z-30 -translate-x-1/2 rounded bg-popover px-2 py-1 text-xs text-foreground empty:hidden"
-  class:sr-only={!(notice || controller?.navigationFailed)}
-  style:left="{(pane.bounds?.left ?? 0) + (pane.bounds?.width ?? 0) / 2}px"
-  style:top="{(pane.bounds?.bottom ?? 0) - 100}px"
+  class="absolute bottom-full left-2 mb-2 rounded bg-popover px-2 py-1 text-xs text-foreground empty:hidden"
   >{controller?.navigationFailed ? "Could not load that reply. Try again." : notice}</span
 >
+
+<style>
+  @media (pointer: coarse) {
+    @container (min-width: 28rem) {
+      .navigation-controls {
+        gap: 1rem;
+      }
+      .navigation-controls :global(.thread-navigation-button)::before {
+        display: block;
+        inset: -8px;
+      }
+    }
+  }
+</style>

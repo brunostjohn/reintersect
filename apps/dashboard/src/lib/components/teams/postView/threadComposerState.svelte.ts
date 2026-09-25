@@ -4,12 +4,36 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 const THREAD_COMPOSER_CTX_KEY = "threadComposerState";
 
+export interface ThreadComposerStateOptions {
+  floating?: boolean;
+}
+
 export interface ThreadComposerSlot {
   element: HTMLElement;
   rowKey: RowKey;
 }
 
+export interface ReplyToPostOptions {
+  focus?: boolean;
+}
+
 export class ThreadComposerState {
+  readonly #floating: boolean;
+  #floatingTargetId = $state<string | null>(null);
+  #floatingFocusSignal = $state(0);
+
+  constructor({ floating = false }: ThreadComposerStateOptions = {}) {
+    this.#floating = floating;
+  }
+
+  get floatingTargetId() {
+    return this.#floatingTargetId;
+  }
+
+  get floatingFocusSignal() {
+    return this.#floatingFocusSignal;
+  }
+
   #engagedIds = new SvelteSet<string>();
 
   get engagedInView() {
@@ -47,12 +71,36 @@ export class ThreadComposerState {
   }
 
   open(rootReplyId: string) {
+    if (this.#floating) {
+      flushSync(() => {
+        this.#floatingTargetId = rootReplyId;
+        this.#floatingFocusSignal += 1;
+      });
+      return;
+    }
+
     flushSync(() => {
       this.#focusSignals.set(rootReplyId, (this.#focusSignals.get(rootReplyId) ?? 0) + 1);
     });
   }
 
+  replyToPost({ focus = true }: ReplyToPostOptions = {}) {
+    flushSync(() => {
+      this.#floatingTargetId = null;
+      if (focus) this.#floatingFocusSignal += 1;
+    });
+  }
+
+  restoreTarget(rootReplyId: string | null) {
+    this.#floatingTargetId = rootReplyId;
+  }
+
+  clearFloatingTarget() {
+    this.#floatingTargetId = null;
+  }
+
   close(rootReplyId: string) {
+    if (this.#floatingTargetId === rootReplyId) this.#floatingTargetId = null;
     this.#focusSignals.delete(rootReplyId);
     this.#consumedSignals.delete(rootReplyId);
     this.#overlayHeights.delete(rootReplyId);
@@ -78,8 +126,8 @@ export class ThreadComposerState {
   }
 }
 
-export const provideThreadComposerState = () =>
-  setContext(THREAD_COMPOSER_CTX_KEY, new ThreadComposerState());
+export const provideThreadComposerState = (options: ThreadComposerStateOptions = {}) =>
+  setContext(THREAD_COMPOSER_CTX_KEY, new ThreadComposerState(options));
 
 export const useThreadComposerState = () =>
   getContext<ThreadComposerState>(THREAD_COMPOSER_CTX_KEY);

@@ -15,7 +15,7 @@ test.describe("seeded mentions", () => {
       waitUntil: "load",
     });
 
-    const sourceComposer = adminPage.locator("svelte=CreateNewPostReply");
+    const sourceComposer = adminPage.getByTestId("post-floating-composer");
     const sourceTextbox = sourceComposer.getByRole("textbox");
     const draft = `Source post draft ${shortId()}`;
     await sourceTextbox.click();
@@ -57,7 +57,7 @@ test.describe("seeded mentions", () => {
     await expect(adminPage).toHaveURL(
       "/circles/all-hands/conversation/mentions-all-hands-launch-retro",
     );
-    await expect(adminPage.locator("svelte=CreateNewPostReply").getByRole("textbox")).toBeEmpty();
+    await expect(adminPage.getByTestId("post-floating-composer").getByRole("textbox")).toBeEmpty();
 
     await adminPage.goBack();
     await expect(adminPage).toHaveURL(
@@ -71,7 +71,7 @@ test.describe("seeded mentions", () => {
       waitUntil: "load",
     });
 
-    const sourceTextbox = adminPage.locator("svelte=CreateNewPostReply").getByRole("textbox");
+    const sourceTextbox = adminPage.getByTestId("post-floating-composer").getByRole("textbox");
     await sourceTextbox.click();
     await sourceTextbox.pressSequentially("@launch");
     await expect(

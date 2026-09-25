@@ -5,6 +5,7 @@ import {
   createCircle,
   fillEditor,
   isolatedTest,
+  settlePendingServerMutations,
   shortId,
   type TestCircle,
 } from "$e2e/fixtures";
@@ -23,13 +24,15 @@ interface MentionFixtures {
 }
 
 const test = isolatedTest.extend<MentionFixtures>({
-  circle: async ({ workspaceActors }, use) => {
+  circle: async ({ workspaceActors, adminPage }, use) => {
     const circle = await createCircle({
       members: [{ memberId: workspaceActors.user.memberId }],
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
     });
     await use(circle);
+    await settlePendingServerMutations(adminPage);
+    await adminPage.goto("about:blank");
     await circle.deleteCircle();
   },
   mentionTarget: async ({ workspaceActors }, use) => {
@@ -254,6 +257,7 @@ test.describe("mentions", () => {
       await input.pressSequentially(" after mention");
       await expect(input).toContainText("after mention");
     } finally {
+      await settlePendingServerMutations(page);
       await context.close();
     }
   });
@@ -332,7 +336,7 @@ test.describe("mentions", () => {
       });
     await adminPage.keyboard.press("ControlOrMeta+c");
 
-    const commentComposer = adminPage.locator("svelte=CreateNewPostReply");
+    const commentComposer = adminPage.getByTestId("post-floating-composer");
     await commentComposer.getByRole("textbox").click();
     await adminPage.keyboard.press("ControlOrMeta+v");
 
@@ -504,7 +508,7 @@ test.describe("mentions", () => {
     expect(clipboard.html).not.toContain("<img");
     expect(clipboard.text).toContain(`@${mentionTarget.name}`);
 
-    const commentComposer = adminPage.locator("svelte=CreateNewPostReply");
+    const commentComposer = adminPage.getByTestId("post-floating-composer");
     const commentTextbox = commentComposer.getByRole("textbox");
     await commentTextbox.click();
     await commentTextbox.evaluate((element, payload) => {
@@ -538,7 +542,7 @@ test.describe("mentions", () => {
       .getByRole("button", { name: /^Post$/ })
       .click();
 
-    const commentComposer = adminPage.locator("svelte=CreateNewPostReply");
+    const commentComposer = adminPage.getByTestId("post-floating-composer");
     await insertMention({ editor: commentComposer, page: adminPage, target: mentionTarget });
     const commentText = ` comment mention ${shortId()}`;
     await commentComposer.getByRole("textbox").pressSequentially(commentText);

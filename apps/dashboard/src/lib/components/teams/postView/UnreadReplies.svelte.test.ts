@@ -35,9 +35,6 @@ vi.mock("$lib/stores/appShell.svelte", () => ({
     },
   }),
 }));
-vi.mock("$lib/components/teams/postView/floatingReplyPane.svelte", () => ({
-  floatingReplyPane: () => ({ bounds: { left: 0, top: 0, bottom: 800, width: 900 } }),
-}));
 vi.mock("$lib/components/zero", () => ({
   useZeroQuery: (query: () => unknown) => {
     mocks.query = query;
@@ -80,12 +77,16 @@ const mount = (
     hasViewport: true,
     center: "a",
     navigationInteraction: 0,
+    navigationKey: null as string | null,
     position: "before" as "before" | "after" | null,
   });
   const scroller = document.createElement("div");
   mocks.result = () => result;
   mocks.scroller = () => scroller;
-  const navigateToKey = vi.fn();
+  const navigateToKey = vi.fn(() => {
+    state.navigationInteraction++;
+    flushSync();
+  });
   const controller = {
     get complete() {
       return state.provenStart && state.provenEnd;
@@ -102,6 +103,9 @@ const mount = (
     get navigationInteraction() {
       return state.navigationInteraction;
     },
+    get navigationKey() {
+      return state.navigationKey;
+    },
     get viewportPosition() {
       return state.hasViewport ? "inside" : state.position;
     },
@@ -113,35 +117,36 @@ const mount = (
         : null;
     },
     navigateToKey,
+    scrollToStart: () => {
+      state.navigationInteraction++;
+      scroller.scrollTo({ top: 0, behavior: "smooth" });
+    },
     navigateToEnd: () => {
       state.navigationInteraction++;
       state.navigationPending = true;
+      flushSync();
     },
   } as unknown as ComponentProps<typeof UnreadReplies>["controller"];
   const unread = { ready: true, totalUnread: 0, ...unreadOverrides } as ComponentProps<
     typeof UnreadReplies
   >["unread"];
-  const rendered = render(UnreadReplies, {
-    pane: {
-      bounds: { left: 0, top: 0, bottom: 800, width: 900 },
-      viewportInsets: { top: 40, bottom: 56 },
-    },
+  render(UnreadReplies, {
     unread,
     controller,
     postId: "post",
     teamId: "team",
-    composerRef: undefined,
-    composing: false,
   });
   flushSync();
-  return { result, state, scroller, navigateToKey, rendered };
+  return { result, state, scroller, navigateToKey };
 };
 
 const next = () => screen.getByRole("button", { name: "Next thread" });
-const resolve = (result: NeighborResult, id: string) => {
+const resolve = async (result: NeighborResult, id: string) => {
   result.current = { id, replyId: id, sortPath: id };
   result.stale = false;
   result.complete = true;
+  flushSync();
+  await Promise.resolve();
   flushSync();
 };
 
@@ -181,98 +186,11 @@ describe("floating post navigation", () => {
     });
   });
 
-  it.each([false, true])(
-    "keeps unread navigation reachable at the composer: %s",
-    async (hasUnread) => {
-      const callbacks: IntersectionObserverCallback[] = [];
-      const disconnect = vi.fn();
-      vi.stubGlobal(
-        "IntersectionObserver",
-        class IntersectionObserverMock {
-          constructor(callback: IntersectionObserverCallback) {
-            callbacks.push(callback);
-          }
-          observe() {}
-          disconnect = disconnect;
-        },
-      );
-      const { rendered } = mount(
-        hasUnread
-          ? {
-              firstUnread: {
-                replyId: "a",
-                eventId: "event-a",
-                sortPath: "a",
-                parentReplyId: null,
-                createdAt: 10,
-              },
-              unreadDirection: "above",
-              totalUnread: 1,
-            }
-          : {},
-      );
-      await rendered.rerender({ composerRef: document.createElement("div") });
-      const navigation = rendered.container.querySelector('nav[aria-label="Post navigation"]');
-      callbacks[0](
-        [{ isIntersecting: true } as IntersectionObserverEntry],
-        {} as IntersectionObserver,
-      );
-      flushSync();
-      expect(navigation).toHaveProperty("inert", !hasUnread);
-      callbacks[0](
-        [{ isIntersecting: false } as IntersectionObserverEntry],
-        {} as IntersectionObserver,
-      );
-      flushSync();
-      expect(navigation).toHaveProperty("inert", false);
-      rendered.unmount();
-      expect(disconnect).toHaveBeenCalled();
-    },
-  );
-
-  it("reveals the end without focusing on Next, but focuses on explicit Reply", async () => {
-    vi.stubGlobal(
-      "IntersectionObserver",
-      class IntersectionObserverMock {
-        observe() {}
-        disconnect() {}
-      },
-    );
-    const { rendered, state, result } = mount();
-    const composer = document.createElement("div");
-    const editor = document.createElement("div");
-    editor.contentEditable = "true";
-    editor.setAttribute("contenteditable", "true");
-    composer.append(editor);
-    const focus = vi.spyOn(editor, "focus");
-    composer.scrollIntoView = vi.fn();
-    await rendered.rerender({ composerRef: composer });
-    state.provenEnd = false;
-    await fireEvent.click(next());
-    result.complete = true;
-    flushSync();
-    expect(state.navigationPending).toBe(true);
-    state.navigationPending = false;
-    state.provenEnd = true;
-    flushSync();
-    expect(focus).not.toHaveBeenCalled();
-    state.provenEnd = false;
-    await fireEvent.click(screen.getByRole("button", { name: "Reply to post" }));
-    expect(focus).not.toHaveBeenCalled();
-    state.navigationPending = false;
-    state.provenEnd = true;
-    flushSync();
-    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
-  });
-
   it("keeps ordinary navigation available while unread data is unavailable", async () => {
     const { navigateToKey, state } = mount({ ready: false, totalUnread: 0 });
     state.provenEnd = false;
     flushSync();
     expect(next().hasAttribute("disabled")).toBe(false);
-    expect(screen.getByRole("button", { name: "Reply to post" }).hasAttribute("disabled")).toBe(
-      false,
-    );
     expect(screen.queryByRole("button", { name: /jump to first unread reply/ })).toBeNull();
     await fireEvent.click(next());
     expect(mocks.query()).toMatchObject({ sortPath: "c", direction: "next" });
@@ -287,7 +205,7 @@ describe("floating post navigation", () => {
     expect(next().hasAttribute("disabled")).toBe(false);
     await fireEvent.click(next());
     expect(mocks.query()).toMatchObject({ sortPath: "", direction: "next" });
-    resolve(result, "a");
+    await resolve(result, "a");
     expect(navigateToKey).toHaveBeenCalledWith("a", { id: "a", sortPath: "a" });
   });
 
@@ -304,7 +222,7 @@ describe("floating post navigation", () => {
     state.provenEnd = false;
     flushSync();
     expect(mocks.query()).toMatchObject({ sortPath: "c", direction: "next" });
-    resolve(result, "e");
+    await resolve(result, "e");
     expect(navigateToKey).not.toHaveBeenCalled();
     expect(next().hasAttribute("disabled")).toBe(false);
     await fireEvent.click(next());
@@ -339,34 +257,32 @@ describe("floating post navigation", () => {
     await fireEvent.click(next());
     expect(navigateToKey).not.toHaveBeenCalled();
     expect(mocks.query()).toMatchObject({ sortPath: "c", direction: "next" });
-    resolve(result, "e");
+    await resolve(result, "e");
     expect(navigateToKey).toHaveBeenCalledExactlyOnceWith("e", { id: "e", sortPath: "e" });
   });
 
-  it("releases next-thread preloading at a proven end or while composing", async () => {
-    const { state, rendered } = mount();
+  it("releases next-thread preloading at a proven end", () => {
+    const { state } = mount();
     state.provenEnd = false;
     flushSync();
     expect(mocks.query()).toBeDefined();
     state.provenEnd = true;
     flushSync();
     expect(mocks.query()).toBeUndefined();
-    state.provenEnd = false;
-    flushSync();
-    await rendered.rerender({ composing: true });
-    expect(mocks.query()).toBeUndefined();
   });
 
-  it("navigates to the reply box beyond the last thread without a boundary message", async () => {
+  it("navigates to the end beyond the last thread without a boundary message", async () => {
     const { result, state } = mount();
     await fireEvent.click(next());
     result.complete = true;
+    flushSync();
+    await Promise.resolve();
     flushSync();
     expect(state.navigationPending).toBe(true);
     expect(screen.queryByText("Last thread reached")).toBeNull();
   });
 
-  it("scrolls to the post above the first thread without a boundary message", async () => {
+  it("returns to the first thread after its owned top scroll even when replies remain visible", async () => {
     const { result, scroller, state } = mount();
     const scrollTo = vi.fn();
     scroller.scrollTo = scrollTo;
@@ -374,9 +290,11 @@ describe("floating post navigation", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Previous thread" }));
     result.complete = true;
     flushSync();
+    await Promise.resolve();
+    flushSync();
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
     expect(screen.queryByText("First thread reached")).toBeNull();
-    state.hasViewport = false;
+    state.hasViewport = true;
     flushSync();
     expect(next().hasAttribute("disabled")).toBe(false);
     result.complete = false;
@@ -446,7 +364,34 @@ describe("floating post navigation", () => {
     state.navigationInteraction++;
     flushSync();
     expect(next().hasAttribute("disabled")).toBe(false);
-    resolve(result, "b");
+    await resolve(result, "b");
+    expect(navigateToKey).not.toHaveBeenCalled();
+  });
+
+  it("cancels a resolved neighbor when the reader scrolls before dispatch", async () => {
+    const { result, state, navigateToKey } = mount();
+    await fireEvent.click(next());
+    result.current = { id: "b", replyId: "b", sortPath: "b" };
+    result.complete = true;
+    flushSync();
+    state.navigationInteraction++;
+    flushSync();
+    await Promise.resolve();
+    flushSync();
+
+    expect(navigateToKey).not.toHaveBeenCalled();
+    expect(next().hasAttribute("disabled")).toBe(false);
+  });
+
+  it("drops a resolved neighbor after the navigation controls unmount", async () => {
+    const { result, navigateToKey } = mount();
+    await fireEvent.click(next());
+    result.current = { id: "b", replyId: "b", sortPath: "b" };
+    result.complete = true;
+    flushSync();
+    cleanup();
+    await Promise.resolve();
+
     expect(navigateToKey).not.toHaveBeenCalled();
   });
 
@@ -458,16 +403,6 @@ describe("floating post navigation", () => {
     expect(mocks.query()).toMatchObject({ sortPath: "b", direction: "next" });
   });
 
-  it("unlocks the controls when a cold composer navigation is cancelled", async () => {
-    const { state } = mount();
-    state.provenEnd = false;
-    await fireEvent.click(screen.getByRole("button", { name: "Reply to post" }));
-    expect(next().hasAttribute("disabled")).toBe(true);
-    state.navigationPending = false;
-    flushSync();
-    expect(next().hasAttribute("disabled")).toBe(false);
-  });
-
   it("ignores stale neighbor results and advances repeated next clicks from the last target", async () => {
     const { result, navigateToKey } = mount();
     result.stale = true;
@@ -476,31 +411,78 @@ describe("floating post navigation", () => {
     await fireEvent.click(next());
     expect(navigateToKey).not.toHaveBeenCalled();
     expect(next().hasAttribute("disabled")).toBe(true);
-    resolve(result, "b");
+    await resolve(result, "b");
     expect(navigateToKey).toHaveBeenLastCalledWith("b", { id: "b", sortPath: "b" });
 
     result.complete = false;
     await fireEvent.click(next());
     expect(mocks.query()).toMatchObject({ sortPath: "b", direction: "next" });
-    resolve(result, "c");
+    await resolve(result, "c");
     expect(navigateToKey).toHaveBeenLastCalledWith("c", { id: "c", sortPath: "c" });
   });
 
   it("cancels a neighbor lookup and forgets the explicit thread anchor on manual scrolling", async () => {
     const { result, state, navigateToKey } = mount();
     await fireEvent.click(next());
-    resolve(result, "b");
+    await resolve(result, "b");
     result.complete = false;
     await fireEvent.click(next());
     state.navigationInteraction++;
     flushSync();
     expect(next().hasAttribute("disabled")).toBe(false);
-    resolve(result, "c");
+    await resolve(result, "c");
     expect(navigateToKey).toHaveBeenCalledTimes(1);
 
     result.complete = false;
     await fireEvent.click(next());
     expect(mocks.query()).toMatchObject({ sortPath: "a" });
+  });
+
+  it("uses the new viewport after another control navigates away from its remembered target", async () => {
+    const { result, state } = mount();
+    await fireEvent.click(next());
+    await resolve(result, "c");
+    result.complete = false;
+    state.center = "a";
+    state.navigationInteraction++;
+    flushSync();
+
+    await fireEvent.click(next());
+    expect(mocks.query()).toMatchObject({ sortPath: "a", direction: "next" });
+  });
+
+  it("uses an external jump destination immediately while the viewport is still gliding", async () => {
+    const rows = ["a", "b", "c", "d"].map((id) => ({
+      id,
+      replyId: id,
+      sortPath: id,
+      kind: "reply" as const,
+      parentId: null,
+      reply: {},
+    })) as unknown as ConversationEvent[];
+    const { state, navigateToKey } = mount({}, rows);
+    state.center = "a";
+    state.navigationKey = "c";
+    state.navigationInteraction++;
+    flushSync();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Previous thread" }));
+    expect(navigateToKey).toHaveBeenLastCalledWith("b", { id: "b", sortPath: "b" });
+    await fireEvent.click(next());
+    expect(navigateToKey).toHaveBeenLastCalledWith("c", { id: "c", sortPath: "c" });
+
+    state.navigationKey = null;
+    state.navigationInteraction++;
+    flushSync();
+    await fireEvent.click(next());
+    expect(navigateToKey).toHaveBeenLastCalledWith("b", { id: "b", sortPath: "b" });
+  });
+
+  it("keeps next-thread navigation usable until a concrete unread destination arrives", async () => {
+    mount({ ready: true, totalUnread: 7, unreadDirection: "below", firstUnread: undefined });
+    expect(screen.queryByRole("button", { name: /jump to first unread reply/ })).toBeNull();
+    await fireEvent.click(next());
+    expect(mocks.query()).toMatchObject({ sortPath: "a", direction: "next" });
   });
 
   it("releases a failed neighbor request and announces the retry", async () => {
@@ -525,17 +507,5 @@ describe("floating post navigation", () => {
     expect(screen.getByRole("status").textContent).toContain(
       "Could not load that thread. Try again.",
     );
-  });
-
-  it("makes floating controls inert while composing and restores them after the reveal delay", async () => {
-    vi.useFakeTimers();
-    const { rendered } = mount();
-    await rendered.rerender({ composing: true });
-    const navigation = rendered.container.querySelector('nav[aria-label="Post navigation"]');
-    expect(navigation).toHaveProperty("inert", true);
-    await rendered.rerender({ composing: false });
-    await vi.advanceTimersByTimeAsync(120);
-    flushSync();
-    expect(navigation).toHaveProperty("inert", false);
   });
 });

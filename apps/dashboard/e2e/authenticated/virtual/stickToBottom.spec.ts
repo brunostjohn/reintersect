@@ -7,13 +7,6 @@ import {
   test,
 } from "$e2e/fixtures/virtualLists";
 
-const bottomGap = (page: Page) =>
-  page.evaluate(() => {
-    const main = document.getElementById("main-content");
-    if (!main) throw new Error("main-content missing");
-    return Math.round(main.scrollHeight - main.scrollTop - main.clientHeight);
-  });
-
 const sendReply = async (poster: Page, text: string) => {
   const editor = poster.locator(".ProseMirror[contenteditable=true]").last();
   await editor.click();
@@ -22,7 +15,7 @@ const sendReply = async (poster: Page, text: string) => {
   await poster.waitForTimeout(1200);
 };
 
-test("thread sticks to bottom while typing and holds when parked above", async ({
+test("floating composer stays usable while messages arrive and holds when parked above", async ({
   virtualContext,
   virtualPage,
 }) => {
@@ -44,9 +37,11 @@ test("thread sticks to bottom while typing and holds when parked above", async (
   await watcherEditor.pressSequentially("thinking about a reply", { delay: 20 });
 
   await sendReply(poster, "stick test one");
-  expect(await bottomGap(virtualPage)).toBeLessThanOrEqual(40);
+  await expect(virtualPage.getByTestId("post-floating-composer")).toBeInViewport();
+  await expect(watcherEditor).toContainText("thinking about a reply");
   await sendReply(poster, "stick test two");
-  expect(await bottomGap(virtualPage)).toBeLessThanOrEqual(40);
+  await expect(virtualPage.getByTestId("post-floating-composer")).toBeInViewport();
+  await expect(watcherEditor).toContainText("thinking about a reply");
 
   await virtualPage.keyboard.press("Escape");
   await virtualPage.evaluate(

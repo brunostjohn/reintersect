@@ -194,7 +194,7 @@ test.describe("Send key behavior", () => {
       await post.navigateTo({ page: adminPage });
 
       try {
-        const composer = adminPage.locator("svelte=CreateNewPostReply");
+        const composer = adminPage.getByTestId("post-floating-composer");
         const editor = composer.getByRole("textbox");
 
         await editor.click();

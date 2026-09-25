@@ -166,6 +166,11 @@ export interface FrontendAnalyticsEventProperties {
     source: "read_only" | "editor" | "agent_chat";
     reason: "viewer_load" | "image_load" | "download";
   };
+  post_reply_target_changed: {
+    post_id: string;
+    target: "post" | "thread";
+    has_draft: boolean;
+  };
   post_navigation_requested: {
     post_id: string;
     destination: "previous" | "next" | "reply" | "top";
