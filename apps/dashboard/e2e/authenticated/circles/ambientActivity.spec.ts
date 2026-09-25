@@ -3,6 +3,7 @@ import {
   awaitServerMutations,
   createCircle,
   createPost,
+  getCircleActivityWatermark,
   getCircleSidebarBadge,
   test,
   waitForCircleSidebarItem,
@@ -41,6 +42,18 @@ test.describe("Circle ambient activity", () => {
       await expect(circleButton).not.toHaveAccessibleName(/New activity/);
       await expect(sidebarBadge).not.toBeVisible();
 
+      await expect
+        .poll(
+          async () => {
+            const { lastSeenActivityId, team } = await getCircleActivityWatermark({
+              memberId: workspaceActors.user.memberId,
+              teamId: circle.id,
+            });
+            return team.latestActivityId !== null && lastSeenActivityId === team.latestActivityId;
+          },
+          { timeout: 30_000 },
+        )
+        .toBe(true);
       await userPage.goto("/", { waitUntil: "load" });
       await waitForCircleSidebarItem(userPage, circle.name);
       await expect(circleButton).not.toHaveAccessibleName(/New activity/);

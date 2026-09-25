@@ -84,6 +84,9 @@ test.describe("Image variants", () => {
 
     const attachButton = dialog.getByRole("button", { name: /Attach/ });
     await attachFile({ page: adminPage, filePath: imagePath, attachButton });
+    await expect(dialog.getByRole("img", { name: fileName })).not.toHaveAttribute("src", /^blob:/, {
+      timeout: 30_000,
+    });
 
     const submitBtn = dialog.getByRole("button", { name: /^Post$/ });
     await expect(submitBtn).toBeEnabled();

@@ -184,8 +184,7 @@ test.describe("Editing comments", () => {
 
     const { content } = await makeComment({ page: adminPage });
 
-    const postUrl = adminPage.url();
-    await userPage.goto(postUrl, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
 
     const reply = userPage.locator('[id^="reply-"]').filter({ hasText: content }).first();
     await expect(reply).toBeVisible();
@@ -233,8 +232,7 @@ test.describe("Editing comments", () => {
       adminPage.locator('[id^="reply-"]').filter({ hasText: newContent }).first(),
     ).toBeVisible();
 
-    const postUrl = adminPage.url();
-    await userPage.goto(postUrl, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
     await expect(
       userPage.locator('[id^="reply-"]').filter({ hasText: newContent }).first(),
     ).toBeVisible();

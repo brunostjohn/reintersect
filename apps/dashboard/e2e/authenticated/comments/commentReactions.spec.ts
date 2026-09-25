@@ -134,8 +134,7 @@ test.describe("Creating & deleting comment reactions", () => {
 
     const { content } = await makeComment({ page: adminPage });
 
-    const postUrl = adminPage.url();
-    await userPage.goto(postUrl, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
 
     await makeCommentReaction({ page: userPage, commentContent: content });
 
@@ -154,8 +153,7 @@ test.describe("Creating & deleting comment reactions", () => {
 
     const { content } = await makeComment({ page: adminPage });
 
-    const postUrl = adminPage.url();
-    await userPage.goto(postUrl, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
 
     const { deleteReaction } = await makeCommentReaction({
       page: userPage,
@@ -181,8 +179,7 @@ test.describe("Creating & deleting comment reactions", () => {
 
     const { content } = await makeComment({ page: adminPage });
 
-    const postUrl = adminPage.url();
-    await userPage.goto(postUrl, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
 
     const { deleteReaction } = await makeCommentReaction({
       page: userPage,
@@ -209,8 +206,7 @@ test.describe("Creating & deleting comment reactions", () => {
 
     const { content } = await makeComment({ page: adminPage });
 
-    const postUrl = adminPage.url();
-    await userPage.goto(postUrl, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
 
     const { deleteReaction } = await makeCommentReaction({
       page: userPage,
@@ -241,8 +237,7 @@ test.describe("Creating & deleting comment reactions", () => {
 
     await makeCommentReaction({ page: adminPage, commentContent: content });
 
-    const postUrl = adminPage.url();
-    await userPage.goto(postUrl, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
 
     const userReplyElement = userPage
       .locator('[id^="reply-"]')
@@ -316,8 +311,7 @@ test.describe("Creating & deleting comment reactions", () => {
       emoji: "😂",
     });
 
-    const postUrl = adminPage.url();
-    await userPage.goto(postUrl, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
 
     const { deleteReaction: deleteUserReaction } = await makeCommentReaction({
       page: userPage,
@@ -357,8 +351,7 @@ test.describe("Creating & deleting comment reactions", () => {
       commentContent: content,
     });
 
-    const postUrl = adminPage.url();
-    await userPage.goto(postUrl, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
 
     const userReplyElement = userPage
       .locator('[id^="reply-"]')
@@ -394,8 +387,7 @@ test.describe("Creating & deleting comment reactions", () => {
     const adminBadge = adminReplyElement.getByRole("button", { name: /😂/ });
     await expect(adminBadge).toContainText("1");
 
-    const postUrl = adminPage.url();
-    await userPage.goto(postUrl, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
     const userReplyElement = userPage
       .locator('[id^="reply-"]')
       .filter({ hasText: content })

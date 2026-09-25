@@ -424,6 +424,24 @@ export const createCircleMembership = async ({
     };
   }).pipe(TestRuntime.runPromise);
 
+interface GetCircleActivityWatermarkOptions {
+  memberId: string;
+  teamId: string;
+}
+
+export const getCircleActivityWatermark = async ({
+  memberId,
+  teamId,
+}: GetCircleActivityWatermarkOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    return yield* db.teamMember.findFirstOrThrow({
+      where: { memberId, teamId },
+      select: { lastSeenActivityId: true, team: { select: { latestActivityId: true } } },
+    });
+  }).pipe(TestRuntime.runPromise);
+
 export interface TestPost {
   deletePost: () => Promise<void>;
   id: string;

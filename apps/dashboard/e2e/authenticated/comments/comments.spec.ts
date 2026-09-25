@@ -65,8 +65,7 @@ test.describe
 
       const { content } = await makeComment({ page: adminPage });
 
-      const postUrl = adminPage.url();
-      await userPage.goto(postUrl, { waitUntil: "load" });
+      await post.navigateTo({ page: userPage });
 
       await expect(
         userPage.locator('[id^="reply-"]').filter({ hasText: content }).first(),
@@ -166,8 +165,7 @@ test.describe
 
       const { content } = await makeComment({ page: adminPage });
 
-      const postUrl = adminPage.url();
-      await userPage.goto(postUrl, { waitUntil: "load" });
+      await post.navigateTo({ page: userPage });
 
       const reply = userPage.locator('[id^="reply-"]').filter({ hasText: content }).first();
       await expect(reply).toBeVisible();
