@@ -32,6 +32,7 @@ export const collectFailures = (page: Page) => {
     if (message.type() !== "error") return;
     const text = message.text();
     if (
+      text === 'Viewport argument key "interactive-widget" not recognized and ignored.' ||
       text.includes("featurebase") ||
       text.includes("Failed to load resource") ||
       text.includes("PostHog") ||

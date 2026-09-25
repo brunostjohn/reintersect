@@ -1,0 +1,640 @@
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import {
+  awaitServerMutations,
+  createCircle,
+  createCommentThread,
+  createPost,
+  isolatedTest,
+  type TestCircle,
+  type TestPost,
+} from "$e2e/fixtures";
+import { collectFailures } from "$e2e/fixtures/virtualLists";
+
+type TestThread = Awaited<ReturnType<typeof createCommentThread>>;
+
+interface FloatingComposerFixtures {
+  circle: TestCircle;
+  post: TestPost;
+  thread: TestThread;
+}
+
+const test = isolatedTest.extend<FloatingComposerFixtures>({
+  circle: async ({ workspaceActors }, use) => {
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+      members: [{ memberId: workspaceActors.user.memberId }],
+    });
+
+    await use(circle);
+    await circle.deleteCircle();
+  },
+  post: async ({ circle, workspaceActors }, use) => {
+    await use(
+      await createPost({
+        authorMemberId: workspaceActors.admin.memberId,
+        circle,
+        title: "Floating composer behavior",
+        content: "The reply composer should keep its draft while changing targets.",
+      }),
+    );
+  },
+  thread: async ({ post, workspaceActors }, use) => {
+    await use(
+      await createCommentThread({
+        authorMemberId: workspaceActors.admin.memberId,
+        post,
+        rootContent: "The thread target should remain available after navigation.",
+      }),
+    );
+  },
+});
+
+const floatingComposer = (page: Page) => page.getByTestId("post-floating-composer");
+
+const floatingEditor = (page: Page) => floatingComposer(page).getByRole("textbox");
+
+const threadTarget = (page: Page) =>
+  floatingComposer(page)
+    .getByRole("button", { name: /^Replying to .+’s thread$/u })
+    .filter({ visible: true });
+
+const postTarget = (page: Page) =>
+  floatingComposer(page)
+    .getByRole("button", { name: "Reply to post instead", exact: true })
+    .filter({ visible: true });
+
+const typingPanel = (page: Page) => floatingComposer(page).locator(".typing-panel");
+
+const typingAccessibleLabel = (page: Page) => typingPanel(page).locator('[aria-live="polite"]');
+
+const typingVisibleText = (page: Page) => typingPanel(page).locator(".typing-item.shimmer:visible");
+
+const expectTypingFits = async (page: Page) => {
+  await expect
+    .poll(() =>
+      typingPanel(page).evaluate((panel) => {
+        const bounds = panel.getBoundingClientRect();
+        const items = [...panel.querySelectorAll<HTMLElement>(".typing-item")];
+        return (
+          panel
+            .getAnimations({ subtree: true })
+            .every(
+              (animation) =>
+                animation.playState !== "running" ||
+                animation.effect?.getTiming().iterations === Infinity,
+            ) &&
+          items.every((item) => {
+            const rect = item.getBoundingClientRect();
+            return (
+              rect.left >= bounds.left &&
+              rect.right <= bounds.right &&
+              rect.top >= bounds.top &&
+              rect.bottom <= bounds.bottom &&
+              item.scrollWidth <= item.clientWidth
+            );
+          })
+        );
+      }),
+    )
+    .toBe(true);
+};
+
+const expectVerticalOverlap = async (first: Locator, second: Locator) => {
+  await expect
+    .poll(async () => {
+      const [firstBox, secondBox] = await Promise.all([first.boundingBox(), second.boundingBox()]);
+      if (!(firstBox && secondBox)) return false;
+      return (
+        Math.min(firstBox.y + firstBox.height, secondBox.y + secondBox.height) >
+        Math.max(firstBox.y, secondBox.y)
+      );
+    })
+    .toBe(true);
+};
+
+const expectVerticalSeparation = async (first: Locator, second: Locator) => {
+  await expect
+    .poll(async () => {
+      const [firstBox, secondBox] = await Promise.all([first.boundingBox(), second.boundingBox()]);
+      if (!(firstBox && secondBox)) return false;
+      return (
+        firstBox.y + firstBox.height <= secondBox.y || secondBox.y + secondBox.height <= firstBox.y
+      );
+    })
+    .toBe(true);
+};
+
+const openThreadTarget = async (page: Page, rootReplyId: string) => {
+  const reply = page.locator(`#reply-${rootReplyId}`);
+  await expect(reply).toBeVisible({ timeout: 30_000 });
+  await reply.hover();
+
+  const replyButton = reply.getByRole("button", { name: "Reply", exact: true });
+  await expect(replyButton).toBeVisible();
+  await replyButton.click();
+  await expect(threadTarget(page)).toHaveCount(1);
+  await expect(threadTarget(page)).toBeEnabled();
+};
+
+const subreplyWithText = (page: Page, content: string) =>
+  page.locator('[id*="-subreply-"]').filter({ hasText: content }).first();
+
+const attachScreenshot = async (page: Page, testInfo: TestInfo, name: string) => {
+  const path = testInfo.outputPath(`${name}.png`);
+  await page.screenshot({ path, animations: "disabled" });
+  await testInfo.attach(name, { path, contentType: "image/png" });
+};
+
+const leaveAndReturnToPost = async (page: Page) => {
+  const url = page.url();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL("/");
+  await expect(floatingComposer(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(url);
+  await expect(floatingComposer(page)).toBeVisible();
+};
+
+test.describe("floating reply composer", () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  test("next beyond the last thread reaches the end without a reactive crash", async ({
+    adminPage,
+    post,
+    thread,
+  }) => {
+    const failures = collectFailures(adminPage);
+    await adminPage.setViewportSize({ width: 1280, height: 600 });
+    await post.navigateTo({ page: adminPage });
+    await openThreadTarget(adminPage, thread.rootReply.id);
+    await threadTarget(adminPage).click();
+
+    const next = floatingComposer(adminPage).getByRole("button", { name: "Next thread" });
+    await next.click();
+    await expect(next).toBeEnabled();
+    await expect
+      .poll(() =>
+        adminPage
+          .locator("#main-content")
+          .evaluate((element) =>
+            Math.abs(element.scrollHeight - element.clientHeight - element.scrollTop),
+          ),
+      )
+      .toBeLessThanOrEqual(1);
+    await next.click();
+    await expect(next).toBeEnabled();
+    await floatingEditor(adminPage).fill("The composer still works after the final thread.");
+    await expect(floatingEditor(adminPage)).toContainText("The composer still works");
+    expect(failures).toEqual([]);
+  });
+
+  test("keeps navigation and editor controls usable while empty or focused", async ({
+    adminPage,
+    post,
+  }, testInfo) => {
+    await post.navigateTo({ page: adminPage });
+
+    const composer = floatingComposer(adminPage);
+    const editor = composer.getByRole("textbox", { name: "Reply", exact: true });
+
+    await expect(composer).toBeVisible({ timeout: 30_000 });
+    await expect(postTarget(adminPage)).toBeHidden();
+    await expect(composer.getByRole("button", { name: "Reply to post instead" })).toHaveCount(0);
+    await expect(composer.getByRole("button", { name: "Attach file", exact: true })).toBeVisible();
+    await expect(composer.getByRole("button", { name: "Insert emoji", exact: true })).toBeVisible();
+    await expect(composer.getByTestId("sendReplyButton")).toBeVisible();
+    await expect(composer.getByRole("status").filter({ hasText: "Replying to post" })).toHaveText(
+      "Replying to post",
+    );
+    await expect(composer.getByRole("navigation", { name: "Post navigation" })).toBeVisible();
+    await expect(composer.getByRole("button", { name: "Reply to post", exact: true })).toHaveCount(
+      0,
+    );
+
+    await editor.fill("Keep the composer steady");
+    await expect(editor).toContainText("Keep the composer steady");
+
+    await editor.fill("");
+    await editor.click();
+    await composer.getByRole("button", { name: "Insert emoji", exact: true }).click();
+    const emojiSearch = adminPage.getByPlaceholder("Search for an emoji...");
+    await emojiSearch.focus();
+    await emojiSearch.press("Escape");
+    await expect(composer.getByRole("button", { name: "Insert emoji", exact: true })).toBeFocused();
+    await composer.getByRole("button", { name: "Insert emoji", exact: true }).click();
+    await emojiSearch.fill("party popper");
+    await adminPage.getByRole("button", { name: "🎉", exact: true }).click();
+    await expect(editor).toBeFocused();
+    await expect(editor).toContainText("🎉");
+    await editor.press("ControlOrMeta+A");
+    await editor.press("Backspace");
+
+    await adminPage.getByTestId("postTitle").click();
+    await expect(editor).not.toBeFocused();
+    await attachScreenshot(adminPage, testInfo, "composer-desktop-controls");
+  });
+
+  test("preserves a draft while switching from the post to a thread and back", async ({
+    adminPage,
+    browserName,
+    post,
+    thread,
+  }, testInfo) => {
+    await post.navigateTo({ page: adminPage });
+
+    const draft = "Keep this draft while I choose a thread.";
+    const editor = floatingEditor(adminPage);
+    const otherThreadContent = "Another thread by the same author.";
+    await editor.fill(otherThreadContent);
+    await floatingComposer(adminPage).getByTestId("sendReplyButton").click();
+    await awaitServerMutations(adminPage);
+    const otherThread = adminPage.locator('[id^="reply-"]').filter({ hasText: otherThreadContent });
+    await expect(otherThread).toBeVisible();
+    await editor.fill(draft);
+    await expect(editor).toContainText(draft);
+
+    await openThreadTarget(adminPage, thread.rootReply.id);
+    await expect(editor).toContainText(draft);
+    await expect(threadTarget(adminPage)).toBeVisible();
+    await expect(
+      floatingComposer(adminPage).getByRole("status").filter({ hasText: "Replying to" }),
+    ).toHaveText((await threadTarget(adminPage).getAttribute("aria-label")) ?? "");
+    await threadTarget(adminPage).hover();
+    await expect(threadTarget(adminPage)).not.toHaveAttribute("title");
+    await attachScreenshot(adminPage, testInfo, "composer-target-hover-desktop");
+    await postTarget(adminPage).hover();
+    await attachScreenshot(adminPage, testInfo, "composer-target-clear-hover-desktop");
+    await threadTarget(adminPage).focus();
+    const nextControlKey =
+      browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+    await threadTarget(adminPage).press(nextControlKey);
+    await expect(postTarget(adminPage)).toBeFocused();
+    await attachScreenshot(adminPage, testInfo, "composer-target-keyboard-focus");
+
+    await otherThread.hover();
+    const otherSourceAction = otherThread.getByRole("button", { name: "Reply", exact: true });
+    await otherSourceAction.click();
+    await expect(editor).toContainText(draft);
+
+    await postTarget(adminPage).click();
+    await expect(postTarget(adminPage)).toBeHidden();
+    await expect(threadTarget(adminPage)).toHaveCount(0);
+    await expect(editor).toContainText(draft);
+    await expect(
+      floatingComposer(adminPage).getByRole("status").filter({ hasText: "Replying to post" }),
+    ).toHaveText("Replying to post");
+  });
+
+  test("sends a thread reply and keeps the selected thread target", async ({
+    adminPage,
+    post,
+    thread,
+    userPage,
+  }) => {
+    await post.navigateTo({ page: adminPage });
+    await openThreadTarget(adminPage, thread.rootReply.id);
+
+    const content = "A durable reply from the floating thread composer.";
+    const composer = floatingComposer(adminPage);
+    await floatingEditor(adminPage).fill(`${content}${"\n".repeat(30)}`);
+    const scrollTop = await adminPage
+      .locator("#main-content")
+      .evaluate((element) => element.scrollTop);
+    await composer.getByTestId("sendReplyButton").click();
+    await expect(floatingEditor(adminPage)).toHaveText("", { timeout: 1500 });
+    await expect(subreplyWithText(adminPage, content)).toBeVisible();
+    await expect(adminPage.locator("[data-navigation-target]")).toHaveCount(0);
+    await expect
+      .poll(() =>
+        adminPage
+          .locator("#main-content")
+          .evaluate(
+            (element, previousScrollTop) =>
+              Math.abs(
+                element.scrollTop -
+                  Math.min(previousScrollTop, element.scrollHeight - element.clientHeight),
+              ),
+            scrollTop,
+          ),
+      )
+      .toBeLessThanOrEqual(1);
+
+    await expect(threadTarget(adminPage)).toBeVisible();
+    await expect(floatingEditor(adminPage)).toHaveText("");
+    await awaitServerMutations(adminPage);
+
+    await expect(threadTarget(adminPage)).toBeVisible();
+    await post.navigateTo({ page: userPage });
+    await expect(subreplyWithText(userPage, content)).toBeVisible({ timeout: 30_000 });
+  });
+
+  test("restores the draft destination after navigation and persists target-only changes", async ({
+    adminPage,
+    post,
+    thread,
+    userPage,
+    workspaceActors,
+  }) => {
+    const otherThread = await createCommentThread({
+      authorMemberId: workspaceActors.user.memberId,
+      post,
+      rootContent: "The restored draft belongs in this other thread.",
+    });
+    await post.navigateTo({ page: adminPage });
+    await openThreadTarget(adminPage, thread.rootReply.id);
+    const originalTarget = await threadTarget(adminPage).getAttribute("aria-label");
+    const content = "Keep both this draft and its destination when I come back.";
+    const editor = floatingEditor(adminPage);
+    await editor.fill(content);
+
+    await leaveAndReturnToPost(adminPage);
+    await expect(editor).toHaveText(content);
+    await expect(editor).not.toBeFocused();
+    await expect(threadTarget(adminPage)).toHaveAccessibleName(originalTarget ?? "");
+
+    await postTarget(adminPage).click();
+    await leaveAndReturnToPost(adminPage);
+    await expect(editor).toHaveText(content);
+    await expect(editor).not.toBeFocused();
+    await expect(threadTarget(adminPage)).toHaveCount(0);
+
+    await openThreadTarget(adminPage, otherThread.rootReply.id);
+    const changedTarget = await threadTarget(adminPage).getAttribute("aria-label");
+    expect(changedTarget).not.toBe(originalTarget);
+    await leaveAndReturnToPost(adminPage);
+    await expect(editor).toHaveText(content);
+    await expect(editor).not.toBeFocused();
+    await expect(threadTarget(adminPage)).toHaveAccessibleName(changedTarget ?? "");
+
+    await floatingComposer(adminPage).getByTestId("sendReplyButton").click();
+    await expect(editor).toBeEmpty();
+    await post.navigateTo({ page: userPage });
+    await expect(
+      userPage
+        .locator(`[id^="reply-${otherThread.rootReply.id}-subreply-"]`)
+        .filter({ hasText: content }),
+    ).toBeVisible({ timeout: 30_000 });
+  });
+
+  test("keeps a restored draft when its thread was deleted while away", async ({
+    adminPage,
+    post,
+    thread,
+    userPage,
+  }) => {
+    await Promise.all([post.navigateTo({ page: adminPage }), post.navigateTo({ page: userPage })]);
+    await openThreadTarget(userPage, thread.rootReply.id);
+    const content = "This draft must survive the thread being deleted.";
+    await floatingEditor(userPage).fill(content);
+    await userPage.getByRole("link", { name: "Home", exact: true }).click();
+    await expect(userPage).toHaveURL("/");
+    await expect(floatingComposer(userPage)).toHaveCount(0);
+
+    const rootReply = adminPage.locator(`#reply-${thread.rootReply.id}`);
+    await rootReply.hover();
+    await rootReply.getByTestId("replyMoreOptions").click();
+    await adminPage.getByRole("menuitem", { name: "Delete reply", exact: true }).click();
+    await adminPage
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Delete my reply", exact: true })
+      .click();
+    await expect(rootReply).toHaveCount(0);
+    await awaitServerMutations(adminPage);
+
+    await userPage.goBack();
+    await expect(floatingEditor(userPage)).toHaveText(content);
+    await expect(floatingEditor(userPage)).not.toBeFocused();
+    await expect(
+      userPage.getByText(
+        "This thread is no longer available. Your draft is now replying to the post.",
+      ),
+    ).toBeVisible();
+    await expect(threadTarget(userPage)).toHaveCount(0);
+    await expect(floatingComposer(userPage).getByTestId("sendReplyButton")).toBeEnabled();
+    await expect(userPage.locator(`#reply-${thread.rootReply.id}`)).toHaveCount(0);
+
+    await leaveAndReturnToPost(userPage);
+    await expect(floatingEditor(userPage)).toHaveText(content);
+    await expect(threadTarget(userPage)).toHaveCount(0);
+  });
+
+  test("Escape only clears an empty thread target", async ({ adminPage, post, thread }) => {
+    await post.navigateTo({ page: adminPage });
+    await openThreadTarget(adminPage, thread.rootReply.id);
+
+    const editor = floatingEditor(adminPage);
+    await editor.fill("Keep the target while this has content.");
+    await editor.press("Escape");
+    await expect(threadTarget(adminPage)).toBeVisible();
+
+    await editor.press("ControlOrMeta+A");
+    await editor.press("Backspace");
+    await expect(editor).toBeEmpty();
+    await editor.press("Escape");
+    await expect(threadTarget(adminPage)).toHaveCount(0);
+    await expect(postTarget(adminPage)).toBeHidden();
+  });
+
+  test("scopes typing indicators to the selected post or thread", async ({
+    adminPage,
+    post,
+    thread,
+    userPage,
+    workspaceActors,
+  }, testInfo) => {
+    await Promise.all([post.navigateTo({ page: adminPage }), post.navigateTo({ page: userPage })]);
+
+    const userTyping = userPage.getByTestId("post-floating-composer").getByRole("textbox");
+    await userTyping.pressSequentially("Typing at the post");
+
+    const typingLabel = `${workspaceActors.user.name} is typing…`;
+    const adminComposer = floatingComposer(adminPage);
+    await expect(typingAccessibleLabel(adminPage)).toHaveText(typingLabel);
+    await expect(typingVisibleText(adminPage)).toBeVisible();
+    await attachScreenshot(adminPage, testInfo, "composer-post-typing-desktop");
+
+    await adminPage.setViewportSize({ width: 390, height: 844 });
+    const mobileNavigation = adminComposer.getByRole("navigation", { name: "Post navigation" });
+    await expect(mobileNavigation).toBeVisible();
+    await expect(mobileNavigation.getByRole("button", { name: "Previous thread" })).toBeHidden();
+    await expect(mobileNavigation.getByRole("button", { name: "Next thread" })).toBeVisible();
+    await expectVerticalOverlap(mobileNavigation, typingVisibleText(adminPage));
+    await expectTypingFits(adminPage);
+    await attachScreenshot(adminPage, testInfo, "composer-post-typing-mobile");
+
+    await openThreadTarget(adminPage, thread.rootReply.id);
+    await expect(typingVisibleText(adminPage)).toHaveCount(0);
+
+    await openThreadTarget(userPage, thread.rootReply.id);
+    await floatingEditor(userPage).pressSequentially("Typing in the thread");
+    await expect(typingAccessibleLabel(adminPage)).toHaveText(typingLabel);
+    await expect(typingVisibleText(adminPage)).toBeVisible();
+    await expect(
+      adminPage.locator("[data-permalink-ring]").locator('[aria-live="polite"]'),
+    ).toHaveCount(0);
+    await expect(threadTarget(adminPage)).toBeVisible();
+    const targetText = threadTarget(adminPage).locator("span.truncate");
+    await expect(targetText).toContainText("Bruno’s thread");
+    await expect(threadTarget(adminPage)).toHaveAccessibleName(/Replying to .+’s thread/u);
+    await expectVerticalOverlap(targetText, typingVisibleText(adminPage));
+    await expectVerticalSeparation(mobileNavigation, targetText);
+    await expect
+      .poll(() => targetText.evaluate((element) => element.scrollWidth <= element.clientWidth))
+      .toBe(true);
+    await expectTypingFits(adminPage);
+    await attachScreenshot(adminPage, testInfo, "composer-thread-typing-mobile");
+    await adminPage.setViewportSize({ width: 320, height: 844 });
+    await expect(threadTarget(adminPage)).toBeVisible();
+    await expect(mobileNavigation).toBeVisible();
+    await expect(mobileNavigation.getByRole("button", { name: "Previous thread" })).toBeHidden();
+    await expect(mobileNavigation.getByRole("button", { name: "Next thread" })).toBeVisible();
+    await expect(typingVisibleText(adminPage)).toBeVisible();
+    await expect(targetText).toContainText("Bruno’s thread");
+    await expectVerticalSeparation(mobileNavigation, targetText);
+    await expectVerticalOverlap(targetText, typingVisibleText(adminPage));
+    await expectTypingFits(adminPage);
+    await attachScreenshot(adminPage, testInfo, "composer-thread-typing-narrow");
+    await adminPage.setViewportSize({ width: 640, height: 900 });
+    await attachScreenshot(adminPage, testInfo, "composer-thread-typing-medium");
+
+    await postTarget(adminPage).click();
+    await expect(typingVisibleText(adminPage)).toHaveCount(0);
+    await expect(
+      adminPage.locator("[data-permalink-ring]").locator('[aria-live="polite"]'),
+    ).toHaveText(typingLabel);
+  });
+
+  test("preserves a draft across desktop and compact viewport sizes", async ({
+    adminPage,
+    post,
+    thread,
+  }, testInfo) => {
+    await post.navigateTo({ page: adminPage });
+
+    await adminPage.evaluate(() => localStorage.setItem("mode-watcher-mode", "light"));
+    await adminPage.reload();
+    await expect(adminPage.locator("html")).not.toHaveClass(/dark/u);
+
+    const draft = "This draft survives responsive layout changes.";
+    const editor = floatingEditor(adminPage);
+    await editor.fill(draft);
+    await openThreadTarget(adminPage, thread.rootReply.id);
+
+    for (const viewport of [
+      { width: 640, height: 900 },
+      { width: 390, height: 844 },
+      { width: 1280, height: 900 },
+    ]) {
+      await adminPage.setViewportSize(viewport);
+      await expect(floatingComposer(adminPage)).toBeVisible();
+      await expect(editor).toContainText(draft);
+
+      if (viewport.width === 390)
+        await attachScreenshot(adminPage, testInfo, "floating-composer-mobile");
+      if (viewport.width === 1280) {
+        await attachScreenshot(adminPage, testInfo, "floating-composer-desktop");
+        await attachScreenshot(adminPage, testInfo, "floating-composer-light");
+        await editor.fill(
+          Array.from({ length: 30 }, (_, index) => `Long draft line ${index + 1}`).join("\n"),
+        );
+        await editor.blur();
+        await adminPage.mouse.move(0, 0);
+        await expect(
+          floatingComposer(adminPage).locator("[data-scroll-area-scrollbar]"),
+        ).toBeVisible();
+        await attachScreenshot(adminPage, testInfo, "floating-composer-scroll");
+      }
+    }
+  });
+
+  test("keeps a long draft and its controls reachable in a short mobile viewport", async ({
+    adminPage,
+    post,
+    thread,
+  }, testInfo) => {
+    await post.navigateTo({ page: adminPage });
+    await openThreadTarget(adminPage, thread.rootReply.id);
+    const editor = floatingEditor(adminPage);
+    const content = Array.from({ length: 30 }, (_, index) => `Draft line ${index + 1}`).join("\n");
+    await editor.fill(content);
+    await adminPage.setViewportSize({ width: 320, height: 268 });
+
+    const composer = floatingComposer(adminPage);
+    const controls = [
+      composer
+        .getByRole("navigation", { name: "Post navigation" })
+        .getByRole("button")
+        .filter({ visible: true }),
+      threadTarget(adminPage),
+      postTarget(adminPage),
+      composer.getByRole("button", { name: "Attach file", exact: true }),
+      composer.getByRole("button", { name: "Insert emoji", exact: true }),
+      composer.getByTestId("sendReplyButton"),
+    ];
+    for (const control of controls) {
+      await expect(control).toBeVisible();
+      await expect
+        .poll(() =>
+          control.evaluate((element) => {
+            const main = document.querySelector("#main-content");
+            if (!(main instanceof HTMLElement)) return false;
+            const mainBounds = main.getBoundingClientRect();
+            const top =
+              mainBounds.top + (Number.parseFloat(getComputedStyle(main).paddingTop) || 0);
+            const bottom = Math.min(mainBounds.bottom, window.innerHeight);
+            const bounds = element.getBoundingClientRect();
+            const foreground = document.elementFromPoint(
+              bounds.x + bounds.width / 2,
+              bounds.y + bounds.height / 2,
+            );
+            return bounds.top >= top && bounds.bottom <= bottom && element.contains(foreground);
+          }),
+        )
+        .toBe(true);
+    }
+
+    const viewport = composer.locator("[data-scroll-area-viewport]");
+    await expect
+      .poll(() => viewport.evaluate((element) => element.scrollHeight > element.clientHeight))
+      .toBe(true);
+    await viewport.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBe(0);
+    await viewport.hover();
+    await adminPage.mouse.wheel(0, 200);
+    await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await attachScreenshot(adminPage, testInfo, "floating-composer-short-mobile");
+
+    await adminPage.setViewportSize({ width: 1280, height: 900 });
+    await expect(editor).toHaveText(content, { useInnerText: true });
+    await expect(threadTarget(adminPage)).toBeVisible();
+    await attachScreenshot(adminPage, testInfo, "floating-composer-long-draft-desktop");
+  });
+
+  test("fits the last reply above the measured composer with an eight-pixel gap", async ({
+    adminPage,
+    post,
+    thread,
+  }, testInfo) => {
+    await post.navigateTo({ page: adminPage });
+    await expect(adminPage.locator(`#reply-${thread.rootReply.id}`)).toBeVisible();
+    await floatingEditor(adminPage).fill(
+      Array.from({ length: 30 }, (_, index) => `Long draft line ${index + 1}`).join("\n"),
+    );
+    const composer = floatingComposer(adminPage);
+    await expect
+      .poll(async () => {
+        await adminPage.locator("#main-content").evaluate((element) => {
+          element.scrollTop = element.scrollHeight;
+        });
+        const lastReply = await adminPage.locator("[data-permalink-ring]").last().boundingBox();
+        const controls = await composer.boundingBox();
+        if (!(lastReply && controls)) return Number.POSITIVE_INFINITY;
+        return Math.abs(controls.y - lastReply.y - lastReply.height - 8);
+      })
+      .toBeLessThanOrEqual(1);
+    await attachScreenshot(adminPage, testInfo, "floating-composer-bottom-gap");
+  });
+});
