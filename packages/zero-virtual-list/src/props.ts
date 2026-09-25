@@ -69,11 +69,14 @@ export interface ZeroVirtualListController<TRow, TStartRow = unknown> {
   applyPendingStructuralChanges(): void;
   scrollToIndex(index: number, options?: ScrollToIndexOptions): void;
   scrollToEnd(): void;
+  scrollToStart(): void;
   navigateToKey(key: RowKey, start?: TStartRow): void;
+  ensureVisible(key: RowKey, start?: TStartRow): void;
   navigateToEnd(): void;
   readonly navigationPending: boolean;
   readonly navigationFailed: boolean;
   readonly navigationInteraction: number;
+  readonly navigationKey: RowKey | null;
   readonly viewportPosition: "before" | "inside" | "after" | null;
   readonly viewportInsets: { top: number; bottom: number };
   remove(keys: readonly RowKey[]): void;

@@ -114,6 +114,7 @@ const mount = (
     },
     navigateToKey,
     navigateToEnd: () => {
+      state.navigationInteraction++;
       state.navigationPending = true;
     },
   } as unknown as ComponentProps<typeof UnreadReplies>["controller"];
@@ -255,7 +256,12 @@ describe("floating post navigation", () => {
     state.provenEnd = true;
     flushSync();
     expect(focus).not.toHaveBeenCalled();
+    state.provenEnd = false;
     await fireEvent.click(screen.getByRole("button", { name: "Reply to post" }));
+    expect(focus).not.toHaveBeenCalled();
+    state.navigationPending = false;
+    state.provenEnd = true;
+    flushSync();
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
   });
 

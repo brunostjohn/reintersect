@@ -72,8 +72,15 @@ preloading so a late result cannot move a reader who resumed interacting.
 Partly exposed rows still count as visible. `viewportRows` includes the first, last, and center-nearest
 visible row. `viewportPosition` reports before/inside/after the loaded run, or null when geometry is
 unavailable. `viewportInsets` and the row-visibility context expose the same effective occlusion.
-`navigationInteraction` advances on user scroll intent so domain controls can cancel pending neighbor
-resolution without installing their own scroll listeners. `scrollToEnd()` continues to mean the end of the loaded
+`navigationInteraction` advances on user scroll intent, externally caused scroll movement, and
+controller navigation commands. Domain controls can cancel stale neighbor resolution without
+installing their own scroll listeners. Scroll writes owned by the active navigation do not advance
+the revision, so repeated navigation can retain its requested position until another interaction.
+`navigationKey` exposes the intended row during a navigation glide, allowing other controls to
+continue from that destination before the viewport arrives. External scrolling clears it.
+`scrollToStart()` returns to the top of the scroll container through a tracked landing, including
+post content before the first virtual row.
+`scrollToEnd()` continues to mean the end of the loaded
 run. Use `navigateToEnd()` to load the actual final page before scrolling to a post composer;
 this uses one temporary page query and the same cancellation and failure behavior.
 
@@ -453,3 +460,5 @@ uses zero overscan and remains gated on row interactivity.
   view, notifications, DM, agent chat, and agent conversations (`/agents/all`) surfaces. Agent chat
   is the only `ZeroVirtualListTailed` consumer. Read the `zero-frontend` skill before changing a
   surface.
+
+Use `controller.ensureVisible(rowKey, cursor?)` after a local send to reveal a reply without a navigation highlight. It loads an absent destination through the existing target query flow, leaves visible replies in place, and otherwise moves only enough to reveal them between the configured viewport insets. Tall replies already spanning the visible area remain in place; offscreen tall replies reveal their start. Ordinary `navigateToKey` behavior remains centered and highlighted.

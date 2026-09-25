@@ -63,6 +63,69 @@ const initialPageKey = (limit = 10) => pageKey("page", { dir: "forward", limit, 
 const singleKey = (id: string) => pageKey("single", { dir: "single", limit: 1, start: { id } });
 
 describe("ZeroVirtualList DOM contract", () => {
+  test("navigation-owned scrolling and its stationary idle callback keep their revision", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    serveFrom(sourceOf(8));
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(800);
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      count: 8,
+      pageSize: 10,
+      listDir: "forward",
+    });
+    await settle();
+    const controller = rendered.component.handle();
+    const initial = controller?.navigationInteraction ?? 0;
+    controller?.navigateToKey("r6");
+    await settle();
+    expect(controller?.navigationInteraction).toBe(initial + 1);
+    zeroQueryMock.autoServe = () => undefined;
+    controller?.navigateToKey("unresolved");
+    await settle();
+    expect(controller?.navigationPending).toBe(true);
+    await vi.advanceTimersByTimeAsync(200);
+    await settle();
+    expect(controller?.navigationInteraction).toBe(initial + 2);
+    expect(controller?.navigationPending).toBe(true);
+
+    scroller.gesture(33);
+    await settle();
+    expect(controller?.navigationInteraction).toBe(initial + 3);
+    expect(controller?.navigationPending).toBe(false);
+    controller?.scrollToStart();
+    await vi.advanceTimersByTimeAsync(200);
+    await settle();
+    expect(scroller.element.scrollTop).toBe(0);
+    expect(controller?.navigationInteraction).toBe(initial + 4);
+    rendered.unmount();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  test("ensuring a visible reply leaves scroll position unchanged and adds no highlight", async () => {
+    const source = sourceOf(8);
+    serveFrom(source);
+    const scroller = createScroller(400);
+    scroller.setScrollHeight(800);
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      count: 8,
+      pageSize: 10,
+      listDir: "forward",
+    });
+    await settle();
+    const initialOffset = scroller.element.scrollTop;
+    rendered.component.handle()?.ensureVisible("r1");
+    await settle();
+
+    expect(scroller.element.scrollTop).toBe(initialOffset);
+    expect(rendered.container.querySelector("[data-navigation-target]")).toBeNull();
+    expect(rendered.container.querySelector("[data-permalink-target]")).toBeNull();
+    rendered.unmount();
+  });
+
   test("in-page navigation replaces the old permalink highlight and retriggers its destination", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("matchMedia", () => ({ matches: true }));

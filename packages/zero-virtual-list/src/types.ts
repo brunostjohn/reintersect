@@ -14,7 +14,7 @@ export interface NavigationOptions<TRow, TStartRow> {
   listDir: () => ListDir;
   pageSize: () => number;
   getScrollElement: () => HTMLElement | null;
-  land: (key: RowKey) => void;
+  land: (key: RowKey, ensureVisible?: boolean) => void;
   cancelLanding: () => void;
   landEnd: () => void;
 }
@@ -26,4 +26,14 @@ export interface NavigationOffsetOptions {
   scrollHeight: number;
   insetTop: number;
   insetBottom: number;
+}
+
+export interface EnsureVisibleOffsetOptions extends NavigationOffsetOptions {
+  scrollOffset: number;
+}
+
+export interface NavigateTargetOptions<TStartRow> {
+  key: RowKey;
+  start?: TStartRow;
+  ensureVisible?: boolean;
 }

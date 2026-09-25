@@ -19,7 +19,7 @@
   import { EndFollow } from "./endFollow.svelte";
   import { type AnchorCapture, HistoryAnchor } from "./history.svelte";
   import { Lander } from "./lander";
-  import { navigationOffset } from "./navigationOffset";
+  import { ensureVisibleOffset, navigationOffset } from "./navigationOffset";
   import { OVERLAY_PIN_VIEW_MARGIN_PX, provideOverlayPin } from "./overlayPin.svelte";
   import { DEFAULT_PAGE_SIZE, Pagers } from "./pagers.svelte";
   import { ParkPager } from "./parkPager.svelte";
@@ -252,20 +252,37 @@
         },
       });
     },
-    land: (key) => {
+    land: (key, ensureVisible = false) => {
       target.abandon();
+      if (ensureVisible) lander.cancel();
       navigationTarget = null;
-      navigationHighlight = { key };
+      navigationHighlight = ensureVisible ? null : { key };
       hasNavigated = true;
       flushSync();
       const targetOf = () => {
         const index = composite.indexOfKey(key);
         if (index === undefined) return null;
 
-        return centerTargetOf(index);
+        if (!ensureVisible) return centerTargetOf(index);
+
+        const scroller = getScrollElement();
+        const start = virtualizer.startOfIndex(index);
+        if (scroller === null || start === null) return null;
+
+        return ensureVisibleOffset({
+          rowStart: start,
+          rowHeight: sizeOfIndex(index),
+          viewportHeight: scroller.clientHeight,
+          scrollHeight: scroller.scrollHeight,
+          insetTop: Math.max(viewport.scrollPaddingStart, viewportInsetTop),
+          insetBottom: Math.max(viewport.scrollPaddingEnd, viewportInsetBottom),
+          scrollOffset: scroller.scrollTop,
+        });
       };
       const scroller = getScrollElement();
       const offset = targetOf();
+      if (ensureVisible && offset === scroller?.scrollTop) return;
+
       const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (smooth && scroller !== null && offset !== null) {
         const distance = offset - scroller.scrollTop;
@@ -430,6 +447,7 @@
   });
 
   const scrollToEnd = () => {
+    target.recordInteraction();
     const scroller = getScrollElement();
     if (scroller === null) return;
 
@@ -442,13 +460,23 @@
 
   controller = {
     applyPendingStructuralChanges: () => pagers.applyPendingStructuralChanges(),
-    scrollToIndex: (index: number, options?: ScrollToIndexOptions) =>
+    scrollToIndex: (index: number, options?: ScrollToIndexOptions) => {
+      target.recordInteraction();
       virtualizer.scrollToIndex(
         index,
         options?.align === undefined ? {} : { align: options.align },
-      ),
+      );
+    },
     scrollToEnd,
+    scrollToStart: () => {
+      target.recordInteraction();
+      lander.land({
+        target: () => 0,
+        smooth: !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      });
+    },
     navigateToKey: (key: RowKey, start?: TStartRow) => target.navigate(key, start),
+    ensureVisible: (key: RowKey, start?: TStartRow) => target.ensureVisible(key, start),
     navigateToEnd: () => target.navigateToEnd(),
     get navigationPending() {
       return target.navigationPending;
@@ -458,6 +486,9 @@
     },
     get navigationInteraction() {
       return target.interaction;
+    },
+    get navigationKey() {
+      return target.navigationKey;
     },
     get viewportInsets() {
       return viewportInsets();
@@ -500,6 +531,15 @@
       return viewportRows();
     },
   };
+
+  $effect(() => {
+    const observed = { offset: getScrollElement()?.scrollTop ?? 0 };
+    return virtualizer.ledger.subscribe((kind, offset) => {
+      const moved = offset !== observed.offset;
+      observed.offset = offset;
+      if (kind === "user" && moved) target.recordInteraction();
+    });
+  });
 
   const scrollHover = provideScrollHover(() => getScrollElement());
   const scrollCalm = new ScrollCalm({

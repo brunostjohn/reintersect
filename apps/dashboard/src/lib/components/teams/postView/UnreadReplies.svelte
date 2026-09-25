@@ -53,6 +53,7 @@
     return () => observer.disconnect();
   });
   let replyRequested = $state(false);
+  let replyNavigation = $state<number>();
   let notice = $state("");
   let threadAnchor = $state<string>();
   let neighbor = $state<{ sortPath: string; direction: "previous" | "next" }>();
@@ -162,11 +163,11 @@
   });
 
   $effect(() => {
-    void controller?.navigationInteraction;
+    const interaction = controller?.navigationInteraction;
     untrack(() => {
       neighbor = undefined;
       threadAnchor = undefined;
-      replyRequested = false;
+      if (interaction !== replyNavigation) replyRequested = false;
     });
   });
 
@@ -221,6 +222,7 @@
     threadAnchor = undefined;
     analytics.capture("post_navigation_requested", { post_id: postId, destination: "reply" });
     replyRequested = true;
+    replyNavigation = (controller?.navigationInteraction ?? 0) + 1;
     controller?.navigateToEnd();
   };
 

@@ -95,7 +95,7 @@ test("loaded navigation uses existing rows without a query", () => {
   mounted.navigation.navigate("b");
   flushSync();
 
-  expect(mounted.land).toHaveBeenCalledWith("b");
+  expect(mounted.land).toHaveBeenCalledWith("b", undefined);
   expect(activeQueryKeys()).toEqual([]);
   expect(mounted.run.rows).toEqual([row("a"), row("b")]);
   mounted.dispose();
@@ -117,7 +117,7 @@ test("keeps the current run until both target pages are complete, then releases 
   await settle();
 
   expect(mounted.run.rows).toEqual([row("l"), row("m"), row("n")]);
-  expect(mounted.land).toHaveBeenCalledWith("m");
+  expect(mounted.land).toHaveBeenCalledWith("m", undefined);
   expect(mounted.navigation.navigationPending).toBe(false);
   expect(activeQueryKeys()).toEqual([]);
   expect(mounted.run.provenStart).toBe(false);
@@ -240,7 +240,7 @@ test("known cursors fetch real bracket rows without a single lookup", async () =
   zeroQueryMock.complete(edgeKey("m", "forward"), [row("m"), row("n")]);
   await settle();
   expect(mounted.run.rows).toEqual([row("l"), row("m"), row("n")]);
-  expect(mounted.land).toHaveBeenCalledWith("m");
+  expect(mounted.land).toHaveBeenCalledWith("m", undefined);
   expect(activeQueryKeys()).toEqual([]);
   mounted.dispose();
 });
@@ -276,6 +276,36 @@ test("known cursors preserve descending list order", async () => {
   expect(mounted.run.rows).toEqual([row("n"), row("m"), row("l"), row("k")]);
   expect(mounted.run.provenStart).toBe(false);
   expect(mounted.run.provenEnd).toBe(false);
-  expect(mounted.land).toHaveBeenCalledWith("m");
+  expect(mounted.land).toHaveBeenCalledWith("m", undefined);
+  mounted.dispose();
+});
+
+test("ensureVisible preserves its landing mode while resolving a missing reply", async () => {
+  const mounted = mount();
+  mounted.navigation.ensureVisible("m");
+  zeroQueryMock.complete(singleKey("m"), row("m"));
+  await settle();
+  zeroQueryMock.complete(edgeKey("m", "backward"), [row("m"), row("l")]);
+  zeroQueryMock.complete(edgeKey("m", "forward"), [row("m"), row("n")]);
+  await settle();
+
+  expect(mounted.land).toHaveBeenCalledWith("m", true);
+  expect(mounted.navigation.navigationPending).toBe(false);
+  expect(activeQueryKeys()).toEqual([]);
+  mounted.dispose();
+});
+
+test("programmatic destinations advance the same interaction revision as scrolling", () => {
+  const mounted = mount();
+  const initial = mounted.navigation.interaction;
+  mounted.navigation.navigate("a");
+  expect(mounted.navigation.navigationKey).toBe("a");
+  expect(mounted.navigation.interaction).toBe(initial + 1);
+  mounted.navigation.ensureVisible("b");
+  expect(mounted.navigation.navigationKey).toBe("b");
+  expect(mounted.navigation.interaction).toBe(initial + 2);
+  mounted.navigation.recordInteraction();
+  expect(mounted.navigation.navigationKey).toBeNull();
+  expect(mounted.navigation.interaction).toBe(initial + 3);
   mounted.dispose();
 });

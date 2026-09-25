@@ -1,7 +1,7 @@
 import type { HistorySeed } from "./history.svelte";
 import type { Lander } from "./lander";
 import type { ListDir, QueryResult } from "./props";
-import type { NavigationOptions, RowKey } from "./types";
+import type { NavigateTargetOptions, NavigationOptions, RowKey } from "./types";
 import { useZeroQuery } from "@reintersect/zero-svelte";
 import { untrack } from "svelte";
 
@@ -18,7 +18,7 @@ export const TARGET_RESOLVE_TIMEOUT_MS = 10_000;
 
 type PendingTarget<TStartRow> =
   | { kind: "end" }
-  | { kind: "row"; key: RowKey; id: string; start?: TStartRow }
+  | { kind: "row"; key: RowKey; id: string; start?: TStartRow; ensureVisible?: boolean }
   | { kind: "permalink" | "restore"; id: string; offset: number; start?: never; key?: never };
 
 interface DestinationWindow<TRow, TStartRow> {
@@ -34,6 +34,7 @@ export class TargetFlow<TRow, TStartRow> {
   #pending = $state<PendingTarget<TStartRow> | null>(null);
   #failed = $state(false);
   #interaction = $state(0);
+  #navigationKey = $state<RowKey | null>(null);
   #missing = $state<string | null>(null);
   #targetKey = $state<RowKey | null>(null);
   #bracketOrigin = $state<RowKey | null>(null);
@@ -205,8 +206,7 @@ export class TargetFlow<TRow, TStartRow> {
         )
           return;
         if (event.type === "pointerdown" && event.target !== element) return;
-        this.#interaction += 1;
-        if (!this.pending) this.cancel();
+        this.recordInteraction();
       };
       const gestures = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
       for (const gesture of gestures) element?.addEventListener(gesture, cancel, { passive: true });
@@ -274,7 +274,7 @@ export class TargetFlow<TRow, TStartRow> {
     if ((ascending ? forward : backward).length < limit) options.run.proveEnd();
     if (pending.kind === "row") {
       this.#pending = null;
-      options.land(pending.key);
+      options.land(pending.key, pending.ensureVisible);
     } else {
       this.#bracketOrigin = pending.id;
       this.#place(destination, pending);
@@ -317,21 +317,39 @@ export class TargetFlow<TRow, TStartRow> {
   get interaction() {
     return this.#interaction;
   }
+  get navigationKey() {
+    return this.#navigationKey;
+  }
+  recordInteraction() {
+    this.#navigationKey = null;
+    this.#interaction += 1;
+    if (!this.pending) this.cancel();
+  }
   navigate(key: RowKey, start?: TStartRow) {
+    this.#navigate({ key, start });
+  }
+  ensureVisible(key: RowKey, start?: TStartRow) {
+    this.#navigate({ key, start, ensureVisible: true });
+  }
+  #navigate({ key, start, ensureVisible }: NavigateTargetOptions<TStartRow>) {
+    this.recordInteraction();
+    this.#navigationKey = key;
     this.abandon();
     this.#failed = false;
     if (this.#options.run.hasKey(key)) {
-      this.#options.land(key);
+      this.#options.land(key, ensureVisible);
       return;
     }
     this.#pending = {
       kind: "row",
       key,
       id: String(key),
+      ensureVisible,
       ...(start === undefined ? {} : { start }),
     };
   }
   navigateToEnd() {
+    this.recordInteraction();
     this.abandon();
     this.#failed = false;
     if (this.#options.run.provenEnd) {
@@ -346,7 +364,10 @@ export class TargetFlow<TRow, TStartRow> {
   }
   #fail(pending: PendingTarget<TStartRow>) {
     if (this.#pending !== pending) return;
-    if (pending.kind === "row" || pending.kind === "end") this.#failed = true;
+    if (pending.kind === "row" || pending.kind === "end") {
+      this.#failed = true;
+      this.#navigationKey = null;
+    }
     this.#resolveMissing(pending);
   }
   #bind<T>(built: () => QueryResult<T> | null) {
