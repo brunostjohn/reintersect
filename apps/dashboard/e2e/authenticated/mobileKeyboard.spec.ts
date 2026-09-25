@@ -143,6 +143,21 @@ const expectSteady = (tops: number[]) => {
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(2);
 };
 
+const expectComposerBottomSteady = async (composer: Locator, interact: () => Promise<void>) => {
+  const [bottoms] = await Promise.all([
+    composer.evaluate(async (element) => {
+      const samples: number[] = [];
+      for (const _frame of Array.from({ length: 24 })) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        samples.push(element.getBoundingClientRect().bottom);
+      }
+      return samples;
+    }),
+    interact(),
+  ]);
+  expectSteady(bottoms);
+};
+
 const caretBottom = (editor: Locator) =>
   editor.evaluate((element) => {
     const selection = window.getSelection();
@@ -157,6 +172,396 @@ const caretBottom = (editor: Locator) =>
   });
 
 test.describe("Mobile keyboard typing stability", () => {
+  test("downward composer swipes dismiss focus without dragging the page or interrupting draft scrolling", async ({
+    browser,
+    browserName,
+    workspaceActors,
+  }, testInfo) => {
+    test.skip(browserName !== "chromium", "Native touch dispatch requires Chromium CDP");
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
+    const post = await createPost({
+      authorMemberId: workspaceActors.admin.memberId,
+      circle,
+      title: `Touch reply ${shortId()}`,
+    });
+
+    try {
+      await withMobileKeyboardContext({
+        browser,
+        workspaceActors,
+        run: async (page) => {
+          await post.navigateTo({ page });
+          const composer = page.getByTestId("post-floating-composer");
+          const editor = composer.getByRole("textbox");
+          const viewport = composer.locator("[data-scroll-area-viewport]");
+          const main = page.locator("#main-content");
+          const session = await page.context().newCDPSession(page);
+          const swipe = async (
+            target: Locator,
+            { distance, diagonalStart = false }: { distance: number; diagonalStart?: boolean },
+          ) => {
+            await target.tap({ trial: true });
+            const box = await target.boundingBox();
+            if (!box) throw new Error("Swipe target must be visible");
+            const x = box.x + box.width / 2;
+            const y = box.y + box.height / 2;
+            await session.send("Input.dispatchTouchEvent", {
+              type: "touchStart",
+              touchPoints: [{ x, y }],
+            });
+            if (diagonalStart) {
+              await session.send("Input.dispatchTouchEvent", {
+                type: "touchMove",
+                touchPoints: [{ x: x + 12, y: y + 2 }],
+              });
+              await page.evaluate(
+                () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+              );
+            }
+            for (const fraction of [0.2, 0.4, 0.6, 0.8, 1]) {
+              await session.send("Input.dispatchTouchEvent", {
+                type: "touchMove",
+                touchPoints: [{ x: x + (diagonalStart ? 12 : 0), y: y + distance * fraction }],
+              });
+              await page.evaluate(
+                () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+              );
+            }
+            await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          };
+
+          try {
+            const draft = "Keep this draft after dismissing the keyboard";
+            await editor.fill(draft);
+            await openKeyboard(page);
+            const pageScroll = await main.evaluate((element) => element.scrollTop);
+            await swipe(composer.locator(".composer-toolbar-space"), {
+              distance: 48,
+              diagonalStart: true,
+            });
+            await expect(editor).not.toBeFocused();
+            await expect(editor).toHaveText(draft);
+            expect(await main.evaluate((element) => element.scrollTop)).toBe(pageScroll);
+            expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+            await editor.fill(Array.from({ length: 16 }, () => WRAPPING_TEXT).join("\n"));
+            await expect(composer.locator("[data-scroll-area-scrollbar]")).toBeVisible();
+            await expect(editor).toBeFocused();
+            await viewport.evaluate((element) => {
+              element.scrollTop = 0;
+            });
+            await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBe(0);
+            await Promise.all([
+              viewport.evaluate(
+                (element) =>
+                  new Promise<void>((resolve) => {
+                    element.addEventListener("scrollend", () => resolve(), { once: true });
+                  }),
+              ),
+              swipe(viewport, { distance: -64 }),
+            ]);
+            await expect(editor).toBeFocused();
+            await expect
+              .poll(() => viewport.evaluate((element) => element.scrollTop))
+              .toBeGreaterThan(0);
+            await viewport.evaluate((element) => {
+              element.scrollTop = 0;
+            });
+            await expect.poll(() => viewport.evaluate((element) => element.scrollTop)).toBe(0);
+            await swipe(viewport, { distance: 48, diagonalStart: true });
+            await expect(editor).not.toBeFocused();
+            await expect(editor).toContainText(WRAPPING_TEXT);
+            expect(await main.evaluate((element) => element.scrollTop)).toBe(pageScroll);
+            expect(await page.evaluate(() => window.scrollY)).toBe(0);
+            await page.screenshot({
+              path: testInfo.outputPath("mobile-reply-after-downward-swipe.png"),
+            });
+          } finally {
+            await session.detach();
+          }
+        },
+      });
+    } finally {
+      await post.deletePost();
+      await circle.deleteCircle();
+    }
+  });
+
+  test("mobile reply expands without moving its bottom edge and keeps drafts open", async ({
+    browser,
+    workspaceActors,
+  }, testInfo) => {
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
+    const post = await createPost({
+      authorMemberId: workspaceActors.admin.memberId,
+      circle,
+      title: `Compact mobile reply ${shortId()}`,
+    });
+
+    try {
+      await withMobileKeyboardContext({
+        browser,
+        workspaceActors,
+        run: async (page) => {
+          await post.navigateTo({ page });
+          const composer = page.getByTestId("post-floating-composer");
+          const editor = composer.getByRole("textbox");
+          const emoji = composer.getByRole("button", { name: "Insert emoji", exact: true });
+          await expect(emoji).toBeHidden();
+          await expect(composer.getByRole("button", { name: "Attach file" })).toBeVisible();
+          await expect(composer.getByTestId("sendReplyButton")).toBeVisible();
+          await page.screenshot({ path: testInfo.outputPath("mobile-reply-compact.png") });
+          const editorNode = await editor.elementHandle();
+
+          for (const inset of [300, 360, 300]) {
+            await editor.tap();
+            await expect(editor).toBeFocused();
+            await expect(emoji).toBeVisible();
+            await expect
+              .poll(() => composer.evaluate((element) => element.getBoundingClientRect().bottom))
+              .toBeCloseTo(VIEWPORT.height, 0);
+            await page.evaluate(
+              (value) => (window as unknown as KeyboardWindow).__setKeyboardInset(value),
+              inset,
+            );
+            await expect
+              .poll(() =>
+                composer.evaluate((element) => {
+                  const visibleViewport = window.visualViewport;
+                  return Math.abs(
+                    element.getBoundingClientRect().bottom -
+                      ((visibleViewport?.offsetTop ?? 0) + (visibleViewport?.height ?? 0)),
+                  );
+                }),
+              )
+              .toBeLessThanOrEqual(1);
+            await expectComposerBottomSteady(composer, () =>
+              editor.fill(`${WRAPPING_TEXT}\n${WRAPPING_TEXT}`),
+            );
+            await editor.blur();
+            await expect(editor).not.toBeFocused();
+            await expect(emoji).toBeVisible();
+            await expect(editor).toContainText(WRAPPING_TEXT);
+            await editor.fill("");
+            await editor.blur();
+            await expect(emoji).toBeHidden();
+            await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
+            await expect
+              .poll(() => composer.evaluate((element) => element.getBoundingClientRect().bottom))
+              .toBeGreaterThan(VIEWPORT.height - KEYBOARD_INSET);
+          }
+
+          await editor.tap();
+          await openKeyboard(page);
+          const resolve = composer.getByTestId("replyAndResolveToggle");
+          await expect(editor).toBeFocused();
+          await resolve.tap();
+          await expect(resolve).toHaveAttribute("aria-pressed", "true");
+          await expect(editor).toBeFocused();
+          await resolve.tap();
+          await expect(resolve).toHaveAttribute("aria-pressed", "false");
+          await expect(editor).toBeFocused();
+          await emoji.tap();
+          const emojiDrawer = page.getByRole("dialog", { name: "Insert emoji", exact: true });
+          const emojiSearch = emojiDrawer.getByPlaceholder("Search for an emoji...");
+          await expect(emojiDrawer).toBeVisible();
+          await expect(emojiSearch).not.toBeFocused();
+          await expect(
+            emojiDrawer.getByRole("button", { name: "Custom", exact: true }),
+          ).toBeFocused();
+          await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
+          await page.screenshot({ path: testInfo.outputPath("mobile-reply-emoji-drawer.png") });
+          await page.keyboard.press("Escape");
+          await expect(emojiDrawer).toBeHidden();
+          await expect(emoji).toBeFocused();
+          await emoji.tap();
+          await emojiSearch.fill("party popper");
+          await openKeyboard(page);
+          await expect(emojiSearch).toBeFocused();
+          const partyEmoji = emojiDrawer.getByRole("button", { name: "🎉", exact: true });
+          await expect(partyEmoji).toBeVisible();
+          await expect
+            .poll(() => partyEmoji.evaluate((element) => element.getBoundingClientRect().bottom))
+            .toBeLessThanOrEqual(VIEWPORT.height - KEYBOARD_INSET);
+          await page.screenshot({ path: testInfo.outputPath("mobile-reply-emoji-search.png") });
+          await partyEmoji.tap();
+          await expect(emojiDrawer).toBeHidden();
+          await expect(editor).toBeFocused();
+          await expect(editor).toContainText("🎉");
+          await emoji.tap();
+          await expect(emojiDrawer).toBeVisible();
+          await expect(
+            emojiDrawer.getByRole("button", { name: "Custom", exact: true }),
+          ).toBeFocused();
+          await page.keyboard.press("Escape");
+          await expect(emojiDrawer).toBeHidden();
+          await expect(emoji).toBeFocused();
+          await editor.fill("Keep this draft open");
+          await editor.blur();
+          await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
+          await expect(emoji).toBeVisible();
+          expect(await editorNode?.evaluate((element) => element.isConnected)).toBe(true);
+          await page.screenshot({ path: testInfo.outputPath("mobile-reply-draft-blurred.png") });
+          await resolve.tap();
+          await expect(editor).not.toBeFocused();
+          await resolve.tap();
+
+          await editor.fill(Array.from({ length: 16 }, () => WRAPPING_TEXT).join("\n"));
+          await openKeyboard(page);
+          const scrollbar = composer.locator("[data-scroll-area-scrollbar]");
+          const viewport = composer.locator("[data-scroll-area-viewport]");
+          await expect(scrollbar).toBeVisible();
+          await expect
+            .poll(() => viewport.evaluate((element) => element.scrollHeight > element.clientHeight))
+            .toBe(true);
+          await editor.blur();
+          await page.mouse.move(0, 0);
+          await expect(scrollbar).toBeVisible();
+          await page.screenshot({ path: testInfo.outputPath("mobile-reply-overflow.png") });
+          await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
+          const draftHeight = await viewport.evaluate((element) => element.clientHeight);
+          const fade = composer.locator(".composer-bottom-fade");
+          await editor.focus();
+          for (const step of [
+            { inset: 300, paneTop: 0, offsetTop: 0 },
+            { inset: 420, paneTop: 0, offsetTop: 0 },
+            { inset: 360, paneTop: -420, offsetTop: 0 },
+            { inset: 420, paneTop: -500, offsetTop: 80 },
+            { inset: 300, paneTop: -400, offsetTop: 0 },
+            { inset: 300, paneTop: 0, offsetTop: 0 },
+          ]) {
+            await page.locator("#main-content").evaluate((element, next) => {
+              element.style.top = `${next.paneTop}px`;
+              const keyboard = window as unknown as KeyboardWindow;
+              keyboard.__setVisualViewportOffsetTop(next.offsetTop);
+              keyboard.__setKeyboardInset(next.inset);
+            }, step);
+            await expect
+              .poll(() =>
+                composer.evaluate((element) => {
+                  const visibleViewport = window.visualViewport;
+                  return Math.abs(
+                    element.getBoundingClientRect().bottom -
+                      ((visibleViewport?.offsetTop ?? 0) + (visibleViewport?.height ?? 0)),
+                  );
+                }),
+              )
+              .toBeLessThanOrEqual(1);
+            await expect
+              .poll(() => fade.evaluate((element) => element.getBoundingClientRect().bottom))
+              .toBeGreaterThanOrEqual(VIEWPORT.height - 1);
+            await expect
+              .poll(() => viewport.evaluate((element) => element.clientHeight))
+              .toBe(draftHeight);
+          }
+          await editor.blur();
+          await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
+          await expect
+            .poll(() => viewport.evaluate((element) => element.clientHeight))
+            .toBe(draftHeight);
+          await editor.fill("");
+          await editor.blur();
+          await expect(scrollbar).toBeHidden();
+        },
+      });
+    } finally {
+      await post.deletePost();
+      await circle.deleteCircle();
+    }
+  });
+
+  test("reply controls preserve a closed keyboard and dismiss it after sending", async ({
+    browser,
+    workspaceActors,
+  }, testInfo) => {
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
+    const post = await createPost({
+      authorMemberId: workspaceActors.admin.memberId,
+      circle,
+      title: `Mobile reply focus ${shortId()}`,
+    });
+    const { rootReply } = await createCommentThread({
+      authorMemberId: workspaceActors.admin.memberId,
+      post,
+      rootContent: `Mobile reply target ${shortId()}`,
+    });
+
+    try {
+      await withMobileKeyboardContext({
+        browser,
+        workspaceActors,
+        run: async (page) => {
+          await post.navigateTo({ page });
+          const composer = page.getByTestId("post-floating-composer");
+          const editor = composer.getByRole("textbox");
+          const replyButton = page.locator(`#reply-${rootReply.id}`).getByRole("button", {
+            name: "Reply",
+            exact: true,
+          });
+          const clearTarget = composer.getByRole("button", {
+            name: "Reply to post instead",
+            exact: true,
+          });
+          await replyButton.tap();
+          await expect(editor).toBeFocused();
+          await editor.fill("Keep this draft while changing targets");
+          await openKeyboard(page);
+          await clearTarget.tap();
+          await expect(editor).toBeFocused();
+          await expect(editor).toHaveText("Keep this draft while changing targets");
+
+          await replyButton.tap();
+          await page
+            .locator(`#reply-${rootReply.id}`)
+            .getByText(/^Mobile reply target/)
+            .tap();
+          await expect(page.locator("[data-context-menu-trigger]:focus")).toHaveCount(0);
+          await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
+          await expect(editor).not.toBeFocused();
+          await page.screenshot({ path: testInfo.outputPath("mobile-thread-keyboard-closed.png") });
+          await clearTarget.tap();
+          await expect(editor).not.toBeFocused();
+          await expect(clearTarget).toBeHidden();
+          const moreOptions = page
+            .locator(`#reply-${rootReply.id}`)
+            .getByTestId("replyMoreOptions");
+          await moreOptions.tap();
+          const replyActions = page.getByRole("dialog", { name: "Reply actions", exact: true });
+          await expect(replyActions).toBeVisible();
+          await page.keyboard.press("Escape");
+          await expect(replyActions).toBeHidden();
+          await expect(moreOptions).toBeFocused();
+
+          const content = `Mobile reply sent ${shortId()}`;
+          await editor.fill(content);
+          await openKeyboard(page);
+          await page.screenshot({ path: testInfo.outputPath("mobile-reply-keyboard-open.png") });
+          await composer.getByTestId("sendReplyButton").tap();
+          await expect(editor).not.toBeFocused();
+          await expect(editor).toBeEmpty();
+          await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
+          await expect(
+            page.locator('[id^="reply-"]').filter({ hasText: content }).first(),
+          ).toBeVisible();
+          await awaitServerMutations(page);
+          await page.screenshot({ path: testInfo.outputPath("mobile-reply-sent.png") });
+        },
+      });
+    } finally {
+      await post.deletePost();
+      await circle.deleteCircle();
+    }
+  });
+
   test("restored post content and header stay inside the mobile keyboard viewport", async ({
     browser,
     workspaceActors,
