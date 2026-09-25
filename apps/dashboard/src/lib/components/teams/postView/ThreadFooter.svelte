@@ -22,5 +22,5 @@
 </script>
 
 {#if composer.floatingTargetId !== rootReplyId}
-  <TypersWrapper typers={typing.activeTypers} containerClass="px-2 pb-3 sm:px-4 sm:pb-4" />
+  <TypersWrapper typers={typing.activeTypers} containerClass="px-5 pb-5" />
 {/if}

@@ -71,7 +71,7 @@
       id={`reply-${reply.repliesToId}-subreply-${reply.id}`}
     >
       <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
-        <div class="relative flex px-3 sm:px-4">
+        <div class="relative flex px-5">
           <div class="flex min-w-0 flex-1 flex-col gap-2">
             <div class="flex w-full flex-row items-center gap-2">
               <RowAvatar

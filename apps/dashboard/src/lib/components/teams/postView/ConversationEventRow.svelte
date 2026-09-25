@@ -205,8 +205,8 @@
       class={cn(
         "mx-auto flex flex-col border-x",
         isSelectedThread ? "bg-brand-500/[0.08] dark:bg-brand-400/[0.08]" : "bg-muted/50",
-        isBlockStart && "rounded-t-lg border-t",
-        isBlockEnd && "rounded-b-lg border-b",
+        isBlockStart && "rounded-t-[32px] border-t",
+        isBlockEnd && "rounded-b-[32px] border-b",
       )}
       data-selected-thread={isSelectedThread}
       data-permalink-ring=""

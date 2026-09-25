@@ -77,10 +77,10 @@
     <DropdownContextMenu.Area
       disabled={isEditing}
       shouldOpen={shouldOpenRichContentContextMenu}
-      class={cn("pt-3 sm:pt-4", isEditing ? "pb-2" : "pb-3 sm:pb-4")}
+      class={cn("pt-5", isEditing ? "pb-2" : "pb-5")}
     >
       <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
-        <div class="relative flex items-center gap-1.5 px-3 sm:px-4">
+        <div class="relative flex items-center gap-2 px-5">
           <RowAvatar
             sizes="24px"
             memberId={reply.authorId}
@@ -129,7 +129,7 @@
         </div>
 
         {#if isEditing}
-          <EditCommentEditor class="mt-1 px-3 sm:px-4" commentId={reply.id} {editKey} />
+          <EditCommentEditor class="mt-1 px-5" commentId={reply.id} {editKey} />
         {:else}
           <MaybeStaticContent
             content={reply.content as JSONContent}
@@ -137,12 +137,12 @@
             config={READ_ONLY_RICH_TEXT_CONFIG}
             type="comments"
             imageColumn={REPLY_IMAGE_COLUMN}
-            class="mb-1 mt-1 px-3 text-base sm:px-4"
+            class="mb-1 mt-1 px-5 text-base"
           />
         {/if}
         {#if !isEditing}
           <ReplyHint postId={reply.postId} replyId={reply.id} />
-          <ReplyReactionList {reply} {teamId} live={interactive.ready} class="px-3 sm:px-4" />
+          <ReplyReactionList {reply} {teamId} live={interactive.ready} class="px-5" />
         {/if}
       </div>
     </DropdownContextMenu.Area>

@@ -82,7 +82,7 @@
 <div
   class={cn("reply-actions mt-auto flex w-full items-center justify-between gap-3 @md:gap-2", className)}
 >
-  <div class="composer-toolbar flex shrink-0 items-center gap-3 @md:gap-1">
+  <div class="composer-toolbar flex shrink-0 items-center gap-3 @md:gap-0">
     <Button
       variant="ghost"
       class="composer-action relative size-6 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -168,7 +168,7 @@
                 class={cn(
                   "composer-action resolve-toggle relative h-6 w-auto gap-0 rounded-full p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   resolveOnSend
-                    ? "bg-muted text-brand-400 hover:bg-muted/70"
+                    ? "bg-muted text-brand-400 hover:bg-muted/70 hover:text-brand-400"
                     : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                 )}
               >
@@ -191,7 +191,7 @@
       {/if}
     </div>
   </div>
-  <div class="composer-send shrink-0">
+  <div class="composer-send flex shrink-0">
     <ReplySendButton {onSend} {readyToSend} {sendsOnEnter} {resolveOnSend} />
   </div>
 </div>
@@ -220,7 +220,7 @@
   }
 
   .reply-actions {
-    --composer-control-size: 2rem;
+    --composer-control-size: 2.5rem;
     --composer-icon-size: 1.25rem;
     --composer-hit-outset: 0px;
   }
@@ -282,9 +282,16 @@
       transition: none;
     }
     .reply-actions {
-      --composer-control-size: 1.75rem;
+      --composer-control-size: 2.25rem;
       --composer-icon-size: 1.25rem;
       --composer-hit-outset: 0px;
+    }
+    .composer-send :global(button) {
+      width: 1.75rem;
+      height: 1.75rem;
+    }
+    .composer-send {
+      padding: 4px;
     }
   }
 

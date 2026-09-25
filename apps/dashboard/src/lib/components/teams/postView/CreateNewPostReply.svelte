@@ -93,7 +93,7 @@
     type: "comments",
     placeholder: "Leave a reply...",
     editorLabel: "Reply",
-    editorClass: "pl-3 pr-2 @md:px-4",
+    editorClass: "px-6",
     onSend: () => handleSend(),
     onEmptyEscape: () => {
       if (!targetId) return false;

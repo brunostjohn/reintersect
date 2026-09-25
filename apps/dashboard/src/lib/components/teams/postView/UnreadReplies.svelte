@@ -181,9 +181,13 @@
 </script>
 
 {#if controller && listReady}
-  <nav aria-label="Post navigation" data-testid="post-unread-navigation" class="relative shrink-0">
+  <nav
+    aria-label="Post navigation"
+    data-testid="post-unread-navigation"
+    class={cn("relative shrink-0", !unreadTarget && "mr-2 @md:mr-0")}
+  >
     <div
-      class={cn(POST_FLOATING_SURFACE_CLASS, "navigation-controls pointer-events-auto flex items-center gap-1 p-1 [&>button]:h-6 @md:[&>button]:h-7 [&>button]:text-sm @md:[&>button]:text-xs transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none")}
+      class={cn(POST_FLOATING_SURFACE_CLASS, "navigation-controls pointer-events-auto flex items-center gap-1 p-1 [&>button]:text-sm @md:[&>button]:text-xs transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none")}
     >
       <button
         type="button"
@@ -197,7 +201,7 @@
       </button>
       <button
         type="button"
-        class={cn(iconClass, unreadTarget && "hidden @md:inline-flex")}
+        class={cn(iconClass, unreadTarget ? "hidden @md:inline-flex" : "-m-1 size-8 @md:m-0 @md:size-7")}
         aria-label="Next thread"
         title="Next thread"
         disabled={busy || (controller.viewportPosition === null && threadAnchor === undefined && navigationAnchor === undefined)}

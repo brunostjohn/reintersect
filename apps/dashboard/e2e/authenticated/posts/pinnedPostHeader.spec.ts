@@ -295,7 +295,7 @@ for (const theme of ["light", "dark"] as const) {
             right: Math.round(card.x + card.width - actions.right),
           };
         })
-        .toEqual({ left: 8, right: 8 });
+        .toEqual({ left: 0, right: 0 });
 
       const responsivePath = testInfo.outputPath(`pinned-post-header-${theme}-${width}.png`);
       await page.screenshot({ path: responsivePath, animations: "disabled" });

@@ -100,7 +100,7 @@
 {/snippet}
 
 {#if visible}
-  <section class="px-3 sm:px-4" aria-labelledby={labelId}>
+  <section class="px-5" aria-labelledby={labelId}>
     <div class="overflow-hidden rounded-xl border">
       <div class="bg-muted/70 px-3 pb-2.5 pt-2">
         <div class="flex items-center gap-1.5">

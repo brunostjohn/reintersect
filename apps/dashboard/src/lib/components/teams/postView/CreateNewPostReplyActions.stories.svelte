@@ -27,9 +27,7 @@
   },
 )}
   <WorkspaceEmojiPickerPlayground>
-    <div
-      class="@container {options.width} rounded-lg border border-border/70 bg-muted/30 p-2 @sm:p-4"
-    >
+    <div class="@container {options.width} rounded-[32px] border border-border/70 bg-muted/30 p-4">
       <CreateNewPostReplyActions
         onSend={noop}
         onAttachFile={noop}

@@ -39,7 +39,10 @@
     class={cn("size-1.5 shrink-0 rounded-full bg-brand-600", inline && "dark:bg-brand-400")}
     aria-hidden="true"
   ></span>
-  <span class="tabular-nums">{@render children()}</span>
+  <span
+    class={cn("tabular-nums", inline && "translate-x-px -translate-y-px @md:translate-x-0 @md:translate-y-0")}
+    >{@render children()}</span
+  >
   {#if busy}
     <LoaderCircle
       class="size-3 shrink-0 animate-spin motion-reduce:animate-none"

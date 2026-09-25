@@ -69,7 +69,7 @@
 
 <div
   class={cn(
-    "relative -my-2.5 -mr-3.5 ml-auto flex shrink-0 items-center gap-0 lg:my-0 lg:mr-0 lg:gap-1 lg:absolute lg:right-0 lg:top-0 lg:px-3",
+    "relative -my-2.5 -mr-3.5 ml-auto flex shrink-0 items-center gap-0 lg:my-0 lg:mr-0 lg:gap-1 lg:absolute lg:right-0 lg:top-0 lg:px-5",
     !open && "lg:pointer-events-none lg:opacity-0 lg:focus-within:pointer-events-auto lg:focus-within:opacity-100"
   )}
 >

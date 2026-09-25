@@ -81,7 +81,7 @@
     <div
       class={cn(
         POST_FLOATING_SURFACE_CLASS,
-        "composer-target ml-auto flex max-w-full min-w-0 items-center pr-1 text-xs transition-colors duration-150 motion-reduce:transition-none",
+        "composer-target mr-auto flex max-w-full min-w-0 items-center pr-1 text-xs transition-colors duration-150 motion-reduce:transition-none",
       )}
     >
       <button
@@ -144,7 +144,7 @@
       <div
         class="composer-context relative grid min-w-0 items-center gap-x-2 gap-y-2.5 @md:gap-y-2"
       >
-        <div class="composer-typing min-w-0 empty:hidden">
+        <div class="composer-typing flex min-w-0 justify-end empty:hidden">
           {@render typing()}
         </div>
         <div
@@ -168,7 +168,7 @@
         {@render target()}
       </div>
       <div
-        class="composer-box relative flex flex-col border border-muted-foreground/25 pb-2.5 pt-2 focus-within:border-muted-foreground/40 @md:py-3"
+        class="composer-box relative flex flex-col overflow-hidden border border-muted-foreground/25 pb-4 focus-within:border-muted-foreground/40"
         class:composer-expanded={expanded}
       >
         <div
@@ -185,17 +185,17 @@
             bind:ref={editorScrollArea}
             type="auto"
             class="max-h-[min(var(--composer-mobile-max-height),var(--composer-mobile-available-height))] @md:max-h-[min(250px,var(--composer-available-height))] [&_[data-scroll-area-viewport]]:overscroll-contain [&_[data-scroll-area-viewport]]:[touch-action:pan-y_pinch-zoom]"
-            scrollbarYClasses="mr-1 w-1.5 border-0 p-0 [&_[data-scroll-area-thumb]]:bg-muted-foreground/40"
+            scrollbarYClasses="mt-4 mr-1 h-[calc(100%-1rem)] w-1.5 border-0 p-0 [&_[data-scroll-area-thumb]]:bg-muted-foreground/40"
           >
-            {@render editor()}
+            <div class="pt-4">
+              {@render editor()}
+            </div>
           </ScrollArea.Root>
         </div>
         <div class="composer-toolbar-space" aria-hidden="true">
-          <div class="overflow-hidden"><div class="h-[42px] @md:h-10"></div></div>
+          <div class="overflow-hidden"><div class="h-12 @md:h-11"></div></div>
         </div>
-        <div
-          class="composer-actions pointer-events-none absolute bottom-2.5 inset-x-2 @md:bottom-2"
-        >
+        <div class="composer-actions pointer-events-none absolute bottom-4 inset-x-4">
           {@render actions()}
         </div>
       </div>
@@ -224,19 +224,18 @@
   }
   .composer-box {
     --composer-resize-duration: 100ms;
-    border-radius: 28px;
+    border-radius: 36px;
     transition:
       border-radius var(--composer-resize-duration) cubic-bezier(0.23, 1, 0.32, 1),
       border-color 150ms;
   }
   .composer-expanded {
     --composer-resize-duration: 180ms;
-    border-radius: 24px;
+    border-radius: 32px;
   }
   .composer-editor {
     --composer-mobile-max-height: 176px;
-    padding: 4px 42px;
-    transition: padding var(--composer-resize-duration) cubic-bezier(0.23, 1, 0.32, 1);
+    padding: 8px 48px;
   }
   .composer-expanded .composer-editor {
     padding: 0;
@@ -256,12 +255,11 @@
   }
   @container (min-width: 28rem) {
     .composer-box {
-      border-radius: 24px;
+      border-radius: 32px;
       transition-property: border-color;
     }
     .composer-editor {
       padding: 0;
-      transition: none;
     }
     .composer-toolbar-space {
       grid-template-rows: 1fr;
@@ -270,27 +268,29 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .composer-box,
-    .composer-editor,
     .composer-toolbar-space {
       transition: none;
     }
   }
   .composer-context {
-    grid-template-columns: minmax(0, 1fr) fit-content(55%);
+    grid-template-columns: fit-content(55%) minmax(0, 1fr);
   }
   .composer-typing {
-    grid-column: 1;
+    grid-column: 2;
     grid-row: 1;
   }
   .composer-navigation {
     grid-column: 2;
     grid-row: 1;
   }
+  .composer-context:not(:has(.composer-target)) .composer-typing {
+    grid-column: 1;
+  }
   .composer-navigation:not(:has(button)) {
     display: none;
   }
   .composer-target {
-    grid-column: 2;
+    grid-column: 1;
     grid-row: 2;
   }
   .composer-context:has(.composer-target) .composer-typing {
@@ -336,7 +336,7 @@
       }
     }
     .composer-context {
-      grid-template-columns: minmax(0, 1fr) fit-content(75%);
+      grid-template-columns: fit-content(75%) minmax(0, 1fr);
     }
     .composer-navigation {
       grid-column: 1 / -1;
@@ -355,20 +355,21 @@
     }
     .composer-context:has(.composer-target) .composer-typing,
     .composer-typing {
+      grid-column: 3;
       grid-row: 1;
     }
     .composer-navigation {
       grid-column: 2;
     }
     .composer-target {
-      grid-column: 3;
+      grid-column: 1;
       grid-row: 1;
     }
     .composer-context:has(.composer-typing:empty) .composer-target {
-      grid-column: 3;
+      grid-column: 1;
     }
     .composer-context:not(:has(.composer-target)) .composer-typing {
-      grid-column: 1;
+      grid-column: 3;
     }
   }
   .composer-editor :global(.tiptap) {

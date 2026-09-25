@@ -40,8 +40,8 @@
 <Story asChild name="Compact inline unread above">
   {@render pill({
     direction: "above",
-    text: "3",
-    label: "3 unread, jump to first unread reply",
+    text: "1",
+    label: "1 unread, jump to first unread reply",
     inline: true,
   })}
 </Story>
@@ -58,8 +58,8 @@
 <Story asChild name="Compact inline unread below">
   {@render pill({
     direction: "below",
-    text: "3",
-    label: "3 unread, jump to first unread reply",
+    text: "1",
+    label: "1 unread, jump to first unread reply",
     inline: true,
   })}
 </Story>

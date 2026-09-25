@@ -63,7 +63,7 @@
   style={`left: ${bounds.left}px; top: ${bounds.top + 12}px; width: ${bounds.width}px;`}
 >
   <div
-    class="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-3 px-6 sm:px-8 lg:px-10"
+    class="mx-auto flex w-full max-w-screen-xl items-center justify-between gap-3 px-2 sm:px-6 lg:px-8"
   >
     {#if visible}
       <button
