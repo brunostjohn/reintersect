@@ -18,9 +18,7 @@
 </script>
 
 {#snippet body()}
-  {#if hover.open}
-    {@render children()}
-  {/if}
+  {@render children()}
 {/snippet}
 
 {#if isPhone.current && phoneDrawer}

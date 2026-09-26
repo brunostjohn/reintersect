@@ -475,7 +475,9 @@ lands. An editable chip's popover adds `ReferenceEditActions` (only in editors w
 `referenceBlock` node, so the agent prompt composer keeps a plain card): Show as block, Show as link, Copy link,
 and Remove. `ReferenceHoverCard` with `useReferenceHover` is the one hover shell: a 440 px popover
 after 700 ms on desktop that closes 120 ms after the pointer leaves, focus opens it, touch is ignored,
-and a phone gets a drawer. `ReferenceGlyph` picks the icon in one order: the loader while fetching,
+and a phone gets a drawer. The card's children stay mounted while bits-ui plays the exit animation
+(presence owns the unmount), so a closing card never fades on an empty shell; the test stub
+`referenceUiStub` mounts content only while open to stand in for that presence layer. `ReferenceGlyph` picks the icon in one order: the loader while fetching,
 the provider's status glyph, the stored favicon for a web page (falling back to a globe when the
 image fails), then the provider mark. No surface asks Google's favicon service. A Reintersect chip takes its label from `useReintersectReference` (the live conversation, decision, or agent chat title, or "Private conversation") when a Zero context is present, because its record row holds ids only.
 
@@ -533,7 +535,11 @@ fails. Enter in a reply while the menu is open never sends. The link bubble's
 accepts an http or https anchor that is not inside a chip, a block, a mention, or an agent citation;
 `useLinkPreview` listens on the content root for mouse and focus, builds a store per anchor lazily,
 and opens only once the record is `ready`, so a placeholder, an error, or a failed page shows
-nothing. `LinkPreviewHost` renders one hover card per root. `LinkHoverPreview` mounts it in the
+nothing. The 700 ms delay arms on a `pointermove` whose coordinates differ from the last pointer
+event, never on the `pointerover` alone, because the browser replays a synthetic move when a link
+lands under a resting pointer (pasting one, for instance) and that must not open a card; a link
+that leaves the document before the delay ends never opens, and `LinkHoverPreview` closes an open
+card as soon as its anchor is detached by a transaction (a pasted link turning into a chip). `LinkPreviewHost` renders one hover card per root. `LinkHoverPreview` mounts it in the
 editor after the plugin view exists and holds it back while this editor has a suggestion open or
 the selection sits inside the link; `MaybeStaticContent` mounts it for rendered posts, comments, and
 decisions.
