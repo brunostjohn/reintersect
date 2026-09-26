@@ -632,7 +632,7 @@ img.ProseMirror-separator {
   white-space: normal;
 }
 
-.tiptapEditor .node-quote .ProseMirror-selectednode .rei-quote {
+.tiptapEditor .ProseMirror-selectednode .rei-quote {
   margin-block: calc(var(--tiptap-paragraph-gap) - 4px);
   @apply -mx-1 rounded-lg bg-muted/40 p-1 ring-2 ring-ring;
 }
