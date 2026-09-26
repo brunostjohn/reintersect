@@ -12,21 +12,25 @@ import {
   settleSurface,
   smoothScrollMainTo,
   test,
+  VIRTUAL_SCROLLER_SELECTOR,
 } from "$e2e/fixtures/virtualLists";
 
 const scrollDmToFraction = (page: Page, fraction: number) =>
-  page.evaluate((target) => {
-    const row = document.querySelector("[data-vrow-index]");
-    const scroller = row?.closest(".overflow-y-auto");
-    if (!scroller) throw new Error("dm scroller missing");
-    scroller.scrollTop = scroller.scrollHeight * target;
-  }, fraction);
+  page.evaluate(
+    ({ target, scrollerSelector }) => {
+      const row = document.querySelector("[data-vrow-index]");
+      const scroller = row?.closest(scrollerSelector);
+      if (!scroller) throw new Error("dm scroller missing");
+      scroller.scrollTop = scroller.scrollHeight * target;
+    },
+    { target: fraction, scrollerSelector: VIRTUAL_SCROLLER_SELECTOR },
+  );
 
 const visibleOwnDmMessage = async (page: Page, excludeKey?: string) => {
   const found = await page.waitForFunction(
-    (excluded) => {
+    ({ excluded, scrollerSelector }) => {
       const row = document.querySelector("[data-vrow-index]");
-      const scroller = row?.closest(".overflow-y-auto");
+      const scroller = row?.closest(scrollerSelector);
       if (!scroller) return null;
       const bounds = scroller.getBoundingClientRect();
       for (const wrapper of document.querySelectorAll("[data-vrow-key]")) {
@@ -40,7 +44,7 @@ const visibleOwnDmMessage = async (page: Page, excludeKey?: string) => {
       }
       return null;
     },
-    excludeKey ?? null,
+    { excluded: excludeKey ?? null, scrollerSelector: VIRTUAL_SCROLLER_SELECTOR },
     { timeout: 20_000 },
   );
   return found.jsonValue() as Promise<string>;

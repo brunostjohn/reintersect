@@ -16,6 +16,12 @@ class CommentReadObserverStore {
   #inViewport = $state(false);
   #threshold = $state(0.5);
   #target = $state<HTMLElement | null>(null);
+  readonly #measuredTarget = $derived.by(() => {
+    const target = this.#target;
+    if (!(target && this.#unread.ready && this.#unread.wasUnread(this.#comment().id))) return null;
+
+    return target;
+  });
 
   readonly #attachment: Attachment<HTMLElement> = (target) => {
     this.#target = target;
@@ -28,23 +34,25 @@ class CommentReadObserverStore {
     this.#comment = getComment;
 
     $effect(() => {
-      const target = this.#target;
+      const target = this.#measuredTarget;
       const root = this.#shell.mainContent;
-      if (!(target && root && this.#unread.ready && this.#unread.wasUnread(getComment().id)))
-        return;
+      if (!(target && root)) return;
 
-      const insets = this.#visibility?.viewportInsets ?? { top: 0, bottom: 0 };
-      const measure = () => {
-        const { height } = target.getBoundingClientRect();
-        const available = Math.max(0, root.clientHeight - insets.top - insets.bottom);
-        this.#threshold =
-          height > 0 && available > 0 ? (0.5 * Math.min(height, available)) / height : 0.5;
-      };
+      const measure = () => untrack(() => this.#measure(target, root));
       measure();
       const resize = new ResizeObserver(measure);
       resize.observe(target);
       resize.observe(root);
       return () => resize.disconnect();
+    });
+
+    $effect(() => {
+      const target = this.#measuredTarget;
+      const root = this.#shell.mainContent;
+      if (!(target && root)) return;
+
+      this.#visibility?.viewportInsets;
+      untrack(() => this.#measure(target, root));
     });
 
     $effect(() => {
@@ -78,6 +86,14 @@ class CommentReadObserverStore {
         untrack(() => this.#reportRead());
       }
     });
+  }
+
+  #measure(target: HTMLElement, root: HTMLElement) {
+    const insets = this.#visibility?.viewportInsets ?? { top: 0, bottom: 0 };
+    const { height } = target.getBoundingClientRect();
+    const available = Math.max(0, root.clientHeight - insets.top - insets.bottom);
+    this.#threshold =
+      height > 0 && available > 0 ? (0.5 * Math.min(height, available)) / height : 0.5;
   }
 
   #reportRead() {

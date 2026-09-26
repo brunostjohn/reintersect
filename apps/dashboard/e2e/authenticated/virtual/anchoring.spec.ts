@@ -11,6 +11,7 @@ import {
   settleSurface,
   smoothScrollMainTo,
   test,
+  VIRTUAL_SCROLLER_SELECTOR,
 } from "$e2e/fixtures/virtualLists";
 import { MIGRATED_SURFACES } from "./migratedSurfaces";
 
@@ -145,11 +146,11 @@ test.describe("virtual list anchoring", () => {
     await settleSurface(virtualPage);
 
     for (let step = 0; step < 40; step++) {
-      await virtualPage.evaluate(() => {
+      await virtualPage.evaluate((scrollerSelector) => {
         const row = document.querySelector("[data-vrow-index]");
-        const scroller = row?.closest(".overflow-y-auto");
+        const scroller = row?.closest(scrollerSelector);
         if (scroller) scroller.scrollTop -= 620;
-      });
+      }, VIRTUAL_SCROLLER_SELECTOR);
       await virtualPage.waitForTimeout(45);
     }
     const postStop = await observeRowCls(virtualPage, 5000);

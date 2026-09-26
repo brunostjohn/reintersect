@@ -13,6 +13,7 @@ export const AGENT_KITCHEN_SINK_URL = "/agents/loadtestagentkitchensink";
 export const AGENT_PENDING_CHOICE_URL = "/agents/loadtestagentpendingchoice";
 export const AGENT_PENDING_CONNECT_URL = "/agents/loadtestagentpendingconnect";
 export const AGENT_CONVERSATIONS_URL = "/agents/all";
+export const VIRTUAL_SCROLLER_SELECTOR = ".overflow-y-auto, [data-scroll-area-viewport]";
 
 const PICSUM_PIXEL = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -272,11 +273,11 @@ export const observeParkStability = (
   options: { fraction: number; holdMs: number; graceMs: number },
 ): Promise<ParkStabilityResult> =>
   page.evaluate(
-    ({ fraction, holdMs, graceMs }) =>
+    ({ fraction, holdMs, graceMs, scrollerSelector }) =>
       new Promise<ParkStabilityResult>((resolve) => {
         const anyRow = document.querySelector("[data-vrow-index]");
         const scroller =
-          anyRow?.closest(".overflow-y-auto") ?? document.getElementById("main-content");
+          anyRow?.closest(scrollerSelector) ?? document.getElementById("main-content");
         if (!scroller) throw new Error("no scroller found");
         const frames: {
           t: number;
@@ -428,7 +429,7 @@ export const observeParkStability = (
           });
         };
       }),
-    options,
+    { ...options, scrollerSelector: VIRTUAL_SCROLLER_SELECTOR },
   );
 
 export const realRowKeys = (page: Page) =>

@@ -762,7 +762,7 @@ test.describe("Mobile keyboard typing stability", () => {
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
-    await sendMessage({ page, content: WRAPPING_TEXT.repeat(40) });
+    await sendMessage({ page, content: `${WRAPPING_TEXT.repeat(40)} ${shortId()}` });
 
     const composer = page.getByRole("group", { name: "Message composer", exact: true });
     await expect(composer).toHaveCSS("border-top-left-radius", "24px");
@@ -794,7 +794,7 @@ test.describe("Mobile keyboard typing stability", () => {
       workspaceActors,
       run: async (page) => {
         await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
-        await sendMessage({ page, content: WRAPPING_TEXT.repeat(20) });
+        await sendMessage({ page, content: `${WRAPPING_TEXT.repeat(20)} ${shortId()}` });
 
         const composer = page.getByRole("group", { name: "Message composer", exact: true });
         const sendButton = page.getByTestId("sendMessageButton");

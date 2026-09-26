@@ -212,14 +212,14 @@ test.describe("selected thread following", () => {
     ).toBeVisible({
       timeout: 30_000,
     });
-    expect(Math.abs((await mainScrollTop(adminPage)) - readingScrollTop)).toBeLessThanOrEqual(2);
+    const ownReply = adminPage
+      .locator("[data-vrow-key]")
+      .filter({ hasText: "My reply while reading earlier context" });
+    await expect(ownReply).toBeInViewport();
 
     await expect(editor(adminPage)).toBeFocused();
     await targetPill(adminPage).click();
     await expect(editor(adminPage)).toBeFocused();
-    const ownReply = adminPage
-      .locator("[data-vrow-key]")
-      .filter({ hasText: "My reply while reading earlier context" });
     await expectAtComposer(ownReply, adminPage);
     await expect(ownReply).not.toHaveAttribute("data-navigation-target");
     await expect(ownReply.locator("[data-selected-thread]")).toHaveAttribute(

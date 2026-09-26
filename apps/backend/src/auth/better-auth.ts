@@ -97,6 +97,7 @@ const preparedMember = drizzle.query.Member.findFirst({
   where: {
     userId: sql.placeholder("userId"),
   },
+  orderBy: { createdAt: "asc" },
 }).prepare();
 
 const preparedOrganization = drizzle.query.Member.findFirst({
