@@ -74,7 +74,7 @@
       {width}
       height={TEXT_REACTION_BUBBLE_HEIGHT_PX}
       viewBox="0 0 {width} {TEXT_REACTION_BUBBLE_HEIGHT_PX}"
-      class="pointer-events-none absolute inset-0 overflow-visible fill-background stroke-border/70 drop-shadow-sm transition-colors group-hover:fill-muted group-hover:stroke-border group-data-[active=true]:fill-muted group-data-[active=true]:stroke-border"
+      class="pointer-events-none absolute inset-0 overflow-visible fill-[var(--text-reaction-marker-surface,hsl(var(--background)))] stroke-border/70 drop-shadow-sm transition-colors group-hover:fill-muted group-hover:stroke-border group-data-[active=true]:fill-muted group-data-[active=true]:stroke-border"
     >
       <path d={outline} stroke-width="1" stroke-linejoin="miter" />
     </svg>
@@ -83,7 +83,7 @@
     <span
       aria-hidden="true"
       class={cn(
-        "relative flex size-[18px] items-center justify-center rounded-full bg-background text-[13px] leading-none ring-1 ring-background transition-colors group-hover:bg-muted group-hover:ring-muted group-data-[active=true]:bg-muted group-data-[active=true]:ring-muted",
+        "relative flex size-[18px] items-center justify-center rounded-full bg-[var(--text-reaction-marker-surface,hsl(var(--background)))] text-[13px] leading-none ring-1 ring-[color:var(--text-reaction-marker-surface,hsl(var(--background)))] transition-colors group-hover:bg-muted group-hover:ring-muted group-data-[active=true]:bg-muted group-data-[active=true]:ring-muted",
         index > 0 && "-ml-[5px]",
       )}
     >
