@@ -187,6 +187,7 @@ const keepsAnchor = ({ anchor, box }: MarkerCandidate) =>
 const withinBounds = ({ box }: MarkerCandidate, bounds: MarkerRect, maxRight: number) =>
   box.left >= bounds.left &&
   box.left + box.width <= maxRight &&
+  box.top >= bounds.top - TEXT_REACTION_MARKER_GAP_PX &&
   box.top + box.height <= bounds.bottom + TEXT_REACTION_MARKER_GAP_PX;
 
 const slidCandidates = (
@@ -236,9 +237,11 @@ const candidates = ({ rects, obstacles, bounds, maxRight, width }: CandidatesOpt
       ];
     }),
     Option.getOrElse((): MarkerCandidate[] => []),
-    Array.filter(
-      (candidate) => candidate.placement === "above" || withinBounds(candidate, bounds, maxRight),
-    ),
+    Array.partition((candidate) => withinBounds(candidate, bounds, maxRight)),
+    ([outside, inside]) => [
+      ...inside,
+      ...Array.filter(outside, (candidate) => candidate.placement === "above"),
+    ],
   );
 };
 

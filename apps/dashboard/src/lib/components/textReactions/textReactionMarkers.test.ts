@@ -7,6 +7,7 @@ import {
   markerReactionCount,
   placeMarker,
   selectMarkerEmojis,
+  TEXT_REACTION_MARKER_GAP_PX,
 } from "./textReactionMarkers.ts";
 
 const row = (emoji: string, reactors: number): TextReactionGroupRow => ({
@@ -84,7 +85,7 @@ describe("placeMarker", () => {
   const width = 60;
   const lineOne = box(120, 60, 370, 20);
 
-  it("sits above the range end when nothing is above it", () => {
+  it("keeps a first-line bubble inside the body when the line has room", () => {
     const position = placeMarker({
       rects: [rect(120, 60, 200, 20), rect(300, 100, 0, 20)],
       obstacles: [],
@@ -93,12 +94,40 @@ describe("placeMarker", () => {
       width,
     });
 
-    expect(position).toEqual(
-      Option.some({ placement: "above", box: box(190, -18, 60, 22), tail: { x: 30, y: 0 } }),
+    expect(Option.map(position, ({ placement }) => placement)).toEqual(Option.some("beside"));
+    expect(Option.map(position, ({ box }) => box.top >= -TEXT_REACTION_MARKER_GAP_PX)).toEqual(
+      Option.some(true),
     );
   });
 
-  it("moves above an earlier line of the range when text sits above the last line", () => {
+  it("sits above the range end when the range is below the first line", () => {
+    const position = placeMarker({
+      rects: [rect(120, 100, 200, 20)],
+      obstacles: [],
+      origin,
+      bounds,
+      width,
+    });
+
+    expect(position).toEqual(
+      Option.some({ placement: "above", box: box(190, 22, 60, 22), tail: { x: 30, y: 0 } }),
+    );
+  });
+
+  it("overhangs above only when the first line leaves no room", () => {
+    const position = placeMarker({
+      rects: [rect(120, 60, 370, 20)],
+      obstacles: [lineOne, box(120, 86, 370, 20)],
+      origin,
+      bounds,
+      width,
+      maxRight: 500,
+    });
+
+    expect(Option.map(position, ({ placement }) => placement)).toEqual(Option.some("above"));
+  });
+
+  it("prefers a spot inside the body over the first line's overhang", () => {
     const position = placeMarker({
       rects: [rect(300, 60, 190, 20), rect(120, 86, 100, 20)],
       obstacles: [lineOne, box(120, 86, 100, 20)],
@@ -107,9 +136,7 @@ describe("placeMarker", () => {
       width,
     });
 
-    expect(position).toEqual(
-      Option.some({ placement: "above", box: box(340, -18, 60, 22), tail: { x: 42, y: 0 } }),
-    );
+    expect(Option.map(position, ({ placement }) => placement)).toEqual(Option.some("beside"));
   });
 
   it("sits beside the range end when its line is free after it", () => {
