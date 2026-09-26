@@ -1257,7 +1257,7 @@ The hosts around the editor:
 - **Palette.** The Links category, `LinkRow` (the stored page image in the leading box with the
   favicon beside the site name, or the favicon alone as the image when the page has none), and the
   answer card's `link` citations, which lead with the favicon when the document carries one and
-  show the page title as a plain link; see [Search palette](#search-palette). Inside a reply thread the reference block frame fills from `--thread-surface`, the composed thread colour `ConversationEventRow` publishes (brand tint on the selected thread, the muted mix elsewhere) and that `TextReactionMarker` bubbles use too; on the post body the variable is unset and the frame falls back to the page background.
+  show the page title as a plain link; see [Search palette](#search-palette). Inside a reply thread the reference block frame fills from `--thread-surface`, the composed thread colour `ConversationEventRow` publishes (brand tint on the selected thread, the muted mix elsewhere) and that `TextReactionMarker` bubbles use too; on the post body the variable is unset and the frame falls back to the page background. The same block also publishes `--thread-edge`, `--thread-edge-strong` and `--thread-rule` (card-foreground at 15, 25 and 10%); reference block frames, panels, dividers, footers, pills and reaction bubbles read those with their original border tokens as the fallback, so edges are only stronger inside a reply thread.
 
 Granola notes ride the same adapter with less of it. `resolve` answers a `/t/<token>` share target
 with the note's canonical `/d/<id>` url, which is what lets a pasted share link in a post or reply
