@@ -73,6 +73,21 @@ const textObstacles = (container: HTMLElement): readonly MarkerBox[] => {
   });
 };
 
+const BLOCK_OBSTACLE_SELECTOR = "[data-quote], pre, figure, img, video, table, hr"; // i18n-ignore: CSS selector
+
+const blockObstacles = (container: HTMLElement): readonly MarkerBox[] =>
+  Array.filterMap(
+    Array.fromIterable(container.querySelectorAll(BLOCK_OBSTACLE_SELECTOR)),
+    (element) => {
+      const rect = element.getBoundingClientRect();
+
+      return Option.liftPredicate(
+        { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+        () => rect.width > 0 && rect.height > 0,
+      );
+    },
+  );
+
 interface OpenPoint {
   x: number;
   y: number;
@@ -211,7 +226,10 @@ export const useTextReactionAnchors = (get: () => TextReactionAnchorsInput) => {
       bounds.right + TEXT_REACTION_MARKER_GUTTER_PX,
       container.ownerDocument.documentElement.clientWidth - TEXT_REACTION_MARKER_GAP_PX,
     );
-    const initial: MarkerPlacementState = { positions: [], obstacles: textObstacles(container) };
+    const initial: MarkerPlacementState = {
+      positions: [],
+      obstacles: [...textObstacles(container), ...blockObstacles(container)],
+    };
     const placed = Array.reduce(current.resolved, initial, (state, { key }) =>
       pipe(
         Option.fromNullable(groups.find((group) => group.key === key)),

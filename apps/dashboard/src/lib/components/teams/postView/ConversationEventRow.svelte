@@ -291,8 +291,8 @@
       class={cn(
         "relative mx-auto flex flex-col border-x",
         isSelectedThread
-          ? "bg-brand-500/[0.08] [--text-reaction-marker-surface:color-mix(in_srgb,theme(colors.brand.500)_8%,theme(colors.background.DEFAULT))] dark:bg-brand-400/[0.08] dark:[--text-reaction-marker-surface:color-mix(in_srgb,theme(colors.brand.400)_8%,theme(colors.background.DEFAULT))]"
-          : "bg-muted/50 [--text-reaction-marker-surface:color-mix(in_srgb,theme(colors.muted.DEFAULT)_50%,theme(colors.background.DEFAULT))]",
+          ? "bg-brand-500/[0.08] [--thread-surface:color-mix(in_srgb,theme(colors.brand.500)_8%,theme(colors.background))] dark:bg-brand-400/[0.08] dark:[--thread-surface:color-mix(in_srgb,theme(colors.brand.400)_8%,theme(colors.background))]"
+          : "bg-muted/50 [--thread-surface:color-mix(in_srgb,theme(colors.muted.DEFAULT)_50%,theme(colors.background))]",
         isBlockStart && "rounded-t-3xl border-t",
         isBlockEnd && "rounded-b-3xl border-b",
       )}
