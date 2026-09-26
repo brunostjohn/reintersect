@@ -40,13 +40,27 @@ class SidebarState {
   }
 
   setOpenMobile = (value: boolean) => {
+    if (value) blurFocusedEditable();
     this.openMobile = value;
   };
 
-  toggle = () =>
-    // biome-ignore lint/suspicious/noAssignInExpressions: this aint written by me, i aint touching this
-    this.#isTabletOrBelow.current ? (this.openMobile = !this.openMobile) : this.setOpen(!this.open);
+  toggle = () => {
+    if (this.#isTabletOrBelow.current) {
+      this.setOpenMobile(!this.openMobile);
+      return;
+    }
+
+    this.setOpen(!this.open);
+  };
 }
+
+const blurFocusedEditable = () => {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) return;
+  if (!(active.isContentEditable || active.matches("input, textarea, select"))) return;
+
+  active.blur();
+};
 
 const SYMBOL_KEY = "scn-sidebar";
 

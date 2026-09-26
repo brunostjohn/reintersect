@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { createAIContext } from "@ai-sdk/svelte";
-  import { IsPhone, IsTabletOrBelow, KeyboardInset, Sidebar } from "@reintersect/ui";
+  import { IsTabletOrBelow, Sidebar } from "@reintersect/ui";
   import { createHotkey } from "@tanstack/svelte-hotkeys";
   import { useQueryClient } from "@tanstack/svelte-query";
   import { onMount, untrack } from "svelte";
@@ -92,13 +92,6 @@
   setIdleContext();
   setRealtimeActivityContext();
   const isTabletOrBelow = new IsTabletOrBelow();
-  const isPhone = new IsPhone();
-  const keyboardInset = new KeyboardInset();
-  const mainKeyboardPadding = $derived(
-    isPhone.current && keyboardInset.scrollPadding > 0
-      ? `max(0px, calc(100dvh - ${Math.max(window.innerHeight, document.documentElement.clientHeight) - keyboardInset.scrollPadding}px))`
-      : undefined,
-  );
 
   onMount(() => {
     if (page.url.searchParams.get("subscribed") === "true") {
@@ -146,7 +139,7 @@
             <Notifier />
             <Sidebar.Provider
               style="--sidebar-width: 18rem; --sidebar-width-mobile: 18rem;"
-              class="h-dvh min-h-0 overflow-hidden bg-background desktop:!bg-transparent"
+              class="h-full min-h-0 overflow-hidden bg-background desktop:!bg-transparent"
             >
               {#if isDesktop.current}
                 <DesktopHistoryNavigation />
@@ -196,7 +189,6 @@
                   <main
                     bind:this={appShell.mainContent}
                     style:--mobile-topbar-offset="calc(3.5rem + env(safe-area-inset-top, 0px))"
-                    style:padding-bottom={mainKeyboardPadding}
                     class="relative min-h-0 w-full flex-1 scroll-pb-[max(1rem,env(safe-area-inset-bottom))] overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-gutter:stable] bg-background lg:pt-0 desktop:max-h-full desktop:border desktop:border-border/70 scroll-pt-14 pt-14"
                     id="main-content"
                   >

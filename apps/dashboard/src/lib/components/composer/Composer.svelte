@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ComposerCloseReason } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { Dialog, Drawer, IsPhone, KeyboardInset } from "@reintersect/ui";
+  import { Dialog, Drawer, IsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { createHotkey } from "@tanstack/svelte-hotkeys";
   import { tick, untrack } from "svelte";
@@ -19,7 +19,6 @@
   let sessionRef = $state<ComposerSessionRef | null>(null);
   let finalizing = false;
   const isPhone = new IsPhone();
-  const keyboardInset = new KeyboardInset();
   const activeCircle = useActiveCircle();
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
   const sessionKey = $derived(
@@ -100,8 +99,6 @@
   <Drawer.Root
     bind:open={() => open, handleDialogOpenChange}
     handleOnly
-    noBodyStyles
-    repositionInputs={false}
     shouldScaleBackground={false}
   >
     <Drawer.Content
@@ -109,14 +106,13 @@
       onClosed={handleClosed}
       onEscapeKeydown={(event) => event.preventDefault()}
       onInteractOutside={(event) => event.preventDefault()}
-      class="isolate left-0 top-0 mt-0 h-[100dvh] max-h-[100dvh] w-screen overflow-hidden overscroll-none rounded-none border-0 p-0 [touch-action:pan-y]"
+      class="isolate left-0 top-0 mt-0 h-full max-h-full w-screen overflow-hidden overscroll-none rounded-none border-0 p-0 [touch-action:pan-y]"
     >
       <Drawer.Title class="sr-only">{m.common_labels_new_conversation()}</Drawer.Title>
       {#key sessionKey}
         <PostComposerSession
           bind:this={sessionRef}
           source={composerState.source}
-          {keyboardInset}
           circles={circlesQuery.current ?? []}
           {finalizeClose}
         />
@@ -132,14 +128,13 @@
         event.preventDefault();
         requestClose("passive");
       }}
-      class="top-[50%] max-h-[calc(100dvh-2rem)] w-[min(calc(100vw-2rem),48rem)] max-w-none overflow-visible p-3 sm:rounded-xl"
+      class="top-[50%] max-h-[calc(100%-2rem)] w-[min(calc(100vw-2rem),48rem)] max-w-none overflow-visible p-3 sm:rounded-xl"
     >
       <Dialog.Title class="sr-only">{m.common_labels_new_conversation()}</Dialog.Title>
       {#key sessionKey}
         <PostComposerSession
           bind:this={sessionRef}
           source={composerState.source}
-          {keyboardInset}
           circles={circlesQuery.current ?? []}
           {finalizeClose}
         />

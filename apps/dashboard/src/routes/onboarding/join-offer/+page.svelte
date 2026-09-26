@@ -26,7 +26,7 @@
 </script>
 
 {#if authQuery.isPending}
-  <AuthCheckLoading class="min-h-svh" />
+  <AuthCheckLoading class="min-h-full" />
 {:else if offer}
   <JoinOfferCard {offer} {email} />
 {/if}

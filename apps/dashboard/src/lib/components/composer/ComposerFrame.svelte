@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { TiptapController } from "@reintersect/tiptap-svelte";
-  import type { KeyboardInset } from "@reintersect/ui";
   import type { queries } from "@reintersect/zero";
   import type { Snippet } from "svelte";
   import type { EmojiPick } from "$lib/customEmoji";
@@ -21,7 +20,6 @@
 
   interface Props {
     mobile: boolean;
-    keyboardInset: KeyboardInset;
     titleEditor: TiptapController;
     contentEditor: TiptapController;
     circles: NonNullable<QueryResultType<typeof queries.circles.myCircles>>;
@@ -37,7 +35,6 @@
 
   const {
     mobile,
-    keyboardInset,
     titleEditor,
     contentEditor,
     circles,
@@ -84,7 +81,6 @@
     <div
       {...testIdProps("mobilePostComposerHeader")}
       class="absolute inset-x-0 top-0 z-20 bg-background pb-3"
-      style:transform={`translate3d(0, ${keyboardInset.viewportOffsetTop}px, 0)`}
       {@attach measureMobileComposerHeader}
     >
       <div
@@ -105,9 +101,9 @@
     <div
       {...testIdProps("mobilePostComposerScroller")}
       class="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-none"
-      style:padding-bottom={`calc(env(safe-area-inset-bottom) + 1.5rem + ${keyboardInset.scrollPadding}px)`}
+      style:padding-bottom="calc(var(--viewport-safe-bottom, 0px) + 1.5rem)"
       style:padding-top={`${mobileComposerHeaderHeight}px`}
-      style:scroll-padding-top={`${keyboardInset.viewportOffsetTop + mobileComposerHeaderHeight}px`}
+      style:scroll-padding-top={`${mobileComposerHeaderHeight}px`}
     >
       <div class="mb-4 flex w-full min-w-0 flex-col overflow-x-hidden">
         <div class="pt-4">

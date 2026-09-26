@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import type { KeyboardInset } from "@reintersect/ui";
   import type { queries } from "@reintersect/zero";
   import type { ComposerCloseReason, ResolvedComposerSource } from "./types";
   import { m } from "@reintersect/copy/messages";
@@ -22,12 +21,11 @@
 
   interface Props {
     source: ResolvedComposerSource;
-    keyboardInset: KeyboardInset;
     circles: NonNullable<QueryResultType<typeof queries.circles.myCircles>>;
     finalizeClose: (reason: ComposerCloseReason) => void;
   }
 
-  const { source, keyboardInset, circles, finalizeClose }: Props = $props();
+  const { source, circles, finalizeClose }: Props = $props();
 
   const isPhone = new IsPhone();
   const auth = useAuthContext();
@@ -118,7 +116,6 @@
 <ComposerFrame
   bind:this={frameRef}
   mobile={isPhone.current}
-  {keyboardInset}
   {titleEditor}
   {contentEditor}
   {circles}

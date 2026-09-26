@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
-  import type { KeyboardInset } from "@reintersect/ui";
   import type { queries as zeroQueries } from "@reintersect/zero";
   import type {
     ComposerCloseReason,
@@ -20,12 +19,11 @@
 
   interface Props {
     source: ComposerSource;
-    keyboardInset: KeyboardInset;
     circles: NonNullable<QueryResultType<typeof zeroQueries.circles.myCircles>>;
     finalizeClose: (reason: ComposerCloseReason) => void;
   }
 
-  const { source, keyboardInset, circles, finalizeClose }: Props = $props();
+  const { source, circles, finalizeClose }: Props = $props();
 
   const dismiss = () => finalizeClose("dismissed");
 
@@ -52,13 +50,7 @@
 </script>
 
 {#if resolvedSource}
-  <PostComposerRuntime
-    bind:this={runtimeRef}
-    source={resolvedSource}
-    {keyboardInset}
-    {circles}
-    {finalizeClose}
-  />
+  <PostComposerRuntime bind:this={runtimeRef} source={resolvedSource} {circles} {finalizeClose} />
 {:else if draftQuery.error}
   <DraftErrorState
     message={m.composer_draft_load_failed()}

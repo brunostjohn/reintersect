@@ -56,7 +56,7 @@
 
 {#if redirectChecked}
   <div
-    class="flex h-svh shrink-0 flex-col items-center overflow-y-auto bg-[linear-gradient(hsl(var(--background)),hsl(var(--background)))] desktop:bg-none p-6 md:p-10"
+    class="flex h-full shrink-0 flex-col items-center overflow-y-auto bg-[linear-gradient(hsl(var(--background)),hsl(var(--background)))] desktop:bg-none p-6 md:p-10"
   >
     <div
       class="my-auto w-full shrink-0"
@@ -67,6 +67,6 @@
   </div>
 {:else}
   <AuthCheckLoading
-    class="min-h-svh !bg-transparent bg-[linear-gradient(hsl(var(--background)),hsl(var(--background)))] desktop:bg-none"
+    class="min-h-full !bg-transparent bg-[linear-gradient(hsl(var(--background)),hsl(var(--background)))] desktop:bg-none"
   />
 {/if}

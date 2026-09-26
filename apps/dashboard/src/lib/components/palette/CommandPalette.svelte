@@ -112,7 +112,7 @@
   >
     <Drawer.Content
       hideHandle
-      class="left-0 top-0 mt-0 h-[100dvh] max-h-[100dvh] w-screen overflow-hidden rounded-none border-0 bg-primary-foreground p-0 pt-[env(safe-area-inset-top)] text-primary"
+      class="left-0 top-0 mt-0 h-full max-h-full w-screen overflow-hidden rounded-none border-0 bg-primary-foreground p-0 pt-[env(safe-area-inset-top)] text-primary"
     >
       <Drawer.Title class="sr-only">{m.palette_title()}</Drawer.Title>
       <Drawer.Description class="sr-only">

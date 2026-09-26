@@ -140,10 +140,10 @@
 
 {#if redirectChecked && routeDecision.status === "ready"}
   <UserPreferencesProvider>
-    <div class="flex h-dvh w-full flex-col overflow-y-auto overscroll-contain">
+    <div class="flex h-full w-full flex-col overflow-y-auto overscroll-contain">
       {@render children()}
     </div>
   </UserPreferencesProvider>
 {:else}
-  <AuthCheckLoading class="min-h-svh" />
+  <AuthCheckLoading class="min-h-full" />
 {/if}

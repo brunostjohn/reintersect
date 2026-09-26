@@ -2,6 +2,7 @@ import type { WorkspaceActors } from "$e2e/fixtures/workspaceActors";
 import { type Browser, devices, expect, type Locator, type Page } from "@playwright/test";
 import {
   awaitServerMutations,
+  connectFixtureModelAuth,
   conversationWith,
   createCircle,
   createCommentThread,
@@ -147,6 +148,62 @@ const expectComposerBottomSteady = async (composer: Locator, interact: () => Pro
   expectSteady(bottoms);
 };
 
+interface PanComposerOptions {
+  page: Page;
+  composer: Locator;
+  editor: Locator;
+  expectedBottom: number;
+}
+
+const panEmptyAndPopulatedComposer = async ({
+  page,
+  composer,
+  editor,
+  expectedBottom,
+}: PanComposerOptions) => {
+  for (const draft of ["", "A stable draft"]) {
+    await editor.fill(draft);
+    for (const offsetTop of [0, 150, 300, 0]) {
+      await panVisualViewport(page, offsetTop);
+      await expect(page.locator("body")).toHaveCSS(
+        "transform",
+        `matrix(1, 0, 0, 1, 0, ${offsetTop})`,
+      );
+      await expect
+        .poll(() =>
+          composer.evaluate(
+            (element) =>
+              element.getBoundingClientRect().bottom - document.body.getBoundingClientRect().top,
+          ),
+        )
+        .toBeCloseTo(expectedBottom, 0);
+      await expect(page.locator("#main-content")).toHaveJSProperty("scrollTop", 0);
+    }
+  }
+};
+
+const swipeEmptyComposer = async (page: Page, editor: Locator) => {
+  const session = await page.context().newCDPSession(page);
+  const box = await editor.boundingBox();
+  if (!box) throw new Error("Empty composer must be visible");
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  for (const distance of [-64, 64]) {
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    for (const fraction of [0.25, 0.5, 0.75, 1]) {
+      await session.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: y + distance * fraction }],
+      });
+    }
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+  await session.detach();
+};
+
 const caretBottom = (editor: Locator) =>
   editor.evaluate((element) => {
     const selection = window.getSelection();
@@ -281,8 +338,10 @@ test.describe("Mobile keyboard typing stability", () => {
 
   test("composers respect safe areas without stacking them above the keyboard", async ({
     browser,
+    browserName,
     workspaceActors,
   }) => {
+    test.skip(browserName !== "chromium", "Safe-area inset emulation requires Chromium CDP");
     const circle = await createCircle({
       organizationId: workspaceActors.workspace.id,
       ownerMemberId: workspaceActors.admin.memberId,
@@ -323,10 +382,12 @@ test.describe("Mobile keyboard typing stability", () => {
           await expect(dm.locator("..")).toHaveCSS("padding-bottom", "8px");
           await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
 
+          await connectFixtureModelAuth({ userId: workspaceActors.admin.userId });
           await page.goto("/agents");
           const agent = page.getByRole("region", { name: "Message composer", exact: true });
           await expect(agent).toBeVisible();
           await expect(agent).toHaveCSS("padding-bottom", "34px");
+          await agent.getByRole("textbox").tap();
           await openKeyboard(page);
           await expect(agent).toHaveCSS("padding-bottom", "12px");
           await page.evaluate(() =>
@@ -534,8 +595,14 @@ test.describe("Mobile keyboard typing stability", () => {
               )
               .toBeLessThanOrEqual(1);
             await expect
-              .poll(() => fade.evaluate((element) => element.getBoundingClientRect().bottom))
-              .toBeGreaterThanOrEqual(VIEWPORT.height - 1);
+              .poll(() =>
+                fade.evaluate(
+                  (element) =>
+                    element.getBoundingClientRect().bottom -
+                    document.body.getBoundingClientRect().bottom,
+                ),
+              )
+              .toBeGreaterThanOrEqual(-1);
             await expect
               .poll(() => viewport.evaluate((element) => element.clientHeight))
               .toBe(draftHeight);
@@ -785,6 +852,58 @@ test.describe("Mobile keyboard typing stability", () => {
       .toEqual({ overlap: 24, trackOverlap: 0 });
   });
 
+  for (const [surface, width] of [
+    ["agent", 390],
+    ["DM", 390],
+    ["agent", 820],
+  ] as const) {
+    test(`${surface} composer follows the visible keyboard edge at ${width}px while the viewport pans`, async ({
+      browser,
+      browserName,
+      workspaceActors,
+    }) => {
+      await withMobileKeyboardContext({
+        browser,
+        workspaceActors,
+        run: async (page) => {
+          await page.setViewportSize({ width, height: VIEWPORT.height });
+          if (surface === "agent") {
+            await connectFixtureModelAuth({ userId: workspaceActors.admin.userId });
+            await page.goto("/agents");
+          } else
+            await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({
+              page,
+            });
+
+          const composer = page.getByRole(surface === "agent" ? "region" : "group", {
+            name: "Message composer",
+            exact: true,
+          });
+          const editor = composer.getByRole("textbox");
+          await expect(editor).toBeVisible();
+          await editor.tap();
+          await openKeyboard(page);
+
+          if (browserName === "chromium") await swipeEmptyComposer(page, editor);
+
+          await panEmptyAndPopulatedComposer({
+            page,
+            composer,
+            editor,
+            expectedBottom: VIEWPORT.height - KEYBOARD_INSET - (surface === "DM" ? 8 : 0),
+          });
+
+          await editor.pressSequentially(" still editable");
+          await expect(editor).toHaveText("A stable draft still editable");
+          await expect(editor).toBeFocused();
+          await expect(page.locator("#main-content")).toHaveJSProperty("scrollTop", 0);
+          expect(await page.evaluate(() => window.scrollY)).toBe(0);
+          await page.screenshot({ path: test.info().outputPath("keyboard-open.png") });
+        },
+      });
+    });
+  }
+
   test("DM field lifts above the keyboard and stays still on the second line", async ({
     browser,
     workspaceActors,
@@ -886,10 +1005,7 @@ test.describe("Mobile keyboard typing stability", () => {
           Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
           (window as unknown as KeyboardWindow).__setKeyboardInset(0);
         }, keyboardTop);
-        await expect(page.locator("#main-content")).toHaveCSS(
-          "padding-bottom",
-          `${KEYBOARD_INSET}px`,
-        );
+        await expect(page.locator("body")).toHaveCSS("height", `${keyboardTop}px`);
 
         await page.evaluate((height) => {
           Object.defineProperty(window, "innerHeight", { configurable: true, value: height });

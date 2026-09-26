@@ -37,7 +37,7 @@
   });
 </script>
 
-<div class="flex min-h-svh w-full shrink-0 flex-col px-4 py-6 sm:py-12">
+<div class="flex min-h-full w-full shrink-0 flex-col px-4 py-6 sm:py-12">
   <div class={cn("mx-auto flex w-full max-w-md flex-col", className)}>
     <div class="grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-3">
       <div class="flex justify-start">

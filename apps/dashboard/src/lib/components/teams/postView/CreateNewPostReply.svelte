@@ -11,7 +11,7 @@
   import { createUlid } from "@reintersect/database/ulid";
   import { actorDisplayName } from "@reintersect/effect/clientUtils";
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
-  import { IsPhone, KeyboardInset } from "@reintersect/ui";
+  import { IsPhone, ViewportFrame } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { watch } from "runed";
   import { toast } from "svelte-sonner";
@@ -56,7 +56,7 @@
 
   const composer = useThreadComposerState();
   const isPhone = new IsPhone();
-  const keyboardInset = new KeyboardInset();
+  const viewportFrame = new ViewportFrame();
   const targetId = $derived(composer.floatingTargetId);
   const target = useZeroQuery(() =>
     targetId
@@ -154,7 +154,7 @@
 
   const clearTarget = () => {
     composer.replyToPost({
-      focus: !isPhone.current || tiptap.isFocused || keyboardInset.scrollPadding > 0,
+      focus: !isPhone.current || tiptap.isFocused || viewportFrame.keyboardOpen,
     });
   };
   const preserveEditorFocus = (event: MouseEvent) => {

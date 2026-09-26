@@ -177,9 +177,9 @@ vi.mock("@reintersect/ui", () => ({
       return mocks.mobile.isPhone;
     }
   },
-  KeyboardInset: class MockKeyboardInset {
-    get scrollPadding() {
-      return mocks.mobile.keyboardInset;
+  ViewportFrame: class MockViewportFrame {
+    get keyboardOpen() {
+      return mocks.mobile.keyboardInset > 0;
     }
   },
 }));
@@ -450,9 +450,7 @@ describe("CreateNewPostReply optimistic send", () => {
     mocks.shareGate.guard.mock.calls[0]?.[1]();
 
     expect(mocks.mutate).toHaveBeenCalledOnce();
-    expect(mocks.mutate).toHaveBeenCalledWith(
-      expect.objectContaining({ repliesToId: "thread-1" }),
-    );
+    expect(mocks.mutate).toHaveBeenCalledWith(expect.objectContaining({ repliesToId: "thread-1" }));
   });
 
   it("allows reply-and-resolve while another decision is pending", async () => {

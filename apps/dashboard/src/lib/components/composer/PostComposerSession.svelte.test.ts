@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import type { KeyboardInset } from "@reintersect/ui";
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PostComposerSession from "./PostComposerSession.svelte";
@@ -29,7 +28,6 @@ vi.mock("./PostComposerRuntime.svelte", () => ({ default: () => undefined }));
 const props = () => ({
   circles: [],
   finalizeClose: mocks.finalizeClose,
-  keyboardInset: {} as KeyboardInset,
   source: { type: "draft" as const, draftId: "draft-id" },
 });
 

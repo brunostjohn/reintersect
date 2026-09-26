@@ -4,8 +4,8 @@
   import type { ExecuteSource } from "$lib/analytics/types";
   import type { ConversationEvent } from "$lib/components/teams/postView/types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import { NotificationKeys } from "@reintersect/effect/schema";
   import { m } from "@reintersect/copy/messages";
+  import { NotificationKeys } from "@reintersect/effect/schema";
   import {
     MaybeStaticContent,
     provideDecisionContext,
@@ -386,7 +386,7 @@
   itemSize={200}
   overscan={replyOverscan}
   viewportInsetTop={Math.max(pane.viewportInsets.top, pinnedHeader.viewportInset)}
-  viewportInsetBottom={pane.viewportInsets.bottom + composerViewportInsetHeight}
+  viewportInsetBottom={composerViewportInsetHeight}
   class="mx-auto max-w-screen-xl"
 >
   {#snippet children(event, _index, previousEvent, nextEvent)}

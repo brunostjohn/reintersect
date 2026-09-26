@@ -3,7 +3,7 @@
   import type { Attachment } from "svelte/attachments";
   import { m } from "@reintersect/copy/messages";
   import { Tiptap } from "@reintersect/tiptap-svelte";
-  import { cn, KeyboardInset, ScrollArea } from "@reintersect/ui";
+  import { cn, ScrollArea } from "@reintersect/ui";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import BottomAccessories from "./BottomAccessories.svelte";
   import TopAccessories from "./TopAccessories.svelte";
@@ -23,15 +23,10 @@
     onSendMessage,
     editLastMessageHotkey,
   }: Props = $props();
-
-  const keyboardInset = new KeyboardInset();
 </script>
 
 <div
-  class="relative z-10 -mt-6 w-full shrink-0 px-1.5 pb-[var(--dm-bottom-gap)] sm:px-4"
-  style:--dm-bottom-gap={keyboardInset.scrollPadding > 0
-    ? "0.5rem"
-    : "max(0.75rem, env(safe-area-inset-bottom, 0px))"}
+  class="relative z-10 -mt-6 w-full shrink-0 px-1.5 pb-[max(0.75rem,var(--viewport-safe-bottom,0px))] sm:px-4 [[data-keyboard=open]_&]:pb-2"
   {@attach editLastMessageHotkey}
 >
   <TypersWrapper

@@ -85,6 +85,8 @@
   }
   body {
     @apply bg-background text-foreground;
+    height: var(--viewport-height, 100dvh);
+    transform: translateY(var(--viewport-offset-top, 0px));
   }
 }
 

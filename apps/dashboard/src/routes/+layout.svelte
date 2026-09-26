@@ -3,12 +3,20 @@
   import "../app.css";
   import type { LayoutProps } from "./$types";
   import { RegistryProvider } from "@reintersect/effect-atom-svelte";
-  import { setIsPhoneContext, Toaster, Tooltip } from "@reintersect/ui";
+  import {
+    applyViewportFrame,
+    containViewportPan,
+    setIsPhoneContext,
+    Toaster,
+    Tooltip,
+    ViewportFrame,
+  } from "@reintersect/ui";
   import { HotkeysProvider } from "@tanstack/svelte-hotkeys";
   // import { RenderScan } from "svelte-render-scan";
   import { QueryClientProvider } from "@tanstack/svelte-query";
   import { ModeWatcher } from "mode-watcher";
   import { NuqsAdapter } from "nuqs-svelte/adapters/svelte-kit";
+  import { watch } from "runed";
   import { beforeNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import {
@@ -35,6 +43,23 @@
   const { queryClient, unload } = createQueryClients();
 
   setIsPhoneContext();
+
+  const viewportFrame = new ViewportFrame();
+
+  $effect(() => applyViewportFrame(document.documentElement, viewportFrame.measurement));
+
+  $effect(() => {
+    if (!viewportFrame.keyboardOpen) return;
+
+    return containViewportPan(document.body);
+  });
+
+  watch(
+    () => viewportFrame.keyboardOpen,
+    (open, wasOpen) => {
+      if (wasOpen && !open) window.scrollTo(0, 0);
+    },
+  );
 </script>
 
 <!-- {#if dev}

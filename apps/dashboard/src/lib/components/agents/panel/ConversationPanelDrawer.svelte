@@ -6,7 +6,7 @@
   import type { PanelTabRow } from "./types.ts";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { m } from "@reintersect/copy/messages";
-  import { Button, Drawer, KeyboardInset } from "@reintersect/ui";
+  import { Button, Drawer } from "@reintersect/ui";
   import { MOBILE_ACTION_CLASS } from "$lib/components/mobileTopbar";
   import NewTabMenu from "./NewTabMenu.svelte";
   import PanelEmptyState from "./PanelEmptyState.svelte";
@@ -22,8 +22,6 @@
   }
 
   const { core, panel, title, renderTab }: Props = $props();
-
-  const keyboardInset = new KeyboardInset();
 
   const isEmpty = $derived(panel.tabsState === "ready" && panel.tabs.length === 0);
 
@@ -48,12 +46,8 @@
   </div>
 </div>
 
-<Drawer.Root bind:open={panel.open} fixed repositionInputs={false} shouldScaleBackground={false}>
-  <Drawer.Content
-    hideHandle
-    class="mt-0 h-dvh max-h-dvh rounded-none border-0 bg-background"
-    style="padding-bottom: {keyboardInset.current}px"
-  >
+<Drawer.Root bind:open={panel.open} fixed shouldScaleBackground={false}>
+  <Drawer.Content hideHandle class="mt-0 h-full max-h-full rounded-none border-0 bg-background">
     <header class="flex h-12 shrink-0 items-center gap-1 px-1">
       <Button
         variant="ghost"

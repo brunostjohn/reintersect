@@ -3,9 +3,7 @@
   import type { ComposerSend } from "$lib/components/agents/hooks";
   import { m } from "@reintersect/copy/messages";
   import { createTiptap, getDocStatus, trimJsonContent } from "@reintersect/tiptap-svelte";
-  import { KeyboardInset } from "@reintersect/ui";
   import { watch } from "runed";
-  import { onMount } from "svelte";
   import QueuePanel from "$lib/components/agents/queue/QueuePanel.svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { MentionShareGate, useMentionShareGate } from "$lib/components/mentionShareGate";
@@ -17,7 +15,6 @@
   import { plainTextDoc, plainTextParagraph } from "./plainTextDoc";
   import { createAgentSlashCommands } from "./slashCommands";
 
-  const UNZOOMED_SCALE_TOLERANCE = 1.01;
   const LONG_TEXT_ATTACHMENT_MIN_CHARS = 20_000;
 
   type AttachmentSendOptions = NonNullable<Parameters<ComposerSend["send"]>[1]>;
@@ -91,37 +88,9 @@
     ),
   );
 
-  let keyboardInset = $state(0);
-  const keyboard = new KeyboardInset();
   let dragDepth = $state(0);
 
   const dropActive = $derived(dragDepth > 0);
-
-  const updateKeyboardInset = () => {
-    if (!visualViewport || visualViewport.scale > UNZOOMED_SCALE_TOLERANCE) {
-      keyboardInset = 0;
-      return;
-    }
-
-    const { height, offsetTop } = visualViewport;
-    keyboardInset = Math.max(0, innerHeight - height - offsetTop);
-  };
-
-  onMount(() => {
-    updateKeyboardInset();
-
-    const keyboardInsetListeners = new AbortController();
-    visualViewport?.addEventListener("resize", updateKeyboardInset, {
-      signal: keyboardInsetListeners.signal,
-    });
-    visualViewport?.addEventListener("scroll", updateKeyboardInset, {
-      signal: keyboardInsetListeners.signal,
-    });
-
-    return () => {
-      keyboardInsetListeners.abort();
-    };
-  });
 
   const submitWith = async (
     send: (
@@ -255,9 +224,7 @@
 <section
   aria-label={m.common_a11y_message_composer()}
   bind:clientHeight={bottomInset}
-  class="bg-transparent z-10 shrink-0 px-3 pb-[max(0.75rem,var(--agent-safe-bottom))] md:px-5 md:pb-[max(1.25rem,var(--agent-safe-bottom))] absolute bottom-0 left-0 right-0 w-full"
-  style:--agent-safe-bottom={keyboard.scrollPadding > 0 ? "0px" : "env(safe-area-inset-bottom, 0px)"}
-  style:bottom="{keyboardInset}px"
+  class="bg-transparent z-10 shrink-0 px-3 pb-[max(0.75rem,var(--viewport-safe-bottom,0px))] md:px-5 md:pb-[max(1.25rem,var(--viewport-safe-bottom,0px))] absolute bottom-0 left-0 right-0 w-full"
   ondragenter={trackDragEnter}
   ondragleave={trackDragLeave}
   ondragover={(event) => event.preventDefault()}

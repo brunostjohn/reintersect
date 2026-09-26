@@ -4,7 +4,7 @@
   import CornerUpLeft from "@lucide/svelte/icons/corner-up-left";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
-  import { cn, KeyboardInset, ScrollArea } from "@reintersect/ui";
+  import { cn, ScrollArea } from "@reintersect/ui";
   import { on } from "svelte/events";
   import { prefersReducedMotion } from "svelte/motion";
   import { dismissComposerOnSwipe } from "./composerTouchGesture";
@@ -52,7 +52,6 @@
 
   let editorScrollArea = $state<HTMLDivElement | null>(null);
   let chromeHeight = $state(0);
-  const keyboardInset = new KeyboardInset();
   const availableHeight = $derived(Math.max(0, (bounds?.bottom ?? 0) - (bounds?.top ?? 0)));
   const editorMaxHeight = $derived(Math.max(48, availableHeight - 224));
   const mobileEditorMaxHeight = $derived(Math.max(0, availableHeight - chromeHeight));
@@ -132,12 +131,7 @@
   style:width="{bounds?.width ?? 0}px"
   style:visibility={bounds ? "visible" : "hidden"}
 >
-  <div
-    class="composer-content pointer-events-none shrink-0"
-    style:--composer-safe-bottom={keyboardInset.scrollPadding > 0 ? "0px" : "env(safe-area-inset-bottom, 0px)"}
-    bind:this={ref}
-    {@attach measure}
-  >
+  <div class="composer-content pointer-events-none shrink-0" bind:this={ref} {@attach measure}>
     <section
       aria-label={m.circles_reply_composer_label()}
       data-testid="post-floating-composer"
@@ -231,10 +225,13 @@
   .composer-content {
     --composer-bottom-gap: 12px;
     padding-top: 8px;
-    padding-bottom: max(var(--composer-bottom-gap), var(--composer-safe-bottom));
+    padding-bottom: max(var(--composer-bottom-gap), var(--viewport-safe-bottom, 0px));
   }
   .composer-bottom-fade {
-    --composer-cover-extension: max(0px, calc(100dvh - var(--composer-viewport-bottom)));
+    --composer-cover-extension: max(
+      0px,
+      calc(var(--viewport-height, 100dvh) - var(--composer-viewport-bottom))
+    );
     height: calc(3rem + var(--composer-cover-extension));
     bottom: calc(-1 * (var(--composer-bottom-gap) + var(--composer-cover-extension)));
     mask-image: linear-gradient(to bottom, transparent, black 2.25rem);

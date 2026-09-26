@@ -202,7 +202,7 @@ test.describe("Circle settings routes", () => {
     await circle.deleteCircle();
   });
 
-  test("phone add-members input avoids iOS zoom and drawer shift", async ({
+  test("phone add-members input avoids iOS zoom and stays inside the keyboard frame", async ({
     adminPage,
     workspaceActors,
   }) => {
@@ -235,7 +235,8 @@ test.describe("Circle settings routes", () => {
     });
     await expect
       .poll(() => drawer.evaluate((element) => Math.round(element.getBoundingClientRect().bottom)))
-      .toBe(layoutViewportHeight);
+      .toBe(layoutViewportHeight - 300);
+    await expect(searchInput).toBeFocused();
 
     await circle.deleteCircle();
   });
