@@ -22,6 +22,7 @@ const mountFocusHarness = (
   props: {
     autofocus?: boolean | "start" | "end" | "all" | number;
     initialContent?: JSONContent;
+    type?: "title" | "agentPrompt";
   } = {},
 ) => {
   const component = mount(TiptapFocus, { props, target: document.body });
@@ -31,6 +32,7 @@ const mountFocusHarness = (
 };
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(mounted.splice(0).map((component) => unmount(component)));
   document.body.replaceChildren();
   localStorage.clear();
@@ -222,5 +224,38 @@ describe("Tiptap autofocus policy", () => {
 
     expect(component.activeMountPoint()).toBe("replacement");
     expect(component.selectionFrom()).toBe(1);
+  });
+
+  it("autofocuses content that the trailing-node rule normalizes when focus lands synchronously", () => {
+    vi.spyOn(navigator, "platform", "get").mockReturnValue("iPhone");
+    const focus = vi
+      .spyOn(HTMLElement.prototype, "focus")
+      .mockImplementation(function dispatchFocusSynchronously(this: HTMLElement) {
+        this.dispatchEvent(new FocusEvent("focus"));
+      });
+
+    const component = mountFocusHarness({
+      type: "agentPrompt",
+      autofocus: "end",
+      initialContent: {
+        type: "doc",
+        content: [
+          {
+            type: "bulletList",
+            content: [
+              {
+                type: "listItem",
+                content: [{ type: "paragraph", content: [{ type: "text", text: "item" }] }],
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    expect(focus).toHaveBeenCalled();
+    expect(component.editorText()).toBe("item");
+    expect(component.lastNodeType()).toBe("paragraph");
+    expect(component.isFocused()).toBe(true);
   });
 });

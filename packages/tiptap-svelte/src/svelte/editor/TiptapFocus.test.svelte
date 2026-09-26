@@ -8,16 +8,18 @@
   interface Props {
     autofocus?: TiptapConfig["autofocus"];
     initialContent?: JSONContent | null;
+    type?: TiptapConfig["type"];
   }
 
-  const { autofocus, initialContent }: Props = $props();
+  const { autofocus, initialContent, type = "title" }: Props = $props();
 
   let json: JSONContent | null = $state(null);
   let visible = $state(true);
   let replacementVisible = $state(false);
 
   const tiptap = createTiptap({
-    type: "title",
+    // svelte-ignore state_referenced_locally -- create-time schema seed
+    type,
     disableDefaultExtensions: true,
     // svelte-ignore state_referenced_locally -- create-time autofocus seed
     autofocus,
@@ -70,6 +72,7 @@
   };
   export const boundText = () => json?.content?.[0]?.content?.[0]?.text;
   export const editorText = () => tiptap.editor.state.doc.textContent;
+  export const lastNodeType = () => tiptap.editor.state.doc.lastChild?.type.name;
   export const editorAutofocusOption = () => tiptap.editor.options.autofocus;
   export const selectionFrom = () => tiptap.editor.state.selection.from;
   export const selectionAtDocEnd = () => {
