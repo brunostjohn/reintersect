@@ -11,10 +11,10 @@
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { Tiptap } from "@reintersect/tiptap-svelte";
-  import { Button, Dialog, Drawer, Popover, ScrollArea } from "@reintersect/ui";
+  import { Button, Dialog, Drawer, ScrollArea } from "@reintersect/ui";
   import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
+  import ComposerEmojiPicker from "$lib/components/composer/ComposerEmojiPicker.svelte";
   import TeamSelector from "$lib/components/composer/TeamSelector.svelte";
-  import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
   import { insertPickedEmoji } from "$lib/customEmoji";
   import { testIdProps } from "$lib/utils";
 
@@ -48,7 +48,6 @@
     headerEnd,
   }: Props = $props();
 
-  let emojiPickerOpen = $state(false);
   let mobileComposerHeaderHeight = $state(0);
   let teamSelectorRef: ReturnType<typeof TeamSelector> | null = $state(null);
 
@@ -58,10 +57,7 @@
     contentEditor.editor.commands.attachFile();
   };
 
-  const handleEmojiSelect = (pick: EmojiPick) => {
-    insertPickedEmoji(contentEditor.editor, pick);
-    emojiPickerOpen = false;
-  };
+  const handleEmojiSelect = (pick: EmojiPick) => insertPickedEmoji(contentEditor.editor, pick);
 
   const measureMobileComposerHeader = (element: HTMLElement) => {
     const updateHeight = () => {
@@ -145,31 +141,18 @@
         >
           <Paperclip class="size-4" />
         </button>
-        <Popover.Root bind:open={emojiPickerOpen}>
-          <Popover.Trigger>
-            {#snippet child({ props })}
-              <button
-                type="button"
-                {...props}
-                class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label={m.common_actions_insert_emoji()}
-              >
-                <SmilePlus class="size-4" />
-              </button>
-            {/snippet}
-          </Popover.Trigger>
-          <Popover.Content
-            class="w-fit p-0 data-[state=closed]:hidden"
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onCloseAutoFocus={(event) => event.preventDefault()}
-          >
-            <WorkspaceEmojiPicker
-              surface="composer"
-              teamId={selectedCircleId}
-              onPick={handleEmojiSelect}
-            />
-          </Popover.Content>
-        </Popover.Root>
+        <ComposerEmojiPicker teamId={selectedCircleId} onPick={handleEmojiSelect}>
+          {#snippet trigger(props)}
+            <button
+              type="button"
+              {...props}
+              class="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={m.common_actions_insert_emoji()}
+            >
+              <SmilePlus class="size-4" />
+            </button>
+          {/snippet}
+        </ComposerEmojiPicker>
       </div>
       <div class="ml-auto flex items-center gap-2">
         {@render primaryButton(false)}

@@ -21,6 +21,11 @@
       <Search class="size-4 text-muted-foreground" />
       <Input
         type="text"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck={false}
+        enterkeyhint="search"
         placeholder={m.ui_emoji_picker_search_placeholder()}
         bind:value
         class="!border-none bg-transparent !shadow-none !outline-none !outline-0 !outline-transparent !ring-0 !ring-transparent focus-within:outline-none focus-within:ring-0 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0"

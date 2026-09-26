@@ -4,10 +4,9 @@
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { m } from "@reintersect/copy/messages";
-  import { Button, cn, Drawer, mergeProps, Popover, Tooltip, useIsPhone } from "@reintersect/ui";
-  import { flushSync } from "svelte";
+  import { Button, cn, mergeProps, Tooltip } from "@reintersect/ui";
+  import ComposerEmojiPicker from "$lib/components/composer/ComposerEmojiPicker.svelte";
   import ReplySendButton from "$lib/components/teams/postView/ReplySendButton.svelte";
-  import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -38,11 +37,8 @@
     class: className,
   }: Props = $props();
 
-  const isPhone = useIsPhone();
-
   let emojiPickerOpen = $state(false);
   let secondaryActionsActive = $state(false);
-  let emojiSelected = $state(false);
 
   $effect(() => {
     active = emojiPickerOpen || secondaryActionsActive;
@@ -51,19 +47,6 @@
   const resolveTooltip = $derived(
     resolveOnSend ? m.circles_reply_send_and_resolve() : m.circles_reply_resolve_with_this_reply(),
   );
-
-  const handleEmojiSelect = (pick: EmojiPick) => {
-    emojiSelected = true;
-    flushSync(() => {
-      emojiPickerOpen = false;
-    });
-    onInsertEmoji(pick);
-  };
-
-  const handleEmojiCloseAutoFocus = (event: Event) => {
-    if (emojiSelected) event.preventDefault();
-    emojiSelected = false;
-  };
 
   const preserveEditorFocus = (event: MouseEvent) => {
     event.preventDefault();
@@ -106,53 +89,11 @@
           event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget);
       }}
     >
-      {#if isPhone.current}
-        <Drawer.Root
-          bind:open={emojiPickerOpen}
-          autoFocus
-          onOpenChange={(open) => {
-            if (open || emojiSelected) return;
-
-            secondaryActionsActive = true;
-          }}
-        >
-          <Drawer.Trigger>
-            {#snippet child({ props })}
-              {@render emojiTrigger(props)}
-            {/snippet}
-          </Drawer.Trigger>
-          <Drawer.Content
-            class="pointer-events-auto max-h-[90dvh] overflow-hidden pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-            aria-describedby={undefined}
-            onCloseAutoFocus={handleEmojiCloseAutoFocus}
-          >
-            <Drawer.Title class="sr-only">{m.common_actions_insert_emoji()}</Drawer.Title>
-            <div class="min-h-0 overflow-y-auto px-2 pt-4">
-              <WorkspaceEmojiPicker
-                fullWidth
-                surface="composer"
-                {teamId}
-                onPick={handleEmojiSelect}
-              />
-            </div>
-          </Drawer.Content>
-        </Drawer.Root>
-      {:else}
-        <Popover.Root bind:open={emojiPickerOpen}>
-          <Popover.Trigger>
-            {#snippet child({ props })}
-              {@render emojiTrigger(props)}
-            {/snippet}
-          </Popover.Trigger>
-          <Popover.Content
-            class="pointer-events-auto w-fit p-0"
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onCloseAutoFocus={handleEmojiCloseAutoFocus}
-          >
-            <WorkspaceEmojiPicker surface="composer" {teamId} onPick={handleEmojiSelect} />
-          </Popover.Content>
-        </Popover.Root>
-      {/if}
+      <ComposerEmojiPicker bind:open={emojiPickerOpen} {teamId} onPick={onInsertEmoji}>
+        {#snippet trigger(props)}
+          {@render emojiTrigger(props)}
+        {/snippet}
+      </ComposerEmojiPicker>
       {#if canResolve}
         <Tooltip.Root delayDuration={700}>
           <Tooltip.Trigger>
