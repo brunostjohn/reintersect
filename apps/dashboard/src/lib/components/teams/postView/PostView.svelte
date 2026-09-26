@@ -303,7 +303,7 @@
             />
           </div>
 
-          <div class="empty:hidden" {@attach decisionPermalink.scroll}>
+          <div class="[&:not(:has(*))]:hidden" {@attach decisionPermalink.scroll}>
             <DecisionBlock teamId={post.teamId} />
           </div>
           <ConversationNudge {nudges} kind="decide" />
