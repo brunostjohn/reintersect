@@ -117,6 +117,7 @@ model Organization {
   postReplyHints            PostReplyHint[]
   connectorImports          ConnectorImport[]
   customEmojis              CustomEmoji[]
+  customEmojiAliases        CustomEmojiAlias[]
 
   @@unique([slug])
   @@map("organization")
@@ -216,6 +217,7 @@ model Member {
   dismissedPostResources                        PostResource[]
   dismissedPostLinks                            PostLink[]
   addedCustomEmojis                             CustomEmoji[]
+  addedTeamBookmarks                            TeamBookmark[]                            @relation("TeamBookmarkAddedBy")
   actor                                         Actor?
   createdAppStreams                             AppStream[]                               @relation("AppStreamCreatedBy")
   promotedAppConversations                      TeamMessageBoardPost[]                    @relation("AppConversationPromotedBy")

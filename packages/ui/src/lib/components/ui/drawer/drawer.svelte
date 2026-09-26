@@ -18,6 +18,7 @@
     ...restProps
   }: DrawerPrimitive.RootProps = $props();
 
+  // i18n-ignore: DOM selector
   const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
   const frame = new ViewportFrame();
   const displaced: { editor: HTMLElement | null; keyboard: boolean } = {

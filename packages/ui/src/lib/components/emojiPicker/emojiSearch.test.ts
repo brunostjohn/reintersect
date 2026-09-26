@@ -5,14 +5,19 @@ import {
   searchCustomEmoji,
 } from "#lib/components/emojiPicker/emojiSearch.js";
 
-const makeItem = (name: string): CustomEmojiPickerItem => ({
+const makeItem = (name: string, aliases: ReadonlyArray<string> = []): CustomEmojiPickerItem => ({
   id: `emoji_${name}`,
   name,
+  aliases,
   src: `https://example.com/${name}.png`,
   animated: false,
 });
 
-const fuse = createCustomEmojiFuse([makeItem("partyparrot"), makeItem("shipit"), makeItem("lgtm")]);
+const fuse = createCustomEmojiFuse([
+  makeItem("partyparrot"),
+  makeItem("shipit", ["sail", "sailboat"]),
+  makeItem("lgtm"),
+]);
 
 describe("custom emoji search", () => {
   it("matches a name by prefix", () => {
@@ -23,6 +28,10 @@ describe("custom emoji search", () => {
     expect(searchCustomEmoji(fuse, "partyparot").map((item) => item.name)).toStrictEqual([
       "partyparrot",
     ]);
+  });
+
+  it("matches an alias and returns the emoji once", () => {
+    expect(searchCustomEmoji(fuse, "sail").map((item) => item.name)).toStrictEqual(["shipit"]);
   });
 
   it("returns nothing when no name is close", () => {

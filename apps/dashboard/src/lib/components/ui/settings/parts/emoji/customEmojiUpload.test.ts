@@ -45,7 +45,7 @@ describe("customEmojiUploadFailureLine", () => {
   });
 
   it.each([
-    ["format", "Use 2 to 32 lowercase letters, numbers, - or _."],
+    ["format", "Use 2 to 32 lowercase letters, numbers, dashes, underscores, plus signs or dots."],
     ["reserved", "That's a standard emoji shortcode."],
   ])("explains an invalid %s name", (reason, line) => {
     expect(

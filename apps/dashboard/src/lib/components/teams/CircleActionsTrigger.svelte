@@ -55,6 +55,7 @@
       {slug}
       {circleMute}
       {notificationMode}
+      showBookmarkActions
       onLeaveRequest={() => (leaveDialogOpen = true)}
     />
   </DropdownContextMenu.Content>

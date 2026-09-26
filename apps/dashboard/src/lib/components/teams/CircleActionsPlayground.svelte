@@ -25,6 +25,11 @@
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import {
+    STORY_BOOKMARK_FOLDER,
+    STORY_BOOKMARK_FOLDER_CHILDREN,
+    STORY_BOOKMARK_LINKS,
+  } from "$lib/components/teams/bookmarks/CircleBookmarksPlayground.svelte";
   import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
   import { useCircleNotificationMute, useCircleReadState } from "$lib/hooks";
   import CircleActions from "./CircleActions.svelte";
@@ -34,14 +39,33 @@
     admin?: boolean;
     unread?: boolean;
     muted?: boolean;
+    showBookmarkActions?: boolean;
   }
 
-  const { menu = "dropdown", admin = true, unread = false, muted = false }: Props = $props();
+  const {
+    menu = "dropdown",
+    admin = true,
+    unread = false,
+    muted = false,
+    showBookmarkActions = false,
+  }: Props = $props();
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
   const viewFor = (queryName: string | undefined) => {
-    if (queryName === "circles.thisCircle") return { current: STORY_CIRCLE, details: COMPLETE };
+    if (queryName === "circles.thisCircle") {
+      return {
+        current: {
+          ...STORY_CIRCLE,
+          bookmarks: [
+            ...STORY_BOOKMARK_LINKS,
+            STORY_BOOKMARK_FOLDER,
+            ...STORY_BOOKMARK_FOLDER_CHILDREN,
+          ],
+        },
+        details: COMPLETE,
+      };
+    }
     if (queryName === "circles.meMember") {
       return {
         current: { id: STORY_SESSION.memberId, role: admin ? "owner" : "member" },
@@ -108,6 +132,7 @@
             {circleMute}
             {circleRead}
             notificationMode="relevant"
+            {showBookmarkActions}
             onLeaveRequest={() => undefined}
           />
         </DropdownContextMenu.Content>

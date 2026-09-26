@@ -9,6 +9,7 @@
   import { circlePath } from "@reintersect/effect/schema";
   import { queries } from "@reintersect/zero";
   import { page } from "$app/state";
+  import BookmarkChipsStrip from "$lib/components/teams/bookmarks/BookmarkChipsStrip.svelte";
   import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
   import CircleBanner from "$lib/components/teams/CircleBanner.svelte";
   import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
@@ -180,6 +181,13 @@
       {#if description}
         <MobileCircleDescription {description} />
       {/if}
+
+      <BookmarkChipsStrip
+        teamId={thisCircleQuery.current.id}
+        rows={thisCircleQuery.current.bookmarks}
+        canManage={canEdit}
+        class="mt-4 pl-2 sm:pl-3 xl:hidden"
+      />
     </div>
 
     <div class="pt-7 xl:grid xl:grid-cols-[minmax(0,1fr)_260px] xl:gap-11 xl:items-start">
@@ -187,6 +195,9 @@
         members={teamMembers}
         {slug}
         canAddMembers={canEdit && visibility === "private"}
+        teamId={thisCircleQuery.current.id}
+        canManageBookmarks={canEdit}
+        bookmarks={thisCircleQuery.current.bookmarks}
       />
       <div class="min-w-0 xl:col-start-1 xl:row-start-1">
         {@render children?.()}

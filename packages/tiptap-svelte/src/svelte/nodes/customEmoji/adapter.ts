@@ -4,6 +4,7 @@ import { getContext, setContext } from "svelte";
 export interface CustomEmojiRecord {
   readonly id: string;
   readonly name: string;
+  readonly aliases: ReadonlyArray<string>;
   readonly teamId: string | null;
   readonly src: string | undefined;
   readonly srcset: string | undefined;

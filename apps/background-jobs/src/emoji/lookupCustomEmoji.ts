@@ -5,6 +5,7 @@ import { Array, Effect, Match, Option, pipe, Schema } from "effect";
 import {
   CUSTOM_EMOJI_LEGEND_SELECT,
   customEmojiModelMeaning,
+  liveRowAliased,
   newestRemovedNamed,
 } from "#emoji/customEmojiLegend";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
@@ -27,6 +28,7 @@ export type CustomEmojiSource =
 export interface ResolvedCustomEmoji {
   readonly id: string;
   readonly name: string;
+  readonly aliases: ReadonlyArray<string>;
   readonly meaning: string | null;
   readonly describedBy: CustomEmojiDescribedBy;
   readonly animated: boolean;
@@ -78,6 +80,7 @@ export const resolveCustomEmojiReference = Effect.fn("customEmoji.resolveReferen
     onNone: () => [],
     onSome: (candidate): ReadonlyArray<Prisma.CustomEmojiWhereInput> => [
       { activeName: candidate },
+      { aliases: { some: { name: candidate } }, deletedAt: null },
       { name: candidate, deletedAt: { not: null } },
     ],
   });
@@ -94,6 +97,7 @@ export const resolveCustomEmojiReference = Effect.fn("customEmoji.resolveReferen
   });
   const row = yield* pipe(
     Option.flatMap(name, (candidate) => Array.findFirst(rows, (it) => it.activeName === candidate)),
+    Option.orElse(() => Option.flatMap(name, (candidate) => liveRowAliased(rows, candidate))),
     Option.orElse(() => Array.findFirst(rows, (it) => it.id === value)),
     Option.orElse(() => Option.flatMap(name, (candidate) => newestRemovedNamed(rows, candidate))),
     Option.match({
@@ -116,6 +120,7 @@ export const resolveCustomEmojiReference = Effect.fn("customEmoji.resolveReferen
   return {
     id: row.id,
     name: row.name,
+    aliases: Array.map(row.aliases, (alias) => alias.name),
     meaning: customEmojiModelMeaning(row),
     describedBy: describedBy(row),
     animated: row.imageAnimated ?? false,

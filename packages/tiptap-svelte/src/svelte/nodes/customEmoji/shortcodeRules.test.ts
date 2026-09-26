@@ -25,14 +25,26 @@ const SHIPIT: CustomEmojiRecord = {
   addedByMemberId: null,
   createdAt: 0,
   deletedAt: null,
+  aliases: ["sail"],
 };
+
+const CPP: CustomEmojiRecord = { ...SHIPIT, id: "emoji-cpp", name: "c++", aliases: [] };
+
+const SHIP_DOT_IT: CustomEmojiRecord = {
+  ...SHIPIT,
+  id: "emoji-ship-dot-it",
+  name: "ship.it",
+  aliases: [],
+};
+
+const RECORDS = [SHIPIT, CPP, SHIP_DOT_IT];
 
 const adapter: CustomEmojiAdapter = {
   loading: false,
-  all: [SHIPIT],
-  offered: [SHIPIT],
-  byId: (id) => (id === SHIPIT.id ? SHIPIT : undefined),
-  byName: (name) => (name === SHIPIT.name ? SHIPIT : undefined),
+  all: RECORDS,
+  offered: RECORDS,
+  byId: (id) => RECORDS.find((record) => record.id === id),
+  byName: (name) => RECORDS.find((record) => record.name === name || record.aliases.includes(name)),
   sourceOf: () => ({ kind: "workspace", name: "Acme" }),
   manageHref: () => undefined,
   imageResolver: (image) => image ?? undefined,
@@ -92,6 +104,29 @@ describe("custom emoji shortcode rules", () => {
     const editor = createEditor();
 
     typeText(editor, "hi :shipit:");
+
+    expect(paragraphContent(editor)).toEqual([
+      { type: "text", text: "hi " },
+      { type: "customEmoji", attrs: { id: "emoji-shipit", name: "shipit" } },
+    ]);
+  });
+
+  it("converts shortcodes that use plus and dot characters", () => {
+    const editor = createEditor();
+
+    typeText(editor, ":c++: :ship.it:");
+
+    expect(paragraphContent(editor)).toEqual([
+      { type: "customEmoji", attrs: { id: "emoji-cpp", name: "c++" } },
+      { type: "text", text: " " },
+      { type: "customEmoji", attrs: { id: "emoji-ship-dot-it", name: "ship.it" } },
+    ]);
+  });
+
+  it("inserts the canonical name when a typed alias resolves", () => {
+    const editor = createEditor();
+
+    typeText(editor, "hi :sail:");
 
     expect(paragraphContent(editor)).toEqual([
       { type: "text", text: "hi " },

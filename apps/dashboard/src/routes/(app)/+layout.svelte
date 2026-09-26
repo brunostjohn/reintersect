@@ -22,7 +22,11 @@
   import SearchTopbarButton from "$lib/components/palette/SearchTopbarButton.svelte";
   import TipTapContextProvider from "$lib/components/TipTapContextProvider.svelte";
   import Tracker from "$lib/components/Tracker.svelte";
-  import { CircleAddMembersDialog } from "$lib/components/teams";
+  import {
+    CircleAddMembersDialog,
+    CircleBookmarkDialog,
+    DeleteBookmarkFolderDialog,
+  } from "$lib/components/teams";
   import NewPostTopbarButton from "$lib/components/teams/NewPostTopbarButton.svelte";
   import { Notifier, TitleGuy } from "$lib/components/ui";
   import SettingsMobileHeader from "$lib/components/ui/settings/SettingsMobileHeader.svelte";
@@ -151,6 +155,8 @@
                 <CommandPalette />
               {/if}
               <CircleAddMembersDialog />
+              <CircleBookmarkDialog />
+              <DeleteBookmarkFolderDialog />
               {#if isSettingsRoute && !isTabletOrBelow.current}
                 <SettingsSidebar />
               {:else}

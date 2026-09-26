@@ -14,6 +14,12 @@ interface StoredEmoji {
   readonly caption: string | null;
   readonly imageAnimated: boolean | null;
   readonly deletedAt: Date | null;
+  readonly aliases: ReadonlyArray<{ readonly name: string }>;
+}
+
+interface NamedBranch {
+  readonly name?: { readonly in?: ReadonlyArray<string> };
+  readonly aliases?: { readonly some: { readonly name: { readonly in?: ReadonlyArray<string> } } };
 }
 
 interface EmojiWhere {
@@ -23,7 +29,7 @@ interface EmojiWhere {
     {
       readonly OR: readonly [unknown, { readonly teamId: { readonly in: ReadonlyArray<string> } }];
     },
-    ...ReadonlyArray<{ readonly name?: { readonly in: ReadonlyArray<string> } }>,
+    ...ReadonlyArray<{ readonly OR: ReadonlyArray<NamedBranch> }>,
   ];
 }
 
@@ -41,8 +47,22 @@ const stored = (overrides: Partial<StoredEmoji> & { id: string; name: string }):
   caption: null,
   imageAnimated: null,
   deletedAt: null,
+  aliases: [],
   ...overrides,
 });
+
+const answersNamed = (emoji: StoredEmoji, branches: ReadonlyArray<NamedBranch>) => {
+  const wanted = branches.flatMap((branch) => [
+    ...(branch.name?.in ?? []),
+    ...(branch.aliases?.some.name.in ?? []),
+  ]);
+
+  return (
+    wanted.length === 0 ||
+    wanted.includes(emoji.name) ||
+    emoji.aliases.some(({ name }) => wanted.includes(name))
+  );
+};
 
 const fixture = ({ emojis, participantTeamIds }: FixtureOptions) =>
   Effect.gen(function* () {
@@ -58,19 +78,18 @@ const fixture = ({ emojis, participantTeamIds }: FixtureOptions) =>
       sharedWithMembers: participantTeamIds === undefined ? [] : [{ memberId: "member-2" }],
       sharedWithCircles: [],
     };
-    const findMany = ({ where, take }: { where: EmojiWhere; take: number }) =>
-      Effect.succeed(
+    const findMany = ({ where, take }: { where: EmojiWhere; take: number }) => {
+      const [circles, ...named] = where.AND;
+
+      return Effect.succeed(
         pipe(
           emojis,
           Array.filter(
             (emoji) =>
               emoji.organizationId === where.organizationId &&
               emoji.deletedAt === null &&
-              (emoji.teamId === null || where.AND[0].OR[1].teamId.in.includes(emoji.teamId)) &&
-              where.AND.slice(1).every(
-                (condition) =>
-                  !("name" in condition) || (condition.name?.in.includes(emoji.name) ?? true),
-              ),
+              (emoji.teamId === null || circles.OR[1].teamId.in.includes(emoji.teamId)) &&
+              named.every((condition) => answersNamed(emoji, condition.OR)),
           ),
           Array.sort(Order.mapInput(Order.string, (emoji: StoredEmoji) => emoji.name)),
           Array.take(take),
@@ -83,6 +102,7 @@ const fixture = ({ emojis, participantTeamIds }: FixtureOptions) =>
           })),
         ),
       );
+    };
 
     return Layer.mergeAll(
       Layer.succeed(PrismaService, {
@@ -120,18 +140,21 @@ describe("ListEmojis", () => {
           emoji: [
             {
               name: "figma",
+              aliases: [],
               meaning: "a pen tool",
               source: { kind: "circle", id: "design", name: "Design" },
               animated: false,
             },
             {
               name: "oncall",
+              aliases: [],
               meaning: null,
               source: { kind: "circle", id: "eng", name: "Engineering" },
               animated: true,
             },
             {
               name: "shipit",
+              aliases: [],
               meaning: "we shipped",
               source: { kind: "workspace" },
               animated: false,
@@ -166,6 +189,31 @@ describe("ListEmojis", () => {
         expect(result.emoji.map(({ name }) => name)).toEqual(["shipit", "figma"]);
         expect(result.unknown).toEqual(["gone", "nope"]);
         expect(result.truncated).toBe(false);
+      }),
+    ),
+  );
+
+  it.effect("answers a requested alias with its canonical emoji once", () =>
+    withFixture(
+      {
+        emojis: [
+          stored({ id: "e-1", name: "shipit", aliases: [{ name: "ship" }, { name: "ship+it" }] }),
+          stored({ id: "e-2", name: "figma" }),
+        ],
+      },
+      Effect.gen(function* () {
+        const result = yield* ListEmojisLive({ names: [":ship:", "shipit", "ship+it", "nope"] });
+
+        expect(result.emoji).toStrictEqual([
+          {
+            name: "shipit",
+            aliases: ["ship", "ship+it"],
+            meaning: null,
+            source: { kind: "workspace" },
+            animated: false,
+          },
+        ]);
+        expect(result.unknown).toEqual(["nope"]);
       }),
     ),
   );

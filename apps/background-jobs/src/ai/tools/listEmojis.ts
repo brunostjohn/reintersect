@@ -6,7 +6,11 @@ import { CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { AgentConversationContext, requireConversationId } from "#ai/tools/conversationContext";
 import { ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
-import { loadUsableCircleIds, resolveUsableCustomEmoji } from "#emoji/usableCustomEmoji";
+import {
+  loadUsableCircleIds,
+  resolveUsableCustomEmoji,
+  type UsableCustomEmoji,
+} from "#emoji/usableCustomEmoji";
 
 export const LIST_EMOJIS_LIMIT = 200;
 
@@ -38,7 +42,7 @@ export const ListEmojis = Tool.make("ListEmojis", {
     query: Schema.optional(
       Schema.String.annotations({
         description:
-          "Optional text to narrow the list; matches part of an emoji name or meaning, ignoring case. Omit it to list everything.",
+          "Optional text to narrow the list; matches part of an emoji name, alias or meaning, ignoring case. Omit it to list everything.",
       }),
     ),
   },
@@ -49,6 +53,9 @@ export const ListEmojis = Tool.make("ListEmojis", {
     emoji: Schema.Array(
       Schema.Struct({
         name: Schema.String.annotations({ description: "Write it as :name: in a reply." }),
+        aliases: Schema.Array(Schema.String).annotations({
+          description: "Other shortcodes for the same emoji; write the canonical name.",
+        }),
         meaning: Schema.NullOr(Schema.String).annotations({
           description:
             "What the team uses the emoji for, or an automatic caption of the image; null when neither exists.",
@@ -82,6 +89,9 @@ const bareName = (name: string) =>
     .replace(/^:+|:+$/g, "")
     .toLowerCase();
 
+const answersTo = (emoji: UsableCustomEmoji, name: string) =>
+  emoji.name === name || emoji.aliases.includes(name);
+
 export const ListEmojisLive = Effect.fn("ai.ListEmojisLive")(function* ({
   names,
   query,
@@ -109,11 +119,15 @@ export const ListEmojisLive = Effect.fn("ai.ListEmojisLive")(function* ({
   const ordered = Option.match(requested, {
     onNone: () => ({ emoji: listed.emoji, unknown: Array.empty<string>() }),
     onSome: (wanted) => ({
-      emoji: Array.filterMap(wanted, (name) =>
-        Array.findFirst(listed.emoji, (emoji) => emoji.name === name),
+      emoji: pipe(
+        Array.filterMap(wanted, (name) =>
+          Array.findFirst(listed.emoji, (emoji) => answersTo(emoji, name)),
+        ),
+        Array.dedupeWith((left, right) => left.id === right.id),
       ),
-      unknown: Array.filter(wanted, (name) =>
-        Array.every(listed.emoji, (emoji) => emoji.name !== name),
+      unknown: Array.filter(
+        wanted,
+        (name) => !Array.some(listed.emoji, (emoji) => answersTo(emoji, name)),
       ),
     }),
   });
@@ -127,8 +141,9 @@ export const ListEmojisLive = Effect.fn("ai.ListEmojisLive")(function* ({
   });
 
   return {
-    emoji: ordered.emoji.map(({ name, meaning, source, animated }) => ({
+    emoji: ordered.emoji.map(({ name, aliases, meaning, source, animated }) => ({
       name,
+      aliases,
       meaning,
       source,
       animated,

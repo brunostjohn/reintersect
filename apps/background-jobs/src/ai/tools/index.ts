@@ -7,6 +7,7 @@ export * from "./getCircles";
 export * from "./getConversation";
 export * from "./getConversations";
 export * from "./getRecentActivity";
+export * from "./listCircleBookmarks";
 export * from "./listEmojis";
 export * from "./lookupEmoji";
 export * from "./memoryRepository";

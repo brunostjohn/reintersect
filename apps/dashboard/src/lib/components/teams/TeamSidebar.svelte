@@ -1,27 +1,33 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { BookmarkRow } from "$lib/components/teams/bookmarks/types";
   import Plus from "@lucide/svelte/icons/plus";
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { queries } from "@reintersect/zero";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
+  import CircleBookmarks from "$lib/components/teams/bookmarks/CircleBookmarks.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useOrgMembersPrefetchIntent } from "$lib/prefetches/useOrgMembersPrefetchIntent.svelte";
 
   interface Props {
+    bookmarks: ReadonlyArray<BookmarkRow>;
     canAddMembers: boolean;
+    canManageBookmarks: boolean;
     members: NonNullable<QueryResultType<typeof queries.circles.thisCircle>>["teamMembers"];
     slug: string;
+    teamId: string;
   }
 
-  const { canAddMembers, members, slug }: Props = $props();
+  const { bookmarks, canAddMembers, canManageBookmarks, members, slug, teamId }: Props = $props();
 
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
   const memberPrefetchIntent = useOrgMembersPrefetchIntent();
 </script>
 
 <aside class="hidden xl:col-start-2 xl:row-start-1 xl:block">
+  <CircleBookmarks {teamId} rows={bookmarks} canManage={canManageBookmarks} />
   <p class="mb-3 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
     {m.common_labels_members()}
   </p>

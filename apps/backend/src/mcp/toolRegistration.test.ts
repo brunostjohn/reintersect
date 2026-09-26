@@ -141,6 +141,7 @@ describe("McpToolRegistration", () => {
       expect(names).toEqual([
         "SearchReintersect",
         "GetCircles",
+        "ListCircleBookmarks",
         "GetConversations",
         "GetConversation",
         "SearchMemories",

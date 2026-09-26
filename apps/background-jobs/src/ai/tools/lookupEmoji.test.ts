@@ -19,6 +19,7 @@ interface StoredEmoji {
   readonly imageAnimated: boolean | null;
   readonly imageTransformedAt: Date | null;
   readonly deletedAt: Date | null;
+  readonly aliases: ReadonlyArray<{ readonly name: string }>;
 }
 
 interface FixtureOptions {
@@ -39,8 +40,20 @@ const stored = (overrides: Partial<StoredEmoji> & { id: string; name: string }):
   imageAnimated: null,
   imageTransformedAt: null,
   deletedAt: null,
+  aliases: [],
   ...overrides,
 });
+
+const matchesEntry = (emoji: StoredEmoji, [key, expected]: readonly [string, unknown]) => {
+  if (key === "deletedAt") return (emoji.deletedAt === null) === (expected === null);
+  if (key === "aliases") {
+    return emoji.aliases.some(
+      ({ name }) => name === (expected as { some: { name: string } }).some.name,
+    );
+  }
+
+  return emoji[key as keyof StoredEmoji] === expected;
+};
 
 const fixture = ({ emojis, inputModalities, circleName = null }: FixtureOptions) => {
   const findMany = vi.fn(
@@ -50,11 +63,7 @@ const fixture = ({ emojis, inputModalities, circleName = null }: FixtureOptions)
           (emoji) =>
             emoji.organizationId === where.organizationId &&
             where.OR.some((condition) =>
-              Object.entries(condition).every(([key, expected]) =>
-                key === "deletedAt"
-                  ? emoji.deletedAt !== null
-                  : emoji[key as keyof StoredEmoji] === expected,
-              ),
+              Object.entries(condition).every((entry) => matchesEntry(emoji, entry)),
             ),
         ),
       ),
@@ -94,6 +103,7 @@ describe("LookupEmoji", () => {
             reference: ":partyparrot:",
             id: "e-1",
             name: "partyparrot",
+            aliases: [],
             description: "we shipped",
             describedBy: "team",
             animated: false,
@@ -105,6 +115,7 @@ describe("LookupEmoji", () => {
             reference: "custom:e-2",
             id: "e-2",
             name: "shipit",
+            aliases: [],
             description: "a squirrel",
             describedBy: "generated",
             animated: false,
@@ -114,6 +125,24 @@ describe("LookupEmoji", () => {
           },
         ],
         notFound: [],
+      });
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("resolves an alias to the canonical emoji and lists its aliases", () => {
+    const test = fixture({
+      emojis: [{ ...shipIt, aliases: [{ name: "ship" }, { name: "ship.it" }] }],
+      inputModalities: ["text"],
+    });
+
+    return Effect.gen(function* () {
+      const result = yield* lookupOne(":ship:");
+
+      expect(result).toMatchObject({
+        reference: ":ship:",
+        id: "e-2",
+        name: "shipit",
+        aliases: ["ship", "ship.it"],
       });
     }).pipe(Effect.provide(test.layer));
   });

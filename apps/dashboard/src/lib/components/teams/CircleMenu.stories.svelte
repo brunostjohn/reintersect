@@ -27,3 +27,7 @@
 <Story name="Right-click menu">
   <CircleActionsPlayground menu="contextMenu" />
 </Story>
+
+<Story name="Bookmark actions">
+  <CircleActionsPlayground showBookmarkActions />
+</Story>

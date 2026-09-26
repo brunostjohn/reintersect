@@ -103,6 +103,34 @@ the backend create route (sets both), the `customEmoji.rename` mutator (sets bot
 `customEmoji.remove` mutator (sets `deletedAt` and nulls `activeName`). Any new writer must keep
 `activeName` in step with `name` and `deletedAt`.
 
+`CustomEmojiAlias` gives an emoji extra names: `organizationId`, `customEmojiId` (cascades with the
+emoji), `name`, and `createdAt`. `@@unique([organizationId, name])` keeps aliases unique within a
+workspace, but the database does not stop an alias from matching another emoji's `activeName`,
+because the two live in separate indexes. The writers enforce that cross-uniqueness instead: the
+backend create route checks both tables before it uploads, `customEmoji.addAlias` rejects a name
+held as a canonical name or alias, and `customEmoji.rename` rejects another emoji's alias and deletes
+the emoji's own alias when it is renamed to it. `customEmoji.remove` and `team.delete` delete the
+alias rows of every emoji they soft-delete, so a removed emoji's aliases can be reused. Migration
+`20261007120000_custom_emoji_aliases_and_team_bookmarks` adds the table. `CustomEmojiAlias` is
+exported from `src/browser.ts`.
+
+## Circle bookmarks
+
+`TeamBookmark` in `team.prisma` is a link or folder pinned to a circle's sidebar. It replaces
+`TeamPin`, which migration `20261007120000_custom_emoji_aliases_and_team_bookmarks` drops without a
+backfill.
+
+- `kind` is `TeamBookmarkKind` (`link` or `folder`). Links carry `href`; folders leave it null.
+- `parentId` is a self-relation one level deep: a link can sit inside a top-level folder, and deleting
+  a folder cascades to its children. The Zero mutators keep folders at the top level.
+- `emoji` is an optional reaction key, a native emoji character or `custom:<customEmojiId>`. When it
+  is null the dashboard shows the link's favicon, which is never stored.
+- `position` is a fractional-index string ordered within `(teamId, parentId)`, the same scheme as
+  `MemberFavourite.position`.
+- `addedByMemberId` is set null when the member is removed.
+
+`TeamBookmark` and `TeamBookmarkKind` are exported from `src/browser.ts`.
+
 ## Agent conversation tasks
 
 `MemberAgentConversationTask` in `agents.prisma` is the single row for every piece of background

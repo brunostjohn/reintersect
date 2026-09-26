@@ -1,10 +1,15 @@
 import type { EmojiItem } from "@tiptap/extension-emoji";
 import type { CustomEmojiRecord } from "#svelte/nodes/customEmoji/adapter.ts";
-import { Array, Match, Order, pipe } from "effect";
+import { Array, Match, Option, Order, pipe } from "effect";
 
 export type EmojiSuggestionItem =
   | { readonly kind: "standard"; readonly item: EmojiItem }
-  | { readonly kind: "custom"; readonly record: CustomEmojiRecord; readonly sourceLabel: string };
+  | {
+      readonly kind: "custom";
+      readonly record: CustomEmojiRecord;
+      readonly sourceLabel: string;
+      readonly viaAlias?: string;
+    };
 
 export type CustomEmojiSuggestionItem = Extract<EmojiSuggestionItem, { kind: "custom" }>;
 
@@ -25,11 +30,22 @@ export const suggestionItemKey = (item: EmojiSuggestionItem) =>
     }),
   );
 
-const customMatchRank = (name: string, query: string) => {
-  if (name === query) return 0;
-  if (name.startsWith(query)) return 1;
+export const matchCustomEmoji = (record: CustomEmojiRecord, normalizedQuery: string) =>
+  record.name.includes(normalizedQuery)
+    ? Option.some({ viaAlias: Option.none<string>() })
+    : Option.map(
+        Array.findFirst(record.aliases, (alias) => alias.includes(normalizedQuery)),
+        (alias) => ({ viaAlias: Option.some(alias) }),
+      );
+
+const termMatchRank = (term: string, query: string) => {
+  if (term === query) return 0;
+  if (term.startsWith(query)) return 1;
   return 2;
 };
+
+const customMatchRank = (record: CustomEmojiRecord, query: string) =>
+  Math.min(...Array.map([record.name, ...record.aliases], (term) => termMatchRank(term, query)));
 
 export const mergeSuggestionItems = ({
   standard,
@@ -42,7 +58,7 @@ export const mergeSuggestionItems = ({
     custom,
     Array.sortBy(
       Order.mapInput(Order.number, ({ record }: CustomEmojiSuggestionItem) =>
-        customMatchRank(record.name, normalizedQuery),
+        customMatchRank(record, normalizedQuery),
       ),
       Order.mapInput(Order.string, ({ record }: CustomEmojiSuggestionItem) => record.name),
     ),

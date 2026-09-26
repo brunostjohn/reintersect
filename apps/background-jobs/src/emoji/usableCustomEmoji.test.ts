@@ -146,6 +146,7 @@ describe("resolveUsableCustomEmoji", () => {
   const row = {
     id: "e-1",
     name: "shipit",
+    aliases: [{ name: "ship" }],
     meaning: null,
     caption: "a squirrel",
     imageAnimated: null,
@@ -168,6 +169,7 @@ describe("resolveUsableCustomEmoji", () => {
           {
             id: "e-1",
             name: "shipit",
+            aliases: ["ship"],
             meaning: "a squirrel",
             source: { kind: "circle", id: "a", name: "Design" },
             animated: false,
@@ -185,6 +187,7 @@ describe("resolveUsableCustomEmoji", () => {
               {
                 OR: [
                   { name: { contains: "Ship", mode: "insensitive" } },
+                  { aliases: { some: { name: { contains: "Ship", mode: "insensitive" } } } },
                   { meaning: { contains: "Ship", mode: "insensitive" } },
                   { caption: { contains: "Ship", mode: "insensitive" } },
                 ],
@@ -193,6 +196,38 @@ describe("resolveUsableCustomEmoji", () => {
           },
           orderBy: { name: "asc" },
           take: 2,
+        }),
+      );
+    }).pipe(Effect.provide(Layer.succeed(PrismaService, { customEmoji: { findMany } } as never)));
+  });
+
+  it.effect("matches requested names against canonical names and aliases", () => {
+    const findMany = vi.fn(() => Effect.succeed([row]));
+
+    return Effect.gen(function* () {
+      const result = yield* resolveUsableCustomEmoji({
+        orgId: "org-1",
+        circleIds: [],
+        names: ["ship"],
+        limit: 5,
+      });
+
+      expect(result.emoji.map(({ name, aliases }) => ({ name, aliases }))).toEqual([
+        { name: "shipit", aliases: ["ship"] },
+      ]);
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            organizationId: "org-1",
+            deletedAt: null,
+            AND: [
+              { OR: [{ teamId: null }, { teamId: { in: [] } }] },
+              {
+                OR: [{ name: { in: ["ship"] } }, { aliases: { some: { name: { in: ["ship"] } } } }],
+              },
+            ],
+          },
+          select: expect.objectContaining({ aliases: { select: { name: true } } }),
         }),
       );
     }).pipe(Effect.provide(Layer.succeed(PrismaService, { customEmoji: { findMany } } as never)));

@@ -9,11 +9,12 @@ import {
   RedisClientService,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { beforeEach, vi } from "vitest";
 import { loadAgentTurnContext } from "#ai/agentTurnContext";
 import { CUSTOM_EMOJI_LEGEND_HEADING } from "#ai/customEmojiContext";
 import {
+  CIRCLE_BOOKMARKS_HEADING,
   EXECUTION_BRIEF_INSTRUCTION,
   MEMORY_CONVERSATION_SEARCH_LINES,
   MEMORY_EXTRAS_SECTION,
@@ -28,6 +29,8 @@ const USER = { memberId: "member-1", orgId: "organization-1", userId: "user-1" }
 
 const flags = vi.hoisted(() => ({ memory: vi.fn(), memoryExtras: vi.fn() }));
 const memoryContext = vi.hoisted(() => ({ load: vi.fn() }));
+const favourites = vi.hoisted(() => ({ load: vi.fn() }));
+const circleBookmarks = vi.hoisted(() => ({ accessible: vi.fn(), executeCircleId: vi.fn() }));
 
 vi.mock("#memory/flag", async (importOriginal) => ({
   ...(await importOriginal<typeof import("#memory/flag")>()),
@@ -43,6 +46,35 @@ beforeEach(() => {
   flags.memory.mockReturnValue(Effect.succeed(true));
   flags.memoryExtras.mockReturnValue(Effect.succeed(true));
   memoryContext.load.mockClear();
+  favourites.load.mockReturnValue(Effect.succeed({ circles: [], conversations: [], people: [] }));
+  circleBookmarks.executeCircleId.mockReturnValue(Effect.succeed(Option.some("team-growth")));
+  circleBookmarks.accessible.mockReturnValue(
+    Effect.succeed(
+      Option.some({
+        circle: { id: "team-growth", name: "Growth", slug: "growth" },
+        bookmarks: [
+          {
+            id: "bookmark-1",
+            name: "Roadmap",
+            href: "https://linear.app/reintersect/roadmap",
+            folder: null,
+          },
+          {
+            id: "bookmark-2",
+            name: "Funnel",
+            href: "https://posthog.com/project/1/funnel",
+            folder: "Dashboards",
+          },
+          {
+            id: "bookmark-3",
+            name: "Revenue",
+            href: "https://stripe.com/dashboard",
+            folder: "Dashboards",
+          },
+        ],
+      }),
+    ),
+  );
 });
 
 vi.mock("#ai/dualComposio/wrap", async () => {
@@ -57,14 +89,12 @@ vi.mock("#services/conversationPrivacy", async () => {
   return { loadConversationPrivacy: () => EffectRuntime.succeed(true) };
 });
 
-vi.mock("#services/memberFavourites", async () => {
-  const { Effect: EffectRuntime } = await import("effect");
+vi.mock("#services/memberFavourites", () => ({ loadMemberFavourites: () => favourites.load() }));
 
-  return {
-    loadMemberFavourites: () =>
-      EffectRuntime.succeed({ circles: [], conversations: [], people: [] }),
-  };
-});
+vi.mock("#services/circleBookmarks", () => ({
+  loadAccessibleCircleBookmarks: circleBookmarks.accessible,
+  loadExecuteCircleId: circleBookmarks.executeCircleId,
+}));
 
 vi.mock("#services/memoryContext", async () => {
   const { Effect: EffectRuntime } = await import("effect");
@@ -351,6 +381,95 @@ describe("loadAgentTurnContext", () => {
 
       expect(context.promptSuffix).not.toContain("## Execution brief");
       expect(context.promptSuffix).not.toContain(EXECUTION_BRIEF_INSTRUCTION);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("puts the circle bookmarks between the execution brief and the favorites", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      favourites.load.mockReturnValue(
+        Effect.succeed({ circles: ["Growth"], conversations: [], people: [] }),
+      );
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        initiatedFromPostId: "post-origin",
+        purpose: "execute",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      const brief = context.promptSuffix.indexOf(EXECUTION_BRIEF_INSTRUCTION);
+      const bookmarks = context.promptSuffix.indexOf(CIRCLE_BOOKMARKS_HEADING);
+      const favorites = context.promptSuffix.indexOf("## Favorites");
+
+      expect(circleBookmarks.executeCircleId).toHaveBeenCalledWith("post-origin");
+      expect(circleBookmarks.accessible).toHaveBeenCalledWith("team-growth");
+      expect(context.promptSuffix).toContain(
+        `${EXECUTION_BRIEF_INSTRUCTION}\n\n${CIRCLE_BOOKMARKS_HEADING}\n\nGrowth keeps these bookmarks`,
+      );
+      expect(context.promptSuffix).toContain(
+        [
+          "- Roadmap: https://linear.app/reintersect/roadmap",
+          "- Dashboards",
+          "  - Funnel: https://posthog.com/project/1/funnel",
+          "  - Revenue: https://stripe.com/dashboard\n\n## Favorites",
+        ].join("\n"),
+      );
+      expect(brief).toBeLessThan(bookmarks);
+      expect(bookmarks).toBeLessThan(favorites);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("leaves a private conversation without circle bookmarks", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      circleBookmarks.executeCircleId.mockClear();
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        initiatedFromPostId: "post-origin",
+        purpose: "chat",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.promptSuffix).not.toContain(CIRCLE_BOOKMARKS_HEADING);
+      expect(circleBookmarks.executeCircleId).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("renders nothing for an execute run whose circle keeps no bookmarks", () =>
+    Effect.gen(function* () {
+      const runtime = yield* Effect.runtime();
+
+      circleBookmarks.accessible.mockReturnValue(
+        Effect.succeed(
+          Option.some({
+            circle: { id: "team-growth", name: "Growth", slug: "growth" },
+            bookmarks: [],
+          }),
+        ),
+      );
+
+      const context = yield* loadAgentTurnContext({
+        codingEnabled: false,
+        chatId: CHAT_ID,
+        continuationRepositoryIds: [],
+        initiatedFromPostId: "post-origin",
+        purpose: "execute",
+        user: USER,
+        runtime,
+      }).pipe(Effect.provideService(CurrentUser, USER));
+
+      expect(context.promptSuffix).toContain(EXECUTION_BRIEF_INSTRUCTION);
+      expect(context.promptSuffix).not.toContain(CIRCLE_BOOKMARKS_HEADING);
     }).pipe(Effect.provide(testLayer)),
   );
 

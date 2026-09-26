@@ -1,5 +1,9 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
-import { CustomEmojiMeaningSchema, CustomEmojiNameSchema } from "@reintersect/effect/schema";
+import {
+  Cuid2Schema,
+  CustomEmojiMeaningSchema,
+  CustomEmojiNameSchema,
+} from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
@@ -32,6 +36,14 @@ const findCustomEmoji = Effect.fn("customEmoji.find.server")(function* (id: stri
     .pipe(Effect.andThen(Option.fromNullable));
 });
 
+const countAliases = Effect.fn("customEmoji.countAliases.server")(function* (id: string) {
+  const tx = yield* TransactionService;
+
+  const aliases = yield* tx.run(builder.customEmojiAlias.where("customEmojiId", "=", id));
+
+  return aliases.length;
+});
+
 export const customEmojiServerMutators = {
   rename: defineServerEffectMutator(
     Schema.Struct({ id: Schema.String, name: CustomEmojiNameSchema }),
@@ -44,6 +56,44 @@ export const customEmojiServerMutators = {
       const session = analytics.sessionFromCtx(ctx, { circleId: emoji.teamId ?? undefined });
 
       yield* defer(session.capture("custom_emoji_renamed", customEmojiScopeProperties(emoji)));
+    }),
+  ),
+  addAlias: defineServerEffectMutator(
+    Schema.Struct({ id: Schema.String, aliasId: Cuid2Schema, name: CustomEmojiNameSchema }),
+    Effect.fn("customEmoji.addAlias.server")(function* ({ args: { id, aliasId, name }, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      yield* customEmojiClientMutators.addAlias.effect({ args: { id, aliasId, name }, ctx });
+
+      const emoji = yield* findCustomEmoji(id);
+      const aliasCount = yield* countAliases(id);
+      const session = analytics.sessionFromCtx(ctx, { circleId: emoji.teamId ?? undefined });
+
+      yield* defer(
+        session.capture("custom_emoji_alias_added", {
+          ...customEmojiScopeProperties(emoji),
+          alias_count: aliasCount,
+        }),
+      );
+    }),
+  ),
+  removeAlias: defineServerEffectMutator(
+    Schema.Struct({ id: Schema.String, name: CustomEmojiNameSchema }),
+    Effect.fn("customEmoji.removeAlias.server")(function* ({ args: { id, name }, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      yield* customEmojiClientMutators.removeAlias.effect({ args: { id, name }, ctx });
+
+      const emoji = yield* findCustomEmoji(id);
+      const aliasCount = yield* countAliases(id);
+      const session = analytics.sessionFromCtx(ctx, { circleId: emoji.teamId ?? undefined });
+
+      yield* defer(
+        session.capture("custom_emoji_alias_removed", {
+          ...customEmojiScopeProperties(emoji),
+          alias_count: aliasCount,
+        }),
+      );
     }),
   ),
   setMeaning: defineServerEffectMutator(

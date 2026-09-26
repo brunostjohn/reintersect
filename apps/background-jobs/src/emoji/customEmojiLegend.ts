@@ -11,6 +11,7 @@ export interface CustomEmojiLegendEntry {
   readonly name: string;
   readonly meaning: string | null;
   readonly removed: boolean;
+  readonly aliasOf?: string;
 }
 
 export interface CustomEmojiRef {
@@ -25,6 +26,7 @@ export interface CustomEmojiLegendRow {
   readonly meaning: string | null;
   readonly caption: string | null;
   readonly deletedAt: Date | null;
+  readonly aliases: ReadonlyArray<{ readonly name: string }>;
 }
 
 export const CUSTOM_EMOJI_LEGEND_SELECT = {
@@ -34,6 +36,7 @@ export const CUSTOM_EMOJI_LEGEND_SELECT = {
   meaning: true,
   caption: true,
   deletedAt: true,
+  aliases: { select: { name: true } },
 } as const;
 
 export const collectShortcodes = (texts: ReadonlyArray<string>): ReadonlyArray<string> =>
@@ -85,6 +88,15 @@ const legendEntry = (name: string, row: CustomEmojiLegendRow): CustomEmojiLegend
   removed: row.deletedAt !== null,
 });
 
+export const liveRowAliased = <Row extends CustomEmojiLegendRow>(
+  rows: ReadonlyArray<Row>,
+  name: string,
+) =>
+  Array.findFirst(
+    rows,
+    (row) => row.deletedAt === null && Array.some(row.aliases, (alias) => alias.name === name),
+  );
+
 export const customEmojiLegendCore = ({ names, refs, rows }: CustomEmojiLegendCoreOptions) => {
   const rowsById = HashMap.fromIterable(Array.map(rows, (row) => [row.id, row] as const));
   const refNames = HashSet.fromIterable(Array.map(refs, (ref) => ref.name));
@@ -97,8 +109,16 @@ export const customEmojiLegendCore = ({ names, refs, rows }: CustomEmojiLegendCo
     Array.filterMap((name) =>
       pipe(
         Array.findFirst(rows, (row) => row.activeName === name),
-        Option.orElse(() => newestRemovedNamed(rows, name)),
         Option.map((row) => legendEntry(name, row)),
+        Option.orElse(() =>
+          Option.map(liveRowAliased(rows, name), (row) => ({
+            ...legendEntry(name, row),
+            aliasOf: row.name,
+          })),
+        ),
+        Option.orElse(() =>
+          Option.map(newestRemovedNamed(rows, name), (row) => legendEntry(name, row)),
+        ),
       ),
     ),
   );
@@ -133,6 +153,7 @@ export const resolveCustomEmojiLegend = Effect.fn("customEmoji.resolveLegend")(f
         { id: { in: Array.map(refs, (ref) => ref.id) } },
         { activeName: { in: [...names] } },
         { name: { in: [...names] } },
+        { aliases: { some: { name: { in: [...names] } } } },
       ],
     },
     select: CUSTOM_EMOJI_LEGEND_SELECT,
@@ -146,8 +167,14 @@ interface RenderCustomEmojiLegendOptions {
   readonly heading?: string;
 }
 
-const legendLine = ({ name, meaning, removed }: CustomEmojiLegendEntry) =>
-  `:${name}: - ${meaning ?? "meaning not described"} (${removed ? "removed custom emoji" : "custom emoji"})`;
+const aliasNote = (aliasOf: string | undefined) =>
+  Option.match(Option.fromNullable(aliasOf), {
+    onNone: () => "",
+    onSome: (canonical) => ` (alias of :${canonical}:)`,
+  });
+
+const legendLine = ({ name, meaning, removed, aliasOf }: CustomEmojiLegendEntry) =>
+  `:${name}:${aliasNote(aliasOf)} - ${meaning ?? "meaning not described"} (${removed ? "removed custom emoji" : "custom emoji"})`;
 
 export const renderCustomEmojiLegend = (
   entries: ReadonlyArray<CustomEmojiLegendEntry>,

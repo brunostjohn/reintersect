@@ -133,6 +133,9 @@ export const circleQueries = {
             .where("memberId", "!=", ctx.memberId)
             .orderBy("createdAt", "desc"),
         )
+        .related("bookmarks", (bookmark) =>
+          bookmark.orderBy("position", "asc").orderBy("id", "asc"),
+        )
         .one(),
   ),
 };

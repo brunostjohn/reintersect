@@ -1,6 +1,10 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { slugifyEmojiName, validateCustomEmojiName } from "./customEmojiName";
+import {
+  slugifyEmojiName,
+  validateCustomEmojiAlias,
+  validateCustomEmojiName,
+} from "./customEmojiName";
 
 const RESERVED = new Set(["smile", "thumbsup"]);
 
@@ -17,7 +21,9 @@ describe("slugifyEmojiName", () => {
     ["日本語 goose.png", "goose"],
     ["no-extension", "no-extension"],
     [".hidden", "hidden"],
-    ["archive.tar.gz", "archive-tar"],
+    ["archive.tar.gz", "archive.tar"],
+    ["c++.png", "c++"],
+    ["ship.it.png", "ship.it"],
   ])("turns %s into %s", (fileName, expected) => {
     expect(slugifyEmojiName(fileName)).toBe(expected);
   });
@@ -39,7 +45,11 @@ describe("validateCustomEmojiName", () => {
     expect(validate("  Ship_It-2 ")).toStrictEqual(Option.none());
   });
 
-  it.each(["a", "has space", "dots.too", "x".repeat(33), "", "émoji"])(
+  it.each(["dots.too", "c++"])('accepts "%s"', (name) => {
+    expect(validate(name)).toStrictEqual(Option.none());
+  });
+
+  it.each(["a", "has space", "x".repeat(33), "", "émoji"])(
     'flags "%s" as a format issue',
     (name) => {
       expect(validate(name)).toStrictEqual(Option.some("format"));
@@ -52,5 +62,28 @@ describe("validateCustomEmojiName", () => {
 
   it("flags names already in use", () => {
     expect(validate("goose", new Set(["goose"]))).toStrictEqual(Option.some("taken"));
+  });
+});
+
+describe("validateCustomEmojiAlias", () => {
+  const validateAlias = (name: string, aliasCount: number) =>
+    validateCustomEmojiAlias({
+      name,
+      takenNames: new Set(["goose"]),
+      isReserved: (candidate) => RESERVED.has(candidate),
+      aliasCount,
+    });
+
+  it("accepts a free name below the limit", () => {
+    expect(validateAlias("honk", 19)).toStrictEqual(Option.none());
+  });
+
+  it("flags the alias limit before any name issue", () => {
+    expect(validateAlias("goose", 20)).toStrictEqual(Option.some("limit"));
+  });
+
+  it("falls through to name issues below the limit", () => {
+    expect(validateAlias("goose", 0)).toStrictEqual(Option.some("taken"));
+    expect(validateAlias("Smile", 0)).toStrictEqual(Option.some("reserved"));
   });
 });

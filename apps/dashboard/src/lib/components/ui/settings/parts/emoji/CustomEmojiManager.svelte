@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { CustomEmojiRecord } from "@reintersect/tiptap-svelte";
-  import type { CustomEmojiScope } from "./types";
+  import type { CustomEmojiAliasActions, CustomEmojiScope } from "./types";
   import Plus from "@lucide/svelte/icons/plus";
+  import { createId } from "@paralleldrive/cuid2";
   import { m } from "@reintersect/copy/messages";
   import { mutators } from "@reintersect/zero";
   import { Array } from "effect";
@@ -32,19 +33,30 @@
     mutator: mutators.customEmoji.remove,
     errorMessage: m.settings_workspace_emoji_remove_failed(),
   }));
+  const addEmojiAlias = useZeroMutation(() => ({
+    mutator: mutators.customEmoji.addAlias,
+    errorMessage: m.settings_workspace_emoji_alias_add_failed(),
+    key: ({ id }) => id,
+  }));
+  const removeEmojiAlias = useZeroMutation(() => ({
+    mutator: mutators.customEmoji.removeAlias,
+    errorMessage: m.settings_workspace_emoji_alias_remove_failed(),
+    key: ({ id }) => id,
+  }));
 
   let addOpen = $state(false);
   let removeOpen = $state(false);
   let removeTarget = $state<CustomEmojiRecord>();
   let renamingId = $state<string>();
   let editingMeaningId = $state<string>();
+  let addingAliasId = $state<string>();
 
   const rows = $derived(store.forTeam(emojiScope.kind === "circle" ? emojiScope.teamId : null));
   const takenNames = $derived(
     new Set(
-      Array.map(
+      Array.flatMap(
         Array.filter(store.all, (record) => record.deletedAt === null),
-        (record) => record.name,
+        (record: CustomEmojiRecord) => [record.name, ...record.aliases],
       ),
     ),
   );
@@ -56,6 +68,7 @@
   const requestRemove = (record: CustomEmojiRecord) => {
     renamingId = undefined;
     editingMeaningId = undefined;
+    addingAliasId = undefined;
     removeTarget = record;
     removeOpen = true;
   };
@@ -70,14 +83,39 @@
     void renameEmoji.mutate({ id: record.id, name });
   };
 
+  const startRename = (record: CustomEmojiRecord) => {
+    editingMeaningId = undefined;
+    addingAliasId = undefined;
+    renamingId = record.id;
+  };
+
   const startEditMeaning = (record: CustomEmojiRecord) => {
     renamingId = undefined;
+    addingAliasId = undefined;
     editingMeaningId = record.id;
   };
 
   const setMeaning = (record: CustomEmojiRecord, meaning: string | null) => {
     editingMeaningId = undefined;
     void setEmojiMeaning.mutate({ id: record.id, meaning });
+  };
+
+  const aliasActions: CustomEmojiAliasActions = {
+    onStartAddAlias: (record) => {
+      renamingId = undefined;
+      editingMeaningId = undefined;
+      addingAliasId = record.id;
+    },
+    onCancelAddAlias: () => {
+      addingAliasId = undefined;
+    },
+    onAddAlias: (record, name) => {
+      addingAliasId = undefined;
+      void addEmojiAlias.mutate({ id: record.id, aliasId: createId(), name });
+    },
+    onRemoveAlias: (record, name) => {
+      void removeEmojiAlias.mutate({ id: record.id, name });
+    },
   };
 </script>
 
@@ -127,11 +165,10 @@
         {takenNames}
         {renamingId}
         {editingMeaningId}
+        {addingAliasId}
+        {aliasActions}
         isSavingMeaning={(record) => setEmojiMeaning.isPendingFor(record.id)}
-        onStartRename={(record) => {
-          editingMeaningId = undefined;
-          renamingId = record.id;
-        }}
+        onStartRename={startRename}
         onCancelRename={() => (renamingId = undefined)}
         onRename={rename}
         onStartEditMeaning={startEditMeaning}

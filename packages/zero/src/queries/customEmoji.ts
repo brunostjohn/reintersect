@@ -16,6 +16,7 @@ export const customEmojiQueries = {
             .whereExists("members", isMember(ctx), { scalar: true }),
         { scalar: true },
       )
+      .related("aliases", (alias) => alias.orderBy("createdAt", "asc"))
       .orderBy("createdAt", "asc"),
   ),
 };

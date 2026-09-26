@@ -31,6 +31,7 @@ const emojiData: EmojiMartData = {
 const partyParrot: CustomEmojiPickerItem = {
   id: "emoji_parrot",
   name: "partyparrot",
+  aliases: [],
   src: "https://example.com/parrot.png",
   animated: true,
 };

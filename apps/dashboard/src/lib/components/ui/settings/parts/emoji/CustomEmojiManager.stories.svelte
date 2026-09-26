@@ -10,8 +10,24 @@
     parameters: { layout: "fullscreen" },
   });
 
+  const phoneViewport = { viewport: { value: "mobile1", isRotated: false } };
+
+  const BLOB_WAVE = {
+    id: "emoji-blob-wave",
+    name: "blob-wave",
+    daysAgo: 7,
+    meaning: "Saying hello",
+    aliases: ["hi", "hello", "hey", "yo", "greetings", "sup", "howdy", "hiya"],
+  };
+
   const WORKSPACE_EMOJI = [
-    { id: "emoji-shipit", name: "shipit", daysAgo: 42, meaning: "Shipped and celebrating" },
+    {
+      id: "emoji-shipit",
+      name: "shipit",
+      daysAgo: 42,
+      meaning: "Shipped and celebrating",
+      aliases: ["ship", "shipped"],
+    },
     {
       id: "emoji-parrot",
       name: "party-parrot",
@@ -36,9 +52,18 @@
   ];
 
   const OTHERS_EMOJI = [
-    { id: "emoji-parrot", name: "party-parrot", addedByMemberId: "member-alex", animated: true },
+    {
+      id: "emoji-parrot",
+      name: "party-parrot",
+      addedByMemberId: "member-alex",
+      animated: true,
+      aliases: ["parrot", "party"],
+    },
     { id: "emoji-mine", name: "my-goose" },
+    { ...BLOB_WAVE, addedByMemberId: "member-priya" },
   ];
+
+  const MANY_ALIASES_EMOJI = [BLOB_WAVE, ...WORKSPACE_EMOJI];
 
   const storyEmojiFile = async () => {
     const canvas = document.createElement("canvas");
@@ -68,6 +93,15 @@
 
     const input = document.body.querySelector<HTMLInputElement>('input[type="file"]');
     if (input) await userEvent.upload(input, await storyEmojiFile());
+  };
+
+  const showAllAliases = async () => {
+    const body = within(document.body);
+
+    await userEvent.click(
+      await body.findByRole("button", { name: "Show all 8 aliases for :blob-wave:" }),
+    );
+    await body.findByText("Aliases for :blob-wave:");
   };
 
   const openRowMenuItem = (shortcode: string, item: string) => async () => {
@@ -134,6 +168,52 @@
 
 <Story name="Writing a first meaning" play={openRowMenuItem(":party-parrot:", "Edit meaning")}>
   <CustomEmojiStoryProvider emoji={WORKSPACE_EMOJI}>
+    <WorkspaceEmojiSettings />
+  </CustomEmojiStoryProvider>
+</Story>
+
+<Story name="Adding an alias" play={openRowMenuItem(":shipit:", "Add alias")}>
+  <CustomEmojiStoryProvider emoji={WORKSPACE_EMOJI}>
+    <WorkspaceEmojiSettings />
+  </CustomEmojiStoryProvider>
+</Story>
+
+<Story name="Many aliases">
+  <CustomEmojiStoryProvider emoji={MANY_ALIASES_EMOJI}>
+    <WorkspaceEmojiSettings />
+  </CustomEmojiStoryProvider>
+</Story>
+
+<Story name="Many aliases expanded" play={showAllAliases}>
+  <CustomEmojiStoryProvider emoji={MANY_ALIASES_EMOJI}>
+    <WorkspaceEmojiSettings />
+  </CustomEmojiStoryProvider>
+</Story>
+
+<Story name="Adding an alias to many" play={openRowMenuItem(":blob-wave:", "Add alias")}>
+  <CustomEmojiStoryProvider emoji={MANY_ALIASES_EMOJI}>
+    <WorkspaceEmojiSettings />
+  </CustomEmojiStoryProvider>
+</Story>
+
+<Story name="Many aliases expanded, cannot manage" play={showAllAliases}>
+  <CustomEmojiStoryProvider emoji={OTHERS_EMOJI} manager={false}>
+    <WorkspaceEmojiSettings />
+  </CustomEmojiStoryProvider>
+</Story>
+
+<Story name="Many aliases on a phone" globals={phoneViewport} play={showAllAliases}>
+  <CustomEmojiStoryProvider emoji={MANY_ALIASES_EMOJI}>
+    <WorkspaceEmojiSettings />
+  </CustomEmojiStoryProvider>
+</Story>
+
+<Story
+  name="Adding an alias to many on a phone"
+  globals={phoneViewport}
+  play={openRowMenuItem(":blob-wave:", "Add alias")}
+>
+  <CustomEmojiStoryProvider emoji={MANY_ALIASES_EMOJI}>
     <WorkspaceEmojiSettings />
   </CustomEmojiStoryProvider>
 </Story>

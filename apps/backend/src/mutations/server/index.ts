@@ -25,6 +25,7 @@ import { postDraftServerMutators } from "#mutations/server/postDraft";
 import { postReactionServerMutators } from "#mutations/server/postReaction";
 import { searchesServerMutators } from "#mutations/server/searches";
 import { teamServerMutators } from "#mutations/server/team";
+import { teamBookmarkServerMutators } from "#mutations/server/teamBookmark";
 import { teamMemberServerMutators } from "#mutations/server/teamMember";
 import { workspaceIntegrationsServerMutators } from "#mutations/server/workspaceIntegrations";
 
@@ -50,6 +51,7 @@ const __serverOverrides = {
   postReaction: postReactionServerMutators,
   searches: searchesServerMutators,
   team: teamServerMutators,
+  teamBookmark: teamBookmarkServerMutators,
   teamMember: teamMemberServerMutators,
   workspaceIntegrations: workspaceIntegrationsServerMutators,
 };

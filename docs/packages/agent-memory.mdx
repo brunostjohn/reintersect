@@ -635,6 +635,14 @@ text or reactions, plus the ids of `customEmoji` nodes and custom reactions on a
 emoji still resolves there. Reactions are left out of `memoryWindowHash`, so a new reaction alone
 never reruns extraction. Connector sources get no legend on purpose.
 
+A circle may carry `bookmarks`, each a `MemoryCircleBookmarkSourceSchema` of `name`, `href` and
+`folder` (the parent folder's name, or `null` for a top-level link). `buildMemoryScopeInputs`
+(`memory/scopes.ts`) loads them once for every circle in scope through `loadTeamBookmarks`
+(`services/circleBookmarks.ts`), and `postSource.ts` and `connectorSource.ts` load them for their
+single circle, all through `withCircleBookmarks` (`memory/circleBookmarkSource.ts`). The key is set
+only on a circle with at least one link, which keeps a source without bookmarks byte-identical. The
+prompt reads them as where that circle's documents, trackers and dashboards live.
+
 ### Modes
 
 `mode.sourceKind` names the surface: `agent_chat`, `circle_conversation` or `coding_session`.

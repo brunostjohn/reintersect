@@ -2,6 +2,7 @@ import type { ToolMetadataEntry } from "$lib/components/agents/parts/activity";
 import type { PartByType } from "$lib/components/agents/parts/types";
 import { WebSearchArgumentsSchema, WebSearchResponseSchema } from "@reintersect/background-jobs/ai";
 import { Array, Option, pipe, Schema } from "effect";
+import { hostnameOf } from "$lib/favicon";
 import { presentToolProvider } from "./multiExecuteActivity";
 
 export const WEB_SEARCH_SOURCE_LIMIT = 3;
@@ -24,7 +25,6 @@ type MultiExecutePart = PartByType<"tool-ExecuteConnectorTools">;
 
 const decodeResponse = Schema.decodeUnknownOption(WebSearchResponseSchema);
 const decodeArguments = Schema.decodeUnknownOption(WebSearchArgumentsSchema);
-const hostnameOf = Option.liftThrowable((url: string) => new URL(url).hostname);
 
 const webSearchSlugs = (entries: ToolMetadataEntry[]) =>
   new Set(
@@ -95,6 +95,3 @@ export const SOURCE_CHIP_CLASS =
   "bg-muted text-muted-foreground hover:bg-muted/60 hover:text-foreground inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] leading-4 transition-colors";
 
 export const SOURCE_CHIP_FAVICON_CLASS = "size-3.5 shrink-0 rounded-[3px]";
-
-export const faviconUrl = (hostname: string) =>
-  `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=64`;

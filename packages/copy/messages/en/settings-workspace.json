@@ -18,7 +18,7 @@
   "settings_workspace_emoji_add_name_placeholder": "e.g. shipit",
   "settings_workspace_emoji_add_usage_prefix": "Type",
   "settings_workspace_emoji_add_usage_suffix": "to use it.",
-  "settings_workspace_emoji_name_issue_format": "Use 2 to 32 lowercase letters, numbers, - or _.",
+  "settings_workspace_emoji_name_issue_format": "Use 2 to 32 lowercase letters, numbers, dashes, underscores, plus signs or dots.",
   "settings_workspace_emoji_name_issue_reserved": "That's a standard emoji shortcode.",
   "settings_workspace_emoji_name_issue_taken": "That name is taken.",
   "settings_workspace_emoji_add_meaning_label": "What it means",
@@ -230,5 +230,15 @@
   "settings_workspace_invite_error_pending_invite": "This person already has a pending invite",
   "settings_workspace_invite_error_limit": "You can invite up to {max} people at once",
   "settings_workspace_invite_suggestion_workspace_member": "Workspace member",
-  "settings_workspace_invite_suggestion_pending_invite": "Pending Invite"
+  "settings_workspace_invite_suggestion_pending_invite": "Pending Invite",
+  "settings_workspace_emoji_alias_issue_limit": "An emoji can have up to {limit} aliases.",
+  "settings_workspace_emoji_add_alias": "Add alias",
+  "settings_workspace_emoji_alias_remove_label": "Remove alias {shortcode}",
+  "settings_workspace_emoji_alias_input_label": "Add an alias for {shortcode}",
+  "settings_workspace_emoji_aliases_all": "All aliases",
+  "settings_workspace_emoji_aliases_more": "+{count} more",
+  "settings_workspace_emoji_aliases_show_all_label": "Show all {count} aliases for {shortcode}",
+  "settings_workspace_emoji_aliases_title": "Aliases for {shortcode}",
+  "settings_workspace_emoji_alias_add_failed": "Couldn't add that alias.",
+  "settings_workspace_emoji_alias_remove_failed": "Couldn't remove that alias."
 }

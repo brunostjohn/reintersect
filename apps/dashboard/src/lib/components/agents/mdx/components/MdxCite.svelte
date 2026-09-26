@@ -4,10 +4,10 @@
   import { stringAttr } from "$lib/components/agents/mdx/attrs";
   import { getCitationContext } from "$lib/components/agents/mdx/citationContext";
   import {
-    faviconUrl,
     SOURCE_CHIP_CLASS,
     SOURCE_CHIP_FAVICON_CLASS,
   } from "$lib/components/agents/parts/webSearchSources";
+  import { faviconUrl } from "$lib/favicon";
 
   interface Props {
     props: Record<string, unknown>;

@@ -17,6 +17,7 @@ import {
   redactSecrets,
 } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Match, Option, pipe } from "effect";
+import { withCircleBookmarks } from "#memory/circleBookmarkSource";
 import {
   connectorAuthorKey,
   connectorAuthorMembers,
@@ -27,6 +28,7 @@ import { buildMemoryMemberDirectory } from "#memory/memberDirectory";
 import { observedOnFor, timeZoneLookup } from "#memory/observedOn";
 import { profileFor, UNNAMED_MEMBER, UNNAMED_WORKSPACE } from "#memory/scopes";
 import { capMemoryWindow, MEMORY_WINDOW_MAX_CHARS } from "#memory/watermark";
+import { loadTeamBookmarks } from "#services/circleBookmarks";
 
 export type ConnectorMemoryTarget =
   | { readonly kind: "circle"; readonly teamId: string; readonly name: string }
@@ -197,9 +199,20 @@ export const buildConnectorMemorySource = Effect.fn("memory.connectorSource")(fu
     repositoryHandles:
       target.kind === "repository" ? HashMap.make([target.repositoryId, "r1"]) : HashMap.empty(),
   });
+  const bookmarks = yield* loadTeamBookmarks(target.kind === "circle" ? [target.teamId] : []);
   const circles: ReadonlyArray<MemoryCircleSource> =
     target.kind === "circle"
-      ? [{ handle: "c1", name: target.name, isPrimary: true, profile: profileFor(profiles, scope) }]
+      ? [
+          withCircleBookmarks(
+            {
+              handle: "c1",
+              name: target.name,
+              isPrimary: true,
+              profile: profileFor(profiles, scope),
+            },
+            bookmarks.get(target.teamId) ?? [],
+          ),
+        ]
       : [];
   const repositories: ReadonlyArray<MemoryRepositorySource> =
     target.kind === "repository"

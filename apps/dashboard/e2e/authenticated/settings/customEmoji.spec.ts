@@ -144,4 +144,79 @@ test.describe("Custom emoji", () => {
     await post.deletePost();
     await circle.deleteCircle();
   });
+
+  test("an emoji alias suggests the emoji in the composer", async ({
+    adminPage: page,
+    workspaceActors,
+  }) => {
+    const name = "ship.it";
+    const shortcode = `:${name}:`;
+    const alias = "shipped";
+    const aliasShortcode = `:${alias}:`;
+
+    const circle = await createCircle({
+      organizationId: workspaceActors.workspace.id,
+      ownerMemberId: workspaceActors.admin.memberId,
+    });
+
+    const row = page.getByRole("listitem").filter({ hasText: shortcode });
+    const removeAliasButton = row.getByRole("button", { name: `Remove alias ${aliasShortcode}` });
+
+    await test.step("add the emoji and an alias", async () => {
+      await addWorkspaceEmoji(page, name);
+
+      await row.getByRole("button", { name: `Options for ${shortcode}` }).click();
+      await page.getByRole("menuitem", { name: "Add alias" }).click();
+
+      const aliasField = page.getByRole("textbox", { name: `Add an alias for ${shortcode}` });
+      await expect(aliasField).toBeVisible();
+      await aliasField.fill(alias);
+      await aliasField.press("Enter");
+
+      await expect(row.getByText(aliasShortcode, { exact: true })).toBeVisible();
+      await expect(removeAliasButton).toBeVisible();
+      await awaitServerMutations(page);
+    });
+
+    await test.step("find the emoji by its alias in the composer", async () => {
+      await circle.navigateTo({ page });
+      await page.getByText(`Start a conversation on ${circle.name}'s message board`).click();
+
+      const editor = page.getByTestId("contentEditor").getByRole("textbox");
+      await expect(editor).toBeVisible();
+
+      const suggestion = page
+        .getByLabel("Emoji suggestions")
+        .getByRole("option", { name: new RegExp(shortcode.replace(".", "\\.")) });
+      await expect(async () => {
+        await editor.fill("");
+        await editor.pressSequentially(":shipp", { delay: 50 });
+        await expect(suggestion).toBeVisible({ timeout: 2000 });
+      }).toPass({ timeout: 20_000 });
+      await expect(suggestion).toContainText(`via ${aliasShortcode}`);
+
+      await editor.press("Enter");
+      await expect(editor.getByRole("img", { name: shortcode })).toBeVisible();
+    });
+
+    await test.step("remove the alias and the emoji", async () => {
+      await page.goto(WORKSPACE_EMOJI_SETTINGS_URL, { waitUntil: "load" });
+
+      await removeAliasButton.click();
+      await expect(removeAliasButton).toBeHidden();
+      await expect(row.getByText(aliasShortcode, { exact: true })).toHaveCount(0);
+      await awaitServerMutations(page);
+
+      await row.getByRole("button", { name: `Options for ${shortcode}` }).click();
+      await page.getByRole("menuitem", { name: "Remove", exact: true }).click();
+
+      const confirm = page.getByRole("alertdialog");
+      await expect(confirm).toContainText(`Remove ${shortcode}?`);
+      await confirm.getByRole("button", { name: "Remove emoji" }).click();
+      await expect(row).toBeHidden();
+      await awaitServerMutations(page);
+    });
+
+    await circle.deleteCircle();
+  });
 });

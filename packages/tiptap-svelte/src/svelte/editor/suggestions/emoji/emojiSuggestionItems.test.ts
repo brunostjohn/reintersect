@@ -1,8 +1,10 @@
 import type { EmojiItem } from "@tiptap/extension-emoji";
 import type { CustomEmojiRecord } from "#svelte/nodes/customEmoji/adapter.ts";
+import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   type CustomEmojiSuggestionItem,
+  matchCustomEmoji,
   mergeSuggestionItems,
   suggestionItemKey,
 } from "./emojiSuggestionItems";
@@ -14,7 +16,10 @@ const standardEmoji = (name: string): EmojiItem => ({
   tags: [],
 });
 
-const customEmoji = (name: string): CustomEmojiSuggestionItem => {
+const customEmoji = (
+  name: string,
+  aliases: ReadonlyArray<string> = [],
+): CustomEmojiSuggestionItem => {
   const record: CustomEmojiRecord = {
     id: `emoji-${name}`,
     name,
@@ -28,6 +33,7 @@ const customEmoji = (name: string): CustomEmojiSuggestionItem => {
     addedByMemberId: null,
     createdAt: 0,
     deletedAt: null,
+    aliases,
   };
 
   return { kind: "custom", record, sourceLabel: "Acme" };
@@ -84,5 +90,38 @@ describe("mergeSuggestionItems", () => {
     });
 
     expect(items).toEqual([{ kind: "standard", item: standardEmoji("tada") }]);
+  });
+});
+
+describe("custom emoji aliases", () => {
+  it("ranks an exact alias match first", () => {
+    const items = mergeSuggestionItems({
+      standard: [],
+      custom: [customEmoji("shipit_now"), customEmoji("boat", ["shipit"])],
+      query: "shipit",
+      limit: 10,
+    });
+
+    expect(keys(items)).toEqual(["custom:emoji-boat", "custom:emoji-shipit_now"]);
+  });
+
+  it("prefers a name match over an alias match", () => {
+    const { record } = customEmoji("shipit", ["shipit_alias"]);
+
+    expect(matchCustomEmoji(record, "shipit")).toEqual(Option.some({ viaAlias: Option.none() }));
+  });
+
+  it("reports the alias when only an alias matches", () => {
+    const { record } = customEmoji("boat", ["sail", "shipit"]);
+
+    expect(matchCustomEmoji(record, "ship")).toEqual(
+      Option.some({ viaAlias: Option.some("shipit") }),
+    );
+  });
+
+  it("does not match when neither name nor aliases contain the query", () => {
+    const { record } = customEmoji("boat", ["sail"]);
+
+    expect(matchCustomEmoji(record, "ship")).toEqual(Option.none());
   });
 });

@@ -165,8 +165,19 @@
                 style="--emoji-size: 20px"
               />
             </span>
-            <p class="min-w-0 truncate font-normal leading-5 text-primary">:{item.record.name}:</p>
-            <span class="ml-auto min-w-0 truncate text-[11px] text-muted-foreground"
+            <p class="max-w-[18ch] shrink-0 truncate font-normal leading-5 text-primary">
+              :{item.record.name}:
+            </p>
+            {#if item.viaAlias}
+              <span class="min-w-0 truncate text-[11px] text-muted-foreground"
+                >{m.editor_emoji_suggestion_via_alias({ shortcode: `:${item.viaAlias}:` })}</span
+              >
+            {/if}
+            <span
+              class={[
+                "ml-auto min-w-0 truncate text-[11px] text-muted-foreground",
+                item.viaAlias && "hidden",
+              ]}
               >{item.sourceLabel}</span
             >
           {:else}

@@ -1,14 +1,22 @@
 export const ROW_MOTION_MS = 180;
 
+export interface RowOffset {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface RowMove {
   readonly id: string;
-  readonly delta: number;
+  readonly dx: number;
+  readonly dy: number;
 }
 
 export const flipDeltas = (
-  previous: ReadonlyMap<string, number>,
-  next: ReadonlyMap<string, number>,
+  previous: ReadonlyMap<string, RowOffset>,
+  next: ReadonlyMap<string, RowOffset>,
 ): ReadonlyArray<RowMove> =>
-  Array.from(next, ([id, offset]) => ({ id, delta: (previous.get(id) ?? offset) - offset })).filter(
-    ({ id, delta }) => previous.has(id) && Math.abs(delta) > 0.5,
-  );
+  Array.from(next, ([id, offset]) => {
+    const before = previous.get(id) ?? offset;
+
+    return { id, dx: before.x - offset.x, dy: before.y - offset.y };
+  }).filter(({ id, dx, dy }) => previous.has(id) && (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5));

@@ -29,6 +29,7 @@ const WORKSPACE_EMOJI_SETTINGS_HREF = "/settings/workspace/emoji";
 const toRecord = (row: CustomEmojiRow, resolveImage: ImageResolver): CustomEmojiRecord => ({
   id: row.id,
   name: row.name,
+  aliases: Array.map(row.aliases, ({ name }) => name),
   teamId: row.teamId ?? null,
   src: resolveImage(row.image),
   srcset: buildEmojiSrcset({ image: row.image, imageTransformedAt: row.imageTransformedAt }),
@@ -85,7 +86,11 @@ export class CustomEmojiStore implements CustomEmojiAdapter {
     ),
   );
   readonly #offeredByName = $derived(
-    new Map(Array.map(this.#offered, (record) => [record.name, record] as const)),
+    new Map(
+      Array.flatMap(this.#offered, (record) =>
+        Array.map([record.name, ...record.aliases], (name) => [name, record] as const),
+      ),
+    ),
   );
 
   readonly #workspace = $derived.by((): WorkspaceEmojiSource => {

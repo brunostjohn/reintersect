@@ -129,6 +129,25 @@ describe("MemoryExtractionSourceSchema", () => {
     expect(decoded.newMessages[0]).not.toHaveProperty("reactions");
   });
 
+  it("carries a circle's pinned bookmarks", () => {
+    const bookmarks = [
+      { name: "Roadmap", href: "https://linear.app/reintersect/roadmap", folder: null },
+      { name: "Growth", href: "https://posthog.com/dashboard/growth", folder: "Dashboards" },
+    ];
+    const decoded = Schema.decodeUnknownSync(MemoryExtractionSourceSchema)({
+      ...fixture,
+      circles: [{ ...fixture.circles[0], bookmarks }],
+    });
+
+    expect(decoded.circles[0]?.bookmarks).toStrictEqual(bookmarks);
+  });
+
+  it("leaves bookmarks out when a circle has none", () => {
+    const decoded = Schema.decodeUnknownSync(MemoryExtractionSourceSchema)(fixture);
+
+    expect(decoded.circles[0]).not.toHaveProperty("bookmarks");
+  });
+
   it.each([
     { name: "a calendar date", value: "2026-09-14" },
     { name: "an instant", value: "2026-09-14T09:30:00.000Z" },
@@ -187,6 +206,19 @@ describe("MemoryExtractionSourceSchema", () => {
       name: "a custom emoji name with capitals",
       patch: {
         workspace: { ...fixture.workspace, customEmoji: [{ name: ":ShipIt:", meaning: null }] },
+      },
+    },
+    {
+      name: "a bookmark href past its length",
+      patch: {
+        circles: [
+          {
+            ...fixture.circles[0],
+            bookmarks: [
+              { name: "Long", href: `https://example.com/${"a".repeat(2048)}`, folder: null },
+            ],
+          },
+        ],
       },
     },
   ])("rejects $name", ({ patch }) => {

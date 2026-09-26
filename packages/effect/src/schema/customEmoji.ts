@@ -2,7 +2,11 @@ import { Schema } from "effect";
 
 export const CUSTOM_EMOJI_NAME_MIN_LENGTH = 2;
 export const CUSTOM_EMOJI_NAME_MAX_LENGTH = 32;
-export const CUSTOM_EMOJI_NAME_PATTERN = /^[a-z0-9_-]{2,32}$/;
+export const CUSTOM_EMOJI_NAME_CHARSET = "a-z0-9_+.-";
+export const CUSTOM_EMOJI_ALIAS_LIMIT = 20;
+export const CUSTOM_EMOJI_NAME_PATTERN = new RegExp(
+  `^[${CUSTOM_EMOJI_NAME_CHARSET}]{${CUSTOM_EMOJI_NAME_MIN_LENGTH},${CUSTOM_EMOJI_NAME_MAX_LENGTH}}$`,
+);
 
 export const CustomEmojiNameSchema = Schema.compose(Schema.Trim, Schema.Lowercase).pipe(
   Schema.pattern(CUSTOM_EMOJI_NAME_PATTERN),
@@ -10,14 +14,14 @@ export const CustomEmojiNameSchema = Schema.compose(Schema.Trim, Schema.Lowercas
   Schema.annotations({
     identifier: "CustomEmojiName",
     description:
-      "Workspace custom emoji name, written as :name: in text. Trimmed and lowercased, then 2 to 32 characters of a-z, 0-9, underscore or hyphen.",
+      "Workspace custom emoji name, written as :name: in text. Trimmed and lowercased, then 2 to 32 characters of a-z, 0-9, underscore, hyphen, plus or dot.",
   }),
 );
 
 export type CustomEmojiName = typeof CustomEmojiNameSchema.Type;
 
 export const CUSTOM_EMOJI_SHORTCODE_PATTERN = new RegExp(
-  `:([a-z0-9_-]{${CUSTOM_EMOJI_NAME_MIN_LENGTH},${CUSTOM_EMOJI_NAME_MAX_LENGTH}}):`,
+  `:([${CUSTOM_EMOJI_NAME_CHARSET}]{${CUSTOM_EMOJI_NAME_MIN_LENGTH},${CUSTOM_EMOJI_NAME_MAX_LENGTH}}):`,
 );
 
 export const CUSTOM_EMOJI_MEANING_MAX_LENGTH = 120;

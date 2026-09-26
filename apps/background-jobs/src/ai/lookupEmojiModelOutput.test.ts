@@ -21,6 +21,7 @@ const partyParrot = {
   reference: ":partyparrot:",
   id: "e-1",
   name: "partyparrot",
+  aliases: [],
   description: "we shipped",
   describedBy: "team" as const,
   animated: true,

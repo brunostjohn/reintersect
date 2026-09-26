@@ -224,6 +224,18 @@ export interface BackendAnalyticsEventProperties {
     target_circle_id?: string;
     cleared: boolean;
   };
+  custom_emoji_alias_added: {
+    custom_emoji_id: string;
+    scope: CustomEmojiScope;
+    target_circle_id?: string;
+    alias_count: number;
+  };
+  custom_emoji_alias_removed: {
+    custom_emoji_id: string;
+    scope: CustomEmojiScope;
+    target_circle_id?: string;
+    alias_count: number;
+  };
   circle_deleted: {
     target_circle_id: string;
   };
@@ -243,6 +255,32 @@ export interface BackendAnalyticsEventProperties {
     target_circle_id: string;
     role: string;
     target_member_id: string;
+  };
+  circle_bookmark_added: {
+    target_circle_id: string;
+    bookmark_id: string;
+    kind: CircleBookmarkKind;
+    emoji_kind: CircleBookmarkEmojiKind;
+    in_folder: boolean;
+  };
+  circle_bookmark_updated: {
+    target_circle_id: string;
+    bookmark_id: string;
+    kind: CircleBookmarkKind;
+    emoji_kind: CircleBookmarkEmojiKind;
+    in_folder: boolean;
+  };
+  circle_bookmark_moved: {
+    target_circle_id: string;
+    bookmark_id: string;
+    method: CircleBookmarkMoveMethod;
+    nested: boolean;
+  };
+  circle_bookmark_removed: {
+    target_circle_id: string;
+    bookmark_id: string;
+    kind: CircleBookmarkKind;
+    removed_count: number;
   };
   message_board_post_created: {
     post_id: string;
@@ -1102,6 +1140,12 @@ export type AgentHistoryLoadPurpose = "generation" | "compaction";
 export type ConnectionScope = "member" | "workspace";
 
 export type CustomEmojiScope = "workspace" | "circle";
+
+export type CircleBookmarkKind = "link" | "folder";
+
+export type CircleBookmarkEmojiKind = "none" | "standard" | "custom";
+
+export type CircleBookmarkMoveMethod = "drag" | "menu";
 
 export type AppStreamDelivery = "digest" | "instant";
 

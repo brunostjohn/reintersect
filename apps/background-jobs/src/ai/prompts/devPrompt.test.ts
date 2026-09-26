@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { describe, expect, it } from "vitest";
+import { CIRCLE_BOOKMARKS_HEADING } from "./circleBookmarksSection";
 import { DEV_EXECUTE_PROMPT, DEV_PROMPT } from "./devPrompt";
 import { EXECUTE_RUNS_SECTION } from "./executeSection";
 import { MEMORY_CONVERSATION_SEARCH_LINES } from "./memorySection";
@@ -40,7 +41,12 @@ const SHARED_SECTIONS = [
   ATTACHMENTS_SECTION,
   RESPONSE_BEHAVIOR_SECTION,
 ];
-const RUNTIME_SUFFIX_HEADINGS = ["## What you remember", "## Memory extras", "## Execution brief"];
+const RUNTIME_SUFFIX_HEADINGS = [
+  "## What you remember",
+  "## Memory extras",
+  "## Execution brief",
+  CIRCLE_BOOKMARKS_HEADING,
+];
 
 describe("DEV_PROMPT", () => {
   it("locks the checked-in reintersect-agent prompt revision", () => {

@@ -1,4 +1,9 @@
-import { CUSTOM_EMOJI_CAPTION_MAX_LENGTH } from "@reintersect/effect/schema/customEmoji";
+import {
+  CUSTOM_EMOJI_CAPTION_MAX_LENGTH,
+  CUSTOM_EMOJI_NAME_CHARSET,
+  CUSTOM_EMOJI_NAME_MAX_LENGTH,
+  CUSTOM_EMOJI_NAME_MIN_LENGTH,
+} from "@reintersect/effect/schema/customEmoji";
 import { Schema } from "effect";
 import {
   MemoryDateSchema,
@@ -30,7 +35,13 @@ export const MemorySourceModeSchema = Schema.Struct({
 });
 
 export const MemoryCustomEmojiSourceSchema = Schema.Struct({
-  name: Schema.String.pipe(Schema.pattern(/^:[a-z0-9_-]{2,32}:$/)),
+  name: Schema.String.pipe(
+    Schema.pattern(
+      new RegExp(
+        `^:[${CUSTOM_EMOJI_NAME_CHARSET}]{${CUSTOM_EMOJI_NAME_MIN_LENGTH},${CUSTOM_EMOJI_NAME_MAX_LENGTH}}:$`,
+      ),
+    ),
+  ),
   meaning: Schema.NullOr(Schema.String.pipe(Schema.maxLength(CUSTOM_EMOJI_CAPTION_MAX_LENGTH))),
 });
 
@@ -56,11 +67,18 @@ export const MemoryMemberDirectorySourceSchema = Schema.Struct({
   name: DisplayNameSchema,
 });
 
+export const MemoryCircleBookmarkSourceSchema = Schema.Struct({
+  name: Schema.String.pipe(Schema.maxLength(120)),
+  href: Schema.String.pipe(Schema.maxLength(2048)),
+  folder: Schema.NullOr(Schema.String.pipe(Schema.maxLength(120))),
+});
+
 export const MemoryCircleSourceSchema = Schema.Struct({
   handle: MemoryHandleSchema,
   name: DisplayNameSchema,
   isPrimary: Schema.Boolean,
   profile: ProfileSchema,
+  bookmarks: Schema.optional(Schema.Array(MemoryCircleBookmarkSourceSchema)),
 });
 
 export const MemoryRepositorySourceSchema = Schema.Struct({

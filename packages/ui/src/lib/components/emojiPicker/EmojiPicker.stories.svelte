@@ -21,6 +21,7 @@
     readonly name: string;
     readonly shape: "circle" | "square";
     readonly fill: string;
+    readonly aliases?: ReadonlyArray<string>;
   }
 
   const swatch = (shape: SwatchOptions["shape"], fill: string) =>
@@ -30,9 +31,10 @@
         : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="3" y="3" width="26" height="26" rx="6" fill="${fill}"/></svg>`,
     )}`;
 
-  const item = ({ name, shape, fill }: SwatchOptions): CustomEmojiPickerItem => ({
+  const item = ({ name, shape, fill, aliases = [] }: SwatchOptions): CustomEmojiPickerItem => ({
     id: `emoji_${name}`,
     name,
+    aliases,
     src: swatch(shape, fill),
     animated: false,
   });
@@ -71,7 +73,7 @@
       source: { kind: "circle", teamId: "circle_engineering" },
       addable: false,
       items: [
-        item({ name: "shipit", shape: "square", fill: "#16a34a" }),
+        item({ name: "shipit", shape: "square", fill: "#16a34a", aliases: ["sail", "launch"] }),
         item({ name: "lgtm", shape: "circle", fill: "#0ea5e9" }),
         item({ name: "rollback", shape: "square", fill: "#dc2626" }),
       ],

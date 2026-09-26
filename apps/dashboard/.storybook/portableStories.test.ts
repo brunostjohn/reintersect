@@ -30,6 +30,12 @@ import * as appStreamStrip from "$lib/components/teams/apps/AppStreamStrip.stori
 import * as appStreamsRow from "$lib/components/teams/apps/AppStreamsRow.stories.svelte";
 import * as appStreamsView from "$lib/components/teams/apps/AppStreamsView.stories.svelte";
 import * as discussButton from "$lib/components/teams/apps/DiscussButton.stories.svelte";
+import * as bookmarkChipsStrip from "$lib/components/teams/bookmarks/BookmarkChipsStrip.stories.svelte";
+import * as bookmarkFolderDrawer from "$lib/components/teams/bookmarks/BookmarkFolderDrawer.stories.svelte";
+import * as bookmarkIcon from "$lib/components/teams/bookmarks/BookmarkIcon.stories.svelte";
+import * as circleBookmarkDialog from "$lib/components/teams/bookmarks/CircleBookmarkDialog.stories.svelte";
+import * as circleBookmarks from "$lib/components/teams/bookmarks/CircleBookmarks.stories.svelte";
+import * as deleteBookmarkFolderDialog from "$lib/components/teams/bookmarks/DeleteBookmarkFolderDialog.stories.svelte";
 import * as circleActions from "$lib/components/teams/CircleActions.stories.svelte";
 import * as circleAppStreamNotificationItems from "$lib/components/teams/CircleAppStreamNotificationItems.stories.svelte";
 import * as circleBanner from "$lib/components/teams/CircleBanner.stories.svelte";
@@ -110,6 +116,12 @@ const modules = {
   circleActions,
   circleBanner,
   circleAppStreamNotificationItems,
+  circleBookmarks,
+  circleBookmarkDialog,
+  deleteBookmarkFolderDialog,
+  bookmarkIcon,
+  bookmarkChipsStrip,
+  bookmarkFolderDrawer,
   replyDropdownContents,
   deleteReplyDialog,
   deletePostDialog,

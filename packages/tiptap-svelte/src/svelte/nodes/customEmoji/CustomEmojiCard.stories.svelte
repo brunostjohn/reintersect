@@ -35,6 +35,7 @@
     addedByMemberId: "member-ada",
     createdAt: NOW - 3 * DAY_MS,
     deletedAt: null,
+    aliases: [],
   };
 
   const BLOBWAVE: CustomEmojiRecord = {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CustomEmojiRecord } from "@reintersect/tiptap-svelte";
+  import type { CustomEmojiAliasActions } from "./types";
   import { m } from "@reintersect/copy/messages";
   import CustomEmojiRow from "./CustomEmojiRow.svelte";
 
@@ -8,6 +9,8 @@
     takenNames: ReadonlySet<string>;
     renamingId?: string;
     editingMeaningId?: string;
+    addingAliasId?: string;
+    aliasActions: CustomEmojiAliasActions;
     isSavingMeaning: (record: CustomEmojiRecord) => boolean;
     onStartRename: (record: CustomEmojiRecord) => void;
     onCancelRename: () => void;
@@ -23,6 +26,8 @@
     takenNames,
     renamingId,
     editingMeaningId,
+    addingAliasId,
+    aliasActions,
     isSavingMeaning,
     onStartRename,
     onCancelRename,
@@ -42,6 +47,8 @@
         {takenNames}
         renaming={renamingId === row.id}
         editingMeaning={editingMeaningId === row.id}
+        addingAlias={addingAliasId === row.id}
+        {aliasActions}
         savingMeaning={isSavingMeaning(row)}
         onStartRename={() => onStartRename(row)}
         {onCancelRename}

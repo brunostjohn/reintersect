@@ -37,8 +37,8 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`appStreams`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
-| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, and the agent message queue |
+| `src/queries/` | `defineQueries` registry (`appStreams`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`, `teamBookmarks`) |
+| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
 | `src/__test__/` | Shared Zero test harness and fixtures used by this package and backend server/helper tests |
@@ -515,12 +515,13 @@ tombstone always has a record to point at, and captures `post_resource_dismissed
 
 `queries.customEmoji.workspace({})` returns every `customEmoji` row of the active workspace, oldest
 first, removed ones included: old messages still render a removed emoji, so the picker filters out
-rows with `deletedAt` set on the client. The query is gated by the caller's active membership
+rows with `deletedAt` set on the client. Each row carries `.related("aliases")`, oldest first. The query is gated by the caller's active membership
 through two scalar hints, `organization` pinned by `ctx.orgId` and `members` pinned by `isMember`
 on `Member.id`, so a deactivated member reads nothing.
 
-`mutators.customEmoji.rename({ id, name })`, `mutators.customEmoji.setMeaning({ id, meaning })`, and
-`mutators.customEmoji.remove({ id })` resolve the row through `manageableCustomEmoji(ctx)` and fail with `NotAllowedException` when it does not match:
+`mutators.customEmoji.rename({ id, name })`, `mutators.customEmoji.setMeaning({ id, meaning })`,
+`mutators.customEmoji.addAlias({ id, aliasId, name })`, `mutators.customEmoji.removeAlias({ id, name })`,
+and `mutators.customEmoji.remove({ id })` resolve the row through `manageableCustomEmoji(ctx)` and fail with `NotAllowedException` when it does not match:
 
 | Caller | Workspace emoji | Circle emoji |
 | --- | --- | --- |
@@ -542,6 +543,43 @@ backend overrides capture `custom_emoji_renamed`, `custom_emoji_meaning_set` (wi
 `custom_emoji_removed` after commit, passing the circle to the session so a circle emoji also
 carries `circle_id`. Adding an emoji is not a mutator: it goes
 through `POST /custom-emoji` on the backend.
+
+A name is either one emoji's canonical `activeName` or one emoji's alias across the workspace. The
+database has separate unique indexes for the two, so the mutators enforce the cross-check.
+`addAlias` decodes `name` with `CustomEmojiNameSchema`, rejects a standard shortcode, fails with
+`AlreadyExistsException` when the name is any active emoji's canonical name or any alias, and fails
+with `InvalidArgumentException` once the emoji has `CUSTOM_EMOJI_ALIAS_LIMIT` (20) aliases.
+`removeAlias` fails with `InvalidArgumentException` when the alias belongs to another emoji.
+`rename` also rejects another emoji's alias, and renaming an emoji to one of its own aliases deletes
+that alias row. `remove` and `team.delete` delete the alias rows of the emoji they remove. The
+backend overrides of `addAlias` and `removeAlias` capture `custom_emoji_alias_added` and
+`custom_emoji_alias_removed` with the resulting `alias_count`.
+
+### Circle bookmarks
+
+`queries.circles.thisCircle` includes the circle's bookmarks through `.related("bookmarks")`, ordered by
+`position` then `id`, so the circle page renders them with the circle and shows no separate loading state.
+`queries.teamBookmarks.forCircle({ teamId })` returns every `teamBookmark` row of a circle, links and
+folders together, ordered by `position` then `id`, gated by `hasAccessToTeam(ctx, teamId)` with a
+scalar hint pinned by the `teamId` literal. The dashboard builds the one-level tree from `parentId`.
+
+`mutators.teamBookmark` (`src/mutations/teamBookmark.ts`) holds the writes. Each one locks the
+circle through `findLockedAccessibleTeamById({ access: "admin" })`, so only circle owners and admins
+manage bookmarks, and fails with `NotAllowedException` otherwise.
+
+| Mutator | Behaviour |
+| --- | --- |
+| `add({ id, teamId, parentId, kind, name, href, emoji, position })` | Idempotent on `id`. Links need `href`, folders must not have one and must stay top level, and `parentId` must name a folder in the same circle. Fails once the circle holds `TEAM_BOOKMARK_LIMIT` (50) rows. `position` is kept when it sorts after the last sibling, otherwise it is regenerated with `resolveAppendPosition`. |
+| `update({ id, name, href, emoji })` | Edits the label, address and icon. |
+| `move({ id, parentId, position, beforeId, afterId, method })` | Reparents and reorders. Neighbour positions are read only when they share the new parent, and `resolveBetweenPosition` settles the key. A folder cannot move into a folder, and a row cannot move into itself. |
+| `remove({ id })` | Deletes the row and, for a folder, its children. |
+
+Names, addresses and icons decode with the `schema/teamBookmark.ts` schemas from
+`@reintersect/effect`. The backend overrides validate that a `custom:<id>` icon belongs to the
+workspace with `requireWorkspaceReactionKey` and capture `circle_bookmark_added`,
+`circle_bookmark_updated`, `circle_bookmark_moved` (with `method` and `nested`), and
+`circle_bookmark_removed` (with `removed_count`) after commit.
+
 ### App streams
 
 `queries.appStreams` (`src/queries/appStreams.ts`) reads the streams and app conversations of one

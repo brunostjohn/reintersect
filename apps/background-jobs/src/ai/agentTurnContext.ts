@@ -19,6 +19,7 @@ import {
 } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
 import { Array, Effect, Either, Option, Order, pipe } from "effect";
+import { loadCircleBookmarksContext } from "#ai/circleBookmarksContext";
 import { customEmojiLegendContext } from "#ai/customEmojiContext";
 import { authTypesCacheKey } from "#ai/dualComposio/authTypesCache";
 import { buildDualComposioTools } from "#ai/dualComposio/wrap";
@@ -333,6 +334,7 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
   const [
     environmentPolicy,
     executionBrief,
+    circleBookmarksContext,
     favouritesContext,
     customEmojiContext,
     githubContext,
@@ -342,6 +344,7 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
     [
       loadEnvironmentPolicy({ codingEnabled, personalAvailable: privateConversation, user }),
       executionBriefContext({ initiatedFromPostId, purpose, user }),
+      loadCircleBookmarksContext({ initiatedFromPostId, purpose, user }),
       loadFavouritesContext(privateConversation, user),
       loadCustomEmojiContext(user.orgId, contextMessages),
       githubAccessContext(codingEnabled, user),
@@ -378,7 +381,7 @@ export const loadAgentTurnContext = Effect.fn("ai.loadAgentTurnContext")(functio
     memoryExtrasAvailable,
     privateConversation,
     sensitiveValues: environmentPolicy.sensitiveValues,
-    promptSuffix: `${environmentContext(environmentPolicy)}${executionBrief}${favouritesContext}${customEmojiContext}${recentActivityContext}${memoryContext}${githubContext}`,
+    promptSuffix: `${environmentContext(environmentPolicy)}${executionBrief}${circleBookmarksContext}${favouritesContext}${customEmojiContext}${recentActivityContext}${memoryContext}${githubContext}`,
     memory,
     sessions: composio.sessions,
     composioTools: composio.tools,

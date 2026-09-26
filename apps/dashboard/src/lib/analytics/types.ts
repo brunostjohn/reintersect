@@ -52,6 +52,8 @@ export type MentionShareSurface = "post" | "reply" | "thread" | "agent";
 
 export type SearchSurface = "palette" | "agent_conversations";
 
+export type CircleBookmarkSurface = "sidebar" | "chips";
+
 export type SearchFilter =
   | "everything"
   | "conversations"
@@ -263,6 +265,11 @@ export interface FrontendAnalyticsEventProperties {
   circle_catch_up_dismissed: {
     target_circle_id: string;
     line_count: number;
+  };
+  circle_bookmark_opened: {
+    target_circle_id: string;
+    bookmark_id: string;
+    bookmark_surface: CircleBookmarkSurface;
   };
   circle_core_facts_shown: {
     target_circle_id: string;

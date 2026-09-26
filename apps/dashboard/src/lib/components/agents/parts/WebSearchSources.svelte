@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { WebSearchSource } from "./webSearchSources";
   import { cn } from "@reintersect/ui";
+  import { faviconUrl } from "$lib/favicon";
   import {
-    faviconUrl,
     SOURCE_CHIP_CLASS,
     SOURCE_CHIP_FAVICON_CLASS,
     WEB_SEARCH_SOURCE_LIMIT,

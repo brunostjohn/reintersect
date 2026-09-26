@@ -2,6 +2,11 @@ import type { ExtendedRegExpMatchArray, Range } from "@tiptap/core";
 import type { NodeType } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
 import type { CustomEmojiRecord } from "./adapter.ts";
+import {
+  CUSTOM_EMOJI_NAME_CHARSET,
+  CUSTOM_EMOJI_NAME_MAX_LENGTH,
+  CUSTOM_EMOJI_NAME_MIN_LENGTH,
+} from "@reintersect/effect/schema/customEmoji";
 import { InputRule, PasteRule } from "@tiptap/core";
 import { Array, Option, pipe } from "effect";
 
@@ -18,8 +23,9 @@ interface ReplaceShortcodeOptions {
   readonly match: ExtendedRegExpMatchArray;
 }
 
-const TRAILING_SHORTCODE = /(^|\s)(:([a-z0-9_-]{2,32}):)$/;
-const SHORTCODES = /(^|\s)(:([a-z0-9_-]{2,32}):)/g;
+const SHORTCODE_SOURCE = `(^|\\s)(:([${CUSTOM_EMOJI_NAME_CHARSET}]{${CUSTOM_EMOJI_NAME_MIN_LENGTH},${CUSTOM_EMOJI_NAME_MAX_LENGTH}}):)`;
+const TRAILING_SHORTCODE = new RegExp(`${SHORTCODE_SOURCE}$`);
+const SHORTCODES = new RegExp(SHORTCODE_SOURCE, "g");
 
 const knownShortcode = (lookup: CustomEmojiLookup) => (match: RegExpMatchArray) =>
   pipe(

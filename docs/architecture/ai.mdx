@@ -1603,6 +1603,15 @@ Reaching for a mention requires the model to know an id. `SearchReintersect` dis
 circles, conversations, replies, decisions, and files by natural-language query while enforcing the
 current member's active circle access. `GetCircles` also returns Circle ids, and `GetConversations`
 browses recent conversations across all accessible Circles or an optional subset.
+`ListCircleBookmarks { circleId }` (`ai/tools/listCircleBookmarks.ts`) returns the links a Circle
+keeps pinned in its sidebar, each with its exact `href` and the name of its folder (`null` at the top
+level), in sidebar order, plus the Circle's `id`, `name`, `slug`, and `url`. The description points
+the model at it before searching the web or guessing which connected app holds a Circle's docs,
+trackers, dashboards, or repositories. `loadAccessibleCircleBookmarks`
+(`services/circleBookmarks.ts`) reads the Circle through the same active membership predicate as
+`GetCircles`, so a Circle the caller cannot access fails with `ToolExecutionFailedError`
+("That circle is not available to you.") rather than revealing whether it exists. It is on
+`ReintersectToolkit`, so MCP clients get it too.
 `GetConversation` reads one exact Conversation, its current formal Decision when present, and by
 default its first replies page. A reply id returned by `SearchReintersect` can be passed as the
 inclusive `replyCursor` to open that matched reply directly; continuation cursors likewise point to
@@ -1813,6 +1822,10 @@ reason, the status when known, the author, and `removed at the provider` last on
 through `runAgent`). A chat conversation and an execute run whose Conversation has an empty ledger
 both get nothing. The suffix is rebuilt from the live database on every turn, so the section survives
 compaction and reaches the model on the first turn without occupying a message.
+
+Execute runs get a `## Circle bookmarks` section on the same gate: the runtime suffix resolves the
+circle of the initiating post and `ai/prompts/circleBookmarksSection.ts` renders the circle's
+bookmarks, folder-grouped as name and URL, with a hint that they may or may not be relevant.
 
 The section ends with `EXECUTION_BRIEF_INSTRUCTION`: open every url with the tools, read every listed
 Conversation with `ReadConversation`, note what is decided and what is still open, settle the task in

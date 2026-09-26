@@ -1,5 +1,10 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import CircleBookmarksPlayground, {
+    STORY_BOOKMARK_FOLDER,
+    STORY_BOOKMARK_FOLDER_CHILDREN,
+    STORY_BOOKMARK_LINKS,
+  } from "$lib/components/teams/bookmarks/CircleBookmarksPlayground.svelte";
   import AvatarDataStoryProvider from "$storybook/AvatarDataStoryProvider.svelte";
   import TeamSidebar from "./TeamSidebar.svelte";
 
@@ -31,16 +36,52 @@
       },
     },
   ] as unknown as TeamMembers;
+  const bookmarks = [
+    ...STORY_BOOKMARK_LINKS,
+    STORY_BOOKMARK_FOLDER,
+    ...STORY_BOOKMARK_FOLDER_CHILDREN,
+  ];
 </script>
 
 <Story asChild name="Populated">
-  <AvatarDataStoryProvider showMeMember>
-    <TeamSidebar canAddMembers {members} slug="product" />
-  </AvatarDataStoryProvider>
+  <CircleBookmarksPlayground state="empty" admin={false}>
+    <AvatarDataStoryProvider showMeMember>
+      <TeamSidebar
+        bookmarks={[]}
+        canAddMembers
+        canManageBookmarks={false}
+        {members}
+        slug="product"
+        teamId="team-story"
+      />
+    </AvatarDataStoryProvider>
+  </CircleBookmarksPlayground>
 </Story>
 
 <Story asChild name="Joined users unavailable">
-  <AvatarDataStoryProvider>
-    <TeamSidebar canAddMembers={false} members={[]} slug="product" />
-  </AvatarDataStoryProvider>
+  <CircleBookmarksPlayground state="empty" admin={false}>
+    <AvatarDataStoryProvider>
+      <TeamSidebar
+        bookmarks={[]}
+        canAddMembers={false}
+        canManageBookmarks={false}
+        members={[]}
+        slug="product"
+        teamId="team-story"
+      />
+    </AvatarDataStoryProvider>
+  </CircleBookmarksPlayground>
+</Story>
+
+<Story asChild name="With bookmarks">
+  <CircleBookmarksPlayground state="populated" admin withFolders>
+    <TeamSidebar
+      {bookmarks}
+      canAddMembers
+      canManageBookmarks
+      {members}
+      slug="product"
+      teamId="team-story"
+    />
+  </CircleBookmarksPlayground>
 </Story>

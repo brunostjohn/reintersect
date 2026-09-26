@@ -3,7 +3,10 @@
   import ImageUp from "@lucide/svelte/icons/image-up";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
-  import { CUSTOM_EMOJI_MEANING_MAX_LENGTH } from "@reintersect/effect/schema";
+  import {
+    CUSTOM_EMOJI_MEANING_MAX_LENGTH,
+    CUSTOM_EMOJI_NAME_MAX_LENGTH,
+  } from "@reintersect/effect/schema";
   import { isStandardEmojiShortcode } from "@reintersect/tiptap/isomorphic/emoji";
   import { Button, cn, Dialog, Input, Label } from "@reintersect/ui";
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
@@ -223,7 +226,7 @@
         <Input
           id="custom-emoji-name"
           bind:value={name}
-          maxlength={32}
+          maxlength={CUSTOM_EMOJI_NAME_MAX_LENGTH}
           placeholder={m.settings_workspace_emoji_add_name_placeholder()}
           class="font-mono"
           autocapitalize="none"

@@ -15,6 +15,7 @@ import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { profileName } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
+import { withCircleBookmarks } from "#memory/circleBookmarkSource";
 import { withCustomEmojiLegend } from "#memory/customEmojiSource";
 import {
   existingMemorySources,
@@ -37,6 +38,7 @@ import { profileFor, UNNAMED_MEMBER, UNNAMED_WORKSPACE } from "#memory/scopes";
 import { attachmentsFor, loadPostAttachments } from "#memory/sourceAttachments";
 import { clip, PRIOR_MESSAGE_MAX_CHARS } from "#memory/transcript";
 import { capMemoryWindow, MEMORY_WINDOW_MAX_CHARS, memoryWindowHash } from "#memory/watermark";
+import { loadTeamBookmarks } from "#services/circleBookmarks";
 
 const POST_WINDOW_MAX_EVENTS = 150;
 
@@ -253,13 +255,17 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
       Option.flatMap((id) => HashMap.get(handleByMemberId, id)),
       Option.getOrNull,
     );
+  const bookmarks = yield* loadTeamBookmarks([post.teamId]);
   const circles: ReadonlyArray<MemoryCircleSource> = [
-    {
-      handle: "c1",
-      name: post.team.name,
-      isPrimary: true,
-      profile: profileFor(profiles, circleScope),
-    },
+    withCircleBookmarks(
+      {
+        handle: "c1",
+        name: post.team.name,
+        isPrimary: true,
+        profile: profileFor(profiles, circleScope),
+      },
+      bookmarks.get(post.teamId) ?? [],
+    ),
   ];
   const windowSource: MemoryExtractionSource = {
     mode: { personalExtraction: false, sourceKind: "circle_conversation" },

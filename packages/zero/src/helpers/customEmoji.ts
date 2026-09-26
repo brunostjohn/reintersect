@@ -36,3 +36,8 @@ export const activeCustomEmojiByName =
   (ctx: WithOrgId, name: string) =>
   <T extends Query<"customEmoji", BuilderSchema>>(q: T) =>
     q.where("organizationId", "=", ctx.orgId).where("activeName", "=", name);
+
+export const customEmojiAliasByName =
+  (ctx: WithOrgId, name: string) =>
+  <T extends Query<"customEmojiAlias", BuilderSchema>>(q: T) =>
+    q.where("organizationId", "=", ctx.orgId).where("name", "=", name);

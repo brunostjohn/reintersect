@@ -181,6 +181,22 @@ export const teamClientMutators = {
         updatedAt: now,
       }));
 
+      const circleEmojiAliases = yield* Effect.if(Array.isNonEmptyReadonlyArray(circleEmoji), {
+        onTrue: () =>
+          tx.run(
+            builder.customEmojiAlias.where(
+              "customEmojiId",
+              "IN",
+              Array.map(circleEmoji, ({ id }) => id),
+            ),
+          ),
+        onFalse: () => Effect.succeed(Array.empty()),
+      });
+      const removedAliases = Array.map(circleEmojiAliases, ({ id }) => ({ id }));
+
+      yield* tx.mutate.customEmojiAlias
+        .deleteMany(removedAliases)
+        .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(removedAliases)));
       yield* tx.mutate.customEmoji
         .updateMany(removedEmoji)
         .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(removedEmoji)));

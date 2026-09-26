@@ -1,9 +1,13 @@
 import type { CustomEmojiAdapter, CustomEmojiRecord } from "@reintersect/tiptap-svelte";
+import type { CustomEmojiStoreOptions } from "./types";
 import { Array, Option } from "effect";
+import { CustomEmojiStore } from "./customEmojiStore.svelte";
 
 const STORY_CREATED_AT = Date.UTC(2026, 8, 1);
 
 const STORY_TEAM_ID = "team-story-design";
+
+const STORY_ORG_ID = "organization-story";
 
 const svgDataUri = (body: string) =>
   `data:image/svg+xml,${encodeURIComponent(
@@ -14,6 +18,7 @@ export const STORY_CUSTOM_EMOJI: ReadonlyArray<CustomEmojiRecord> = [
   {
     id: "emoji-1",
     name: "shipit",
+    aliases: ["ship", "launch"],
     teamId: null,
     src: svgDataUri(
       '<circle cx="32" cy="32" r="28" fill="#773aed"/><path d="M20 36l12-18 12 18h-8v10h-8V36z" fill="#fff"/>',
@@ -35,6 +40,7 @@ export const STORY_CUSTOM_EMOJI: ReadonlyArray<CustomEmojiRecord> = [
   {
     id: "emoji-2",
     name: "party-parrot",
+    aliases: ["parrot"],
     teamId: null,
     src: svgDataUri(
       '<circle cx="32" cy="32" r="28" fill="#16a34a"/><circle cx="40" cy="26" r="5" fill="#fff"/><path d="M14 40h30l-8 8H18z" fill="#facc15"/>',
@@ -56,6 +62,7 @@ export const STORY_CUSTOM_EMOJI: ReadonlyArray<CustomEmojiRecord> = [
   {
     id: "emoji-3",
     name: "pixel-perfect",
+    aliases: [],
     teamId: STORY_TEAM_ID,
     src: svgDataUri(
       '<rect x="8" y="8" width="48" height="48" rx="10" fill="#0ea5e9"/><rect x="20" y="20" width="24" height="24" fill="#fff"/>',
@@ -77,6 +84,7 @@ export const STORY_CUSTOM_EMOJI: ReadonlyArray<CustomEmojiRecord> = [
   {
     id: "emoji-removed",
     name: "old-logo",
+    aliases: [],
     teamId: null,
     src: svgDataUri('<circle cx="32" cy="32" r="28" fill="#dc2626"/>'),
     srcset: undefined,
@@ -106,12 +114,50 @@ export const makeStoryCustomEmojiAdapter = (
     offered,
     byId: (id) => Option.getOrUndefined(Array.findFirst(records, (record) => record.id === id)),
     byName: (name) =>
-      Option.getOrUndefined(Array.findFirst(offered, (record) => record.name === name)),
+      Option.getOrUndefined(
+        Array.findFirst(
+          offered,
+          (record) => record.name === name || Array.contains(record.aliases, name),
+        ),
+      ),
     sourceOf: (record) =>
       record.teamId === null
-        ? { kind: "workspace", orgId: "organization-story", name: "Reintersect" }
+        ? { kind: "workspace", orgId: STORY_ORG_ID, name: "Reintersect" }
         : { kind: "circle", teamId: record.teamId, name: "Design systems", emoji: "🎛️" },
     manageHref: () => undefined,
     imageResolver: (image) => image ?? undefined,
   };
 };
+
+export const STORY_CUSTOM_EMOJI_ROWS = Array.map(STORY_CUSTOM_EMOJI, (record) => ({
+  id: record.id,
+  organizationId: STORY_ORG_ID,
+  teamId: record.teamId,
+  addedByMemberId: record.addedByMemberId,
+  name: record.name,
+  activeName: record.deletedAt === null ? record.name : null,
+  image: record.src,
+  imageTransformedAt: null,
+  imageAnimated: record.animated,
+  colourMap: record.colourMap,
+  meaning: record.meaning,
+  caption: record.caption,
+  captionedAt: record.caption === null ? null : record.createdAt,
+  deletedAt: record.deletedAt,
+  createdAt: record.createdAt,
+  updatedAt: record.createdAt,
+  aliases: Array.map(record.aliases, (name) => ({
+    id: `${record.id}-alias-${name}`,
+    organizationId: STORY_ORG_ID,
+    customEmojiId: record.id,
+    name,
+    createdAt: record.createdAt,
+  })),
+}));
+
+class StoryCustomEmojiStore extends CustomEmojiStore {
+  override readonly imageResolver = (image?: string | null) => image ?? undefined;
+}
+
+export const makeStoryCustomEmojiStore = (options: () => CustomEmojiStoreOptions) =>
+  new StoryCustomEmojiStore(options);

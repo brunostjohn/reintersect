@@ -12,7 +12,9 @@ import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { profileName } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
+import { withCircleBookmarks } from "#memory/circleBookmarkSource";
 import { buildMemoryMemberDirectory } from "#memory/memberDirectory";
+import { loadTeamBookmarks } from "#services/circleBookmarks";
 
 export const UNNAMED_MEMBER = "Teammate";
 export const UNNAMED_WORKSPACE = "Workspace";
@@ -69,6 +71,7 @@ export const buildMemoryScopeInputs = Effect.fn("memory.scopes.build")(function*
     where: { id: { in: [...circleIds] } },
     select: { id: true, name: true },
   });
+  const bookmarksByTeamId = yield* loadTeamBookmarks(Array.map(teamRows, ({ id }) => id));
   const organization = yield* db.organization
     .findUnique({ where: { id: owner.orgId }, select: { name: true } })
     .pipe(Effect.map(Option.fromNullable));
@@ -137,10 +140,8 @@ export const buildMemoryScopeInputs = Effect.fn("memory.scopes.build")(function*
         : Option.some({ handle, profile } as MemoryPersonProfileSource),
     ),
   );
-  const circles = Array.zipWith(
-    circleHandles,
-    teamRows,
-    (handle, team): MemoryCircleSource => ({
+  const circles = Array.zipWith(circleHandles, teamRows, (handle, team): MemoryCircleSource => {
+    const circle: MemoryCircleSource = {
       handle,
       name: team.name,
       isPrimary: HashSet.has(primary, team.id),
@@ -149,8 +150,10 @@ export const buildMemoryScopeInputs = Effect.fn("memory.scopes.build")(function*
         organizationId: owner.orgId,
         teamId: team.id,
       }),
-    }),
-  );
+    };
+
+    return withCircleBookmarks(circle, bookmarksByTeamId.get(team.id) ?? []);
+  });
   const repositories = Array.zipWith(
     repositoryHandles,
     allowedRepositories,

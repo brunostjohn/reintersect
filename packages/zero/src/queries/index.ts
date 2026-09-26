@@ -22,6 +22,7 @@ import { personQueries } from "#queries/people";
 import { postDraftQueries } from "#queries/postDrafts";
 import { postQueries } from "#queries/posts";
 import { repliesQueries } from "#queries/replies";
+import { teamBookmarkQueries } from "#queries/teamBookmarks";
 
 export { EXCLUDED_APP_STREAMS_MAX } from "#queries/appStreams";
 
@@ -44,6 +45,7 @@ export const queries = defineQueries({
   searchHistory: mySearchHistory,
   notifications: notificationQueries,
   replies: repliesQueries,
+  teamBookmarks: teamBookmarkQueries,
   events: eventQueries,
   favourites: favouriteQueries,
   developer: developerQueries,

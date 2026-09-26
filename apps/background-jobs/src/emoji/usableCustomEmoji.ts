@@ -10,6 +10,7 @@ export type UsableCustomEmojiSource =
 export interface UsableCustomEmoji {
   readonly id: string;
   readonly name: string;
+  readonly aliases: ReadonlyArray<string>;
   readonly meaning: string | null;
   readonly source: UsableCustomEmojiSource;
   readonly animated: boolean;
@@ -123,13 +124,20 @@ export const resolveUsableCustomEmoji = Effect.fn("customEmoji.resolveUsable")(f
           {
             OR: [
               { name: { contains: needle, mode: "insensitive" } },
+              { aliases: { some: { name: { contains: needle, mode: "insensitive" } } } },
               { meaning: { contains: needle, mode: "insensitive" } },
               { caption: { contains: needle, mode: "insensitive" } },
             ],
           },
         ];
   const naming: ReadonlyArray<Prisma.CustomEmojiWhereInput> =
-    names === undefined ? [] : [{ name: { in: [...names] } }];
+    names === undefined
+      ? []
+      : [
+          {
+            OR: [{ name: { in: [...names] } }, { aliases: { some: { name: { in: [...names] } } } }],
+          },
+        ];
   const rows = yield* db.customEmoji.findMany({
     where: {
       organizationId: orgId,
@@ -139,6 +147,7 @@ export const resolveUsableCustomEmoji = Effect.fn("customEmoji.resolveUsable")(f
     select: {
       id: true,
       name: true,
+      aliases: { select: { name: true } },
       meaning: true,
       caption: true,
       imageAnimated: true,
@@ -155,6 +164,7 @@ export const resolveUsableCustomEmoji = Effect.fn("customEmoji.resolveUsable")(f
         (row): UsableCustomEmoji => ({
           id: row.id,
           name: row.name,
+          aliases: Array.map(row.aliases, (alias) => alias.name),
           meaning: customEmojiModelMeaning(row),
           source: Option.match(Option.fromNullable(row.team), {
             onNone: (): UsableCustomEmojiSource => ({ kind: "workspace" }),

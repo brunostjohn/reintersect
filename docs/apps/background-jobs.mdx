@@ -26,6 +26,7 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/backfills` | One-shot CLIs that enqueue a backfill job. Each is a `db:backfill:*` package script. |
 | `src/jobs/transformImage` | The `transform-image` job core: target loading, ladder rendering, and guarded writes. |
 | `src/services/imageTransform.ts` | `SharpImageTransformLive`, the sharp encoder behind the `ImageTransform` tag. |
+| `src/services/circleBookmarks.ts` | Loads a circle's sidebar bookmarks as folder-grouped links, behind `ListCircleBookmarks` and the execute-run `## Circle bookmarks` section. |
 | `src/retoolRpc` | Retool RPC transport and schema helpers. |
 | `src/rpcs` | Retool RPC implementations: waitlist, agent memory backfill, and the image transform backfill and backlog. |
 | `src/exports/index.ts` | Package export surface. |
@@ -777,6 +778,14 @@ Publication events report `github_author_commit_count`, `account_author_commit_c
 `agent_author_commit_count`, and `co_author_count` for the commits in that publication. Co-author
 counts include the agent and sum trailers across commits. These properties contain no names,
 emails, or commit messages.
+
+### Reintersect tools
+
+`ReintersectToolkit` (`src/ai/tools/reintersectToolkit.ts`) holds the read tools shared with the
+backend MCP server: `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`,
+and `GetConversation`. `ListCircleBookmarks` lists a circle's pinned sidebar links, folder-grouped
+with their exact URLs, through `loadAccessibleCircleBookmarks` in `src/services/circleBookmarks.ts`,
+and fails with a safe message when the caller cannot access the circle.
 
 ### Coding tools
 
@@ -1598,6 +1607,14 @@ entrypoints the dashboard imports at runtime:
   `resolveCustomEmojiReference` and `normaliseCustomEmojiReference` back `LookupEmoji`;
   `aggregateReactions`, `resolveReactionEmoji`, and `reactionKeyToShortcode` turn reaction rows into
   signals. The backend search answer uses it.
+
+  Aliases resolve in all three helper modules under `src/emoji/`. `customEmojiLegend.ts` looks a
+  shortcode up as an active canonical name first, then as an alias of a live emoji (rendered as
+  `:alias: (alias of :name:)`), then as the newest removed emoji with that name.
+  `lookupCustomEmoji.ts` resolves a reference as an active name, a live alias, an id, and then a
+  removed name, and `usableCustomEmoji.ts` matches `names` and the `query` text against aliases too. `LookupEmoji` and
+  `ListEmojis` return each emoji's `aliases` beside its canonical `name`, and the tool descriptions
+  tell the model to write the canonical name.
 - `@reintersect/background-jobs/memory`: `generateSubscriptionText`, `resolveSubscriptionRoute`,
   `subscriptionRoutingEnabled` and the `MemoryModelRoute` type for the backend's search answer, plus
   `CONNECTOR_IMPORT_JOB_OPTIONS` and `connectorImportKey` so the backend enqueues the first

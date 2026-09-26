@@ -11,9 +11,10 @@ const BY_CIRCLE_NAME = Order.mapInput(Order.string, (circle: CustomEmojiCircle) 
   circle.name.toLocaleLowerCase(),
 );
 
-const toPickerItem = ({ id, name, src, srcset, animated }: CustomEmojiRecord) => ({
+const toPickerItem = ({ id, name, aliases, src, srcset, animated }: CustomEmojiRecord) => ({
   id,
   name,
+  aliases,
   src,
   srcset,
   animated,

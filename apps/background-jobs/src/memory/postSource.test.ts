@@ -319,6 +319,10 @@ describe("buildPostMemorySource", () => {
             name: "All Hands",
             isPrimary: true,
             profile: expect.stringContaining("All Hands runs the launch"),
+            bookmarks: expect.arrayContaining([
+              { name: "Reintersect", href: "https://reintersect.com", folder: null },
+              { name: "Handbook", href: "https://reintersect.com/docs", folder: "Team docs" },
+            ]),
           },
         ]);
         expect(built.source.people.map(({ handle, isOwner }) => ({ handle, isOwner }))).toEqual([

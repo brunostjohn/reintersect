@@ -29,7 +29,7 @@ model Team {
   teamMembers              TeamMember[]
   orgId                    String
   org                      Organization                            @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  pinned                   TeamPin[]
+  bookmarks                TeamBookmark[]
   posts                    TeamMessageBoardPost[]
   feedEvents               TeamMessageBoardEvent[]
   messageBoardActivity     TeamMessageBoardActivity[]
@@ -393,14 +393,31 @@ model TeamMessageBoardPostCommentThreadSubscriber {
   @@index([teamMemberId])
 }
 
-model TeamPin {
-  id      String  @id @default(cuid())
-  name    String
-  favicon String?
-  emoji   String?
-  href    String
-  teamId  String
-  team    Team    @relation(fields: [teamId], references: [id], onDelete: Cascade)
+enum TeamBookmarkKind {
+  link
+  folder
+}
+
+model TeamBookmark {
+  id              String           @id @default(cuid())
+  teamId          String
+  team            Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  parentId        String?
+  parent          TeamBookmark?    @relation("TeamBookmarkChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children        TeamBookmark[]   @relation("TeamBookmarkChildren")
+  kind            TeamBookmarkKind
+  name            String
+  href            String?
+  emoji           String?
+  position        String
+  addedByMemberId String?
+  addedBy         Member?          @relation("TeamBookmarkAddedBy", fields: [addedByMemberId], references: [id], onDelete: SetNull)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([teamId, parentId, position])
+  @@index([parentId])
+  @@index([addedByMemberId])
 }
 
 model TeamMember {

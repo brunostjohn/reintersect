@@ -187,6 +187,7 @@ describe("MCP HTTP transport", () => {
     expect(tools.map(({ name }) => name)).toEqual([
       "SearchReintersect",
       "GetCircles",
+      "ListCircleBookmarks",
       "GetConversations",
       "GetConversation",
       "SearchMemories",

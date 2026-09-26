@@ -29,6 +29,7 @@ const makeEmoji = (id: string): Emoji => ({
 const makeItem = (id: string): CustomEmojiPickerItem => ({
   id,
   name: id,
+  aliases: [],
   src: `https://example.com/${id}.png`,
   animated: false,
 });

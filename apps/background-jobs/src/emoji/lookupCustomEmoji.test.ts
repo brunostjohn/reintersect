@@ -16,6 +16,7 @@ interface StoredEmoji {
   readonly imageAnimated: boolean | null;
   readonly imageTransformedAt: Date | null;
   readonly deletedAt: Date | null;
+  readonly aliases: ReadonlyArray<{ readonly name: string }>;
 }
 
 type Condition = Record<string, unknown>;
@@ -30,13 +31,23 @@ const stored = (overrides: Partial<StoredEmoji> & { id: string; name: string }):
   imageAnimated: null,
   imageTransformedAt: null,
   deletedAt: null,
+  aliases: [],
   ...overrides,
 });
 
+const matchesEntry = (emoji: StoredEmoji, [key, expected]: readonly [string, unknown]) => {
+  if (key === "deletedAt") return (emoji.deletedAt === null) === (expected === null);
+  if (key === "aliases") {
+    return emoji.aliases.some(
+      ({ name }) => name === (expected as { some: { name: string } }).some.name,
+    );
+  }
+
+  return emoji[key as keyof StoredEmoji] === expected;
+};
+
 const matchesCondition = (emoji: StoredEmoji, condition: Condition) =>
-  Object.entries(condition).every(([key, expected]) =>
-    key === "deletedAt" ? emoji.deletedAt !== null : emoji[key as keyof StoredEmoji] === expected,
-  );
+  Object.entries(condition).every((entry) => matchesEntry(emoji, entry));
 
 const prismaLayer = (emojis: ReadonlyArray<StoredEmoji>, circleName: string | null = null) => {
   const findFirst = vi.fn(() => Effect.succeed(circleName === null ? null : { name: circleName }));
@@ -119,6 +130,66 @@ describe("resolveCustomEmojiReference", () => {
 
       expect(removed).toMatchObject({ id: "e-new", removed: true, describedBy: "none" });
       expect(byId.id).toBe("Mixed-Case-Id");
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("resolves a live alias to its emoji and reports every alias", () => {
+    const { layer, findMany } = prismaLayer([
+      stored({
+        id: "e-5",
+        name: "shipit",
+        meaning: "Shipped and celebrating",
+        aliases: [{ name: "ship" }, { name: "sh.ip+" }],
+      }),
+    ]);
+
+    return Effect.gen(function* () {
+      const resolved = yield* lookup(":ship:");
+
+      expect(resolved).toMatchObject({
+        id: "e-5",
+        name: "shipit",
+        aliases: ["ship", "sh.ip+"],
+        meaning: "Shipped and celebrating",
+        removed: false,
+      });
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            organizationId: "org-1",
+            OR: [
+              { id: "ship" },
+              { activeName: "ship" },
+              { aliases: { some: { name: "ship" } }, deletedAt: null },
+              { name: "ship", deletedAt: { not: null } },
+            ],
+          },
+        }),
+      );
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("prefers an active name over an alias and an alias over a removed name", () => {
+    const { layer } = prismaLayer([
+      stored({ id: "e-removed", name: "ship", deletedAt: new Date("2026-02-01") }),
+      stored({ id: "e-aliased", name: "shipit", aliases: [{ name: "ship" }, { name: "boat" }] }),
+      stored({ id: "e-boat", name: "boat" }),
+      stored({
+        id: "e-retired",
+        name: "retiredalias",
+        deletedAt: new Date("2026-03-01"),
+        aliases: [{ name: "oldship" }],
+      }),
+    ]);
+
+    return Effect.gen(function* () {
+      const viaAlias = yield* lookup("ship");
+      const viaName = yield* lookup("boat");
+      const exit = yield* Effect.exit(lookup("oldship"));
+
+      expect(viaAlias.id).toBe("e-aliased");
+      expect(viaName.id).toBe("e-boat");
+      expect(exit).toEqual(Exit.fail(new CustomEmojiNotFoundError({ reference: "oldship" })));
     }).pipe(Effect.provide(layer));
   });
 

@@ -22,6 +22,7 @@ const circle = (id: string, name: string, emoji: string | null = "🎨"): Custom
 const record = (id: string, teamId: string | null): CustomEmojiRecord => ({
   id,
   name: id,
+  aliases: [],
   teamId,
   src: `https://cdn.example.com/${id}.png`,
   srcset: undefined,
@@ -90,7 +91,10 @@ describe("buildCustomEmojiSections", () => {
 
   it("maps records to picker items in their offered order", () => {
     const [workspace] = buildCustomEmojiSections({
-      offered: [record("second", null), { ...record("first", null), animated: true }],
+      offered: [
+        record("second", null),
+        { ...record("first", null), animated: true, aliases: ["primary", "one"] },
+      ],
       circles: [],
       workspace: WORKSPACE,
       currentTeamId: null,
@@ -100,6 +104,7 @@ describe("buildCustomEmojiSections", () => {
       {
         id: "second",
         name: "second",
+        aliases: [],
         src: "https://cdn.example.com/second.png",
         srcset: undefined,
         animated: false,
@@ -107,6 +112,7 @@ describe("buildCustomEmojiSections", () => {
       {
         id: "first",
         name: "first",
+        aliases: ["primary", "one"],
         src: "https://cdn.example.com/first.png",
         srcset: undefined,
         animated: true,

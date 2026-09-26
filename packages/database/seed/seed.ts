@@ -13,6 +13,8 @@ import { seedAgentConversations } from "./agents";
 import { seedConversationFixtures, textDocument } from "./conversations";
 import {
   ALL_HANDS_ADMIN_TEAM_MEMBER_ID,
+  ALL_HANDS_BOOKMARK_FOLDER_ID,
+  ALL_HANDS_BOOKMARK_TOOLS_FOLDER_ID,
   ALL_HANDS_CIRCLE_MEMORY_ID,
   ALL_HANDS_DISCUSSION_POST_ID,
   ALL_HANDS_LAUNCH_RETRO_POST_ID,
@@ -43,6 +45,7 @@ import {
   FABIA_TEAM_ID,
   FABIA_USER_ID,
   FORGOTTEN_MEMORY_ID,
+  FRENS_BOOKMARK_FOLDER_ID,
   FRENS_TEAM_ID,
   REINTERSECT_WORKSPACE_MEMORY_ID,
   REINTERSECT_WORKSPACE_MEMORY_PROFILE_ID,
@@ -481,6 +484,16 @@ export const seed = async (db: PrismaClient) => {
       emoji: "👨‍💻",
       visibility: "private",
       orgId: reintersect.id,
+      bookmarks: {
+        create: {
+          kind: "link",
+          name: "Scratchpad",
+          href: "https://www.notion.so",
+          emoji: "📝",
+          position: "a0",
+          addedByMemberId: BRUNO_MEMBER_ID,
+        },
+      },
       teamMembers: {
         create: {
           ...defaultTeamMemberNotificationPreferences,
@@ -535,17 +548,104 @@ export const seed = async (db: PrismaClient) => {
       visibility: "private",
       orgId: reintersect.id,
       id: ALL_HANDS_TEAM_ID,
-      pinned: {
+      bookmarks: {
         createMany: {
           data: [
             {
+              kind: "link",
               name: "Reintersect",
               href: "https://reintersect.com",
               emoji: "👺",
+              position: "a0",
+              addedByMemberId: BRUNO_MEMBER_ID,
             },
             {
+              kind: "link",
               name: "Google",
               href: "https://google.com",
+              position: "a1",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              id: ALL_HANDS_BOOKMARK_FOLDER_ID,
+              kind: "folder",
+              name: "Team docs",
+              position: "a2",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              kind: "link",
+              parentId: ALL_HANDS_BOOKMARK_FOLDER_ID,
+              name: "Handbook",
+              href: "https://reintersect.com/docs",
+              position: "a0",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              kind: "link",
+              parentId: ALL_HANDS_BOOKMARK_FOLDER_ID,
+              name: "Onboarding checklist",
+              href: "https://www.notion.so",
+              emoji: "📋",
+              position: "a1",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              kind: "link",
+              parentId: ALL_HANDS_BOOKMARK_FOLDER_ID,
+              name: "Brand guide",
+              href: "https://www.figma.com",
+              emoji: "🎨",
+              position: "a2",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              id: ALL_HANDS_BOOKMARK_TOOLS_FOLDER_ID,
+              kind: "folder",
+              name: "Tools",
+              emoji: "🧰",
+              position: "a3",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              kind: "link",
+              parentId: ALL_HANDS_BOOKMARK_TOOLS_FOLDER_ID,
+              name: "GitHub",
+              href: "https://github.com",
+              position: "a0",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              kind: "link",
+              parentId: ALL_HANDS_BOOKMARK_TOOLS_FOLDER_ID,
+              name: "Linear",
+              href: "https://linear.app",
+              position: "a1",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              kind: "link",
+              parentId: ALL_HANDS_BOOKMARK_TOOLS_FOLDER_ID,
+              name: "PostHog",
+              href: "https://posthog.com",
+              position: "a2",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              kind: "link",
+              name: "Status page",
+              href: "https://status.reintersect.com",
+              emoji: "🚦",
+              position: "a4",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              kind: "link",
+              name: "Weekly metrics",
+              href: "https://eu.posthog.com",
+              emoji: "📈",
+              position: "a5",
+              addedByMemberId: BRUNO_MEMBER_ID,
             },
           ],
         },
@@ -819,6 +919,51 @@ export const seed = async (db: PrismaClient) => {
       id: "cmdofvr28000rslkayemretc8",
       visibility: "private",
       orgId: reintersect.id,
+      bookmarks: {
+        createMany: {
+          data: [
+            {
+              kind: "link",
+              name: "Launch checklist",
+              href: "https://www.notion.so",
+              emoji: "🚀",
+              position: "a0",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              kind: "link",
+              name: "Investor updates",
+              href: "https://docs.google.com",
+              position: "a1",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              id: FRENS_BOOKMARK_FOLDER_ID,
+              kind: "folder",
+              name: "Reading",
+              emoji: "📚",
+              position: "a2",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              kind: "link",
+              parentId: FRENS_BOOKMARK_FOLDER_ID,
+              name: "Paul Graham essays",
+              href: "https://paulgraham.com/articles.html",
+              position: "a0",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+            {
+              kind: "link",
+              parentId: FRENS_BOOKMARK_FOLDER_ID,
+              name: "Stratechery",
+              href: "https://stratechery.com",
+              position: "a1",
+              addedByMemberId: BRUNO_MEMBER_ID,
+            },
+          ],
+        },
+      },
       teamMembers: {
         createMany: {
           data: [

@@ -112,4 +112,40 @@ describe("customEmojiQueries.workspace", () => {
       expect(deactivatedRows).toEqual([]);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
+
+  it.effect("carries each emoji's aliases ordered by when they were added", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const { circle, workspace } = yield* seedCustomEmoji;
+
+      yield* db.customEmojiAlias.create({
+        data: {
+          organizationId: REINTERSECT_ORG_ID,
+          customEmojiId: workspace.id,
+          name: "zzz-first",
+          createdAt: new Date("2026-02-01T00:00:00.000Z"),
+        },
+      });
+      yield* db.customEmojiAlias.create({
+        data: {
+          organizationId: REINTERSECT_ORG_ID,
+          customEmojiId: workspace.id,
+          name: "aaa-second",
+          createdAt: new Date("2026-02-02T00:00:00.000Z"),
+        },
+      });
+
+      const rows = yield* runZQL(customEmojiQueries.workspace.fn({ args: {}, ctx: brunoCtx }));
+      const workspaceRow = rows.find(({ id }) => id === workspace.id);
+      const circleRow = rows.find(({ id }) => id === circle.id);
+
+      expect(workspaceRow?.aliases.map(({ name }) => name)).toEqual(["zzz-first", "aaa-second"]);
+      expect(workspaceRow?.aliases[0]).toMatchObject({
+        organizationId: REINTERSECT_ORG_ID,
+        customEmojiId: workspace.id,
+      });
+      expect(circleRow?.aliases).toEqual([]);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
 });

@@ -279,6 +279,34 @@ describe("custom emoji upload route", () => {
   );
 
   it.scoped(
+    "refuses a name another emoji holds as an alias",
+    Effect.fn(function* () {
+      const client = yield* makeCustomEmojiClient;
+      const db = yield* PrismaService;
+      const s3 = yield* S3Test;
+
+      const holderName = uniqueName();
+      const aliasName = uniqueName();
+      const holder = yield* db.customEmoji.create({
+        data: {
+          organizationId: REINTERSECT_ORG_ID,
+          name: holderName,
+          activeName: holderName,
+          image: `customEmoji/${createId()}/existing.png`,
+        },
+      });
+      yield* db.customEmojiAlias.create({
+        data: { organizationId: REINTERSECT_ORG_ID, customEmojiId: holder.id, name: aliasName },
+      });
+      const response = yield* client.upload({ name: aliasName });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({ _tag: "CustomEmojiNameTakenError" });
+      expect(yield* s3.getUploadedFiles).toEqual([]);
+    }, Effect.provide(createTestLayer())),
+  );
+
+  it.scoped(
     "stores a workspace emoji, uploads it and schedules its transform",
     Effect.fn(function* () {
       const client = yield* makeCustomEmojiClient;

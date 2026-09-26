@@ -225,6 +225,15 @@ derivation the worker runs for custom emoji. See [Effect package](/packages/effe
   through `mutators.customEmoji.setMeaning`, and an empty value clears it to `null`. Escape or blur
   cancels, and an unchanged value saves nothing. While the emoji has no meaning, the placeholder
   shows the worker's caption as `Reads as: …`.
+- `CustomEmojiRow` also renders `CustomEmojiAliases`: one `:alias:` chip per alias, with a remove
+  button and an add control for managers. Four or more aliases collapse to two chips plus a
+  `+N more` trigger; `CustomEmojiAliasesOverlay` opens the full list and the add control in a
+  popover on desktop and in a bottom drawer on phones (`IsPhone`), where chips and the add field
+  grow to touch size. `validateCustomEmojiAlias` (`customEmojiName.ts`) checks
+  the format, standard shortcodes, taken names and `CUSTOM_EMOJI_ALIAS_LIMIT` (20) on the client, and
+  `CustomEmojiManager` writes through `mutators.customEmoji.addAlias` and `removeAlias`.
+  `CustomEmojiStore` maps each row's related `aliases` onto the record, so `byName` resolves an alias
+  to its emoji and the composer suggestion and picker search match aliases.
 - The custom emoji hovercard (`CustomEmojiCard` in `@reintersect/tiptap-svelte`) shows the meaning
   on one clamped line under the name when one is set. It never shows the caption.
 - `splitShortcodes` (`splitShortcodes.ts`) splits plain text on `CUSTOM_EMOJI_SHORTCODE_PATTERN`,
@@ -489,6 +498,44 @@ see
   retitled decision does not bring it back while a new decision or post does. A storage read or
   write that throws is treated as no dismissal, so the strip shows rather than disappearing.
   Dismissal captures `circle_catch_up_dismissed` with `target_circle_id` and `line_count`.
+  At `xl` and wider, the right sidebar (`TeamSidebar`) shows a Bookmarks section above Members,
+  from `$lib/components/teams/bookmarks/`. Bookmark rows load with the circle through the
+  `bookmarks` relation on `queries.circles.thisCircle`, so `TeamWrapper` passes them down and no
+  separate query or skeleton runs. `useCircleBookmarks` takes those rows when given and otherwise
+  reads `queries.teamBookmarks.forCircle({ teamId })` (the global dialogs mount without circle
+  context), and wraps the `teamBookmark` mutators;
+  `bookmarkTree.ts` flattens the one-level tree, previews drag order, and resolves a drop into a
+  reorder or a move into a folder. Expanding a folder reveals its child rows through
+  `createRowMotion({ enter: "reveal" })` (`$lib/dnd/rowMotion.svelte.ts`): each child row grows
+  from zero height while it fades in, so the rows, the add row and the Members section below move
+  with it in the same 180 ms instead of jumping; collapsing runs the same motion in reverse and
+  only then removes the rows, and a toggle during either direction retargets from the current
+  size. Circle owners and admins add, edit, move and remove bookmarks
+  through `CircleBookmarkDialog`, and removing a non-empty folder confirms through
+  `DeleteBookmarkFolderDialog`. Folder rows morph between the lucide folder and folder-open
+  shapes through `MorphIcon` (`morphicons/svelte`, the same component as the agent message
+  actions). The FLIP in `createRowMotion` measures each row's top and its first child's left, so a
+  row whose indent changes (moving in or out of a folder at the folder's bottom edge, where its
+  vertical position stays put) slides horizontally instead of snapping. When a drag ends the list
+  blurs the focused row control so the hover-or-focus actions button hides again.
+  Dragging a row shows a preview built from the row itself on a
+  popover-coloured card (`$lib/dnd/dragPreview.ts` rasterizes the row's images so the snapshot is
+  complete), the drag state keeps the last sibling placement while the pointer sits in a folder's
+  nest band so the preview order does not jump between "after" and "into", a drag-over target only
+  updates the state when `resolveBookmarkDrop` yields a move (an expanded folder's own children slide
+  under the pointer after a swap and would otherwise reset the preview and swap again), a placement
+  that changed less than 250 ms ago holds while the pointer has moved under 6 px (rows still sliding
+  under a still pointer cannot flip it back), and the list itself is a drop target so releasing over a
+  gap still commits the previewed drop. sveltednd ships a global
+  stylesheet whose `drop-before`/`drop-after` pseudo-elements draw a blue line and hands the "after"
+  marker to the next DOM sibling, so the list, every row and the add row carry
+  `DROP_INDICATOR_RESET_CLASS`. Drag is off on phones. A row shows its emoji, or else a favicon from
+  `$lib/favicon.ts`, which builds a Google favicon service URL from the hostname at render time;
+  no favicon is stored. Links to another origin open in a new tab. Below `xl` the sidebar is
+  hidden and `BookmarkChipsStrip` renders under the circle header instead: a horizontally
+  scrollable row of root bookmarks as chips, with a trailing add chip for managers. A folder chip
+  opens `BookmarkFolderDrawer`, a bottom drawer listing that folder's links. The circle ⋯ menu
+  carries Add bookmark and New folder for managers; it lists no bookmarks.
 - `/circles/[slug]/conversation/[id]` post conversation. Behind `memoryExtras` two memory surfaces
   mount here. `PostResources` (`postView/resources`) is one collapsible ledger under the agent runs
   block holding both connector resources and linked conversations. A resource row
@@ -1468,6 +1515,7 @@ Current event groups:
 | Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results" \| "app_streams" \| "app_stream_conversations"`; `is_admin` on `app_streams`) | A primary empty state mounts. `app_streams` is the Apps page with no streams; `app_stream_conversations` is an empty conversation list. |
 | App streams | `app_streams_opened` (`target_circle_id`, `stream_count`, `subscribed_count`, `unseen_count`) | The Apps page settles its unseen counts, once per circle per app session. |
 | Favorites | `favorite_added`, `favorite_removed`, `favorite_moved` (`method: "drag" \| "menu"`, `from_index`, `to_index`) | A member pins, unpins, or reorders a circle, person, or agent conversation in the sidebar Favorites group; every event carries `target_kind`, `target_id`, and the resulting `favorite_count`. |
+| Circle bookmarks | `circle_bookmark_opened` (`target_circle_id`, `bookmark_id`, `bookmark_surface: "sidebar" \| "chips"`) | A member opens a bookmark from the circle sidebar, or from the chips strip or folder drawer below `xl`. Adding, editing, moving and removing are captured by the backend overrides. |
 | Sidebar activity | `sidebar_activity_navigation_requested` (`direction: "above" \| "below"`, `strength: "unread" \| "ambient"`) | A member requests that the sidebar reveal offscreen activity; no read state changes. |
 | Sidebar sections | `sidebar_section_toggled` (`section`, `collapsed`) | A member collapses or expands the Favorites, Circles, Agents, or People group; the state persists per user in local storage. |
 | Agent memory | `agent_memory_page_viewed` (`scope: "personal" \| "circle" \| "workspace"`, `target_circle_id`, `has_profile`, `summary_kind`) | A memory profile card settles, once per card. Memory is invisible outside Settings and a circle's Memory tab, and those cards show the narrated profile only, so there is no per-fact event. |

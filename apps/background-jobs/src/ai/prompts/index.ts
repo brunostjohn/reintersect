@@ -1,5 +1,11 @@
 export { answerStyleSection, type MemoryAnswerStyleOptions } from "./answerStyleSection";
 export {
+  CIRCLE_BOOKMARKS_HEADING,
+  type CircleBookmarkEntry,
+  type CircleBookmarksOptions,
+  circleBookmarksSection,
+} from "./circleBookmarksSection";
+export {
   COMPACTION_PROMPT,
   COMPACTION_REQUEST_KIND,
   compactionRequestMessage,

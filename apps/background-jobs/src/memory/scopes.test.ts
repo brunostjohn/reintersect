@@ -9,7 +9,7 @@ import {
 } from "@reintersect/database";
 import { PENDING_CHOICE_CONVERSATION_ID } from "@reintersect/database/agentFixtures";
 import { MeilisearchTestLayer } from "@reintersect/effect/test";
-import { createAllDbsLayer } from "@reintersect/zero/test";
+import { BRUNO_TEAM_ID, createAllDbsLayer, FABIA_TEAM_ID } from "@reintersect/zero/test";
 import { Effect, Layer } from "effect";
 import { buildMemoryScopeInputs } from "#memory/scopes";
 
@@ -51,6 +51,12 @@ const putMemberProfiles = Effect.gen(function* () {
         summaryKind: "fallback",
       }),
   );
+});
+
+const circleScope = (teamId: string): MemoryScope => ({
+  kind: "circle",
+  organizationId: REINTERSECT_ORG_ID,
+  teamId,
 });
 
 const allowedFor = Effect.fn("test.allowedFor")(function* (conversationId: string) {
@@ -116,6 +122,35 @@ describe("buildMemoryScopeInputs", () => {
         expect(inputs.readScopes).toContainEqual(memberScope(BRUNO_MEMBER_ID));
         expect(inputs.peopleProfiles.map(({ handle }) => handle)).toEqual(["m1"]);
         expect(inputs.peopleProfiles[0]?.profile.length).toBeGreaterThan(0);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "carries a circle's pinned bookmarks and leaves the key off a circle without any",
+    () =>
+      Effect.gen(function* () {
+        const inputs = yield* buildMemoryScopeInputs({
+          allowed: [circleScope(BRUNO_TEAM_ID), circleScope(FABIA_TEAM_ID)],
+          authorMemberIds: [BRUNO_MEMBER_ID],
+          owner: OWNER,
+          personalExtraction: false,
+          primaryCircleIds: [BRUNO_TEAM_ID],
+          repositoryCandidates: [],
+        });
+        const circleFor = (teamId: string) => {
+          const handle = inputs.circleIdentities.find(
+            (identity) => identity.teamId === teamId,
+          )?.handle;
+
+          return inputs.circles.find((circle) => circle.handle === handle);
+        };
+
+        expect(circleFor(BRUNO_TEAM_ID)?.bookmarks).toStrictEqual([
+          { name: "Scratchpad", href: "https://www.notion.so", folder: null },
+        ]);
+        expect(circleFor(FABIA_TEAM_ID)).toBeDefined();
+        expect(circleFor(FABIA_TEAM_ID)).not.toHaveProperty("bookmarks");
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

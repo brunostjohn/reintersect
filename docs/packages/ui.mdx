@@ -442,14 +442,15 @@ Instantiate these helpers inside Svelte components or Svelte modules and read `.
 The package has no data layer, so the caller resolves custom emoji into plain data. Each
 `CustomEmojiPickerSection` has an `id`, a `label`, an `icon` (an emoji `glyph` for a circle, or an
 image `src`/`srcset` for the workspace) and its `items`. Each `CustomEmojiPickerItem` carries `id`,
-`name`, `src`, an optional `srcset` of rendered variants and `animated`. The picker renders the
+`name`, its `aliases`, `src`, an optional `srcset` of rendered variants and `animated`. The picker renders the
 sections in the order given, right after Recent, behind a Custom (sparkles) button that leads the
 category bar. Sections with no items are skipped. When every section is empty, the first one still
 renders its header so the add tile has a home.
 
 The last custom section always ends with a dashed add tile labelled "Add emoji" that calls
 `onAdd`. Picking a custom emoji calls `customEmoji.onSelect(item)`, never the top-level `onSelect`.
-Search matches custom emoji by name and lists them ahead of standard results.
+Search matches custom emoji by name and by alias (aliases weigh slightly less than the name in
+`emojiSearch.ts`) and lists them ahead of standard results.
 
 Recent picks are stored in `localStorage` under `reintersect::recentEmoji:v2` as
 `{ kind: "standard" | "custom", id }` entries, capped at 10. Entries are resolved against the

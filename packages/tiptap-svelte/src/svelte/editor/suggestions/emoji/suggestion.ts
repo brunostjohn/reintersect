@@ -4,7 +4,7 @@ import type { ComponentProps } from "svelte";
 import { autoUpdate, type VirtualElement } from "@floating-ui/dom";
 import Frecency from "@reintersect/frecency";
 import { exitSuggestion, type SuggestionOptions } from "@tiptap/suggestion";
-import { Array, Option, pipe } from "effect";
+import { Array, Option } from "effect";
 import Fuse from "fuse.js";
 import { useSuggestionState } from "#svelte/editor/editorExtensions/suggestionState.svelte.ts";
 import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
@@ -15,7 +15,11 @@ import {
   updateFloatingPosition,
 } from "../floatingPosition";
 import EmojiList from "./EmojiList.svelte";
-import { type CustomEmojiSuggestionItem, mergeSuggestionItems } from "./emojiSuggestionItems";
+import {
+  type CustomEmojiSuggestionItem,
+  matchCustomEmoji,
+  mergeSuggestionItems,
+} from "./emojiSuggestionItems";
 
 const EMOJI_SUGGESTION_POOL = 50;
 
@@ -45,14 +49,14 @@ export const emojiSuggestion = {
     const custom = Option.match(Option.fromNullable(editor.storage.customEmoji?.adapter), {
       onNone: (): CustomEmojiSuggestionItem[] => [],
       onSome: (adapter) =>
-        pipe(
-          adapter.offered,
-          Array.filter((record) => record.name.includes(normalizedQuery)),
-          Array.map(
-            (record): CustomEmojiSuggestionItem => ({
+        Array.filterMap(adapter.offered, (record) =>
+          Option.map(
+            matchCustomEmoji(record, normalizedQuery),
+            ({ viaAlias }): CustomEmojiSuggestionItem => ({
               kind: "custom",
               record,
               sourceLabel: adapter.sourceOf(record).name,
+              viaAlias: Option.getOrUndefined(viaAlias),
             }),
           ),
         ),

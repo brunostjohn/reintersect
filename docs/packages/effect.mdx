@@ -364,11 +364,18 @@ between them.
 ### Custom emoji names and reaction keys
 
 `schema/customEmoji.ts` owns `CustomEmojiNameSchema`: it trims and lowercases the input, then requires
-`CUSTOM_EMOJI_NAME_PATTERN` (2 to 32 characters of `a-z`, `0-9`, `_` or `-`) and brands the result
-`CustomEmojiName`. Encoding is the identity, so the stored name is the decoded one.
+`CUSTOM_EMOJI_NAME_PATTERN` (2 to 32 characters of `a-z`, `0-9`, `_`, `+`, `.` or `-`) and brands
+the result `CustomEmojiName`. Encoding is the identity, so the stored name is the decoded one.
+The character class is `CUSTOM_EMOJI_NAME_CHARSET` (`a-z0-9_+.-`), and every shortcode regex in the
+workspace derives from it: `CUSTOM_EMOJI_SHORTCODE_PATTERN` here, the composer's shortcode rules in
+`@reintersect/tiptap-svelte`, and the shortcode schemas in `@reintersect/agent-memory` and
+`@reintersect/decisions`. Widen the charset only in this constant.
 `CUSTOM_EMOJI_SHORTCODE_PATTERN` matches a `:name:` shortcode in text with the same character set
 and length and captures the name. The worker legends and the dashboard's `splitShortcodes` build
 their global regexes from it.
+
+Aliases decode with the same `CustomEmojiNameSchema`. `CUSTOM_EMOJI_ALIAS_LIMIT` (20) caps the
+aliases one emoji can carry.
 
 `CustomEmojiMeaningSchema` decodes the one-line meaning a team gives an emoji: trimmed, 1 to
 `CUSTOM_EMOJI_MEANING_MAX_LENGTH` (120) characters, no line breaks. The backend create route and
@@ -380,6 +387,21 @@ tagged union of `{ _tag: "unicode", emoji }` and `{ _tag: "custom", customEmojiI
 `custom:<id>` (`customReactionKey(id)`); a bare `custom:` or an empty string fails to decode.
 `decodeReactionKey` is for trusted stored columns, and `reactionEmojiKind` answers the `"standard"`
 or `"custom"` analytics value.
+
+### Circle bookmarks
+
+`schema/teamBookmark.ts` owns the shapes a circle bookmark is validated with, shared by the Zero
+mutators, the backend overrides, and the dashboard dialog. `TEAM_BOOKMARK_LIMIT` (50) caps the
+bookmarks and folders in one circle.
+
+| Export | Description |
+| --- | --- |
+| `TeamBookmarkKindSchema` | `"link"` or `"folder"`. |
+| `TeamBookmarkNameSchema` | Trimmed, 1 to `TEAM_BOOKMARK_NAME_MAX_LENGTH` (120) characters, no line breaks. |
+| `TeamBookmarkHrefSchema` | Trimmed absolute `http` or `https` address that `URL` parses, at most `TEAM_BOOKMARK_HREF_MAX_LENGTH` (2048) characters. |
+| `TeamBookmarkEmojiSchema` | A reaction key (a Unicode emoji or `custom:<id>`) of at most 80 characters, or `null` to show the favicon. |
+| `normalizeBookmarkHref(raw)` | Trims the input and prefixes `https://` when it has no URL scheme. |
+| `bookmarkHostname(href)` | The hostname as an `Option`, `none` when the address does not parse. |
 
 ### Granola
 
@@ -1081,7 +1103,10 @@ through `CONNECTOR_TOOL_NAMES`, supplied by `isConnectorTool` on `PostHogTelemet
 Event names and properties are typed by `BackendAnalyticsEventProperties` in `src/services/analytics/types.ts`. Add a new entry there before capturing a new event so the type checker enforces the payload shape. Current backend events include `workspace_created`, `workspace_image_updated`, `user_onboarded`, `circle_created`, and the post and reaction lifecycle events. Custom emoji events are `custom_emoji_added` (with
 `has_meaning`), `custom_emoji_renamed`, `custom_emoji_removed`, and `custom_emoji_meaning_set`
 (`custom_emoji_id`, `scope`, optional `target_circle_id`, and `cleared` when the meaning was
-removed). The onboarding route emits `user_onboarded` (with `has_profile_image` and a `$set_once.first_onboarded_at` person property) once a user completes onboarding.
+removed); `custom_emoji_alias_added` and `custom_emoji_alias_removed` carry `custom_emoji_id`,
+`scope`, optional `target_circle_id`, and the resulting `alias_count`. Circle bookmark events are
+`circle_bookmark_added`, `circle_bookmark_updated`, `circle_bookmark_moved`, and
+`circle_bookmark_removed`, keyed by `target_circle_id` and `bookmark_id`. The onboarding route emits `user_onboarded` (with `has_profile_image` and a `$set_once.first_onboarded_at` person property) once a user completes onboarding.
 
 ### Model provider credentials
 

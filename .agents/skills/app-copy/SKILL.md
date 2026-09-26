@@ -75,8 +75,15 @@ lines for a data table.
   the scan while iterating.
 - `pnpm --filter @reintersect/copy test` covers compile behaviour and the audit walkers.
 
+## Voice pass
+
+Every new or changed message goes through the `better-writing` skill and then the `humanizer`
+skill before it lands in the catalog, so the copy reads like a person wrote it and matches the
+product voice. Run them on the English values, not the keys, and keep the visible-character rules
+above (real `…`, non-breaking spaces, no HTML) intact after the pass.
+
 ## Review checklist
 
-Rendered English unchanged unless the change is the point; key in the right file with the right
-prefix; no `#`, no exact matches, no duplicate keys; no new literal in a component, helper,
+Rendered English unchanged unless the change is the point; new or changed values went through the
+voice pass; key in the right file with the right prefix; no `#`, no exact matches, no duplicate keys; no new literal in a component, helper,
 toast, aria attribute, or page title; `pnpm lint:copy` clean.

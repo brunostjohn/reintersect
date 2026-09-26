@@ -32,7 +32,10 @@ const EMOJI_FUSE_OPTIONS: IFuseOptions<Emoji> = {
 };
 
 const CUSTOM_EMOJI_FUSE_OPTIONS: IFuseOptions<CustomEmojiPickerItem> = {
-  keys: ["name"],
+  keys: [
+    { name: "name", weight: 1 },
+    { name: "aliases", weight: 0.8 },
+  ],
   shouldSort: true,
   threshold: 0.3,
   isCaseSensitive: false,

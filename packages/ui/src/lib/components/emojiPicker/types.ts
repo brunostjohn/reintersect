@@ -44,6 +44,7 @@ export interface Sheet {
 export interface CustomEmojiPickerItem {
   readonly id: string;
   readonly name: string;
+  readonly aliases: ReadonlyArray<string>;
   readonly src?: string;
   readonly srcset?: string;
   readonly animated: boolean;

@@ -14,6 +14,7 @@
     readonly teamId?: string | null;
     readonly addedByMemberId?: string | null;
     readonly meaning?: string;
+    readonly aliases?: ReadonlyArray<string>;
     readonly caption?: string;
     readonly animated?: boolean;
     readonly deleted?: boolean;
@@ -82,6 +83,13 @@
       deletedAt: story.deleted ? createdAt + DAY_MS : null,
       createdAt,
       updatedAt: createdAt,
+      aliases: (story.aliases ?? []).map((name) => ({
+        id: `${story.id}-alias-${name}`,
+        organizationId: STORY_SESSION.orgId,
+        customEmojiId: story.id,
+        name,
+        createdAt,
+      })),
     };
   };
 

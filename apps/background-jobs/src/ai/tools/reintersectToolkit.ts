@@ -10,6 +10,7 @@ import { GetComponentDetails, GetComponentDetailsLive } from "./getComponentDeta
 import { GetConversation, GetConversationLive } from "./getConversation";
 import { GetConversations, GetConversationsLive } from "./getConversations";
 import { GetRecentActivity, GetRecentActivityLive } from "./getRecentActivity";
+import { ListCircleBookmarks, ListCircleBookmarksLive } from "./listCircleBookmarks";
 import { ListEmojis, ListEmojisLive } from "./listEmojis";
 import { LookupEmoji, LookupEmojiLive } from "./lookupEmoji";
 import { MarkTodoDone, MarkTodoDoneLive } from "./markTodoDone";
@@ -29,6 +30,7 @@ import { ViewAsset, ViewAssetLive } from "./viewAsset";
 export const ReintersectToolkit = Toolkit.make(
   SearchReintersect,
   GetCircles,
+  ListCircleBookmarks,
   GetConversations,
   GetConversation,
 );
@@ -77,6 +79,7 @@ export const PrivateConversationToolkit = Toolkit.make(GetRecentActivity);
 export const ReintersectToolkitLive = {
   SearchReintersect: SearchReintersectLive,
   GetCircles: GetCirclesLive,
+  ListCircleBookmarks: ListCircleBookmarksLive,
   GetConversations: GetConversationsLive,
   GetConversation: GetConversationLive,
 } satisfies Toolkit.HandlersFrom<(typeof ReintersectToolkit)["tools"]>;

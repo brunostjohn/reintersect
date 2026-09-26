@@ -12,7 +12,7 @@ import { CUSTOM_EMOJI_MAX_BYTES, RASTER_IMAGE_MIME_TYPES } from "@reintersect/ef
 import { CustomEmojiMeaningSchema, CustomEmojiNameSchema } from "@reintersect/effect/schema";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { isStandardEmojiShortcode } from "@reintersect/tiptap/isomorphic/emoji";
-import { Duration, Effect, Layer, Option, Schema } from "effect";
+import { Array, Duration, Effect, Layer, Option, Predicate, Schema } from "effect";
 import { Api } from "#api";
 import { CustomEmojiNameInvalidError, CustomEmojiNameTakenError, DbError } from "#errors/index";
 import { scheduleImageTransform } from "#imageTransforms";
@@ -43,7 +43,7 @@ export const CustomEmojiApiLive = HttpApiBuilder.group(Api, "CustomEmoji", (hand
           Effect.catchTag("ParseError", () =>
             Effect.fail(
               new CustomEmojiNameInvalidError({
-                message: "Use 2 to 32 lowercase letters, numbers, - or _",
+                message: "Use 2 to 32 lowercase letters, numbers, or - _ + .",
                 reason: "format",
               }),
             ),
@@ -120,19 +120,25 @@ export const CustomEmojiApiLive = HttpApiBuilder.group(Api, "CustomEmoji", (hand
           })
           .pipe(Effect.mapError((error) => new RateLimitError({ message: error.message })));
 
-        yield* db.customEmoji
-          .findFirst({
-            where: { organizationId: org.id, activeName: normalizedName },
-            select: { id: true },
-          })
-          .pipe(
-            Effect.mapError(() => new DbError({ message: "Failed to check custom emoji name" })),
-            Effect.map(Option.fromNullable),
-            Effect.filterOrFail(
-              (existing) => Option.isNone(existing),
-              () => new CustomEmojiNameTakenError({ message: NAME_TAKEN_MESSAGE }),
-            ),
-          );
+        yield* Effect.all(
+          [
+            db.customEmoji.findFirst({
+              where: { organizationId: org.id, activeName: normalizedName },
+              select: { id: true },
+            }),
+            db.customEmojiAlias.findFirst({
+              where: { organizationId: org.id, name: normalizedName },
+              select: { id: true },
+            }),
+          ],
+          { concurrency: "unbounded" },
+        ).pipe(
+          Effect.mapError(() => new DbError({ message: "Failed to check custom emoji name" })),
+          Effect.filterOrFail(
+            (holders) => Array.every(holders, Predicate.isNull),
+            () => new CustomEmojiNameTakenError({ message: NAME_TAKEN_MESSAGE }),
+          ),
+        );
 
         const customEmojiId = createId();
         const key = `customEmoji/${customEmojiId}/${createId()}.${contentType.split("/")[1]}`;

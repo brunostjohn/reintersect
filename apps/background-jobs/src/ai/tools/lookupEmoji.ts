@@ -28,6 +28,9 @@ const LookupEmojiResult = Schema.Struct({
   reference: Schema.String.annotations({ description: "The reference this entry answers." }),
   id: Schema.String,
   name: Schema.String,
+  aliases: Schema.Array(Schema.String).annotations({
+    description: "Other shortcodes for the same emoji; write the canonical name.",
+  }),
   description: Schema.NullOr(Schema.String),
   describedBy: Schema.Literal("team", "generated", "none").pipe(
     Schema.annotations({
@@ -124,6 +127,7 @@ export const LookupEmojiLive = Effect.fn("ai.LookupEmojiLive")(function* ({
       reference,
       id: emoji.id,
       name: emoji.name,
+      aliases: emoji.aliases,
       description: emoji.meaning,
       describedBy: emoji.describedBy,
       animated: emoji.animated,

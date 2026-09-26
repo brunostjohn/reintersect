@@ -142,6 +142,13 @@ import {
   teamClientMutators,
 } from "#mutations/team";
 import {
+  AddTeamBookmarkArgsSchema,
+  MoveTeamBookmarkArgsSchema,
+  RemoveTeamBookmarkArgsSchema,
+  teamBookmarkClientMutators,
+  UpdateTeamBookmarkArgsSchema,
+} from "#mutations/teamBookmark";
+import {
   type TeamNotificationMode,
   type TeamNotificationMutePreset,
   teamMemberClientMutators,
@@ -201,6 +208,7 @@ const __clientMutators = {
   postReaction: postReactionClientMutators,
   searches: searchesClientMutators,
   team: teamClientMutators,
+  teamBookmark: teamBookmarkClientMutators,
   teamMember: teamMemberClientMutators,
   workspaceIntegrations: workspaceIntegrationsClientMutators,
 };
@@ -214,6 +222,7 @@ export {
   AddFavouriteArgsSchema,
   AddMessageReactionArgsSchema,
   AddPanelTabArgsSchema,
+  AddTeamBookmarkArgsSchema,
   AGENT_MESSAGE_SCHEMA_VERSION,
   APP_STREAM_MARK_SEEN_MAX_STREAMS,
   AppConversationEngagementSignalSchema,
@@ -286,6 +295,7 @@ export {
   MAX_MESSAGE_ATTACHMENT_BYTES,
   MarkManyAsReadSchema,
   type MessageAttachmentFile,
+  MoveTeamBookmarkArgsSchema,
   memberClientMutators,
   messageAttachmentAnalytics,
   messageReactionClientMutators,
@@ -311,6 +321,7 @@ export {
   RemoveMessageReactionArgsSchema,
   RemovePanelTabArgsSchema,
   RemoveQueuedMessageArgsSchema,
+  RemoveTeamBookmarkArgsSchema,
   RenamePanelTabArgsSchema,
   ReorderFavouriteArgsSchema,
   ReorderPanelTabArgsSchema,
@@ -333,10 +344,12 @@ export {
   TEAM_DESCRIPTION_MAX_LENGTH,
   type TeamNotificationMode,
   type TeamNotificationMutePreset,
+  teamBookmarkClientMutators,
   teamClientMutators,
   teamMemberClientMutators,
   UnlinkCircleConnectorArgsSchema,
   UnlinkWorkspaceConnectorArgsSchema,
+  UpdateTeamBookmarkArgsSchema,
   upsertMessageAttachments,
   upsertParticipant,
   workspaceIntegrationsClientMutators,

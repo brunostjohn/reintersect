@@ -1,19 +1,23 @@
 <script lang="ts">
   import type { TeamNotificationMode } from "@reintersect/zero/mutations";
   import Blocks from "@lucide/svelte/icons/blocks";
+  import Bookmark from "@lucide/svelte/icons/bookmark";
   import Check from "@lucide/svelte/icons/check";
   import Copy from "@lucide/svelte/icons/copy";
+  import FolderPlus from "@lucide/svelte/icons/folder-plus";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Settings from "@lucide/svelte/icons/settings";
   import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import { m } from "@reintersect/copy/messages";
+  import { TEAM_BOOKMARK_LIMIT } from "@reintersect/effect/schema";
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { FavouriteMenuItems } from "$lib/components/favourites";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
+  import { openAddBookmarkDialog, openNewFolderDialog } from "$lib/components/teams/bookmarks";
   import CircleAppStreamNotificationItems from "$lib/components/teams/CircleAppStreamNotificationItems.svelte";
   import CircleNotificationModeItems from "$lib/components/teams/CircleNotificationModeItems.svelte";
   import CircleNotificationMuteMenuItem from "$lib/components/teams/CircleNotificationMuteMenuItem.svelte";
@@ -31,10 +35,18 @@
     circleRead?: CircleReadStateStore;
     notificationMode: TeamNotificationMode | undefined;
     slug: string;
+    showBookmarkActions?: boolean;
     onLeaveRequest: () => void;
   }
 
-  const { circleMute, circleRead, notificationMode, slug, onLeaveRequest }: Props = $props();
+  const {
+    circleMute,
+    circleRead,
+    notificationMode,
+    slug,
+    showBookmarkActions = false,
+    onLeaveRequest,
+  }: Props = $props();
 
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug }));
@@ -44,6 +56,9 @@
   const canOpenSettings = $derived(circlePermissions.hasRole(["owner", "admin", "member"]));
   const isPublic = $derived(thisCircleQuery.current?.visibility === "public");
   const canAddMembers = $derived(canEdit && thisCircleQuery.current?.visibility === "private");
+  const bookmarksAtLimit = $derived(
+    (thisCircleQuery.current?.bookmarks.length ?? 0) >= TEAM_BOOKMARK_LIMIT,
+  );
 
   const copyCircleLink = () => {
     void copyTextToClipboard(page.url.href).catch((error) => {
@@ -63,6 +78,21 @@
       <span>{m.circles_actions_add_members()}</span>
     </DropdownContextMenu.Item>
   </div>
+{/if}
+
+{#if showBookmarkActions && canEdit && thisCircleQuery.current}
+  {@const teamId = thisCircleQuery.current.id}
+  <DropdownContextMenu.Item
+    disabled={bookmarksAtLimit}
+    onSelect={() => openAddBookmarkDialog({ teamId, parentId: null })}
+  >
+    <Bookmark class="mr-2 size-4" />
+    <span>{m.circles_bookmarks_add()}</span>
+  </DropdownContextMenu.Item>
+  <DropdownContextMenu.Item onSelect={() => openNewFolderDialog({ teamId })}>
+    <FolderPlus class="mr-2 size-4" />
+    <span>{m.circles_bookmarks_new_folder()}</span>
+  </DropdownContextMenu.Item>
 {/if}
 
 {#if canOpenSettings}

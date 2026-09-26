@@ -613,7 +613,7 @@ meaning decodes through `CustomEmojiMeaningSchema` (trimmed, one line, at most 1
 blank value stores `null` and an invalid one is `BadRequestError` with "Keep the meaning to one line
 under 120 characters", checked before anything is uploaded. The name decodes through
 `CustomEmojiNameSchema` from `@reintersect/effect/schema` (trimmed, lowercased, 2 to 32 of `a-z`,
-`0-9`, `_` or `-`), and `isStandardEmojiShortcode` from `@reintersect/tiptap/isomorphic` reserves every
+`0-9`, `_`, `+`, `.` or `-`), and `isStandardEmojiShortcode` from `@reintersect/tiptap/isomorphic` reserves every
 standard emoji shortcode; either failure is `CustomEmojiNameInvalidError` (400) with `reason`
 `format` or `reserved`. A `teamId` scopes the emoji to a circle the caller is an enabled member of in
 the current workspace; any other circle is `NotFoundError`, so the route never confirms a circle
@@ -621,10 +621,11 @@ exists. The file must be a raster MIME type and at most `CUSTOM_EMOJI_MAX_BYTES`
 `BadRequestError`.
 
 Uploads are limited to 30 per member per hour (fixed window, key `customEmoji::upload::<memberId>`),
-counted only after the name, circle, type and size checks pass; the excess is `RateLimitError`. An
-active emoji with the same name in the workspace is `CustomEmojiNameTakenError` (409), both from the
-pre-check and from the `(organizationId, activeName)` unique index when two uploads race, in which
-case the already uploaded object is logged as orphaned. The original goes to the `apollo` bucket under
+counted only after the name, circle, type and size checks pass; the excess is `RateLimitError`. A
+name that an active emoji or any `CustomEmojiAlias` in the workspace already holds is
+`CustomEmojiNameTakenError` (409). The pre-check reads both tables before the upload, and the
+`(organizationId, activeName)` unique index also answers 409 when two uploads race, in which case
+the already uploaded object is logged as orphaned. The original goes to the `apollo` bucket under
 `customEmoji/<id>/`, the route schedules the `emoji` transform target, and it captures
 `custom_emoji_added` with the scope, the target circle, the MIME type and `has_meaning`.
 
@@ -635,6 +636,19 @@ key, requires a `customEmoji` row with that id in the caller's workspace, remove
 people can still join an existing reaction. Anything else fails `InvalidArgumentException` on
 `emoji`. The resulting kind is captured as `emoji_kind` on `post_reaction_added`,
 `comment_reaction_added` and `agent_message_reaction_added`.
+
+`src/mutations/server/customEmoji.ts` overrides `addAlias` and `removeAlias` to capture
+`custom_emoji_alias_added` and `custom_emoji_alias_removed` after commit with the scope, the target
+circle and the resulting `alias_count`. The alias rules themselves live in the Zero client mutators.
+
+## Circle bookmarks
+
+`src/mutations/server/teamBookmark.ts` overrides `teamBookmark.add`, `update`, `move` and `remove`.
+`add` and `update` run `requireWorkspaceReactionKey` on a non-null `emoji` before the client effect,
+so a `custom:<id>` icon must name a custom emoji in the caller's workspace. After commit they capture
+`circle_bookmark_added` and `circle_bookmark_updated` (`kind`, `emoji_kind`, `in_folder`),
+`circle_bookmark_moved` (`method`, `nested`) and `circle_bookmark_removed` (`kind`, `removed_count`),
+each with `target_circle_id` and `bookmark_id`. A replayed `add` for an existing id captures nothing.
 
 ## Build-scoped Redis caches
 

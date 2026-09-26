@@ -1,22 +1,20 @@
 <script lang="ts">
   import type { CustomEmojiRecord } from "@reintersect/tiptap-svelte";
-  import Copy from "@lucide/svelte/icons/copy";
-  import Ellipsis from "@lucide/svelte/icons/ellipsis";
-  import MessageSquareText from "@lucide/svelte/icons/message-square-text";
-  import Pencil from "@lucide/svelte/icons/pencil";
-  import Trash from "@lucide/svelte/icons/trash-2";
+  import type { CustomEmojiAliasActions } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
+  import { CUSTOM_EMOJI_NAME_MAX_LENGTH } from "@reintersect/effect/schema";
   import { isStandardEmojiShortcode } from "@reintersect/tiptap/isomorphic/emoji";
-  import { Badge, Button, copyTextToClipboard, Dropdown, Timestamp } from "@reintersect/ui";
+  import { Badge, Timestamp } from "@reintersect/ui";
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
   import { queries } from "@reintersect/zero";
-  import { Option } from "effect";
-  import { toast } from "svelte-sonner";
+  import { Array, Option } from "effect";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useCustomEmojiStore } from "$lib/customEmoji";
+  import CustomEmojiAliases from "./CustomEmojiAliases.svelte";
   import CustomEmojiMeaningEditor from "./CustomEmojiMeaningEditor.svelte";
+  import CustomEmojiRowMenu from "./CustomEmojiRowMenu.svelte";
   import {
     CUSTOM_EMOJI_NAME_ISSUE_COPY,
     normalizeCustomEmojiName,
@@ -27,8 +25,10 @@
     row: CustomEmojiRecord;
     renaming: boolean;
     editingMeaning: boolean;
+    addingAlias: boolean;
     savingMeaning: boolean;
     takenNames: ReadonlySet<string>;
+    aliasActions: CustomEmojiAliasActions;
     onStartRename: () => void;
     onCancelRename: () => void;
     onRename: (name: string) => void;
@@ -42,8 +42,10 @@
     row,
     renaming,
     editingMeaning,
+    addingAlias,
     savingMeaning,
     takenNames,
+    aliasActions,
     onStartRename,
     onCancelRename,
     onRename,
@@ -61,16 +63,22 @@
   );
 
   let draft = $state("");
-  let pendingEdit = $state<"rename" | "meaning">();
 
   const manageable = $derived(store.canManage(row));
   const shortcode = $derived(`:${row.name}:`);
   const addedBy = $derived(addedByQuery.current?.user);
   const addedByName = $derived(userDisplayName(addedBy, ""));
   const draftChanged = $derived(normalizeCustomEmojiName(draft) !== row.name);
+  const renameTakenNames = $derived(
+    new Set(Array.filter([...takenNames], (name) => !row.aliases.includes(name))),
+  );
   const draftIssue = $derived(
     draftChanged
-      ? validateCustomEmojiName({ name: draft, takenNames, isReserved: isStandardEmojiShortcode })
+      ? validateCustomEmojiName({
+          name: draft,
+          takenNames: renameTakenNames,
+          isReserved: isStandardEmojiShortcode,
+        })
       : Option.none(),
   );
   const issueId = $derived(`custom-emoji-rename-${row.id}`);
@@ -78,23 +86,6 @@
   const startRename = () => {
     draft = row.name;
     onStartRename();
-  };
-
-  const requestRename = () => {
-    pendingEdit = "rename";
-  };
-
-  const requestEditMeaning = () => {
-    pendingEdit = "meaning";
-  };
-
-  const handleMenuCloseAutoFocus = (event: Event) => {
-    if (pendingEdit === undefined && !renaming && !editingMeaning) return;
-
-    event.preventDefault();
-    if (pendingEdit === "rename") startRename();
-    if (pendingEdit === "meaning") onStartEditMeaning();
-    pendingEdit = undefined;
   };
 
   const save = () => {
@@ -122,13 +113,6 @@
   const focusOnMount = (node: HTMLElement) => {
     node.focus();
   };
-
-  const copyShortcode = () => {
-    void copyTextToClipboard(shortcode).then(
-      () => toast.success(m.common_status_copied()),
-      () => toast.error(m.settings_workspace_emoji_copy_failed()),
-    );
-  };
 </script>
 
 <div class="flex items-center gap-3 px-4 py-3 sm:px-5">
@@ -155,7 +139,7 @@
             autocapitalize="none"
             autocomplete="off"
             spellcheck={false}
-            maxlength={32}
+            maxlength={CUSTOM_EMOJI_NAME_MAX_LENGTH}
             size={Math.max(draft.length, 1)}
             onkeydown={handleRenameKeydown}
             onblur={onCancelRename}
@@ -174,6 +158,16 @@
       {:else}
         <p class="shrink-0 truncate font-mono text-[13px] text-foreground">{shortcode}</p>
       {/if}
+
+      <CustomEmojiAliases
+        {row}
+        {manageable}
+        adding={addingAlias}
+        {takenNames}
+        onCancel={aliasActions.onCancelAddAlias}
+        onAdd={(name) => aliasActions.onAddAlias(row, name)}
+        onRemove={(name) => aliasActions.onRemoveAlias(row, name)}
+      />
 
       {#if editingMeaning}
         <CustomEmojiMeaningEditor
@@ -231,43 +225,13 @@
     </div>
   </div>
 
-  <Dropdown.Root>
-    <Dropdown.Trigger>
-      {#snippet child({ props })}
-        <Button
-          {...props}
-          variant="ghost"
-          size="icon"
-          class="size-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
-          aria-label={m.settings_workspace_emoji_options_label({ shortcode })}
-        >
-          <Ellipsis class="size-4" />
-        </Button>
-      {/snippet}
-    </Dropdown.Trigger>
-    <Dropdown.Content align="end" onCloseAutoFocus={handleMenuCloseAutoFocus}>
-      <Dropdown.Item class="gap-2" onSelect={copyShortcode}>
-        <Copy />
-        {m.common_actions_copy_shortcode({ shortcode })}
-      </Dropdown.Item>
-      {#if manageable}
-        <Dropdown.Item class="gap-2" onSelect={requestRename}>
-          <Pencil />
-          {m.common_actions_rename()}
-        </Dropdown.Item>
-        <Dropdown.Item class="gap-2" onSelect={requestEditMeaning}>
-          <MessageSquareText />
-          {m.settings_workspace_emoji_edit_meaning()}
-        </Dropdown.Item>
-        <Dropdown.Separator />
-        <Dropdown.Item
-          class="gap-2 text-destructive data-[highlighted]:bg-destructive/10 data-[highlighted]:text-destructive dark:text-red-400 dark:data-[highlighted]:text-red-400"
-          onSelect={onRemove}
-        >
-          <Trash />
-          {m.common_actions_remove()}
-        </Dropdown.Item>
-      {/if}
-    </Dropdown.Content>
-  </Dropdown.Root>
+  <CustomEmojiRowMenu
+    {row}
+    {manageable}
+    editing={renaming || editingMeaning || addingAlias}
+    onStartRename={startRename}
+    {onStartEditMeaning}
+    onStartAddAlias={() => aliasActions.onStartAddAlias(row)}
+    {onRemove}
+  />
 </div>
