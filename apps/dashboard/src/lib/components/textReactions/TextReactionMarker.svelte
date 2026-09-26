@@ -83,7 +83,7 @@
     <span
       aria-hidden="true"
       class={cn(
-        "relative flex size-[18px] items-center justify-center rounded-full bg-[var(--thread-surface,hsl(var(--background)))] text-[13px] leading-none ring-1 ring-[color:var(--thread-surface,hsl(var(--background)))] transition-colors group-hover:bg-muted group-hover:ring-muted group-data-[active=true]:bg-muted group-data-[active=true]:ring-muted",
+        "relative flex size-[18px] items-center justify-center rounded-full bg-[var(--thread-surface,hsl(var(--background)))] text-[13px] leading-none ring-1 ring-[color:var(--thread-surface,hsl(var(--background)))] transition-[background-color,box-shadow] duration-150 group-hover:bg-muted group-hover:ring-muted group-data-[active=true]:bg-muted group-data-[active=true]:ring-muted",
         index > 0 && "-ml-[5px]",
       )}
     >
