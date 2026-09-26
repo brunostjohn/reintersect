@@ -1,6 +1,6 @@
 import { Array, pipe } from "effect";
 
-export const SEARCH_ANSWER_PROMPT_VERSION = "2026-09-22.1";
+export const SEARCH_ANSWER_PROMPT_VERSION = "2026-09-25.1";
 
 export const REPLY_HINT_PROMPT_VERSION = "2026-09-23.1";
 
@@ -9,7 +9,7 @@ export const ANSWER_DECLINED = "NO_ANSWER";
 const ANSWER_CITATION_RULE =
   "Cite what you used by appending [m:<id>] for a fact and [c:<id>] for a conversation.";
 
-const SEARCH_ANSWER_CITATION_RULE = `${ANSWER_CITATION_RULE} If nothing below answers the question, reply with exactly ${ANSWER_DECLINED}.`;
+const SEARCH_ANSWER_CITATION_RULE = `Cite what you used by appending [m:<id>] for a fact, [c:<id>] for a conversation and [l:<id>] for a link. If nothing below answers the question, reply with exactly ${ANSWER_DECLINED}.`;
 
 const SEARCH_ANSWER_INSTRUCTIONS = `Answer the question in one sentence of at most forty words, only from the facts and passages below. ${SEARCH_ANSWER_CITATION_RULE}`;
 
@@ -28,7 +28,7 @@ const ANSWER_TEXT_CHAR_CAP = 400;
 
 const CONTROL_CHARACTER = /\p{Cc}/gu;
 
-const CITATION_MARKER = /\s*\[(m|c):([^\]\s]+)\]/g;
+const CITATION_MARKER = /\s*\[(m|c|l):([^\]\s]+)\]/g;
 
 export interface SearchAnswerFact {
   readonly date: number;
@@ -39,6 +39,13 @@ export interface SearchAnswerFact {
 export interface SearchAnswerPassage {
   readonly date: number;
   readonly id: string;
+  readonly snippet: string;
+  readonly title: string;
+}
+
+export interface SearchAnswerLink {
+  readonly id: string;
+  readonly siteName: string;
   readonly snippet: string;
   readonly title: string;
 }
@@ -61,6 +68,7 @@ export interface SearchAnswerCustomEmoji {
 export interface SearchAnswerPromptOptions {
   readonly customEmoji?: ReadonlyArray<SearchAnswerCustomEmoji>;
   readonly facts: ReadonlyArray<SearchAnswerFact>;
+  readonly links?: ReadonlyArray<SearchAnswerLink>;
   readonly passages: ReadonlyArray<SearchAnswerPassage>;
   readonly people?: ReadonlyArray<SearchAnswerPerson>;
   readonly query: string;
@@ -84,6 +92,9 @@ const factLine = ({ date, id, text }: SearchAnswerFact) =>
 
 const passageLine = ({ date, id, snippet, title }: SearchAnswerPassage) =>
   `c:${id} "${answerPromptText(title)}" (${promptDate(date)}): ${answerPromptText(snippet)}`;
+
+const linkLine = ({ id, siteName, snippet, title }: SearchAnswerLink) =>
+  `l:${id} "${answerPromptText(title)}" (${answerPromptText(siteName)}): ${answerPromptText(snippet)}`;
 
 const relationText = ({ object, relation }: SearchAnswerPersonRelation) =>
   `${answerPromptText(relation.replaceAll("_", " "))} ${answerPromptText(object)}`;
@@ -109,6 +120,7 @@ const customEmojiSection = (customEmoji: ReadonlyArray<SearchAnswerCustomEmoji>)
 export const buildAnswerPrompt = ({
   customEmoji = [],
   facts,
+  links = [],
   passages,
   people = [],
   query,
@@ -119,10 +131,11 @@ export const buildAnswerPrompt = ({
     ...section("Facts:", facts.map(factLine)),
     ...section("People:", people.map(personLine)),
     ...section("Conversations:", passages.map(passageLine)),
+    ...section("Links:", links.map(linkLine)),
     ...customEmojiSection(customEmoji),
   ].join("\n\n");
 
-export type ReplyHintPromptOptions = Omit<SearchAnswerPromptOptions, "people">;
+export type ReplyHintPromptOptions = Omit<SearchAnswerPromptOptions, "links" | "people">;
 
 export const buildReplyHintPrompt = ({
   customEmoji = [],

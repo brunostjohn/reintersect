@@ -21,9 +21,10 @@ Use the explicit domain prefix in documentation and repeatable workflows. The CL
 an unprefixed command across all registered domains, but rejects it once multiple domains define
 that command.
 
-Two domains are registered: `decisions` and `memory` (see `memory-commands-and-fixtures.md`). Because
-both share command names such as `validate`, `extract`, and `replay`, always prefix the domain
-(`pnpm evals decisions validate …`, `pnpm evals memory validate …`); an unprefixed collision fails.
+Three domains are registered: `decisions`, `memory` (see `memory-commands-and-fixtures.md`) and
+`links` (see `links-commands-and-fixtures.md`). Because they share command names such as `validate`,
+`replay` and `record-baseline`, always prefix the domain (`pnpm evals decisions validate …`,
+`pnpm evals memory validate …`, `pnpm evals links validate …`); an unprefixed collision fails.
 Do not claim a notification or other domain exists until its registry entry, commands, fixtures,
 and tests exist.
 

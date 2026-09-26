@@ -58,6 +58,10 @@ const oversizedSvg = new TextEncoder().encode(
 
 const undecodableBytes = new TextEncoder().encode("nonsense");
 
+const tinySvg = new TextEncoder().encode(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 8" width="16" height="8"><rect width="16" height="8" fill="#c81e3a"/></svg>',
+);
+
 const provideLive = <A, E>(effect: Effect.Effect<A, E, ImageTransform>) =>
   effect.pipe(Effect.provide(SharpImageTransformLive));
 
@@ -113,6 +117,40 @@ describe("SharpImageTransformLive", () => {
 
         expect(error).toBeInstanceOf(ImageTransformError);
         expect(error.cause._tag).toBe("ImageProbeCause");
+      }),
+    ),
+  );
+
+  it.effect("rasterises a vector into a square transparent png", () =>
+    provideLive(
+      Effect.gen(function* () {
+        const images = yield* ImageTransform;
+
+        const raster = yield* images.rasterizeVector({ source: tinySvg, size: 128 });
+        const metadata = yield* Effect.promise(() => sharp(raster.data).metadata());
+        const { data: pixels } = yield* Effect.promise(() =>
+          sharp(raster.data).ensureAlpha().raw().toBuffer({ resolveWithObject: true }),
+        );
+
+        expect(raster).toMatchObject({ width: 128, height: 128, contentType: "image/png" });
+        expect(metadata).toMatchObject({ format: "png", width: 128, height: 128, hasAlpha: true });
+        expect(pixels[3]).toBe(0);
+        expect(pixels[(64 * 128 + 64) * 4 + 3]).toBe(255);
+      }),
+    ),
+  );
+
+  it.effect("refuses to rasterise a vector that declares an absurd size", () =>
+    provideLive(
+      Effect.gen(function* () {
+        const images = yield* ImageTransform;
+
+        const error = yield* Effect.flip(
+          images.rasterizeVector({ source: oversizedSvg, size: 128 }),
+        );
+
+        expect(error).toBeInstanceOf(ImageTransformError);
+        expect(error.cause._tag).toBe("ImageEncodeCause");
       }),
     ),
   );

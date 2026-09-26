@@ -1,0 +1,4 @@
+{
+  "line": "Last time the nightly build broke, on 18 September, it was date checks assuming the Dublin timezone, so compare this one with that fix before a rerun.",
+  "quote": null
+}

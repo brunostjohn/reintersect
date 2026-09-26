@@ -1,7 +1,7 @@
-import type { IntegrationProviderValue } from "./integrations";
+import type { ConnectorResourceProviderValue } from "./integrations";
 import { Option, Schema } from "effect";
 import { isGranolaNoteIdentifier } from "#schema/externalReferences/granola";
-import { GranolaWebhookEventTypeSchema, integrationProviderFromSlug } from "./integrations";
+import { connectorResourceProviderFromSlug, GranolaWebhookEventTypeSchema } from "./integrations";
 
 const ISO_DATE_LENGTH = 10;
 
@@ -321,11 +321,40 @@ export interface GranolaMeetingRefOptions {
 export const granolaMeetingRef = ({ createdAt, noteId }: GranolaMeetingRefOptions) =>
   `granola:meeting:${noteId}:${new Date(createdAt).toISOString().slice(0, ISO_DATE_LENGTH)}`;
 
+export const webRef = (normalizedUrl: string) => `web:${normalizedUrl}`;
+
+const WEB_REF = /^web:(https?:\/\/.+)$/u;
+
+export const parseWebRef = (externalRef: string) =>
+  Option.map(Option.fromNullable(WEB_REF.exec(externalRef)), (match) => match[1]);
+
+export const reintersectPostRef = (postId: string) => `reintersect:post:${postId}`;
+
+const REINTERSECT_POST_REF = /^reintersect:post:([^:]+)$/u;
+
+export const parseReintersectPostRef = (externalRef: string) =>
+  Option.map(Option.fromNullable(REINTERSECT_POST_REF.exec(externalRef)), (match) => match[1]);
+
+export const reintersectDecisionRef = (decisionId: string) => `reintersect:decision:${decisionId}`;
+
+const REINTERSECT_DECISION_REF = /^reintersect:decision:([^:]+)$/u;
+
+export const parseReintersectDecisionRef = (externalRef: string) =>
+  Option.map(Option.fromNullable(REINTERSECT_DECISION_REF.exec(externalRef)), (match) => match[1]);
+
+export const reintersectAgentRef = (conversationId: string) =>
+  `reintersect:agent:${conversationId}`;
+
+const REINTERSECT_AGENT_REF = /^reintersect:agent:([^:]+)$/u;
+
+export const parseReintersectAgentRef = (externalRef: string) =>
+  Option.map(Option.fromNullable(REINTERSECT_AGENT_REF.exec(externalRef)), (match) => match[1]);
+
 export interface ConnectorResourceLink {
-  readonly provider: IntegrationProviderValue;
+  readonly provider: ConnectorResourceProviderValue;
   readonly externalRef: string;
   readonly url: string;
 }
 
 export const connectorProviderOfRef = (externalRef: string) =>
-  integrationProviderFromSlug(externalRef.split(":")[0]);
+  connectorResourceProviderFromSlug(externalRef.split(":")[0]);

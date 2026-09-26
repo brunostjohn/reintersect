@@ -33,7 +33,7 @@ interface BackendAssetRouteMatchOptions extends RuntimeImageRouteMatchOptions {
 
 const isApiImageRequest = (
   { request, url, apiOrigin }: BackendAssetRouteMatchOptions,
-  path: "/asset/image/" | "/asset/banner/" | "/toolkit-logo/",
+  path: "/asset/image/" | "/asset/banner/" | "/link/image/" | "/link/favicon/" | "/toolkit-logo/",
 ) => {
   const apiUrl = new URL(apiOrigin);
   const basePath = apiUrl.pathname.replace(/\/$/u, "");
@@ -46,7 +46,10 @@ const isApiImageRequest = (
 };
 
 export const isBackendAssetImageRequest = (options: BackendAssetRouteMatchOptions) =>
-  isApiImageRequest(options, "/asset/image/") || isApiImageRequest(options, "/asset/banner/");
+  isApiImageRequest(options, "/asset/image/") ||
+  isApiImageRequest(options, "/asset/banner/") ||
+  isApiImageRequest(options, "/link/image/") ||
+  isApiImageRequest(options, "/link/favicon/");
 
 export const isToolkitLogoRequest = (options: BackendAssetRouteMatchOptions) =>
   isApiImageRequest(options, "/toolkit-logo/");

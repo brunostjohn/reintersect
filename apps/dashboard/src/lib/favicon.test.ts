@@ -1,14 +1,6 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { faviconUrl, hostnameOf } from "./favicon";
-
-describe("faviconUrl", () => {
-  it("builds a 64px favicon URL for the encoded hostname", () => {
-    expect(faviconUrl("example.com")).toBe(
-      "https://www.google.com/s2/favicons?domain=example.com&sz=64",
-    );
-  });
-});
+import { hostnameOf } from "./favicon";
 
 describe("hostnameOf", () => {
   it("returns the hostname of a valid URL", () => {

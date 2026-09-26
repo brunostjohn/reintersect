@@ -1,0 +1,10 @@
+{
+  "memories": [
+    {
+      "key": "m1",
+      "text": "The nightly build broke on 18 September because date checks assumed the Dublin timezone; pinning the timezone in the check step fixed it.",
+      "recordedOn": "2026-09-18"
+    }
+  ],
+  "decisions": []
+}

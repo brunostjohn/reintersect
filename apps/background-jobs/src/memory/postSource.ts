@@ -36,6 +36,7 @@ import { loadPostMemoryReactions, memoryReactionFields } from "#memory/postReact
 import { rewindForDrift } from "#memory/postWindow";
 import { profileFor, UNNAMED_MEMBER, UNNAMED_WORKSPACE } from "#memory/scopes";
 import { attachmentsFor, loadPostAttachments } from "#memory/sourceAttachments";
+import { linksFor, loadPostLinks } from "#memory/sourceLinks";
 import { clip, PRIOR_MESSAGE_MAX_CHARS } from "#memory/transcript";
 import { capMemoryWindow, MEMORY_WINDOW_MAX_CHARS, memoryWindowHash } from "#memory/watermark";
 import { loadTeamBookmarks } from "#services/circleBookmarks";
@@ -128,34 +129,36 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
   const agentMemory = yield* AgentMemory;
 
   const organizationId = post.team.orgId;
-  const attachments = yield* loadPostAttachments({
-    contents: [
-      ...(includePost
-        ? [
-            {
-              content: post.content,
-              key: post.id,
-              location: "Post" as const,
-              locationId: post.id,
-            },
-          ]
-        : []),
-      ...Array.filterMap(events, (event) =>
-        Option.map(Option.fromNullable(event.reply), (reply) => ({
-          content: reply.content,
-          key: event.id,
-          location: "Comment" as const,
-          locationId: reply.id,
-        })),
-      ),
+  const newContents = [
+    ...(includePost
+      ? [{ content: post.content, key: post.id, location: "Post" as const, locationId: post.id }]
+      : []),
+    ...Array.filterMap(events, (event) =>
+      Option.map(Option.fromNullable(event.reply), (reply) => ({
+        content: reply.content,
+        key: event.id,
+        location: "Comment" as const,
+        locationId: reply.id,
+      })),
+    ),
+  ];
+  const [attachments, links] = yield* Effect.all(
+    [
+      loadPostAttachments({ contents: newContents, organizationId }),
+      loadPostLinks({ contents: newContents, organizationId, postId: post.id }),
     ],
-    organizationId,
+    { concurrency: 2 },
+  );
+  const root = yield* postEntry({
+    attachments: attachmentsFor(attachments, post.id),
+    links: linksFor(links, post.id),
+    post,
   });
-  const root = yield* postEntry({ attachments: attachmentsFor(attachments, post.id), post });
   const replies = yield* Effect.forEach(events, (event) =>
     replyEntry({
       attachments: attachmentsFor(attachments, event.id),
       event,
+      links: linksFor(links, event.id),
       postId: post.id,
     }),
   ).pipe(Effect.map(Array.getSomes));

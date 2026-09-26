@@ -1,0 +1,23 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "reintersect",
+    "kind": "post",
+    "identifier": "cm8post01",
+    "url": "https://app.reintersect.com/circles/product/posts/cm8post01",
+    "title": "Link previews plan",
+    "description": null,
+    "access": "full",
+    "circleId": "cm8circle01",
+    "circleName": "Product",
+    "circleSlug": "product",
+    "circleEmoji": null,
+    "authorMemberId": "cm8member01",
+    "authorName": "Mira Chen",
+    "replyCount": 12,
+    "createdAt": "2026-09-20T10:00:00.000Z",
+    "lastActivityAt": "2026-09-24T16:00:00.000Z",
+    "decision": null
+  },
+  "expected": null
+}

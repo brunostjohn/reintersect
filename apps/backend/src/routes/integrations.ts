@@ -1,16 +1,15 @@
-import type { ExternalReferenceTarget } from "@reintersect/effect/schema";
 import type { CodingRepositorySummary } from "@reintersect/effect/types";
+import type { ReferenceRequestOptions } from "./integrationsReferences";
 import { CONNECTOR_RESOURCE_SYNC_FLOOR_MS } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import {
   connectorLinkOfTarget,
-  connectorResourceStateOf,
   integrationToolkitSlug,
+  isIntegrationProvider,
   workspaceIntegrationCooldown,
 } from "@reintersect/effect/schema";
 import {
   AnalyticsService,
-  ConnectorResources,
   GithubReferences,
   LinearIssues,
   readCodingRepositories,
@@ -19,17 +18,22 @@ import {
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import { listInstallationRepositories } from "@reintersect/effect/services/githubRepositories";
-import { Array, Clock, Effect, Option } from "effect";
-import { scheduleConnectorMemoryConsolidation } from "#agentMemorySync";
+import { Array, Clock, Effect, Match, Option } from "effect";
 import { observeExternalReferenceRequest } from "#analytics/externalReferences";
 import { scheduleConnectorResourceSync } from "#connectorMemorySync";
 import { IntegrationError, IntegrationNotConfiguredCause } from "#errors/index";
-import { CurrentOrgAndMember } from "#middleware/org/definition";
+import { CurrentOrgAndMember, type OrgAndMember } from "#middleware/org/definition";
 import { CurrentPaid } from "#middleware/paid/definition";
 import { IntegrationsRPC } from "#rpc";
 import { mapIntegrationFailure, requireAdminOrOwner } from "./integrations.utils";
 import { granolaIntegrationHandlers } from "./integrationsGranola";
 import { activeLinearIntegration, linearEmojiIntegrationHandlers } from "./integrationsLinearEmoji";
+import {
+  consumeWebResolveBudget,
+  readStoredReference,
+  refreshWebReference,
+  resolveAndPersist,
+} from "./integrationsReferences";
 
 const LIST_GITHUB_REPOSITORIES_OPERATION = "listWorkspaceGithubRepositories";
 
@@ -48,75 +52,15 @@ const linkedGithubRepositories = Effect.fn("integrations.linkedGithubRepositorie
 });
 const LIST_LINEAR_TEAMS_OPERATION = "listWorkspaceLinearTeams";
 
-interface ResolveAndPersistOptions {
-  readonly orgId: string;
-  readonly target: ExternalReferenceTarget;
-}
-
-const resolveAndPersist = Effect.fn("integrations.resolveAndPersist")(function* ({
-  orgId,
+const refreshConnectorReference = Effect.fn("integrations.refreshConnectorReference")(function* ({
+  session,
   target,
-}: ResolveAndPersistOptions) {
-  const resources = yield* ConnectorResources;
-
-  const resolved = yield* resources.resolveExternalReference({ orgId, target });
-  const now = new Date(yield* Clock.currentTimeMillis);
-  const written = yield* resources
-    .writeConnectorResourceSnapshot({
-      details: resolved.details,
-      now,
-      organizationId: orgId,
-      target: resolved.target,
-    })
-    .pipe(
-      Effect.tapError((cause) =>
-        Effect.logWarning("Could not persist a resolved external reference", {
-          cause,
-          organizationId: orgId,
-          provider: target.provider,
-        }),
-      ),
-      Effect.option,
-    );
-
-  const settled = Option.exists(
-    written,
-    ({ next, previous }) =>
-      previous !== null &&
-      !connectorResourceStateOf(previous).terminal &&
-      connectorResourceStateOf(next).terminal,
-  );
-
-  yield* scheduleConnectorMemoryConsolidation(orgId).pipe(Effect.when(() => settled));
-
-  return { details: resolved.details, syncedAt: Option.isSome(written) ? now : null };
-});
-
-const refreshExternalReference = Effect.fn("integrations.refreshExternalReference")(function* ({
-  orgId,
-  target,
-}: ResolveAndPersistOptions) {
+}: ReferenceRequestOptions) {
   const db = yield* PrismaService;
 
+  const { orgId } = session;
   const link = connectorLinkOfTarget({ ...target, url: target.url ?? "" });
-  const stored = yield* db.connectorResource
-    .findUnique({
-      where: {
-        organizationId_externalRef: { organizationId: orgId, externalRef: link.externalRef },
-      },
-      select: { syncedAt: true },
-    })
-    .pipe(
-      Effect.map(Option.fromNullable),
-      Effect.catchAllCause((cause) =>
-        Effect.logWarning("Could not read the connector record a refresh names", {
-          cause,
-          externalRef: link.externalRef,
-          organizationId: orgId,
-        }).pipe(Effect.as(Option.none<{ readonly syncedAt: Date | null }>())),
-      ),
-    );
-
+  const stored = yield* readStoredReference({ session, target });
   const now = new Date(yield* Clock.currentTimeMillis);
   const syncedAt = Option.match(stored, { onNone: () => null, onSome: (row) => row.syncedAt });
 
@@ -124,31 +68,37 @@ const refreshExternalReference = Effect.fn("integrations.refreshExternalReferenc
     return { status: "fresh" as const, syncedAt, retryAt: null };
   }
 
-  const integration = yield* db.workspaceIntegration
-    .findUnique({
-      where: { organizationId_provider: { organizationId: orgId, provider: link.provider } },
-      select: { metadata: true },
-    })
-    .pipe(
-      Effect.map(Option.fromNullable),
-      Effect.catchAllCause((cause) =>
-        Effect.logWarning("Could not read the provider cooldown a refresh needs", {
-          cause,
-          organizationId: orgId,
-          provider: link.provider,
-        }).pipe(Effect.as(Option.none<{ readonly metadata: unknown }>())),
-      ),
-    );
-  const cooldown = Option.flatMap(integration, ({ metadata }) =>
-    workspaceIntegrationCooldown({ metadata, now, provider: link.provider }),
-  );
+  const cooldown = yield* Option.match(Option.liftPredicate(link.provider, isIntegrationProvider), {
+    onNone: () => Effect.succeedNone,
+    onSome: (provider) =>
+      db.workspaceIntegration
+        .findUnique({
+          where: { organizationId_provider: { organizationId: orgId, provider } },
+          select: { metadata: true },
+        })
+        .pipe(
+          Effect.map(Option.fromNullable),
+          Effect.catchAllCause((cause) =>
+            Effect.logWarning("Could not read the provider cooldown a refresh needs", {
+              cause,
+              organizationId: orgId,
+              provider,
+            }).pipe(Effect.as(Option.none<{ readonly metadata: unknown }>())),
+          ),
+          Effect.map((row) =>
+            Option.flatMap(row, ({ metadata }) =>
+              workspaceIntegrationCooldown({ metadata, now, provider }),
+            ),
+          ),
+        ),
+  });
 
   if (Option.isSome(cooldown)) {
     return { status: "cooling" as const, syncedAt, retryAt: cooldown.value };
   }
 
   if (Option.isNone(stored)) {
-    const resolved = yield* resolveAndPersist({ orgId, target });
+    const resolved = yield* resolveAndPersist({ session, target, trigger: "viewer" });
 
     return { status: "resolved" as const, syncedAt: resolved.syncedAt, retryAt: null };
   }
@@ -168,6 +118,31 @@ const refreshExternalReference = Effect.fn("integrations.refreshExternalReferenc
   );
 
   return { status: "scheduled" as const, syncedAt, retryAt: null };
+});
+
+const refreshExternalReference = Effect.fn("integrations.refreshExternalReference")(function* ({
+  session,
+  target,
+}: ReferenceRequestOptions) {
+  return yield* Match.value(target).pipe(
+    Match.when({ provider: "reintersect" }, () =>
+      Effect.map(Clock.currentTimeMillis, (now) => ({
+        status: "fresh" as const,
+        syncedAt: new Date(now),
+        retryAt: null,
+      })),
+    ),
+    Match.when({ provider: "web" }, (webTarget) =>
+      refreshWebReference({ session, target: webTarget }),
+    ),
+    Match.orElse(() => refreshConnectorReference({ session, target })),
+  );
+});
+
+const activitySessionOf = ({ member, org, user }: OrgAndMember) => ({
+  memberId: member.id,
+  orgId: org.id,
+  userId: user.id,
 });
 
 export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
@@ -234,7 +209,11 @@ export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
         const auth = yield* CurrentOrgAndMember;
 
         return yield* observeExternalReferenceRequest(
-          resolveAndPersist({ orgId: auth.org.id, target }).pipe(
+          consumeWebResolveBudget(auth.member.id).pipe(
+            Effect.when(() => target.provider === "web"),
+            Effect.zipRight(
+              resolveAndPersist({ session: activitySessionOf(auth), target, trigger: "hover" }),
+            ),
             Effect.map(({ details }) => details),
           ),
           {
@@ -251,7 +230,7 @@ export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
         const auth = yield* CurrentOrgAndMember;
 
         return yield* observeExternalReferenceRequest(
-          refreshExternalReference({ orgId: auth.org.id, target }),
+          refreshExternalReference({ session: activitySessionOf(auth), target }),
           {
             auth,
             provider: target.provider,

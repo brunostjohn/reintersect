@@ -3,14 +3,18 @@
   import type { SearchAnswerState } from "./useSearchAnswer.svelte";
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import Brain from "@lucide/svelte/icons/brain";
+  import Globe from "@lucide/svelte/icons/globe";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import MessageSquareText from "@lucide/svelte/icons/message-square-text";
   import { m } from "@reintersect/copy/messages";
+  import { faviconSrc, faviconSrcset } from "@reintersect/tiptap-svelte";
   import { Button } from "@reintersect/ui";
+  import { SvelteSet } from "svelte/reactivity";
   import { analytics } from "$lib/analytics";
   import SearchAnswerDecision from "./SearchAnswerDecision.svelte";
 
-  type SourceCitation = Exclude<SearchAnswerCitation, { kind: "decision" }>;
+  type SourceCitation = Exclude<SearchAnswerCitation, { kind: "decision" | "link" }>;
+  type LinkCitation = Extract<SearchAnswerCitation, { kind: "link" }>;
   type MemoryCitationKind = Extract<SearchAnswerCitation, { kind: "memory" }>["memoryKind"];
 
   interface Props {
@@ -56,6 +60,7 @@
   const citationKey = (citation: SearchAnswerCitation) => {
     if (citation.kind === "memory") return `memory:${citation.memoryId}`;
     if (citation.kind === "decision") return `decision:${citation.decisionId}`;
+    if (citation.kind === "link") return `link:${citation.connectorResourceId}`;
 
     return `post:${citation.conversationId}`;
   };
@@ -87,6 +92,22 @@
     onOpen?.();
   };
 
+  const failedFavicons = new SvelteSet<string>();
+
+  const openOnChipFollow = (citation: LinkCitation, position: number) => (node: Element) => {
+    const handle = (event: Event) => {
+      if (event.defaultPrevented) return;
+
+      const target = event.target instanceof Element ? event.target.closest("a[href]") : null;
+
+      if (target instanceof HTMLAnchorElement) openCitation(citation, position);
+    };
+
+    node.addEventListener("click", handle);
+
+    return () => node.removeEventListener("click", handle);
+  };
+
   const handOffOnLink = (node: Element) => {
     const handle = (event: Event) => {
       if (!(event instanceof MouseEvent)) return;
@@ -115,6 +136,7 @@
       citation_count: citations.length,
       memory_citation_count: citations.filter(({ kind }) => kind === "memory").length,
       conversation_citation_count: citations.filter(({ kind }) => kind === "conversation").length,
+      link_citation_count: citations.filter(({ kind }) => kind === "link").length,
       latency_ms: answer.latencyMs,
       model_provider: answer.modelProvider,
       prompt_version: answer.promptVersion,
@@ -161,6 +183,50 @@
   {/if}
 {/snippet}
 
+{#snippet linkSource(citation: LinkCitation, position: number)}
+  {@const favicon = citation.favicon
+    ? { faviconId: citation.favicon.id, iconKey: citation.favicon.key }
+    : undefined}
+  <div class={ROW}>
+    {#if favicon && !failedFavicons.has(citation.connectorResourceId)}
+      <img
+        src={faviconSrc({ ...favicon, size: 32 })}
+        srcset={faviconSrcset(favicon)}
+        alt=""
+        width="16"
+        height="16"
+        loading="lazy"
+        decoding="async"
+        draggable="false"
+        class="mt-0.5 size-4 shrink-0 rounded-[3px]"
+        onerror={() => failedFavicons.add(citation.connectorResourceId)}
+      >
+    {:else}
+      <Globe class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    {/if}
+    <div class="min-w-0 flex-1">
+      <span
+        class="block min-w-0 text-[13px] leading-snug"
+        {@attach openOnChipFollow(citation, position)}
+      >
+        <a
+          href={citation.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-foreground hover:underline underline-offset-2"
+          >{citation.title}</a
+        >
+      </span>
+      <span class="mt-0.5 block text-[11px] text-muted-foreground"
+        >{m.palette_answer_link_citation_site({ siteName: citation.siteName })}</span
+      >
+      {#if citation.snippet}
+        {@render prose(citation.snippet, "mt-1 line-clamp-2 text-[13px] text-muted-foreground")}
+      {/if}
+    </div>
+  </div>
+{/snippet}
+
 {#if state === "populated" || state === "error"}
   <section aria-label={m.palette_answer_heading()} class="w-full shrink-0 px-4 pb-2 pt-3">
     <div class="rounded-xl border border-border/70 bg-muted/20 px-4 py-3.5">
@@ -200,7 +266,9 @@
             {#each sources as { citation, position } (citationKey(citation))}
               <li class="min-w-0">
                 <div class="group relative -mx-2">
-                  {#if citation.permalink}
+                  {#if citation.kind === "link"}
+                    {@render linkSource(citation, position)}
+                  {:else if citation.permalink}
                     <a
                       href={citation.permalink}
                       class="absolute inset-0 z-10 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"

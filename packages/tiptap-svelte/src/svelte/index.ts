@@ -1,7 +1,9 @@
 export type { Mentionable, MentionSuggestionItem } from "@reintersect/tiptap/isomorphic";
 export type * from "@tiptap/extension-link";
 export type * from "@tiptap/starter-kit";
+export type { OpenReferencePaste } from "#svelte/editor/editorExtensions/referencePasteState.ts";
 export type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.ts";
+export type { ReferenceHost } from "#svelte/nodes/referenceBlock/types.ts";
 export type { EditorDerivedRef } from "./editor/editorDerived.svelte";
 export type { TiptapConfig, TiptapFocusPosition } from "./editor/types";
 export type { FileHandlerStorage } from "./nodes/file/fileHandler";
@@ -19,6 +21,9 @@ export {
   takeTopLevelBlocks,
   trimJsonContent,
 } from "@reintersect/tiptap/isomorphic";
+export { PasteReferenceMenu } from "#svelte/editor/editorExtensions/pasteReferenceMenu.ts";
+export { parseReferencePaste } from "#svelte/editor/editorExtensions/referencePasteTarget.ts";
+export * from "#svelte/editor/suggestions/referencePasteMenu/index.ts";
 export { provideDecisionContext } from "#svelte/marks/provenance/decisionContext.ts";
 export { default as InteractiveCodeBlock } from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
 export {
@@ -50,6 +55,15 @@ export {
   type ImageColumn,
   isFileUploadSrc,
 } from "#svelte/nodes/image/pictureSources.ts";
+export * from "#svelte/nodes/linkPreview/index.ts";
+export { ReferenceBlock } from "#svelte/nodes/referenceBlock/extension.ts";
+export { default as ReferenceBlockNode } from "#svelte/nodes/referenceBlock/ReferenceBlockNode.svelte";
+export {
+  referenceContextKey,
+  referenceContextsByKey,
+  setReferenceHost,
+  useReferenceHost,
+} from "#svelte/nodes/referenceBlock/referenceHost.ts";
 export { getAssetUrl } from "#svelte/nodes/utils.ts";
 export * from "#svelte/staticRenderer/anchorHighlights.ts";
 export { closestAnchorContainer } from "#svelte/staticRenderer/quoteProvenance.ts";

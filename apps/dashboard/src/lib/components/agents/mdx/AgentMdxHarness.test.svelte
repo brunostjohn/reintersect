@@ -4,6 +4,7 @@
   import type { MessageAttachment } from "$lib/components/agents/model";
   import type { WebSearchSource } from "$lib/components/agents/parts/webSearchSources";
   import { setCustomEmojiAdapter, setMentionAdapter } from "@reintersect/tiptap-svelte";
+  import { setIsPhoneContext } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { untrack } from "svelte";
   import AgentMarkdown from "./AgentMarkdown.svelte";
@@ -29,6 +30,7 @@
     customEmoji,
   }: Props = $props();
 
+  setIsPhoneContext();
   setMentionAdapter({
     search: () => Promise.resolve([]),
     imageResolver: () => undefined,

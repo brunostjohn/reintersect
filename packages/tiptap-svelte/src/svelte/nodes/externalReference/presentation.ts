@@ -15,15 +15,34 @@ export const referenceDetailLabel = (details: ExternalReferenceDetails): string 
 export const referenceDetailIdentity = (details: ExternalReferenceDetails) =>
   referenceProviders[details.provider].detailIdentity(details);
 
+const hashOf = (value: string | undefined) =>
+  value !== undefined && URL.canParse(value) ? new URL(value).hash : "";
+
+const withoutHash = (value: string) => value.split("#")[0] ?? "";
+
+const appPathOf = (address: string, nodeUrl: string | undefined) => {
+  if (!URL.canParse(address)) return address;
+
+  const url = new URL(address);
+
+  return `${url.pathname}${hashOf(nodeUrl) || url.hash}`;
+};
+
+const connectorHashOf = (nodeUrl: string | undefined) => {
+  const parsed = nodeUrl === undefined ? undefined : parseExternalReferenceUrl(nodeUrl);
+
+  return parsed ? new URL(parsed.url).hash : "";
+};
+
 export const referenceNavigationDetails = (
   details: ExternalReferenceDetails,
   nodeUrl: string | undefined,
 ) => {
-  const parsed = nodeUrl === undefined ? undefined : parseExternalReferenceUrl(nodeUrl);
   const address = details.url ?? nodeUrl ?? "";
 
-  return {
-    ...details,
-    url: `${address.split("#")[0]}${parsed ? new URL(parsed.url).hash : ""}`,
-  };
+  if (details.provider === "reintersect") return { ...details, url: appPathOf(address, nodeUrl) };
+  if (details.provider === "web")
+    return { ...details, url: `${withoutHash(address)}${hashOf(nodeUrl)}` };
+
+  return { ...details, url: `${withoutHash(address)}${connectorHashOf(nodeUrl)}` };
 };

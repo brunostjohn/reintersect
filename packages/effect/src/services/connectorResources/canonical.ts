@@ -212,6 +212,71 @@ export const migrateConnectorResourceRef = Effect.fn("connectorResources.canonic
       },
       data: { externalRef: to },
     });
+
+    const contexts = yield* db.referenceContext.findMany({
+      where: { organizationId, externalRef: from },
+      select: { id: true, postId: true, hostKey: true },
+    });
+    const occupiedHosts = yield* db.referenceContext.findMany({
+      where: {
+        organizationId,
+        externalRef: to,
+        postId: { in: Array.dedupe(Array.map(contexts, ({ postId }) => postId)) },
+      },
+      select: { postId: true, hostKey: true },
+    });
+    const occupiedHostKeys = Array.map(
+      occupiedHosts,
+      ({ hostKey, postId }) => `${postId}:${hostKey}`,
+    );
+
+    yield* db.referenceContext.updateMany({
+      where: {
+        id: {
+          in: pipe(
+            contexts,
+            Array.filter(
+              ({ hostKey, postId }) => !Array.contains(occupiedHostKeys, `${postId}:${hostKey}`),
+            ),
+            Array.map(({ id }) => id),
+          ),
+        },
+      },
+      data: { externalRef: to },
+    });
+
+    const occurrences = yield* db.referenceOccurrence.findMany({
+      where: { organizationId, externalRef: from },
+      select: { id: true, sourceKind: true, sourceId: true },
+    });
+    const occupiedSources = yield* db.referenceOccurrence.findMany({
+      where: {
+        organizationId,
+        externalRef: to,
+        sourceId: { in: Array.dedupe(Array.map(occurrences, ({ sourceId }) => sourceId)) },
+      },
+      select: { sourceKind: true, sourceId: true },
+    });
+    const occupiedSourceKeys = Array.map(
+      occupiedSources,
+      ({ sourceId, sourceKind }) => `${sourceKind}:${sourceId}`,
+    );
+
+    yield* db.referenceOccurrence.updateMany({
+      where: {
+        id: {
+          in: pipe(
+            occurrences,
+            Array.filter(
+              ({ sourceId, sourceKind }) =>
+                !Array.contains(occupiedSourceKeys, `${sourceKind}:${sourceId}`),
+            ),
+            Array.map(({ id }) => id),
+          ),
+        },
+      },
+      data: { externalRef: to },
+    });
     yield* db.connectorResource.delete({
       where: { organizationId_externalRef: { organizationId, externalRef: from } },
     });

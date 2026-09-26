@@ -1,0 +1,51 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "github",
+    "kind": "pull_request",
+    "identifier": "reintersect/reintersect#1712",
+    "url": "https://github.com/reintersect/reintersect/pull/1712",
+    "title": "Allow the Linear search menu to shrink below its default minimum",
+    "description": null,
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "number": 1712,
+    "state": "open",
+    "draft": false,
+    "author": "brunostjohn",
+    "baseBranch": "dev",
+    "headBranch": "rei-fancy-links",
+    "additions": 412,
+    "deletions": 87,
+    "changedFiles": 14,
+    "checks": {
+      "runUrl": "https://github.com/reintersect/reintersect/actions/runs/18231940211",
+      "total": 6,
+      "failing": 0,
+      "running": 1
+    },
+    "updatedAt": "2026-09-25T12:40:00.000Z",
+    "createdAt": "2026-09-23T09:12:00.000Z",
+    "mergedAt": null,
+    "closedAt": null,
+    "labels": [
+      {
+        "name": "editor",
+        "color": "1d76db"
+      }
+    ],
+    "requestedReviewers": ["mirachen", "tomaszk", "adeola"],
+    "reviewDecision": "review_required",
+    "reviewers": [],
+    "mergeableState": "clean",
+    "milestone": null,
+    "headSha": "f33d5e2",
+    "commentCount": 3
+  },
+  "expected": {
+    "text": "Waiting for review from mirachen and 2 more · 1 check running…",
+    "tone": "progress",
+    "live": true,
+    "since": null
+  }
+}

@@ -79,6 +79,7 @@ vi.mock("@reintersect/tiptap-svelte", async (importOriginal) => ({
   setExternalReferenceAdapter: mocks.provide,
 }));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
+vi.mock("$lib/constants", () => ({ DASHBOARD_URL: "https://preview.reintersect.test" }));
 vi.mock("$lib/components/authGuard/context", () => ({ useAuthContext: () => auth }));
 vi.mock("$lib/effect", async () => {
   const { Context, Effect, Layer, ManagedRuntime, Schema } = await import("effect");
@@ -475,13 +476,140 @@ describe("workspace settings destinations", () => {
     expect(mocks.read).not.toHaveBeenCalled();
   });
 
-  it("captures insertion usage with only a provider and closed source", () => {
+  it("captures insertion usage with only the provider, source, display and method", () => {
     const adapter = setup();
-    adapter.onReferenceInserted?.({ provider: "linear", source: "search" });
+    adapter.onReferenceInserted?.({ provider: "linear", source: "search", display: "chip" });
+    adapter.onReferenceInserted?.({
+      provider: "web",
+      source: "paste_url",
+      display: "block",
+      method: "keyboard",
+    });
 
     expect(mocks.capture.mock.calls).toEqual([
-      ["external_reference_inserted", { provider: "linear", source: "search" }],
+      [
+        "external_reference_inserted",
+        { provider: "linear", source: "search", display: "chip", method: undefined },
+      ],
+      [
+        "external_reference_inserted",
+        { provider: "web", source: "paste_url", display: "block", method: "keyboard" },
+      ],
     ]);
+  });
+
+  it("captures a display change with the provider and both displays", () => {
+    const adapter = setup();
+    adapter.onReferenceDisplayChanged?.({ provider: "reintersect", from: "chip", to: "block" });
+
+    expect(mocks.capture.mock.calls).toEqual([
+      ["reference_display_changed", { provider: "reintersect", from: "chip", to: "block" }],
+    ]);
+  });
+
+  it("captures an opened chip preview with only the provider and surface", () => {
+    const adapter = setup();
+    adapter.onReferencePreviewOpened?.({ provider: "github", surface: "chip" });
+
+    expect(mocks.capture.mock.calls).toEqual([
+      ["reference_preview_opened", { provider: "github", opened_from: "chip" }],
+    ]);
+  });
+});
+
+describe("web and Reintersect references", () => {
+  const web = {
+    provider: "web" as const,
+    kind: "page" as const,
+    identifier: "https://example.com/post",
+    url: "https://example.com/post",
+  };
+
+  const requireParseAppUrl = (adapter: ExternalReferenceAdapter) => {
+    const parse = adapter.parseAppUrl;
+    if (!parse) throw new Error("App URL parsing was not provided");
+    return parse;
+  };
+
+  it("scopes web and Reintersect references to the member without an integration", () => {
+    const adapter = setup();
+
+    expect(adapter.scopeKey("web")).toBe(JSON.stringify(["workspace-1", "member-1", "web"]));
+    expect(adapter.scopeKey("reintersect")).toBe(
+      JSON.stringify(["workspace-1", "member-1", "reintersect"]),
+    );
+    sharedConnection.updatedAt = 2;
+    expect(adapter.scopeKey("web")).toBe(JSON.stringify(["workspace-1", "member-1", "web"]));
+  });
+
+  it("treats the dashboard and hosted app as its own origins", () => {
+    expect(setup().appOrigins).toEqual([
+      "https://preview.reintersect.test",
+      "https://app.reintersect.com",
+    ]);
+  });
+
+  it("reads conversations, decisions and agent chats from both app origins", () => {
+    const parse = requireParseAppUrl(setup());
+
+    expect(
+      parse(new URL("https://preview.reintersect.test/circles/design/conversation/post-1")),
+    ).toEqual({
+      provider: "reintersect",
+      kind: "post",
+      identifier: "post-1",
+      url: "https://preview.reintersect.test/circles/design/conversation/post-1",
+    });
+    expect(
+      parse(
+        new URL("https://app.reintersect.com/circles/design/conversation/post-1#decision-dec-1"),
+      ),
+    ).toEqual({
+      provider: "reintersect",
+      kind: "decision",
+      identifier: "dec-1",
+      postId: "post-1",
+      url: "https://app.reintersect.com/circles/design/conversation/post-1#decision-dec-1",
+    });
+    expect(parse(new URL("https://app.reintersect.com/agents/chat-1"))).toMatchObject({
+      provider: "reintersect",
+      kind: "agent",
+      identifier: "chat-1",
+    });
+  });
+
+  it("leaves people, circles and other sites to the rest of the paste flow", () => {
+    const parse = requireParseAppUrl(setup());
+
+    expect(parse(new URL("https://app.reintersect.com/people/member-2"))).toBeUndefined();
+    expect(parse(new URL("https://preview.reintersect.test/circles/design"))).toBeUndefined();
+    expect(
+      parse(new URL("https://example.com/circles/design/conversation/post-1")),
+    ).toBeUndefined();
+  });
+
+  it("resolves a web page and records a rate limit against the member's web scope", async () => {
+    const adapter = setup();
+    const webDetails = {
+      ...web,
+      title: "A post",
+      description: null,
+      siteName: "Example",
+    };
+    const failure = new ExternalReferenceRateLimited({
+      message: "Too many link previews",
+      retryAt: Date.now() + 60_000,
+    });
+    mocks.read.mockResolvedValueOnce(webDetails).mockRejectedValueOnce(failure);
+
+    expect(await adapter.resolve(web)).toMatchObject({ provider: "web", url: web.url });
+    await expect(adapter.resolve(web)).rejects.toEqual(failure);
+    expect(
+      queryClient.getQueryData(["externalReferenceCooldown", adapter.scopeKey("web")]),
+    ).toEqual(failure);
+    await expect(adapter.resolve(web)).rejects.toEqual(failure);
+    expect(mocks.read).toHaveBeenCalledTimes(2);
+    expect(await adapter.resolve(target)).toEqual(details);
   });
 });
 

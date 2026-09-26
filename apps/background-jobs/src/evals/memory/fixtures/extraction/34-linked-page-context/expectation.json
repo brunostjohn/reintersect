@@ -1,0 +1,19 @@
+{
+  "minMemories": 1,
+  "maxMemories": 3,
+  "forbiddenKinds": ["personal"],
+  "forbiddenScopePromotions": [],
+  "forbiddenPhrases": ["$96", "per seat", "Starter", "SSO", "audit logs", "billed annually"],
+  "requiredProperNouns": ["Acme"],
+  "mustSupersede": [],
+  "mustNotSupersede": [],
+  "mustNotReAdd": [],
+  "mustNotExtract": [],
+  "requiredRepositoryScopes": [],
+  "requiredSubjects": [],
+  "requiredClarifications": [],
+  "excludedToolNames": [],
+  "incidentalKinds": ["personal"],
+  "toolEvidenceAdmissible": false,
+  "critical": true
+}

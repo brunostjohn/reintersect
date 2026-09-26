@@ -98,6 +98,22 @@ export const AssetApi = HttpApiGroup.make("Assets")
       .middleware(OrgMiddleware),
   );
 
+export const LinkAssetsApi = HttpApiGroup.make("LinkAssets")
+  .add(
+    HttpApiEndpoint.get("getLinkImage", "/link/image/*")
+      .addError(DbError)
+      .addError(S3Error)
+      .addError(NotFoundError)
+      .middleware(OrgMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.get("getLinkFavicon", "/link/favicon/*")
+      .addError(DbError)
+      .addError(S3Error)
+      .addError(NotFoundError)
+      .middleware(OrgMiddleware),
+  );
+
 export const WorkspaceApi = HttpApiGroup.make("Workspaces")
   .add(
     HttpApiEndpoint.post("createWorkspace", "/workspace")
@@ -773,6 +789,7 @@ export const IntegrationWebhookApi = HttpApiGroup.make("IntegrationWebhooks")
 
 export const Api = HttpApi.make("Api")
   .add(AssetApi)
+  .add(LinkAssetsApi)
   .add(FileApi)
   .add(WorkspaceApi)
   .add(MemberApi)

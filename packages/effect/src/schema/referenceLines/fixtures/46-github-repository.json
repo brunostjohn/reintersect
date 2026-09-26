@@ -1,0 +1,22 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "github",
+    "kind": "repository",
+    "identifier": "reintersect/reintersect",
+    "url": "https://github.com/reintersect/reintersect",
+    "title": "reintersect/reintersect",
+    "description": "The Reintersect monorepo",
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "private": true,
+    "defaultBranch": "dev",
+    "language": "TypeScript",
+    "readmeExcerpt": null,
+    "openPrCount": 18,
+    "pushedAt": "2026-09-25T13:00:00.000Z",
+    "updatedAt": "2026-09-25T13:00:00.000Z",
+    "archived": false
+  },
+  "expected": null
+}

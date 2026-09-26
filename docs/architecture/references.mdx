@@ -1,0 +1,163 @@
+---
+title: "Web and Reintersect references"
+sidebarTitle: "Web references"
+description: "How a pasted web page is crawled once for the whole product, stored behind a per-workspace record, and served, and why Reintersect's own conversations are stored as ids only."
+---
+
+[External references](/architecture/external-references) covers the path every reference shares:
+the node, the record, the chip, the block, and the "Why it matters" line. This page covers the two
+providers that have no connected integration behind them. A web page is fetched by Reintersect
+itself, so it needs a crawl, storage, and an egress boundary. A Reintersect conversation, decision,
+or agent chat is already in the database, so its record holds ids and nothing else.
+
+## Storage
+
+A page is crawled once for the whole product. The global crawl cache lives in `web.prisma`:
+
+| Model | Holds |
+| --- | --- |
+| `WebPage` | One row per `normalizedUrl`: the url as pasted, the final and canonical urls, `status` (`Pending`, `Ready`, `Failed`), a closed `failure` and the upstream status, the page metadata (title, description, site name, Open Graph type, published and modified dates, author, language, content type), a `seedTitle` and `seedPublishedAt` from an agent's web search, the stored image key and size, `faviconId`, `contentHash`, `version`, `attempts`, and `fetchedAt`. |
+| `WebPageContent` | The readable body of one page, server only: `text` (at most 20,000 characters), `source` (`firecrawl`, `readability`, or `pdf`), `truncated`, and the page `version` it belongs to. |
+| `WebFavicon` | One icon per host across the product, with its stored key, size, failure, and attempts. |
+
+None of the three syncs to Zero. What a workspace sees is its own `ConnectorResource` row with
+provider `Web` and a `webPageId`, which is the gate: a page reaches a workspace only through that
+row, so the chip, the block, the ledger, search, and the agent all read web records exactly the way
+they read a GitHub or Linear one. The details every workspace receives name the page by its
+normalized url, never by the raw url the first workspace pasted. The row carries the snapshot columns (title, description, author,
+published date) and version 3 `details` with the host, the site name, and the crawl status; the page
+body never leaves the server. `WebPages.fanOut(webPageId)` copies a fresh crawl into every workspace
+row that points at the page in one `updateMany` and returns which rows moved.
+
+## Resolving never fetches
+
+`WebReferences.resolve` in [`@reintersect/effect`](/packages/effect) reads the global row, seeds a
+pending one when the url is new, and asks the `WebPageCrawlScheduler` for a crawl when the row is due.
+The backend and the bind jobs call it; neither ever fetches a page. The worker provides the scheduler,
+so `crawl-web-page` is the single point where Reintersect talks to the open web.
+
+| Global row | Answer | Crawl scheduled |
+| --- | --- | --- |
+| missing or `Pending` | pending details | yes |
+| `Ready`, fetched within 7 days | ready details | no |
+| `Ready`, older than 7 days | ready details | yes |
+| `Failed` with `blocked` or `invalid` | failed details | no, it is terminal |
+| `Failed` with `not_found` once | failed details | after the retry window |
+| `Failed` with `not_found` twice | `ExternalReferenceNotFound`, and `fanOut` sets `goneAt` on the workspace rows | no |
+| `Failed`, transient, fetched within the last hour or after 4 attempts | failed details | no |
+| `Failed`, transient, otherwise | failed details | yes |
+
+Hovering an unknown link is the one path a member can drive directly, so `ResolveExternalReference`
+for a web target spends a token from a per-member bucket, `external-reference::resolve::web::<memberId>`,
+at 120 lookups an hour, and answers `ExternalReferenceRateLimited` past it. `RefreshExternalReference`
+for a web target spends a token from the same bucket before it seeds a page or queues a crawl, and
+answers from the global row without a provider call: `fresh` for a ready page inside
+seven days, `cooling` for a page that failed within the last hour, failed for good, or ran out of
+attempts, `resolved` when the page or the workspace row does not exist yet, and `scheduled` after it
+queues a crawl. A Reintersect target is always `fresh`.
+
+## The crawl
+
+`crawl-web-page { normalizedUrl, trigger, requestedBy?, force? }` runs at concurrency 4 with two
+attempts and a 30 second backoff, deduplicated per url as `crawl-web-page:<first 16 hex of sha256>`.
+`trigger` is `bind`, `hover`, `agent`, `viewer`, or `sweep`. A row that is still fresh, terminal, or
+out of attempts is reused without a fetch unless `force` is set.
+
+- **Fetch.** `LinkFetcher.fetchPage` sends `ReintersectBot/1.0` with an 8 second timeout and follows at
+  most 3 redirects by hand, running the SSRF guard on every hop: the host is resolved and refused when
+  it is a private, loopback, link-local, or other reserved address, `localhost`, or a name under
+  `.local`, `.internal`, `.localhost`, or `.home.arpa`. HTML is read up to 1 MiB and
+  truncated there; a PDF may be up to 10 MiB and fails beyond it; anything else is unsupported. The
+  charset comes from the header or the page's own `<meta charset>`.
+- **Blocked by the host.** A 401, 403, 429, or 503 is retried once through Firecrawl when
+  `FIRECRAWL_API_KEY` is set, which reads both the metadata and the body.
+- **Body.** With the key set, the body is Firecrawl's markdown turned into text; without it, which is
+  the only path in development and staging, Readability over `linkedom` reads the main text of the
+  HTML the guarded fetch already has. A PDF goes through the worker's existing PDF text extractor.
+- **Image.** The `og:image` is fetched only over https, up to 3 MiB, kept only when it probes at 200 by
+  100 or larger, stored under a key from its content hash, and handed to `transform-image` with a
+  `link` target.
+- **Favicon.** One `WebFavicon` per host, refreshed after 30 days; a failed icon is tried again
+  after an hour, up to four attempts. The candidates are the page's `apple-touch-icon`, then its
+  PNG icons up to 256 pixels, then its SVG icons, then `/favicon.ico`, from which the PNG inside is
+  extracted. An SVG (by media type or by sniffing the first bytes) is rasterised by sharp to a 128
+  pixel PNG under a 256 KiB byte cap and a 25 megapixel declared-size cap, so no SVG is ever
+  stored or served; BMP icons are skipped as unsupported. A stored icon goes through the `favicon`
+  transform target.
+- **Record.** `recordCrawl` writes the metadata, the body, and a content hash over title,
+  description, image, and text, bumping `version` when the hash changes. The job then fans the page
+  out to every workspace row and, for each, schedules the `links` search sync and a
+  `refresh-reference-contexts` run, so a changed page can rewrite the "Why it matters" line of every
+  block that shows it.
+
+A failed crawl maps to a closed failure: `blocked`, `invalid`, `timeout`, `unreachable`,
+`upstream_status`, `not_found` (a 404 or 410), `too_large`, or `unsupported`. `blocked` and
+`invalid` are terminal; every other failure counts an attempt and is retried after an hour, up to four
+attempts. The job fans out a failure too, so workspace rows never wait on a page that will not load.
+A crawl that fails outside that map (an upload or a database error) records `unreachable` when its
+last attempt gives up, so a page never sits in `Pending` for the resolver sweep to retry forever, and a
+pending web row keeps its resolve attempt count until the crawl is ready.
+Each run captures `web_reference_resolved` with the trigger, the outcome, the failure category, the
+content source, and whether an image and a favicon were stored.
+
+## Images and favicons
+
+An image or favicon is fetched once, under the same guard, and stored once for every workspace in
+`aphrodite`: `web/pages/<webPageId>/<sha16>` for a page image and `web/favicons/<faviconId>/<sha16>`
+for an icon. `transform-image` renders the ladders from `@reintersect/effect/imageVariants`: `link`
+is AVIF and WebP at 320, 768, and 1536 below the source width plus one JPEG at the model input
+width; `favicon` is WebP at 32 and 64, or 32 alone for a smaller icon. A new image
+deletes the previous ladder. Nothing on a reference or agent chip surface asks Google's favicon
+service any more.
+
+The backend serves them through the `LinkAssets` group, each answering a 302 to a presigned url, or
+`{ url, pending }` with `?redirect=false`, and clamping `w` and `f` to a planned rung:
+
+| Route | Who may read it |
+| --- | --- |
+| `GET /link/image/<webPageId>/…` | a member whose workspace has a `Web` record for that page |
+| `GET /link/favicon/<faviconId>/…` | any signed-in member, since an icon names only a host |
+| `GET /link/thumb/:webPageId/:token` | anyone holding the HMAC token, rate limited to 120 a minute per page; it serves the 320 WebP rung for the Voyage embedder |
+
+The thumbnail token reuses `ASSET_THUMBNAIL_SIGNING_SECRET` with its own `link-v1` prefix. While a
+ladder is still rendering the routes serve the original.
+
+## Freshness
+
+`@reintersect/effect/links` owns the clock. `webPageFreshness(row, now)` answers `fresh`, `stale`,
+`retryable`, `exhausted`, or `terminal` from `WEB_PAGE_STALE_AFTER` (7 days),
+`WEB_PAGE_RETRY_FAILED_AFTER` (1 hour), `WEB_PAGE_MAX_ATTEMPTS` (4), and the terminal failures;
+favicons use `WEB_FAVICON_STALE_AFTER` (30 days). A stale page is crawled again only when something
+asks for it: a bind, a hover, a viewer refresh, or the resolver sweep over unsynced placeholders.
+Historical plain links are not crawled in bulk; a page appears on the next edit, reply, or hover.
+
+## What a failed page looks like
+
+A page that failed to load is still a link. Its chip shows the site and the address and opens the
+page, its block drops the frame and renders as a plain link, and a plain link mark shows no hover
+card at all, because the link hover opens only for a ready record. None of them shows an error card
+for a page that is simply unreachable.
+
+## Reintersect records
+
+A Reintersect record holds ids only: its title is the neutral label ("Conversation", "Decision", or
+"Agent chat"), its description is empty, and its details name the post, decision, or conversation
+and the circle. Nothing a member wrote is copied into a row the whole workspace can read. Every
+reader renders the real content from the access-checked Zero queries `queries.posts.reference`,
+`queries.decisions.byId`, and `queries.ai.conversation`, and a query that settles empty renders
+"Private conversation" (or decision, or agent chat) with no link through. `ReintersectReferences`
+answers the RPC path the same way: full details when the caller can read the circle or the agent
+chat, and `access: "restricted"` with the ids and the label otherwise.
+
+## Known limits
+
+- **DNS rebinding.** The guard resolves the host and the fetch then resolves it again, so a host that
+  answers differently the second time can still reach a private address. All egress runs in the
+  worker and every redirect hop is checked, but an egress deny list for private ranges on the
+  worker is the missing layer before a public launch.
+- **Favicon transform loss.** If scheduling the `favicon` transform fails, the icon still reads as
+  fresh for 30 days and is served untransformed, and `reconcile-image-transforms` covers neither the
+  `link` nor the `favicon` target.
+- **Workspace-wide titles.** A web record is readable by the whole workspace, so anyone who already
+  has the url sees the page title another member's link produced. This is accepted; Reintersect
+  records hold ids only for exactly this reason.

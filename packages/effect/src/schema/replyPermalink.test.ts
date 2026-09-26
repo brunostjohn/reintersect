@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   formatAgentMessagePermalinkHash,
   formatConversationPermalinkHash,
+  formatDecisionPermalinkHash,
   formatMessagePermalinkHash,
   formatNotificationPermalinkHash,
   formatReplyPermalinkHash,
+  parseDecisionPermalinkHash,
   parsePermalinkHash,
   parseReplyPermalinkHash,
 } from "./replyPermalink";
@@ -91,4 +93,15 @@ describe("permalink hash union", () => {
       expect(parsePermalinkHash(hash)).toBeUndefined();
     },
   );
+});
+
+describe("decision permalinks", () => {
+  it("round trips a decision id through its hash", () => {
+    expect(formatDecisionPermalinkHash("dec_1")).toBe("#decision-dec_1");
+    expect(parseDecisionPermalinkHash(formatDecisionPermalinkHash("dec_1"))).toBe("dec_1");
+  });
+
+  it.each(["", "#decision-", "#reply-dec_1", "decision-dec_1"])("ignores %s", (hash) => {
+    expect(parseDecisionPermalinkHash(hash)).toBeUndefined();
+  });
 });

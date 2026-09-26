@@ -68,7 +68,7 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `INTERCOM_HMAC_KEY` | Intercom HMAC key. |
 | `FEATUREBASE_USER_HASH_KEY` | Featurebase user hash key. |
 | `FEATUREBASE_JWT_SECRET` | Featurebase JWT secret. |
-| `ASSET_THUMBNAIL_SIGNING_SECRET` | Required on the backend and on the production worker (it signs `thumbnailUrl` for asset search documents there). HMAC secret that signs and verifies `/asset/thumb/:fileUploadId/:token` capability URLs. Rotating it invalidates every issued thumbnail URL. |
+| `ASSET_THUMBNAIL_SIGNING_SECRET` | Required on the backend and on the production worker (it signs `thumbnailUrl` for asset search documents there). HMAC secret that signs and verifies `/asset/thumb/:fileUploadId/:token` capability URLs, and, under a `link-v1` prefix, `/link/thumb/:webPageId/:token` for link search documents. Rotating it invalidates every issued thumbnail URL. |
 | `APP_STREAM_SIGNING_SECRET` | Required on the backend. HMAC secret that derives the token in every app stream webhook URL (`/hooks/:streamId/:token`) from the per-stream nonce stored in the database. Tokens are never stored. Rotating a stream's nonce invalidates only that stream's URL; rotating this secret invalidates every app stream URL at once. |
 | `AI_PROVIDER` | AI provider selector. |
 | `AI_KEY` | AI provider key. |
@@ -90,6 +90,12 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `AI_MEMORY_BENCH_ANSWER_MODEL` | OpenRouter model that answers public benchmark questions from the retrieved memories during `bench-run`. Defaults to `openai/gpt-5.6-luna`, and it is pinned for a whole benchmark run because the answer model is part of the protocol. Not read by the worker at runtime. |
 | `AI_MEMORY_BENCH_ANSWER_REASONING` | Reasoning effort for the benchmark answer model. Defaults to `medium`. Not read by the worker at runtime. |
 | `MEMORY_BENCH_COST_CAP_USD` | Spend ceiling for one `bench-run`, summed over ingestion, answers and judges, including the cost of the artifacts a resumed run already wrote. Defaults to 150 and `--cap=<usd>` overrides it. The run stops before the case that would carry the total past the cap, writes `STOPPED.json` and exits non-zero. Not read by the worker at runtime. |
+| `FIRECRAWL_API_KEY` | Worker, optional. When set, `crawl-web-page` reads a page body through Firecrawl and retries a page that answered 401, 403, 429, or 503 through it. Unset, the crawl uses its own guarded fetch and Readability, which is the only path in development and staging. |
+| `AI_LINK_CONTEXT_MODEL` | Worker. OpenRouter model that writes a reference block's "Why it matters" line. Defaults to `openai/gpt-5.6-luna`. |
+| `AI_LINK_CONTEXT_REASONING` | Worker. Reasoning effort for that call. Defaults to `low`. |
+| `REFERENCE_CONTEXT_DAILY_CAP` | Worker. Most "Why it matters" lines one workspace generates in 24 hours before later blocks are skipped with `workspace_cap`. Defaults to 300. |
+| `AI_LINK_CONTEXT_JUDGE_MODEL` | OpenRouter judge model for graded runs of the `links` eval domain. Required for a graded run and refused when it equals the generation model, so a run never grades itself. Not read by the worker at runtime. |
+| `LINK_EVAL_COST_CAP_USD` | Spend ceiling for one `links` eval run. Defaults to 15. The run stops before the fixture whose projected cost would cross it and writes `STOPPED.json`. Not read by the worker at runtime. |
 | `SEED_LOCAL_MODEL_AUTH` | Boolean. When `0`, the database seed skips attaching this machine's `claude` and `codex` logins to the seeded users. The seed also skips that step under `CI` or `IN_PLAYWRIGHT`, or when neither source is present. Defaults to enabled. |
 | `MEMORY_FORCE_HYBRID` | Boolean. Forces hybrid memory retrieval outside production, which otherwise runs keyword-only so local development never calls the Meilisearch embedder. Defaults to `false`. |
 | `MEILISEARCH_MASTER_KEY` | Meilisearch administrative key. |

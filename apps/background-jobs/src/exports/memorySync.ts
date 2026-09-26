@@ -1,3 +1,6 @@
+import type { ConnectorResourceProviderValue } from "@reintersect/effect/schema";
+import { Duration, Match } from "effect";
+
 export const MEMORY_POST_EXTRACTION_DELAY_MS = 300_000;
 
 const DEDUPLICATION_HEADROOM_MS = 5000;
@@ -28,6 +31,13 @@ export const connectorResourceResolveKey = (organizationId: string) =>
 export const CONNECTOR_RESOURCE_SYNC_DELAY_MS = 5000;
 
 export const CONNECTOR_RESOURCE_SYNC_FLOOR_MS = 30_000;
+
+export const connectorResourceSyncFloorMs = (provider: ConnectorResourceProviderValue) =>
+  Match.value(provider).pipe(
+    Match.when("Web", () => Duration.toMillis(Duration.days(7))),
+    Match.when("Reintersect", () => Number.POSITIVE_INFINITY),
+    Match.orElse(() => CONNECTOR_RESOURCE_SYNC_FLOOR_MS),
+  );
 
 export interface ConnectorResourceSyncKeyOptions {
   readonly externalRef: string;
@@ -77,3 +87,58 @@ export const connectorResourceSignalsKey = ({
 export const connectorResourceSignalsDeduplication = (
   options: ConnectorResourceSignalsKeyOptions,
 ) => ({ id: connectorResourceSignalsKey(options) });
+
+export const REFERENCE_CONTEXT_POST_HOST_KEY = "post";
+
+export const referenceContextHostKey = (commentId: string | null) =>
+  commentId ?? REFERENCE_CONTEXT_POST_HOST_KEY;
+
+export const REFERENCE_CONTEXT_DELAY_MS = 10_000;
+
+const REFERENCE_CONTEXT_DEDUPLICATION_TTL_MS = 30_000;
+
+export const REFERENCE_CONTEXT_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 5000, jitter: 0.2 },
+} as const;
+
+export interface ReferenceContextKeyOptions {
+  readonly externalRef: string;
+  readonly hostKey: string;
+  readonly postId: string;
+}
+
+export const referenceContextDeduplication = ({
+  externalRef,
+  hostKey,
+  postId,
+}: ReferenceContextKeyOptions) => ({
+  id: `reference-context:${postId}:${hostKey}:${externalRef}`,
+  ttl: REFERENCE_CONTEXT_DEDUPLICATION_TTL_MS,
+  extend: true,
+  replace: true,
+});
+
+export const REFERENCE_CONTEXTS_REFRESH_DELAY_MS = 30_000;
+
+const REFERENCE_CONTEXTS_REFRESH_DEDUPLICATION_TTL_MS = 60_000;
+
+export const REFERENCE_CONTEXTS_REFRESH_JOB_OPTIONS = {
+  ...REFERENCE_CONTEXT_JOB_OPTIONS,
+  delay: REFERENCE_CONTEXTS_REFRESH_DELAY_MS,
+} as const;
+
+export interface ReferenceContextsRefreshKeyOptions {
+  readonly externalRef: string;
+  readonly organizationId: string;
+}
+
+export const referenceContextsRefreshDeduplication = ({
+  externalRef,
+  organizationId,
+}: ReferenceContextsRefreshKeyOptions) => ({
+  id: `reference-contexts-refresh:${organizationId}:${externalRef}`,
+  ttl: REFERENCE_CONTEXTS_REFRESH_DEDUPLICATION_TTL_MS,
+  extend: true,
+  replace: true,
+});

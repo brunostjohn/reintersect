@@ -1,0 +1,9 @@
+{
+  "decision": "write",
+  "quoteRequired": false,
+  "mustMentionThread": ["spam", "Gmail"],
+  "mustMentionPage": ["domain", "sender"],
+  "names": ["Grace"],
+  "forbiddenPhrases": [],
+  "critical": false
+}

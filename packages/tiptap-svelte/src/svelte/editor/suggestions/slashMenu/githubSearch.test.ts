@@ -456,6 +456,7 @@ it("inserts the selected result as a reference node and reports the insertion", 
   expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
     provider: "github",
     source: "search",
+    display: "chip",
   });
 });
 

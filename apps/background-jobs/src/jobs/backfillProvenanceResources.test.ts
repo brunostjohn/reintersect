@@ -25,6 +25,8 @@ const testLayer = Layer.mergeAll(
     scheduleConnectorResourceSync: () => Effect.void,
     scheduleConnectorWriteBack: () => Effect.void,
     scheduleResourceWriteBack: () => Effect.void,
+    scheduleReferenceContext: () => Effect.void,
+    scheduleReferenceContextRefresh: () => Effect.void,
   }),
 );
 

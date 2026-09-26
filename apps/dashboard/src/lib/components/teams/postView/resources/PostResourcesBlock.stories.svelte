@@ -162,6 +162,49 @@
     boundBy: "write_back" as const,
   };
 
+  const LINKED_WEB_PAGE = {
+    provider: "Web" as const,
+    externalRef: "web:https://vercel.com/blog/ai-sdk-6",
+    url: "https://vercel.com/blog/ai-sdk-6",
+    title: "AI SDK 6",
+  };
+
+  const LINKED_WEB_FAILED = {
+    provider: "Web" as const,
+    externalRef: "web:https://unreachable.example.org/launch",
+    url: "https://unreachable.example.org/launch",
+    title: "unreachable.example.org",
+  };
+
+  const LINKED_REINTERSECT_CONVERSATION = {
+    provider: "Reintersect" as const,
+    externalRef: "reintersect:post:post_runbook",
+    url: "https://app.reintersect.com/circles/platform/conversation/post_runbook",
+    title: "Replica reset runbook review",
+  };
+
+  const LINKED_REINTERSECT_DECISION = {
+    provider: "Reintersect" as const,
+    externalRef: "reintersect:decision:decision_alarm",
+    url: "https://app.reintersect.com/circles/platform/conversation/post_runbook#decision-decision_alarm",
+    title: "Hold the replica alarm at ninety seconds",
+  };
+
+  const LINKED_REINTERSECT_AGENT_CHAT = {
+    provider: "Reintersect" as const,
+    externalRef: "reintersect:agent:conversation_replica",
+    url: "https://app.reintersect.com/agents/conversation_replica",
+    title: "Plan the replica drift alerts",
+  };
+
+  const EVERY_PROVIDER = [
+    LINKED_PULL_REQUEST,
+    LINKED_ISSUE,
+    LINKED_MEETING,
+    LINKED_WEB_PAGE,
+    LINKED_REINTERSECT_CONVERSATION,
+  ];
+
   const MENTIONS_CONVERSATION: PostLinkRowData = {
     circleEmoji: "🛠️",
     circleName: "Platform",
@@ -298,6 +341,34 @@
     postId="post-resources-meeting"
     linked={[LINKED_MEETING, LINKED_PULL_REQUEST]}
     canManage
+  />
+</Story>
+
+<Story name="Web and Reintersect">
+  <PostResourcesPlayground
+    postId="post-resources-web-reintersect"
+    linked={[
+      LINKED_WEB_PAGE,
+      LINKED_WEB_FAILED,
+      LINKED_REINTERSECT_CONVERSATION,
+      LINKED_REINTERSECT_DECISION,
+      LINKED_REINTERSECT_AGENT_CHAT,
+    ]}
+    canManage
+    open
+  />
+</Story>
+
+<Story name="Every provider">
+  <PostResourcesPlayground postId="post-resources-every-provider" linked={EVERY_PROVIDER} open />
+</Story>
+
+<Story name="Every provider (touch)" globals={touchViewport}>
+  <PostResourcesPlayground
+    postId="post-resources-every-provider-touch"
+    linked={EVERY_PROVIDER}
+    canManage
+    open
   />
 </Story>
 

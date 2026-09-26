@@ -40,6 +40,7 @@ const StubsLayer = Layer.mergeAll(
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
+    scheduleLinkSync: () => Effect.void,
   }),
   MemorySchedulingNoop,
   Layer.succeed(GithubCoding, { listRepositoriesCached: () => Effect.succeed([]) } as never),

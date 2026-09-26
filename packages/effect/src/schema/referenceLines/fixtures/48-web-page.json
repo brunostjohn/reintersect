@@ -1,0 +1,27 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "web",
+    "kind": "page",
+    "identifier": "https://svelte.dev/blog/runes",
+    "url": "https://svelte.dev/blog/runes",
+    "title": "Introducing runes",
+    "description": "Rethinking rethinking reactivity",
+    "webPageId": "cm8web01",
+    "host": "svelte.dev",
+    "siteName": "Svelte",
+    "ogType": "article",
+    "publishedAt": "2023-09-20T00:00:00.000Z",
+    "author": null,
+    "lang": "en",
+    "contentType": "text/html",
+    "canonicalUrl": "https://svelte.dev/blog/runes",
+    "finalUrl": "https://svelte.dev/blog/runes",
+    "image": null,
+    "favicon": null,
+    "crawlStatus": "ready",
+    "failure": null,
+    "fetchedAt": "2026-09-25T10:00:00.000Z"
+  },
+  "expected": null
+}

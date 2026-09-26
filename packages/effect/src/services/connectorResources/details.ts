@@ -45,6 +45,8 @@ const carried = (
       stored._tag === "linear" ? carriedLinearIdentifiers(stored, linear) : linear,
     ),
     Match.tag("granola", (granola) => granola),
+    Match.tag("web", (web) => web),
+    Match.tag("reintersect", (reintersect) => reintersect),
     Match.exhaustive,
   );
 

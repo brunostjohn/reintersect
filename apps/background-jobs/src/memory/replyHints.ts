@@ -7,12 +7,13 @@ import {
   parseAnswerCitations,
   REPLY_HINT_PROMPT_VERSION,
 } from "@reintersect/agent-memory/prompts";
-import { PrismaService } from "@reintersect/database";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { appUrl, replyQuestionParts } from "@reintersect/effect/utils";
 import { Array, Duration, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { generateText, type ReasoningEffort } from "#ai";
 import { customEmojiForTexts } from "#emoji/legendForTexts";
+import { contentTokens, wordTokens } from "#memory/contentTokens";
+import { memoryDecisionsInCircle } from "#memory/memoryDecisions";
 
 export const REPLY_HINT_MODEL = "openai/gpt-5.6-luna";
 
@@ -23,94 +24,6 @@ const REPLY_HINT_TIMEOUT = Duration.seconds(5);
 const REPLY_HINT_PROMPT_NAME = "reply-hint";
 
 const MILLIS_PER_SECOND = 1000;
-
-const GROUNDING_MIN_TOKEN_LENGTH = 3;
-
-const GROUNDING_PLURAL_MIN_LENGTH = 4;
-
-const NON_WORD = /[^\p{L}\p{N}]+/gu;
-
-const REPLY_HINT_STOPWORDS = HashSet.make(
-  "about",
-  "after",
-  "again",
-  "all",
-  "already",
-  "also",
-  "and",
-  "any",
-  "anyone",
-  "are",
-  "around",
-  "been",
-  "before",
-  "being",
-  "but",
-  "can",
-  "could",
-  "did",
-  "does",
-  "doing",
-  "done",
-  "for",
-  "from",
-  "get",
-  "got",
-  "had",
-  "has",
-  "have",
-  "here",
-  "how",
-  "idea",
-  "into",
-  "its",
-  "just",
-  "know",
-  "like",
-  "make",
-  "more",
-  "most",
-  "much",
-  "need",
-  "not",
-  "now",
-  "one",
-  "only",
-  "our",
-  "out",
-  "over",
-  "should",
-  "some",
-  "still",
-  "such",
-  "than",
-  "that",
-  "the",
-  "their",
-  "them",
-  "then",
-  "there",
-  "these",
-  "they",
-  "this",
-  "those",
-  "was",
-  "were",
-  "what",
-  "when",
-  "where",
-  "which",
-  "while",
-  "who",
-  "whom",
-  "why",
-  "will",
-  "with",
-  "would",
-  "yet",
-  "you",
-  "your",
-);
 
 export interface ReplyHint {
   readonly answer: string | null;
@@ -125,56 +38,6 @@ export interface ReplyHintDecision {
   readonly teamSlug: string;
   readonly title: string;
 }
-
-interface ReplyHintDecisionsOptions {
-  readonly memoryIds: ReadonlyArray<string>;
-  readonly teamId: string;
-}
-
-const replyHintDecisions = Effect.fn("memory.replyHint.decisions")(function* ({
-  memoryIds,
-  teamId,
-}: ReplyHintDecisionsOptions) {
-  const db = yield* PrismaService;
-
-  if (memoryIds.length === 0) return HashMap.empty<string, ReplyHintDecision>();
-
-  const rows = yield* db.agentMemoryProvenance.findMany({
-    where: { memoryId: { in: [...memoryIds] }, decisionId: { not: null }, post: { teamId } },
-    select: {
-      memoryId: true,
-      decisionId: true,
-      postId: true,
-      decision: { select: { titleText: true } },
-      post: { select: { team: { select: { slug: true } } } },
-    },
-  });
-
-  return HashMap.fromIterable(
-    Array.filterMap(rows, (row) =>
-      pipe(
-        Option.all({
-          decision: Option.fromNullable(row.decision),
-          decisionId: Option.fromNullable(row.decisionId),
-          post: Option.fromNullable(row.post),
-          postId: Option.fromNullable(row.postId),
-        }),
-        Option.map(
-          ({ decision, decisionId, post, postId }) =>
-            [
-              row.memoryId,
-              {
-                decisionId,
-                postId,
-                teamSlug: post.team.slug,
-                title: decision.titleText,
-              } satisfies ReplyHintDecision,
-            ] as const,
-        ),
-      ),
-    ),
-  );
-});
 
 const linkedSource = (sources: RetrievedMemory["sources"]) =>
   pipe(
@@ -253,21 +116,6 @@ const generateReplyHint = Effect.fn("memory.replyHint.generate")((prompt: string
   ),
 );
 
-const stemToken = (token: string) =>
-  token.length >= GROUNDING_PLURAL_MIN_LENGTH && token.endsWith("s") ? token.slice(0, -1) : token;
-
-const tokens = (text: string, keep: (token: string) => boolean) =>
-  pipe(
-    text.toLowerCase().split(NON_WORD),
-    Array.filter((token) => token.length >= GROUNDING_MIN_TOKEN_LENGTH && keep(token)),
-    Array.map(stemToken),
-  );
-
-const memoryTokens = (text: string) => tokens(text, () => true);
-
-const askedTokens = (text: string) =>
-  tokens(text, (token) => !HashSet.has(REPLY_HINT_STOPWORDS, token));
-
 export interface GroundedReplyMemoriesOptions {
   readonly memories: ReadonlyArray<RetrievedMemory>;
   readonly question: string;
@@ -275,9 +123,9 @@ export interface GroundedReplyMemoriesOptions {
 
 export const groundedReplyMemories = ({ memories, question }: GroundedReplyMemoriesOptions) => {
   const { body, names } = replyQuestionParts(question);
-  const named = HashSet.fromIterable(memoryTokens(names.join(" ")));
+  const named = HashSet.fromIterable(wordTokens(names.join(" ")));
   const asked = pipe(
-    askedTokens(body),
+    contentTokens(body),
     Array.filter((token) => !HashSet.has(named, token)),
     HashSet.fromIterable,
   );
@@ -285,7 +133,7 @@ export const groundedReplyMemories = ({ memories, question }: GroundedReplyMemor
   if (HashSet.size(asked) === 0) return Array.empty<RetrievedMemory>();
 
   return Array.filter(memories, ({ text }) =>
-    Array.some(memoryTokens(text), (token) => HashSet.has(asked, token)),
+    Array.some(wordTokens(text), (token) => HashSet.has(asked, token)),
   );
 };
 
@@ -335,7 +183,10 @@ export const buildReplyHint = Effect.fn("memory.replyHint.build")(function* ({
     return { answer: null, citations: [], latencyMs, status: "none" } satisfies ReplyHint;
   }
 
-  const decisions = yield* replyHintDecisions({ memoryIds: grounded.map(({ id }) => id), teamId });
+  const decisions = yield* memoryDecisionsInCircle({
+    memoryIds: grounded.map(({ id }) => id),
+    teamId,
+  });
 
   return {
     answer,

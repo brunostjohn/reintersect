@@ -1,0 +1,10 @@
+{
+  "decision": "write",
+  "quoteRequired": false,
+  "mustMentionThread": ["drafts"],
+  "mustMentionPage": ["offline", "sync"],
+  "names": ["Leah"],
+  "forbiddenPhrases": [],
+  "critical": false,
+  "mustUseMemory": "d1"
+}

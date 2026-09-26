@@ -1,4 +1,4 @@
-import type { IntegrationProviderValue } from "@reintersect/effect/schema";
+import type { ConnectorResourceProviderValue } from "@reintersect/effect/schema";
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { JSONContent } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
@@ -9,6 +9,8 @@ import {
   Cuid2Schema,
   connectorResourceRefDetails,
   integrationToolkitSlug,
+  isIntegrationProvider,
+  isWriteBackProvider,
   UlidSchema,
 } from "@reintersect/effect/schema";
 import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
@@ -55,10 +57,16 @@ import {
 interface EnsureConnectorResourceOptions {
   readonly ctx: SessionCtx;
   readonly externalRef: string;
-  readonly provider: IntegrationProviderValue;
+  readonly provider: ConnectorResourceProviderValue;
   readonly title: string;
   readonly url: string | undefined;
 }
+
+const writeBackToolkitOf = (provider: ConnectorResourceProviderValue) =>
+  Option.liftPredicate(provider, isIntegrationProvider).pipe(
+    Option.filter(isWriteBackProvider),
+    Option.map(integrationToolkitSlug),
+  );
 
 const ensureConnectorResource = Effect.fn("post.dismissResource.ensureResource")(function* ({
   ctx,
@@ -385,14 +393,15 @@ export const postServerMutators = {
           group,
         }),
       );
-      yield* scheduleResourceWriteBack({
-        externalRef: restArgs.externalRef,
-        organizationId: ctx.orgId,
-        provider: integrationToolkitSlug(provider),
-      }).pipe(
-        defer,
-        Effect.when(() => provider !== "Granola"),
-      );
+      yield* Option.match(writeBackToolkitOf(provider), {
+        onNone: () => Effect.void,
+        onSome: (toolkit) =>
+          scheduleResourceWriteBack({
+            externalRef: restArgs.externalRef,
+            organizationId: ctx.orgId,
+            provider: toolkit,
+          }).pipe(defer),
+      });
     }),
   ),
   restoreResource: defineServerEffectMutator(
@@ -400,14 +409,15 @@ export const postServerMutators = {
     Effect.fn("post.restoreResource.server")(function* ({ args, ctx }) {
       yield* postClientMutators.restoreResource.effect({ args, ctx });
 
-      yield* scheduleResourceWriteBack({
-        externalRef: args.externalRef,
-        organizationId: ctx.orgId,
-        provider: integrationToolkitSlug(args.provider),
-      }).pipe(
-        defer,
-        Effect.when(() => args.provider !== "Granola"),
-      );
+      yield* Option.match(writeBackToolkitOf(args.provider), {
+        onNone: () => Effect.void,
+        onSome: (toolkit) =>
+          scheduleResourceWriteBack({
+            externalRef: args.externalRef,
+            organizationId: ctx.orgId,
+            provider: toolkit,
+          }).pipe(defer),
+      });
     }),
   ),
   dismissLink: defineServerEffectMutator(

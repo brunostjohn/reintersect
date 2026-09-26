@@ -15,12 +15,19 @@ import {
   Composio,
   ConnectorResources,
   Drizzle,
+  Firecrawl,
   GranolaClient,
   Integrations,
+  LinkFetcher,
   MarketingService,
+  ReferenceDocumentText,
+  ReintersectReferences,
   ResumableStreams,
   VercelSandbox,
   WaitTokens,
+  WebPageCrawlScheduler,
+  WebPages,
+  WebReferences,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
 import { TestLayer as ServicesTestLayer } from "@reintersect/effect/test";
@@ -36,6 +43,7 @@ import {
 } from "#jobs/runGeneration";
 import { LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
 import { MemoryScheduling, type ScheduleMemoryReinforcementOptions } from "#memory/scheduling";
+import { AgentReferenceScheduler } from "#services/agentReferenceScheduling";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspace } from "#services/codingWorkspace";
@@ -92,6 +100,7 @@ const reinforcements: ScheduleMemoryReinforcementOptions[] = [];
 const queueDrains: string[] = [];
 
 const SchedulingTestLayer = Layer.mergeAll(
+  Layer.succeed(AgentReferenceScheduler, { scheduleBinding: () => Effect.void }),
   Layer.succeed(CodingRuntimeScheduling, {
     scheduleCommandWatch: () => Effect.void,
     deferSandboxStop: () => Effect.void,
@@ -126,6 +135,7 @@ const SchedulingTestLayer = Layer.mergeAll(
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
+    scheduleLinkSync: () => Effect.void,
   }),
 );
 
@@ -156,6 +166,13 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(VercelSandbox),
   unreached(WaitTokens),
   unreached(WorkspaceIntegrations),
+  unreached(Firecrawl),
+  unreached(LinkFetcher),
+  unreached(ReferenceDocumentText),
+  unreached(ReintersectReferences),
+  unreached(WebPageCrawlScheduler),
+  unreached(WebPages),
+  unreached(WebReferences),
 );
 
 const MemoryTestLayer = Layer.mergeAll(

@@ -756,6 +756,9 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
       decisions: {
         filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
       },
+      links: {
+        filter: `orgId = "${org.id}" AND (memberIds = "${member.id}" OR circleIds IN ${circleIdsFilter})`,
+      },
       members: {
         filter: `orgId = "${org.id}"`,
       },

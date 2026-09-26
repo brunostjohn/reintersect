@@ -111,7 +111,7 @@
       term,
       externalRef: githubReferenceId(row),
     });
-    adapter.onReferenceInserted?.({ provider: "github", source: "search" });
+    adapter.onReferenceInserted?.({ provider: "github", source: "search", display: "chip" });
     dismiss();
   };
 

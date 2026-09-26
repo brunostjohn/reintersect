@@ -4,6 +4,12 @@ import {
   CONNECTOR_RESOURCE_SYNC_JOB_OPTIONS,
   connectorResourceResolveKey,
   connectorResourceSyncDeduplication,
+  REFERENCE_CONTEXT_DELAY_MS,
+  REFERENCE_CONTEXT_JOB_OPTIONS,
+  REFERENCE_CONTEXTS_REFRESH_JOB_OPTIONS,
+  referenceContextDeduplication,
+  referenceContextHostKey,
+  referenceContextsRefreshDeduplication,
   writeBackPostLinkDeduplication,
 } from "#exports/memorySync";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
@@ -21,6 +27,8 @@ import {
   type ScheduleConnectorResourceSyncOptions,
   type ScheduleConnectorWriteBackOptions,
   type ScheduleMemoryConsolidationOptions,
+  type ScheduleReferenceContextOptions,
+  type ScheduleReferenceContextRefreshOptions,
   type ScheduleResourceWriteBackOptions,
   WRITE_BACK_JOB_OPTIONS,
   WRITE_BACK_POST_LINK_JOB_OPTIONS,
@@ -118,6 +126,31 @@ export const ConnectorSchedulerLive = Layer.effect(
           deduplication: writeBackPostLinkDeduplication(externalRef),
         });
       }),
+      scheduleReferenceContext: Effect.fn("memory.scheduleReferenceContext")(function* ({
+        commentId,
+        externalRef,
+        postId,
+      }: ScheduleReferenceContextOptions) {
+        yield* schedule("write-reference-context", {
+          payload: { postId, commentId, externalRef },
+          ...REFERENCE_CONTEXT_JOB_OPTIONS,
+          delay: REFERENCE_CONTEXT_DELAY_MS,
+          deduplication: referenceContextDeduplication({
+            externalRef,
+            hostKey: referenceContextHostKey(commentId),
+            postId,
+          }),
+        });
+      }),
+      scheduleReferenceContextRefresh: Effect.fn("memory.scheduleReferenceContextRefresh")(
+        function* ({ externalRef, organizationId }: ScheduleReferenceContextRefreshOptions) {
+          yield* schedule("refresh-reference-contexts", {
+            payload: { organizationId, externalRef },
+            ...REFERENCE_CONTEXTS_REFRESH_JOB_OPTIONS,
+            deduplication: referenceContextsRefreshDeduplication({ externalRef, organizationId }),
+          });
+        },
+      ),
     };
   }),
 );

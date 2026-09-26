@@ -1,0 +1,163 @@
+import { normalizeLinkUrl } from "@reintersect/effect/links";
+import { Schema } from "effect";
+import { describe, expect, it } from "vitest";
+import {
+  ExternalReferenceAttrsSchema,
+  externalReferenceLabel,
+  externalReferenceText,
+  makeExternalReferenceNode,
+  parseReferenceUrl,
+  webReferenceDisplayUrl,
+} from "./attrs.ts";
+
+const appOrigins = ["https://preview.reintersect.dev"];
+
+const isAttrs = Schema.is(ExternalReferenceAttrsSchema);
+
+const webUrl = "https://www.example.com/blog/posts/2026/why-references-matter?utm_source=x&page=2";
+
+describe("web references", () => {
+  it("round-trips a pasted page through the node attrs", () => {
+    const attrs = parseReferenceUrl(webUrl, { appOrigins });
+
+    expect(attrs).toEqual({
+      provider: "web",
+      identifier: "https://www.example.com/blog/posts/2026/why-references-matter?page=2",
+      url: webUrl,
+      title: null,
+    });
+    expect(attrs && isAttrs(attrs)).toBe(true);
+    expect(attrs && makeExternalReferenceNode(attrs)).toEqual({ type: "externalReference", attrs });
+  });
+
+  it("rejects a mismatched identifier and unsafe protocols", () => {
+    expect(
+      isAttrs({ provider: "web", identifier: "https://example.com/", url: webUrl, title: null }),
+    ).toBe(false);
+    expect(
+      isAttrs({
+        provider: "web",
+        identifier: "javascript:alert(1)",
+        url: "javascript:alert(1)",
+        title: null,
+      }),
+    ).toBe(false);
+    expect(parseReferenceUrl("javascript:alert(1)", { appOrigins })).toBeUndefined();
+  });
+
+  it("skips media and asset host addresses", () => {
+    expect(parseReferenceUrl("https://example.com/photos/cat.PNG", { appOrigins })).toBeUndefined();
+    expect(
+      parseReferenceUrl("https://apollo.cdn.reintersect.com/files/report", { appOrigins }),
+    ).toBeUndefined();
+  });
+
+  it("labels a page by its title or its trimmed address", () => {
+    const url = "https://www.example.com/blog/posts/2026/why-references-matter-for-teams?page=2";
+    const attrs = { provider: "web" as const, identifier: normalizeLinkUrl(url), url };
+    const label = "example.com/blog/posts/2026/why-references-matter-…";
+
+    expect(webReferenceDisplayUrl(attrs.identifier)).toBe(label);
+    expect(webReferenceDisplayUrl(webUrl)).toBe(
+      "example.com/blog/posts/2026/why-references-matter",
+    );
+    expect(webReferenceDisplayUrl("https://example.com/")).toBe("example.com");
+    expect(webReferenceDisplayUrl("https://example.com/docs/")).toBe("example.com/docs");
+    expect(externalReferenceLabel({ ...attrs, title: "Why references matter" })).toBe(
+      "Why references matter",
+    );
+    expect(externalReferenceText({ ...attrs, title: null })).toBe(`${label} (${url})`);
+  });
+});
+
+describe("Reintersect references", () => {
+  const conversationUrl = "https://app.reintersect.com/circles/acme/conversation/post_1";
+  const devDecisionUrl = "http://localhost:5173/circles/acme/conversation/post_1#decision-dec_1";
+
+  it("round-trips conversations, decisions and agent chats", () => {
+    expect(parseReferenceUrl(conversationUrl, { appOrigins })).toEqual({
+      provider: "reintersect",
+      identifier: "post:post_1",
+      url: conversationUrl,
+      title: null,
+    });
+
+    const decision = parseReferenceUrl(devDecisionUrl, { appOrigins });
+
+    expect(decision?.identifier).toBe("decision:dec_1");
+    expect(decision && isAttrs(decision)).toBe(true);
+    expect(
+      parseReferenceUrl("https://preview.reintersect.dev/agents/conv_1", { appOrigins }),
+    ).toMatchObject({ provider: "reintersect", identifier: "agent:conv_1" });
+  });
+
+  it("decodes stored attrs whose origin is not a known app origin", () => {
+    const url = "https://stack-7.example.dev/circles/acme/conversation/post_1";
+    const attrs = { provider: "reintersect" as const, identifier: "post:post_1", url, title: null };
+
+    expect(isAttrs(attrs)).toBe(true);
+    expect(parseReferenceUrl(url, { appOrigins })?.provider).not.toBe("reintersect");
+    expect(parseReferenceUrl(url, { appOrigins: ["https://stack-7.example.dev"] })).toEqual(attrs);
+  });
+
+  it("rejects a mismatched identifier", () => {
+    expect(
+      isAttrs({
+        provider: "reintersect",
+        identifier: "agent:post_1",
+        url: conversationUrl,
+        title: null,
+      }),
+    ).toBe(false);
+    expect(
+      isAttrs({
+        provider: "reintersect",
+        identifier: "post:post_2",
+        url: conversationUrl,
+        title: null,
+      }),
+    ).toBe(false);
+  });
+
+  it("skips other app pages", () => {
+    expect(
+      parseReferenceUrl("https://app.reintersect.com/circles/acme", { appOrigins }),
+    ).toBeUndefined();
+    expect(
+      parseReferenceUrl("https://preview.reintersect.dev/people/member_1", { appOrigins }),
+    ).toBeUndefined();
+  });
+
+  it("labels each kind by its title or its kind", () => {
+    const base = { provider: "reintersect" as const, url: conversationUrl };
+
+    expect(externalReferenceLabel({ ...base, identifier: "post:post_1", title: null })).toBe(
+      "Conversation",
+    );
+    expect(externalReferenceLabel({ ...base, identifier: "decision:dec_1", title: null })).toBe(
+      "Decision",
+    );
+    expect(externalReferenceLabel({ ...base, identifier: "agent:conv_1", title: null })).toBe(
+      "Agent chat",
+    );
+    expect(
+      externalReferenceLabel({ ...base, identifier: "post:post_1", title: "Launch plan" }),
+    ).toBe("Launch plan");
+    expect(externalReferenceText({ ...base, identifier: "post:post_1", title: null })).toBe(
+      `Conversation (${conversationUrl})`,
+    );
+  });
+});
+
+describe("connector references", () => {
+  it("still resolves provider urls first", () => {
+    expect(
+      parseReferenceUrl("https://linear.app/acme/issue/REI-123/fix", { appOrigins }),
+    ).toMatchObject({ provider: "linear", identifier: "REI-123" });
+    expect(
+      parseReferenceUrl("https://notes.granola.ai/t/7c874ba8-daeb-4dd2-b395-5ee2d4c55118", {
+        appOrigins,
+      }),
+    ).toBeUndefined();
+  });
+});

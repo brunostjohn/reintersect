@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { ExternalReferenceAttrs } from "#isomorphic/externalReference/attrs.ts";
+import type { ReferenceNodeOccurrence } from "#isomorphic/externalReference/types.ts";
 import { Array, Option, pipe, Schema } from "effect";
 import { customEmojiAttrsOption } from "#isomorphic/customEmoji/attrs.ts";
 import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
@@ -125,6 +126,7 @@ const INTERACTIVE_NODES = [
   "externalReference",
   "customEmoji",
   "quote",
+  "referenceBlock",
 ] as const;
 const INTERACTIVE_MARKS = ["provenance"] as const;
 
@@ -281,12 +283,14 @@ export const getLinkHrefs = (...contents: (JSONContent | null | undefined)[]): s
     ),
   );
 
+const REFERENCE_NODE_TYPES = ["externalReference", "referenceBlock"] as const;
+
 export const getExternalReferenceAttrs = (
   ...contents: (JSONContent | null | undefined)[]
 ): ExternalReferenceAttrs[] =>
   Array.dedupeWith(
     contents.flatMap((content) =>
-      Array.filterMap(getAuthoredNodes(content, "externalReference"), (node) =>
+      Array.filterMap(getAuthoredNodes(content, REFERENCE_NODE_TYPES), (node) =>
         Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(node.attrs),
       ),
     ),
@@ -304,6 +308,39 @@ export const getCustomEmojiAttrs = (
     ),
     (left, right) => left.id === right.id,
   );
+
+export const getReferenceNodes = (
+  ...contents: (JSONContent | null | undefined)[]
+): ReadonlyArray<ReferenceNodeOccurrence> =>
+  contents.flatMap((content) =>
+    Array.filterMap(getMatchingNodes(content, REFERENCE_NODE_TYPES), (node) =>
+      pipe(
+        Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(node.attrs),
+        Option.map((attrs) => ({
+          provider: attrs.provider,
+          url: attrs.url,
+          title: attrs.title,
+          form: node.type === "referenceBlock" ? ("block" as const) : ("chip" as const),
+        })),
+      ),
+    ),
+  );
+
+const PROSE_TEXTBLOCK_TYPES = ["paragraph", "heading", "codeBlock"] as const;
+
+const isBareLinkText = (node: JSONContent) =>
+  (node.marks ?? []).some((mark) => mark.type === "link" && mark.attrs?.href === node.text);
+
+export const proseText = (...contents: (JSONContent | null | undefined)[]) =>
+  contents
+    .flatMap((content) => getMatchingNodes(content, PROSE_TEXTBLOCK_TYPES))
+    .map((textblock) =>
+      getMatchingNodes(textblock, "text")
+        .filter((node) => !isBareLinkText(node))
+        .map((node) => node.text ?? "")
+        .join(""),
+    )
+    .join("\n");
 
 export const getContentStatus = (content: JSONContent | null | undefined) => {
   const isEmpty = isEmptyContent(content);

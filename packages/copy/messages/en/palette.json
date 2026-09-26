@@ -14,6 +14,7 @@
   "palette_category_conversations": "Conversations",
   "palette_category_decisions": "Decisions",
   "palette_category_files": "Files",
+  "palette_category_links": "Links",
   "palette_category_agent_chats": "Agent chats",
   "palette_title": "Search",
   "palette_description_mobile": "Find conversations, people, circles, decisions, and files.",
@@ -47,5 +48,6 @@
   "palette_file_label_image": "{format} image",
   "palette_file_label_format": "{format} file",
   "palette_agent_chat_context": "Agent chat",
-  "palette_untitled_agent_chat": "Untitled chat"
+  "palette_untitled_agent_chat": "Untitled chat",
+  "palette_answer_link_citation_site": "Link · {siteName}"
 }

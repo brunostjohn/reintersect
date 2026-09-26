@@ -1,0 +1,38 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "github",
+    "kind": "run",
+    "identifier": "reintersect/reintersect#run-18231940211",
+    "url": "https://github.com/reintersect/reintersect/actions/runs/18231940211",
+    "title": "Deploy preview #4812",
+    "description": null,
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "runId": 18231940211,
+    "runNumber": 4812,
+    "workflowName": "Deploy preview",
+    "status": "completed",
+    "conclusion": "action_required",
+    "event": "pull_request",
+    "actor": "brunostjohn",
+    "headBranch": "rei-fancy-links",
+    "headSha": "f33d5e275a1c0b9e8d7f6a5b4c3d2e1f00112233",
+    "startedAt": "2026-09-25T13:35:00.000Z",
+    "completedAt": "2026-09-25T13:35:00.000Z",
+    "durationMs": 0,
+    "pullRequest": 1712,
+    "jobs": [],
+    "totalJobs": null,
+    "jobsUnavailable": false,
+    "updatedAt": "2026-09-25T13:35:00.000Z",
+    "attempt": 1,
+    "headCommitMessage": "feat(effect): link image ladders"
+  },
+  "expected": {
+    "text": "Needs approval to run",
+    "tone": "warning",
+    "live": false,
+    "since": "2026-09-25T13:35:00.000Z"
+  }
+}

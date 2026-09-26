@@ -9,9 +9,11 @@ import {
   PasteMentionLinks,
   sendBehavior,
 } from "#svelte/editor/editorExtensions/index.ts";
+import { LinkHoverPreview } from "#svelte/editor/editorExtensions/linkHoverPreview.ts";
 import { PasteExternalReferenceLinks } from "#svelte/editor/editorExtensions/pasteExternalReferenceLinks.ts";
 import { PasteImageLinks } from "#svelte/editor/editorExtensions/pasteImageLinks.ts";
 import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
+import { PasteReferenceMenu } from "#svelte/editor/editorExtensions/pasteReferenceMenu.ts";
 import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import { CustomEmoji } from "#svelte/nodes/customEmoji/index.ts";
@@ -30,6 +32,7 @@ import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
 import { getImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
 import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
 import { createQuote } from "#svelte/nodes/quote/extension.ts";
+import { ReferenceBlock } from "#svelte/nodes/referenceBlock/extension.ts";
 import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
 
 export interface CommentsPresetConfig {
@@ -41,8 +44,13 @@ export interface CommentsPresetConfig {
   contexts: Contexts;
 }
 
+export interface CommentsPresetOptions {
+  referenceBlocks?: boolean;
+}
+
 export const getResolutionNotePreset = (
   config: Omit<CommentsPresetConfig, "allowUploads">,
+  { referenceBlocks = false }: CommentsPresetOptions = {},
 ): Extensions => {
   const {
     placeholder = m.common_forms_editor_placeholder(),
@@ -51,6 +59,8 @@ export const getResolutionNotePreset = (
     onEmptyEscape,
     contexts,
   } = config;
+  const referenceAdapter = getExternalReferenceAdapter(contexts);
+  const resolveLink = getMentionAdapter(contexts)?.resolveLink;
 
   return [
     EditorIdExtension.configure({
@@ -68,8 +78,21 @@ export const getResolutionNotePreset = (
     typography(),
     Mention.configure({ contexts }),
     ExternalReference.configure({ contexts }),
-    PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),
-    PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
+    ...(referenceBlocks
+      ? [
+          ReferenceBlock.configure({ contexts }),
+          PasteReferenceMenu.configure({ contexts }),
+          PasteExternalReferenceLinks.configure({ adapter: referenceAdapter, urls: false }),
+          PasteMentionLinks.configure({
+            resolveLink,
+            deferToReferences: (url) => referenceAdapter?.parseAppUrl?.(url) !== undefined,
+          }),
+        ]
+      : [
+          PasteExternalReferenceLinks.configure({ adapter: referenceAdapter }),
+          PasteMentionLinks.configure({ resolveLink }),
+        ]),
+    LinkHoverPreview.configure({ contexts }),
     sharedEmoji(),
     CustomEmoji.configure({ contexts }),
     PasteCleanup,
@@ -82,7 +105,7 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
   const { contexts, allowUploads = true } = config;
 
   return [
-    ...getResolutionNotePreset(config),
+    ...getResolutionNotePreset(config, { referenceBlocks: true }),
     PasteImageLinks.configure({ adapter: getImageLinkAdapter(contexts) }),
     Image.configure({ contexts }),
     ...(allowUploads

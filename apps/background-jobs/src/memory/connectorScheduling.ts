@@ -105,6 +105,17 @@ export interface ScheduleConnectorMemoryRetractionOptions {
   readonly organizationId: string;
 }
 
+export interface ScheduleReferenceContextOptions {
+  readonly commentId: string | null;
+  readonly externalRef: string;
+  readonly postId: string;
+}
+
+export interface ScheduleReferenceContextRefreshOptions {
+  readonly externalRef: string;
+  readonly organizationId: string;
+}
+
 export interface ConnectorSchedulingService {
   readonly scheduleConnectorMemory: (
     options: ScheduleConnectorMemoryOptions,
@@ -129,6 +140,12 @@ export interface ConnectorSchedulingService {
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleResourceWriteBack: (
     options: ScheduleResourceWriteBackOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleReferenceContext: (
+    options: ScheduleReferenceContextOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleReferenceContextRefresh: (
+    options: ScheduleReferenceContextRefreshOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
 }
 

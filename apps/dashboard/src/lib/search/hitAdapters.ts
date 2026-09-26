@@ -4,6 +4,7 @@ import type {
   CircleSearchResult,
   DecisionSearchResult,
   FileSearchResult,
+  LinkSearchResult,
   MemberSearchResult,
   PostSearchResult,
   ReplySearchResult,
@@ -114,7 +115,25 @@ const MeiliAsset = Schema.Struct({
   _formatted: Schema.optional(Schema.Struct({ extractedText: Schema.optional(Schema.String) })),
 });
 
+const MeiliLink = Schema.Struct({
+  id: Schema.String,
+  connectorResourceId: Schema.String,
+  webPageId: Schema.String,
+  url: Schema.String,
+  host: Schema.String,
+  title: Schema.String,
+  siteName: Schema.String,
+  description: Schema.optional(Schema.String),
+  excerpt: Schema.optional(Schema.String),
+  thumbnailUrl: Schema.optional(Schema.String),
+  faviconId: Schema.optional(Schema.String),
+  faviconKey: Schema.optional(Schema.String),
+  _formatted: Schema.optional(Schema.Struct({ excerpt: Schema.optional(Schema.String) })),
+});
+
 type MeiliAssetHit = typeof MeiliAsset.Type;
+
+type MeiliLinkHit = typeof MeiliLink.Type;
 
 type MeiliPostHit = typeof MeiliPost.Type;
 
@@ -128,6 +147,7 @@ const POST_SNIPPET_FIELDS = [
 const ASSET_SNIPPET_FIELDS = ["caption"] as const;
 const REPLY_SNIPPET_FIELDS = ["contentWithoutMarkdown"] as const;
 const REPLY_EXCERPT_MAX_CHARS = 140;
+const LINK_SNIPPET_FIELDS = ["description"] as const;
 const DECISION_SNIPPET_FIELDS = ["summary", "context"] as const;
 const AGENT_CONVERSATION_SNIPPET_FIELDS = ["summary"] as const;
 const EPOCH_SECONDS_TO_MS = 1000;
@@ -323,6 +343,42 @@ const toAsset = (hit: Hit, circles: CirclesById | undefined) =>
     }),
   );
 
+const linkSnippetOf = (hit: Hit, link: MeiliLinkHit) => {
+  const description = snippetOf(hit, LINK_SNIPPET_FIELDS);
+
+  if (description?.length) return description;
+
+  const excerpt = link._formatted?.excerpt?.trim();
+
+  return excerpt && hit._matchesPosition?.excerpt
+    ? [{ text: excerpt, highlighted: false }]
+    : undefined;
+};
+
+const toLink = (hit: Hit) =>
+  Schema.decodeUnknownOption(MeiliLink)(hit).pipe(
+    Option.map(
+      (link): LinkSearchResult => ({
+        key: resultKey("link", link.connectorResourceId),
+        kind: "link",
+        id: link.connectorResourceId,
+        title: link.title || link.host,
+        context: link.siteName || link.host,
+        url: link.url,
+        host: link.host,
+        siteName: link.siteName || link.host,
+        excerpt: link.description?.trim() || link.excerpt?.trim() || undefined,
+        webPageId: link.webPageId,
+        connectorResourceId: link.connectorResourceId,
+        thumbnailUrl: link.thumbnailUrl,
+        ...(link.faviconId && link.faviconKey
+          ? { favicon: { id: link.faviconId, key: link.faviconKey } }
+          : {}),
+        ...meiliFields(hit, linkSnippetOf(hit, link)),
+      }),
+    ),
+  );
+
 const resultOf = (hit: Hit, circles: CirclesById | undefined) =>
   Match.value(hit._federation?.indexUid ?? "").pipe(
     Match.when("posts", () => toPost(hit)),
@@ -332,6 +388,7 @@ const resultOf = (hit: Hit, circles: CirclesById | undefined) =>
     Match.when("circles", () => toCircle(hit)),
     Match.when("assets", () => toAsset(hit, circles)),
     Match.when("agentConversations", () => toAgentConversation(hit)),
+    Match.when("links", () => toLink(hit)),
     Match.orElse(() => Option.none<SearchResult>()),
   );
 

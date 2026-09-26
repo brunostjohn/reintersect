@@ -14,10 +14,14 @@ import {
   LinearReferenceDetails,
   LinearReferenceTarget,
 } from "./linear";
+import { ReintersectReferenceDetails, ReintersectReferenceTarget } from "./reintersect";
+import { WebReferenceDetails, WebReferenceTarget } from "./web";
 
 export * from "./github";
 export * from "./granola";
 export * from "./linear";
+export * from "./reintersect";
+export * from "./web";
 
 export const EXTERNAL_REFERENCE_PROVIDERS = [
   LINEAR_REFERENCE_PROVIDER,
@@ -29,6 +33,8 @@ export const ExternalReferenceTarget = Schema.Union(
   LinearReferenceTarget,
   GithubReferenceTarget,
   GranolaReferenceTarget,
+  WebReferenceTarget,
+  ReintersectReferenceTarget,
 );
 
 export type ExternalReferenceTarget = typeof ExternalReferenceTarget.Type;
@@ -39,6 +45,8 @@ export const ExternalReferenceDetails = Schema.Union(
   LinearReferenceDetails,
   GithubReferenceDetails,
   GranolaReferenceDetails,
+  WebReferenceDetails,
+  ReintersectReferenceDetails,
 );
 
 export type ExternalReferenceDetails = typeof ExternalReferenceDetails.Type;

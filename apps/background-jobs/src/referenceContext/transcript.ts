@@ -1,0 +1,193 @@
+import type { Prisma } from "@reintersect/database";
+import type { ActorIdentitySource } from "@reintersect/effect/utils";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
+import {
+  actorIdentity,
+  hasActorIdentitySource,
+  replyQuestionParts,
+} from "@reintersect/effect/utils";
+import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
+import { convertToMarkdown } from "@reintersect/tiptap/server";
+import { Array, Effect, Option, pipe } from "effect";
+
+export const REFERENCE_CONTEXT_TRANSCRIPT_MAX_CHARS = 16_000;
+
+const BLOCK_SEPARATOR = "\n\n";
+const HOST_MARKER = " (this message shares the link)";
+const TITLE_LABEL = "Title: ";
+const UNNAMED_AUTHOR = "Someone";
+const POST_HOST_KEY = "post";
+
+export interface ContextTranscriptMessage {
+  readonly author: string;
+  readonly body: string;
+  readonly sharesLink: boolean;
+}
+
+export interface BuildContextTranscriptOptions {
+  readonly opening: ContextTranscriptMessage;
+  readonly replies: ReadonlyArray<ContextTranscriptMessage>;
+  readonly title: string;
+}
+
+const renderMessage = ({ author, body, sharesLink }: ContextTranscriptMessage) =>
+  `${author}${sharesLink ? HOST_MARKER : ""}: ${body}`;
+
+const joinedLength = (blocks: ReadonlyArray<string>) =>
+  Array.reduce(blocks, 0, (total, block) => total + block.length) +
+  Math.max(0, blocks.length - 1) * BLOCK_SEPARATOR.length;
+
+export const buildContextTranscript = ({
+  opening,
+  replies,
+  title,
+}: BuildContextTranscriptOptions) => {
+  const header = `${TITLE_LABEL}${title}`;
+  const hostBlocks = pipe(
+    Array.findLast(replies, (reply) => reply.sharesLink),
+    Option.map(renderMessage),
+    Option.toArray,
+  );
+  const kept = pipe(
+    Array.filter(replies, (reply) => !reply.sharesLink),
+    Array.reverse,
+    Array.reduce(
+      {
+        blocks: Array.empty<string>(),
+        full: false,
+        used: joinedLength([header, renderMessage(opening), ...hostBlocks]),
+      },
+      (state, message) => {
+        if (state.full) return state;
+
+        const block = renderMessage(message);
+        const used = state.used + block.length + BLOCK_SEPARATOR.length;
+
+        return used > REFERENCE_CONTEXT_TRANSCRIPT_MAX_CHARS
+          ? { blocks: state.blocks, full: true, used: state.used }
+          : { blocks: Array.prepend(state.blocks, block), full: false, used };
+      },
+    ),
+  );
+  const transcript = Array.join(
+    [header, renderMessage(opening), ...kept.blocks, ...hostBlocks],
+    BLOCK_SEPARATOR,
+  );
+
+  if (transcript.length <= REFERENCE_CONTEXT_TRANSCRIPT_MAX_CHARS) return transcript;
+
+  const overflow = transcript.length - REFERENCE_CONTEXT_TRANSCRIPT_MAX_CHARS;
+  const trimmedOpening = renderMessage({
+    ...opening,
+    body: opening.body.slice(0, Math.max(0, opening.body.length - overflow)),
+  });
+
+  return Array.join([header, trimmedOpening, ...kept.blocks, ...hostBlocks], BLOCK_SEPARATOR);
+};
+
+const CONTEXT_POST_SELECT = {
+  title: true,
+  content: true,
+  author: { select: ACTOR_IDENTITY_SELECT },
+} satisfies Prisma.TeamMessageBoardPostSelect;
+
+const CONTEXT_REPLY_EVENT_SELECT = {
+  reply: { select: { id: true, content: true, author: { select: ACTOR_IDENTITY_SELECT } } },
+} satisfies Prisma.TeamMessageBoardPostEventSelect;
+
+type ContextReply = NonNullable<
+  Prisma.TeamMessageBoardPostEventGetPayload<{
+    select: typeof CONTEXT_REPLY_EVENT_SELECT;
+  }>["reply"]
+>;
+
+const firstName = (author: ActorIdentitySource) =>
+  pipe(
+    Option.liftPredicate(author, hasActorIdentitySource),
+    Option.map((source) => actorIdentity(source).firstName.split(" ")[0] ?? ""),
+    Option.filter((name) => name.length > 0),
+    Option.getOrElse(() => UNNAMED_AUTHOR),
+  );
+
+interface ThreadRepliesOptions {
+  readonly hostKey: string;
+  readonly postId: string;
+}
+
+const threadReplies = Effect.fn("referenceContext.transcript.replies")(function* ({
+  hostKey,
+  postId,
+}: ThreadRepliesOptions) {
+  const db = yield* PrismaService;
+
+  if (hostKey === POST_HOST_KEY) return Option.some(Array.empty<ContextReply>());
+
+  const host = yield* db.teamMessageBoardPostEvent
+    .findFirst({
+      where: { rootPostId: postId, kind: "reply", replyId: hostKey },
+      select: { sortPath: true },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+
+  if (Option.isNone(host)) return Option.none();
+
+  const events = yield* db.teamMessageBoardPostEvent.findMany({
+    where: { rootPostId: postId, kind: "reply", sortPath: { lte: host.value.sortPath } },
+    orderBy: [{ sortPath: "asc" }, { id: "asc" }],
+    select: CONTEXT_REPLY_EVENT_SELECT,
+  });
+
+  return Option.some(Array.filterMap(events, ({ reply }) => Option.fromNullable(reply)));
+});
+
+export interface RenderContextTranscriptOptions {
+  readonly hostKey: string;
+  readonly postId: string;
+}
+
+export const renderContextTranscript = Effect.fn("referenceContext.transcript.render")(function* ({
+  hostKey,
+  postId,
+}: RenderContextTranscriptOptions) {
+  const db = yield* PrismaService;
+
+  const post = yield* db.teamMessageBoardPost
+    .findUnique({ where: { id: postId }, select: CONTEXT_POST_SELECT })
+    .pipe(Effect.map(Option.fromNullable));
+  const replies = yield* threadReplies({ hostKey, postId });
+
+  if (Option.isNone(post) || Option.isNone(replies)) return Option.none();
+
+  const title = yield* convertToMarkdown("title", post.value.title);
+  const openingBody = yield* convertToMarkdown("posts", post.value.content);
+  const replyMessages = yield* Effect.forEach(replies.value, (reply) =>
+    convertToMarkdown("comments", reply.content).pipe(
+      Effect.map(
+        (body): ContextTranscriptMessage => ({
+          author: firstName(reply.author),
+          body,
+          sharesLink: reply.id === hostKey,
+        }),
+      ),
+    ),
+  );
+  const transcript = buildContextTranscript({
+    opening: {
+      author: firstName(post.value.author),
+      body: openingBody,
+      sharesLink: hostKey === POST_HOST_KEY,
+    },
+    replies: replyMessages,
+    title,
+  });
+  const hostContent = pipe(
+    Array.findFirst(replies.value, (reply) => reply.id === hostKey),
+    Option.map(({ content }) => content),
+    Option.getOrNull,
+  );
+
+  return Option.some({
+    prose: replyQuestionParts(proseText(hostContent, post.value.content)).body,
+    transcript,
+  });
+});

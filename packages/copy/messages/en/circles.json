@@ -284,6 +284,8 @@
   "circles_resource_chip_mentions": "Mentions",
   "circles_resource_chip_related_detail": "No one linked it. Reintersect matched it to this conversation.",
   "circles_resource_chip_related": "Related",
+  "circles_resource_open_link": "Open link",
+  "circles_resource_open_reintersect": "{kind, select, decision {Open decision} agent {Open agent chat} other {Open conversation}}",
   "circles_resource_meeting": "Meeting",
   "circles_page_title": "{emoji}{name} | Reintersect",
   "circles_feed_show_new_activity": "Show new activity",
@@ -329,5 +331,6 @@
   "circles_bookmarks_add_failed": "Couldn't add bookmark.",
   "circles_bookmarks_save_failed": "Couldn't save bookmark.",
   "circles_bookmarks_move_failed": "Couldn't move bookmark.",
-  "circles_bookmarks_remove_failed": "Couldn't remove bookmark."
+  "circles_bookmarks_remove_failed": "Couldn't remove bookmark.",
+  "circles_resource_private_reintersect": "Private {noun}"
 }

@@ -1,12 +1,18 @@
 import type { FoundPerson } from "@reintersect/agent-memory";
 import type {
   SearchAnswerFact,
+  SearchAnswerLink,
   SearchAnswerPassage,
   SearchAnswerPerson,
 } from "@reintersect/agent-memory/prompts";
 import type { MemoryKind } from "@reintersect/agent-memory/schema";
 import type { AgentMessageHit } from "@reintersect/effect/services";
-import type { SearchAnswerCitation, SearchAnswerDecisionCitation } from "#schema/index";
+import type {
+  SearchAnswerCitation,
+  SearchAnswerDecisionCitation,
+  SearchAnswerLinkCitation,
+} from "#schema/index";
+import type { LinkHit } from "#searchAnswer/links";
 import { parseAnswerCitations } from "@reintersect/agent-memory/prompts";
 import { getConversationPermalink } from "@reintersect/effect/schema";
 import { agentMessagePermalink } from "@reintersect/effect/services";
@@ -40,6 +46,7 @@ export interface SearchAnswerDecision {
 export interface SearchAnswerSourcesOptions {
   readonly conversations: ReadonlyArray<AgentMessageHit>;
   readonly decisions: HashMap.HashMap<string, SearchAnswerDecision>;
+  readonly links: ReadonlyArray<LinkHit>;
   readonly memories: ReadonlyArray<SearchAnswerMemory>;
   readonly people: ReadonlyArray<FoundPerson>;
   readonly teamSlugs: HashMap.HashMap<string, string>;
@@ -107,6 +114,25 @@ const memoryCitation = (
     }),
   );
 
+const linkCitation = ({
+  connectorResourceId,
+  favicon,
+  siteName,
+  snippet,
+  title,
+  url,
+  webPageId,
+}: LinkHit): SearchAnswerLinkCitation => ({
+  kind: "link",
+  connectorResourceId,
+  webPageId,
+  url,
+  title,
+  siteName,
+  ...(snippet.length === 0 ? {} : { snippet }),
+  ...(favicon === undefined ? {} : { favicon }),
+});
+
 const personFacts = (people: ReadonlyArray<FoundPerson>) =>
   Array.flatMap(people, ({ facts }) => Array.take(facts, PERSON_FACT_LIMIT));
 
@@ -121,6 +147,7 @@ const answerPerson = ({ name, relations }: FoundPerson) =>
 export const searchAnswerSources = ({
   conversations,
   decisions,
+  links,
   memories,
   people,
   teamSlugs,
@@ -150,6 +177,7 @@ export const searchAnswerSources = ({
             } satisfies SearchAnswerCitation,
           ] as const,
       ),
+      ...links.map((link) => [`l:${link.connectorResourceId}`, linkCitation(link)] as const),
     ]),
     facts: factMemories.map(
       ({ createdAt, id, text }): SearchAnswerFact => ({
@@ -164,6 +192,14 @@ export const searchAnswerSources = ({
         id: hit.conversationId,
         snippet: hit.snippet,
         title: hit.title,
+      }),
+    ),
+    links: links.map(
+      ({ connectorResourceId, siteName, snippet, title }): SearchAnswerLink => ({
+        id: connectorResourceId,
+        siteName,
+        snippet,
+        title,
       }),
     ),
     people: Array.filterMap(people, answerPerson),

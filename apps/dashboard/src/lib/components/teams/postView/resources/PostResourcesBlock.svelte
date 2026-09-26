@@ -5,7 +5,9 @@
   import {
     ConnectorResourceLinearDetailsSchema,
     connectorResourceLabel,
+    referenceDetailsOfRecord,
   } from "@reintersect/effect/schema";
+  import { connectorRecordOfRow } from "@reintersect/tiptap-svelte";
   import { Option, Schema } from "effect";
 
   const OPEN_ROW_LIMIT = 8;
@@ -27,6 +29,11 @@
           : { stateType: null, stateColor: null },
     });
 
+  const referenceDetailsOf = (resource: LinkedResource["resource"]) =>
+    resource
+      ? Option.getOrUndefined(referenceDetailsOfRecord(connectorRecordOfRow(resource)))
+      : undefined;
+
   const resourceRow = (resource: LinkedResource, group: PostResourceGroup): ResourceRow => ({
     provider: resource.provider,
     externalRef: resource.externalRef,
@@ -36,6 +43,7 @@
     state: resource.resource?.state ?? null,
     ...linearWorkflowState(resource.resource?.details),
     synced: resource.resource?.syncedAt !== null && resource.resource?.syncedAt !== undefined,
+    details: referenceDetailsOf(resource.resource),
     group,
     chip: CHIP_STATES[resource.boundBy],
     reason: resource.reason,

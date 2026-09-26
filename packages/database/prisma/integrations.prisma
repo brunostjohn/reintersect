@@ -178,6 +178,55 @@ model WorkspaceIntegrationWorkspaceLink {
   @@unique([organizationId, provider, externalId])
 }
 
+enum ConnectorResourceProvider {
+  Github
+  Linear
+  Granola
+  Web
+  Reintersect
+}
+
+enum ReferenceOccurrenceSource {
+  post
+  reply
+  agent_message
+  bookmark
+}
+
+enum ReferenceForm {
+  link
+  chip
+  block
+  cite
+  search_source
+  bookmark
+}
+
+enum ReferenceContextStatus {
+  pending
+  ready
+  skipped
+  failed
+}
+
+enum ReferenceContextReason {
+  title_says_it
+  thread_too_thin
+  page_unrelated
+  nothing_to_add
+  record_gone
+  no_content
+  post_cap
+  workspace_cap
+  generation
+  timeout
+  invariant_sentences
+  invariant_length
+  invariant_title
+  invariant_banned
+  invariant_empty
+}
+
 enum PostResourceBoundBy {
   post
   tool
@@ -187,10 +236,10 @@ enum PostResourceBoundBy {
 }
 
 model ConnectorResource {
-  id                 String                  @id @default(cuid())
+  id                 String                    @id @default(cuid())
   organizationId     String
-  organization       Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  provider           IntegrationProvider
+  organization       Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider           ConnectorResourceProvider
   externalRef        String
   url                String
   title              String
@@ -204,40 +253,106 @@ model ConnectorResource {
   details            Json
   syncedAt           DateTime?
   resolveAttemptedAt DateTime?
-  resolveAttempts    Int                     @default(0)
+  resolveAttempts    Int                       @default(0)
   goneAt             DateTime?
+  webPageId          String?
+  webPage            WebPage?                  @relation(fields: [webPageId], references: [id], onDelete: SetNull)
   provenance         AgentMemoryProvenance[]
   postResources      PostResource[]
-  createdAt          DateTime                @default(now())
-  updatedAt          DateTime                @updatedAt
+  occurrences        ReferenceOccurrence[]
+  contexts           ReferenceContext[]
+  createdAt          DateTime                  @default(now())
+  updatedAt          DateTime                  @updatedAt
 
   @@unique([organizationId, externalRef])
   @@index([syncedAt, resolveAttemptedAt])
   @@index([goneAt])
+  @@index([webPageId])
 }
 
 model PostResource {
-  id             String               @id @default(cuid())
+  id             String                    @id @default(cuid())
   organizationId String
-  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   postId         String
-  post           TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
-  provider       IntegrationProvider
+  post           TeamMessageBoardPost      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  provider       ConnectorResourceProvider
   externalRef    String
-  resource       ConnectorResource    @relation(fields: [organizationId, externalRef], references: [organizationId, externalRef], onDelete: Cascade)
+  resource       ConnectorResource         @relation(fields: [organizationId, externalRef], references: [organizationId, externalRef], onDelete: Cascade)
   boundBy        PostResourceBoundBy
   nodeTitle      String?
   score          Float?
   reason         String?
   dismissedAt    DateTime?
   dismissedById  String?
-  dismissedBy    Member?              @relation(fields: [dismissedById], references: [id], onDelete: SetNull)
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  dismissedBy    Member?                   @relation(fields: [dismissedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime                  @default(now())
+  updatedAt      DateTime                  @updatedAt
 
   @@unique([postId, externalRef])
   @@index([organizationId, externalRef])
   @@index([dismissedById])
+}
+
+model ReferenceOccurrence {
+  id                  String                       @id @default(cuid())
+  organizationId      String
+  organization        Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider            ConnectorResourceProvider
+  externalRef         String
+  resource            ConnectorResource            @relation(fields: [organizationId, externalRef], references: [organizationId, externalRef], onDelete: Cascade)
+  sourceKind          ReferenceOccurrenceSource
+  sourceId            String
+  postId              String?
+  post                TeamMessageBoardPost?        @relation(fields: [postId], references: [id], onDelete: Cascade)
+  replyId             String?
+  reply               TeamMessageBoardPostComment? @relation(fields: [replyId], references: [id], onDelete: Cascade)
+  agentConversationId String?
+  agentConversation   MemberAgentConversation?     @relation(fields: [agentConversationId], references: [id], onDelete: Cascade)
+  teamBookmarkId      String?
+  teamBookmark        TeamBookmark?                @relation(fields: [teamBookmarkId], references: [id], onDelete: Cascade)
+  authorMemberId      String?
+  authorMember        Member?                      @relation(fields: [authorMemberId], references: [id], onDelete: SetNull)
+  form                ReferenceForm
+  position            Int
+  createdAt           DateTime                     @default(now())
+  updatedAt           DateTime                     @updatedAt
+
+  @@unique([sourceKind, sourceId, externalRef])
+  @@index([organizationId, externalRef])
+  @@index([postId])
+  @@index([agentConversationId])
+  @@index([teamBookmarkId])
+}
+
+model ReferenceContext {
+  id             String                       @id @default(cuid())
+  organizationId String
+  organization   Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  postId         String
+  post           TeamMessageBoardPost         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  commentId      String?
+  comment        TeamMessageBoardPostComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  hostKey        String
+  provider       ConnectorResourceProvider
+  externalRef    String
+  resource       ConnectorResource            @relation(fields: [organizationId, externalRef], references: [organizationId, externalRef], onDelete: Cascade)
+  status         ReferenceContextStatus       @default(pending)
+  reason         ReferenceContextReason?
+  line           String?
+  quote          String?
+  model          String?
+  promptVersion  String?
+  recordRevision String?
+  attempts       Int                          @default(0)
+  generatedAt    DateTime?
+  createdAt      DateTime                     @default(now())
+  updatedAt      DateTime                     @updatedAt
+
+  @@unique([postId, hostKey, externalRef])
+  @@index([organizationId, externalRef])
+  @@index([organizationId, generatedAt])
+  @@index([commentId])
 }
 
 model ConnectorWriteBack {

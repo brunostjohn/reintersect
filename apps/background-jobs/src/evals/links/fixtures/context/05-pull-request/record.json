@@ -1,0 +1,52 @@
+{
+  "provider": "github",
+  "externalRef": "github:pr:reintersect/reintersect#1734",
+  "url": "https://github.com/reintersect/reintersect/pull/1734",
+  "title": "Debounce search input and cap the first page at 20 results",
+  "description": "Search fired a request on every keystroke and asked for 100 results each time. This waits 150 ms after typing stops and asks for the first 20 results, loading more as you scroll. On the large seed workspace, time to first result drops from 2.4 seconds to 0.4 seconds.",
+  "state": "open",
+  "authorName": "Felix Krause",
+  "details": {
+    "provider": "github",
+    "kind": "pull_request",
+    "identifier": "reintersect/reintersect#1734",
+    "url": "https://github.com/reintersect/reintersect/pull/1734",
+    "title": "Debounce search input and cap the first page at 20 results",
+    "description": "Search fired a request on every keystroke and asked for 100 results each time. This waits 150 ms after typing stops and asks for the first 20 results, loading more as you scroll. On the large seed workspace, time to first result drops from 2.4 seconds to 0.4 seconds.",
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "number": 1734,
+    "state": "open",
+    "draft": false,
+    "author": "felixkrause",
+    "baseBranch": "dev",
+    "headBranch": "search-debounce",
+    "additions": 96,
+    "deletions": 31,
+    "changedFiles": 4,
+    "checks": {
+      "runUrl": "https://github.com/reintersect/reintersect/actions/runs/18240011122",
+      "total": 6,
+      "failing": 0,
+      "running": 0
+    },
+    "updatedAt": "2026-09-24T18:10:00.000Z",
+    "createdAt": "2026-09-24T16:02:00.000Z",
+    "mergedAt": null,
+    "closedAt": null,
+    "labels": [
+      {
+        "name": "search",
+        "color": "0e8a16"
+      }
+    ],
+    "requestedReviewers": ["inesmoura"],
+    "reviewDecision": "review_required",
+    "reviewers": [],
+    "mergeableState": "clean",
+    "milestone": null,
+    "headSha": "a91c3e0",
+    "commentCount": 1
+  },
+  "body": null
+}

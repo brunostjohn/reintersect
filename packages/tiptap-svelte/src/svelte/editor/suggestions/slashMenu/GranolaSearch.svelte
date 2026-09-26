@@ -13,7 +13,7 @@
   import SuggestionScrollArea from "#svelte/editor/suggestions/SuggestionScrollArea.svelte";
   import GranolaAvatarStack from "#svelte/nodes/externalReference/GranolaAvatarStack.svelte";
   import { useGranolaMembers } from "#svelte/nodes/externalReference/granolaMembers.svelte.ts";
-  import { REFERENCE_CARD_CHIP_CLASS } from "#svelte/nodes/externalReference/visual.ts";
+  import { REFERENCE_TAG_CLASS } from "#svelte/nodes/externalReference/visual.ts";
   import { highlightSubsequence } from "#svelte/nodes/mention/suggestionState.svelte.ts";
   import { recordReferencePick } from "./referenceFrecency";
   import { granolaSearchQuery } from "./searchQueries";
@@ -80,7 +80,7 @@
       term: normalizedQuery,
       externalRef: note.externalRef,
     });
-    adapter.onReferenceInserted?.({ provider: "granola", source: "search" });
+    adapter.onReferenceInserted?.({ provider: "granola", source: "search", display: "chip" });
     dismiss();
   };
 
@@ -130,7 +130,10 @@
                     </span>
                   {/if}
                   {#each note.meta.folders as folder (folder)}
-                    <span class="{REFERENCE_CARD_CHIP_CLASS} gap-1" title={folder}>
+                    <span
+                      class={cn(REFERENCE_TAG_CLASS, "max-w-[16ch] bg-muted text-muted-foreground")}
+                      title={folder}
+                    >
                       <Folder class="size-3 shrink-0" aria-hidden="true" />
                       <span class="truncate">{folder}</span>
                     </span>

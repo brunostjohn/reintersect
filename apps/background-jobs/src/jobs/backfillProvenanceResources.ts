@@ -1,3 +1,4 @@
+import type { ConnectorResourceProviderValue } from "@reintersect/effect/schema";
 import { PrismaService } from "@reintersect/database";
 import {
   connectorProviderOfRef,
@@ -29,7 +30,7 @@ interface LinkReferenceOptions {
   readonly organizationId: string;
   readonly reference: {
     readonly externalRef: string;
-    readonly provider: "Github" | "Granola" | "Linear";
+    readonly provider: ConnectorResourceProviderValue;
     readonly url: string;
   };
 }

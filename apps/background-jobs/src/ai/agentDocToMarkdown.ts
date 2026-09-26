@@ -118,6 +118,7 @@ const blockToMarkdown = (node: JSONContent): string => {
   if (isQuoteNode(node)) return quoteToMarkdown(node);
   if (node.type === "bulletList" || node.type === "orderedList") return listToMarkdown(node);
   if (node.type === "paragraph") return (node.content ?? []).map(inlineToMarkdown).join("");
+  if (node.type === "referenceBlock") return externalReferenceToken(node.attrs);
   if (
     node.type === "text" ||
     node.type === "mention" ||

@@ -192,6 +192,7 @@ Important domains:
 - `waitlist.prisma`: waitlist entries.
 - `agentMemory.prisma`: agent memory facts, their provenance, and the scope profiles.
 - `appStreams.prisma`: actors, app streams, their signing nonces, and per-member stream subscriptions.
+- `web.prisma`: the global web page crawl cache, page bodies, and favicons.
 
 ## Agent memory models
 
@@ -299,6 +300,31 @@ app conversations; the event materializer and verifier must apply the same rule.
 the first member engagement with an unpromoted app conversation (a reaction, a 15 second visible
 dwell, a copied link, or a full agent read). It makes the conversation eligible for memory
 extraction without promoting it, so it adds no feed event or activity row.
+
+## Web pages and reference models
+
+References to web pages and to Reintersect's own conversations, decisions, and agent chats share
+the connector record tables, so the provider column of `ConnectorResource`, `PostResource`,
+`ReferenceOccurrence`, and `ReferenceContext` is a separate `ConnectorResourceProvider` enum
+(`Github`, `Linear`, `Granola`, `Web`, `Reintersect`). `IntegrationProvider` is unchanged, so
+connections, adapters, and settings never see a provider that has no integration behind it.
+`ConnectorResource` gains a nullable `webPageId` (indexed, `SetNull`) for a `Web` record.
+
+| Model | Holds |
+| --- | --- |
+| `WebPage` (`web.prisma`) | The global crawl cache, one row per `normalizedUrl` across every workspace: urls, `status` (`WebPageStatus`: `Pending`, `Ready`, `Failed`), `failure` (`WebPageFailure`: `invalid`, `blocked`, `timeout`, `unreachable`, `upstream_status`, `not_found`, `too_large`, `unsupported`) and `upstreamStatus`, page metadata, the agent's `seedTitle` and `seedPublishedAt`, the stored image key, size, and `imageTransformedAt`, `faviconId`, `contentHash`, `version`, `attempts`, and `fetchedAt`, indexed on `(status, fetchedAt)`. |
+| `WebPageContent` | The readable body of one page, keyed by `webPageId` with `Cascade`: `version`, `text`, `source` (`WebPageContentSource`: `firecrawl`, `readability`, `pdf`), `truncated`, `fetchedAt`. |
+| `WebFavicon` | One icon per `host`: source url, stored key, size, `transformedAt`, failure, and attempts. |
+| `ReferenceOccurrence` (`integrations.prisma`) | Where a ref appears: `sourceKind` (`ReferenceOccurrenceSource`: `post`, `reply`, `agent_message`, `bookmark`) and `sourceId`, the optional post, reply, agent conversation, and circle bookmark (all `Cascade`), the author (`SetNull`), `form` (`ReferenceForm`: `link`, `chip`, `block`, `cite`, `search_source`, `bookmark`), and `position`, unique on `(sourceKind, sourceId, externalRef)` and pointing at its record through `(organizationId, externalRef)`. |
+| `ReferenceContext` | The "Why it matters" line of one block: post, optional comment, `hostKey` (`post` or the comment id), the ref, `status` (`ReferenceContextStatus`: `pending`, `ready`, `skipped`, `failed`), `reason` (`ReferenceContextReason`: the four model skips, `record_gone`, `no_content`, `post_cap`, `workspace_cap`, `generation`, `timeout`, and the five `invariant_*` codes), `line`, `quote`, `model`, `promptVersion`, `recordRevision`, `attempts`, and `generatedAt`, unique on `(postId, hostKey, externalRef)`. |
+
+`WebPage`, `WebPageContent`, `WebFavicon`, and `ReferenceOccurrence` are in `excludeTables`; a
+workspace reads a page only through its own `ConnectorResource` row. `ReferenceContext` syncs to
+Zero for the block's line. The four hand-written migrations are
+`20261007120000_connector_resource_provider` (the new enum and a `USING ::text::` column retype),
+`20261007120100_web_pages`, `20261007120200_reference_occurrences`, and
+`20261007120300_reference_contexts`. The workspace snapshot keeps `ReferenceOccurrence` and
+`ReferenceContext` as organization-owned tables and leaves the three global web tables out.
 
 ## Memory access predicates
 

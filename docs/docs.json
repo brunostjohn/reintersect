@@ -54,6 +54,7 @@
               "architecture/frontend",
               "architecture/local-editor-drafts",
               "architecture/external-references",
+              "architecture/references",
               "architecture/realtime",
               "architecture/rivet"
             ]

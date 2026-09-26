@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
-import { projectDocumentSegments } from "#isomorphic/projection.ts";
+import { makeReferenceBlockNode } from "#isomorphic/externalReference/referenceBlock.ts";
+import { projectDocumentSegments, projectPreviewSegments } from "#isomorphic/projection.ts";
 
 const document: JSONContent = {
   type: "doc",
@@ -149,5 +150,31 @@ describe("projectDocumentSegments", () => {
     });
 
     expect(segments).toContainEqual({ type: "text", text: "👍" });
+  });
+
+  it("projects a reference block as the chip text on its own line", () => {
+    const url = "https://github.com/acme/repo/pull/123";
+    const content = {
+      type: "doc",
+      content: [
+        makeReferenceBlockNode({
+          provider: "github",
+          identifier: "acme/repo#123",
+          url,
+          title: null,
+        }),
+      ],
+    };
+
+    expect(projectDocumentSegments(content)).toEqual([
+      { type: "text", text: `acme/repo#123 (${url})\n` },
+    ]);
+    expect(projectPreviewSegments(content)).toEqual([
+      {
+        type: "text",
+        text: `acme/repo#123 (${url})\n`,
+        marks: { bold: false, italic: false, strike: false, code: false },
+      },
+    ]);
   });
 });

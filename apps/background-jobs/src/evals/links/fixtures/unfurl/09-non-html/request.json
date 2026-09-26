@@ -1,0 +1,5 @@
+{
+  "url": "https://api.example/v1/status",
+  "status": 200,
+  "contentType": "application/json"
+}

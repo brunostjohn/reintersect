@@ -830,5 +830,108 @@
         }
       }
     }
+  },
+  {
+    "name": "links",
+    "settings": {
+      "displayedAttributes": [
+        "connectorResourceId",
+        "description",
+        "excerpt",
+        "externalRef",
+        "faviconId",
+        "faviconKey",
+        "firstSharedAt",
+        "host",
+        "id",
+        "lastSharedAt",
+        "orgId",
+        "publishedAt",
+        "sharedByMemberIds",
+        "siteName",
+        "thumbnailUrl",
+        "title",
+        "url",
+        "webPageId"
+      ],
+      "distinctAttribute": "dedupeKey",
+      "filterableAttributes": [
+        "id",
+        "orgId",
+        "dedupeKey",
+        "host",
+        "memberIds",
+        "circleIds",
+        "sharedByMemberIds",
+        "lastSharedAt"
+      ],
+      "searchableAttributes": ["title", "siteName", "host", "description", "excerpt"],
+      "sortableAttributes": ["lastSharedAt"]
+    },
+    "embedder": {
+      "name": "links-multimodal",
+      "settings": {
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/multimodalembeddings",
+        "request": {
+          "inputs": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-multimodal-3.5",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{{doc.embeddingText | truncatewords: 250}}"
+                }
+              ]
+            }
+          },
+          "image": {
+            "value": {
+              "content": [
+                {
+                  "type": "image_url",
+                  "image_url": "{{doc.thumbnailUrl}}"
+                }
+              ]
+            }
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{{q}}"
+                }
+              ]
+            }
+          },
+          "image": {
+            "value": {
+              "content": [
+                {
+                  "type": "image_base64",
+                  "image_base64": "data:{{media.image.mime}};base64,{{media.image.data}}"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
   }
 ]

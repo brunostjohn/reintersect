@@ -1,0 +1,38 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "github",
+    "kind": "run",
+    "identifier": "reintersect/reintersect#run-18231940211",
+    "url": "https://github.com/reintersect/reintersect/actions/runs/18231940211",
+    "title": "Workflow #4812",
+    "description": null,
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "runId": 18231940211,
+    "runNumber": 4812,
+    "workflowName": null,
+    "status": "in_progress",
+    "conclusion": null,
+    "event": "pull_request",
+    "actor": "brunostjohn",
+    "headBranch": "dev",
+    "headSha": "f33d5e275a1c0b9e8d7f6a5b4c3d2e1f00112233",
+    "startedAt": "2026-09-25T13:56:00.000Z",
+    "completedAt": null,
+    "durationMs": null,
+    "pullRequest": 1712,
+    "jobs": [],
+    "totalJobs": null,
+    "jobsUnavailable": true,
+    "updatedAt": "2026-09-25T13:56:00.000Z",
+    "attempt": 1,
+    "headCommitMessage": "feat(effect): link image ladders"
+  },
+  "expected": {
+    "text": "Checks running on dev…",
+    "tone": "progress",
+    "live": true,
+    "since": "2026-09-25T13:56:00.000Z"
+  }
+}

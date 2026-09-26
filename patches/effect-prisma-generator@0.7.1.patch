@@ -1,0 +1,81 @@
+diff --git a/dist/index.js b/dist/index.js
+index d49f8ee5dd7c2d3945023dd6f0c7f2585b20428f..6c19385a1b8986425d744e65df1dfd17e5585614 100755
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -79,7 +79,7 @@ function generateModelOperations(models) {
+         .map((model) => {
+         const modelName = model.name;
+         const modelNameCamel = toCamelCase(modelName);
+-        return `    ${modelNameCamel}: {
++        return `const ${modelNameCamel}Delegate = (client: PrismaClient) => ({
+       findUnique: <T extends Prisma.${modelName}FindUniqueArgs>(args: Prisma.SelectSubset<T, Prisma.${modelName}FindUniqueArgs>) =>
+         Effect.flatMap(clientOrTx(client), client =>
+           Effect.tryPromise({
+@@ -287,13 +287,20 @@ function generateModelOperations(models) {
+             catch: (error) => mapFindError(error, "groupBy", "${modelName}")
+           }),
+         ),
+-    }`;
++})
++export type ${modelName}Delegate = ReturnType<typeof ${modelNameCamel}Delegate>`;
+     })
+-        .join(",\n\n");
++        .join("\n\n");
+ }
+ async function generateUnifiedService(models, outputPath, clientImportPath) {
+     const rawSqlOperations = generateRawSqlOperations();
+     const modelOperations = generateModelOperations(models);
++    const interfaceMembers = models
++        .map((model) => `  readonly ${toCamelCase(model.name)}: ${model.name}Delegate`)
++        .join("\n");
++    const serviceMembers = models
++        .map((model) => `    ${toCamelCase(model.name)}: ${toCamelCase(model.name)}Delegate(client),`)
++        .join("\n");
+     const serviceContent = `${header}
+ import { Cause, Context, Data, Effect, Exit, Option, Runtime } from "effect"
+ import { Service } from "effect/Effect"
+@@ -657,10 +664,25 @@ const clientOrTx = (client: PrismaClient) => Effect.map(
+   Option.getOrElse(() => client),
+ );
+ 
+-export class PrismaService extends Service<PrismaService>()("PrismaService", {
+-  effect: Effect.gen(function* () {
+-    const client = yield* PrismaClientService;
+-    return {
++${modelOperations}
++
++export interface PrismaServiceShape {
++  readonly $transaction: <A, E, R>(
++    effect: Effect.Effect<A, E, R>,
++    options?: {
++      maxWait?: number
++      timeout?: number
++      isolationLevel?: Prisma.TransactionIsolationLevel
++    }
++  ) => Effect.Effect<A, E, R>
++  readonly $executeRaw: (args: Prisma.Sql | [Prisma.Sql, ...any[]]) => Effect.Effect<number, PrismaError>
++  readonly $executeRawUnsafe: (query: string, ...values: any[]) => Effect.Effect<number, PrismaError>
++  readonly $queryRaw: (args: Prisma.Sql | [Prisma.Sql, ...any[]]) => Effect.Effect<unknown, PrismaError>
++  readonly $queryRawUnsafe: (query: string, ...values: any[]) => Effect.Effect<unknown, PrismaError>
++${interfaceMembers}
++}
++
++const makePrismaService = (client: PrismaClient): PrismaServiceShape => ({
+       $transaction: <A, E, R>(
+         effect: Effect.Effect<A, E, R>,
+         options?: {
+@@ -691,9 +713,11 @@ export class PrismaService extends Service<PrismaService>()("PrismaService", {
+         }),
+       ${rawSqlOperations}
+ 
+-      ${modelOperations}
+-    }
+-  })
++${serviceMembers}
++})
++
++export class PrismaService extends Service<PrismaService>()("PrismaService", {
++  effect: Effect.map(PrismaClientService, makePrismaService),
+ }) {}
+ `;
+     await promises_1.default.writeFile(outputPath, serviceContent);

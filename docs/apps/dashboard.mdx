@@ -517,7 +517,8 @@ see
   actions). The FLIP in `createRowMotion` measures each row's top and its first child's left, so a
   row whose indent changes (moving in or out of a folder at the folder's bottom edge, where its
   vertical position stays put) slides horizontally instead of snapping. When a drag ends the list
-  blurs the focused row control so the hover-or-focus actions button hides again.
+  blurs the focused row control, and the actions button reveals only for keyboard focus
+  (`group-has-[:focus-visible]/row`), so a mouse click or a drop never leaves it showing.
   Dragging a row shows a preview built from the row itself on a
   popover-coloured card (`$lib/dnd/dragPreview.ts` rasterizes the row's images so the snapshot is
   complete), the drag state keeps the last sibling placement while the pointer sits in a folder's
@@ -529,9 +530,20 @@ see
   gap still commits the previewed drop. sveltednd ships a global
   stylesheet whose `drop-before`/`drop-after` pseudo-elements draw a blue line and hands the "after"
   marker to the next DOM sibling, so the list, every row and the add row carry
-  `DROP_INDICATOR_RESET_CLASS`. Drag is off on phones. A row shows its emoji, or else a favicon from
-  `$lib/favicon.ts`, which builds a Google favicon service URL from the hostname at render time;
-  no favicon is stored. Links to another origin open in a new tab. Below `xl` the sidebar is
+  `DROP_INDICATOR_RESET_CLASS`. Drag is off on phones. A row shows its emoji, or else the stored
+  favicon of the saved page's host, with a link icon when there is none or the image fails to load.
+  Saving a web or provider link makes the backend upsert a workspace `connectorResource` (provider
+  `Web`, `externalRef` `webRef(normalizeLinkUrl(href))`) and crawl it; `useCircleBookmarks` runs one
+  `queries.connectorResources.byRefs` subscription per list for the link rows' refs
+  (`bookmarkFavicons.ts` classifies, normalizes and dedupes them), decodes each row's web
+  `details`, and exposes `faviconFor(href)`, which `BookmarkIcon` renders through
+  `faviconSrc`/`faviconSrcset` from `@reintersect/tiptap-svelte`. Playgrounds fake the rows with a
+  `resources` option or through the `connectorResources.byRefs` materialize stub. In the add
+  dialog, leaving the link field prefills an empty name with the hostname at once, resolves the
+  link through the external reference adapter so the backend seeds the record and starts the
+  crawl, and watches that record through `queries.connectorResources.byRef`; once the crawl is
+  ready its page title replaces the name, as long as the name is still empty or still the value the
+  form filled last (`nextBookmarkName`), so a name the person typed is never overwritten. Links to another origin open in a new tab. Below `xl` the sidebar is
   hidden and `BookmarkChipsStrip` renders under the circle header instead: a horizontally
   scrollable row of root bookmarks as chips, with a trailing add chip for managers. A folder chip
   opens `BookmarkFolderDrawer`, a bottom drawer listing that folder's links. The circle ⋯ menu
@@ -575,8 +587,8 @@ see
   `externalReference` node the slash search inserts, followed by a space, at the end of whatever
   the composer already holds, focuses it and scrolls it into view. The node is titled with the
   binding's `nodeTitle` when it has one, else the record's title, so a reply carries the name the
-  conversation saved. It captures `external_reference_inserted` with the target's provider and
-  `source: resource_ledger`, the same event the slash search captures.
+  conversation saved. It captures `external_reference_inserted` with the target's provider,
+  `source: resource_ledger` and `display: chip`, the same event the slash search captures.
 
   A linked conversation row offers the same pair. Insert into reply puts a `post` mention node,
   built from the row's `postId`, title, circle emoji and circle name, through
@@ -967,7 +979,8 @@ The gate is the same shared `looksLikeQuestion` the ranking uses, so a one or tw
 bare question mark never asks. A 204 from `Search.searchAnswer` renders nothing at all, a failed request
 renders the card with one Try again button, and nothing is drawn while the first answer is being
 written. Citations render as source rows, except a decision citation, which renders the published
-decision card and is left out when the member cannot read that conversation. Clicking any citation
+decision card and is left out when the member cannot read that conversation, and a `link` citation,
+which renders the compact `ReferenceChip` with the citation's title and site as its fallback. Clicking any citation
 closes the palette (`dialogHandoff.settle()` then `paletteState.close()`) and follows the permalink.
 
 Keys: Enter opens the highlighted row, Tab and Shift+Tab cycle categories, `Mod+Enter` hands the
@@ -981,6 +994,12 @@ the recorded post's circle, or to the agent chat for an attachment; a file with 
 recents. The `searches` query only hydrates a recorded post in an accessible circle and a recorded file
 that is the member's own non-agent upload or an attachment in an accessible agent chat. Mentions read
 the relation-free `searchHistory` query for frecency.
+
+The Links category (`links`, kinds `["link"]`, index `links`, also in Everything) lists pages people
+shared. `LinkRow` shows a 32 px thumbnail from the hit's `thumbnailUrl` (present only in production), else
+the host's favicon from the hit's `faviconId` and `faviconKey`, else a globe, then the title, and the site with a snippet, and
+picking one opens the page in a new tab through `openUrlInNewContext`, closes the palette, and
+records the pick with `type: "link"`.
 
 File rows show the caption, the cropped extracted-text excerpt, or the file type as their second line,
 followed by the circle name or "Agent chat". An image hit's 32 px thumbnail is the 320 px `webp`
@@ -1202,7 +1221,43 @@ member has no personal GitHub connection.
 `settingsHref(provider)` returns `/settings/workspace/integrations` to admins and owners only, and
 `accountSettingsHref` returns `/settings/agents/connectors` for `linear` and for `github`, the two
 providers with a personal connection to link; Granola has none, so it stays undefined.
-`onReferenceInserted` sends `external_reference_inserted` with just the provider and the source.
+`onReferenceInserted` sends `external_reference_inserted` with the provider, the source, the display
+the reference landed in, and the paste menu's `method` when there was one;
+`onReferenceDisplayChanged` sends `reference_display_changed`, and `onReferencePreviewOpened` sends
+`reference_preview_opened` for an editor chip.
+
+Web and Reintersect references ride the same adapter. Their `scopeKey` is only the workspace, the
+member, and the provider, since no connection stands behind them. `appOrigins` is the dashboard
+origin plus `https://app.reintersect.com`, and `parseAppUrl` runs `parseReintersectReferenceUrl`
+over them, so a pasted or hovered conversation, decision (`#decision-<id>`), or agent chat url
+becomes a Reintersect reference instead of a mention. A web `resolve` can come back
+`ExternalReferenceRateLimited` from the per-member hover budget, which the provider cooldown records
+like any other.
+
+The hosts around the editor:
+
+- **Paste menu and blocks.** Post and reply composers get the paste menu and the block from the
+  posts and comments presets. `PostView` calls `providePostReferenceHost`, which holds the one
+  `referenceContexts.forPost` subscription, and `Reply` and `Subreply` call
+  `provideReplyReferenceHost` so their blocks read their own lines. `useDecisionPermalink` scrolls a
+  `#decision-<id>` link to the decision block once the conversation has one.
+- **Hover.** Plain links in rendered posts, replies, and decisions get the link hover card through
+  `MaybeStaticContent`, and in the editor through the presets.
+- **Agent chips.** `MdxCite` and `WebSearchSources` render `ReferenceChip size="compact"` with a
+  `fallback` from the message's own search results, so a cited page shows its title before the crawl
+  lands, and capture `reference_preview_opened` with `opened_from: "cite"` or `"web_search"`. Ordinary
+  Markdown links in a reply are unchanged.
+- **Ledger.** A `PostResourceRow` leads with `ReferenceGlyph` (fed the record's projected details, so a
+  web row shows the stored favicon) and, on desktop, a `LinkPreviewHost` on the lead link, captures
+  `reference_preview_opened` with `opened_from: "ledger"`, and names its open action by kind
+  (`openResourceLabel`). A Reintersect row shows no identifier and takes its title from
+  `useReintersectReference` (the live conversation, decision, or agent chat title, or "Private
+  conversation"), because its record row holds ids only. Plain web links never reach the ledger, because the bind job
+  gives them no binding.
+- **Palette.** The Links category, `LinkRow` (the stored page image in the leading box with the
+  favicon beside the site name, or the favicon alone as the image when the page has none), and the
+  answer card's `link` citations, which lead with the favicon when the document carries one and
+  show the page title as a plain link; see [Search palette](#search-palette).
 
 Granola notes ride the same adapter with less of it. `resolve` answers a `/t/<token>` share target
 with the note's canonical `/d/<id>` url, which is what lets a pasted share link in a post or reply
@@ -1517,7 +1572,8 @@ Current event groups:
 | Search | `search_performed` (`filter`, `query_length`, `result_count`, `search_mode`, `search_surface`), `empty_state_shown` (`kind: "search_results"`) | A palette query settles in its final mode (`hybrid`, or `keyword` when hybrid is unavailable) for a second; the empty-state event follows when it has no content results. Each workspace, filter, and query is counted once per app session. The agent conversation list captures the same event with `search_surface: "agent_conversations"`. |
 | Search palette | `search_palette_opened` (`entrypoint: "keyboard_shortcut" \| "sidebar" \| "top_bar" \| "app_shortcut"`, `palette_category`) | The palette opens. |
 | Search agent hand-off | `search_agent_asked` (`query_length`, `question_detected`, `search_mode`) | The Ask row or `Mod+Enter` starts an agent conversation from the palette. |
-| Search answer | `search_answer_shown` (`query_length`, `search_surface`, `citation_count`, `memory_citation_count`, `conversation_citation_count`, `latency_ms`, `model_provider`, `prompt_version`), `search_answer_clicked` (`citation_kind`, `position`, `query_length`, `search_surface`) | The palette answer card settles with an answer, once per query; the click event fires when a member opens a citation. Both carry `search_surface: "palette"`. |
+| Search answer | `search_answer_shown` (`query_length`, `search_surface`, `citation_count`, `memory_citation_count`, `conversation_citation_count`, `link_citation_count`, `latency_ms`, `model_provider`, `prompt_version`), `search_answer_clicked` (`citation_kind`, `position`, `query_length`, `search_surface`) | The palette answer card settles with an answer, once per query; the click event fires when a member opens a citation. Both carry `search_surface: "palette"`. |
+| References | `external_reference_inserted` (`provider`, `source`, `display: "link" \| "chip" \| "block"`, optional `method: "keyboard" \| "pointer" \| "escape" \| "outside" \| "typed_through"`), `reference_display_changed` (`provider`, `from`, `to`), `reference_preview_opened` (`provider`, `opened_from: "chip" \| "link_mark" \| "cite" \| "web_search" \| "ledger" \| "answer"`) | A reference lands in a composer in its chosen display, a member switches a reference between link, chip and block, or opens its preview. `provider` is one of `github`, `linear`, `granola`, `web` or `reintersect`; no event carries a URL or title. |
 | Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results" \| "app_streams" \| "app_stream_conversations"`; `is_admin` on `app_streams`) | A primary empty state mounts. `app_streams` is the Apps page with no streams; `app_stream_conversations` is an empty conversation list. |
 | App streams | `app_streams_opened` (`target_circle_id`, `stream_count`, `subscribed_count`, `unseen_count`) | The Apps page settles its unseen counts, once per circle per app session. |
 | Favorites | `favorite_added`, `favorite_removed`, `favorite_moved` (`method: "drag" \| "menu"`, `from_index`, `to_index`) | A member pins, unpins, or reorders a circle, person, or agent conversation in the sidebar Favorites group; every event carries `target_kind`, `target_id`, and the resulting `favorite_count`. |

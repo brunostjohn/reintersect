@@ -12,6 +12,7 @@ import type {
   CommentsIndexDocument,
   DecisionsIndexDocument,
   EntitiesIndexDocument,
+  LinksIndexDocument,
   MembersIndexDocument,
   MemoriesIndexDocument,
   PostsIndexDocument,
@@ -61,6 +62,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const agentMessagesIndex = meilisearch.index<AgentMessagesIndexDocument>("agentMessages");
       const agentConversationsIndex =
         meilisearch.index<AgentConversationsIndexDocument>("agentConversations");
+      const linksIndex = meilisearch.index<LinksIndexDocument>("links");
 
       const membersIndexEffects = createMeilisearchIndexEffects<MembersIndexDocument>(
         membersIndex,
@@ -103,6 +105,10 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
           agentConversationsIndex,
           "agentConversations",
         );
+      const linksIndexEffects = createMeilisearchIndexEffects<LinksIndexDocument>(
+        linksIndex,
+        "links",
+      );
       return {
         federatedSearch: <Document extends RecordAny>(params: FederatedMultiSearchParams) =>
           Effect.tryPromise({
@@ -213,6 +219,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         assets: assetsIndexEffects,
         agentMessages: agentMessagesIndexEffects,
         agentConversations: agentConversationsIndexEffects,
+        links: linksIndexEffects,
       };
     }),
   },

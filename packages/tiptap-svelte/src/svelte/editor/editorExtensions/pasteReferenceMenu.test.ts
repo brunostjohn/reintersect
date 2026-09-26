@@ -1,0 +1,391 @@
+/// <reference lib="es2024.promise" />
+// @vitest-environment jsdom
+
+import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
+import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
+import { parseReintersectReferenceUrl } from "@reintersect/effect/schema/externalReferences";
+import {
+  EditorIdExtension,
+  ExternalReference,
+  Mention,
+  MentionIdSchema,
+  makeMentionNode,
+  ReferenceBlock,
+} from "@reintersect/tiptap/isomorphic";
+import { Editor } from "@tiptap/core";
+import { Link } from "@tiptap/extension-link";
+import { Slice } from "@tiptap/pm/model";
+import { StarterKit } from "@tiptap/starter-kit";
+import { flushSync } from "svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PasteExternalReferenceLinks } from "./pasteExternalReferenceLinks";
+import { PasteMentionLinks } from "./pasteMentionLinks";
+import { PasteReferenceMenu } from "./pasteReferenceMenu";
+import { sendBehavior } from "./sendBehavior";
+import { SEND_BEHAVIOR_CONTEXT_KEY } from "./sendBehaviorContext";
+import { useSuggestionState } from "./suggestionState.svelte";
+
+vi.mock("@reintersect/ui", async () => {
+  const { referenceUiStub } = await import(
+    "#svelte/nodes/externalReference/__test__/referenceUiStub.ts"
+  );
+
+  return {
+    ...(await referenceUiStub(() => false)),
+    COMPACT_MENU_CONTENT_CLASS: "compact-menu",
+    IsPhone: class {
+      current = false;
+    },
+  };
+});
+
+vi.mock("@floating-ui/dom", () => ({
+  autoUpdate: () => () => undefined,
+  computePosition: () => Promise.resolve({ strategy: "fixed", x: 0, y: 0 }),
+  flip: () => undefined,
+  offset: () => undefined,
+  shift: () => undefined,
+  size: () => undefined,
+}));
+
+vi.mock("#svelte/nodes/externalReference/ReferenceGlyph.svelte", async () => ({
+  default: (await import("#svelte/nodes/externalReference/Primitive.test.svelte")).default,
+}));
+
+vi.mock("#svelte/nodes/externalReference/useConnectorReference.svelte.ts", () => ({
+  useConnectorReference: () => ({ status: "loading", recordTitle: undefined, details: undefined }),
+}));
+
+const EXTERNAL_REFERENCE_ADAPTER_KEY = Symbol.for("@reintersect/tiptap/external-reference-adapter");
+const WEB_URL = "https://example.com/articles/links";
+const LINEAR_URL = "https://linear.app/acme/issue/REI-123";
+const CONVERSATION_URL = "https://app.reintersect.com/circles/product/conversation/post-1";
+const PERSON_URL = "https://app.reintersect.com/people/person-1";
+const NOTE_ID = "3f0a8b6e-2c91-4d55-9a17-6b2e5d3c8f40";
+const SHARE_URL = `https://notes.granola.ai/t/${NOTE_ID}`;
+
+const linearIssue: ExternalReferenceDetails = {
+  provider: "linear",
+  identifier: "REI-123",
+  url: LINEAR_URL,
+  title: "Fix retries",
+  description: null,
+  status: null,
+  assignee: null,
+  priority: null,
+  project: null,
+  statusType: null,
+  statusColor: null,
+  priorityValue: null,
+  teamName: null,
+  updatedAt: null,
+};
+
+const granolaNote = {
+  provider: "granola",
+  identifier: NOTE_ID,
+  url: `https://notes.granola.ai/d/${NOTE_ID}`,
+  title: "Weekly sync",
+  description: null,
+} as ExternalReferenceDetails;
+
+const personMention = makeMentionNode({
+  id: MentionIdSchema.make("person-1"),
+  itemType: "person",
+  text: "Ada Lovelace",
+});
+
+const editors: Editor[] = [];
+
+const setup = (content = "<p></p>") => {
+  const pending = Promise.withResolvers<ExternalReferenceDetails>();
+  const onSend = vi.fn();
+  const adapter: ExternalReferenceAdapter = {
+    onReferenceInserted: vi.fn(),
+    resolve: vi.fn(() => pending.promise),
+    scopeKey: () => "workspace-1",
+    settingsHref: () => undefined,
+    accountSettingsHref: () => undefined,
+    parseAppUrl: (url) => parseReintersectReferenceUrl(url.href),
+  };
+  const contexts = new Map<unknown, unknown>([
+    [EXTERNAL_REFERENCE_ADAPTER_KEY, adapter],
+    [SEND_BEHAVIOR_CONTEXT_KEY, { sendsOnEnter: () => true }],
+  ]);
+  const editorId = `paste-reference-${editors.length}`;
+  const editor = new Editor({
+    content,
+    element: document.body.appendChild(document.createElement("div")),
+    extensions: [
+      StarterKit.configure({ link: false }),
+      Link,
+      Mention().baseNodeCreate(),
+      ExternalReference().baseNodeCreate(),
+      ReferenceBlock().baseNodeCreate(),
+      EditorIdExtension.configure({ editorId }),
+      PasteReferenceMenu.configure({ contexts }),
+      PasteExternalReferenceLinks.configure({ adapter, urls: false }),
+      PasteMentionLinks.configure({
+        resolveLink: (url) =>
+          url.href === PERSON_URL ? Promise.resolve(personMention) : undefined,
+        deferToReferences: (url) => adapter.parseAppUrl?.(url) !== undefined,
+      }),
+      sendBehavior.configure({ contexts, surface: "comments", onSend }),
+    ],
+  });
+  editors.push(editor);
+
+  const paste = (text: string) => {
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: { getData: (type: string) => (type === "text/plain" ? text : "") },
+    });
+    const handled = editor.view.someProp("handlePaste", (handler) =>
+      handler(editor.view, event as ClipboardEvent, Slice.empty),
+    );
+    flushSync();
+    return handled ?? false;
+  };
+
+  const press = (key: string) => {
+    editor.view.dom.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key }),
+    );
+    flushSync();
+  };
+
+  const settle = async (details?: ExternalReferenceDetails) => {
+    if (details) pending.resolve(details);
+    else pending.reject(new Error("Unavailable"));
+    await pending.promise.catch(() => undefined);
+    await Promise.resolve();
+    flushSync();
+  };
+
+  return {
+    adapter,
+    editor,
+    onSend,
+    paste,
+    press,
+    settle,
+    menu: () => document.querySelector('[data-testid="reference-paste-menu"]'),
+    isRegisteredOpen: () => useSuggestionState().checkOpen(`${editorId}-referencepaste`),
+    inline: () => editor.getJSON().content?.[0]?.content,
+  };
+};
+
+const linked = (href: string) => ({
+  type: "text",
+  text: href,
+  marks: [{ type: "link", attrs: expect.objectContaining({ href }) }],
+});
+
+afterEach(() => {
+  editors.splice(0).forEach((editor) => {
+    editor.destroy();
+  });
+  document.body.replaceChildren();
+});
+
+describe("reference paste menu", () => {
+  it("links a single URL and opens the menu", () => {
+    const { isRegisteredOpen, inline, menu, paste } = setup();
+
+    expect(paste(WEB_URL)).toBe(true);
+
+    expect(inline()).toEqual([linked(WEB_URL)]);
+    expect(menu()).not.toBeNull();
+    expect(isRegisteredOpen()).toBe(true);
+  });
+
+  it.each([`read ${WEB_URL}`, `${WEB_URL} ${LINEAR_URL}`])(
+    "leaves %s to the default paste",
+    (text) => {
+      const { inline, menu, paste } = setup();
+
+      expect(paste(text)).toBe(false);
+      expect(inline()).toBeUndefined();
+      expect(menu()).toBeNull();
+    },
+  );
+
+  it("stays closed inside code", () => {
+    const { editor, menu, paste } = setup("<pre><code></code></pre>");
+    editor.commands.setTextSelection(1);
+
+    expect(paste(WEB_URL)).toBe(false);
+    expect(menu()).toBeNull();
+  });
+
+  it("stays closed when the paste replaces a selection", () => {
+    const { editor, menu, paste } = setup("<p>selected</p>");
+    editor.commands.setTextSelection({ from: 1, to: 9 });
+
+    expect(paste(WEB_URL)).toBe(false);
+    expect(menu()).toBeNull();
+  });
+
+  it("turns the link into a chip on Enter and swaps the title in after resolve", async () => {
+    const { adapter, inline, menu, paste, press, settle } = setup();
+    paste(LINEAR_URL);
+
+    press("Enter");
+
+    expect(menu()).toBeNull();
+    expect(inline()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { provider: "linear", identifier: "REI-123", url: LINEAR_URL, title: null },
+    });
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "linear",
+      source: "paste_url",
+      display: "chip",
+      method: "keyboard",
+    });
+
+    await settle(linearIssue);
+
+    expect(inline()?.[0]).toMatchObject({
+      attrs: { title: expect.stringContaining("Fix retries") },
+    });
+  });
+
+  it("turns the link into a block on ArrowDown then Enter", () => {
+    const { editor, paste, press } = setup();
+    paste(WEB_URL);
+
+    press("ArrowDown");
+    press("Enter");
+
+    expect(editor.getJSON().content?.[0]).toMatchObject({
+      type: "referenceBlock",
+      attrs: { provider: "web", url: WEB_URL },
+    });
+  });
+
+  it("keeps the link on Escape", () => {
+    const { adapter, inline, isRegisteredOpen, menu, paste, press } = setup();
+    paste(WEB_URL);
+
+    press("Escape");
+
+    expect(menu()).toBeNull();
+    expect(isRegisteredOpen()).toBe(false);
+    expect(inline()).toEqual([linked(WEB_URL)]);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "web",
+      source: "paste_url",
+      display: "link",
+      method: "escape",
+    });
+  });
+
+  it("lets another key type through without extending the link", () => {
+    const { adapter, editor, inline, menu, paste, press } = setup();
+    paste(WEB_URL);
+
+    press("x");
+    editor.view.dispatch(editor.state.tr.insertText("x"));
+
+    expect(menu()).toBeNull();
+    expect(inline()).toEqual([linked(WEB_URL), { type: "text", text: "x" }]);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledWith(
+      expect.objectContaining({ display: "link", method: "typed_through" }),
+    );
+  });
+
+  it("restores the link with one undo and removes the paste with a second", () => {
+    const { editor, inline, paste, press } = setup();
+    paste(WEB_URL);
+    press("Enter");
+
+    editor.commands.undo();
+    expect(inline()).toEqual([linked(WEB_URL)]);
+
+    editor.commands.undo();
+    expect(inline()).toBeUndefined();
+  });
+
+  it("never sends on Enter while the menu is open", () => {
+    const { inline, onSend, paste, press } = setup();
+    paste(WEB_URL);
+
+    press("Enter");
+
+    expect(onSend).not.toHaveBeenCalled();
+    expect(inline()?.[0]).toMatchObject({ type: "externalReference" });
+  });
+
+  it("still turns a person URL into a mention", async () => {
+    const { inline, menu, paste } = setup();
+
+    expect(paste(PERSON_URL)).toBe(true);
+    expect(menu()).toBeNull();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(inline()?.[0]).toMatchObject({ type: "mention" });
+  });
+
+  it("offers the menu for a conversation URL and inserts a Reintersect chip", () => {
+    const { inline, menu, paste, press } = setup();
+
+    expect(paste(CONVERSATION_URL)).toBe(true);
+    expect(menu()).not.toBeNull();
+    press("Enter");
+
+    expect(inline()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { provider: "reintersect", identifier: "post:post-1", url: CONVERSATION_URL },
+    });
+  });
+
+  it("applies the chosen chip once a share link resolves", async () => {
+    const { adapter, inline, menu, paste, press, settle } = setup();
+    paste(SHARE_URL);
+
+    press("Enter");
+
+    expect(menu()).toBeNull();
+    expect(inline()).toEqual([linked(SHARE_URL)]);
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+
+    await settle(granolaNote);
+
+    expect(inline()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { provider: "granola", identifier: NOTE_ID, title: "Weekly sync" },
+    });
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "granola",
+      source: "paste_url",
+      display: "chip",
+      method: "keyboard",
+    });
+  });
+
+  it("keeps a share link as a link when the lookup fails", async () => {
+    const { inline, paste, press, settle } = setup();
+    paste(SHARE_URL);
+    press("Enter");
+
+    await settle();
+
+    expect(inline()).toEqual([linked(SHARE_URL)]);
+  });
+
+  it("dismisses on a pointer down outside the editor", () => {
+    const { adapter, inline, menu, paste } = setup();
+    paste(WEB_URL);
+
+    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    flushSync();
+
+    expect(menu()).toBeNull();
+    expect(inline()).toEqual([linked(WEB_URL)]);
+    expect(adapter.onReferenceInserted).toHaveBeenCalledWith(
+      expect.objectContaining({ display: "link", method: "outside" }),
+    );
+  });
+});

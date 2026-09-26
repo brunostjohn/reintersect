@@ -2,7 +2,7 @@ import type { JudgeCandidateKind, JudgedLink } from "#memory/postLinkJudge";
 import type { EntityOverlapCandidate, SharedMemoryCandidate } from "#memory/postLinkScoring";
 import type { PostLinkSourcePost } from "#memory/postLinks";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
-import { connectorProviderOfRef } from "@reintersect/effect/schema";
+import { connectorProviderOfRef, isIntegrationProvider } from "@reintersect/effect/schema";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashSet, Match, Option, pipe, Record } from "effect";
 import { excerptFor, judgePostLinks } from "#memory/postLinkJudge";
@@ -20,8 +20,11 @@ const RELATED_CANDIDATE_LIMIT = 10;
 
 export const RELATED_RESOURCE_LIMIT = 3;
 
+const integrationProviderOfRef = (externalRef: string) =>
+  Option.filter(connectorProviderOfRef(externalRef), isIntegrationProvider);
+
 const connectorCandidateKind = (externalRef: string): JudgeCandidateKind =>
-  Option.match(connectorProviderOfRef(externalRef), {
+  Option.match(integrationProviderOfRef(externalRef), {
     onNone: () => "conversation" as const,
     onSome: (provider) =>
       Match.value(provider).pipe(
@@ -215,6 +218,7 @@ const relatedCandidates = Effect.fn("memory.connectorRelated.candidates")(functi
   const refs = pipe(
     scored,
     Array.filter(({ postId: externalRef }) => !HashSet.has(kept, externalRef)),
+    Array.filter(({ postId: externalRef }) => Option.isSome(integrationProviderOfRef(externalRef))),
     Array.take(RELATED_CANDIDATE_LIMIT),
   );
 
@@ -260,7 +264,7 @@ const replaceRelatedResources = Effect.fn("memory.connectorRelated.replace")(fun
       });
 
       const fresh = Array.filterMap(links, ({ postId: externalRef, reason, score }) =>
-        Option.map(connectorProviderOfRef(externalRef), (provider) => ({
+        Option.map(integrationProviderOfRef(externalRef), (provider) => ({
           organizationId,
           postId,
           provider,

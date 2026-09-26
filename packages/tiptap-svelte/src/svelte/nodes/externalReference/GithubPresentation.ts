@@ -77,3 +77,28 @@ export const githubElapsedDuration = (action: GithubActionTiming, now: number) =
   const startedAt = Date.parse(action.startedAt ?? "");
   return Number.isFinite(startedAt) ? Math.max(0, now - startedAt) : action.durationMs;
 };
+
+interface GithubStepTiming {
+  readonly status: string;
+  readonly durationMs: number | null;
+}
+
+export interface GithubStepElapsedOptions {
+  readonly job: GithubActionTiming & { readonly steps: ReadonlyArray<GithubStepTiming> | null };
+  readonly index: number;
+  readonly now: number;
+}
+
+export const githubStepElapsedDuration = ({ job, index, now }: GithubStepElapsedOptions) => {
+  const step = job.steps?.[index];
+  if (step?.status !== "in_progress") return step?.durationMs ?? null;
+
+  const jobElapsed = githubElapsedDuration(job, now);
+  if (jobElapsed === null) return step.durationMs;
+
+  const before = (job.steps ?? [])
+    .slice(0, index)
+    .reduce((total, earlier) => total + (earlier.durationMs ?? 0), 0);
+
+  return Math.max(0, jobElapsed - before);
+};

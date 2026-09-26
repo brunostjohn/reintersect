@@ -58,6 +58,7 @@ describe("ComposePostDecision", () => {
       Layer.succeed(SearchSyncScheduler, {
         scheduleAgentConversationMessagesSync: () => Effect.void,
         scheduleAssetSync: () => Effect.void,
+        scheduleLinkSync: () => Effect.void,
         schedulePostSync,
         schedulePostDecisionSync,
         scheduleMemorySync: vi.fn(() => Effect.void),

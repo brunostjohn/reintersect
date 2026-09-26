@@ -4,6 +4,7 @@ import type {
   CircleSearchResult,
   DecisionSearchResult,
   FileSearchResult,
+  LinkSearchResult,
   MemberSearchResult,
   PostSearchResult,
   ReplySearchResult,
@@ -167,6 +168,45 @@ export const STORY_EXCERPT_FILE: FileSearchResult = {
   snippet: [{ text: "…ship the palette behind the flag first, then…", highlighted: false }],
 };
 
+const STORY_LINK_THUMBNAIL = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#1f1d2b"/><circle cx="22" cy="24" r="9" fill="#9068f7"/><path d="M0 64 24 38l14 14 10-8 16 20Z" fill="#c2b5fd"/></svg>',
+)}`;
+
+export const STORY_LINK: LinkSearchResult = {
+  key: resultKey("link", "resource-runes"),
+  kind: "link",
+  id: "resource-runes",
+  title: "Introducing runes",
+  context: "Svelte",
+  url: "https://svelte.dev/blog/runes",
+  host: "svelte.dev",
+  siteName: "Svelte",
+  excerpt: "Rethinking rethinking reactivity",
+  webPageId: "page-runes",
+  connectorResourceId: "resource-runes",
+  thumbnailUrl: STORY_LINK_THUMBNAIL,
+  favicon: { id: "favicon-svelte", key: "web/favicons/favicon-svelte/0123456789abcdef" },
+  snippet: [
+    { text: "…how the ", highlighted: false },
+    { text: "palette", highlighted: true },
+    { text: " reads signals", highlighted: false },
+  ],
+};
+
+export const STORY_PLAIN_LINK: LinkSearchResult = {
+  key: resultKey("link", "resource-zero"),
+  kind: "link",
+  id: "resource-zero",
+  title: "Zero docs: queries",
+  context: "zero.rocicorp.dev",
+  url: "https://zero.rocicorp.dev/docs/queries",
+  host: "zero.rocicorp.dev",
+  siteName: "zero.rocicorp.dev",
+  webPageId: "page-zero",
+  connectorResourceId: "resource-zero",
+  favicon: { id: "favicon-zero", key: "web/favicons/favicon-zero/0123456789abcdef" },
+};
+
 export const STORY_AGENT_CHAT: AgentConversationSearchResult = {
   key: resultKey("agentConversation", "chat-ranking"),
   kind: "agentConversation",
@@ -285,6 +325,32 @@ export const STORY_HITS = [
     source: "agent_conversation",
     conversationId: STORY_AGENT_CHAT.id,
     ...federation("assets", 0.6),
+  },
+  {
+    id: "link_runes",
+    connectorResourceId: STORY_LINK.connectorResourceId,
+    webPageId: STORY_LINK.webPageId,
+    url: STORY_LINK.url,
+    host: STORY_LINK.host,
+    title: STORY_LINK.title,
+    siteName: STORY_LINK.siteName,
+    description: "Rethinking how the palette reads signals",
+    excerpt: "Runes are symbols that influence the Svelte compiler.",
+    thumbnailUrl: STORY_LINK.thumbnailUrl,
+    _matchesPosition: { description: [{ start: 22, length: 7 }] },
+    ...federation("links", 0.64),
+  },
+  {
+    id: "link_zero",
+    connectorResourceId: STORY_PLAIN_LINK.connectorResourceId,
+    webPageId: STORY_PLAIN_LINK.webPageId,
+    url: STORY_PLAIN_LINK.url,
+    host: STORY_PLAIN_LINK.host,
+    title: STORY_PLAIN_LINK.title,
+    siteName: "",
+    description: "",
+    excerpt: "Queries read synced rows for the palette and every list.",
+    ...federation("links", 0.52),
   },
   {
     id: STORY_AGENT_CHAT.id,

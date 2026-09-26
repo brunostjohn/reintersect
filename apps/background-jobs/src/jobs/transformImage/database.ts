@@ -3,8 +3,10 @@ import type {
   CompleteFileTransformOptions,
   StampCustomEmojiImageOptions,
   StampEntityImageOptions,
+  StampWebImageOptions,
   TransformEntityTarget,
   TransformImageDatabase,
+  TransformWebTarget,
 } from "./types";
 import { GenericError } from "@reintersect/effect/errors";
 import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
@@ -177,6 +179,82 @@ export const makeTransformImageDatabase = (db: PrismaService): TransformImageDat
     return stamped.count;
   });
 
+  const loadWebImage = Effect.fn("TransformImageJob.loadWeb")(function* (
+    target: TransformWebTarget,
+  ) {
+    return yield* Match.value(target).pipe(
+      Match.tag("link", ({ webPageId }) =>
+        db.webPage
+          .findUnique({
+            where: { id: webPageId },
+            select: { imageKey: true, imageTransformedAt: true, imageWidth: true },
+          })
+          .pipe(
+            Effect.map((page) =>
+              Option.fromNullable(page).pipe(
+                Option.flatMap(({ imageKey, imageTransformedAt, imageWidth }) =>
+                  Option.map(Option.fromNullable(imageKey), (key) => ({
+                    key,
+                    transformedAt: imageTransformedAt,
+                    width: imageWidth,
+                  })),
+                ),
+              ),
+            ),
+          ),
+      ),
+      Match.tag("favicon", ({ faviconId }) =>
+        db.webFavicon
+          .findUnique({
+            where: { id: faviconId },
+            select: { iconKey: true, transformedAt: true, width: true },
+          })
+          .pipe(
+            Effect.map((favicon) =>
+              Option.fromNullable(favicon).pipe(
+                Option.flatMap(({ iconKey, transformedAt, width }) =>
+                  Option.map(Option.fromNullable(iconKey), (key) => ({
+                    key,
+                    transformedAt,
+                    width,
+                  })),
+                ),
+              ),
+            ),
+          ),
+      ),
+      Match.exhaustive,
+      Effect.catchTag("PrismaConnectionError", () =>
+        failDatabase("Failed to load a web image awaiting transformation."),
+      ),
+    );
+  });
+
+  const stampWebImage = Effect.fn("TransformImageJob.stampWebRow")(function* ({
+    expectedKey,
+    target,
+    transformedAt,
+  }: StampWebImageOptions) {
+    const stamped = yield* Match.value(target).pipe(
+      Match.tag("link", ({ webPageId }) =>
+        db.webPage.updateMany({
+          where: { id: webPageId, imageKey: expectedKey },
+          data: { imageTransformedAt: transformedAt },
+        }),
+      ),
+      Match.tag("favicon", ({ faviconId }) =>
+        db.webFavicon.updateMany({
+          where: { id: faviconId, iconKey: expectedKey },
+          data: { transformedAt },
+        }),
+      ),
+      Match.exhaustive,
+      Effect.catchTags(writeFailure("Failed to stamp a transformed web image.")),
+    );
+
+    return stamped.count;
+  });
+
   return {
     loadFileUpload,
     skipFileTransform,
@@ -184,5 +262,7 @@ export const makeTransformImageDatabase = (db: PrismaService): TransformImageDat
     loadEntityImage,
     stampEntityImage,
     stampCustomEmojiImage,
+    loadWebImage,
+    stampWebImage,
   };
 };

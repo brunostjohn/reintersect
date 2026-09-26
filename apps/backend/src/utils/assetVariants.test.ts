@@ -6,6 +6,8 @@ import {
   requestedVariantSelector,
   resolveAttachmentVariant,
   resolveBannerVariant,
+  resolveFaviconVariant,
+  resolveLinkImageVariant,
   type VariantSelector,
 } from "#utils/assetVariants";
 
@@ -13,6 +15,9 @@ const ORG_ID = "org-one";
 const FILE_UPLOAD_ID = "file-one";
 const OBJECT_KEY = "uploads/org-one/photo.png";
 const BANNER_KEY = "banners/team-one/cover.png";
+const LINK_IMAGE_KEY = "web/pages/page-one/0123456789abcdef";
+const FAVICON_KEY = "web/favicons/icon-one/0123456789abcdef";
+const STAMPED_AT = new Date("2026-09-24T00:00:00.000Z");
 const VARIANT_PREFIX = `${ORG_ID}/variants/${FILE_UPLOAD_ID}`;
 
 type AttachmentRow = Parameters<typeof resolveAttachmentVariant>[0]["fileUpload"];
@@ -165,5 +170,88 @@ describe("resolveBannerVariant", () => {
         selector: selectorOf(1024, "webp"),
       }),
     ).toStrictEqual({ key: BANNER_KEY, bucket: "aphrodite", original: true, pending: true });
+  });
+});
+
+describe("resolveLinkImageVariant", () => {
+  const resolveLink = (
+    selector: Option.Option<VariantSelector>,
+    imageWidth: number | null = 1200,
+  ) =>
+    resolveLinkImageVariant({
+      imageKey: LINK_IMAGE_KEY,
+      imageWidth,
+      imageTransformedAt: STAMPED_AT,
+      selector,
+    });
+
+  it("clamps a stamped page image to the best rung at or below the request", () => {
+    expect(resolveLink(selectorOf(1024, "avif"))).toStrictEqual({
+      key: `${LINK_IMAGE_KEY}__v/w768.avif`,
+      bucket: "aphrodite",
+      original: false,
+      pending: false,
+    });
+    expect(resolveLink(selectorOf(99_999, "webp")).key).toBe(`${LINK_IMAGE_KEY}__v/w1200.webp`);
+    expect(resolveLink(selectorOf(100, "webp")).key).toBe(`${LINK_IMAGE_KEY}__v/w320.webp`);
+  });
+
+  it("caps a narrow source ladder at the source width", () => {
+    expect(resolveLink(selectorOf(320, "webp"), 240).key).toBe(`${LINK_IMAGE_KEY}__v/w240.webp`);
+  });
+
+  it("serves the pending original until the ladder is stamped", () => {
+    expect(
+      resolveLinkImageVariant({
+        imageKey: LINK_IMAGE_KEY,
+        imageWidth: 1200,
+        imageTransformedAt: null,
+        selector: selectorOf(768, "webp"),
+      }),
+    ).toStrictEqual({ key: LINK_IMAGE_KEY, bucket: "aphrodite", original: true, pending: true });
+  });
+
+  it("serves a settled original without a selector or a known width", () => {
+    const settled = { key: LINK_IMAGE_KEY, bucket: "aphrodite", original: true, pending: false };
+
+    expect(resolveLink(Option.none())).toStrictEqual(settled);
+    expect(resolveLink(selectorOf(768, "webp"), null)).toStrictEqual(settled);
+  });
+});
+
+describe("resolveFaviconVariant", () => {
+  const resolveFavicon = (selector: Option.Option<VariantSelector>, transformedAt: Date | null) =>
+    resolveFaviconVariant({ iconKey: FAVICON_KEY, width: 180, transformedAt, selector });
+
+  it("serves the webp rung whatever format was asked", () => {
+    expect(resolveFavicon(selectorOf(48, "avif"), STAMPED_AT)).toStrictEqual({
+      key: `${FAVICON_KEY}__v/w32.webp`,
+      bucket: "aphrodite",
+      original: false,
+      pending: false,
+    });
+    expect(resolveFavicon(selectorOf(128, "jpeg"), STAMPED_AT).key).toBe(
+      `${FAVICON_KEY}__v/w64.webp`,
+    );
+  });
+
+  it("keeps a small icon on its only rung", () => {
+    expect(
+      resolveFaviconVariant({
+        iconKey: FAVICON_KEY,
+        width: 16,
+        transformedAt: STAMPED_AT,
+        selector: selectorOf(64, "webp"),
+      }).key,
+    ).toBe(`${FAVICON_KEY}__v/w32.webp`);
+  });
+
+  it("serves the pending original until the icon is stamped", () => {
+    expect(resolveFavicon(selectorOf(32, "webp"), null)).toStrictEqual({
+      key: FAVICON_KEY,
+      bucket: "aphrodite",
+      original: true,
+      pending: true,
+    });
   });
 });

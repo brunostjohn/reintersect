@@ -1,0 +1,4 @@
+{
+  "line": "Answers Hana's question: after a rotation the old secret keeps working for 24 hours and each event is signed with both, so nothing breaks on Monday.",
+  "quote": "When you roll a signing secret, the previous secret stays valid for 24 hours, and each event is signed with both secrets during that window."
+}

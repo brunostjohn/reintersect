@@ -37,6 +37,7 @@
   import CreateNewPostReply from "$lib/components/teams/postView/CreateNewPostReply.svelte";
   import { provideCommentSubscriptionState } from "$lib/components/teams/postView/commentSubscriptionState.svelte";
   import DecisionBlock from "$lib/components/teams/postView/DecisionBlock.svelte";
+  import { useDecisionPermalink } from "$lib/components/teams/postView/decisionPermalink.svelte";
   import EditPostEditor from "$lib/components/teams/postView/EditPostEditor.svelte";
   import ExecuteConversationDialog from "$lib/components/teams/postView/ExecuteConversationDialog.svelte";
   import FloatingPostHeader from "$lib/components/teams/postView/FloatingPostHeader.svelte";
@@ -50,6 +51,7 @@
     type PostExecuteOpenOptions,
     providePostExecuteState,
   } from "$lib/components/teams/postView/postExecuteState.svelte";
+  import { providePostReferenceHost } from "$lib/components/teams/postView/postReferenceHost.svelte";
   import { providePostUnread } from "$lib/components/teams/postView/postUnread.svelte";
   import { provideQuoteComposer } from "$lib/components/teams/postView/quoteComposer.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
@@ -91,6 +93,8 @@
   const textReactions = usePostTextReactions(() => post);
   const decisions = providePostDecisionState(() => post);
   provideDecisionContext(() => ({ post, decision: decisions.decision }));
+  providePostReferenceHost(() => post.id);
+  const decisionPermalink = useDecisionPermalink(() => decisions.decision !== null);
 
   let controller =
     $state.raw<ZeroVirtualListController<ConversationEvent, { id: string; sortPath: string }>>();
@@ -299,7 +303,9 @@
             />
           </div>
 
-          <DecisionBlock teamId={post.teamId} />
+          <div class="empty:hidden" {@attach decisionPermalink.scroll}>
+            <DecisionBlock teamId={post.teamId} />
+          </div>
           <ConversationNudge {nudges} kind="decide" />
 
           <div class="relative">

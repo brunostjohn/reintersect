@@ -9,6 +9,7 @@ import {
   initialBookmarkForm,
   NEW_FOLDER_CHOICE,
   NO_FOLDER_CHOICE,
+  nextBookmarkName,
   parseBookmarkLink,
   suggestBookmarkName,
   validateBookmarkForm,
@@ -61,6 +62,30 @@ describe("suggestBookmarkName", () => {
 
   it("returns none for blank input", () => {
     expect(Option.isNone(suggestBookmarkName("   "))).toBe(true);
+  });
+});
+
+describe("nextBookmarkName", () => {
+  it("fills an empty name with the title", () => {
+    expect(nextBookmarkName({ current: "", lastSuggestion: "", title: "Roadmap" })).toBe("Roadmap");
+  });
+
+  it("replaces the name the form suggested last", () => {
+    expect(
+      nextBookmarkName({ current: "example.com", lastSuggestion: "example.com", title: "Roadmap" }),
+    ).toBe("Roadmap");
+  });
+
+  it("keeps a name the person typed", () => {
+    expect(
+      nextBookmarkName({ current: "Our plan", lastSuggestion: "example.com", title: "Roadmap" }),
+    ).toBe("Our plan");
+  });
+
+  it("keeps the name when the title is empty", () => {
+    expect(
+      nextBookmarkName({ current: "example.com", lastSuggestion: "example.com", title: "" }),
+    ).toBe("example.com");
   });
 });
 

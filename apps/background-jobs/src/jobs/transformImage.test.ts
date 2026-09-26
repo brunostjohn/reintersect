@@ -6,9 +6,11 @@ import type {
   ScheduleEmojiCaptionOptions,
   StampCustomEmojiImageOptions,
   StampEntityImageOptions,
+  StampWebImageOptions,
   TransformImageCapabilities,
   TransformImageDatabase,
   UploadObjectRef,
+  WebImageRecord,
 } from "#jobs/transformImage/types";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
@@ -21,6 +23,7 @@ import {
 } from "@reintersect/effect/errors";
 import {
   allEntityVariantKeys,
+  allLinkVariantKeys,
   cdnPrefixesForStage,
   LADDER_REVISION,
   VARIANT_CACHE_CONTROL,
@@ -32,6 +35,7 @@ import { Array, Cause, Effect, Exit, Layer, Option, Ref } from "effect";
 import { DERIVATION_MAX_BYTES } from "#assets/deriveAsset";
 import { AddJobError } from "#exports/errors/index";
 import { TransformImage } from "#jobs/transformImage";
+import { makeTransformImageDatabase } from "#jobs/transformImage/database";
 import { runTransformImage } from "#jobs/transformImage/run";
 import { transformDeduplicationId } from "#jobs/transformImage/types";
 import { jobs } from "#jobsList";
@@ -79,6 +83,14 @@ const FIXTURE_COLOUR_MAP: EmojiColourMap = {
   borderStyleUnreacted: ["#c81e3aa0", "#1e3caea0"],
 };
 
+const LINK_TARGET = { _tag: "link", webPageId: "page-1" } as const;
+const FAVICON_TARGET = { _tag: "favicon", faviconId: "favicon-1" } as const;
+
+const LINK_IMAGE_KEY = "web/pages/page-1/0123456789abcdef";
+const FAVICON_KEY = "web/favicons/favicon-1/fedcba9876543210";
+
+const FAVICON_PROBE: ImageProbe = { ...STILL_PROBE, height: 64, width: 64 };
+
 const BLURHASH = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
 
 interface RecordedUpload {
@@ -98,6 +110,7 @@ interface MakeHarnessOptions {
   readonly probe?: ImageProbe;
   readonly probeFailure?: boolean;
   readonly stampMatches?: number;
+  readonly webImage?: WebImageRecord;
 }
 
 const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
@@ -110,6 +123,7 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
   probe = STILL_PROBE,
   probeFailure = false,
   stampMatches = 1,
+  webImage,
 }: MakeHarnessOptions) {
   const captionSchedules = yield* Ref.make<ReadonlyArray<ScheduleEmojiCaptionOptions>>([]);
   const colourSources = yield* Ref.make<ReadonlyArray<Uint8Array>>([]);
@@ -121,6 +135,7 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
   const skips = yield* Ref.make<ReadonlyArray<string>>([]);
   const stamps = yield* Ref.make<ReadonlyArray<StampEntityImageOptions>>([]);
   const uploads = yield* Ref.make<ReadonlyArray<RecordedUpload>>([]);
+  const webStamps = yield* Ref.make<ReadonlyArray<StampWebImageOptions>>([]);
 
   const database = {
     loadFileUpload: () => Effect.succeed(Option.fromNullable(file)),
@@ -133,6 +148,9 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
       Ref.update(stamps, Array.append(options)).pipe(Effect.as(stampMatches)),
     stampCustomEmojiImage: (options) =>
       Ref.update(emojiStamps, Array.append(options)).pipe(Effect.as(stampMatches)),
+    loadWebImage: () => Effect.succeed(Option.fromNullable(webImage)),
+    stampWebImage: (options) =>
+      Ref.update(webStamps, Array.append(options)).pipe(Effect.as(stampMatches)),
   } satisfies TransformImageDatabase;
 
   const capabilities = {
@@ -201,6 +219,7 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
     skips: Ref.get(skips),
     stamps: Ref.get(stamps),
     uploads: Ref.get(uploads),
+    webStamps: Ref.get(webStamps),
   };
 });
 
@@ -671,6 +690,212 @@ describe("transform image custom emoji targets", () => {
   );
 });
 
+describe("transform image web targets", () => {
+  it.effect("renders the link ladder next to the original and stamps the page", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        webImage: { key: LINK_IMAGE_KEY, width: 2000, transformedAt: null },
+      });
+
+      yield* runTransformImage({
+        ...harness.capabilities,
+        target: {
+          ...LINK_TARGET,
+          previousImageKey: "web/pages/page-1/aaaaaaaaaaaaaaaa",
+          previousImageWidth: 500,
+        },
+      });
+
+      const uploads = yield* harness.uploads;
+
+      expect(yield* harness.reads).toEqual([{ bucket: "aphrodite", objectUrl: LINK_IMAGE_KEY }]);
+      expect(yield* harness.renders).toEqual([
+        "avif:320",
+        "webp:320",
+        "avif:768",
+        "webp:768",
+        "avif:1536",
+        "webp:1536",
+        "jpeg:1536",
+      ]);
+      expect(uploadKeys(uploads)).toEqual(allLinkVariantKeys(LINK_IMAGE_KEY, 2000));
+      expect(uploads[0]?.key).toBe(`${LINK_IMAGE_KEY}__v/w320.avif`);
+      expect(Array.dedupe(Array.map(uploads, ({ bucket }) => bucket))).toEqual(["aphrodite"]);
+      expect(yield* harness.webStamps).toEqual([
+        {
+          expectedKey: LINK_IMAGE_KEY,
+          target: {
+            ...LINK_TARGET,
+            previousImageKey: "web/pages/page-1/aaaaaaaaaaaaaaaa",
+            previousImageWidth: 500,
+          },
+          transformedAt: new Date(0),
+        },
+      ]);
+      expect(yield* harness.deletions).toEqual([
+        {
+          bucket: "aphrodite",
+          keys: allLinkVariantKeys("web/pages/page-1/aaaaaaaaaaaaaaaa", 500),
+        },
+      ]);
+      expect(yield* harness.stamps).toEqual([]);
+    }),
+  );
+
+  it.effect("renders still link rungs from the first frame of an animated source", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        probe: ANIMATED_PROBE,
+        webImage: { key: LINK_IMAGE_KEY, width: null, transformedAt: null },
+      });
+
+      yield* runTransformImage({ ...harness.capabilities, target: LINK_TARGET });
+
+      expect(Array.filter(yield* harness.renders, (render) => render.endsWith("animated"))).toEqual(
+        [],
+      );
+      expect(yield* harness.deletions).toEqual([]);
+    }),
+  );
+
+  it.effect("renders only the webp 32 and 64 favicon rungs and stamps the favicon", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        probe: FAVICON_PROBE,
+        webImage: { key: FAVICON_KEY, width: 64, transformedAt: null },
+      });
+
+      yield* runTransformImage({
+        ...harness.capabilities,
+        target: { ...FAVICON_TARGET, previousImageKey: "web/favicons/favicon-1/old" },
+      });
+
+      expect(yield* harness.renders).toEqual(["webp:32", "webp:64"]);
+      expect(uploadKeys(yield* harness.uploads)).toEqual([
+        `${FAVICON_KEY}__v/w32.webp`,
+        `${FAVICON_KEY}__v/w64.webp`,
+      ]);
+      expect(Array.map(yield* harness.webStamps, ({ expectedKey }) => expectedKey)).toEqual([
+        FAVICON_KEY,
+      ]);
+      expect(yield* harness.deletions).toEqual([
+        {
+          bucket: "aphrodite",
+          keys: [
+            "web/favicons/favicon-1/old__v/w32.webp",
+            "web/favicons/favicon-1/old__v/w64.webp",
+          ],
+        },
+      ]);
+    }),
+  );
+
+  it.effect("never deletes a previous key outside the row's own prefix", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        webImage: { key: LINK_IMAGE_KEY, width: 2000, transformedAt: null },
+      });
+
+      yield* Effect.forEach([LINK_IMAGE_KEY, "web/pages/page-2/aaaaaaaaaaaaaaaa"], (previous) =>
+        runTransformImage({
+          ...harness.capabilities,
+          target: { ...LINK_TARGET, previousImageKey: previous, previousImageWidth: 2000 },
+        }),
+      );
+
+      expect(yield* harness.deletions).toEqual([]);
+    }),
+  );
+
+  it.effect("skips a source above the pixel limit without rendering", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        probe: { ...STILL_PROBE, height: 8000, width: 8000 },
+        webImage: { key: LINK_IMAGE_KEY, width: 8000, transformedAt: null },
+      });
+
+      yield* runTransformImage({ ...harness.capabilities, target: LINK_TARGET });
+
+      expect(yield* harness.renders).toEqual([]);
+      expect(yield* harness.webStamps).toEqual([]);
+    }),
+  );
+
+  it.effect("completes without work when the row or its image is missing", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({});
+
+      yield* runTransformImage({ ...harness.capabilities, target: LINK_TARGET });
+      yield* runTransformImage({ ...harness.capabilities, target: FAVICON_TARGET });
+
+      expect(yield* harness.reads).toEqual([]);
+      expect(yield* harness.uploads).toEqual([]);
+      expect(yield* harness.webStamps).toEqual([]);
+    }),
+  );
+
+  it.effect("stamps only rows whose key still matches", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const database = makeTransformImageDatabase(db);
+      const favicon = yield* db.webFavicon.create({
+        data: { host: `${createId()}.example.com`, iconKey: FAVICON_KEY },
+        select: { id: true },
+      });
+      const page = yield* db.webPage.create({
+        data: {
+          faviconId: favicon.id,
+          imageKey: LINK_IMAGE_KEY,
+          imageWidth: 1200,
+          normalizedUrl: `https://example.com/${createId()}`,
+          url: "https://example.com/",
+        },
+        select: { id: true },
+      });
+      const linkTarget = { _tag: "link", webPageId: page.id } as const;
+      const faviconTarget = { _tag: "favicon", faviconId: favicon.id } as const;
+      const transformedAt = new Date("2026-09-25T00:00:00.000Z");
+
+      const staleCounts = yield* Effect.all([
+        database.stampWebImage({
+          expectedKey: "web/pages/replaced",
+          target: linkTarget,
+          transformedAt,
+        }),
+        database.stampWebImage({
+          expectedKey: "web/favicons/replaced",
+          target: faviconTarget,
+          transformedAt,
+        }),
+      ]);
+      const loadedAfterStale = yield* Effect.all([
+        database.loadWebImage(linkTarget),
+        database.loadWebImage(faviconTarget),
+      ]);
+
+      expect(staleCounts).toEqual([0, 0]);
+      expect(loadedAfterStale).toEqual([
+        Option.some({ key: LINK_IMAGE_KEY, width: 1200, transformedAt: null }),
+        Option.some({ key: FAVICON_KEY, width: null, transformedAt: null }),
+      ]);
+
+      const freshCounts = yield* Effect.all([
+        database.stampWebImage({ expectedKey: LINK_IMAGE_KEY, target: linkTarget, transformedAt }),
+        database.stampWebImage({ expectedKey: FAVICON_KEY, target: faviconTarget, transformedAt }),
+      ]);
+
+      expect(freshCounts).toEqual([1, 1]);
+      expect(yield* database.loadWebImage(linkTarget)).toEqual(
+        Option.some({ key: LINK_IMAGE_KEY, width: 1200, transformedAt }),
+      );
+      expect(yield* database.loadWebImage({ _tag: "link", webPageId: "missing" })).toEqual(
+        Option.none(),
+      );
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: false }))),
+  );
+});
+
 describe("transform image final failure", () => {
   it.effect("marks a pending upload failed and leaves a completed ladder alone", () =>
     Effect.gen(function* () {
@@ -743,6 +968,13 @@ describe("transform image registration", () => {
     expect(transformDeduplicationId(EMOJI_TARGET, EMOJI_IMAGE)).toMatch(
       /^transform-image:emoji-1:[0-9a-f]{16}$/,
     );
+  });
+
+  it("keys web targets by their row id", () => {
+    expect(transformDeduplicationId(LINK_TARGET, LINK_IMAGE_KEY)).toMatch(
+      /^transform-image:page-1:[0-9a-f]{16}$/,
+    );
+    expect(transformDeduplicationId(FAVICON_TARGET)).toBe("transform-image:favicon-1");
   });
 
   it("registers the transform-image job", () => {

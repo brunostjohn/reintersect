@@ -1,0 +1,19 @@
+{
+  "circle": "Web",
+  "title": "Dark mode contrast",
+  "host": {
+    "replyIndex": 1
+  },
+  "messages": [
+    {
+      "author": "Luca",
+      "body": "The muted text in dark mode is too faint on the settings page. I measured it at 3.1 to 1 against the background, which fails the 4.5 to 1 minimum.",
+      "sharesLink": false
+    },
+    {
+      "author": "Maya",
+      "body": "Opened an issue for it so it doesn't get lost.",
+      "sharesLink": true
+    }
+  ]
+}

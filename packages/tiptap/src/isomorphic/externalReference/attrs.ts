@@ -1,21 +1,74 @@
 import type { JSONContent } from "@tiptap/core";
+import type { ParseReferenceUrlOptions } from "./types.ts";
+import { linkHostname, normalizeLinkUrl, parseLinkUrl } from "@reintersect/effect/links";
 import {
+  isReintersectAppUrl,
+  parseExternalReferenceUrl as parseConnectorReferenceUrl,
   parseExternalReferenceIdentifier,
-  parseExternalReferenceUrl as parseReferenceUrl,
+  parseReintersectReferenceLocation,
+  parseReintersectReferenceUrl,
+  parseWebReferenceUrl,
 } from "@reintersect/effect/schema/externalReferences";
+import { classifyReferenceUrl } from "@reintersect/effect/schema/referenceUrls";
 import { withoutTypographicDashes } from "@reintersect/effect/schema/singleLineText";
-import { Option, Schema } from "effect";
+import { Match, Option, Schema } from "effect";
 
 export { parseExternalReferenceIdentifier };
 
+const WEB_DISPLAY_PATH_MAX_LENGTH = 40;
+
+const REINTERSECT_REFERENCE_LABELS = {
+  post: "Conversation",
+  decision: "Decision",
+  agent: "Agent chat",
+} as const;
+
 const parseNodeReferenceUrl = (value: string) => {
-  const target = parseReferenceUrl(value);
+  const target = parseConnectorReferenceUrl(value);
 
   return target?.provider === "granola" && target.kind === "share" ? undefined : target;
 };
 
+interface ReintersectReferenceIdentity {
+  readonly kind: keyof typeof REINTERSECT_REFERENCE_LABELS;
+  readonly identifier: string;
+  readonly url: string;
+}
+
+const reintersectAttrsOf = ({ kind, identifier, url }: ReintersectReferenceIdentity) => ({
+  provider: "reintersect" as const,
+  identifier: `${kind}:${identifier}`,
+  url,
+  title: null,
+});
+
+interface AttrsIdentity {
+  readonly provider: string;
+  readonly identifier: string;
+  readonly url: string;
+}
+
+const matchesConnectorTarget = ({ provider, identifier, url }: AttrsIdentity) => {
+  const target = parseNodeReferenceUrl(url);
+
+  return target?.provider === provider && target.identifier === identifier && target.url === url;
+};
+
+const matchesWebTarget = ({ identifier, url }: AttrsIdentity) =>
+  parseWebReferenceUrl(url)?.identifier === identifier && identifier === normalizeLinkUrl(url);
+
+const matchesReintersectTarget = ({ identifier, url }: AttrsIdentity) => {
+  const target = parseReintersectReferenceLocation(url);
+
+  return (
+    target !== undefined &&
+    target.url === url &&
+    reintersectAttrsOf(target).identifier === identifier
+  );
+};
+
 export const ExternalReferenceAttrsSchema = Schema.Struct({
-  provider: Schema.Literal("linear", "github", "granola"),
+  provider: Schema.Literal("linear", "github", "granola", "web", "reintersect"),
   identifier: Schema.String,
   url: Schema.String,
   title: Schema.transform(
@@ -28,32 +81,82 @@ export const ExternalReferenceAttrsSchema = Schema.Struct({
     },
   ),
 }).pipe(
-  Schema.filter((attrs) => {
-    const target = parseNodeReferenceUrl(attrs.url);
-
-    return (
-      target?.provider === attrs.provider &&
-      target.identifier === attrs.identifier &&
-      target.url === attrs.url
-    );
-  }),
+  Schema.filter((attrs) =>
+    Match.value(attrs.provider).pipe(
+      Match.when("web", () => matchesWebTarget(attrs)),
+      Match.when("reintersect", () => matchesReintersectTarget(attrs)),
+      Match.orElse(() => matchesConnectorTarget(attrs)),
+    ),
+  ),
 );
 
 export type ExternalReferenceAttrs = typeof ExternalReferenceAttrsSchema.Type;
 
+const toAttrs = ({
+  provider,
+  identifier,
+  url,
+}: Pick<ExternalReferenceAttrs, "provider" | "identifier" | "url">) => ({
+  provider,
+  identifier,
+  url,
+  title: null,
+});
+
 export const parseExternalReferenceUrl = (value: string) => {
   const target = parseNodeReferenceUrl(value);
 
-  return target
-    ? { provider: target.provider, identifier: target.identifier, url: target.url, title: null }
-    : undefined;
+  return target ? toAttrs(target) : undefined;
 };
 
-export const externalReferenceLabel = ({ identifier, provider, title }: ExternalReferenceAttrs) => {
-  if (provider === "granola") return title ?? identifier;
+export const parseReferenceUrl = (value: string, { appOrigins }: ParseReferenceUrlOptions) => {
+  const connector = parseExternalReferenceUrl(value);
+  if (connector) return connector;
 
-  return title ? `${identifier} · ${title}` : identifier;
+  const appUrl = parseLinkUrl(value).pipe(
+    Option.filter((url) => isReintersectAppUrl(url, { extraOrigins: appOrigins })),
+  );
+  if (Option.isSome(appUrl)) {
+    const target = parseReintersectReferenceUrl(value, { extraOrigins: appOrigins });
+
+    return target ? reintersectAttrsOf(target) : undefined;
+  }
+  if (classifyReferenceUrl(value)._tag !== "web") return;
+
+  const page = parseWebReferenceUrl(value);
+
+  return page ? toAttrs(page) : undefined;
 };
+
+const truncatePath = (path: string) =>
+  path.length > WEB_DISPLAY_PATH_MAX_LENGTH
+    ? `${path.slice(0, WEB_DISPLAY_PATH_MAX_LENGTH - 1)}…`
+    : path;
+
+export const webReferenceDisplayUrl = (identifier: string) =>
+  Option.match(parseLinkUrl(identifier), {
+    onNone: () => identifier,
+    onSome: ({ pathname }) =>
+      `${linkHostname(identifier)}${truncatePath(pathname.replace(/\/+$/u, ""))}`,
+  });
+
+const reintersectReferenceLabel = (identifier: string) => {
+  const kind = identifier.slice(0, identifier.indexOf(":"));
+
+  return Match.value(kind).pipe(
+    Match.when("decision", () => REINTERSECT_REFERENCE_LABELS.decision),
+    Match.when("agent", () => REINTERSECT_REFERENCE_LABELS.agent),
+    Match.orElse(() => REINTERSECT_REFERENCE_LABELS.post),
+  );
+};
+
+export const externalReferenceLabel = ({ identifier, provider, title }: ExternalReferenceAttrs) =>
+  Match.value(provider).pipe(
+    Match.when("granola", () => title ?? identifier),
+    Match.when("web", () => title ?? webReferenceDisplayUrl(identifier)),
+    Match.when("reintersect", () => title ?? reintersectReferenceLabel(identifier)),
+    Match.orElse(() => (title ? `${identifier} · ${title}` : identifier)),
+  );
 
 export const externalReferenceText = (value: unknown) =>
   Option.match(Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(value), {

@@ -111,7 +111,7 @@ describe("Meilisearch index definitions", () => {
 
   it("prefixes every text index document and query for Voyage retrieval", () => {
     for (const definition of MEILISEARCH_INDEX_DEFINITIONS) {
-      if (definition.name === "assets") continue;
+      if (definition.name === "assets" || definition.name === "links") continue;
 
       expect(textDocumentTemplate(definition.name).startsWith(DOCUMENT_PREFIX)).toBe(true);
       expect(definition.embedder.settings.searchFragments.text?.value).toBe(
@@ -255,5 +255,49 @@ describe("Meilisearch index definitions", () => {
     expect(textDocumentTemplate("agentConversations")).not.toContain("memberIds");
     expect(textDocumentTemplate("agentConversations")).not.toContain("circleIds");
     expect(textDocumentTemplate("agentConversations")).toContain("truncatewords: 120");
+  });
+
+  it("filters links by readership and embeds their text and thumbnail without returning either", () => {
+    const links = MEILISEARCH_INDEX_DEFINITIONS.find((definition) => definition.name === "links");
+
+    if (!links) throw new Error("Missing links index definition");
+
+    const fragments = links.embedder.settings.indexingFragments;
+
+    expect(links.settings.filterableAttributes).toEqual([
+      "id",
+      "orgId",
+      "dedupeKey",
+      "host",
+      "memberIds",
+      "circleIds",
+      "sharedByMemberIds",
+      "lastSharedAt",
+    ]);
+    expect(links.settings.distinctAttribute).toBe("dedupeKey");
+    expect(links.settings.displayedAttributes).not.toContain("dedupeKey");
+    expect(links.settings.searchableAttributes).toEqual([
+      "title",
+      "siteName",
+      "host",
+      "description",
+      "excerpt",
+    ]);
+    expect(links.settings.sortableAttributes).toEqual(["lastSharedAt"]);
+    expect(links.settings.displayedAttributes).not.toContain("memberIds");
+    expect(links.settings.displayedAttributes).not.toContain("circleIds");
+    expect(links.settings.displayedAttributes).not.toContain("embeddingText");
+    expect(links.settings.displayedAttributes).toContain("thumbnailUrl");
+    expect(links.embedder.settings.request).toEqual({
+      inputs: ["{{fragment}}", "{{..}}"],
+      model: "voyage-multimodal-3.5",
+      output_dimension: 1024,
+    });
+    expect(fragments.text?.value).toEqual({
+      content: [{ type: "text", text: "{{doc.embeddingText | truncatewords: 250}}" }],
+    });
+    expect(fragments.image?.value).toEqual({
+      content: [{ type: "image_url", image_url: "{{doc.thumbnailUrl}}" }],
+    });
   });
 });

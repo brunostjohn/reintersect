@@ -1,24 +1,29 @@
 import type { JSONContent } from "@tiptap/core";
+import type { ConnectorSchedulingService } from "#memory/connectorScheduling";
 import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { normalizeLinkUrl } from "@reintersect/effect/links";
 import { ExternalReferenceDisconnected } from "@reintersect/effect/schema";
 import {
   ConnectorResources,
   GranolaClient,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
+import { appUrl } from "@reintersect/effect/utils";
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
   createAllDbsLayer,
+  FABIA_MEMBER_ID,
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
-import { Effect, Layer, Option } from "effect";
+import { Array, Context, Effect, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
 import { BindPostResources } from "#jobs/bindPostResources";
-import { ConnectorSchedulerLive } from "#memory/connectorScheduler";
-import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
+import { ConnectorScheduling } from "#memory/connectorScheduling";
+import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
+import { BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 
 const POST_ID = "bind-resources-post";
 
@@ -44,6 +49,14 @@ const MEETING_REF = `granola:meeting:${NOTE_ID}:2026-09-18`;
 
 const SHARE_TOKEN_URL = `https://notes.granola.ai/t/${DOCUMENT_ID}-00b881l8`;
 
+const ARTICLE_URL = "https://example.com/articles/digest-window";
+
+const ARTICLE_REF = `web:${normalizeLinkUrl(ARTICLE_URL)}`;
+
+const IMAGE_URL = "https://example.com/assets/diagram.png";
+
+const IMAGE_REF = `web:${normalizeLinkUrl(IMAGE_URL)}`;
+
 const PULL_REQUEST_NODE = {
   provider: "github",
   identifier: "reintersect/reintersect#12",
@@ -66,11 +79,54 @@ vi.mock("#memory/extrasFlag", async () => {
   return { memoryExtrasOn: () => EffectRuntime.succeed(flags.extras) };
 });
 
+interface ScheduledCall {
+  readonly method: keyof ConnectorSchedulingService;
+  readonly options: unknown;
+}
+
+class ScheduledCalls extends Context.Tag("test/bindPostResources/ScheduledCalls")<
+  ScheduledCalls,
+  Ref.Ref<ReadonlyArray<ScheduledCall>>
+>() {}
+
+const RecordingSchedulingLayer = Layer.effect(
+  ConnectorScheduling,
+  Effect.gen(function* () {
+    const calls = yield* ScheduledCalls;
+
+    const record = (method: keyof ConnectorSchedulingService) => (options: unknown) =>
+      Ref.update(calls, Array.append({ method, options }));
+
+    return {
+      scheduleConnectorMemory: record("scheduleConnectorMemory"),
+      scheduleConnectorImport: record("scheduleConnectorImport"),
+      scheduleMemoryConsolidation: record("scheduleMemoryConsolidation"),
+      scheduleConnectorMemoryRetraction: record("scheduleConnectorMemoryRetraction"),
+      scheduleConnectorResourceResolve: record("scheduleConnectorResourceResolve"),
+      scheduleConnectorResourceSync: record("scheduleConnectorResourceSync"),
+      scheduleConnectorWriteBack: record("scheduleConnectorWriteBack"),
+      scheduleResourceWriteBack: record("scheduleResourceWriteBack"),
+      scheduleReferenceContext: record("scheduleReferenceContext"),
+      scheduleReferenceContextRefresh: record("scheduleReferenceContextRefresh"),
+    };
+  }),
+).pipe(
+  Layer.provideMerge(Layer.effect(ScheduledCalls, Ref.make<ReadonlyArray<ScheduledCall>>([]))),
+);
+
+const scheduledWith = Effect.fn("test.scheduledWith")(function* (
+  method: keyof ConnectorSchedulingService,
+) {
+  const calls = yield* ScheduledCalls;
+
+  return Array.filterMap(yield* Ref.get(calls), (call) =>
+    call.method === method ? Option.some(call.options) : Option.none(),
+  );
+});
+
 const IntegrationsStub = Layer.succeed(WorkspaceIntegrations, {
   ensureFreshForOrg: () => Effect.succeed([]),
 } as never);
-
-const schedulingLayer = ConnectorSchedulerLive.pipe(Layer.provideMerge(BackgroundJobsTestLayer));
 
 const ConnectorResourcesStub = Layer.succeed(
   ConnectorResources,
@@ -84,7 +140,8 @@ const ConnectorResourcesStub = Layer.succeed(
 const testLayer = Layer.mergeAll(
   createAllDbsLayer({ seed: true }),
   IntegrationsStub,
-  schedulingLayer,
+  RecordingSchedulingLayer,
+  SearchSyncSchedulerLive.pipe(Layer.provideMerge(BackgroundJobsTestLayer)),
   ConnectorResourcesStub,
   GranolaClient.Default.pipe(Layer.provide(FetchHttpClient.layer)),
 );
@@ -107,6 +164,20 @@ const referenceNode = (attrs: Record<string, string | null>): JSONContent => ({
   attrs,
 });
 
+const referenceBlock = (attrs: Record<string, string | null>): JSONContent => ({
+  type: "referenceBlock",
+  attrs,
+});
+
+const webAttrs = (url: string, title: string | null = null) => ({
+  provider: "web",
+  identifier: normalizeLinkUrl(url),
+  url,
+  title,
+});
+
+const bind = BindPostResources.run({ postId: POST_ID }, Option.none());
+
 const seedPost = Effect.fn("test.seedPost")(function* (content: JSONContent) {
   const db = yield* PrismaService;
 
@@ -125,8 +196,14 @@ const seedReply = Effect.fn("test.seedReply")(function* (id: string, content: JS
   const db = yield* PrismaService;
 
   yield* db.teamMessageBoardPostComment.create({
-    data: { id, postId: POST_ID, authorId: BRUNO_MEMBER_ID, content },
+    data: { id, postId: POST_ID, authorId: FABIA_MEMBER_ID, content },
   });
+});
+
+const editPost = Effect.fn("test.editPost")(function* (content: JSONContent) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPost.update({ where: { id: POST_ID }, data: { content } });
 });
 
 const boundResources = Effect.fn("test.boundResources")(function* () {
@@ -167,6 +244,23 @@ const connectorResources = Effect.fn("test.connectorResources")(function* () {
   });
 });
 
+const occurrences = Effect.fn("test.occurrences")(function* () {
+  const db = yield* PrismaService;
+
+  return yield* db.referenceOccurrence.findMany({
+    where: { postId: POST_ID },
+    select: {
+      authorMemberId: true,
+      externalRef: true,
+      form: true,
+      position: true,
+      replyId: true,
+      sourceKind: true,
+    },
+    orderBy: [{ sourceKind: "asc" }, { sourceId: "asc" }, { position: "asc" }],
+  });
+});
+
 describe("BindPostResources", () => {
   it.effect(
     "binds the tool links pasted in the post and in its replies",
@@ -179,29 +273,24 @@ describe("BindPostResources", () => {
             plain("Tracking this in "),
             linked(PULL_REQUEST_URL),
             plain(" and nothing else at "),
-            linked("https://example.com/not-a-tool"),
+            linked(ARTICLE_URL),
           ),
         );
         yield* seedReply("bind-resources-reply-1", paragraph(linked(ISSUE_URL)));
         yield* seedReply("bind-resources-reply-2", paragraph(linked(PULL_REQUEST_URL)));
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(yield* boundResources()).toEqual([
           { boundBy: "post", externalRef: PULL_REQUEST_REF, provider: "Github" },
           { boundBy: "post", externalRef: ISSUE_REF, provider: "Linear" },
         ]);
-        expect(yield* (yield* BackgroundJobsTest).getScheduledJobs).toContainEqual(
-          expect.objectContaining({
-            jobId: "sync-connector-resource",
-            payload: {
-              organizationId: REINTERSECT_ORG_ID,
-              externalRef: PULL_REQUEST_REF,
-              reason: "placeholder",
-            },
-          }),
-        );
-        expect(yield* connectorResources()).toEqual([
+        expect(yield* scheduledWith("scheduleConnectorResourceSync")).toContainEqual({
+          organizationId: REINTERSECT_ORG_ID,
+          externalRef: PULL_REQUEST_REF,
+          reason: "placeholder",
+        });
+        expect(yield* connectorResources()).toMatchObject([
           {
             description: "",
             details: {
@@ -212,20 +301,49 @@ describe("BindPostResources", () => {
             },
             externalRef: PULL_REQUEST_REF,
             provider: "Github",
-            state: null,
             syncedAt: null,
             title: "Pull request reintersect/reintersect#12",
             url: PULL_REQUEST_URL,
           },
           {
-            description: "",
             details: { _tag: "linear", kind: "issue", identifier: "ABC-123" },
             externalRef: ISSUE_REF,
             provider: "Linear",
-            state: null,
-            syncedAt: null,
-            title: "Linear issue ABC-123",
-            url: ISSUE_URL,
+          },
+          { externalRef: ARTICLE_REF, provider: "Web", url: ARTICLE_URL },
+        ]);
+        expect(yield* occurrences()).toEqual([
+          {
+            authorMemberId: BRUNO_MEMBER_ID,
+            externalRef: PULL_REQUEST_REF,
+            form: "link",
+            position: 0,
+            replyId: null,
+            sourceKind: "post",
+          },
+          {
+            authorMemberId: BRUNO_MEMBER_ID,
+            externalRef: ARTICLE_REF,
+            form: "link",
+            position: 1,
+            replyId: null,
+            sourceKind: "post",
+          },
+          {
+            authorMemberId: FABIA_MEMBER_ID,
+            externalRef: ISSUE_REF,
+            form: "link",
+            position: 0,
+            replyId: "bind-resources-reply-1",
+            sourceKind: "reply",
+          },
+          {
+            authorMemberId: FABIA_MEMBER_ID,
+            externalRef: PULL_REQUEST_REF,
+            form: "link",
+            position: 0,
+            replyId: "bind-resources-reply-2",
+            sourceKind: "reply",
           },
         ]);
       }).pipe(Effect.provide(testLayer)),
@@ -260,7 +378,7 @@ describe("BindPostResources", () => {
         });
         yield* seedPost(paragraph(linked(PULL_REQUEST_URL)));
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(yield* connectorResources()).toMatchObject([
           {
@@ -283,7 +401,7 @@ describe("BindPostResources", () => {
         flags.extras = true;
 
         yield* seedPost(paragraph(linked(PULL_REQUEST_URL), plain(" then "), linked(ISSUE_URL)));
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
         yield* db.connectorResource.create({
           data: {
             organizationId: REINTERSECT_ORG_ID,
@@ -304,12 +422,9 @@ describe("BindPostResources", () => {
             boundBy: "write_back",
           },
         });
-        yield* db.teamMessageBoardPost.update({
-          where: { id: POST_ID },
-          data: { content: paragraph(linked(PULL_REQUEST_URL)) },
-        });
+        yield* editPost(paragraph(linked(PULL_REQUEST_URL)));
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(
           (yield* boundResources()).map(({ boundBy, externalRef }) => ({ boundBy, externalRef })),
@@ -343,13 +458,16 @@ describe("BindPostResources", () => {
         });
         yield* seedPost(paragraph(linked(SHARE_TOKEN_URL), plain(" and "), linked(SHARE_URL)));
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(yield* boundResources()).toEqual([
           { boundBy: "post", externalRef: MEETING_REF, provider: "Granola" },
         ]);
         expect(yield* connectorResources()).toMatchObject([
           { externalRef: MEETING_REF, title: "Investor pitch framing", url: SHARE_URL },
+        ]);
+        expect(yield* occurrences()).toMatchObject([
+          { externalRef: MEETING_REF, form: "link", position: 0 },
         ]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
@@ -363,7 +481,7 @@ describe("BindPostResources", () => {
 
         yield* seedPost(paragraph(linked(SHARE_TOKEN_URL)));
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(yield* boundResources()).toEqual([
           { boundBy: "post", externalRef: DOCUMENT_REF, provider: "Granola" },
@@ -380,63 +498,272 @@ describe("BindPostResources", () => {
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
+});
 
+describe("BindPostResources reference rules", () => {
   it.effect(
-    "binds nothing while memory or the extras are turned off",
+    "records twenty references per message in document order with chips first",
     () =>
       Effect.gen(function* () {
-        flags.extras = false;
+        flags.extras = true;
 
-        yield* seedPost(paragraph(linked(PULL_REQUEST_URL)));
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* seedPost(
+          paragraph(
+            ...Array.makeBy(5, (index) => linked(`https://example.com/link/${index}`)),
+            ...Array.makeBy(18, (index) =>
+              referenceNode(webAttrs(`https://example.com/chip/${index}`)),
+            ),
+          ),
+        );
 
-        expect(yield* boundResources()).toEqual([]);
-        expect(yield* connectorResources()).toEqual([]);
+        yield* bind;
+
+        const recorded = yield* occurrences();
+
+        expect(Array.map(recorded, ({ externalRef, form }) => [form, externalRef])).toEqual([
+          ...Array.makeBy(18, (index) => [
+            "chip",
+            `web:${normalizeLinkUrl(`https://example.com/chip/${index}`)}`,
+          ]),
+          ...Array.makeBy(2, (index) => [
+            "link",
+            `web:${normalizeLinkUrl(`https://example.com/link/${index}`)}`,
+          ]),
+        ]);
+        expect(Array.map(recorded, ({ position }) => position)).toEqual(
+          Array.makeBy(20, (index) => index),
+        );
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
 
   it.effect(
-    "asks the connector comment to mention the conversation that linked it",
+    "keeps the block when a block and a link carry the same record",
+    () =>
+      Effect.gen(function* () {
+        flags.extras = true;
+
+        yield* seedPost(
+          paragraph(linked(PULL_REQUEST_URL), plain(" and "), referenceBlock(PULL_REQUEST_NODE)),
+        );
+
+        yield* bind;
+
+        expect(yield* occurrences()).toMatchObject([
+          { externalRef: PULL_REQUEST_REF, form: "block", position: 0 },
+        ]);
+        expect(yield* savedTitles()).toEqual([
+          { boundBy: "post", externalRef: PULL_REQUEST_REF, nodeTitle: PULL_REQUEST_NODE.title },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps a plain web link out of the ledger but binds a web chip and a plain GitHub link",
+    () =>
+      Effect.gen(function* () {
+        flags.extras = true;
+
+        yield* seedPost(
+          paragraph(
+            linked(ARTICLE_URL),
+            plain(" and "),
+            linked(PULL_REQUEST_URL),
+            plain(" and "),
+            referenceNode(webAttrs("https://example.com/chipped", "Chipped page")),
+          ),
+        );
+
+        yield* bind;
+
+        expect(yield* savedTitles()).toEqual([
+          { boundBy: "post", externalRef: PULL_REQUEST_REF, nodeTitle: null },
+          {
+            boundBy: "post",
+            externalRef: `web:${normalizeLinkUrl("https://example.com/chipped")}`,
+            nodeTitle: "Chipped page",
+          },
+        ]);
+        expect(Array.map(yield* occurrences(), ({ externalRef }) => externalRef)).toContain(
+          ARTICLE_REF,
+        );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "skips app and media link marks but keeps a chip that points at an image",
+    () =>
+      Effect.gen(function* () {
+        flags.extras = true;
+
+        yield* seedPost(
+          paragraph(
+            linked(`${appUrl}/settings/profile`),
+            plain(" and "),
+            linked("https://example.com/assets/other.png"),
+            plain(" and "),
+            referenceNode(webAttrs(IMAGE_URL, "Diagram")),
+          ),
+        );
+
+        yield* bind;
+
+        expect(yield* occurrences()).toMatchObject([
+          { externalRef: IMAGE_REF, form: "chip", position: 0 },
+        ]);
+        expect(yield* savedTitles()).toEqual([
+          { boundBy: "post", externalRef: IMAGE_REF, nodeTitle: "Diagram" },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "replaces the occurrences when the post and its replies change",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
 
         flags.extras = true;
 
-        yield* seedPost(paragraph(linked(PULL_REQUEST_URL), plain(" and "), linked(SHARE_URL)));
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* seedPost(
+          paragraph(linked(PULL_REQUEST_URL), linked(ISSUE_URL), linked(ARTICLE_URL)),
+        );
+        yield* seedReply("bind-resources-reply-kept", paragraph(linked(ISSUE_URL)));
+        yield* seedReply("bind-resources-reply-emptied", paragraph(linked(ARTICLE_URL)));
+        yield* bind;
+        yield* editPost(paragraph(linked(ARTICLE_URL), linked(PULL_REQUEST_URL)));
+        yield* db.teamMessageBoardPostComment.update({
+          where: { id: "bind-resources-reply-emptied" },
+          data: { content: paragraph(plain("Never mind.")) },
+        });
 
-        const afterBinding = yield* (yield* BackgroundJobsTest).getScheduledJobs;
+        yield* bind;
 
         expect(
-          afterBinding.filter(({ jobId }) => jobId === "write-back-connector-context"),
-        ).toStrictEqual([
-          expect.objectContaining({
-            jobId: "write-back-connector-context",
-            payload: {
+          Array.map(yield* occurrences(), ({ externalRef, position, replyId }) => ({
+            externalRef,
+            position,
+            replyId,
+          })),
+        ).toEqual([
+          { externalRef: ARTICLE_REF, position: 0, replyId: null },
+          { externalRef: PULL_REQUEST_REF, position: 1, replyId: null },
+          { externalRef: ISSUE_REF, position: 0, replyId: "bind-resources-reply-kept" },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+describe("BindPostResources block contexts", () => {
+  it.effect(
+    "asks for a context line for each block and none for a chip",
+    () =>
+      Effect.gen(function* () {
+        flags.extras = true;
+
+        yield* seedPost(paragraph(referenceBlock(PULL_REQUEST_NODE)));
+        yield* seedReply(
+          "bind-resources-reply-block",
+          paragraph(referenceBlock(webAttrs(ARTICLE_URL)), referenceNode(ISSUE_NODE)),
+        );
+
+        yield* bind;
+
+        expect(yield* scheduledWith("scheduleReferenceContext")).toEqual([
+          { commentId: null, externalRef: PULL_REQUEST_REF, postId: POST_ID },
+          { commentId: "bind-resources-reply-block", externalRef: ARTICLE_REF, postId: POST_ID },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "deletes the context line of a block that was removed",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        flags.extras = true;
+
+        yield* seedPost(
+          paragraph(referenceBlock(PULL_REQUEST_NODE), referenceBlock(webAttrs(ARTICLE_URL))),
+        );
+        yield* bind;
+        yield* db.referenceContext.createMany({
+          data: [
+            {
               organizationId: REINTERSECT_ORG_ID,
-              trigger: {
-                _tag: "postLink",
-                provider: "github",
-                externalRef: PULL_REQUEST_REF,
-              },
-              memoryIds: [],
+              postId: POST_ID,
+              hostKey: "post",
+              provider: "Github",
+              externalRef: PULL_REQUEST_REF,
             },
+            {
+              organizationId: REINTERSECT_ORG_ID,
+              postId: POST_ID,
+              hostKey: "post",
+              provider: "Web",
+              externalRef: ARTICLE_REF,
+            },
+          ],
+        });
+        yield* editPost(
+          paragraph(referenceBlock(webAttrs(ARTICLE_URL)), referenceNode(PULL_REQUEST_NODE)),
+        );
+
+        yield* bind;
+
+        expect(
+          yield* db.referenceContext.findMany({
+            where: { postId: POST_ID },
+            select: { externalRef: true, hostKey: true },
           }),
+        ).toEqual([{ externalRef: ARTICLE_REF, hostKey: "post" }]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+describe("BindPostResources write-backs", () => {
+  it.effect(
+    "asks the connector comment to mention the conversation that linked it",
+    () =>
+      Effect.gen(function* () {
+        flags.extras = true;
+
+        yield* seedPost(paragraph(linked(PULL_REQUEST_URL), plain(" and "), linked(SHARE_URL)));
+        yield* bind;
+
+        expect(yield* scheduledWith("scheduleResourceWriteBack")).toEqual([
+          { externalRef: PULL_REQUEST_REF, organizationId: REINTERSECT_ORG_ID, provider: "github" },
         ]);
 
-        yield* db.teamMessageBoardPost.update({
-          where: { id: POST_ID },
-          data: { content: paragraph(plain("Nothing links out any more.")) },
-        });
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* editPost(paragraph(plain("Nothing links out any more.")));
+        yield* bind;
 
-        const afterRemoval = yield* (yield* BackgroundJobsTest).getScheduledJobs;
+        expect(yield* scheduledWith("scheduleResourceWriteBack")).toHaveLength(2);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
 
-        expect(
-          afterRemoval.filter(({ jobId }) => jobId === "write-back-connector-context"),
-        ).toHaveLength(2);
+  it.effect(
+    "binds without asking for write-backs while the extras are turned off",
+    () =>
+      Effect.gen(function* () {
+        flags.extras = false;
+
+        yield* seedPost(paragraph(linked(PULL_REQUEST_URL)));
+        yield* bind;
+
+        expect(yield* boundResources()).toEqual([
+          { boundBy: "post", externalRef: PULL_REQUEST_REF, provider: "Github" },
+        ]);
+        expect(yield* occurrences()).toHaveLength(1);
+        expect(yield* scheduledWith("scheduleResourceWriteBack")).toEqual([]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );
@@ -452,7 +779,7 @@ describe("BindPostResources reference nodes", () => {
         yield* seedPost(paragraph(referenceNode(PULL_REQUEST_NODE)));
         yield* seedReply("bind-resources-reply-node", paragraph(referenceNode(ISSUE_NODE)));
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(yield* savedTitles()).toEqual([
           { boundBy: "post", externalRef: PULL_REQUEST_REF, nodeTitle: PULL_REQUEST_NODE.title },
@@ -470,7 +797,7 @@ describe("BindPostResources reference nodes", () => {
 
         yield* seedPost(paragraph(linked(ISSUE_URL)));
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(yield* savedTitles()).toEqual([
           { boundBy: "post", externalRef: ISSUE_REF, nodeTitle: null },
@@ -489,7 +816,7 @@ describe("BindPostResources reference nodes", () => {
           paragraph(referenceNode(PULL_REQUEST_NODE), plain(" and "), linked(PULL_REQUEST_URL)),
         );
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(yield* savedTitles()).toEqual([
           { boundBy: "post", externalRef: PULL_REQUEST_REF, nodeTitle: PULL_REQUEST_NODE.title },
@@ -502,22 +829,15 @@ describe("BindPostResources reference nodes", () => {
     "follows the name the node carries when the document renames it",
     () =>
       Effect.gen(function* () {
-        const db = yield* PrismaService;
-
         flags.extras = true;
 
         yield* seedPost(paragraph(referenceNode(PULL_REQUEST_NODE)));
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
-        yield* db.teamMessageBoardPost.update({
-          where: { id: POST_ID },
-          data: {
-            content: paragraph(
-              referenceNode({ ...PULL_REQUEST_NODE, title: "Cap the extraction window" }),
-            ),
-          },
-        });
+        yield* bind;
+        yield* editPost(
+          paragraph(referenceNode({ ...PULL_REQUEST_NODE, title: "Cap the extraction window" })),
+        );
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(yield* savedTitles()).toEqual([
           {
@@ -534,18 +854,13 @@ describe("BindPostResources reference nodes", () => {
     "clears the saved name once no node carries the reference any more",
     () =>
       Effect.gen(function* () {
-        const db = yield* PrismaService;
-
         flags.extras = true;
 
         yield* seedPost(paragraph(referenceNode(PULL_REQUEST_NODE)));
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
-        yield* db.teamMessageBoardPost.update({
-          where: { id: POST_ID },
-          data: { content: paragraph(linked(PULL_REQUEST_URL)) },
-        });
+        yield* bind;
+        yield* editPost(paragraph(linked(PULL_REQUEST_URL)));
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(yield* savedTitles()).toEqual([
           { boundBy: "post", externalRef: PULL_REQUEST_REF, nodeTitle: null },
@@ -567,17 +882,14 @@ describe("BindPostResources dismissals", () => {
         flags.extras = true;
 
         yield* seedPost(paragraph(linked(PULL_REQUEST_URL), plain(" then "), linked(ISSUE_URL)));
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
         yield* db.postResource.updateMany({
           where: { postId: POST_ID, externalRef: PULL_REQUEST_REF },
           data: { dismissedAt: DISMISSED_AT, dismissedById: BRUNO_MEMBER_ID },
         });
-        yield* db.teamMessageBoardPost.update({
-          where: { id: POST_ID },
-          data: { content: paragraph(linked(PULL_REQUEST_URL)) },
-        });
+        yield* editPost(paragraph(linked(PULL_REQUEST_URL)));
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(
           yield* db.postResource.findFirstOrThrow({
@@ -604,13 +916,13 @@ describe("BindPostResources dismissals", () => {
         yield* seedPost(
           paragraph(referenceNode(PULL_REQUEST_NODE), plain(" then "), linked(ISSUE_URL)),
         );
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
         yield* db.postResource.updateMany({
           where: { postId: POST_ID, externalRef: PULL_REQUEST_REF },
           data: { dismissedAt: DISMISSED_AT, dismissedById: BRUNO_MEMBER_ID },
         });
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(
           yield* db.postResource.findFirstOrThrow({
@@ -619,12 +931,9 @@ describe("BindPostResources dismissals", () => {
           }),
         ).toStrictEqual({ dismissedAt: DISMISSED_AT, nodeTitle: PULL_REQUEST_NODE.title });
 
-        yield* db.teamMessageBoardPost.update({
-          where: { id: POST_ID },
-          data: { content: paragraph(linked(ISSUE_URL)) },
-        });
+        yield* editPost(paragraph(linked(ISSUE_URL)));
 
-        yield* BindPostResources.run({ postId: POST_ID }, Option.none());
+        yield* bind;
 
         expect(yield* savedTitles()).toEqual([
           { boundBy: "post", externalRef: ISSUE_REF, nodeTitle: null },

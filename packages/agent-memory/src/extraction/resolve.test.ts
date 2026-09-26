@@ -315,3 +315,97 @@ describe("resolveMemoryEvidence", () => {
     expect(Array.difference(messageHandles, peopleHandles)).toStrictEqual([]);
   });
 });
+
+const PRICING_RECORD_TEXT = [
+  "Acme pricing (https://acme.test/pricing)",
+  "kind: page",
+  "site: Acme",
+  "about: Plans and prices for Acme Cloud.",
+  "excerpt: The Team plan costs $96 per seat per year.",
+].join("\n");
+
+const linkedSource = {
+  ...source,
+  newMessages: [
+    {
+      ...source.newMessages[0],
+      text: `We are moving the design team onto the Acme Team plan next month.\n\n[links shared with this message]\n${PRICING_RECORD_TEXT}`,
+    },
+  ],
+  identities: {
+    ...source.identities,
+    messageIds: [
+      {
+        handle: "s1",
+        kind: "post",
+        postId: "post_1",
+        authorMemberId: "member_1",
+        linkedRecords: [
+          {
+            externalRef: "web:https://acme.test/pricing",
+            externalUrl: "https://acme.test/pricing",
+            connectorResourceId: "resource_1",
+            text: PRICING_RECORD_TEXT,
+          },
+        ],
+      },
+    ],
+  },
+} satisfies MemoryExtractionSource;
+
+const linkedEvidence = (quotes: ReadonlyArray<string>) => {
+  const { registry, identities } = projectMemorySource(linkedSource);
+
+  return resolveMemoryEvidence({
+    context: createMemoryResolutionContext({ source: linkedSource, registry, identities }),
+    sources: Array.map(quotes, (quote) => sourceWireOf({ messageHandle: "s1", quote })),
+    path: ["memories", 0],
+  });
+};
+
+describe("resolveMemoryEvidence with linked records", () => {
+  it("adds the linked record as connector provenance beside the post", () => {
+    const resolved = linkedEvidence([
+      "moving the design team onto the Acme Team plan",
+      "The Team plan costs $96 per seat per year.",
+    ]);
+
+    expect(resolved.issues).toStrictEqual([]);
+    expect(Array.map(resolved.value.provenance, (entry) => entry.source)).toStrictEqual([
+      { sourceKind: "post", postId: "post_1" },
+      { sourceKind: "post", postId: "post_1" },
+      {
+        sourceKind: "connector",
+        externalRef: "web:https://acme.test/pricing",
+        eventId: "post:post_1",
+        externalUrl: "https://acme.test/pricing",
+        connectorResourceId: "resource_1",
+      },
+    ]);
+  });
+
+  it("cites only the post when the quote is the person's own words", () => {
+    const resolved = linkedEvidence(["moving the design team onto the Acme Team plan"]);
+
+    expect(resolved.issues).toStrictEqual([]);
+    expect(Array.map(resolved.value.provenance, (entry) => entry.source.sourceKind)).toStrictEqual([
+      "post",
+    ]);
+  });
+
+  it("flags a memory supported only by the linked page", () => {
+    const resolved = linkedEvidence(["The Team plan costs $96 per seat per year."]);
+
+    expect(codes(resolved.issues)).toStrictEqual(["page_only_support"]);
+  });
+
+  it("keeps a quote the person also wrote outside the linked page", () => {
+    const resolved = linkedEvidence(["Team plan"]);
+
+    expect(resolved.issues).toStrictEqual([]);
+    expect(Array.map(resolved.value.provenance, (entry) => entry.source.sourceKind)).toStrictEqual([
+      "post",
+      "connector",
+    ]);
+  });
+});

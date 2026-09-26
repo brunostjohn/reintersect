@@ -5,6 +5,11 @@ import type { PreviewProtocol } from "#previewUrls";
 import type { AnalyticsProduct } from "#product";
 import type { NotificationAnalyticsType } from "#schema/notification";
 import type { ReactionEmojiKind } from "#schema/reactionKey";
+import type {
+  ReferenceContextModelSkip,
+  ReferenceKind,
+  ReferenceProviderSlug,
+} from "#schema/referenceContexts";
 
 export type AnalyticsPropertyValue =
   | string
@@ -53,7 +58,7 @@ export type SignInMethod = "email_otp" | "google";
 
 export interface BackendAnalyticsEventProperties {
   external_reference_request_completed: {
-    provider: "linear" | "github" | "granola";
+    provider: "linear" | "github" | "granola" | "web" | "reintersect";
     operation: "refresh" | "resolve" | "search";
     outcome: "success" | "failure";
     failure_category:
@@ -78,6 +83,38 @@ export interface BackendAnalyticsEventProperties {
       | "issues"
       | "pull_requests"
       | "code";
+  };
+  web_reference_resolved: {
+    trigger: "bind" | "hover" | "agent" | "viewer" | "bookmark";
+    outcome: "ready" | "reused" | "failed";
+    failure_category:
+      | "none"
+      | "invalid"
+      | "blocked"
+      | "timeout"
+      | "unreachable"
+      | "upstream_status"
+      | "not_found"
+      | "too_large"
+      | "unsupported";
+    content_source: "firecrawl" | "readability" | "pdf" | "none";
+    has_image: boolean;
+    has_favicon: boolean;
+    duration_ms: number;
+  };
+  reference_context_written: {
+    provider: ReferenceProviderSlug;
+    kind: ReferenceKind;
+    decision: "write" | "skip";
+    reason: ReferenceContextModelSkip | "none";
+    latency_ms: number;
+    had_memory: boolean;
+    had_quote: boolean;
+  };
+  reference_context_failed: {
+    provider: ReferenceProviderSlug;
+    kind: ReferenceKind;
+    failure: "invariant" | "generation" | "timeout";
   };
   agent_attachment_upload_completed: {
     attachment_id: string;
@@ -974,6 +1011,7 @@ export interface BackendAnalyticsEventProperties {
       | "decision"
       | "file"
       | "agent_conversation"
+      | "link"
       | "action";
     search_surface?: "palette" | "mentions";
     target_post_id?: string;

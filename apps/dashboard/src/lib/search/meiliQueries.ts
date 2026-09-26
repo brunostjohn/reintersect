@@ -1,6 +1,7 @@
 import type {
   AgentConversationsIndexDocument,
   AssetsIndexDocument,
+  LinksIndexDocument,
   MeiliIndexName,
 } from "@reintersect/effect/types";
 import type { Mentionable } from "@reintersect/tiptap-svelte";
@@ -35,6 +36,18 @@ type HiddenAgentConversationField =
   | "circleIds"
   | "messageIds"
   | "createdAt";
+
+type HiddenLinkField =
+  | "orgId"
+  | "externalRef"
+  | "dedupeKey"
+  | "memberIds"
+  | "circleIds"
+  | "sharedByMemberIds"
+  | "firstSharedAt"
+  | "lastSharedAt"
+  | "publishedAt"
+  | "embeddingText";
 
 export const KEYWORD_DEBOUNCE_MS = 80;
 export const HYBRID_DEBOUNCE_MS = 350;
@@ -90,6 +103,24 @@ const RETRIEVED_AGENT_CONVERSATION_FIELDS: Record.ReadonlyRecord<
   ownerMemberId: true,
 };
 
+const RETRIEVED_LINK_FIELDS: Record.ReadonlyRecord<
+  Exclude<keyof LinksIndexDocument, HiddenLinkField>,
+  true
+> = {
+  id: true,
+  connectorResourceId: true,
+  webPageId: true,
+  url: true,
+  host: true,
+  title: true,
+  description: true,
+  excerpt: true,
+  siteName: true,
+  thumbnailUrl: true,
+  faviconId: true,
+  faviconKey: true,
+};
+
 const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOptions> = {
   posts: { showMatchesPosition: true },
   comments: {
@@ -118,6 +149,12 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
     attributesToSearchOn: ["title", "summary"],
     attributesToRetrieve: Record.keys(RETRIEVED_AGENT_CONVERSATION_FIELDS),
     attributesToCrop: ["summary"],
+    cropLength: SNIPPET_CROP_LENGTH,
+    showMatchesPosition: true,
+  },
+  links: {
+    attributesToRetrieve: Record.keys(RETRIEVED_LINK_FIELDS),
+    attributesToCrop: ["description", "excerpt"],
     cropLength: SNIPPET_CROP_LENGTH,
     showMatchesPosition: true,
   },

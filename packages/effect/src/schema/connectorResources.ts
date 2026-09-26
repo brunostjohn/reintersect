@@ -1,5 +1,6 @@
 import type { ConnectorResourceLink } from "./connectorEvents";
 import { Match, Option, Schema } from "effect";
+import { LINK_URL_MAX_LENGTH, linkHostname } from "#links/index";
 import {
   GithubIssueStateReason,
   GithubJobReferenceDetails,
@@ -17,6 +18,12 @@ import {
   LinearReferenceLabel,
 } from "#schema/externalReferences/linear";
 import {
+  WebCrawlStatusSchema,
+  WebPageFailureSchema,
+  WebReferenceFavicon,
+  WebReferenceImage,
+} from "#schema/externalReferences/web";
+import {
   LinearStateColorSchema,
   parseGithubFileRef,
   parseGithubIssueRef,
@@ -32,9 +39,13 @@ import {
   parseLinearCycleRef,
   parseLinearIssueRef,
   parseLinearProjectRef,
+  parseReintersectAgentRef,
+  parseReintersectDecisionRef,
+  parseReintersectPostRef,
+  parseWebRef,
 } from "./connectorEvents";
 
-export const CONNECTOR_RESOURCE_DETAILS_VERSION = 2;
+export const CONNECTOR_RESOURCE_DETAILS_VERSION = 3;
 
 const DetailsVersion = Schema.optional(Schema.Number);
 
@@ -309,10 +320,54 @@ export const ConnectorResourceGranolaDetailsSchema = Schema.TaggedStruct("granol
 
 export type ConnectorResourceGranolaDetails = typeof ConnectorResourceGranolaDetailsSchema.Type;
 
+const WebDetailsText = Schema.String.pipe(Schema.maxLength(512));
+
+const WebDetailsUrl = Schema.String.pipe(Schema.maxLength(LINK_URL_MAX_LENGTH));
+
+export const ConnectorResourceWebDetailsSchema = Schema.TaggedStruct("web", {
+  version: DetailsVersion,
+  webPageId: BoundedText,
+  host: BoundedText,
+  crawlStatus: WebCrawlStatusSchema,
+  siteName: Schema.optional(Schema.NullOr(WebDetailsText)),
+  ogType: Schema.optional(Schema.NullOr(WebDetailsText)),
+  lang: Schema.optional(Schema.NullOr(Schema.String.pipe(Schema.maxLength(64)))),
+  contentType: Schema.optional(Schema.NullOr(BoundedText)),
+  canonicalUrl: Schema.optional(Schema.NullOr(WebDetailsUrl)),
+  finalUrl: Schema.optional(Schema.NullOr(WebDetailsUrl)),
+  publishedAt: Schema.optional(Schema.NullOr(TimestampText)),
+  image: Schema.optional(Schema.NullOr(WebReferenceImage)),
+  favicon: Schema.optional(Schema.NullOr(WebReferenceFavicon)),
+  failure: Schema.optional(Schema.NullOr(WebPageFailureSchema)),
+  fetchedAt: Schema.optional(Schema.NullOr(TimestampText)),
+});
+
+export type ConnectorResourceWebDetails = typeof ConnectorResourceWebDetailsSchema.Type;
+
+const ReintersectDetailsId = Schema.optional(BoundedText);
+
+export const ReintersectReferenceKindSchema = Schema.Literal("post", "decision", "agent");
+
+export type ReintersectReferenceKind = typeof ReintersectReferenceKindSchema.Type;
+
+export const ConnectorResourceReintersectDetailsSchema = Schema.TaggedStruct("reintersect", {
+  version: DetailsVersion,
+  kind: ReintersectReferenceKindSchema,
+  postId: ReintersectDetailsId,
+  decisionId: ReintersectDetailsId,
+  conversationId: ReintersectDetailsId,
+  circleId: ReintersectDetailsId,
+});
+
+export type ConnectorResourceReintersectDetails =
+  typeof ConnectorResourceReintersectDetailsSchema.Type;
+
 export const ConnectorResourceDetailsSchema = Schema.Union(
   ConnectorResourceGithubDetailsSchema,
   ConnectorResourceLinearDetailsSchema,
   ConnectorResourceGranolaDetailsSchema,
+  ConnectorResourceWebDetailsSchema,
+  ConnectorResourceReintersectDetailsSchema,
 );
 
 export type ConnectorResourceDetails = typeof ConnectorResourceDetailsSchema.Type;
@@ -324,6 +379,25 @@ const granolaLabel = (externalRef: string) =>
     onNone: () => "Meeting notes",
     onSome: (match) => `Meeting on ${match[1]}`,
   });
+
+export const REINTERSECT_REFERENCE_LABELS = {
+  post: "Conversation",
+  decision: "Decision",
+  agent: "Agent chat",
+} as const satisfies Record<ReintersectReferenceKind, string>;
+
+const reintersectRefDetails = (externalRef: string) =>
+  Option.firstSomeOf([
+    Option.map(parseReintersectPostRef(externalRef), (postId) =>
+      ConnectorResourceReintersectDetailsSchema.make({ kind: "post", postId }),
+    ),
+    Option.map(parseReintersectDecisionRef(externalRef), (decisionId) =>
+      ConnectorResourceReintersectDetailsSchema.make({ kind: "decision", decisionId }),
+    ),
+    Option.map(parseReintersectAgentRef(externalRef), (conversationId) =>
+      ConnectorResourceReintersectDetailsSchema.make({ kind: "agent", conversationId }),
+    ),
+  ]);
 
 const granolaRef = (externalRef: string) =>
   Option.firstSomeOf([
@@ -372,6 +446,11 @@ export const connectorResourceLabel = (externalRef: string) =>
         ({ identifier }) => `Comment on ${identifier}`,
       ),
       Option.map(granolaRef(externalRef), () => granolaLabel(externalRef)),
+      Option.map(parseWebRef(externalRef), linkHostname),
+      Option.map(
+        reintersectRefDetails(externalRef),
+        ({ kind }) => REINTERSECT_REFERENCE_LABELS[kind],
+      ),
     ]),
     () => "Connector item",
   );
@@ -437,6 +516,7 @@ const linearRefDetails = (externalRef: string) => {
 export const connectorResourceRefDetails = ({
   externalRef,
   provider,
+  url,
 }: ConnectorResourceLink): ConnectorResourceDetails =>
   Match.value(provider).pipe(
     Match.when("Github", () => githubRefDetails(externalRef)),
@@ -449,6 +529,18 @@ export const connectorResourceRefDetails = ({
           onSome: (noteId) => ({ noteId }),
         }),
       }),
+    ),
+    Match.when("Web", () =>
+      ConnectorResourceWebDetailsSchema.make({
+        webPageId: "",
+        host: linkHostname(Option.getOrElse(parseWebRef(externalRef), () => url)),
+        crawlStatus: "pending",
+      }),
+    ),
+    Match.when("Reintersect", () =>
+      Option.getOrElse(reintersectRefDetails(externalRef), () =>
+        ConnectorResourceReintersectDetailsSchema.make({ kind: "post" }),
+      ),
     ),
     Match.exhaustive,
   );

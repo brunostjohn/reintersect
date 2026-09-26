@@ -1,6 +1,6 @@
 import type { ConnectorResourceRecord } from "./connectorResourceProjection";
 import type { ExternalReferenceDetails } from "./externalReferences";
-import type { IntegrationProviderValue } from "./integrations";
+import type { ConnectorResourceProviderValue } from "./integrations";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
 import {
@@ -8,6 +8,7 @@ import {
   referenceDetailsOfRecord,
   snapshotOfReferenceDetails,
 } from "./connectorResourceProjection";
+import { CONNECTOR_RESOURCE_DETAILS_VERSION } from "./connectorResources";
 
 const SYNCED_AT = new Date("2026-09-22T10:00:00.000Z");
 
@@ -301,10 +302,90 @@ const FILE = {
   lastCommitAt: "2026-09-19T00:00:00Z",
 } satisfies ExternalReferenceDetails;
 
+const WEB_PAGE = {
+  provider: "web",
+  kind: "page",
+  identifier: "https://example.com/articles/links",
+  url: "https://example.com/articles/links",
+  title: "How links become cards",
+  description: "A short tour of the reference primitive.",
+  webPageId: "web_page_1",
+  host: "example.com",
+  siteName: "Example",
+  ogType: "article",
+  publishedAt: "2026-09-20T00:00:00.000Z",
+  author: "Ada Lovelace",
+  lang: "en",
+  contentType: "text/html",
+  canonicalUrl: "https://example.com/articles/links",
+  finalUrl: "https://example.com/articles/links",
+  image: { key: "links/images/abc", width: 1200, height: 630 },
+  favicon: { id: "favicon_1", key: "links/favicons/example.com" },
+  crawlStatus: "ready",
+  failure: null,
+  fetchedAt: "2026-09-21T00:00:00.000Z",
+} satisfies ExternalReferenceDetails;
+
+const RESTRICTED_CONVERSATION = {
+  provider: "reintersect",
+  kind: "post",
+  access: "restricted",
+  identifier: "post_1",
+  url: "https://app.reintersect.com/acme/c/post_1",
+  title: "Conversation",
+  description: null,
+} satisfies ExternalReferenceDetails;
+
+const RESTRICTED_DECISION = {
+  ...RESTRICTED_CONVERSATION,
+  kind: "decision",
+  identifier: "decision_1",
+  url: "https://app.reintersect.com/acme/c/post_1#decision-decision_1",
+  title: "Decision",
+} satisfies ExternalReferenceDetails;
+
+const FULL_DECISION = {
+  provider: "reintersect",
+  kind: "decision",
+  access: "full",
+  identifier: "decision_1",
+  url: "https://app.reintersect.com/acme/c/post_1#decision-decision_1",
+  title: "Ship the reference primitive",
+  description: "Chips, blocks and links share one record.",
+  postId: "post_1",
+  circleId: "circle_1",
+  status: "superseded",
+  outcome: "Ship it behind no flag.",
+  ownerMemberIds: ["member_1"],
+  ownerNames: ["Bruno St John"],
+  resolvedByName: "Bruno St John",
+  decidedAt: "2026-09-24T00:00:00.000Z",
+} satisfies ExternalReferenceDetails;
+
+const FULL_CONVERSATION = {
+  provider: "reintersect",
+  kind: "post",
+  access: "full",
+  identifier: "post_1",
+  url: "https://app.reintersect.com/acme/c/post_1",
+  title: "Reference primitive",
+  description: "Where the build plan lives.",
+  circleId: "circle_1",
+  circleName: "Product",
+  circleSlug: "product",
+  circleEmoji: null,
+  authorMemberId: "member_1",
+  authorName: "Bruno St John",
+  replyCount: 4,
+  createdAt: "2026-09-24T00:00:00.000Z",
+  lastActivityAt: null,
+  decision: { decisionId: "decision_1", title: "Ship the reference primitive" },
+} satisfies ExternalReferenceDetails;
+
 interface RecordOptions {
   readonly details: ExternalReferenceDetails;
   readonly externalRef: string;
-  readonly provider: IntegrationProviderValue;
+  readonly provider: ConnectorResourceProviderValue;
 }
 
 const recordOf = ({ details, externalRef, provider }: RecordOptions): ConnectorResourceRecord => {
@@ -361,6 +442,56 @@ describe("referenceDetailsOfRecord", () => {
         provider: "Granola",
       }),
     ).toStrictEqual(NOTE);
+  });
+
+  it("round trips a web page through the record", () => {
+    expect(
+      roundTrip({
+        details: WEB_PAGE,
+        externalRef: "web:https://example.com/articles/links",
+        provider: "Web",
+      }),
+    ).toStrictEqual(WEB_PAGE);
+  });
+
+  it("reads an empty stored description as none and keeps a missing crawl field null", () => {
+    const details = roundTrip({
+      details: { ...WEB_PAGE, description: null, siteName: null, image: null },
+      externalRef: "web:https://example.com/articles/links",
+      provider: "Web",
+    });
+
+    expect(details).toMatchObject({ description: null, siteName: null, image: null });
+  });
+
+  it.each([
+    { name: "a conversation", details: RESTRICTED_CONVERSATION, ref: "reintersect:post:post_1" },
+    { name: "a decision", details: RESTRICTED_DECISION, ref: "reintersect:decision:decision_1" },
+    {
+      name: "an agent chat",
+      details: {
+        ...RESTRICTED_CONVERSATION,
+        kind: "agent",
+        identifier: "conversation_1",
+        url: "https://app.reintersect.com/agent/conversation_1",
+        title: "Agent chat",
+      } satisfies ExternalReferenceDetails,
+      ref: "reintersect:agent:conversation_1",
+    },
+  ])("round trips $name as the restricted record", ({ details, ref }) => {
+    expect(roundTrip({ details, externalRef: ref, provider: "Reintersect" })).toStrictEqual(
+      details,
+    );
+  });
+
+  it("never reads Reintersect content back from the row", () => {
+    expect(
+      roundTrip({
+        details: FULL_DECISION,
+        externalRef: "reintersect:decision:decision_1",
+        provider: "Reintersect",
+      }),
+    ).toStrictEqual(RESTRICTED_DECISION);
   });
 
   it("answers none for a placeholder that was never synced", () => {
@@ -519,12 +650,103 @@ describe("snapshotOfReferenceDetails", () => {
       CYCLE,
       NOTE,
     ]) {
-      expect(snapshotOfReferenceDetails(details).details).toMatchObject({ version: 2 });
+      expect(snapshotOfReferenceDetails(details).details).toMatchObject({
+        version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+      });
     }
     expect(snapshotOfReferenceDetails(WORKFLOW).details).toMatchObject({ kind: "workflow" });
     expect(snapshotOfReferenceDetails(ISSUE).details).toMatchObject({ kind: "issue" });
     expect(snapshotOfReferenceDetails(FILE).details).toMatchObject({ kind: "file" });
     expect(snapshotOfReferenceDetails(RICH_ISSUE).details).toMatchObject({ kind: "issue" });
+  });
+
+  it("writes a web page snapshot, never a Linear one", () => {
+    const snapshot = snapshotOfReferenceDetails(WEB_PAGE);
+
+    expect(snapshot).toStrictEqual({
+      url: "https://example.com/articles/links",
+      title: "How links become cards",
+      description: "A short tour of the reference primitive.",
+      state: null,
+      authorLogin: null,
+      authorName: "Ada Lovelace",
+      authorAvatarUrl: null,
+      externalCreatedAt: new Date("2026-09-20T00:00:00.000Z"),
+      externalUpdatedAt: null,
+      details: {
+        _tag: "web",
+        version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+        webPageId: "web_page_1",
+        host: "example.com",
+        crawlStatus: "ready",
+        siteName: "Example",
+        ogType: "article",
+        lang: "en",
+        contentType: "text/html",
+        canonicalUrl: "https://example.com/articles/links",
+        finalUrl: "https://example.com/articles/links",
+        publishedAt: "2026-09-20T00:00:00.000Z",
+        image: { key: "links/images/abc", width: 1200, height: 630 },
+        favicon: { id: "favicon_1", key: "links/favicons/example.com" },
+        failure: null,
+        fetchedAt: "2026-09-21T00:00:00.000Z",
+      },
+    });
+    expect(snapshot.details._tag).not.toBe("linear");
+  });
+
+  it("titles an untitled web page with its host and stores the normalized url", () => {
+    expect(
+      snapshotOfReferenceDetails({
+        ...WEB_PAGE,
+        url: "https://Example.com/articles/links?utm_source=feed",
+        title: "",
+        description: null,
+      }),
+    ).toMatchObject({
+      url: "https://example.com/articles/links",
+      title: "example.com",
+      description: "",
+    });
+  });
+
+  it("writes only ids and a neutral label for Reintersect records", () => {
+    expect(snapshotOfReferenceDetails(FULL_DECISION)).toStrictEqual({
+      url: FULL_DECISION.url,
+      title: "Decision",
+      description: "",
+      state: "superseded",
+      authorLogin: null,
+      authorName: null,
+      authorAvatarUrl: null,
+      externalCreatedAt: null,
+      externalUpdatedAt: null,
+      details: {
+        _tag: "reintersect",
+        version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+        kind: "decision",
+        decisionId: "decision_1",
+        postId: "post_1",
+        circleId: "circle_1",
+      },
+    });
+    expect(snapshotOfReferenceDetails(FULL_CONVERSATION)).toMatchObject({
+      title: "Conversation",
+      description: "",
+      state: null,
+      authorName: null,
+      details: {
+        _tag: "reintersect",
+        kind: "post",
+        postId: "post_1",
+        circleId: "circle_1",
+        decisionId: "decision_1",
+      },
+    });
+    expect(snapshotOfReferenceDetails(RESTRICTED_DECISION)).toMatchObject({
+      state: null,
+      details: { _tag: "reintersect", kind: "decision", decisionId: "decision_1" },
+    });
   });
 
   it("names the state column per kind", () => {
@@ -695,6 +917,38 @@ describe("connectorResourceStateOf", () => {
       tone: "neutral",
       label: "Comment",
       terminal: false,
+    });
+  });
+
+  it("reads the web crawl states", () => {
+    const web = { _tag: "web", webPageId: "web_page_1", host: "example.com" };
+
+    expect(stateOf({ ...web, crawlStatus: "pending" })).toStrictEqual({
+      tone: "neutral",
+      label: "example.com",
+      terminal: false,
+    });
+    expect(stateOf({ ...web, crawlStatus: "ready", siteName: "Example" })).toStrictEqual({
+      tone: "neutral",
+      label: "Example",
+      terminal: true,
+    });
+    expect(stateOf({ ...web, crawlStatus: "failed", failure: "timeout" })).toStrictEqual({
+      tone: "muted",
+      label: "Unavailable",
+      terminal: true,
+    });
+  });
+
+  it.each([
+    { kind: "post", label: "Conversation" },
+    { kind: "decision", label: "Decision" },
+    { kind: "agent", label: "Agent chat" },
+  ])("reads a Reintersect $kind as $label", ({ kind, label }) => {
+    expect(stateOf({ _tag: "reintersect", kind }, "current")).toStrictEqual({
+      tone: "neutral",
+      label,
+      terminal: true,
     });
   });
 

@@ -1,7 +1,10 @@
-import type { ReferenceProviders, ReferenceSlashCommand } from "./types";
+import type { ReferenceProviders } from "./types";
+import { Array, Option } from "effect";
 import { githubReferenceProvider } from "./github";
 import { granolaReferenceProvider } from "./granola";
 import { linearReferenceProvider } from "./linear";
+import { reintersectReferenceProvider } from "./reintersect";
+import { webReferenceProvider } from "./web";
 
 export type * from "./types";
 
@@ -9,17 +12,21 @@ export const referenceProviders: ReferenceProviders = {
   github: githubReferenceProvider,
   granola: granolaReferenceProvider,
   linear: linearReferenceProvider,
+  web: webReferenceProvider,
+  reintersect: reintersectReferenceProvider,
 };
 
-export const referenceSlashCommands: readonly ReferenceSlashCommand[] = Object.values(
-  referenceProviders,
-).map((provider) => provider.slashCommand);
+export const referenceSlashCommands = Array.filterMap(
+  Object.values(referenceProviders),
+  (provider) => Option.fromNullable(provider.slashCommand),
+);
 
-export const referenceSearchFor = (query: string) => {
-  for (const command of referenceSlashCommands) {
-    const parsed = command.parseQuery(query);
-    if (parsed !== undefined) return { command, query: parsed };
-  }
-
-  return undefined;
-};
+export const referenceSearchFor = (query: string) =>
+  Option.getOrUndefined(
+    Array.findFirst(referenceSlashCommands, (command) =>
+      Option.map(Option.fromNullable(command.parseQuery(query)), (parsed) => ({
+        command,
+        query: parsed,
+      })),
+    ),
+  );

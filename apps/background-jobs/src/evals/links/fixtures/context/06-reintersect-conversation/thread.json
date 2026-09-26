@@ -1,0 +1,19 @@
+{
+  "circle": "Product",
+  "title": "Onboarding checklist copy",
+  "host": {
+    "replyIndex": 1
+  },
+  "messages": [
+    {
+      "author": "Mira",
+      "body": "The onboarding checklist still tells new admins to invite people before creating a circle, which feels backwards. Did anyone ever agree on the order?",
+      "sharesLink": false
+    },
+    {
+      "author": "Jonah",
+      "body": "Yes, this came up in an earlier conversation, linking it here.",
+      "sharesLink": true
+    }
+  ]
+}

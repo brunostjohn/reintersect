@@ -11,12 +11,14 @@ export const MeiliIndexNameSchema = Schema.Literal(
   "assets",
   "agentMessages",
   "agentConversations",
+  "links",
 );
 
 const StringArraySchema = Schema.mutable(Schema.Array(Schema.String));
 
 const MeilisearchIndexSettingsSchema = Schema.Struct({
   displayedAttributes: StringArraySchema,
+  distinctAttribute: Schema.optional(Schema.String),
   filterableAttributes: StringArraySchema,
   foreignKeys: Schema.optional(
     Schema.mutable(
@@ -112,5 +114,6 @@ export const MeilisearchIndexDefinitionsSchema = Schema.mutable(
     makeMeilisearchIndexDefinitionSchema("assets", "assets-multimodal"),
     makeMeilisearchIndexDefinitionSchema("agentMessages", "agentMessages-text"),
     makeMeilisearchIndexDefinitionSchema("agentConversations", "agentConversations-text"),
+    makeMeilisearchIndexDefinitionSchema("links", "links-multimodal"),
   ),
 );

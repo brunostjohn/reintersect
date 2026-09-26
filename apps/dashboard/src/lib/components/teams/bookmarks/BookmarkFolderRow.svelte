@@ -54,7 +54,7 @@
     aria-label={m.circles_bookmarks_folder_toggle_label({ name: row.name, count: childCount })}
     onclick={onToggle}
   >
-    <BookmarkIcon emoji={row.emoji} href={null} kind="folder" {expanded} />
+    <BookmarkIcon emoji={row.emoji} kind="folder" {expanded} />
     <span class="min-w-0 truncate">{row.name}</span>
     <ChevronRight
       class={cn(

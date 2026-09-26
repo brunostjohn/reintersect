@@ -58,7 +58,11 @@ describe("analytics payloads", () => {
     });
     expect(() => analytics.capture("app_opened", { app_surface: "web" })).not.toThrow();
     expect(() =>
-      analytics.capture("external_reference_inserted", { provider: "linear", source: "paste_url" }),
+      analytics.capture("external_reference_inserted", {
+        provider: "linear",
+        source: "paste_url",
+        display: "chip",
+      }),
     ).not.toThrow();
     expect(() =>
       analytics.capture("notification_toast_presented", {

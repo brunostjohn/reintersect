@@ -27,6 +27,8 @@ export * from "./pkce";
 export * from "./postReplyHints";
 export * from "./reactionKey";
 export * from "./realtimeActivity";
+export * from "./referenceContexts";
+export * from "./referenceUrls";
 export * from "./reintersectBots";
 export * from "./reintersectLinks";
 export * from "./replyPermalink";

@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { GithubReferenceDetails } from "@reintersect/effect/schema";
   import { m } from "@reintersect/copy/messages";
-  import { Array, Order } from "effect";
   import { githubActionState, githubDuration, githubElapsedDuration } from "./GithubPresentation";
   import GithubStatusIcon from "./GithubStatusIcon.svelte";
+  import { centreRunningRow } from "./githubRunningRow";
 
   interface Props {
     details: Extract<GithubReferenceDetails, { kind: "run" }>;
@@ -12,34 +12,28 @@
 
   const { details, now = Date.now() }: Props = $props();
 
-  const jobPriority = (job: (typeof details.jobs)[number]) => {
-    if (job.status === "in_progress") return 0;
-    if (job.status !== "completed") return 3;
-    if (
-      ["failure", "timed_out", "startup_failure", "action_required", "cancelled", "stale"].includes(
-        job.conclusion ?? "",
-      )
-    )
-      return 1;
-    if (job.conclusion === "success" || job.conclusion === "neutral") return 2;
-    if (job.conclusion === "skipped") return 4;
-
-    return 3;
-  };
-  const jobs = $derived(Array.sort(details.jobs, Order.mapInput(Order.number, jobPriority)));
+  const jobs = $derived(details.jobs);
   const overflow = $derived(Math.max(0, (details.totalJobs ?? jobs.length) - jobs.length));
+
+  let list = $state<HTMLElement | null>(null);
+
+  $effect(() => {
+    void jobs;
+    if (list) centreRunningRow(list);
+  });
 </script>
 
 <div
-  class="max-h-48 overflow-y-auto overscroll-contain rounded-lg bg-black/[0.04] dark:bg-black/25"
+  class="relative max-h-48 overflow-y-auto overscroll-contain rounded-lg border border-border/70"
+  bind:this={list}
 >
   <ul
-    class="flex list-none flex-col p-0 text-[13px] text-muted-foreground"
+    class="flex list-none flex-col divide-y divide-border/60 p-0 text-[13px] text-muted-foreground"
     aria-label={m.editor_references_github_jobs_label()}
   >
     {#each jobs as job (job.jobId)}
       {@const state = githubActionState(job.status, job.conclusion)}
-      <li>
+      <li data-running={job.status === "in_progress" ? "" : undefined}>
         <a
           href={`https://github.com/${encodeURIComponent(details.owner)}/${encodeURIComponent(details.repo)}/actions/runs/${details.runId}/job/${job.jobId}`}
           target="_blank"
@@ -99,7 +93,7 @@
       href={details.url}
       target="_blank"
       rel="noopener noreferrer"
-      class="block px-3 py-2 [@media(pointer:coarse)]:min-h-11 text-xs text-muted-foreground underline underline-offset-2"
+      class="block border-t border-border/60 px-3 py-2 [@media(pointer:coarse)]:min-h-11 text-xs text-muted-foreground underline underline-offset-2"
       >{m.editor_references_github_jobs_overflow({ count: overflow })}</a
     >
   {/if}

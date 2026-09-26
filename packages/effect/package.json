@@ -16,6 +16,14 @@
       "types": "./src/previewUrls.ts",
       "default": "./src/previewUrls.ts"
     },
+    "./links": {
+      "types": "./src/links/index.ts",
+      "default": "./src/links/index.ts"
+    },
+    "./referenceLines": {
+      "types": "./src/schema/referenceLines/index.ts",
+      "default": "./src/schema/referenceLines/index.ts"
+    },
     "./imageVariants": {
       "types": "./src/imageVariants/index.ts",
       "default": "./src/imageVariants/index.ts"
@@ -91,6 +99,10 @@
     "./schema/externalReferences": {
       "types": "./src/schema/externalReferences/index.ts",
       "default": "./src/schema/externalReferences/index.ts"
+    },
+    "./schema/referenceUrls": {
+      "types": "./src/schema/referenceUrls.ts",
+      "default": "./src/schema/referenceUrls.ts"
     },
     "./schema/singleLineText": {
       "types": "./src/schema/singleLineText.ts",
@@ -213,6 +225,7 @@
     "@composio/core": "catalog:ai",
     "@composio/vercel": "catalog:ai",
     "@linear/sdk": "catalog:",
+    "@mozilla/readability": "catalog:",
     "@octokit/openapi-webhooks-types": "catalog:",
     "@octokit/webhooks-methods": "catalog:",
     "@openrouter/ai-sdk-provider": "catalog:ai",
@@ -226,6 +239,9 @@
     "attio-js": "catalog:",
     "compromise": "14.17.0",
     "expo-server-sdk": "catalog:",
+    "firecrawl": "catalog:",
+    "htmlparser2": "catalog:",
+    "linkedom": "catalog:",
     "loops": "catalog:",
     "resend": "catalog:",
     "resumable-stream": "catalog:ai",

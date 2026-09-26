@@ -1,0 +1,16 @@
+{
+  "url": "http://kitchen.example/bread",
+  "status": 200,
+  "contentType": "text/html",
+  "charsetHeader": "utf-8",
+  "hops": [
+    {
+      "status": 301,
+      "location": "https://kitchen.example/bread"
+    },
+    {
+      "status": 308,
+      "location": "/recipes/overnight-bread"
+    }
+  ]
+}

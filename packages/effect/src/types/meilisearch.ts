@@ -197,6 +197,31 @@ export interface AgentConversationsIndexDocument {
   updatedAt: number;
 }
 
+export interface LinksIndexDocument {
+  id: string;
+  orgId: string;
+  externalRef: string;
+  connectorResourceId: string;
+  webPageId: string;
+  url: string;
+  dedupeKey: string;
+  host: string;
+  title: string;
+  description: string;
+  excerpt: string;
+  siteName: string;
+  memberIds: ReadonlyArray<string>;
+  circleIds: ReadonlyArray<string>;
+  sharedByMemberIds: ReadonlyArray<string>;
+  firstSharedAt: number;
+  lastSharedAt: number;
+  publishedAt?: number;
+  embeddingText: string;
+  thumbnailUrl?: string;
+  faviconId?: string;
+  faviconKey?: string;
+}
+
 export interface PostsSearchDocument
   extends Omit<PostsIndexDocument, "author" | "authorName" | "circle"> {
   author?: MembersIndexDocument | null;
@@ -220,7 +245,8 @@ export type MeiliIndexDocument =
   | EntitiesIndexDocument
   | AssetsIndexDocument
   | AgentMessagesIndexDocument
-  | AgentConversationsIndexDocument;
+  | AgentConversationsIndexDocument
+  | LinksIndexDocument;
 
 export type MeiliSearchDocument =
   | MembersIndexDocument
@@ -240,6 +266,7 @@ export type MeiliIndexByName = {
   assets: AssetsIndexDocument;
   agentMessages: AgentMessagesIndexDocument;
   agentConversations: AgentConversationsIndexDocument;
+  links: LinksIndexDocument;
 };
 
 export const MEILISEARCH_INDEX_DEFINITIONS = Schema.decodeUnknownSync(
@@ -264,6 +291,7 @@ const [
   assets,
   agentMessages,
   agentConversations,
+  links,
 ] = MEILISEARCH_INDEX_DEFINITIONS;
 
 export const EMBEDDER_NAME_BY_INDEX = {
@@ -277,4 +305,5 @@ export const EMBEDDER_NAME_BY_INDEX = {
   assets: assets.embedder.name,
   agentMessages: agentMessages.embedder.name,
   agentConversations: agentConversations.embedder.name,
+  links: links.embedder.name,
 } satisfies MeiliEmbedderNameByIndex;

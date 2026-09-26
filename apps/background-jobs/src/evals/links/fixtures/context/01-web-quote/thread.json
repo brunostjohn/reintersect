@@ -1,0 +1,19 @@
+{
+  "circle": "Platform",
+  "title": "Checkout errors after the pooler change",
+  "host": {
+    "replyIndex": 1
+  },
+  "messages": [
+    {
+      "author": "Nadia",
+      "body": "Since Tuesday's switch to the new connection pooler, checkout throws \"prepared statement does not exist\" a few times an hour. It only happens under load, and restarting the app makes it go away for a while.",
+      "sharesLink": false
+    },
+    {
+      "author": "Tomás",
+      "body": "I think the pooler mode is the problem. Found the docs page that explains how the pooling modes treat prepared statements.",
+      "sharesLink": true
+    }
+  ]
+}

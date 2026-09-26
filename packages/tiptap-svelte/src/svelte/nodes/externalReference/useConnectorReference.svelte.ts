@@ -1,18 +1,16 @@
 import type {
+  ConnectorResourceProviderValue,
   ConnectorResourceRecord,
   ConnectorResourceState,
   ExternalReferenceDetails,
   ExternalReferenceTarget,
-  IntegrationProviderValue,
 } from "@reintersect/effect/schema";
 import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
 import type { ConnectorResourceRow } from "./connectorRow";
-import type { ExternalReferenceAdapter } from "./types";
+import type { ExternalReferenceAdapter, ReferenceFallback } from "./types";
 import {
   connectorResourceStateOf,
   externalRefOfTarget,
-  parseExternalReferenceIdentifier,
-  parseExternalReferenceUrl,
   referenceDetailsOfRecord,
   snapshotOfReferenceDetails,
 } from "@reintersect/effect/schema";
@@ -24,6 +22,8 @@ import { SvelteMap } from "svelte/reactivity";
 import { useExternalReferenceAdapter } from "./adapter";
 import { connectorRecordOfRow } from "./connectorRow";
 import { referenceDetailLabel, referenceNavigationDetails } from "./presentation";
+import { referenceTargetOfAttrs } from "./targets";
+import { referenceImageLayout, referenceImageSources } from "./webImages";
 
 export type ConnectorReferenceStatus =
   | "loading"
@@ -34,7 +34,7 @@ export type ConnectorReferenceStatus =
   | "error";
 
 interface ConnectorReferenceLookup {
-  readonly provider: IntegrationProviderValue;
+  readonly provider: ConnectorResourceProviderValue;
   readonly externalRef: string;
   readonly url: string;
 }
@@ -42,11 +42,13 @@ interface ConnectorReferenceLookup {
 interface UseConnectorReferenceOptions {
   preview?: () => boolean;
   interactive?: () => boolean;
+  fallback?: () => ReferenceFallback | undefined;
 }
 
 const CHIP_REFRESH_MS = 60_000;
 const PREVIEW_REFRESH_MS = 30_000;
 const RESOLVE_GRACE_MS = 700;
+const WEB_STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 const REFERENCE_QUERY_TTL = "1m";
 
 const attempts = new SvelteMap<string, unknown>();
@@ -67,18 +69,36 @@ const observeVisibility = () => {
   document.addEventListener("visibilitychange", readVisibility);
 };
 
-const INTEGRATION_PROVIDERS: Record<ExternalReferenceTarget["provider"], IntegrationProviderValue> =
-  { github: "Github", linear: "Linear", granola: "Granola" };
+const INTEGRATION_PROVIDERS: Record<
+  ExternalReferenceTarget["provider"],
+  ConnectorResourceProviderValue
+> = {
+  github: "Github",
+  linear: "Linear",
+  granola: "Granola",
+  web: "Web",
+  reintersect: "Reintersect",
+};
 
-const targetOfAttrs = (attrs: ExternalReferenceAttrs) => {
-  const parsed = parseExternalReferenceUrl(attrs.url);
-  if (parsed) return parsed;
+const lookupUrlOf = (target: ExternalReferenceTarget) =>
+  target.provider === "reintersect" ? "" : ((target.url ?? "").split("#")[0] ?? "");
 
-  const identity = parseExternalReferenceIdentifier(attrs.identifier);
+const isSettledTarget = (target: ExternalReferenceTarget | undefined) =>
+  target?.provider === "web" || target?.provider === "reintersect";
 
-  return identity?.provider === "linear"
-    ? ({ provider: "linear", identifier: identity.identifier } satisfies ExternalReferenceTarget)
-    : undefined;
+const isStaleWebPage = (details: ExternalReferenceDetails | undefined) =>
+  details?.provider === "web" &&
+  details.fetchedAt !== null &&
+  Date.now() - Date.parse(details.fetchedAt) > WEB_STALE_AFTER_MS;
+
+const imageSourcesOf = (details: ExternalReferenceDetails | undefined) => {
+  if (details?.provider !== "web" || details.image === null) return undefined;
+
+  return referenceImageSources({
+    webPageId: details.webPageId,
+    image: details.image,
+    layout: referenceImageLayout(details.image),
+  });
 };
 
 class ConnectorReferenceStore {
@@ -95,7 +115,7 @@ class ConnectorReferenceStore {
   #row: ConnectorResourceRow | undefined;
   #record: ConnectorResourceRecord | undefined;
   #resolved = $state<{ readonly key: string; readonly details: ExternalReferenceDetails }>();
-  #fallback: ExternalReferenceDetails | undefined;
+  #resolvedDetails: ExternalReferenceDetails | undefined;
   #details: ExternalReferenceDetails | undefined;
   #rowState: ConnectorResourceState | undefined;
   #pill: ConnectorResourceState | undefined;
@@ -105,12 +125,14 @@ class ConnectorReferenceStore {
   #failure: unknown;
   #status: ConnectorReferenceStatus;
   #fetching: boolean;
+  #fallback: ReferenceFallback | undefined;
+  #imageSources: ReturnType<typeof imageSourcesOf>;
 
   constructor(attrs: () => ExternalReferenceAttrs, options: UseConnectorReferenceOptions = {}) {
     this.#preview = options.preview ?? (() => false);
     this.#interactive = options.interactive ?? (() => true);
     this.#attrs = $derived(attrs());
-    this.#target = $derived(targetOfAttrs(this.#attrs));
+    this.#target = $derived(referenceTargetOfAttrs(this.#attrs));
     this.#lookup = $derived.by(() => {
       const target = this.#target;
       if (!target) return undefined;
@@ -118,7 +140,7 @@ class ConnectorReferenceStore {
       return {
         provider: INTEGRATION_PROVIDERS[target.provider],
         externalRef: externalRefOfTarget(target),
-        url: (target.url ?? "").split("#")[0] ?? "",
+        url: lookupUrlOf(target),
       };
     });
     this.#key = $derived.by(() => {
@@ -136,7 +158,7 @@ class ConnectorReferenceStore {
     this.#complete = $derived(this.#query?.complete ?? true);
     this.#row = $derived(this.#query?.current as ConnectorResourceRow | undefined);
     this.#record = $derived(this.#row ? connectorRecordOfRow(this.#row) : undefined);
-    this.#fallback = $derived.by(() => {
+    this.#resolvedDetails = $derived.by(() => {
       const resolved = this.#resolved;
 
       return resolved && resolved.key === this.#key ? resolved.details : undefined;
@@ -146,14 +168,14 @@ class ConnectorReferenceStore {
         ? Option.getOrUndefined(referenceDetailsOfRecord(this.#record))
         : undefined;
 
-      return fromRow ?? this.#fallback;
+      return fromRow ?? this.#resolvedDetails;
     });
     this.#rowState = $derived(this.#record ? connectorResourceStateOf(this.#record) : undefined);
     this.#pill = $derived.by(() => {
       if (this.#rowState) return this.#rowState;
 
-      return this.#fallback
-        ? connectorResourceStateOf(snapshotOfReferenceDetails(this.#fallback))
+      return this.#resolvedDetails
+        ? connectorResourceStateOf(snapshotOfReferenceDetails(this.#resolvedDetails))
         : undefined;
     });
     this.#graced = $derived(this.#gracedKey !== undefined && this.#gracedKey === this.#key);
@@ -175,6 +197,8 @@ class ConnectorReferenceStore {
 
       return attempts.has(key) || (this.#status === "loading" && this.#graced);
     });
+    this.#fallback = $derived(options.fallback?.());
+    this.#imageSources = $derived(imageSourcesOf(this.#details));
 
     $effect(() => {
       const key = this.#key;
@@ -217,6 +241,10 @@ class ConnectorReferenceStore {
       const open = this.#preview();
 
       if (!open) this.#opened = false;
+      if (isSettledTarget(target)) {
+        this.#refreshStaleOnOpen(target, open);
+        return;
+      }
       if (!(target && refresh && live && this.#interactive())) return;
 
       observeVisibility();
@@ -233,6 +261,16 @@ class ConnectorReferenceStore {
       return () => clearInterval(timer);
     });
   }
+
+  #refreshStaleOnOpen = (target: ExternalReferenceTarget | undefined, open: boolean) => {
+    const refresh = this.#adapter?.requestRefresh;
+
+    if (!(target && refresh && open && !this.#opened && this.#interactive())) return;
+    if (!isStaleWebPage(this.#details)) return;
+
+    this.#opened = true;
+    void refresh(target);
+  };
 
   get target() {
     return this.#target;
@@ -262,6 +300,14 @@ class ConnectorReferenceStore {
     return this.#failure;
   }
 
+  get fallback() {
+    return this.#fallback;
+  }
+
+  get imageSources() {
+    return this.#imageSources;
+  }
+
   get navigationDetails() {
     return this.#details === undefined
       ? undefined
@@ -271,8 +317,9 @@ class ConnectorReferenceStore {
   get recordTitle() {
     const synced = this.#record?.syncedAt == null ? undefined : this.#record;
     const fromRecord = this.#details ? referenceDetailLabel(this.#details) : (synced?.title ?? "");
+    if (fromRecord !== "") return fromRecord;
 
-    return fromRecord === "" ? undefined : fromRecord;
+    return this.#details ? undefined : this.#fallback?.title;
   }
 
   retry = () => {

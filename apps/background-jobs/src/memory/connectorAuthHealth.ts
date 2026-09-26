@@ -1,6 +1,10 @@
 import type { IntegrationAdapterError } from "@reintersect/effect/errors";
-import type { IntegrationProviderValue } from "@reintersect/effect/schema";
+import type {
+  ConnectorResourceProviderValue,
+  IntegrationProviderValue,
+} from "@reintersect/effect/schema";
 import type { CodingGithubUnavailableError } from "#ai/tools/coding/errors";
+import { isIntegrationProvider } from "@reintersect/effect/schema";
 import {
   clearWorkspaceRefreshFailure,
   isUnauthenticatedRejection,
@@ -8,7 +12,7 @@ import {
   UNAUTHENTICATED_REFRESH_REASON,
 } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 
 interface AuthFailureOptions {
   readonly label: string;
@@ -75,11 +79,19 @@ export const recordGithubAdapterAuthFailure = ({
 
 export interface RecordConnectorAuthFailureOptions {
   readonly organizationId: string;
-  readonly provider: IntegrationProviderValue;
+  readonly provider: ConnectorResourceProviderValue;
 }
 
 export const recordConnectorAuthFailure = ({
   organizationId,
   provider,
 }: RecordConnectorAuthFailureOptions) =>
-  authFailure({ label: "memory.connectorAuthHealth.connector", organizationId, provider });
+  Option.match(Option.liftPredicate(provider, isIntegrationProvider), {
+    onNone: () => Effect.void,
+    onSome: (integration) =>
+      authFailure({
+        label: "memory.connectorAuthHealth.connector",
+        organizationId,
+        provider: integration,
+      }),
+  });

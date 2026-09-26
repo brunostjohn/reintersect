@@ -1,4 +1,5 @@
 import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
+import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
 import type { ReferenceIdentity, ReferenceProvider } from "./types";
 import { m } from "@reintersect/copy/messages";
 import {
@@ -7,6 +8,7 @@ import {
 } from "@reintersect/effect/schema/externalReferences";
 import { linearSlashCommand } from "#svelte/editor/suggestions/slashMenu/linear.ts";
 import LinearIcon from "#svelte/nodes/externalReference/LinearIcon.svelte";
+import { LinearBlockBody } from "#svelte/nodes/referenceBlock/bodies/index.ts";
 import LinearCard from "./LinearCard.svelte";
 
 const LINEAR_CYCLE_IDENTITY = /^([A-Za-z][A-Za-z0-9]*)-([1-9][0-9]*)$/;
@@ -28,8 +30,8 @@ const cycleLabelOf = (identifier: string | undefined) => {
     : undefined;
 };
 
-const linearKindOf = (url: string) => {
-  const target = parseLinearTargetUrl(url);
+const linearKindOf = (attrs: ExternalReferenceAttrs) => {
+  const target = parseLinearTargetUrl(attrs.url);
   const kind = target && "kind" in target ? target.kind : undefined;
 
   return kind === "project" || kind === "cycle" ? kind : "issue";
@@ -48,7 +50,8 @@ export const linearReferenceProvider: ReferenceProvider = {
   label: m.editor_references_linear_provider_label(),
   Icon: LinearIcon,
   Card: LinearCard,
-  typeLabel: (attrs) => LINEAR_TYPE_LABELS[linearKindOf(attrs.url)],
+  Block: LinearBlockBody,
+  typeLabel: (attrs) => LINEAR_TYPE_LABELS[linearKindOf(attrs)],
   detailLabel: (details) => {
     const linear = linearDetails(details);
     if (!linear) return "";
@@ -82,7 +85,7 @@ export const linearReferenceProvider: ReferenceProvider = {
   chip: ({ attrs, details, state }) => ({
     text:
       attrs.title ??
-      (linearKindOf(attrs.url) === "cycle"
+      (linearKindOf(attrs) === "cycle"
         ? (cycleLabelOf(attrs.identifier) ?? attrs.identifier)
         : attrs.identifier),
     pill: details && isAddressed(details) ? state?.label : undefined,
@@ -93,11 +96,15 @@ export const linearReferenceProvider: ReferenceProvider = {
     adminRequired: m.editor_references_linear_settings_admin_required(),
     rateLimited: m.editor_references_linear_rate_limited(),
   },
-  cardCopy: {
-    objectName: m.editor_references_linear_object_name(),
-    inaccessible: m.editor_references_linear_inaccessible(),
-    removed: m.editor_references_linear_removed(),
-    removedSettings: false,
+  cardCopy: (attrs) => {
+    const kind = linearKindOf(attrs);
+
+    return {
+      objectName: m.editor_references_linear_object_name({ kind }),
+      inaccessible: m.editor_references_linear_inaccessible({ kind }),
+      removed: m.editor_references_linear_removed({ kind }),
+      removedSettings: false,
+    };
   },
   slashCommand: linearSlashCommand,
 };

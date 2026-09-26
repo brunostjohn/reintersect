@@ -21,6 +21,7 @@ export const SearchResultTypeSchema = Schema.Literal(
   "decision",
   "file",
   "agent_conversation",
+  "link",
   "action",
 );
 

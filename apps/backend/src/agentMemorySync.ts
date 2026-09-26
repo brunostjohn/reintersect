@@ -3,6 +3,8 @@ import {
   BackgroundJobs,
   MEMORY_POST_EXTRACTION_JOB_OPTIONS,
   memoryPostDeduplication,
+  REFERENCE_CONTEXTS_REFRESH_JOB_OPTIONS,
+  referenceContextsRefreshDeduplication,
   WRITE_BACK_POST_LINK_DELAY_MS,
   writeBackPostLinkDeduplication,
 } from "@reintersect/background-jobs";
@@ -98,6 +100,28 @@ export const scheduleResourceWriteBack = Effect.fn("agentMemory.scheduleResource
     );
   },
 );
+
+export interface ScheduleReferenceContextRefreshOptions {
+  readonly externalRef: string;
+  readonly organizationId: string;
+}
+
+export const scheduleReferenceContextRefresh = Effect.fn(
+  "agentMemory.scheduleReferenceContextRefresh",
+)(function* ({ externalRef, organizationId }: ScheduleReferenceContextRefreshOptions) {
+  const schedule = yield* BackgroundJobs;
+
+  yield* schedule("refresh-reference-contexts", {
+    payload: { organizationId, externalRef },
+    ...REFERENCE_CONTEXTS_REFRESH_JOB_OPTIONS,
+    deduplication: referenceContextsRefreshDeduplication({ externalRef, organizationId }),
+  }).pipe(
+    ignoreScheduleFailure("Failed to schedule the reference context refresh", {
+      externalRef,
+      organizationId,
+    }),
+  );
+});
 
 export const DERIVED_POST_LINKS_WINDOW_MS = Duration.toMillis(Duration.minutes(10));
 

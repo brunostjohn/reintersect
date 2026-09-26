@@ -37,7 +37,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`appStreams`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`, `teamBookmarks`) |
+| `src/queries/` | `defineQueries` registry (`appStreams`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `referenceContexts`, `replies`, `searches`, `teamBookmarks`) |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
@@ -210,7 +210,7 @@ deduplicates synced rows across overlapping results; a split does not inherently
 ### Connector resource records
 
 `connectorResources.byRef({ provider, externalRef, url })` answers the one `ConnectorResource` a
-reference chip stands for: a row of the caller's organization for that integration provider whose
+reference chip or block stands for: a row of the caller's organization for that provider whose
 `externalRef` matches, or whose `url` matches the canonical url the node carries. The url leg is
 what makes the Granola alias work, because a `granola:doc:<uuid>` node points at a row the bind
 path canonicalised onto `granola:note:<id>` under the same document url. A node with no url
@@ -218,14 +218,34 @@ matches on the reference alone. Ties resolve to the most recently written row an
 `.one()`. Rows with `goneAt` set still come back, because the chip renders a removed record rather
 than pretending it was never there.
 
+`connectorResources.byRefs({ provider, externalRefs })` reads up to 100 workspace records of one
+provider by external ref in one subscription; circle bookmarks use it for favicons. The refs are
+deduplicated before the cap, an empty list matches nothing, and rows are ordered by `updatedAt`
+descending.
+
 `connectorResources.search({ provider, query, limit })` matches `title` case-insensitively with
 `ILIKE`, excludes removed rows, orders by `externalUpdatedAt` descending and caps the page at
 twenty rows however large a `limit` a caller asks for.
+
+`provider` in both, and in `post.dismissResource` and `post.restoreResource`, is
+`ConnectorResourceProviderSchema`, the five record providers (`Github`, `Linear`, `Granola`, `Web`,
+`Reintersect`) rather than the integration providers, so a web page or a Reintersect conversation
+reads and dismisses like any other record.
 
 Both are scoped the way the other organization-owned tables in this directory are: the row's
 `organizationId` must equal the session's, and that organization must carry the caller as a live
 member (`isMemberFull`). A member of another workspace, and a caller whose member row does not
 belong to the injected organization, read nothing.
+
+### Reference contexts
+
+`referenceContexts.forPost({ postId })` returns the `ready` `ReferenceContext` rows of one post, the
+"Why it matters" lines of its blocks across the post and its replies, newest first and capped at
+eight (`REFERENCE_CONTEXTS_PER_POST_MAX`). The access guard pins the post id inside a scalar
+subquery (`post.where("id", "=", postId).whereExists("team", hasAccess(ctx))` with
+`{ scalar: true }`), which is safe because `postId` is the row's own foreign key. The post view holds
+this one subscription and every block reads its line from it by `hostKey` and `externalRef`, so a
+post with many blocks still costs one query. `ReferenceContextRow` is exported beside it.
 
 ### Circle feed page sizes
 

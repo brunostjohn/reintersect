@@ -12,6 +12,10 @@ import {
 } from "@reintersect/zero/mutations";
 import { Effect, Option } from "effect";
 import { requireWorkspaceReactionKey } from "#mutations/server/reactionKey";
+import {
+  bindBookmarkReference,
+  unbindBookmarkReferences,
+} from "#mutations/server/teamBookmarkReference";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 type BookmarkEmojiKind = ReactionEmojiKind | "none";
@@ -61,8 +65,11 @@ export const teamBookmarkServerMutators = {
 
       yield* teamBookmarkClientMutators.add.effect({ args, ctx });
 
-      const added = yield* findBookmark(args.id).pipe(
-        Effect.map((row) => Option.filter(row, () => Option.isNone(existing))),
+      const saved = yield* findBookmark(args.id);
+      const added = Option.filter(saved, () => Option.isNone(existing));
+
+      yield* Effect.transposeMapOption(saved, (bookmark) =>
+        bindBookmarkReference({ ctx, bookmark }),
       );
 
       yield* Effect.transposeMapOption(added, (row) =>
@@ -86,6 +93,9 @@ export const teamBookmarkServerMutators = {
 
       const updated = yield* findBookmark(args.id);
 
+      yield* Effect.transposeMapOption(updated, (bookmark) =>
+        bindBookmarkReference({ ctx, bookmark }),
+      );
       yield* Effect.transposeMapOption(updated, (row) =>
         defer(
           analytics
@@ -129,6 +139,8 @@ export const teamBookmarkServerMutators = {
     RemoveTeamBookmarkArgsSchema,
     Effect.fn("teamBookmark.remove.server")(function* ({ args, ctx }) {
       const analytics = yield* AnalyticsService;
+
+      yield* unbindBookmarkReferences({ ctx, bookmarkId: args.id });
 
       const removed = yield* teamBookmarkClientMutators.remove.effect({ args, ctx });
 

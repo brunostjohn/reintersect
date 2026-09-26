@@ -1,0 +1,10 @@
+{
+  "decision": "write",
+  "quoteRequired": false,
+  "mustMentionThread": ["timezone", "nightly"],
+  "mustMentionPage": [],
+  "names": ["Aoife"],
+  "forbiddenPhrases": ["failed"],
+  "critical": false,
+  "mustUseMemory": "m1"
+}

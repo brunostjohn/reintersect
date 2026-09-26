@@ -11,6 +11,7 @@ import { resolve } from "$app/paths";
 import { useStartAgentConversation } from "$lib/components/agents/hooks/useStartAgentConversation.svelte";
 import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
 import { useZeroMutation } from "$lib/components/zero";
+import { openUrlInNewContext } from "$lib/utils";
 import { paletteState } from "./paletteState.svelte";
 
 export interface SelectResultOptions {
@@ -54,6 +55,7 @@ export const destinationOf = (result: SearchResult) =>
       circle: ({ slug }) => resolve(`/circles/${slug}`),
       file: fileDestination,
       agentConversation: ({ id }) => resolve(`/agents/${id}`),
+      link: ({ url }) => url,
       action: () => undefined,
       askAgent: () => undefined,
     }),
@@ -80,6 +82,7 @@ export const selectionRecordOf = (result: SearchResult) =>
         type: "agent_conversation" as const,
         agentConversationId: id,
       }),
+      link: () => ({ type: "link" as const }),
       action: ({ id }) => ({ type: "action" as const, actionId: id }),
       askAgent: () => null,
     }),
@@ -128,6 +131,13 @@ export const useSelectResult = () => {
     if (result.kind === "askAgent") {
       paletteState.close();
       await askAgent(options);
+      return;
+    }
+
+    if (result.kind === "link") {
+      openUrlInNewContext(result.url);
+      paletteState.close();
+      await record(result, options.query);
       return;
     }
 

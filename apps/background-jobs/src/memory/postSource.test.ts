@@ -8,6 +8,9 @@ import {
   ALL_HANDS_OWNER_TEAM_MEMBER_ID,
   SANDBOX_ORG_ID,
 } from "@reintersect/database/seedIds";
+import { normalizeLinkUrl } from "@reintersect/effect/links";
+import { webRef } from "@reintersect/effect/schema";
+import { WebPages } from "@reintersect/effect/services";
 import { MeilisearchTestLayer } from "@reintersect/effect/test";
 import {
   ALL_HANDS_TEAM_ID,
@@ -20,6 +23,7 @@ import {
 import { Effect, Layer } from "effect";
 import { buildPostMemorySource, loadPostMemoryWindow, POST_SELECT } from "#memory/postSource";
 import { MEMORY_ATTACHMENT_BLOCK_HEADER } from "#memory/sourceAttachments";
+import { MEMORY_LINK_BLOCK_HEADER } from "#memory/sourceLinks";
 import { memoryWindowHash } from "#memory/watermark";
 
 const FIRST_RUN_POST_ID = "memory-post-source-first";
@@ -29,6 +33,7 @@ const EDITED_REPLY_POST_ID = "memory-post-source-edited-reply";
 const EDITED_BODY_POST_ID = "memory-post-source-edited-body";
 const SETTLED_POST_ID = "memory-post-source-settled";
 const ATTACHMENT_POST_ID = "memory-post-source-attachment";
+const LINKED_POST_ID = "memory-post-source-linked";
 const FOREIGN_ATTACHMENT_POST_ID = "memory-post-source-attachment-foreign";
 const SECRET_OCR_POST_ID = "memory-post-source-attachment-secret";
 const PENDING_ATTACHMENT_POST_ID = "memory-post-source-attachment-pending";
@@ -44,7 +49,7 @@ const WRITTEN_AT = new Date("2026-09-13T09:00:00.000Z");
 const EXTRACTED_AT = new Date("2026-09-14T09:00:00.000Z");
 const EDITED_AT = new Date("2026-09-14T10:00:00.000Z");
 
-const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
+const testLayer = Layer.mergeAll(AgentMemory.DefaultWithoutDependencies, WebPages.Default).pipe(
   Layer.provideMerge(Layer.mergeAll(createAllDbsLayer({ seed: true }), MeilisearchTestLayer)),
 );
 
@@ -945,6 +950,154 @@ describe("buildPostMemorySource reactions", () => {
           true,
         );
         expect(built.source.workspace).not.toHaveProperty("customEmoji");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+const PRICING_URL = "https://acme.test/pricing";
+const PRICING_REF = webRef(normalizeLinkUrl(PRICING_URL));
+const PRICING_PAGE_ID = "memory-post-source-pricing-page";
+
+const seedPricingRecord = Effect.fn("test.seedPricingRecord")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.webPage.create({
+    data: {
+      id: PRICING_PAGE_ID,
+      normalizedUrl: normalizeLinkUrl(PRICING_URL),
+      url: PRICING_URL,
+      status: "Ready",
+      content: {
+        create: {
+          version: 1,
+          text: "The Team plan costs $96 per seat per year.",
+          source: "readability",
+          truncated: false,
+          fetchedAt: WRITTEN_AT,
+        },
+      },
+    },
+  });
+  yield* db.connectorResource.create({
+    data: {
+      id: "memory-post-source-pricing",
+      organizationId: REINTERSECT_ORG_ID,
+      provider: "Web",
+      externalRef: PRICING_REF,
+      url: PRICING_URL,
+      title: "Acme pricing",
+      description: "Plans and prices for Acme Cloud.",
+      details: {
+        _tag: "web",
+        version: 3,
+        webPageId: PRICING_PAGE_ID,
+        host: "acme.test",
+        crawlStatus: "ready",
+        siteName: "Acme",
+      },
+      syncedAt: WRITTEN_AT,
+      webPageId: PRICING_PAGE_ID,
+    },
+  });
+  yield* db.postResource.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      postId: LINKED_POST_ID,
+      provider: "Web",
+      externalRef: PRICING_REF,
+      boundBy: "post",
+    },
+  });
+});
+
+const pricingNode: JSONContent = {
+  type: "externalReference",
+  attrs: {
+    provider: "web",
+    identifier: normalizeLinkUrl(PRICING_URL),
+    url: PRICING_URL,
+    title: "Acme pricing",
+  },
+};
+
+describe("buildPostMemorySource links", () => {
+  it.effect(
+    "appends the bound record and names it in the message identity",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({
+          content: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  { type: "text", text: "We move the design team onto the Team plan. " },
+                  pricingNode,
+                ],
+              },
+            ],
+          },
+          postId: LINKED_POST_ID,
+          replies: [
+            {
+              authorId: FABIA_MEMBER_ID,
+              content: {
+                type: "doc",
+                content: [{ type: "paragraph", content: [pricingNode] }],
+              },
+              sortPath: "a1",
+              text: "",
+            },
+          ],
+        });
+        yield* seedPricingRecord();
+
+        const built = yield* buildFirstWindow(LINKED_POST_ID);
+        const [post, reply] = built.source.newMessages;
+        const [postIdentity, replyIdentity] = built.source.identities.messageIds;
+        const linked = postIdentity?.kind === "post" ? (postIdentity.linkedRecords ?? []) : [];
+
+        expect(post?.text).toContain("We move the design team onto the Team plan.");
+        expect(post?.text).toContain(MEMORY_LINK_BLOCK_HEADER);
+        expect(post?.text).toContain(`Acme pricing (${PRICING_URL})\nkind: page\nsite: Acme`);
+        expect(post?.text).toContain("excerpt: The Team plan costs $96 per seat per year.");
+        expect(linked).toStrictEqual([
+          {
+            connectorResourceId: "memory-post-source-pricing",
+            externalRef: PRICING_REF,
+            externalUrl: PRICING_URL,
+            text: expect.stringContaining("excerpt: The Team plan costs $96"),
+          },
+        ]);
+        expect(post?.text).toContain(linked[0]?.text ?? "missing");
+        expect(reply?.text).toContain(MEMORY_LINK_BLOCK_HEADER);
+        expect(replyIdentity?.kind === "reply" ? replyIdentity.linkedRecords : []).toHaveLength(1);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "leaves the message and its identity alone without a bound record",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({
+          content: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "Plan move. " }, pricingNode] },
+            ],
+          },
+          postId: LINKED_POST_ID,
+          replies: [],
+        });
+
+        const built = yield* buildFirstWindow(LINKED_POST_ID);
+        const [identity] = built.source.identities.messageIds;
+
+        expect(built.source.newMessages[0]?.text).not.toContain(MEMORY_LINK_BLOCK_HEADER);
+        expect(identity).not.toHaveProperty("linkedRecords");
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

@@ -172,19 +172,10 @@ describe("GitHub references", () => {
 
     expect(
       Array.from(document.querySelectorAll("a [title]")).map((node) => node.getAttribute("title")),
-    ).toEqual([
-      "Running",
-      "Running second",
-      "Failure",
-      "Cancelled",
-      "Timed out",
-      "Success",
-      "Neutral",
-      "Pending",
-      "Waiting",
-      "Skipped",
-    ]);
-    expect(jobs.map((job) => job.name)).toEqual(states.map(([name]) => name));
+    ).toEqual(states.map(([name]) => name));
+    expect(document.querySelectorAll("[data-running]")).toHaveLength(
+      states.filter(([, status]) => status === "in_progress").length,
+    );
   });
 
   it.each([

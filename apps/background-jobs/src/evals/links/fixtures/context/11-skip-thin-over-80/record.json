@@ -1,0 +1,33 @@
+{
+  "provider": "web",
+  "externalRef": "web:https://www.indexnotes.dev/guides/composite-indexes",
+  "url": "https://www.indexnotes.dev/guides/composite-indexes",
+  "title": "A practical guide to composite indexes",
+  "description": "When column order in an index matters and when it does not",
+  "state": null,
+  "authorName": null,
+  "details": {
+    "provider": "web",
+    "kind": "page",
+    "identifier": "https://www.indexnotes.dev/guides/composite-indexes",
+    "url": "https://www.indexnotes.dev/guides/composite-indexes",
+    "title": "A practical guide to composite indexes",
+    "description": "When column order in an index matters and when it does not",
+    "webPageId": "links-eval-web-11",
+    "host": "www.indexnotes.dev",
+    "siteName": "Index Notes",
+    "ogType": "article",
+    "publishedAt": null,
+    "author": null,
+    "lang": "en",
+    "contentType": "text/html",
+    "canonicalUrl": "https://www.indexnotes.dev/guides/composite-indexes",
+    "finalUrl": "https://www.indexnotes.dev/guides/composite-indexes",
+    "image": null,
+    "favicon": null,
+    "crawlStatus": "ready",
+    "failure": null,
+    "fetchedAt": "2026-09-25T10:00:00.000Z"
+  },
+  "body": "A composite index covers several columns in a fixed order. The database can use it for a filter on the first column, or on the first and second together, but not for a filter on the second column alone. Put the column you filter on most often first, and the column you sort by last."
+}

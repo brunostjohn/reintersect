@@ -1,13 +1,16 @@
+<script module lang="ts">
+  import { Option } from "effect";
+
+  const hostnameOf = Option.liftThrowable((value: string) => new URL(value).hostname);
+</script>
+
 <script lang="ts">
-  import { cn, HoverCard } from "@reintersect/ui";
+  import { parseReferenceUrl } from "@reintersect/tiptap/isomorphic";
+  import { ReferenceChip } from "@reintersect/tiptap-svelte";
+  import { analytics } from "$lib/analytics";
   import { isAllowedAgentLink } from "$lib/components/agents/mdx/agentHrefPolicy";
   import { stringAttr } from "$lib/components/agents/mdx/attrs";
   import { getCitationContext } from "$lib/components/agents/mdx/citationContext";
-  import {
-    SOURCE_CHIP_CLASS,
-    SOURCE_CHIP_FAVICON_CLASS,
-  } from "$lib/components/agents/parts/webSearchSources";
-  import { faviconUrl } from "$lib/favicon";
 
   interface Props {
     props: Record<string, unknown>;
@@ -18,60 +21,39 @@
   const citations = getCitationContext();
 
   const url = $derived(stringAttr(attributes.url));
-  const hostname = $derived.by(() => {
-    if (url === undefined || !isAllowedAgentLink(url)) return;
-
-    try {
-      return new URL(url).hostname;
-    } catch {
-      return;
-    }
-  });
+  const allowedUrl = $derived(url !== undefined && isAllowedAgentLink(url) ? url : undefined);
+  const hostname = $derived(
+    allowedUrl === undefined ? "" : Option.getOrElse(hostnameOf(allowedUrl), () => ""),
+  );
+  const attrs = $derived(
+    allowedUrl === undefined ? undefined : parseReferenceUrl(allowedUrl, { appOrigins: [] }),
+  );
   const citation = $derived(url === undefined ? undefined : citations?.().get(url));
-  const published = $derived.by(() => {
-    const parsed = new Date(citation?.publishedDate ?? "");
-
-    return Number.isNaN(parsed.getTime())
-      ? undefined
-      : parsed.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-  });
-
-  let faviconFailed = $state(false);
-
-  const CHIP = cn(SOURCE_CHIP_CLASS, "notiptap ml-0.5 max-w-[14rem] align-middle no-underline");
 </script>
 
-{#if url !== undefined && hostname !== undefined}
-  <HoverCard.Root openDelay={200}>
-    <HoverCard.Trigger>
-      {#snippet child({ props })}
-        {@const { role, ...triggerProps } = props}
-        <a
-          {...triggerProps}
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-agent-citation
-          class={CHIP}
-        >
-          {#if !faviconFailed}
-            <img
-              src={faviconUrl(hostname)}
-              alt=""
-              loading="lazy"
-              class={SOURCE_CHIP_FAVICON_CLASS}
-              onerror={() => (faviconFailed = true)}
-            >
-          {/if}
-          <span class="min-w-0 truncate">{hostname}</span>
-        </a>
-      {/snippet}
-    </HoverCard.Trigger>
-    <HoverCard.Content class="w-72 text-sm">
-      <p class="text-foreground font-medium">{citation?.title ?? hostname}</p>
-      <p class="text-muted-foreground mt-1 truncate text-xs">
-        {hostname}{published === undefined ? "" : ` · ${published}`}
-      </p>
-    </HoverCard.Content>
-  </HoverCard.Root>
+{#if attrs}
+  <ReferenceChip
+    {attrs}
+    size="compact"
+    fallback={{
+      title: citation?.title ?? hostname,
+      siteName: hostname,
+      publishedAt: citation?.publishedDate,
+    }}
+    class="notiptap ml-0.5 align-middle"
+    onOpen={() =>
+      analytics.capture("reference_preview_opened", {
+        provider: attrs.provider,
+        opened_from: "cite",
+      })}
+  />
+{:else if allowedUrl !== undefined && hostname !== ""}
+  <a
+    href={allowedUrl}
+    target="_blank"
+    rel="noopener noreferrer"
+    data-agent-citation
+    class="notiptap ml-0.5 text-muted-foreground underline underline-offset-2"
+    >{hostname}</a
+  >
 {/if}

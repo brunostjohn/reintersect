@@ -5,6 +5,7 @@ import {
   githubElapsedDuration,
   githubIssueState,
   githubReferenceState,
+  githubStepElapsedDuration,
 } from "./GithubPresentation";
 import { GITHUB_STORY_FILE, GITHUB_STORY_ISSUE, GITHUB_STORY_PR } from "./GithubStoryFixtures";
 
@@ -71,5 +72,27 @@ describe("GitHub reference presentation", () => {
     expect(githubDuration(58_999)).toBe("58s");
     expect(githubDuration(102_000)).toBe("1m 42s");
     expect(githubDuration(3_660_000)).toBe("1h 1m");
+  });
+
+  it("counts a running step from the end of the steps before it", () => {
+    const now = Date.parse("2026-09-25T10:01:00.000Z");
+    const job = {
+      status: "in_progress",
+      startedAt: "2026-09-25T10:00:00.000Z",
+      durationMs: null,
+      steps: [
+        { status: "completed", durationMs: 15_000 },
+        { status: "completed", durationMs: 5000 },
+        { status: "in_progress", durationMs: null },
+        { status: "queued", durationMs: null },
+      ],
+    };
+
+    expect(githubStepElapsedDuration({ job, index: 2, now })).toBe(40_000);
+    expect(githubStepElapsedDuration({ job, index: 0, now })).toBe(15_000);
+    expect(githubStepElapsedDuration({ job, index: 3, now })).toBeNull();
+    expect(
+      githubStepElapsedDuration({ job: { ...job, startedAt: null }, index: 2, now }),
+    ).toBeNull();
   });
 });

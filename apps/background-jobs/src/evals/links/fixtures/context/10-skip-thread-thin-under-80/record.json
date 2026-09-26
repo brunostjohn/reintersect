@@ -1,0 +1,33 @@
+{
+  "provider": "web",
+  "externalRef": "web:https://www.tidyblog.dev/posts/css-container-queries",
+  "url": "https://www.tidyblog.dev/posts/css-container-queries",
+  "title": "Container queries in practice",
+  "description": "Size components by their container instead of the viewport",
+  "state": null,
+  "authorName": "Lena Park",
+  "details": {
+    "provider": "web",
+    "kind": "page",
+    "identifier": "https://www.tidyblog.dev/posts/css-container-queries",
+    "url": "https://www.tidyblog.dev/posts/css-container-queries",
+    "title": "Container queries in practice",
+    "description": "Size components by their container instead of the viewport",
+    "webPageId": "links-eval-web-10",
+    "host": "www.tidyblog.dev",
+    "siteName": "Tidy Blog",
+    "ogType": "article",
+    "publishedAt": "2026-08-30T00:00:00.000Z",
+    "author": "Lena Park",
+    "lang": "en",
+    "contentType": "text/html",
+    "canonicalUrl": "https://www.tidyblog.dev/posts/css-container-queries",
+    "finalUrl": "https://www.tidyblog.dev/posts/css-container-queries",
+    "image": null,
+    "favicon": null,
+    "crawlStatus": "ready",
+    "failure": null,
+    "fetchedAt": "2026-09-25T10:00:00.000Z"
+  },
+  "body": "Container queries let a component respond to the space its parent gives it rather than to the width of the whole window. A card in a sidebar and the same card in a wide grid can each pick the layout that fits, without the page knowing where the card ended up."
+}

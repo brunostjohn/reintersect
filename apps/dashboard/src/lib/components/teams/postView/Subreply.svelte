@@ -14,6 +14,7 @@
   import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import { newReplyIndicatorExit } from "$lib/components/teams/postView/newReplyIndicator.svelte";
+  import { provideReplyReferenceHost } from "$lib/components/teams/postView/postReferenceHost.svelte";
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
   import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";
   import ReplyReactionList from "$lib/components/teams/postView/ReplyReactionList.svelte";
@@ -37,6 +38,7 @@
   const { reply, onReplySelect, teamId, teamSlug, onDeleted }: Props = $props();
 
   const auth = useAuthContext();
+  provideReplyReferenceHost(() => reply.id);
   let rowElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => rowElement);
   const hover = useHover(() => interactive.ready);

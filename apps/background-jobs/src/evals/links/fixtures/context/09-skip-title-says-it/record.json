@@ -1,0 +1,31 @@
+{
+  "provider": "granola",
+  "externalRef": "granola:note:not_3Hq9ZkLm2VbXcR",
+  "url": "https://notes.granola.ai/d/not_3Hq9ZkLm2VbXcR",
+  "title": "October on-call rota",
+  "description": null,
+  "state": null,
+  "authorName": "Ben Okafor",
+  "details": {
+    "provider": "granola",
+    "identifier": "not_3Hq9ZkLm2VbXcR",
+    "url": "https://notes.granola.ai/d/not_3Hq9ZkLm2VbXcR",
+    "title": "October on-call rota",
+    "description": "October on-call rota\n\nWeek of 5 October: Ben\nWeek of 12 October: Ada\nWeek of 19 October: Rui\nWeek of 26 October: Ben\n\nSwaps go through the rota channel at least two days ahead.",
+    "noteId": "not_3Hq9ZkLm2VbXcR",
+    "startedAt": "2026-09-23T11:00:00.000Z",
+    "durationMinutes": 15,
+    "attendees": [
+      {
+        "name": "Ben Okafor"
+      },
+      {
+        "name": "Ada Obi"
+      },
+      {
+        "name": "Rui Costa"
+      }
+    ]
+  },
+  "body": "October on-call rota\n\nWeek of 5 October: Ben\nWeek of 12 October: Ada\nWeek of 19 October: Rui\nWeek of 26 October: Ben\n\nSwaps go through the rota channel at least two days ahead."
+}

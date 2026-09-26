@@ -126,6 +126,40 @@ describe("projectMemorySource", () => {
     }
   });
 
+  it("keeps a shared link block in the message and its identities out of the prompt", () => {
+    const block = "[links shared with this message]\nAcme pricing (https://acme.test/pricing)";
+    const linked = {
+      ...source,
+      newMessages: [{ ...source.newMessages[0], text: `The rewrite ships this week.\n\n${block}` }],
+      identities: {
+        ...source.identities,
+        messageIds: [
+          {
+            handle: "s1",
+            kind: "post",
+            postId: "post_secret",
+            authorMemberId: "member_secret",
+            linkedRecords: [
+              {
+                externalRef: "web:https://acme.test/pricing",
+                externalUrl: "https://acme.test/pricing",
+                connectorResourceId: "resource_secret",
+                text: "Acme pricing (https://acme.test/pricing)",
+              },
+            ],
+          },
+        ],
+      },
+    } satisfies MemoryExtractionSource;
+    const { modelInput } = projectMemorySource(linked);
+    const payload = JSON.stringify(modelInput);
+
+    expect(modelInput.newMessages[0]?.text).toContain(block);
+    expect(payload).not.toContain("linkedRecords");
+    expect(payload).not.toContain("resource_secret");
+    expect(payload).not.toContain("post_secret");
+  });
+
   it("returns the identity map for the worker", () => {
     const { identities } = projectMemorySource(source);
 

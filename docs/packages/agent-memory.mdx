@@ -643,6 +643,18 @@ single circle, all through `withCircleBookmarks` (`memory/circleBookmarkSource.t
 only on a circle with at least one link, which keeps a source without bookmarks byte-identical. The
 prompt reads them as where that circle's documents, trackers and dashboards live.
 
+A post or reply can also carry a `[links shared with this message]` block after it, which the worker
+builds from the records the message binds (chips, blocks, and provider links): each record's label
+and url, then its kind, site, source, a short description, and an excerpt. Unlike an attachment, a
+linked record is not the person's content. The post and reply variants of
+`MemoryMessageIdentitySchema` carry `linkedRecords`, one `{ externalRef, externalUrl,
+connectorResourceId, text }` per record in the block, and `extraction/linkedRecords.ts` checks every
+grounded quote against them. A quote found in a linked record adds a second provenance row with
+`sourceKind: "connector"`, the record's `externalRef`, `externalUrl`, and `connectorResourceId`, and
+`post:<id>` or `reply:<id>` as its event, so the memory points at the page as well as the message.
+A memory is kept only when at least one of its quotes also stands in the person's own words; see
+`page_only_support` below. Memory fixture `34-linked-page-context` covers the case.
+
 ### Modes
 
 `mode.sourceKind` names the surface: `agent_chat`, `circle_conversation` or `coding_session`.
@@ -818,7 +830,7 @@ the conversation cannot write to is simply not in the registry.
 
 ### Invariants
 
-`extraction/invariants.ts` declares 51 validation codes across three severities. `repairable` issues
+`extraction/invariants.ts` declares 53 validation codes across three severities. `repairable` issues
 are the ones the repair prompt can fix (unknown handles, a scope the conversation is not allowed,
 a retired supersede target, a third-party attribution on the wrong kind). `normalisable` issues are
 fixed or dropped in place (a quote that is not verbatim, a `validUntil` in the past, a `dueOn` on a
@@ -844,6 +856,11 @@ memory is never lost to them:
 | `entities_cap` | Entities past `MAX_ENTITIES_PER_MEMORY` are dropped, after deduplication by normalised name. |
 | `relation_entity_unknown` | A relation whose subject or object is not a surviving entity of the same memory, or whose relation name does not normalise to anything, is dropped. |
 | `relations_cap` | Relations past `MAX_RELATIONS_PER_MEMORY` are dropped, after deduplication on the triple. |
+
+`page_only_support` is `normalisable` and drops the memory rather than repairing it: when every quote
+a memory rests on is found in a linked record's text and none in the message once that text is
+taken out, the memory came from the page, not from the person, and a shared page is context rather
+than a memory on its own.
 
 ### Salience, entities and relations on the way in
 

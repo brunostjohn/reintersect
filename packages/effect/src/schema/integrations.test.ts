@@ -1,10 +1,14 @@
 import { Option, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
+  ConnectorResourceProviderSchema,
+  connectorResourceProviderFromSlug,
   IntegrationProviderSchema,
   integrationProviderFromSlug,
   integrationProviderLabel,
   integrationToolkitSlug,
+  isIntegrationProvider,
+  isWriteBackProvider,
   memberIntegrationProviderFromSlug,
   WorkspaceGranolaIntegrationStateSchema,
   WorkspaceIntegrationMetadataSchema,
@@ -137,5 +141,39 @@ describe("workspace integration provider cooldowns", () => {
         }),
       ),
     ).toBe(true);
+  });
+});
+
+describe("connector resource providers", () => {
+  it("keeps web and Reintersect out of the integration providers", () => {
+    expect(ConnectorResourceProviderSchema.literals).toStrictEqual([
+      "Github",
+      "Linear",
+      "Granola",
+      "Web",
+      "Reintersect",
+    ]);
+    expect(isIntegrationProvider("Github")).toBe(true);
+    expect(isIntegrationProvider("Web")).toBe(false);
+    expect(isIntegrationProvider("Reintersect")).toBe(false);
+  });
+
+  it.each([
+    ["Github", true],
+    ["Linear", true],
+    ["Granola", false],
+    ["Web", false],
+    ["Reintersect", false],
+  ] as const)("writes back to %s: %s", (provider, expected) => {
+    expect(isWriteBackProvider(provider)).toBe(expected);
+  });
+
+  it("reads every provider slug", () => {
+    expect(connectorResourceProviderFromSlug("web")).toStrictEqual(Option.some("Web"));
+    expect(connectorResourceProviderFromSlug("reintersect")).toStrictEqual(
+      Option.some("Reintersect"),
+    );
+    expect(connectorResourceProviderFromSlug("granola")).toStrictEqual(Option.some("Granola"));
+    expect(connectorResourceProviderFromSlug("notion")).toStrictEqual(Option.none());
   });
 });

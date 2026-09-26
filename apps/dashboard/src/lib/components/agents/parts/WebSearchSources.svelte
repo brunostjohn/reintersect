@@ -1,12 +1,11 @@
 <script lang="ts">
   import type { WebSearchSource } from "./webSearchSources";
+  import { parseReferenceUrl } from "@reintersect/tiptap/isomorphic";
+  import { REFERENCE_CHIP_COMPACT_CLASS, ReferenceChip } from "@reintersect/tiptap-svelte";
   import { cn } from "@reintersect/ui";
-  import { faviconUrl } from "$lib/favicon";
-  import {
-    SOURCE_CHIP_CLASS,
-    SOURCE_CHIP_FAVICON_CLASS,
-    WEB_SEARCH_SOURCE_LIMIT,
-  } from "./webSearchSources";
+  import { Array, Option } from "effect";
+  import { analytics } from "$lib/analytics";
+  import { WEB_SEARCH_SOURCE_LIMIT } from "./webSearchSources";
 
   interface Props {
     sources: readonly WebSearchSource[];
@@ -14,39 +13,40 @@
 
   const { sources }: Props = $props();
 
-  const visible = $derived(sources.slice(0, WEB_SEARCH_SOURCE_LIMIT));
-  const overflow = $derived(Math.max(0, sources.length - WEB_SEARCH_SOURCE_LIMIT));
-
-  let missingFavicons = $state<string[]>([]);
-
-  const dropFavicon = (hostname: string) => {
-    if (!missingFavicons.includes(hostname)) missingFavicons = [...missingFavicons, hostname];
-  };
+  const chips = $derived(
+    Array.filterMap(sources, (source) =>
+      Option.map(
+        Option.fromNullable(parseReferenceUrl(source.url, { appOrigins: [] })),
+        (attrs) => ({ source, attrs }),
+      ),
+    ),
+  );
+  const visible = $derived(Array.take(chips, WEB_SEARCH_SOURCE_LIMIT));
+  const overflow = $derived(Math.max(0, chips.length - WEB_SEARCH_SOURCE_LIMIT));
 </script>
 
 <div data-web-search-sources class="flex min-w-0 flex-wrap items-center gap-1.5">
-  {#each visible as source (source.hostname)}
-    <a
-      href={source.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={source.title ?? source.url}
-      class={cn(SOURCE_CHIP_CLASS, "max-w-[14rem]")}
-    >
-      {#if !missingFavicons.includes(source.hostname)}
-        <img
-          src={faviconUrl(source.hostname)}
-          alt=""
-          loading="lazy"
-          class={SOURCE_CHIP_FAVICON_CLASS}
-          onerror={() => dropFavicon(source.hostname)}
-        >
-      {/if}
-      <span class="min-w-0 truncate">{source.hostname}</span>
-    </a>
+  {#each visible as { source, attrs } (source.url)}
+    <ReferenceChip
+      {attrs}
+      size="compact"
+      fallback={{
+        title: source.title ?? source.hostname,
+        siteName: source.hostname,
+        publishedAt: source.publishedDate,
+      }}
+      onOpen={() =>
+        analytics.capture("reference_preview_opened", {
+          provider: attrs.provider,
+          opened_from: "web_search",
+        })}
+    />
   {/each}
 
   {#if overflow > 0}
-    <span class={cn(SOURCE_CHIP_CLASS, "tabular-nums")}>+{overflow}</span>
+    <span
+      class={cn(REFERENCE_CHIP_COMPACT_CLASS, "text-muted-foreground tabular-nums hover:bg-muted/60")}
+      >+{overflow}</span
+    >
   {/if}
 </div>

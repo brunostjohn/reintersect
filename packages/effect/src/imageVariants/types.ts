@@ -19,6 +19,9 @@ export const BANNER_IMAGE_WIDTHS = [512, 1024, 2048] as const;
 export const EMOJI_IMAGE_WIDTHS = [32, 64, 128] as const;
 
 export const CUSTOM_EMOJI_MAX_BYTES = 2 * 1024 * 1024;
+export const LINK_IMAGE_WIDTHS = [320, 768, 1536] as const;
+
+export const FAVICON_IMAGE_WIDTHS = [32, 64] as const;
 
 export const VARIANT_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
@@ -35,9 +38,11 @@ export type RasterImageMimeType = (typeof RASTER_IMAGE_MIME_TYPES)[number];
 
 export type VariantFit = "width" | "inside";
 
-export type ImageLadderContext = "attachment" | "avatar" | "banner" | "emoji";
+export type EntityImageContext = "avatar" | "banner" | "emoji";
 
-export type EntityImageContext = Exclude<ImageLadderContext, "attachment">;
+export type WebImageContext = "link" | "favicon";
+
+export type ImageLadderContext = "attachment" | EntityImageContext | WebImageContext;
 
 export interface ImageSourceSummary {
   readonly width: number;
@@ -61,7 +66,21 @@ export interface EntityPlanOptions {
   readonly source?: ImageSourceSummary;
 }
 
-export type PlanVariantsOptions = AttachmentPlanOptions | EntityPlanOptions;
+export interface LinkPlanOptions {
+  readonly context: "link";
+  readonly source: ImageSourceSummary;
+}
+
+export interface FaviconPlanOptions {
+  readonly context: "favicon";
+  readonly source: ImageSourceSummary;
+}
+
+export type PlanVariantsOptions =
+  | AttachmentPlanOptions
+  | EntityPlanOptions
+  | LinkPlanOptions
+  | FaviconPlanOptions;
 
 export interface SelectVariantOptions {
   readonly plan: readonly PlannedVariant[];
@@ -83,4 +102,14 @@ export interface EntityVariantKeyOptions {
   readonly originalKey: string;
   readonly width: number;
   readonly format: ImageVariantFormat;
+}
+
+export interface WebPageImageKeyOptions {
+  readonly webPageId: string;
+  readonly contentHash: string;
+}
+
+export interface WebFaviconKeyOptions {
+  readonly faviconId: string;
+  readonly contentHash: string;
 }

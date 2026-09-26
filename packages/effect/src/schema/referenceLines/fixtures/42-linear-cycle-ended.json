@@ -1,0 +1,25 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "linear",
+    "kind": "cycle",
+    "id": "REI-41",
+    "name": null,
+    "number": 41,
+    "url": "https://linear.app/reintersect/team/REI/cycle/41",
+    "startsAt": "2026-09-07T00:00:00.000Z",
+    "endsAt": "2026-09-14T00:00:00.000Z",
+    "progress": 0.9,
+    "team": "Reintersect",
+    "issueCounts": {
+      "total": 10,
+      "completed": 9
+    }
+  },
+  "expected": {
+    "text": "Ended · 90% done",
+    "tone": "neutral",
+    "live": false,
+    "since": null
+  }
+}

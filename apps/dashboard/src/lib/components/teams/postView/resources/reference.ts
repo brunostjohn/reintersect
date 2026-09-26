@@ -1,18 +1,29 @@
+import type {
+  AddressedExternalReferenceTarget,
+  ConnectorResourceProviderValue,
+} from "@reintersect/effect/schema";
+import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
 import { m } from "@reintersect/copy/messages";
+import { linkHostname } from "@reintersect/effect/links";
 import {
+  integrationProviderLabel,
+  isIntegrationProvider,
   parseGithubFileRef,
   parseGithubJobRef,
   parseGithubRepositoryRef,
   parseGithubRunRef,
   parseGithubWorkflowRef,
+  parseWebRef,
+  ReintersectReferenceKindSchema,
 } from "@reintersect/effect/schema";
-import { Option } from "effect";
+import { Match, Option, Schema } from "effect";
 
 const REFERENCE_PREFIX = /^[a-z]+:[a-z-]+:/u;
 const GRANOLA_REFERENCE = /^granola:/u;
 const GRANOLA_MEETING_DAY = /^granola:meeting:[^:]+:(\d{4}-\d{2}-\d{2})$/u;
 const UNNAMEABLE_REFERENCE = /^linear:(?:project|cycle):/u;
 const LINEAR_COMMENT_REFERENCE = /^linear:comment:([^:]+):/u;
+const REINTERSECT_REFERENCE = /^reintersect:([a-z]+):/u;
 const COMMIT_SHA = /^[0-9a-f]{40,64}$/iu;
 const SHORT_SHA_LENGTH = 7;
 
@@ -22,6 +33,16 @@ export interface ResourceReference {
 }
 
 const MEETING_LABEL = m.circles_resource_meeting();
+
+const REFERENCE_PROVIDER_SLUGS = {
+  Github: "github",
+  Linear: "linear",
+  Granola: "granola",
+  Web: "web",
+  Reintersect: "reintersect",
+} as const satisfies Record<ConnectorResourceProviderValue, ExternalReferenceAttrs["provider"]>;
+
+const isReintersectKind = Schema.is(ReintersectReferenceKindSchema);
 
 const MEETING_DATE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
@@ -52,6 +73,23 @@ export const bareReference = (externalRef: string) => {
     ? { primary: bare, repository: null }
     : { primary: bare.slice(hash), repository: bare.slice(0, hash) };
 };
+
+const reintersectKind = (externalRef: string) =>
+  Option.filter(
+    Option.fromNullable(REINTERSECT_REFERENCE.exec(externalRef)?.[1]),
+    isReintersectKind,
+  );
+
+const webReference = (externalRef: string) =>
+  Option.map(
+    parseWebRef(externalRef),
+    (url): ResourceReference => ({ primary: linkHostname(url) || null, repository: null }),
+  );
+
+const reintersectReference = (externalRef: string) =>
+  externalRef.startsWith("reintersect:")
+    ? Option.some<ResourceReference>({ primary: null, repository: null })
+    : Option.none<ResourceReference>();
 
 const linearCommentReference = (externalRef: string) =>
   Option.map(
@@ -92,9 +130,46 @@ export const externalReference = (externalRef: string): ResourceReference =>
     ? { primary: null, repository: null }
     : Option.getOrElse(
         Option.firstSomeOf([
+          webReference(externalRef),
+          reintersectReference(externalRef),
           linearCommentReference(externalRef),
           Option.map(granolaReference(externalRef), (primary) => ({ primary, repository: null })),
           githubReference(externalRef),
         ]),
         () => bareReference(externalRef),
       );
+
+export const referenceAttrsOfTarget = (
+  target: AddressedExternalReferenceTarget,
+  title: string,
+): ExternalReferenceAttrs => ({
+  provider: target.provider,
+  identifier:
+    target.provider === "reintersect" ? `${target.kind}:${target.identifier}` : target.identifier,
+  url: target.url,
+  title,
+});
+
+export const referenceGlyphAttrs = (
+  provider: ConnectorResourceProviderValue,
+  externalRef: string,
+): ExternalReferenceAttrs => ({
+  provider: REFERENCE_PROVIDER_SLUGS[provider],
+  identifier: externalRef,
+  url: "",
+  title: null,
+});
+
+export const openResourceLabel = (provider: ConnectorResourceProviderValue, externalRef: string) =>
+  Match.value(provider).pipe(
+    Match.when("Web", () => m.circles_resource_open_link()),
+    Match.when("Reintersect", () =>
+      m.circles_resource_open_reintersect({
+        kind: Option.getOrElse(reintersectKind(externalRef), () => "post"),
+      }),
+    ),
+    Match.when(isIntegrationProvider, (integration) =>
+      m.common_actions_open_in_provider({ provider: integrationProviderLabel(integration) }),
+    ),
+    Match.exhaustive,
+  );

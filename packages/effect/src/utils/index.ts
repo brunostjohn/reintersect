@@ -11,6 +11,7 @@ export * from "./dev";
 export * from "./effectSentry";
 export * from "./handleRegistry";
 export * from "./isBunRuntime";
+export * from "./linkThumbnailToken";
 export * from "./localDay";
 export * from "./logAndIgnoreFailure";
 export * from "./objectIf";

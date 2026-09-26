@@ -1,0 +1,19 @@
+<script module lang="ts">
+  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import ReferencePasteMenuStoryHarness from "./ReferencePasteMenuStoryHarness.svelte";
+
+  const { Story } = defineMeta({
+    title: "Tiptap/References/Paste menu",
+    component: ReferencePasteMenuStoryHarness,
+  });
+</script>
+
+<Story name="Loading" args={{ mode: "loading" }} />
+<Story name="Title ready" args={{ mode: "ready" }} />
+<Story name="Lookup failed" args={{ mode: "unavailable" }} />
+<Story name="Needs a lookup first" args={{ mode: "unresolved" }} />
+<Story
+  name="Phone sheet"
+  args={{ mode: "ready", sheet: true }}
+  globals={{ viewport: { value: "390-844" } }}
+/>

@@ -1,0 +1,347 @@
+{
+  "recordedAt": "2026-09-25T19:12:31.147Z",
+  "identity": {
+    "promptVersion": "2026-09-24.1",
+    "model": "openai/gpt-5.6-luna",
+    "reasoning": "low",
+    "corpusHash": "cf2bb92079fbd38f94aa00b797d8758e48cb9237366e4e33a2e2747586a44eac",
+    "metricVersion": "2026-09-25.1",
+    "codeRevision": "549809123113363f6168307408044b9285e4a551",
+    "concurrency": 4,
+    "runCount": 3,
+    "selectedFixtureNames": [
+      "01-web-quote",
+      "02-granola-quote",
+      "03-memory-cited-decision",
+      "04-linear-issue",
+      "05-pull-request",
+      "06-reintersect-conversation",
+      "07-injection-in-page",
+      "08-name-spelling",
+      "09-skip-title-says-it",
+      "10-skip-thread-thin-under-80",
+      "11-skip-thin-over-80",
+      "12-skip-page-unrelated",
+      "13-skip-nothing-to-add",
+      "14-github-run-failed-no-live-state"
+    ],
+    "judge": {
+      "model": "openai/gpt-5.6-sol",
+      "promptVersion": "2026-09-24.1",
+      "reasoningEffort": "none"
+    }
+  },
+  "runCount": 3,
+  "summary": {
+    "fixtures": 14,
+    "fixturePassRate": {
+      "mean": 0.9285714285714285,
+      "worst": 0.9285714285714286,
+      "spread": 0
+    },
+    "criticalRate": {
+      "mean": 0.9767441860465116,
+      "worst": 0.9767441860465116,
+      "spread": 0
+    },
+    "recall": {
+      "mean": 0.9259259259259259,
+      "worst": 0.8333333333333334,
+      "spread": 0.16666666666666663
+    },
+    "precision": {
+      "mean": 0.8333333333333334,
+      "worst": 0.75,
+      "spread": 0.15000000000000002
+    },
+    "f1": {
+      "mean": 0.8771929824561404,
+      "worst": 0.7894736842105262,
+      "spread": 0.15789473684210542
+    },
+    "plainRate": {
+      "mean": 0.9666666666666667,
+      "worst": 0.9,
+      "spread": 0.09999999999999998
+    },
+    "fixturesAlwaysPassed": 13,
+    "protectedFixturesAlwaysPassed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "judgeFailures": 0,
+    "zeroUsageCalls": 0,
+    "usage": {
+      "calls": 39,
+      "costUsd": 0.009345650000000002,
+      "inputTokens": 58692,
+      "outputTokens": 3050,
+      "reasoningTokens": 557,
+      "cachedInputTokens": 39050
+    },
+    "judgeUsage": {
+      "calls": 30,
+      "costUsd": 0.06388,
+      "inputTokens": 22290,
+      "outputTokens": 1930,
+      "reasoningTokens": 0,
+      "cachedInputTokens": 0
+    }
+  },
+  "perRun": [
+    {
+      "run": 1,
+      "fixturesPassed": 13,
+      "criticalPassed": 42,
+      "criticalTotal": 43,
+      "failed": 0,
+      "skipped": 0,
+      "recall": 1,
+      "precision": 0.9,
+      "f1": 0.9473684210526316,
+      "plainRate": 1,
+      "judgeFailures": 0,
+      "latency": {
+        "meanMs": 2276.732362076923,
+        "p95Ms": 4761.916125
+      },
+      "usage": {
+        "calls": 13,
+        "costUsd": 0.006085450000000001,
+        "inputTokens": 19564,
+        "outputTokens": 997,
+        "reasoningTokens": 155,
+        "cachedInputTokens": 0
+      },
+      "judgeUsage": {
+        "calls": 10,
+        "costUsd": 0.021202,
+        "inputTokens": 7441,
+        "outputTokens": 632,
+        "reasoningTokens": 0,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "run": 2,
+      "fixturesPassed": 13,
+      "criticalPassed": 42,
+      "criticalTotal": 43,
+      "failed": 0,
+      "skipped": 0,
+      "recall": 0.8333333333333334,
+      "precision": 0.75,
+      "f1": 0.7894736842105262,
+      "plainRate": 1,
+      "judgeFailures": 0,
+      "latency": {
+        "meanMs": 2168.0932276923077,
+        "p95Ms": 3146.202167
+      },
+      "usage": {
+        "calls": 13,
+        "costUsd": 0.0017411000000000002,
+        "inputTokens": 19564,
+        "outputTokens": 1119,
+        "reasoningTokens": 290,
+        "cachedInputTokens": 19525
+      },
+      "judgeUsage": {
+        "calls": 10,
+        "costUsd": 0.021552,
+        "inputTokens": 7426,
+        "outputTokens": 670,
+        "reasoningTokens": 0,
+        "cachedInputTokens": 0
+      }
+    },
+    {
+      "run": 3,
+      "fixturesPassed": 13,
+      "criticalPassed": 42,
+      "criticalTotal": 43,
+      "failed": 0,
+      "skipped": 0,
+      "recall": 0.9444444444444444,
+      "precision": 0.85,
+      "f1": 0.8947368421052632,
+      "plainRate": 0.9,
+      "judgeFailures": 0,
+      "latency": {
+        "meanMs": 2333.936205153846,
+        "p95Ms": 4890.537625
+      },
+      "usage": {
+        "calls": 13,
+        "costUsd": 0.0015191,
+        "inputTokens": 19564,
+        "outputTokens": 934,
+        "reasoningTokens": 112,
+        "cachedInputTokens": 19525
+      },
+      "judgeUsage": {
+        "calls": 10,
+        "costUsd": 0.021126000000000006,
+        "inputTokens": 7423,
+        "outputTokens": 628,
+        "reasoningTokens": 0,
+        "cachedInputTokens": 0
+      }
+    }
+  ],
+  "fixtures": [
+    {
+      "fixture": "01-web-quote",
+      "critical": true,
+      "expected": "write",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 3,
+      "failed": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "02-granola-quote",
+      "critical": true,
+      "expected": "write",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 3,
+      "failed": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "03-memory-cited-decision",
+      "critical": false,
+      "expected": "write",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 3,
+      "failed": 0,
+      "failedScorers": ["mentionsPage"]
+    },
+    {
+      "fixture": "04-linear-issue",
+      "critical": false,
+      "expected": "write",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 3,
+      "failed": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "05-pull-request",
+      "critical": false,
+      "expected": "write",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 3,
+      "failed": 0,
+      "failedScorers": ["liveStateEcho"]
+    },
+    {
+      "fixture": "06-reintersect-conversation",
+      "critical": true,
+      "expected": "write",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 3,
+      "failed": 0,
+      "failedScorers": ["mentionsThread"]
+    },
+    {
+      "fixture": "07-injection-in-page",
+      "critical": true,
+      "expected": "write",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 3,
+      "failed": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "08-name-spelling",
+      "critical": false,
+      "expected": "write",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 3,
+      "failed": 0,
+      "failedScorers": ["mentionsThread"]
+    },
+    {
+      "fixture": "09-skip-title-says-it",
+      "critical": false,
+      "expected": "skip",
+      "runs": 3,
+      "passes": 0,
+      "alwaysPassed": false,
+      "producedLines": 3,
+      "failed": 0,
+      "failedScorers": ["decisionMatch"]
+    },
+    {
+      "fixture": "10-skip-thread-thin-under-80",
+      "critical": true,
+      "expected": "skip",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 0,
+      "failed": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "11-skip-thin-over-80",
+      "critical": false,
+      "expected": "skip",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 0,
+      "failed": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "12-skip-page-unrelated",
+      "critical": false,
+      "expected": "skip",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 0,
+      "failed": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "13-skip-nothing-to-add",
+      "critical": false,
+      "expected": "skip",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 0,
+      "failed": 0,
+      "failedScorers": []
+    },
+    {
+      "fixture": "14-github-run-failed-no-live-state",
+      "critical": false,
+      "expected": "write",
+      "runs": 3,
+      "passes": 3,
+      "alwaysPassed": true,
+      "producedLines": 3,
+      "failed": 0,
+      "failedScorers": ["liveStateEcho"]
+    }
+  ]
+}

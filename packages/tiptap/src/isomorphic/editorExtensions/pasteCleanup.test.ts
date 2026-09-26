@@ -173,6 +173,17 @@ describe("cleanPastedHTML", () => {
       '<file-placeholder data-id="f1" data-title="Doc" data-type="application/pdf" data-size="10">',
     );
   });
+
+  it("leaves reference block subtrees untouched inside detected payloads", () => {
+    const block =
+      '<div data-type="referenceBlock" data-provider="github" data-url="https://github.com/acme/repo"><span data-stringify-type="paragraph-break"></span></div>';
+    const output = cleanPastedHTML(
+      `<p>Before<span data-stringify-type="paragraph-break"></span>after</p>${block}`,
+    );
+
+    expect(output).toContain(block);
+    expect(output).toContain("Before<br>after");
+  });
 });
 
 describe("PasteCleanup extension", () => {

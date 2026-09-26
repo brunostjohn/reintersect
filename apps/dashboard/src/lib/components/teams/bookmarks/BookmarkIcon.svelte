@@ -1,24 +1,27 @@
 <script lang="ts">
-  import type { BookmarkKind } from "./types";
+  import type { BookmarkFavicon, BookmarkKind } from "./types";
   import Link from "@lucide/svelte/icons/link";
   import { ReactionKeyFromString } from "@reintersect/effect/schema";
-  import { useOptionalCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
+  import {
+    faviconSrc,
+    faviconSrcset,
+    useOptionalCustomEmojiAdapter,
+  } from "@reintersect/tiptap-svelte";
   import { cn } from "@reintersect/ui";
   import { CustomEmojiImage } from "@reintersect/ui/customEmojiImage";
   import { Option, Schema } from "effect";
   import { Folder, FolderOpen } from "lucide";
   import { MorphIcon } from "morphicons/svelte";
-  import { faviconUrl, hostnameOf } from "$lib/favicon";
 
   interface Props {
     emoji: string | null;
-    href: string | null;
     kind: BookmarkKind;
+    favicon?: BookmarkFavicon | null;
     expanded?: boolean;
     class?: string;
   }
 
-  const { emoji, href, kind, expanded = false, class: className }: Props = $props();
+  const { emoji, kind, favicon = null, expanded = false, class: className }: Props = $props();
 
   const decodeEmoji = Schema.decodeOption(ReactionKeyFromString);
   const customEmojiAdapter = useOptionalCustomEmojiAdapter();
@@ -34,10 +37,10 @@
   );
   const liveCustomRecord = $derived(customRecord?.deletedAt === null ? customRecord : undefined);
 
-  const hostname = $derived(
-    kind === "link" && href !== null ? Option.getOrNull(hostnameOf(href)) : null,
+  const faviconImage = $derived(
+    kind === "link" && favicon !== null ? { faviconId: favicon.id, iconKey: favicon.key } : null,
   );
-  let failedHostname = $state<string | null>(null);
+  let failedIconKey = $state<string | null>(null);
 </script>
 
 <span class={cn("flex size-6 shrink-0 items-center justify-center", className)} aria-hidden="true">
@@ -57,14 +60,14 @@
       spring="snappy"
       class="size-4 text-muted-foreground"
     />
-  {:else if hostname !== null && hostname !== failedHostname}
+  {:else if faviconImage !== null && faviconImage.iconKey !== failedIconKey}
     <img
-      src={faviconUrl(hostname)}
+      src={faviconSrc({ ...faviconImage, size: 32 })}
+      srcset={faviconSrcset(faviconImage)}
       alt=""
       class="size-4 rounded-[3px] object-contain"
       loading="lazy"
-      referrerpolicy="no-referrer"
-      onerror={() => (failedHostname = hostname)}
+      onerror={() => (failedIconKey = faviconImage.iconKey)}
     >
   {:else}
     <Link class="size-4 text-muted-foreground" />

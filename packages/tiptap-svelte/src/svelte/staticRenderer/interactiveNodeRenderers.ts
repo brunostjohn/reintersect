@@ -8,6 +8,7 @@ import FileNodeChooser from "#svelte/nodes/file/components/FileNodeChooser.svelt
 import ImageNode from "#svelte/nodes/image/components/ImageNode.svelte";
 import MentionNode from "#svelte/nodes/mention/MentionNode.svelte";
 import QuoteNode from "#svelte/nodes/quote/QuoteNode.svelte";
+import ReferenceBlockNode from "#svelte/nodes/referenceBlock/ReferenceBlockNode.svelte";
 import { StaticNodeViewWrapper } from "./components";
 import {
   planRenderSegments,
@@ -32,6 +33,9 @@ export const interactiveNodeRenderers: Record<
 > = {
   externalReference: createNodeViewRenderer(({ node }) =>
     createRender(ExternalReferenceNode, { ...node.attrs }),
+  ),
+  referenceBlock: createNodeViewRenderer(({ node }) =>
+    createRender(ReferenceBlockNode, { ...node.attrs }),
   ),
   image: createNodeViewRenderer(({ node }) => createRender(ImageNode, { ...node.attrs })),
   codeBlock: createNodeViewRenderer(({ node }) =>

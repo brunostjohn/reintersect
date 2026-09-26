@@ -3,12 +3,15 @@ import type { ClipboardPayload } from "#svelte/clipboard.ts";
 // into a single index.js, so deep imports don't exist in the published dist.
 import {
   customEmojiShortcode,
+  ExternalReferenceAttrsSchema,
+  externalReferenceLabel,
   externalReferenceText,
   type QuoteAttrs,
   quoteClipboardAttributes,
   REI_CLIPBOARD_ORIGIN_ATTRIBUTE,
   REI_CLIPBOARD_ORIGIN_VALUE,
 } from "@reintersect/tiptap/isomorphic";
+import { Option, Schema } from "effect";
 import { isElementNode, isTextNode } from "./dom";
 import { quoteProvenanceFromRange } from "./quoteProvenance";
 import { normalizeMentionRange } from "./selectionNormalizer";
@@ -29,6 +32,16 @@ interface BuildClipboardPayloadOptions {
   plainText: string;
   provenance?: QuoteAttrs | null;
 }
+
+const REFERENCE_CLIPBOARD_ATTRIBUTES = [
+  "data-type",
+  "data-provider",
+  "data-identifier",
+  "data-url",
+  "data-title",
+] as const;
+
+const decodeReferenceAttrs = Schema.decodeUnknownOption(ExternalReferenceAttrsSchema);
 
 const MENTION_CLIPBOARD_ATTRIBUTES = [
   "data-type",
@@ -64,6 +77,40 @@ const BLOCK_ELEMENTS = new Set([
   "UL",
 ]);
 
+const referenceAttrsOf = (element: Element) => ({
+  provider: element.getAttribute("data-provider"),
+  identifier: element.getAttribute("data-identifier"),
+  url: element.getAttribute("data-url"),
+  title: element.getAttribute("data-title"),
+});
+
+const copyReferenceAttributes = (from: Element, to: Element) => {
+  for (const attribute of REFERENCE_CLIPBOARD_ATTRIBUTES) {
+    const value = from.getAttribute(attribute);
+    if (value !== null) to.setAttribute(attribute, value);
+  }
+};
+
+const canonicalizeReferenceBlocks = (root: HTMLElement) => {
+  const blocks = Array.from(root.querySelectorAll<HTMLElement>('[data-type="referenceBlock"]'));
+
+  for (const block of blocks) {
+    const canonical = root.ownerDocument.createElement("div");
+    const link = root.ownerDocument.createElement("a");
+    const attrs = referenceAttrsOf(block);
+
+    copyReferenceAttributes(block, canonical);
+    if (attrs.url !== null) link.setAttribute("href", attrs.url);
+    link.textContent = Option.match(decodeReferenceAttrs(attrs), {
+      onNone: () => "",
+      onSome: externalReferenceLabel,
+    });
+    canonical.append(link);
+    block.replaceWith(canonical);
+  }
+  return blocks.length > 0;
+};
+
 const canonicalizeExternalReferences = (root: HTMLElement) => {
   const references = Array.from(
     root.querySelectorAll<HTMLElement>('[data-type="externalReference"]'),
@@ -71,22 +118,8 @@ const canonicalizeExternalReferences = (root: HTMLElement) => {
 
   for (const reference of references) {
     const canonical = root.ownerDocument.createElement("span");
-    for (const attribute of [
-      "data-type",
-      "data-provider",
-      "data-identifier",
-      "data-url",
-      "data-title",
-    ]) {
-      const value = reference.getAttribute(attribute);
-      if (value !== null) canonical.setAttribute(attribute, value);
-    }
-    canonical.textContent = externalReferenceText({
-      provider: reference.getAttribute("data-provider"),
-      identifier: reference.getAttribute("data-identifier"),
-      url: reference.getAttribute("data-url"),
-      title: reference.getAttribute("data-title"),
-    });
+    copyReferenceAttributes(reference, canonical);
+    canonical.textContent = externalReferenceText(referenceAttrsOf(reference));
     reference.replaceWith(canonical);
   }
   return references.length > 0;
@@ -127,6 +160,9 @@ const serializeCanonicalText = (root: HTMLElement): string => {
     if (!isElementNode(node)) return "";
     if (node.tagName === "BR") return "\n";
     if (node.tagName === "FILE") return node.getAttribute("data-title") ?? "";
+    if (node.getAttribute("data-type") === "referenceBlock") {
+      return `${externalReferenceText(referenceAttrsOf(node))}\n`;
+    }
 
     let text = Array.from(node.childNodes, serialize).join("");
     if (BLOCK_ELEMENTS.has(node.tagName) && !text.endsWith("\n")) {
@@ -235,7 +271,8 @@ export const buildClipboardPayload = ({
   // markup emitted by the editor extension so partial selections cannot leak UI
   // chrome or paste as an image plus unstructured text.
   const hasMentions = canonicalizeMentions(root);
-  const hasReferences = canonicalizeExternalReferences(root);
+  const hasBlocks = canonicalizeReferenceBlocks(root);
+  const hasReferences = canonicalizeExternalReferences(root) || hasBlocks;
   const hasCustomEmoji = canonicalizeCustomEmoji(root);
 
   // cloneContents ignores user-select/pointer-events, so interactive-node UI

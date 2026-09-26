@@ -4,10 +4,18 @@
   import type { BookmarkDialogMode } from "./bookmarkDialogState.svelte";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
   import { m } from "@reintersect/copy/messages";
-  import { TEAM_BOOKMARK_LIMIT, TEAM_BOOKMARK_NAME_MAX_LENGTH } from "@reintersect/effect/schema";
+  import {
+    parseWebReferenceUrl,
+    TEAM_BOOKMARK_LIMIT,
+    TEAM_BOOKMARK_NAME_MAX_LENGTH,
+  } from "@reintersect/effect/schema";
+  import { useExternalReferenceAdapter } from "@reintersect/tiptap-svelte";
   import { Input, Label, Popover, ResponsiveDialog, Select, useIsPhone } from "@reintersect/ui";
+  import { queries } from "@reintersect/zero";
   import { Match, Option } from "effect";
+  import { untrack } from "svelte";
   import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
+  import { useZeroQuery } from "$lib/components/zero";
   import { reactionKeyForPick } from "$lib/customEmoji";
   import BookmarkIcon from "./BookmarkIcon.svelte";
   import {
@@ -17,10 +25,12 @@
     initialBookmarkForm,
     NEW_FOLDER_CHOICE,
     NO_FOLDER_CHOICE,
+    nextBookmarkName,
     parseBookmarkLink,
     suggestBookmarkName,
     validateBookmarkForm,
   } from "./bookmarkDialogForm";
+  import { bookmarkWebRef, webDetailsOf } from "./bookmarkFavicons";
   import { useCircleBookmarks } from "./useCircleBookmarks.svelte";
 
   interface Props {
@@ -33,6 +43,7 @@
 
   const isPhone = useIsPhone();
   const bookmarks = useCircleBookmarks(() => ({ teamId }));
+  const referenceAdapter = useExternalReferenceAdapter();
 
   // svelte-ignore state_referenced_locally
   const initial = initialBookmarkForm(mode);
@@ -48,8 +59,24 @@
   let emojiOpen = $state(false);
   let attempted = $state(false);
   let submitted = $state(false);
+  let lastSuggestion = $state("");
+  let blurredWebRef = $state<string | null>(null);
 
   const linkHref = $derived(Option.getOrNull(parseBookmarkLink(link)));
+  const crawledResource = useZeroQuery(() =>
+    blurredWebRef === null
+      ? undefined
+      : queries.connectorResources.byRef({ provider: "Web", externalRef: blurredWebRef, url: "" }),
+  );
+  const crawledTitle = $derived.by(() => {
+    const resource = crawledResource.current;
+
+    if (resource === undefined) return "";
+
+    return Option.exists(webDetailsOf(resource), ({ crawlStatus }) => crawlStatus === "ready")
+      ? resource.title.trim()
+      : "";
+  });
   const slotsNeeded = $derived(folderChoice === NEW_FOLDER_CHOICE ? 2 : 1);
   const limitReached = $derived(
     isAdding && bookmarks.count + (kind === "link" ? slotsNeeded : 1) > TEAM_BOOKMARK_LIMIT,
@@ -66,11 +93,38 @@
   );
   const formError = $derived(attempted ? Option.getOrNull(validation) : null);
 
-  const prefillName = () => {
-    if (name.trim() !== "") return;
+  const suggestName = (title: string) => {
+    const next = nextBookmarkName({ current: name, lastSuggestion, title });
 
-    name = Option.getOrElse(suggestBookmarkName(link), () => "");
+    if (next === name) return;
+
+    name = next;
+    lastSuggestion = next;
   };
+
+  const bindCrawledTitle = () => {
+    const href = linkHref;
+    const webRef = Option.getOrNull(Option.flatMap(Option.fromNullable(href), bookmarkWebRef));
+
+    if (href === null || webRef === null || webRef === blurredWebRef) return;
+
+    blurredWebRef = webRef;
+
+    const target = parseWebReferenceUrl(href);
+
+    if (referenceAdapter && target) void referenceAdapter.resolve(target).catch(() => undefined);
+  };
+
+  const prefillName = () => {
+    suggestName(Option.getOrElse(suggestBookmarkName(link), () => ""));
+    bindCrawledTitle();
+  };
+
+  $effect(() => {
+    const title = crawledTitle;
+
+    if (title !== "") untrack(() => suggestName(title));
+  });
 
   const pickEmoji = (pick: EmojiPick) => {
     emoji = reactionKeyForPick(pick);
@@ -177,7 +231,7 @@
           aria-label={m.circles_bookmarks_choose_emoji_label()}
         >
           {#if emoji}
-            <BookmarkIcon {emoji} href={linkHref} {kind} class="size-5" />
+            <BookmarkIcon {emoji} {kind} class="size-5" />
           {:else}
             <SmilePlus class="size-4 text-muted-foreground" />
           {/if}

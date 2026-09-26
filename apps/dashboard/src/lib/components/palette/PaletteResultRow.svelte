@@ -6,6 +6,7 @@
   import CircleRow from "./CircleRow.svelte";
   import DecisionRow from "./DecisionRow.svelte";
   import FileRow from "./FileRow.svelte";
+  import LinkRow from "./LinkRow.svelte";
   import MemberRow from "./MemberRow.svelte";
   import PostRow from "./PostRow.svelte";
   import ReplyRow from "./ReplyRow.svelte";
@@ -31,6 +32,8 @@
   <DecisionRow {result} {onSelect} />
 {:else if result.kind === "file"}
   <FileRow {result} {onSelect} />
+{:else if result.kind === "link"}
+  <LinkRow {result} {onSelect} />
 {:else if result.kind === "agentConversation"}
   <AgentChatRow {result} {onSelect} />
 {:else if result.kind === "action"}

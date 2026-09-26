@@ -115,6 +115,9 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "MemberAgentConversationCodingCommandEnvironment",
   "MemberAgentConversationCodingCommandOutputChunk",
   "FileUploadDerivative",
+  "WebPage",
+  "WebPageContent",
+  "WebFavicon",
 ]);
 
 export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
@@ -181,10 +184,12 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     overrides: { conversation: "NULL", composition: "NULL" },
   },
   { table: "PostDraft", where: `"memberId" IN (${MEMBERS})` },
-  { table: "ConnectorResource", where: ORGANIZATION_OWNED },
+  { table: "ConnectorResource", where: ORGANIZATION_OWNED, overrides: { webPageId: "NULL" } },
   { table: "PostResource", where: ORGANIZATION_OWNED },
   { table: "PostLink", where: ORGANIZATION_OWNED },
   { table: "PostReplyHint", where: ORGANIZATION_OWNED },
+  { table: "ReferenceOccurrence", where: ORGANIZATION_OWNED },
+  { table: "ReferenceContext", where: ORGANIZATION_OWNED },
   {
     table: "MemberChatConversation",
     where: `"fromMemberId" IN (${MEMBERS}) AND "toMemberId" IN (${MEMBERS})`,

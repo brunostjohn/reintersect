@@ -1,0 +1,16 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "github",
+    "kind": "workflow",
+    "identifier": "reintersect/reintersect#workflow-ci.yml",
+    "url": "https://github.com/reintersect/reintersect/actions/workflows/ci.yml",
+    "title": "CI",
+    "description": null,
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "state": "active",
+    "path": ".github/workflows/ci.yml"
+  },
+  "expected": null
+}

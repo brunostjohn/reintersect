@@ -1,0 +1,12 @@
+{
+  "circle": "Payments",
+  "title": "Rotating the webhook secret",
+  "host": "post",
+  "messages": [
+    {
+      "author": "Hana",
+      "body": "Planning to rotate the payments webhook secret on Monday. Does anyone know whether the provider accepts both the old and new secret for a while, or do requests start failing the moment it changes?",
+      "sharesLink": true
+    }
+  ]
+}

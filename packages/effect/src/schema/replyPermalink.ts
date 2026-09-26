@@ -45,6 +45,19 @@ export const parseReplyPermalinkHash = (hash: string): ReplyPermalinkTarget | un
   return { kind: "subreply", parentReplyId, replyId };
 };
 
+const DECISION_PREFIX = "#decision-";
+
+export const formatDecisionPermalinkHash = (decisionId: string) =>
+  `${DECISION_PREFIX}${decisionId}`;
+
+export const parseDecisionPermalinkHash = (hash: string) => {
+  if (!hash.startsWith(DECISION_PREFIX)) return;
+
+  const decisionId = hash.slice(DECISION_PREFIX.length);
+
+  return decisionId || undefined;
+};
+
 export interface ConversationPermalinkTarget {
   kind: "conversation";
   postId: string;

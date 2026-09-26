@@ -3,6 +3,22 @@
 
   export const STORY_BOOKMARK_TEAM_ID = "team-story";
 
+  export const STORY_FAVICON = { id: "favicon-1", key: "web/favicons/favicon-1/abc" };
+
+  const STORY_BOOKMARK_RESOURCES = [
+    {
+      externalRef: "web:https://www.google.com/",
+      details: {
+        _tag: "web",
+        version: 1,
+        webPageId: "web-page-google",
+        host: "www.google.com",
+        crawlStatus: "ready",
+        favicon: STORY_FAVICON,
+      },
+    },
+  ];
+
   const CREATED_AT = Date.UTC(2026, 8, 1, 9, 0, 0);
 
   const bookmark = (
@@ -147,6 +163,9 @@
 
   const viewFor = (queryName: string | undefined) => {
     if (queryName === "teamBookmarks.forCircle") return bookmarksView();
+    if (queryName === "connectorResources.byRefs") {
+      return { current: STORY_BOOKMARK_RESOURCES, details: STORY_COMPLETE };
+    }
     if (queryName === "customEmoji.workspace") {
       return { current: customEmojiRows, details: STORY_COMPLETE };
     }

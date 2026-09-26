@@ -1,0 +1,32 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "workflowName": "CI",
+    "runNumber": 4812,
+    "provider": "github",
+    "kind": "job",
+    "identifier": "reintersect/reintersect#job-51833401227",
+    "url": "https://github.com/reintersect/reintersect/actions/runs/18231940211/job/51833401227",
+    "title": "Unit tests",
+    "description": null,
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "runId": 18231940211,
+    "jobId": 51833401227,
+    "status": "completed",
+    "conclusion": "success",
+    "startedAt": "2026-09-25T13:57:10.000Z",
+    "completedAt": "2026-09-25T13:57:55.000Z",
+    "durationMs": 45000,
+    "failedStep": null,
+    "steps": [],
+    "attempt": 1,
+    "headCommitMessage": "fix(editor): shrink the search menu"
+  },
+  "expected": {
+    "text": "Finished in under a minute",
+    "tone": "success",
+    "live": false,
+    "since": "2026-09-25T13:57:55.000Z"
+  }
+}

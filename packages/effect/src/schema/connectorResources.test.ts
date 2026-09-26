@@ -6,6 +6,8 @@ import {
   ConnectorResourceDetailsSchema,
   ConnectorResourceGithubPullRequestDetailsSchema,
   ConnectorResourceLinearIssueDetailsSchema,
+  connectorResourceLabel,
+  connectorResourceRefDetails,
 } from "./connectorResources";
 
 const decode = Schema.decodeUnknownEither(ConnectorResourceDetailsSchema);
@@ -88,7 +90,7 @@ describe("ConnectorResourceLinearDetailsSchema", () => {
 
     expect(Either.getOrThrow(decoded)).toMatchObject({
       kind: "issue",
-      version: 2,
+      version: CONNECTOR_RESOURCE_DETAILS_VERSION,
       issueLabels: [{ id: "label_1", name: "bug", color: "#eb5757" }],
       labels: ["bug"],
     });
@@ -161,7 +163,10 @@ describe("ConnectorResourceGithubDetailsSchema", () => {
       commentCount: 3,
     });
 
-    expect(Either.getOrThrow(decoded)).toMatchObject({ kind: "pull_request", version: 2 });
+    expect(Either.getOrThrow(decoded)).toMatchObject({
+      kind: "pull_request",
+      version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+    });
     expect(decode({ _tag: "github", kind: "pull_request", reviewDecision: "vibes" })._tag).toBe(
       "Left",
     );
@@ -196,7 +201,11 @@ describe("ConnectorResourceGranolaDetailsSchema", () => {
           transcriptAvailable: true,
         }),
       ),
-    ).toMatchObject({ version: 2, durationMinutes: 30, transcriptAvailable: true });
+    ).toMatchObject({
+      version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+      durationMinutes: 30,
+      transcriptAvailable: true,
+    });
     expect(
       Either.getOrThrow(decode({ _tag: "granola", noteId: "not_1d3tmYTlCICgjy", folderIds: [] })),
     ).toStrictEqual({ _tag: "granola", noteId: "not_1d3tmYTlCICgjy", folderIds: [] });
@@ -216,5 +225,124 @@ describe("linearStateColor", () => {
     expect(linearStateColor("")).toBeUndefined();
     expect(linearStateColor(null)).toBeUndefined();
     expect(linearStateColor(undefined)).toBeUndefined();
+  });
+});
+
+describe("ConnectorResourceWebDetailsSchema", () => {
+  it("keeps the crawl fields and reads a pending row with only the identity", () => {
+    const stored = {
+      _tag: "web",
+      version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+      webPageId: "web_page_1",
+      host: "example.com",
+      crawlStatus: "ready",
+      siteName: "Example",
+      ogType: "article",
+      lang: "en",
+      contentType: "text/html",
+      canonicalUrl: "https://example.com/a",
+      finalUrl: "https://example.com/a",
+      publishedAt: "2026-09-20T00:00:00.000Z",
+      image: { key: "links/images/abc", width: 1200, height: 630 },
+      favicon: { id: "favicon_1", key: "links/favicons/example.com" },
+      failure: null,
+      fetchedAt: "2026-09-21T00:00:00.000Z",
+    };
+
+    expect(Either.getOrThrow(decode(stored))).toStrictEqual(stored);
+    expect(
+      Either.getOrThrow(
+        decode({
+          _tag: "web",
+          webPageId: "web_page_1",
+          host: "example.com",
+          crawlStatus: "pending",
+        }),
+      ),
+    ).toStrictEqual({
+      _tag: "web",
+      webPageId: "web_page_1",
+      host: "example.com",
+      crawlStatus: "pending",
+    });
+  });
+
+  it("refuses a row without a crawl status or with an unknown failure", () => {
+    expect(decode({ _tag: "web", webPageId: "web_page_1", host: "example.com" })._tag).toBe("Left");
+    expect(
+      decode({
+        _tag: "web",
+        webPageId: "web_page_1",
+        host: "example.com",
+        crawlStatus: "failed",
+        failure: "exploded",
+      })._tag,
+    ).toBe("Left");
+  });
+});
+
+describe("ConnectorResourceReintersectDetailsSchema", () => {
+  it("keeps ids only", () => {
+    expect(
+      Either.getOrThrow(
+        decode({
+          _tag: "reintersect",
+          kind: "decision",
+          decisionId: "decision_1",
+          postId: "post_1",
+          circleId: "circle_1",
+        }),
+      ),
+    ).toStrictEqual({
+      _tag: "reintersect",
+      kind: "decision",
+      decisionId: "decision_1",
+      postId: "post_1",
+      circleId: "circle_1",
+    });
+    expect(decode({ _tag: "reintersect", kind: "circle" })._tag).toBe("Left");
+  });
+});
+
+describe("connectorResourceRefDetails", () => {
+  it("seeds a pending web row with the host of the normalized url", () => {
+    expect(
+      connectorResourceRefDetails({
+        provider: "Web",
+        externalRef: "web:https://www.example.com/articles/links",
+        url: "https://www.example.com/articles/links",
+      }),
+    ).toStrictEqual({ _tag: "web", webPageId: "", host: "example.com", crawlStatus: "pending" });
+  });
+
+  it.each([
+    { ref: "reintersect:post:post_1", details: { kind: "post", postId: "post_1" } },
+    {
+      ref: "reintersect:decision:decision_1",
+      details: { kind: "decision", decisionId: "decision_1" },
+    },
+    {
+      ref: "reintersect:agent:conversation_1",
+      details: { kind: "agent", conversationId: "conversation_1" },
+    },
+  ])("seeds $ref with its id", ({ details, ref }) => {
+    expect(
+      connectorResourceRefDetails({
+        provider: "Reintersect",
+        externalRef: ref,
+        url: "https://app.reintersect.com/acme/c/post_1",
+      }),
+    ).toStrictEqual({ _tag: "reintersect", ...details });
+  });
+});
+
+describe("connectorResourceLabel", () => {
+  it.each([
+    { ref: "web:https://www.example.com/articles/links", label: "example.com" },
+    { ref: "reintersect:post:post_1", label: "Conversation" },
+    { ref: "reintersect:decision:decision_1", label: "Decision" },
+    { ref: "reintersect:agent:conversation_1", label: "Agent chat" },
+  ])("names $ref $label", ({ label, ref }) => {
+    expect(connectorResourceLabel(ref)).toBe(label);
   });
 });

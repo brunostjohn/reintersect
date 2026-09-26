@@ -113,6 +113,7 @@ describe("memory eval fixture bundles", () => {
         "31-screenshot-error-and-price",
         "32-reply-pdf-decision",
         "33-emoji-and-reactions",
+        "34-linked-page-context",
       ]);
       expect(memoryEvalCorpusHash(fixtures)).toBe(memoryEvalCorpusHash(fixtures));
     }).pipe(Effect.provide(BunContext.layer)),

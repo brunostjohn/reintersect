@@ -4,7 +4,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { CustomEmoji } from "./customEmoji";
 import { getDecisionDetailsExtensions } from "./decisionDetails";
 import { Emoji } from "./emoji";
-import { ExternalReference } from "./externalReference";
+import { ExternalReference, ReferenceBlock } from "./externalReference";
 import { Mention } from "./mention";
 import { File, FilePlaceholder, Image, ImagePlaceholder, MediaPlaceholder } from "./nodes";
 import { Provenance } from "./provenance";
@@ -83,10 +83,15 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     ];
   }
 
+  const referenceBlockExtensions =
+    options.type === "posts" || options.type === "comments"
+      ? [ReferenceBlock().baseNodeCreate()]
+      : [];
   const textExtensions = [
     starterKit,
     Mention().baseNodeCreate(),
     ExternalReference().baseNodeCreate(),
+    ...referenceBlockExtensions,
     Emoji.configure(),
     CustomEmoji().baseNodeCreate(),
   ];

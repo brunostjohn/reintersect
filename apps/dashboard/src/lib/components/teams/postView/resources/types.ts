@@ -1,5 +1,8 @@
 import type { QueryResultType } from "@reintersect/database/zero";
-import type { IntegrationProviderValue } from "@reintersect/effect/schema";
+import type {
+  ConnectorResourceProviderValue,
+  ExternalReferenceDetails,
+} from "@reintersect/effect/schema";
 import type { queries } from "@reintersect/zero";
 import type { ResourceChipState } from "./resourceChip";
 
@@ -10,7 +13,7 @@ export type LinkedResource = NonNullable<
 export type PostResourceGroup = "linked" | "related";
 
 export interface ResourceRow {
-  readonly provider: IntegrationProviderValue;
+  readonly provider: ConnectorResourceProviderValue;
   readonly externalRef: string;
   readonly url: string | null;
   readonly title: string;
@@ -19,6 +22,7 @@ export interface ResourceRow {
   readonly stateType: string | null;
   readonly stateColor: string | null;
   readonly synced: boolean;
+  readonly details: ExternalReferenceDetails | undefined;
   readonly group: PostResourceGroup;
   readonly chip: ResourceChipState;
   readonly reason: string | null;

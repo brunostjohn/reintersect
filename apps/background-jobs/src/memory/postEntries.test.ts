@@ -39,6 +39,7 @@ describe("post entries with quotes", () => {
       Effect.gen(function* () {
         const entry = yield* replyEntry({
           attachments: [],
+          links: [],
           event: {
             id: "post-entries-event",
             sortPath: "0001",
@@ -68,6 +69,7 @@ describe("post entries with quotes", () => {
       Effect.gen(function* () {
         const entry = yield* postEntry({
           attachments: [],
+          links: [],
           post: {
             id: DECISION_DEMO_POST_ID,
             authorId: FABIA_MEMBER_ID,

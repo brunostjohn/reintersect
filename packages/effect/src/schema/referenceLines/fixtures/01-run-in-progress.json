@@ -1,0 +1,89 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "github",
+    "kind": "run",
+    "identifier": "reintersect/reintersect#run-18231940211",
+    "url": "https://github.com/reintersect/reintersect/actions/runs/18231940211",
+    "title": "CI #4812",
+    "description": null,
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "runId": 18231940211,
+    "runNumber": 4812,
+    "workflowName": "CI",
+    "status": "in_progress",
+    "conclusion": null,
+    "event": "pull_request",
+    "actor": "brunostjohn",
+    "headBranch": "rei-fancy-links",
+    "headSha": "f33d5e275a1c0b9e8d7f6a5b4c3d2e1f00112233",
+    "startedAt": "2026-09-25T13:56:00.000Z",
+    "completedAt": null,
+    "durationMs": null,
+    "pullRequest": 1712,
+    "jobs": [
+      {
+        "jobId": 1,
+        "name": "Lint",
+        "status": "completed",
+        "conclusion": "success",
+        "startedAt": "2026-09-25T13:56:00.000Z",
+        "completedAt": "2026-09-25T13:57:00.000Z",
+        "durationMs": 60000,
+        "failedStep": null
+      },
+      {
+        "jobId": 2,
+        "name": "Typecheck",
+        "status": "completed",
+        "conclusion": "success",
+        "startedAt": "2026-09-25T13:56:00.000Z",
+        "completedAt": "2026-09-25T13:58:00.000Z",
+        "durationMs": 120000,
+        "failedStep": null
+      },
+      {
+        "jobId": 3,
+        "name": "Unit tests",
+        "status": "in_progress",
+        "conclusion": null,
+        "startedAt": "2026-09-25T13:57:00.000Z",
+        "completedAt": null,
+        "durationMs": null,
+        "failedStep": null
+      },
+      {
+        "jobId": 4,
+        "name": "Build",
+        "status": "in_progress",
+        "conclusion": null,
+        "startedAt": "2026-09-25T13:57:00.000Z",
+        "completedAt": null,
+        "durationMs": null,
+        "failedStep": null
+      },
+      {
+        "jobId": 5,
+        "name": "e2e (chromium)",
+        "status": "queued",
+        "conclusion": null,
+        "startedAt": null,
+        "completedAt": null,
+        "durationMs": null,
+        "failedStep": null
+      }
+    ],
+    "totalJobs": 5,
+    "jobsUnavailable": false,
+    "updatedAt": "2026-09-25T13:56:00.000Z",
+    "attempt": 1,
+    "headCommitMessage": "feat(effect): link image ladders"
+  },
+  "expected": {
+    "text": "CI running on rei-fancy-links… · 2 of 5 jobs done",
+    "tone": "progress",
+    "live": true,
+    "since": "2026-09-25T13:56:00.000Z"
+  }
+}

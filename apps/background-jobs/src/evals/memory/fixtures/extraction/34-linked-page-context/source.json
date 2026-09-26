@@ -1,0 +1,77 @@
+{
+  "mode": {
+    "personalExtraction": false,
+    "sourceKind": "circle_conversation"
+  },
+  "currentDate": "2026-09-24",
+  "workspace": {
+    "name": "Reintersect",
+    "profile": "Reintersect is a work intelligence product for small teams. Engineering runs a pnpm monorepo with a Bun worker, a SvelteKit dashboard, Zero for synchronised reads and Meilisearch for search."
+  },
+  "people": [
+    {
+      "handle": "m1",
+      "name": "Bruno St John",
+      "isOwner": false
+    }
+  ],
+  "peopleProfiles": [],
+  "members": [],
+  "circles": [
+    {
+      "handle": "c1",
+      "name": "Design",
+      "isPrimary": true,
+      "profile": null
+    }
+  ],
+  "repositories": [],
+  "existingMemories": [],
+  "priorMessages": [],
+  "newMessages": [
+    {
+      "handle": "s1",
+      "from": "m1",
+      "role": "person",
+      "observedOn": "2026-09-23T10:15:00.000Z",
+      "context": false,
+      "evidenceFor": null,
+      "repositoryHandle": null,
+      "text": "We're moving the design team onto the Acme Team plan from October, it covers the shared libraries we need for the pilot. Acme pricing (https://acme.test/pricing)\n\n[links shared with this message]\nAcme pricing (https://acme.test/pricing)\nkind: page\nsite: Acme\nabout: Plans and prices for Acme Cloud teams.\nexcerpt: Acme Cloud pricing. Starter is free for up to three seats. The Team plan costs $96 per seat per year, billed annually. Enterprise adds SSO and audit logs.",
+      "servingRequestOf": null
+    }
+  ],
+  "identities": {
+    "organizationId": "organization",
+    "members": [
+      {
+        "handle": "m1",
+        "memberId": "member-m1"
+      }
+    ],
+    "circleIds": [
+      {
+        "handle": "c1",
+        "teamId": "team-c1"
+      }
+    ],
+    "repositoryIds": [],
+    "memoryIds": [],
+    "messageIds": [
+      {
+        "handle": "s1",
+        "authorMemberId": "member-m1",
+        "kind": "post",
+        "postId": "post",
+        "linkedRecords": [
+          {
+            "externalRef": "web:https://acme.test/pricing",
+            "externalUrl": "https://acme.test/pricing",
+            "connectorResourceId": "clx0m4v2q0011s9h1t6b3wq8g",
+            "text": "Acme pricing (https://acme.test/pricing)\nkind: page\nsite: Acme\nabout: Plans and prices for Acme Cloud teams.\nexcerpt: Acme Cloud pricing. Starter is free for up to three seats. The Team plan costs $96 per seat per year, billed annually. Enterprise adds SSO and audit logs."
+          }
+        ]
+      }
+    ]
+  }
+}

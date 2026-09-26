@@ -5,9 +5,11 @@ import type {
   ConnectorResourceGithubRunDetails,
   ConnectorResourceGranolaDetails,
   ConnectorResourceLinearDetails,
+  ConnectorResourceReintersectDetails,
   ConnectorResourceSnapshot,
+  ConnectorResourceWebDetails,
 } from "./connectorResources";
-import type { IntegrationProviderValue } from "./integrations";
+import type { ConnectorResourceProviderValue } from "./integrations";
 import { Match, Option, Schema } from "effect";
 import { GithubIssueState } from "#schema/externalReferences/github";
 import { LinearReferenceColor, LinearStatusType } from "#schema/externalReferences/linear";
@@ -25,6 +27,10 @@ import {
   parseLinearCycleRef,
   parseLinearIssueRef,
   parseLinearProjectRef,
+  parseReintersectAgentRef,
+  parseReintersectDecisionRef,
+  parseReintersectPostRef,
+  parseWebRef,
 } from "./connectorEvents";
 import {
   CONNECTOR_RESOURCE_DETAILS_VERSION,
@@ -40,12 +46,15 @@ import {
   ConnectorResourceLinearCycleDetailsSchema,
   ConnectorResourceLinearIssueDetailsSchema,
   ConnectorResourceLinearProjectDetailsSchema,
+  ConnectorResourceReintersectDetailsSchema,
+  ConnectorResourceWebDetailsSchema,
+  REINTERSECT_REFERENCE_LABELS,
 } from "./connectorResources";
 import { ExternalReferenceDetails } from "./externalReferences";
 import { withoutTypographicDashes } from "./singleLineText";
 
 export interface ConnectorResourceRecord {
-  readonly provider: IntegrationProviderValue;
+  readonly provider: ConnectorResourceProviderValue;
   readonly externalRef: string;
   readonly url: string;
   readonly title: string;
@@ -463,11 +472,69 @@ const granolaCandidate = (
     }),
   );
 
+const webCandidate = (record: ConnectorResourceRecord, details: ConnectorResourceWebDetails) =>
+  Option.map(parseWebRef(record.externalRef), (identifier) => ({
+    provider: "web",
+    kind: "page",
+    ...display(record, identifier),
+    webPageId: details.webPageId,
+    host: details.host,
+    siteName: details.siteName ?? null,
+    ogType: details.ogType ?? null,
+    publishedAt: details.publishedAt ?? isoOrNull(record.externalCreatedAt),
+    author: record.authorName,
+    lang: details.lang ?? null,
+    contentType: details.contentType ?? null,
+    canonicalUrl: details.canonicalUrl ?? null,
+    finalUrl: details.finalUrl ?? null,
+    image: details.image ?? null,
+    favicon: details.favicon ?? null,
+    crawlStatus: details.crawlStatus,
+    failure: details.failure ?? null,
+    fetchedAt: details.fetchedAt ?? null,
+  }));
+
+const reintersectIdentity = (externalRef: string, details: ConnectorResourceReintersectDetails) =>
+  Match.value(details.kind).pipe(
+    Match.when("post", () =>
+      Option.orElse(parseReintersectPostRef(externalRef), () =>
+        Option.fromNullable(details.postId),
+      ),
+    ),
+    Match.when("decision", () =>
+      Option.orElse(parseReintersectDecisionRef(externalRef), () =>
+        Option.fromNullable(details.decisionId),
+      ),
+    ),
+    Match.when("agent", () =>
+      Option.orElse(parseReintersectAgentRef(externalRef), () =>
+        Option.fromNullable(details.conversationId),
+      ),
+    ),
+    Match.exhaustive,
+  );
+
+const reintersectCandidate = (
+  record: ConnectorResourceRecord,
+  details: ConnectorResourceReintersectDetails,
+) =>
+  Option.map(reintersectIdentity(record.externalRef, details), (identifier) => ({
+    provider: "reintersect",
+    kind: details.kind,
+    access: "restricted",
+    identifier,
+    url: record.url,
+    title: REINTERSECT_REFERENCE_LABELS[details.kind],
+    description: null,
+  }));
+
 const referenceCandidate = (record: ConnectorResourceRecord, details: ConnectorResourceDetails) =>
   Match.value(details).pipe(
     Match.tag("github", (github) => githubCandidate(record, github)),
     Match.tag("linear", (linear) => linearCandidate(record, linear)),
     Match.tag("granola", (granola) => granolaCandidate(record, granola)),
+    Match.tag("web", (web) => webCandidate(record, web)),
+    Match.tag("reintersect", (reintersect) => reintersectCandidate(record, reintersect)),
     Match.exhaustive,
   );
 
@@ -802,14 +869,91 @@ const granolaSnapshot = (details: Extract<ExternalReferenceDetails, { provider: 
   }),
 });
 
+const webSnapshot = (details: Extract<ExternalReferenceDetails, { provider: "web" }>) => ({
+  url: details.identifier,
+  title: withoutTypographicDashes(textOrNull(details.title) ?? details.host),
+  description: details.description ?? "",
+  state: null,
+  authorLogin: null,
+  authorName: details.author,
+  authorAvatarUrl: null,
+  externalCreatedAt: dateOrNull(details.publishedAt),
+  externalUpdatedAt: null,
+  details: ConnectorResourceWebDetailsSchema.make({
+    version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+    webPageId: details.webPageId,
+    host: details.host,
+    crawlStatus: details.crawlStatus,
+    siteName: details.siteName,
+    ogType: details.ogType,
+    lang: details.lang,
+    contentType: details.contentType,
+    canonicalUrl: details.canonicalUrl,
+    finalUrl: details.finalUrl,
+    publishedAt: details.publishedAt,
+    image: details.image,
+    favicon: details.favicon,
+    failure: details.failure,
+    fetchedAt: details.fetchedAt,
+  }),
+});
+
+type ReintersectDetails = Extract<ExternalReferenceDetails, { provider: "reintersect" }>;
+
+const reintersectOwnId = ({ identifier, kind }: ReintersectDetails) =>
+  Match.value(kind).pipe(
+    Match.when("post", () => ({ postId: identifier })),
+    Match.when("decision", () => ({ decisionId: identifier })),
+    Match.when("agent", () => ({ conversationId: identifier })),
+    Match.exhaustive,
+  );
+
+const reintersectContextIds = (details: ReintersectDetails) =>
+  Match.value(details).pipe(
+    Match.when({ access: "restricted" }, () => ({})),
+    Match.discriminatorsExhaustive("kind")({
+      post: ({ circleId, decision }) => ({
+        circleId,
+        ...field("decisionId", decision?.decisionId),
+      }),
+      decision: ({ circleId, postId }) => ({ circleId, postId }),
+      agent: () => ({}),
+    }),
+  );
+
+const reintersectState = (details: ReintersectDetails) =>
+  details.access === "full" && details.kind === "decision" ? details.status : null;
+
+const reintersectSnapshot = (details: ReintersectDetails) => ({
+  url: details.url,
+  title: REINTERSECT_REFERENCE_LABELS[details.kind],
+  description: "",
+  state: reintersectState(details),
+  authorLogin: null,
+  authorName: null,
+  authorAvatarUrl: null,
+  externalCreatedAt: null,
+  externalUpdatedAt: null,
+  details: ConnectorResourceReintersectDetailsSchema.make({
+    version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+    kind: details.kind,
+    ...reintersectContextIds(details),
+    ...reintersectOwnId(details),
+  }),
+});
+
 export const snapshotOfReferenceDetails = (
   details: ExternalReferenceDetails,
-): ConnectorResourceSnapshot => {
-  if (details.provider === "github") return githubSnapshot(details);
-  if (details.provider === "granola") return granolaSnapshot(details);
-
-  return linearSnapshot(details);
-};
+): ConnectorResourceSnapshot =>
+  Match.value(details).pipe(
+    Match.discriminatorsExhaustive("provider")({
+      github: githubSnapshot,
+      linear: linearSnapshot,
+      granola: granolaSnapshot,
+      web: webSnapshot,
+      reintersect: reintersectSnapshot,
+    }),
+  );
 
 export type ConnectorResourceTone = "neutral" | "info" | "success" | "warning" | "danger" | "muted";
 
@@ -1025,6 +1169,19 @@ const linearState = (
     }),
   );
 
+const webState = ({
+  crawlStatus,
+  host,
+  siteName,
+}: ConnectorResourceWebDetails): ConnectorResourceState =>
+  crawlStatus === "failed"
+    ? { tone: "muted", label: "Unavailable", terminal: true }
+    : {
+        tone: "neutral",
+        label: textOrNull(siteName ?? "") ?? host,
+        terminal: crawlStatus !== "pending",
+      };
+
 export const connectorResourceStateOf = (
   record: ConnectorResourceStateSource,
   now: Date = new Date(),
@@ -1039,6 +1196,12 @@ export const connectorResourceStateOf = (
           tone: "neutral" as const,
           label: "Notes",
           terminal: false,
+        })),
+        Match.tag("web", webState),
+        Match.tag("reintersect", ({ kind }) => ({
+          tone: "neutral" as const,
+          label: REINTERSECT_REFERENCE_LABELS[kind],
+          terminal: true,
         })),
         Match.exhaustive,
       ),

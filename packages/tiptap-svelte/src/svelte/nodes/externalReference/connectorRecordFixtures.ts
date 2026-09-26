@@ -2,15 +2,19 @@ import type {
   ExternalReferenceDetails,
   LinearCycleDetails,
   LinearProjectDetails,
+  ReintersectReferenceDetails,
+  WebReferenceDetails,
 } from "@reintersect/effect/schema";
 import type { ConnectorResourceRow } from "./connectorRow";
+import type { ReferenceContextRowFixture } from "./referenceContextFixtures";
 import {
   connectorResourceLabel,
+  connectorResourceProviderOfTarget,
   connectorResourceRefDetails,
   externalRefOfTarget,
-  parseExternalReferenceUrl,
   snapshotOfReferenceDetails,
 } from "@reintersect/effect/schema";
+import { referenceTargetOfAttrs } from "./targets";
 
 export const LINEAR_PROJECT_DETAILS: LinearProjectDetails = {
   provider: "linear",
@@ -42,6 +46,129 @@ export const LINEAR_CYCLE_DETAILS: LinearCycleDetails = {
   issueCounts: { total: 20, completed: 12 },
 };
 
+export const WEB_DETAILS_HERO: WebReferenceDetails = {
+  provider: "web",
+  kind: "page",
+  identifier: "https://example.com/articles/links",
+  url: "https://example.com/articles/links",
+  title: "How links become cards",
+  description: "A short tour of how a pasted link turns into a card with a title and an image.",
+  webPageId: "web_page_hero",
+  host: "example.com",
+  siteName: "Example Journal",
+  ogType: "article",
+  publishedAt: "2026-09-20T09:00:00.000Z",
+  author: "Ada Lovelace",
+  lang: "en",
+  contentType: "text/html",
+  canonicalUrl: "https://example.com/articles/links",
+  finalUrl: "https://example.com/articles/links",
+  image: { key: "links/images/hero", width: 1200, height: 630 },
+  favicon: { id: "favicon_example", key: "links/favicons/example.com" },
+  crawlStatus: "ready",
+  failure: null,
+  fetchedAt: "2026-09-21T09:00:00.000Z",
+};
+
+export const WEB_DETAILS_THUMB: WebReferenceDetails = {
+  ...WEB_DETAILS_HERO,
+  identifier: "https://example.com/people/grace",
+  url: "https://example.com/people/grace",
+  title: "Grace Hopper",
+  description: "Rear admiral, compiler pioneer and the person who found the first bug.",
+  webPageId: "web_page_thumb",
+  ogType: "profile",
+  canonicalUrl: "https://example.com/people/grace",
+  finalUrl: "https://example.com/people/grace",
+  image: { key: "links/images/thumb", width: 400, height: 400 },
+};
+
+export const WEB_DETAILS_NO_IMAGE: WebReferenceDetails = {
+  ...WEB_DETAILS_HERO,
+  identifier: "https://example.com/notes/plain",
+  url: "https://example.com/notes/plain",
+  title: "Plain notes",
+  description: "A page with words and nothing else.",
+  webPageId: "web_page_plain",
+  canonicalUrl: "https://example.com/notes/plain",
+  finalUrl: "https://example.com/notes/plain",
+  image: null,
+};
+
+export const WEB_DETAILS_FAILED: WebReferenceDetails = {
+  ...WEB_DETAILS_HERO,
+  identifier: "https://unreachable.example.org/launch",
+  url: "https://unreachable.example.org/launch",
+  title: "unreachable.example.org",
+  description: null,
+  webPageId: "web_page_failed",
+  host: "unreachable.example.org",
+  siteName: null,
+  ogType: null,
+  publishedAt: null,
+  author: null,
+  lang: null,
+  contentType: null,
+  canonicalUrl: null,
+  finalUrl: null,
+  image: null,
+  favicon: null,
+  crawlStatus: "failed",
+  failure: "unreachable",
+};
+
+export const REINTERSECT_CONVERSATION_DETAILS: ReintersectReferenceDetails = {
+  provider: "reintersect",
+  kind: "post",
+  access: "full",
+  identifier: "post_1",
+  url: "https://app.reintersect.com/circles/product/conversation/post_1",
+  title: "Reference primitive",
+  description: "Where the build plan for links, chips and blocks lives.",
+  circleId: "circle_1",
+  circleName: "Product",
+  circleSlug: "product",
+  circleEmoji: null,
+  authorMemberId: "member-ada",
+  authorName: "Ada Lovelace",
+  replyCount: 4,
+  createdAt: "2026-09-24T09:00:00.000Z",
+  lastActivityAt: "2026-09-24T15:30:00.000Z",
+  decision: null,
+};
+
+export const REINTERSECT_DECISION_DETAILS: ReintersectReferenceDetails = {
+  provider: "reintersect",
+  kind: "decision",
+  access: "full",
+  identifier: "decision_1",
+  url: "https://app.reintersect.com/circles/product/conversation/post_1#decision-decision_1",
+  title: "Ship the reference primitive",
+  description: "Chips, blocks and links share one record.",
+  postId: "post_1",
+  circleId: "circle_1",
+  status: "current",
+  outcome: "Ship chips first, blocks behind the paste menu.",
+  ownerMemberIds: ["member-ada"],
+  ownerNames: ["Ada Lovelace"],
+  resolvedByName: "Grace Hopper",
+  decidedAt: "2026-09-24T12:00:00.000Z",
+};
+
+export const REINTERSECT_AGENT_CHAT_DETAILS: ReintersectReferenceDetails = {
+  provider: "reintersect",
+  kind: "agent",
+  access: "full",
+  identifier: "conversation_1",
+  url: "https://app.reintersect.com/agents/conversation_1",
+  title: "Plan the link cards",
+  description: null,
+  summary: "Worked through hero and thumbnail layouts for web cards.",
+  lastActivityAt: "2026-09-24T16:00:00.000Z",
+  ownerMemberId: "member-ada",
+  messageCount: 12,
+};
+
 export interface ConnectorRecordFixture extends ConnectorResourceRow {
   readonly id: string;
   readonly organizationId: string;
@@ -54,19 +181,18 @@ export interface ConnectorRecordOverrides {
   readonly title?: string;
 }
 
-const INTEGRATION_PROVIDERS = {
-  github: "Github",
-  granola: "Granola",
-  linear: "Linear",
-} as const;
-
 const millisecondsOf = (value: Date | null) => (value === null ? null : value.getTime());
 
 export const connectorRecordOf = (
   details: ExternalReferenceDetails,
   overrides: ConnectorRecordOverrides = {},
 ): ConnectorRecordFixture => {
-  const target = parseExternalReferenceUrl(details.url ?? "");
+  const target = referenceTargetOfAttrs({
+    provider: details.provider,
+    identifier: "",
+    url: details.url ?? "",
+    title: null,
+  });
   if (!target) throw new Error(`Fixture details carry no addressable url: ${details.url}`);
 
   const snapshot = snapshotOfReferenceDetails(details);
@@ -75,7 +201,7 @@ export const connectorRecordOf = (
   return {
     id: `record-${externalRef}`,
     organizationId: overrides.organizationId ?? "workspace-1",
-    provider: INTEGRATION_PROVIDERS[details.provider],
+    provider: connectorResourceProviderOfTarget(target.provider),
     externalRef,
     url: snapshot.url,
     title: overrides.title ?? snapshot.title,
@@ -129,10 +255,26 @@ export interface ReferenceZeroState {
   readonly row?: ConnectorRecordFixture | undefined;
   readonly rows?: readonly ConnectorRecordFixture[];
   readonly members?: readonly ReferenceMemberFixture[];
+  readonly contexts?: readonly ReferenceContextRowFixture[];
+  readonly reintersectRows?: Readonly<Partial<Record<ReintersectQueryName, unknown>>>;
   readonly complete?: boolean;
 }
 
-const queryKind = (args: unknown) => {
+export type ReintersectQueryName = "posts.reference" | "decisions.byId" | "ai.conversation";
+
+const REFERENCE_CONTEXTS_QUERY = "referenceContexts.forPost";
+
+const REINTERSECT_QUERIES: ReadonlySet<string> = new Set<ReintersectQueryName>([
+  "posts.reference",
+  "decisions.byId",
+  "ai.conversation",
+]);
+
+const isReintersectQuery = (queryName: string | undefined): queryName is ReintersectQueryName =>
+  queryName !== undefined && REINTERSECT_QUERIES.has(queryName);
+
+const queryKind = (args: unknown, queryName: string | undefined) => {
+  if (queryName === REFERENCE_CONTEXTS_QUERY) return "contexts";
   if (typeof args !== "object" || args === null) return "members";
   if ("externalRef" in args) return "record";
 
@@ -149,14 +291,23 @@ export const referenceZeroContext = (
   },
   current: { preload: () => ({ complete: Promise.resolve(), cleanup: () => undefined }) },
   destroyView: () => undefined,
-  materialize: (_query: unknown, _refetch: unknown, _options: unknown, args: unknown) => {
-    const kind = queryKind(args);
+  // biome-ignore lint/complexity/useMaxParams: matches the Zero materialize boundary
+  materialize: (
+    _query: unknown,
+    _refetch: unknown,
+    _options: unknown,
+    args: unknown,
+    queryName?: string,
+  ) => {
+    const kind = queryKind(args, queryName);
     if (kind === "search") onQuery?.(args);
 
     return {
       get current() {
         const state = read();
         if (kind === "record") return state.row;
+        if (kind === "contexts") return state.contexts ?? [];
+        if (isReintersectQuery(queryName)) return state.reintersectRows?.[queryName];
 
         return kind === "search" ? (state.rows ?? []) : (state.members ?? []);
       },

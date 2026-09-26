@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { externalReference, githubFilePath } from "./reference";
+import {
+  externalReference,
+  githubFilePath,
+  openResourceLabel,
+  referenceAttrsOfTarget,
+  referenceGlyphAttrs,
+} from "./reference";
 
 describe("externalReference", () => {
   it("names a Granola meeting by the day it happened", () => {
@@ -106,5 +112,82 @@ describe("externalReference", () => {
         repository: "reintersect/dashboard",
       });
     }
+  });
+
+  it("names a web page by its host", () => {
+    expect(externalReference("web:https://www.vercel.com/blog/ai-sdk-6")).toStrictEqual({
+      primary: "vercel.com",
+      repository: null,
+    });
+  });
+
+  it("shows no identifier for a Reintersect record, whose title comes from the live query", () => {
+    expect(externalReference("reintersect:post:post_runbook")).toStrictEqual({
+      primary: null,
+      repository: null,
+    });
+    expect(externalReference("reintersect:decision:decision_alarm")).toStrictEqual({
+      primary: null,
+      repository: null,
+    });
+    expect(externalReference("reintersect:agent:conversation_replica")).toStrictEqual({
+      primary: null,
+      repository: null,
+    });
+    expect(externalReference("reintersect:unknown:record_1")).toStrictEqual({
+      primary: null,
+      repository: null,
+    });
+  });
+});
+
+describe("openResourceLabel", () => {
+  it("opens integrations in their provider", () => {
+    expect(openResourceLabel("Github", "github:pr:reintersect/dashboard#1612")).toBe(
+      "Open in GitHub",
+    );
+    expect(openResourceLabel("Linear", "linear:issue:PLT-418")).toBe("Open in Linear");
+    expect(openResourceLabel("Granola", "granola:note:not_789rW52nBkwW6k")).toBe("Open in Granola");
+  });
+
+  it("opens a web page as a link and a Reintersect record by its kind", () => {
+    expect(openResourceLabel("Web", "web:https://vercel.com/blog")).toBe("Open link");
+    expect(openResourceLabel("Reintersect", "reintersect:post:post_1")).toBe("Open conversation");
+    expect(openResourceLabel("Reintersect", "reintersect:decision:decision_1")).toBe(
+      "Open decision",
+    );
+    expect(openResourceLabel("Reintersect", "reintersect:agent:conversation_1")).toBe(
+      "Open agent chat",
+    );
+  });
+});
+
+describe("reference attrs", () => {
+  it("prefixes a Reintersect identifier with its kind", () => {
+    expect(
+      referenceAttrsOfTarget(
+        {
+          provider: "reintersect",
+          kind: "agent",
+          identifier: "conversation_1",
+          url: "https://app.reintersect.com/agents/conversation_1",
+        },
+        "Plan the link cards",
+      ),
+    ).toStrictEqual({
+      provider: "reintersect",
+      identifier: "agent:conversation_1",
+      url: "https://app.reintersect.com/agents/conversation_1",
+      title: "Plan the link cards",
+    });
+  });
+
+  it("gives an unaddressed row a glyph for its provider", () => {
+    expect(referenceGlyphAttrs("Web", "web:https://vercel.com/blog")).toStrictEqual({
+      provider: "web",
+      identifier: "web:https://vercel.com/blog",
+      url: "",
+      title: null,
+    });
   });
 });

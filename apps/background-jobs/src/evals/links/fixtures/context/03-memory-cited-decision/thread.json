@@ -1,0 +1,19 @@
+{
+  "circle": "Mobile",
+  "title": "Offline drafts",
+  "host": {
+    "replyIndex": 1
+  },
+  "messages": [
+    {
+      "author": "Leah",
+      "body": "Before the offline work starts, can someone confirm whether drafts sync by themselves when the app comes back online, or whether people have to press send again?",
+      "sharesLink": false
+    },
+    {
+      "author": "Omar",
+      "body": "Linking the project for offline mode. I think the scope changed after the planning call but I can't find where it was written down.",
+      "sharesLink": true
+    }
+  ]
+}

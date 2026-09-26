@@ -1,0 +1,29 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "linear",
+    "kind": "issue",
+    "identifier": "REI-1841",
+    "url": "https://linear.app/reintersect/issue/REI-1841/show-live-state-on-reference-blocks",
+    "title": "Show live state on reference blocks",
+    "description": null,
+    "status": "Backlog",
+    "assignee": "Mira Chen",
+    "priority": "High",
+    "project": "Fancy links",
+    "statusType": "backlog",
+    "statusColor": "#f2c94c",
+    "priorityValue": 2,
+    "teamName": "Reintersect",
+    "updatedAt": "2026-09-25T09:15:00.000Z",
+    "dueDate": "2026-09-30",
+    "cycle": null,
+    "labels": []
+  },
+  "expected": {
+    "text": "Backlog · Mira Chen · Fancy links · Due in 5 days",
+    "tone": "neutral",
+    "live": false,
+    "since": null
+  }
+}

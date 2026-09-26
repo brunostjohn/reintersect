@@ -1,0 +1,38 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "github",
+    "kind": "run",
+    "identifier": "reintersect/reintersect#run-18231940211",
+    "url": "https://github.com/reintersect/reintersect/actions/runs/18231940211",
+    "title": "CI #4812",
+    "description": null,
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "runId": 18231940211,
+    "runNumber": 4812,
+    "workflowName": "CI",
+    "status": "queued",
+    "conclusion": null,
+    "event": "pull_request",
+    "actor": "brunostjohn",
+    "headBranch": "main",
+    "headSha": "f33d5e275a1c0b9e8d7f6a5b4c3d2e1f00112233",
+    "startedAt": null,
+    "completedAt": null,
+    "durationMs": null,
+    "pullRequest": 1712,
+    "jobs": [],
+    "totalJobs": null,
+    "jobsUnavailable": false,
+    "updatedAt": null,
+    "attempt": 1,
+    "headCommitMessage": "feat(effect): link image ladders"
+  },
+  "expected": {
+    "text": "Waiting to start on main",
+    "tone": "neutral",
+    "live": true,
+    "since": null
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "circle": "Web",
+  "title": "Link",
+  "host": "post",
+  "messages": [
+    {
+      "author": "Ada",
+      "body": "Worth a read.",
+      "sharesLink": true
+    }
+  ]
+}

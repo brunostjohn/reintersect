@@ -1,0 +1,14 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "granola",
+    "identifier": "not_1d3tmYTlCICgjy",
+    "url": "https://notes.granola.ai/d/not_1d3tmYTlCICgjy",
+    "title": "Links weekly sync",
+    "description": null,
+    "noteId": "not_1d3tmYTlCICgjy",
+    "startedAt": "2026-09-25T09:00:00.000Z",
+    "durationMinutes": 30
+  },
+  "expected": null
+}

@@ -14,8 +14,11 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/errors`
 - `@reintersect/effect/imageVariants`
 - `@reintersect/effect/emojiColours`
+- `@reintersect/effect/links`
+- `@reintersect/effect/referenceLines`
 - `@reintersect/effect/schema`
 - `@reintersect/effect/schema/externalReferences`
+- `@reintersect/effect/schema/referenceUrls`
 - `@reintersect/effect/types`
 - `@reintersect/effect/utils`
 - `@reintersect/effect/utils/handleRegistry`
@@ -30,6 +33,9 @@ It imports no backend services and can be consumed by the Cloudflare Worker. Sec
 authorized control response are server-only and must never enter browser or analytics output.
 `PREVIEW_ROOTS` names the production and staging preview roots. Run its service-free checks with
 `pnpm --filter @reintersect/effect exec vitest run src/previewUrls.test.ts`.
+
+`links`, `referenceLines`, and `schema/referenceUrls` are browser-safe: the editor, the dashboard,
+the backend, and the worker all import them, so they import no services and no database.
 
 Browser-facing code imports `userDisplayName`, `profileName`, and `UNKNOWN_MEMBER_NAME` from
 `@reintersect/effect/utils/userDisplayName`. The broader `utils` barrel also exports server
@@ -54,15 +60,17 @@ pipeline end to end.
 | `EMOJI_IMAGE_WIDTHS` | Custom emoji rungs 32, 64, 128. |
 | `CUSTOM_EMOJI_MAX_BYTES` | 2 MiB, the largest custom emoji upload. |
 | `VariantFit` | How a rung is resized: `width` scales to the rung width; `inside` fits the source inside a rung-sized square without cropping. Every rung is `width` except the emoji ladder. |
+| `LINK_IMAGE_WIDTHS`, `FAVICON_IMAGE_WIDTHS` | Web page image rungs 320, 768, 1536 and favicon rungs 32, 64. |
 | `VARIANT_CACHE_CONTROL` | `public, max-age=31536000, immutable`, set on every uploaded rung. |
 | `RASTER_IMAGE_MIME_TYPES`, `RasterImageMimeType`, `isRasterImageMimeType` | The types that enter the pipeline; the check ignores case. |
 | `attachmentWidths(sourceWidth?)` | The attachment widths for a source: the full ladder when the width is unknown, else the rungs below it plus `min(width, 2560)`. |
 | `modelInputWidth(sourceWidth)` | `min(1536, sourceWidth)`, the width of the `jpeg` model rung. |
 | `downloadWidth(sourceWidth)` | `min(sourceWidth, 2560)`, the width of the `jpeg` download rung used by Save image. |
-| `planVariants({ context, source })` | The rungs a source gets: `attachment` needs the probed `source` and plans a `jpeg` model rung at `min(1536, width)` plus, when the source is wider than 1536, a `jpeg` download rung at `min(width, 2560)`; `avatar` and `banner` ignore the source because they upscale; `emoji` plans three `webp` rungs with `fit: "inside"` that stay animated when the source is. |
+| `planVariants({ context, source })` | The rungs a source gets: `attachment` needs the probed `source` and plans a `jpeg` model rung at `min(1536, width)` plus, when the source is wider than 1536, a `jpeg` download rung at `min(width, 2560)`; `avatar` and `banner` ignore the source because they upscale; `emoji` plans three `webp` rungs with `fit: "inside"` that stay animated when the source is; `link` plans AVIF and WebP at the link rungs below the source width plus one `jpeg` at the model width; `favicon` plans WebP at the favicon rungs no wider than the source, or 32 alone. |
 | `selectVariant({ plan, width, format })` | Clamps a request to a planned rung: the widest of that format no wider than `width`, else the narrowest; an animated plan answers with animated `webp` whatever the format. |
 | `attachmentVariantPrefix`, `attachmentVariantKey` | `{orgId}/variants/{fileUploadId}/` and `…w{width}.{format}` in `aphrodite`. |
 | `entityVariantKey`, `allEntityVariantKeys` | `${originalKey}__v/w{width}.{format}` beside an avatar, logo, banner, or custom emoji, and the whole ladder for deletion. |
+| `webPageImageKey`, `webFaviconKey` | `web/pages/<webPageId>/<sha16>` and `web/favicons/<faviconId>/<sha16>` in `aphrodite`: one stored copy per page image and per host icon for the whole product, with variants beside them through `entityVariantKey`. |
 | `cdnPrefixesForStage`, `stripKnownCdnPrefixes` | Recover the object key from a stored apollo CDN URL, returning `None` for an external URL. |
 
 Because the plan is a pure function of the probed width and animation flag, nothing persists a list
@@ -89,6 +97,18 @@ browser-safe and imports no services.
 The derivation reproduces the original build script byte for byte, so changing its maths also
 changes every committed standard emoji map. `derive.test.ts` keeps a verbatim copy of the original
 script's maths as an oracle.
+
+## Links
+
+`@reintersect/effect/links` is the url vocabulary the web reference path shares.
+`normalizeLinkUrl` lowercases the scheme and host, drops a default port, the hash, and the tracking
+parameters (`utm_*`, `fbclid`, `gclid`, `gbraid`, `wbraid`, `msclkid`, `dclid`, `twclid`, `igshid`,
+`ref_src`, `mc_cid`, `mc_eid`), so every paste of one page names one `web:<normalized url>` ref. `linkHostname`,
+`parseLinkUrl`, `LinkUrlSchema`, and `LINK_URL_MAX_LENGTH` (2048) cover the rest of the parsing.
+`webPageFreshness(row, now)` answers `fresh`, `stale`, `retryable`, `exhausted`, or `terminal` from
+`WEB_PAGE_STALE_AFTER` (7 days), `WEB_PAGE_RETRY_FAILED_AFTER` (1 hour), `WEB_PAGE_MAX_ATTEMPTS` (4),
+and `WEB_PAGE_TERMINAL_FAILURES` (`blocked`, `invalid`); `WEB_FAVICON_STALE_AFTER` is 30 days. See
+[Web and Reintersect references](/architecture/references) for how the crawl uses them.
 
 ## Coding publication analytics
 
@@ -332,11 +352,63 @@ not use Meilisearch or personal credentials, and it does not accept a caller-sel
 workspace, assignee, or GraphQL document.
 
 The backend owns `external_reference_request_completed` telemetry at the terminal RPC operation
-boundary. Its closed fields record provider, operation, optional search filter, outcome, failure
-category, duration in milliseconds, and result count. Existing authenticated identity metadata is
+boundary. Its closed fields record provider (`linear`, `github`, `granola`, `web` or
+`reintersect`), operation, optional search filter, outcome, failure category, duration in
+milliseconds, and result count. Existing authenticated identity metadata is
 retained; queries, issue identifiers, URLs, titles, descriptions, credentials, and raw errors are
 not included. Analytics delivery failure cannot change the original request result. Browser-cache
 hits do not emit another backend request event.
+
+### Reference contexts
+
+`src/schema/referenceContexts.ts` holds the closed literals shared by the reference context writer,
+the backend analytics registry and the dashboard: `ReferenceContextStatusSchema` (`pending`,
+`ready`, `skipped`, `failed`), `ReferenceContextModelSkipSchema` (the four skips the model may
+choose), `ReferenceContextReasonSchema` (those skips plus the system reasons, matching the Prisma
+`ReferenceContextReason` enum member for member), `ReferenceKindSchema` and
+`ReferenceProviderSlugSchema` (`github`, `linear`, `granola`, `web`, `reintersect`).
+
+The backend analytics registry records `web_reference_resolved` (trigger, outcome, closed failure
+category, content source, image and favicon presence, duration), `reference_context_written`
+(provider, kind, write or skip decision, model skip reason, latency, whether memory or a quote was
+available) and `reference_context_failed` (provider, kind, `invariant`, `generation` or `timeout`).
+None of them carries a URL, title or generated text.
+
+### Web and Reintersect reference identity
+
+`schema/externalReferences/web.ts` and `reintersect.ts` add two providers to the
+`ExternalReferenceTarget` and `ExternalReferenceDetails` unions. `parseWebReferenceUrl` turns an
+http or https url into a `{ provider: "web", kind: "page" }` target keyed by the normalized url.
+`parseReintersectReferenceUrl(url, { extraOrigins? })` recognises a conversation, a decision (the
+conversation permalink plus `#decision-<id>`, through `formatDecisionPermalinkHash` and
+`parseDecisionPermalinkHash` in `replyPermalink.ts`), or an agent chat on the app's origins.
+`connectorEvents.ts` adds `webRef`, `reintersectPostRef`, `reintersectDecisionRef`,
+`reintersectAgentRef`, and their parsers, and `ConnectorResourceProviderSchema` is the five-value
+provider of a record (`Github`, `Linear`, `Granola`, `Web`, `Reintersect`), separate from
+`IntegrationProvider`, with `isIntegrationProvider` and `isWriteBackProvider` to narrow it.
+`EXTERNAL_REFERENCE_PROVIDERS` and `parseConnectorResourceUrl` stay provider-only.
+
+`@reintersect/effect/schema/referenceUrls` exports `classifyReferenceUrl(url, options?)`, which
+answers `{ _tag: "provider" | "reintersect" | "web", link }` or `{ _tag: "skip", reason }` with
+`reason` one of `protocol`, `app_other`, `asset_host` (`REINTERSECT_ASSET_HOSTS`), or `media`
+(`MEDIA_PATH_EXTENSIONS`). The bind jobs, the memory link block, and the editor all classify through
+it.
+
+Details version 3 (`CONNECTOR_RESOURCE_DETAILS_VERSION`) adds `ConnectorResourceWebDetailsSchema`
+(the page id, host, crawl status, and the page metadata) and `ConnectorResourceReintersectDetailsSchema`
+(the kind and ids only). `snapshotOfReferenceDetails` has explicit web and Reintersect branches: a
+web record's title falls back to the host, and a Reintersect record's title is the neutral label
+("Conversation", "Decision", "Agent chat") with an empty description. `connectorResourceStateOf`
+answers the site name for a ready page, "Unavailable" for a failed one, and the neutral kind label
+for a Reintersect record.
+
+`@reintersect/effect/referenceLines` exports `stateLineOf(details, now)`, the templated live state
+line of a reference block, answering `{ text, tone, live, since }` or `null`, with `tone` one of
+`neutral`, `progress`, `success`, `failure`, `warning`. It covers GitHub runs, jobs, pull requests,
+and issues, Linear issues, projects, and cycles, and a Reintersect conversation with a decision;
+repositories, files, workflows, Granola notes, and web pages answer `null`. `relativeTimeLabel` and
+`durationLabel` are its formatters. Its fixtures under `fixtures/` double as the `links` eval
+replay.
 
 ### Connector tool names
 
@@ -1468,10 +1540,26 @@ a share that names no document, disconnected for a refused key, invalid target f
 request, rate limited with a thirty second deadline, and unavailable for everything else. The whole
 read has the same ten second deadline as the other two fetchers.
 
+### Web pages and Reintersect records
+
+These services back [Web and Reintersect references](/architecture/references).
+
+| Module | What it owns |
+| --- | --- |
+| `services/linkFetch` | `LinkFetcher`: `fetchPage(url)` answers `{ finalUrl, contentType, kind: "html" \| "pdf" \| "other", html?, bytes?, truncated }` with `ReintersectBot/1.0`, an 8 second timeout, 3 manual redirects with the SSRF guard (`ssrfGuard.ts`, resolving through `LinkDnsResolver`) on every hop, HTML truncated at 1 MiB, and a PDF over 10 MiB refused; `fetchImage(url, { maxBytes })`. `htmlMeta.ts` reads the title, description, site name, Open Graph type, canonical url, dates, author, language, image, and icon candidates, and `charset.ts` sniffs `<meta charset>`. Failures are the tagged `Link*Error` leaves in `errors/linkFetch.ts`. |
+| `services/webContent` | `Firecrawl`, configured by `Config.option(Config.redacted("FIRECRAWL_API_KEY"))` and answering a not-configured cause when the key is unset; `extractMainText({ html, url })` over `@mozilla/readability` and `linkedom`; `capWebText` at `WEB_PAGE_BODY_MAX_CHARS` (20,000); `markdownToText`. |
+| `services/webPages` | `WebPages` over Prisma: `read(normalizedUrl)`, `seed({ normalizedUrl, url, title?, publishedAt? })` which never overwrites an existing row, `recordCrawl`, `recordFailure`, `readContent(webPageId)`, and `fanOut(webPageId)`, which rewrites every workspace record of the page in one `updateMany` and returns `{ organizationId, externalRef }` for each. `webReferenceDetailsOfPage` and `webPageContentHash` are the pure halves. |
+| `services/webReferences` | `WebReferences.resolve({ orgId, target, requestedBy?, trigger })`, which reads or seeds the global row, answers details from it, and schedules a crawl through the `WebPageCrawlScheduler` tag when the row is stale or retryable; it never fetches. The worker provides the scheduler and exports it for the backend. |
+| `services/reintersectReferences` | `ReintersectReferences.resolve({ orgId, target, session? })` reads a conversation, decision, or agent chat under `teamAccessibleBy` and `agentConversationAccessibleBy`, answering `access: "full"` details or `access: "restricted"` with ids and the neutral label. A conversation's title text comes from the `ReferenceDocumentText` tag, which the backend and the worker provide with the tiptap projection. |
+
+`utils/linkThumbnailToken.ts` signs the `/link/thumb/:webPageId/:token` url with
+`AssetThumbnailSigningSecret` under the `link-v1` prefix.
+
 ### Connector resources
 
 `ConnectorResources` is the one service that turns a reference into a row.
-`resolveExternalReference({ orgId, target })` is exhaustive over the three fetchers and returns
+`resolveExternalReference({ orgId, target, requestedBy?, trigger? })` is exhaustive over the five
+resolvers (GitHub, Linear, Granola, `WebReferences`, and `ReintersectReferences`) and returns
 `{ details, target }`, with the Granola target replaced by the note it names. Before a Granola
 document target reaches the provider it is upgraded to the note target a stored record already
 names, so a workspace that has read the meeting once never walks the note pages again.
@@ -1491,7 +1579,12 @@ keeps whatever the stored row holds, and only a value the read actually names ov
 refresh of a kind whose provider response has no author never blanks the ledger. It answers
 `{ externalRef, previous, next }`, where `previous` and `next` are the `{ details, state }` pair
 `connectorResourceStateOf` reads, so each caller decides for itself what a terminal transition
-means: the worker records the change, the backend queues consolidation.
+means: the worker records the change, the backend queues consolidation. For a web record it also sets
+`webPageId` and leaves `syncedAt` null while the crawl is pending. The answer carries
+`revision: { previous, next }` from `referenceContextRevision({ title, description, state, details,
+bodyRevision })`, a hash that counts a GitHub run or job only as finished or not, so a caller
+schedules `refresh-reference-contexts` only on a material change. `migrateConnectorResourceRef`
+moves `ReferenceContext` rows along with the bindings.
 
 `resolutionOfReferenceError(error)` is the one table from a reference failure to what the resolver
 should do with the row.
@@ -1829,6 +1922,15 @@ cosmetic: Bun closes an HTTP connection after `idleTimeout` seconds without byte
 an agent stream that pauses for a slow tool call would otherwise be dropped mid-generation and read
 to the client as a clean end of stream. The backend raises `idleTimeout` as a backstop for the
 window before the first byte, but the heartbeat is what keeps a live stream open.
+
+## Known limits
+
+- `WebContentExtractError` lives in `services/webContent/readability.ts` rather than `errors/`, and the
+  Firecrawl errors are not re-exported from `errors/index.ts`.
+- `schema/referenceLines/stateLine.ts` is near 390 lines; the GitHub lines belong in a sibling file.
+- `connectorResourceProjection.ts` and `connectorResources.ts` were already past the 400 line gate
+  before the web and Reintersect branches landed; a web and Reintersect projection sibling would
+  bring them back under it.
 
 ## Test layer
 

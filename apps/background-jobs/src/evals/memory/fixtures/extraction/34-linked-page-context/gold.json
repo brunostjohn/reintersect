@@ -1,0 +1,23 @@
+{
+  "memories": [
+    {
+      "id": "design-team-acme-team-plan",
+      "text": "The design team moves onto the Acme Team plan from October 2026.",
+      "kind": "decision",
+      "salience": "useful",
+      "scope": {
+        "kind": "circle",
+        "circleHandle": "c1"
+      },
+      "entities": [
+        {
+          "name": "Acme",
+          "type": "product"
+        }
+      ],
+      "supersedes": null,
+      "required": true
+    }
+  ],
+  "relations": []
+}

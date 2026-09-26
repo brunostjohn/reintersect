@@ -21,6 +21,7 @@ import { panelTabQueries } from "#queries/panelTabs";
 import { personQueries } from "#queries/people";
 import { postDraftQueries } from "#queries/postDrafts";
 import { postQueries } from "#queries/posts";
+import { referenceContextQueries } from "#queries/referenceContexts";
 import { repliesQueries } from "#queries/replies";
 import { teamBookmarkQueries } from "#queries/teamBookmarks";
 
@@ -41,6 +42,7 @@ export const queries = defineQueries({
   people: personQueries,
   postDrafts: postDraftQueries,
   posts: postQueries,
+  referenceContexts: referenceContextQueries,
   searches: mySearches,
   searchHistory: mySearchHistory,
   notifications: notificationQueries,
@@ -111,6 +113,7 @@ type AgentConversationsPageQueryOptions = Parameters<AgentConversationsPageQuery
 type AgentConversationsPageQueryResult = ReturnType<AgentConversationsPageQuery>;
 
 export type { AgentConversationFilter } from "#helpers/index";
+export type { ReferenceContextRow } from "#queries/referenceContexts";
 
 export const AGENT_CONVERSATION_FILTER_COUNT_LIMIT = 100;
 

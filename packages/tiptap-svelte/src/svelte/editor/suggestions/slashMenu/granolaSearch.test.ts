@@ -234,6 +234,7 @@ it("inserts the chosen note and reports the insertion", () => {
   expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
     provider: "granola",
     source: "search",
+    display: "chip",
   });
   expect(dismiss).toHaveBeenCalledTimes(1);
 });

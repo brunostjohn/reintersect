@@ -1,0 +1,49 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "github",
+    "kind": "run",
+    "identifier": "reintersect/reintersect#run-18231940211",
+    "url": "https://github.com/reintersect/reintersect/actions/runs/18231940211",
+    "title": "CI #4812",
+    "description": null,
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "runId": 18231940211,
+    "runNumber": 4812,
+    "workflowName": "CI",
+    "status": "completed",
+    "conclusion": "timed_out",
+    "event": "pull_request",
+    "actor": "brunostjohn",
+    "headBranch": "rei-fancy-links",
+    "headSha": "f33d5e275a1c0b9e8d7f6a5b4c3d2e1f00112233",
+    "startedAt": "2026-09-25T07:00:00.000Z",
+    "completedAt": "2026-09-25T13:00:00.000Z",
+    "durationMs": 21600000,
+    "pullRequest": 1712,
+    "jobs": [
+      {
+        "jobId": 7,
+        "name": "e2e (chromium)",
+        "status": "completed",
+        "conclusion": "timed_out",
+        "startedAt": "2026-09-25T07:00:00.000Z",
+        "completedAt": "2026-09-25T13:00:00.000Z",
+        "durationMs": 21600000,
+        "failedStep": null
+      }
+    ],
+    "totalJobs": 1,
+    "jobsUnavailable": false,
+    "updatedAt": "2026-09-25T13:00:00.000Z",
+    "attempt": 1,
+    "headCommitMessage": "feat(effect): link image ladders"
+  },
+  "expected": {
+    "text": "Failed at e2e (chromium)",
+    "tone": "failure",
+    "live": false,
+    "since": "2026-09-25T13:00:00.000Z"
+  }
+}

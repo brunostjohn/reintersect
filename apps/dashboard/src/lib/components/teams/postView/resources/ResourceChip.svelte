@@ -1,4 +1,6 @@
 <script module lang="ts">
+  const FOCUS_CLASS =
+    "border border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
   const DETAILS_CLASS =
     "w-[296px] max-w-[calc(100vw-2rem)] rounded-xl border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-0 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75";
 </script>
@@ -7,9 +9,10 @@
   import type { ResourceChipState } from "./resourceChip";
   import { m } from "@reintersect/copy/messages";
   import { singleLineText } from "@reintersect/effect/schema";
+  import { REFERENCE_TAG_CLASS } from "@reintersect/tiptap-svelte";
   import { cn, Drawer, HoverCard, useIsPhone } from "@reintersect/ui";
   import { testIdProps } from "$lib/utils";
-  import { RESOURCE_CHIP_CLASS, RESOURCE_CHIPS, resourceChipDetail } from "./resourceChip";
+  import { RESOURCE_CHIPS, resourceChipDetail } from "./resourceChip";
 
   interface Props {
     chipState: ResourceChipState;
@@ -35,7 +38,7 @@
     {...triggerProps}
     {...testIdProps(testId)}
     type="button"
-    class={cn(RESOURCE_CHIP_CLASS, chip.tone)}
+    class={cn(REFERENCE_TAG_CLASS, FOCUS_CLASS, chip.tone)}
     aria-label="{chip.label}: {detail}"
   >
     <ChipIcon class="size-3" aria-hidden="true" />

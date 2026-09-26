@@ -1,0 +1,24 @@
+{
+  "circle": "Support",
+  "title": "Refund emails going to spam",
+  "host": {
+    "replyIndex": 2
+  },
+  "messages": [
+    {
+      "author": "Grace",
+      "body": "Three customers this week said their refund confirmation landed in spam, mostly Gmail users. Does anyone know if something changed with how those emails are sent?",
+      "sharesLink": false
+    },
+    {
+      "author": "Dev",
+      "body": "Nothing on the support side changed in the templates. Might be something about the sending domain.",
+      "sharesLink": false
+    },
+    {
+      "author": "Kwame",
+      "body": "There's already an issue for this, linking it here so nobody opens a duplicate one.",
+      "sharesLink": true
+    }
+  ]
+}

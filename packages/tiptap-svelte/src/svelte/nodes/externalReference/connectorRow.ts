@@ -1,7 +1,10 @@
-import type { ConnectorResourceRecord, IntegrationProviderValue } from "@reintersect/effect/schema";
+import type {
+  ConnectorResourceProviderValue,
+  ConnectorResourceRecord,
+} from "@reintersect/effect/schema";
 
 export interface ConnectorResourceRow {
-  readonly provider: IntegrationProviderValue;
+  readonly provider: ConnectorResourceProviderValue;
   readonly externalRef: string;
   readonly url: string;
   readonly title: string;

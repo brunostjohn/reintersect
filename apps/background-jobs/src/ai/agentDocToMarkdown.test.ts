@@ -83,6 +83,28 @@ describe("agentDocToMarkdown", () => {
     ).toBe("before after");
   });
 
+  it("renders a reference block as its own token between paragraphs", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          paragraph(text("before")),
+          {
+            type: "referenceBlock",
+            attrs: {
+              provider: "web",
+              identifier: "https://effect.website/",
+              url: "https://effect.website/",
+              title: "Effect",
+            },
+          },
+          paragraph(text("after")),
+        ),
+      ),
+    ).toBe(
+      'before\n\n<ExternalReference provider="web" identifier="https://effect.website/" url="https://effect.website/" title="Effect" />\n\nafter',
+    );
+  });
+
   it("preserves unresolved bare issue IDs for connected-app retrieval", () => {
     expect(agentDocToMarkdown(doc(paragraph(text("Investigate REI-123"))))).toBe(
       "Investigate REI-123",

@@ -1,8 +1,8 @@
 import type { JSONContent } from "@tiptap/core";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
+  ConnectorResourceProviderSchema,
   Cuid2Schema,
-  IntegrationProviderSchema,
   NotificationKeys,
   UlidSchema,
 } from "@reintersect/effect/schema";
@@ -188,7 +188,7 @@ const ResourceTitleSchema = Schema.String.pipe(Schema.maxLength(500));
 export const DismissPostResourceArgsSchema = Schema.Struct({
   id: Cuid2Schema,
   postId: Schema.String,
-  provider: IntegrationProviderSchema,
+  provider: ConnectorResourceProviderSchema,
   externalRef: ExternalRefSchema,
   url: Schema.optional(ResourceUrlSchema),
   title: ResourceTitleSchema,
@@ -196,7 +196,7 @@ export const DismissPostResourceArgsSchema = Schema.Struct({
 
 export const RestorePostResourceArgsSchema = Schema.Struct({
   postId: Schema.String,
-  provider: IntegrationProviderSchema,
+  provider: ConnectorResourceProviderSchema,
   externalRef: ExternalRefSchema,
 });
 

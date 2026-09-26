@@ -1,0 +1,13 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "reintersect",
+    "kind": "post",
+    "identifier": "cm8post02",
+    "url": "https://app.reintersect.com/circles/leadership/posts/cm8post02",
+    "title": "Conversation",
+    "description": null,
+    "access": "restricted"
+  },
+  "expected": null
+}

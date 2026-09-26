@@ -1,6 +1,7 @@
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Redacted } from "effect";
+import { CONNECTOR_RESOURCE_DETAILS_VERSION } from "#schema/connectorResources";
 import { GranolaClient, type GranolaNote } from "#services/granola/index";
 import {
   getGranolaNoteSnapshot,
@@ -73,7 +74,7 @@ describe("granolaNoteSnapshot", () => {
       externalUpdatedAt: new Date("2026-01-27T16:45:00Z"),
       details: {
         _tag: "granola",
-        version: 2,
+        version: CONNECTOR_RESOURCE_DETAILS_VERSION,
         noteId: NOTE_ID,
         folderIds: ["fol_4y6LduVdwSKC27"],
         folderNames: ["Top secret recipes"],

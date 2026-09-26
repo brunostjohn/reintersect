@@ -1,0 +1,72 @@
+import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
+import type { ReferenceProvider } from "./types";
+import MessageSquare from "@lucide/svelte/icons/message-square";
+import { m } from "@reintersect/copy/messages";
+import {
+  REINTERSECT_REFERENCE_LABELS,
+  ReintersectReferenceKindSchema,
+} from "@reintersect/effect/schema";
+import { Schema } from "effect";
+import {
+  ReintersectBlockBody,
+  ReintersectBlockTitle,
+} from "#svelte/nodes/referenceBlock/bodies/index.ts";
+import ReintersectProviderCard from "./ReintersectProviderCard.svelte";
+
+const isReintersectKind = Schema.is(ReintersectReferenceKindSchema);
+
+const reintersectKindOf = (identifier: string) => {
+  const kind = identifier.slice(0, identifier.indexOf(":"));
+
+  return isReintersectKind(kind) ? kind : "post";
+};
+
+const reintersectDetails = (details: ExternalReferenceDetails) =>
+  details.provider === "reintersect" ? details : undefined;
+
+export const reintersectReferenceProvider: ReferenceProvider = {
+  label: m.editor_references_reintersect_provider_label(),
+  Icon: MessageSquare,
+  Card: ReintersectProviderCard,
+  Block: ReintersectBlockBody,
+  BlockTitle: ReintersectBlockTitle,
+  typeLabel: (attrs) => REINTERSECT_REFERENCE_LABELS[reintersectKindOf(attrs.identifier)],
+  detailLabel: (details) => {
+    const reintersect = reintersectDetails(details);
+    if (!reintersect) return "";
+
+    const title = reintersect.access === "full" ? reintersect.title.trim() : "";
+
+    return title || REINTERSECT_REFERENCE_LABELS[reintersect.kind];
+  },
+  detailIdentity: (details) => {
+    const reintersect = reintersectDetails(details);
+
+    return {
+      identifier: reintersect ? `${reintersect.kind}:${reintersect.identifier}` : "",
+      url: reintersect?.url,
+      title: reintersectReferenceProvider.detailLabel(details),
+    };
+  },
+  chip: ({ attrs }) => ({
+    text: attrs.title ?? REINTERSECT_REFERENCE_LABELS[reintersectKindOf(attrs.identifier)],
+    pill: undefined,
+  }),
+  settingsCopy: {
+    connectAction: m.editor_references_reintersect_settings_connect_action(),
+    connectPurpose: m.editor_references_reintersect_settings_connect_purpose(),
+    adminRequired: m.editor_references_reintersect_settings_admin_required(),
+    rateLimited: m.editor_references_reintersect_rate_limited(),
+  },
+  cardCopy: (attrs) => {
+    const objectName = REINTERSECT_REFERENCE_LABELS[reintersectKindOf(attrs.identifier)];
+    const noun = objectName.toLowerCase();
+
+    return {
+      objectName,
+      inaccessible: m.editor_references_reintersect_inaccessible({ noun }),
+      removed: m.editor_references_reintersect_removed({ noun }),
+      removedSettings: false,
+    };
+  },
+};

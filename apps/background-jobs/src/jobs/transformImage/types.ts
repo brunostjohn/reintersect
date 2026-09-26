@@ -25,13 +25,27 @@ export const TransformTargetSchema = Schema.Union(
   Schema.TaggedStruct("team", EntityTargetFields),
   Schema.TaggedStruct("emoji", EntityTargetFields),
   Schema.TaggedStruct("file", { fileUploadId: Schema.String }),
+  Schema.TaggedStruct("link", {
+    webPageId: Schema.String,
+    previousImageKey: Schema.optional(Schema.String),
+    previousImageWidth: Schema.optional(Schema.Int),
+  }),
+  Schema.TaggedStruct("favicon", {
+    faviconId: Schema.String,
+    previousImageKey: Schema.optional(Schema.String),
+  }),
 );
 
 export type TransformTarget = Schema.Schema.Type<typeof TransformTargetSchema>;
 
 export type TransformFileTarget = Extract<TransformTarget, { readonly _tag: "file" }>;
 
-export type TransformEntityTarget = Exclude<TransformTarget, TransformFileTarget>;
+export type TransformEntityTarget = Extract<
+  TransformTarget,
+  { readonly _tag: "emoji" | "org" | "team" | "user" }
+>;
+
+export type TransformWebTarget = Extract<TransformTarget, { readonly _tag: "favicon" | "link" }>;
 
 export type TransformStampedEntityTarget = Exclude<
   TransformEntityTarget,
@@ -42,6 +56,8 @@ export const transformTargetId = (target: TransformTarget) =>
   Match.value(target).pipe(
     Match.tag("file", ({ fileUploadId }) => fileUploadId),
     Match.tag("emoji", "org", "team", "user", ({ id }) => id),
+    Match.tag("link", ({ webPageId }) => webPageId),
+    Match.tag("favicon", ({ faviconId }) => faviconId),
     Match.exhaustive,
   );
 
@@ -56,6 +72,16 @@ const entityImageKeyPrefix = (target: TransformEntityTarget) =>
 
 export const isOwnEntityImageKey = (target: TransformEntityTarget, key: string) =>
   key.startsWith(entityImageKeyPrefix(target));
+
+const webImageKeyPrefix = (target: TransformWebTarget) =>
+  Match.value(target).pipe(
+    Match.tag("link", ({ webPageId }) => `web/pages/${webPageId}/`),
+    Match.tag("favicon", ({ faviconId }) => `web/favicons/${faviconId}/`),
+    Match.exhaustive,
+  );
+
+export const isOwnWebImageKey = (target: TransformWebTarget, key: string) =>
+  key.startsWith(webImageKeyPrefix(target));
 
 export const transformDeduplicationId = (target: TransformTarget, imageKey?: string) => {
   const base = `transform-image:${transformTargetId(target)}`;
@@ -99,6 +125,18 @@ export interface StampCustomEmojiImageOptions {
   readonly colourMap: Option.Option<EmojiColourMap>;
 }
 
+export interface WebImageRecord {
+  readonly key: string;
+  readonly width: number | null;
+  readonly transformedAt: Date | null;
+}
+
+export interface StampWebImageOptions {
+  readonly expectedKey: string;
+  readonly target: TransformWebTarget;
+  readonly transformedAt: Date;
+}
+
 export interface TransformImageDatabase {
   readonly loadFileUpload: (
     fileUploadId: string,
@@ -116,6 +154,10 @@ export interface TransformImageDatabase {
   readonly stampCustomEmojiImage: (
     options: StampCustomEmojiImageOptions,
   ) => Effect.Effect<number, GenericError>;
+  readonly loadWebImage: (
+    target: TransformWebTarget,
+  ) => Effect.Effect<Option.Option<WebImageRecord>, GenericError>;
+  readonly stampWebImage: (options: StampWebImageOptions) => Effect.Effect<number, GenericError>;
 }
 
 export interface ScheduleEmojiCaptionOptions {

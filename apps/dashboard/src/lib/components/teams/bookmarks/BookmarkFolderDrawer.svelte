@@ -7,6 +7,7 @@
   import { analytics } from "$lib/analytics";
   import BookmarkIcon from "./BookmarkIcon.svelte";
   import { siblingsOf } from "./bookmarkTree";
+  import { useCircleBookmarks } from "./useCircleBookmarks.svelte";
 
   interface Props {
     teamId: string;
@@ -17,6 +18,8 @@
   }
 
   const { teamId, folder, rows, open, onOpenChange }: Props = $props();
+
+  const bookmarks = useCircleBookmarks(() => ({ teamId, rows }));
 
   const originOf = Option.liftThrowable((href: string) => new URL(href).origin);
 
@@ -40,7 +43,7 @@
     <Drawer.Header class="px-4 pb-2 pt-4 text-left">
       <Drawer.Title class="flex min-w-0 items-center gap-2 text-base font-semibold">
         {#if folder}
-          <BookmarkIcon emoji={folder.emoji} href={null} kind="folder" />
+          <BookmarkIcon emoji={folder.emoji} kind="folder" />
           <span class="min-w-0 truncate">{folder.name}</span>
         {/if}
       </Drawer.Title>
@@ -63,7 +66,11 @@
                 rel={sameOrigin ? undefined : "noreferrer"}
                 onclick={() => openLink(row)}
               >
-                <BookmarkIcon emoji={row.emoji} href={row.href} kind="link" />
+                <BookmarkIcon
+                  emoji={row.emoji}
+                  kind="link"
+                  favicon={bookmarks.faviconFor(row.href)}
+                />
                 <span class="min-w-0 truncate">{row.name}</span>
               </a>
             </li>

@@ -9,6 +9,7 @@ export type SearchKind =
   | "decision"
   | "file"
   | "agentConversation"
+  | "link"
   | "action"
   | "askAgent";
 
@@ -19,6 +20,7 @@ export type SearchCategory =
   | "circles"
   | "decisions"
   | "files"
+  | "links"
   | "agentChats";
 
 export type SearchMode = "instant" | "keyword" | "hybrid";
@@ -99,6 +101,17 @@ export interface AgentConversationSearchResult extends SearchResultBase<"agentCo
   lastMessageAt: number | null;
 }
 
+export interface LinkSearchResult extends SearchResultBase<"link"> {
+  url: string;
+  host: string;
+  siteName: string;
+  excerpt?: string;
+  webPageId: string;
+  connectorResourceId: string;
+  thumbnailUrl?: string;
+  favicon?: { id: string; key: string };
+}
+
 export interface ActionSearchResult extends SearchResultBase<"action"> {
   path: string[];
   icon: Component;
@@ -119,12 +132,20 @@ export type SearchResult =
   | DecisionSearchResult
   | FileSearchResult
   | AgentConversationSearchResult
+  | LinkSearchResult
   | ActionSearchResult
   | AskAgentSearchResult;
 
 export type PaletteIndex = Extract<
   MeiliIndexName,
-  "posts" | "comments" | "members" | "circles" | "decisions" | "assets" | "agentConversations"
+  | "posts"
+  | "comments"
+  | "members"
+  | "circles"
+  | "decisions"
+  | "assets"
+  | "agentConversations"
+  | "links"
 >;
 
 export interface RankedResult {

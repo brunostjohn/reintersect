@@ -202,6 +202,23 @@ describe("getWebSearchCalls", () => {
     );
   });
 
+  it("keeps a search-tagged call empty when the worker does not read its slug as web search", () => {
+    const calls = getWebSearchCalls(
+      part("output-available", [
+        {
+          slug: "COMPOSIO_SEARCH_TOOLS",
+          query: "find a tool",
+          response: webResponse([{ url: "https://composio.dev/tools" }]),
+        },
+      ]),
+      [{ toolSlug: "COMPOSIO_SEARCH_TOOLS", metadata: SEARCH }],
+    );
+
+    expect(calls).toStrictEqual([
+      { index: 0, toolSlug: "COMPOSIO_SEARCH_TOOLS", query: "find a tool", sources: [] },
+    ]);
+  });
+
   it("ignores calls from toolkits that are not web search", () => {
     expect(
       callsOf("output-available", [

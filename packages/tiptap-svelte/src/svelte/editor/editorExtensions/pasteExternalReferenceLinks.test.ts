@@ -39,7 +39,7 @@ const details = {
   updatedAt: null,
 };
 
-const setup = (adapter?: ExternalReferenceAdapter, withLink = true) => {
+const setup = (adapter?: ExternalReferenceAdapter, withLink = true, urls = true) => {
   const editor = new Editor({
     element: document.createElement("div"),
     extensions: [
@@ -47,7 +47,7 @@ const setup = (adapter?: ExternalReferenceAdapter, withLink = true) => {
       ...(withLink ? [Link] : []),
       PasteMarkdown,
       ExternalReference().baseNodeCreate(),
-      PasteExternalReferenceLinks.configure({ adapter }),
+      PasteExternalReferenceLinks.configure({ adapter, urls }),
       PasteCleanup,
     ],
     content: "<p></p>",
@@ -105,6 +105,7 @@ describe("external reference paste", () => {
     expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
       provider: "linear",
       source: "paste_url",
+      display: "chip",
     });
   });
 
@@ -118,6 +119,7 @@ describe("external reference paste", () => {
     expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
       provider: "linear",
       source: "paste_identifier",
+      display: "chip",
     });
   });
   it.each(["codeBlock", "code"])("preserves pasted text inside %s", (format) => {
@@ -421,6 +423,7 @@ describe("Granola reference paste", () => {
     expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
       provider: "granola",
       source: "paste_url",
+      display: "chip",
     });
   });
 
@@ -458,5 +461,38 @@ describe("Granola reference paste", () => {
 
     expect(paste(shareUrl)).not.toBe(true);
     expect(content()).toBeUndefined();
+  });
+});
+
+describe("identifier-only reference paste", () => {
+  it.each([url, "https://notes.granola.ai/d/3f0a8b6e-2c91-4d55-9a17-6b2e5d3c8f40"])(
+    "leaves the URL %s to the paste menu",
+    (pasted) => {
+      const { adapter } = resolver();
+      const { paste, content } = setup(adapter, true, false);
+
+      expect(paste(pasted)).not.toBe(true);
+      expect(content()).toBeUndefined();
+      expect(adapter.resolve).not.toHaveBeenCalled();
+    },
+  );
+
+  it("still turns an identifier into a chip", async () => {
+    const { adapter, pending } = resolver();
+    const { paste, content } = setup(adapter, true, false);
+
+    expect(paste("REI-123")).toBe(true);
+    pending.resolve(details);
+    await pending.promise;
+
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { identifier: "REI-123", url, title: details.title },
+    });
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "linear",
+      source: "paste_identifier",
+      display: "chip",
+    });
   });
 });

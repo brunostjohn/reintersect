@@ -1,0 +1,9 @@
+{
+  "decision": "write",
+  "quoteRequired": false,
+  "mustMentionThread": ["workspaces", "seconds"],
+  "mustMentionPage": ["typing", "seconds", "keystroke"],
+  "names": ["Ines"],
+  "forbiddenPhrases": [],
+  "critical": false
+}

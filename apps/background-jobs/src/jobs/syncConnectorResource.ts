@@ -1,7 +1,7 @@
 import { FetchHttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { Clock, Effect, Option, Schema } from "effect";
-import { CONNECTOR_RESOURCE_SYNC_FLOOR_MS } from "#exports/memorySync";
+import { connectorResourceSyncFloorMs } from "#exports/memorySync";
 import { createJob } from "#lib/jobs/index";
 import {
   CONNECTOR_RESOURCE_CANDIDATE_SELECT,
@@ -61,7 +61,8 @@ export const SyncConnectorResource = createJob({
     }
 
     const fresh =
-      syncedAt !== null && now.getTime() - syncedAt.getTime() < CONNECTOR_RESOURCE_SYNC_FLOOR_MS;
+      syncedAt !== null &&
+      now.getTime() - syncedAt.getTime() < connectorResourceSyncFloorMs(candidate.provider);
 
     if (fresh && reason === "viewer") {
       return yield* Effect.logInfo("Skipped a connector resource a viewer just refreshed", {

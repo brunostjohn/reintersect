@@ -16,7 +16,12 @@ import type { MemoryExtractionHandleRegistry } from "./types";
 import { Array, Match, Option, pipe } from "effect";
 import { groundSource } from "./grounding";
 import { scopeHandleKey } from "./handles";
-import { memoryValidationIssue, supersedesSubjectRoleFact } from "./invariants";
+import {
+  memoryValidationIssue,
+  pageOnlySupportIssues,
+  supersedesSubjectRoleFact,
+} from "./invariants";
+import { linkedRecordSupport } from "./linkedRecords";
 import { provenanceSourceFor } from "./provenance";
 import { containsSecretShape } from "./secrets";
 
@@ -227,9 +232,8 @@ export interface ResolvedMemoryEvidence {
   readonly provenance: ReadonlyArray<MemoryProvenanceInput>;
 }
 
-interface ResolvedMemorySource {
+interface ResolvedMemorySource extends ReturnType<typeof linkedRecordSupport> {
   readonly message: MemoryNewMessageSource;
-  readonly provenance: MemoryProvenanceInput;
 }
 
 export interface ResolveMemoryEvidenceOptions {
@@ -266,16 +270,17 @@ const resolveMemorySource = ({
     if (grounded.outcome === "context_message") return { value: null, issues: [] };
 
     const secretQuote = grounded.quote !== null && containsSecretShape(grounded.quote);
+    const provenance: MemoryProvenanceInput = {
+      source: provenanceSourceFor({ identity, role: message.role }),
+      authorMemberId: identity.authorMemberId,
+      observedAt: new Date(message.observedOn),
+      quote: secretQuote ? null : grounded.quote,
+    };
 
     return {
       value: {
         message,
-        provenance: {
-          source: provenanceSourceFor({ identity, role: message.role }),
-          authorMemberId: identity.authorMemberId,
-          observedAt: new Date(message.observedOn),
-          quote: secretQuote ? null : grounded.quote,
-        },
+        ...linkedRecordSupport({ identity, message, provenance, quote: grounded.quote }),
       },
       issues: [
         ...(grounded.outcome === "quote_not_verbatim"
@@ -309,9 +314,15 @@ export const resolveMemoryEvidence = (
   return {
     value: {
       messages: Array.map(kept, (entry) => entry.message),
-      provenance: Array.map(kept, (entry) => entry.provenance),
+      provenance: Array.flatMap(kept, (entry) => entry.provenance),
     },
-    issues: Array.flatMap(resolved, (entry) => entry.issues),
+    issues: [
+      ...Array.flatMap(resolved, (entry) => entry.issues),
+      ...pageOnlySupportIssues({
+        path: options.path,
+        supports: Array.map(kept, (entry) => entry.support),
+      }),
+    ],
   };
 };
 

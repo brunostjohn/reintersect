@@ -47,6 +47,31 @@ describe("buildAnswerPrompt", () => {
     expect(prompt).toContain("only from the facts, people and passages below");
     expect(prompt).toContain("name the person when the question asks who");
   });
+
+  it("renders link lines with l: keys and asks for link citations", () => {
+    const prompt = buildAnswerPrompt({
+      facts: [],
+      links: [
+        {
+          id: "resource_1",
+          siteName: "Svelte",
+          snippet: "Runes are symbols that <b>influence</b> the compiler.",
+          title: "Introducing runes",
+        },
+      ],
+      passages: [],
+      query: "what are runes?",
+    });
+
+    expect(prompt).toContain(
+      'Links:\nl:resource_1 "Introducing runes" (Svelte): Runes are symbols that &lt;b&gt;influence&lt;/b&gt; the compiler.',
+    );
+    expect(prompt).toContain("[l:<id>] for a link");
+  });
+
+  it("leaves the links block out when no link was found", () => {
+    expect(buildAnswerPrompt({ facts: [], passages: [], query: "why?" })).not.toContain("Links:");
+  });
 });
 
 const ANSWER_INPUT = {
@@ -104,6 +129,15 @@ describe("parseAnswerCitations", () => {
     });
   });
 
+  it("parses link keys beside facts and conversations", () => {
+    expect(
+      parseAnswerCitations("Runes replace stores [l:resource_1] [m:mem_1] [l:resource_1]."),
+    ).toEqual({
+      answer: "Runes replace stores.",
+      keys: ["l:resource_1", "m:mem_1"],
+    });
+  });
+
   it("dedupes a key cited twice", () => {
     expect(parseAnswerCitations("One [m:mem_1] two [m:mem_1]").keys).toEqual(["m:mem_1"]);
   });
@@ -128,6 +162,7 @@ describe("buildReplyHintPrompt", () => {
     expect(prompt).toContain("when it only names or greets people");
     expect(prompt).toContain("m:mem_1 (2026-09-01): Digest windows are four hours.");
     expect(prompt).not.toContain("People:");
+    expect(prompt).not.toContain("[l:<id>]");
   });
 
   it("never asks the search answer question about people", () => {

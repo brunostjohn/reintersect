@@ -214,6 +214,7 @@ export const searchesServerMutators = {
         Match.when("agent_conversation", () => ({
           target_agent_conversation_id: agentConversationId,
         })),
+        Match.when("link", () => ({})),
         Match.when("action", () => ({ target_action_id: actionId })),
         Match.exhaustive,
       );

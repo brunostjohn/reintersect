@@ -44,6 +44,21 @@ const AGENT_CONVERSATION_FIELDS = [
   "ownerMemberId",
 ];
 
+const LINK_FIELDS = [
+  "id",
+  "connectorResourceId",
+  "webPageId",
+  "url",
+  "host",
+  "title",
+  "description",
+  "excerpt",
+  "siteName",
+  "thumbnailUrl",
+  "faviconId",
+  "faviconKey",
+];
+
 const keywordPayloads = {
   posts: { ...base, indexUid: "posts", showMatchesPosition: true },
   comments: {
@@ -85,6 +100,14 @@ const keywordPayloads = {
     cropLength: 40,
     showMatchesPosition: true,
   },
+  links: {
+    ...base,
+    indexUid: "links",
+    attributesToRetrieve: LINK_FIELDS,
+    attributesToCrop: ["description", "excerpt"],
+    cropLength: 40,
+    showMatchesPosition: true,
+  },
 };
 
 describe("buildPaletteQueries", () => {
@@ -104,6 +127,7 @@ describe("buildPaletteQueries", () => {
       keywordPayloads.circles,
       keywordPayloads.decisions,
       keywordPayloads.assets,
+      keywordPayloads.links,
     ]);
     expect(queries.every((query) => !("hybrid" in query))).toBe(true);
   });
@@ -139,6 +163,7 @@ describe("buildPaletteQueries", () => {
       { embedder: "circles-text", semanticRatio: 0.5 },
       { embedder: "decisions-text", semanticRatio: 0.5 },
       { embedder: "assets-multimodal", semanticRatio: 0.5 },
+      { embedder: "links-multimodal", semanticRatio: 0.5 },
     ]);
   });
 
@@ -147,6 +172,7 @@ describe("buildPaletteQueries", () => {
     ["circles", [keywordPayloads.circles]],
     ["decisions", [keywordPayloads.decisions]],
     ["files", [keywordPayloads.assets]],
+    ["links", [keywordPayloads.links]],
     ["agentChats", [keywordPayloads.agentConversations]],
   ] as const)("builds the %s category", (category, expected) => {
     expect(

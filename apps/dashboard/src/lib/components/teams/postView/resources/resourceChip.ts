@@ -43,9 +43,6 @@ const CHIP_KINDS: Record<ResourceChipKind, Pick<ResourceChipAppearance, "icon" |
   },
 };
 
-export const RESOURCE_CHIP_CLASS =
-  "inline-flex shrink-0 items-center gap-1 rounded-full border border-transparent px-2 py-0.5 text-[11px] font-medium leading-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-
 export const RESOURCE_CHIPS: Record<ResourceChipState, ResourceChipAppearance> = {
   commented: {
     ...CHIP_KINDS.commented,

@@ -1,0 +1,29 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "github",
+    "kind": "issue",
+    "identifier": "reintersect/reintersect#1698",
+    "url": "https://github.com/reintersect/reintersect/issues/1698",
+    "title": "Link previews flash on first paint",
+    "description": null,
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "number": 1698,
+    "state": "closed",
+    "stateReason": "completed",
+    "author": "mirachen",
+    "createdAt": "2026-09-18T08:00:00.000Z",
+    "updatedAt": "2026-09-24T17:30:00.000Z",
+    "closedAt": "2026-09-24T08:00:00.000Z",
+    "commentCount": 5,
+    "labels": [],
+    "assignees": ["brunostjohn"]
+  },
+  "expected": {
+    "text": "Closed as done yesterday",
+    "tone": "success",
+    "live": false,
+    "since": null
+  }
+}

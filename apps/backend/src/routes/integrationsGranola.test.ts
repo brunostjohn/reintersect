@@ -1,4 +1,5 @@
 import type { BeginWorkspaceIntegrationOptions } from "@reintersect/effect/services";
+import { RateLimiter } from "@effect/experimental";
 import {
   HttpClient,
   type HttpClientRequest,
@@ -17,6 +18,8 @@ import {
   makeRedisKeyValueStoreKey,
   RedisClientService,
   readGranolaFolders,
+  WebPageCrawlScheduler,
+  WebPages,
   WorkspaceIntegrations,
   writeGranolaFolders,
 } from "@reintersect/effect/services";
@@ -251,6 +254,13 @@ const runGranola =
       ),
       Effect.provideService(BackgroundJobs, (() =>
         Effect.die("Unexpected job")) as unknown as Context.Tag.Service<typeof BackgroundJobs>),
+      Effect.provideService(WebPages, {
+        read: () => Effect.die("Unexpected web page read"),
+      } as unknown as WebPages),
+      Effect.provideService(WebPageCrawlScheduler, {
+        scheduleCrawl: () => Effect.die("Unexpected web page crawl"),
+      }),
+      Effect.provide(RateLimiter.layer.pipe(Layer.provide(RateLimiter.layerStoreMemory))),
     );
 
 const runConnect = runGranola("ConnectGranolaWorkspace");

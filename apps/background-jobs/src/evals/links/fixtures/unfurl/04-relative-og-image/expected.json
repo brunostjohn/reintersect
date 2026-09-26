@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "title": "Herbs that share a pot",
+    "description": null,
+    "siteName": null,
+    "image": "https://greenbalcony.example/guides/images/herbs.jpg",
+    "canonicalUrl": null,
+    "favicon": "https://greenbalcony.example/favicon.ico",
+    "type": null
+  },
+  "excerpt": {
+    "startsWith": "Tomatoes want more sun",
+    "maxChars": 1000
+  },
+  "failure": null,
+  "route": "html"
+}

@@ -1,0 +1,252 @@
+import type { ReintersectReferenceTarget } from "#schema/externalReferences/reintersect";
+import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
+import { Effect, Exit, Layer } from "effect";
+import { ExternalReferenceNotFound } from "#schema/externalReferences/index";
+import { ReferenceDocumentText, ReintersectReferences } from "./index";
+
+const CREATED = new Date("2026-09-20T10:00:00.000Z");
+
+const UPDATED = new Date("2026-09-24T16:00:00.000Z");
+
+const DECIDED = new Date("2026-09-23T14:00:00.000Z");
+
+const SESSION = { memberId: "member_2", orgId: "org_1", userId: "user_2" };
+
+const POST_TARGET = {
+  provider: "reintersect",
+  kind: "post",
+  identifier: "post_1",
+  url: "https://app.reintersect.com/circles/product/posts/post_1",
+} as ReintersectReferenceTarget;
+
+const DECISION_TARGET = {
+  provider: "reintersect",
+  kind: "decision",
+  identifier: "decision_1",
+  postId: "post_1",
+  url: "https://app.reintersect.com/circles/product/posts/post_1#decision-decision_1",
+} as ReintersectReferenceTarget;
+
+const AGENT_TARGET = {
+  provider: "reintersect",
+  kind: "agent",
+  identifier: "chat_1",
+  url: "https://app.reintersect.com/agents/chat_1",
+} as ReintersectReferenceTarget;
+
+const MIRA = {
+  id: "member_1",
+  user: { name: "Mira Chen", firstName: null, lastName: null },
+};
+
+const POST = {
+  title: { type: "doc", text: "Link previews plan" },
+  aiGeneratedTitle: null,
+  aiGeneratedSummary: "Where previews come from",
+  commentCount: 12,
+  createdAt: CREATED,
+  updatedAt: UPDATED,
+  team: { id: "circle_1", name: "Product", slug: "product", emoji: "" },
+  author: {
+    id: "member_1",
+    kind: "member",
+    displayName: null,
+    avatarUrl: null,
+    member: { id: "member_1", userId: "user_1", organizationId: "org_1", user: MIRA.user },
+  },
+  currentDecision: { id: "decision_1", titleText: "Ship chips first", createdAt: DECIDED },
+};
+
+const DECISION = {
+  id: "decision_1",
+  postId: "post_1",
+  titleText: "Ship chips first",
+  summaryText: "Chips land before blocks.",
+  createdAt: DECIDED,
+  post: { teamId: "circle_1", currentDecisionId: "decision_1" },
+  resolvedBy: MIRA,
+  participants: [{ member: MIRA }],
+};
+
+const CHAT = {
+  title: "Crawl budget",
+  memberId: "member_1",
+  messageCount: 8,
+  lastMessageAt: UPDATED,
+  summaries: [{ summary: "Sizing the crawl queue." }],
+};
+
+interface FixtureOptions {
+  readonly post?: unknown;
+  readonly decision?: unknown;
+  readonly chat?: unknown;
+  readonly open?: boolean;
+}
+
+const prisma = ({ chat = null, decision = null, open = true, post = null }: FixtureOptions) => {
+  const access = () => Effect.succeed(open ? { id: "row_1" } : null);
+
+  return Layer.succeed(PrismaService, {
+    team: { findFirst: access },
+    teamMessageBoardPost: { findFirst: () => Effect.succeed(post) },
+    teamMessageBoardPostDecision: { findFirst: () => Effect.succeed(decision) },
+    memberAgentConversation: {
+      findFirst: (call: { readonly where: Record<string, unknown> }) =>
+        "AND" in call.where ? access() : Effect.succeed(chat),
+    },
+  } as never);
+};
+
+const resolveWith = (
+  target: ReintersectReferenceTarget,
+  options: FixtureOptions,
+  session: typeof SESSION | null = SESSION,
+) =>
+  Effect.flatMap(ReintersectReferences, (references) =>
+    references.resolve({ orgId: "org_1", target, ...(session === null ? {} : { session }) }),
+  ).pipe(
+    Effect.provide(
+      ReintersectReferences.Default.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            prisma(options),
+            Layer.succeed(ReferenceDocumentText, {
+              titleText: (document) => (document as { readonly text: string }).text,
+            }),
+          ),
+        ),
+      ),
+    ),
+    Effect.exit,
+  );
+
+describe("ReintersectReferences.resolve", () => {
+  it.effect("reads a conversation the viewer can open", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(POST_TARGET, { post: POST });
+
+      expect(exit).toStrictEqual(
+        Exit.succeed({
+          provider: "reintersect",
+          kind: "post",
+          access: "full",
+          identifier: "post_1",
+          url: POST_TARGET.url,
+          title: "Link previews plan",
+          description: "Where previews come from",
+          circleId: "circle_1",
+          circleName: "Product",
+          circleSlug: "product",
+          circleEmoji: null,
+          authorMemberId: "member_1",
+          authorName: "Mira Chen",
+          replyCount: 12,
+          createdAt: CREATED.toISOString(),
+          lastActivityAt: UPDATED.toISOString(),
+          decision: {
+            decisionId: "decision_1",
+            title: "Ship chips first",
+            decidedAt: DECIDED.toISOString(),
+          },
+        }),
+      );
+    }),
+  );
+
+  it.effect("names a restricted conversation with the neutral label only", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(POST_TARGET, { post: POST, open: false });
+
+      expect(exit).toStrictEqual(
+        Exit.succeed({
+          provider: "reintersect",
+          kind: "post",
+          access: "restricted",
+          identifier: "post_1",
+          url: POST_TARGET.url,
+          title: "Conversation",
+          description: null,
+        }),
+      );
+    }),
+  );
+
+  it.effect("skips the access check without a viewer", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(POST_TARGET, { post: POST, open: false }, null);
+
+      expect(Exit.isSuccess(exit) && exit.value.access).toBe("full");
+    }),
+  );
+
+  it.effect("answers a missing conversation as not found", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(POST_TARGET, {});
+
+      expect(exit).toStrictEqual(
+        Exit.fail(new ExternalReferenceNotFound({ message: "This conversation is gone" })),
+      );
+    }),
+  );
+
+  it.effect("reads a decision with its owners and standing", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(DECISION_TARGET, {
+        decision: { ...DECISION, post: { teamId: "circle_1", currentDecisionId: "decision_2" } },
+      });
+
+      expect(exit).toStrictEqual(
+        Exit.succeed({
+          provider: "reintersect",
+          kind: "decision",
+          access: "full",
+          identifier: "decision_1",
+          url: DECISION_TARGET.url,
+          title: "Ship chips first",
+          description: null,
+          postId: "post_1",
+          circleId: "circle_1",
+          status: "superseded",
+          outcome: "Chips land before blocks.",
+          ownerMemberIds: ["member_1"],
+          ownerNames: ["Mira Chen"],
+          resolvedByName: "Mira Chen",
+          decidedAt: DECIDED.toISOString(),
+        }),
+      );
+    }),
+  );
+
+  it.effect("reads an agent chat shared with the viewer", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(AGENT_TARGET, { chat: CHAT });
+
+      expect(exit).toStrictEqual(
+        Exit.succeed({
+          provider: "reintersect",
+          kind: "agent",
+          access: "full",
+          identifier: "chat_1",
+          url: AGENT_TARGET.url,
+          title: "Crawl budget",
+          description: null,
+          summary: "Sizing the crawl queue.",
+          lastActivityAt: UPDATED.toISOString(),
+          ownerMemberId: "member_1",
+          messageCount: 8,
+        }),
+      );
+    }),
+  );
+
+  it.effect("answers a deleted agent chat as not found", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(AGENT_TARGET, { chat: null });
+
+      expect(exit).toStrictEqual(
+        Exit.fail(new ExternalReferenceNotFound({ message: "This agent chat is gone" })),
+      );
+    }),
+  );
+});

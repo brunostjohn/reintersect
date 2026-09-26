@@ -1,0 +1,30 @@
+{
+  "provider": "linear",
+  "externalRef": "linear:issue:DES-212",
+  "url": "https://linear.app/reintersect/issue/DES-212/line-only-illustrations-for-empty-states",
+  "title": "Line-only illustrations for empty states",
+  "description": "Zoë's proposal: replace the filled empty state illustrations with thin line drawings in the text colour. Siobhán to review them against the settings and inbox empty states. File size drops by about 60 percent.",
+  "state": "In Review",
+  "authorName": null,
+  "details": {
+    "provider": "linear",
+    "kind": "issue",
+    "identifier": "DES-212",
+    "url": "https://linear.app/reintersect/issue/DES-212/line-only-illustrations-for-empty-states",
+    "title": "Line-only illustrations for empty states",
+    "description": "Zoë's proposal: replace the filled empty state illustrations with thin line drawings in the text colour. Siobhán to review them against the settings and inbox empty states. File size drops by about 60 percent.",
+    "status": "In Review",
+    "assignee": "Zoë Laurent",
+    "priority": "Medium",
+    "project": "Visual refresh",
+    "statusType": "started",
+    "statusColor": "#e2e2e2",
+    "priorityValue": 3,
+    "teamName": "Design",
+    "updatedAt": "2026-09-24T09:15:00.000Z",
+    "dueDate": null,
+    "cycle": null,
+    "labels": []
+  },
+  "body": null
+}

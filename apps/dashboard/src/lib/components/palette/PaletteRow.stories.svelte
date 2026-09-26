@@ -16,9 +16,11 @@
     STORY_EMPTY_ASK,
     STORY_EXCERPT_FILE,
     STORY_IMAGE_FILE,
+    STORY_LINK,
     STORY_MEMBER,
     STORY_PAGE_ACTION,
     STORY_PDF_FILE,
+    STORY_PLAIN_LINK,
     STORY_POST,
     STORY_REPLY,
     STORY_SETTINGS_ACTION,
@@ -96,6 +98,27 @@
 <Story asChild name="Document file with an extracted excerpt">
   <PaletteRowStoryFrame>
     <PaletteResultRow result={STORY_EXCERPT_FILE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Link with a stored image">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_LINK} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Link with an unreachable image">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow
+      result={{ ...STORY_LINK, thumbnailUrl: "https://example.invalid/thumb.webp" }}
+      {onSelect}
+    />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Link without an image or match">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_PLAIN_LINK} {onSelect} />
   </PaletteRowStoryFrame>
 </Story>
 

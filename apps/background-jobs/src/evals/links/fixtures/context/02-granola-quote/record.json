@@ -1,0 +1,32 @@
+{
+  "provider": "granola",
+  "externalRef": "granola:note:not_8fKq2LmZt4RwYp",
+  "url": "https://notes.granola.ai/d/not_8fKq2LmZt4RwYp",
+  "title": "Pricing sync with sales",
+  "description": null,
+  "state": null,
+  "authorName": "Priya Nair",
+  "details": {
+    "provider": "granola",
+    "identifier": "not_8fKq2LmZt4RwYp",
+    "url": "https://notes.granola.ai/d/not_8fKq2LmZt4RwYp",
+    "title": "Pricing sync with sales",
+    "description": "Pricing sync with sales\n\nAttendees: Priya Nair, Marcus Bell, Ines Duarte\n\nWhere deals stall\nMost stalled deals reach legal review and then sit. Deals stall at the contract step because procurement asks for a monthly option, and the annual discount does not help them get approval. Marcus has lost three deals this quarter at that point.\n\nAnnual discount\nRaising the annual discount from 15 to 20 percent moved nothing in the last test. Ines thinks the discount only matters once a buyer already has budget.\n\nNext steps\nMarcus to send the three lost deals with their procurement notes. Priya to draft a monthly plan with a small premium for review next week.",
+    "noteId": "not_8fKq2LmZt4RwYp",
+    "startedAt": "2026-09-24T15:00:00.000Z",
+    "durationMinutes": 45,
+    "attendees": [
+      {
+        "name": "Priya Nair"
+      },
+      {
+        "name": "Marcus Bell"
+      },
+      {
+        "name": "Ines Duarte"
+      }
+    ],
+    "folderNames": ["Pricing"]
+  },
+  "body": "Pricing sync with sales\n\nAttendees: Priya Nair, Marcus Bell, Ines Duarte\n\nWhere deals stall\nMost stalled deals reach legal review and then sit. Deals stall at the contract step because procurement asks for a monthly option, and the annual discount does not help them get approval. Marcus has lost three deals this quarter at that point.\n\nAnnual discount\nRaising the annual discount from 15 to 20 percent moved nothing in the last test. Ines thinks the discount only matters once a buyer already has budget.\n\nNext steps\nMarcus to send the three lost deals with their procurement notes. Priya to draft a monthly plan with a small premium for review next week."
+}

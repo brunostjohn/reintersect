@@ -1,0 +1,19 @@
+{
+  "circle": "Finance",
+  "title": "Q4 travel budget",
+  "host": {
+    "replyIndex": 1
+  },
+  "messages": [
+    {
+      "author": "Elena",
+      "body": "Travel for Q4 is already at 80 percent of the budget because of the Lisbon offsite. Should non-customer trips be frozen until January, or can the team absorb a few more?",
+      "sharesLink": false
+    },
+    {
+      "author": "Sam",
+      "body": "Also, here's that soup recipe I mentioned at lunch.",
+      "sharesLink": true
+    }
+  ]
+}

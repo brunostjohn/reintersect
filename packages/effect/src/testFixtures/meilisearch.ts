@@ -17,6 +17,7 @@ import type {
   CommentsIndexDocument,
   DecisionsIndexDocument,
   EntitiesIndexDocument,
+  LinksIndexDocument,
   MeiliIndexName,
   MembersIndexDocument,
   MemoriesIndexDocument,
@@ -58,6 +59,7 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
     getAgentConversations: Effect.Effect<
       MeilisearchTestIndexDocuments<AgentConversationsIndexDocument>
     >;
+    getLinks: Effect.Effect<MeilisearchTestIndexDocuments<LinksIndexDocument>>;
     getWaitedTaskUids: Effect.Effect<number[]>;
     getWaitedTaskTimeouts: Effect.Effect<Array<Duration.DurationInput | undefined>>;
     getDocumentIds: (indexName: MeiliIndexName) => Effect.Effect<ReadonlyArray<string>>;
@@ -109,6 +111,7 @@ const MeilisearchTestStateLive = Layer.effect(
     const agentMessages = createMeilisearchTestIndexDocuments<AgentMessagesIndexDocument>();
     const agentConversations =
       createMeilisearchTestIndexDocuments<AgentConversationsIndexDocument>();
+    const links = createMeilisearchTestIndexDocuments<LinksIndexDocument>();
     const waitedTaskUids: number[] = [];
     const waitedTaskTimeouts: Array<Duration.DurationInput | undefined> = [];
     const documentIds = yield* Ref.make(
@@ -123,6 +126,7 @@ const MeilisearchTestStateLive = Layer.effect(
         emptyDocumentIdsEntry("assets"),
         emptyDocumentIdsEntry("agentMessages"),
         emptyDocumentIdsEntry("agentConversations"),
+        emptyDocumentIdsEntry("links"),
       ),
     );
     const searchRequests = yield* Ref.make<ReadonlyArray<MultiSearchQuery>>([]);
@@ -179,6 +183,7 @@ const MeilisearchTestStateLive = Layer.effect(
       getAssets: Effect.succeed(assets),
       getAgentMessages: Effect.succeed(agentMessages),
       getAgentConversations: Effect.succeed(agentConversations),
+      getLinks: Effect.succeed(links),
       getWaitedTaskUids: Effect.succeed(waitedTaskUids),
       getWaitedTaskTimeouts: Effect.succeed(waitedTaskTimeouts),
       getDocumentIds,
@@ -347,6 +352,11 @@ const MeilisearchTestService = Layer.effect(
       agentConversations: createMeilisearchTestIndexEffects({
         getDocs: meili.getAgentConversations,
         indexName: "agentConversations",
+        state,
+      }),
+      links: createMeilisearchTestIndexEffects({
+        getDocs: meili.getLinks,
+        indexName: "links",
         state,
       }),
     };

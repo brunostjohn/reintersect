@@ -36,7 +36,7 @@ export const searchAnswerText = Effect.fn("search.answer.generate")(function* ({
   orgId,
   query,
   route,
-  sources: { candidates, facts, passages, people },
+  sources: { candidates, facts, links, passages, people },
 }: SearchAnswerTextOptions) {
   const customEmoji = yield* resolveCustomEmojiLegend({
     orgId,
@@ -58,11 +58,12 @@ export const searchAnswerText = Effect.fn("search.answer.generate")(function* ({
     instructions: undefined,
     model: route.model,
     modelProvider: route.modelProvider,
-    prompt: buildAnswerPrompt({ customEmoji, facts, passages, people, query }),
+    prompt: buildAnswerPrompt({ customEmoji, facts, links, passages, people, query }),
     promptRef: SEARCH_ANSWER_PROMPT_REF,
     properties: {
       feature: SEARCH_ANSWER_NAME,
       fact_count: facts.length,
+      link_count: links.length,
       passage_count: passages.length,
       person_count: people.length,
       prompt_version: SEARCH_ANSWER_PROMPT_VERSION,

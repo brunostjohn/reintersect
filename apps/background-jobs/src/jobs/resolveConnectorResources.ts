@@ -2,6 +2,7 @@ import type { Prisma } from "@reintersect/database";
 import type { ConnectorResourceOutcome } from "#memory/connectorResourceResolve";
 import { FetchHttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
+import { WEB_PAGE_MAX_ATTEMPTS } from "@reintersect/effect/links";
 import { GRANOLA_SHARE_URL_PREFIX } from "@reintersect/effect/schema";
 import { Array, Clock, Duration, Effect, HashSet, Record, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
@@ -53,13 +54,23 @@ export const ResolveConnectorResources = createJob({
         ...(organizationId === undefined ? {} : { organizationId }),
         goneAt: null,
         OR: [
-          { syncedAt: null },
-          { syncedAt: { lt: staleBefore } },
           {
-            syncedAt: { lt: trackedBefore },
-            OR: [{ provenance: { some: {} } }, { postResources: { some: {} } }],
+            provider: { in: ["Github", "Linear", "Granola"] },
+            OR: [
+              { syncedAt: null },
+              { syncedAt: { lt: staleBefore } },
+              {
+                syncedAt: { lt: trackedBefore },
+                OR: [{ provenance: { some: {} } }, { postResources: { some: {} } }],
+              },
+              granolaWithoutShareUrl(trackedBefore),
+            ],
           },
-          granolaWithoutShareUrl(trackedBefore),
+          {
+            provider: { in: ["Web", "Reintersect"] },
+            syncedAt: null,
+            resolveAttempts: { lt: WEB_PAGE_MAX_ATTEMPTS },
+          },
         ],
       },
       select: CONNECTOR_RESOURCE_CANDIDATE_SELECT,

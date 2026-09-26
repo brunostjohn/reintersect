@@ -1,0 +1,9 @@
+{
+  "decision": "write",
+  "quoteRequired": false,
+  "mustMentionThread": ["illustrations", "heavier"],
+  "mustMentionPage": ["thin", "drawings", "percent"],
+  "names": ["Siobhán", "Zoë"],
+  "forbiddenPhrases": [],
+  "critical": false
+}

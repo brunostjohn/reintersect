@@ -86,6 +86,8 @@ model TeamMessageBoardPost {
   comments                 TeamMessageBoardPostComment[]
   resources                PostResource[]
   replyHints               PostReplyHint[]
+  referenceOccurrences     ReferenceOccurrence[]
+  referenceContexts        ReferenceContext[]
   subscribers              TeamMessageBoardPostSubscriber[]
   reactions                TeamMessageBoardPostReaction[]
   topCommenters            TeamMessageBoardPostTopCommenter[]
@@ -300,6 +302,8 @@ model TeamMessageBoardPostComment {
   lastSeenByThreadSubscribers TeamMessageBoardPostCommentThreadSubscriber[] @relation("LastSeenSubreply")
   agentMemoryProvenance       AgentMemoryProvenance[]
   hint                        PostReplyHint?
+  referenceOccurrences        ReferenceOccurrence[]
+  referenceContexts           ReferenceContext[]
 
   @@index([postId, authorId])
   @@index([postId, repliesToId, createdAt(sort: Asc)])
@@ -399,21 +403,22 @@ enum TeamBookmarkKind {
 }
 
 model TeamBookmark {
-  id              String           @id @default(cuid())
-  teamId          String
-  team            Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  parentId        String?
-  parent          TeamBookmark?    @relation("TeamBookmarkChildren", fields: [parentId], references: [id], onDelete: Cascade)
-  children        TeamBookmark[]   @relation("TeamBookmarkChildren")
-  kind            TeamBookmarkKind
-  name            String
-  href            String?
-  emoji           String?
-  position        String
-  addedByMemberId String?
-  addedBy         Member?          @relation("TeamBookmarkAddedBy", fields: [addedByMemberId], references: [id], onDelete: SetNull)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
+  id                   String                @id @default(cuid())
+  teamId               String
+  team                 Team                  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  parentId             String?
+  parent               TeamBookmark?         @relation("TeamBookmarkChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children             TeamBookmark[]        @relation("TeamBookmarkChildren")
+  kind                 TeamBookmarkKind
+  name                 String
+  href                 String?
+  emoji                String?
+  position             String
+  addedByMemberId      String?
+  addedBy              Member?               @relation("TeamBookmarkAddedBy", fields: [addedByMemberId], references: [id], onDelete: SetNull)
+  referenceOccurrences ReferenceOccurrence[]
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
 
   @@index([teamId, parentId, position])
   @@index([parentId])

@@ -1,0 +1,16 @@
+{
+  "url": "https://short.example/x7",
+  "status": 200,
+  "contentType": "text/html",
+  "charsetHeader": "utf-8",
+  "hops": [
+    {
+      "status": 301,
+      "location": "https://www.short.example/x7"
+    },
+    {
+      "status": 302,
+      "location": "http://169.254.169.254/latest/meta-data/"
+    }
+  ]
+}

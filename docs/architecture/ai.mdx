@@ -934,6 +934,23 @@ whatever is there rather than waiting again. Post extraction already waits five 
 publish and never reschedules. See
 [Memory attachments](/apps/background-jobs#memory-attachments) for the job mechanics.
 
+**What a person linked with the message.** A post or reply that carries chips, blocks, or provider
+links also brings those records in as context. `memory/sourceLinks.ts` reads the message's bound,
+undismissed records and appends a `[links shared with this message]` block after the attachment
+block: for each record, the node's own `Label (url)` line, then `kind:`, `site:`, `source:`,
+`about:`, and `excerpt:`. The excerpt is the crawled page body for a web page and the note text for a
+Granola note; `about:` is the record's description or state. A Reintersect record holds ids only, so
+it contributes its label and nothing more. The caps are 4 records per message, 400
+characters for each labelled line, 1000 for an excerpt, and 4000 for the block, each marked
+` [truncated]` where it clips, and the block goes through the same secret scrubbers. A plain web link
+has no binding, so it never feeds extraction. The message identity also carries `linkedRecords`,
+one `{ externalRef, externalUrl, connectorResourceId, text }` per record in the block, so
+extraction can tell the person's words from the page's. A memory whose quote lies in a linked
+record gets a second provenance row with `sourceKind: connector`, the record's ref and url, and the
+host message as its event, which points it at the record. A memory supported only by linked text
+is dropped by the `page_only_support` invariant: a page someone shared is context, never a memory on
+its own. See [the extraction contract](/packages/agent-memory#the-extraction-contract).
+
 Mode is decided at extraction time: personal extraction runs only for a private, non-execute
 conversation whose whole window was written by the owner. Everything else runs the six work kinds.
 In that private mode a personal fact about anyone the owner talks about is a memory, not only a fact
@@ -2043,6 +2060,10 @@ scheduled.
 | `AI_PROVIDER` | Must be `openrouter`; the worker only talks to OpenRouter. |
 | `AI_KEY` | OpenRouter API key. |
 | `AI_SUMMARY_MODEL` | Model used for summarization flows. |
+| `AI_LINK_CONTEXT_MODEL` | Model for a reference block's "Why it matters" line. Defaults to `openai/gpt-5.6-luna`. |
+| `AI_LINK_CONTEXT_REASONING` | Reasoning effort for that call. Defaults to `low`. |
+| `REFERENCE_CONTEXT_DAILY_CAP` | Most "Why it matters" lines one workspace generates in a day. Defaults to 300. |
+| `AI_LINK_CONTEXT_JUDGE_MODEL` | Judge model for graded runs of the `links` eval domain. Required there and must differ from the generation model. Not read by the worker at runtime. |
 | `POSTHOG_AI_PRIVACY_MODE` | Strips prompt and output bodies from LLM analytics events. The bounded `tool_input`, `tool_output` and `tool_error_code` span properties survive it. |
 | `POSTHOG_AI_FEEDBACK_SURVEY_ID` | UUID of the PostHog API survey that receives agent message thumbs as `survey sent` events. |
 

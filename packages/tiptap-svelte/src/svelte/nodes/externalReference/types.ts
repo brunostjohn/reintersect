@@ -6,15 +6,32 @@ import type {
   LinearIssueSearchFilter,
   LinearIssueSearchResults,
 } from "@reintersect/effect/schema";
-import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
+import type { ExternalReferenceAttrs, ReferenceDisplay } from "@reintersect/tiptap/isomorphic";
 import type { CreateQueryOptions } from "@tanstack/svelte-query";
 
 export type ExternalReferenceProvider = ExternalReferenceTarget["provider"];
 
+export type ReferenceInsertSource = "paste_url" | "paste_identifier" | "search";
+
+export type ReferenceInsertMethod = "keyboard" | "pointer" | "escape" | "outside" | "typed_through";
+
+export interface ReferenceInsertedEvent {
+  provider: ExternalReferenceProvider;
+  source: ReferenceInsertSource;
+  display: ReferenceDisplay;
+  method?: ReferenceInsertMethod;
+}
+
 export interface ExternalReferenceAdapter {
-  onReferenceInserted?: (event: {
+  onReferenceInserted?: (event: ReferenceInsertedEvent) => void;
+  onReferenceDisplayChanged?: (event: {
     provider: ExternalReferenceProvider;
-    source: "paste_url" | "paste_identifier" | "search";
+    from: ReferenceDisplay;
+    to: ReferenceDisplay;
+  }) => void;
+  onReferencePreviewOpened?: (event: {
+    provider: ExternalReferenceProvider;
+    surface: "chip";
   }) => void;
   settingsHref: (provider: ExternalReferenceProvider) => string | undefined;
   accountSettingsHref: (provider: ExternalReferenceProvider) => string | undefined;
@@ -29,10 +46,22 @@ export interface ExternalReferenceAdapter {
   resolve: (target: ExternalReferenceTarget) => Promise<ExternalReferenceDetails>;
   requestRefresh?: (target: ExternalReferenceTarget) => Promise<void>;
   scopeKey: (provider?: ExternalReferenceProvider) => string;
+  appOrigins?: ReadonlyArray<string>;
+  parseAppUrl?: (url: URL) => ExternalReferenceTarget | undefined;
 }
+
+export interface ReferenceFallback {
+  readonly title: string;
+  readonly description?: string;
+  readonly siteName?: string;
+  readonly publishedAt?: string;
+}
+
+export type ReferenceEditAction = "block" | "link" | "copy" | "remove";
 
 export interface ExternalReferenceProps extends ExternalReferenceAttrs {
   label?: string;
   class?: string;
   editable?: boolean;
+  onAction?: (action: ReferenceEditAction) => void;
 }

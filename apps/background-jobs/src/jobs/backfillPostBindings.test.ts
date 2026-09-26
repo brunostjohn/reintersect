@@ -23,6 +23,7 @@ import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { BackfillPostBindings } from "#jobs/backfillPostBindings";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
+import { SearchSyncScheduler } from "#services/searchSync";
 import { AiGenerationTestLayer } from "#testFixtures/aiGeneration";
 
 const LINKING_POST_ID = "backfill-bindings-linking-post";
@@ -81,6 +82,16 @@ const testLayer = Layer.mergeAll(
     scheduleMemoryConsolidation: () => Effect.void,
     scheduleConnectorWriteBack: () => Effect.void,
     scheduleResourceWriteBack: () => Effect.void,
+    scheduleReferenceContext: () => Effect.void,
+    scheduleReferenceContextRefresh: () => Effect.void,
+  }),
+  Layer.succeed(SearchSyncScheduler, {
+    scheduleAgentConversationMessagesSync: () => Effect.void,
+    schedulePostSync: () => Effect.void,
+    schedulePostDecisionSync: () => Effect.void,
+    scheduleMemorySync: () => Effect.void,
+    scheduleAssetSync: () => Effect.void,
+    scheduleLinkSync: () => Effect.void,
   }),
 );
 
@@ -176,7 +187,7 @@ describe("BackfillPostBindings", () => {
   );
 
   it.effect(
-    "keeps the mention pass and leaves the derived kinds alone while the extras are turned off",
+    "keeps the mention pass, rebinds resources and leaves the derived kinds alone while the extras are turned off",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -196,7 +207,7 @@ describe("BackfillPostBindings", () => {
           yield* db.postLink.count({ where: { fromPostId: LINKING_POST_ID, kind: "mention" } }),
         ).toBe(1);
         expect(yield* db.postLink.count({ where: { kind: { not: "mention" } } })).toBe(0);
-        expect(yield* db.postResource.count({ where: { postId: RESOURCE_POST_ID } })).toBe(1);
+        expect(yield* db.postResource.count({ where: { postId: RESOURCE_POST_ID } })).toBe(0);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 120_000 },
   );

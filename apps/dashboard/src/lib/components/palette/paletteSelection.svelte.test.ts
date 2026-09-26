@@ -2,6 +2,7 @@ import type {
   ActionSearchResult,
   DecisionSearchResult,
   FileSearchResult,
+  LinkSearchResult,
   PostSearchResult,
   SearchResult,
 } from "$lib/search/types";
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   settle: vi.fn(),
   goto: vi.fn(() => Promise.resolve()),
   mutate: vi.fn(() => Promise.resolve()),
+  openUrl: vi.fn(),
   start: vi.fn(() => Promise.resolve("started")),
   toastError: vi.fn(),
 }));
@@ -35,6 +37,10 @@ vi.mock("$lib/components/agents/hooks/useStartAgentConversation.svelte", () => (
     ready: true,
     start: mocks.start,
   }),
+}));
+vi.mock(import("$lib/utils"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  openUrlInNewContext: mocks.openUrl,
 }));
 vi.mock("./paletteState.svelte", () => ({ paletteState: { close: mocks.close } }));
 vi.mock("$lib/components/dialogHandoff.svelte", () => ({
@@ -73,6 +79,19 @@ const file: FileSearchResult = {
   mimeType: "image/png",
   assetKind: "image",
   caption: null,
+};
+
+const link: LinkSearchResult = {
+  key: resultKey("link", "resource-1"),
+  kind: "link",
+  id: "resource-1",
+  title: "Introducing runes",
+  context: "Svelte",
+  url: "https://svelte.dev/blog/runes",
+  host: "svelte.dev",
+  siteName: "Svelte",
+  webPageId: "page-1",
+  connectorResourceId: "resource-1",
 };
 
 const action = (run: () => void): ActionSearchResult => ({
@@ -165,6 +184,7 @@ describe("destinationOf", () => {
     ["file in an agent chat", { ...file, conversationId: "chat-1" }, "/base/agents/chat-1"],
     ["file without a destination", file, undefined],
     ["post without a circle", { ...post, circleSlug: "" }, undefined],
+    ["link", link, "https://svelte.dev/blog/runes"],
   ])("routes a %s", (_name, result, expected) => {
     expect(destinationOf(result)).toBe(expected);
   });
@@ -187,6 +207,10 @@ describe("selectionRecordOf", () => {
       postId: "post-3",
     });
     expect(selectionRecordOf(file)).toEqual({ type: "file", fileUploadId: "upload-1" });
+  });
+
+  it("records a link by its type alone", () => {
+    expect(selectionRecordOf(link)).toEqual({ type: "link" });
   });
 
   it("never records the ask row", () => {
@@ -216,6 +240,23 @@ describe("useSelectResult", () => {
       mocks.goto.mock.invocationCallOrder[0] ?? 0,
     );
     expect(mocks.close).toHaveBeenCalledOnce();
+    dispose();
+  });
+
+  it("opens a link in a new context, closes, then records the pick", async () => {
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(link, { query: "runes", phase: "hybrid" });
+
+    expect(mocks.openUrl).toHaveBeenCalledExactlyOnceWith("https://svelte.dev/blog/runes");
+    expect(mocks.goto).not.toHaveBeenCalled();
+    expect(mocks.close).toHaveBeenCalledOnce();
+    expect(mocks.mutate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "link", query: "runes", surface: "palette" }),
+    );
+    expect(mocks.openUrl.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.mutate.mock.invocationCallOrder[0] ?? 0,
+    );
     dispose();
   });
 

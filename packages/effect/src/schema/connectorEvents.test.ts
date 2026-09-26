@@ -32,6 +32,14 @@ import {
   parseLinearCycleRef,
   parseLinearIssueRef,
   parseLinearProjectRef,
+  parseReintersectAgentRef,
+  parseReintersectDecisionRef,
+  parseReintersectPostRef,
+  parseWebRef,
+  reintersectAgentRef,
+  reintersectDecisionRef,
+  reintersectPostRef,
+  webRef,
 } from "./connectorEvents";
 import { connectorResourceRefDetails } from "./connectorResources";
 
@@ -165,6 +173,10 @@ describe("connectorProviderOfRef", () => {
       expect(connectorProviderOfRef(ref)).toStrictEqual(Option.some("Linear"));
     }
     expect(connectorProviderOfRef("granola:note:note_1")).toStrictEqual(Option.some("Granola"));
+    expect(connectorProviderOfRef("web:https://example.com/a")).toStrictEqual(Option.some("Web"));
+    expect(connectorProviderOfRef("reintersect:post:post_1")).toStrictEqual(
+      Option.some("Reintersect"),
+    );
     expect(connectorProviderOfRef("notion:page:1")).toStrictEqual(Option.none());
     expect(connectorProviderOfRef("")).toStrictEqual(Option.none());
   });
@@ -443,5 +455,42 @@ describe("connectorResourceRefDetails", () => {
       identifier: "ABC-123",
       commentId: "cmt_1",
     });
+  });
+});
+
+describe("web and Reintersect reference round trips", () => {
+  it("keeps the normalized url after the web prefix", () => {
+    const ref = webRef("https://example.com/a?b=1");
+
+    expect(ref).toBe("web:https://example.com/a?b=1");
+    expect(parseWebRef(ref)).toStrictEqual(Option.some("https://example.com/a?b=1"));
+  });
+
+  it.each(["web:", "web:ftp://example.com", "github:repo:acme/widgets"])(
+    "rejects %s as a web reference",
+    (ref) => {
+      expect(parseWebRef(ref)).toStrictEqual(Option.none());
+    },
+  );
+
+  it("round trips each Reintersect kind", () => {
+    expect(reintersectPostRef("post_1")).toBe("reintersect:post:post_1");
+    expect(parseReintersectPostRef(reintersectPostRef("post_1"))).toStrictEqual(
+      Option.some("post_1"),
+    );
+    expect(reintersectDecisionRef("dec_1")).toBe("reintersect:decision:dec_1");
+    expect(parseReintersectDecisionRef(reintersectDecisionRef("dec_1"))).toStrictEqual(
+      Option.some("dec_1"),
+    );
+    expect(reintersectAgentRef("conv_1")).toBe("reintersect:agent:conv_1");
+    expect(parseReintersectAgentRef(reintersectAgentRef("conv_1"))).toStrictEqual(
+      Option.some("conv_1"),
+    );
+  });
+
+  it("keeps the Reintersect kinds apart", () => {
+    expect(parseReintersectPostRef(reintersectDecisionRef("dec_1"))).toStrictEqual(Option.none());
+    expect(parseReintersectDecisionRef(reintersectAgentRef("conv_1"))).toStrictEqual(Option.none());
+    expect(parseReintersectAgentRef(reintersectPostRef("post_1"))).toStrictEqual(Option.none());
   });
 });

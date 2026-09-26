@@ -38,7 +38,7 @@ const conversationCandidate: SearchAnswerCitation = {
   date: CONVERSATION_DATE,
 };
 
-const candidates = HashMap.make(
+const candidates: HashMap.HashMap<string, SearchAnswerCitation> = HashMap.make(
   ["m:mem_1", memoryCandidate],
   ["m:mem_2", flagCandidate],
   ["c:post_1", conversationCandidate],
@@ -76,6 +76,15 @@ const memories = [
     text: "Bruno owns billing.",
   },
 ];
+
+const link = {
+  connectorResourceId: "resource_1",
+  siteName: "Svelte",
+  snippet: "Runes are symbols that influence the compiler.",
+  title: "Introducing runes",
+  url: "https://svelte.dev/blog/runes",
+  webPageId: "page_1",
+};
 
 const scope = { kind: "workspace" as const, organizationId: "org_1" };
 
@@ -118,6 +127,25 @@ const person: FoundPerson = {
 };
 
 describe("searchAnswerCitations", () => {
+  it("maps an l: key back to its link citation", () => {
+    const linkCandidate: SearchAnswerCitation = {
+      kind: "link",
+      connectorResourceId: "resource_1",
+      webPageId: "page_1",
+      url: "https://svelte.dev/blog/runes",
+      title: "Introducing runes",
+      siteName: "Svelte",
+    };
+
+    const { answer, citations } = searchAnswerCitations({
+      answer: "Runes replace stores [l:resource_1] [m:mem_1].",
+      candidates: HashMap.set(candidates, "l:resource_1", linkCandidate),
+    });
+
+    expect(answer).toBe("Runes replace stores.");
+    expect(citations).toStrictEqual([linkCandidate, memoryCandidate]);
+  });
+
   it("strips the markers and keeps every cited candidate once, in order", () => {
     const { answer, citations } = searchAnswerCitations({
       answer:
@@ -131,10 +159,53 @@ describe("searchAnswerCitations", () => {
 });
 
 describe("searchAnswerSources", () => {
+  it("offers every found link as an l: line and cites it back as a link", () => {
+    const sources = searchAnswerSources({
+      conversations: [],
+      decisions: HashMap.empty(),
+      links: [link, { ...link, connectorResourceId: "resource_2", snippet: "" }],
+      memories: [],
+      people: [],
+      teamSlugs: HashMap.empty(),
+    });
+
+    expect(sources.links).toStrictEqual([
+      {
+        id: "resource_1",
+        siteName: "Svelte",
+        snippet: "Runes are symbols that influence the compiler.",
+        title: "Introducing runes",
+      },
+      { id: "resource_2", siteName: "Svelte", snippet: "", title: "Introducing runes" },
+    ]);
+    expect(HashMap.get(sources.candidates, "l:resource_1")).toStrictEqual(
+      Option.some({
+        kind: "link",
+        connectorResourceId: "resource_1",
+        webPageId: "page_1",
+        url: "https://svelte.dev/blog/runes",
+        title: "Introducing runes",
+        siteName: "Svelte",
+        snippet: "Runes are symbols that influence the compiler.",
+      }),
+    );
+    expect(HashMap.get(sources.candidates, "l:resource_2")).toStrictEqual(
+      Option.some({
+        kind: "link",
+        connectorResourceId: "resource_2",
+        webPageId: "page_1",
+        url: "https://svelte.dev/blog/runes",
+        title: "Introducing runes",
+        siteName: "Svelte",
+      }),
+    );
+  });
+
   it("pairs every retrieved source with its prompt line and its citation", () => {
     const sources = searchAnswerSources({
       conversations: [conversation],
       decisions: HashMap.empty(),
+      links: [],
       memories,
       people: [],
       teamSlugs: HashMap.empty(),
@@ -168,6 +239,7 @@ describe("searchAnswerSources", () => {
     const sources = searchAnswerSources({
       conversations: [],
       decisions: HashMap.make(["mem_1", decision]),
+      links: [],
       memories,
       people: [],
       teamSlugs: HashMap.empty(),
@@ -192,6 +264,7 @@ describe("searchAnswerSources", () => {
     const sources = searchAnswerSources({
       conversations: [],
       decisions: HashMap.make(["mem_other", decision]),
+      links: [],
       memories,
       people: [],
       teamSlugs: HashMap.empty(),
@@ -204,6 +277,7 @@ describe("searchAnswerSources", () => {
     const sources = searchAnswerSources({
       conversations: [{ ...conversation, conversationId: "post_1", kind: "post" }],
       decisions: HashMap.empty(),
+      links: [],
       memories: [],
       people: [],
       teamSlugs: HashMap.empty(),
@@ -217,6 +291,7 @@ describe("searchAnswerSources", () => {
     const sources = searchAnswerSources({
       conversations: [{ ...conversation, conversationId: "post_1", kind: "post" }],
       decisions: HashMap.empty(),
+      links: [],
       memories: [],
       people: [],
       teamSlugs: HashMap.make(["post_1", "engineering"]),
@@ -230,6 +305,7 @@ describe("searchAnswerSources", () => {
     const sources = searchAnswerSources({
       conversations: [],
       decisions: HashMap.empty(),
+      links: [],
       memories,
       people: [person],
       teamSlugs: HashMap.empty(),
@@ -258,6 +334,7 @@ describe("searchAnswerSources", () => {
     const sources = searchAnswerSources({
       conversations: [],
       decisions: HashMap.empty(),
+      links: [],
       memories: [],
       people: [{ ...person, relations: [] }],
       teamSlugs: HashMap.empty(),
@@ -271,6 +348,7 @@ describe("searchAnswerSources", () => {
     const sources = searchAnswerSources({
       conversations: [],
       decisions: HashMap.empty(),
+      links: [],
       memories: [{ ...personFact, sources: [] }],
       people: [person],
       teamSlugs: HashMap.empty(),

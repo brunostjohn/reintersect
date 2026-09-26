@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
 import { makeExternalReferenceNode } from "#isomorphic/externalReference/attrs.ts";
+import { makeReferenceBlockNode } from "#isomorphic/externalReference/referenceBlock.ts";
 import { documentNode, paragraphNode, textNode, textParagraphNode } from "./contentBuilders";
 import {
   getContentStatus,
@@ -11,8 +12,10 @@ import {
   getMentionedAgentConversations,
   getMentionedPersonIds,
   getMentionedPostIds,
+  getReferenceNodes,
   hasInteractiveNode,
   hasPlaceholderNode,
+  proseText,
   trimJsonContent,
 } from "./contentHelpers";
 import { makeCustomEmojiNode } from "./customEmoji/attrs";
@@ -299,6 +302,81 @@ describe("contentHelpers", () => {
 
       expect(getExternalReferenceAttrs(content)).toStrictEqual([pullRequest]);
       expect(getExternalReferenceAttrs()).toStrictEqual([]);
+    });
+
+    it("matches blocks as well as chips and still collects each url once", () => {
+      const content = documentNode([
+        makeReferenceBlockNode(issue),
+        paragraphNode([makeExternalReferenceNode(issue), makeExternalReferenceNode(pullRequest)]),
+      ]);
+
+      expect(getExternalReferenceAttrs(content)).toStrictEqual([issue, pullRequest]);
+      expect(hasInteractiveNode(documentNode([makeReferenceBlockNode(pullRequest)]))).toBe(true);
+    });
+  });
+
+  describe("getReferenceNodes", () => {
+    const pullRequest = {
+      provider: "github" as const,
+      identifier: "acme/repo#123",
+      url: "https://github.com/acme/repo/pull/123",
+      title: "Cap the memory window",
+    };
+    const issue = {
+      provider: "linear" as const,
+      identifier: "REI-123",
+      url: "https://linear.app/acme/issue/REI-123/fix",
+      title: null,
+    };
+
+    it("lists every chip and block in document order without deduping", () => {
+      const first = documentNode([
+        paragraphNode([textNode("See "), makeExternalReferenceNode(pullRequest)]),
+        makeReferenceBlockNode(issue),
+      ]);
+      const second = documentNode([
+        makeReferenceBlockNode(pullRequest),
+        { type: "referenceBlock", attrs: { provider: "github" } },
+      ]);
+
+      expect(getReferenceNodes(first, null, second)).toStrictEqual([
+        { provider: "github", url: pullRequest.url, title: pullRequest.title, form: "chip" },
+        { provider: "linear", url: issue.url, title: null, form: "block" },
+        { provider: "github", url: pullRequest.url, title: pullRequest.title, form: "block" },
+      ]);
+    });
+  });
+
+  describe("proseText", () => {
+    it("keeps what the author wrote and drops references, mentions, media and bare links", () => {
+      const url = "https://example.com/a";
+      const content = documentNode([
+        paragraphNode([
+          textNode("Read "),
+          makeExternalReferenceNode({
+            provider: "linear",
+            identifier: "REI-123",
+            url: "https://linear.app/acme/issue/REI-123/fix",
+            title: null,
+          }),
+          textNode(" with "),
+          { type: "mention", attrs: { id: "member-1", itemType: "person", text: "Ada" } },
+          textNode(" "),
+          { type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] },
+          textNode(" and "),
+          { type: "text", text: "this page", marks: [{ type: "link", attrs: { href: url } }] },
+        ]),
+        { type: "image", attrs: { id: "image-1" } },
+        makeReferenceBlockNode({
+          provider: "github",
+          identifier: "acme/repo#123",
+          url: "https://github.com/acme/repo/pull/123",
+          title: "Cap the memory window",
+        }),
+        textParagraphNode("Second line"),
+      ]);
+
+      expect(proseText(content, null)).toBe("Read  with   and this page\nSecond line");
     });
   });
 

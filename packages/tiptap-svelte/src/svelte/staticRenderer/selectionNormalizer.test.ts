@@ -75,6 +75,42 @@ describe("read-only mention selection", () => {
     unregister();
   });
 
+  it("expands a selection that ends inside a reference block to the whole block", () => {
+    document.body.innerHTML = `
+      <div id="container">
+        <p id="paragraph">before</p>
+        <div data-type="referenceBlock" data-provider="linear" data-identifier="REI-123">
+          <h3 id="title">Fix retries</h3>
+          <p>Retries back off now.</p>
+        </div>
+        <p>after</p>
+      </div>
+    `;
+    const container = document.querySelector<HTMLElement>("#container");
+    const beforeText = document.querySelector("#paragraph")?.firstChild;
+    const titleText = document.querySelector("#title")?.firstChild;
+    const block = document.querySelector<HTMLElement>('[data-type="referenceBlock"]');
+    const selection = document.getSelection();
+    if (!(container && beforeText && titleText && block && selection)) {
+      throw new Error("block fixture failed to mount");
+    }
+    selection.removeAllRanges();
+    const unregister = registerReadOnlyMentionSelection(container);
+    const range = document.createRange();
+    range.setStart(beforeText, 2);
+    range.setEnd(titleText, 3);
+    selection.addRange(range);
+
+    document.dispatchEvent(new Event("selectionchange"));
+
+    const repaired = selection.getRangeAt(0);
+    const blockIndex = Array.from(container.childNodes).indexOf(block);
+    expect(repaired.endContainer).toBe(container);
+    expect(repaired.endOffset).toBe(blockIndex + 1);
+    expect(block.getAttribute("data-rei-selected")).toBe("");
+    unregister();
+  });
+
   it("replaces Chromium's clipped triple-click range with the full text block", () => {
     const { afterText, container, paragraph, selection } = setup();
     const clipped = document.createRange();

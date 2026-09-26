@@ -26,6 +26,7 @@ const testLayer = Layer.mergeAll(
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
+    scheduleLinkSync: () => Effect.void,
     schedulePostSync: (postId: string) =>
       Effect.sync(() => {
         scheduled.push(`sync:${postId}`);

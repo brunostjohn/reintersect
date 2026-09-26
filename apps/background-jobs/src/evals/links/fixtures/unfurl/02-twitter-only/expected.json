@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "title": "Growing tomatoes on a small balcony",
+    "description": "Sun, water and which herbs share a pot.",
+    "siteName": null,
+    "image": "https://images.greenbalcony.example/tomatoes.jpg",
+    "canonicalUrl": null,
+    "favicon": "https://greenbalcony.example/favicon.ico",
+    "type": null
+  },
+  "excerpt": {
+    "startsWith": "Tomatoes want more sun",
+    "maxChars": 1000
+  },
+  "failure": null,
+  "route": "html"
+}

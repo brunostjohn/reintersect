@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "title": "Tomatoes without the https image",
+    "description": null,
+    "siteName": null,
+    "image": null,
+    "canonicalUrl": null,
+    "favicon": "https://greenbalcony.example/favicon.ico",
+    "type": null
+  },
+  "excerpt": {
+    "startsWith": "Tomatoes want more sun",
+    "maxChars": 1000
+  },
+  "failure": null,
+  "route": "html"
+}

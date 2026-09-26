@@ -22,7 +22,7 @@
   const registered = $derived(referenceProviders[provider]);
   const providerName = $derived(registered.label);
   const settings = $derived(registered.settingsCopy);
-  const copy = $derived(registered.cardCopy);
+  const copy = $derived(registered.cardCopy(reference.attrs));
   const objectName = $derived(copy.objectName);
   const typeLabel = $derived(registered.typeLabel(reference.attrs));
   const identity = $derived(

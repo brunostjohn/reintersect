@@ -22,13 +22,25 @@ import {
 import {
   agentConversationTypingRedisKey,
   agentConversationViewingRedisKey,
+  connectorLinkOfTarget,
   parseConnectorResourceUrl,
+  parseReintersectReferenceLocation,
   REALTIME_ACTIVITY_VIEWING_TTL,
   snapshotOfReferenceDetails,
 } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { textDocument } from "@reintersect/tiptap/isomorphic";
-import { Cause, Clock, Duration, Effect, Layer, ManagedRuntime, Option, Schedule } from "effect";
+import {
+  Cause,
+  Clock,
+  Duration,
+  Effect,
+  Layer,
+  ManagedRuntime,
+  Match,
+  Option,
+  Schedule,
+} from "effect";
 import { shortId } from "$e2e/fixtures/shortId";
 import { loginAs } from "$e2e/fixtures/users";
 
@@ -1237,6 +1249,20 @@ export const createTestWorkspaceIntegrationRow = async ({
     };
   }).pipe(TestRuntime.runPromise);
 
+const connectorLinkOfDetails = (details: ExternalReferenceDetails) =>
+  Match.value(details).pipe(
+    Match.when({ provider: "web" }, ({ identifier, url }) =>
+      Option.some(connectorLinkOfTarget({ provider: "web", kind: "page", identifier, url })),
+    ),
+    Match.when({ provider: "reintersect" }, ({ url }) =>
+      Option.map(
+        Option.fromNullable(parseReintersectReferenceLocation(url)),
+        connectorLinkOfTarget,
+      ),
+    ),
+    Match.orElse(({ url }) => parseConnectorResourceUrl(url ?? "")),
+  );
+
 interface WriteTestConnectorResourceInfo {
   details: ExternalReferenceDetails;
   organizationId: string;
@@ -1252,7 +1278,7 @@ export const writeTestConnectorResource = async ({
 }: WriteTestConnectorResourceInfo) =>
   Effect.gen(function* () {
     const db = yield* PrismaService;
-    const link = yield* parseConnectorResourceUrl(details.url ?? "");
+    const link = yield* connectorLinkOfDetails(details);
     const snapshot = snapshotOfReferenceDetails(details);
     const record = {
       url: snapshot.url,

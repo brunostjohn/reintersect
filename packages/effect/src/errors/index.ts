@@ -7,6 +7,7 @@ export * from "./expo";
 export * from "./generic";
 export * from "./imageTransform";
 export * from "./integrations";
+export * from "./linkFetch";
 export * from "./localModelCredentials";
 export * from "./loops";
 export * from "./meilisearch";

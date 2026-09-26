@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "title": "What a quiet launch taught us",
+    "description": "One metric, one month, and why the shared link beat the email invite.",
+    "siteName": "Field Notes",
+    "image": "https://cdn.fieldnotes.example/covers/quiet-launch.png",
+    "canonicalUrl": "https://fieldnotes.example/posts/quiet-launch",
+    "favicon": "https://fieldnotes.example/icons/icon-32.png",
+    "type": "article"
+  },
+  "excerpt": {
+    "startsWith": "Quiet launches work best",
+    "maxChars": 1000
+  },
+  "failure": null,
+  "route": "html"
+}

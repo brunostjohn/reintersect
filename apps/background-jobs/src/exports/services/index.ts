@@ -11,6 +11,7 @@ export { GithubCoding } from "#services/githubCoding";
 export { MemoryRepositoryAccessLive } from "#services/memoryRepositoryAccess";
 export { SearchSyncScheduler } from "#services/searchSync";
 export { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
+export { WebPageCrawlSchedulerLive } from "#services/webPageCrawlScheduler";
 export * from "./agentTaskContinuations";
 export * from "./agentTasks";
 export * from "./backgroundJobs";

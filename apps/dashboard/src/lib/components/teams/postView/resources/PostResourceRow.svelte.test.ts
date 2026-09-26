@@ -19,6 +19,7 @@ const ISSUE: ResourceRow = {
   stateType: "started",
   stateColor: "#f2c94c",
   synced: true,
+  details: undefined,
   group: "linked",
   chip: "linked",
   reason: null,
@@ -39,6 +40,28 @@ const FILE: ResourceRow = {
     "github:file:reintersect/reintersect:18b4a776e2a51d1cd7368cb73fc3510b4843a994:apps/background-jobs/src/memory/profile.ts",
   url: "https://github.com/reintersect/reintersect/blob/18b4a776e2a51d1cd7368cb73fc3510b4843a994/apps/background-jobs/src/memory/profile.ts",
   title: "profile.ts",
+  state: null,
+  stateType: null,
+  stateColor: null,
+};
+
+const WEB_PAGE: ResourceRow = {
+  ...ISSUE,
+  provider: "Web",
+  externalRef: "web:https://vercel.com/blog/ai-sdk-6",
+  url: "https://vercel.com/blog/ai-sdk-6",
+  title: "AI SDK 6",
+  state: null,
+  stateType: null,
+  stateColor: null,
+};
+
+const DECISION: ResourceRow = {
+  ...ISSUE,
+  provider: "Reintersect",
+  externalRef: "reintersect:decision:decision_alarm",
+  url: "https://app.reintersect.com/circles/platform/conversation/post_runbook#decision-decision_alarm",
+  title: "Hold the replica alarm at ninety seconds",
   state: null,
   stateType: null,
   stateColor: null,
@@ -136,6 +159,7 @@ describe("PostResourceRow insert into reply", () => {
     expect(capture).toHaveBeenCalledWith("external_reference_inserted", {
       provider: "linear",
       source: "resource_ledger",
+      display: "chip",
     });
   });
 
@@ -150,5 +174,41 @@ describe("PostResourceRow insert into reply", () => {
       type: "externalReference",
       attrs: { provider: "linear", identifier: "PLT-418", url: ISSUE.url, title: ISSUE.title },
     });
+  });
+});
+
+describe("PostResourceRow web and Reintersect rows", () => {
+  it("leads a web row with the page host and opens it as a link", async () => {
+    await renderRow({ row: WEB_PAGE });
+
+    const link = screen.getByRole("link");
+    const text = link.textContent?.replace(/\s+/gu, " ").trim() ?? "";
+
+    expect(text).toBe("vercel.com AI SDK 6");
+    expect(link.getAttribute("href")).toBe(WEB_PAGE.url);
+
+    await openMenu(WEB_PAGE);
+
+    expect(screen.getAllByRole("menuitem")[0]?.textContent?.trim()).toBe("Open link");
+  });
+
+  it("leads a Reintersect row with its title and never its id or kind", async () => {
+    await renderRow({ row: DECISION });
+
+    const link = screen.getByRole("link");
+
+    expect(link.textContent).not.toContain("Decision ");
+    expect(link.textContent).toContain(DECISION.title);
+    expect(link.textContent).not.toContain("decision_alarm");
+
+    await openMenu(DECISION);
+
+    expect(screen.getAllByRole("menuitem")[0]?.textContent?.trim()).toBe("Open decision");
+  });
+
+  it("draws the provider glyph instead of an integration logo", async () => {
+    await renderRow({ row: WEB_PAGE });
+
+    expect(screen.getByRole("link").querySelector("svg")).not.toBeNull();
   });
 });

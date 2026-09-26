@@ -1,7 +1,7 @@
 import type { SearchAnswer } from "@reintersect/backend/schema";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import SearchAnswerCard from "./SearchAnswerCard.svelte";
+import SearchAnswerCard from "./SearchAnswerCardHarness.test.svelte";
 
 const TRUNCATED_SNIPPET =
   "- **Ownership:** Fabia Becaus owns billing and invoicing, and the **dunning ema";
@@ -67,6 +67,16 @@ const memoryCitation = {
   sourceLabel: "Conversation: Billing handover",
   text: "The platform circle owns billing and invoicing.",
   permalink: "/circles/platform/conversation/billing",
+} as const;
+
+const linkCitation = {
+  kind: "link",
+  connectorResourceId: "resource-1",
+  webPageId: "page-1",
+  url: "https://stripe.com/docs/billing/revenue-recovery",
+  title: "Revenue recovery",
+  siteName: "Stripe",
+  snippet: "Smart retries recover failed payments before dunning emails go out.",
 } as const;
 
 const answer = (overrides: Partial<SearchAnswer> = {}): SearchAnswer => ({
@@ -167,6 +177,7 @@ describe("SearchAnswerCard", () => {
       citation_count: 2,
       memory_citation_count: 1,
       conversation_citation_count: 1,
+      link_citation_count: 0,
       latency_ms: 820,
       model_provider: "AnthropicClaudeCode",
       prompt_version: "search-answer-1",
@@ -296,6 +307,50 @@ describe("SearchAnswerCard", () => {
 
     expect(onOpen).toHaveBeenCalledOnce();
     expect(capture).not.toHaveBeenCalled();
+  });
+
+  it("renders a link citation as a plain title link beside its snippet", () => {
+    render(SearchAnswerCard, {
+      answer: answer({ citations: [linkCitation] }),
+      onOpen,
+      query: QUERY,
+      retry,
+      state: "populated",
+    });
+
+    const link = screen.getByRole("link", { name: /Revenue recovery/ });
+
+    expect(link.getAttribute("href")).toBe(linkCitation.url);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.dataset.provider).toBeUndefined();
+    expect(screen.getByText("Link · Stripe")).toBeTruthy();
+    expect(screen.getByText(linkCitation.snippet)).toBeTruthy();
+  });
+
+  it("counts link citations and captures the one a member opens", async () => {
+    render(SearchAnswerCard, {
+      answer: answer({ citations: [memoryCitation, linkCitation] }),
+      onOpen,
+      query: QUERY,
+      retry,
+      state: "populated",
+    });
+
+    expect(capture).toHaveBeenCalledWith(
+      "search_answer_shown",
+      expect.objectContaining({ citation_count: 2, link_citation_count: 1 }),
+    );
+    capture.mockClear();
+
+    await fireEvent.click(screen.getByRole("link", { name: /Revenue recovery/ }));
+
+    expect(capture).toHaveBeenCalledExactlyOnceWith("search_answer_clicked", {
+      citation_kind: "link",
+      position: 1,
+      query_length: QUERY.length,
+      search_surface: "palette",
+    });
+    expect(onOpen).toHaveBeenCalledOnce();
   });
 
   it("captures the citation a member opens", async () => {

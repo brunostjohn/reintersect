@@ -3,20 +3,25 @@ import { Option } from "effect";
 import {
   ATTACHMENT_IMAGE_WIDTHS,
   allEntityVariantKeys,
+  allLinkVariantKeys,
   attachmentVariantKey,
   attachmentVariantPrefix,
   attachmentWidths,
   cdnPrefixesForStage,
   downloadWidth,
   entityVariantKey,
+  FAVICON_IMAGE_WIDTHS,
   IMAGE_VARIANT_FORMATS,
   isRasterImageMimeType,
   LADDER_REVISION,
+  LINK_IMAGE_WIDTHS,
   modelInputWidth,
   type PlannedVariant,
   planVariants,
   selectVariant,
   stripKnownCdnPrefixes,
+  webFaviconKey,
+  webPageImageKey,
 } from "./index";
 
 const ORIGINAL_KEY = "uploads/team123/photo.png";
@@ -26,6 +31,14 @@ const shapes = (plan: readonly PlannedVariant[]) =>
 
 const stillPlan = (width: number) =>
   planVariants({ context: "attachment", source: { width, animated: false } });
+
+const linkPlan = (width: number, animated = false) =>
+  planVariants({ context: "link", source: { width, animated } });
+
+const faviconPlan = (width: number) =>
+  planVariants({ context: "favicon", source: { width, animated: false } });
+
+const CONTENT_HASH = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 describe("LADDER_REVISION", () => {
   it("starts at one", () => {
@@ -179,6 +192,39 @@ describe("planVariants", () => {
   });
 });
 
+describe("planVariants for links", () => {
+  it("exposes the link and favicon rungs", () => {
+    expect(LINK_IMAGE_WIDTHS).toStrictEqual([320, 768, 1536]);
+    expect(FAVICON_IMAGE_WIDTHS).toStrictEqual([32, 64]);
+  });
+
+  it.each([
+    [100, ["avif@100", "webp@100", "jpeg@100"]],
+    [320, ["avif@320", "webp@320", "jpeg@320"]],
+    [500, ["avif@320", "webp@320", "avif@500", "webp@500", "jpeg@500"]],
+    [1200, ["avif@320", "webp@320", "avif@768", "webp@768", "avif@1200", "webp@1200", "jpeg@1200"]],
+    [1536, ["avif@320", "webp@320", "avif@768", "webp@768", "avif@1536", "webp@1536", "jpeg@1536"]],
+    [4000, ["avif@320", "webp@320", "avif@768", "webp@768", "avif@1536", "webp@1536", "jpeg@1536"]],
+  ])("plans a %ipx link image", (width, expected) => {
+    expect(shapes(linkPlan(width))).toStrictEqual(expected);
+  });
+
+  it("renders an animated link image as the same still ladder", () => {
+    expect(linkPlan(1200, true)).toStrictEqual(linkPlan(1200));
+    expect(linkPlan(1200, true).some(({ animated }) => animated)).toBe(false);
+  });
+
+  it.each([
+    [16, ["webp@32"]],
+    [32, ["webp@32"]],
+    [48, ["webp@32"]],
+    [64, ["webp@32", "webp@64"]],
+    [512, ["webp@32", "webp@64"]],
+  ])("plans webp favicons for a %ipx source", (width, expected) => {
+    expect(shapes(faviconPlan(width))).toStrictEqual(expected);
+  });
+});
+
 describe("selectVariant", () => {
   const plan = stillPlan(3000);
 
@@ -242,6 +288,30 @@ describe("selectVariant", () => {
     );
   });
 
+  it("clamps a small link request up to the first rung", () => {
+    expect(selectVariant({ plan: linkPlan(2000), width: 96, format: "avif" })).toStrictEqual(
+      Option.some({ width: 320, format: "avif", animated: false, fit: "width" }),
+    );
+    expect(selectVariant({ plan: linkPlan(2000), width: 96, format: "jpeg" })).toStrictEqual(
+      Option.some({ width: 1536, format: "jpeg", animated: false, fit: "width" }),
+    );
+  });
+
+  it("clamps favicon requests down to the widest rung that fits", () => {
+    expect(selectVariant({ plan: faviconPlan(128), width: 48, format: "webp" })).toStrictEqual(
+      Option.some({ width: 32, format: "webp", animated: false, fit: "width" }),
+    );
+    expect(selectVariant({ plan: faviconPlan(128), width: 16, format: "webp" })).toStrictEqual(
+      Option.some({ width: 32, format: "webp", animated: false, fit: "width" }),
+    );
+    expect(selectVariant({ plan: faviconPlan(128), width: 256, format: "webp" })).toStrictEqual(
+      Option.some({ width: 64, format: "webp", animated: false, fit: "width" }),
+    );
+    expect(selectVariant({ plan: faviconPlan(128), width: 64, format: "jpeg" })).toStrictEqual(
+      Option.none(),
+    );
+  });
+
   it("returns none when no rung matches the format", () => {
     expect(
       selectVariant({ plan: planVariants({ context: "banner" }), width: 512, format: "jpeg" }),
@@ -285,6 +355,33 @@ describe("variant keys", () => {
 
   it("lists every banner variant key", () => {
     expect(allEntityVariantKeys(ORIGINAL_KEY, "banner")).toHaveLength(6);
+  });
+});
+
+describe("web image keys", () => {
+  it("keys a web page image by page and the first 16 hex of its content hash", () => {
+    expect(webPageImageKey({ webPageId: "page1", contentHash: CONTENT_HASH })).toBe(
+      "web/pages/page1/0123456789abcdef",
+    );
+  });
+
+  it("keys a favicon by favicon and the first 16 hex of its content hash", () => {
+    expect(webFaviconKey({ faviconId: "icon1", contentHash: CONTENT_HASH })).toBe(
+      "web/favicons/icon1/0123456789abcdef",
+    );
+  });
+
+  it("lists every link variant key for the source width", () => {
+    const originalKey = webPageImageKey({ webPageId: "page1", contentHash: CONTENT_HASH });
+
+    expect(allLinkVariantKeys(originalKey, 500)).toStrictEqual([
+      `${originalKey}__v/w320.avif`,
+      `${originalKey}__v/w320.webp`,
+      `${originalKey}__v/w500.avif`,
+      `${originalKey}__v/w500.webp`,
+      `${originalKey}__v/w500.jpeg`,
+    ]);
+    expect(allLinkVariantKeys(originalKey, 4000)).toHaveLength(7);
   });
 });
 

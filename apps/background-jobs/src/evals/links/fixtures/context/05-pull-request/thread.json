@@ -1,0 +1,19 @@
+{
+  "circle": "Web",
+  "title": "Search feels slow on big workspaces",
+  "host": {
+    "replyIndex": 1
+  },
+  "messages": [
+    {
+      "author": "Ines",
+      "body": "On workspaces with a few thousand conversations, the search box takes two or three seconds before anything shows up. Small workspaces are fine.",
+      "sharesLink": false
+    },
+    {
+      "author": "Felix",
+      "body": "This pull request should help, it went up yesterday evening.",
+      "sharesLink": true
+    }
+  ]
+}

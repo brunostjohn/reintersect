@@ -9,9 +9,7 @@ import {
   Composio,
   DrizzleClientLive,
   DrizzleLive,
-  GithubReferences,
   IntegrationsLive,
-  LinearIssues,
   LivePrismaLayer,
   Loops,
   MarketingService,
@@ -26,7 +24,6 @@ import {
   Stripe,
   UserModelCredentials,
   WaitTokens,
-  WorkspaceIntegrationsLive,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { effectDevTools } from "@reintersect/effect/utils";
@@ -36,6 +33,12 @@ import { Cause, Channel, type Effect, Layer, ManagedRuntime, Sink, Stream } from
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
 import { NodeInspectSymbol } from "effect/Inspectable";
 import { LoggerLayer } from "#log";
+import {
+  ConnectorResourcesLayer,
+  GithubReferencesLayer,
+  LinearIssuesLayer,
+  WorkspaceIntegrationsLayer,
+} from "#referenceLayers";
 import { effectOpenTelemetry, SentryLayer } from "#sentry";
 import { RateLimiterRedisLayer } from "#services/rateLimiter";
 
@@ -44,18 +47,6 @@ const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
 const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;
 const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
   Layer.provide(Layer.mergeAll(AttioService.Default, LoopsLayer, PrismaLayer, S3Service.Default)),
-);
-
-const WorkspaceIntegrationsLayer = WorkspaceIntegrationsLive.pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      RedisClientService.Default,
-      PrismaLayer,
-      FetchHttpClient.layer,
-      Composio.Default,
-      AnalyticsLayer,
-    ),
-  ),
 );
 
 export const MainLiveUnmemoized = Layer.mergeAll(
@@ -99,12 +90,9 @@ export const MainLiveUnmemoized = Layer.mergeAll(
     ),
   ),
   WorkspaceIntegrationsLayer,
-  GithubReferences.Default.pipe(
-    Layer.provide(Layer.mergeAll(PrismaLayer, WorkspaceIntegrationsLayer, FetchHttpClient.layer)),
-  ),
-  LinearIssues.Default.pipe(
-    Layer.provide(Layer.mergeAll(PrismaLayer, WorkspaceIntegrationsLayer, FetchHttpClient.layer)),
-  ),
+  GithubReferencesLayer,
+  LinearIssuesLayer,
+  ConnectorResourcesLayer,
 );
 
 const RuntimeLive = MainLiveUnmemoized.pipe(

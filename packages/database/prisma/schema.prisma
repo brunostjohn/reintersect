@@ -10,7 +10,7 @@ generator zero {
   skipBuilder   = true
   skipDeclare   = true
   enumAsUnion   = true
-  excludeTables = ["OpenAICodexAuth", "AnthropicClaudeCodeAuth", "GithubIntegrationAuth", "LinearIntegrationAuth", "WorkspaceGithubIntegrationAuth", "WorkspaceLinearIntegrationAuth", "TeamMessageBoardPostDecisionRunPrivate", "AgentEnvironmentVariableSecret", "AppStreamSecret", "MemberAgentConversationCodingCommandEnvironment", "MemberAgentConversationCodingSandboxSecret", "AgentMemoryConversationCursor", "AgentMemoryPostCursor", "AgentMemoryEntity", "AgentMemoryRelation", "AgentMemoryEntityAlias", "AgentCodingSessionEvent", "FileUploadDerivative", "AgentMemoryContradiction", "MemberAgentInitiation", "ConnectorWriteBack", "WorkspaceGranolaIntegrationAuth"]
+  excludeTables = ["OpenAICodexAuth", "AnthropicClaudeCodeAuth", "GithubIntegrationAuth", "LinearIntegrationAuth", "WorkspaceGithubIntegrationAuth", "WorkspaceLinearIntegrationAuth", "TeamMessageBoardPostDecisionRunPrivate", "AgentEnvironmentVariableSecret", "AppStreamSecret", "MemberAgentConversationCodingCommandEnvironment", "MemberAgentConversationCodingSandboxSecret", "AgentMemoryConversationCursor", "AgentMemoryPostCursor", "AgentMemoryEntity", "AgentMemoryRelation", "AgentMemoryEntityAlias", "AgentCodingSessionEvent", "FileUploadDerivative", "AgentMemoryContradiction", "MemberAgentInitiation", "ConnectorWriteBack", "WorkspaceGranolaIntegrationAuth", "WebPage", "WebPageContent", "WebFavicon", "ReferenceOccurrence"]
   output        = "../generatedZero"
 }
 

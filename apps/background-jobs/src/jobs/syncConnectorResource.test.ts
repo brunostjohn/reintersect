@@ -11,6 +11,7 @@ import {
   LinearIssues,
   WorkspaceIntegrations,
 } from "@reintersect/effect/services";
+import { ReferenceProvidersTestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
 import { Effect, Layer, Option, TestClock } from "effect";
 import { afterEach, vi } from "vitest";
@@ -77,6 +78,8 @@ const SchedulingStub = Layer.succeed(ConnectorScheduling, {
   scheduleMemoryConsolidation: () => Effect.void,
   scheduleConnectorWriteBack: () => Effect.void,
   scheduleResourceWriteBack: () => Effect.void,
+  scheduleReferenceContext: () => Effect.void,
+  scheduleReferenceContextRefresh: () => Effect.void,
 });
 
 const dbLayer = createAllDbsLayer({ seed: true });
@@ -91,6 +94,7 @@ const fetcherLayers = Layer.mergeAll(
   GranolaReferences.Default.pipe(
     Layer.provide(Layer.merge(providerDependencies, granolaClientLayer)),
   ),
+  ReferenceProvidersTestLayer,
 );
 
 const testLayer = Layer.mergeAll(

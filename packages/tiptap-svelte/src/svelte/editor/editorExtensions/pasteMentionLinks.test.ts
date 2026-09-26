@@ -24,6 +24,7 @@ const createPasteEvent = (text: string) => {
 const createEditor = (
   resolveLink: (url: URL) => Promise<ReturnType<typeof makeMentionNode> | undefined> | undefined,
   content = "<p></p>",
+  deferToReferences?: (url: URL) => boolean,
 ) => {
   const editor = new Editor({
     content,
@@ -32,7 +33,7 @@ const createEditor = (
       StarterKit.configure({ link: false }),
       Link,
       Mention().baseNodeCreate(),
-      PasteMentionLinks.configure({ resolveLink }),
+      PasteMentionLinks.configure({ resolveLink, deferToReferences }),
     ],
   });
   editors.push(editor);
@@ -152,6 +153,20 @@ describe("pasted mention links", () => {
         { type: "text", text: "next" },
       ]);
     });
+  });
+
+  it("defers a URL the reference paste claims before inserting anything", () => {
+    const resolveLink = vi.fn(() => Promise.resolve(postMention));
+    const deferToReferences = vi.fn((url: URL) => url.pathname.includes("/conversation/"));
+    const { editor, paste } = createEditor(resolveLink, "<p></p>", deferToReferences);
+
+    const { event, handled } = paste(POST_URL);
+
+    expect(handled).toBe(false);
+    expect(event.defaultPrevented).toBe(false);
+    expect(deferToReferences).toHaveBeenCalledWith(new URL(POST_URL));
+    expect(resolveLink).not.toHaveBeenCalled();
+    expect(editor.getText()).toBe("");
   });
 
   it("leaves unrecognized URLs to the normal paste pipeline", () => {

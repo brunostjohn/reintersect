@@ -875,6 +875,8 @@ const LINKED_REF = "linear:issue:PLT-418";
 const LINKED_URL = "https://linear.app/reintersect/issue/PLT-418";
 const RELATED_REF = "github:pr:reintersect/dashboard#1612";
 const RELATED_URL = "https://github.com/reintersect/dashboard/pull/1612";
+const WEB_REF = "web:https://example.com/launch-notes";
+const WEB_URL = "https://example.com/launch-notes";
 
 const brunoCtx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
 const austinCtx = { memberId: AUSTIN_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: AUSTIN_USER_ID };
@@ -891,7 +893,7 @@ interface SeedResourceOptions {
 
 const seedConnectorResource = Effect.fn("test.seedConnectorResource")(function* (
   externalRef: string,
-  provider: "Github" | "Linear",
+  provider: "Github" | "Linear" | "Web",
   url: string,
 ) {
   const db = yield* PrismaService;
@@ -906,7 +908,7 @@ const seedConnectorResource = Effect.fn("test.seedConnectorResource")(function* 
       title: "Ledger the resources block",
       description: "",
       state: "started",
-      details: { _tag: provider === "Github" ? "github" : "linear" },
+      details: { _tag: provider.toLowerCase() },
     },
     update: {},
   });
@@ -945,7 +947,7 @@ const setCircleRole = Effect.fn("test.setCircleRole")(function* (
 
 interface DismissOverrides {
   externalRef?: string;
-  provider?: "Github" | "Linear";
+  provider?: "Github" | "Linear" | "Web";
   url?: string;
 }
 
@@ -1013,6 +1015,31 @@ describe("[zero.client] post.dismissResource", () => {
         expect(resource.provider).toBe("Github");
         expect(resource.dismissedAt).not.toBeNull();
         expect(resource.dismissedById).toBe(BRUNO_MEMBER_ID);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "writes a tombstone for a related web page",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* seedConnectorResource(WEB_REF, "Web", WEB_URL);
+
+        yield* dismiss(brunoCtx, testPostId(0), {
+          externalRef: WEB_REF,
+          provider: "Web",
+          url: WEB_URL,
+        });
+
+        const resource = yield* db.postResource.findFirstOrThrow({
+          where: { postId: testPostId(0), externalRef: WEB_REF },
+        });
+
+        expect(resource.boundBy).toBe("dismissed");
+        expect(resource.provider).toBe("Web");
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

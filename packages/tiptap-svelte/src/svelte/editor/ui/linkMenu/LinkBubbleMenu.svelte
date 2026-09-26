@@ -130,5 +130,12 @@
   options={floatingOptions}
   pluginKey="linkBubbleMenu"
 >
-  <LinkPopoverBlock {onClose} onClear={onUnsetLink} url={menuLinkUrl} onSave={onSetLink} />
+  <LinkPopoverBlock
+    {editor}
+    range={menuRange}
+    {onClose}
+    onClear={onUnsetLink}
+    url={menuLinkUrl}
+    onSave={onSetLink}
+  />
 </BubbleMenuWrapper>

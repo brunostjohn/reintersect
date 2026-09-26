@@ -1,0 +1,10 @@
+{
+  "decision": "skip",
+  "quoteRequired": false,
+  "mustMentionThread": [],
+  "mustMentionPage": [],
+  "names": [],
+  "forbiddenPhrases": [],
+  "critical": false,
+  "skipReasons": ["thread_too_thin", "nothing_to_add"]
+}

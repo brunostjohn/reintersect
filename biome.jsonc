@@ -20,6 +20,7 @@
       "!**/generatedDrizzle",
       "!**/storybook-static",
       "!**/src/paraglide",
+      "!**/evals/links/fixtures/unfurl/**/page.html",
       "!.agents/skills/impeccable/scripts",
       "!**/.impeccable/hook.cache.json",
       "!**/.expo",

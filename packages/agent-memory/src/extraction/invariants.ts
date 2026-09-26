@@ -30,6 +30,7 @@ export const MEMORY_VALIDATION_SEVERITIES = {
   member_supersede_not_allowed: "repairable",
   third_party_kind: "repairable",
   unsupported_memory: "repairable",
+  page_only_support: "normalisable",
   quote_not_verbatim: "normalisable",
   quote_contains_secret: "normalisable",
   valid_until_unsupported: "normalisable",
@@ -460,3 +461,25 @@ export const toolEvidenceIssues = ({
       ]
     : [];
 };
+
+export interface MemoryQuoteSupport {
+  readonly inLinkedRecord: boolean;
+  readonly inOwnWords: boolean;
+}
+
+export interface MemoryPageOnlySupportOptions {
+  readonly path: MemoryValidationPath;
+  readonly supports: ReadonlyArray<MemoryQuoteSupport>;
+}
+
+export const pageOnlySupportIssues = ({ path, supports }: MemoryPageOnlySupportOptions) =>
+  issueWhen(
+    Array.isNonEmptyReadonlyArray(supports) &&
+      Array.every(supports, ({ inLinkedRecord, inOwnWords }) => inLinkedRecord && !inOwnWords),
+    {
+      code: "page_only_support",
+      path: [...path, "sources"],
+      message:
+        "A shared link is context, so a memory needs the person's own words and not only the linked page",
+    },
+  );

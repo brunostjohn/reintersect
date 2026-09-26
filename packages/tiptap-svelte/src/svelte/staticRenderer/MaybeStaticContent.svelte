@@ -1,13 +1,20 @@
+<script module lang="ts">
+  import type { PresetType } from "#svelte/editor/presets/index.ts";
+
+  const LINK_PREVIEW_TYPES = new Set<PresetType>(["posts", "comments", "decisions"]);
+</script>
+
 <script lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import type { HTMLAttributes } from "svelte/elements";
-  import type { PresetConfig, PresetType } from "#svelte/editor/presets/index.ts";
+  import type { PresetConfig } from "#svelte/editor/presets/index.ts";
   import type { ImageColumn } from "#svelte/nodes/image/pictureSources.ts";
   import { hasInteractiveNode } from "@reintersect/tiptap/isomorphic";
   import "./tiptap.css";
   import { provideImageGallery } from "#svelte/nodes/image/gallery/context.svelte.ts";
   import GalleryHost from "#svelte/nodes/image/gallery/GalleryHost.svelte";
   import { setImageColumn } from "#svelte/nodes/image/imageColumn.ts";
+  import LinkPreviewHost from "#svelte/nodes/linkPreview/LinkPreviewHost.svelte";
   import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import { handleCanonicalCopy } from "./copyCanonicalizer";
   import InteractiveContent from "./InteractiveContent.svelte";
@@ -43,6 +50,9 @@
   const interactive = useRichContentInteractive();
   const gallery = provideImageGallery();
   setImageColumn(() => imageColumn);
+  const linkPreview = $derived(interactive.current && LINK_PREVIEW_TYPES.has(type));
+  let element = $state<HTMLDivElement | null>(null);
+
   const observeReadOnlySelection = $derived(
     interactive.current
       ? (container: HTMLElement) => registerReadOnlyMentionSelection(container)
@@ -67,7 +77,14 @@
   };
 </script>
 
-<div {@attach observeReadOnlySelection} {...rest} class={className} {oncopy} {onmouseup}>
+<div
+  bind:this={element}
+  {@attach observeReadOnlySelection}
+  {...rest}
+  class={className}
+  {oncopy}
+  {onmouseup}
+>
   {#if renderer === "interactive"}
     <InteractiveContent {content} {type} {config} class="read-only" />
   {:else}
@@ -80,3 +97,6 @@
 </div>
 
 <GalleryHost {gallery} />
+{#if linkPreview}
+  <LinkPreviewHost root={element} />
+{/if}

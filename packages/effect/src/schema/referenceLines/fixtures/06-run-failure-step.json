@@ -1,0 +1,69 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "github",
+    "kind": "run",
+    "identifier": "reintersect/reintersect#run-18231940211",
+    "url": "https://github.com/reintersect/reintersect/actions/runs/18231940211",
+    "title": "CI #4812",
+    "description": null,
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "runId": 18231940211,
+    "runNumber": 4812,
+    "workflowName": "CI",
+    "status": "completed",
+    "conclusion": "failure",
+    "event": "pull_request",
+    "actor": "brunostjohn",
+    "headBranch": "rei-fancy-links",
+    "headSha": "f33d5e275a1c0b9e8d7f6a5b4c3d2e1f00112233",
+    "startedAt": "2026-09-25T13:20:00.000Z",
+    "completedAt": "2026-09-25T13:29:00.000Z",
+    "durationMs": 540000,
+    "pullRequest": 1712,
+    "jobs": [
+      {
+        "jobId": 1,
+        "name": "Lint",
+        "status": "completed",
+        "conclusion": "success",
+        "startedAt": "2026-09-25T13:20:00.000Z",
+        "completedAt": "2026-09-25T13:21:00.000Z",
+        "durationMs": 60000,
+        "failedStep": null
+      },
+      {
+        "jobId": 2,
+        "name": "Unit tests",
+        "status": "completed",
+        "conclusion": "failure",
+        "startedAt": "2026-09-25T13:20:00.000Z",
+        "completedAt": "2026-09-25T13:29:00.000Z",
+        "durationMs": 540000,
+        "failedStep": "Run unit tests"
+      },
+      {
+        "jobId": 3,
+        "name": "Build",
+        "status": "completed",
+        "conclusion": "cancelled",
+        "startedAt": "2026-09-25T13:20:00.000Z",
+        "completedAt": "2026-09-25T13:29:00.000Z",
+        "durationMs": 540000,
+        "failedStep": null
+      }
+    ],
+    "totalJobs": 3,
+    "jobsUnavailable": false,
+    "updatedAt": "2026-09-25T13:29:00.000Z",
+    "attempt": 1,
+    "headCommitMessage": "feat(effect): link image ladders"
+  },
+  "expected": {
+    "text": "Failed at Run unit tests",
+    "tone": "failure",
+    "live": false,
+    "since": "2026-09-25T13:29:00.000Z"
+  }
+}

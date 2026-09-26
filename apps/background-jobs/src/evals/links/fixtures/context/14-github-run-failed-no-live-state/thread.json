@@ -1,0 +1,19 @@
+{
+  "circle": "Engineering",
+  "title": "Nightly build red again",
+  "host": {
+    "replyIndex": 1
+  },
+  "messages": [
+    {
+      "author": "Aoife",
+      "body": "The nightly build broke again last night. Is this the same timezone problem as last week, or something new? I'd rather not rerun it blindly.",
+      "sharesLink": false
+    },
+    {
+      "author": "Kenji",
+      "body": "Here's the run from last night.",
+      "sharesLink": true
+    }
+  ]
+}

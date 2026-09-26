@@ -136,6 +136,22 @@
 
 <Story
   asChild
+  name="Links"
+  play={async () => {
+    await expect(await palette().findByText("Introducing runes")).toBeVisible();
+    await userEvent.click(palette().getByRole("radio", { name: "Links" }));
+    await expect(palette().getByRole("radio", { name: "Links" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(await palette().findByText("Zero docs: queries")).toBeVisible();
+  }}
+>
+  <PaletteStoryFrame query="palette"><CommandPalette /></PaletteStoryFrame>
+</Story>
+
+<Story
+  asChild
   name="Typo"
   parameters={{ docs: { description: { story: "Pages still match with a typo in the query." } } }}
   play={async () => {

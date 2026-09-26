@@ -167,6 +167,7 @@ const StubsLayer = Layer.mergeAll(
     scheduleAssetSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
+    scheduleLinkSync: () => Effect.void,
     scheduleMemorySync: (memoryId: string) =>
       Effect.sync(() => {
         syncedMemoryIds.push(memoryId);

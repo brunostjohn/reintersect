@@ -7,6 +7,15 @@ export type BookmarkRow = QueryResultType<typeof queries.teamBookmarks.forCircle
 
 export type BookmarkKind = BookmarkRow["kind"];
 
+export type BookmarkResourceRow = QueryResultType<typeof queries.connectorResources.byRefs>[number];
+
+export type BookmarkResource = Pick<BookmarkResourceRow, "externalRef" | "details">;
+
+export interface BookmarkFavicon {
+  readonly id: string;
+  readonly key: string;
+}
+
 export type BookmarkDropPosition = DropPosition | "nest";
 
 export type BookmarkMoveMethod = "drag" | "menu";

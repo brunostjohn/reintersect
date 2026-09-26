@@ -150,6 +150,16 @@ const detailsKind = (details: ConnectorResourceDetails): ExecutionResourceKind =
       ),
     ),
     Match.tag("granola", () => "note" as const),
+    Match.tag("web", () => "web page" as const),
+    Match.tag("reintersect", (reintersect) =>
+      Match.value(reintersect).pipe(
+        Match.discriminatorsExhaustive("kind")({
+          post: () => "conversation" as const,
+          decision: () => "decision" as const,
+          agent: () => "agent chat" as const,
+        }),
+      ),
+    ),
     Match.exhaustive,
   );
 
@@ -306,7 +316,7 @@ export const loadExecutionResources = Effect.fn("ai.executionResources.load")(fu
   } satisfies ExecutionBriefOptions;
 });
 
-export const EXECUTION_LEDGER_KINDS = [...EXECUTION_RESOURCE_KINDS, "conversation"] as const;
+export const EXECUTION_LEDGER_KINDS = EXECUTION_RESOURCE_KINDS;
 
 export type ExecutionLedgerEntryKind = (typeof EXECUTION_LEDGER_KINDS)[number];
 

@@ -17,8 +17,17 @@ import {
   linearProjectRef,
   parseGranolaDocumentRef,
   parseGranolaNoteRef,
+  reintersectAgentRef,
+  reintersectDecisionRef,
+  reintersectPostRef,
+  webRef,
 } from "./connectorEvents";
-import { isGranolaNoteIdentifier, parseExternalReferenceUrl } from "./externalReferences";
+import {
+  isGranolaNoteIdentifier,
+  parseExternalReferenceUrl,
+  parseReintersectReferenceLocation,
+  parseWebReferenceUrl,
+} from "./externalReferences";
 
 export type AddressedExternalReferenceTarget = ExternalReferenceTarget & { readonly url: string };
 
@@ -57,26 +66,49 @@ const granolaRefOfTarget = (target: Extract<ExternalReferenceTarget, { provider:
     : granolaDocumentRef(target.identifier);
 };
 
+const reintersectRefOfTarget = Match.type<
+  Extract<ExternalReferenceTarget, { provider: "reintersect" }>
+>().pipe(
+  Match.discriminatorsExhaustive("kind")({
+    post: ({ identifier }) => reintersectPostRef(identifier),
+    decision: ({ identifier }) => reintersectDecisionRef(identifier),
+    agent: ({ identifier }) => reintersectAgentRef(identifier),
+  }),
+);
+
 export const externalRefOfTarget = (target: ExternalReferenceTarget) =>
   Match.value(target).pipe(
     Match.discriminatorsExhaustive("provider")({
       github: githubRefOfTarget,
       linear: linearRefOfTarget,
       granola: granolaRefOfTarget,
+      web: ({ identifier }) => webRef(identifier),
+      reintersect: reintersectRefOfTarget,
     }),
   );
 
-export const integrationProviderOfTarget = Match.type<ExternalReferenceTarget["provider"]>().pipe(
+export const integrationProviderOfTarget = Match.type<"github" | "linear" | "granola">().pipe(
   Match.when("github", () => "Github" as const),
   Match.when("linear", () => "Linear" as const),
   Match.when("granola", () => "Granola" as const),
   Match.exhaustive,
 );
 
+export const connectorResourceProviderOfTarget = Match.type<
+  ExternalReferenceTarget["provider"]
+>().pipe(
+  Match.when("github", () => "Github" as const),
+  Match.when("linear", () => "Linear" as const),
+  Match.when("granola", () => "Granola" as const),
+  Match.when("web", () => "Web" as const),
+  Match.when("reintersect", () => "Reintersect" as const),
+  Match.exhaustive,
+);
+
 export const connectorLinkOfTarget = (
   target: AddressedExternalReferenceTarget,
 ): ConnectorResourceLink => ({
-  provider: integrationProviderOfTarget(target.provider),
+  provider: connectorResourceProviderOfTarget(target.provider),
   externalRef: externalRefOfTarget(target),
   url: target.url,
 });
@@ -98,10 +130,17 @@ const matchesStoredRef = (externalRef: string, target: ExternalReferenceTarget) 
   return derived === externalRef || granolaNoteAlias(externalRef, derived);
 };
 
-export const targetOfConnectorResource = ({ externalRef, provider, url }: ConnectorResourceLink) =>
+const targetOfUrl = ({ provider, url }: ConnectorResourceLink) =>
+  Match.value(provider).pipe(
+    Match.when("Web", () => parseWebReferenceUrl(url)),
+    Match.when("Reintersect", () => parseReintersectReferenceLocation(url)),
+    Match.orElse(() => parseExternalReferenceUrl(url)),
+  );
+
+export const targetOfConnectorResource = (link: ConnectorResourceLink) =>
   Option.filter(
-    Option.fromNullable(parseExternalReferenceUrl(url)),
+    Option.fromNullable(targetOfUrl(link)),
     (target) =>
-      integrationProviderOfTarget(target.provider) === provider &&
-      matchesStoredRef(externalRef, target),
+      connectorResourceProviderOfTarget(target.provider) === link.provider &&
+      matchesStoredRef(link.externalRef, target),
   );

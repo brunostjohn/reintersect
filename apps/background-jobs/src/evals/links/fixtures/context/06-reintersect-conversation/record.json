@@ -1,0 +1,32 @@
+{
+  "provider": "reintersect",
+  "externalRef": "reintersect:post:cm9onboard01",
+  "url": "https://app.reintersect.com/circles/product/posts/cm9onboard01",
+  "title": "Onboarding order for new workspaces",
+  "description": "Settled: create the first circle before inviting anyone, so invitations land somewhere with context. Mira to update the checklist copy once the new setup screens ship.",
+  "state": null,
+  "authorName": "Jonah Weiss",
+  "details": {
+    "provider": "reintersect",
+    "kind": "post",
+    "identifier": "cm9onboard01",
+    "url": "https://app.reintersect.com/circles/product/posts/cm9onboard01",
+    "title": "Onboarding order for new workspaces",
+    "description": "Settled: create the first circle before inviting anyone, so invitations land somewhere with context. Mira to update the checklist copy once the new setup screens ship.",
+    "access": "full",
+    "circleId": "cm9circle07",
+    "circleName": "Product",
+    "circleSlug": "product",
+    "circleEmoji": null,
+    "authorMemberId": "cm9member03",
+    "authorName": "Jonah Weiss",
+    "replyCount": 9,
+    "createdAt": "2026-09-08T10:00:00.000Z",
+    "lastActivityAt": "2026-09-10T16:00:00.000Z",
+    "decision": {
+      "decisionId": "cm9decision11",
+      "title": "Create the first circle before inviting people"
+    }
+  },
+  "body": null
+}

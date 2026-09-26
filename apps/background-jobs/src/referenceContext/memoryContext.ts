@@ -1,0 +1,151 @@
+import type { MemoryScope } from "@reintersect/agent-memory";
+import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
+import { PrismaService } from "@reintersect/database";
+import { Array, Effect, HashMap, pipe } from "effect";
+import { memoryEnabled } from "#memory/flag";
+import { memoryDecisionsInCircle } from "#memory/memoryDecisions";
+import { clip } from "#memory/transcript";
+
+const CONTEXT_MEMORY_CANDIDATES = 8;
+const CONTEXT_MEMORY_HOPS = 1;
+const CONTEXT_MEMORY_KEEP = 6;
+const CONTEXT_DECISION_KEEP = 3;
+const CONTEXT_MEMORY_TEXT_MAX_CHARS = 240;
+const CONTEXT_MEMORY_TOTAL_MAX_CHARS = 2000;
+const THREAD_HEAD_QUERY_MAX_CHARS = 400;
+const ELLIPSIS = "…";
+
+export interface ContextMemory {
+  readonly id: string;
+  readonly key: string;
+  readonly recordedOn: string;
+  readonly text: string;
+}
+
+export interface ContextDecision {
+  readonly decisionId: string;
+  readonly key: string;
+  readonly outcome: string;
+  readonly settledOn: string;
+  readonly title: string;
+}
+
+export interface ContextMemoryRecord {
+  readonly externalRef: string;
+  readonly title: string;
+  readonly url: string | null;
+}
+
+export interface GatherContextMemoryOptions {
+  readonly authorMemberId: string;
+  readonly organizationId: string;
+  readonly record: ContextMemoryRecord;
+  readonly teamId: string;
+  readonly threadHead: string;
+  readonly userId: string;
+}
+
+const EMPTY_CONTEXT = {
+  decisions: Array.empty<ContextDecision>(),
+  memories: Array.empty<ContextMemory>(),
+};
+
+const shorten = (text: string) =>
+  text.length <= CONTEXT_MEMORY_TEXT_MAX_CHARS
+    ? text
+    : `${text.slice(0, CONTEXT_MEMORY_TEXT_MAX_CHARS - ELLIPSIS.length).trimEnd()}${ELLIPSIS}`;
+
+const dayOf = (date: Date) => date.toISOString().slice(0, 10);
+
+const withinBudget = <A>(items: ReadonlyArray<A>, size: (item: A) => number, start: number) =>
+  Array.reduce(items, { kept: Array.empty<A>(), used: start }, (state, item) =>
+    state.used + size(item) > CONTEXT_MEMORY_TOTAL_MAX_CHARS
+      ? state
+      : { kept: Array.append(state.kept, item), used: state.used + size(item) },
+  );
+
+export const gatherContextMemory = Effect.fn("referenceContext.memory.gather")(function* ({
+  authorMemberId,
+  organizationId,
+  record,
+  teamId,
+  threadHead,
+  userId,
+}: GatherContextMemoryOptions) {
+  const db = yield* PrismaService;
+  const agentMemory = yield* AgentMemory;
+
+  if (!(yield* memoryEnabled({ organizationId, userId }))) return EMPTY_CONTEXT;
+
+  const scopes: ReadonlyArray<MemoryScope> = [
+    { kind: "circle", organizationId, teamId },
+    { kind: "workspace", organizationId },
+  ];
+  const provenanced = yield* db.agentMemory.findMany({
+    where: {
+      organizationId,
+      scopeKey: { in: scopes.map(scopeKey) },
+      forgottenAt: null,
+      retiredAt: null,
+      supersededAt: null,
+      provenance: {
+        some: {
+          OR: [
+            { externalRef: record.externalRef },
+            ...(record.url === null ? [] : [{ externalUrl: record.url }]),
+          ],
+        },
+      },
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    take: CONTEXT_MEMORY_CANDIDATES,
+    select: { id: true, text: true, createdAt: true },
+  });
+  const retrieved = yield* agentMemory.retrieve({
+    entityIndex: false,
+    hops: CONTEXT_MEMORY_HOPS,
+    limit: CONTEXT_MEMORY_CANDIDATES,
+    query: `${clip(threadHead, THREAD_HEAD_QUERY_MAX_CHARS)} ${record.title}`,
+    scopes,
+    subject: { memberId: authorMemberId, orgId: organizationId, userId },
+  });
+  const candidates = pipe(
+    [...provenanced, ...retrieved],
+    Array.dedupeWith((left, right) => left.id === right.id),
+    Array.take(CONTEXT_MEMORY_KEEP),
+    Array.map(({ createdAt, id, text }) => ({ createdAt, id, text: shorten(text) })),
+  );
+  const memories = withinBudget(candidates, ({ text }) => text.length, 0);
+  const byMemory = yield* memoryDecisionsInCircle({
+    memoryIds: memories.kept.map(({ id }) => id),
+    teamId,
+  });
+  const decisions = pipe(
+    Array.filterMap(memories.kept, ({ id }) => HashMap.get(byMemory, id)),
+    Array.dedupeWith((left, right) => left.decisionId === right.decisionId),
+    Array.take(CONTEXT_DECISION_KEEP),
+    Array.map((decision) => ({ ...decision, outcome: shorten(decision.outcome) })),
+    (settled) =>
+      withinBudget(settled, ({ outcome, title }) => title.length + outcome.length, memories.used),
+  );
+
+  return {
+    decisions: decisions.kept.map(
+      ({ decisionId, outcome, settledAt, title }, index): ContextDecision => ({
+        decisionId,
+        key: `d${index + 1}`,
+        outcome,
+        settledOn: dayOf(settledAt),
+        title,
+      }),
+    ),
+    memories: memories.kept.map(
+      ({ createdAt, id, text }, index): ContextMemory => ({
+        id,
+        key: `m${index + 1}`,
+        recordedOn: dayOf(createdAt),
+        text,
+      }),
+    ),
+  };
+});

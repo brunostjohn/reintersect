@@ -76,7 +76,11 @@
             rel={sameOrigin ? undefined : "noreferrer"}
             onclick={captureOpened}
           >
-            <BookmarkIcon emoji={row.emoji} href={row.href} kind={row.kind} />
+            <BookmarkIcon
+              emoji={row.emoji}
+              kind={row.kind}
+              favicon={bookmarks.faviconFor(row.href)}
+            />
             <span class="min-w-0 truncate">{row.name}</span>
           </a>
           <DropdownContextMenu.Button>

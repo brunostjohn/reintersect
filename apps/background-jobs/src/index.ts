@@ -28,6 +28,7 @@ import {
   GetImageTransformBacklog,
   GetWaitlist,
 } from "#rpcs/index";
+import { AgentReferenceSchedulerLive } from "#services/agentReferenceScheduler";
 import { CodingRuntimeSchedulerLive } from "#services/codingRuntimeScheduler";
 import { CronSchedulerLive } from "#services/cronScheduler";
 import { CustomEmojiCaptionSchedulerLive } from "#services/customEmojiCaptionScheduler";
@@ -78,6 +79,7 @@ const allJobs = Array.map(
   (job) => job.layer,
 ) as JobLayers[];
 const JobSchedulingLive = Layer.mergeAll(
+  AgentReferenceSchedulerLive,
   CodingRuntimeSchedulerLive,
   QueuedMessageSchedulerLive,
   SearchSyncSchedulerLive,

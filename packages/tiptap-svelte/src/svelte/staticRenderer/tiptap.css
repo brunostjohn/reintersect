@@ -175,15 +175,15 @@ img.ProseMirror-separator {
   }
 }
 
-.tiptapEditor p:where(:not(.notiptap)) {
+.tiptapEditor p:where(:not(.notiptap, .notiptap-subtree *)) {
   line-height: var(--tiptap-paragraph-leading);
 }
 
-.tiptapEditor p + p:where(:not(.notiptap)) {
+.tiptapEditor p + p:where(:not(.notiptap, .notiptap-subtree *)) {
   margin-top: var(--tiptap-paragraph-gap);
 }
 
-.tiptapEditor p.emoji-jumbo:where(:not(.notiptap)) {
+.tiptapEditor p.emoji-jumbo:where(:not(.notiptap, .notiptap-subtree *)) {
   line-height: 1.15;
 }
 
@@ -196,7 +196,7 @@ img.ProseMirror-separator {
   --emoji-size: 3rem;
 }
 
-.tiptapEditor strong:where(:not(.notiptap)) {
+.tiptapEditor strong:where(:not(.notiptap, .notiptap-subtree *)) {
   @apply font-semibold text-inherit;
 }
 
@@ -227,47 +227,47 @@ img.ProseMirror-separator {
   }
 }
 
-.tiptapEditor blockquote:where(:not(.notiptap)),
-.tiptapEditor .tiptap blockquote:where(:not(.notiptap)) {
+.tiptapEditor blockquote:where(:not(.notiptap, .notiptap-subtree *)),
+.tiptapEditor .tiptap blockquote:where(:not(.notiptap, .notiptap-subtree *)) {
   @apply relative my-4 pl-4 leading-[1.6] text-muted-foreground italic;
 }
 
-.tiptapEditor blockquote:where(:not(.notiptap))::before,
-.tiptapEditor .tiptap blockquote:where(:not(.notiptap))::before {
+.tiptapEditor blockquote:where(:not(.notiptap, .notiptap-subtree *))::before,
+.tiptapEditor .tiptap blockquote:where(:not(.notiptap, .notiptap-subtree *))::before {
   content: "";
   @apply absolute bottom-0 left-0 top-0 w-1 rounded-full bg-muted-foreground/50;
 }
 
-.tiptapEditor ol:where(:not(.notiptap)),
-.tiptapEditor ul:where(:not(.notiptap)) {
+.tiptapEditor ol:where(:not(.notiptap, .notiptap-subtree *)),
+.tiptapEditor ul:where(:not(.notiptap, .notiptap-subtree *)) {
   list-style-position: outside;
   margin-bottom: var(--tiptap-list-gap);
   margin-top: var(--tiptap-list-gap);
   @apply pl-6;
 }
 
-.tiptapEditor ol:where(:not(.notiptap)) {
+.tiptapEditor ol:where(:not(.notiptap, .notiptap-subtree *)) {
   @apply list-decimal;
 }
 
-.tiptapEditor ul:where(:not(.notiptap)) {
+.tiptapEditor ul:where(:not(.notiptap, .notiptap-subtree *)) {
   @apply list-disc;
 }
 
-.tiptapEditor li + li:where(:not(.notiptap)) {
+.tiptapEditor li + li:where(:not(.notiptap, .notiptap-subtree *)) {
   margin-top: var(--tiptap-list-item-gap);
 }
 
-.tiptapEditor li > p:where(:not(.notiptap)) {
+.tiptapEditor li > p:where(:not(.notiptap, .notiptap-subtree *)) {
   @apply m-0;
 }
 
-.tiptapEditor li > ol:where(:not(.notiptap)),
-.tiptapEditor li > ul:where(:not(.notiptap)) {
+.tiptapEditor li > ol:where(:not(.notiptap, .notiptap-subtree *)),
+.tiptapEditor li > ul:where(:not(.notiptap, .notiptap-subtree *)) {
   @apply my-2;
 }
 
-.tiptapEditor li:where(:not(.notiptap))::marker {
+.tiptapEditor li:where(:not(.notiptap, .notiptap-subtree *))::marker {
   @apply text-muted-foreground;
 }
 
@@ -453,11 +453,11 @@ img.ProseMirror-separator {
   @apply inline-flex rounded-md border border-border/70 bg-muted/70 px-1.5 py-0.5 align-middle text-xs font-medium leading-none text-muted-foreground;
 }
 
-.tiptapEditor pre:where(:not(.notiptap)) {
+.tiptapEditor pre:where(:not(.notiptap, .notiptap-subtree *)) {
   @apply my-4 overflow-x-auto rounded-lg border border-card-foreground/15 bg-muted/70 p-4 text-sm leading-[1.6];
 }
 
-.tiptapEditor :not(pre) > code:where(:not(.notiptap)) {
+.tiptapEditor :not(pre) > code:where(:not(.notiptap, .notiptap-subtree *)) {
   @apply rounded-md border border-card-foreground/10 bg-muted/60 px-1.5 py-0.5 font-mono text-[0.875em] font-normal text-primary;
 }
 
@@ -487,11 +487,11 @@ img.ProseMirror-separator {
   overflow: hidden;
 }
 
-.tiptapEditor hr:where(:not(.notiptap)) {
+.tiptapEditor hr:where(:not(.notiptap, .notiptap-subtree *)) {
   @apply my-6 border-primary/30;
 }
 
-.tiptapEditor a:where(:not(.notiptap)) {
+.tiptapEditor a:where(:not(.notiptap, .notiptap-subtree *)) {
   @apply text-blue-600 underline dark:text-blue-400;
 }
 

@@ -2,11 +2,18 @@ import { Option, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   connectorLinkOfTarget,
+  connectorResourceProviderOfTarget,
   externalRefOfTarget,
+  integrationProviderOfTarget,
   parseConnectorResourceUrl,
   targetOfConnectorResource,
 } from "./connectorReferences";
-import { ExternalReferenceTarget, parseExternalReferenceUrl } from "./externalReferences";
+import {
+  ExternalReferenceTarget,
+  parseExternalReferenceUrl,
+  parseReintersectReferenceUrl,
+  parseWebReferenceUrl,
+} from "./externalReferences";
 
 const targetOf = (url: string) => {
   const target = parseExternalReferenceUrl(url);
@@ -255,5 +262,83 @@ describe("targetOfConnectorResource", () => {
     },
   ])("returns None for $case", ({ externalRef, provider, url }) => {
     expect(targetOfConnectorResource({ provider, externalRef, url })).toStrictEqual(Option.none());
+  });
+});
+
+describe("web and Reintersect targets", () => {
+  const conversation = "https://app.reintersect.com/circles/eng/conversation/post_1";
+
+  it.each([
+    [
+      parseWebReferenceUrl("https://example.com/a?utm_source=x#top"),
+      "web:https://example.com/a",
+      "Web",
+    ],
+    [parseReintersectReferenceUrl(conversation), "reintersect:post:post_1", "Reintersect"],
+    [
+      parseReintersectReferenceUrl(`${conversation}#decision-dec_1`),
+      "reintersect:decision:dec_1",
+      "Reintersect",
+    ],
+    [
+      parseReintersectReferenceUrl("https://app.reintersect.com/agents/conv_1"),
+      "reintersect:agent:conv_1",
+      "Reintersect",
+    ],
+  ])("takes %o to %s and back", (target, externalRef, provider) => {
+    if (!target) throw new Error("no target");
+
+    const link = connectorLinkOfTarget(target);
+
+    expect(Schema.is(ExternalReferenceTarget)(target)).toBe(true);
+    expect(externalRefOfTarget(target)).toBe(externalRef);
+    expect(link).toStrictEqual({ provider, externalRef, url: target.url });
+    expect(targetOfConnectorResource(link)).toStrictEqual(Option.some(target));
+  });
+
+  it("reads a stored Reintersect link on any app host", () => {
+    const url = "https://rei.localhost/agents/conv_1";
+
+    expect(
+      targetOfConnectorResource({
+        provider: "Reintersect",
+        externalRef: "reintersect:agent:conv_1",
+        url,
+      }),
+    ).toStrictEqual(
+      Option.some({ provider: "reintersect", kind: "agent", identifier: "conv_1", url }),
+    );
+  });
+
+  it.each([
+    {
+      provider: "Web" as const,
+      externalRef: "web:https://example.com/b",
+      url: "https://example.com/a",
+    },
+    {
+      provider: "Github" as const,
+      externalRef: "web:https://example.com/a",
+      url: "https://example.com/a",
+    },
+    { provider: "Reintersect" as const, externalRef: "reintersect:post:post_2", url: conversation },
+    {
+      provider: "Web" as const,
+      externalRef: "reintersect:post:post_1",
+      url: conversation,
+    },
+  ])("returns None for $provider $externalRef", (link) => {
+    expect(targetOfConnectorResource(link)).toStrictEqual(Option.none());
+  });
+
+  it("names each provider", () => {
+    expect(connectorResourceProviderOfTarget("web")).toBe("Web");
+    expect(connectorResourceProviderOfTarget("reintersect")).toBe("Reintersect");
+    expect(integrationProviderOfTarget("granola")).toBe("Granola");
+  });
+
+  it("keeps web and Reintersect links out of the provider parser", () => {
+    expect(parseConnectorResourceUrl("https://example.com/a")).toStrictEqual(Option.none());
+    expect(parseConnectorResourceUrl(conversation)).toStrictEqual(Option.none());
   });
 });

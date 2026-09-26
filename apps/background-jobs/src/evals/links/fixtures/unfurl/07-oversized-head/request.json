@@ -1,0 +1,7 @@
+{
+  "url": "https://fieldnotes.example/posts/heavy",
+  "status": 200,
+  "contentType": "text/html",
+  "charsetHeader": "utf-8",
+  "padHeadBytes": 1100000
+}

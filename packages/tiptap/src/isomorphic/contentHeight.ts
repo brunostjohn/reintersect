@@ -29,6 +29,7 @@ const CODE_MAX_HEIGHT = 480;
 const CODE_BLOCK_GAP = 32;
 const HORIZONTAL_RULE_HEIGHT = 49;
 const FILE_CARD_HEIGHT = 72;
+export const REFERENCE_BLOCK_HEIGHT = 132;
 const BASE_FONT_SIZE = 16;
 
 export const DESKTOP_REGIME: ContentHeightRegime = {
@@ -110,6 +111,8 @@ export const estimateBlockHeight = (
     case "file":
     case "filePlaceholder":
       return FILE_CARD_HEIGHT;
+    case "referenceBlock":
+      return REFERENCE_BLOCK_HEIGHT;
     case "image":
     case "imagePlaceholder": {
       const width = Math.round(Number(node.attrs?.width)) || MIN_IMAGE_WIDTH;

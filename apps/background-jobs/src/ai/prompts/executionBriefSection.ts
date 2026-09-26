@@ -18,6 +18,10 @@ export const EXECUTION_RESOURCE_KINDS = [
   "cycle",
   "comment",
   "note",
+  "web page",
+  "conversation",
+  "decision",
+  "agent chat",
 ] as const;
 
 export type ExecutionResourceKind = (typeof EXECUTION_RESOURCE_KINDS)[number];

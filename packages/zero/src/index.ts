@@ -38,7 +38,7 @@ export type Schema = typeof schema;
 export type Mutators = typeof clientMutators;
 
 export type { ClientMutatorsUntouched, SetupItemSlug } from "#mutations/index";
-export type { AgentConversationFilter } from "#queries/index";
+export type { AgentConversationFilter, ReferenceContextRow } from "#queries/index";
 export {
   clientMutators as mutators,
   SETUP_ITEM_SLUGS,

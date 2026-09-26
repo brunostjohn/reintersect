@@ -17,6 +17,7 @@ describe("CATEGORIES", () => {
       "circles",
       "decisions",
       "files",
+      "links",
       "agentChats",
     ]);
   });
@@ -27,12 +28,13 @@ describe("CATEGORIES", () => {
     );
 
     expect(indexes).toEqual({
-      everything: ["posts", "comments", "members", "circles", "decisions", "assets"],
+      everything: ["posts", "comments", "members", "circles", "decisions", "assets", "links"],
       conversations: ["posts", "comments"],
       people: ["members"],
       circles: ["circles"],
       decisions: ["decisions"],
       files: ["assets"],
+      links: ["links"],
       agentChats: ["agentConversations"],
     });
   });
@@ -47,6 +49,8 @@ describe("parseCategoryParam", () => {
     ["agent_chats", "agentChats"],
     ["AGENT_CHATS", "agentChats"],
     [" files ", "files"],
+    ["links", "links"],
+    ["Links", "links"],
   ] as const)("parses %s", (value, expected) => {
     expect(parseCategoryParam(value)).toBe(expected);
   });
@@ -70,8 +74,8 @@ describe("cycleCategory", () => {
   it("cycles within the available categories", () => {
     const available = visibleCategories({ agentsEnabled: false });
 
-    expect(cycleCategory("files", 1, available)).toBe("everything");
-    expect(cycleCategory("everything", -1, available)).toBe("files");
+    expect(cycleCategory("links", 1, available)).toBe("everything");
+    expect(cycleCategory("everything", -1, available)).toBe("links");
   });
 
   it("returns the first available category when the current one is hidden", () => {
@@ -90,10 +94,13 @@ describe("categoryIncludesKind", () => {
     expect(categoryIncludesKind("everything", "action")).toBe(true);
     expect(categoryIncludesKind("everything", "askAgent")).toBe(true);
     expect(categoryIncludesKind("everything", "agentConversation")).toBe(true);
+    expect(categoryIncludesKind("everything", "link")).toBe(true);
   });
 
   it("scopes single categories to their kind", () => {
     expect(categoryIncludesKind("people", "member")).toBe(true);
+    expect(categoryIncludesKind("links", "link")).toBe(true);
+    expect(categoryIncludesKind("links", "file")).toBe(false);
     expect(categoryIncludesKind("people", "post")).toBe(false);
     expect(categoryIncludesKind("decisions", "decision")).toBe(true);
     expect(categoryIncludesKind("files", "action")).toBe(false);
@@ -118,11 +125,13 @@ describe("paletteIndexesFor", () => {
       "circles",
       "decisions",
       "assets",
+      "links",
     ]);
     expect(paletteIndexesFor("everything", { memoryExtras: true })).toEqual(
       paletteIndexesFor("everything", { memoryExtras: false }),
     );
     expect(paletteIndexesFor("files", { memoryExtras: false })).toEqual(["assets"]);
+    expect(paletteIndexesFor("links", { memoryExtras: false })).toEqual(["links"]);
   });
 });
 

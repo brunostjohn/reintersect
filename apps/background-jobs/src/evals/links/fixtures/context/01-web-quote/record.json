@@ -1,0 +1,33 @@
+{
+  "provider": "web",
+  "externalRef": "web:https://docs.poolkeeper.dev/usage/pooling-modes",
+  "url": "https://docs.poolkeeper.dev/usage/pooling-modes",
+  "title": "Pooling modes",
+  "description": "How Poolkeeper lends server connections to clients",
+  "state": null,
+  "authorName": null,
+  "details": {
+    "provider": "web",
+    "kind": "page",
+    "identifier": "https://docs.poolkeeper.dev/usage/pooling-modes",
+    "url": "https://docs.poolkeeper.dev/usage/pooling-modes",
+    "title": "Pooling modes",
+    "description": "How Poolkeeper lends server connections to clients",
+    "webPageId": "links-eval-web-01",
+    "host": "docs.poolkeeper.dev",
+    "siteName": "Poolkeeper",
+    "ogType": "article",
+    "publishedAt": null,
+    "author": null,
+    "lang": "en",
+    "contentType": "text/html",
+    "canonicalUrl": "https://docs.poolkeeper.dev/usage/pooling-modes",
+    "finalUrl": "https://docs.poolkeeper.dev/usage/pooling-modes",
+    "image": null,
+    "favicon": null,
+    "crawlStatus": "ready",
+    "failure": null,
+    "fetchedAt": "2026-09-25T10:00:00.000Z"
+  },
+  "body": "Pooling modes\n\nPoolkeeper sits between your application and the database and lends each client a server connection when it needs one. How long a client keeps that connection depends on the pooling mode.\n\nIn session mode a client keeps the same server connection until it disconnects. Everything that lives on a connection, such as prepared statements, temporary tables and session settings, keeps working, but the pool can serve only as many clients as it has server connections.\n\nIn transaction mode a server connection returns to the pool as soon as the transaction ends, so a statement prepared on one connection is not visible to the next transaction that borrows a different one. Applications that prepare statements must either disable them or enable prepared statement tracking in Poolkeeper 1.4 and later.\n\nStatement mode returns the connection after every single statement and does not allow transactions that span more than one statement."
+}

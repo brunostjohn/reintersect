@@ -5,6 +5,8 @@ import type {
   GithubIssueReferenceDetails,
   GranolaReferenceDetails,
   LinearCycleDetails,
+  ReintersectReferenceDetails,
+  WebReferenceDetails,
 } from "@reintersect/effect/schema";
 import { connectorResourceStateOf, EXTERNAL_REFERENCE_PROVIDERS } from "@reintersect/effect/schema";
 import { describe, expect, it, vi } from "vitest";
@@ -73,20 +75,27 @@ const note: GranolaReferenceDetails = {
 };
 
 describe("reference provider registry", () => {
-  it("registers exactly the providers the reference schema knows", () => {
+  it("registers the connector providers plus web and Reintersect", () => {
     expect(Object.keys(referenceProviders).sort()).toEqual(
-      EXTERNAL_REFERENCE_PROVIDERS.map(({ name }) => name).sort(),
+      [...EXTERNAL_REFERENCE_PROVIDERS.map(({ name }) => name), "web", "reintersect"].sort(),
     );
   });
 
   it.each(Object.keys(referenceProviders))("gives %s every registry field", (name) => {
     const provider = referenceProviders[name as keyof typeof referenceProviders];
+    const copy = provider.cardCopy({
+      provider: name as keyof typeof referenceProviders,
+      identifier: "post:post_1",
+      url: "https://example.com/",
+      title: null,
+    });
 
     expect(provider.label).toBeTruthy();
     expect(Object.values(provider.settingsCopy).every(Boolean)).toBe(true);
     expect(provider.settingsCopy.connectAction).toContain(provider.label);
     expect(provider.settingsCopy.rateLimited).toContain(provider.label);
-    expect(provider.cardCopy.objectName).toBeTruthy();
+    expect(copy.objectName).toBeTruthy();
+    expect(copy.inaccessible).not.toMatch(/[\u2013\u2014]/u);
   });
 
   it("collects one slash command per searchable provider", () => {
@@ -279,5 +288,177 @@ describe("reference chips", () => {
         state: { tone: "neutral", label: "Notes", terminal: false },
       }),
     ).toEqual({ text: "Granola note", pill: undefined });
+  });
+});
+
+describe("Linear card copy", () => {
+  it.each([
+    ["https://linear.app/acme/project/mobile-reliability-9f2a1c", "Project", "project"],
+    ["https://linear.app/acme/team/REI/cycle/12", "Cycle", "cycle"],
+    ["https://linear.app/acme/issue/REI-12", "Issue", "issue"],
+  ])("names %s as a %s", (url, objectName, noun) => {
+    expect(
+      referenceProviders.linear.cardCopy({
+        provider: "linear",
+        identifier: "REI-12",
+        url,
+        title: null,
+      }),
+    ).toEqual({
+      objectName,
+      inaccessible: `This ${noun} isn’t available through this workspace’s Linear connection.`,
+      removed: `This ${noun} is no longer available in Linear.`,
+      removedSettings: false,
+    });
+  });
+});
+
+describe("web references", () => {
+  const page: WebReferenceDetails = {
+    provider: "web",
+    kind: "page",
+    identifier: "https://example.com/blog/launch",
+    url: "https://example.com/blog/launch",
+    title: "We launched",
+    description: null,
+    webPageId: "page_1",
+    host: "example.com",
+    siteName: "Example",
+    ogType: null,
+    publishedAt: null,
+    author: null,
+    lang: null,
+    contentType: null,
+    canonicalUrl: null,
+    finalUrl: null,
+    image: null,
+    favicon: null,
+    crawlStatus: "ready",
+    failure: null,
+    fetchedAt: null,
+  };
+  const attrs = {
+    provider: "web" as const,
+    identifier: page.identifier,
+    url: page.url,
+    title: null,
+  };
+
+  it("labels a page by its title and falls back to the address", () => {
+    expect(referenceProviders.web.typeLabel(attrs)).toBe("Link");
+    expect(referenceProviders.web.detailLabel(page)).toBe("We launched");
+    expect(referenceProviders.web.detailLabel({ ...page, title: " " })).toBe(
+      "example.com/blog/launch",
+    );
+    expect(referenceProviders.web.detailIdentity(page)).toEqual({
+      identifier: page.identifier,
+      url: page.url,
+      title: "We launched",
+    });
+  });
+
+  it("titles a chip from the page, then the node, then the address", () => {
+    const chip = (title: string | null, details: WebReferenceDetails | undefined) =>
+      referenceProviders.web.chip({ attrs: { ...attrs, title }, details, state: undefined });
+
+    expect(chip("Seed title", page)).toEqual({ text: "We launched", pill: undefined });
+    expect(chip("Seed title", undefined)).toEqual({ text: "Seed title", pill: undefined });
+    expect(chip(null, undefined)).toEqual({ text: "example.com/blog/launch", pill: undefined });
+  });
+
+  it("words a missing page without a connection", () => {
+    expect(referenceProviders.web.cardCopy(attrs)).toMatchObject({
+      removedSettings: false,
+    });
+    expect(referenceProviders.web.slashCommand).toBeUndefined();
+  });
+});
+
+describe("Reintersect references", () => {
+  const CONVERSATION = "https://app.reintersect.com/circles/eng/conversation/post_1";
+  const restricted = (
+    kind: "post" | "decision" | "agent",
+    identifier: string,
+    url: string,
+  ): ReintersectReferenceDetails => ({
+    provider: "reintersect",
+    kind,
+    access: "restricted",
+    identifier,
+    url,
+    title: "Conversation",
+    description: null,
+  });
+  const attrsOf = (identifier: string, title: string | null = null) => ({
+    provider: "reintersect" as const,
+    identifier,
+    url: CONVERSATION,
+    title,
+  });
+
+  it.each([
+    ["post:post_1", "Conversation"],
+    ["decision:dec_1", "Decision"],
+    ["agent:conv_1", "Agent chat"],
+  ])("types %s as %s", (identifier, label) => {
+    expect(referenceProviders.reintersect.typeLabel(attrsOf(identifier))).toBe(label);
+    expect(
+      referenceProviders.reintersect.chip({
+        attrs: attrsOf(identifier),
+        details: undefined,
+        state: undefined,
+      }),
+    ).toEqual({ text: label, pill: undefined });
+    expect(referenceProviders.reintersect.cardCopy(attrsOf(identifier)).objectName).toBe(label);
+  });
+
+  it("keeps the node title on the chip", () => {
+    expect(
+      referenceProviders.reintersect.chip({
+        attrs: attrsOf("post:post_1", "Launch plan"),
+        details: undefined,
+        state: undefined,
+      }),
+    ).toEqual({ text: "Launch plan", pill: undefined });
+  });
+
+  it("identifies each kind by its prefixed id and permalink", () => {
+    expect(
+      referenceProviders.reintersect.detailIdentity(restricted("post", "post_1", CONVERSATION)),
+    ).toEqual({ identifier: "post:post_1", url: CONVERSATION, title: "Conversation" });
+    expect(
+      referenceProviders.reintersect.detailIdentity(
+        restricted("decision", "dec_1", `${CONVERSATION}#decision-dec_1`),
+      ),
+    ).toMatchObject({ identifier: "decision:dec_1", url: `${CONVERSATION}#decision-dec_1` });
+    expect(
+      referenceProviders.reintersect.detailIdentity(
+        restricted("agent", "conv_1", "https://app.reintersect.com/agents/conv_1"),
+      ),
+    ).toMatchObject({ identifier: "agent:conv_1", title: "Agent chat" });
+  });
+
+  it("shows a title only when the viewer has full access", () => {
+    const full: ReintersectReferenceDetails = {
+      provider: "reintersect",
+      kind: "agent",
+      access: "full",
+      identifier: "conv_1",
+      url: "https://app.reintersect.com/agents/conv_1",
+      title: "Pricing research",
+      description: null,
+      summary: null,
+      lastActivityAt: null,
+      ownerMemberId: "member_1",
+      messageCount: 4,
+    };
+
+    expect(referenceProviders.reintersect.detailLabel(full)).toBe("Pricing research");
+    expect(
+      referenceProviders.reintersect.detailLabel({
+        ...restricted("agent", "conv_1", full.url),
+        title: "Secret",
+      }),
+    ).toBe("Agent chat");
   });
 });

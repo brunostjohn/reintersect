@@ -12,6 +12,7 @@
   import BookmarkIcon from "./BookmarkIcon.svelte";
   import { openAddBookmarkDialog } from "./bookmarkDialogState.svelte";
   import { siblingsOf } from "./bookmarkTree";
+  import { useCircleBookmarks } from "./useCircleBookmarks.svelte";
 
   interface Props {
     teamId: string;
@@ -21,6 +22,8 @@
   }
 
   const { teamId, rows, canManage, class: className }: Props = $props();
+
+  const bookmarks = useCircleBookmarks(() => ({ teamId, rows }));
 
   const CHIP_CLASS =
     "inline-flex h-8 shrink-0 items-center gap-2 rounded-md border border-border/70 px-2.5 text-sm text-foreground/90 transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7 sm:gap-1.5 sm:px-2 sm:text-[13px]";
@@ -64,7 +67,7 @@
               aria-haspopup="dialog"
               onclick={() => openFolder(row.id)}
             >
-              <BookmarkIcon emoji={row.emoji} href={null} kind="folder" class="size-4" />
+              <BookmarkIcon emoji={row.emoji} kind="folder" class="size-4" />
               <span class="max-w-[20ch] truncate">{row.name}</span>
               <ChevronDown class="size-3.5 text-muted-foreground" aria-hidden="true" />
             </button>
@@ -77,7 +80,12 @@
               rel={sameOrigin ? undefined : "noreferrer"}
               onclick={() => captureOpened(row)}
             >
-              <BookmarkIcon emoji={row.emoji} href={row.href} kind="link" class="size-4" />
+              <BookmarkIcon
+                emoji={row.emoji}
+                kind="link"
+                favicon={bookmarks.faviconFor(row.href)}
+                class="size-4"
+              />
               <span class="max-w-[20ch] truncate">{row.name}</span>
             </a>
           {/if}

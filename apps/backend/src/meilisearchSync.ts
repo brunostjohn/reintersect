@@ -76,6 +76,24 @@ export const scheduleAssetSync = Effect.fn("search.scheduleAssetSync")(function*
   ]);
 });
 
+export interface LinkSyncReference {
+  readonly externalRef: string;
+  readonly organizationId: string;
+}
+
+export const scheduleLinkSync = Effect.fn("search.scheduleLinkSync")(function* ({
+  externalRef,
+  organizationId,
+}: LinkSyncReference) {
+  yield* scheduleSearchSync("link", [
+    "sync-link-to-meilisearch",
+    {
+      payload: { externalRef, organizationId },
+      ...searchSyncOptions(`link:${organizationId}:${externalRef}`),
+    },
+  ]);
+});
+
 export const scheduleConversationAssetsSync = Effect.fn("search.scheduleConversationAssetsSync")(
   function* (conversationId: string) {
     yield* scheduleSearchSync("conversation asset", [

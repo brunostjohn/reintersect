@@ -1,11 +1,13 @@
 import type { Prisma } from "@reintersect/database";
 import type { MemoryAttachment } from "#memory/sourceAttachments";
+import type { MemoryLinkedRecord, MemoryLinkedRecordText } from "#memory/sourceLinks";
 import { scrubSecretShapes } from "@reintersect/agent-memory";
 import { neutralizeSystemMetadataSentinel, redactSecrets } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
-import { Effect, Option, pipe } from "effect";
+import { Array, Effect, Option, pipe } from "effect";
 import { attributeQuotes } from "#memory/quoteAttribution";
 import { withAttachmentBlock } from "#memory/sourceAttachments";
+import { renderLinkBlock, withLinkBlock } from "#memory/sourceLinks";
 
 export const POST_ROOT_SORT_PATH = "";
 
@@ -39,12 +41,18 @@ export type PostReplyEvent = Prisma.TeamMessageBoardPostEventGetPayload<{
 }>;
 
 type PostEntryIdentity =
-  | { readonly kind: "post"; readonly postId: string; readonly authorMemberId: string | null }
+  | {
+      readonly kind: "post";
+      readonly postId: string;
+      readonly authorMemberId: string | null;
+      readonly linkedRecords?: ReadonlyArray<MemoryLinkedRecordText>;
+    }
   | {
       readonly kind: "reply";
       readonly postId: string;
       readonly replyId: string;
       readonly authorMemberId: string | null;
+      readonly linkedRecords?: ReadonlyArray<MemoryLinkedRecordText>;
     };
 
 interface PostMemoryEntry {
@@ -65,25 +73,54 @@ export const entryAuthor = (author: { readonly kind: "member" | "app" }, authorI
 const safeText = (text: string) =>
   neutralizeSystemMetadataSentinel(scrubSecretShapes(redactSecrets(text, []))).trim();
 
+interface SharedContextOptions {
+  readonly attachments: ReadonlyArray<MemoryAttachment>;
+  readonly body: string;
+  readonly links: ReadonlyArray<MemoryLinkedRecord>;
+}
+
+const withSharedContext = ({ attachments, body, links }: SharedContextOptions) => {
+  const rendered = renderLinkBlock(links);
+
+  return {
+    text: safeText(withLinkBlock(withAttachmentBlock(body, attachments), rendered)),
+    linkedRecords: Array.isNonEmptyReadonlyArray(rendered.linked)
+      ? {
+          linkedRecords: Array.map(rendered.linked, (record) => ({
+            ...record,
+            text: safeText(record.text),
+          })),
+        }
+      : {},
+  };
+};
+
 interface PostEntryOptions {
   readonly attachments: ReadonlyArray<MemoryAttachment>;
+  readonly links: ReadonlyArray<MemoryLinkedRecord>;
   readonly post: EntryPost;
 }
 
 interface ReplyEntryOptions {
   readonly attachments: ReadonlyArray<MemoryAttachment>;
   readonly event: PostReplyEvent;
+  readonly links: ReadonlyArray<MemoryLinkedRecord>;
   readonly postId: string;
 }
 
 export const postEntry = Effect.fn("memory.postSource.postEntry")(function* ({
   attachments,
+  links,
   post,
 }: PostEntryOptions) {
   const title = yield* convertToMarkdown("title", post.title);
   const content = yield* attributeQuotes({ content: post.content, postId: post.id });
   const body = yield* convertToMarkdown("posts", content);
-  const text = safeText(withAttachmentBlock(`${title}\n\n${body}`, attachments));
+  const { linkedRecords, text } = withSharedContext({
+    attachments,
+    body: `${title}\n\n${body}`,
+    links,
+  });
   const author = entryAuthor(post.author, post.authorId);
 
   return pipe(
@@ -93,7 +130,12 @@ export const postEntry = Effect.fn("memory.postSource.postEntry")(function* ({
       (value): PostMemoryEntry => ({
         ...author,
         eventId: post.id,
-        identity: { kind: "post", postId: post.id, authorMemberId: author.authorMemberId },
+        identity: {
+          kind: "post",
+          postId: post.id,
+          authorMemberId: author.authorMemberId,
+          ...linkedRecords,
+        },
         observedOn: post.createdAt.toISOString(),
         sortPath: POST_ROOT_SORT_PATH,
         text: value,
@@ -112,9 +154,14 @@ export const replyEntry = Effect.fn("memory.postSource.replyEntry")(function* (
   const content = yield* attributeQuotes({ content: reply.content, postId: options.postId });
   const body = yield* convertToMarkdown("comments", content);
   const author = entryAuthor(reply.author, reply.authorId);
+  const { linkedRecords, text } = withSharedContext({
+    attachments: options.attachments,
+    body,
+    links: options.links,
+  });
 
   return pipe(
-    safeText(withAttachmentBlock(body, options.attachments)),
+    text,
     Option.liftPredicate((value) => value.length > 0),
     Option.map(
       (value): PostMemoryEntry => ({
@@ -125,6 +172,7 @@ export const replyEntry = Effect.fn("memory.postSource.replyEntry")(function* (
           postId: options.postId,
           replyId: reply.id,
           authorMemberId: author.authorMemberId,
+          ...linkedRecords,
         },
         observedOn: reply.createdAt.toISOString(),
         sortPath: options.event.sortPath,

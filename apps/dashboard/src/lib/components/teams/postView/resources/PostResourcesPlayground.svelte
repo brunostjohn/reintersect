@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { IntegrationProviderValue } from "@reintersect/effect/schema";
+  import type { ConnectorResourceProviderValue } from "@reintersect/effect/schema";
   import type { Attachment } from "svelte/attachments";
   import type { PostLinkRowData } from "./PostLinkResourceRow.svelte";
   import type { LinkedResource } from "./types";
@@ -13,7 +13,7 @@
   type StoryBoundBy = LinkedResource["boundBy"];
 
   interface StoryResource {
-    readonly provider: IntegrationProviderValue;
+    readonly provider: ConnectorResourceProviderValue;
     readonly externalRef: string;
     readonly url: string;
     readonly title: string;
@@ -45,7 +45,13 @@
   }
 
   const CREATED_AT = Date.UTC(2026, 8, 17, 9);
-  const DETAIL_TAGS = { Github: "github", Granola: "granola", Linear: "linear" } as const;
+  const DETAIL_TAGS = {
+    Github: "github",
+    Granola: "granola",
+    Linear: "linear",
+    Web: "web",
+    Reintersect: "reintersect",
+  } as const;
 
   let {
     postId = "post-resources-story",
@@ -110,6 +116,7 @@
             resolveAttemptedAt: null,
             resolveAttempts: 0,
             goneAt: null,
+            webPageId: null,
             createdAt: CREATED_AT + index,
             updatedAt: CREATED_AT + index,
           },

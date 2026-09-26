@@ -1,6 +1,6 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
-import { Array, Effect, Either, HashMap, ParseResult, Schema } from "effect";
+import { Array, Effect, Either, HashMap, Option, ParseResult, Schema } from "effect";
 import { decodeCustomEmojiAttrs } from "#isomorphic/customEmoji/attrs.ts";
 import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
 import { decodeMentionAttrs } from "#isomorphic/mention/attrs.ts";
@@ -17,6 +17,18 @@ const TIPTAP_SCHEMAS = HashMap.fromIterable(
     (type) => [type, getSchema(getBaseExtensions({ type }))] as const,
   ),
 );
+
+const decodeExternalReferenceAttrs = Schema.decodeUnknownEither(ExternalReferenceAttrsSchema);
+
+const NODE_ATTRS_DECODERS = HashMap.fromIterable<
+  string,
+  (attrs: unknown) => Either.Either<unknown, ParseResult.ParseError>
+>([
+  ["mention", decodeMentionAttrs],
+  ["externalReference", decodeExternalReferenceAttrs],
+  ["referenceBlock", decodeExternalReferenceAttrs],
+  ["customEmoji", decodeCustomEmojiAttrs],
+]);
 
 const attrsIssues = (
   decoded: Either.Either<unknown, ParseResult.ParseError>,
@@ -55,32 +67,15 @@ const knownNodeIssues = (
   node: JSONContent,
   path: ReadonlyArray<PropertyKey>,
 ): readonly Schema.FilterIssue[] => {
-  const ownIssues =
-    node.type !== "mention" ? [] : attrsIssues(decodeMentionAttrs(node.attrs), [...path, "attrs"]);
+  const ownIssues = Option.match(HashMap.get(NODE_ATTRS_DECODERS, node.type ?? ""), {
+    onNone: (): readonly Schema.FilterIssue[] => [],
+    onSome: (decode) => attrsIssues(decode(node.attrs), [...path, "attrs"]),
+  });
   const childIssues = Array.flatMap(node.content ?? [], (child, index) =>
     knownNodeIssues(child, [...path, "content", index]),
   );
 
-  const referenceIssues =
-    node.type === "externalReference"
-      ? attrsIssues(Schema.decodeUnknownEither(ExternalReferenceAttrsSchema)(node.attrs), [
-          ...path,
-          "attrs",
-        ])
-      : [];
-  const customEmojiIssues =
-    node.type === "customEmoji"
-      ? attrsIssues(decodeCustomEmojiAttrs(node.attrs), [...path, "attrs"])
-      : [];
-
-  return [
-    ...ownIssues,
-    ...referenceIssues,
-    ...customEmojiIssues,
-    ...quoteIssues(node, path),
-    ...knownMarkIssues(node, path),
-    ...childIssues,
-  ];
+  return [...ownIssues, ...quoteIssues(node, path), ...knownMarkIssues(node, path), ...childIssues];
 };
 
 const TiptapJsonContentSchema: Schema.Schema<JSONContent> = Schema.Record({
@@ -137,7 +132,7 @@ export const validateTiptapDocument = Effect.fn("tiptap.validateDocument")((inpu
 
 export const TiptapTitleSchema: Schema.Schema<JSONContent> = TiptapContentSchema.pipe(
   Schema.filter((content) =>
-    hasNode(content, ["mention", "externalReference"])
+    hasNode(content, ["mention", "externalReference", "referenceBlock"])
       ? "Mentions are not allowed in post titles"
       : true,
   ),

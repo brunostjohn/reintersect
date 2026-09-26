@@ -15,6 +15,7 @@ import {
 import {
   jsonResponse,
   type RecordedHttpRequest,
+  ReferenceProvidersTestLayer,
   recordingHttpClient,
   redirectResponse,
 } from "@reintersect/effect/test";
@@ -179,6 +180,7 @@ const testLayerWith = (http: Layer.Layer<HttpClient.HttpClient>) => {
     GithubReferences.Default.pipe(Layer.provide(providerDependencies)),
     LinearIssues.Default.pipe(Layer.provide(providerDependencies)),
     GranolaReferences.Default.pipe(Layer.provide(Layer.merge(providerDependencies, granolaClient))),
+    ReferenceProvidersTestLayer,
   );
 
   return Layer.mergeAll(
@@ -291,6 +293,14 @@ const records = Effect.fn("test.records")(function* () {
 
 const ensure = (links: ReadonlyArray<ConnectorResourceLink>) =>
   ensureConnectorResources({ links, organizationId: REINTERSECT_ORG_ID });
+
+const scheduledRefreshes = Effect.map(
+  BackgroundJobsTest,
+  (scheduled) => scheduled.getScheduledJobs,
+).pipe(
+  Effect.flatten,
+  Effect.map((jobs) => jobs.filter(({ jobId }) => jobId === "refresh-reference-contexts")),
+);
 
 describe("ensureConnectorResources", () => {
   it.effect(
@@ -467,6 +477,47 @@ describe("ensureConnectorResources", () => {
             },
           }),
         );
+      }).pipe(Effect.provide(testLayerWith(recordingHttpClient({ sent: [], reply: githubReply })))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "asks for a context refresh when a placeholder resolves into a different record",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedGithubIntegration();
+        yield* db.connectorResource.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            provider: "Github",
+            externalRef: PULL_REQUEST_REF,
+            url: PULL_REQUEST_URL,
+            title: connectorResourceLabel(PULL_REQUEST_REF),
+            description: "",
+            details: { _tag: "github", repositoryFullName: "reintersect/reintersect", number: 12 },
+          },
+        });
+
+        yield* ensure([pullRequestLink]);
+        yield* db.connectorResource.update({
+          where: {
+            organizationId_externalRef: {
+              organizationId: REINTERSECT_ORG_ID,
+              externalRef: PULL_REQUEST_REF,
+            },
+          },
+          data: { syncedAt: null },
+        });
+        yield* ensure([pullRequestLink]);
+
+        expect(yield* scheduledRefreshes).toEqual([
+          expect.objectContaining({
+            payload: { organizationId: REINTERSECT_ORG_ID, externalRef: PULL_REQUEST_REF },
+            options: expect.objectContaining({ delay: 30_000 }),
+          }),
+        ]);
       }).pipe(Effect.provide(testLayerWith(recordingHttpClient({ sent: [], reply: githubReply })))),
     { timeout: 60_000 },
   );
@@ -765,6 +816,9 @@ describe("resolveConnectorResource", () => {
             title: "Investor pitch framing",
           },
         ]);
+        expect((yield* scheduledRefreshes).map(({ payload }) => payload)).toEqual([
+          { organizationId: REINTERSECT_ORG_ID, externalRef: NOTE_REF },
+        ]);
         expect(
           yield* db.postResource.findMany({
             where: { postId: RESOLVE_POST_ID },
@@ -941,6 +995,7 @@ describe("resolveConnectorResource with a bare share token", () => {
 
   it("stays due again once the counted attempt's backoff has passed", () => {
     const candidate = {
+      provider: "Github" as const,
       resolveAttemptedAt: new Date("2026-09-22T10:00:00.000Z"),
       resolveAttempts: 1,
     };
@@ -950,6 +1005,34 @@ describe("resolveConnectorResource with a bare share token", () => {
     ).toBe(false);
     expect(
       connectorResourceResolveDue({ candidate, now: new Date("2026-09-22T10:11:00.000Z") }),
+    ).toBe(true);
+  });
+
+  it("backs web placeholders off by the hour and never re-resolves Reintersect records", () => {
+    const attempted = {
+      resolveAttemptedAt: new Date("2026-09-22T10:00:00.000Z"),
+      resolveAttempts: 1,
+    };
+    const web = { ...attempted, provider: "Web" as const };
+    const reintersect = { ...attempted, provider: "Reintersect" as const };
+
+    expect(
+      connectorResourceResolveDue({ candidate: web, now: new Date("2026-09-22T10:30:00.000Z") }),
+    ).toBe(false);
+    expect(
+      connectorResourceResolveDue({ candidate: web, now: new Date("2026-09-22T11:00:00.000Z") }),
+    ).toBe(true);
+    expect(
+      connectorResourceResolveDue({
+        candidate: reintersect,
+        now: new Date("2027-09-22T10:00:00.000Z"),
+      }),
+    ).toBe(false);
+    expect(
+      connectorResourceResolveDue({
+        candidate: { ...reintersect, resolveAttemptedAt: null },
+        now: new Date("2026-09-22T10:00:00.000Z"),
+      }),
     ).toBe(true);
   });
 });

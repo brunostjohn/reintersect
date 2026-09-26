@@ -8,6 +8,7 @@ import {
   kindScopeIssues,
   MEMORY_VALIDATION_SEVERITIES,
   memoryValidationIssue,
+  pageOnlySupportIssues,
   supersedeIssues,
   tagIssues,
   textIssues,
@@ -68,6 +69,7 @@ const codeCases: ReadonlyArray<CodeCase> = [
   { code: "supersede_duplicate_target", severity: "repairable", path: [...PATH, "supersedes"] },
   { code: "third_party_kind", severity: "repairable", path: [...PATH, "kind"] },
   { code: "unsupported_memory", severity: "repairable", path: [...PATH, "sources"] },
+  { code: "page_only_support", severity: "normalisable", path: [...PATH, "sources"] },
   { code: "quote_not_verbatim", severity: "normalisable", path: [...PATH, "sources", 0, "quote"] },
   {
     code: "quote_contains_secret",
@@ -640,5 +642,34 @@ describe("toolEvidenceIssues", () => {
         messages: [message, { ...message, handle: "s2", role: "person", evidenceFor: null }],
       }),
     ).toStrictEqual([]);
+  });
+});
+
+describe("pageOnlySupportIssues", () => {
+  const pageOnly = { inLinkedRecord: true, inOwnWords: false };
+  const ownWords = { inLinkedRecord: false, inOwnWords: true };
+
+  it("drops a memory whose every quote lies only in a linked page", () => {
+    const issues = pageOnlySupportIssues({ path: PATH, supports: [pageOnly, pageOnly] });
+
+    expect(issues.map((issue) => issue.code)).toStrictEqual(["page_only_support"]);
+    expect(issues.every(dropsMemory)).toBe(true);
+  });
+
+  it("keeps a memory that also cites the person's own words", () => {
+    expect(pageOnlySupportIssues({ path: PATH, supports: [pageOnly, ownWords] })).toStrictEqual([]);
+  });
+
+  it("keeps a quote the person repeats from the page", () => {
+    expect(
+      pageOnlySupportIssues({
+        path: PATH,
+        supports: [{ inLinkedRecord: true, inOwnWords: true }],
+      }),
+    ).toStrictEqual([]);
+  });
+
+  it("leaves a memory without support to the unsupported check", () => {
+    expect(pageOnlySupportIssues({ path: PATH, supports: [] })).toStrictEqual([]);
   });
 });

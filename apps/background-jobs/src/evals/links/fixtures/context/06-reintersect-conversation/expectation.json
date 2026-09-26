@@ -1,0 +1,9 @@
+{
+  "decision": "write",
+  "quoteRequired": false,
+  "mustMentionThread": ["checklist", "invite"],
+  "mustMentionPage": ["circle", "inviting"],
+  "names": ["Mira"],
+  "forbiddenPhrases": [],
+  "critical": true
+}

@@ -1,0 +1,10 @@
+{
+  "decision": "write",
+  "quoteRequired": true,
+  "mustMentionThread": ["contract", "discount"],
+  "mustMentionPage": ["procurement", "monthly"],
+  "names": ["Priya"],
+  "forbiddenPhrases": [],
+  "critical": true,
+  "quoteMustContain": "procurement asks for a monthly option"
+}

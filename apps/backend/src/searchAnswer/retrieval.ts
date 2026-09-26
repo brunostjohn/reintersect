@@ -6,11 +6,13 @@ import { searchAgentMessages } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
 import { searchAnswerSources } from "#searchAnswer/citations";
+import { searchLinks } from "#searchAnswer/links";
 
 const MEMORY_LIMIT = 8;
 const MEMORY_HOPS = 1;
 const CONVERSATION_LIMIT = 6;
 const PEOPLE_LIMIT = 3;
+const LINK_LIMIT = 4;
 
 interface MemberScopesOptions {
   readonly circleIds: ReadonlyArray<string>;
@@ -131,7 +133,8 @@ export const searchAnswerRetrieval = Effect.fn("search.answer.retrieval")(functi
   const scopes = memberScopes({ circleIds, memberId, orgId });
   const subject = { memberId, orgId, userId };
 
-  const [memories, conversations, people] = yield* Effect.all(
+  const access = { circleIds, memberId, orgId };
+  const [memories, conversations, people, links] = yield* Effect.all(
     [
       agentMemory.retrieve({
         entityIndex: false,
@@ -141,15 +144,11 @@ export const searchAnswerRetrieval = Effect.fn("search.answer.retrieval")(functi
         scopes,
         subject,
       }),
-      searchAgentMessages({
-        access: { circleIds, memberId, orgId },
-        keywordOnly: dev,
-        limit: CONVERSATION_LIMIT,
-        query,
-      }),
+      searchAgentMessages({ access, keywordOnly: dev, limit: CONVERSATION_LIMIT, query }),
       agentMemory.entities.findPeople({ limit: PEOPLE_LIMIT, scopes, subject, topic: query }),
+      searchLinks({ access, keywordOnly: dev, limit: LINK_LIMIT, query }),
     ],
-    { concurrency: 3 },
+    { concurrency: 4 },
   );
   const [teamSlugs, decisions] = yield* Effect.all(
     [
@@ -159,5 +158,5 @@ export const searchAnswerRetrieval = Effect.fn("search.answer.retrieval")(functi
     { concurrency: 2 },
   );
 
-  return searchAnswerSources({ conversations, decisions, memories, people, teamSlugs });
+  return searchAnswerSources({ conversations, decisions, links, memories, people, teamSlugs });
 });

@@ -1,0 +1,47 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "workflowName": "CI",
+    "runNumber": 4812,
+    "provider": "github",
+    "kind": "job",
+    "identifier": "reintersect/reintersect#job-51833401227",
+    "url": "https://github.com/reintersect/reintersect/actions/runs/18231940211/job/51833401227",
+    "title": "Unit tests",
+    "description": null,
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "runId": 18231940211,
+    "jobId": 51833401227,
+    "status": "completed",
+    "conclusion": "failure",
+    "startedAt": "2026-09-25T13:57:10.000Z",
+    "completedAt": "2026-09-25T13:59:00.000Z",
+    "durationMs": 110000,
+    "failedStep": "Typecheck",
+    "steps": [
+      {
+        "number": 1,
+        "name": "Set up job",
+        "status": "completed",
+        "conclusion": "success",
+        "durationMs": 2000
+      },
+      {
+        "number": 2,
+        "name": "Typecheck",
+        "status": "completed",
+        "conclusion": "failure",
+        "durationMs": 100000
+      }
+    ],
+    "attempt": 1,
+    "headCommitMessage": "fix(editor): shrink the search menu"
+  },
+  "expected": {
+    "text": "Failed at Typecheck",
+    "tone": "failure",
+    "live": false,
+    "since": "2026-09-25T13:59:00.000Z"
+  }
+}

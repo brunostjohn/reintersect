@@ -33,8 +33,23 @@ export interface RenderedVariant {
   readonly animated: boolean;
 }
 
+export interface RasterizeVectorOptions {
+  readonly source: Uint8Array;
+  readonly size: number;
+}
+
+export interface RasterizedImage {
+  readonly data: Uint8Array;
+  readonly width: number;
+  readonly height: number;
+  readonly contentType: "image/png";
+}
+
 export interface ImageTransformService {
   readonly probe: (data: Uint8Array) => Effect.Effect<ImageProbe, ImageTransformError>;
+  readonly rasterizeVector: (
+    options: RasterizeVectorOptions,
+  ) => Effect.Effect<RasterizedImage, ImageTransformError>;
   readonly renderVariant: (
     options: RenderVariantOptions,
   ) => Effect.Effect<RenderedVariant, ImageTransformError>;

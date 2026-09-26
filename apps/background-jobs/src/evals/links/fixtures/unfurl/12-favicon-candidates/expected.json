@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "title": "Field Notes",
+    "description": null,
+    "siteName": null,
+    "image": null,
+    "canonicalUrl": null,
+    "favicon": "https://static.fieldnotes.example/apple-touch-icon.png",
+    "type": null
+  },
+  "excerpt": {
+    "startsWith": "Quiet launches work best",
+    "maxChars": 1000
+  },
+  "failure": null,
+  "route": "html"
+}

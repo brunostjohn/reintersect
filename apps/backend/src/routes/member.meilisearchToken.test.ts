@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Drizzle, MeilisearchService, RedisClientService } from "@reintersect/effect/services";
-import { type Context, type Duration, Effect, Layer } from "effect";
+import { type Context, type Duration, Effect, Layer, Schema } from "effect";
 import { vi } from "vitest";
 import { meilisearchTokenKey } from "#meilisearchTokens";
 import { CurrentOrgAndMember } from "#middleware/org/definition";
@@ -35,6 +35,21 @@ vi.mock("#marketing/scheduling", async () => {
 const MEMBER_ID = "member_1";
 const ORG_ID = "org_1";
 const LEGACY_TOKEN_KEY = `reintersect::{meilisearchTokens}::${MEMBER_ID}`;
+const PREVIOUS_VERSION_TOKEN_KEY = `reintersect::{meilisearchTokens}::v3::${MEMBER_ID}`;
+
+const SearchRulesPayload = Schema.parseJson(
+  Schema.Struct({
+    searchRules: Schema.Record({
+      key: Schema.String,
+      value: Schema.Struct({ filter: Schema.String }),
+    }),
+  }),
+);
+
+const searchRulesOf = (token: string) =>
+  Schema.decodeUnknownSync(SearchRulesPayload)(
+    Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"),
+  ).searchRules;
 
 interface RedisStub {
   readonly reads: string[];
@@ -119,6 +134,30 @@ describe("GetMeilisearchJWT search rules versioning", () => {
       expect(redisStub.reads).toEqual([meilisearchTokenKey(MEMBER_ID)]);
       expect(token).not.toBe("stale-token");
       expect(redisStub.writes.map(({ key }) => key)).toEqual([meilisearchTokenKey(MEMBER_ID)]);
+    }),
+  );
+
+  it.effect("ignores a token cached before the links rule existed", () =>
+    Effect.gen(function* () {
+      const redisStub = createRedisStub([[PREVIOUS_VERSION_TOKEN_KEY, "stale-token"]]);
+
+      const { token } = yield* GetMeilisearchJWT().pipe(Effect.provide(infraStub(redisStub)));
+
+      expect(meilisearchTokenKey(MEMBER_ID)).toContain("::v4::");
+      expect(redisStub.reads).toEqual([meilisearchTokenKey(MEMBER_ID)]);
+      expect(token).not.toBe("stale-token");
+    }),
+  );
+
+  it.effect("scopes links to the organization and the member's readership", () =>
+    Effect.gen(function* () {
+      const redisStub = createRedisStub();
+
+      const { token } = yield* GetMeilisearchJWT().pipe(Effect.provide(infraStub(redisStub)));
+
+      expect(searchRulesOf(token).links).toEqual({
+        filter: `orgId = "${ORG_ID}" AND (memberIds = "${MEMBER_ID}" OR circleIds IN ["team_1"])`,
+      });
     }),
   );
 

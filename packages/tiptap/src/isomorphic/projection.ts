@@ -100,6 +100,7 @@ const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
         ...pipe(node.content ?? [], Array.flatMap(projectNode)),
       ]),
     ),
+    Match.when("referenceBlock", () => [textSegment(`${externalReferenceText(node.attrs)}\n`)]),
     Match.orElse((type) => [
       ...Array.filterMap([type], (nodeType) =>
         nodeType === "listItem" ? Option.some(textSegment("- ")) : Option.none(),
@@ -179,6 +180,7 @@ const projectPreviewNode = (node: JSONContent, bold: boolean): readonly PreviewS
     ),
     Match.when("hardBreak", () => [previewText("\n")]),
     Match.when("externalReference", () => [previewText(externalReferenceText(node.attrs))]),
+    Match.when("referenceBlock", () => [previewText(`${externalReferenceText(node.attrs)}\n`)]),
     Match.when("codeBlock", () => codeBlockPreview(node)),
     Match.when("quote", (): readonly PreviewSegment[] => []),
     Match.when("heading", () => [

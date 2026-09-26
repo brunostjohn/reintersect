@@ -6,6 +6,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
 interface PasteMentionLinksOptions {
   resolveLink?: MentionLinkResolver;
+  deferToReferences?: (url: URL) => boolean;
 }
 
 type PendingLinkMeta =
@@ -85,12 +86,14 @@ export const PasteMentionLinks = Extension.create<PasteMentionLinksOptions>({
   priority: 1100,
 
   addOptions() {
-    return { resolveLink: undefined };
+    return { resolveLink: undefined, deferToReferences: undefined };
   },
 
   addProseMirrorPlugins() {
     const { editor } = this;
-    const { resolveLink } = this.options;
+    const { resolveLink, deferToReferences } = this.options;
+    const resolveUnclaimed = (url: URL) =>
+      deferToReferences?.(url) ? undefined : resolveLink?.(url);
 
     return [
       new Plugin<DecorationSet>({
@@ -127,7 +130,7 @@ export const PasteMentionLinks = Extension.create<PasteMentionLinksOptions>({
             if (!mentionType) return false;
             if (!selection.$from.parent.type.contentMatch.matchType(mentionType)) return false;
 
-            const resolution = resolveLink(parsed.url);
+            const resolution = resolveUnclaimed(parsed.url);
             if (!resolution) return false;
 
             const token = Symbol(parsed.text);

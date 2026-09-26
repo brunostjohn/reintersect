@@ -532,4 +532,16 @@ export type PartialObject<ObjectType extends object> = {
   [KeyType in keyof ObjectType]?: DeepPartialInternal<ObjectType[KeyType]>;
 };
 
-export { WebSearchArgumentsSchema, WebSearchResponseSchema } from "./webSearch.ts";
+export {
+  AGENT_CITED_URL_LIMIT,
+  type AgentCitedUrl,
+  type AgentCitedUrlForm,
+  agentCitedUrls,
+  WEB_SEARCH_SOURCE_LIMIT,
+  WebSearchArgumentsSchema,
+  type WebSearchCallSources,
+  WebSearchResponseSchema,
+  type WebSearchSource,
+  webSearchCallSources,
+  webSearchSourcesOf,
+} from "./webSearch.ts";

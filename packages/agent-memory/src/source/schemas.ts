@@ -150,6 +150,17 @@ const messageIdentityFields = {
   authorMemberId: Schema.NullOr(MemoryIdentifierSchema),
 };
 
+export const MemoryLinkedRecordIdentitySchema = Schema.Struct({
+  externalRef: Schema.String,
+  externalUrl: Schema.String,
+  connectorResourceId: Schema.NullOr(MemoryIdentifierSchema),
+  text: Schema.String,
+});
+
+const linkedRecordsField = {
+  linkedRecords: Schema.optional(Schema.Array(MemoryLinkedRecordIdentitySchema)),
+};
+
 export const MemoryMessageIdentitySchema = Schema.Union(
   Schema.Struct({
     ...messageIdentityFields,
@@ -174,12 +185,14 @@ export const MemoryMessageIdentitySchema = Schema.Union(
     ...messageIdentityFields,
     kind: Schema.Literal("post"),
     postId: MemoryIdentifierSchema,
+    ...linkedRecordsField,
   }),
   Schema.Struct({
     ...messageIdentityFields,
     kind: Schema.Literal("reply"),
     postId: MemoryIdentifierSchema,
     replyId: MemoryIdentifierSchema,
+    ...linkedRecordsField,
   }),
   Schema.Struct({
     ...messageIdentityFields,

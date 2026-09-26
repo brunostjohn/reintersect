@@ -4,6 +4,7 @@ import type {
   BookmarkMoveDirection,
   BookmarkMoveIntent,
   BookmarkMoveMethod,
+  BookmarkResource,
   BookmarkRow,
   UpdateBookmarkInput,
 } from "./types";
@@ -11,19 +12,24 @@ import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { TEAM_BOOKMARK_LIMIT } from "@reintersect/effect/schema";
 import { mutators, queries } from "@reintersect/zero";
+import { Option } from "effect";
 import { generateKeyBetween } from "jittered-fractional-indexing";
 import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
+import { bookmarkWebRef, bookmarkWebRefs, faviconsByRef } from "./bookmarkFavicons";
 import { foldersOf, moveBookmarkIntent, moveToFolderIntent, siblingsOf } from "./bookmarkTree";
 
 interface UseCircleBookmarksOptions {
   readonly teamId: string;
   readonly rows?: ReadonlyArray<BookmarkRow>;
+  readonly resources?: ReadonlyArray<BookmarkResource>;
 }
 
 export class CircleBookmarksState {
   readonly #teamId;
   readonly #providedRows;
   readonly #query;
+  readonly #providedResources;
+  readonly #resourcesQuery;
   readonly #add = useZeroMutation(() => ({
     mutator: mutators.teamBookmark.add,
     errorMessage: m.circles_bookmarks_add_failed(),
@@ -47,6 +53,8 @@ export class CircleBookmarksState {
 
   readonly #rows;
   readonly #folders;
+  readonly #webRefs;
+  readonly #favicons;
 
   constructor(options: () => UseCircleBookmarksOptions) {
     this.#teamId = $derived(options().teamId);
@@ -58,6 +66,16 @@ export class CircleBookmarksState {
     );
     this.#rows = $derived(this.#providedRows ?? this.#query.current ?? []);
     this.#folders = $derived(foldersOf(this.#rows));
+    this.#providedResources = $derived(options().resources);
+    this.#webRefs = $derived(bookmarkWebRefs(this.#rows.map((row) => row.href)));
+    this.#resourcesQuery = useZeroQuery(() =>
+      this.#providedResources === undefined && this.#webRefs.length > 0
+        ? queries.connectorResources.byRefs({ provider: "Web", externalRefs: this.#webRefs })
+        : undefined,
+    );
+    this.#favicons = $derived(
+      faviconsByRef(this.#providedResources ?? this.#resourcesQuery.current ?? []),
+    );
   }
 
   get rows() {
@@ -86,6 +104,14 @@ export class CircleBookmarksState {
 
   get error() {
     return this.#providedRows === undefined ? this.#query.error : undefined;
+  }
+
+  faviconFor(href: string | null) {
+    return Option.getOrNull(
+      Option.flatMap(Option.fromNullable(href), bookmarkWebRef).pipe(
+        Option.flatMap((ref) => Option.fromNullable(this.#favicons.get(ref))),
+      ),
+    );
   }
 
   refetch() {

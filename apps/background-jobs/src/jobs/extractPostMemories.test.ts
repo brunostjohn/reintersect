@@ -3,7 +3,11 @@ import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { AiObservabilityDisabled, RedisKeyValueStoreLayer } from "@reintersect/effect/services";
+import {
+  AiObservabilityDisabled,
+  RedisKeyValueStoreLayer,
+  WebPages,
+} from "@reintersect/effect/services";
 import { MeilisearchTestLayer, PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
 import {
   ALL_HANDS_TEAM_ID,
@@ -110,6 +114,7 @@ const StubsLayer = Layer.mergeAll(
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
+    scheduleLinkSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: (memoryId: string) =>
@@ -139,6 +144,7 @@ const StubsLayer = Layer.mergeAll(
 );
 
 const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
+  Layer.provideMerge(WebPages.Default),
   Layer.provideMerge(
     Layer.mergeAll(
       createAllDbsLayer({ seed: true }),

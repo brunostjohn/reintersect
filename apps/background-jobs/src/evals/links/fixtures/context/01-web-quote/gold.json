@@ -1,0 +1,4 @@
+{
+  "line": "Explains Nadia's checkout errors: in transaction mode each transaction can borrow a different connection, so a statement prepared on an earlier one is gone.",
+  "quote": "In transaction mode a server connection returns to the pool as soon as the transaction ends, so a statement prepared on one connection is not visible to the next transaction that borrows a different one."
+}

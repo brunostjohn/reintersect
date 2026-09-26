@@ -1,0 +1,12 @@
+{
+  "circle": "Operations",
+  "title": "On-call rota for October",
+  "host": "post",
+  "messages": [
+    {
+      "author": "Ben",
+      "body": "Here is the on-call rota for October so everyone can check their weeks before the calendar invites go out on Friday.",
+      "sharesLink": true
+    }
+  ]
+}

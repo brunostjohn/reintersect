@@ -1,29 +1,27 @@
+import type { WebSearchSource } from "@reintersect/background-jobs/ai";
 import type { ToolMetadataEntry } from "$lib/components/agents/parts/activity";
 import type { PartByType } from "$lib/components/agents/parts/types";
-import { WebSearchArgumentsSchema, WebSearchResponseSchema } from "@reintersect/background-jobs/ai";
+import {
+  WebSearchArgumentsSchema,
+  webSearchCallSources,
+  webSearchSourcesOf,
+} from "@reintersect/background-jobs/ai";
 import { Array, Option, pipe, Schema } from "effect";
 import { hostnameOf } from "$lib/favicon";
 import { presentToolProvider } from "./multiExecuteActivity";
 
-export const WEB_SEARCH_SOURCE_LIMIT = 3;
-
-export interface WebSearchSource {
-  hostname: string;
-  url: string;
-  title?: string;
-  publishedDate?: string;
-}
+export type { WebSearchSource } from "@reintersect/background-jobs/ai";
+export { WEB_SEARCH_SOURCE_LIMIT } from "@reintersect/background-jobs/ai";
 
 export interface WebSearchCall {
   index: number;
   toolSlug: string;
   query?: string;
-  sources: WebSearchSource[];
+  sources: ReadonlyArray<WebSearchSource>;
 }
 
 type MultiExecutePart = PartByType<"tool-ExecuteConnectorTools">;
 
-const decodeResponse = Schema.decodeUnknownOption(WebSearchResponseSchema);
 const decodeArguments = Schema.decodeUnknownOption(WebSearchArgumentsSchema);
 
 const webSearchSlugs = (entries: ToolMetadataEntry[]) =>
@@ -35,23 +33,6 @@ const webSearchSlugs = (entries: ToolMetadataEntry[]) =>
     ),
   );
 
-const sourcesOfResult = (response: unknown): WebSearchSource[] =>
-  pipe(
-    decodeResponse(response),
-    Option.map(({ data }) =>
-      Array.filterMap(data.sources, ({ url, title, publishedDate }) =>
-        Option.map(
-          hostnameOf(url),
-          (hostname): WebSearchSource => ({ hostname, url, title, publishedDate }),
-        ),
-      ),
-    ),
-    Option.getOrElse((): WebSearchSource[] => []),
-  );
-
-const byHostname = (left: WebSearchSource, right: WebSearchSource) =>
-  left.hostname === right.hostname;
-
 const byUrl = (left: WebSearchSource, right: WebSearchSource) => left.url === right.url;
 
 export const getWebSearchCalls = (
@@ -61,7 +42,7 @@ export const getWebSearchCalls = (
   if (part.state === "input-streaming") return [];
 
   const slugs = webSearchSlugs(entries);
-  const results = part.state === "output-available" ? (part.output.data?.results ?? []) : [];
+  const answered = webSearchCallSources(part);
 
   return pipe(
     part.input?.tools ?? [],
@@ -73,25 +54,23 @@ export const getWebSearchCalls = (
       query: Option.getOrUndefined(
         Option.map(decodeArguments(tool?.arguments), ({ query }) => query),
       ),
-      sources: Array.dedupeWith(
-        sourcesOfResult(results.find((result) => result.index === index)?.response),
-        byHostname,
+      sources: Option.match(
+        Array.findFirst(answered, (call) => call.index === index),
+        {
+          onNone: (): ReadonlyArray<WebSearchSource> => [],
+          onSome: ({ sources }) => sources,
+        },
       ),
     })),
   );
 };
 
-export const getWebSearchCitations = (part: MultiExecutePart): WebSearchSource[] => {
+export const getWebSearchCitations = (part: MultiExecutePart): ReadonlyArray<WebSearchSource> => {
   if (part.state !== "output-available") return [];
 
   return pipe(
     part.output.data?.results ?? [],
-    Array.flatMap((result) => sourcesOfResult(result.response)),
+    Array.flatMap((result) => webSearchSourcesOf(result.response)),
     Array.dedupeWith(byUrl),
   );
 };
-
-export const SOURCE_CHIP_CLASS =
-  "bg-muted text-muted-foreground hover:bg-muted/60 hover:text-foreground inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] leading-4 transition-colors";
-
-export const SOURCE_CHIP_FAVICON_CLASS = "size-3.5 shrink-0 rounded-[3px]";

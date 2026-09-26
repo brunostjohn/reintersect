@@ -2,10 +2,14 @@ import type { ExternalReferenceTarget } from "#schema/externalReferences/index";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Layer } from "effect";
+import { CONNECTOR_RESOURCE_DETAILS_VERSION } from "#schema/connectorResources";
 import { GithubReferences } from "#services/githubReferences/index";
 import { GranolaReferences } from "#services/granolaReferences/index";
 import { LinearIssues } from "#services/linearIssues/index";
+import { ReintersectReferences } from "#services/reintersectReferences/index";
+import { WebReferences } from "#services/webReferences/index";
 import { ConnectorResources } from "./index";
+import { referenceContextRevision } from "./revision";
 
 const NOW = new Date("2026-09-22T10:00:00.000Z");
 
@@ -67,6 +71,54 @@ const NOTE_DETAILS = {
   folderIds: [],
 } as never;
 
+const WEB_TARGET = {
+  provider: "web",
+  kind: "page",
+  identifier: "https://example.com/a",
+  url: "https://example.com/a?utm_source=x",
+} satisfies ExternalReferenceTarget;
+
+const WEB_DETAILS = {
+  provider: "web",
+  kind: "page",
+  identifier: "https://example.com/a",
+  url: "https://example.com/a?utm_source=x",
+  title: "",
+  description: null,
+  webPageId: "web_page_1",
+  host: "example.com",
+  siteName: null,
+  ogType: null,
+  publishedAt: null,
+  author: null,
+  lang: null,
+  contentType: null,
+  canonicalUrl: null,
+  finalUrl: null,
+  image: null,
+  favicon: null,
+  crawlStatus: "pending",
+  failure: null,
+  fetchedAt: null,
+} as const;
+
+const POST_TARGET = {
+  provider: "reintersect",
+  kind: "post",
+  identifier: "post_1",
+  url: "https://app.reintersect.com/circles/acme/posts/post_1",
+} as ExternalReferenceTarget;
+
+const RESTRICTED_POST = {
+  provider: "reintersect",
+  kind: "post",
+  access: "restricted",
+  identifier: "post_1",
+  url: "https://app.reintersect.com/circles/acme/posts/post_1",
+  title: "Conversation",
+  description: null,
+} as const;
+
 const NOTE_TARGET = {
   provider: "granola",
   kind: "note",
@@ -87,10 +139,24 @@ interface UpsertCall {
   readonly update: Record<string, unknown>;
 }
 
+interface StoredContext {
+  readonly id: string;
+  readonly postId: string;
+  readonly hostKey: string;
+}
+
+interface StoredOccurrence {
+  readonly id: string;
+  readonly sourceKind: string;
+  readonly sourceId: string;
+}
+
 interface FixtureOptions {
   readonly stored?: ReadonlyArray<{
     readonly details: unknown;
     readonly externalRef: string;
+    readonly title?: string;
+    readonly description?: string;
     readonly state: string | null;
     readonly authorLogin?: string | null;
     readonly authorName?: string | null;
@@ -99,6 +165,12 @@ interface FixtureOptions {
   readonly onUpsert?: (call: UpsertCall) => void;
   readonly onUpdate?: (call: unknown) => void;
   readonly occupied?: boolean;
+  readonly contentHash?: string | null;
+  readonly contexts?: Readonly<Record<string, ReadonlyArray<StoredContext>>>;
+  readonly onContextMove?: (call: unknown) => void;
+  readonly occurrences?: Readonly<Record<string, ReadonlyArray<StoredOccurrence>>>;
+  readonly onOccurrenceMove?: (call: unknown) => void;
+  readonly onResolve?: (options: unknown) => void;
 }
 
 const prisma = (options: FixtureOptions) =>
@@ -123,6 +195,27 @@ const prisma = (options: FixtureOptions) =>
     postResource: {
       findMany: () => Effect.succeed([]),
       updateMany: () => Effect.succeed({ count: 0 }),
+    },
+    referenceContext: {
+      findMany: (call: { readonly where: { readonly externalRef: string } }) =>
+        Effect.succeed(options.contexts?.[call.where.externalRef] ?? []),
+      updateMany: (call: unknown) => {
+        options.onContextMove?.(call);
+
+        return Effect.succeed({ count: 0 });
+      },
+    },
+    referenceOccurrence: {
+      findMany: (call: { readonly where: { readonly externalRef: string } }) =>
+        Effect.succeed(options.occurrences?.[call.where.externalRef] ?? []),
+      updateMany: (call: unknown) => {
+        options.onOccurrenceMove?.(call);
+
+        return Effect.succeed({ count: 0 });
+      },
+    },
+    webPage: {
+      findUnique: () => Effect.succeed({ contentHash: options.contentHash ?? null }),
     },
   } as never);
 
@@ -149,6 +242,26 @@ const fixture = (options: FixtureOptions = {}) =>
       GranolaReferences,
       GranolaReferences.make({
         resolve: () => Effect.succeed({ details: NOTE_DETAILS, target: NOTE_TARGET }),
+      }),
+    ),
+    Layer.succeed(
+      WebReferences,
+      WebReferences.make({
+        resolve: (resolveOptions) => {
+          options.onResolve?.(resolveOptions);
+
+          return Effect.succeed(WEB_DETAILS);
+        },
+      }),
+    ),
+    Layer.succeed(
+      ReintersectReferences,
+      ReintersectReferences.make({
+        resolve: (resolveOptions) => {
+          options.onResolve?.(resolveOptions);
+
+          return Effect.succeed(RESTRICTED_POST);
+        },
       }),
     ),
   );
@@ -202,6 +315,56 @@ describe("ConnectorResources.resolveExternalReference", () => {
       expect(resolved.target).toStrictEqual(NOTE_TARGET);
     }),
   );
+
+  it.effect("routes a web target to the crawl cache with its trigger and requester", () =>
+    Effect.gen(function* () {
+      const calls: unknown[] = [];
+      const requestedBy = { memberId: "member_1", orgId: "org_1", userId: "user_1" };
+      const resolved = yield* withService(
+        (service) =>
+          service.resolveExternalReference({
+            orgId: "org_1",
+            target: WEB_TARGET,
+            trigger: "hover",
+            requestedBy,
+          }),
+        { onResolve: (call) => calls.push(call) },
+      );
+
+      expect(resolved).toStrictEqual({ details: WEB_DETAILS, target: WEB_TARGET });
+      expect(calls).toStrictEqual([
+        { orgId: "org_1", target: WEB_TARGET, trigger: "hover", requestedBy },
+      ]);
+    }),
+  );
+
+  it.effect("resolves a web target from a sweep when no trigger is named", () =>
+    Effect.gen(function* () {
+      const calls: unknown[] = [];
+
+      yield* withService(
+        (service) => service.resolveExternalReference({ orgId: "org_1", target: WEB_TARGET }),
+        { onResolve: (call) => calls.push(call) },
+      );
+
+      expect(calls).toStrictEqual([{ orgId: "org_1", target: WEB_TARGET, trigger: "sweep" }]);
+    }),
+  );
+
+  it.effect("routes a Reintersect target with the viewer session", () =>
+    Effect.gen(function* () {
+      const calls: unknown[] = [];
+      const session = { memberId: "member_1", orgId: "org_1", userId: "user_1" };
+      const resolved = yield* withService(
+        (service) =>
+          service.resolveExternalReference({ orgId: "org_1", target: POST_TARGET, session }),
+        { onResolve: (call) => calls.push(call) },
+      );
+
+      expect(resolved).toStrictEqual({ details: RESTRICTED_POST, target: POST_TARGET });
+      expect(calls).toStrictEqual([{ orgId: "org_1", target: POST_TARGET, session }]);
+    }),
+  );
 });
 
 describe("ConnectorResources.writeConnectorResourceSnapshot", () => {
@@ -248,7 +411,10 @@ describe("ConnectorResources.writeConnectorResourceSnapshot", () => {
         provider: "Github",
         externalRef: "github:pr:acme/repo#12",
       });
-      expect(upserts[0]?.update.details).toMatchObject({ _tag: "github", version: 2 });
+      expect(upserts[0]?.update.details).toMatchObject({
+        _tag: "github",
+        version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+      });
     }),
   );
 
@@ -392,6 +558,228 @@ describe("ConnectorResources.writeConnectorResourceSnapshot", () => {
               externalRef: `granola:doc:${DOCUMENT_ID}`,
             },
           },
+          data: { externalRef: `granola:note:${NOTE_ID}` },
+        },
+      ]);
+    }),
+  );
+});
+
+describe("ConnectorResources.writeConnectorResourceSnapshot for crawled and internal records", () => {
+  it.effect("stamps the page on a pending web row and leaves it unsynced", () =>
+    Effect.gen(function* () {
+      const upserts: UpsertCall[] = [];
+      const written = yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: WEB_DETAILS,
+            now: NOW,
+            organizationId: "org_1",
+            target: WEB_TARGET,
+          }),
+        { contentHash: "hash_1", onUpsert: (call) => upserts.push(call) },
+      );
+
+      expect(written.externalRef).toBe("web:https://example.com/a");
+      expect(upserts[0]?.create).toMatchObject({ provider: "Web", webPageId: "web_page_1" });
+      expect(upserts[0]?.update).toMatchObject({ webPageId: "web_page_1", syncedAt: null });
+      expect(written.revision).toStrictEqual({
+        previous: null,
+        next: referenceContextRevision({
+          title: "example.com",
+          description: "",
+          state: null,
+          details: upserts[0]?.update.details,
+          bodyRevision: "hash_1",
+        }),
+      });
+    }),
+  );
+
+  it.effect("syncs a web row once the crawl settled", () =>
+    Effect.gen(function* () {
+      const upserts: UpsertCall[] = [];
+
+      yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: { ...WEB_DETAILS, crawlStatus: "ready", title: "A page" },
+            now: NOW,
+            organizationId: "org_1",
+            target: WEB_TARGET,
+          }),
+        { onUpsert: (call) => upserts.push(call) },
+      );
+
+      expect(upserts[0]?.update).toMatchObject({ webPageId: "web_page_1", syncedAt: NOW });
+    }),
+  );
+
+  it.effect("counts restricted Reintersect details as synced", () =>
+    Effect.gen(function* () {
+      const upserts: UpsertCall[] = [];
+      const written = yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: RESTRICTED_POST,
+            now: NOW,
+            organizationId: "org_1",
+            target: POST_TARGET,
+          }),
+        { onUpsert: (call) => upserts.push(call) },
+      );
+
+      expect(written.externalRef).toBe("reintersect:post:post_1");
+      expect(upserts[0]?.create).toMatchObject({ provider: "Reintersect", syncedAt: NOW });
+      expect(upserts[0]?.update).not.toHaveProperty("webPageId");
+    }),
+  );
+
+  it.effect("keeps the revision when only the stored details move", () =>
+    Effect.gen(function* () {
+      const written = yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: ISSUE,
+            now: NOW,
+            organizationId: "org_1",
+            target: { provider: "linear", identifier: "REI-123" } as ExternalReferenceTarget,
+          }),
+        {
+          stored: [
+            {
+              details: { _tag: "linear", kind: "issue", issueId: "issue_1" },
+              externalRef: "linear:issue:REI-123",
+              title: "Demo",
+              description: "",
+              state: "Done",
+            },
+          ],
+        },
+      );
+
+      expect(written.revision.previous).toBe(written.revision.next);
+    }),
+  );
+
+  it.effect("moves the revision when the record state changes", () =>
+    Effect.gen(function* () {
+      const written = yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: ISSUE,
+            now: NOW,
+            organizationId: "org_1",
+            target: { provider: "linear", identifier: "REI-123" } as ExternalReferenceTarget,
+          }),
+        {
+          stored: [
+            {
+              details: { _tag: "linear", kind: "issue" },
+              externalRef: "linear:issue:REI-123",
+              title: "Demo",
+              description: "",
+              state: "In progress",
+            },
+          ],
+        },
+      );
+
+      expect(written.revision.previous).toBe(
+        referenceContextRevision({
+          title: "Demo",
+          description: "",
+          state: "In progress",
+          details: { _tag: "linear", kind: "issue" },
+          bodyRevision: null,
+        }),
+      );
+      expect(written.revision.previous).not.toBe(written.revision.next);
+    }),
+  );
+
+  it.effect("moves reference contexts onto the ref that already holds the note", () =>
+    Effect.gen(function* () {
+      const moves: unknown[] = [];
+
+      yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: NOTE_DETAILS,
+            from: `granola:doc:${DOCUMENT_ID}`,
+            now: NOW,
+            organizationId: "org_1",
+            target: NOTE_TARGET,
+          }),
+        {
+          occupied: true,
+          onContextMove: (call) => moves.push(call),
+          contexts: {
+            [`granola:doc:${DOCUMENT_ID}`]: [
+              { id: "context_1", postId: "post_1", hostKey: "post" },
+              { id: "context_2", postId: "post_2", hostKey: "post" },
+              { id: "context_3", postId: "post_1", hostKey: "comment_1" },
+            ],
+            [`granola:note:${NOTE_ID}`]: [{ id: "context_4", postId: "post_1", hostKey: "post" }],
+          },
+          stored: [
+            {
+              details: { _tag: "granola" },
+              externalRef: `granola:doc:${DOCUMENT_ID}`,
+              state: null,
+            },
+          ],
+        },
+      );
+
+      expect(moves).toStrictEqual([
+        {
+          where: { id: { in: ["context_2", "context_3"] } },
+          data: { externalRef: `granola:note:${NOTE_ID}` },
+        },
+      ]);
+    }),
+  );
+
+  it.effect("moves reference occurrences onto the ref that already holds the note", () =>
+    Effect.gen(function* () {
+      const moves: unknown[] = [];
+
+      yield* withService(
+        (service) =>
+          service.writeConnectorResourceSnapshot({
+            details: NOTE_DETAILS,
+            from: `granola:doc:${DOCUMENT_ID}`,
+            now: NOW,
+            organizationId: "org_1",
+            target: NOTE_TARGET,
+          }),
+        {
+          occupied: true,
+          onOccurrenceMove: (call) => moves.push(call),
+          occurrences: {
+            [`granola:doc:${DOCUMENT_ID}`]: [
+              { id: "occurrence_1", sourceKind: "post", sourceId: "post_1" },
+              { id: "occurrence_2", sourceKind: "post", sourceId: "post_2" },
+              { id: "occurrence_3", sourceKind: "reply", sourceId: "post_1" },
+            ],
+            [`granola:note:${NOTE_ID}`]: [
+              { id: "occurrence_4", sourceKind: "post", sourceId: "post_1" },
+            ],
+          },
+          stored: [
+            {
+              details: { _tag: "granola" },
+              externalRef: `granola:doc:${DOCUMENT_ID}`,
+              state: null,
+            },
+          ],
+        },
+      );
+
+      expect(moves).toStrictEqual([
+        {
+          where: { id: { in: ["occurrence_2", "occurrence_3"] } },
           data: { externalRef: `granola:note:${NOTE_ID}` },
         },
       ]);

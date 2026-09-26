@@ -1,3 +1,6 @@
+import type { RedisError } from "@reintersect/effect/errors";
+import type { JSONContent } from "@tiptap/core";
+import type { CreateQueueError } from "#exports/errors/index";
 import { DevTools, Reactivity } from "@effect/experimental";
 import { FetchHttpClient } from "@effect/platform";
 import { BunFileSystem } from "@effect/platform-bun";
@@ -14,12 +17,14 @@ import {
   log as createLog,
   DrizzleClientLive,
   DrizzleLive,
+  Firecrawl,
   GithubReferences,
   GranolaClient,
   GranolaReferences,
   getLoggerLayer,
   IntegrationsLive,
   LinearIssues,
+  LinkFetcher,
   LivePrismaLayer,
   Loops,
   MarketingService,
@@ -28,6 +33,8 @@ import {
   RecentActivity,
   RedisClientService,
   RedisKeyValueStoreLayer,
+  ReferenceDocumentText,
+  ReintersectReferences,
   Resend,
   ResumableStreams,
   S3Service,
@@ -35,14 +42,19 @@ import {
   UserModelCredentials,
   VercelSandbox,
   WaitTokens,
+  type WebPageCrawlScheduler,
+  WebPages,
   WebPush,
+  WebReferences,
   WorkspaceIntegrationsLive,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { effectDevTools } from "@reintersect/effect/utils";
-import { Layer } from "effect";
+import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
+import { type ConfigError, Layer } from "effect";
 import { OpenRouterLive } from "#ai";
 import { env } from "#env";
+import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { effectOpenTelemetry, SentryLayer } from "#instrument";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingSandboxRuntimeLive } from "#services/codingSandboxRuntime";
@@ -53,6 +65,7 @@ import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { MemoryRepositoryAccessLive } from "#services/memoryRepositoryAccess";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
+import { WebPageCrawlSchedulerLive } from "#services/webPageCrawlScheduler";
 
 const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN, () => {
   const spanContext = OtelApi.trace.getActiveSpan()?.spanContext();
@@ -93,9 +106,31 @@ const LinearIssuesLayer = LinearIssues.Default.pipe(Layer.provide(ReferenceDepen
 const GranolaReferencesLayer = GranolaReferences.Default.pipe(
   Layer.provide(Layer.mergeAll(ReferenceDependenciesLayer, GranolaClientLayer)),
 );
+const WebPagesLayer = WebPages.Default.pipe(Layer.provide(PrismaLayer));
+const LinkFetcherLayer = LinkFetcher.Default.pipe(Layer.provide(FetchHttpClient.layer));
+const WebPageCrawlSchedulerLayer: Layer.Layer<
+  WebPageCrawlScheduler,
+  ConfigError.ConfigError | CreateQueueError | RedisError
+> = WebPageCrawlSchedulerLive.pipe(Layer.provide(BackgroundJobs.Default));
+const WebReferencesLayer = WebReferences.Default.pipe(
+  Layer.provide(Layer.merge(WebPagesLayer, WebPageCrawlSchedulerLayer)),
+);
+const ReferenceDocumentTextLive = Layer.succeed(ReferenceDocumentText, {
+  titleText: (document) => proseText(document as JSONContent),
+});
+const ReintersectReferencesLayer = ReintersectReferences.Default.pipe(
+  Layer.provide(Layer.merge(PrismaLayer, ReferenceDocumentTextLive)),
+);
 const ConnectorResourcesLayer = ConnectorResources.Default.pipe(
   Layer.provide(
-    Layer.mergeAll(PrismaLayer, GithubReferencesLayer, GranolaReferencesLayer, LinearIssuesLayer),
+    Layer.mergeAll(
+      PrismaLayer,
+      GithubReferencesLayer,
+      GranolaReferencesLayer,
+      LinearIssuesLayer,
+      WebReferencesLayer,
+      ReintersectReferencesLayer,
+    ),
   ),
 );
 const GithubCodingLayer = GithubCoding.Default.pipe(
@@ -202,6 +237,13 @@ export const MainLive = Layer.mergeAll(
   ),
   WorkspaceIntegrationsLayer,
   GranolaClientLayer,
+  WebPagesLayer,
+  LinkFetcherLayer,
+  Firecrawl.Default,
+  WebPageCrawlSchedulerLayer,
+  WebReferencesLayer,
+  ReferenceDocumentTextLive,
+  ReintersectReferencesLayer,
   ConnectorResourcesLayer,
   AgentMemoryLayer,
   MemoryRepositoryAccessLayer,

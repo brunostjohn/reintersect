@@ -1,4 +1,8 @@
-import type { ReadRgbaOptions, RenderVariantOptions } from "@reintersect/effect/services";
+import type {
+  RasterizeVectorOptions,
+  ReadRgbaOptions,
+  RenderVariantOptions,
+} from "@reintersect/effect/services";
 import {
   ImageEncodeCause,
   ImageProbeCause,
@@ -12,6 +16,10 @@ import { Effect, Layer, Match, Option } from "effect";
 import { loadSharp } from "#assets/runtimeCheck";
 
 const IMAGE_TRANSFORM_MAX_PIXELS = 50_000_000;
+const VECTOR_RASTER_MAX_PIXELS = 25_000_000;
+const VECTOR_RASTER_BACKGROUND = { r: 0, g: 0, b: 0, alpha: 0 };
+const VECTOR_RASTER_TIMEOUT = "5 seconds";
+const VECTOR_RASTER_TIMEOUT_MESSAGE = "Vector render timed out";
 
 const AVIF_QUALITY = 50;
 const AVIF_EFFORT = 3;
@@ -121,6 +129,33 @@ export const SharpImageTransformLive = Layer.succeed(ImageTransform, {
       contentType: `image/${format}`,
       animated: (info.pages ?? 1) > 1,
     };
+  }),
+  rasterizeVector: Effect.fn("imageTransform.rasterizeVector")(function* ({
+    source,
+    size,
+  }: RasterizeVectorOptions) {
+    const sharp = yield* acquireSharp;
+
+    const { data, info } = yield* Effect.tryPromise({
+      try: () =>
+        sharp(source, { limitInputPixels: VECTOR_RASTER_MAX_PIXELS })
+          .resize({
+            width: size,
+            height: size,
+            fit: "contain",
+            background: VECTOR_RASTER_BACKGROUND,
+          })
+          .png()
+          .toBuffer({ resolveWithObject: true }),
+      catch: encodeFailure,
+    }).pipe(
+      Effect.timeoutFail({
+        duration: VECTOR_RASTER_TIMEOUT,
+        onTimeout: () => encodeFailure(new Error(VECTOR_RASTER_TIMEOUT_MESSAGE)),
+      }),
+    );
+
+    return { data, width: info.width, height: info.height, contentType: "image/png" as const };
   }),
   encodeBlurhash: Effect.fn("imageTransform.encodeBlurhash")(function* (data: Uint8Array) {
     const sharp = yield* acquireSharp;

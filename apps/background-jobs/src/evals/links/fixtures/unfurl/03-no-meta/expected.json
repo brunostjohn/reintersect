@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "title": "Overnight bread",
+    "description": null,
+    "siteName": null,
+    "image": null,
+    "canonicalUrl": null,
+    "favicon": "https://kitchen.example/favicon.ico",
+    "type": null
+  },
+  "excerpt": {
+    "startsWith": "A slow overnight rise",
+    "maxChars": 1000
+  },
+  "failure": null,
+  "route": "html"
+}

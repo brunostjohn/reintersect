@@ -174,6 +174,17 @@ caller's identity as an argument rather than reading the paid session.
 `SearchLinearIssues` remains Linear-only. See [Effect package reference resolution](/packages/effect)
 for contracts, credential boundaries, and supplemental-data limits.
 
+A web target resolves through `WebReferences`, which answers from the global page row and queues
+`crawl-web-page` rather than fetching anything in the backend, and a Reintersect target through
+`ReintersectReferences`, which reads the conversation, decision, or agent chat under the caller's
+access and answers restricted details otherwise. The handler passes the caller as `requestedBy` and
+`trigger: "hover"`. Because hovering is the one way a member can ask for many unknown pages, a web
+resolve first spends a token from `RateLimiter` under `external-reference::resolve::web::<memberId>`,
+120 an hour per member, and answers `ExternalReferenceRateLimited` once the bucket is empty. When a
+write changes a record's revision, `resolveAndPersist` queues `refresh-reference-contexts` through
+`scheduleReferenceContextRefresh` in `agentMemorySync.ts`. See
+[Web and Reintersect references](/architecture/references).
+
 `SearchGithub({ query, filter })` is the GitHub search the slash menu reads. `filter` is `all`,
 `repositories`, `issues`, `pull_requests` or `code`, and the answer is `GithubSearchResults`: one
 array per kind capped at ten, `code.unavailable`, and a `truncated` flag. The handler reads the
@@ -200,6 +211,13 @@ provider read. It derives the reference through `connectorLinkOfTarget` and answ
 | `fresh` | the row was read inside the last thirty seconds, so nothing is queued |
 | `cooling` | the provider carries a `rateLimitedUntil` in the future on the workspace integration metadata; `retryAt` is that deadline |
 | `scheduled` | one `sync-connector-resource` job with reason `viewer` is queued for that one record |
+
+A web target is answered from the global page row instead of the provider floor: `fresh` for a ready
+page fetched within seven days, `cooling` for a page that failed within the last hour (with `retryAt`
+an hour after that attempt) or can no longer be retried, `resolved` when the page or the workspace
+record does not exist yet, and `scheduled` after it queues one `crawl-web-page` with
+`trigger: "viewer"`. A Reintersect target is always `fresh`, since its cards read the live
+conversation through Zero.
 
 The thirty second floor and the deduplication id come from the worker
 (`CONNECTOR_RESOURCE_SYNC_FLOOR_MS`, `connectorResourceSyncDeduplication`), so twenty chips of one
@@ -650,6 +668,16 @@ so a `custom:<id>` icon must name a custom emoji in the caller's workspace. Afte
 `circle_bookmark_moved` (`method`, `nested`) and `circle_bookmark_removed` (`kind`, `removed_count`),
 each with `target_circle_id` and `bookmark_id`. A replayed `add` for an existing id captures nothing.
 
+After commit, `add` and `update` also bind a link bookmark to its web record
+(`src/mutations/server/teamBookmarkReference.ts`): a web or provider href seeds the workspace `Web`
+`ConnectorResource` (trigger `bookmark`, which schedules the page crawl), upserts one
+`ReferenceOccurrence` with `sourceKind` and `form` `bookmark`, drops the occurrence of a previous
+href, and schedules `sync-link-to-meilisearch` for every ref it touched. Folders and Reintersect app
+links stay unbound. `remove` reads the removed subtree's hrefs before the delete cascades the
+occurrences away and schedules the link sync for them after commit. The binding runs as deferred
+work, so a failed lookup logs a warning and never fails the bookmark mutation; `ConnectorResources`
+is part of `MainLive` (`src/referenceLayers.ts`) for this reason.
+
 ## Build-scoped Redis caches
 
 Any Redis cache whose value is computed by our code (query transforms, tokens with embedded rules,
@@ -665,6 +693,24 @@ dismissals, stay unscoped. `BUILD_IDENTITY` comes from `RAILWAY_GIT_COMMIT_SHA`,
 - `reintersect::{featurebaseTokens}` in `src/routes/member.ts` (Featurebase JWTs).
 - `reintersect::{orgForUser}` in `src/middleware/org/implementation.ts` (org and member lookups).
 - `reintersect::{sessionData}::subsCached` in `src/routes/user.ts` (subscription snapshots).
+
+## Link images
+
+The `LinkAssets` group in `src/routes/linkAssets.ts` serves the images the web crawl stores once for
+the whole product, behind the org middleware. `GET /link/image/<webPageId>/…` answers only when the
+caller's workspace has a `Web` `ConnectorResource` with that `webPageId`, so a page image is readable
+exactly where its record is; `GET /link/favicon/<faviconId>/…` answers any signed-in member, because
+an icon names only a host. Both take the same `w` and `f` pair as the asset routes, clamp it through
+`resolveLinkImageVariant` or `resolveFaviconVariant` in `src/utils/assetVariants.ts`, and answer a
+302 to a presigned `aphrodite` url, or `{ url, pending }` with `?redirect=false`; `assetResponse` and
+`presignAssetObject` live in `src/utils/assetPresign.ts`, shared with the asset routes. A ladder that
+has not rendered yet serves the original and is marked pending.
+
+`GET /link/thumb/:webPageId/:token` in `src/routes/linkThumbnail.ts` is the public counterpart of the
+asset thumbnail, registered beside it: the token is an HMAC over the page id with
+`ASSET_THUMBNAIL_SIGNING_SECRET` under the `link-v1` prefix, the route allows 120 requests a minute
+per page, and it serves the 320 WebP rung with a seven day cache, or the original with `no-store`
+while the ladder is pending. Only the Voyage embedder of the `links` index reads it.
 
 ## Deployment
 

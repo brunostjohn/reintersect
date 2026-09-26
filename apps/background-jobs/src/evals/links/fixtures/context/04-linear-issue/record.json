@@ -1,0 +1,30 @@
+{
+  "provider": "linear",
+  "externalRef": "linear:issue:SUP-412",
+  "url": "https://linear.app/reintersect/issue/SUP-412/refund-confirmations-fail-sender-alignment",
+  "title": "Refund confirmations fail sender alignment",
+  "description": "Refund confirmation emails are sent from billing.mailrelay.net, which does not match the From address on our main domain, so Gmail treats them as unauthenticated and files many of them as spam. Fix: send refund confirmations through the main domain's authenticated sender.",
+  "state": "Todo",
+  "authorName": null,
+  "details": {
+    "provider": "linear",
+    "kind": "issue",
+    "identifier": "SUP-412",
+    "url": "https://linear.app/reintersect/issue/SUP-412/refund-confirmations-fail-sender-alignment",
+    "title": "Refund confirmations fail sender alignment",
+    "description": "Refund confirmation emails are sent from billing.mailrelay.net, which does not match the From address on our main domain, so Gmail treats them as unauthenticated and files many of them as spam. Fix: send refund confirmations through the main domain's authenticated sender.",
+    "status": "Todo",
+    "assignee": "Kwame Asante",
+    "priority": "Medium",
+    "project": "Email deliverability",
+    "statusType": "unstarted",
+    "statusColor": "#e2e2e2",
+    "priorityValue": 3,
+    "teamName": "Reintersect",
+    "updatedAt": "2026-09-24T09:15:00.000Z",
+    "dueDate": null,
+    "cycle": null,
+    "labels": []
+  },
+  "body": null
+}

@@ -1,0 +1,25 @@
+{
+  "provider": "linear",
+  "externalRef": "linear:project:3b9d71c2e4fa",
+  "url": "https://linear.app/reintersect/project/offline-mode-3b9d71c2e4fa",
+  "title": "Offline mode",
+  "description": "Let the app work without a connection: read cached conversations, write drafts offline, sync on reconnect.",
+  "state": "planned",
+  "authorName": null,
+  "details": {
+    "provider": "linear",
+    "kind": "project",
+    "id": "3b9d71c2e4fa",
+    "name": "Offline mode",
+    "url": "https://linear.app/reintersect/project/offline-mode-3b9d71c2e4fa",
+    "description": "Let the app work without a connection: read cached conversations, write drafts offline, sync on reconnect.",
+    "state": "planned",
+    "progress": 0.1,
+    "lead": "Omar Haddad",
+    "startDate": "2026-10-01",
+    "targetDate": "2026-11-20",
+    "teams": ["Mobile"],
+    "issueCount": 18
+  },
+  "body": null
+}

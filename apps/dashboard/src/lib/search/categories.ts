@@ -12,11 +12,12 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
       "circle",
       "decision",
       "file",
+      "link",
       "agentConversation",
       "action",
       "askAgent",
     ],
-    meiliIndexes: ["posts", "comments", "members", "circles", "decisions", "assets"],
+    meiliIndexes: ["posts", "comments", "members", "circles", "decisions", "assets", "links"],
   },
   {
     id: "conversations",
@@ -33,6 +34,7 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
     meiliIndexes: ["decisions"],
   },
   { id: "files", label: m.palette_category_files(), kinds: ["file"], meiliIndexes: ["assets"] },
+  { id: "links", label: m.palette_category_links(), kinds: ["link"], meiliIndexes: ["links"] },
   {
     id: "agentChats",
     label: m.palette_category_agent_chats(),

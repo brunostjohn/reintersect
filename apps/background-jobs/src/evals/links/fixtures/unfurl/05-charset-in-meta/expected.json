@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "title": "Le café du coin",
+    "description": "Café crème, croissants tièdes et tarte aux pommes.",
+    "siteName": null,
+    "image": null,
+    "canonicalUrl": null,
+    "favicon": "https://quartier.example/favicon.ico",
+    "type": null
+  },
+  "excerpt": {
+    "startsWith": "Le café du coin ouvre",
+    "maxChars": 1000
+  },
+  "failure": null,
+  "route": "html"
+}

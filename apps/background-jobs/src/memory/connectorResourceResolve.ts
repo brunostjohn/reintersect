@@ -1,15 +1,21 @@
 import type { WorkspaceIntegrationMetadataPayload } from "@reintersect/database";
-import type { IntegrationProviderValue } from "@reintersect/effect/schema";
+import type {
+  ConnectorResourceProviderValue,
+  IntegrationProviderValue,
+} from "@reintersect/effect/schema";
 import type {
   ConnectorResourceResolution,
   ResolvedExternalReference,
+  WrittenConnectorResource,
 } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
+import { WEB_PAGE_RETRY_FAILED_AFTER } from "@reintersect/effect/links";
 import {
   EMPTY_WORKSPACE_GITHUB_STATE,
   EMPTY_WORKSPACE_GRANOLA_STATE,
   EMPTY_WORKSPACE_LINEAR_STATE,
   integrationToolkitSlug,
+  isIntegrationProvider,
   targetOfConnectorResource,
   workspaceIntegrationCooldown,
 } from "@reintersect/effect/schema";
@@ -19,12 +25,15 @@ import { Array, Duration, Effect, HashSet, Match, Option } from "effect";
 import { recordConnectorAuthFailure } from "#memory/connectorAuthHealth";
 import { recordConnectorResourceChange } from "#memory/connectorResourceChange";
 import { retractConnectorResourceMemories } from "#memory/connectorResources";
+import { ConnectorScheduling } from "#memory/connectorScheduling";
 
 export const CONNECTOR_RESOURCE_STALE_AFTER = Duration.days(7);
 
 export const CONNECTOR_RESOURCE_RECONCILE_AFTER = Duration.hours(24);
 
 const RESOLVE_BACKOFF_STEP = Duration.minutes(10);
+
+const WEB_RESOLVE_BACKOFF_STEP = WEB_PAGE_RETRY_FAILED_AFTER;
 
 const RESOLVE_BACKOFF_CAP = Duration.days(1);
 
@@ -45,7 +54,7 @@ export interface ConnectorResourceCandidate {
   readonly externalRef: string;
   readonly goneAt: Date | null;
   readonly organizationId: string;
-  readonly provider: IntegrationProviderValue;
+  readonly provider: ConnectorResourceProviderValue;
   readonly resolveAttemptedAt: Date | null;
   readonly resolveAttempts: number;
   readonly state: string | null;
@@ -72,12 +81,17 @@ export const connectorResourceProviderKey = ({
 
 export interface ConnectorProviderIdentity {
   readonly organizationId: string;
+  readonly provider: ConnectorResourceProviderValue;
+}
+
+interface IntegrationProviderIdentity {
+  readonly organizationId: string;
   readonly provider: IntegrationProviderValue;
 }
 
 const workspaceIntegrationMetadata = Effect.fn(
   "memory.connectorResourceResolve.readIntegrationMetadata",
-)(function* ({ organizationId, provider }: ConnectorProviderIdentity) {
+)(function* ({ organizationId, provider }: IntegrationProviderIdentity) {
   const db = yield* PrismaService;
 
   return yield* db.workspaceIntegration
@@ -104,6 +118,8 @@ export interface ConnectorProviderCooldownOptions extends ConnectorProviderIdent
 export const connectorProviderCooldown = Effect.fn(
   "memory.connectorResourceResolve.providerCooldown",
 )(function* ({ now, organizationId, provider }: ConnectorProviderCooldownOptions) {
+  if (!isIntegrationProvider(provider)) return Option.none<Date>();
+
   const integration = yield* workspaceIntegrationMetadata({ organizationId, provider });
 
   return Option.flatMap(integration, ({ metadata }) =>
@@ -121,13 +137,19 @@ export const connectorProviderCooldowns = Effect.fn(
 )(function* ({ candidates, now }: ConnectorProviderCooldownsOptions) {
   const db = yield* PrismaService;
 
-  if (Array.isEmptyReadonlyArray(candidates)) return HashSet.empty<string>();
+  const providers = Array.dedupe(
+    Array.filterMap(candidates, ({ provider }) =>
+      Option.liftPredicate(provider, isIntegrationProvider),
+    ),
+  );
+
+  if (Array.isEmptyReadonlyArray(providers)) return HashSet.empty<string>();
 
   const rows = yield* db.workspaceIntegration
     .findMany({
       where: {
         organizationId: { in: Array.dedupe(Array.map(candidates, (one) => one.organizationId)) },
-        provider: { in: Array.dedupe(Array.map(candidates, (one) => one.provider)) },
+        provider: { in: providers },
       },
       select: { metadata: true, organizationId: true, provider: true },
     })
@@ -196,6 +218,8 @@ export const writeConnectorProviderCooldown = Effect.fn(
 }: WriteConnectorProviderCooldownOptions) {
   const db = yield* PrismaService;
 
+  if (!isIntegrationProvider(provider)) return;
+
   const row = yield* db.workspaceIntegration
     .findUnique({
       where: { organizationId_provider: { organizationId, provider } },
@@ -216,22 +240,32 @@ export const writeConnectorProviderCooldown = Effect.fn(
   });
 });
 
+type ConnectorResourceDueCandidate = Pick<
+  ConnectorResourceCandidate,
+  "provider" | "resolveAttemptedAt" | "resolveAttempts"
+>;
+
 export interface ConnectorResourceDueOptions {
-  readonly candidate: Pick<ConnectorResourceCandidate, "resolveAttemptedAt" | "resolveAttempts">;
+  readonly candidate: ConnectorResourceDueCandidate;
   readonly now: Date;
 }
+
+const resolveBackoff = ({ provider, resolveAttempts }: ConnectorResourceDueCandidate) =>
+  Match.value(provider).pipe(
+    Match.when("Reintersect", () => Duration.infinity),
+    Match.when("Web", () =>
+      Duration.min(Duration.times(WEB_RESOLVE_BACKOFF_STEP, resolveAttempts), RESOLVE_BACKOFF_CAP),
+    ),
+    Match.orElse(() =>
+      Duration.min(Duration.times(RESOLVE_BACKOFF_STEP, resolveAttempts), RESOLVE_BACKOFF_CAP),
+    ),
+  );
 
 export const connectorResourceResolveDue = ({ candidate, now }: ConnectorResourceDueOptions) =>
   Option.match(Option.fromNullable(candidate.resolveAttemptedAt), {
     onNone: () => true,
     onSome: (attemptedAt) =>
-      now.getTime() - attemptedAt.getTime() >=
-      Duration.toMillis(
-        Duration.min(
-          Duration.times(RESOLVE_BACKOFF_STEP, candidate.resolveAttempts),
-          RESOLVE_BACKOFF_CAP,
-        ),
-      ),
+      now.getTime() - attemptedAt.getTime() >= Duration.toMillis(resolveBackoff(candidate)),
   });
 
 interface SyncResolvedOptions {
@@ -239,6 +273,28 @@ interface SyncResolvedOptions {
   readonly now: Date;
   readonly reference: ResolvedExternalReference;
 }
+
+export interface RefreshChangedReferenceContextsOptions {
+  readonly organizationId: string;
+  readonly written: WrittenConnectorResource;
+}
+
+export const refreshChangedReferenceContexts = Effect.fn(
+  "memory.connectorResourceResolve.refreshContexts",
+)(function* ({
+  organizationId,
+  written: { externalRef, revision },
+}: RefreshChangedReferenceContextsOptions) {
+  const scheduling = yield* ConnectorScheduling;
+
+  yield* scheduling.scheduleReferenceContextRefresh({ externalRef, organizationId }).pipe(
+    logAndIgnoreFailure({
+      label: "Could not schedule the reference context refresh",
+      context: { externalRef, organizationId },
+    }),
+    Effect.when(() => revision.previous !== null && revision.previous !== revision.next),
+  );
+});
 
 const syncResolved = Effect.fn("memory.connectorResourceResolve.sync")(function* ({
   candidate,
@@ -263,6 +319,7 @@ const syncResolved = Effect.fn("memory.connectorResourceResolve.sync")(function*
     organizationId,
     previous: written.previous ?? candidate,
   });
+  yield* refreshChangedReferenceContexts({ organizationId, written });
 
   return "synced" as const;
 });

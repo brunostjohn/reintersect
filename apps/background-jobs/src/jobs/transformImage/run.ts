@@ -16,6 +16,7 @@ import { DERIVATION_MAX_BYTES } from "#assets/deriveAsset";
 import { transformEntityImage } from "./entity";
 import { logStaleTransformWrite, logTransformSkip } from "./log";
 import { probeTransformSource, renderVariantLadder } from "./variants";
+import { transformWebImage } from "./web";
 
 const ATTACHMENT_VARIANT_BUCKET: VariantBucket = "aphrodite";
 
@@ -131,6 +132,7 @@ export const runTransformImage = Effect.fn("TransformImageJob.core")(function* (
     Match.tag("emoji", "org", "team", "user", (entityTarget) =>
       transformEntityImage(capabilities, entityTarget),
     ),
+    Match.tag("link", "favicon", (webTarget) => transformWebImage(capabilities, webTarget)),
     Match.exhaustive,
   );
 });

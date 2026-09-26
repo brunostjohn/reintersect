@@ -1,4 +1,8 @@
-import type { NotificationAnalyticsType, NotificationChannel } from "@reintersect/effect/schema";
+import type {
+  NotificationAnalyticsType,
+  NotificationChannel,
+  ReferenceProviderSlug,
+} from "@reintersect/effect/schema";
 import type { AuthGuardRedirectTarget } from "$lib/components/authGuard/types";
 import type { SidebarSectionKey } from "$lib/preferences/types";
 import type { SearchMode } from "$lib/search/types";
@@ -68,6 +72,7 @@ export type SearchFilter =
   | "circles"
   | "decisions"
   | "files"
+  | "links"
   | "agent_chats"
   | "agent_conversations";
 
@@ -149,14 +154,27 @@ export interface ConversationNudgeEventProperties {
   blocked_reason?: "none" | "stale" | "missingForModel";
 }
 
+export type ReferenceDisplay = "link" | "chip" | "block";
+
 export interface FrontendAnalyticsEventProperties {
   image_link_paste_completed: {
     source: "direct" | "giphy" | "tenor" | "klipy";
     result: "inserted" | "fallback";
   };
   external_reference_inserted: {
-    provider: "linear" | "github" | "granola";
+    provider: ReferenceProviderSlug;
     source: "paste_url" | "paste_identifier" | "search" | "resource_ledger";
+    display: ReferenceDisplay;
+    method?: "keyboard" | "pointer" | "escape" | "outside" | "typed_through";
+  };
+  reference_display_changed: {
+    provider: ReferenceProviderSlug;
+    from: ReferenceDisplay;
+    to: ReferenceDisplay;
+  };
+  reference_preview_opened: {
+    provider: ReferenceProviderSlug;
+    opened_from: "chip" | "link_mark" | "cite" | "web_search" | "ledger" | "answer";
   };
   sign_in_session_failed: {
     method: SignInMethod;
@@ -389,12 +407,13 @@ export interface FrontendAnalyticsEventProperties {
     citation_count: number;
     memory_citation_count: number;
     conversation_citation_count: number;
+    link_citation_count: number;
     latency_ms: number;
     model_provider: string;
     prompt_version: string;
   };
   search_answer_clicked: {
-    citation_kind: "memory" | "conversation" | "decision";
+    citation_kind: "memory" | "conversation" | "decision" | "link";
     position: number;
     query_length: number;
     search_surface: SearchSurface;

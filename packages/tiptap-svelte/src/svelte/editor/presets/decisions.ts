@@ -5,7 +5,7 @@ import { getPostsPreset, type PostsPresetConfig } from "./posts";
 export type DecisionsPresetConfig = PostsPresetConfig;
 
 export const getDecisionsPreset = (config: DecisionsPresetConfig): Extensions => [
-  ...getPostsPreset({ ...config, editable: false }),
+  ...getPostsPreset({ ...config, editable: false }, { referenceBlocks: false }),
   Provenance().baseMarkCreate(),
   ...getDecisionDetailsExtensions(),
 ];

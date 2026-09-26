@@ -11,14 +11,9 @@ import {
   AnalyticsService,
   AttioService,
   Composio,
-  ConnectorResources,
   DrizzleClientLive,
   DrizzleLive,
-  GithubReferences,
-  GranolaClient,
-  GranolaReferences,
   IntegrationsLive,
-  LinearIssues,
   LivePrismaLayer,
   Loops,
   MarketingService,
@@ -34,7 +29,6 @@ import {
   UserModelCredentials,
   VercelSandbox,
   WaitTokens,
-  WorkspaceIntegrationsLive,
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { dev, effectDevTools } from "@reintersect/effect/utils";
@@ -56,6 +50,19 @@ import {
   ReintersectApiDecodeMiddlewareLive,
   ReintersectApiRequestMiddlewareLive,
 } from "#public/request";
+import {
+  ConnectorResourcesLayer,
+  GithubReferencesLayer,
+  GranolaClientLayer,
+  GranolaReferencesLayer,
+  LinearIssuesLayer,
+  ReferenceDocumentTextLive,
+  ReintersectReferencesLayer,
+  WebPageCrawlSchedulerLayer,
+  WebPagesLayer,
+  WebReferencesLayer,
+  WorkspaceIntegrationsLayer,
+} from "#referenceLayers";
 import { AppStreamHookRoutes } from "#routes/appStreamHooks";
 import { AppStreamApiLive } from "#routes/appStreams";
 import { AssetThumbnailRoute } from "#routes/assetThumbnail";
@@ -106,6 +113,8 @@ import {
   WorkspaceRPCLive,
   ZeroApiLive,
 } from "#routes/index";
+import { LinkAssetsApiLive } from "#routes/linkAssets";
+import { LinkThumbnailRoute } from "#routes/linkThumbnail";
 import { PreviewRoutes } from "#routes/previews";
 import { AllRPCs } from "#rpc";
 import { effectOpenTelemetry } from "#sentry";
@@ -151,6 +160,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
   Layer.provide(
     Layer.mergeAll(
       AssetApiLive,
+      LinkAssetsApiLive,
       FileApiLive,
       MemberApiLive,
       OnboardingApiLive,
@@ -201,6 +211,7 @@ const AdditionalRoutes = HttpLayerRouter.addAll([
   ToolkitLogoProxy,
   AssetThumbnailRoute,
   ...AppStreamHookRoutes,
+  LinkThumbnailRoute,
 ]);
 
 const InternalRoutes = Layer.mergeAll(
@@ -247,36 +258,6 @@ const TerminalRelayLayer = TerminalRelay.Default.pipe(
 const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;
 const MarketingLayer = MarketingService.DefaultWithoutDependencies.pipe(
   Layer.provide(Layer.mergeAll(AttioService.Default, LoopsLayer, PrismaLayer, S3Service.Default)),
-);
-
-const WorkspaceIntegrationsLayer = WorkspaceIntegrationsLive.pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      RedisClientService.Default,
-      PrismaLayer,
-      FetchHttpClient.layer,
-      Composio.Default,
-      AnalyticsLayer,
-    ),
-  ),
-);
-
-const GranolaClientLayer = GranolaClient.Default.pipe(Layer.provide(FetchHttpClient.layer));
-
-const ReferenceDependenciesLayer = Layer.mergeAll(
-  PrismaLayer,
-  WorkspaceIntegrationsLayer,
-  FetchHttpClient.layer,
-);
-
-const GithubReferencesLayer = GithubReferences.Default.pipe(
-  Layer.provide(ReferenceDependenciesLayer),
-);
-
-const LinearIssuesLayer = LinearIssues.Default.pipe(Layer.provide(ReferenceDependenciesLayer));
-
-const GranolaReferencesLayer = GranolaReferences.Default.pipe(
-  Layer.provide(Layer.merge(ReferenceDependenciesLayer, GranolaClientLayer)),
 );
 
 const AllRoutes = Layer.mergeAll(InternalRoutes, ReintersectApiRoutes).pipe(
@@ -349,11 +330,12 @@ const LayersLive = Layer.mergeAll(
   GithubReferencesLayer,
   GranolaReferencesLayer,
   LinearIssuesLayer,
-  ConnectorResources.Default.pipe(
-    Layer.provide(
-      Layer.mergeAll(PrismaLayer, GithubReferencesLayer, GranolaReferencesLayer, LinearIssuesLayer),
-    ),
-  ),
+  WebPagesLayer,
+  WebPageCrawlSchedulerLayer,
+  WebReferencesLayer,
+  ReferenceDocumentTextLive,
+  ReintersectReferencesLayer,
+  ConnectorResourcesLayer,
   GithubCoding.Default.pipe(
     Layer.provide(
       Layer.mergeAll(

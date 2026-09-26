@@ -1,0 +1,446 @@
+import type { ReferenceContextOutput } from "#referenceContext/contextualisePrompt";
+import { OpenRouterClient } from "@effect/ai-openrouter";
+import { FetchHttpClient } from "@effect/platform";
+import { describe, expect, it } from "@effect/vitest";
+import { AgentMemory } from "@reintersect/agent-memory";
+import { PrismaService } from "@reintersect/database";
+import { webRef } from "@reintersect/effect/schema";
+import {
+  AiObservabilityDisabled,
+  referenceContextRevision,
+  WebPages,
+} from "@reintersect/effect/services";
+import { MeilisearchTestLayer, PosthogTest } from "@reintersect/effect/test";
+import {
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  createAllDbsLayer,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/zero/test";
+import { Array, Cause, Effect, Exit, Layer, Option, Redacted, TestClock } from "effect";
+import { vi } from "vitest";
+import {
+  ReferenceContextGenerationFailedError,
+  WriteReferenceContext,
+} from "#jobs/writeReferenceContext";
+import { REFERENCE_CONTEXT_PROMPT_VERSION } from "#referenceContext/contextualisePrompt";
+import {
+  ReferenceContextGeneration,
+  ReferenceContextTimeoutError,
+} from "#referenceContext/generate";
+
+vi.mock("#memory/flag", async (importOriginal) => {
+  const original = await importOriginal<typeof import("#memory/flag")>();
+  const { Effect: EffectRuntime } = await import("effect");
+
+  return { ...original, memoryEnabled: () => EffectRuntime.succeed(false) };
+});
+
+const NOW = Date.UTC(2026, 8, 25, 12);
+const POST_ID = "write-context-post";
+const PAGE_URL = "https://docs.bullmq.io/guide/workers/stalled-jobs";
+const PAGE_REF = webRef(PAGE_URL);
+const CONTENT_HASH = "page-hash-1";
+const MODEL = "openai/gpt-5.6-luna";
+const PAGE_TEXT =
+  "A job is stalled when its lock expires before the worker finishes it. Long synchronous work that blocks the event loop stops the worker from renewing the lock.";
+const QUOTE =
+  "Long synchronous work that blocks the event loop stops the worker from renewing the lock.";
+const LINE = "Explains the double runs: a busy worker loses its hold on the job.";
+const THREAD =
+  "The digest queue keeps stalling after deploys. Jobs sit in active for minutes, then run twice, and nobody knows why.";
+const PAYLOAD = { postId: POST_ID, commentId: null, externalRef: PAGE_REF };
+const WHERE = {
+  postId_hostKey_externalRef: { postId: POST_ID, hostKey: "post", externalRef: PAGE_REF },
+};
+const TITLE = "Stalled Jobs";
+const DESCRIPTION = "How BullMQ detects stalled jobs.";
+const WEB_PAGE_ID = "write-context-page";
+const DETAILS = {
+  _tag: "web",
+  webPageId: WEB_PAGE_ID,
+  host: "docs.bullmq.io",
+  crawlStatus: "ready",
+};
+
+const written = (overrides: Partial<ReferenceContextOutput> = {}): ReferenceContextOutput => ({
+  decision: "write",
+  reason: null,
+  line: LINE,
+  quote: QUOTE,
+  memoryKey: null,
+  ...overrides,
+});
+
+interface ModelStub {
+  calls: number;
+  answer: Effect.Effect<ReferenceContextOutput, ReferenceContextTimeoutError>;
+}
+
+const generationLayer = (stub: ModelStub) =>
+  Layer.succeed(
+    ReferenceContextGeneration,
+    ReferenceContextGeneration.make({
+      generate: () =>
+        Effect.suspend(() => {
+          stub.calls += 1;
+
+          return Effect.map(stub.answer, (output) => ({ costUsd: 0.0004, model: MODEL, output }));
+        }),
+    }),
+  );
+
+const dbLayer = createAllDbsLayer({ seed: true });
+
+const testLayer = (stub: ModelStub) =>
+  AgentMemory.DefaultWithoutDependencies.pipe(
+    Layer.provideMerge(
+      Layer.mergeAll(
+        dbLayer,
+        WebPages.Default.pipe(Layer.provide(dbLayer)),
+        MeilisearchTestLayer,
+        AiObservabilityDisabled,
+        generationLayer(stub),
+        OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
+          Layer.provide(FetchHttpClient.layer),
+        ),
+      ),
+    ),
+  );
+
+const doc = (text: string) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+const CURRENT_REVISION = referenceContextRevision({
+  title: TITLE,
+  description: DESCRIPTION,
+  state: null,
+  details: DETAILS,
+  bodyRevision: CONTENT_HASH,
+});
+
+const seed = Effect.fn("test.seedWriteContext")(function* (thread: string) {
+  const db = yield* PrismaService;
+
+  yield* TestClock.setTime(NOW);
+  yield* db.teamMessageBoardPost.create({
+    data: {
+      id: POST_ID,
+      teamId: ALL_HANDS_TEAM_ID,
+      authorId: BRUNO_MEMBER_ID,
+      title: doc("Queue stalls"),
+      content: doc(thread),
+    },
+  });
+
+  yield* db.webPage.create({
+    data: {
+      id: WEB_PAGE_ID,
+      normalizedUrl: PAGE_URL,
+      url: PAGE_URL,
+      status: "Ready",
+      contentHash: CONTENT_HASH,
+      content: {
+        create: {
+          version: 1,
+          text: PAGE_TEXT,
+          source: "readability",
+          truncated: false,
+          fetchedAt: new Date(NOW),
+        },
+      },
+    },
+  });
+
+  yield* db.connectorResource.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      provider: "Web",
+      externalRef: PAGE_REF,
+      url: PAGE_URL,
+      title: TITLE,
+      description: DESCRIPTION,
+      details: DETAILS,
+      syncedAt: new Date(NOW),
+      webPageId: WEB_PAGE_ID,
+    },
+  });
+});
+
+interface SeedPriorOptions {
+  readonly attempts: number;
+  readonly reason: "generation" | null;
+  readonly recordRevision: string;
+  readonly status: "ready" | "failed";
+}
+
+const seedPrior = (data: SeedPriorOptions) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.referenceContext.create({
+      data: {
+        organizationId: REINTERSECT_ORG_ID,
+        postId: POST_ID,
+        hostKey: "post",
+        provider: "Web",
+        externalRef: PAGE_REF,
+        line: "An older line.",
+        ...data,
+      },
+    }),
+  );
+
+const storedRow = Effect.flatMap(PrismaService, (db) =>
+  db.referenceContext.findUniqueOrThrow({ where: WHERE }),
+);
+
+const capturedContextEvents = Effect.map(PosthogTest, (posthog) => posthog.getCapturedEvents).pipe(
+  Effect.flatten,
+  Effect.map(Array.filter(({ event }) => event.startsWith("reference_context_"))),
+);
+
+const run = WriteReferenceContext.run(PAYLOAD, Option.none());
+
+describe("WriteReferenceContext", () => {
+  it.effect(
+    "writes a ready line with its quote, model, prompt version and revision",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.succeed(written()) };
+
+      return Effect.gen(function* () {
+        yield* seed(THREAD);
+        yield* run;
+
+        const row = yield* storedRow;
+        const events = yield* capturedContextEvents;
+
+        expect(stub.calls).toBe(1);
+        expect(row).toMatchObject({
+          status: "ready",
+          reason: null,
+          line: LINE,
+          quote: QUOTE,
+          model: MODEL,
+          promptVersion: REFERENCE_CONTEXT_PROMPT_VERSION,
+          recordRevision: CURRENT_REVISION,
+          generatedAt: new Date(NOW),
+          attempts: 1,
+          provider: "Web",
+          commentId: null,
+        });
+        expect(events.map(({ event, properties }) => ({ event, properties }))).toEqual([
+          {
+            event: "reference_context_written",
+            properties: expect.objectContaining({
+              provider: "web",
+              kind: "web_page",
+              decision: "write",
+              reason: "none",
+              had_memory: false,
+              had_quote: true,
+            }),
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "leaves the revision empty when a gate skips the line",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.succeed(written()) };
+
+      return Effect.gen(function* () {
+        yield* seed("Sharing this.");
+        yield* run;
+
+        expect(stub.calls).toBe(0);
+        expect(yield* storedRow).toMatchObject({
+          status: "skipped",
+          reason: "thread_too_thin",
+          recordRevision: null,
+          attempts: 0,
+          line: null,
+          generatedAt: null,
+        });
+        expect(yield* capturedContextEvents).toEqual([]);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "records the model skip and captures it",
+    () => {
+      const stub: ModelStub = {
+        calls: 0,
+        answer: Effect.succeed(
+          written({ decision: "skip", reason: "title_says_it", line: null, quote: null }),
+        ),
+      };
+
+      return Effect.gen(function* () {
+        yield* seed(THREAD);
+        yield* run;
+
+        expect(yield* storedRow).toMatchObject({
+          status: "skipped",
+          reason: "title_says_it",
+          line: null,
+          recordRevision: CURRENT_REVISION,
+        });
+        expect((yield* capturedContextEvents)[0]?.properties).toMatchObject({
+          decision: "skip",
+          reason: "title_says_it",
+          had_quote: false,
+        });
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "fails a line that breaks an invariant and captures the failure",
+    () => {
+      const stub: ModelStub = {
+        calls: 0,
+        answer: Effect.succeed(written({ line: "This page explains the stall." })),
+      };
+
+      return Effect.gen(function* () {
+        yield* seed(THREAD);
+        yield* run;
+
+        expect(yield* storedRow).toMatchObject({
+          status: "failed",
+          reason: "invariant_banned",
+          line: null,
+          recordRevision: CURRENT_REVISION,
+          attempts: 1,
+        });
+        expect(
+          (yield* capturedContextEvents).map(({ event, properties }) => ({ event, properties })),
+        ).toEqual([
+          {
+            event: "reference_context_failed",
+            properties: expect.objectContaining({
+              provider: "web",
+              kind: "web_page",
+              failure: "invariant",
+            }),
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "starts the attempt count again when the record changed and adds to it when it did not",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.succeed(written()) };
+
+      return Effect.gen(function* () {
+        yield* seed(THREAD);
+        yield* seedPrior({ attempts: 4, reason: null, recordRevision: "old-rev", status: "ready" });
+        yield* run;
+
+        expect(yield* storedRow).toMatchObject({
+          status: "ready",
+          line: LINE,
+          attempts: 1,
+          recordRevision: CURRENT_REVISION,
+        });
+
+        yield* Effect.flatMap(PrismaService, (db) =>
+          db.referenceContext.update({
+            where: WHERE,
+            data: { status: "failed", reason: "generation", attempts: 2 },
+          }),
+        );
+        yield* run;
+
+        expect(yield* storedRow).toMatchObject({ status: "ready", attempts: 3 });
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "does nothing when a delivered job runs again",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.succeed(written()) };
+
+      return Effect.gen(function* () {
+        yield* seed(THREAD);
+        yield* run;
+
+        const first = yield* storedRow;
+
+        yield* TestClock.adjust("1 minute");
+        yield* run;
+
+        expect(stub.calls).toBe(1);
+        expect(yield* storedRow).toStrictEqual(first);
+        expect(yield* capturedContextEvents).toHaveLength(1);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "hands a timeout to BullMQ and marks the row failed once retries run out",
+    () => {
+      const stub: ModelStub = { calls: 0, answer: Effect.fail(new ReferenceContextTimeoutError()) };
+      const failure = new ReferenceContextGenerationFailedError({
+        failure: "timeout",
+        kind: "web_page",
+        memberId: BRUNO_MEMBER_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        provider: "web",
+        teamId: ALL_HANDS_TEAM_ID,
+        userId: BRUNO_USER_ID,
+      });
+
+      return Effect.gen(function* () {
+        yield* seed(THREAD);
+
+        const exit = yield* Effect.exit(run);
+
+        expect(Exit.isFailure(exit)).toBe(true);
+        expect(
+          Option.map(Exit.causeOption(exit).pipe(Option.flatMap(Cause.failureOption)), (error) => ({
+            _tag: error._tag,
+            failure: "failure" in error ? error.failure : null,
+          })),
+        ).toStrictEqual(
+          Option.some({ _tag: "ReferenceContextGenerationFailedError", failure: "timeout" }),
+        );
+        expect(yield* storedRow).toMatchObject({
+          status: "failed",
+          reason: "timeout",
+          attempts: 1,
+          recordRevision: CURRENT_REVISION,
+          line: null,
+        });
+        expect(yield* capturedContextEvents).toEqual([]);
+
+        yield* WriteReferenceContext.onFinalFailure?.(PAYLOAD, Cause.fail(failure)) ?? Effect.void;
+
+        expect(yield* storedRow).toMatchObject({ status: "failed", reason: "timeout" });
+        expect(
+          (yield* capturedContextEvents).map(({ event, properties }) => ({ event, properties })),
+        ).toEqual([
+          {
+            event: "reference_context_failed",
+            properties: expect.objectContaining({ provider: "web", failure: "timeout" }),
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer(stub)));
+    },
+    { timeout: 60_000 },
+  );
+});

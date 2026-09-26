@@ -11,6 +11,7 @@ import {
   GithubSearchQuery,
   type LinearIssueSearchFilter,
   LinearIssueSearchQuery,
+  parseReintersectReferenceUrl,
 } from "@reintersect/effect/schema";
 import {
   referenceNavigationDetails,
@@ -23,6 +24,7 @@ import { resolve } from "$app/paths";
 import { analytics } from "$lib/analytics";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { useZeroQuery } from "$lib/components/zero";
+import { DASHBOARD_URL } from "$lib/constants";
 import { eq, IntegrationsRPCClient, ReintersectClientRuntime } from "$lib/effect";
 import { useOrgPermissions } from "$lib/hooks";
 
@@ -40,6 +42,8 @@ const INTEGRATION_PROVIDERS = {
   granola: "Granola",
   linear: "Linear",
 } as const;
+
+const APP_ORIGINS = [DASHBOARD_URL, "https://app.reintersect.com"];
 
 interface ReferenceCooldownOptions {
   scope: string;
@@ -65,6 +69,10 @@ export const useExternalReferences = () => {
   const personal = useZeroQuery(() => queries.integrations.integrationConnections({}));
   queryClient.setQueryDefaults(["externalReferenceCooldown"], { gcTime: 86_400_000 });
   const scopeKey: ExternalReferenceAdapter["scopeKey"] = (provider = "linear") => {
+    if (provider === "web" || provider === "reintersect") {
+      return JSON.stringify([auth.orgId, auth.memberId, provider]);
+    }
+
     const integrationProvider = INTEGRATION_PROVIDERS[provider];
     const shared = workspace.current?.find(
       (row) => row.provider === integrationProvider && row.organizationId === auth.orgId,
@@ -264,8 +272,12 @@ export const useExternalReferences = () => {
   };
 
   setExternalReferenceAdapter({
-    onReferenceInserted: ({ provider, source }) =>
-      analytics.capture("external_reference_inserted", { provider, source }),
+    onReferenceInserted: ({ provider, source, display, method }) =>
+      analytics.capture("external_reference_inserted", { provider, source, display, method }),
+    onReferenceDisplayChanged: ({ provider, from, to }) =>
+      analytics.capture("reference_display_changed", { provider, from, to }),
+    onReferencePreviewOpened: ({ provider, surface }) =>
+      analytics.capture("reference_preview_opened", { provider, opened_from: surface }),
     accountSettingsHref: (provider) =>
       provider === "linear" || provider === "github"
         ? resolve("/settings/agents/connectors")
@@ -279,5 +291,7 @@ export const useExternalReferences = () => {
     resolve: resolveReference,
     requestRefresh,
     scopeKey,
+    appOrigins: APP_ORIGINS,
+    parseAppUrl: (url) => parseReintersectReferenceUrl(url.href, { extraOrigins: APP_ORIGINS }),
   });
 };

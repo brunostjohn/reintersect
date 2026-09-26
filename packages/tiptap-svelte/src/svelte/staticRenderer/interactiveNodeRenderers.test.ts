@@ -10,6 +10,7 @@ import CustomEmojiNode from "#svelte/nodes/customEmoji/CustomEmojiNode.svelte";
 import ExternalReferenceNode from "#svelte/nodes/externalReference/ExternalReferenceNode.svelte";
 import MentionNode from "#svelte/nodes/mention/MentionNode.svelte";
 import QuoteNode from "#svelte/nodes/quote/QuoteNode.svelte";
+import ReferenceBlockNode from "#svelte/nodes/referenceBlock/ReferenceBlockNode.svelte";
 import { RawHtml, StaticNodeViewWrapper } from "./components";
 import { interactiveNodeRenderers } from "./interactiveNodeRenderers";
 
@@ -22,6 +23,7 @@ vi.mock("#svelte/nodes/quote/QuoteNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/externalReference/ExternalReferenceNode.svelte", () => ({
   default: vi.fn(),
 }));
+vi.mock("#svelte/nodes/referenceBlock/ReferenceBlockNode.svelte", () => ({ default: vi.fn() }));
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 const tiptapCss = readFileSync(join(process.cwd(), "src/svelte/staticRenderer/tiptap.css"), "utf8");
@@ -50,6 +52,16 @@ const schema = new Schema({
         identifier: { default: "REI-123" },
         url: { default: "https://linear.app/reintersect/issue/REI-123" },
         title: { default: "Example issue" },
+      },
+    },
+    referenceBlock: {
+      atom: true,
+      group: "block",
+      attrs: {
+        provider: { default: "github" },
+        identifier: { default: "acme/api#12" },
+        url: { default: "https://github.com/acme/api/pull/12" },
+        title: { default: "Retry uploads" },
       },
     },
     image: { atom: true, group: "block" },
@@ -82,6 +94,7 @@ describe("interactiveNodeRenderers", () => {
     ["mention", "span"],
     ["customEmoji", "span"],
     ["externalReference", "span"],
+    ["referenceBlock", "div"],
     ["image", "div"],
     ["file", "div"],
     ["codeBlock", "div"],
@@ -135,6 +148,16 @@ describe("interactiveNodeRenderers", () => {
         mention,
         { component: RawHtml, props: { html: "<p>with Ada</p>" } },
       ],
+    });
+  });
+
+  it("passes reference attributes to the reference-block component", () => {
+    const node = schema.node("referenceBlock");
+    const config = interactiveNodeRenderers.referenceBlock({ node });
+
+    expect(config.children[0]).toMatchObject({
+      component: ReferenceBlockNode,
+      props: node.attrs,
     });
   });
 

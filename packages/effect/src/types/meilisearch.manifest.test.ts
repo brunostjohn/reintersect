@@ -20,11 +20,12 @@ test("the checked-in Meilisearch manifest passes Effect validation", () => {
       "assets",
       "agentMessages",
       "agentConversations",
+      "links",
     ],
   );
 });
 
-test("text indexes use a Voyage fragment embedder and assets a multimodal one", () => {
+test("text indexes use a Voyage fragment embedder and assets and links a multimodal one", () => {
   assert.deepEqual(EMBEDDER_NAME_BY_INDEX, {
     members: "members-text",
     circles: "circles-text",
@@ -36,10 +37,11 @@ test("text indexes use a Voyage fragment embedder and assets a multimodal one", 
     assets: "assets-multimodal",
     agentMessages: "agentMessages-text",
     agentConversations: "agentConversations-text",
+    links: "links-multimodal",
   });
   assert.deepEqual(
     MEILISEARCH_INDEX_DEFINITIONS.map(({ embedder }) => embedder.settings.source),
-    ["rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest"],
+    ["rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest"],
   );
 
   for (const { embedder } of MEILISEARCH_INDEX_DEFINITIONS) {

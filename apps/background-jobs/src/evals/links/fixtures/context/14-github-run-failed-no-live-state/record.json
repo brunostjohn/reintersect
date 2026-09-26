@@ -1,0 +1,60 @@
+{
+  "provider": "github",
+  "externalRef": "github:run:reintersect/reintersect:18251120334:1",
+  "url": "https://github.com/reintersect/reintersect/actions/runs/18251120334",
+  "title": "Nightly #212",
+  "description": null,
+  "state": "completed",
+  "authorName": null,
+  "details": {
+    "provider": "github",
+    "kind": "run",
+    "identifier": "reintersect/reintersect#run-18251120334",
+    "url": "https://github.com/reintersect/reintersect/actions/runs/18251120334",
+    "title": "Nightly #212",
+    "description": null,
+    "owner": "reintersect",
+    "repo": "reintersect",
+    "runId": 18251120334,
+    "runNumber": 212,
+    "workflowName": "Nightly",
+    "status": "completed",
+    "conclusion": "failure",
+    "event": "schedule",
+    "actor": "github-actions",
+    "headBranch": "main",
+    "headSha": "c4e1d0b2a39f8e7d6c5b4a3928171605f4e3d2c1",
+    "startedAt": "2026-09-25T02:00:00.000Z",
+    "completedAt": "2026-09-25T02:14:00.000Z",
+    "durationMs": 840000,
+    "pullRequest": null,
+    "jobs": [
+      {
+        "jobId": 1,
+        "name": "Lint",
+        "status": "completed",
+        "conclusion": "success",
+        "startedAt": "2026-09-25T02:00:00.000Z",
+        "completedAt": "2026-09-25T02:01:00.000Z",
+        "durationMs": 60000,
+        "failedStep": null
+      },
+      {
+        "jobId": 2,
+        "name": "Unit tests",
+        "status": "completed",
+        "conclusion": "failure",
+        "startedAt": "2026-09-25T02:00:00.000Z",
+        "completedAt": "2026-09-25T02:14:00.000Z",
+        "durationMs": 840000,
+        "failedStep": "Run unit tests"
+      }
+    ],
+    "totalJobs": 2,
+    "jobsUnavailable": false,
+    "updatedAt": "2026-09-25T02:14:00.000Z",
+    "attempt": 1,
+    "headCommitMessage": "chore(deps): bump date library"
+  },
+  "body": null
+}

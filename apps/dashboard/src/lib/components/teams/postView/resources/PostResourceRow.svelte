@@ -30,21 +30,35 @@
   import Link from "@lucide/svelte/icons/link";
   import Reply from "@lucide/svelte/icons/reply";
   import Unlink from "@lucide/svelte/icons/unlink";
+  import { singleLineText, targetOfConnectorResource } from "@reintersect/effect/schema";
   import {
-    integrationProviderLabel,
-    singleLineText,
-    targetOfConnectorResource,
-  } from "@reintersect/effect/schema";
-  import { Button, cn, copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
+    LinkPreviewHost,
+    ReferenceGlyph,
+    useReintersectReference,
+  } from "@reintersect/tiptap-svelte";
+  import {
+    Button,
+    cn,
+    copyTextToClipboard,
+    DropdownContextMenu,
+    useIsPhone,
+  } from "@reintersect/ui";
+  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
   import { Option, Record } from "effect";
+  import { hasContext, untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { analytics } from "$lib/analytics";
   import { useReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
-  import { workspaceIntegrationFor } from "$lib/components/ui/settings/parts/organisation/integrations/definitions";
   import { openUrlInNewContext, testIdProps } from "$lib/utils";
   import LinearStateIcon from "./LinearStateIcon.svelte";
   import ResourceChip from "./ResourceChip.svelte";
-  import { externalReference, githubFilePath } from "./reference";
+  import {
+    externalReference,
+    githubFilePath,
+    openResourceLabel,
+    referenceAttrsOfTarget,
+    referenceGlyphAttrs,
+  } from "./reference";
 
   interface Props {
     row: ResourceRow;
@@ -56,12 +70,14 @@
   const { row, canManage, onopen, onunlink }: Props = $props();
 
   const replyComposer = useReplyComposerTarget();
+  const isPhone = useIsPhone();
 
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
+  let leadLink = $state<HTMLAnchorElement | null>(null);
+  let previewHost = $state<ReturnType<typeof LinkPreviewHost>>();
 
-  const ProviderIcon = $derived(workspaceIntegrationFor(row.provider).icon);
-  const providerLabel = $derived(integrationProviderLabel(row.provider));
+  const openLabel = $derived(openResourceLabel(row.provider, row.externalRef));
   const reference = $derived(externalReference(row.externalRef));
   const kind = $derived(referenceKind(row.externalRef));
   const KindIcon = $derived(kind === null ? null : KINDS[kind].icon);
@@ -84,7 +100,20 @@
     return row.state === null ? null : (STATE_LABELS[row.state] ?? row.state);
   });
   const quiet = $derived(row.state !== null && QUIET_STATES.includes(row.state));
-  const title = $derived(singleLineText(row.title));
+  const reintersectDetails = $derived(
+    row.details?.provider === "reintersect" ? row.details : undefined,
+  );
+  const reintersect = hasContext(ZERO_CONTEXT_KEY)
+    ? useReintersectReference(() => reintersectDetails)
+    : undefined;
+  const title = $derived.by(() => {
+    if (!(reintersectDetails && reintersect)) return singleLineText(row.title);
+    if (reintersect.status === "private") {
+      return m.circles_resource_private_reintersect({ noun: reintersect.noun });
+    }
+
+    return reintersect.title ?? singleLineText(row.title);
+  });
   const savedTitle = $derived(
     row.savedTitle !== null && singleLineText(row.savedTitle) !== title ? row.savedTitle : null,
   );
@@ -106,7 +135,25 @@
     replyComposer?.available === true && Option.isSome(referenceTarget),
   );
   const referenceTitle = $derived(row.savedTitle?.trim() ? singleLineText(row.savedTitle) : title);
+  const glyphAttrs = $derived(
+    Option.match(referenceTarget, {
+      onNone: () => referenceGlyphAttrs(row.provider, row.externalRef),
+      onSome: (target) => referenceAttrsOfTarget(target, title),
+    }),
+  );
+  const previewProvider = $derived(
+    previewHost?.controller.hover.open ? previewHost.controller.attrs?.provider : undefined,
+  );
   const menuLabel = $derived(unsynced ? (identifier ?? title) : title);
+
+  $effect(() => {
+    const provider = previewProvider;
+    if (provider === undefined) return;
+
+    untrack(() =>
+      analytics.capture("reference_preview_opened", { provider, opened_from: "ledger" }),
+    );
+  });
 
   const openResource = () => {
     if (href === null) return;
@@ -124,6 +171,7 @@
     analytics.capture("external_reference_inserted", {
       provider: target.provider,
       source: "resource_ledger",
+      display: "chip",
     });
   };
 
@@ -140,7 +188,7 @@
 </script>
 
 {#snippet lead()}
-  <ProviderIcon class="size-4 shrink-0 text-muted-foreground" />
+  <ReferenceGlyph attrs={glyphAttrs} details={row.details} />
 
   <span class="flex min-w-0 flex-1 flex-col @sm:flex-row @sm:items-center @sm:gap-2">
     {#if identifier !== null}
@@ -207,6 +255,7 @@
       <span class={LEAD_CLASS}>{@render lead()}</span>
     {:else}
       <a
+        bind:this={leadLink}
         {href}
         target="_blank"
         rel="noreferrer noopener"
@@ -252,7 +301,7 @@
         {#if href !== null}
           <DropdownContextMenu.Item closeOnSelect onSelect={openResource}>
             <ArrowUpRight class="mr-2 size-4" />
-            {m.common_actions_open_in_provider({ provider: providerLabel })}
+            {openLabel}
           </DropdownContextMenu.Item>
           {#if canInsertIntoReply}
             <DropdownContextMenu.Item closeOnSelect onSelect={insertIntoReply}>
@@ -279,3 +328,7 @@
     {/if}
   </DropdownContextMenu.Root>
 </div>
+
+{#if href !== null}
+  <LinkPreviewHost bind:this={previewHost} root={leadLink} canOpen={() => !isPhone.current} />
+{/if}

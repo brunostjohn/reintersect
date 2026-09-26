@@ -1,0 +1,10 @@
+{
+  "decision": "write",
+  "quoteRequired": true,
+  "mustMentionThread": ["checkout", "prepared"],
+  "mustMentionPage": ["transaction", "connection"],
+  "names": ["Nadia"],
+  "forbiddenPhrases": [],
+  "critical": true,
+  "quoteMustContain": "statement prepared on one connection"
+}

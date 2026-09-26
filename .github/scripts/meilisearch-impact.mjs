@@ -15,6 +15,7 @@ const DOCUMENT_BUILDER_PATHS = {
   circles: "apps/background-jobs/src/jobs/meilisearch/circleDocuments.ts",
   comments: "apps/background-jobs/src/jobs/meilisearch/commentDocuments.ts",
   decisions: "apps/background-jobs/src/jobs/meilisearch/decisionDocuments.ts",
+  links: "apps/background-jobs/src/jobs/meilisearch/linkDocuments.ts",
   members: "apps/background-jobs/src/jobs/meilisearch/memberDocuments.ts",
   memories: "apps/background-jobs/src/jobs/meilisearch/memoryDocuments.ts",
   posts: "apps/background-jobs/src/jobs/meilisearch/postDocuments.ts",

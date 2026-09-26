@@ -1,0 +1,87 @@
+enum WebPageStatus {
+  Pending
+  Ready
+  Failed
+}
+
+enum WebPageFailure {
+  invalid
+  blocked
+  timeout
+  unreachable
+  upstream_status
+  not_found
+  too_large
+  unsupported
+}
+
+enum WebPageContentSource {
+  firecrawl
+  readability
+  pdf
+}
+
+model WebPage {
+  id                 String              @id @default(cuid())
+  normalizedUrl      String              @unique
+  url                String
+  finalUrl           String?
+  canonicalUrl       String?
+  status             WebPageStatus       @default(Pending)
+  failure            WebPageFailure?
+  upstreamStatus     Int?
+  title              String?
+  description        String?
+  siteName           String?
+  ogType             String?
+  publishedAt        DateTime?
+  modifiedAt         DateTime?
+  author             String?
+  lang               String?
+  contentType        String?
+  seedTitle          String?
+  seedPublishedAt    DateTime?
+  imageSourceUrl     String?
+  imageKey           String?
+  imageWidth         Int?
+  imageHeight        Int?
+  imageTransformedAt DateTime?
+  faviconId          String?
+  favicon            WebFavicon?         @relation(fields: [faviconId], references: [id], onDelete: SetNull)
+  contentHash        String?
+  version            Int                 @default(0)
+  attempts           Int                 @default(0)
+  fetchedAt          DateTime?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  content            WebPageContent?
+  resources          ConnectorResource[]
+
+  @@index([status, fetchedAt])
+}
+
+model WebPageContent {
+  webPageId String               @id
+  webPage   WebPage              @relation(fields: [webPageId], references: [id], onDelete: Cascade)
+  version   Int
+  text      String
+  source    WebPageContentSource
+  truncated Boolean
+  fetchedAt DateTime
+}
+
+model WebFavicon {
+  id            String          @id @default(cuid())
+  host          String          @unique
+  sourceUrl     String?
+  iconKey       String?
+  width         Int?
+  height        Int?
+  transformedAt DateTime?
+  failure       WebPageFailure?
+  attempts      Int             @default(0)
+  fetchedAt     DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  pages         WebPage[]
+}

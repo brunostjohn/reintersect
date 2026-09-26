@@ -4,14 +4,18 @@ import {
   attachmentVariantKey,
   entityVariantKey,
   IMAGE_VARIANT_FORMATS,
+  type ImageVariantFormat,
   isRasterImageMimeType,
   LADDER_REVISION,
+  type PlannedVariant,
   planVariants,
   selectVariant,
 } from "@reintersect/effect/imageVariants";
 import { Effect, Match, Option, pipe, Schema } from "effect";
 
 const VARIANT_BUCKET = "aphrodite";
+
+const FAVICON_FORMAT: ImageVariantFormat = "webp";
 
 export const VariantSelectorSchema = Schema.Struct({
   width: Schema.propertySignature(
@@ -108,17 +112,19 @@ export const resolveAttachmentVariant = ({
   );
 };
 
-interface ResolveBannerVariantOptions {
+interface ResolveStampedLadderOptions {
   readonly imageKey: string;
-  readonly imageTransformedAt: Date | null;
+  readonly transformedAt: Date | null;
   readonly selector: Option.Option<VariantSelector>;
+  readonly plan: Option.Option<readonly PlannedVariant[]>;
 }
 
-export const resolveBannerVariant = ({
+const resolveStampedLadder = ({
   imageKey,
-  imageTransformedAt,
+  transformedAt,
   selector,
-}: ResolveBannerVariantOptions) => {
+  plan,
+}: ResolveStampedLadderOptions) => {
   const original = (pending: boolean) => ({
     key: imageKey,
     bucket: VARIANT_BUCKET,
@@ -129,15 +135,14 @@ export const resolveBannerVariant = ({
   return Option.match(selector, {
     onNone: () => original(false),
     onSome: (requested) =>
-      Option.match(Option.fromNullable(imageTransformedAt), {
+      Option.match(Option.fromNullable(transformedAt), {
         onNone: () => original(true),
         onSome: () =>
           pipe(
-            selectVariant({
-              plan: planVariants({ context: "banner" }),
-              width: requested.width,
-              format: requested.format,
-            }),
+            plan,
+            Option.flatMap((variants) =>
+              selectVariant({ plan: variants, width: requested.width, format: requested.format }),
+            ),
             Option.map(({ width, format }) => ({
               key: entityVariantKey({ originalKey: imageKey, width, format }),
               bucket: VARIANT_BUCKET,
@@ -149,3 +154,65 @@ export const resolveBannerVariant = ({
       }),
   });
 };
+
+interface ResolveBannerVariantOptions {
+  readonly imageKey: string;
+  readonly imageTransformedAt: Date | null;
+  readonly selector: Option.Option<VariantSelector>;
+}
+
+export const resolveBannerVariant = ({
+  imageKey,
+  imageTransformedAt,
+  selector,
+}: ResolveBannerVariantOptions) =>
+  resolveStampedLadder({
+    imageKey,
+    transformedAt: imageTransformedAt,
+    selector,
+    plan: Option.some(planVariants({ context: "banner" })),
+  });
+
+interface ResolveLinkImageVariantOptions {
+  readonly imageKey: string;
+  readonly imageWidth: number | null;
+  readonly imageTransformedAt: Date | null;
+  readonly selector: Option.Option<VariantSelector>;
+}
+
+export const resolveLinkImageVariant = ({
+  imageKey,
+  imageWidth,
+  imageTransformedAt,
+  selector,
+}: ResolveLinkImageVariantOptions) =>
+  resolveStampedLadder({
+    imageKey,
+    transformedAt: imageTransformedAt,
+    selector,
+    plan: Option.map(Option.fromNullable(imageWidth), (width) =>
+      planVariants({ context: "link", source: { width, animated: false } }),
+    ),
+  });
+
+interface ResolveFaviconVariantOptions {
+  readonly iconKey: string;
+  readonly width: number | null;
+  readonly transformedAt: Date | null;
+  readonly selector: Option.Option<VariantSelector>;
+}
+
+export const resolveFaviconVariant = ({
+  iconKey,
+  width,
+  transformedAt,
+  selector,
+}: ResolveFaviconVariantOptions) =>
+  resolveStampedLadder({
+    imageKey: iconKey,
+    transformedAt,
+    selector: Option.map(selector, (requested) => ({ ...requested, format: FAVICON_FORMAT })),
+    plan: Option.map(Option.fromNullable(width), (sourceWidth) =>
+      planVariants({ context: "favicon", source: { width: sourceWidth, animated: false } }),
+    ),
+  });

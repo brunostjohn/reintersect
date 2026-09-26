@@ -105,6 +105,34 @@
     ],
   } satisfies SearchAnswer;
 
+  const LINKED = {
+    ...ANSWERED,
+    answer:
+      "Failed payments retry on Stripe's smart schedule before the dunning emails go out, and the platform circle owns both.",
+    citations: [
+      {
+        kind: "link",
+        connectorResourceId: "resource-1",
+        webPageId: "page-1",
+        url: "https://docs.stripe.com/billing/revenue-recovery/smart-retries",
+        title: "Smart Retries",
+        siteName: "Stripe Documentation",
+        snippet:
+          "Smart Retries picks the best time to retry a failed payment, up to eight times within two weeks.",
+        favicon: { id: "favicon-stripe", key: "web/favicons/favicon-stripe/0123456789abcdef" },
+      },
+      {
+        kind: "link",
+        connectorResourceId: "resource-2",
+        webPageId: "page-2",
+        url: "https://example.com/handbook/dunning",
+        title: "Dunning handbook",
+        siteName: "example.com",
+      },
+      ANSWERED.citations[0],
+    ],
+  } satisfies SearchAnswer;
+
   const DECISION_ID = "decision-1";
   const DECISION_POST_ID = "post-9";
   const DECISION_TITLE = "Billing moves to the platform circle in March";
@@ -195,4 +223,12 @@
   <div class={FRAME}>
     <SearchAnswerCard answer={MANY_CITATIONS} query={QUERY} {retry} state="populated" />
   </div>
+</Story>
+
+<Story name="Answered with a link">
+  <SearchAnswerPlayground>
+    <div class={FRAME}>
+      <SearchAnswerCard answer={LINKED} query={QUERY} {retry} state="populated" />
+    </div>
+  </SearchAnswerPlayground>
 </Story>

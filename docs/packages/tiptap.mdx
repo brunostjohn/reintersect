@@ -57,14 +57,21 @@ mention removal as event deletion.
 and the id as the fallback. The dashboard's mention share gate reads it before a submit.
 
 `getLinkHrefs(...contents)` walks the text nodes of one or more documents and returns the deduplicated
-`href` of every `link` mark. The worker's `bind-post-resources` job uses it to find the pull request
-and issue links pasted into a post and its replies.
+`href` of every `link` mark. The worker's `bind-post-resources` job uses it to find every link pasted
+into a post and its replies, provider or web.
 
 `getExternalReferenceAttrs(...contents)` is its node counterpart: it decodes every
-`externalReference` node through `ExternalReferenceAttrsSchema`, drops the ones that do not decode,
-and returns the survivors deduplicated by url in first-seen order. The same job unions them with the
-link hrefs, so a reference chip binds exactly as a pasted link does, and keeps each node's `title`
-attribute as the name the conversation saved.
+`externalReference` and `referenceBlock` node through `ExternalReferenceAttrsSchema`, drops the ones
+that do not decode, and returns the survivors deduplicated by url in first-seen order.
+`getReferenceNodes(...contents)` keeps every occurrence instead, in document order, as
+`{ provider, url, title, form }` with `form` `chip` or `block`, which is what the bind job needs to
+record occurrences and find blocks. It keeps each node's `title` attribute as the name the
+conversation saved.
+
+`proseText(...contents)` is the text a person actually wrote: the text of every paragraph, heading,
+and code block, joined by newlines, leaving out mentions, references, blocks, images, and files
+(which are not text nodes) and any link whose visible text is its own url. The reference context job
+measures a thread's substance with it.
 
 `projectPreviewSegments(document)` produces the compact text, mark, and mention projection used by
 mention and reply preview cards. It preserves lightweight emphasis and structured mention attrs
@@ -200,9 +207,10 @@ preset and its send behavior live in `@reintersect/tiptap-svelte`.
 
 ## External references
 
-`ExternalReference`, `ExternalReferenceAttrsSchema`, `makeExternalReferenceNode`,
-`parseExternalReferenceUrl`, `parseExternalReferenceIdentifier`, `externalReferenceLabel`, and
-`externalReferenceText` are exported from `isomorphic`. The inline atom stores `provider`,
+`ExternalReference`, `ReferenceBlock`, `ExternalReferenceAttrsSchema`, `makeExternalReferenceNode`,
+`makeReferenceBlockNode`, `parseExternalReferenceUrl`, `parseReferenceUrl`,
+`parseExternalReferenceIdentifier`, `externalReferenceLabel`, and `externalReferenceText` are
+exported from `isomorphic`. The inline atom stores `provider`,
 `identifier`, canonical `url`, and nullable snapshot `title`. Supported providers are Linear issues,
 projects and cycles, GitHub repositories, pull requests, Actions workflows, runs and jobs, and
 Granola notes. A Granola share token is not a node: it is a paste-time target that resolves to a
@@ -212,7 +220,34 @@ label. URL and identifier recognition share the browser-safe Effect schema helpe
 references are recognized by URL only; the full resolution target (kind, repository, resource IDs)
 is derived from the canonical URL and is never persisted in the document node.
 
-Agent prompts and rich documents accept this node; titles do not. Server conversion, text
+The attrs schema also takes `web` and `reintersect` providers. A web node's identifier is the
+normalized url and its label is the title, else the host and a shortened path; a Reintersect node's
+identifier is `post:<id>`, `decision:<id>`, or `agent:<id>` and its label is the title, else
+"Conversation", "Decision", or "Agent chat". The attrs round-trip through `classifyReferenceUrl`, so
+a node can never claim to be a web page while pointing at a provider item. `parseReferenceUrl(url,
+{ appOrigins })` is the paste path's one parser: a provider url first, then a conversation,
+decision, or agent chat on one of the app origins, then any other web url, and `undefined` for
+anything the classifier skips. `parseExternalReferenceUrl` stays provider-only.
+
+`referenceBlock` is the same reference as a block: an atom that is draggable and selectable, with the
+chip's four attributes, parsed from `div[data-type="referenceBlock"]` at priority 1001 and rendered as
+a `div` around an anchor, so a copied block pastes back as a link anywhere else. Its text and Markdown
+are the same `Label (url)` line the chip writes. Backspace and Delete select a block before they
+remove it, and Enter after a selected block opens a paragraph. It is registered for posts and
+comments only, in both `getBaseExtensions` and `getServerExtensions`; the projection adds a newline
+after it, the validators decode its attrs, titles reject it, and `REFERENCE_BLOCK_HEIGHT` (132) is
+its placeholder height.
+
+`display.ts` holds the pure transaction builders that switch a reference between its three forms
+(`ReferenceDisplay`: `link`, `chip`, `block`): `replaceRangeWithReference` (a chip goes inline with a
+trailing space at the end of a textblock; a block replaces an emptied paragraph or lands after the
+current one and leaves the cursor in the paragraph below it, so typing never replaces the block;
+`placedReferenceBlockPos(tr)` reads where it landed), `setReferenceDisplay`, `removeReference`, `linkRangeToReference`,
+and `referenceDisplayOf(node)`. The block extension exposes three of them as commands,
+`setReferenceDisplay`, `removeReference`, and `linkToReference`, each of which closes the history
+first so a switch is one undo step.
+
+Agent prompts and rich documents accept the inline node; titles do not. Server conversion, text
 projections, and agent input retain the identifier and URL even before enrichment. A title is
 display data, not an authorization decision or an instruction to the model. Invalid identities
 are rejected by document validation. The Svelte package owns paste resolution and previews;

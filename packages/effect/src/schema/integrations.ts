@@ -25,6 +25,22 @@ export const isWebSearchToolkit = ({
 export const IntegrationProviderSchema = Schema.Literal("Github", "Linear", "Granola");
 export type IntegrationProviderValue = Schema.Schema.Type<typeof IntegrationProviderSchema>;
 
+export const isIntegrationProvider = Schema.is(IntegrationProviderSchema);
+
+export const ConnectorResourceProviderSchema = Schema.Literal(
+  "Github",
+  "Linear",
+  "Granola",
+  "Web",
+  "Reintersect",
+);
+export type ConnectorResourceProviderValue = Schema.Schema.Type<
+  typeof ConnectorResourceProviderSchema
+>;
+
+export const isWriteBackProvider = (provider: ConnectorResourceProviderValue) =>
+  provider === "Github" || provider === "Linear";
+
 export const integrationToolkitSlug = Match.type<IntegrationProviderValue>().pipe(
   Match.when("Github", () => "github" as const),
   Match.when("Linear", () => "linear" as const),
@@ -45,6 +61,18 @@ export const integrationProviderFromSlug = (slug: string) =>
     Match.when("linear", () => Option.some("Linear" as const)),
     Match.when("granola", () => Option.some("Granola" as const)),
     Match.orElse(() => Option.none<IntegrationProviderValue>()),
+  );
+
+export const connectorResourceProviderFromSlug = (slug: string) =>
+  Match.value(slug.toLowerCase()).pipe(
+    Match.when("web", () => Option.some<ConnectorResourceProviderValue>("Web")),
+    Match.when("reintersect", () => Option.some<ConnectorResourceProviderValue>("Reintersect")),
+    Match.orElse(() =>
+      Option.map(
+        integrationProviderFromSlug(slug),
+        (provider): ConnectorResourceProviderValue => provider,
+      ),
+    ),
   );
 
 export const memberIntegrationProviderFromSlug = (slug: string) =>

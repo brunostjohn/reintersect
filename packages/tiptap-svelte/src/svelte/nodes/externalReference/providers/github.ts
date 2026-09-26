@@ -4,6 +4,7 @@ import { m } from "@reintersect/copy/messages";
 import { parseGithubReferenceUrl } from "@reintersect/effect/schema/externalReferences";
 import { githubSlashCommand } from "#svelte/editor/suggestions/slashMenu/github.ts";
 import GithubIcon from "#svelte/nodes/externalReference/GithubIcon.svelte";
+import { GithubBlockBody } from "#svelte/nodes/referenceBlock/bodies/index.ts";
 import GithubCard from "./GithubCard.svelte";
 import GithubChipIcon from "./GithubChipIcon.svelte";
 
@@ -33,6 +34,7 @@ export const githubReferenceProvider: ReferenceProvider = {
   Icon: GithubIcon,
   ChipIcon: GithubChipIcon,
   Card: GithubCard,
+  Block: GithubBlockBody,
   typeLabel: (attrs) => {
     const target = parseGithubReferenceUrl(attrs.url);
 
@@ -67,11 +69,11 @@ export const githubReferenceProvider: ReferenceProvider = {
     adminRequired: m.editor_references_github_settings_admin_required(),
     rateLimited: m.editor_references_github_rate_limited(),
   },
-  cardCopy: {
+  cardCopy: () => ({
     objectName: m.editor_references_github_object_name(),
     inaccessible: m.editor_references_github_inaccessible(),
     removed: m.editor_references_github_removed(),
     removedSettings: false,
-  },
+  }),
   slashCommand: githubSlashCommand,
 };

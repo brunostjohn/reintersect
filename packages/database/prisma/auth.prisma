@@ -118,6 +118,8 @@ model Organization {
   connectorImports          ConnectorImport[]
   customEmojis              CustomEmoji[]
   customEmojiAliases        CustomEmojiAlias[]
+  referenceOccurrences      ReferenceOccurrence[]
+  referenceContexts         ReferenceContext[]
 
   @@unique([slug])
   @@map("organization")
@@ -221,6 +223,7 @@ model Member {
   actor                                         Actor?
   createdAppStreams                             AppStream[]                               @relation("AppStreamCreatedBy")
   promotedAppConversations                      TeamMessageBoardPost[]                    @relation("AppConversationPromotedBy")
+  authoredReferenceOccurrences                  ReferenceOccurrence[]
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

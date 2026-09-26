@@ -1,0 +1,292 @@
+import { OpenRouterClient } from "@effect/ai-openrouter";
+import { FetchHttpClient } from "@effect/platform";
+import { describe, expect, it } from "@effect/vitest";
+import { AgentMemory } from "@reintersect/agent-memory";
+import { PrismaService } from "@reintersect/database";
+import { reintersectPostRef, webRef } from "@reintersect/effect/schema";
+import {
+  AiObservabilityDisabled,
+  referenceContextRevision,
+  WebPages,
+} from "@reintersect/effect/services";
+import { MeilisearchTestLayer } from "@reintersect/effect/test";
+import {
+  ALL_HANDS_TEAM_ID,
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  createAllDbsLayer,
+  FRENS_TEAM_ID,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/zero/test";
+import { Effect, Layer, Option, Redacted, TestClock } from "effect";
+import { vi } from "vitest";
+import { loadReferenceContext } from "#referenceContext/load";
+
+vi.mock("#memory/flag", async (importOriginal) => {
+  const original = await importOriginal<typeof import("#memory/flag")>();
+  const { Effect: EffectRuntime } = await import("effect");
+
+  return { ...original, memoryEnabled: () => EffectRuntime.succeed(false) };
+});
+
+const dbLayer = createAllDbsLayer({ seed: true });
+
+const testLayer = AgentMemory.DefaultWithoutDependencies.pipe(
+  Layer.provideMerge(
+    Layer.mergeAll(
+      dbLayer,
+      WebPages.Default.pipe(Layer.provide(dbLayer)),
+      MeilisearchTestLayer,
+      AiObservabilityDisabled,
+      OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
+        Layer.provide(FetchHttpClient.layer),
+      ),
+    ),
+  ),
+);
+
+const NOW = Date.UTC(2026, 8, 25, 12);
+const HOUR = 3_600_000;
+const POST_ID = "load-context-post";
+const OTHER_POST_ID = "load-context-other-post";
+const LINKED_POST_ID = "load-context-linked-post";
+const PAGE_URL = "https://docs.bullmq.io/guide/workers/stalled-jobs";
+const PAGE_REF = webRef(PAGE_URL);
+const PAGE_TEXT = "A job is stalled when its lock expires before the worker finishes it.";
+const CONTENT_HASH = "page-hash-1";
+
+const doc = (text: string) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+interface SeedPostOptions {
+  readonly id: string;
+  readonly teamId: string;
+}
+
+const seedPost = Effect.fn("test.seedPost")(function* ({ id, teamId }: SeedPostOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPost.create({
+    data: {
+      id,
+      teamId,
+      authorId: BRUNO_MEMBER_ID,
+      title: doc("Queue stalls"),
+      content: doc("The digest queue keeps stalling after deploys and jobs run twice."),
+    },
+  });
+});
+
+const seedWebRecord = Effect.fn("test.seedWebRecord")(function* () {
+  const db = yield* PrismaService;
+
+  const page = yield* db.webPage.create({
+    data: {
+      normalizedUrl: PAGE_URL,
+      url: PAGE_URL,
+      status: "Ready",
+      contentHash: CONTENT_HASH,
+      content: {
+        create: {
+          version: 1,
+          text: PAGE_TEXT,
+          source: "readability",
+          truncated: false,
+          fetchedAt: new Date(NOW),
+        },
+      },
+    },
+  });
+
+  yield* db.connectorResource.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      provider: "Web",
+      externalRef: PAGE_REF,
+      url: PAGE_URL,
+      title: "Stalled Jobs",
+      description: "How BullMQ detects stalled jobs.",
+      details: {},
+      syncedAt: new Date(NOW),
+      webPageId: page.id,
+    },
+  });
+});
+
+const seedRecord = (externalRef: string) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.connectorResource.create({
+      data: {
+        organizationId: REINTERSECT_ORG_ID,
+        provider: "Github",
+        externalRef,
+        url: `https://github.com/reintersect/reintersect/pull/${externalRef.split("#")[1]}`,
+        title: "A pull request",
+        description: "",
+        details: {},
+        syncedAt: new Date(NOW),
+      },
+    }),
+  );
+
+interface SeedContextOptions {
+  readonly externalRef: string;
+  readonly generatedAt: Date | null;
+  readonly postId: string;
+}
+
+const seedContext = ({ externalRef, generatedAt, postId }: SeedContextOptions) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.referenceContext.create({
+      data: {
+        organizationId: REINTERSECT_ORG_ID,
+        postId,
+        hostKey: "post",
+        provider: externalRef.startsWith("web:") ? "Web" : "Github",
+        externalRef,
+        status: "ready",
+        recordRevision: "rev-0",
+        attempts: 2,
+        generatedAt,
+      },
+    }),
+  );
+
+const load = (externalRef: string) =>
+  loadReferenceContext({ commentId: null, externalRef, postId: POST_ID });
+
+describe("loadReferenceContext", () => {
+  it.effect(
+    "loads the host, the page body and the revision of a web record",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+        yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        yield* seedWebRecord();
+
+        const loaded = Option.getOrThrow(yield* load(PAGE_REF));
+
+        expect(loaded.host).toMatchObject({
+          authorMemberId: BRUNO_MEMBER_ID,
+          authorUserId: BRUNO_USER_ID,
+          commentId: null,
+          hostKey: "post",
+          organizationId: REINTERSECT_ORG_ID,
+          postId: POST_ID,
+          teamId: ALL_HANDS_TEAM_ID,
+        });
+        expect(loaded.body).toStrictEqual(Option.some({ source: "readability", text: PAGE_TEXT }));
+        expect(loaded.currentRevision).toBe(
+          referenceContextRevision({
+            title: "Stalled Jobs",
+            description: "How BullMQ detects stalled jobs.",
+            state: null,
+            details: {},
+            bodyRevision: CONTENT_HASH,
+          }),
+        );
+        expect(loaded.prior).toBeNull();
+        expect(loaded.dailyCap).toBe(300);
+        expect(loaded.today).toBe("2026-09-25");
+        expect(loaded.transcript).toContain("jobs run twice");
+        expect(loaded.memory).toStrictEqual({ decisions: [], memories: [] });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "counts generated lines per post without the row itself and per workspace over a day",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW);
+        yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        yield* seedPost({ id: OTHER_POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        yield* seedWebRecord();
+        yield* seedRecord("github:pr:reintersect/reintersect#1");
+        yield* seedRecord("github:pr:reintersect/reintersect#2");
+        yield* seedRecord("github:pr:reintersect/reintersect#3");
+        yield* seedContext({
+          externalRef: PAGE_REF,
+          generatedAt: new Date(NOW - HOUR),
+          postId: POST_ID,
+        });
+        yield* seedContext({
+          externalRef: "github:pr:reintersect/reintersect#1",
+          generatedAt: new Date(NOW - 2 * HOUR),
+          postId: POST_ID,
+        });
+        yield* seedContext({
+          externalRef: "github:pr:reintersect/reintersect#2",
+          generatedAt: null,
+          postId: POST_ID,
+        });
+        yield* seedContext({
+          externalRef: "github:pr:reintersect/reintersect#3",
+          generatedAt: new Date(NOW - 25 * HOUR),
+          postId: POST_ID,
+        });
+        yield* seedContext({
+          externalRef: "github:pr:reintersect/reintersect#1",
+          generatedAt: new Date(NOW - 3 * HOUR),
+          postId: OTHER_POST_ID,
+        });
+
+        const loaded = Option.getOrThrow(yield* load(PAGE_REF));
+
+        expect(loaded.generatedCount).toBe(2);
+        expect(loaded.generatedLast24h).toBe(3);
+        expect(loaded.prior).toStrictEqual({
+          attempts: 2,
+          reason: null,
+          recordRevision: "rev-0",
+          status: "ready",
+        });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads the circle of a linked conversation for the privacy check",
+    () =>
+      Effect.gen(function* () {
+        const linkedRef = reintersectPostRef(LINKED_POST_ID);
+
+        yield* TestClock.setTime(NOW);
+        yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        yield* seedPost({ id: LINKED_POST_ID, teamId: FRENS_TEAM_ID });
+        yield* Effect.flatMap(PrismaService, (db) =>
+          db.connectorResource.create({
+            data: {
+              organizationId: REINTERSECT_ORG_ID,
+              provider: "Reintersect",
+              externalRef: linkedRef,
+              url: "https://app.reintersect.com/circles/frens",
+              title: "",
+              description: "",
+              details: {},
+              syncedAt: new Date(NOW),
+            },
+          }),
+        );
+
+        const loaded = Option.getOrThrow(yield* load(linkedRef));
+
+        expect(loaded.linked).toStrictEqual({ sharedWithTeamIds: [], teamId: FRENS_TEAM_ID });
+        expect(loaded.body).toStrictEqual(Option.none());
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "loads nothing for a record the workspace never stored",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+
+        expect(yield* load(PAGE_REF)).toStrictEqual(Option.none());
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});

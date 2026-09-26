@@ -1,0 +1,30 @@
+{
+  "provider": "linear",
+  "externalRef": "linear:issue:WEB-588",
+  "url": "https://linear.app/reintersect/issue/WEB-588/muted-text-fails-contrast-in-dark-mode",
+  "title": "Muted text fails contrast in dark mode",
+  "description": "Muted text on the settings page measures 3.1 to 1 against the background in dark mode, below the 4.5 to 1 minimum.",
+  "state": "Backlog",
+  "authorName": null,
+  "details": {
+    "provider": "linear",
+    "kind": "issue",
+    "identifier": "WEB-588",
+    "url": "https://linear.app/reintersect/issue/WEB-588/muted-text-fails-contrast-in-dark-mode",
+    "title": "Muted text fails contrast in dark mode",
+    "description": "Muted text on the settings page measures 3.1 to 1 against the background in dark mode, below the 4.5 to 1 minimum.",
+    "status": "Backlog",
+    "assignee": null,
+    "priority": "Medium",
+    "project": null,
+    "statusType": "backlog",
+    "statusColor": "#e2e2e2",
+    "priorityValue": 3,
+    "teamName": "Web",
+    "updatedAt": "2026-09-24T09:15:00.000Z",
+    "dueDate": null,
+    "cycle": null,
+    "labels": []
+  },
+  "body": null
+}

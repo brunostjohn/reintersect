@@ -40,6 +40,24 @@ describe("buildClipboardPayload", () => {
     expect(payload?.html).not.toContain("<svg");
     expect(payload?.html).not.toContain("<a");
   });
+  it("copies a rendered reference block as the canonical block markup", () => {
+    const { container, editor } = setup();
+    editor.innerHTML =
+      '<p>before</p><div data-node-view-wrapper=""><div class="rounded-xl border" data-type="referenceBlock" data-provider="linear" data-identifier="REI-123" data-url="https://linear.app/acme/issue/REI-123" data-title="Fix retries" data-reference-block-branch="ready"><header><svg aria-hidden="true"></svg><span>Linear issue</span><button>More</button></header><h3>Fix retries</h3><p>Retries back off now.</p><a href="https://linear.app/acme/issue/REI-123">Open in Linear</a></div></div><p>after</p>';
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "before\nLinear issue\nFix retries\nafter",
+    });
+
+    expect(payload?.html).toBe(
+      '<div data-rei-content="1"><p>before</p><div data-node-view-wrapper=""><div data-type="referenceBlock" data-provider="linear" data-identifier="REI-123" data-url="https://linear.app/acme/issue/REI-123" data-title="Fix retries"><a href="https://linear.app/acme/issue/REI-123">REI-123 · Fix retries</a></div></div><p>after</p></div>',
+    );
+    expect(payload?.text).toBe(
+      "before\nREI-123 · Fix retries (https://linear.app/acme/issue/REI-123)\nafter",
+    );
+  });
+
   it("wraps a full selection in the origin marker without leaking wrapper divs", () => {
     const { container, editor } = setup();
     const payload = buildClipboardPayload({

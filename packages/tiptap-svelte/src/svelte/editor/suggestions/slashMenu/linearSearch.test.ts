@@ -318,6 +318,7 @@ it("inserts the shared enriched reference from a keyboard selection", async () =
   expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
     provider: "linear",
     source: "search",
+    display: "chip",
   });
 });
 

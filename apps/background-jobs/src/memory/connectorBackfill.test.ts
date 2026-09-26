@@ -44,6 +44,8 @@ const SchedulingStub = Layer.succeed(ConnectorScheduling, {
   scheduleMemoryConsolidation: () => Effect.void,
   scheduleConnectorWriteBack: () => Effect.void,
   scheduleResourceWriteBack: () => Effect.void,
+  scheduleReferenceContext: () => Effect.void,
+  scheduleReferenceContextRefresh: () => Effect.void,
 });
 
 const IntegrationsStub = Layer.succeed(WorkspaceIntegrations, {

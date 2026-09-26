@@ -10,6 +10,7 @@ import {
   PosthogService,
   RedisClientService,
   S3Service,
+  WebPages,
 } from "@reintersect/effect/services";
 import { Clock, Console, Effect, Layer, Logger, MutableRef, Option, Schema } from "effect";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
@@ -21,6 +22,7 @@ import {
   ReindexCommentsInMeilisearch,
   ReindexDecisionsInMeilisearch,
   ReindexEntitiesInMeilisearch,
+  ReindexLinksInMeilisearch,
   ReindexMembersInMeilisearch,
   ReindexMemoriesInMeilisearch,
   ReindexPostsInMeilisearch,
@@ -34,7 +36,7 @@ interface IndexRebuild {
   readonly run: Effect.Effect<
     void,
     AddJobError | GetQueueError | MeilisearchError | PrismaConnectionError | S3Error,
-    MeilisearchService | PosthogService | PrismaService | S3Service | SearchSyncScheduler
+    MeilisearchService | PosthogService | PrismaService | S3Service | SearchSyncScheduler | WebPages
   >;
 }
 
@@ -52,6 +54,7 @@ const REBUILDS: ReadonlyArray<IndexRebuild> = [
     run: ReindexAgentConversationsInMeilisearch.run({}, Option.none()),
   },
   { index: "assets", run: ReindexAssetsInMeilisearch.run({}, Option.none()) },
+  { index: "links", run: ReindexLinksInMeilisearch.run({}, Option.none()) },
 ];
 
 const IndexedPageLog = Schema.Tuple(
@@ -103,8 +106,11 @@ const progressLogger = Logger.make(({ message }) =>
   }),
 );
 
+const PrismaLive = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
+
 const RebuildLive = Layer.mergeAll(
-  PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
+  PrismaLive,
+  WebPages.Default.pipe(Layer.provide(PrismaLive)),
   MeilisearchService.Default,
   PosthogService.Default,
   S3Service.Default,

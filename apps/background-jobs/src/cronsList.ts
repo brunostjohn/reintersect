@@ -285,6 +285,13 @@ export const nightlyCrons = [
     schedulerId: "consolidate-agent-memory-nightly",
   },
   {
+    jobId: "reindex-links-in-meilisearch",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 22, minute: 50, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reindex-links-in-meilisearch-nightly",
+  },
+  {
     jobId: "reconcile-image-transforms",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: { drain: false },

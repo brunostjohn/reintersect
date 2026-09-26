@@ -4,10 +4,18 @@ import {
   DESKTOP_REGIME,
   estimateBlockHeight,
   PHONE_REGIME,
+  REFERENCE_BLOCK_HEIGHT,
   takeBlocksWithinHeight,
 } from "#isomorphic/contentHeight.ts";
 
 describe("estimateBlockHeight", () => {
+  it("reserves a fixed height for a reference block on every regime", () => {
+    const block = { type: "referenceBlock", attrs: {} };
+
+    expect(estimateBlockHeight(block, DESKTOP_REGIME)).toBe(REFERENCE_BLOCK_HEIGHT);
+    expect(estimateBlockHeight(block, PHONE_REGIME)).toBe(REFERENCE_BLOCK_HEIGHT);
+  });
+
   it("grows a paragraph by whole lines as text exceeds the column width", () => {
     const oneLine = estimateBlockHeight(textParagraphNode("short"), DESKTOP_REGIME, {
       first: true,

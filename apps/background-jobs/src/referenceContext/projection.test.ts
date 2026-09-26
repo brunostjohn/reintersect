@@ -1,0 +1,436 @@
+import type { ConnectorResourceRecord } from "@reintersect/effect/schema";
+import type { ReferenceContextRecordInput } from "#referenceContext/types";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "@effect/vitest";
+import { ExternalReferenceDetails } from "@reintersect/effect/schema";
+import { Option, Schema } from "effect";
+import { REFERENCE_CONTEXT_ITEM_TEXT_MAX_CHARS } from "#referenceContext/config";
+import { kindLabelOf, recordProjectionOf, referenceKindOf } from "#referenceContext/projection";
+
+const EXCERPT_MAX_CHARS = 1200;
+const HOST_TEAM = "team-product";
+const FIXTURES = join(
+  dirname(createRequire(import.meta.url).resolve("@reintersect/effect/referenceLines")),
+  "fixtures",
+);
+
+const decodeDetails = Schema.decodeUnknownSync(ExternalReferenceDetails);
+
+const fixture = (name: string, overrides: Record<string, unknown> = {}) => {
+  const { details } = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8"));
+
+  return decodeDetails({ ...details, ...overrides });
+};
+
+const RECORD: ConnectorResourceRecord = {
+  provider: "Github",
+  externalRef: "github:pr:reintersect/reintersect#1712",
+  url: "https://github.com/reintersect/reintersect/pull/1712",
+  title: "Allow the Linear search menu to shrink",
+  description: "",
+  state: null,
+  authorLogin: null,
+  authorName: null,
+  authorAvatarUrl: null,
+  externalCreatedAt: null,
+  externalUpdatedAt: null,
+  details: null,
+  syncedAt: new Date("2026-09-25T10:00:00Z"),
+};
+
+const input = (overrides: Partial<ReferenceContextRecordInput>): ReferenceContextRecordInput => ({
+  body: Option.none(),
+  details: undefined,
+  host: { teamId: HOST_TEAM },
+  record: RECORD,
+  ...overrides,
+});
+
+const project = (name: string, overrides: Record<string, unknown> = {}) =>
+  recordProjectionOf(input({ details: fixture(name, overrides) }));
+
+describe("recordProjectionOf for GitHub", () => {
+  it("projects a merged pull request with a capped description", () => {
+    const projection = project("15-pr-merged", { description: "x".repeat(5000) });
+
+    expect(projection).toMatchObject({
+      kind: "pull_request",
+      kindLabel: "pull request",
+      sourceLabel: "GitHub",
+      title: "Allow the Linear search menu to shrink below its default minimum",
+      quotable: false,
+    });
+    expect(projection.facts).toEqual([
+      "repository: reintersect/reintersect",
+      "state: merged",
+      "review: approved",
+      "labels: editor",
+      "author: brunostjohn",
+      "base branch: dev",
+      "head branch: rei-fancy-links",
+    ]);
+    expect(projection.text).toHaveLength(EXCERPT_MAX_CHARS);
+  });
+
+  it("names a draft pull request and omits a missing review decision", () => {
+    const { facts, text } = project("17-pr-draft-checks-running");
+
+    expect(facts).toContain("state: draft");
+    expect(facts.some((fact) => fact.startsWith("review:"))).toBe(false);
+    expect(text).toBeNull();
+  });
+
+  it("projects a failed run with its failed step and no long sha", () => {
+    const projection = project("06-run-failure-step");
+
+    expect(projection.kind).toBe("run");
+    expect(projection.facts).toEqual([
+      "workflow: CI",
+      "branch: rei-fancy-links",
+      "result: failure",
+      "failed step: Run unit tests",
+    ]);
+    expect(projection.text).toBeNull();
+  });
+
+  it("projects a failed job", () => {
+    expect(project("13-job-failed").facts).toEqual([
+      "job: Unit tests",
+      "workflow: CI",
+      "result: failure",
+      "failed step: Typecheck",
+    ]);
+  });
+
+  it("projects a closed issue with its state reason and body excerpt", () => {
+    const projection = project("26-issue-closed-not-planned", {
+      description: "Flashes on first paint.",
+    });
+
+    expect(projection.kind).toBe("issue");
+    expect(projection.facts).toEqual([
+      "repository: reintersect/reintersect",
+      "state: closed, not planned",
+      "author: mirachen",
+    ]);
+    expect(projection.text).toBe("Flashes on first paint.");
+  });
+
+  it("projects a repository with its readme excerpt", () => {
+    const projection = project("46-github-repository", { readmeExcerpt: "r".repeat(3000) });
+
+    expect(projection.kind).toBe("repository");
+    expect(projection.facts).toEqual([
+      "description: The Reintersect monorepo",
+      "language: TypeScript",
+    ]);
+    expect(projection.text).toHaveLength(EXCERPT_MAX_CHARS);
+  });
+
+  it("projects a file by path and language", () => {
+    const details = decodeDetails({
+      provider: "github",
+      kind: "file",
+      identifier: "reintersect/reintersect:src/index.ts",
+      url: "https://github.com/reintersect/reintersect/blob/dev/src/index.ts",
+      title: "index.ts",
+      description: null,
+      owner: "reintersect",
+      repo: "reintersect",
+      path: "src/index.ts",
+      ref: "dev",
+      sha: null,
+      size: 120,
+      language: "TypeScript",
+      htmlUrl: null,
+    });
+
+    expect(recordProjectionOf(input({ details }))).toMatchObject({
+      kind: "file",
+      facts: ["path: src/index.ts", "language: TypeScript"],
+      text: null,
+    });
+  });
+});
+
+describe("recordProjectionOf for Linear", () => {
+  it("projects an issue with cycle, priority and due date", () => {
+    const projection = recordProjectionOf(
+      input({
+        details: fixture("28-linear-issue-overdue-in-cycle", { description: "Ship it." }),
+        record: { ...RECORD, provider: "Linear" },
+      }),
+    );
+
+    expect(projection).toMatchObject({
+      kind: "linear_issue",
+      kindLabel: "issue",
+      sourceLabel: "Linear",
+      text: "Ship it.",
+      quotable: false,
+    });
+    expect(projection.facts).toEqual([
+      expect.stringMatching(/^identifier: /u),
+      "status: In Progress",
+      "assignee: Bruno St John",
+      "project: Fancy links",
+      "cycle: cycle 42",
+      "priority: High",
+      "due date: 2026-09-22",
+    ]);
+  });
+
+  it("projects a project with progress and dates", () => {
+    const projection = project("35-linear-project-on-track");
+
+    expect(projection).toMatchObject({ kind: "linear_project", title: "Fancy links", text: null });
+    expect(projection.facts).toEqual([
+      "state: started",
+      "progress: 40% done",
+      "start date: 2026-09-01",
+      "target date: 2026-10-12",
+      "lead: Bruno St John",
+    ]);
+  });
+
+  it("projects a cycle with progress and dates", () => {
+    const projection = project("40-linear-cycle-running");
+
+    expect(projection).toMatchObject({ kind: "linear_cycle", title: "Cycle 42", text: null });
+    expect(projection.facts).toEqual([
+      "team: Reintersect",
+      "progress: 66% done",
+      "starts: 2026-09-21",
+      "ends: 2026-09-28",
+    ]);
+  });
+});
+
+describe("recordProjectionOf for Granola and the web", () => {
+  it("projects meeting notes as quotable, capped source text", () => {
+    const projection = recordProjectionOf(
+      input({
+        details: fixture("49-granola-note", {
+          description: `## Decisions\n- **Ship** the blocks\n${"n".repeat(7000)}`,
+          attendees: [{ name: "Mira Chen" }, { name: null }, { name: "Bruno St John" }],
+          folderNames: ["Links"],
+        }),
+        record: { ...RECORD, provider: "Granola" },
+      }),
+    );
+
+    expect(projection).toMatchObject({
+      kind: "meeting_notes",
+      kindLabel: "meeting notes",
+      sourceLabel: "Granola",
+      quotable: true,
+    });
+    expect(projection.facts).toEqual([
+      "date: 2026-09-25",
+      "attendees: Mira Chen, Bruno St John",
+      "folder: Links",
+    ]);
+    expect(projection.text?.startsWith("Decisions\nShip the blocks\n")).toBe(true);
+    expect(projection.text).toHaveLength(REFERENCE_CONTEXT_ITEM_TEXT_MAX_CHARS);
+  });
+
+  it("projects a web page body as quotable text", () => {
+    const projection = recordProjectionOf(
+      input({
+        body: Option.some({ source: "firecrawl", text: `# Runes\n\n${"w".repeat(9000)}` }),
+        details: fixture("48-web-page"),
+        record: { ...RECORD, provider: "Web" },
+      }),
+    );
+
+    expect(projection).toMatchObject({
+      kind: "web_page",
+      kindLabel: "web page",
+      sourceLabel: "Svelte",
+      quotable: true,
+    });
+    expect(projection.facts).toEqual(["site: Svelte", "published: 2023-09-20"]);
+    expect(projection.text?.startsWith("Runes\n")).toBe(true);
+    expect(projection.text).toHaveLength(REFERENCE_CONTEXT_ITEM_TEXT_MAX_CHARS);
+  });
+
+  it("falls back to the description without a body and is not quotable", () => {
+    const projection = recordProjectionOf(
+      input({
+        details: fixture("48-web-page", { siteName: null }),
+        record: { ...RECORD, provider: "Web" },
+      }),
+    );
+
+    expect(projection).toMatchObject({
+      sourceLabel: "svelte.dev",
+      text: "Rethinking rethinking reactivity",
+      quotable: false,
+    });
+  });
+});
+
+describe("recordProjectionOf for Reintersect", () => {
+  const post = fixture("43-reintersect-post-settled", { description: "The plan for links." });
+  const record = { ...RECORD, provider: "Reintersect" as const, title: "Link previews plan" };
+
+  it("projects a conversation from the same circle", () => {
+    const projection = recordProjectionOf(
+      input({ details: post, linked: { teamId: HOST_TEAM, sharedWithTeamIds: [] }, record }),
+    );
+
+    expect(projection).toMatchObject({
+      kind: "conversation",
+      kindLabel: "conversation",
+      sourceLabel: "Reintersect",
+      title: "Link previews plan",
+      text: "The plan for links.",
+      quotable: false,
+    });
+    expect(projection.facts).toEqual([
+      "circle: Product",
+      "author: Mira Chen",
+      "settled: Ship live state lines behind the links flag",
+    ]);
+  });
+
+  it("projects a conversation shared with the host circle", () => {
+    const projection = recordProjectionOf(
+      input({
+        details: post,
+        linked: { teamId: "team-other", sharedWithTeamIds: [HOST_TEAM] },
+        record,
+      }),
+    );
+
+    expect(projection.title).toBe("Link previews plan");
+  });
+
+  it.each([
+    { name: "another circle", linked: { teamId: "team-other", sharedWithTeamIds: ["team-x"] } },
+    { name: "an unknown circle", linked: undefined },
+  ])("withholds a conversation from $name", ({ linked }) => {
+    expect(recordProjectionOf(input({ details: post, linked, record }))).toEqual({
+      kind: "conversation",
+      kindLabel: "conversation",
+      sourceLabel: "Reintersect",
+      title: "Conversation",
+      facts: [],
+      text: null,
+      quotable: false,
+    });
+  });
+
+  it("withholds restricted details even from the same circle", () => {
+    const projection = recordProjectionOf(
+      input({
+        details: fixture("45-reintersect-restricted"),
+        linked: { teamId: HOST_TEAM, sharedWithTeamIds: [] },
+        record,
+      }),
+    );
+
+    expect(projection).toMatchObject({ title: "Conversation", facts: [], text: null });
+  });
+
+  it("withholds an undecoded record from another circle", () => {
+    const projection = recordProjectionOf(
+      input({
+        linked: { teamId: "team-other", sharedWithTeamIds: [] },
+        record: { ...record, externalRef: "reintersect:decision:cm8decision01" },
+      }),
+    );
+
+    expect(projection).toMatchObject({ kind: "decision", title: "Decision", facts: [] });
+  });
+
+  it("projects a decision outcome and an agent chat summary", () => {
+    const linked = { teamId: HOST_TEAM, sharedWithTeamIds: [] };
+    const decision = decodeDetails({
+      provider: "reintersect",
+      kind: "decision",
+      identifier: "cm8decision01",
+      url: "https://app.reintersect.com/circles/product/posts/cm8post01#decision-cm8decision01",
+      title: "Ship live state lines behind the links flag",
+      description: null,
+      access: "full",
+      postId: "cm8post01",
+      circleId: "cm8circle01",
+      status: "current",
+      outcome: "Live state lines ship behind the links flag.",
+      ownerMemberIds: ["cm8member01"],
+      ownerNames: ["Mira Chen"],
+      resolvedByName: "Bruno St John",
+      decidedAt: "2026-09-24T16:00:00.000Z",
+    });
+    const agent = decodeDetails({
+      provider: "reintersect",
+      kind: "agent",
+      identifier: "cm8agent01",
+      url: "https://app.reintersect.com/agent/cm8agent01",
+      title: "Links research",
+      description: null,
+      access: "full",
+      summary: "Compared crawlers for link previews.",
+      lastActivityAt: null,
+      ownerMemberId: "cm8member01",
+      messageCount: 4,
+    });
+
+    expect(recordProjectionOf(input({ details: decision, linked, record }))).toMatchObject({
+      kind: "decision",
+      facts: [
+        "status: current",
+        "owners: Mira Chen",
+        "decided by: Bruno St John",
+        "decided on: 2026-09-24",
+      ],
+      text: "Live state lines ship behind the links flag.",
+    });
+    expect(recordProjectionOf(input({ details: agent, linked, record }))).toMatchObject({
+      kind: "agent_chat",
+      kindLabel: "agent chat",
+      facts: [],
+      text: "Compared crawlers for link previews.",
+    });
+  });
+});
+
+describe("recordProjectionOf without decoded details", () => {
+  it("yields a title-only projection from the record", () => {
+    expect(recordProjectionOf(input({}))).toEqual({
+      kind: "pull_request",
+      kindLabel: "pull request",
+      sourceLabel: "GitHub",
+      title: "Allow the Linear search menu to shrink",
+      facts: [],
+      text: null,
+      quotable: false,
+    });
+  });
+
+  it("labels an undecoded web record by its host", () => {
+    const projection = recordProjectionOf(
+      input({
+        record: {
+          ...RECORD,
+          provider: "Web",
+          externalRef: "web:https://svelte.dev/blog/runes",
+          url: "https://svelte.dev/blog/runes",
+        },
+      }),
+    );
+
+    expect(projection).toMatchObject({ kind: "web_page", sourceLabel: "svelte.dev" });
+  });
+});
+
+describe("referenceKindOf and kindLabelOf", () => {
+  it("maps a workflow to a run and labels kinds in plain words", () => {
+    expect(referenceKindOf(fixture("47-github-workflow"))).toBe("run");
+    expect(referenceKindOf(fixture("49-granola-note"))).toBe("meeting_notes");
+    expect(kindLabelOf("agent_chat")).toBe("agent chat");
+  });
+});

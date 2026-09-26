@@ -1,0 +1,19 @@
+{
+  "circle": "Design",
+  "title": "Empty state illustrations",
+  "host": {
+    "replyIndex": 1
+  },
+  "messages": [
+    {
+      "author": "Siobhán",
+      "body": "The empty state illustrations feel heavier than the rest of the app. Zoë mocked up a lighter version last week and I'd like to compare them before anything ships.",
+      "sharesLink": false
+    },
+    {
+      "author": "Zoë",
+      "body": "Here's the issue with the lighter style and the before and after screenshots.",
+      "sharesLink": true
+    }
+  ]
+}

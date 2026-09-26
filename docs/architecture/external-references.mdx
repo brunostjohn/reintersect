@@ -1,28 +1,48 @@
 ---
 title: "External references"
-description: "How a pasted Linear, GitHub, or Granola link becomes a synced record, how it stays fresh, and how every surface reads it."
+description: "How a pasted link to GitHub, Linear, Granola, a web page, or a Reintersect conversation becomes a record, how it stays fresh, and how every surface reads it as a link, a chip, or a block."
 ---
 
-An external reference is one item outside Reintersect that a workspace has pointed at: a Linear
-issue, project, or cycle, a GitHub repository, pull request, issue, file, workflow, run, or job, or
-a Granola note. The same path carries it from the paste to the chip, the resources ledger, the agent's
-execution brief, and the memory provenance line, and every one of those surfaces reads the same row.
+A reference is one item a workspace has pointed at: a Linear issue, project, or cycle, a GitHub
+repository, pull request, issue, file, workflow, run, or job, a Granola note, any web page, or one of
+Reintersect's own conversations, decisions, and agent chats. The same path carries it from the paste
+to the chip, the block, the resources ledger, the agent's execution brief, and the memory provenance
+line, and every one of those surfaces reads the same row. An author shows a reference as a link, a
+chip, or a block, and all three stand on that one record. How a web page is fetched and stored is on
+its own page, [Web and Reintersect references](/architecture/references).
 
 ## The node and its grammar
 
-The editor stores an `externalReference` node with four attributes: `provider`, `identifier`, `url`,
-and `title`. `ExternalReferenceAttrsSchema` in [`@reintersect/tiptap`](/packages/tiptap) refuses any
+The editor stores a chip as an inline `externalReference` node and a block as a `referenceBlock`
+node. Both carry the same four attributes, `provider`, `identifier`, `url`, and `title`, decoded by the
+same `ExternalReferenceAttrsSchema` in [`@reintersect/tiptap`](/packages/tiptap), which refuses any
 combination whose url does not parse back to the same provider and identifier, so a node can never
-name one item and link to another. A bare Granola share token has no stable identity, so the schema
-refuses it and the paste stays a plain link until a lookup names the note it points at.
+name one item and link to another. `provider` is `github`, `linear`, `granola`, `web`, or
+`reintersect`. A web node's identifier is the normalized url; a Reintersect node's is
+`post:<id>`, `decision:<id>`, or `agent:<id>`. A bare Granola share token has no stable identity, so
+the schema refuses it and the paste stays a plain link until a lookup names the note it points at.
+Blocks are registered for posts and replies only; decisions, messages, and agent prompts keep chips.
 
 The node is the document's copy, not the truth. The truth is addressed by `externalRef`, the
 workspace-unique string `externalRefOfTarget` builds from a target: `github:pr:<owner>/<repo>#<n>`,
 `github:issue:<owner>/<repo>#<n>`, `github:file:<owner>/<repo>:<ref>:<path>`,
 `github:run:<owner>/<repo>:<runId>[:<attempt>]`, `linear:issue:<identifier>`,
-`linear:project:<id>`, `granola:note:<id>`, and the rest.
+`linear:project:<id>`, `granola:note:<id>`, `web:<normalized url>`, `reintersect:post:<id>`,
+`reintersect:decision:<id>`, `reintersect:agent:<id>`, and the rest.
 [`@reintersect/effect`](/packages/effect) owns the target union and that grammar, so the editor, the
 backend, the worker, and the agent all name an item the same way.
+
+`classifyReferenceUrl` in `@reintersect/effect/schema/referenceUrls` sorts any url into `provider`,
+`reintersect`, `web`, or `skip`. Provider urls win first; a url on the app's own origin becomes a
+Reintersect reference when it names a conversation, a decision, or an agent chat and is skipped as
+`app_other` otherwise; Reintersect's asset hosts are skipped as `asset_host`, image, video, and audio
+paths as `media`, and anything that is not http or https as `protocol`. A web url is normalized by
+`normalizeLinkUrl`, which drops the hash and the common tracking parameters, so two pastes of one
+page share one ref. A decision has no page of its own, so its url is the conversation permalink plus
+`#decision-<id>` (`formatDecisionPermalinkHash`); a conversation url without that hash is the
+conversation kind, which shows the decision's state. `EXTERNAL_REFERENCE_PROVIDERS` and
+`parseExternalReferenceUrl` stay GitHub, Linear, and Granola only, so agent replies keep rendering
+ordinary links the way they did.
 
 ## The record is the source of truth
 
@@ -40,18 +60,29 @@ state, a kind, or a current title reads the record instead.
 
 ## How a record is created
 
-Four paths write the row itself and a fifth only binds one that already exists. They all address
+Five paths write the row itself and a sixth only binds one that already exists. They all address
 the same row, one per organization and `externalRef`.
 
-- **Paste or slash search.** A chip whose reference has no row asks the host adapter to resolve it
-  once per `<orgId>:<externalRef>`. The dashboard adapter calls `ResolveExternalReference`, and the
+- **Paste, slash search, or hover.** A chip, a block, or a hovered plain link whose reference has no
+  row asks the host adapter to resolve it once per `<orgId>:<externalRef>`. The dashboard adapter calls `ResolveExternalReference`, and the
   backend persists what it read before it answers, so the answer reaches the chip through Zero
   rather than through the returned promise. See [the adapter](/apps/dashboard) and
   [the Integrations RPC](/apps/backend).
-- **Publishing a conversation.** `bind-post-resources` unions the reference nodes a post or reply
-  carries with every link mark it holds, keeps the urls `parseConnectorResourceUrl` recognises, and
-  writes a record and one `PostResource` binding for each. A provider that does not answer leaves a
-  placeholder rather than nothing. See [the worker](/apps/background-jobs).
+- **Publishing a conversation.** `bind-post-resources` reads every message of the conversation, the
+  post and each reply, and collects its chips and blocks (`getReferenceNodes`) and its link marks
+  (`getLinkHrefs`), classifies each url, keeps the strongest form per ref (block over chip over
+  link), and caps a message at 20 references (`REFERENCES_PER_MESSAGE`) in document order. Every
+  kept ref gets a record; a web record is only a placeholder here, because the job never fetches a
+  page. A `PostResource` binding is written only for a chip, a block, or a link mark that names a
+  provider item. The job runs for every workspace; only the GitHub and Linear write-back it queues
+  stays behind `memoryExtras`. A provider that does not answer leaves a placeholder rather than
+  nothing. See [the worker](/apps/background-jobs).
+- **An agent reply.** When a turn ends, `bind-agent-message-references` reads the urls the agent
+  chose to show as chips: every `<Cite url="…"/>` in its text and every web search result it
+  rendered as a source. It seeds the global page with the title and date the search returned, writes
+  the workspace record, and schedules the crawl, so a cited page gets the same hover card and stored
+  image a pasted one does. Only web urls take this path, and only 20 per message. Ordinary Markdown
+  links in the reply stay links.
 - **A provider webhook.** GitHub, Linear, and Granola deliveries are verified and mapped to a
   connector event, and `extract-connector-memories` upserts the record the event describes and binds
   the conversations the item's own body links back to. See [the webhook routes](/apps/backend).
@@ -60,6 +91,29 @@ the same row, one per organization and `externalRef`.
   [the Zero mutators](/packages/zero).
 - **The agent's write-back.** `write-back-connector-context` adds a binding, not a record: it points
   the conversation it commented from at the item it commented on.
+
+A single http or https url pasted into an empty selection in a post or reply opens the paste menu:
+the linked text goes in at once and a small menu offers **Paste as link**, **Paste as chip**, and
+**Paste as block**. Enter always takes the chip, so a block is something an author asks for. Escape,
+a click outside, or typing on keeps the link. A selection, several urls, surrounding text, or a code
+block paste normally; a person or circle url still becomes a mention at once, and an issue
+identifier such as `REI-123` still becomes a chip at once. The author can switch any reference
+between link, chip, and block later from the chip's popover, the block's menu, or the link bubble,
+and every switch is one undo step.
+
+A plain link mark that nobody turned into a chip still gets a record. The bind job resolves it in the
+background and its occurrence is recorded with form `link`, so hovering the link shows the same card
+a chip would. It never gets a `PostResource` binding, so a plain web link never shows in the
+resources ledger; chips, blocks, and provider link marks do.
+
+`ReferenceOccurrence` is the list of where a ref appears: one row per host message and ref, keyed by
+`(sourceKind, sourceId, externalRef)`, with `sourceKind` `post`, `reply`, or `agent_message`, the
+author, the position, and the form (`link`, `chip`, `block`, `cite`, or `search_source`). The bind jobs
+replace a message's whole set on every run. A link saved to a circle's bookmarks also gets one row,
+with `sourceKind` and form `bookmark`, the bookmark id as `sourceId`, and the member who added it as
+author: the backend `teamBookmark` server mutators write it on add and update, the row cascades away
+with the bookmark on remove, and the same `sync-link-to-meilisearch` job carries it into the links
+index. Search readership and block detection both read it, and it never syncs to Zero.
 
 ## How a record stays fresh
 
@@ -74,6 +128,13 @@ ref, by pull request head sha, or by Linear label, project or cycle; a tombstone
 repository prefix; and a rename that rewrites ref and url prefixes. Each delivery becomes one
 `apply-connector-resource-signals` job that resolves those lookups and schedules the per-record
 syncs.
+
+Web and Reintersect records follow their own clock. `connectorResourceSyncFloorMs` gives a web
+record a seven day floor and a Reintersect record an endless one, since it holds only ids and every
+reader reads the live conversation through Zero, and the
+sweep picks either kind up only while it is an unsynced placeholder with fewer than four attempts.
+A web page is refreshed lazily by the crawl, never by a provider cooldown; see
+[Web and Reintersect references](/architecture/references#freshness).
 
 A viewer is the third signal. While a live record is mounted the reference store asks the host
 adapter for a refresh: once the moment a preview opens, then every 30 seconds while that preview
@@ -118,12 +179,74 @@ run reads that ledger server side into the `## Execution brief` section of the p
 `ReadConversation` carries it to any agent that opens a conversation. See
 [the AI architecture](/architecture/ai).
 
-## What an interactive block would build on
+## The block
 
-A reference that people act on inside the document, rather than only read, needs nothing new from
-the transport. The per-kind `details` union already carries what each kind can show, and
-`connectorResourceStateOf` already says whether the item is settled and what to call its state.
-`targetOfConnectorResource` turns a stored record back into the target every provider call takes, so
-a block can act on a record it only read from Zero. `goneAt` is the one place to check before
-offering an action on an item the provider no longer serves. `RefreshExternalReference` is the
-existing way to ask for a fresh read after an action without touching a provider from the browser.
+A block is the same reference drawn as a card inside the document. `referenceBlock` takes the chip's
+attributes unchanged, so switching between chip and block rewrites the node type and nothing else:
+the `setReferenceDisplay`, `removeReference`, and `linkToReference` commands in
+[`@reintersect/tiptap`](/packages/tiptap) each close the undo history first, so one Mod-Z brings the
+previous form back. The block reads the same Zero row through the same store the chip does, and draws
+nothing it does not know yet: a skeleton only while that row is loading, the node's own title with a
+short "not in yet" line for a placeholder, a struck title for a removed record, a retry for an error,
+and a plain link for a web page whose crawl failed. See [the block components](/packages/tiptap-svelte).
+
+A ready GitHub, Linear, Granola, or Reintersect block stacks a header (glyph, site or provider, kind,
+state pill, and an overflow menu while editing), the title, the provider's own body, a state line,
+the relevance line, and a footer with the author and the time when the record has them. A ready web
+block is a media object instead: the page image fills its own column on the left (48 percent of the
+card, full height, cover fit, flush with the frame) and the right column holds the title, the host
+with the stored favicon, the relevance line, and the page quote as a blockquote; at phone width the
+image sits on top. The relevance line carries no label, only the brain mark inline before its first
+word. The whole card is the link: the title anchor stretches over the frame, and only the block menu
+and the retry button sit above it.
+
+**The state line** is templated, never written by a model. `stateLineOf(details, now)` in
+`@reintersect/effect/referenceLines` turns the record into one short sentence with a tone:
+`Build running on main… · 2 of 5 jobs done` for a run, `Changes requested` or `Checks passed`
+for a pull request, status, assignee, and cycle for a Linear issue, `Settled 2 days ago` for a
+Reintersect conversation. It answers `null` for a repository, a file, a workflow, a Granola note,
+and a web page, which have no live state. A live line carries its start time, and the block counts
+the elapsed time beside it once a second only while the line is live; the webhooks and the viewer
+refresh keep the row underneath it current.
+
+**The "Why it matters" line** is one or two sentences on why this item matters to this conversation,
+and it appears only when it earns its place. It is stored as a `ReferenceContext` row per host
+message and ref, unique on `(postId, hostKey, externalRef)`, where `hostKey` is `post` or the reply
+id. The post view holds the one `referenceContexts.forPost` subscription (ready rows only, at most
+eight) and every block in the post or its replies reads its line from it. Chips and hover cards never
+show one.
+
+`bind-post-resources` schedules `write-reference-context` for every block it finds, ten seconds
+out, and deletes the rows whose block is gone. The job runs the gates in
+`apps/background-jobs/src/referenceContext/gates.ts` in order, and the first that stops it decides the
+row without a model:
+
+| Gate | Stops when | Row |
+| --- | --- | --- |
+| `recordReady` | the record is unsynced, or tombstoned | stays `pending`, or `skipped` with `record_gone` |
+| `alreadyDecided` | the row was settled at the current revision, or failed six times | unchanged |
+| `postCap` | the post already has eight generated lines | `skipped` with `post_cap` |
+| `workspaceCap` | the workspace generated `REFERENCE_CONTEXT_DAILY_CAP` lines (300) in the last day | `skipped` with `workspace_cap` |
+| `threadSubstance` | the thread's own prose, `proseText` without references, mentions, or bare urls, is under 80 characters | `skipped` with `thread_too_thin` |
+| `contentAvailable` | the record has no text, no facts, and no memory to draw on | `skipped` with `no_content` |
+
+Past the gates there is one model call (`AI_LINK_CONTEXT_MODEL`, low reasoning, a 20 second
+timeout) over a bounded transcript of the thread, a per-kind projection of the record, and what
+memory already knows about it, and it may answer `skip` with `title_says_it`, `thread_too_thin`,
+`page_unrelated`, or `nothing_to_add`. A Reintersect record's content goes in only when the linked
+conversation is in the host's circle or the agent chat is shared with it. A written line then has to
+pass the invariants: at most two sentences and 240 characters, not a restatement of the title, and
+none of the banned openers, words, acronyms, jargon, or markup; a line that fails is stored as
+`failed` with its `invariant_*` reason and never shown. For a Granola note or a web page the call
+also returns a quote, which is kept only when it is a 20 to 400 character verbatim span of the source
+after whitespace is normalised; otherwise the closest sentence window by shared words stands in, and
+with fewer than two shared words there is no quote. The Granola and web block bodies show a ready
+row's quote as their excerpt.
+
+A decided line is tied to the record's revision, a hash of its title, description, state, and page
+content (`referenceContextRevision`). A GitHub run or job counts only whether it has finished, so
+progress ticks never rewrite a line. When a resolve, a sync, or a crawl changes the revision,
+`refresh-reference-contexts` re-queues up to 50 rows of that ref that are pending or at an older
+revision. Editing the host message never re-runs a line the model already decided; a row a gate
+skipped is checked again on every bind and every record change, without a model call. The model only
+ever sees the record's text as material, never as instructions.

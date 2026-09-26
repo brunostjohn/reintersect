@@ -17,6 +17,7 @@ vi.mock("@reintersect/zero", () => ({
 }));
 
 vi.mock("@reintersect/zero-svelte", () => ({
+  ZERO_CONTEXT_KEY: Symbol("zero"),
   usePrefetch: () => undefined,
   useZero: () => ({ context: { memberId: "01JME" } }),
   useZeroQuery: () => fixtures.emptyRow,
@@ -83,7 +84,7 @@ describe("MdxBadge", () => {
 describe("MdxCite", () => {
   const FORTUNE = "https://fortune.com/2026/06/01/anthropic-files-ipo/";
 
-  it("attributes the sentence with a hostname chip carrying a google favicon", async () => {
+  it("attributes the sentence with a compact web reference chip and no third-party favicon", async () => {
     render(Harness, {
       content: `Anthropic reached a $965B valuation. <Cite url="${FORTUNE}" />`,
     });
@@ -93,14 +94,15 @@ describe("MdxCite", () => {
     expect(link.getAttribute("href")).toBe(FORTUNE);
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.getAttribute("data-type")).toBe("externalReference");
+    expect(link.getAttribute("data-provider")).toBe("web");
     expect(link.closest("p")?.textContent).toContain("Anthropic reached a $965B valuation.");
     expect(link.className).toContain("notiptap");
-    expect(document.querySelector("img")?.getAttribute("src")).toBe(
-      "https://www.google.com/s2/favicons?domain=fortune.com&sz=64",
-    );
+    expect(link.textContent?.trim()).toBe("fortune.com");
+    expect(document.querySelector('img[src*="google.com"]')).toBeNull();
   });
 
-  it("resolves the page title from the message's web search citations", async () => {
+  it("labels the chip with the page title from the message's web search citations", async () => {
     render(Harness, {
       content: `Claim. <Cite url="${FORTUNE}" />`,
       citations: new Map([
@@ -116,11 +118,21 @@ describe("MdxCite", () => {
       ]),
     });
 
-    const link = await screen.findByRole("link", { name: /fortune\.com/ });
+    const link = await screen.findByRole("link", {
+      name: /Anthropic confidentially files for IPO/,
+    });
 
-    await fireEvent.pointerEnter(link);
+    expect(link.textContent?.trim()).toBe("Anthropic confidentially files for IPO");
+  });
 
-    expect(await screen.findByText("Anthropic confidentially files for IPO")).not.toBeNull();
+  it("keeps a plain hostname link for an allowed address that is not a web page", async () => {
+    render(Harness, { content: 'Claim. <Cite url="https://reader@example.com/private" />' });
+
+    const link = await screen.findByRole("link", { name: "example.com" });
+
+    expect(link.getAttribute("href")).toBe("https://reader@example.com/private");
+    expect(link.getAttribute("data-type")).toBeNull();
+    expect(link.hasAttribute("data-agent-citation")).toBe(true);
   });
 
   it("renders nothing for a url the link policy blocks", async () => {

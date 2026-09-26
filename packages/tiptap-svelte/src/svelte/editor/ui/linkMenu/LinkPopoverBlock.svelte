@@ -1,20 +1,48 @@
 <script lang="ts">
+  import type { Editor } from "@tiptap/core";
   import ExternalLink from "@lucide/svelte/icons/external-link";
+  import LayoutPanelTop from "@lucide/svelte/icons/layout-panel-top";
+  import Tag from "@lucide/svelte/icons/tag";
   import Unlink from "@lucide/svelte/icons/unlink";
   import { m } from "@reintersect/copy/messages";
+  import { parseReferenceUrl } from "@reintersect/tiptap/isomorphic";
   import { Separator } from "@reintersect/ui";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { Debounced } from "runed";
   import ToolbarButton from "#svelte/editor/ui/toolbar/ToolbarButton.svelte";
+  import { useExternalReferenceAdapter } from "#svelte/nodes/externalReference/adapter.ts";
 
   interface LinkPopoverBlockProps {
     url: string;
+    editor?: Editor;
+    range?: { from: number; to: number } | null;
     onClear: () => void;
     onClose: () => void;
     onSave: (url: string, options?: { close?: boolean }) => void;
   }
 
-  const { url, onClear, onClose, onSave }: LinkPopoverBlockProps = $props();
+  const { url, editor, range, onClear, onClose, onSave }: LinkPopoverBlockProps = $props();
+
+  const adapter = useExternalReferenceAdapter();
+
+  const canSwitch = $derived(Boolean(editor?.schema.nodes.referenceBlock && range));
+  const referenceAttrs = $derived(
+    canSwitch ? parseReferenceUrl(url, { appOrigins: adapter?.appOrigins ?? [] }) : undefined,
+  );
+
+  const showAs = (display: "chip" | "block") => {
+    if (!(editor && range && referenceAttrs)) return;
+
+    const { from, to } = range;
+    const switched = editor.commands.linkToReference({ from, to, display, attrs: referenceAttrs });
+    if (!switched) return;
+
+    adapter?.onReferenceDisplayChanged?.({
+      provider: referenceAttrs.provider,
+      from: "link",
+      to: display,
+    });
+  };
 
   const AUTOSAVE_DELAY_MS = 200;
 
@@ -101,6 +129,25 @@
       <ExternalLink class="size-4" />
     </ToolbarButton>
     <Separator orientation="vertical" />
+    {#if referenceAttrs}
+      <ToolbarButton
+        tooltip={m.editor_references_show_as_chip()}
+        aria-label={m.editor_references_show_as_chip()}
+        onclick={() => showAs("chip")}
+        class="h-7 w-7 min-w-6 hover:bg-muted/50 hover:text-primary"
+      >
+        <Tag class="size-4" />
+      </ToolbarButton>
+      <ToolbarButton
+        tooltip={m.editor_references_show_as_block()}
+        aria-label={m.editor_references_show_as_block()}
+        onclick={() => showAs("block")}
+        class="h-7 w-7 min-w-6 hover:bg-muted/50 hover:text-primary"
+      >
+        <LayoutPanelTop class="size-4" />
+      </ToolbarButton>
+      <Separator orientation="vertical" />
+    {/if}
     <ToolbarButton
       tooltip={m.editor_link_popover_clear()}
       onclick={onClear}

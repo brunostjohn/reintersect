@@ -1,4 +1,8 @@
-import type { BeginWorkspaceIntegrationOptions } from "@reintersect/effect/services";
+import type {
+  BeginWorkspaceIntegrationOptions,
+  ScheduleWebPageCrawlOptions,
+} from "@reintersect/effect/services";
+import { RateLimiter } from "@effect/experimental";
 import {
   Headers,
   HttpClient,
@@ -27,11 +31,16 @@ import {
   GranolaReferences,
   LinearIssues,
   RedisClientService,
+  ReintersectReferences,
+  WebPageCrawlScheduler,
+  WebPages,
+  WebReferences,
   WorkspaceIntegrations,
   writeCodingRepositories,
 } from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import {
+  Array,
   Cause,
   type Context,
   Deferred,
@@ -149,6 +158,10 @@ interface DependencyOptions {
   readonly resolveGranola?: GranolaReferences["resolve"];
   readonly resolveLinear?: LinearIssues["resolve"];
   readonly searchLinear?: LinearIssues["search"];
+  readonly resolveWeb?: WebReferences["resolve"];
+  readonly resolveReintersect?: ReintersectReferences["resolve"];
+  readonly webPage?: unknown;
+  readonly onScheduleCrawl?: (call: ScheduleWebPageCrawlOptions) => void;
   readonly responseBody?: unknown;
   readonly stored?: ReadonlyArray<unknown>;
 }
@@ -165,6 +178,10 @@ const dependencies = ({
   resolveGranola,
   resolveLinear,
   searchLinear,
+  resolveWeb,
+  resolveReintersect,
+  webPage = null,
+  onScheduleCrawl,
   responseBody = {},
   stored = [],
 }: DependencyOptions) => {
@@ -203,6 +220,7 @@ const dependencies = ({
       findMany: () => Effect.succeed([]),
       updateMany: () => Effect.succeed({ count: 0 }),
     },
+    webPage: { findUnique: () => Effect.succeed(null) },
     workspaceIntegration: {
       findUnique: () => Effect.succeed(integration),
       update: () => Effect.succeed({ id: "integration_2" }),
@@ -231,6 +249,18 @@ const dependencies = ({
         resolveCycle: () => Effect.die("Unexpected Linear cycle lookup"),
       }),
     ),
+    Layer.succeed(
+      WebReferences,
+      WebReferences.make({
+        resolve: resolveWeb ?? (() => Effect.die("Unexpected web lookup")),
+      }),
+    ),
+    Layer.succeed(
+      ReintersectReferences,
+      ReintersectReferences.make({
+        resolve: resolveReintersect ?? (() => Effect.die("Unexpected Reintersect lookup")),
+      }),
+    ),
   );
 
   return Layer.mergeAll(
@@ -251,6 +281,13 @@ const dependencies = ({
       },
       ensureFreshForOrg: () => Effect.succeed([]),
     } as unknown as Context.Tag.Service<typeof WorkspaceIntegrations>),
+    Layer.succeed(WebPages, {
+      read: () => Effect.succeed(Option.fromNullable(webPage)),
+    } as unknown as WebPages),
+    Layer.succeed(WebPageCrawlScheduler, {
+      scheduleCrawl: (call) => Effect.sync(() => onScheduleCrawl?.(call)),
+    }),
+    RateLimiter.layer.pipe(Layer.provide(RateLimiter.layerStoreMemory)),
     AnalyticsTestLayer,
     KeyValueStore.layerMemory,
     Layer.succeed(RedisClientService, { expire: () => Effect.succeed(true) } as never),
@@ -747,6 +784,84 @@ describe("integrations.resolveExternalReference", () => {
     );
   });
 
+  it.effect("asks for a context refresh when the stored record changed", () => {
+    const scheduled: ScheduledJobCall[] = [];
+
+    return Effect.gen(function* () {
+      const handler = yield* IntegrationsRPC.accessHandler("ResolveExternalReference");
+
+      yield* handler({ target: { provider: "linear", identifier: "REI-123" } }, Headers.empty);
+
+      expect(scheduled).toEqual([
+        {
+          jobId: "refresh-reference-contexts",
+          request: expect.objectContaining({
+            payload: { organizationId: "org_1", externalRef: "linear:issue:REI-123" },
+            delay: 30_000,
+            deduplication: expect.objectContaining({
+              id: "reference-contexts-refresh:org_1:linear:issue:REI-123",
+              ttl: 60_000,
+            }),
+          }),
+        },
+      ]);
+    }).pipe(
+      Effect.provide(
+        IntegrationsRPCLive.pipe(
+          Layer.provide(
+            dependencies({
+              onBegin: noop,
+              integration: null,
+              onRequest: noop,
+              onSchedule: (call) => scheduled.push(call),
+              resolveLinear: () => Effect.succeed(RESOLVED_ISSUE),
+              stored: [
+                {
+                  externalRef: "linear:issue:REI-123",
+                  title: "Demo before the rename",
+                  description: "",
+                  state: "Done",
+                  details: {},
+                  authorLogin: null,
+                  authorName: null,
+                  authorAvatarUrl: null,
+                },
+              ],
+            }),
+          ),
+        ),
+      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
+    );
+  });
+
+  it.effect("asks for no context refresh for a record it stores for the first time", () => {
+    const scheduled: ScheduledJobCall[] = [];
+
+    return Effect.gen(function* () {
+      const handler = yield* IntegrationsRPC.accessHandler("ResolveExternalReference");
+
+      yield* handler({ target: { provider: "linear", identifier: "REI-123" } }, Headers.empty);
+
+      expect(scheduled).toStrictEqual([]);
+    }).pipe(
+      Effect.provide(
+        IntegrationsRPCLive.pipe(
+          Layer.provide(
+            dependencies({
+              onBegin: noop,
+              integration: null,
+              onRequest: noop,
+              onSchedule: (call) => scheduled.push(call),
+              resolveLinear: () => Effect.succeed(RESOLVED_ISSUE),
+            }),
+          ),
+        ),
+      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
+    );
+  });
+
   it.effect("answers a Granola share with the note it names and stores that note", () => {
     const upserts: UpsertCall[] = [];
 
@@ -974,6 +1089,285 @@ describe("integrations.refreshExternalReference", () => {
       expect(scheduled.map(({ jobId }) => jobId)).toStrictEqual(["sync-connector-resource"]);
     });
   });
+});
+
+const WEB_TARGET = {
+  provider: "web" as const,
+  kind: "page" as const,
+  identifier: "https://example.com/a",
+  url: "https://example.com/a?utm_source=x",
+};
+
+const WEB_DETAILS = {
+  ...WEB_TARGET,
+  title: "",
+  description: null,
+  webPageId: "web_page_1",
+  host: "example.com",
+  siteName: null,
+  ogType: null,
+  publishedAt: null,
+  author: null,
+  lang: null,
+  contentType: null,
+  canonicalUrl: null,
+  finalUrl: null,
+  image: null,
+  favicon: null,
+  crawlStatus: "pending" as const,
+  failure: null,
+  fetchedAt: null,
+};
+
+const REINTERSECT_TARGET = {
+  provider: "reintersect" as const,
+  kind: "post" as const,
+  identifier: "post_1",
+  url: "https://app.reintersect.com/circles/acme/posts/post_1",
+};
+
+const RESTRICTED_POST: Effect.Effect.Success<ReturnType<ReintersectReferences["resolve"]>> = {
+  ...REINTERSECT_TARGET,
+  access: "restricted",
+  title: "Conversation",
+  description: null,
+};
+
+const MEMBER_SESSION = { memberId: "member_1", orgId: "org_1", userId: "user_1" };
+
+const HOUR_MS = 60 * 60 * 1000;
+
+const webPageRow = (overrides: Record<string, unknown>) => ({
+  id: "web_page_1",
+  normalizedUrl: WEB_TARGET.identifier,
+  url: WEB_TARGET.url,
+  status: "Ready",
+  failure: null,
+  fetchedAt: new Date(REFRESH_NOW.getTime() - HOUR_MS),
+  attempts: 1,
+  favicon: null,
+  ...overrides,
+});
+
+type ReferenceDependencies = Omit<DependencyOptions, "onBegin" | "onRequest" | "integration">;
+
+const withReferences =
+  (options: ReferenceDependencies) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.provide(
+        IntegrationsRPCLive.pipe(
+          Layer.provide(
+            dependencies({ onBegin: noop, integration: null, onRequest: noop, ...options }),
+          ),
+        ),
+      ),
+      Effect.provideService(CurrentOrgAndMember, orgFor("member")),
+    );
+
+const resolveTarget = (target: typeof WEB_TARGET | typeof REINTERSECT_TARGET) =>
+  IntegrationsRPC.accessHandler("ResolveExternalReference").pipe(
+    Effect.flatMap((handler) => handler({ target }, Headers.empty)),
+  );
+
+const refreshTarget = (target: typeof WEB_TARGET | typeof REINTERSECT_TARGET) =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(REFRESH_NOW.getTime());
+
+    const handler = yield* IntegrationsRPC.accessHandler("RefreshExternalReference");
+
+    return (yield* handler({ target }, Headers.empty)) as RefreshAnswer;
+  });
+
+describe("integrations.resolveExternalReference for web and Reintersect", () => {
+  it.effect("resolves and persists a web link for the member who hovered it", () => {
+    const calls: Parameters<WebReferences["resolve"]>[0][] = [];
+    const upserts: UpsertCall[] = [];
+
+    return Effect.gen(function* () {
+      const result = yield* resolveTarget(WEB_TARGET);
+
+      expect(result).toStrictEqual(WEB_DETAILS);
+      expect(calls).toStrictEqual([
+        { orgId: "org_1", target: WEB_TARGET, requestedBy: MEMBER_SESSION, trigger: "hover" },
+      ]);
+      expect(upserts).toHaveLength(1);
+      expect(upserts[0]?.create).toMatchObject({
+        organizationId: "org_1",
+        provider: "Web",
+        externalRef: `web:${WEB_TARGET.identifier}`,
+      });
+    }).pipe(
+      withReferences({
+        onUpsert: (call) => upserts.push(call),
+        resolveWeb: (call) => {
+          calls.push(call);
+
+          return Effect.succeed(WEB_DETAILS);
+        },
+      }),
+    );
+  });
+
+  it.effect("refuses the 121st web lookup a member makes inside an hour", () => {
+    const calls: Parameters<WebReferences["resolve"]>[0][] = [];
+
+    return Effect.gen(function* () {
+      yield* Effect.forEach(Array.range(1, 120), () => resolveTarget(WEB_TARGET), {
+        discard: true,
+      });
+
+      const exit = yield* Effect.exit(resolveTarget(WEB_TARGET));
+      const failure = Exit.isFailure(exit)
+        ? Option.getOrUndefined(Cause.failureOption(exit.cause))
+        : undefined;
+
+      expect(failure).toBeInstanceOf(ExternalReferenceRateLimited);
+      expect(failure).toMatchObject({
+        message: "Too many link lookups. Try again in a few minutes.",
+      });
+      expect((failure as ExternalReferenceRateLimited).retryAt).toBeGreaterThan(0);
+      expect(calls).toHaveLength(120);
+    }).pipe(
+      withReferences({
+        resolveWeb: (call) => {
+          calls.push(call);
+
+          return Effect.succeed(WEB_DETAILS);
+        },
+      }),
+    );
+  });
+
+  it.effect("passes the member session so a restricted Reintersect row stays restricted", () => {
+    const calls: Parameters<ReintersectReferences["resolve"]>[0][] = [];
+
+    return Effect.gen(function* () {
+      const result = yield* resolveTarget(REINTERSECT_TARGET);
+
+      expect(result).toStrictEqual(RESTRICTED_POST);
+      expect(calls).toStrictEqual([
+        { orgId: "org_1", target: REINTERSECT_TARGET, session: MEMBER_SESSION },
+      ]);
+    }).pipe(
+      withReferences({
+        resolveReintersect: (call) => {
+          calls.push(call);
+
+          return Effect.succeed(RESTRICTED_POST);
+        },
+      }),
+    );
+  });
+});
+
+describe("integrations.refreshExternalReference for web and Reintersect", () => {
+  it.effect("answers fresh for a page crawled inside the week", () => {
+    const crawls: ScheduleWebPageCrawlOptions[] = [];
+    const fetchedAt = new Date(REFRESH_NOW.getTime() - 24 * HOUR_MS);
+
+    return Effect.gen(function* () {
+      const answer = yield* refreshTarget(WEB_TARGET);
+
+      expect(answer).toStrictEqual({ status: "fresh", syncedAt: fetchedAt, retryAt: null });
+      expect(crawls).toStrictEqual([]);
+    }).pipe(
+      withReferences({
+        webPage: webPageRow({ fetchedAt }),
+        record: { syncedAt: fetchedAt },
+        onScheduleCrawl: (call) => crawls.push(call),
+      }),
+    );
+  });
+
+  it.effect("answers cooling without a retry time for a blocked page", () => {
+    const crawls: ScheduleWebPageCrawlOptions[] = [];
+    const fetchedAt = new Date(REFRESH_NOW.getTime() - 3 * HOUR_MS);
+
+    return Effect.gen(function* () {
+      const answer = yield* refreshTarget(WEB_TARGET);
+
+      expect(answer).toStrictEqual({ status: "cooling", syncedAt: fetchedAt, retryAt: null });
+      expect(crawls).toStrictEqual([]);
+    }).pipe(
+      withReferences({
+        webPage: webPageRow({ status: "Failed", failure: "blocked", fetchedAt }),
+        record: { syncedAt: null },
+        onScheduleCrawl: (call) => crawls.push(call),
+      }),
+    );
+  });
+
+  it.effect("answers cooling until the retry window ends for a recent transient failure", () => {
+    const fetchedAt = new Date(REFRESH_NOW.getTime() - 10 * 60 * 1000);
+
+    return Effect.gen(function* () {
+      const answer = yield* refreshTarget(WEB_TARGET);
+
+      expect(answer).toStrictEqual({
+        status: "cooling",
+        syncedAt: fetchedAt,
+        retryAt: new Date(fetchedAt.getTime() + HOUR_MS),
+      });
+    }).pipe(
+      withReferences({
+        webPage: webPageRow({ status: "Failed", failure: "timeout", fetchedAt }),
+        record: { syncedAt: null },
+      }),
+    );
+  });
+
+  it.effect("resolves a stale page the workspace has never stored", () => {
+    const calls: Parameters<WebReferences["resolve"]>[0][] = [];
+    const crawls: ScheduleWebPageCrawlOptions[] = [];
+
+    return Effect.gen(function* () {
+      const answer = yield* refreshTarget(WEB_TARGET);
+
+      expect(answer).toStrictEqual({ status: "resolved", syncedAt: REFRESH_NOW, retryAt: null });
+      expect(calls.map(({ trigger }) => trigger)).toStrictEqual(["viewer"]);
+      expect(crawls).toStrictEqual([]);
+    }).pipe(
+      withReferences({
+        webPage: webPageRow({ fetchedAt: new Date(REFRESH_NOW.getTime() - 8 * 24 * HOUR_MS) }),
+        record: null,
+        onScheduleCrawl: (call) => crawls.push(call),
+        resolveWeb: (call) => {
+          calls.push(call);
+
+          return Effect.succeed(WEB_DETAILS);
+        },
+      }),
+    );
+  });
+
+  it.effect("schedules one viewer crawl for a stale page the workspace stored", () => {
+    const crawls: ScheduleWebPageCrawlOptions[] = [];
+    const syncedAt = new Date(REFRESH_NOW.getTime() - 8 * 24 * HOUR_MS);
+
+    return Effect.gen(function* () {
+      const answer = yield* refreshTarget(WEB_TARGET);
+
+      expect(answer).toStrictEqual({ status: "scheduled", syncedAt, retryAt: null });
+      expect(crawls).toStrictEqual([
+        { normalizedUrl: WEB_TARGET.identifier, requestedBy: MEMBER_SESSION, trigger: "viewer" },
+      ]);
+    }).pipe(
+      withReferences({
+        webPage: webPageRow({ fetchedAt: syncedAt }),
+        record: { syncedAt },
+        onScheduleCrawl: (call) => crawls.push(call),
+      }),
+    );
+  });
+
+  it.effect("answers fresh for a Reintersect reference without reading anything", () =>
+    Effect.gen(function* () {
+      const answer = yield* refreshTarget(REINTERSECT_TARGET);
+
+      expect(answer).toStrictEqual({ status: "fresh", syncedAt: REFRESH_NOW, retryAt: null });
+    }).pipe(withReferences({})),
+  );
 });
 
 const LINEAR_ISSUE = {

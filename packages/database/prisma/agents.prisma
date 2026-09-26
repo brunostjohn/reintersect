@@ -62,6 +62,7 @@ model MemberAgentConversation {
   tasks                   MemberAgentConversationTask[]
   panelTabs               MemberAgentConversationPanelTab[]
   searches                SearchQuery[]                             @relation("searchesAgentConversation")
+  referenceOccurrences    ReferenceOccurrence[]
 
   @@index([memberId])
   @@index([parentId])

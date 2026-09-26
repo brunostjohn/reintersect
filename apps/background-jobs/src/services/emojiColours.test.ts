@@ -34,6 +34,7 @@ const deriveFrom = Effect.fn("emojiColours.test.deriveFrom")(function* (sample: 
       probe: () => Effect.die("unused"),
       renderVariant: () => Effect.die("unused"),
       encodeBlurhash: () => Effect.die("unused"),
+      rasterizeVector: () => Effect.die("unused"),
       readRgba: (_, options) => Ref.update(requests, Array.append(options)).pipe(Effect.as(sample)),
     }),
   );

@@ -8,7 +8,10 @@ import {
 } from "@reintersect/effect/schema";
 import { ConnectorResources, knownConnectorLink } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, pipe } from "effect";
-import { CONNECTOR_RESOURCE_PROVIDER_BUDGET } from "#memory/connectorResourceResolve";
+import {
+  CONNECTOR_RESOURCE_PROVIDER_BUDGET,
+  refreshChangedReferenceContexts,
+} from "#memory/connectorResourceResolve";
 import { ConnectorScheduling } from "#memory/connectorScheduling";
 
 const CONNECTOR_RESOURCE_FETCH_CONCURRENCY = 2;
@@ -77,13 +80,16 @@ const ensureOne = Effect.fn("memory.connectorResourceFetch.ensureOne")(function*
   const resolved = yield* resolveConnectorLink({ link, organizationId });
 
   if (Option.isSome(resolved)) {
-    const { externalRef } = yield* resources.writeConnectorResourceSnapshot({
+    const written = yield* resources.writeConnectorResourceSnapshot({
       details: resolved.value.details,
       from: link.externalRef,
       now,
       organizationId,
       target: resolved.value.target,
     });
+    const { externalRef } = written;
+
+    yield* refreshChangedReferenceContexts({ organizationId, written });
 
     return {
       link: externalRef === link.externalRef ? link : { ...link, externalRef },

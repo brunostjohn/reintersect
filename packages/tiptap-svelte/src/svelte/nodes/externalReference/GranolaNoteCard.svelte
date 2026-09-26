@@ -10,7 +10,7 @@
   import Clock from "@lucide/svelte/icons/clock";
   import Folder from "@lucide/svelte/icons/folder";
   import { m } from "@reintersect/copy/messages";
-  import { useIsPhone } from "@reintersect/ui";
+  import { cn, useIsPhone } from "@reintersect/ui";
   import GranolaAttendees from "./GranolaAttendees.svelte";
   import GranolaIcon from "./GranolaIcon.svelte";
   import GranolaNoteExcerpt from "./GranolaNoteExcerpt.svelte";
@@ -19,10 +19,10 @@
   import { referenceDateLabel, referenceDurationLabel } from "./referenceFormats";
   import {
     REFERENCE_CARD_BADGE_CLASS,
-    REFERENCE_CARD_CHIP_CLASS,
     REFERENCE_CARD_OPEN_CLASS,
     REFERENCE_CARD_PHONE_OPEN_CLASS,
     REFERENCE_CARD_SEGMENT_CLASS,
+    REFERENCE_TAG_CLASS,
   } from "./visual";
 
   interface Props {
@@ -107,13 +107,19 @@
     {#if hasWhere}
       <span class="flex min-w-0 flex-wrap items-center gap-1.5">
         {#each folderChips as folder (folder)}
-          <span class="{REFERENCE_CARD_CHIP_CLASS} gap-1" title={folder}>
+          <span
+            class={cn(REFERENCE_TAG_CLASS, "max-w-[16ch] bg-muted text-muted-foreground")}
+            title={folder}
+          >
             <Folder class="size-3 shrink-0" aria-hidden="true" />
             <span class="truncate">{folder}</span>
           </span>
         {/each}
         {#if folderExtra > 0}
-          <span class="{REFERENCE_CARD_CHIP_CLASS} tabular-nums">+{folderExtra}</span>
+          <span
+            class={cn(REFERENCE_TAG_CLASS, "max-w-[16ch] bg-muted text-muted-foreground tabular-nums")}
+            >+{folderExtra}</span
+          >
         {/if}
         {#if note.transcriptAvailable}
           <span class={REFERENCE_CARD_BADGE_CLASS}>

@@ -10,7 +10,7 @@
   import Milestone from "@lucide/svelte/icons/milestone";
   import Users from "@lucide/svelte/icons/users";
   import { m } from "@reintersect/copy/messages";
-  import { useTimestamp } from "@reintersect/ui";
+  import { cn, useTimestamp } from "@reintersect/ui";
   import { String as EffectString } from "effect";
   import { on } from "svelte/events";
   import { formatFileSize } from "#svelte/nodes/file/utils.ts";
@@ -24,7 +24,7 @@
   import GithubStatusIcon from "./GithubStatusIcon.svelte";
   import { githubReadmeDocument } from "./githubReadme";
   import { linearDescriptionDocument } from "./linearDescription";
-  import { GITHUB_CARD_LINK_CLASS, REFERENCE_CARD_CHIP_CLASS } from "./visual";
+  import { GITHUB_CARD_LINK_CLASS, REFERENCE_TAG_CLASS } from "./visual";
 
   interface Props {
     details: GithubReferenceDetails;
@@ -226,7 +226,10 @@
   {#if labels.length > 0}
     <div class="flex flex-wrap items-center gap-1">
       {#each labels as label (label.name)}
-        <span class="{REFERENCE_CARD_CHIP_CLASS} gap-1.5" title={label.name}>
+        <span
+          class={cn(REFERENCE_TAG_CLASS, "max-w-[16ch] bg-muted text-muted-foreground gap-1.5")}
+          title={label.name}
+        >
           <span
             class="size-2 shrink-0 rounded-full"
             style:background-color={label.color === null ? "currentColor" : `#${label.color}`}

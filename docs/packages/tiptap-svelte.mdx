@@ -17,7 +17,7 @@ those internal measurement props. This keeps the Svelte/native TypeScript bounda
 
 `@reintersect/tiptap-svelte/tiptap.css` exposes the single content stylesheet shared by the editor and both read-only renderers. Hosts that render Tiptap-styled content outside `MaybeStaticContent` (such as the agent-conversation markdown renderer) import it directly and put the `tiptapEditor` class on their content container; the stylesheet's descendant rules (typography rhythm, `hljs-*` code colors, code-block wrap and collapse styles) activate under that class alone. Do not add the `tiptap`, `ProseMirror`, or `empty-p-line-breaks` classes outside real editor/static-render trees: they gate editor machinery and `white-space` behavior that markdown hosts must not inherit.
 
-Component chrome rendered inside a `tiptapEditor` container (agent MDX buttons, step lists, stat tiles) opts out per element with the `notiptap` class: every bare-element content rule carries a zero-specificity `:where(:not(.notiptap))` guard, so a marked element escapes the cascade entirely and plain utilities apply without `!important`. The guard is subject-level only: descendants of a `notiptap` element still receive tiptap styling, which is what keeps markdown children inside such components (paragraphs and code blocks in a step body) styled. Mark exactly the clashing chrome element, never a container whose markdown children should keep the tiptap look.
+Component chrome rendered inside a `tiptapEditor` container (agent MDX buttons, step lists, stat tiles) opts out per element with the `notiptap` class: every bare-element content rule carries a zero-specificity `:where(:not(.notiptap))` guard, so a marked element escapes the cascade entirely and plain utilities apply without `!important`. The guard is subject-level only: descendants of a `notiptap` element still receive tiptap styling, which is what keeps markdown children inside such components (paragraphs and code blocks in a step body) styled. Mark exactly the clashing chrome element, never a container whose markdown children should keep the tiptap look. A container whose whole subtree is chrome, such as the reference block frame, adds `notiptap-subtree`: the same guards also exclude every descendant of that class, so the block's title anchor, paragraphs and lists render from their own utilities.
 
 ## Pasted image links
 
@@ -159,7 +159,7 @@ the Open link. Only a completed miss, which is what a host that cannot resolve a
 the node, so a Linear cycle and a Linear project name themselves rather than borrowing "issue".
 
 Every chip pill, the Removed one and the provider status one, shares
-`EXTERNAL_REFERENCE_CHIP_PILL_CLASS` in `visual.ts`. Its type scale is chip-relative
+`REFERENCE_PILL_CLASS` in `visual.ts`. Its type scale is chip-relative
 (`text-[0.75em] leading-[1.35]`) rather than rem-locked, so the badge hugs its own cap height and
 keeps the same relation to the chip label at every body size instead of drifting with it.
 
@@ -246,15 +246,17 @@ observed cooldown per connection-aware scope and checks it before both search an
 so changing query/filter or opening another issue cannot bypass the same browser's cooldown.
 Fresh cache hits still work. This is browser-local coordination, not a distributed quota limiter.
 
-The optional `onReferenceInserted({ provider, source })` adapter callback reports a successful
-editor transaction. `source` is `paste_url`, `paste_identifier`, or `search`; URL enrichment does
+The optional `onReferenceInserted({ provider, source, display, method? })` adapter callback reports a
+successful editor transaction. `source` is `paste_url`, `paste_identifier`, or `search`, `display`
+is the form it landed in (`link`, `chip`, or `block`), and `method` says how the paste menu was
+settled (`keyboard`, `pointer`, `escape`, `outside`, or `typed_through`); URL enrichment does
 not report a second insertion. Identifier pastes that fail, are undone, or are edited away before
 resolution report nothing. The dashboard owns the `external_reference_inserted` event and sends
 only provider and source. It measures insertion into a draft, not a published message or a completed agent task.
 Copied existing nodes are preserved by the native clipboard path, not counted as new conversions.
 
 Zero supplies both the connection metadata the search and paste scopes are built from and the
-`ConnectorResource` rows the chips and cards render. Blocks and issue creation remain outside this
+`ConnectorResource` rows the chips, cards, and blocks render. Issue creation remains outside this
 slice.
 
 GitHub URL pastes support repositories, pull requests, Actions workflows, runs, and jobs. The
@@ -266,9 +268,10 @@ Larger runs link to GitHub for the remaining jobs.
 Pull request and issue cards share one author line, whose avatar falls back to a facehash of the
 login, and one row of label chips carrying each label's color dot, and a pull request names its
 review decision beside the state when GitHub reports one.
-Run job lists prioritize active, errored, successful, pending, then skipped jobs, preserving provider
-order within each group. Cancelled jobs join errors; neutral completions join successes.
-Single-job cards show a scrollable stage list with per-step status and duration instead of repeating the job title, plus a parent workflow/run link in the footer and a start/completion timestamp.
+Run job lists keep GitHub's workflow order on a muted, divided, scrollable panel and scroll so the
+running job sits near the middle of the panel (`centreRunningRow`, re-run whenever the jobs change).
+Single-job cards show the same panel for the job's stages, with per-step status and duration, the
+running stage centred, plus a parent workflow/run link in the footer and a start/completion timestamp.
 Card headers and titles remain direct GitHub links; populated cards omit a redundant open button.
 Desktop reference popovers include an invisible hover bridge across their trigger gap, so moving
 from the chip into card links does not trigger delayed dismissal.
@@ -295,12 +298,12 @@ workflow filename case, and share navigation fragments without losing their dest
 ## Reference provider registry
 
 `nodes/externalReference/providers/` holds one module per provider (`github.ts`, `linear.ts`,
-`granola.ts`) and an `index.ts` exposing
+`granola.ts`, `web.ts`, `reintersect.ts`) and an `index.ts` exposing
 `referenceProviders: Record<ExternalReferenceTarget["provider"], ReferenceProvider>`. That `Record`
 type is the exhaustiveness guarantee: a provider added to the reference schema union fails to
 compile until it has a module here. Every provider switch outside `providers/` is a lookup in that
-record, so no provider-specific branch survives in `presentation.ts`, `ChipContent.svelte`,
-`Preview.svelte` or the slash menu.
+record, so no provider-specific branch survives in `presentation.ts`, `ReferenceChipContent.svelte`,
+`Preview.svelte`, the block, or the slash menu.
 
 A `ReferenceProvider` carries:
 
@@ -311,6 +314,12 @@ A `ReferenceProvider` carries:
 - `Card`, a component taking the projected `ExternalReferenceDetails` and narrowing to its own
   cards. Linear dispatches on the details `kind` to `LinearIssueCard`, `LinearProjectCard` and
   `LinearCycleCard`; Granola renders `GranolaNoteCard`.
+- the optional `Block`, the in-document body of a reference block, taking `{ details, excerpt, now }`
+  and rendering below the title, and the optional `BlockTitle` (`{ details, href, fallback }`), which
+  replaces the record title: Reintersect uses it to show the conversation, decision, or agent chat's
+  own title from the access-checked query, and "Private conversation" with no link when it settles
+  empty, since the record row holds ids only. Web renders `WebCard` in the hover card, and Reintersect dispatches
+  to the existing post, decision, and agent chat mention cards.
 - `typeLabel(attrs)`, the noun in the chip's accessible name: "pull request", "project", "note".
 - `detailLabel(details)` and `detailIdentity(details)`, which `referenceDetailLabel` and
   `referenceDetailIdentity` route through. Paste enrichment builds its node attrs from that
@@ -323,7 +332,7 @@ A `ReferenceProvider` carries:
   title reads `CUS cycle 1` rather than `CUS-1`, which is indistinguishable from an issue, and
   `detailLabel`/`detailIdentity` derive the same team key and number from the cycle url so the
   stored ref stays `linear:cycle:CUS-1` even though the resolved details carry Linear's uuid.
-- `settingsCopy` and `cardCopy`, the provider's own words for the disconnected, rate-limited,
+- `settingsCopy` and `cardCopy(attrs)`, the provider's own words for the disconnected, rate-limited,
   inaccessible and removed card states. The completed-miss line is not one of them: it is composed
   from `typeLabel(attrs)` so it names the kind the node points at. `cardCopy.removedSettings` decides whether the
   removed card also offers the workspace settings link, which Granola does because a note usually
@@ -448,6 +457,95 @@ record nothing. Frecency is the only signal allowed to move a row: an item with 
 every item without one, and everything unscored keeps the provider's or the ranker's order exactly.
 Nothing renders differently, there is no badge and no recent section, and a store whose
 localStorage throws is dropped so the list falls back to the untouched order.
+
+## Reference chips, blocks, and the paste menu
+
+[External references](/architecture/external-references#the-block) describes what a block shows and
+where its "Why it matters" line comes from; this section is the package side.
+
+**One chip vocabulary.** `visual.ts` holds the shared classes: `REFERENCE_CHIP_CLASS` for the inline
+chip, `REFERENCE_CHIP_COMPACT_CLASS` for the smaller chip in agent replies and answer citations,
+`REFERENCE_TAG_CLASS` for the ledger's relationship chips, `REFERENCE_PILL_CLASS` for the status
+pill, and `REFERENCE_BLOCK_FRAME_CLASS` and `REFERENCE_BLOCK_SELECTED_CLASS` for the block.
+`ReferenceChip` (`{ attrs, label?, editable?, size: "inline" | "compact", fallback?, class?, onAction?,
+onOpen? }`) is the one chip every host renders: the editor node view, agent cite and web search
+chips, and the answer card. `fallback` gives it a title, description, site, and date to show while
+the record is still being fetched, which is how an agent's search result paints before its crawl
+lands. An editable chip's popover adds `ReferenceEditActions` (only in editors whose schema has the
+`referenceBlock` node, so the agent prompt composer keeps a plain card): Show as block, Show as link, Copy link,
+and Remove. `ReferenceHoverCard` with `useReferenceHover` is the one hover shell: a 440 px popover
+after 700 ms on desktop that closes 120 ms after the pointer leaves, focus opens it, touch is ignored,
+and a phone gets a drawer. `ReferenceGlyph` picks the icon in one order: the loader while fetching,
+the provider's status glyph, the stored favicon for a web page (falling back to a globe when the
+image fails), then the provider mark. No surface asks Google's favicon service. A Reintersect chip takes its label from `useReintersectReference` (the live conversation, decision, or agent chat title, or "Private conversation") when a Zero context is present, because its record row holds ids only.
+
+**Web and Reintersect in the store.** `useConnectorReference` maps `web` and `reintersect` onto the
+`Web` and `Reintersect` record providers and takes the chip's `fallback`. Neither polls: a web
+record asks for one refresh when its preview opens and the page was fetched more than seven days
+ago, and a Reintersect record never asks, because its cards read the live conversation through
+`queries.posts.reference`, `queries.decisions.byId`, and `queries.ai.conversation`. `webImages.ts`
+builds the `/link/image/` and `/link/favicon/` urls (`linkImageUrl`, `faviconSrc`, `faviconSrcset`
+at 1x and 2x) and `referenceImageLayout`, which answers `hero` for an image at least 800 wide with an
+aspect over 1.6 and `thumb` otherwise. The hover card uses `hero`, which never crops:
+`WebImage` renders it at its own aspect up to 240 px tall on top of the card. A block uses `cover`
+(`webBlockPicture`): `WebBlockCard` gives the image its own full-height column, 48 percent of the
+card, flush with the frame, and the image covers it; at phone width it renders on top at its own
+aspect. `WebCard`
+shows the site line, the title, and the description with the image, and a failed crawl shows the
+site and address with an Open link. `ReintersectCard` renders the existing post, decision, and agent chat mention cards
+and "Private conversation" (or decision, or agent chat) when the query settles empty.
+
+**The block.** `ReferenceBlock` (`nodes/referenceBlock/extension.ts`) is the editor node view and
+`ReferenceBlockNode` the read-only one. `ReferenceBlock.svelte` reads the same store as the chip,
+refreshes only while it is on screen, and branches to `ReferenceBlockSkeleton`,
+`ReferenceBlockPlaceholder`, `ReferenceBlockRemoved`, `ReferenceBlockError`, the plain
+`ReferenceBlockLinkFallback` for a failed web page, or the ready frame, which reads like the web
+block: the title as a stretched link, then `ReferenceBlockSourceLine` (glyph, provider or site,
+kind, and the record's state pill unless it repeats the kind, the source, or the head of the state
+line), with `ReferenceBlockMenu` (Show as chip, Show as link, Refresh, Copy link, Remove) beside
+the title while editing; then the provider `Block` body, `ReferenceStateLine` (a tone dot and
+`stateLineOf`'s text, with the elapsed time counted each second while live), `ReferenceWhy` (the
+ready line behind an inline brain mark, with the page or note quote as a blockquote), and
+`ReferenceBlockFooter` only when the record names an author. Linear bodies leave status, assignee,
+project, cycle, due and target dates to the state line and show the description, priority, labels,
+lead, progress bar and cycle counts. The line comes from the host:
+`setReferenceHost(() => ({ postId, hostKey, contexts }))` is set once by the post view with the
+`referenceContexts.forPost` rows keyed through `referenceContextsByKey`, each reply narrows
+`hostKey` to its own id, and `useReferenceContext` reads a block's row from it. Blocks are in the
+posts and comments presets; the decisions preset passes `referenceBlocks: false`, and
+`getCommentsPreset` turns them on through the same `{ referenceBlocks }` option of
+`getResolutionNotePreset`, which the resolution-note editor calls without it and so keeps chips only.
+
+**The paste menu.** Three paste plugins run in priority order. `PasteExternalReferenceLinks` (1110)
+turns a pasted identifier such as `REI-123` into a chip; in posts and comments it runs with
+`urls: false`, so urls are left for the menu. `PasteMentionLinks` (1100) turns a person or circle url
+into a mention and, through `deferToReferences`, leaves conversation, decision, and agent chat urls
+alone. `PasteReferenceMenu` (1090) takes what is left: `parseReferencePaste` accepts one trimmed
+http or https url, or one anchor whose text is its own url, and never Reintersect's own clipboard
+HTML. The plugin inserts the linked text in one transaction, starts the resolve, and opens
+`ReferencePasteMenu` (`role="menu"`, "Paste link as") on desktop or `ReferencePasteSheet` with 44 px
+rows on a phone, with **Paste as chip** highlighted. Choosing a row applies
+`replaceRangeWithReference`; a pending provider url waits for its resolve and stays a link if it
+fails. Enter in a reply while the menu is open never sends. The link bubble's
+`LinkPopoverBlock` offers Show as chip and Show as block for any link that classifies.
+
+**Plain link hover.** `nodes/linkPreview/` gives plain link marks the same card. `linkPreviewTarget`
+accepts an http or https anchor that is not inside a chip, a block, a mention, or an agent citation;
+`useLinkPreview` listens on the content root for mouse and focus, builds a store per anchor lazily,
+and opens only once the record is `ready`, so a placeholder, an error, or a failed page shows
+nothing. `LinkPreviewHost` renders one hover card per root. `LinkHoverPreview` mounts it in the
+editor after the plugin view exists and holds it back while this editor has a suggestion open or
+the selection sits inside the link; `MaybeStaticContent` mounts it for rendered posts, comments, and
+decisions.
+
+**Adapter additions.** `onReferenceDisplayChanged({ provider, from, to })` reports a switch between
+link, chip, and block; `onReferencePreviewOpened({ provider, surface: "chip" })` reports an editor
+chip's preview opening, called by `ExternalReferenceNode`; `appOrigins` and `parseAppUrl(url)` let
+the paste path and the hover recognise the app's own conversation, decision, and agent chat urls.
+
+Known limits: the phone footer of `PostMentionCard` still says "Open post", and
+`DecisionMentionCard` opens through an `onopen` button rather than a link, so both show through in
+a Reintersect card.
 
 ## Mention adapter
 

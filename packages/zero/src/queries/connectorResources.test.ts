@@ -1,3 +1,7 @@
+import type {
+  ConnectorResourceProviderValue,
+  IntegrationProviderValue,
+} from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
 import {
   BRUNO_MEMBER_ID,
@@ -24,7 +28,7 @@ const GRANOLA_URL = `https://granola.ai/d/${GRANOLA_DOCUMENT_ID}`;
 interface SeedOptions {
   externalRef: string;
   organizationId?: string;
-  provider?: "Github" | "Granola" | "Linear";
+  provider?: ConnectorResourceProviderValue;
   title?: string;
   url?: string;
   externalUpdatedAt?: Date;
@@ -56,17 +60,34 @@ const seedResource = (options: SeedOptions) =>
 
 interface RefLookup {
   externalRef: string;
-  provider?: "Github" | "Granola" | "Linear";
+  provider?: ConnectorResourceProviderValue;
   url?: string;
 }
 
 const byRef = ({ externalRef, provider = "Linear", url = "" }: RefLookup, session: Session = ctx) =>
   runZQL(connectorResourceQueries.byRef.fn({ args: { externalRef, provider, url }, ctx: session }));
 
+interface RefsLookup {
+  externalRefs: ReadonlyArray<string>;
+  provider?: ConnectorResourceProviderValue;
+}
+
+const byRefs = ({ externalRefs, provider = "Web" }: RefsLookup, session: Session = ctx) =>
+  runZQL(connectorResourceQueries.byRefs.fn({ args: { externalRefs, provider }, ctx: session }));
+
+const seedWebPage = (path: string, organizationId?: string) =>
+  seedResource({
+    externalRef: `web:https://example.com/${path}`,
+    organizationId,
+    provider: "Web",
+    title: path,
+    url: `https://example.com/${path}`,
+  });
+
 interface SearchLookup {
   query: string;
   limit?: number;
-  provider?: "Github" | "Granola" | "Linear";
+  provider?: IntegrationProviderValue;
 }
 
 const search = ({ limit = 20, provider = "Linear", query }: SearchLookup, session: Session = ctx) =>
@@ -110,6 +131,32 @@ describe("connectorResources.byRef", () => {
 
         expect((yield* byRef({ externalRef: "linear:issue:PLT-41" }))?.id).toBe(issue.id);
         expect(yield* byRef({ externalRef: "linear:issue:PLT-42" })).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "answers a web page reference by its normalized url",
+    () =>
+      Effect.gen(function* () {
+        const page = yield* seedResource({
+          externalRef: "web:https://example.com/launch-notes",
+          provider: "Web",
+          title: "Launch notes",
+          url: "https://example.com/launch-notes",
+        });
+
+        const found = yield* byRef({
+          externalRef: "web:https://example.com/launch-notes",
+          provider: "Web",
+          url: "https://example.com/launch-notes",
+        });
+
+        expect(found?.id).toBe(page.id);
+        expect(found?.provider).toBe("Web");
+        expect(
+          yield* byRef({ externalRef: "web:https://example.com/launch-notes", provider: "Linear" }),
+        ).toBeUndefined();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
@@ -166,6 +213,62 @@ describe("connectorResources.byRef", () => {
         expect(found?.goneAt).not.toBeNull();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
+  );
+});
+
+describe("connectorResources.byRefs", () => {
+  it.effect(
+    "answers only the caller's workspace records for the requested refs",
+    () =>
+      Effect.gen(function* () {
+        const first = yield* seedWebPage("first");
+        const second = yield* seedWebPage("second");
+        yield* seedWebPage("first", SANDBOX_ORG_ID);
+
+        const found = yield* byRefs({
+          externalRefs: [
+            "web:https://example.com/first",
+            "web:https://example.com/second",
+            "web:https://example.com/first",
+            "web:https://example.com/unknown",
+          ],
+        });
+
+        expect(found).toHaveLength(2);
+        expect(new Set(found.map(({ id }) => id))).toStrictEqual(new Set([first.id, second.id]));
+        expect(
+          yield* byRefs({ externalRefs: ["web:https://example.com/first"], provider: "Linear" }),
+        ).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "answers nothing for an empty ref list",
+    () =>
+      Effect.gen(function* () {
+        yield* seedWebPage("first");
+
+        expect(yield* byRefs({ externalRefs: [] })).toStrictEqual([]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "reads at most one hundred refs",
+    () =>
+      Effect.gen(function* () {
+        const paths = Array.from({ length: 101 }, (_, index) => `page-${index}`);
+        yield* Effect.forEach(paths, (path) => seedWebPage(path), { discard: true });
+
+        const found = yield* byRefs({
+          externalRefs: paths.map((path) => `web:https://example.com/${path}`),
+        });
+
+        expect(found).toHaveLength(100);
+        expect(found.map(({ title }) => title)).not.toContain("page-100");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
   );
 });
 

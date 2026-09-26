@@ -1,0 +1,17 @@
+{
+  "memories": [
+    {
+      "key": "m1",
+      "text": "Leah owns the mobile release checklist.",
+      "recordedOn": "2026-09-02"
+    }
+  ],
+  "decisions": [
+    {
+      "key": "d1",
+      "title": "Drafts sync automatically after reconnecting",
+      "outcome": "Queued drafts send on reconnect without asking, and nothing is sent twice.",
+      "settledOn": "2026-09-12"
+    }
+  ]
+}

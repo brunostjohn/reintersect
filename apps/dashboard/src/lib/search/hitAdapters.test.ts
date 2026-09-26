@@ -63,6 +63,21 @@ const agentConversationHit: Hit = {
   _rankingScore: 0.62,
 };
 
+const linkHit: Hit = {
+  id: "link_abc",
+  connectorResourceId: "resource-1",
+  webPageId: "page-1",
+  url: "https://svelte.dev/blog/runes",
+  host: "svelte.dev",
+  title: "Introducing runes",
+  siteName: "Svelte",
+  description: "Rethinking rethinking reactivity",
+  excerpt: "Runes are symbols that influence the compiler.",
+  thumbnailUrl: "https://api.example.com/link/thumb/page-1/token",
+  _matchesPosition: { description: [{ start: 11, length: 10 }] },
+  _rankingScore: 0.55,
+};
+
 const adapt = (hit: Hit, indexUid: string, circles?: CirclesById) =>
   hitsToResults({
     hits: [
@@ -205,6 +220,55 @@ describe("hitsToResults per index", () => {
       meiliScore: 0.5,
       snippet: undefined,
     });
+  });
+
+  it("adapts a link keyed by its connector resource", () => {
+    expect(adapt(linkHit, "links")).toEqual({
+      key: "link:resource-1",
+      kind: "link",
+      id: "resource-1",
+      title: "Introducing runes",
+      context: "Svelte",
+      url: "https://svelte.dev/blog/runes",
+      host: "svelte.dev",
+      siteName: "Svelte",
+      excerpt: "Rethinking rethinking reactivity",
+      webPageId: "page-1",
+      connectorResourceId: "resource-1",
+      thumbnailUrl: "https://api.example.com/link/thumb/page-1/token",
+      meiliScore: 0.55,
+      snippet: [
+        { text: "Rethinking ", highlighted: false },
+        { text: "rethinking", highlighted: true },
+        { text: " reactivity", highlighted: false },
+      ],
+    });
+  });
+
+  it("snippets a link from its cropped excerpt when only the excerpt matched", () => {
+    const result = adapt(
+      {
+        ...linkHit,
+        description: "",
+        siteName: "",
+        thumbnailUrl: undefined,
+        _matchesPosition: { excerpt: [{ start: 22, length: 9 }] },
+        _formatted: { excerpt: "…influence the compiler." },
+      },
+      "links",
+    );
+
+    expect(result).toMatchObject({
+      context: "svelte.dev",
+      siteName: "svelte.dev",
+      excerpt: "Runes are symbols that influence the compiler.",
+      thumbnailUrl: undefined,
+      snippet: [{ text: "…influence the compiler.", highlighted: false }],
+    });
+  });
+
+  it("drops a link hit missing its connector resource", () => {
+    expect(adapt({ ...linkHit, connectorResourceId: undefined }, "links")).toBeNull();
   });
 
   it("adapts an agent conversation with a summary snippet and a millisecond timestamp", () => {

@@ -99,8 +99,22 @@ describe("backend asset routing", () => {
     ).toBe(false);
   });
 
+  it.each(["/link/image/page-1/cover", "/link/favicon/icon-1/icon"])(
+    "matches link images at %s",
+    (path) => {
+      expect(
+        isBackendAssetImageRequest({
+          request: imageRequest,
+          url: new URL(`${apiOrigin}${path}?w=768&f=webp`),
+          apiOrigin,
+        }),
+      ).toBe(true);
+    },
+  );
+
   it.each([
     "/asset/thumb/upload-1/token",
+    "/link/thumb/page-1/token",
     "/asset/file/upload-1/name.pdf",
     "/asset/imagery/upload-1",
   ])("leaves %s to the browser", (path) => {

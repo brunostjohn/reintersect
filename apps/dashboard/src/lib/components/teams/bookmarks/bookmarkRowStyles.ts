@@ -15,7 +15,7 @@ export const BOOKMARK_ROW_CONTROL_CLASS =
   "flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-1 py-1 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [[data-dragging]_&]:pointer-events-none";
 
 export const BOOKMARK_ROW_ACTION_CLASS =
-  "size-6 shrink-0 p-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 [[data-dragging]_&]:pointer-events-none [[data-dragging]_&]:!opacity-0 [&_svg]:size-3.5";
+  "size-6 shrink-0 p-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 [[data-dragging]_&]:pointer-events-none [[data-dragging]_&]:!opacity-0 [&_svg]:size-3.5";
 
 export const BOOKMARK_ADD_ROW_CLASS =
   "flex w-full items-center gap-2.5 rounded-md px-1 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted-foreground/30 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground";

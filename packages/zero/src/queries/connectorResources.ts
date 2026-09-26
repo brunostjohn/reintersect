@@ -1,16 +1,26 @@
 import type { SessionCtx } from "#helpers/index";
-import { IntegrationProviderSchema } from "@reintersect/effect/schema";
-import { Schema } from "effect";
+import {
+  ConnectorResourceProviderSchema,
+  IntegrationProviderSchema,
+} from "@reintersect/effect/schema";
+import { Array, Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
 import { activeWorkspace } from "#helpers/index";
 
 const CONNECTOR_RESOURCE_SEARCH_LIMIT = 20;
 
+const CONNECTOR_RESOURCE_REFS_LIMIT = 100;
+
 const ConnectorResourceRefArgs = Schema.Struct({
-  provider: IntegrationProviderSchema,
+  provider: ConnectorResourceProviderSchema,
   externalRef: Schema.String,
   url: Schema.String,
+});
+
+const ConnectorResourceRefsArgs = Schema.Struct({
+  provider: ConnectorResourceProviderSchema,
+  externalRefs: Schema.Array(Schema.String),
 });
 
 const ConnectorResourceSearchArgs = Schema.Struct({
@@ -38,6 +48,16 @@ export const connectorResourceQueries = {
       .orderBy("updatedAt", "desc")
       .one();
   }),
+  byRefs: defineQuery(ConnectorResourceRefsArgs, ({ args: { externalRefs, provider }, ctx }) =>
+    workspaceResources(ctx)
+      .where("provider", "=", provider)
+      .where(
+        "externalRef",
+        "IN",
+        Array.take(Array.dedupe(externalRefs), CONNECTOR_RESOURCE_REFS_LIMIT),
+      )
+      .orderBy("updatedAt", "desc"),
+  ),
   search: defineQuery(ConnectorResourceSearchArgs, ({ args: { limit, provider, query }, ctx }) =>
     workspaceResources(ctx)
       .where("provider", "=", provider)

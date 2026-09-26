@@ -1,0 +1,29 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "linear",
+    "kind": "issue",
+    "identifier": "REI-1841",
+    "url": "https://linear.app/reintersect/issue/REI-1841/show-live-state-on-reference-blocks",
+    "title": "Show live state on reference blocks",
+    "description": null,
+    "status": "Todo",
+    "assignee": "Bruno St John",
+    "priority": "High",
+    "project": "Fancy links",
+    "statusType": "unstarted",
+    "statusColor": "#f2c94c",
+    "priorityValue": 2,
+    "teamName": "Reintersect",
+    "updatedAt": "2026-09-25T09:15:00.000Z",
+    "dueDate": "2026-09-24",
+    "cycle": null,
+    "labels": []
+  },
+  "expected": {
+    "text": "Todo · Bruno St John · Fancy links · Overdue by 1 day",
+    "tone": "warning",
+    "live": false,
+    "since": null
+  }
+}

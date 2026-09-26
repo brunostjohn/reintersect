@@ -42,6 +42,15 @@ export const suggestBookmarkName = (link: string) =>
 
 export const parseBookmarkName = (name: string) => decodeName(name);
 
+interface NextBookmarkNameOptions {
+  readonly current: string;
+  readonly lastSuggestion: string;
+  readonly title: string;
+}
+
+export const nextBookmarkName = ({ current, lastSuggestion, title }: NextBookmarkNameOptions) =>
+  title.trim() !== "" && (current.trim() === "" || current === lastSuggestion) ? title : current;
+
 export const folderIdForChoice = (choice: string) =>
   choice === NO_FOLDER_CHOICE || choice === NEW_FOLDER_CHOICE ? null : choice;
 

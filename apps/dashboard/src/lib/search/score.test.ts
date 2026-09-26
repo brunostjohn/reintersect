@@ -1,4 +1,4 @@
-import type { MemberSearchResult, RankedResult } from "./types";
+import type { LinkSearchResult, MemberSearchResult, RankedResult } from "./types";
 import { describe, expect, it } from "vitest";
 import {
   actionResult,
@@ -24,6 +24,20 @@ const member = (overrides: Partial<MemberSearchResult> = {}) =>
   memberResult("m1", { title: "Ada Lovelace", ...overrides });
 
 const action = () => actionResult("theme", "Toggle theme", { aliases: ["dark mode"] });
+
+const link: LinkSearchResult = {
+  key: "link:resource-1",
+  kind: "link",
+  id: "resource-1",
+  title: "Introducing runes",
+  context: "Svelte",
+  url: "https://svelte.dev/blog/runes",
+  host: "svelte.dev",
+  siteName: "Svelte",
+  webPageId: "page-1",
+  connectorResourceId: "resource-1",
+  meiliScore: 0.42,
+};
 
 const ranked = (overrides: Partial<RankedResult>): RankedResult => ({
   result: member(),
@@ -95,6 +109,11 @@ describe("tierOf", () => {
   it("places actions after entity results", () => {
     expect(tierOf(action(), { promoteAsk: true })).toBe(1);
     expect(tierOf(member(), { promoteAsk: true })).toBe(0);
+  });
+
+  it("ranks a link with the entity results on its Meilisearch score", () => {
+    expect(tierOf(link, { promoteAsk: true })).toBe(0);
+    expect(baseScore(link, "runes")).toBe(0.42);
   });
 });
 

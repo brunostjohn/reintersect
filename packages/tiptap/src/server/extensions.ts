@@ -13,6 +13,7 @@ import {
   Quote,
   quoteAttrsToHtml,
   quoteCaption,
+  ReferenceBlock,
 } from "#isomorphic/index.ts";
 import { CustomEmoji } from "./customEmoji";
 import { Mention } from "./mention";
@@ -156,6 +157,9 @@ export const getServerExtensions = (options: ServerExtensionOptions): Extensions
     CustomEmoji,
     Mention,
     ...(options.type === "title" ? [] : [ExternalReference().baseNodeCreate()]),
+    ...(options.type === "posts" || options.type === "comments"
+      ? [ReferenceBlock().baseNodeCreate()]
+      : []),
     File,
     Image,
     PlaceholderNode("filePlaceholder"),

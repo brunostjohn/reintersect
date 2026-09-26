@@ -102,9 +102,11 @@ defaults.
 - `AddWaitlistContactToAttioAndLoops`
 - `BackfillAgentMemory`
 - `CaptionCustomEmoji`
+- `BindAgentMessageReferences`
 - `CompactConversation`
 - `ComposePostDecision`
 - `ConsolidateAgentMemory`
+- `CrawlWebPage`
 - `CreateAISummaryAndNotify`
 - `CreateCommentNotifications`
 - `DeletedFileCleanup`
@@ -135,11 +137,13 @@ defaults.
 - `ReExtractEditedMessage`
 - `RefreshIntegrationTokens`
 - `RefreshMemoryProfile`
+- `RefreshReferenceContexts`
 - `ReindexAssetsInMeilisearch`
 - `ReindexCirclesInMeilisearch`
 - `ReindexCommentsInMeilisearch`
 - `ReindexDecisionsInMeilisearch`
 - `ReindexEntitiesInMeilisearch`
+- `ReindexLinksInMeilisearch`
 - `ReindexMembersInMeilisearch`
 - `ReindexMemoriesInMeilisearch`
 - `ReindexPostsInMeilisearch`
@@ -170,6 +174,7 @@ defaults.
 - `SyncCommentToMeilisearch`
 - `SyncConnectorResource`
 - `SyncConversationAssetsToMeilisearch`
+- `SyncLinkToMeilisearch`
 - `SyncMemoryToMeilisearch`
 - `SyncOrganizationSubscriptionSeats`
 - `SyncOrgMarketingProperties`
@@ -181,6 +186,7 @@ defaults.
 - `WakeCodingSandbox`
 - `WatchCodingCommand`
 - `WatchConnection`
+- `WriteReferenceContext`
 
 `cronsList.ts` carries `everyHours` and `everyMinutes` builders next to `dailyAt` and splits
 `frequentCrons` from `nightlyCrons`. `RefreshIntegrationTokens` exists because
@@ -266,10 +272,15 @@ spinner for up to a minute and then the same reply carrying on.
 
 `TransformImage` (`transform-image`) renders the image variant ladders described in
 [Files and assets](/architecture/files#image-variants). Its payload is one `TransformTarget`: a tagged
-union of `file` (`fileUploadId`) and `user`, `org`, `team`, or `emoji` (`id` plus an optional
-`previousImageKey`), so one job covers attachments, avatars, workspace logos, circle banners, and
-custom emoji. The file branch lives in `src/jobs/transformImage/run.ts`, the entity branch in
-`entity.ts`, and the shared skip and stale-write logging in `log.ts`.
+union of `file` (`fileUploadId`), `user`, `org`, `team`, or `emoji` (`id` plus an optional
+`previousImageKey`), `link` (`webPageId`, with the previous image key and width), and `favicon`
+(`faviconId`, with the previous icon key), so one job covers attachments, avatars, workspace logos,
+circle banners, custom emoji, and the page images and favicons the web crawl stores. The file
+branch lives in `src/jobs/transformImage/run.ts`, the entity branch in `entity.ts`, the web branch
+in `web.ts`, and the shared skip and stale-write logging in `log.ts`. `loadWebImage` and
+`stampWebImage` in `database.ts` read and stamp a `WebPage` or `WebFavicon`, `transformWebImage`
+renders the `link` or `favicon` ladder in `aphrodite` and deletes the previous one, and a final
+failure writes nothing, because the link routes serve the original until a ladder exists.
 
 A `file` target loads the upload with its uploader's `organizationId`, reads the original with
 `readUploadBytes` (whichever bucket it lives in), probes it, encodes a blurhash, renders the plan
@@ -418,6 +429,32 @@ it is off, the job skips with `captioning-disabled` and the backfill schedules n
 matching `UNCAPTIONED_CUSTOM_EMOJI_WHERE` (transformed, never captioned, not removed), oldest first
 on the nightly pass and by id keyset on a drain, with scheduling concurrency 10.
 `GetImageTransformBacklog` counts the same predicate as `uncaptioned.customEmojis`.
+
+## Links and references
+
+The jobs behind [web and Reintersect references](/architecture/references) and the block's
+[Why it matters line](/architecture/external-references#the-block):
+
+| Job | Payload | What it does |
+| --- | --- | --- |
+| `crawl-web-page` | `{ normalizedUrl, trigger, requestedBy?, force? }` | The only egress to the open web. Concurrency 4, two attempts with a 30 second backoff, deduplicated per url. Reuses a fresh, terminal, or exhausted page; otherwise fetches through `LinkFetcher`, reads the body through Firecrawl or Readability (PDFs through `assets/pdfText.ts`), stores the image and the host's favicon and schedules their transforms, records the crawl or its closed failure, fans the page out to every workspace record, then schedules the `links` sync and a context refresh for each. Captures `web_reference_resolved`. `WebPageCrawlSchedulerLive` in `src/services/webPageCrawlScheduler.ts` enqueues it for the backend and the worker. |
+| `transform-image` (`link`, `favicon`) | `{ target: { _tag: "link", webPageId } }` or `{ _tag: "favicon", faviconId }` | Renders the page image and favicon ladders; see [Image transforms](#image-transforms). |
+| `bind-post-resources` | `{ postId }` | Per message of the conversation: collects chips, blocks, and link marks, classifies them, keeps the strongest form per ref, caps at 20 in document order, ensures a record for each (web records stay placeholders here), upserts `PostResource` only for chips, blocks, and provider link marks, replaces the message's `ReferenceOccurrence` set, schedules `write-reference-context` for every block and prunes the context rows of blocks that are gone, and schedules the `links` sync for web refs whose occurrences changed. Runs for every workspace; only `scheduleMentionWriteBacks` stays behind `memoryExtras`. |
+| `bind-agent-message-references` | `{ conversationId, assistantMessageId }` | Scheduled from `ai/runAgent.ts` once the assistant message is persisted, deduplicated per message, three attempts. Reads the `<Cite url>` tags and the rendered web search sources (`agentCitedUrls` in `exports/ai/webSearch.ts`), keeps allowed web urls up to 20, seeds each page with the search's title and date, resolves it with `trigger: "agent"`, writes the record, replaces the message's `agent_message` occurrences with form `cite` or `search_source`, and schedules the `links` sync. |
+| `write-reference-context` | `{ postId, commentId, externalRef }` | Concurrency 4, three attempts, a ten second delay, deduplicated per post, host, and ref for 30 seconds. Upserts the `ReferenceContext` row, runs `decideReferenceContext` (gates, one generation, invariants, quote grounding), and writes the status and reason, plus the line, quote, model, prompt version, revision, and time when the model ran. Captures `reference_context_written` or `reference_context_failed`. |
+| `refresh-reference-contexts` | `{ organizationId, externalRef }` | Delayed and deduplicated per ref. Re-queues up to 50 context rows of the ref that are pending or at an older record revision. Scheduled from `memory/connectorResourceResolve.ts`, `connectorResourceFetch.ts`, the backend's `resolveAndPersist`, and the crawl's fan-out. |
+| `sync-link-to-meilisearch` | `{ organizationId, externalRef }` | Concurrency 2. Builds the record's `links` document from `jobs/meilisearch/linkDocuments.ts`, retries once without the thumbnail after an embedding failure, and deletes the document when nothing readable shares the link, the crawl failed, or the record is gone. |
+| `reindex-links-in-meilisearch` | `{}` | Rebuilds the `links` index and deletes orphans. Nightly at `22:50` in `America/Los_Angeles`, and part of `scripts/rebuildSearchIndexes.ts`. |
+
+`src/referenceContext/` holds the pieces `write-reference-context` composes: `config.ts` (model,
+reasoning, caps), `gates.ts`, `transcript.ts`, `projection.ts`, `memoryContext.ts`,
+`contextualisePrompt.ts`, `generate.ts`, `invariants.ts`, `quote.ts`, `load.ts`, and `pipeline.ts`,
+whose `decideReferenceContext` is pure over its inputs so the eval replays it unchanged. `load.ts`
+resolves the host message's author through its `Actor` (the comment's author when the host is a
+reply, else the post's) and loads nothing when that actor has no member, so an app-authored host
+never gets a line and memory retrieval always has a person to scope by. The `links`
+eval domain in `src/evals/links` (see its `README.md` and the `ai-evals` skill) replays the crawl
+mapping and the state lines without a model and grades the context lines against a fixture corpus.
 
 ## External reference transport
 

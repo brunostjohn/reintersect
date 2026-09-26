@@ -1,0 +1,24 @@
+{
+  "now": "2026-09-25T14:00:00.000Z",
+  "details": {
+    "provider": "linear",
+    "kind": "project",
+    "id": "8c1f2e9a4b7d",
+    "name": "Fancy links",
+    "url": "https://linear.app/reintersect/project/fancy-links-8c1f2e9a4b7d",
+    "description": "Rich reference blocks for GitHub, Linear and the web",
+    "state": "started",
+    "progress": 0.724,
+    "lead": "Bruno St John",
+    "startDate": "2026-09-01",
+    "targetDate": "2026-09-20",
+    "teams": ["Reintersect"],
+    "issueCount": 24
+  },
+  "expected": {
+    "text": "Started · 72% done · 5 days past target",
+    "tone": "warning",
+    "live": false,
+    "since": null
+  }
+}
