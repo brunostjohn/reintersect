@@ -22,7 +22,7 @@ export const REFERENCE_CARD_SEGMENT_CLASS =
   "-mx-1.5 -my-1 rounded-md px-1.5 py-1 no-underline transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none";
 
 export const REFERENCE_CARD_BADGE_CLASS =
-  "inline-flex shrink-0 items-center gap-1 rounded border border-border/70 px-1.5 py-0.5 text-[11px] leading-4 text-muted-foreground";
+  "inline-flex shrink-0 items-center gap-1 rounded border border-card-foreground/15 px-1.5 py-0.5 text-[11px] leading-4 text-muted-foreground";
 
 export const REFERENCE_CARD_OPEN_CLASS =
   "-mr-1.5 ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-muted-foreground no-underline transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:outline-none";

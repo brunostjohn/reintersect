@@ -83,7 +83,7 @@
       </p>
     {:else if line.kind === "quote"}
       <p
-        class="{ROW_CLASS} {gap} border-l border-border pl-2 italic"
+        class="{ROW_CLASS} {gap} border-l border-card-foreground/20 pl-2 italic"
         style:margin-left="{line.depth * INDENT_STEP_PX}px"
       >
         {@render run(line.spans)}

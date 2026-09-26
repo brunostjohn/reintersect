@@ -24,11 +24,11 @@
 </script>
 
 <div
-  class="relative max-h-48 overflow-y-auto overscroll-contain rounded-lg border border-border/70"
+  class="relative max-h-48 overflow-y-auto overscroll-contain rounded-lg border border-card-foreground/15"
   bind:this={list}
 >
   <ul
-    class="flex list-none flex-col divide-y divide-border/60 p-0 text-[13px] text-muted-foreground"
+    class="flex list-none flex-col divide-y divide-card-foreground/10 p-0 text-[13px] text-muted-foreground"
     aria-label={m.editor_references_github_jobs_label()}
   >
     {#each jobs as job (job.jobId)}
@@ -93,7 +93,7 @@
       href={details.url}
       target="_blank"
       rel="noopener noreferrer"
-      class="block border-t border-border/60 px-3 py-2 [@media(pointer:coarse)]:min-h-11 text-xs text-muted-foreground underline underline-offset-2"
+      class="block border-t border-card-foreground/10 px-3 py-2 [@media(pointer:coarse)]:min-h-11 text-xs text-muted-foreground underline underline-offset-2"
       >{m.editor_references_github_jobs_overflow({ count: overflow })}</a
     >
   {/if}

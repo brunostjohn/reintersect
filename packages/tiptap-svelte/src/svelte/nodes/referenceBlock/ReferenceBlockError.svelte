@@ -74,7 +74,7 @@
     <button
       type="button"
       disabled={cooldown.active}
-      class="relative z-10 inline-flex min-h-8 items-center self-start rounded-md border border-border/70 px-2.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
+      class="relative z-10 inline-flex min-h-8 items-center self-start rounded-md border border-card-foreground/15 px-2.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:opacity-60 [@media(pointer:coarse)]:min-h-11"
       onclick={reference.retry}
     >
       {m.common_actions_try_again()}

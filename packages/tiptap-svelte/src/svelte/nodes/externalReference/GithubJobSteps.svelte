@@ -30,12 +30,12 @@
 <section
   aria-label={m.editor_references_github_job_stages_label()}
   tabindex="0"
-  class="relative max-h-48 overflow-y-auto overscroll-contain rounded-lg border border-border/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+  class="relative max-h-48 overflow-y-auto overscroll-contain rounded-lg border border-card-foreground/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
   bind:this={list}
 >
   {#if steps?.length}
     <ol
-      class="flex list-none flex-col divide-y divide-border/60 p-0 text-[13px] text-muted-foreground"
+      class="flex list-none flex-col divide-y divide-card-foreground/10 p-0 text-[13px] text-muted-foreground"
       aria-label={m.editor_references_github_job_steps_label()}
     >
       {#each steps as step, index (step.number)}
