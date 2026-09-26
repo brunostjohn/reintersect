@@ -41,7 +41,7 @@
     <span class="rei-quote-author">{author}</span>
     {#if createdAt != null}
       {@render dot()}
-      <Timestamp time={createdAt} size="xs" class="rei-quote-time" />
+      <Timestamp time={createdAt} size="xs" live={false} class="rei-quote-time" />
     {/if}
   {/if}
   {#if note}

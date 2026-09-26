@@ -47,6 +47,10 @@ describe("linkPreviewAttrs", () => {
     ],
     ["mention", '<a data-testid="a" data-type="mention" href="https://example.com/x">x</a>'],
     [
+      "quote source",
+      '<blockquote data-quote=""><a data-testid="a" class="rei-quote-source" href="https://app.reintersect.test/circles/x/conversation/y">x</a></blockquote>',
+    ],
+    [
       "citation",
       '<span data-agent-citation><a data-testid="a" href="https://example.com/x">x</a></span>',
     ],

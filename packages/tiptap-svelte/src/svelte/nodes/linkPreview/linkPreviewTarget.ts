@@ -1,7 +1,7 @@
 import { parseReferenceUrl } from "@reintersect/tiptap/isomorphic";
 
 const REFERENCE_OWNER_SELECTOR =
-  '[data-type="externalReference"], [data-type="referenceBlock"], [data-type="mention"], [data-agent-citation]';
+  '[data-type="externalReference"], [data-type="referenceBlock"], [data-type="mention"], [data-agent-citation], [data-quote]';
 
 const WEB_PROTOCOLS = new Set(["http:", "https:"]);
 
