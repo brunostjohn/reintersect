@@ -1,4 +1,5 @@
 import type { createReactiveContext } from "#lib/hooks/createReactiveContext.svelte.js";
+import { containViewportPan } from "#lib/hooks/contain-viewport-pan.js";
 import {
   IsMobile,
   IsPhone,
@@ -21,6 +22,12 @@ import { useInterval } from "#lib/hooks/useInterval.svelte.js";
 import { useSkeleton } from "#lib/hooks/useSkeleton.svelte.js";
 import { useTimeout } from "#lib/hooks/useTimeout.svelte.js";
 import { useTimestamp } from "#lib/hooks/useTimestamp.svelte.js";
+import {
+  applyViewportFrame,
+  measureViewportFrame,
+  ViewportFrame,
+  type ViewportFrameMeasurement,
+} from "#lib/hooks/viewport-frame.svelte.js";
 
 export type { TimestampFormat } from "#lib/hooks/timestampFormat.js";
 export type { UseBlurhashOptions } from "#lib/hooks/useBlurhash.svelte.js";
@@ -32,12 +39,16 @@ export type {
   ActionFeedbackStatus,
   ActionFeedbackTooltips,
   createReactiveContext,
+  ViewportFrameMeasurement,
 };
 export {
+  applyViewportFrame,
+  containViewportPan,
   IsMobile,
   IsPhone,
   IsTabletOrBelow,
   KeyboardInset,
+  measureViewportFrame,
   setIsPhoneContext,
   UseClipboard,
   useActionFeedback,
@@ -49,4 +60,5 @@ export {
   useSkeleton,
   useTimeout,
   useTimestamp,
+  ViewportFrame,
 };

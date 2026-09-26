@@ -283,27 +283,75 @@ still reset on close.
 
 ### Hooks
 
-`src/lib/hooks/index.ts` exports `KeyboardInset`, `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useFnWithDelayedExecution`, `useInterval`, `useSkeleton`, `useTimeout`, `useTimestamp`, and `createReactiveContext` types.
+`src/lib/hooks/index.ts` exports `ViewportFrame`, `applyViewportFrame`, `measureViewportFrame`, `containViewportPan`, `KeyboardInset`, `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useFnWithDelayedExecution`, `useInterval`, `useSkeleton`, `useTimeout`, `useTimestamp`, and `createReactiveContext` types.
 
 `useActionFeedback` owns inline async action states (`idle`, `running`, `completed`, `failed`). Use `tooltips` as the state copy source, `runningMinDuration` to keep short async actions from flickering, and `completedDuration` / `failedDuration` for transient end-state dwell times.
 
-`KeyboardInset` exposes a reactive `current` getter for the part of the layout viewport obscured by
-the on-screen keyboard. Both `current` and `scrollPadding` use the larger of `window.innerHeight`
-and `document.documentElement.clientHeight` as the layout baseline, so iOS shrinking `innerHeight`
-alone does not remove keyboard space while the CSS layout stays full height. `current` subtracts
-visual-viewport panning; `scrollPadding` preserves the full covered height so scrolling still reaches
-the content beneath the keyboard. It listens to visual-viewport resize and scroll events, ignores
-pinch zoom, and returns zero when the Visual Viewport API is unavailable. Use `scrollPadding` at a
-scroll boundary and `current` for fixed surfaces rather than configuring individual editors.
+### Viewport frame
 
-The dashboard shell uses `100dvh`, which can shrink independently of `window.innerHeight`
-during a mobile keyboard transition. Its bottom padding is the positive difference between
-`100dvh` and the visible viewport height. Recover visible height by subtracting `scrollPadding`
-from the same maximum of `window.innerHeight` and `document.documentElement.clientHeight`
-used by `KeyboardInset`.
-Applying `scrollPadding` directly subtracts keyboard space twice when the CSS viewport has
-already shrunk, pushing bottom composers upward and clipping them. Regression coverage must
-exercise both an overlaid keyboard and a shrinking CSS viewport.
+Public Safari does not implement `interactive-widget=resizes-content` (WebKit merged it in
+September 2026, unshipped), so on iOS the on-screen keyboard never resizes the page: the layout
+viewport stays full height, only the visual viewport shrinks, and WebKit slides that smaller
+viewport over the page both to reveal a focused field and on any drag no scroller consumes.
+`fixed`, `bottom: 0` and `100dvh` are all pinned to the page, not to what the user sees.
+
+The dashboard answers this in exactly one place. `<body>` is the **viewport frame**: it always covers
+the visible area and nothing inside it needs to know a keyboard exists.
+
+- `ViewportFrame` is the reactive measurement: `height` (the visual viewport height, or the layout
+  height while pinch-zoomed or without the API), `offsetTop` (the visual viewport pan while a
+  keyboard is open, otherwise `0`), `keyboardHeight` and `keyboardOpen`. It uses the larger of
+  `window.innerHeight` and `document.documentElement.clientHeight` as the layout baseline so iOS
+  shrinking `innerHeight` alone still counts as keyboard space, ignores sub-pixel differences,
+  and subscribes to visual-viewport resize and scroll, window resize, and document focus changes.
+  A keyboard counts as open only while an editable element has focus: iOS 26 keeps reporting the
+  shrunken `visualViewport` after dismissal, and without this rule the frame stays keyboard-sized
+  with a blank band below it. Focus changes re-measure after a short settle delay, never
+  synchronously: a tap that moves focus off the editor must not resize the frame between the
+  touch and the click it synthesises, or the click lands on whatever moved under the finger. The
+  mobile sidebar blurs the focused editor before it opens for the same reason.
+- `applyViewportFrame(document.documentElement, measurement)` publishes `--viewport-height`,
+  `--viewport-offset-top`, `--viewport-safe-bottom` (`env(safe-area-inset-bottom)` while closed,
+  `0px` while open) and `data-keyboard="open|closed"` on `<html>`, never on `body`: vaul snapshots
+  `body`'s inline style when a drawer opens and restores it on close, which would put the
+  keyboard-open values back after the measurement has already moved on (seen on device as a
+  half-height frame after picking a reaction). `styles.css` sizes `body` from the inherited
+  `--viewport-height` and applies `transform: translateY(var(--viewport-offset-top))`. The
+  transform is always present, so `body` is always the containing block for every
+  `position: fixed` element; every bits-ui and vaul portal targets `body`, so dialogs, drawers,
+  popovers and menus land inside the frame unchanged.
+- The root `routes/+layout.svelte` installs the frame, attaches `containViewportPan` to `body`
+  while the keyboard is open (it cancels vertical touch moves no inner scroller between the touch
+  target and `body` can consume, so a drag on chrome never pans the viewport; scrollers with room
+  keep their gestures), and calls `window.scrollTo(0, 0)` once when the keyboard closes because
+  iOS 26 can leave `visualViewport.offsetTop` stale after dismissal.
+- When the platform resizes the page instead (Chrome, Android, Firefox, a future Safari), the
+  frame equals the layout viewport and does nothing.
+
+Rules inside the frame:
+
+- Root shells are `h-full` / `min-h-full` of the frame, never `dvh`/`svh`. Fixed dialog and drawer
+  content uses percentage caps (`max-h-[90%]`), not `dvh`; editors and lists whose parent height is
+  auto use `calc(var(--viewport-height) * 0.4)` and similar.
+- Bottom-anchored surfaces pad with `max(<gap>, var(--viewport-safe-bottom, 0px))`; use
+  `[[data-keyboard=open]_&]:` variants for a different gap while the keyboard is up.
+- `getBoundingClientRect()` is layout-viewport based, so code that positions a `fixed` element from
+  a rect subtracts `ViewportFrame.offsetTop` and clips to `ViewportFrame.height`
+  (`floatingReplyPane` does this; nothing else should need to).
+- Never compensate for the keyboard in a component: no shell padding derived from the pan, no
+  composer transforms, no drawer padding. A translated composer inside an `overflow-hidden` page
+  root simply disappears.
+- The shared `Drawer.Root` wrapper defaults `noBodyStyles` and `repositionInputs={false}` so vaul
+  never pins `body` to `position: fixed` or moves inputs itself, and it blurs any focused editor
+  outside the drawer when it opens so the keyboard closes; inputs inside the drawer reopen it and
+  the drawer, being `h-full` of the frame, shrinks with it.
+
+`KeyboardInset` remains exported for `@reintersect/tiptap-svelte` until its caret scrolling moves to
+the frame; do not add new consumers.
+
+Regression coverage lives in `apps/dashboard/e2e/authenticated/mobileKeyboard.spec.ts`, which stubs
+`visualViewport` and asserts composer edges relative to `body`. Simulated viewport coverage does
+not replace physical iPhone validation.
 
 ### Timer hooks
 
