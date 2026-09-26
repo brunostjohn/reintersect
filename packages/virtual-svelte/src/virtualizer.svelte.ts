@@ -83,7 +83,10 @@ export class RunesVirtualizer<TScrollElement extends Element, TItemElement exten
       enabled: () => this.#resolved?.stationaryReader === true,
       onAbsorb: (delta) => {
         const instance = this.#instance;
-        if (instance !== null) instance.scrollOffset = currentOffset(instance) + delta;
+        if (instance === null) return;
+
+        instance.scrollOffset = currentOffset(instance) + delta;
+        this.#bridge.bump();
       },
     });
     this.#resolved = $derived.by(() => {

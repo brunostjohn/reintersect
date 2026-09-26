@@ -15,6 +15,7 @@ import {
   mountAdapter,
   type TestOptions,
 } from "#__test__/harness.svelte";
+import { withPrependAnchor } from "./prependAnchor";
 
 const IOS_PLATFORM = { platform: "MacIntel", maxTouchPoints: 1 };
 
@@ -105,6 +106,46 @@ describe("GestureHold", () => {
     expect(mounted.adapter.pendingShift).toBe(0);
     expect(dom.writes.at(-1)).toEqual({ top: 800, applied: 600, sizerHeight: 1000 });
     expect(mounted.adapter.ledger.capture(300)).toBe(false);
+    mounted.dispose();
+  });
+
+  test("prepending during an iOS touch keeps the visible anchor rendered before another scroll", () => {
+    const dom = createDom();
+    let keys = $state(Array.from({ length: 50 }, (_, index) => `row${index}`));
+    const mounted = mountAdapter(dom, () => {
+      const snapshot = keys;
+      return {
+        ...stationary(dom),
+        count: snapshot.length,
+        getItemKey: (index: number) => snapshot[index] ?? index,
+      };
+    });
+    dom.deliverScroll();
+    fireTouchStart(dom.element);
+    gestureScroll(dom, 500);
+    flushSync();
+
+    const anchor = mounted.adapter.items.find((item) => item.end > dom.element.scrollTop);
+    if (anchor === undefined) throw new Error("no visible anchor");
+
+    const before = anchor.start - dom.element.scrollTop;
+    const writesBefore = dom.writes.length;
+    withPrependAnchor({
+      virtualizer: mounted.adapter,
+      ledger: mounted.adapter.ledger,
+      mutate: () => {
+        keys = [...Array.from({ length: 50 }, (_, index) => `older${index}`), ...keys];
+        flushSync();
+      },
+    });
+    flushSync();
+
+    const restored = mounted.adapter.items.find((item) => item.key === anchor.key);
+    expect(restored).toBeDefined();
+    expect(
+      (restored?.start ?? Number.NaN) - mounted.adapter.pendingShift - dom.element.scrollTop,
+    ).toBe(before);
+    expect(dom.writes.length).toBe(writesBefore);
     mounted.dispose();
   });
 

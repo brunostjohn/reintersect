@@ -3,8 +3,8 @@
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Sticker from "@lucide/svelte/icons/sticker";
-  import { ScrollArea } from "@reintersect/ui";
   import { m } from "@reintersect/copy/messages";
+  import { ScrollArea } from "@reintersect/ui";
   import {
     DM_MESSAGES_PAGE_SIZE,
     getDmMessagesPageQuery,
@@ -157,6 +157,7 @@
       getRowKey={(message) => message.id}
       permalinkID={permalink.id}
       initialAnchor="end"
+      stationaryReader
       pageSize={DM_MESSAGES_PAGE_SIZE}
       itemSize={96}
     >

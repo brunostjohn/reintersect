@@ -93,10 +93,14 @@ DOM offsets plus the shift to the core and subtracts it from writes, and the con
 `isScrolling` for an un-held shift) the shift resets and one `recordedScrollTo` moves `scrollTop` by
 the same amount in the same task, so the core observes no change at all.
 
+Absorbing a delta must also invalidate the notify bridge. A prepend restore can update the core's
+offset without a core notification; otherwise the rendered range stays on the newly inserted page
+until another scroll event, even though the content shift already changed.
+
 Pre-flushing the sizer from inside `scrollToFn` is not an option: `flushSync` throws inside an
 effect, which is exactly where the attachment path measures. The option stays opt-in because
 start-anchored surfaces measure rows on the way down and never mount never-measured rows above the
-reader; agent chat passes it, and the DM thread is the only other candidate.
+reader; agent chat and DM threads pass it.
 
 ## Scroll ownership
 
