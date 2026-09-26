@@ -41,8 +41,18 @@ const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-test
 
 const isOpen = () => byTestId("root")?.dataset.open === "true";
 
-const pointer = (type: string, pointerType: string, relatedTarget: EventTarget | null = null) => {
-  const event = new MouseEvent(type, { bubbles: true, relatedTarget });
+interface PointerOptions {
+  readonly relatedTarget?: EventTarget | null;
+  readonly x?: number;
+  readonly y?: number;
+}
+
+const pointer = (
+  type: string,
+  pointerType: string,
+  { relatedTarget = null, x = 10, y = 10 }: PointerOptions = {},
+) => {
+  const event = new MouseEvent(type, { bubbles: true, relatedTarget, clientX: x, clientY: y });
   Object.defineProperty(event, "pointerType", { value: pointerType });
 
   return event;
@@ -53,13 +63,20 @@ const advance = (ms: number) => {
   flushSync();
 };
 
-const hover = (id: string) => {
+const hover = (id: string, pointerType = "mouse") => {
+  byTestId(id)?.dispatchEvent(pointer("pointerover", pointerType));
+  byTestId(id)?.dispatchEvent(pointer("pointermove", pointerType, { x: 12, y: 12 }));
+  flushSync();
+};
+
+const rest = (id: string) => {
   byTestId(id)?.dispatchEvent(pointer("pointerover", "mouse"));
+  byTestId(id)?.dispatchEvent(pointer("pointermove", "mouse"));
   flushSync();
 };
 
 const leave = (id: string, to: EventTarget | null = document.body) => {
-  byTestId(id)?.dispatchEvent(pointer("pointerout", "mouse", to));
+  byTestId(id)?.dispatchEvent(pointer("pointerout", "mouse", { relatedTarget: to }));
   flushSync();
 };
 
@@ -132,9 +149,27 @@ describe("useLinkPreview", () => {
     expect(isOpen()).toBe(false);
   });
 
+  it("stays closed when the link appears under a resting pointer", () => {
+    statuses.set("https://example.com/ready", "ready");
+    rest("plain");
+    advance(1500);
+
+    expect(isOpen()).toBe(false);
+  });
+
+  it("stays closed when the link leaves the document before the delay ends", () => {
+    statuses.set("https://example.com/ready", "ready");
+    hover("plain");
+    advance(400);
+    byTestId("plain")?.remove();
+    advance(400);
+
+    expect(isOpen()).toBe(false);
+  });
+
   it("ignores touch pointers", () => {
     statuses.set("https://example.com/ready", "ready");
-    byTestId("plain")?.dispatchEvent(pointer("pointerover", "touch"));
+    hover("plain", "touch");
     advance(2000);
 
     expect(isOpen()).toBe(false);

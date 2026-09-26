@@ -68,10 +68,16 @@ const anchorOf = (editor: Editor) =>
 
 const isOpen = (editor: Editor) => anchorOf(editor)?.hasAttribute("data-reference-link") ?? false;
 
-const hoverLink = (editor: Editor) => {
-  const event = new MouseEvent("pointerover", { bubbles: true });
+const pointer = (type: string, x: number, y: number) => {
+  const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
   Object.defineProperty(event, "pointerType", { value: "mouse" });
-  anchorOf(editor)?.dispatchEvent(event);
+
+  return event;
+};
+
+const hoverLink = (editor: Editor) => {
+  anchorOf(editor)?.dispatchEvent(pointer("pointerover", 10, 10));
+  anchorOf(editor)?.dispatchEvent(pointer("pointermove", 12, 12));
   vi.advanceTimersByTime(700);
   flushSync();
 };
@@ -96,6 +102,19 @@ describe("LinkHoverPreview", () => {
     hoverLink(editor);
 
     expect(isOpen(editor)).toBe(true);
+  });
+
+  it("closes the card once the hovered link is replaced", async () => {
+    const editor = createEditor();
+    await mounted();
+    hoverLink(editor);
+    expect(isOpen(editor)).toBe(true);
+
+    editor.commands.setContent("<p>See the ready page now</p>");
+    flushSync();
+
+    expect(document.querySelector("[data-reference-link]")).toBeNull();
+    expect(anchorOf(editor)).toBeNull();
   });
 
   it("closes the card when a key is pressed", async () => {

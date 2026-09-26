@@ -28,6 +28,7 @@ export class LinkPreviewController {
   #reference = $state.raw<ConnectorReference>();
   #due = $state(false);
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #pointerAt: { x: number; y: number } | null = null;
 
   constructor(options: UseLinkPreviewOptions) {
     this.#options = options;
@@ -46,7 +47,7 @@ export class LinkPreviewController {
     $effect(() => {
       const anchor = this.#anchor;
 
-      if (!(this.#due && anchor && this.#reference?.status === "ready")) return;
+      if (!(this.#due && anchor?.isConnected && this.#reference?.status === "ready")) return;
       if (crawlFailed(this.#reference.details)) return;
       if (untrack(() => this.#options.canOpen?.(anchor) === false)) return;
 
@@ -104,7 +105,18 @@ export class LinkPreviewController {
 
   #pointerOver = (event: PointerEvent) => {
     const anchor = anchorOf(event.target);
+    this.#pointerAt = { x: event.clientX, y: event.clientY };
     if (event.pointerType === "touch" || !anchor || !this.#select(anchor)) return;
+
+    if (this.hover.open) this.hover.setOpen(true);
+  };
+
+  #pointerMove = (event: PointerEvent) => {
+    const rested = this.#pointerAt;
+    const moved = rested !== null && (event.clientX !== rested.x || event.clientY !== rested.y);
+    const anchor = anchorOf(event.target);
+    this.#pointerAt = { x: event.clientX, y: event.clientY };
+    if (event.pointerType === "touch" || !moved || !anchor || !this.#select(anchor)) return;
 
     if (this.hover.open) this.hover.setOpen(true);
     else this.#arm();
@@ -155,6 +167,7 @@ export class LinkPreviewController {
   attach = (root: HTMLElement) => {
     const listeners = [
       on(root, "pointerover", this.#pointerOver),
+      on(root, "pointermove", this.#pointerMove),
       on(root, "pointerout", this.#pointerOut),
       on(root, "focusin", this.#focusIn),
       on(root, "focusout", this.#focusOut),

@@ -61,7 +61,8 @@ export const LinkHoverPreview = Extension.create<LinkHoverPreviewOptions>({
               const controller = host.renderer?.component.controller;
               const anchor = controller?.anchor;
 
-              if (controller && anchor && controller.hover.open && suppressed(next, anchor))
+              if (!(controller && anchor)) return;
+              if (!anchor.isConnected || (controller.hover.open && suppressed(next, anchor)))
                 controller.close();
             },
             destroy() {
