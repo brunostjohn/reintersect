@@ -11,7 +11,7 @@ export const REFERENCE_PILL_CLASS =
   "shrink-0 rounded-[0.25rem] bg-muted px-1 text-[0.75em] font-medium uppercase leading-[1.35] tracking-wide text-muted-foreground";
 
 export const REFERENCE_BLOCK_FRAME_CLASS =
-  "reference-block notiptap notiptap-subtree @container relative my-3 block w-full min-w-0 overflow-hidden rounded-xl border border-border/70 bg-[var(--thread-surface,hsl(var(--background)))] transition-colors hover:bg-muted/40";
+  "reference-block notiptap notiptap-subtree @container relative my-3 block w-full min-w-0 overflow-hidden rounded-xl border border-card-foreground/15 bg-[var(--thread-surface,hsl(var(--background)))] transition-colors hover:bg-muted/40";
 
 export const REFERENCE_BLOCK_SELECTED_CLASS = "ring-2 ring-ring/60";
 
