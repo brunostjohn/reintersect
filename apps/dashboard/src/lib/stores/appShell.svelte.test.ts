@@ -1,6 +1,9 @@
 import { createRawSnippet, flushSync, type Snippet } from "svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAppShellContext } from "./appShell.svelte";
+
+const route = vi.hoisted(() => ({ id: "/people/[id]" }));
+vi.mock("$app/state", () => ({ page: { route } }));
 
 vi.mock("svelte", async (importOriginal) => ({
   ...(await importOriginal<typeof import("svelte")>()),
@@ -11,12 +14,30 @@ const cleanups = new Set<() => void>();
 
 const makeSlot = () => createRawSnippet(() => ({ render: () => "<span></span>" }));
 
+beforeEach(() => {
+  route.id = "/people/[id]";
+});
+
 afterEach(() => {
   for (const cleanup of cleanups) cleanup();
   cleanups.clear();
 });
 
 describe("app shell mobile topbar slot", () => {
+  it("hides the outgoing route's slot before its cleanup runs", () => {
+    const shell = setAppShellContext();
+    const slot = makeSlot();
+    const release = shell.setMobileTopbar(slot);
+
+    route.id = "/";
+    expect(shell.mobileTopbar).toBeNull();
+
+    const nextSlot = makeSlot();
+    shell.setMobileTopbar(nextSlot);
+    release();
+    expect(shell.mobileTopbar).toBe(nextSlot);
+  });
+
   it("starts empty", () => {
     const shell = setAppShellContext();
 

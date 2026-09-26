@@ -1291,12 +1291,18 @@ Copied from and Started from chips at `xl`, Share, the conversation menu, then a
 that `Conversation.svelte` fills with `PanelToggleButton` and `NewTabMenu`.
 
 Below `lg` there is no second bar. The conversation registers `ConversationMobileTopbar` into the
-global 56px app bar through `appShell.setMobileTopbar({ content })` from
+global 56px app bar through `appShell.setMobileTopbar(mobileTopbar)` from
 `src/lib/stores/appShell.svelte.ts`. The `(app)` layout renders that snippet next to the sidebar
 trigger in place of `NewPostTopbarButton`, and the release function returned by
 `setMobileTopbar` clears the slot when the conversation unmounts. Only the slot that is still
-registered can clear it, so a fast navigation between conversations never blanks the bar. The
-mobile snippet carries the title, the conversation menu with Share folded in, the panel toggle,
+registered can clear it, so a fast navigation between conversations never blanks the bar.
+Each registration captures its SvelteKit route ID without subscribing the registering effect to
+navigation. The shell hides the snippet as soon as that route changes, before the outgoing page
+unmounts. This prevents the mobile DM header from reading the destination page's data and querying
+an undefined person ID during navigation. Parameter, query-string, and hash changes within the same
+route keep the header reactive.
+
+The mobile snippet carries the title, the conversation menu with Share folded in, the panel toggle,
 and the "+" menu. Below `lg` there is no Share pill, so the menu's Share item opens
 `SharedAccessDialog`: the "In this conversation" access list as a drawer on phones and a dialog on
 tablets, with "Add people or circles" for owners. The desktop pill's popover and that dialog share

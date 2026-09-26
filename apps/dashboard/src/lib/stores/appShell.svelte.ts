@@ -1,16 +1,19 @@
 import type { Snippet } from "svelte";
-import { getContext, setContext } from "svelte";
+import { getContext, setContext, untrack } from "svelte";
+import { page } from "$app/state";
 
 class AppShellContext {
   mainContent = $state<HTMLElement | null>(null);
 
   #mobileTopbar = $state.raw<Snippet | null>(null);
+  #mobileTopbarRouteId = $state<string | null>(null);
 
   get mobileTopbar() {
-    return this.#mobileTopbar;
+    return page.route.id === this.#mobileTopbarRouteId ? this.#mobileTopbar : null;
   }
 
   setMobileTopbar = (snippet: Snippet) => {
+    this.#mobileTopbarRouteId = untrack(() => page.route.id);
     this.#mobileTopbar = snippet;
 
     return () => {
