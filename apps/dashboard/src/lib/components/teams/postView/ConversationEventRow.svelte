@@ -289,7 +289,7 @@
   >
     <div
       class={cn(
-        "relative mx-auto flex flex-col border-x",
+        "relative mx-auto flex flex-col border-x [--thread-edge:color-mix(in_srgb,theme(colors.card.foreground)_15%,transparent)] [--thread-edge-strong:color-mix(in_srgb,theme(colors.card.foreground)_25%,transparent)] [--thread-rule:color-mix(in_srgb,theme(colors.card.foreground)_10%,transparent)]",
         isSelectedThread
           ? "bg-brand-500/[0.08] [--thread-surface:color-mix(in_srgb,theme(colors.brand.500)_8%,theme(colors.background))] dark:bg-brand-400/[0.08] dark:[--thread-surface:color-mix(in_srgb,theme(colors.brand.400)_8%,theme(colors.background))]"
           : "bg-muted/50 [--thread-surface:color-mix(in_srgb,theme(colors.muted.DEFAULT)_50%,theme(colors.background))]",

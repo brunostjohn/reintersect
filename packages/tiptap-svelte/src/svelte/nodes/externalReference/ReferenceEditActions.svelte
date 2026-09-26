@@ -18,7 +18,7 @@
 
 <fieldset
   aria-label={m.editor_references_chip_actions_label()}
-  class="m-0 flex min-w-0 flex-wrap items-center gap-1 border-0 border-t border-card-foreground/10 px-2.5 py-1.5"
+  class="m-0 flex min-w-0 flex-wrap items-center gap-1 border-0 border-t border-border/60 px-2.5 py-1.5"
 >
   {#each actions as { action, label } (action)}
     <button

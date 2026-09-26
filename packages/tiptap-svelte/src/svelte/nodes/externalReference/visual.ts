@@ -11,7 +11,7 @@ export const REFERENCE_PILL_CLASS =
   "shrink-0 rounded-[0.25rem] bg-muted px-1 text-[0.75em] font-medium uppercase leading-[1.35] tracking-wide text-muted-foreground";
 
 export const REFERENCE_BLOCK_FRAME_CLASS =
-  "reference-block notiptap notiptap-subtree @container relative my-3 block w-full min-w-0 overflow-hidden rounded-xl border border-card-foreground/15 bg-[var(--thread-surface,hsl(var(--background)))] transition-colors hover:bg-muted/40";
+  "reference-block notiptap notiptap-subtree @container relative my-3 block w-full min-w-0 overflow-hidden rounded-xl border border-[color:var(--thread-edge,hsl(var(--border)/0.7))] bg-[var(--thread-surface,hsl(var(--background)))] transition-colors hover:bg-muted/40";
 
 export const REFERENCE_BLOCK_SELECTED_CLASS = "ring-2 ring-ring/60";
 
@@ -22,7 +22,7 @@ export const REFERENCE_CARD_SEGMENT_CLASS =
   "-mx-1.5 -my-1 rounded-md px-1.5 py-1 no-underline transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none";
 
 export const REFERENCE_CARD_BADGE_CLASS =
-  "inline-flex shrink-0 items-center gap-1 rounded border border-card-foreground/15 px-1.5 py-0.5 text-[11px] leading-4 text-muted-foreground";
+  "inline-flex shrink-0 items-center gap-1 rounded border border-[color:var(--thread-edge,hsl(var(--border)/0.7))] px-1.5 py-0.5 text-[11px] leading-4 text-muted-foreground";
 
 export const REFERENCE_CARD_OPEN_CLASS =
   "-mr-1.5 ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-1 text-muted-foreground no-underline transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:bg-muted/60 focus-visible:outline-none";

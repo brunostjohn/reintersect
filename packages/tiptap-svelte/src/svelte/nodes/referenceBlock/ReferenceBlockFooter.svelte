@@ -14,7 +14,7 @@
 
 {#if author || at !== undefined}
   <div
-    class="flex min-w-0 items-center gap-1.5 border-t border-card-foreground/10 px-4 py-2.5 text-[13px] leading-[1.4] text-muted-foreground"
+    class="flex min-w-0 items-center gap-1.5 border-t border-[color:var(--thread-rule,hsl(var(--border)/0.7))] px-4 py-2.5 text-[13px] leading-[1.4] text-muted-foreground"
   >
     {#if author}
       <FacehashAvatar

@@ -74,7 +74,7 @@
       {width}
       height={TEXT_REACTION_BUBBLE_HEIGHT_PX}
       viewBox="0 0 {width} {TEXT_REACTION_BUBBLE_HEIGHT_PX}"
-      class="pointer-events-none absolute inset-0 overflow-visible fill-[var(--thread-surface,hsl(var(--background)))] stroke-card-foreground/15 drop-shadow-sm transition-colors group-hover:fill-muted group-hover:stroke-card-foreground/25 group-data-[active=true]:fill-muted group-data-[active=true]:stroke-card-foreground/25"
+      class="pointer-events-none absolute inset-0 overflow-visible fill-[var(--thread-surface,hsl(var(--background)))] stroke-[color:var(--thread-edge,hsl(var(--border)/0.7))] drop-shadow-sm transition-colors group-hover:fill-muted group-hover:stroke-[color:var(--thread-edge-strong,hsl(var(--border)))] group-data-[active=true]:fill-muted group-data-[active=true]:stroke-[color:var(--thread-edge-strong,hsl(var(--border)))]"
     >
       <path d={outline} stroke-width="1" stroke-linejoin="miter" />
     </svg>
