@@ -27,8 +27,19 @@
       firstName,
       lastName,
       user,
+      anchorKeys: [],
+      hasWholeReaction: true,
     };
   };
+
+  const textActor = (actor: ReactionActor, anchorKeys: readonly string[]): ReactionActor => ({
+    ...actor,
+    anchorKeys,
+    hasWholeReaction: false,
+  });
+
+  const HIGHLIGHT_KEY = "0:ship it";
+  const CHANGED_KEY = "42:by Friday";
 
   const VIEWER = storyActor("viewer", "Sam", "Rivera");
   const ALEX = storyActor("alex", "Alex", "Morgan");
@@ -69,7 +80,29 @@
     firstName: "Missing",
     lastName: "Joined User",
     user: null,
+    anchorKeys: [],
+    hasWholeReaction: true,
   };
+
+  const HIGHLIGHTED_TEXT_GROUPS: ReactionGroup[] = [
+    { emoji: "👍", actors: [VIEWER, textActor(ALEX, [HIGHLIGHT_KEY]), PRIYA] },
+  ];
+
+  const CHANGED_TEXT_GROUPS: ReactionGroup[] = [
+    { emoji: "👀", actors: [textActor(MATEO, [CHANGED_KEY]), JUNE] },
+  ];
+
+  const MIXED_TEXT_GROUPS: ReactionGroup[] = [
+    {
+      emoji: "🔥",
+      actors: [
+        textActor(ALEX, [HIGHLIGHT_KEY]),
+        textActor(MATEO, [CHANGED_KEY]),
+        textActor(NOAH, [HIGHLIGHT_KEY, CHANGED_KEY]),
+        LENA,
+      ],
+    },
+  ];
 
   const { Story } = defineMeta({
     title: "Dashboard/Reactions/Reaction chip",
@@ -91,6 +124,18 @@
 />
 
 <Story name="Dark mode" parameters={{ darkMode: { current: "dark" } }} args={{ groups: GROUPS }} />
+
+<Story name="On highlighted text" args={{ groups: HIGHLIGHTED_TEXT_GROUPS }} />
+
+<Story
+  name="On text that has changed"
+  args={{ groups: CHANGED_TEXT_GROUPS, orphanedKeys: [CHANGED_KEY] }}
+/>
+
+<Story
+  name="Mixed text reactions"
+  args={{ groups: MIXED_TEXT_GROUPS, orphanedKeys: [CHANGED_KEY] }}
+/>
 
 <Story asChild name="Missing joined user">
   <AvatarDataStoryProvider>

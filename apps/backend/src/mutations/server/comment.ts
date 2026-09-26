@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { decodeUlidTime, subtreeRange } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
@@ -32,6 +33,7 @@ import { scheduleTopCommentersRecomputation } from "#mutations/server/comment.ut
 import { clampEventArgs } from "#mutations/server/createdAt";
 import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
 import { recordPostMentionEvents } from "#mutations/server/postMentions";
+import { validateQuotes } from "#mutations/server/quoteValidation";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
@@ -175,6 +177,8 @@ export const commentServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
+      const quoteCount = yield* validateQuotes({ content, ctx: { memberId, userId, orgId } });
+
       const tailEvent = yield* tx
         .run(
           builder.teamMessageBoardPostEvent
@@ -260,6 +264,7 @@ export const commentServerMutators = {
         session.capture("message_board_post_comment_created", {
           comment_id: id,
           post_id: postId,
+          quote_count: quoteCount,
           $set_once: { first_comment_at: new Date() },
         }),
         scheduleActivation(activationEvent, userId),
@@ -318,11 +323,17 @@ export const commentServerMutators = {
       ctx: { memberId, ...restCtx },
     }) {
       const activity = yield* RecentActivity;
-      const tx = yield* TransactionService;
 
-      const comment = yield* tx
-        .run(builder.teamMessageBoardPostComment.where("id", "=", id).one())
-        .pipe(Effect.andThen(Option.fromNullable));
+      const { comment } = yield* findLockedCommentPost({
+        commentId: id,
+        ctx: { memberId, ...restCtx },
+      });
+
+      yield* validateQuotes({
+        content,
+        ctx: { memberId, ...restCtx },
+        storedContent: comment.content as JSONContent,
+      });
 
       yield* lockPostMentionParticipants({
         sourcePostId: comment.postId,

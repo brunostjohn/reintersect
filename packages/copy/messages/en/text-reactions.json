@@ -1,0 +1,23 @@
+{
+  "text_reactions_add_failed": "Couldn't add your reaction.",
+  "text_reactions_remove_failed": "Couldn't remove your reaction.",
+  "text_reactions_copy_failed": "Failed to copy the selected text.",
+  "text_reactions_picker_trigger_label": "Reacting to the selected text",
+  "text_reactions_toolbar_label": "Selected text actions",
+  "text_reactions_toolbar_react": "React",
+  "text_reactions_toolbar_react_label": "React to the selected text",
+  "text_reactions_toolbar_reply_label": "Reply quoting the selected text",
+  "text_reactions_toolbar_copy_label": "Copy the selected text",
+  "text_reactions_toolbar_copied_label": "Copied the selected text",
+  "text_reactions_toolbar_joining": "Joins the highlighted text",
+  "text_reactions_toolbar_use_own": "Use my selection",
+  "text_reactions_toolbar_use_highlight": "Join the highlighted text",
+  "text_reactions_menu_react": "React to this…",
+  "text_reactions_menu_reply": "Reply to this",
+  "text_reactions_drawer_title": "Reactions to this text",
+  "text_reactions_row_label": "{summary} reacted with {emoji}",
+  "text_reactions_unknown_reactor": "Someone",
+  "text_reactions_summary_pair": "{first} and {second}",
+  "text_reactions_summary_more": "{count, plural, one {{first}, {second} and {count} more} other {{first}, {second} and {count} more}}",
+  "text_reactions_marker_label": "{count, plural, one {{count} reaction to the highlighted text} other {{count} reactions to the highlighted text}}"
+}

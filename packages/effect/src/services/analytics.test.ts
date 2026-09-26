@@ -25,6 +25,7 @@ describe("AnalyticsService", () => {
           "message_board_post_created",
           {
             post_id: "post_1",
+            quote_count: 0,
             $set: {
               ignored: undefined,
               nested: {

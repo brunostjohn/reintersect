@@ -590,11 +590,42 @@ is removed again if the content shrinks below it.
 
 Code paste handling is the built-in `codeBlockVSCodeHandler` plugin from `@tiptap/extension-code-block`: pastes carrying the `vscode-editor-data` clipboard flavor (VS Code, Cursor) become a code block with the source buffer's language mode stored verbatim in the `language` attr. Modes without an hljs grammar (e.g. `svelte`) fall back to `highlightAuto` for rendering.
 
+## Quote node views
+
+`src/svelte/nodes/quote` renders the core package's [`quote` node](/packages/tiptap#quote-node).
+The `comments` and `posts` presets install it with `createQuote(contexts)`.
+
+- **Editor.** The editor extension is an `atom`, so the quoted snapshot is never editable in the
+  composer. `QuoteView.svelte` renders the header as the drag handle, shows a **Remove quote**
+  button while the editor is editable, and does not link the source.
+- **Paste.** `createQuote` also installs `QuotePaste` (`nodes/quote/paste.ts`). A copy from a
+  post or reply body carries its quote source and anchor (see
+  [Clipboard round-trip](#clipboard-round-trip)); pasting it into an empty top-level paragraph
+  inserts a quote of the copied blocks, without nested quotes or media, followed by a paragraph
+  for the cursor. Anywhere else, or when nothing quotable remains, the copied content pastes
+  inline. Plain-text paste never quotes.
+- **Read-only.** `interactiveNodeRenderers.quote` mounts `QuoteNode.svelte`, which renders
+  `QuoteInteractive` when the row is interactive and the attrs decode, and `QuoteStatic`
+  otherwise. Both go through `QuoteFrame.svelte`, so the static and interactive variants share
+  one DOM structure; the static header reads "Quoted".
+- **Source data.** `QuoteInteractive` resolves the source through `useCitationSource` and
+  `citations.citedSource`, so it needs a Zero provider and a `setMentionAdapter` ancestor. It
+  shows the source author, "Source unavailable" once the query completes without a source, and
+  "Edited since quoted" when `resolveTextAnchor` no longer finds the anchor in the source's
+  current `projectAnchorText`.
+- **Navigation.** A plain primary click on the source link calls `goto` with the citation href,
+  then `flash(source, anchor)` on the `QuoteNavigation` from `setQuoteNavigation`. Without a
+  provider the link still navigates and nothing flashes. Modified clicks keep native link
+  behavior.
+
+`getQuoteNavigation`, `setQuoteNavigation`, and `QuoteNavigation` are exported from the package
+root.
+
 ## Clipboard round-trip
 
 Read-only content is rendered by different serializers than the live editor (`MaybeStaticContent` picks the interactive Svelte renderer or `renderToHTMLString` per content), so copy/paste fidelity is handled explicitly on both sides:
 
-- **Copy**: `MaybeStaticContent` intercepts `copy` events on its read-only branches and writes canonical `text/html`/`text/plain` itself (`copyCanonicalizer.ts`). This bypasses browser re-serialization and stamps HTML with `data-rei-content="1"` (`isomorphic/clipboardOrigin.ts` in the core package). UI chrome opts out with `data-rei-copy-ignore`; file cards retain a hidden canonical `<file>` node whose title is preserved in plain text. A shared read-only `selectionchange` observer expands partial mention ranges and paints the complete chip. Live editors leave selection ownership to ProseMirror's atomic mention node and node-view selection state. Triple-click selects the surrounding block explicitly to bypass Chromium's inline-flex boundary. Copy repeats mention normalization defensively and replaces avatar/icon subtrees with minimal mention markup. Partially-copied ordered lists keep their `start` value, while selections reaching outside one content container fall through to native copy.
+- **Copy**: `MaybeStaticContent` intercepts `copy` events on its read-only branches and writes canonical `text/html`/`text/plain` itself (`copyCanonicalizer.ts`). This bypasses browser re-serialization and stamps HTML with `data-rei-content="1"` (`isomorphic/clipboardOrigin.ts` in the core package). UI chrome opts out with `data-rei-copy-ignore`; file cards retain a hidden canonical `<file>` node whose title is preserved in plain text. A shared read-only `selectionchange` observer expands partial mention ranges and paints the complete chip. Live editors leave selection ownership to ProseMirror's atomic mention node and node-view selection state. Triple-click selects the surrounding block explicitly to bypass Chromium's inline-flex boundary. Copy repeats mention normalization defensively and replaces avatar/icon subtrees with minimal mention markup. Partially-copied ordered lists keep their `start` value, while selections reaching outside one content container fall through to native copy. When a single-range selection sits inside one `[data-anchor-kind]` container (post and reply bodies), `quoteProvenanceFromRange` stamps the root with `data-quote-source` and `data-quote-anchor`, so the paste side can turn it into a quote; multi-range selections, unanchored containers, and passages over the anchor length limit keep the plain payload.
 - **Paste**: the `PasteCleanup` extension (`isomorphic/editorExtensions/pasteCleanup.ts` in the core package, registered in the `posts`/`comments`/`messages` presets) is **source-gated**: HTML carrying the Reintersect marker is passed through untouched, external transforms (Google Docs wrappers, Slack paragraph-break spans, heading inline `font-weight`, Word artifacts) run only when their clipboard signature is detected, and unmatched HTML passes through byte-identical. ProseMirror's `data-pm-slice` is deliberately *not* treated as in-app origin, because third-party TipTap apps such as Granola stamp it too. Transforms are DOM-based, never regex-over-HTML, and never touch styled `<span>`s: stock Bold/Italic/Strike/Underline already parse `font-weight`/`font-style`/`text-decoration` inline styles, so styled spans are a formatting signal, not junk. Elements whose parse rules require `data-*` attributes (mentions, emoji, file/image placeholders) are protected from mutation.
 
 Raw Markdown pasted as plain text into posts, comments, and messages is parsed by the official `@tiptap/markdown` extension through `PasteMarkdown`. HTML clipboard content keeps the existing HTML path. Explicit paste-as-plain-text bypasses Markdown conversion, and pastes into code blocks remain literal. Unsupported tables, raw HTML tokens, data-URL images, and schema-invalid parser output fall back to the original text for the entire paste, including when nested. Raw HTML tags and comments stay visible as text; the separate rich HTML clipboard path is unchanged. Text fallbacks retain the existing line-break handling and native inline paste rules, so syntax such as `**bold**` can still become bold. Tables, HTML, and image syntax inside code remain code. Heading levels 4 to 6 are clamped to level 3, including nested headings. Titles and agent prompts do not enable Markdown paste. Documents continue to be stored as Tiptap JSON. This formatting operation uses existing submit/save analytics rather than a separate clipboard event.
@@ -610,6 +641,48 @@ For a contextual copy of selected rendered content, pass the cloned selection ra
 Interactive nodes register action descriptor factories through `useRichContentActions(...)`. Each descriptor supplies an id, label, icon, enabled state, and an execute callback that starts synchronously and may finish asynchronously. `RichContentActionRegistry` stores factories against node-root elements in a `WeakMap`; the dashboard resolves the nearest registered ancestor inside the post, reply, or message that received the right click and renders the resulting list generically. Touch and pen long-presses keep the browser's native selection menu instead of opening the dashboard menu. File and code-block callbacks return their existing action-feedback promises directly. The generic menu absorbs their already-reported rejection after starting the callback, so share-link caching, Safari clipboard activation, feedback, and error reporting remain node-owned without per-node fire-and-forget wrappers or action names in copied DOM.
 
 Image elements intentionally keep the browser's native context menu. A displayed cross-origin image does not guarantee that JavaScript can read its bytes, and replacing the native menu with a fetch-backed action would regress the browser's reliable **Copy Image** command.
+
+## Anchor highlights
+
+Anchored reactions and quote jumps paint [text anchors](/packages/tiptap#text-anchors) over
+rendered read-only content. The package owns the DOM side; the dashboard owns grouping, hover
+cards, and mutations.
+
+`buildAnchorTextIndex(container)` (`staticRenderer/anchorTextWalker.ts`) walks rendered HTML and
+returns an `AnchorTextIndex`: the projected `text`, `rangeFromOffsets(start, end)`, and
+`offsetsFromRange(range)`. `anchorFromRange({ container, range })` turns a user selection into a
+`TextAnchor` (or `null` for a collapsed or foreign range), and `rangeFromAnchor({ container,
+anchor })` resolves an anchor back to a DOM `Range`. The walker text must equal
+`projectAnchorText` of the same document:
+
+| DOM | Walker text |
+| --- | --- |
+| `p`, `h1` to `h6`, `blockquote`, `pre`, `li` | Children, then `\n`. Text outside these blocks is ignored. |
+| `[data-type="mention"]` | `@` plus `data-text`, falling back to `data-id`. |
+| `[data-type="externalReference"]` | `externalReferenceText` of its `data-provider`, `data-identifier`, `data-url`, and `data-title`. |
+| `[data-type="emoji"]` | The emoji for its `data-name` shortcode. |
+| `br` | `\n`. |
+| `button`, `[aria-hidden="true"]`, `[data-rei-copy-ignore]`, `[data-anchor-skip]`, `.sr-only`, `[hidden]`, `[data-quote]` | Nothing. |
+| Whitespace-only text directly inside `li` or `blockquote` | Nothing (template whitespace between blocks). |
+
+`createAnchorHighlightController({ container, onResolvedChange })` and the `anchorHighlights`
+attachment (`staticRenderer/anchorHighlights.ts`) take `AnchorHighlightEntry` values (`key`,
+`anchor`), resolve them against the walker, and add the resulting ranges to three shared CSS
+Custom Highlight registries: `ANCHOR_HIGHLIGHT_NAME` for resting ranges,
+`ANCHOR_HIGHLIGHT_ACTIVE_NAME` for the `setActive` key, and `ANCHOR_HIGHLIGHT_FLASH_NAME` for
+`flash(key)`, which lasts `ANCHOR_HIGHLIGHT_FLASH_MS` (2400 ms). Colors live in `tiptap.css`
+under `::highlight(...)`.
+
+- The painter never mutates the rendered DOM: no wrapper spans, classes, or attributes. Static
+  HTML stays cacheable and copy output is unchanged.
+- A `MutationObserver` on the container re-resolves on the next animation frame, so highlights
+  follow the static-to-interactive remount and content edits. `onResolvedChange` reports the
+  resolved list whenever it changes, which is how callers detect anchors that no longer resolve.
+- `hitTest(clientX, clientY)` measures range rects lazily and drops the measurements on scroll
+  and resize. Highlight ranges receive no pointer events, so click and tap targeting go through
+  it.
+- Painting requires the CSS Custom Highlight API. `supportsAnchorHighlights()` reports it; without
+  it the controller paints nothing, while resolution, `onResolvedChange`, and `hitTest` still run.
 
 ## Application integration
 

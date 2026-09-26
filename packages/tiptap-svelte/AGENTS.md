@@ -71,6 +71,24 @@ This package owns the Svelte Tiptap editor: editor components, node views, stati
   stock `["p", {}, 0]` output. The output depends only on content, so the HTML cache keying is
   unchanged. The live editor keeps the stock paragraph.
 
+### Text anchors
+
+- `staticRenderer/anchorTextWalker.ts` must produce exactly `projectAnchorText` from
+  `@reintersect/tiptap/isomorphic` for the same document. Anchors are created in the browser and
+  validated and remapped on the server against the JSON projection, so any drift misplaces
+  highlights or rejects reactions.
+- Block elements (`p`, headings, `blockquote`, `pre`, `li`) end with `\n`; mention, external
+  reference, emoji, and `br` elements are single tokens read from their `data-*` attributes;
+  `button`, `[aria-hidden="true"]`, `[data-rei-copy-ignore]`, `[data-anchor-skip]`, `.sr-only`,
+  `[hidden]`, and `[data-quote]` subtrees are skipped. Mark UI chrome with `data-anchor-skip` or
+  one of the other skip selectors; a new inline atom needs a token rule here and a matching rule
+  in `projectAnchorText`.
+- `anchorHighlights.ts` paints through the CSS Custom Highlight API only. It never adds spans,
+  classes, or attributes to rendered content, and paints nothing where the API is missing.
+- A node's static and interactive variants must yield the same walked text. The painter
+  re-resolves after the gate flip remounts DOM, and a text difference between the two variants
+  moves or drops highlights.
+
 ## Verification
 
 - Run `pnpm --filter @reintersect/tiptap-svelte typecheck` (svelte-check) and

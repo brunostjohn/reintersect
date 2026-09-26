@@ -24,6 +24,7 @@
       "./messages/{locale}/composer.json",
       "./messages/{locale}/agents.json",
       "./messages/{locale}/agents-activity.json",
+      "./messages/{locale}/text-reactions.json",
       "./messages/{locale}/notifications.json",
       "./messages/{locale}/settings-user.json",
       "./messages/{locale}/settings-workspace.json",

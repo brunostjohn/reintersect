@@ -285,6 +285,7 @@ export interface BackendAnalyticsEventProperties {
   message_board_post_created: {
     post_id: string;
     from_draft?: boolean;
+    quote_count: number;
   };
   message_board_post_deleted: {
     post_id: string;
@@ -293,6 +294,7 @@ export interface BackendAnalyticsEventProperties {
   message_board_post_comment_created: {
     comment_id: string;
     post_id: string;
+    quote_count: number;
   };
   message_board_post_comment_deleted: {
     comment_id: string;
@@ -345,11 +347,13 @@ export interface BackendAnalyticsEventProperties {
     target_member_id: string;
   };
   post_reaction_added: {
+    anchored: boolean;
     emoji: string;
     emoji_kind: ReactionEmojiKind;
     post_id: string;
   };
   comment_reaction_added: {
+    anchored: boolean;
     comment_id: string;
     emoji: string;
     emoji_kind: ReactionEmojiKind;

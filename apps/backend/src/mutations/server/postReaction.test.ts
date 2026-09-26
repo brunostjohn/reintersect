@@ -13,7 +13,8 @@ import {
 } from "@reintersect/database";
 import { customReactionKey } from "@reintersect/effect/schema";
 import { PosthogTest, RecentActivityTest } from "@reintersect/effect/test";
-import { Effect } from "effect";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { Effect, Equal, Exit } from "effect";
 import {
   createAllDbsLayer,
   createServerTestLayer,
@@ -215,6 +216,127 @@ describe("[zero.server] postReaction.create on an unpromoted app conversation", 
         ]);
         expect(events).toContain("post_reaction_added");
         expect(events).not.toContain("app_conversation_promoted");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+const ANCHOR_BODY = {
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "The quick brown fox jumps" }] }],
+};
+
+const BROWN_FOX_ANCHOR = { exact: "brown fox", prefix: "The quick ", suffix: " jumps", start: 10 };
+
+const BRUNO_CTX = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+
+const seedAnchorBody = Effect.fn("seedAnchorBody")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPost.update({
+    where: { id: testPostId(0) },
+    data: { content: ANCHOR_BODY },
+  });
+});
+
+describe("[zero.server] postReaction.create — anchors", () => {
+  it.effect(
+    "stores an anchored reaction and captures anchored: true",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const id = createId();
+
+        yield* seedAnchorBody();
+
+        yield* runMutator(postReactionServerMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id,
+            postId: testPostId(0),
+            emoji: "👍",
+            anchor: BROWN_FOX_ANCHOR,
+          },
+          ctx: BRUNO_CTX,
+        });
+
+        const reaction = yield* db.teamMessageBoardPostReaction.findUnique({ where: { id } });
+        const events = yield* posthog.getCapturedEvents;
+
+        expect(reaction?.anchor).toEqual(BROWN_FOX_ANCHOR);
+        expect(events.find((event) => event.event === "post_reaction_added")).toMatchObject({
+          properties: { anchored: true, emoji: "👍", post_id: testPostId(0) },
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "captures anchored: false for a whole-post reaction",
+    Effect.fn(
+      function* () {
+        const posthog = yield* PosthogTest;
+
+        yield* runMutator(postReactionServerMutators.create, {
+          args: { createdAt: Date.now(), id: createId(), postId: testPostId(0), emoji: "👍" },
+          ctx: BRUNO_CTX,
+        });
+
+        const events = yield* posthog.getCapturedEvents;
+
+        expect(events.find((event) => event.event === "post_reaction_added")).toMatchObject({
+          properties: { anchored: false },
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects an anchor that does not resolve and inserts nothing",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+
+        yield* seedAnchorBody();
+
+        const result = yield* runMutator(postReactionServerMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id,
+            postId: testPostId(0),
+            emoji: "👍",
+            anchor: { exact: "purple cat", prefix: "", suffix: "", start: 0 },
+          },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        const reaction = yield* db.teamMessageBoardPostReaction.findUnique({ where: { id } });
+
+        expect(
+          Equal.equals(
+            result,
+            Exit.fail(
+              new InvalidArgumentException({
+                argumentName: "anchor",
+                message: "The selected text no longer exists in this content",
+              }),
+            ),
+          ),
+        ).toBe(true);
+        expect(reaction).toBeNull();
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

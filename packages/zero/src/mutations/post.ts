@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
   Cuid2Schema,
@@ -28,6 +29,7 @@ import { lockPostRow } from "#mutations/locking";
 import { markNotificationsReadByReadKey } from "#mutations/notifications";
 import { adjustLockedTeamCounters, assertPostOwnership } from "#mutations/post.utils";
 import { postDraftClientMutators } from "#mutations/postDraft";
+import { remapReactionAnchors } from "#mutations/reactionAnchors";
 import {
   type PostNotificationPreferenceAction,
   PostNotificationPreferenceActionSchema,
@@ -393,7 +395,7 @@ export const postClientMutators = {
       content: Schema.Any,
     }),
     Effect.fn("post.edit.client")(function* ({ args: { id, title, content }, ctx }) {
-      yield* assertPostOwnership(id, ctx);
+      const post = yield* assertPostOwnership(id, ctx);
 
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
@@ -404,6 +406,22 @@ export const postClientMutators = {
         content,
         editedAt: now,
         updatedAt: now,
+      });
+
+      const reactions = yield* tx.run(
+        builder.teamMessageBoardPostReaction.where("postId", "=", id),
+      );
+
+      yield* remapReactionAnchors({
+        oldContent: post.content as JSONContent,
+        newContent: content,
+        reactions,
+        update: ({ id: reactionId, anchor }) =>
+          tx.mutate.teamMessageBoardPostReaction.update({
+            id: reactionId,
+            anchor,
+            updatedAt: now,
+          }),
       });
     }),
   ),

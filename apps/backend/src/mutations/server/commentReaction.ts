@@ -1,9 +1,16 @@
+import type { JSONContent } from "@tiptap/core";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import {
+  projectAnchorText,
+  resolveTextAnchor,
+  TextAnchorSchema,
+} from "@reintersect/tiptap/isomorphic";
 import { builder } from "@reintersect/zero";
-import { commentReactionClientMutators } from "@reintersect/zero/mutations";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { commentReactionClientMutators, findLockedCommentPost } from "@reintersect/zero/mutations";
 import { Effect, Option, Schema } from "effect";
 import { engageAppConversation } from "#appStreams/engagement";
 import { scheduleActivation } from "#marketing/scheduling";
@@ -19,9 +26,10 @@ export const commentReactionServerMutators = {
       commentId: Schema.String,
       id: Cuid2Schema,
       createdAt: Schema.Int,
+      anchor: Schema.optional(TextAnchorSchema),
     }),
     Effect.fn("commentReaction.create.server")(function* ({
-      args: { emoji, commentId, id, createdAt: rawCreatedAt },
+      args: { emoji, commentId, id, createdAt: rawCreatedAt, anchor },
       ctx,
     }) {
       const tx = yield* TransactionService;
@@ -30,8 +38,22 @@ export const commentReactionServerMutators = {
       const createdAt = yield* clampCreatedAt(rawCreatedAt);
       const { kind } = yield* requireWorkspaceReactionKey({ emoji, ctx });
 
+      if (anchor) {
+        const { comment } = yield* findLockedCommentPost({ commentId, ctx });
+        const range = resolveTextAnchor({
+          text: projectAnchorText(comment.content as JSONContent),
+          anchor,
+        });
+
+        if (range === null || range.start !== anchor.start)
+          return yield* new InvalidArgumentException({
+            argumentName: "anchor",
+            message: "The selected text no longer exists in this content",
+          });
+      }
+
       yield* commentReactionClientMutators.create.effect({
-        args: { emoji, commentId, id, createdAt },
+        args: { emoji, commentId, id, createdAt, anchor },
         ctx,
       });
 
@@ -40,7 +62,13 @@ export const commentReactionServerMutators = {
         .pipe(Effect.andThen(Option.fromNullable));
 
       yield* engageAppConversation({ postId: comment.postId, signal: "reaction", subject: ctx });
-      yield* captureCommentReactionAdded({ commentId, ctx, emoji, emojiKind: kind });
+      yield* captureCommentReactionAdded({
+        anchored: anchor !== undefined,
+        commentId,
+        ctx,
+        emoji,
+        emojiKind: kind,
+      });
 
       yield* defer(scheduleActivation("commentReaction", ctx.userId));
       yield* defer(

@@ -2,6 +2,7 @@ import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {
   isPlaceholderContentNode,
   isPotentiallyEmptyContentNode,
+  isQuoteNode,
 } from "@reintersect/tiptap/isomorphic";
 
 // Doc-traversal twin of the JSONContent helpers in #isomorphic/contentHelpers.ts. Selectors run on
@@ -19,7 +20,10 @@ const isEmptyBlockNode = (block: ProseMirrorNode): boolean => {
   );
 };
 
-export const isDocEmpty = (doc: ProseMirrorNode): boolean => doc.children.every(isEmptyBlockNode);
+const isQuoteBlockNode = (block: ProseMirrorNode) => isQuoteNode({ type: block.type.name });
+
+export const isDocEmpty = (doc: ProseMirrorNode): boolean =>
+  doc.children.every((block) => isEmptyBlockNode(block) || isQuoteBlockNode(block));
 
 const docHasPlaceholder = (node: ProseMirrorNode): boolean =>
   isPlaceholderContentNode(node.type.name) || node.children.some(docHasPlaceholder);

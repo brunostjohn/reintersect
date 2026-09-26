@@ -1,0 +1,136 @@
+import type { TeamReactionRow } from "./types.ts";
+import { textAnchorKey } from "@reintersect/tiptap/isomorphic";
+import { describe, expect, it } from "vitest";
+import {
+  groupTextReactions,
+  orphanedTextAnchorKeys,
+  summarizeReactors,
+} from "./textReactionGroups.ts";
+
+const SHIP_ANCHOR = { exact: "ship it", prefix: "Let's ", suffix: " on Friday", start: 6 };
+const FRIDAY_ANCHOR = { exact: "Friday", prefix: "ship it on ", suffix: ".", start: 17 };
+const SHIP_KEY = textAnchorKey(SHIP_ANCHOR);
+const FRIDAY_KEY = textAnchorKey(FRIDAY_ANCHOR);
+
+interface ReactionOptions {
+  id: string;
+  person: string;
+  emoji: string;
+  anchor?: unknown;
+}
+
+const reaction = ({ id, person, emoji, anchor = null }: ReactionOptions): TeamReactionRow => ({
+  id,
+  emoji,
+  anchor,
+  createdByTeamMember: {
+    member: {
+      id: `member-${person}`,
+      user: { id: `user-${person}`, firstName: person, lastName: null },
+    },
+  },
+});
+
+describe("groupTextReactions", () => {
+  it("ignores whole reactions and undecodable anchors", () => {
+    expect(
+      groupTextReactions({
+        reactions: [
+          reaction({ id: "r1", person: "ada", emoji: "👍" }),
+          reaction({ id: "r2", person: "ada", emoji: "👀", anchor: { exact: 4 } }),
+        ],
+        viewerUserId: "user-ada",
+      }),
+    ).toEqual([]);
+  });
+
+  it("groups by anchor key in document order with one row per emoji", () => {
+    const groups = groupTextReactions({
+      reactions: [
+        reaction({ id: "r1", person: "ada", emoji: "🔥", anchor: FRIDAY_ANCHOR }),
+        reaction({ id: "r2", person: "ada", emoji: "👍", anchor: SHIP_ANCHOR }),
+        reaction({ id: "r3", person: "grace", emoji: "👍", anchor: SHIP_ANCHOR }),
+        reaction({ id: "r4", person: "grace", emoji: "🎉", anchor: SHIP_ANCHOR }),
+        reaction({ id: "r5", person: "grace", emoji: "👍" }),
+      ],
+      viewerUserId: "user-ada",
+    });
+
+    expect(groups.map(({ key }) => key)).toEqual([SHIP_KEY, FRIDAY_KEY]);
+    expect(groups[0]?.anchor).toEqual(SHIP_ANCHOR);
+    expect(
+      groups[0]?.rows.map(({ emoji, actors, myReactionId }) => ({
+        emoji,
+        people: actors.map(({ memberId }) => memberId),
+        myReactionId,
+      })),
+    ).toEqual([
+      { emoji: "👍", people: ["member-ada", "member-grace"], myReactionId: "r2" },
+      { emoji: "🎉", people: ["member-grace"], myReactionId: null },
+    ]);
+    expect(groups[1]?.rows).toMatchObject([{ emoji: "🔥", myReactionId: "r1" }]);
+  });
+
+  it("never marks a reaction as mine without a viewer", () => {
+    const [group] = groupTextReactions({
+      reactions: [reaction({ id: "r1", person: "ada", emoji: "👍", anchor: SHIP_ANCHOR })],
+      viewerUserId: undefined,
+    });
+
+    expect(group?.rows[0]?.myReactionId).toBeNull();
+  });
+});
+
+describe("orphanedTextAnchorKeys", () => {
+  const groups = groupTextReactions({
+    reactions: [
+      reaction({ id: "r1", person: "ada", emoji: "👍", anchor: SHIP_ANCHOR }),
+      reaction({ id: "r2", person: "ada", emoji: "🔥", anchor: FRIDAY_ANCHOR }),
+    ],
+    viewerUserId: "user-ada",
+  });
+
+  it("reports nothing before the body has resolved", () => {
+    expect(orphanedTextAnchorKeys({ groups, resolvedKeys: null })).toEqual(new Set());
+  });
+
+  it("reports groups whose anchor did not resolve", () => {
+    expect(orphanedTextAnchorKeys({ groups, resolvedKeys: new Set([SHIP_KEY, "extra"]) })).toEqual(
+      new Set([FRIDAY_KEY]),
+    );
+  });
+});
+
+describe("summarizeReactors", () => {
+  const actor = (person: string) => ({
+    id: `reaction-${person}`,
+    userId: `user-${person}`,
+    memberId: `member-${person}`,
+    firstName: person,
+    lastName: null,
+    anchorKeys: [],
+    hasWholeReaction: false,
+  });
+
+  it("names one or two people", () => {
+    expect(summarizeReactors({ actors: [actor("Ada")], viewerUserId: undefined })).toBe("Ada");
+    expect(
+      summarizeReactors({ actors: [actor("Ada"), actor("Grace")], viewerUserId: "user-Grace" }),
+    ).toBe("Ada and You");
+  });
+
+  it("counts everyone after the first two", () => {
+    expect(
+      summarizeReactors({
+        actors: [actor("Ada"), actor("Grace"), actor("Linus"), actor("Barbara")],
+        viewerUserId: undefined,
+      }),
+    ).toBe("Ada, Grace and 2 more");
+  });
+
+  it("falls back when a person has no name", () => {
+    expect(
+      summarizeReactors({ actors: [{ ...actor("x"), firstName: null }], viewerUserId: undefined }),
+    ).toBe("Someone");
+  });
+});

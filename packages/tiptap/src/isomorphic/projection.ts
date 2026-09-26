@@ -4,6 +4,7 @@ import { customEmojiAttrsOption, customEmojiShortcode } from "#isomorphic/custom
 import { standardEmojiCharacter } from "#isomorphic/emoji.ts";
 import { externalReferenceText } from "#isomorphic/externalReference/attrs.ts";
 import { type MentionAttrs, mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
+import { quoteCaption } from "#isomorphic/quote/attrs.ts";
 
 export type ProjectedSegment =
   | { readonly type: "text"; readonly text: string }
@@ -36,6 +37,38 @@ const standardEmojiText = (node: JSONContent) =>
 const customEmojiText = (node: JSONContent) =>
   Option.map(customEmojiAttrsOption(node.attrs), ({ name }) => customEmojiShortcode(name));
 
+const QUOTE_LINE_PREFIX = "> ";
+
+type QuotedStep = readonly [atLineStart: boolean, segments: readonly ProjectedSegment[]];
+
+const prefixQuotedText = (atLineStart: boolean, text: string): QuotedStep => {
+  const lines = text.split("\n");
+  const prefixed = lines.map((line, index) => {
+    const startsLine = index > 0 || atLineStart;
+
+    if (index === lines.length - 1 && line === "") return "";
+    return `${startsLine ? QUOTE_LINE_PREFIX : ""}${line}`;
+  });
+
+  return [
+    lines.at(-1) === "" && (lines.length > 1 || atLineStart),
+    [textSegment(prefixed.join("\n"))],
+  ];
+};
+
+const prefixQuotedSegments = (segments: readonly ProjectedSegment[]) =>
+  pipe(
+    Array.mapAccum(
+      segments,
+      true,
+      (atLineStart, segment): QuotedStep =>
+        segment.type === "mention"
+          ? [false, atLineStart ? [textSegment(QUOTE_LINE_PREFIX), segment] : [segment]]
+          : prefixQuotedText(atLineStart, segment.text),
+    ),
+    ([, prefixed]) => Array.flatten(prefixed),
+  );
+
 const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
   pipe(
     Match.value(node.type ?? ""),
@@ -60,6 +93,12 @@ const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
     Match.when("emoji", () => Array.fromOption(Option.map(standardEmojiText(node), textSegment))),
     Match.when("customEmoji", () =>
       Array.fromOption(Option.map(customEmojiText(node), textSegment)),
+    ),
+    Match.when("quote", () =>
+      prefixQuotedSegments([
+        textSegment(`${quoteCaption(node.attrs)}\n`),
+        ...pipe(node.content ?? [], Array.flatMap(projectNode)),
+      ]),
     ),
     Match.orElse((type) => [
       ...Array.filterMap([type], (nodeType) =>
@@ -141,6 +180,7 @@ const projectPreviewNode = (node: JSONContent, bold: boolean): readonly PreviewS
     Match.when("hardBreak", () => [previewText("\n")]),
     Match.when("externalReference", () => [previewText(externalReferenceText(node.attrs))]),
     Match.when("codeBlock", () => codeBlockPreview(node)),
+    Match.when("quote", (): readonly PreviewSegment[] => []),
     Match.when("heading", () => [
       ...pipe(
         node.content ?? [],

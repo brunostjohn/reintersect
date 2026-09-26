@@ -1,12 +1,17 @@
 import type { JSONContent } from "@tiptap/core";
 import {
+  decodeQuoteAttrs,
   ExternalReferenceAttrsSchema,
+  isQuoteNode,
+  quoteCaption,
   serializeAgentMention,
 } from "@reintersect/tiptap/isomorphic";
-import { Option, Schema } from "effect";
+import { Either, Option, Schema } from "effect";
 
 const BLOCK_SEPARATOR = "\n\n";
 const BULLET_MARKER = "- ";
+const QUOTE_LINE_PREFIX = "> ";
+const QUOTE_BLANK_LINE = ">";
 
 const externalReferenceToken = (value: unknown) =>
   Option.match(Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(value), {
@@ -88,7 +93,29 @@ const listToMarkdown = (node: JSONContent): string => {
     .join("\n");
 };
 
+const quoteSourceToken = (attrs: JSONContent["attrs"]) =>
+  Either.getRight(decodeQuoteAttrs(attrs)).pipe(
+    Option.filter(({ source }) => source.kind === "post"),
+    Option.flatMapNullable(({ source }) =>
+      serializeAgentMention({ itemType: "post", id: source.id }),
+    ),
+  );
+
+const quoteToMarkdown = (node: JSONContent) => {
+  const caption = [quoteCaption(node.attrs), ...Option.toArray(quoteSourceToken(node.attrs))];
+  const body = (node.content ?? [])
+    .map(blockToMarkdown)
+    .filter((block) => block.trim().length > 0)
+    .join(BLOCK_SEPARATOR);
+  const bodyLines = body.length === 0 ? [] : body.split("\n");
+
+  return [caption.join(" "), ...bodyLines]
+    .map((line) => (line.length === 0 ? QUOTE_BLANK_LINE : `${QUOTE_LINE_PREFIX}${line}`))
+    .join("\n");
+};
+
 const blockToMarkdown = (node: JSONContent): string => {
+  if (isQuoteNode(node)) return quoteToMarkdown(node);
   if (node.type === "bulletList" || node.type === "orderedList") return listToMarkdown(node);
   if (node.type === "paragraph") return (node.content ?? []).map(inlineToMarkdown).join("");
   if (

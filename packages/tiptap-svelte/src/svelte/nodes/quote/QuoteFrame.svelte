@@ -1,0 +1,75 @@
+<script lang="ts">
+  import type { Snippet } from "svelte";
+  import type { QuoteChromeProps } from "./types";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import CornerUpRight from "@lucide/svelte/icons/corner-up-right";
+  import { m } from "@reintersect/copy/messages";
+  import { Timestamp } from "@reintersect/ui";
+
+  interface Props extends QuoteChromeProps {
+    author?: string;
+    avatar?: Snippet;
+    createdAt?: number | null;
+    href?: string;
+    note?: string | null;
+    onSourceClick?: (event: MouseEvent) => void;
+    sourceLabel?: string;
+  }
+
+  const {
+    actions,
+    author,
+    avatar,
+    bodyAttributes,
+    children,
+    createdAt,
+    href,
+    metaAttributes,
+    note,
+    onSourceClick,
+    sourceLabel,
+  }: Props = $props();
+</script>
+
+{#snippet dot()}
+  <span class="rei-quote-dot" aria-hidden="true">•</span>
+{/snippet}
+
+{#snippet source()}
+  <span class="rei-quote-avatar" aria-hidden="true">{@render avatar?.()}</span>
+  {#if author}
+    <span class="rei-quote-author">{author}</span>
+    {#if createdAt != null}
+      {@render dot()}
+      <Timestamp time={createdAt} size="xs" class="rei-quote-time" />
+    {/if}
+  {/if}
+  {#if note}
+    {#if author}
+      {@render dot()}
+    {/if}
+    <span class="rei-quote-note">{note}</span>
+  {/if}
+  {#if href}
+    <ChevronRight class="rei-quote-chevron" aria-hidden="true" />
+  {/if}
+{/snippet}
+
+<blockquote class="notiptap rei-quote" data-quote="">
+  <div class="rei-quote-rail" aria-hidden="true"></div>
+  <div class="rei-quote-column">
+    <div class="rei-quote-meta" {...metaAttributes}>
+      <CornerUpRight class="rei-quote-icon" aria-hidden="true" />
+      <span class="rei-quote-label">{m.editor_quote_fallback_label()}</span>
+      {@render actions?.()}
+    </div>
+    <div class="rei-quote-body" {...bodyAttributes}>{@render children?.()}</div>
+    {#if href}
+      <a class="rei-quote-source" {href} aria-label={sourceLabel} onclick={onSourceClick}>
+        {@render source()}
+      </a>
+    {:else}
+      <div class="rei-quote-source">{@render source()}</div>
+    {/if}
+  </div>
+</blockquote>

@@ -78,7 +78,12 @@ export const useCitationSource = (getInput: () => CitationSourceInput) => {
       teamSlug,
     });
   });
-  const citation = $derived({ ...CITATION_PRESENTATION[input.kind], href, source });
+  const citation = $derived({
+    ...CITATION_PRESENTATION[input.kind],
+    complete: sourceQuery.complete,
+    href,
+    source,
+  });
 
   return {
     get current() {

@@ -7,6 +7,7 @@ import {
   getCustomEmojiAttrs,
   getExternalReferenceAttrs,
   getLinkHrefs,
+  getMatchingNodes,
   getMentionedAgentConversations,
   getMentionedPersonIds,
   getMentionedPostIds,
@@ -14,8 +15,50 @@ import {
   hasPlaceholderNode,
   trimJsonContent,
 } from "./contentHelpers";
+import { makeCustomEmojiNode } from "./customEmoji/attrs";
+import { quoteNode } from "./quote";
 
 describe("contentHelpers", () => {
+  describe("authored content", () => {
+    const personMention = (id: string) => ({
+      type: "mention",
+      attrs: { itemType: "person", id, text: "Ada", emoji: null, contextLabel: null },
+    });
+    const quotedParagraph = paragraphNode([
+      personMention("member-quoted"),
+      textNode("read this", [{ type: "link", attrs: { href: "https://quoted.test" } }]),
+      makeExternalReferenceNode({
+        provider: "linear",
+        identifier: "REI-9",
+        url: "https://linear.app/acme/issue/REI-9",
+        title: null,
+      }),
+      makeCustomEmojiNode({ id: "emoji-quoted", name: "partyparrot" }),
+    ]);
+    const content = documentNode([
+      quoteNode({
+        source: { kind: "post", id: "post-1" },
+        anchor: { exact: "read this", prefix: "", suffix: "", start: 0 },
+        content: [quotedParagraph],
+      }),
+      paragraphNode([
+        personMention("member-1"),
+        textNode("mine", [{ type: "link", attrs: { href: "https://mine.test" } }]),
+      ]),
+    ]);
+
+    it("ignores mentions, links, references and emoji inside quotes", () => {
+      expect(getMentionedPersonIds(content)).toEqual(["member-1"]);
+      expect(getLinkHrefs(content)).toEqual(["https://mine.test"]);
+      expect(getExternalReferenceAttrs(content)).toStrictEqual([]);
+      expect(getCustomEmojiAttrs(content)).toStrictEqual([]);
+    });
+
+    it("still finds every node, quoted or not, through getMatchingNodes", () => {
+      expect(getMatchingNodes(content, "mention")).toHaveLength(2);
+    });
+  });
+
   it("collects agent conversation mentions with their titles, once each", () => {
     const mention = (id: string, text: string) => ({
       type: "mention",
@@ -331,6 +374,22 @@ describe("contentHelpers", () => {
         isEmpty: false,
         ready: false,
       });
+    });
+
+    it("marks content holding only quotes as empty", () => {
+      const quote = quoteNode({
+        source: { kind: "reply", id: "reply-1" },
+        anchor: { exact: "Ship it", prefix: "", suffix: "", start: 0 },
+        content: [textParagraphNode("Ship it")],
+      });
+
+      expect(getContentStatus(documentNode([quote, textParagraphNode("  ")]))).toStrictEqual({
+        hasInteractive: true,
+        hasPlaceholder: false,
+        isEmpty: true,
+        ready: false,
+      });
+      expect(getContentStatus(documentNode([quote, textParagraphNode("Agreed")])).ready).toBe(true);
     });
 
     it("marks interactive non-placeholder content as ready", () => {

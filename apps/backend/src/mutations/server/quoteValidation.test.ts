@@ -1,0 +1,294 @@
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  FABIA_MEMBER_ID,
+  FABIA_ONLY_MENTION_VISUAL_POST_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+  testPostId,
+} from "@reintersect/database";
+import { type QuoteSource, quoteNode } from "@reintersect/tiptap/isomorphic";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { Effect, Equal, Exit } from "effect";
+import { createServerTestLayer, MockConfigProvider, runTransaction } from "#__test__/index";
+import { validateQuotes } from "#mutations/server/quoteValidation";
+
+const SOURCE_BODY = {
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "The quick brown fox jumps" }] }],
+};
+
+const BRUNO_CTX = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+
+const BROWN_FOX_ANCHOR = { exact: "brown fox", prefix: "The quick ", suffix: " jumps", start: 10 };
+
+const quotingDocument = (source: QuoteSource, quotedText: string) => ({
+  type: "doc",
+  content: [
+    quoteNode({
+      source,
+      anchor: BROWN_FOX_ANCHOR,
+      content: [{ type: "paragraph", content: [{ type: "text", text: quotedText }] }],
+    }),
+    { type: "paragraph", content: [{ type: "text", text: "Agreed" }] },
+  ],
+});
+
+const seedSourceBody = Effect.fn("seedSourceBody")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.teamMessageBoardPost.update({
+    where: { id: testPostId(0) },
+    data: { content: SOURCE_BODY },
+  });
+});
+
+const changedQuote = new InvalidArgumentException({
+  argumentName: "content",
+  message: "The quoted text has changed. Select it again.",
+});
+
+const unreadableQuote = new InvalidArgumentException({
+  argumentName: "content",
+  message: "Quotes must reference a conversation you can read",
+});
+
+describe("quoteValidation.validate", () => {
+  it.effect(
+    "counts zero quotes in plain content",
+    Effect.fn(
+      function* () {
+        const count = yield* runTransaction(
+          validateQuotes({ content: SOURCE_BODY, ctx: BRUNO_CTX }),
+        );
+
+        expect(count).toBe(0);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "accepts a quote of the post body with case and whitespace differences",
+    Effect.fn(
+      function* () {
+        yield* seedSourceBody();
+
+        const count = yield* runTransaction(
+          validateQuotes({
+            content: quotingDocument({ kind: "post", id: testPostId(0) }, "  Brown   FOX "),
+            ctx: BRUNO_CTX,
+          }),
+        );
+
+        expect(count).toBe(1);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a quote whose text was altered",
+    Effect.fn(
+      function* () {
+        yield* seedSourceBody();
+
+        const result = yield* runTransaction(
+          validateQuotes({
+            content: quotingDocument({ kind: "post", id: testPostId(0) }, "brown wolf"),
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(changedQuote))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a quote whose anchor no longer resolves in the source",
+    Effect.fn(
+      function* () {
+        const result = yield* runTransaction(
+          validateQuotes({
+            content: quotingDocument({ kind: "post", id: testPostId(0) }, "brown fox"),
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(changedQuote))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a quote of a post the member cannot read",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.teamMessageBoardPost.update({
+          where: { id: FABIA_ONLY_MENTION_VISUAL_POST_ID },
+          data: { content: SOURCE_BODY },
+        });
+
+        const result = yield* runTransaction(
+          validateQuotes({
+            content: quotingDocument(
+              { kind: "post", id: FABIA_ONLY_MENTION_VISUAL_POST_ID },
+              "brown fox",
+            ),
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(unreadableQuote))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "accepts a quote of a readable reply",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const reply = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: createId(),
+            postId: testPostId(0),
+            content: SOURCE_BODY,
+            authorId: BRUNO_MEMBER_ID,
+          },
+        });
+
+        const count = yield* runTransaction(
+          validateQuotes({
+            content: quotingDocument({ kind: "reply", id: reply.id }, "brown fox"),
+            ctx: BRUNO_CTX,
+          }),
+        );
+
+        expect(count).toBe(1);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a quote of a reply the member cannot read",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const reply = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: createId(),
+            postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+            content: SOURCE_BODY,
+            authorId: FABIA_MEMBER_ID,
+          },
+        });
+
+        const result = yield* runTransaction(
+          validateQuotes({
+            content: quotingDocument({ kind: "reply", id: reply.id }, "brown fox"),
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(unreadableQuote))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a quote containing an image",
+    Effect.fn(
+      function* () {
+        yield* seedSourceBody();
+
+        const result = yield* runTransaction(
+          validateQuotes({
+            content: {
+              type: "doc",
+              content: [
+                quoteNode({
+                  source: { kind: "post", id: testPostId(0) },
+                  anchor: BROWN_FOX_ANCHOR,
+                  content: [
+                    { type: "paragraph", content: [{ type: "text", text: "brown fox" }] },
+                    { type: "image", attrs: { id: createId(), title: "photo.png", src: null } },
+                  ],
+                }),
+              ],
+            },
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            result,
+            Exit.fail(
+              new InvalidArgumentException({
+                argumentName: "content",
+                message: "Quotes cannot contain files or images",
+              }),
+            ),
+          ),
+        ).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects undecodable quote attributes",
+    Effect.fn(
+      function* () {
+        const result = yield* runTransaction(
+          validateQuotes({
+            content: {
+              type: "doc",
+              content: [{ type: "quote", attrs: { source: null }, content: [] }],
+            },
+            ctx: BRUNO_CTX,
+          }),
+        ).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            result,
+            Exit.fail(
+              new InvalidArgumentException({
+                argumentName: "content",
+                message: "Quote attributes are invalid",
+              }),
+            ),
+          ),
+        ).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});

@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { quoteNode } from "#isomorphic/quote/index.ts";
 import { assetMarker, convertToMarkdown, convertToPlainText } from "./convert";
 
 const contentWithMentions: JSONContent = {
@@ -370,6 +371,48 @@ describe("assetMarker", () => {
 
       expect(yield* convertToPlainText("posts", nullAttributeContent, { assetMarkers: true })).toBe(
         markers,
+      );
+    }),
+  );
+});
+
+const quotedReplyContent: JSONContent = {
+  type: "doc",
+  content: [
+    quoteNode({
+      source: { kind: "post", id: "post-1" },
+      anchor: { exact: "Ship Friday", prefix: "", suffix: "", start: 0 },
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Ship Friday" }] },
+        { type: "paragraph", content: [{ type: "text", text: "after review" }] },
+      ],
+    }),
+    { type: "paragraph", content: [{ type: "text", text: "Works for me." }] },
+  ],
+};
+
+describe("quotes", () => {
+  it.effect("renders the quote caption in post markdown", () =>
+    Effect.gen(function* () {
+      const markdown = yield* convertToMarkdown("posts", quotedReplyContent);
+
+      expect(markdown.startsWith("> Quoting a post:\n> \n> Ship Friday")).toBe(true);
+      expect(markdown).not.toContain("Quoted");
+    }),
+  );
+
+  it.effect("renders quoted lines in plain text", () =>
+    Effect.gen(function* () {
+      expect(yield* convertToPlainText("comments", quotedReplyContent)).toBe(
+        "> Quoting a post:\n> Ship Friday\n> after review\n\nWorks for me.",
+      );
+    }),
+  );
+
+  it.effect("renders quoted lines in markdown", () =>
+    Effect.gen(function* () {
+      expect(yield* convertToMarkdown("comments", quotedReplyContent)).toBe(
+        "> Quoting a post:\n> \n> Ship Friday\n> \n> after review\n\nWorks for me.",
       );
     }),
   );

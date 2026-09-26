@@ -46,7 +46,14 @@ export type ReactionAction = "add" | "remove";
 
 export type ExecuteSource = "actions_bar" | "dropdown" | "reply_menu" | "run_menu" | "nudge";
 
-export type ReactionSource = "reaction_chip" | "reaction_picker";
+export type ReactionSource =
+  | "reaction_chip"
+  | "reaction_picker"
+  | "selection_toolbar"
+  | "context_menu"
+  | "text_card";
+
+export type TextReactionSnap = "none" | "word" | "existing";
 
 export type MentionShareSurface = "post" | "reply" | "thread" | "agent";
 
@@ -299,6 +306,7 @@ export interface FrontendAnalyticsEventProperties {
     emoji: string;
     action: ReactionAction;
     source: ReactionSource;
+    snap?: TextReactionSnap;
   };
   post_execute_submitted: {
     post_id: string;
@@ -346,6 +354,7 @@ export interface FrontendAnalyticsEventProperties {
     emoji: string;
     action: ReactionAction;
     source: ReactionSource;
+    snap?: TextReactionSnap;
   };
   custom_emoji_picked: {
     picked_from: "reaction" | "composer";

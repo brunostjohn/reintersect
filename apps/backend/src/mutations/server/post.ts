@@ -1,5 +1,6 @@
 import type { IntegrationProviderValue } from "@reintersect/effect/schema";
 import type { SessionCtx } from "@reintersect/zero/helpers";
+import type { JSONContent } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs, CreatePostDeleteKey } from "@reintersect/background-jobs";
 import { decodeUlidTime } from "@reintersect/database/ulid";
@@ -19,6 +20,7 @@ import { isActiveTeamMemberBySession } from "@reintersect/zero/helpers";
 import {
   DismissPostLinkArgsSchema,
   DismissPostResourceArgsSchema,
+  findLockedAccessiblePost,
   findLockedAccessibleTeamBySlug,
   findLockedDeletablePostByTeamSlug,
   lockPostMentionParticipants,
@@ -41,6 +43,7 @@ import {
   recordPostMentionEvents,
   removePostMentionEventsBySource,
 } from "#mutations/server/postMentions";
+import { validateQuotes } from "#mutations/server/quoteValidation";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import {
   associateUploads,
@@ -158,6 +161,8 @@ export const postServerMutators = {
         access: "member",
       });
 
+      const quoteCount = yield* validateQuotes({ content, ctx: { memberId, userId, orgId } });
+
       const { createdAt, eventId } = yield* clampEventArgs({
         eventId: rawEventId,
         createdAt: rawCreatedAt,
@@ -224,6 +229,7 @@ export const postServerMutators = {
         session.capture("message_board_post_created", {
           post_id: id,
           from_draft: Option.isSome(consumedDraft),
+          quote_count: quoteCount,
           $set_once: { first_post_at: new Date(firstPostAt) },
         }),
       );
@@ -320,6 +326,14 @@ export const postServerMutators = {
         sourcePostId: id,
         content,
         ctx: { memberId, ...restCtx },
+      });
+
+      const stored = yield* findLockedAccessiblePost({ postId: id, ctx: { memberId, ...restCtx } });
+
+      yield* validateQuotes({
+        content,
+        ctx: { memberId, ...restCtx },
+        storedContent: stored.content as JSONContent,
       });
 
       yield* postClientMutators.edit.effect({

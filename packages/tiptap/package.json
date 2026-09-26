@@ -250,6 +250,7 @@
     "@tiptap/starter-kit": "catalog:",
     "@tiptap/extension-details": "catalog:",
     "@tiptap/html": "catalog:",
+    "fast-diff": "catalog:",
     "lowlight": "^3.3.0",
     "remove-markdown": "catalog:",
     "node-html-markdown": "catalog:",

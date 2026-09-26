@@ -70,6 +70,116 @@ attribute as the name the conversation saved.
 mention and reply preview cards. It preserves lightweight emphasis and structured mention attrs
 without mounting the full document renderer.
 
+## Text anchors
+
+`@reintersect/tiptap/isomorphic` owns the text-quote selector that anchored reactions and quotes
+store. An anchor addresses a range of a canonical text projection of a document, not ProseMirror
+positions, so it survives re-rendering and can be re-resolved after edits.
+
+```ts
+interface TextAnchor { exact: string; prefix: string; suffix: string; start: number }
+```
+
+| Export | Purpose |
+| --- | --- |
+| `TextAnchorSchema`, `TextAnchor` | The anchor shape. `exact` is 1 to `TEXT_ANCHOR_EXACT_MAX_LENGTH` (2000) characters, `prefix` and `suffix` hold up to `TEXT_ANCHOR_CONTEXT_LENGTH` (32) characters of context, `start` is a non-negative offset into the projection. |
+| `decodeTextAnchor`, `textAnchorEquivalence` | Decode untrusted JSON (all errors reported) and compare two anchors structurally. |
+| `projectAnchorText(document)` | The canonical projection every anchor is measured against. |
+| `createTextAnchor({ text, start, end })`, `TextRange` | Build an anchor from offsets into a projection, slicing the context from the same string. |
+| `resolveTextAnchor({ text, anchor })` | Find the anchor's current range in a projection, or `null`. |
+| `remapTextAnchor({ oldText, newText, anchor })` | Carry an anchor across an edit. |
+| `textAnchorKey(anchor)` | `${start}:${exact}`, the grouping key for anchors that point at the same range. |
+
+`projectAnchorText` walks the JSON document:
+
+| Node | Contributes |
+| --- | --- |
+| `text` | Its text verbatim. |
+| `mention` | `@` plus the mention's `text` attr, falling back to its `id` (or `mention` for malformed attrs). |
+| `externalReference` | `externalReferenceText(attrs)`. |
+| `emoji` | The emoji character for its `name` shortcode, or nothing for an unknown shortcode. |
+| `hardBreak` | `\n`. |
+| `quote` | Nothing, including its snapshot content. |
+| `paragraph`, `heading`, `listItem`, `blockquote`, `codeBlock` | Their children followed by `\n`. |
+| Anything else | Its children, with no separator. |
+
+Every consumer must produce this string byte for byte: the backend's anchor and quote validation,
+the Zero edit remap, and the DOM walker in `@reintersect/tiptap-svelte`
+(`buildAnchorTextIndex`). A new inline atom or block type needs a rule here and the matching rule
+in the walker, or anchors in documents that contain it resolve to the wrong text.
+
+`resolveTextAnchor` first looks for exact occurrences of `exact`, then falls back to a normalized
+match (lowercase, whitespace runs collapsed to one space, needle trimmed) mapped back to raw
+offsets. Among candidates it picks the one nearest to `start`, then the one whose `prefix` and
+`suffix` match, then the earliest. It returns `null` when neither pass finds the text.
+
+`remapTextAnchor` resolves the anchor in `oldText`, diffs the two projections with `fast-diff`,
+and maps both ends through the diff: an insertion exactly at the start moves the start, an
+insertion exactly at the end is not absorbed. It returns the original anchor unchanged when the
+anchor does not resolve in `oldText`, when the mapped range collapses, or when it would exceed the
+`exact` limit, so an anchor whose text was deleted stays orphaned instead of jumping elsewhere.
+
+The anchor shape is declared twice more outside this package: the `ReactionAnchor` interface in
+`@reintersect/database` types the reaction `anchor` JSON column, and `QuoteAttrsSchema` embeds
+`TextAnchorSchema` in quote nodes. Change all of them together.
+
+## Quote node
+
+The `quote` block node (`isomorphic/quote`) is a rich snapshot of a selected range in any post or
+reply the author can read. `QUOTABLE_CONTENT_TYPES` registers it for `comments` and `posts`, and
+that set is declared in three places that must stay aligned: `getBaseExtensions`,
+`getServerExtensions`, and the `comments` and `posts` presets in `@reintersect/tiptap-svelte`.
+A document containing a quote fails to parse under any schema that omits the node.
+
+| Export | Purpose |
+| --- | --- |
+| `Quote` | The node factory. Block group, `content: "block+"`, isolating, defining, selectable, draggable. |
+| `QuoteAttrsSchema`, `QuoteAttrs`, `decodeQuoteAttrs` | `{ source, anchor }`, both required. |
+| `QuoteSourceSchema`, `QuoteSource`, `QUOTE_SOURCE_KINDS`, `QuoteSourceKindSchema`, `QuoteSourceKind` | `{ kind: "post" \| "reply", id }`. |
+| `quoteNode({ source, anchor, content })` | Builds the JSON node. |
+| `isQuoteNode(node)` | Type check used by emptiness and projection code. |
+| `quoteSourceHash(source)` | The conversation or reply permalink hash for the source. |
+| `quoteAttrsToHtml`, `quoteAttrsFromHtml`, `quoteClipboardAttributes` | The `data-quote`, `data-quote-source`, and `data-quote-anchor` attributes; the latter two hold JSON. |
+| `QUOTE_CLIPBOARD_SELECTOR`, `isQuoteClipboardHtml` | The stamped clipboard root and the check that its attrs decode. |
+| `quoteCaption(attrs)` | `Quoting a post:` or `Quoting a reply:`, or `Quoting:` for undecodable attrs. |
+| `quoteContentBlocks(nodes)` | The blocks a quote may hold: nested quotes, files, images, and their placeholders removed, empty paragraphs dropped. |
+| `getQuoteNodes(content)`, `getQuoteSources(...contents)` | Every quote node in a document, and their decoded sources deduplicated by kind and id. |
+
+HTML is `<blockquote data-quote class="notiptap rei-quote">` with a `.rei-quote-meta` header
+linking to `quoteSourceHash` and a `.rei-quote-body` content hole. The node parses two shapes at
+priority 60, so both win over the StarterKit blockquote: `blockquote[data-quote]`, and the
+`div[data-rei-content][data-quote-source]` root that the Svelte copy handler stamps on a copy from a
+post or reply body, accepted only when `isQuoteClipboardHtml` decodes its attrs. Every nested array
+in `renderHTML` passes an attrs object as its second element: `@tiptap/static-renderer` joins
+sibling child specs with commas when the attrs object is omitted.
+
+Rules the rest of the package applies:
+
+- Quote content is text only. Document validation decodes quote attrs and rejects a nested quote
+  or a file or image inside a quote; paste and "Reply to this" build content through
+  `quoteContentBlocks`.
+- `isEmptyContent` treats a top-level quote as empty, so a quote alone is not sendable.
+- `hasInteractiveNode` counts `quote`, so documents with a quote take the interactive renderer.
+- `getAuthoredNodes` stops at quotes, so `getMentionedPersonIds`, `getMentionedPostIds`,
+  `getMentionedAgentConversations`, `getLinkHrefs`, `getExternalReferenceAttrs`, and
+  `getCustomEmojiAttrs` see only what the author wrote. A quoted mention never notifies.
+- `projectAnchorText` and `projectPreviewSegments` skip quotes. `projectDocumentSegments`, plain
+  text, and Markdown render the `quoteCaption` line followed by the quoted lines, each prefixed
+  with `> `.
+
+The backend validates quotes on `post.create`, `post.edit`, `comment.create`, and `comment.edit`
+(`validateQuotes` in `apps/backend/src/mutations/server/quoteValidation.ts`): the source post or
+reply must sit in a circle the author can read ("Quotes must reference a conversation you can
+read"), the quote must hold no files or images, the anchor must resolve at its recorded `start`
+in the source's current projection, the quote body's projection must equal the resolved text after
+normalization, and every mention or reference inside it must also appear in the source. Failures
+surface as `InvalidArgumentException` on `content`. The returned count is the `quote_count`
+property of `message_board_post_created` and `message_board_post_comment_created`.
+
+The worker's `bind-post-links` job reads `getQuoteSources` from a post and its replies and binds a
+`mention` post link to each quoted conversation (a quoted reply resolves to its post), which the
+post's Resources block lists under Mentions.
+
 ## Code block infrastructure
 
 The shared lowlight instance (`lowlight`), `isLanguageRegistered`, `CODE_BLOCK_COLLAPSE_LINES`, and
@@ -211,6 +321,8 @@ The Svelte image node view still computes container-bounded layout concerns loca
 `@reintersect/tiptap/isomorphic` exports `htmlToPlainText(html)`, which strips tags from serialized Tiptap HTML, decodes the entities the serializer produced (`&amp;`, `&lt;`, `&gt;`, `&quot;`), and normalizes non-breaking spaces. The canonical browser pipeline, `contentToPlainText(content, type, options?)`, lives in `@reintersect/tiptap-svelte` because it renders through the Svelte extension set.
 
 `@reintersect/tiptap/server` exports the two canonical server conversions: `convertToPlainText(type, content)` derives plain text in one pass with Tiptap's `generateText` over the server extension set (mentions render as `@Label` through `renderText`, nested wrapper blocks such as decision details collapse to single blank-line separators), and `convertToMarkdown(type, content)` produces real Markdown by serializing server HTML through `node-html-markdown`. Use these for search indexing, notification text, AI prompt input, and decision `documentText`; do not hand-walk Tiptap JSON.
+
+Quote nodes render a `Quoting a post:` or `Quoting a reply:` caption and each quoted line with a `> ` prefix in both conversions, followed by the author's own text, so search, memory, notifications, and agent input see what was quoted, where it came from, and what was said about it.
 
 `convertToPlainText(type, content, { assetMarkers: true })` swaps Tiptap's text serializers for file and image nodes so attachments stay visible to an agent: an image renders as `[image "<title or alt>" asset:<id>]` and a file as `[file "<title>" (<mime type>, <size>) asset:<id>]`, with `unknown` standing in for a missing type and the `asset:<id>` suffix omitted when the id is missing. The worker's `GetConversation` and recent-activity tools pass it so the model can open a marker with `ViewAsset` or `DownloadAsset`; search indexing and notifications leave it off. The size renders as `B`, `KB`, or `MB` with one decimal above a kilobyte.
 

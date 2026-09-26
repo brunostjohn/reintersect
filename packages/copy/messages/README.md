@@ -21,7 +21,7 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `common-forms.json` | Field labels and validation copy |
 | `common-a11y.json` | Screen-reader-only and generic aria labels |
 | `common-labels.json` | Section and entity nouns used across areas: Settings, Members, Circles, Untitled post |
-| `auth`, `onboarding`, `sidebar`, `palette`, `home`, `circles`, `circles-apps`, `dms`, `composer`, `agents`, `agents-activity`, `notifications`, `settings-user`, `settings-workspace`, `settings-agents`, `settings-circle`, `billing`, `connections`, `errors`, `pwa` | Dashboard feature areas |
+| `auth`, `onboarding`, `sidebar`, `palette`, `home`, `circles`, `circles-apps`, `dms`, `composer`, `text-reactions`, `agents`, `agents-activity`, `notifications`, `settings-user`, `settings-workspace`, `settings-agents`, `settings-circle`, `billing`, `connections`, `errors`, `pwa` | Dashboard feature areas |
 | `editor`, `editor-references`, `mentions` | `packages/tiptap-svelte` |
 | `ui` | `packages/ui` |
 

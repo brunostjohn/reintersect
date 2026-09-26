@@ -11,6 +11,7 @@
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { useTextReactionResolution } from "$lib/components/reactions/textReactionResolution";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useReactionColour } from "$lib/hooks";
   import { createNonPropagatingHandler, testIdProps } from "$lib/utils";
@@ -66,6 +67,7 @@
 
     return isCustom ? m.composer_reaction_unavailable_custom_emoji() : emoji;
   });
+  const textReactionResolution = useTextReactionResolution();
   const isLizard = $derived(emoji === "🦎");
   const count = $derived(actors.length);
   const isReacted = $derived(actors.some((actor) => actor.userId === auth.userId));
@@ -95,6 +97,15 @@
       onReact?.(emoji);
     }
     debouncedClicked();
+  };
+
+  const textReactionNote = ({ anchorKeys, hasWholeReaction }: ReactionActor) => {
+    if (hasWholeReaction || anchorKeys.length === 0) return;
+
+    const isOrphaned = anchorKeys.every((key) => textReactionResolution.orphanedKeys.has(key));
+    return isOrphaned
+      ? m.composer_reaction_note_changed_text()
+      : m.composer_reaction_note_highlighted_text();
   };
 
   const tooltipProps = $derived(tooltipTestId ? testIdProps(tooltipTestId) : {});
@@ -197,6 +208,7 @@
             </div>
           {/if}
           {#each actors as actor (actor.userId ?? actor.memberId ?? actor.id)}
+            {@const note = textReactionNote(actor)}
             <div class="flex items-center gap-2">
               <AvatarWrapper
                 sizes="16px"
@@ -206,6 +218,9 @@
               />
               <p class="text-sm">
                 {profileName(actor)}
+                {#if note}
+                  <span class="text-muted-foreground">{note}</span>
+                {/if}
               </p>
             </div>
           {/each}

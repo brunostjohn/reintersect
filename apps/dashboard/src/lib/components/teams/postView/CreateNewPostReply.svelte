@@ -20,6 +20,7 @@
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import CreateNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
+  import { useQuoteComposer } from "$lib/components/teams/postView/quoteComposer.svelte";
   import { useReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
   import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
@@ -83,6 +84,7 @@
   const sendKeys = useSendKeyPreferences();
   const decisions = usePostDecisionState();
   const replyComposerTarget = useReplyComposerTarget();
+  const quoteComposer = useQuoteComposer();
 
   let resolveOnSend = $state(false);
   let resolvingReplySend = $state(false);
@@ -166,6 +168,16 @@
 
   const registerComposer: Attachment<HTMLElement> = (element) =>
     replyComposerTarget?.register({ controller: tiptap, element });
+  $effect(() =>
+    quoteComposer?.registerTopLevel((nodes) => {
+      tiptap.editor
+        .chain()
+        .focus("end")
+        .insertContent([...nodes])
+        .run();
+      ref?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }),
+  );
 
   const handleUpdateDecisionOpenChange = (open: boolean) => {
     if (!open && resolutionReplyId !== null) {

@@ -26,6 +26,7 @@
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
   import { useDecisionState } from "$lib/components/teams/postView/useDecisionState.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
+  import TextAnchorMenuItems from "$lib/components/textReactions/TextAnchorMenuItems.svelte";
   import { useZeroMutation } from "$lib/components/zero";
   import {
     useCirclePermissions,
@@ -175,6 +176,7 @@
   onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
 >
   <RichContentContextMenuItems />
+  <TextAnchorMenuItems />
 
   {#if canEdit}
     <DropdownContextMenu.Item closeOnSelect onSelect={onEdit}>

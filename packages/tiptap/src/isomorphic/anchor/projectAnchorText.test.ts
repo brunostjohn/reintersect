@@ -1,0 +1,101 @@
+import type { JSONContent } from "@tiptap/core";
+import { describe, expect, it } from "vitest";
+import { projectAnchorText } from "#isomorphic/anchor/index.ts";
+
+const paragraph = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
+const text = (value: string, marks?: JSONContent["marks"]): JSONContent => ({
+  type: "text",
+  text: value,
+  marks,
+});
+const doc = (...content: JSONContent[]): JSONContent => ({ type: "doc", content });
+
+describe("projectAnchorText", () => {
+  it("terminates every block node with a newline", () => {
+    const document = doc(
+      paragraph(text("Intro")),
+      { type: "heading", attrs: { level: 2 }, content: [text("Title")] },
+      {
+        type: "bulletList",
+        content: [
+          { type: "listItem", content: [paragraph(text("one"))] },
+          { type: "listItem", content: [paragraph(text("two"))] },
+        ],
+      },
+      { type: "blockquote", content: [paragraph(text("quoted"))] },
+      { type: "codeBlock", content: [text("const a = 1;")] },
+    );
+
+    expect(projectAnchorText(document)).toBe(
+      "Intro\nTitle\none\n\ntwo\n\nquoted\n\nconst a = 1;\n",
+    );
+  });
+
+  it("renders hard breaks as newlines", () => {
+    expect(projectAnchorText(doc(paragraph(text("a"), { type: "hardBreak" }, text("b"))))).toBe(
+      "a\nb\n",
+    );
+  });
+
+  it("renders mentions from their attrs and falls back without them", () => {
+    const document = doc(
+      paragraph(
+        text("Ping "),
+        { type: "mention", attrs: { itemType: "person", id: "member-1", text: "Fabia" } },
+        text(" and "),
+        { type: "mention", attrs: { text: "Ghost" } },
+        text(" and "),
+        { type: "mention" },
+      ),
+    );
+
+    expect(projectAnchorText(document)).toBe("Ping @Fabia and @Ghost and @mention\n");
+  });
+
+  it("renders external references through their text form", () => {
+    const document = doc(
+      paragraph(text("See "), {
+        type: "externalReference",
+        attrs: {
+          provider: "linear",
+          kind: "issue",
+          identifier: "REI-1",
+          title: "Fix it",
+          url: "https://linear.app/reintersect/issue/REI-1",
+        },
+      }),
+    );
+
+    expect(projectAnchorText(document)).toMatch(/^See REI-1 · Fix it \(https:\/\/linear\.app/);
+  });
+
+  it("renders emoji characters and drops unknown ones", () => {
+    const document = doc(
+      paragraph(
+        text("hi "),
+        { type: "emoji", attrs: { name: "smile" } },
+        { type: "emoji", attrs: { name: "not_an_emoji" } },
+        { type: "emoji" },
+      ),
+    );
+
+    expect(projectAnchorText(document)).toBe("hi 😄\n");
+  });
+
+  it("skips quote nodes entirely", () => {
+    const document = doc(
+      { type: "quote", attrs: { sourceId: "post-1" }, content: [paragraph(text("hidden"))] },
+      paragraph(text("reply")),
+    );
+
+    expect(projectAnchorText(document)).toBe("reply\n");
+  });
+
+  it("ignores marks", () => {
+    const document = doc(
+      paragraph(text("bold", [{ type: "bold" }]), text(" "), text("code", [{ type: "code" }])),
+    );
+
+    expect(projectAnchorText(document)).toBe("bold code\n");
+  });
+});

@@ -1,3 +1,4 @@
+export * from "./anchor";
 export * from "./clipboardOrigin";
 export * from "./contentBuilders";
 export * from "./contentHeight";
@@ -16,5 +17,6 @@ export * from "./mention";
 export * from "./nodes";
 export * from "./plainText";
 export * from "./provenance";
+export * from "./quote";
 export * from "./safeLink";
 export * from "./validators";

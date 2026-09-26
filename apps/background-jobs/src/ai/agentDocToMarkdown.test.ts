@@ -12,6 +12,17 @@ const mention = (itemType: string, id: string, label: string): JSONContent => ({
   attrs: { id, itemType, text: label },
 });
 
+const quote = (attrs: Record<string, unknown>, ...content: JSONContent[]): JSONContent => ({
+  type: "quote",
+  attrs,
+  content,
+});
+
+const quoteAttrs = (kind: "post" | "reply", id: string) => ({
+  source: { kind, id },
+  anchor: { exact: "Ship it", prefix: "", suffix: "", start: 0 },
+});
+
 describe("agentDocToMarkdown", () => {
   it.each([null, "Fix OAuth retries"])("preserves Linear context with title %s", (title) => {
     const reference = {
@@ -255,5 +266,72 @@ describe("agentDocToMarkdown", () => {
     ).toBe(
       'check <Mention type="conversation" id="01JPOST" label="Onboarding" />\n\n- one\n- two\n\nthanks',
     );
+  });
+
+  it("renders a quoted post as a captioned blockquote with a conversation token", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          paragraph(text("Agreed with this:")),
+          quote(
+            quoteAttrs("post", "01JPOST"),
+            paragraph(text("Ship it on Friday")),
+            paragraph(text("then"), { type: "hardBreak" }, text("rest")),
+          ),
+          paragraph(text("Let's plan it.")),
+        ),
+      ),
+    ).toBe(
+      [
+        "Agreed with this:",
+        "",
+        '> Quoting a post: <Mention type="conversation" id="01JPOST" />',
+        "> Ship it on Friday",
+        ">",
+        "> then",
+        "> rest",
+        "",
+        "Let's plan it.",
+      ].join("\n"),
+    );
+  });
+
+  it("captions a quoted reply without a source token", () => {
+    expect(
+      agentDocToMarkdown(doc(quote(quoteAttrs("reply", "01JREPLY"), paragraph(text("Ship it"))))),
+    ).toBe("> Quoting a reply:\n> Ship it");
+  });
+
+  it("keeps lists and mentions inside a quote", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          quote(
+            quoteAttrs("post", "01JPOST"),
+            paragraph(text("Ask "), mention("person", "01JPERSON", "Fabia")),
+            {
+              type: "bulletList",
+              content: [listItem(paragraph(text("alpha"))), listItem(paragraph(text("beta")))],
+            },
+          ),
+        ),
+      ),
+    ).toBe(
+      [
+        '> Quoting a post: <Mention type="conversation" id="01JPOST" />',
+        '> Ask <Mention type="person" id="01JPERSON" label="Fabia" />',
+        ">",
+        "> - alpha",
+        "> - beta",
+      ].join("\n"),
+    );
+  });
+
+  it("falls back to the generic caption when the quote attrs do not decode", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(quote({ source: { kind: "memo", id: "01JMEMO" } }, paragraph(text("Ship it")))),
+      ),
+    ).toBe("> Quoting:\n> Ship it");
   });
 });

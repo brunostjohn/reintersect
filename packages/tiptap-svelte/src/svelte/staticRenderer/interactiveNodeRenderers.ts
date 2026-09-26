@@ -7,10 +7,17 @@ import ExternalReferenceNode from "#svelte/nodes/externalReference/ExternalRefer
 import FileNodeChooser from "#svelte/nodes/file/components/FileNodeChooser.svelte";
 import ImageNode from "#svelte/nodes/image/components/ImageNode.svelte";
 import MentionNode from "#svelte/nodes/mention/MentionNode.svelte";
+import QuoteNode from "#svelte/nodes/quote/QuoteNode.svelte";
 import { StaticNodeViewWrapper } from "./components";
+import {
+  planRenderSegments,
+  type SvelteRenderConfig,
+  sanitizeRenderConfigs,
+} from "./renderSegments";
 
 interface NodeOptions {
   node: Node;
+  children?: SvelteRenderConfig | SvelteRenderConfig[];
 }
 
 const createNodeViewRenderer =
@@ -47,5 +54,10 @@ export const interactiveNodeRenderers: Record<
     createRender(CustomEmojiNode, {
       ...node.attrs,
     }),
+  ),
+  quote: createNodeViewRenderer(({ node, children }) =>
+    createRender(QuoteNode, { attrs: node.attrs }).slot(
+      ...planRenderSegments(sanitizeRenderConfigs(children)).collapsedChildren,
+    ),
   ),
 };

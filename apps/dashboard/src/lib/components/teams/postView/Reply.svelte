@@ -20,6 +20,9 @@
   import ReplyReactionList from "$lib/components/teams/postView/ReplyReactionList.svelte";
   import ReplySubscriptionIndicator from "$lib/components/teams/postView/ReplySubscriptionIndicator.svelte";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
+  import ReplyTextReactions from "$lib/components/textReactions/ReplyTextReactions.svelte";
+  import TextReactionMarkers from "$lib/components/textReactions/TextReactionMarkers.svelte";
+  import { useReplyTextReactions } from "$lib/components/textReactions/useReplyTextReactions.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { useCommentReadObserver, useHover, useRowInteractive } from "$lib/hooks";
   import { actorIdentity, isOwnedBy } from "$lib/identity/actorIdentity";
@@ -46,6 +49,8 @@
     () => reply,
     () => interactive.ready,
   );
+
+  const textReactions = useReplyTextReactions(() => reply);
 
   const handleReplyClick = () => {
     composer.open(reply.id);
@@ -137,14 +142,19 @@
         {#if isEditing}
           <EditCommentEditor class="mt-1 px-4" commentId={reply.id} {editKey} />
         {:else}
-          <MaybeStaticContent
-            content={reply.content as JSONContent}
-            memoKey={`${reply.id}:${reply.updatedAt}`}
-            config={READ_ONLY_RICH_TEXT_CONFIG}
-            type="comments"
-            imageColumn={REPLY_IMAGE_COLUMN}
-            class="mb-1 mt-1 px-4 text-base"
-          />
+          <div class="relative">
+            <MaybeStaticContent
+              content={reply.content as JSONContent}
+              memoKey={`${reply.id}:${reply.updatedAt}`}
+              config={READ_ONLY_RICH_TEXT_CONFIG}
+              type="comments"
+              imageColumn={REPLY_IMAGE_COLUMN}
+              {@attach textReactions.anchors.attachment}
+              {...textReactions.bodyAttributes}
+              class="mb-1 mt-1 px-4 text-base"
+            />
+            <TextReactionMarkers anchors={textReactions.anchors} />
+          </div>
         {/if}
         {#if !isEditing}
           <ReplyHint postId={reply.postId} replyId={reply.id} />
@@ -162,4 +172,10 @@
       />
     {/if}
   </DropdownContextMenu.Root>
+
+  <ReplyTextReactions
+    anchors={textReactions.anchors}
+    target={textReactions.target}
+    live={interactive.ready}
+  />
 </div>

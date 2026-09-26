@@ -99,5 +99,10 @@
   "editor_image_save_failed": "Could not save image. Try again.",
   "editor_image_saving_label": "Saving image",
   "editor_image_saving": "Saving image…",
+  "editor_quote_fallback_label": "Quoted",
+  "editor_quote_source_unavailable": "Source unavailable",
+  "editor_quote_edited_since_quoted": "Edited since quoted",
+  "editor_quote_source_label": "{navigationLabel}, quoted from {author}",
+  "editor_quote_remove": "Remove quote",
   "editor_emoji_suggestion_via_alias": "via {shortcode}"
 }

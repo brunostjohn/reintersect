@@ -423,6 +423,9 @@ on the nightly pass and by id keyset on a drain, with scheduling concurrency 10.
 
 `agentDocToMarkdown` preserves validated inline reference identity as an input-only
 `ExternalReference` token with provider, display identifier, canonical URL, and optional escaped title.
+Quote nodes render as captioned blockquotes whose every line starts with `>`; a quoted post also
+carries a `<Mention type="conversation">` token for its source, while quoted replies keep the caption
+only.
 `EXTERNAL_REFERENCES_SECTION` is appended by `compileAgentPrompt` for both chat and Execute, after
 the rich-response instructions, for local and hosted base prompts. It ships with the worker rather
 than requiring a separate PostHog prompt publication. One provider-neutral instruction covers Linear

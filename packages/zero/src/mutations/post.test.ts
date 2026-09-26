@@ -19,11 +19,17 @@ import {
 } from "@reintersect/database";
 import { createUlid, deterministicUlid } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
+import { createTextAnchor, projectAnchorText } from "@reintersect/tiptap/isomorphic";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { NotAllowedException } from "#effect/errors";
 import { postClientMutators, postDraftClientMutators } from "#mutations/index";
+
+const anchorTestDoc = (...paragraphs: ReadonlyArray<string>) => ({
+  type: "doc",
+  content: paragraphs.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })),
+});
 
 describe("[zero.client] post.clearUnreadActivity", () => {
   it.effect(
@@ -812,6 +818,53 @@ describe("[zero.client] post.edit", () => {
         expect(yield* edit(postId).pipe(Effect.exit)).toStrictEqual(
           Exit.fail(new NoSuchElementException()),
         );
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should remap anchored reactions when text is prepended",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const postId = testPostId(20);
+        const oldContent = anchorTestDoc("The important claim! Yes.");
+        const oldText = projectAnchorText(oldContent);
+        const exact = "important claim";
+        const start = oldText.indexOf(exact);
+
+        const post = yield* db.teamMessageBoardPost.update({
+          where: { id: postId },
+          data: { content: oldContent },
+        });
+        const teamMember = yield* db.teamMember
+          .findFirst({ where: { teamId: post.teamId, memberId: BRUNO_MEMBER_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const reaction = yield* db.teamMessageBoardPostReaction.create({
+          data: {
+            postId,
+            emoji: "👍",
+            createdByTeamMemberId: teamMember.id,
+            anchor: createTextAnchor({ text: oldText, start, end: start + exact.length }),
+          },
+        });
+
+        const result = yield* runMutator(postClientMutators.edit, {
+          args: {
+            id: postId,
+            title: post.title,
+            content: anchorTestDoc("A new opening line.", "The important claim! Yes."),
+          },
+          ctx,
+        }).pipe(Effect.exit);
+        const remapped = yield* db.teamMessageBoardPostReaction.findUniqueOrThrow({
+          where: { id: reaction.id },
+        });
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(remapped.anchor?.exact).toBe(exact);
+        expect(remapped.anchor?.start).toBe(start + "A new opening line.\n".length);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

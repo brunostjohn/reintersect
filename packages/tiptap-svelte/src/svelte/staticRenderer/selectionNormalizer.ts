@@ -2,7 +2,7 @@ import { isElementNode } from "./dom";
 
 const MENTION_SELECTOR = '[data-type="mention"], [data-type="externalReference"]';
 // i18n-ignore: CSS selector
-const TEXT_BLOCK_SELECTOR = "p, h1, h2, h3, h4, h5, h6, blockquote, pre, li";
+export const TEXT_BLOCK_SELECTOR = "p, h1, h2, h3, h4, h5, h6, blockquote, pre, li";
 
 interface SelectTripleClickedBlockOptions {
   container: HTMLElement;

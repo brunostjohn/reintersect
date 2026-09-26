@@ -13,10 +13,22 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { buildSortPath, createUlid } from "@reintersect/database/ulid";
+import { createTextAnchor, projectAnchorText } from "@reintersect/tiptap/isomorphic";
 import { Effect, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { commentClientMutators, postClientMutators } from "#mutations/index";
+
+const brunoCtx = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+
+const anchorTestDoc = (...paragraphs: ReadonlyArray<string>) => ({
+  type: "doc",
+  content: paragraphs.map((text) => ({ type: "paragraph", content: [{ type: "text", text }] })),
+});
 
 describe("[zero.client] comment.delete", () => {
   it.effect(
@@ -716,6 +728,78 @@ describe("[zero.client] comment.edit", () => {
         }).pipe(Effect.exit);
 
         expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should edit a comment without anchored reactions",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const comment = yield* db.teamMessageBoardPostComment.create({
+          data: {
+            postId: testPostId(24),
+            authorId: BRUNO_MEMBER_ID,
+            content: anchorTestDoc("Before the edit."),
+          },
+        });
+
+        const result = yield* runMutator(commentClientMutators.edit, {
+          args: { id: comment.id, content: anchorTestDoc("After the edit.") },
+          ctx: brunoCtx,
+        }).pipe(Effect.exit);
+        const edited = yield* db.teamMessageBoardPostComment.findUniqueOrThrow({
+          where: { id: comment.id },
+        });
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(edited.editedAt).not.toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should remap anchored reactions when text is prepended",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const oldContent = anchorTestDoc("The important claim! Yes.");
+        const oldText = projectAnchorText(oldContent);
+        const exact = "important claim";
+        const start = oldText.indexOf(exact);
+
+        const comment = yield* db.teamMessageBoardPostComment.create({
+          data: { postId: testPostId(24), authorId: BRUNO_MEMBER_ID, content: oldContent },
+        });
+        const teamMember = yield* db.teamMember
+          .findFirst({ where: { teamId: FRENS_TEAM_ID, memberId: BRUNO_MEMBER_ID } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const reaction = yield* db.teamMessageBoardPostCommentReaction.create({
+          data: {
+            commentId: comment.id,
+            emoji: "👍",
+            createdByTeamMemberId: teamMember.id,
+            anchor: createTextAnchor({ text: oldText, start, end: start + exact.length }),
+          },
+        });
+
+        const result = yield* runMutator(commentClientMutators.edit, {
+          args: {
+            id: comment.id,
+            content: anchorTestDoc("A new opening line.", "The important claim! Yes."),
+          },
+          ctx: brunoCtx,
+        }).pipe(Effect.exit);
+        const remapped = yield* db.teamMessageBoardPostCommentReaction.findUniqueOrThrow({
+          where: { id: reaction.id },
+        });
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(remapped.anchor?.exact).toBe(exact);
+        expect(remapped.anchor?.start).toBe(start + "A new opening line.\n".length);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

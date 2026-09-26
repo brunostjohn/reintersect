@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { subtreeRange } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
@@ -16,6 +17,7 @@ import {
   ensureThreadWatermarkRow,
 } from "#mutations/comment.utils";
 import { findLockedAccessiblePostWithTeam, findLockedCommentPost } from "#mutations/lockedEntities";
+import { remapReactionAnchors } from "#mutations/reactionAnchors";
 
 export const commentCoreClientMutators = {
   create: defineEffectMutator(
@@ -212,7 +214,7 @@ export const commentCoreClientMutators = {
       content: Schema.Any,
     }),
     Effect.fn("comment.edit.client")(function* ({ args: { id, content }, ctx }) {
-      yield* assertCommentOwnership(id, ctx);
+      const comment = yield* assertCommentOwnership(id, ctx);
 
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
@@ -222,6 +224,22 @@ export const commentCoreClientMutators = {
         content,
         editedAt: now,
         updatedAt: now,
+      });
+
+      const reactions = yield* tx.run(
+        builder.teamMessageBoardPostCommentReaction.where("commentId", "=", id),
+      );
+
+      yield* remapReactionAnchors({
+        oldContent: comment.content as JSONContent,
+        newContent: content,
+        reactions,
+        update: ({ id: reactionId, anchor }) =>
+          tx.mutate.teamMessageBoardPostCommentReaction.update({
+            id: reactionId,
+            anchor,
+            updatedAt: now,
+          }),
       });
     }),
   ),

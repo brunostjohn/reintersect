@@ -17,6 +17,9 @@
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
   import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";
   import ReplyReactionList from "$lib/components/teams/postView/ReplyReactionList.svelte";
+  import ReplyTextReactions from "$lib/components/textReactions/ReplyTextReactions.svelte";
+  import TextReactionMarkers from "$lib/components/textReactions/TextReactionMarkers.svelte";
+  import { useReplyTextReactions } from "$lib/components/textReactions/useReplyTextReactions.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { useCommentReadObserver, useHover, useRowInteractive } from "$lib/hooks";
   import { actorIdentity, isOwnedBy } from "$lib/identity/actorIdentity";
@@ -42,6 +45,8 @@
     () => reply,
     () => interactive.ready,
   );
+
+  const textReactions = useReplyTextReactions(() => reply);
 
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
@@ -127,14 +132,19 @@
             {#if isEditing}
               <EditCommentEditor class="mt-1 pl-8" commentId={reply.id} {editKey} />
             {:else}
-              <MaybeStaticContent
-                content={reply.content as JSONContent}
-                memoKey={`${reply.id}:${reply.updatedAt}`}
-                config={READ_ONLY_RICH_TEXT_CONFIG}
-                type="comments"
-                imageColumn={SUBREPLY_IMAGE_COLUMN}
-                class="mb-1 mt-1 pl-8 text-base"
-              />
+              <div class="relative">
+                <MaybeStaticContent
+                  content={reply.content as JSONContent}
+                  memoKey={`${reply.id}:${reply.updatedAt}`}
+                  config={READ_ONLY_RICH_TEXT_CONFIG}
+                  type="comments"
+                  imageColumn={SUBREPLY_IMAGE_COLUMN}
+                  {@attach textReactions.anchors.attachment}
+                  {...textReactions.bodyAttributes}
+                  class="mb-1 mt-1 pl-8 text-base"
+                />
+                <TextReactionMarkers anchors={textReactions.anchors} />
+              </div>
             {/if}
 
             {#if !isEditing}
@@ -156,3 +166,9 @@
     />
   {/if}
 </DropdownContextMenu.Root>
+
+<ReplyTextReactions
+  anchors={textReactions.anchors}
+  target={textReactions.target}
+  live={interactive.ready}
+/>

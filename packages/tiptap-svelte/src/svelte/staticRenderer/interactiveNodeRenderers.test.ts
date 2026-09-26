@@ -2,12 +2,15 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createRender } from "@humanspeak/svelte-render";
 import { Schema } from "@tiptap/pm/model";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CustomEmojiNode from "#svelte/nodes/customEmoji/CustomEmojiNode.svelte";
 import ExternalReferenceNode from "#svelte/nodes/externalReference/ExternalReferenceNode.svelte";
-import { StaticNodeViewWrapper } from "./components";
+import MentionNode from "#svelte/nodes/mention/MentionNode.svelte";
+import QuoteNode from "#svelte/nodes/quote/QuoteNode.svelte";
+import { RawHtml, StaticNodeViewWrapper } from "./components";
 import { interactiveNodeRenderers } from "./interactiveNodeRenderers";
 
 vi.mock("#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte", () => ({ default: vi.fn() }));
@@ -15,6 +18,7 @@ vi.mock("#svelte/nodes/file/components/FileNodeChooser.svelte", () => ({ default
 vi.mock("#svelte/nodes/image/components/ImageNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/mention/MentionNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/customEmoji/CustomEmojiNode.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/quote/QuoteNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/externalReference/ExternalReferenceNode.svelte", () => ({
   default: vi.fn(),
 }));
@@ -56,6 +60,11 @@ const schema = new Schema({
       content: "text*",
       group: "block",
     },
+    quote: {
+      attrs: { source: { default: null }, anchor: { default: null } },
+      content: "block*",
+      group: "block",
+    },
   },
   marks: {
     strong: {},
@@ -76,6 +85,7 @@ describe("interactiveNodeRenderers", () => {
     ["image", "div"],
     ["file", "div"],
     ["codeBlock", "div"],
+    ["quote", "div"],
   ] as const)("wraps %s in a non-editable node view", (name, as) => {
     const config = interactiveNodeRenderers[name]({
       node: schema.node(name),
@@ -103,6 +113,28 @@ describe("interactiveNodeRenderers", () => {
     expect(config.children[0]).toMatchObject({
       component: CustomEmojiNode,
       props: { id: "emoji-shipit", name: "shipit" },
+    });
+  });
+
+  it("renders quoted children through the quote node", () => {
+    const attrs = {
+      source: { kind: "reply", id: "reply-1" },
+      anchor: { exact: "Ship it", prefix: "", suffix: "", start: 0 },
+    };
+    const mention = createRender(MentionNode, { id: "member-1" });
+    const config = interactiveNodeRenderers.quote({
+      node: schema.node("quote", attrs, [schema.node("paragraph", null, [schema.text("Ship it")])]),
+      children: ["<p>Ship it</p>", mention, "<p>with ", "Ada</p>"],
+    });
+
+    expect(config.children[0]).toMatchObject({
+      component: QuoteNode,
+      props: { attrs },
+      children: [
+        { component: RawHtml, props: { html: "<p>Ship it</p>" } },
+        mention,
+        { component: RawHtml, props: { html: "<p>with Ada</p>" } },
+      ],
     });
   });
 

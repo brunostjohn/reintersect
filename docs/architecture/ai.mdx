@@ -335,6 +335,11 @@ rebuild it from events. They do it differently, and neither uses the other's out
 
 `agentDocToMarkdown` is hand-written rather than reusing `@reintersect/tiptap/utils`
 `convertToMarkdown`, which routes through HTML and would emit mention spans.
+A `quote` node renders as one markdown blockquote: the first line is the `quoteCaption` text
+(shared with the plain-text projection used by memory and search), and a quoted post appends a
+`<Mention type="conversation">` token for its source so the agent can open it. Replies have no
+agent mention type, so a quoted reply keeps the caption alone, as does a quote whose attrs do not
+decode (`Quoting:`).
 
 ### Agent system prompt assembly
 
@@ -1163,6 +1168,13 @@ workspace-wide knowledge reaches workspace scope through ordinary promotion.
 edit, on a five minute debounce with its own cursor over post events. The post summary job checks
 the flag before scheduling; the comment mutators in `apps/backend` schedule unconditionally,
 because the backend evaluates no flags, and the job handler's own check is what stops the work.
+Before a post or reply becomes an entry, `memory/quoteAttribution.ts` turns each quoted passage
+into a blockquote captioned with its author and, when it comes from another conversation, that
+conversation's title (`Quoting Fabia Becaus's reply in "Launch retro":`), so extraction credits the
+quoted words to the person who wrote them rather than the person quoting. The title appears only
+when the source sits in the quoting post's own circle or in a public circle; a private or connect
+circle's source reads `in another conversation` instead. A source that no longer exists or sits in
+another workspace keeps the generic "Quoting a reply:" caption.
 
 **Connectors.** Behind `memoryExtras`, a pull request or a Linear issue becomes a memory through
 `extract-connector-memories { organizationId, event }` (concurrency 2). Links decide where it lands.
@@ -1263,7 +1275,8 @@ every dismissal tombstone is preserved. A post whose title and body are both emp
 rows, and a judge that does not answer keeps the last run's rows.
 
 **Post links.** `bind-post-links { postId, derived }` keeps `PostLink` rows between conversations:
-`mention` rows from the post ids a post or its replies link or mention, and, behind `memoryExtras`,
+`mention` rows from the post ids a post or its replies link, mention or quote (a quoted reply links
+its conversation), and, behind `memoryExtras`,
 derived `memory` rows for conversations that share a current memory and `similar` rows the same judge
 confirmed from the search index. Deriving replaces its own undismissed rows per kind and never links
 a pair that is already linked. A member who can manage either post dismisses a link with

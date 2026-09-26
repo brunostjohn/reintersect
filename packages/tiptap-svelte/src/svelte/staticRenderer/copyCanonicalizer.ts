@@ -4,10 +4,13 @@ import type { ClipboardPayload } from "#svelte/clipboard.ts";
 import {
   customEmojiShortcode,
   externalReferenceText,
+  type QuoteAttrs,
+  quoteClipboardAttributes,
   REI_CLIPBOARD_ORIGIN_ATTRIBUTE,
   REI_CLIPBOARD_ORIGIN_VALUE,
 } from "@reintersect/tiptap/isomorphic";
 import { isElementNode, isTextNode } from "./dom";
+import { quoteProvenanceFromRange } from "./quoteProvenance";
 import { normalizeMentionRange } from "./selectionNormalizer";
 
 /**
@@ -24,6 +27,7 @@ interface BuildClipboardPayloadOptions {
   ranges: readonly Range[];
   container: HTMLElement;
   plainText: string;
+  provenance?: QuoteAttrs | null;
 }
 
 const MENTION_CLIPBOARD_ATTRIBUTES = [
@@ -35,6 +39,8 @@ const MENTION_CLIPBOARD_ATTRIBUTES = [
   "data-mention-emoji",
   "data-mention-context",
 ] as const;
+
+const RENDERED_QUOTE_SELECTOR = "[data-quote]";
 
 const BLOCK_ELEMENTS = new Set([
   "ADDRESS",
@@ -178,7 +184,7 @@ const wrapInSemanticAncestors = (range: Range, container: HTMLElement): Node => 
     ? commonAncestorContainer
     : commonAncestorContainer.parentElement;
   while (ancestor && ancestor !== container) {
-    if (ancestor.tagName !== "DIV") {
+    if (ancestor.tagName !== "DIV" && !ancestor.matches(RENDERED_QUOTE_SELECTOR)) {
       const wrapper = ancestor.cloneNode(false);
       if (isElementNode(wrapper) && ancestor.tagName === "OL") {
         stampOrderedListStart(wrapper, ancestor, range);
@@ -201,6 +207,7 @@ export const buildClipboardPayload = ({
   ranges,
   container,
   plainText,
+  provenance,
 }: BuildClipboardPayloadOptions): ClipboardPayload | null => {
   const selectedRanges = ranges
     .filter((range) => !range.collapsed)
@@ -213,6 +220,11 @@ export const buildClipboardPayload = ({
   const doc = container.ownerDocument;
   const root = doc.createElement("div");
   root.setAttribute(REI_CLIPBOARD_ORIGIN_ATTRIBUTE, REI_CLIPBOARD_ORIGIN_VALUE);
+  if (provenance) {
+    for (const [name, value] of Object.entries(quoteClipboardAttributes(provenance))) {
+      root.setAttribute(name, value);
+    }
+  }
 
   for (const range of selectedRanges) {
     root.appendChild(wrapInSemanticAncestors(range, container));
@@ -231,7 +243,9 @@ export const buildClipboardPayload = ({
   // anything opting out via data-rei-copy-ignore (code-block toolbars, file
   // cards — the latter contribute a hidden canonical <file> element instead).
   for (const chrome of Array.from(
-    root.querySelectorAll('button, [aria-hidden="true"], [data-rei-copy-ignore]'),
+    root.querySelectorAll(
+      `button, [aria-hidden="true"], [data-rei-copy-ignore], ${RENDERED_QUOTE_SELECTOR}`,
+    ),
   )) {
     chrome.remove();
   }
@@ -259,10 +273,13 @@ export const handleCanonicalCopy = (event: ClipboardEvent, container: HTMLElemen
   const ranges = Array.from({ length: selection.rangeCount }, (_, index) =>
     selection.getRangeAt(index),
   );
+  const [range] = ranges;
   const payload = buildClipboardPayload({
     ranges,
     container,
     plainText: selection.toString(),
+    provenance:
+      ranges.length === 1 && range ? quoteProvenanceFromRange({ container, range }) : null,
   });
   if (!(payload && event.clipboardData)) return false;
 

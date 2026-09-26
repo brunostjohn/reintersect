@@ -52,5 +52,7 @@
   "composer_reaction_label": "{label} reaction. {countText}",
   "composer_reaction_remove_label": "Remove {label} reaction. {countText}",
   "composer_reaction_add_label": "Add {label} reaction. {countText}",
+  "composer_reaction_note_changed_text": "on text that has changed",
+  "composer_reaction_note_highlighted_text": "on highlighted text",
   "composer_reaction_lizard": "Lizard"
 }

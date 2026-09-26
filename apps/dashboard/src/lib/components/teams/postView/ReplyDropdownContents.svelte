@@ -17,6 +17,7 @@
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import { usePostExecuteState } from "$lib/components/teams/postView/postExecuteState.svelte";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
+  import TextAnchorMenuItems from "$lib/components/textReactions/TextAnchorMenuItems.svelte";
   import { useCirclePermissions, useThreadNotificationMute } from "$lib/hooks";
   import { isOwnedBy } from "$lib/identity/actorIdentity";
   import { getReplyShareData } from "$lib/sharing";
@@ -82,6 +83,7 @@
   onCloseAutoFocus={(event) => { if (!phone.current) event.preventDefault(); }}
 >
   <RichContentContextMenuItems />
+  <TextAnchorMenuItems />
 
   {#if isAuthor}
     <DropdownContextMenu.Item closeOnSelect onSelect={onEdit} contextMenuClass="lg:hidden">

@@ -51,6 +51,7 @@
     providePostExecuteState,
   } from "$lib/components/teams/postView/postExecuteState.svelte";
   import { providePostUnread } from "$lib/components/teams/postView/postUnread.svelte";
+  import { provideQuoteComposer } from "$lib/components/teams/postView/quoteComposer.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
   import ResolveConversationDialog from "$lib/components/teams/postView/ResolveConversationDialog.svelte";
@@ -61,6 +62,9 @@
   import { threadFollow } from "$lib/components/teams/postView/threadFollow.svelte";
   import UnreadReplies from "$lib/components/teams/postView/UnreadReplies.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
+  import PostTextReactionSurfaces from "$lib/components/textReactions/PostTextReactionSurfaces.svelte";
+  import TextReactionMarkers from "$lib/components/textReactions/TextReactionMarkers.svelte";
+  import { usePostTextReactions } from "$lib/components/textReactions/usePostTextReactions.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { ZeroVirtualList, type ZeroVirtualListController } from "$lib/components/zero";
   import { useNotificationRead, usePermalinkHash, usePostPresence } from "$lib/hooks";
@@ -83,6 +87,8 @@
   const permalink = usePermalinkHash(() => "reply");
 
   const threadComposer = provideThreadComposerState();
+  provideQuoteComposer(threadComposer);
+  const textReactions = usePostTextReactions(() => post);
   const decisions = providePostDecisionState(() => post);
   provideDecisionContext(() => ({ post, decision: decisions.decision }));
 
@@ -206,6 +212,7 @@
 {/snippet}
 
 <Header {post} {teamSlug} />
+<PostTextReactionSurfaces anchors={textReactions.anchors} target={textReactions.target} />
 
 <ResolveConversationDialog
   bind:open={resolveDialogOpen}
@@ -295,15 +302,23 @@
           <DecisionBlock teamId={post.teamId} />
           <ConversationNudge {nudges} kind="decide" />
 
-          <MaybeStaticContent
-            {...testIdProps("postContent")}
-            content={post.content as JSONContent}
-            memoKey={`${post.id}:${post.updatedAt}`}
-            config={READ_ONLY_RICH_TEXT_CONFIG}
-            type="posts"
-            imageColumn={POST_IMAGE_COLUMN}
-            class="post-body-content text-base"
-          />
+          <div class="relative">
+            <MaybeStaticContent
+              {...testIdProps("postContent")}
+              content={post.content as JSONContent}
+              memoKey={`${post.id}:${post.updatedAt}`}
+              config={READ_ONLY_RICH_TEXT_CONFIG}
+              type="posts"
+              imageColumn={POST_IMAGE_COLUMN}
+              {@attach textReactions.anchors.attachment}
+              data-anchor-kind="post"
+              data-anchor-id={post.id}
+              data-anchor-post-id={post.id}
+              data-anchor-team-id={post.teamId}
+              class="post-body-content text-base"
+            />
+            <TextReactionMarkers anchors={textReactions.anchors} />
+          </div>
 
           <AgentRunsBlock postId={post.id} teamId={post.teamId} />
           <PostResources postId={post.id} />

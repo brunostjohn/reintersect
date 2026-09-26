@@ -63,6 +63,9 @@ Rules:
 - Pass caller-created IDs or other replay-sensitive inputs in `args` rather than generating them inside the mutator.
 - Use Effect `Array`, `HashMap`, `HashSet`, `Option`, `Order`, and `pipe` for collection work.
 - Do not manually refetch or invalidate Zero data after a mutation.
+- When an edit can invalidate rows derived from the edited content, remap those rows in the same client effect, as `post.edit` and `comment.edit` do for reaction anchors through `remapReactionAnchors` in `src/mutations/reactionAnchors.ts`.
+- The server override replays the client effect, so it inherits the remap in its own transaction; do not duplicate it in the backend.
+- Remap only rows whose derived value changed, and leave rows that no longer resolve untouched.
 - Keep every resource action and resource-specific helper in its owning static mutator module, analogous to one static HTTP resource group. Zero resource modules are exempt from the normal line-count target when co-location keeps the resource searchable; split only when code belongs to another domain or is reused across resources.
 
 Register the resource in `packages/zero/src/mutations/index.ts`, then export it through the existing `clientMutators`/`mutators` contract.

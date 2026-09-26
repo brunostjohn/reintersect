@@ -12,6 +12,7 @@ interface ServerMutationContext {
 }
 
 interface CapturePostReactionAddedOptions {
+  anchored: boolean;
   ctx: ServerMutationContext;
   emoji: string;
   emojiKind: ReactionEmojiKind;
@@ -19,6 +20,7 @@ interface CapturePostReactionAddedOptions {
 }
 
 interface CaptureCommentReactionAddedOptions {
+  anchored: boolean;
   commentId: string;
   ctx: ServerMutationContext;
   emoji: string;
@@ -26,7 +28,7 @@ interface CaptureCommentReactionAddedOptions {
 }
 
 export const capturePostReactionAdded = Effect.fn("reactionAnalytics.capturePostReactionAdded")(
-  function* ({ ctx, emoji, emojiKind, postId }: CapturePostReactionAddedOptions) {
+  function* ({ anchored, ctx, emoji, emojiKind, postId }: CapturePostReactionAddedOptions) {
     const analytics = yield* AnalyticsService;
     const tx = yield* TransactionService;
 
@@ -46,6 +48,7 @@ export const capturePostReactionAdded = Effect.fn("reactionAnalytics.capturePost
 
     yield* defer(
       session.capture("post_reaction_added", {
+        anchored,
         emoji,
         emoji_kind: emojiKind,
         post_id: postId,
@@ -57,7 +60,7 @@ export const capturePostReactionAdded = Effect.fn("reactionAnalytics.capturePost
 
 export const captureCommentReactionAdded = Effect.fn(
   "reactionAnalytics.captureCommentReactionAdded",
-)(function* ({ commentId, ctx, emoji, emojiKind }: CaptureCommentReactionAddedOptions) {
+)(function* ({ anchored, commentId, ctx, emoji, emojiKind }: CaptureCommentReactionAddedOptions) {
   const analytics = yield* AnalyticsService;
   const tx = yield* TransactionService;
 
@@ -79,6 +82,7 @@ export const captureCommentReactionAdded = Effect.fn(
 
   yield* defer(
     session.capture("comment_reaction_added", {
+      anchored,
       comment_id: commentId,
       emoji,
       emoji_kind: emojiKind,

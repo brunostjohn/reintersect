@@ -8,6 +8,7 @@ import { ExternalReference } from "./externalReference";
 import { Mention } from "./mention";
 import { File, FilePlaceholder, Image, ImagePlaceholder, MediaPlaceholder } from "./nodes";
 import { Provenance } from "./provenance";
+import { QUOTABLE_CONTENT_TYPES, Quote } from "./quote";
 
 export interface BaseExtensionOptions {
   type: TiptapContentType;
@@ -100,7 +101,15 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     Image,
   ];
 
-  return options.type === "decisions"
-    ? [...richTextExtensions, Provenance().baseMarkCreate(), ...getDecisionDetailsExtensions()]
+  if (options.type === "decisions") {
+    return [
+      ...richTextExtensions,
+      Provenance().baseMarkCreate(),
+      ...getDecisionDetailsExtensions(),
+    ];
+  }
+
+  return QUOTABLE_CONTENT_TYPES.has(options.type)
+    ? [...richTextExtensions, Quote().baseNodeCreate()]
     : richTextExtensions;
 };

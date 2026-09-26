@@ -5,12 +5,14 @@
   import { setContext } from "svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
+  import { provideTextReactionResolution } from "$lib/components/reactions/textReactionResolution";
   import { makeStoryCustomEmojiAdapter } from "$lib/customEmoji";
 
   interface Props {
     groups?: readonly ReactionGroup[];
     live?: boolean;
     readOnly?: boolean;
+    orphanedKeys?: readonly string[];
   }
 
   const VIEWER: ReactionActor = {
@@ -26,9 +28,13 @@
       lastName: "Rivera",
       image: null,
     },
+    anchorKeys: [],
+    hasWholeReaction: true,
   };
 
-  const { groups = [], live = true, readOnly = false }: Props = $props();
+  const { groups = [], live = true, readOnly = false, orphanedKeys = [] }: Props = $props();
+
+  const orphanedKeySet = $derived(new Set(orphanedKeys));
 
   setContext(AUTH_CTX_KEY, {
     memberId: VIEWER.memberId,
@@ -45,6 +51,7 @@
   });
   setIsPhoneContext();
   setCustomEmojiAdapter(makeStoryCustomEmojiAdapter());
+  provideTextReactionResolution(() => ({ orphanedKeys: orphanedKeySet }));
 
   let visibleGroups = $derived(groups.map((group) => ({ ...group, actors: [...group.actors] })));
 

@@ -100,6 +100,10 @@
       "types": "./src/schema/customEmoji.ts",
       "default": "./src/schema/customEmoji.ts"
     },
+    "./schema/replyPermalink": {
+      "types": "./src/schema/replyPermalink.ts",
+      "default": "./src/schema/replyPermalink.ts"
+    },
     "./test": {
       "types": "./src/testFixtures/index.ts",
       "default": "./src/testFixtures/index.ts"

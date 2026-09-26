@@ -8,6 +8,7 @@ import type {
   IntegrationConnectionMetadataPayload,
   WorkspaceIntegrationMetadataPayload,
 } from "./integrations";
+import type { ReactionAnchor as ReactionAnchorPayload } from "./reactionAnchor";
 
 declare global {
   namespace PrismaJson {
@@ -20,6 +21,7 @@ declare global {
     type IntegrationConnectionMetadata = IntegrationConnectionMetadataPayload;
     type WorkspaceIntegrationMetadata = WorkspaceIntegrationMetadataPayload;
     type EmojiColourMap = EmojiColourMapPayload;
+    type ReactionAnchor = ReactionAnchorPayload;
   }
 }
 
@@ -104,6 +106,7 @@ export type {
   WorkspaceIntegrationMetadataPayload,
   WorkspaceLinearIntegrationState,
 } from "./integrations";
+export type { ReactionAnchor } from "./reactionAnchor";
 export {
   AgentCodingCommandMode,
   AgentCodingCommandState,

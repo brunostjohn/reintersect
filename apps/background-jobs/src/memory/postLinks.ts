@@ -1,10 +1,7 @@
 import type { Prisma } from "@reintersect/database";
-import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
-import { extractReintersectLinks, reintersectLinkPostId } from "@reintersect/effect/schema";
-import { appUrl } from "@reintersect/effect/utils";
-import { getLinkHrefs, getMentionedPostIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
+import { loadReferencedPostIds } from "#memory/postLinkReferences";
 
 const POST_LINK_SOURCE_SELECT = {
   id: true,
@@ -19,15 +16,6 @@ const POST_LINK_SOURCE_SELECT = {
 export type PostLinkSourcePost = Prisma.TeamMessageBoardPostGetPayload<{
   select: typeof POST_LINK_SOURCE_SELECT;
 }>;
-
-const linkedPostIds = (hrefs: ReadonlyArray<string>) =>
-  pipe(
-    extractReintersectLinks({ origin: appUrl, texts: hrefs }),
-    Array.filterMap(reintersectLinkPostId),
-  );
-
-const referencedPostIds = (...contents: ReadonlyArray<JSONContent | null | undefined>) =>
-  Array.dedupe([...linkedPostIds(getLinkHrefs(...contents)), ...getMentionedPostIds(...contents)]);
 
 export interface AccessibleTeamOptions {
   readonly authorId: string;
@@ -55,8 +43,10 @@ export const bindPostLinks = Effect.fn("memory.postLinks.bind")(function* (
 ) {
   const db = yield* PrismaService;
 
-  const inPost = referencedPostIds(post.title, post.content);
-  const inReplies = referencedPostIds(...post.comments.map(({ content }) => content));
+  const { inPost, inReplies } = yield* loadReferencedPostIds({
+    inPost: [post.title, post.content],
+    inReplies: post.comments.map(({ content }) => content),
+  });
   const candidates = pipe(
     Array.appendAll(inPost, inReplies),
     Array.dedupe,

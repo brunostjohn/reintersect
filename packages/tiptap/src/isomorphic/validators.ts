@@ -5,6 +5,8 @@ import { decodeCustomEmojiAttrs } from "#isomorphic/customEmoji/attrs.ts";
 import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
 import { decodeMentionAttrs } from "#isomorphic/mention/attrs.ts";
 import { decodeProvenanceAttrs } from "#isomorphic/provenance/attrs.ts";
+import { decodeQuoteAttrs } from "#isomorphic/quote/attrs.ts";
+import { hasQuotedMediaNodes } from "#isomorphic/quote/content.ts";
 import { getContentStatus, hasNode } from "./contentHelpers";
 import { type TiptapContentType, TiptapContentTypeSchema } from "./contentTypes";
 import { getBaseExtensions } from "./extensions";
@@ -35,6 +37,20 @@ const knownMarkIssues = (
       : [],
   );
 
+const quoteIssues = (
+  node: JSONContent,
+  path: ReadonlyArray<PropertyKey>,
+): readonly Schema.FilterIssue[] =>
+  node.type === "quote"
+    ? [
+        ...attrsIssues(decodeQuoteAttrs(node.attrs), [...path, "attrs"]),
+        ...(hasNode(node, "quote") ? [{ path, message: "Quotes cannot be nested" }] : []),
+        ...(hasQuotedMediaNodes(node)
+          ? [{ path, message: "Quotes cannot contain files or images" }]
+          : []),
+      ]
+    : [];
+
 const knownNodeIssues = (
   node: JSONContent,
   path: ReadonlyArray<PropertyKey>,
@@ -61,6 +77,7 @@ const knownNodeIssues = (
     ...ownIssues,
     ...referenceIssues,
     ...customEmojiIssues,
+    ...quoteIssues(node, path),
     ...knownMarkIssues(node, path),
     ...childIssues,
   ];

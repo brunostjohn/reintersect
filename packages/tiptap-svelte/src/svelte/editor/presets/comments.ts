@@ -29,6 +29,7 @@ import {
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
 import { getImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
 import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
+import { createQuote } from "#svelte/nodes/quote/extension.ts";
 import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
 
 export interface CommentsPresetConfig {
@@ -63,6 +64,7 @@ export const getResolutionNotePreset = (
     PasteMarkdown,
     richTextLink(),
     createCodeBlock(contexts),
+    createQuote(contexts),
     typography(),
     Mention.configure({ contexts }),
     ExternalReference.configure({ contexts }),

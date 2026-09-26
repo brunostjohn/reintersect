@@ -5,6 +5,9 @@ import { buildClipboardPayload, handleCanonicalCopy } from "./copyCanonicalizer"
 const CONTENT_HTML =
   '<h2 class="tiptap-heading">External signals</h2><p><strong>Hiring pace</strong> is accelerating</p><ul><li><p>one</p></li><li><p>two</p></li></ul>';
 
+const RENDERED_QUOTE_HTML =
+  '<blockquote class="notiptap rei-quote" data-quote=""><div class="rei-quote-rail" aria-hidden="true"></div><div class="rei-quote-column"><div class="rei-quote-meta"><span class="rei-quote-label">Quoted</span></div><div class="rei-quote-body"><p>Older words</p></div><a class="rei-quote-source"></a></div></blockquote>';
+
 const setup = () => {
   document.body.innerHTML = `<div id="container"><div class="tiptapEditor read-only">${CONTENT_HTML}</div></div><p id="outside">outside</p>`;
   const container = document.querySelector<HTMLElement>("#container");
@@ -145,6 +148,36 @@ describe("buildClipboardPayload", () => {
     expect(payload?.html).not.toContain("<button>");
     expect(payload?.html).not.toContain("chrome");
     expect(payload?.html).not.toContain("JavaScript");
+  });
+
+  it("drops rendered quotes from a copy that spans them", () => {
+    const { container, editor } = setup();
+    editor.insertAdjacentHTML("afterbegin", RENDERED_QUOTE_HTML);
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "",
+    });
+    const parsed = new DOMParser().parseFromString(payload?.html ?? "", "text/html");
+
+    expect(parsed.querySelector("[data-quote]")).toBeNull();
+    expect(payload?.html).not.toContain("Older words");
+    expect(payload?.html).toContain("External signals");
+  });
+
+  it("copies text inside a rendered quote body without the quote shell", () => {
+    const { container, editor } = setup();
+    editor.insertAdjacentHTML("afterbegin", RENDERED_QUOTE_HTML);
+    const quoted = editor.querySelector(".rei-quote-body p")?.firstChild;
+    if (!quoted) throw new Error("quoted text not found");
+    const range = document.createRange();
+    range.setStart(quoted, 0);
+    range.setEnd(quoted, 5);
+
+    const payload = buildClipboardPayload({ ranges: [range], container, plainText: "Older" });
+
+    expect(payload?.html).toBe('<div data-rei-content="1"><p>Older</p></div>');
   });
 
   it("promotes a partial mention selection to canonical mention markup", () => {
@@ -377,5 +410,71 @@ describe("handleCanonicalCopy", () => {
     expect(handleCanonicalCopy(event, container)).toBe(false);
     expect(preventDefault).not.toHaveBeenCalled();
     expect(setData).not.toHaveBeenCalled();
+  });
+  const copyHtml = (container: HTMLElement, ranges: readonly Range[]) => {
+    const selection = {
+      isCollapsed: false,
+      rangeCount: ranges.length,
+      getRangeAt: (index: number) => ranges[index],
+      toString: () => ranges.map(String).join(""),
+    } as unknown as Selection;
+    const getSelection = vi.spyOn(document, "getSelection").mockReturnValue(selection);
+
+    const { event, setData } = makeCopyEvent();
+    handleCanonicalCopy(event, container);
+    getSelection.mockRestore();
+    const html = setData.mock.calls.find(([type]) => type === "text/html")?.[1];
+    const root = document.createElement("div");
+    root.innerHTML = String(html);
+    const payloadRoot = root.firstElementChild;
+    if (!payloadRoot) throw new Error("no html payload written");
+
+    return payloadRoot;
+  };
+
+  it("stamps the quote source and anchor on copies from an anchored body", () => {
+    const { container } = setup();
+    container.dataset.anchorKind = "post";
+    container.dataset.anchorId = "post-1";
+    const strongText = document.querySelector("strong")?.firstChild;
+    if (!strongText) throw new Error("strong text not found");
+    const range = document.createRange();
+    range.setStart(strongText, 0);
+    range.setEnd(strongText, 6);
+
+    const payloadRoot = copyHtml(container, [range]);
+
+    expect(JSON.parse(payloadRoot.getAttribute("data-quote-source") ?? "null")).toEqual({
+      kind: "post",
+      id: "post-1",
+    });
+    expect(JSON.parse(payloadRoot.getAttribute("data-quote-anchor") ?? "null")).toMatchObject({
+      exact: "Hiring",
+    });
+  });
+
+  it("stamps nothing when the container carries no anchor attributes", () => {
+    const { container, editor } = setup();
+
+    const payloadRoot = copyHtml(container, [rangeOverNodeContents(editor)]);
+
+    expect(payloadRoot.hasAttribute("data-quote-source")).toBe(false);
+    expect(payloadRoot.hasAttribute("data-quote-anchor")).toBe(false);
+  });
+
+  it("stamps nothing for multi-range selections", () => {
+    const { container } = setup();
+    container.dataset.anchorKind = "post";
+    container.dataset.anchorId = "post-1";
+    const heading = document.querySelector("h2");
+    const secondItem = document.querySelectorAll("li").item(1);
+    if (!(heading && secondItem)) throw new Error("fixture nodes not found");
+
+    const payloadRoot = copyHtml(container, [
+      rangeOverNodeContents(heading),
+      rangeOverNodeContents(secondItem),
+    ]);
+
+    expect(payloadRoot.hasAttribute("data-quote-source")).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import { scrubSecretShapes } from "@reintersect/agent-memory";
 import { neutralizeSystemMetadataSentinel, redactSecrets } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Effect, Option, pipe } from "effect";
+import { attributeQuotes } from "#memory/quoteAttribution";
 import { withAttachmentBlock } from "#memory/sourceAttachments";
 
 export const POST_ROOT_SORT_PATH = "";
@@ -80,7 +81,8 @@ export const postEntry = Effect.fn("memory.postSource.postEntry")(function* ({
   post,
 }: PostEntryOptions) {
   const title = yield* convertToMarkdown("title", post.title);
-  const body = yield* convertToMarkdown("posts", post.content);
+  const content = yield* attributeQuotes({ content: post.content, postId: post.id });
+  const body = yield* convertToMarkdown("posts", content);
   const text = safeText(withAttachmentBlock(`${title}\n\n${body}`, attachments));
   const author = entryAuthor(post.author, post.authorId);
 
@@ -107,7 +109,8 @@ export const replyEntry = Effect.fn("memory.postSource.replyEntry")(function* (
 
   if (reply === null) return Option.none<PostMemoryEntry>();
 
-  const body = yield* convertToMarkdown("comments", reply.content);
+  const content = yield* attributeQuotes({ content: reply.content, postId: options.postId });
+  const body = yield* convertToMarkdown("comments", content);
   const author = entryAuthor(reply.author, reply.authorId);
 
   return pipe(

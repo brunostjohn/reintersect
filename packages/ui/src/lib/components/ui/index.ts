@@ -63,7 +63,10 @@ export { default as FacehashAvatar } from "#lib/components/ui/FacehashAvatar.sve
 export { getFileFromUrl } from "#lib/components/ui/image-cropper/utils.js";
 export { Input } from "#lib/components/ui/input/index.js";
 export { Label } from "#lib/components/ui/label/index.js";
-export { COMPACT_MENU_CONTENT_CLASS } from "#lib/components/ui/menuAppearance.js";
+export {
+  COMPACT_MENU_CONTENT_CLASS,
+  COMPACT_MENU_ITEM_CLASS,
+} from "#lib/components/ui/menuAppearance.js";
 export { Progress } from "#lib/components/ui/progress/index.js";
 export { Separator } from "#lib/components/ui/separator/index.js";
 export { Skeleton, SkeletonContext } from "#lib/components/ui/skeleton/index.js";

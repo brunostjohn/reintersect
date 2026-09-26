@@ -16,6 +16,7 @@ export * from "./serverMutations";
 export * from "./settings";
 export * from "./shortId";
 export * from "./svelteLocator";
+export * from "./textSelection";
 export * from "./tiptap";
 export * from "./users";
 export * from "./workspace";

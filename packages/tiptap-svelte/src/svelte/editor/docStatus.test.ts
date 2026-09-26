@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { JSONContent } from "@tiptap/core";
-import { getContentStatus } from "@reintersect/tiptap/isomorphic";
+import { getContentStatus, Quote, quoteNode } from "@reintersect/tiptap/isomorphic";
 import { Editor, Node } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { afterAll, describe, expect, it } from "vitest";
@@ -14,7 +14,13 @@ const MediaPlaceholder = Node.create({ name: "mediaPlaceholder", group: "block",
 // element: null keeps the editor headless so the placeholder stubs never need DOM renderers.
 const editor = new Editor({
   element: null,
-  extensions: [StarterKit, FilePlaceholder, ImagePlaceholder, MediaPlaceholder],
+  extensions: [
+    StarterKit,
+    FilePlaceholder,
+    ImagePlaceholder,
+    MediaPlaceholder,
+    Quote().baseNodeCreate(),
+  ],
 });
 
 afterAll(() => {
@@ -23,6 +29,12 @@ afterAll(() => {
 
 const paragraph = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
 const text = (value: string): JSONContent => ({ type: "text", text: value });
+
+const quoted = quoteNode({
+  source: { kind: "reply", id: "reply-1" },
+  anchor: { exact: "Ship it", prefix: "", suffix: "", start: 0 },
+  content: [paragraph(text("Ship it"))],
+});
 
 const cases: Array<[string, JSONContent | null]> = [
   ["empty document", null],
@@ -68,6 +80,8 @@ const cases: Array<[string, JSONContent | null]> = [
       ],
     },
   ],
+  ["quote only", { type: "doc", content: [quoted, paragraph()] }],
+  ["quote with a reply", { type: "doc", content: [quoted, paragraph(text("Agreed"))] }],
 ];
 
 describe("getDocStatus", () => {
@@ -85,6 +99,19 @@ describe("getDocStatus", () => {
       hasPlaceholder: jsonStatus.hasPlaceholder,
       isEmpty: jsonStatus.isEmpty,
       ready: jsonStatus.ready,
+    });
+  });
+
+  it("keeps a quote-only document from being sent", () => {
+    editor.commands.setContent(
+      { type: "doc", content: [quoted, paragraph()] },
+      { emitUpdate: false },
+    );
+
+    expect(getDocStatus(editor.state.doc)).toStrictEqual({
+      hasPlaceholder: false,
+      isEmpty: true,
+      ready: false,
     });
   });
 });

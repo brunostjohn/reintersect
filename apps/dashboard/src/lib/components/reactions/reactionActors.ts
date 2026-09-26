@@ -1,3 +1,6 @@
+import { decodeTextAnchor, textAnchorKey } from "@reintersect/tiptap/isomorphic";
+import { Array, Either, Option } from "effect";
+
 export interface ReactionActorUser {
   id: string;
   name?: string | null;
@@ -13,6 +16,8 @@ export interface ReactionActor {
   firstName?: string | null;
   lastName?: string | null;
   user?: ReactionActorUser | null;
+  anchorKeys: readonly string[];
+  hasWholeReaction: boolean;
 }
 
 export interface ReactionGroup {
@@ -23,6 +28,7 @@ export interface ReactionGroup {
 export interface TeamReactionActorSource {
   id: string;
   emoji: string;
+  anchor?: unknown;
   createdByTeamMember?: {
     member?: {
       id: string;
@@ -34,51 +40,91 @@ export interface TeamReactionActorSource {
 export interface MemberReactionActorSource {
   id: string;
   emoji: string;
+  anchor?: unknown;
   member?: {
     id: string;
     user?: ReactionActorUser | null;
   };
 }
 
+interface ReactedMember {
+  id: string;
+  user?: ReactionActorUser | null;
+}
+
+interface ReactionActorOptions {
+  id: string;
+  anchor: unknown;
+  member: ReactedMember | undefined;
+}
+
+const WHOLE_REACTION_TARGET = { anchorKeys: [], hasWholeReaction: true } as const;
+
+const reactionTarget = (anchor: unknown) =>
+  Option.fromNullable(anchor).pipe(
+    Option.match({
+      onNone: () => WHOLE_REACTION_TARGET,
+      onSome: (value) => ({
+        anchorKeys: Either.match(decodeTextAnchor(value), {
+          onLeft: () => [],
+          onRight: (decoded) => [textAnchorKey(decoded)],
+        }),
+        hasWholeReaction: false,
+      }),
+    }),
+  );
+
+const reactionActor = ({ id, anchor, member }: ReactionActorOptions): ReactionActor => {
+  const user = member?.user;
+
+  return {
+    id,
+    userId: user?.id,
+    memberId: member?.id,
+    firstName: user?.firstName,
+    lastName: user?.lastName,
+    user,
+    ...reactionTarget(anchor),
+  };
+};
+
+const reactionActorIdentity = (actor: ReactionActor) => actor.memberId ?? actor.userId ?? actor.id;
+
+const mergeReactionActor = (actors: readonly ReactionActor[], actor: ReactionActor) =>
+  Array.findFirstIndex(
+    actors,
+    (candidate) => reactionActorIdentity(candidate) === reactionActorIdentity(actor),
+  ).pipe(
+    Option.match({
+      onNone: () => Array.append(actors, actor),
+      onSome: (index) =>
+        Array.modify(actors, index, (existing) => ({
+          ...existing,
+          anchorKeys: Array.appendAll(existing.anchorKeys, actor.anchorKeys),
+          hasWholeReaction: existing.hasWholeReaction || actor.hasWholeReaction,
+        })),
+    }),
+  );
+
 export const groupReactionActors = <T extends { emoji: string }>(
   reactions: readonly T[],
   getActor: (reaction: T) => ReactionActor,
-): ReactionGroup[] => {
-  const groups = new Map<string, ReactionActor[]>();
+): ReactionGroup[] =>
+  Array.map(Array.dedupe(Array.map(reactions, (reaction) => reaction.emoji)), (emoji) => ({
+    emoji,
+    actors: Array.reduce(
+      Array.filter(reactions, (reaction) => reaction.emoji === emoji),
+      Array.empty<ReactionActor>(),
+      (actors, reaction) => mergeReactionActor(actors, getActor(reaction)),
+    ),
+  }));
 
-  for (const reaction of reactions) {
-    const actors = groups.get(reaction.emoji) ?? [];
-    actors.push(getActor(reaction));
-    groups.set(reaction.emoji, actors);
-  }
-
-  return Array.from(groups, ([emoji, actors]) => ({ emoji, actors }));
-};
-
-export const teamReactionActor = (reaction: TeamReactionActorSource): ReactionActor => {
-  const member = reaction.createdByTeamMember?.member;
-  const user = member?.user;
-
-  return {
+export const teamReactionActor = (reaction: TeamReactionActorSource): ReactionActor =>
+  reactionActor({
     id: reaction.id,
-    userId: user?.id,
-    memberId: member?.id,
-    firstName: user?.firstName,
-    lastName: user?.lastName,
-    user,
-  };
-};
+    anchor: reaction.anchor,
+    member: reaction.createdByTeamMember?.member,
+  });
 
-export const memberReactionActor = (reaction: MemberReactionActorSource): ReactionActor => {
-  const { member } = reaction;
-  const user = member?.user;
-
-  return {
-    id: reaction.id,
-    userId: user?.id,
-    memberId: member?.id,
-    firstName: user?.firstName,
-    lastName: user?.lastName,
-    user,
-  };
-};
+export const memberReactionActor = (reaction: MemberReactionActorSource): ReactionActor =>
+  reactionActor({ id: reaction.id, anchor: reaction.anchor, member: reaction.member });

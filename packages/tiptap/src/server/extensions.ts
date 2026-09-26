@@ -2,11 +2,17 @@ import type { Extensions } from "@tiptap/core";
 import type { TiptapContentType } from "#isomorphic/index.ts";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
+import { Either } from "effect";
 import {
+  decodeQuoteAttrs,
   Emoji,
   ExternalReference,
   getDecisionDetailsExtensions,
   Provenance,
+  QUOTABLE_CONTENT_TYPES,
+  Quote,
+  quoteAttrsToHtml,
+  quoteCaption,
 } from "#isomorphic/index.ts";
 import { CustomEmoji } from "./customEmoji";
 import { Mention } from "./mention";
@@ -78,6 +84,20 @@ const PlaceholderNode = (name: string) =>
     },
   });
 
+const MarkdownQuote = Quote().baseNodeCreate({
+  renderHTML({ node }) {
+    return [
+      "blockquote",
+      Either.match(decodeQuoteAttrs(node.attrs), {
+        onLeft: (): Record<string, string> => ({ "data-quote": "" }),
+        onRight: quoteAttrsToHtml,
+      }),
+      ["p", {}, quoteCaption(node.attrs)],
+      ["div", { class: "rei-quote-body" }, 0],
+    ];
+  },
+});
+
 const getStarterKit = ({ type }: ServerExtensionOptions) => {
   if (type === "title") {
     return StarterKit.configure({
@@ -142,7 +162,9 @@ export const getServerExtensions = (options: ServerExtensionOptions): Extensions
     PlaceholderNode("imagePlaceholder"),
   ];
 
-  return options.type === "decisions"
-    ? [...extensions, Provenance().baseMarkCreate(), ...getDecisionDetailsExtensions()]
-    : extensions;
+  if (options.type === "decisions") {
+    return [...extensions, Provenance().baseMarkCreate(), ...getDecisionDetailsExtensions()];
+  }
+
+  return QUOTABLE_CONTENT_TYPES.has(options.type) ? [...extensions, MarkdownQuote] : extensions;
 };

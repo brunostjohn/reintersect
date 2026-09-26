@@ -51,6 +51,8 @@ export {
   isFileUploadSrc,
 } from "#svelte/nodes/image/pictureSources.ts";
 export { getAssetUrl } from "#svelte/nodes/utils.ts";
+export * from "#svelte/staticRenderer/anchorHighlights.ts";
+export { closestAnchorContainer } from "#svelte/staticRenderer/quoteProvenance.ts";
 export { type ClipboardPayload, writeClipboardPayload } from "./clipboard";
 export { contentToClipboardPayload } from "./contentToClipboardPayload";
 export { contentToPlainText } from "./contentToPlainText";
@@ -99,6 +101,7 @@ export {
   setMentionAdapter,
   useMentionAdapter,
 } from "./nodes/mention";
+export { getQuoteNavigation, type QuoteNavigation, setQuoteNavigation } from "./nodes/quote";
 export {
   getRichContentActionRegistry,
   type RichContentAction,
@@ -113,5 +116,12 @@ export {
   setRichContentInteractive,
   useRichContentInteractive,
 } from "./richContentInteractive";
+export {
+  type AnchorTextIndex,
+  anchorFromRange,
+  buildAnchorTextIndex,
+  rangeFromAnchor,
+  snapRangeToWords,
+} from "./staticRenderer/anchorTextWalker";
 export { buildClipboardPayload } from "./staticRenderer/copyCanonicalizer";
 export { default as MaybeStaticContent } from "./staticRenderer/MaybeStaticContent.svelte";

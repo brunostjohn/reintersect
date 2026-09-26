@@ -4,6 +4,7 @@ import { Array, Option, pipe, Schema } from "effect";
 import { customEmojiAttrsOption } from "#isomorphic/customEmoji/attrs.ts";
 import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
 import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
+import { isQuoteNode } from "#isomorphic/quote/attrs.ts";
 import { isPlaceholderContentNode, isPotentiallyEmptyContentNode } from "./contentSemantics.ts";
 
 const isEmptyBlock = (block: JSONContent) => {
@@ -25,7 +26,7 @@ const isEmptyBlock = (block: JSONContent) => {
 
 export const isEmptyContent = (content: JSONContent | null | undefined) => {
   if (!content?.content?.length) return true;
-  return content.content.every(isEmptyBlock);
+  return content.content.every((block) => isEmptyBlock(block) || isQuoteNode(block));
 };
 
 const trimContentArray = (contentArray: JSONContent[]) => {
@@ -123,6 +124,7 @@ const INTERACTIVE_NODES = [
   "mention",
   "externalReference",
   "customEmoji",
+  "quote",
 ] as const;
 const INTERACTIVE_MARKS = ["provenance"] as const;
 
@@ -210,12 +212,24 @@ export const getMatchingNodes = (
   return nodes;
 };
 
+export const getAuthoredNodes = (
+  node: JSONContent | null | undefined,
+  type: string | readonly string[],
+): JSONContent[] => {
+  if (!node || isQuoteNode(node)) return [];
+
+  const types = Array.ensure(type);
+  const nested = Array.flatMap(node.content ?? [], (child) => getAuthoredNodes(child, types));
+
+  return node.type && types.includes(node.type) ? [...nested, node] : nested;
+};
+
 export const getMentionedPersonIds = (
   ...contents: (JSONContent | null | undefined)[]
 ): string[] => [
   ...new Set(
     contents.flatMap((content) =>
-      Array.filterMap(getMatchingNodes(content, "mention"), (node) =>
+      Array.filterMap(getAuthoredNodes(content, "mention"), (node) =>
         pipe(
           mentionAttrsOption(node.attrs),
           Option.filter((attrs) => attrs.itemType === "person"),
@@ -229,7 +243,7 @@ export const getMentionedPersonIds = (
 export const getMentionedPostIds = (...contents: (JSONContent | null | undefined)[]): string[] => [
   ...new Set(
     contents.flatMap((content) =>
-      Array.filterMap(getMatchingNodes(content, "mention"), (node) =>
+      Array.filterMap(getAuthoredNodes(content, "mention"), (node) =>
         pipe(
           mentionAttrsOption(node.attrs),
           Option.filter((attrs) => attrs.itemType === "post"),
@@ -243,7 +257,7 @@ export const getMentionedPostIds = (...contents: (JSONContent | null | undefined
 export const getMentionedAgentConversations = (...contents: (JSONContent | null | undefined)[]) =>
   Array.dedupeWith(
     contents.flatMap((content) =>
-      Array.filterMap(getMatchingNodes(content, "mention"), (node) =>
+      Array.filterMap(getAuthoredNodes(content, "mention"), (node) =>
         pipe(
           mentionAttrsOption(node.attrs),
           Option.filter((attrs) => attrs.itemType === "agentConversation"),
@@ -257,7 +271,7 @@ export const getMentionedAgentConversations = (...contents: (JSONContent | null 
 export const getLinkHrefs = (...contents: (JSONContent | null | undefined)[]): string[] =>
   Array.dedupe(
     contents.flatMap((content) =>
-      getMatchingNodes(content, "text").flatMap((node) =>
+      getAuthoredNodes(content, "text").flatMap((node) =>
         Array.filterMap(node.marks ?? [], (mark) =>
           mark.type === "link" && typeof mark.attrs?.href === "string"
             ? Option.some(mark.attrs?.href)
@@ -272,7 +286,7 @@ export const getExternalReferenceAttrs = (
 ): ExternalReferenceAttrs[] =>
   Array.dedupeWith(
     contents.flatMap((content) =>
-      Array.filterMap(getMatchingNodes(content, "externalReference"), (node) =>
+      Array.filterMap(getAuthoredNodes(content, "externalReference"), (node) =>
         Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(node.attrs),
       ),
     ),
@@ -284,7 +298,7 @@ export const getCustomEmojiAttrs = (
 ): ReadonlyArray<{ id: string; name: string }> =>
   Array.dedupeWith(
     contents.flatMap((content) =>
-      Array.filterMap(getMatchingNodes(content, "customEmoji"), (node) =>
+      Array.filterMap(getAuthoredNodes(content, "customEmoji"), (node) =>
         customEmojiAttrsOption(node.attrs),
       ),
     ),

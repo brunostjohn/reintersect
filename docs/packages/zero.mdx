@@ -638,6 +638,32 @@ The backend overrides add the search sync, memory extraction, analytics, and the
 `@reintersect/zero/mutations` so backend overrides use the same predicate. Editing stays
 author-only through `assertPostOwnership` and `assertCommentOwnership`.
 
+### Anchored reactions
+
+Post and reply reactions carry a nullable `anchor` JSON column holding a
+[`TextAnchor`](/packages/tiptap#text-anchors). `null` is a reaction to the whole message; an
+anchor is a reaction to a selected range of it. Both kinds live in the same table and count toward
+the same emoji chips.
+
+| Mutator | Behavior |
+| --- | --- |
+| `postReaction.create`, `commentReaction.create` | Accept an optional `anchor` (`TextAnchorSchema`). A caller may hold one reaction per emoji per distinct anchor, plus one unanchored. The duplicate check loads the caller's rows for that emoji and compares anchors in memory with `textAnchorEquivalence`, because ZQL cannot filter on JSON columns. |
+| `postReaction.delete`, `commentReaction.delete` | `{ emoji, postId }` or `{ emoji, commentId }` removes **every** reaction of that emoji the caller holds on the target, anchored or not. It fails when the caller holds none. |
+| `postReaction.deleteById`, `commentReaction.deleteById` | `{ id, postId }` or `{ id, commentId }` removes one reaction the caller owns. Use it to remove a single anchored reaction. |
+
+The backend overrides for `create` project the target's current content with `projectAnchorText`
+and reject an anchor that does not resolve with `InvalidArgumentException` on `anchor`. They add
+an `anchored` boolean to `post_reaction_added` and `comment_reaction_added`. `delete` and
+`deleteById` have no override.
+
+`post.edit` and `comment.edit` keep anchors attached to their text. After writing the new content,
+the client effect loads every reaction on the target and calls `remapReactionAnchors`
+(`src/mutations/reactionAnchors.ts`): it projects the old and new content, skips the work when
+the projections are equal, remaps each decodable anchor with `remapTextAnchor`, and updates only
+rows whose anchor changed. The server overrides replay the same client effect, so the remap
+commits in the server transaction without separate backend code. An anchor whose text was
+deleted keeps its old value and no longer resolves; the dashboard treats it as orphaned.
+
 ## Build and typecheck
 
 - `build` runs tsdown (browser platform, ESM, dts via tsc). `codegen` is an alias for `build`.

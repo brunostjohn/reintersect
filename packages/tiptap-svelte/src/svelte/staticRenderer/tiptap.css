@@ -271,6 +271,35 @@ img.ProseMirror-separator {
   @apply text-muted-foreground;
 }
 
+::highlight(rei-text-anchor) {
+  background-color: rgb(144 104 247 / 0.22);
+}
+
+::highlight(rei-text-anchor-active) {
+  background-color: rgb(144 104 247 / 0.4);
+}
+
+::highlight(rei-text-anchor-flash) {
+  background-color: rgb(119 58 237 / 0.35);
+}
+
+.dark ::highlight(rei-text-anchor-flash) {
+  background-color: rgb(164 139 250 / 0.35);
+}
+
+::highlight(rei-text-anchor-preview) {
+  background-color: rgb(144 104 247 / 0.1);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: rgb(144 104 247 / 0.7);
+  text-decoration-thickness: 1.5px;
+}
+
+.dark ::highlight(rei-text-anchor-preview) {
+  background-color: rgb(164 139 250 / 0.12);
+  text-decoration-color: rgb(164 139 250 / 0.75);
+}
+
 .tiptapEditor.decisionContent {
   --tiptap-paragraph-gap: 0.625rem;
   --tiptap-list-gap: 0.5rem;
@@ -595,4 +624,94 @@ img.ProseMirror-separator {
 .tiptapEditor .hljs-punctuation,
 .tiptapEditor .hljs-tag {
   /* purposely ignored */
+}
+
+.tiptapEditor .rei-quote {
+  margin-block: var(--tiptap-paragraph-gap);
+  @apply relative mx-0 grid grid-cols-[2px_minmax(0,1fr)] gap-x-2.5 p-0 not-italic text-foreground;
+  white-space: normal;
+}
+
+.tiptapEditor .node-quote.ProseMirror-selectednode .rei-quote {
+  margin-block: calc(var(--tiptap-paragraph-gap) - 4px);
+  @apply -mx-1 rounded-lg p-1 ring-2 ring-ring/50;
+}
+
+.tiptapEditor .rei-quote-rail {
+  @apply w-0.5 rounded-full bg-muted-foreground/35;
+}
+
+.tiptapEditor .rei-quote-column {
+  @apply min-w-0;
+}
+
+.tiptapEditor .rei-quote-meta {
+  @apply flex h-4 min-w-0 items-center gap-1.5 text-xs italic leading-none text-muted-foreground;
+}
+
+.tiptapEditor .rei-quote-icon {
+  @apply size-3.5 shrink-0;
+}
+
+.tiptapEditor .rei-quote-label {
+  @apply truncate;
+}
+
+.tiptapEditor .rei-quote-remove {
+  @apply -my-1 -mr-1 ml-auto inline-flex size-6 shrink-0 items-center justify-center rounded-md not-italic text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring;
+}
+
+.tiptapEditor .rei-quote-body {
+  --tiptap-paragraph-leading: 1.5;
+  @apply mt-1 min-w-0 text-[15px] leading-[1.5] text-foreground/85;
+}
+
+.tiptapEditor .rei-quote-body > :first-child {
+  @apply mt-0;
+}
+
+.tiptapEditor .rei-quote-body > :last-child {
+  @apply mb-0;
+}
+
+.tiptapEditor .rei-quote-source {
+  @apply mt-1.5 flex h-5 w-fit max-w-full min-w-0 items-center gap-1.5 rounded-sm text-xs leading-none text-muted-foreground no-underline;
+}
+
+.tiptapEditor a.rei-quote-source[href] {
+  @apply transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring;
+}
+
+.tiptapEditor .rei-quote-avatar {
+  @apply relative flex size-4 shrink-0 overflow-hidden rounded-full bg-muted;
+}
+
+.tiptapEditor .rei-quote-author {
+  @apply min-w-0 truncate font-medium text-foreground/75 transition-colors;
+}
+
+.tiptapEditor .rei-quote-author:empty {
+  @apply hidden;
+}
+
+.tiptapEditor .rei-quote-dot {
+  @apply shrink-0 text-muted-foreground/60;
+}
+
+.tiptapEditor .rei-quote-time {
+  @apply shrink-0 whitespace-nowrap text-xs leading-none text-muted-foreground transition-colors;
+}
+
+.tiptapEditor .rei-quote-note {
+  @apply shrink-0 whitespace-nowrap italic text-muted-foreground transition-colors;
+}
+
+.tiptapEditor .rei-quote-chevron {
+  @apply size-3.5 shrink-0 text-muted-foreground transition-colors;
+}
+
+.tiptapEditor
+  a.rei-quote-source[href]:hover
+  :is(.rei-quote-author, .rei-quote-time, .rei-quote-note, .rei-quote-chevron) {
+  @apply text-foreground;
 }

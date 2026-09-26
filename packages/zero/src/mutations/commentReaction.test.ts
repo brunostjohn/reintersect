@@ -350,3 +350,285 @@ describe("[zero.client] commentReaction on an unpromoted app conversation", () =
     ),
   );
 });
+
+const BRUNO_CTX = {
+  memberId: BRUNO_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: BRUNO_USER_ID,
+};
+
+const AUSTIN_CTX = {
+  memberId: AUSTIN_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: AUSTIN_USER_ID,
+};
+
+const ANCHOR = { exact: "hello", prefix: "", suffix: " world", start: 0 };
+
+const findFrensTeamMember = Effect.fn(function* (memberId: string) {
+  const db = yield* PrismaService;
+
+  return yield* db.teamMember
+    .findFirst({ where: { memberId, teamId: FRENS_TEAM_ID } })
+    .pipe(Effect.andThen(Option.fromNullable));
+});
+
+const createComment = Effect.fn(function* (postIndex: number) {
+  const db = yield* PrismaService;
+
+  return yield* db.teamMessageBoardPostComment.create({
+    data: {
+      postId: testPostId(postIndex),
+      authorId: BRUNO_MEMBER_ID,
+      content: { type: "doc", content: [] },
+    },
+  });
+});
+
+describe("[zero.client] commentReaction.create with anchor", () => {
+  it.effect(
+    "should persist the anchor",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const comment = yield* createComment(0);
+        const reactionId = createId();
+
+        const mutatorResult = yield* runMutator(commentReactionClientMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: reactionId,
+            commentId: comment.id,
+            emoji: "👍",
+            anchor: ANCHOR,
+          },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const createdReaction = yield* db.teamMessageBoardPostCommentReaction
+          .findFirst({ where: { id: reactionId } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(createdReaction.anchor).toStrictEqual(ANCHOR);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should let a whole-reply and an anchored reaction with the same emoji coexist",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const comment = yield* createComment(1);
+
+        const wholeResult = yield* runMutator(commentReactionClientMutators.create, {
+          args: { createdAt: Date.now(), id: createId(), commentId: comment.id, emoji: "🎉" },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        const anchoredResult = yield* runMutator(commentReactionClientMutators.create, {
+          args: {
+            createdAt: Date.now(),
+            id: createId(),
+            commentId: comment.id,
+            emoji: "🎉",
+            anchor: ANCHOR,
+          },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(wholeResult).toStrictEqual(Exit.succeed(undefined));
+        expect(anchoredResult).toStrictEqual(Exit.succeed(undefined));
+
+        const reactions = yield* db.teamMessageBoardPostCommentReaction.findMany({
+          where: { commentId: comment.id, emoji: "🎉" },
+        });
+
+        expect(reactions).toHaveLength(2);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should reject an equal anchor and accept a different one",
+    Effect.fn(
+      function* () {
+        const comment = yield* createComment(2);
+
+        const create = (anchor: typeof ANCHOR) =>
+          runMutator(commentReactionClientMutators.create, {
+            args: {
+              createdAt: Date.now(),
+              id: createId(),
+              commentId: comment.id,
+              emoji: "🔥",
+              anchor,
+            },
+            ctx: BRUNO_CTX,
+          }).pipe(Effect.exit);
+
+        const firstResult = yield* create(ANCHOR);
+        const duplicateResult = yield* create({ ...ANCHOR });
+        const otherStartResult = yield* create({ ...ANCHOR, start: 12 });
+        const otherExactResult = yield* create({ ...ANCHOR, exact: "hell" });
+
+        expect(firstResult).toStrictEqual(Exit.succeed(undefined));
+        expect(duplicateResult).toStrictEqual(
+          Exit.fail(
+            new AlreadyExistsException({
+              message: "Reaction already exists",
+              entityName: "commentReaction",
+            }),
+          ),
+        );
+        expect(otherStartResult).toStrictEqual(Exit.succeed(undefined));
+        expect(otherExactResult).toStrictEqual(Exit.succeed(undefined));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] commentReaction.delete with anchors", () => {
+  it.effect(
+    "should delete every row of the member for the emoji and keep other members' rows",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const comment = yield* createComment(3);
+        const brunoTeamMember = yield* findFrensTeamMember(BRUNO_MEMBER_ID);
+        const austinTeamMember = yield* findFrensTeamMember(AUSTIN_MEMBER_ID);
+
+        yield* db.teamMessageBoardPostCommentReaction.createMany({
+          data: [
+            { commentId: comment.id, emoji: "✅", createdByTeamMemberId: brunoTeamMember.id },
+            {
+              commentId: comment.id,
+              emoji: "✅",
+              createdByTeamMemberId: brunoTeamMember.id,
+              anchor: ANCHOR,
+            },
+            {
+              commentId: comment.id,
+              emoji: "✅",
+              createdByTeamMemberId: brunoTeamMember.id,
+              anchor: { ...ANCHOR, start: 40 },
+            },
+            { commentId: comment.id, emoji: "✅", createdByTeamMemberId: austinTeamMember.id },
+          ],
+        });
+
+        const mutatorResult = yield* runMutator(commentReactionClientMutators.delete, {
+          args: { commentId: comment.id, emoji: "✅" },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const remaining = yield* db.teamMessageBoardPostCommentReaction.findMany({
+          where: { commentId: comment.id, emoji: "✅" },
+        });
+
+        expect(remaining.map((reaction) => reaction.createdByTeamMemberId)).toStrictEqual([
+          austinTeamMember.id,
+        ]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] commentReaction.deleteById", () => {
+  it.effect(
+    "should delete exactly one row",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const comment = yield* createComment(4);
+        const teamMember = yield* findFrensTeamMember(BRUNO_MEMBER_ID);
+
+        const whole = yield* db.teamMessageBoardPostCommentReaction.create({
+          data: { commentId: comment.id, emoji: "👀", createdByTeamMemberId: teamMember.id },
+        });
+
+        const anchored = yield* db.teamMessageBoardPostCommentReaction.create({
+          data: {
+            commentId: comment.id,
+            emoji: "👀",
+            createdByTeamMemberId: teamMember.id,
+            anchor: ANCHOR,
+          },
+        });
+
+        const mutatorResult = yield* runMutator(commentReactionClientMutators.deleteById, {
+          args: { id: anchored.id, commentId: comment.id },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.succeed(undefined));
+
+        const remaining = yield* db.teamMessageBoardPostCommentReaction.findMany({
+          where: { commentId: comment.id, emoji: "👀" },
+        });
+
+        expect(remaining.map((reaction) => reaction.id)).toStrictEqual([whole.id]);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should not find another member's reaction",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const comment = yield* createComment(5);
+        const brunoTeamMember = yield* findFrensTeamMember(BRUNO_MEMBER_ID);
+
+        const reaction = yield* db.teamMessageBoardPostCommentReaction.create({
+          data: {
+            commentId: comment.id,
+            emoji: "👀",
+            createdByTeamMemberId: brunoTeamMember.id,
+            anchor: ANCHOR,
+          },
+        });
+
+        const mutatorResult = yield* runMutator(commentReactionClientMutators.deleteById, {
+          args: { id: reaction.id, commentId: comment.id },
+          ctx: AUSTIN_CTX,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+
+        const kept = yield* db.teamMessageBoardPostCommentReaction.findFirst({
+          where: { id: reaction.id },
+        });
+
+        expect(kept?.id).toBe(reaction.id);
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "should fail for an unknown id",
+    Effect.fn(
+      function* () {
+        const comment = yield* createComment(6);
+
+        const mutatorResult = yield* runMutator(commentReactionClientMutators.deleteById, {
+          args: { id: createId(), commentId: comment.id },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});

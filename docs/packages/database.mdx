@@ -176,7 +176,7 @@ Important domains:
 - `agents.prisma`: agent conversations, their event log (user, assistant, and system-event payloads, where a system event stores only `kind` plus references such as a post id and never rendered prompt text), shares, participants, and the `purpose` discriminator (`chat` or `execute`).
 - `auth.prisma`: users, sessions, orgs, billing/auth data.
 - `team.prisma`: teams/circles, posts, comments, subscriptions, top commenters.
-- `reaction.prisma`: reactions.
+- `reaction.prisma`: post and reply reactions. Each has a nullable `anchor Json?` tagged `/// [ReactionAnchor]`, which `prisma-json-types-generator` types as `PrismaJson.ReactionAnchor` (declared in `src/browser.ts` from `src/reactionAnchor.ts`). The interface mirrors `TextAnchorSchema` in `@reintersect/tiptap/isomorphic`; change both together. `null` is a whole-message reaction.
 - `customEmoji.prisma`: workspace and circle custom emoji.
 - `member.prisma`: members, DMs, conversations, favorites.
 - `notify.prisma`: notifications. `Notification.richSubject` and `richBody` (`Json?`, PrismaJson
