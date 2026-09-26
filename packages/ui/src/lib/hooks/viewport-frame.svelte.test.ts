@@ -59,6 +59,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   document.body.replaceChildren();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -132,6 +133,52 @@ describe("ViewportFrame", () => {
     vi.advanceTimersByTime(400);
     flushSync();
     expect(latest()).toMatchObject({ height: 844, keyboardHeight: 0 });
+    dispose();
+  });
+
+  it("holds the frame across a tap that blurs the editor until the click lands", () => {
+    const viewport = stubViewport();
+    const editor = mountEditor();
+    const { dispose, latest } = mountFrame();
+    editor.focus();
+    resizeViewport(viewport, 544, 120);
+
+    document.dispatchEvent(new Event("touchstart"));
+    editor.blur();
+    resizeViewport(viewport, 844);
+    expect(latest()).toMatchObject({ height: 544, offsetTop: 120 });
+
+    document.dispatchEvent(new Event("click"));
+    flushSync();
+    expect(latest()).toMatchObject({ height: 844, offsetTop: 0, keyboardHeight: 0 });
+    dispose();
+  });
+
+  it("does not hold the frame when a tap moves focus off a button into the editor", () => {
+    const viewport = stubViewport();
+    const button = document.createElement("button");
+    document.body.append(button);
+    const editor = mountEditor();
+    const { dispose, latest } = mountFrame();
+    button.focus();
+
+    document.dispatchEvent(new Event("touchstart"));
+    editor.focus();
+    resizeViewport(viewport, 544, 120);
+    expect(latest()).toMatchObject({ height: 544, offsetTop: 120, keyboardHeight: 300 });
+    dispose();
+  });
+
+  it("follows the keyboard immediately when focus leaves without a tap", () => {
+    const viewport = stubViewport();
+    const editor = mountEditor();
+    const { dispose, latest } = mountFrame();
+    editor.focus();
+    resizeViewport(viewport, 544, 120);
+
+    editor.blur();
+    resizeViewport(viewport, 844);
+    expect(latest()).toMatchObject({ height: 844, offsetTop: 0, keyboardHeight: 0 });
     dispose();
   });
 

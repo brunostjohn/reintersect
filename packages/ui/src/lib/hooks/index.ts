@@ -25,6 +25,7 @@ import { useTimestamp } from "#lib/hooks/useTimestamp.svelte.js";
 import {
   applyViewportFrame,
   measureViewportFrame,
+  VIEWPORT_FRAME_TRANSITION_MS,
   ViewportFrame,
   type ViewportFrameMeasurement,
 } from "#lib/hooks/viewport-frame.svelte.js";
@@ -60,5 +61,6 @@ export {
   useSkeleton,
   useTimeout,
   useTimestamp,
+  VIEWPORT_FRAME_TRANSITION_MS,
   ViewportFrame,
 };

@@ -2,7 +2,7 @@
   import type { BubbleMenuPluginProps } from "@tiptap/extension-bubble-menu";
   import type { HTMLAttributes } from "svelte/elements";
   import type { TiptapController } from "./createTiptap.svelte";
-  import { cn, IsPhone, KeyboardInset } from "@reintersect/ui";
+  import { cn, IsPhone, KeyboardInset, VIEWPORT_FRAME_TRANSITION_MS } from "@reintersect/ui";
   import { watch } from "runed";
   import { tick, untrack } from "svelte";
   import BubbleMenu from "#svelte/editor/ui/bubbleMenu/BubbleMenu.svelte";
@@ -33,6 +33,7 @@
     ...rest
   }: Props = $props();
 
+  const FRAME_SETTLE_SLACK_MS = 32;
   const isPhone = new IsPhone();
   const keyboardInset = new KeyboardInset();
 
@@ -92,7 +93,9 @@
 
     void tick().then(() => {
       scrollSelection();
-      editorRoot?.ownerDocument.defaultView?.requestAnimationFrame(scrollSelection);
+      const windowRef = editorRoot?.ownerDocument.defaultView;
+      windowRef?.requestAnimationFrame(scrollSelection);
+      windowRef?.setTimeout(scrollSelection, VIEWPORT_FRAME_TRANSITION_MS + FRAME_SETTLE_SLACK_MS);
     });
   };
 

@@ -229,14 +229,4 @@
       scroll-padding-top: var(--mobile-topbar-offset);
     }
   }
-  @media (max-width: 447px) {
-    .app-shell:has(:global([data-post-reply-editor]:focus-within)) > .app-mobile-header {
-      display: none;
-    }
-
-    .app-shell:has(:global([data-post-reply-editor]:focus-within)) > main {
-      padding-top: env(safe-area-inset-top, 0px);
-      scroll-padding-top: env(safe-area-inset-top, 0px);
-    }
-  }
 </style>

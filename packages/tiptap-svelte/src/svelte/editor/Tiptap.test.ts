@@ -13,6 +13,7 @@ vi.mock("@reintersect/ui", () => ({
   KeyboardInset: class MockKeyboardInset {
     scrollPadding = 0;
   },
+  VIEWPORT_FRAME_TRANSITION_MS: 250,
 }));
 
 const mounted: Array<ReturnType<typeof mount>> = [];

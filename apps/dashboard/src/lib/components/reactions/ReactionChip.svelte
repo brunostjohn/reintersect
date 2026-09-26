@@ -246,6 +246,10 @@
     transition: box-shadow 150ms ease-out;
   }
 
+  :global(html[data-keyboard="open"]) .reaction-glass {
+    backdrop-filter: none;
+  }
+
   :global(.dark) .reaction-glass {
     background: linear-gradient(
       to bottom,

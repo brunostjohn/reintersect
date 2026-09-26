@@ -499,11 +499,9 @@ for (const viewport of [
         .poll(() =>
           parent.evaluate((element) => {
             const rect = element.getBoundingClientRect();
-            return (
-              rect.top >= (visualViewport?.offsetTop ?? 0) &&
-              rect.bottom <=
-                (visualViewport?.height ?? innerHeight) + (visualViewport?.offsetTop ?? 0)
-            );
+            const top = visualViewport?.offsetTop ?? 0;
+            const bottom = (visualViewport?.height ?? innerHeight) + top;
+            return Math.round(rect.top) >= top && Math.round(rect.bottom) <= bottom;
           }),
         )
         .toBe(true);

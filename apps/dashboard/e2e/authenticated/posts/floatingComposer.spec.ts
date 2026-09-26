@@ -718,7 +718,7 @@ phoneTest(
     await expect(editor).toBeFocused();
     await expect(editor).toHaveAttribute("data-blur-count", "0");
     await expect(editor).toHaveText("Keep this draft focused");
-    await expect(adminPage.getByTestId("mobile-app-header")).toBeHidden();
+    await expect(adminPage.getByTestId("mobile-app-header")).toBeVisible();
 
     await row
       .getByText("The thread target should remain available after navigation.", { exact: true })

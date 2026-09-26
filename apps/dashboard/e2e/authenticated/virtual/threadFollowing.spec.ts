@@ -243,10 +243,10 @@ test.describe("selected thread following", () => {
     await expect(adminPage.locator("html")).toHaveClass(/dark/u);
     await expectAtComposer(resumedArrival, adminPage);
     await editor(adminPage).focus();
-    await expect(adminPage.getByTestId("mobile-app-header")).toBeHidden();
+    await expect(adminPage.getByTestId("mobile-app-header")).toBeVisible();
     await targetPill(adminPage).click();
     await expect(editor(adminPage)).toBeFocused();
-    await expect(adminPage.getByTestId("mobile-app-header")).toBeHidden();
+    await expect(adminPage.getByTestId("mobile-app-header")).toBeVisible();
     await expectAtComposer(resumedArrival, adminPage);
     await attachScreenshot(adminPage, testInfo, "thread-following-mobile-dark");
     await resumedArrival.getByText("Incoming after resuming", { exact: true }).click();

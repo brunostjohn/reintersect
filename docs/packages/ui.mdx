@@ -307,8 +307,11 @@ the visible area and nothing inside it needs to know a keyboard exists.
   A keyboard counts as open only while an editable element has focus: iOS 26 keeps reporting the
   shrunken `visualViewport` after dismissal, and without this rule the frame stays keyboard-sized
   with a blank band below it. Focus changes re-measure after a short settle delay, never
-  synchronously: a tap that moves focus off the editor must not resize the frame between the
-  touch and the click it synthesises, or the click lands on whatever moved under the finger. The
+  synchronously, and a focus loss caused by a tap holds the last published measurement until that
+  tap's click has landed (or the touch turns into a scroll): iOS reports the dismissed keyboard
+  before it dispatches the click, the scroller clamps its scroll position when the frame grows, and
+  the click would otherwise land on whatever moved under the finger. Focus lost without a touch in
+  flight (the keyboard's Done key, a programmatic blur) follows the keyboard immediately. The
   mobile sidebar blurs the focused editor before it opens for the same reason.
 - `applyViewportFrame(document.documentElement, measurement)` publishes `--viewport-height`,
   `--viewport-offset-top`, `--viewport-safe-bottom` (`env(safe-area-inset-bottom)` while closed,
@@ -319,7 +322,20 @@ the visible area and nothing inside it needs to know a keyboard exists.
   `--viewport-height` and applies `transform: translateY(var(--viewport-offset-top))`. The
   transform is always present, so `body` is always the containing block for every
   `position: fixed` element; every bits-ui and vaul portal targets `body`, so dialogs, drawers,
-  popovers and menus land inside the frame unchanged.
+  popovers and menus land inside the frame unchanged. (Offsetting with `position: relative; top`
+  instead was tried and rejected: it breaks keyboard detection in the stubbed mobile specs and
+  moves fixed geometry in ways the transform does not.) WebKit renders `backdrop-filter`
+  descendants of a translated ancestor as smeared blobs while the pan is non-zero, so
+  `ReactionChip` drops its blur under `html[data-keyboard="open"]`. iOS reports the keyboard's
+  final geometry the moment its animation starts, so on coarse pointers `body` transitions its
+  `height` over `VIEWPORT_FRAME_TRANSITION_MS` (250ms, the keyboard's own curve; `styles.css`
+  carries the same value) while the transform snaps: bottom-anchored composers ride the keyboard
+  up and down instead of jumping. Two consequences: anything that positions from rects must read
+  the live `body` rect during that transition (`floatingReplyPane` does, and pins to the frame
+  bottom while the keyboard is open), and drawer sheets are `overflow: clip`, never
+  `overflow: hidden`, because the editor's caret reveal walks every ancestor and would scroll a
+  sheet that is momentarily taller than the visible band. The editor reveals the caret again once
+  the transition has ended.
 - The root `routes/+layout.svelte` installs the frame, attaches `containViewportPan` to `body`
   while the keyboard is open (it cancels vertical touch moves no inner scroller between the touch
   target and `body` can consume, so a drag on chrome never pans the viewport; scrollers with room
@@ -342,9 +358,17 @@ Rules inside the frame:
   composer transforms, no drawer padding. A translated composer inside an `overflow-hidden` page
   root simply disappears.
 - The shared `Drawer.Root` wrapper defaults `noBodyStyles` and `repositionInputs={false}` so vaul
-  never pins `body` to `position: fixed` or moves inputs itself, and it blurs any focused editor
-  outside the drawer when it opens so the keyboard closes; inputs inside the drawer reopen it and
-  the drawer, being `h-full` of the frame, shrinks with it.
+  never pins `body` to `position: fixed` or moves inputs itself. A drawer opened while an editor
+  outside it has focus choreographs the keyboard: it blurs the editor, waits for the keyboard to
+  close and the frame's height transition to end (`transitionend` on `body`, with a fallback
+  timer), and only then mounts the primitive so the sheet slides in from the real bottom edge.
+  Inputs inside the drawer reopen the keyboard and the drawer, being `h-full` of the frame,
+  shrinks with it. On close the wrapper hands focus back to the displaced editor synchronously
+  (iOS shows the keyboard only inside the gesture; a delayed focus lands without one), hides the
+  sheet and overlay instantly so nothing overlaps the composer while the keyboard rises, and
+  prevents the primitive's close autofocus, which would otherwise move focus to the trigger after
+  the sheet unmounts and drop the keyboard. When the close came from a tap outside the sheet, the
+  restore waits for that tap's click so the tap's own focus change cannot undo it.
 
 `KeyboardInset` remains exported for `@reintersect/tiptap-svelte` until its caret scrolling moves to
 the frame; do not add new consumers.

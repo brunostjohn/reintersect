@@ -33,7 +33,7 @@
 
 {#if isPhone.current}
   <Drawer.Root bind:open fixed repositionInputs={false}>
-    <Drawer.Content class="max-h-[85dvh] overflow-hidden">
+    <Drawer.Content class="max-h-[85dvh] overflow-clip">
       <Drawer.Header class="text-left">
         <Drawer.Title>{m.common_actions_share_conversation()}</Drawer.Title>
         <Drawer.Description>{description}</Drawer.Description>

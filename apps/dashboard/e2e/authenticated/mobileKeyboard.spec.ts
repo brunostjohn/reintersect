@@ -370,7 +370,7 @@ test.describe("Mobile keyboard typing stability", () => {
           await reply.getByRole("textbox").tap();
           await openKeyboard(page);
           await expect(reply.locator("..")).toHaveCSS("padding-bottom", "0px");
-          await expect(page.locator("#main-content")).toHaveCSS("padding-top", "47px");
+          await expect(page.locator("#main-content")).toHaveCSS("padding-top", "103px");
           await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));
 
           await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
@@ -520,7 +520,7 @@ test.describe("Mobile keyboard typing stability", () => {
           await page.screenshot({ path: testInfo.outputPath("mobile-reply-emoji-drawer.png") });
           await page.keyboard.press("Escape");
           await expect(emojiDrawer).toBeHidden();
-          await expect(emoji).toBeFocused();
+          await expect(editor).toBeFocused();
           await emoji.tap();
           await emojiSearch.fill("party popper");
           await openKeyboard(page);
@@ -542,7 +542,7 @@ test.describe("Mobile keyboard typing stability", () => {
           ).toBeFocused();
           await page.keyboard.press("Escape");
           await expect(emojiDrawer).toBeHidden();
-          await expect(emoji).toBeFocused();
+          await expect(editor).toBeFocused();
           await editor.fill("Keep this draft open");
           await editor.blur();
           await page.evaluate(() => (window as unknown as KeyboardWindow).__setKeyboardInset(0));

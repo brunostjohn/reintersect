@@ -102,7 +102,7 @@
         {@render referenceTrigger(_trigger.props, true)}
       {/snippet}
     </Drawer.Trigger>
-    <Drawer.Content class="max-h-[85dvh] overflow-hidden">
+    <Drawer.Content class="max-h-[85dvh] overflow-clip">
       <Drawer.Title class="sr-only">{m.circles_reference_details({ name })}</Drawer.Title>
       <div class="min-h-0 overflow-y-auto pb-6 pt-2">{@render details()}</div>
     </Drawer.Content>

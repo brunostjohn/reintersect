@@ -2,7 +2,9 @@ import { createSubscriber } from "svelte/reactivity";
 
 const PINCH_ZOOM_SCALE_TOLERANCE = 0.01;
 const KEYBOARD_MIN_HEIGHT = 1;
-const FOCUS_SETTLE_MS = 350;
+const VIEWPORT_FOCUS_SETTLE_MS = 350;
+const TAP_CLICK_GRACE_MS = 100;
+export const VIEWPORT_FRAME_TRANSITION_MS = 250;
 
 export interface ViewportFrameMeasurement {
   layoutHeight: number;
@@ -19,6 +21,10 @@ const SERVER_MEASUREMENT: ViewportFrameMeasurement = {
 };
 
 const keyboardSignal = { observed: false, subscribers: 0 };
+const focusHold: {
+  measurement: ViewportFrameMeasurement | null;
+  published: ViewportFrameMeasurement | null;
+} = { measurement: null, published: null };
 
 const layoutViewportHeight = () =>
   Math.max(window.innerHeight, document.documentElement.clientHeight);
@@ -31,12 +37,11 @@ const unzoomedVisualViewport = () => {
   return viewport;
 };
 
-const editableFocused = () => {
-  const active = document.activeElement;
-  if (!(active instanceof HTMLElement)) return false;
+const isEditable = (element: EventTarget | null) =>
+  element instanceof HTMLElement &&
+  (element.isContentEditable || element.matches("input, textarea, select"));
 
-  return active.isContentEditable || active.matches("input, textarea, select");
-};
+const editableFocused = () => isEditable(document.activeElement);
 
 const obscuredHeight = (viewport: VisualViewport) =>
   Math.max(0, layoutViewportHeight() - viewport.height);
@@ -48,7 +53,15 @@ const observeViewportResize = () => {
 };
 
 const settleFocus = () => {
+  focusHold.measurement = null;
   if (!editableFocused()) keyboardSignal.observed = false;
+};
+
+const holdFrameAcrossFocusLoss = () => {
+  if (focusHold.measurement !== null) return;
+  if (!(focusHold.published && focusHold.published.keyboardHeight > 0)) return;
+
+  focusHold.measurement = focusHold.published;
 };
 
 export const measureViewportFrame = (): ViewportFrameMeasurement => {
@@ -85,18 +98,54 @@ export class ViewportFrame {
       settle.timer = setTimeout(() => {
         settleFocus();
         update();
-      }, FOCUS_SETTLE_MS);
+      }, VIEWPORT_FOCUS_SETTLE_MS);
+    };
+    const tap: { pending: boolean; grace: ReturnType<typeof setTimeout> | undefined } = {
+      pending: false,
+      grace: undefined,
+    };
+    const releaseHold = () => {
+      clearTimeout(tap.grace);
+      tap.pending = false;
+      if (focusHold.measurement === null) return;
+
+      focusHold.measurement = null;
+      update();
+    };
+    const onTouchStart = () => {
+      clearTimeout(tap.grace);
+      tap.pending = true;
+    };
+    const onTouchEnd = () => {
+      clearTimeout(tap.grace);
+      tap.grace = setTimeout(() => {
+        tap.pending = false;
+      }, TAP_CLICK_GRACE_MS);
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (tap.pending && isEditable(event.target)) holdFrameAcrossFocusLoss();
+      onFocusChange();
     };
     window.visualViewport?.addEventListener("resize", onViewportResize, { signal });
     window.visualViewport?.addEventListener("scroll", update, { signal });
     window.addEventListener("resize", onViewportResize, { signal });
     document.addEventListener("focusin", onFocusChange, { signal });
-    document.addEventListener("focusout", onFocusChange, { signal });
+    document.addEventListener("focusout", onFocusOut, { signal });
+    document.addEventListener("touchstart", onTouchStart, { capture: true, passive: true, signal });
+    document.addEventListener("touchend", onTouchEnd, { capture: true, passive: true, signal });
+    document.addEventListener("touchmove", releaseHold, { capture: true, passive: true, signal });
+    document.addEventListener("touchcancel", releaseHold, { capture: true, passive: true, signal });
+    document.addEventListener("click", releaseHold, { capture: true, signal });
     return () => {
       clearTimeout(settle.timer);
+      clearTimeout(tap.grace);
       listeners.abort();
       keyboardSignal.subscribers -= 1;
-      if (keyboardSignal.subscribers === 0) keyboardSignal.observed = false;
+      if (keyboardSignal.subscribers === 0) {
+        keyboardSignal.observed = false;
+        focusHold.measurement = null;
+        focusHold.published = null;
+      }
     };
   });
 
@@ -104,7 +153,8 @@ export class ViewportFrame {
     if (typeof window === "undefined") return SERVER_MEASUREMENT;
 
     this.#subscribe();
-    return measureViewportFrame();
+    focusHold.published = focusHold.measurement ?? measureViewportFrame();
+    return focusHold.published;
   }
 
   get height() {

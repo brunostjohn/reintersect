@@ -7,12 +7,13 @@ export const floatingReplyPane = (getElement: () => HTMLElement | null) => {
   let bounds = $state<{ left: number; top: number; bottom: number; width: number }>();
   const measure = (element: HTMLElement) => {
     const rect = element.getBoundingClientRect();
-    const { offsetTop, height, keyboardHeight } = untrack(() => frame.measurement);
+    const frameBottom = document.body.getBoundingClientRect().bottom;
+    const { offsetTop, keyboardHeight } = untrack(() => frame.measurement);
     topInset = Number.parseFloat(getComputedStyle(element).paddingTop) || 0;
     bounds = {
       left: rect.left + element.clientLeft,
       top: rect.top - offsetTop + topInset,
-      bottom: keyboardHeight > 0 ? height : Math.min(rect.bottom - offsetTop, height),
+      bottom: (keyboardHeight > 0 ? frameBottom : Math.min(rect.bottom, frameBottom)) - offsetTop,
       width: element.clientWidth,
     };
   };

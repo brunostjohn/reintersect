@@ -64,7 +64,7 @@
         {@render trigger(props)}
       {/snippet}
     </Drawer.Trigger>
-    <Drawer.Content class="max-h-[60dvh] overflow-hidden">
+    <Drawer.Content class="max-h-[60dvh] overflow-clip">
       <Drawer.Title class="sr-only">{chip.label}</Drawer.Title>
       <div class="pb-6 pt-2">{@render details()}</div>
     </Drawer.Content>

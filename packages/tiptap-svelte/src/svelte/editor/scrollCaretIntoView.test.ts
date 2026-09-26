@@ -16,6 +16,7 @@ vi.mock("@reintersect/ui", () => ({
       return Number(document.documentElement.dataset.keyboardInset ?? 0);
     }
   },
+  VIEWPORT_FRAME_TRANSITION_MS: 250,
 }));
 
 interface ScrollGeometry {

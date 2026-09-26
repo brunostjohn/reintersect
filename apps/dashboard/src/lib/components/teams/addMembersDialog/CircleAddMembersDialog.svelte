@@ -150,7 +150,7 @@
 
 {#if isPhone.current}
   <Drawer.Root open={!!slug && open} onOpenChange={handleOpenChange} fixed repositionInputs={false}>
-    <Drawer.Content class="max-h-[90dvh] overflow-hidden" onClosed={handleClosed}>
+    <Drawer.Content class="max-h-[90dvh] overflow-clip" onClosed={handleClosed}>
       <Drawer.Header class="text-left">
         <Drawer.Title class="pb-3 text-2xl font-bold"
           >{m.circles_add_members_title({ circleName: circleDisplayName })}</Drawer.Title

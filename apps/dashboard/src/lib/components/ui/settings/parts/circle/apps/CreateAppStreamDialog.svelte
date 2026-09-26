@@ -85,7 +85,7 @@
 
 {#if isPhone.current}
   <Drawer.Root {open} {onOpenChange} fixed repositionInputs={false}>
-    <Drawer.Content class="max-h-[90dvh] overflow-hidden border-0">
+    <Drawer.Content class="max-h-[90dvh] overflow-clip border-0">
       <Drawer.Header class="shrink-0 text-left">
         <Drawer.Title>{title}</Drawer.Title>
         <Drawer.Description>{description}</Drawer.Description>

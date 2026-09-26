@@ -1,3 +1,4 @@
+import { measureViewportFrame } from "@reintersect/ui";
 import { flushSync } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { floatingReplyPane } from "./floatingReplyPane.svelte";
@@ -24,6 +25,10 @@ const stubViewport = (height: number) => {
     scale: 1,
   });
   vi.stubGlobal("visualViewport", viewport);
+  vi.spyOn(document.body, "getBoundingClientRect").mockImplementation(() => {
+    const frame = measureViewportFrame();
+    return new DOMRect(0, frame.offsetTop, 400, frame.height);
+  });
   const editor = document.createElement("textarea");
   document.body.append(editor);
   editor.focus();

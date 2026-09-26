@@ -106,7 +106,7 @@
       onClosed={handleClosed}
       onEscapeKeydown={(event) => event.preventDefault()}
       onInteractOutside={(event) => event.preventDefault()}
-      class="isolate left-0 top-0 mt-0 h-full max-h-full w-screen overflow-hidden overscroll-none rounded-none border-0 p-0 [touch-action:pan-y]"
+      class="isolate left-0 top-0 mt-0 h-full max-h-full w-screen overflow-clip overscroll-none rounded-none border-0 p-0 [touch-action:pan-y]"
     >
       <Drawer.Title class="sr-only">{m.common_labels_new_conversation()}</Drawer.Title>
       {#key sessionKey}
