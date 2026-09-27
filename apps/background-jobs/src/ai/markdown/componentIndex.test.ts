@@ -73,7 +73,7 @@ describe("AGENT_RICH_RESPONSES_PROMPT", () => {
     expect(AGENT_RICH_RESPONSES_PROMPT).not.toContain("```");
   });
 
-  it("stays well under the size of the old per-tag catalog", () => {
-    expect(AGENT_RICH_RESPONSES_PROMPT.length).toBeLessThan(7500);
+  it("stays under 7,700 characters with the video tags", () => {
+    expect(AGENT_RICH_RESPONSES_PROMPT.length).toBeLessThan(7700);
   });
 });

@@ -1,13 +1,16 @@
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { JSONContent } from "@tiptap/core";
 import { isDeepStrictEqual } from "node:util";
+import { PrismaService } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { hasAccessToFile } from "@reintersect/effect/services";
 import {
   decodeQuoteAttrs,
   getQuoteNodes,
   hasQuotedMediaNodes,
   projectAnchorText,
-  type QuoteSource,
+  type QuoteConversationSource,
+  type QuoteVideoSource,
   resolveTextAnchor,
 } from "@reintersect/tiptap/isomorphic";
 import { builder } from "@reintersect/zero";
@@ -22,11 +25,21 @@ interface ValidateQuotesOptions {
 }
 
 interface QuoteSourceOptions {
-  readonly source: QuoteSource;
+  readonly source: QuoteConversationSource;
+  readonly ctx: SessionCtx;
+}
+
+interface VideoQuoteOptions {
+  readonly quote: JSONContent;
+  readonly source: QuoteVideoSource;
   readonly ctx: SessionCtx;
 }
 
 const WHITESPACE_RUN_PATTERN = /\s+/gu;
+
+const TRANSCRIPT_CUE_TOLERANCE_MS = 1000;
+
+const TRANSCRIPT_EMBEDS: JSONContent = { type: "doc" };
 
 const normalizeQuotedText = (text: string) =>
   text.toLowerCase().replace(WHITESPACE_RUN_PATTERN, " ").trim();
@@ -73,6 +86,53 @@ const embedsOnlySourceNodes = (quote: JSONContent, sourceContent: JSONContent) =
 
 const changedQuote = () => invalidContent("The quoted text has changed. Select it again.");
 
+const unreadableVideoQuote = () =>
+  invalidContent("Quotes must reference a moment in a video you can read");
+
+const unmatchedTranscript = () =>
+  invalidContent("Quoted text must match the transcript at that moment");
+
+const validateVideoQuote = Effect.fn("quoteValidation.validateVideoQuote")(function* ({
+  quote,
+  source,
+  ctx,
+}: VideoQuoteOptions) {
+  const db = yield* PrismaService;
+
+  yield* hasAccessToFile({ fileId: source.id, memberId: ctx.memberId }).pipe(
+    Effect.catchTags({
+      NotAllowedError: () => Effect.fail(unreadableVideoQuote()),
+      NotFoundError: () => Effect.fail(unreadableVideoQuote()),
+    }),
+  );
+
+  const asset = yield* db.videoAsset.findUnique({
+    where: { fileUploadId: source.id },
+    select: {
+      cues: {
+        where: {
+          startMs: { lte: source.timeMs + TRANSCRIPT_CUE_TOLERANCE_MS },
+          endMs: { gte: source.timeMs - TRANSCRIPT_CUE_TOLERANCE_MS },
+        },
+        select: { text: true },
+      },
+    },
+  });
+  const cues = yield* Option.fromNullable(asset).pipe(
+    Option.map((row) => row.cues),
+    Effect.mapError(unreadableVideoQuote),
+  );
+  const quotedText = normalizeQuotedText(
+    projectAnchorText({ type: "doc", content: quote.content ?? [] }),
+  );
+
+  const matchesTranscript =
+    Array.some(cues, ({ text }) => normalizeQuotedText(text) === quotedText) &&
+    embedsOnlySourceNodes(quote, TRANSCRIPT_EMBEDS);
+
+  if (!matchesTranscript) return yield* unmatchedTranscript();
+});
+
 const loadQuoteSourceContent = Effect.fn("quoteValidation.loadSourceContent")(function* ({
   source,
   ctx,
@@ -114,6 +174,8 @@ const validateQuote = Effect.fn("quoteValidation.validateQuote")(function* (
 
   if (hasQuotedMediaNodes(quote))
     return yield* invalidContent("Quotes cannot contain files or images");
+
+  if (source.kind === "video") return yield* validateVideoQuote({ quote, source, ctx });
 
   const sourceContent = yield* loadQuoteSourceContent({ source, ctx });
   const sourceText = projectAnchorText(sourceContent);

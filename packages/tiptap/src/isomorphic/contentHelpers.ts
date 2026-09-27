@@ -127,6 +127,8 @@ const INTERACTIVE_NODES = [
   "customEmoji",
   "quote",
   "referenceBlock",
+  "video",
+  "videoMoment",
 ] as const;
 const INTERACTIVE_MARKS = ["provenance"] as const;
 
@@ -225,6 +227,13 @@ export const getAuthoredNodes = (
 
   return node.type && types.includes(node.type) ? [...nested, node] : nested;
 };
+
+export const UPLOAD_NODE_TYPES = ["file", "image", "video"] as const;
+
+export const getUploadAssetIds = (content: JSONContent | null | undefined) =>
+  Array.filterMap(getMatchingNodes(content, UPLOAD_NODE_TYPES), (node) =>
+    Schema.decodeUnknownOption(Schema.NonEmptyString)(node.attrs?.id),
+  );
 
 export const getMentionedPersonIds = (
   ...contents: (JSONContent | null | undefined)[]

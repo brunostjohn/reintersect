@@ -98,6 +98,42 @@ const seedPrivateConversation = Effect.fn("test.seedPrivateConversation")(functi
   });
 });
 
+interface SeedUploadOptions {
+  readonly id: string;
+  readonly uploadLocation: "Comment" | null;
+  readonly locationId: string | null;
+}
+
+const seedUpload = Effect.fn("test.seedUpload")(function* ({
+  id,
+  uploadLocation,
+  locationId,
+}: SeedUploadOptions) {
+  const db = yield* PrismaService;
+
+  yield* db.fileUpload.create({
+    data: {
+      id,
+      fileName: "demo.mp4",
+      mimeType: "video/mp4",
+      fileSize: 1024,
+      memberId: BRUNO_MEMBER_ID,
+      bucket: "mux",
+      objectUrl: "mux/demo.mp4",
+      status: "Uploaded",
+      uploadLocation,
+      locationId,
+    },
+  });
+});
+
+const videoSource = (id: string): QuoteSource => ({
+  kind: "video",
+  id,
+  timeMs: 42_000,
+  label: "Demo",
+});
+
 const attributeOne = Effect.fn("test.attributeOne")(function* (source: QuoteSource) {
   yield* seedConversation();
 
@@ -190,6 +226,48 @@ describe("attributeQuotes", () => {
           attributed("Quoting Fabia Becaus's post in another conversation:"),
         );
         expect(JSON.stringify(result)).not.toContain("Salary bands");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "attributes a video quote to the author of the reply holding the upload",
+    () =>
+      Effect.gen(function* () {
+        yield* seedConversation();
+        yield* seedUpload({
+          id: "quote-attribution-video",
+          uploadLocation: "Comment",
+          locationId: REPLY_ID,
+        });
+
+        const result = yield* attributeQuotes({
+          content: doc(quote(videoSource("quote-attribution-video"))),
+          postId: POST_ID,
+        });
+
+        expect(result).toEqual(doc(attributed("Quoting Fabia Becaus's video at 0:42:")));
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the generic caption for a video that is not on a post or reply",
+    () =>
+      Effect.gen(function* () {
+        yield* seedConversation();
+        yield* seedUpload({
+          id: "quote-attribution-loose-video",
+          uploadLocation: null,
+          locationId: null,
+        });
+
+        const result = yield* attributeQuotes({
+          content: doc(quote(videoSource("quote-attribution-loose-video"))),
+          postId: POST_ID,
+        });
+
+        expect(result).toEqual(doc(attributed("Quoting the video at 0:42:")));
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

@@ -39,6 +39,7 @@ const ASSET_SEARCH_INCLUDE = {
   },
   derivative: true,
   member: { select: { organizationId: true } },
+  videoAsset: { select: { durationMs: true } },
 } as const;
 
 type SearchAsset = Prisma.FileUploadGetPayload<{ include: typeof ASSET_SEARCH_INCLUDE }>;
@@ -179,6 +180,7 @@ export const loadAssetDocument = Effect.fn("meilisearch.loadAssetDocument")(func
 
   return Option.map(current, ({ asset, location }) =>
     buildAssetDocument({
+      durationMs: asset.videoAsset?.durationMs ?? undefined,
       location,
       text: derivative,
       thumbnailUrl: thumbnailUrl(fileUploadId, derivative.thumbnailKey),
@@ -204,6 +206,7 @@ export const loadAssetDocumentsPage = Effect.fn("meilisearch.loadAssetDocumentsP
   return {
     documents: Array.map(live, ({ asset, location }) =>
       buildAssetDocument({
+        durationMs: asset.videoAsset?.durationMs ?? undefined,
         location,
         text: asset.derivative,
         thumbnailUrl: thumbnailUrl(asset.id, asset.derivative?.thumbnailKey ?? null),

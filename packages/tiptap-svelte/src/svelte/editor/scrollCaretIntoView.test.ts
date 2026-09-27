@@ -18,6 +18,16 @@ vi.mock("@reintersect/ui", () => ({
   },
   VIEWPORT_FRAME_TRANSITION_MS: 250,
 }));
+vi.mock("@reintersect/ui/video-player", () => ({
+  findActiveCue: vi.fn(),
+  loadMediaElements: vi.fn(async () => undefined),
+  probeVideoFile: vi.fn(),
+  VideoController: class MockVideoController {},
+  VideoPauseOverlay: vi.fn(),
+  VideoReactionMarkers: vi.fn(),
+  VideoSurface: vi.fn(),
+  VideoTranscriptPanel: vi.fn(),
+}));
 
 interface ScrollGeometry {
   top: number;

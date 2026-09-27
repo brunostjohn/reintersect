@@ -6,16 +6,18 @@ import { S3Service } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
+import { videoCleanupDeleters } from "./videoCleanup";
 
 const DELETION_GRACE_PERIOD = Duration.days(7);
 const FILE_CLEANUP_BATCH_SIZE = 100;
-const FileBucketSchema = Schema.Literal("apollo", "aphrodite");
+const FileBucketSchema = Schema.Literal("apollo", "aphrodite", "mux");
 
 const databaseError = (message: string) => new GenericError({ message });
 
 const deleteMarkedFile = Effect.fn("DeletedFileCleanupJob.deleteFile")(function* ({
   db,
   deleteFile,
+  deleteVideoResources,
   file,
 }: DeleteMarkedFileOptions) {
   const bucket = yield* Schema.decodeUnknown(FileBucketSchema)(file.bucket).pipe(
@@ -24,7 +26,15 @@ const deleteMarkedFile = Effect.fn("DeletedFileCleanupJob.deleteFile")(function*
     ),
   );
 
-  yield* deleteFile(file.objectUrl, bucket);
+  yield* deleteVideoResources(file);
+  if (bucket !== "mux") yield* deleteFile(file.objectUrl, bucket);
+  yield* db.videoAsset
+    .deleteMany({ where: { fileUploadId: file.id } })
+    .pipe(
+      Effect.catchTag("PrismaConnectionError", () =>
+        Effect.fail(databaseError("Failed to delete a marked file's video asset.")),
+      ),
+    );
   yield* db.fileUpload
     .updateMany({
       where: { id: file.id, status: "MarkedForDeletion" },
@@ -56,7 +66,7 @@ export const deleteAssetVariants = Effect.fn("DeletedFileCleanupJob.deleteAssetV
   function* ({ fileUploadId, mimeType, orgId }: DeleteAssetVariantsOptions) {
     const { deleteFiles, listKeys } = yield* S3Service;
 
-    if (!isRasterImageMimeType(mimeType)) return;
+    if (!(isRasterImageMimeType(mimeType) || mimeType.startsWith("video/"))) return;
 
     const keys = yield* listKeys({
       bucket: "aphrodite",
@@ -76,7 +86,7 @@ export const deleteAssetVariants = Effect.fn("DeletedFileCleanupJob.deleteAssetV
 
 const reportDeletedFileFailure = Effect.fn("DeletedFileCleanupJob.reportFailure")(function* (
   fileId: string,
-  failure: "database" | "object-storage",
+  failure: "database" | "object-storage" | "video-provider",
 ) {
   yield* Effect.logError("Failed to delete a marked file", {
     failure,
@@ -103,6 +113,7 @@ const deleteMarkedFileSafely = Effect.fn("DeletedFileCleanupJob.deleteFileSafely
   yield* deleteMarkedFile(options).pipe(
     Effect.catchTags({
       GenericError: () => reportDeletedFileFailure(options.file.id, "database"),
+      MuxError: () => reportDeletedFileFailure(options.file.id, "video-provider"),
       S3Error: () => reportDeletedFileFailure(options.file.id, "object-storage"),
     }),
   );
@@ -116,6 +127,7 @@ export const DeletedFileCleanup = createJob({
     const { deleteFile } = yield* S3Service;
     const now = yield* Clock.currentTimeMillis;
 
+    const { deleteVideoResources } = yield* videoCleanupDeleters;
     const cutoff = new Date(now - Duration.toMillis(DELETION_GRACE_PERIOD));
     const files = yield* db.fileUpload
       .findMany({
@@ -127,6 +139,7 @@ export const DeletedFileCleanup = createJob({
           member: { select: { organizationId: true } },
           mimeType: true,
           objectUrl: true,
+          videoAsset: { select: { muxAssetId: true, muxUploadId: true } },
         },
         take: FILE_CLEANUP_BATCH_SIZE,
       })
@@ -137,9 +150,10 @@ export const DeletedFileCleanup = createJob({
       );
 
     yield* Effect.annotateCurrentSpan({ count: files.length });
-    yield* Effect.forEach(files, (file) => deleteMarkedFileSafely({ db, deleteFile, file }), {
-      concurrency: 5,
-      discard: true,
-    });
+    yield* Effect.forEach(
+      files,
+      (file) => deleteMarkedFileSafely({ db, deleteFile, deleteVideoResources, file }),
+      { concurrency: 5, discard: true },
+    );
   }),
 });

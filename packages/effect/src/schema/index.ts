@@ -37,4 +37,5 @@ export * from "./singleLineText";
 export * from "./teamBookmark";
 export * from "./uiMessage";
 export * from "./validators";
+export * from "./videoMoments";
 export * from "./webPushPayload";

@@ -9,6 +9,16 @@ import { renderStaticHTML } from "./staticRenderCache";
 vi.mock("@reintersect/ui", () => ({
   cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
 }));
+vi.mock("@reintersect/ui/video-player", () => ({
+  findActiveCue: vi.fn(),
+  loadMediaElements: vi.fn(async () => undefined),
+  probeVideoFile: vi.fn(),
+  VideoController: class MockVideoController {},
+  VideoPauseOverlay: vi.fn(),
+  VideoReactionMarkers: vi.fn(),
+  VideoSurface: vi.fn(),
+  VideoTranscriptPanel: vi.fn(),
+}));
 
 const emoji = (name: string): JSONContent => ({ type: "emoji", attrs: { name } });
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
+  import type { VideoReactionPickerArgs } from "@reintersect/ui/video-player";
   import type { JSONContent } from "@tiptap/core";
   import type { ExecuteSource } from "$lib/analytics/types";
   import type { ConversationEvent } from "$lib/components/teams/postView/types";
@@ -53,6 +54,7 @@
   } from "$lib/components/teams/postView/postExecuteState.svelte";
   import { providePostReferenceHost } from "$lib/components/teams/postView/postReferenceHost.svelte";
   import { providePostUnread } from "$lib/components/teams/postView/postUnread.svelte";
+  import { providePostVideo } from "$lib/components/teams/postView/providePostVideo.svelte";
   import { provideQuoteComposer } from "$lib/components/teams/postView/quoteComposer.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
   import ReplySkeleton from "$lib/components/teams/postView/ReplySkeleton.svelte";
@@ -68,7 +70,9 @@
   import TextReactionMarkers from "$lib/components/textReactions/TextReactionMarkers.svelte";
   import { usePostTextReactions } from "$lib/components/textReactions/usePostTextReactions.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
+  import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
   import { ZeroVirtualList, type ZeroVirtualListController } from "$lib/components/zero";
+  import { reactionKeyForPick } from "$lib/customEmoji";
   import { useNotificationRead, usePermalinkHash, usePostPresence } from "$lib/hooks";
   import { actorIdentity, isOwnedBy } from "$lib/identity/actorIdentity";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
@@ -95,6 +99,8 @@
   provideDecisionContext(() => ({ post, decision: decisions.decision }));
   providePostReferenceHost(() => post.id);
   const decisionPermalink = useDecisionPermalink(() => decisions.decision !== null);
+
+  providePostVideo(() => post, videoReactionPicker);
 
   let controller =
     $state.raw<ZeroVirtualListController<ConversationEvent, { id: string; sortPath: string }>>();
@@ -151,12 +157,8 @@
   const presence = usePostPresence(() => post.id, { viewing: true });
   let resolveDialogOpen = $state(false);
   const openResolveDialog = () => {
-    if (decisions.decided) {
-      updateDecisionDialogOpen = true;
-      return;
-    }
-
-    resolveDialogOpen = true;
+    if (decisions.decided) updateDecisionDialogOpen = true;
+    else resolveDialogOpen = true;
   };
   let deleteDialogOpen = $state(false);
   let updateDecisionDialogOpen = $state(false);
@@ -198,9 +200,7 @@
 
     const frames = { id: 0 };
     frames.id = requestAnimationFrame(() => {
-      frames.id = requestAnimationFrame(() => {
-        painted = true;
-      });
+      frames.id = requestAnimationFrame(() => (painted = true));
     });
     return () => cancelAnimationFrame(frames.id);
   });
@@ -211,8 +211,13 @@
   );
 </script>
 
-{#snippet edgeCover(edge: "start" | "end")}
-  <div aria-hidden="true" data-virtual-edge-cover={edge} class="absolute inset-0"></div>
+{#snippet videoReactionPicker({ onSelect, fullWidth }: VideoReactionPickerArgs)}
+  <WorkspaceEmojiPicker
+    {fullWidth}
+    surface="reaction"
+    teamId={post.teamId}
+    onPick={(pick) => onSelect(reactionKeyForPick(pick))}
+  />
 {/snippet}
 
 <Header {post} {teamSlug} />
@@ -329,9 +334,7 @@
           <AgentRunsBlock postId={post.id} teamId={post.teamId} />
           <PostResources postId={post.id} />
           <ConversationNudge {nudges} kind="execute" />
-        {/if}
 
-        {#if !isEditing}
           <div class="flex flex-wrap items-center gap-0">
             <PostReactionList {post} hideTooltipOnPhone />
             <Actions
@@ -370,7 +373,7 @@
   </div>
 
   {#if startCovered}
-    {@render edgeCover("start")}
+    <div aria-hidden="true" data-virtual-edge-cover="start" class="absolute inset-0"></div>
   {/if}
 </article>
 
@@ -421,9 +424,7 @@
     />
   {/snippet}
   {#snippet permalinkNotFound()}
-    <p class="p-8 text-center text-muted-foreground">
-      {m.circles_post_reply_not_found()}
-    </p>
+    <p class="p-8 text-center text-muted-foreground">{m.circles_post_reply_not_found()}</p>
   {/snippet}
 
   {#snippet listSkeleton()}

@@ -12,8 +12,8 @@ import type {
   SearchCategory,
   SearchResult,
 } from "./types";
-import { hasActorIdentitySource } from "@reintersect/effect/clientUtils";
 import { m } from "@reintersect/copy/messages";
+import { hasActorIdentitySource } from "@reintersect/effect/clientUtils";
 import { queries } from "@reintersect/zero";
 import { SEARCH_TERM_MAX_LENGTH } from "@reintersect/zero/helpers";
 import { Match, Option } from "effect";
@@ -194,6 +194,7 @@ const assetKindOf = (mimeType: string): AssetKind => {
   if (mimeType.startsWith("image/")) return "image";
   if (mimeType === "application/pdf") return "pdf";
   if (mimeType.startsWith("text/")) return "text";
+  if (mimeType.toLowerCase().startsWith("video/")) return "video";
 
   return "other";
 };

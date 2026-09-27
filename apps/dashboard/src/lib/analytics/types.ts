@@ -156,6 +156,19 @@ export interface ConversationNudgeEventProperties {
 
 export type ReferenceDisplay = "link" | "chip" | "block";
 
+export type VideoSurface = "post" | "reply" | "agent_chat" | "other";
+
+export type VideoUploadEditorSurface = "posts" | "comments" | "messages" | "unknown";
+
+export type VideoUploadFailureCategory =
+  | "create_rejected"
+  | "network"
+  | "upload_rejected"
+  | "complete_failed"
+  | "unknown";
+
+export type VideoUploadSizeBucket = "lt_100mb" | "lt_500mb" | "lt_1gb" | "lt_2gb";
+
 export interface FrontendAnalyticsEventProperties {
   image_link_paste_completed: {
     source: "direct" | "giphy" | "tenor" | "klipy";
@@ -203,6 +216,36 @@ export interface FrontendAnalyticsEventProperties {
   post_thread_follow_requested: {
     post_id: string;
     source: "reply" | "target_pill";
+  };
+  video_played: {
+    file_upload_id: string;
+    video_surface: VideoSurface;
+    start_source: "controls" | "moment_chip" | "permalink" | "transcript";
+    duration_ms: number | null;
+  };
+  video_moment_reply_started: {
+    file_upload_id: string;
+    post_id: string;
+    target: "post_composer" | "thread_composer";
+    time_ms: number;
+    source: "overlay" | "transcript_quote" | "transcript_reply";
+  };
+  video_moment_reaction_selected: {
+    file_upload_id: string;
+    emoji: string;
+    action: ReactionAction;
+    source: "overlay_quick" | "overlay_picker" | "marker_panel";
+  };
+  video_transcript_opened: {
+    file_upload_id: string;
+    video_surface: VideoSurface;
+    cue_count: number;
+  };
+  video_upload_failed: {
+    editor_surface: VideoUploadEditorSurface;
+    failure_category: VideoUploadFailureCategory;
+    retryable: boolean;
+    size_bucket: VideoUploadSizeBucket;
   };
   post_navigation_requested: {
     post_id: string;

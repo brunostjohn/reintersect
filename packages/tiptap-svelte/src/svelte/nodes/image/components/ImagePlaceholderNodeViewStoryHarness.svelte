@@ -5,6 +5,7 @@
   import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
   import { Editor as TiptapEditor } from "@tiptap/core";
   import { StarterKit } from "@tiptap/starter-kit";
+  import { Either } from "effect";
   import { getAllContexts, onDestroy, untrack } from "svelte";
   import { FileHandler } from "#svelte/nodes/file/fileHandler.ts";
   import { UPLOAD_PROVIDER_CONTEXT_KEY } from "#svelte/nodes/file/uploadProviderContext.ts";
@@ -58,6 +59,12 @@
         fileName: "image.png",
         mimeType: "image/png",
       }),
+    },
+    videoUpload: {
+      create: async () =>
+        Either.right({ fileUploadId: "video", uploadId: "upload", uploadUrl: "" }),
+      complete: async () => Either.right({ status: "Preparing" }),
+      onFailed: () => {},
     },
   };
 

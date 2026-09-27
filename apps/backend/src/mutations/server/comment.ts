@@ -6,6 +6,7 @@ import { looksLikeQuestion } from "@reintersect/effect/questionGrammar";
 import { Cuid2Schema, UlidSchema } from "@reintersect/effect/schema";
 import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { builder } from "@reintersect/zero";
@@ -265,6 +266,7 @@ export const commentServerMutators = {
           comment_id: id,
           post_id: postId,
           quote_count: quoteCount,
+          video_moment_count: getMatchingNodes(content, "videoMoment").length,
           $set_once: { first_comment_at: new Date() },
         }),
         scheduleActivation(activationEvent, userId),

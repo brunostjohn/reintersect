@@ -44,6 +44,20 @@ describe("Quote validation", () => {
     }),
   );
 
+  it.effect("accepts a quote of a video moment", () =>
+    Effect.gen(function* () {
+      const document = documentWith(
+        quoteNode({
+          source: { kind: "video", id: "upload-1", timeMs: 42_000, label: "Demo" },
+          anchor,
+          content: [quotedParagraph],
+        }),
+      );
+
+      expect(yield* validateTiptapDocument({ type: "comments", document })).toEqual(document);
+    }),
+  );
+
   it.effect("rejects quotes outside posts and comments", () =>
     Effect.forEach(["messages", "agentPrompt"] as const, (type) =>
       validateTiptapDocument({
@@ -61,6 +75,16 @@ describe("Quote validation", () => {
       documentWith({
         type: "quote",
         attrs: { source: { kind: "decision", id: "" }, anchor },
+        content: [quotedParagraph],
+      }),
+    ).pipe(Effect.map((message) => expect(message).toContain("attrs"))),
+  );
+
+  it.effect("reports a video quote without its moment", () =>
+    issueMessage(
+      documentWith({
+        type: "quote",
+        attrs: { source: { kind: "video", id: "upload-1" }, anchor },
         content: [quotedParagraph],
       }),
     ).pipe(Effect.map((message) => expect(message).toContain("attrs"))),

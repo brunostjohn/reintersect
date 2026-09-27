@@ -9,6 +9,8 @@ import ImageNode from "#svelte/nodes/image/components/ImageNode.svelte";
 import MentionNode from "#svelte/nodes/mention/MentionNode.svelte";
 import QuoteNode from "#svelte/nodes/quote/QuoteNode.svelte";
 import ReferenceBlockNode from "#svelte/nodes/referenceBlock/ReferenceBlockNode.svelte";
+import VideoNode from "#svelte/nodes/video/components/VideoNode.svelte";
+import VideoMomentNode from "#svelte/nodes/videoMoment/VideoMomentNode.svelte";
 import { StaticNodeViewWrapper } from "./components";
 import {
   planRenderSegments,
@@ -63,5 +65,22 @@ export const interactiveNodeRenderers: Record<
     createRender(QuoteNode, { attrs: node.attrs }).slot(
       ...planRenderSegments(sanitizeRenderConfigs(children)).collapsedChildren,
     ),
+  ),
+  video: createNodeViewRenderer(({ node }) =>
+    createRender(VideoNode, {
+      id: node.attrs.id,
+      title: node.attrs.title,
+      size: node.attrs.size,
+      type: node.attrs.type,
+      durationMs: node.attrs.durationMs,
+      aspectRatio: node.attrs.aspectRatio,
+    }),
+  ),
+  videoMoment: createNodeViewRenderer(({ node }) =>
+    createRender(VideoMomentNode, {
+      assetId: node.attrs.assetId,
+      timeMs: node.attrs.timeMs,
+      label: node.attrs.label,
+    }),
   ),
 };

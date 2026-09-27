@@ -6,6 +6,7 @@
     MaybeStaticContent,
     READ_ONLY_RICH_TEXT_CONFIG,
     setRichContentInteractive,
+    setVideoMomentActions,
   } from "@reintersect/tiptap-svelte";
   import { Badge, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { SUBREPLY_IMAGE_COLUMN } from "$lib/attachments/imageSources";
@@ -15,6 +16,7 @@
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import { newReplyIndicatorExit } from "$lib/components/teams/postView/newReplyIndicator.svelte";
   import { provideReplyReferenceHost } from "$lib/components/teams/postView/postReferenceHost.svelte";
+  import { usePostVideoMoments } from "$lib/components/teams/postView/postVideoMoments.svelte";
   import ReplyActions from "$lib/components/teams/postView/ReplyActions.svelte";
   import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";
   import ReplyReactionList from "$lib/components/teams/postView/ReplyReactionList.svelte";
@@ -43,6 +45,19 @@
   const interactive = useRowInteractive(() => rowElement);
   const hover = useHover(() => interactive.ready);
   setRichContentInteractive(() => interactive.ready);
+
+  const videoMoments = usePostVideoMoments();
+  if (videoMoments) {
+    setVideoMomentActions(
+      videoMoments.actionsFor({
+        kind: "thread",
+        get rootReplyId() {
+          return reply.repliesToId ?? reply.id;
+        },
+      }),
+    );
+  }
+
   const seen = useCommentReadObserver(
     () => reply,
     () => interactive.ready,

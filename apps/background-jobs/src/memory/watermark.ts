@@ -4,7 +4,10 @@ import { createHash } from "node:crypto";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, HashSet, Option, pipe } from "effect";
-import { MEMORY_ATTACHMENT_DERIVATIVE_SELECT } from "#memory/sourceAttachments";
+import {
+  MEMORY_ATTACHMENT_DERIVATIVE_SELECT,
+  MEMORY_ATTACHMENT_VIDEO_SELECT,
+} from "#memory/sourceAttachments";
 import { clip } from "#memory/transcript";
 
 export const MEMORY_WINDOW_MAX_EVENTS = 200;
@@ -36,6 +39,7 @@ export const MEMORY_EVENT_SELECT = {
               status: true,
               objectUrl: true,
               derivative: { select: MEMORY_ATTACHMENT_DERIVATIVE_SELECT },
+              videoAsset: { select: MEMORY_ATTACHMENT_VIDEO_SELECT },
             },
           },
         },

@@ -43,6 +43,7 @@ export const makeTransformImageDatabase = (db: PrismaService): TransformImageDat
           mimeType: true,
           objectUrl: true,
           status: true,
+          videoAsset: { select: { durationMs: true, playbackId: true, status: true } },
           width: true,
         },
       })

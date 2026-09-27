@@ -1,0 +1,77 @@
+enum VideoAssetStatus {
+  Uploading
+  Preparing
+  Ready
+  Errored
+}
+
+enum VideoTranscriptStatus {
+  None
+  Pending
+  Ready
+  Failed
+}
+
+enum VideoStaticRenditionStatus {
+  Pending
+  Ready
+  Skipped
+  Errored
+}
+
+model VideoAsset {
+  fileUploadId          String                     @id
+  fileUpload            FileUpload                 @relation(fields: [fileUploadId], references: [id], onDelete: Cascade)
+  orgId                 String
+  organization          Organization               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  muxUploadId           String?                    @unique
+  muxAssetId            String?                    @unique
+  playbackId            String?
+  status                VideoAssetStatus           @default(Uploading)
+  errorMessage          String?
+  durationMs            Int?
+  aspectRatio           String?
+  resolutionTier        String?
+  transcriptStatus      VideoTranscriptStatus      @default(Pending)
+  transcriptTrackId     String?
+  staticRenditionStatus VideoStaticRenditionStatus @default(Pending)
+  cues                  VideoAssetTranscriptCue[]
+  reactions             VideoMomentReaction[]
+  createdAt             DateTime                   @default(now())
+  updatedAt             DateTime                   @updatedAt
+
+  @@index([orgId])
+  @@index([status, updatedAt])
+  @@index([transcriptStatus, updatedAt])
+}
+
+model VideoAssetTranscriptCue {
+  id           String     @id @default(cuid())
+  fileUploadId String
+  videoAsset   VideoAsset @relation(fields: [fileUploadId], references: [fileUploadId], onDelete: Cascade)
+  seq          Int
+  startMs      Int
+  endMs        Int
+  text         String
+
+  @@unique([fileUploadId, seq])
+  @@index([fileUploadId, startMs])
+}
+
+model VideoMomentReaction {
+  id           String       @id
+  fileUploadId String
+  videoAsset   VideoAsset   @relation(fields: [fileUploadId], references: [fileUploadId], onDelete: Cascade)
+  orgId        String
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  memberId     String
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  emoji        String
+  timeMs       Int
+  createdAt    DateTime     @default(now())
+
+  @@unique([fileUploadId, memberId, emoji, timeMs])
+  @@index([fileUploadId])
+  @@index([orgId])
+  @@index([memberId])
+}

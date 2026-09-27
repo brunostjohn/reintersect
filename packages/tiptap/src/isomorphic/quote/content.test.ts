@@ -2,7 +2,12 @@ import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
 import { documentNode, paragraphNode, textNode, textParagraphNode } from "../contentBuilders";
 import { quoteNode } from "./attrs";
-import { getQuoteSources, hasQuotedMediaNodes, quoteContentBlocks } from "./content";
+import {
+  getQuoteSources,
+  hasQuotedMediaNodes,
+  makeVideoQuoteNode,
+  quoteContentBlocks,
+} from "./content";
 
 const anchor = { exact: "Ship it", prefix: "", suffix: "", start: 0 };
 const source = { kind: "post", id: "post-1" } as const;
@@ -103,5 +108,24 @@ describe("getQuoteSources", () => {
       source,
       { kind: "reply", id: "reply-1" },
     ]);
+  });
+});
+
+describe("makeVideoQuoteNode", () => {
+  it("quotes a transcript line with the video moment as its source", () => {
+    expect(
+      makeVideoQuoteNode({
+        assetId: "upload-1",
+        timeMs: 42_000,
+        label: "Demo",
+        text: "The second screen loses people.",
+      }),
+    ).toEqual(
+      quoteNode({
+        source: { kind: "video", id: "upload-1", timeMs: 42_000, label: "Demo" },
+        anchor: { exact: "The second screen loses people.", prefix: "", suffix: "", start: 0 },
+        content: [textParagraphNode("The second screen loses people.")],
+      }),
+    );
   });
 });

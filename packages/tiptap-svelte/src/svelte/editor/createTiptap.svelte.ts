@@ -3,7 +3,7 @@ import type { Attachment } from "svelte/attachments";
 import type { EditorDerivedRef } from "./editorDerived.svelte";
 import type { ExtensionType, TiptapConfig, TiptapFocusPosition } from "./types";
 import { m } from "@reintersect/copy/messages";
-import { Editor, resolveFocusPosition } from "@tiptap/core";
+import { Editor, isAndroid, isiOS, resolveFocusPosition } from "@tiptap/core";
 import { getAllContexts, onDestroy } from "svelte";
 import {
   IMAGE_GALLERY_CONTEXT_KEY,
@@ -208,12 +208,16 @@ export class TiptapController {
 
   #focusOnFirstAttach(position: "start" | "end" | "all" | number): void {
     const { view } = this.#editor;
+    const attachedElement = this.#attachedElement;
     const selection = resolveFocusPosition(this.#editor.state.doc, position);
 
     if (selection) view.dispatch(this.#editor.state.tr.setSelection(selection));
-    view.focus();
+    if (isiOS() || isAndroid()) view.focus();
     requestAnimationFrame(() => {
-      if (this.#attachedElement && !this.#destroyed) this.#editor.commands.scrollIntoView();
+      if (this.#attachedElement !== attachedElement || this.#destroyed) return;
+
+      view.focus();
+      this.#editor.commands.scrollIntoView();
     });
   }
 

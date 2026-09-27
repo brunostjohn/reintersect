@@ -5,6 +5,7 @@ import { AttioTestLayer } from "#testFixtures/attio";
 import { ExpoTestLayer } from "#testFixtures/expo";
 import { LoopsTestLayer } from "#testFixtures/loops";
 import { MeilisearchTestLayer } from "#testFixtures/meilisearch";
+import { MuxTestLayer } from "#testFixtures/mux";
 import { RecentActivityTestLayer } from "#testFixtures/recentActivity";
 import { RedisTestLayer } from "#testFixtures/redis";
 import { ResendTestLayer } from "#testFixtures/resend";
@@ -20,6 +21,7 @@ export const TestLayer = Layer.mergeAll(
   ExpoTestLayer,
   LoopsTestLayer,
   MeilisearchTestLayer,
+  MuxTestLayer,
   RecentActivityTestLayer,
   RedisTestLayer,
   ResendTestLayer,

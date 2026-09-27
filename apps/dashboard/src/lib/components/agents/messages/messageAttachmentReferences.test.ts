@@ -14,6 +14,17 @@ describe("referencedAttachmentIds", () => {
     expect([...ids]).toEqual(["file_1", "file_2"]);
   });
 
+  it("collects Video asset ids alongside FileDownload attachment ids", () => {
+    const ids = referencedAttachmentIds([
+      textPart('<Video assetId="video_1" start={83} />'),
+      textPart(
+        '<FileDownload attachmentId="file_1" /> and <VideoMoment assetId="video_2" time="4" />',
+      ),
+    ]);
+
+    expect([...ids]).toEqual(["video_1", "file_1"]);
+  });
+
   it("ignores non-text parts and unrelated tags", () => {
     const ids = referencedAttachmentIds([
       textPart('<Image attachmentId="file_3" />'),

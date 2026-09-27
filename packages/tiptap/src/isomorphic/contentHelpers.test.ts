@@ -13,6 +13,7 @@ import {
   getMentionedPersonIds,
   getMentionedPostIds,
   getReferenceNodes,
+  getUploadAssetIds,
   hasInteractiveNode,
   hasPlaceholderNode,
   proseText,
@@ -411,12 +412,41 @@ describe("contentHelpers", () => {
       ).toBe(true);
     });
 
+    it("treats videos and video moments as interactive", () => {
+      expect(hasInteractiveNode(documentNode([{ type: "video" }]))).toBe(true);
+      expect(
+        hasInteractiveNode(
+          documentNode([{ content: [{ type: "videoMoment" }], type: "paragraph" }]),
+        ),
+      ).toBe(true);
+    });
+
     it("does not treat placeholders as interactive nodes", () => {
       expect(
         hasInteractiveNode(
-          documentNode([{ type: "imagePlaceholder" }, { type: "filePlaceholder" }]),
+          documentNode([
+            { type: "imagePlaceholder" },
+            { type: "filePlaceholder" },
+            { type: "videoPlaceholder" },
+          ]),
         ),
       ).toBe(false);
+    });
+  });
+
+  describe("getUploadAssetIds", () => {
+    it("collects the id of every file, image and video, nested or not", () => {
+      const content = documentNode([
+        { attrs: { id: "file-1" }, type: "file" },
+        { content: [{ attrs: { id: "image-1" }, type: "image" }], type: "blockquote" },
+        { attrs: { id: "video-1" }, type: "video" },
+        { attrs: { id: "placeholder-1" }, type: "videoPlaceholder" },
+        { attrs: { id: "upload-1", timeMs: 0, label: "" }, type: "videoMoment" },
+        { attrs: { id: null }, type: "image" },
+      ]);
+
+      expect(getUploadAssetIds(content)).toEqual(["file-1", "image-1", "video-1"]);
+      expect(getUploadAssetIds(undefined)).toEqual([]);
     });
   });
 
@@ -432,6 +462,7 @@ describe("contentHelpers", () => {
           documentNode([{ content: [{ type: "filePlaceholder" }], type: "paragraph" }]),
         ),
       ).toBe(true);
+      expect(hasPlaceholderNode(documentNode([{ type: "videoPlaceholder" }]))).toBe(true);
     });
   });
 

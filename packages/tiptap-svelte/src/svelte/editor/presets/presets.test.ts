@@ -5,6 +5,16 @@ import { describe, expect, it, vi } from "vitest";
 import { getPresetExtensions } from "./presets";
 
 vi.mock("@reintersect/ui", () => ({}));
+vi.mock("@reintersect/ui/video-player", () => ({
+  findActiveCue: vi.fn(),
+  loadMediaElements: vi.fn(async () => undefined),
+  probeVideoFile: vi.fn(),
+  VideoController: class MockVideoController {},
+  VideoPauseOverlay: vi.fn(),
+  VideoReactionMarkers: vi.fn(),
+  VideoSurface: vi.fn(),
+  VideoTranscriptPanel: vi.fn(),
+}));
 
 describe("editor presets", () => {
   it.each(TiptapContentTypeSchema.literals)(

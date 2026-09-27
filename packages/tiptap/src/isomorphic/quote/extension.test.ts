@@ -88,6 +88,27 @@ describe("Quote node", () => {
     expect(html).toContain('href="#conversation-post-1"');
   });
 
+  it("links a quoted video moment to its player search and captions the time", () => {
+    const videoDocument: JSONContent = {
+      type: "doc",
+      content: [
+        quoteNode({
+          source: { kind: "video", id: "upload-1", timeMs: 42_000, label: "Demo" },
+          anchor,
+          content: [{ type: "paragraph", content: [{ type: "text", text: "Ship it" }] }],
+        }),
+      ],
+    };
+    const html = generateHTML(videoDocument, extensions);
+
+    expect(html).toContain('href="?video=upload-1&amp;t=42"');
+    expect(html).toContain('aria-label="Play this moment"');
+    expect(generateJSON(html, extensions)).toEqual(videoDocument);
+    expect(generateText(videoDocument, extensions)).toBe(
+      "> Quoting the video at 0:42:\n> Ship it\n",
+    );
+  });
+
   it("renders malformed attrs without a source link", () => {
     const html = generateHTML(
       {

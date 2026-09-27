@@ -40,6 +40,16 @@ vi.mock("runed", async (importOriginal) => ({
   ...(await importOriginal<typeof import("runed")>()),
   useResizeObserver: () => undefined,
 }));
+vi.mock("@reintersect/ui/video-player", () => ({
+  findActiveCue: vi.fn(),
+  loadMediaElements: vi.fn(async () => undefined),
+  probeVideoFile: vi.fn(),
+  VideoController: class MockVideoController {},
+  VideoPauseOverlay: vi.fn(),
+  VideoReactionMarkers: vi.fn(),
+  VideoSurface: vi.fn(),
+  VideoTranscriptPanel: vi.fn(),
+}));
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 vi.mock("@sentry/svelte", () => ({ captureException: vi.fn() }));
 vi.mock("./MentionShell.svelte", () => import("./MentionShell.test.svelte"));

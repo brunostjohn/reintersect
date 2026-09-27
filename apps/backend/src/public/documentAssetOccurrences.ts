@@ -38,7 +38,7 @@ export const inspectDocumentAsset = Effect.fn("reintersectApi.document.inspectAs
 
   return {
     id,
-    kind: occurrence.node.type as "file" | "image",
+    kind: occurrence.node.type as DocumentAssetOccurrence["kind"],
     path: occurrence.path,
   } satisfies DocumentAssetOccurrence;
 });

@@ -35,6 +35,7 @@ const attachment = (
     mimeType: "image/png",
     objectUrl: `org-1/uploads/asset-${position}.png`,
     status: "Uploaded",
+    videoAsset: null,
     ...overrides,
   },
 });

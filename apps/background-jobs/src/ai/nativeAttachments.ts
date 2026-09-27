@@ -2,6 +2,7 @@ import type { ModelDetails } from "@reintersect/effect/schema";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { neutralizeSystemMetadataSentinel } from "@reintersect/effect/utils";
 import { Array, Effect, Option } from "effect";
+import { videoAttachmentParts } from "#ai/videoAttachmentParts";
 import { assetKind, TEXT_ASSET_MAX_BYTES } from "#assets/assetDocument";
 import { type ModelInputFile, readModelInputImage } from "#assets/modelInputImage";
 
@@ -40,18 +41,24 @@ interface NativeAttachmentPartsOptions {
   readonly orgId: string;
   readonly candidates: ReadonlyArray<NativeAttachmentCandidate>;
   readonly modelDetails: ModelDetails | undefined;
+  readonly codingEnabled: boolean;
 }
 
 export const nativeAttachmentParts = Effect.fn("ai.nativeAttachmentParts")(function* ({
   orgId,
   candidates,
   modelDetails,
+  codingEnabled,
 }: NativeAttachmentPartsOptions) {
   const s3 = yield* S3Service;
 
+  const [nonVideos, videos] = Array.partition(
+    candidates,
+    ({ fileUpload }) => assetKind(fileUpload.mimeType) === "video",
+  );
   const supportsImage = modelDetails?.inputModalities?.includes("image") === true;
   const supportsPdf = modelDetails?.inputModalities?.includes("pdf") === true;
-  const supported = candidates
+  const supported = nonVideos
     .filter(
       ({ fileUpload }) =>
         (supportsImage && fileUpload.mimeType.startsWith("image/")) ||
@@ -85,8 +92,13 @@ export const nativeAttachmentParts = Effect.fn("ai.nativeAttachmentParts")(funct
     }),
   );
   const [mediaParts, textParts] = Array.partition(parts, ({ type }) => type === "text");
+  const videoParts = yield* videoAttachmentParts({ videos, codingEnabled });
 
-  return { selected, parts: [...textParts, ...mediaParts] };
+  return {
+    selected: [...selected, ...videoParts.selected],
+    parts: [...textParts, ...videoParts.parts, ...mediaParts],
+    video: videoParts.video,
+  };
 });
 
 interface CaptureNativeAttachmentsIncludedOptions {
@@ -98,6 +110,7 @@ interface CaptureNativeAttachmentsIncludedOptions {
   readonly candidates: ReadonlyArray<NativeAttachmentCandidate>;
   readonly attached: ReadonlyArray<NativeAttachmentCandidate>;
   readonly selectionAfterCompaction: boolean;
+  readonly video: { readonly transcriptCount: number; readonly pendingCount: number };
 }
 
 export const captureNativeAttachmentsIncluded = Effect.fn("ai.captureNativeAttachmentsIncluded")(
@@ -110,6 +123,7 @@ export const captureNativeAttachmentsIncluded = Effect.fn("ai.captureNativeAttac
     candidates,
     attached,
     selectionAfterCompaction,
+    video,
   }: CaptureNativeAttachmentsIncludedOptions) {
     const analytics = yield* Effect.serviceOption(AnalyticsService);
 
@@ -134,6 +148,8 @@ export const captureNativeAttachmentsIncluded = Effect.fn("ai.captureNativeAttac
             ).length,
             omitted_count: candidates.length - attached.length,
             selection_after_compaction: selectionAfterCompaction,
+            video_transcript_count: video.transcriptCount,
+            video_pending_count: video.pendingCount,
           })
           .pipe(Effect.ignore),
     });

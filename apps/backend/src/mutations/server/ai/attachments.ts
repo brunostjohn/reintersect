@@ -10,9 +10,10 @@ import {
   messageAttachmentAnalytics,
   upsertMessageAttachments,
 } from "@reintersect/zero/mutations";
-import { Array, Effect, HashMap, HashSet, Option } from "effect";
+import { Array, Effect, HashMap, HashSet, Option, pipe } from "effect";
 import { scheduleAssetSync } from "#meilisearchSync";
 import { finalizedAttachmentKey, unfinishedAttachmentKey } from "#services/agentAttachmentTypes";
+import { isVideoUpload, scheduleVideoIngest } from "#videoIngest";
 
 export interface FinalizedAttachmentsOptions {
   readonly attachmentIds: readonly string[];
@@ -181,5 +182,10 @@ export const commitMessageAttachments = Effect.fn("ai.commitMessageAttachments")
         messageAttachmentAnalytics({ files, conversationId, userMessageId }),
       ),
     ...Array.map(attachmentIds, scheduleAssetSync),
+    ...pipe(
+      files,
+      Array.filter((file) => isVideoUpload(file.mimeType)),
+      Array.map((file) => scheduleVideoIngest(file.id)),
+    ),
   );
 });

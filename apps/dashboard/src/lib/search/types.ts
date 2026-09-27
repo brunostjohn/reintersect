@@ -95,6 +95,7 @@ export interface FileSearchResult extends SearchResultBase<"file"> {
   circleSlug?: string;
   circleName?: string;
   thumbnailUrl?: string;
+  durationMs?: number;
 }
 
 export interface AgentConversationSearchResult extends SearchResultBase<"agentConversation"> {

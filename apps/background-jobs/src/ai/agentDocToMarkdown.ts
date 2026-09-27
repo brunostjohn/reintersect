@@ -6,33 +6,53 @@ import {
   quoteCaption,
   serializeAgentMention,
 } from "@reintersect/tiptap/isomorphic";
-import { Either, Option, Schema } from "effect";
+import { Either, Match, Option, Schema } from "effect";
 
 const BLOCK_SEPARATOR = "\n\n";
 const BULLET_MARKER = "- ";
 const QUOTE_LINE_PREFIX = "> ";
 const QUOTE_BLANK_LINE = ">";
 
+const escapeAttribute = (value: string) =>
+  value
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll("\n", "&#10;")
+    .replaceAll("\r", "&#13;");
+
+const jsxAttributes = (record: Record<string, string>) =>
+  Object.entries(record)
+    .map(([key, value]) => `${key}="${escapeAttribute(value)}"`)
+    .join(" ");
+
+const VideoTokenAttrs = Schema.Struct({ id: Schema.NonEmptyTrimmedString });
+
+const VideoMomentTokenAttrs = Schema.Struct({
+  assetId: Schema.NonEmptyTrimmedString,
+  timeMs: Schema.NonNegative.pipe(Schema.finite()),
+  label: Schema.optional(Schema.Trim),
+});
+
 const externalReferenceToken = (value: unknown) =>
   Option.match(Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(value), {
     onNone: () => "",
-    onSome: ({ provider, identifier, url, title }) => {
-      const attributes = Object.entries({ provider, identifier, url, ...(title ? { title } : {}) })
-        .map(([key, attributeValue]) => {
-          const escaped = attributeValue
-            .replaceAll("&", "&amp;")
-            .replaceAll('"', "&quot;")
-            .replaceAll("<", "&lt;")
-            .replaceAll(">", "&gt;")
-            .replaceAll("\n", "&#10;")
-            .replaceAll("\r", "&#13;");
+    onSome: ({ provider, identifier, url, title }) =>
+      `<ExternalReference ${jsxAttributes({ provider, identifier, url, ...(title ? { title } : {}) })} />`,
+  });
 
-          return `${key}="${escaped}"`;
-        })
-        .join(" ");
+const videoToken = (value: unknown) =>
+  Option.match(Schema.decodeUnknownOption(VideoTokenAttrs)(value), {
+    onNone: () => "",
+    onSome: ({ id }) => `<Video ${jsxAttributes({ assetId: id })} />`,
+  });
 
-      return `<ExternalReference ${attributes} />`;
-    },
+const videoMomentToken = (value: unknown) =>
+  Option.match(Schema.decodeUnknownOption(VideoMomentTokenAttrs)(value), {
+    onNone: () => "",
+    onSome: ({ assetId, timeMs, label }) =>
+      `<VideoMoment ${jsxAttributes({ assetId, time: String(Math.floor(timeMs / 1000)), ...(label ? { label } : {}) })} />`,
   });
 
 const mentionToken = (attrs: JSONContent["attrs"]) => {
@@ -61,6 +81,7 @@ const inlineToMarkdown = (node: JSONContent): string => {
   if (node.type === "mention") return mentionToken(node.attrs);
   if (node.type === "externalReference") return externalReferenceToken(node.attrs);
   if (node.type === "emoji" || node.type === "customEmoji") return emojiToken(node.attrs);
+  if (node.type === "videoMoment") return videoMomentToken(node.attrs);
 
   return (node.content ?? []).map(inlineToMarkdown).join("");
 };
@@ -95,9 +116,17 @@ const listToMarkdown = (node: JSONContent): string => {
 
 const quoteSourceToken = (attrs: JSONContent["attrs"]) =>
   Either.getRight(decodeQuoteAttrs(attrs)).pipe(
-    Option.filter(({ source }) => source.kind === "post"),
-    Option.flatMapNullable(({ source }) =>
-      serializeAgentMention({ itemType: "post", id: source.id }),
+    Option.flatMap(({ source }) =>
+      Match.value(source).pipe(
+        Match.when({ kind: "post" }, ({ id }) =>
+          Option.fromNullable(serializeAgentMention({ itemType: "post", id })),
+        ),
+        Match.when({ kind: "reply" }, () => Option.none()),
+        Match.when({ kind: "video" }, ({ id, timeMs, label }) =>
+          Option.some(videoMomentToken({ assetId: id, timeMs, label })),
+        ),
+        Match.exhaustive,
+      ),
     ),
   );
 
@@ -119,12 +148,14 @@ const blockToMarkdown = (node: JSONContent): string => {
   if (node.type === "bulletList" || node.type === "orderedList") return listToMarkdown(node);
   if (node.type === "paragraph") return (node.content ?? []).map(inlineToMarkdown).join("");
   if (node.type === "referenceBlock") return externalReferenceToken(node.attrs);
+  if (node.type === "video") return videoToken(node.attrs);
   if (
     node.type === "text" ||
     node.type === "mention" ||
     node.type === "emoji" ||
     node.type === "customEmoji" ||
-    node.type === "externalReference"
+    node.type === "externalReference" ||
+    node.type === "videoMoment"
   ) {
     return inlineToMarkdown(node);
   }

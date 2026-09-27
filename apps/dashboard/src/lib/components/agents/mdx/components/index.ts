@@ -24,4 +24,6 @@ export { default as MdxSuggestion } from "./MdxSuggestion.svelte";
 export { default as MdxSuggestions } from "./MdxSuggestions.svelte";
 export { default as MdxTab } from "./MdxTab.svelte";
 export { default as MdxTabs } from "./MdxTabs.svelte";
+export { default as MdxVideo } from "./MdxVideo.svelte";
+export { default as MdxVideoMoment } from "./MdxVideoMoment.svelte";
 export { default as MdxWalkthrough } from "./MdxWalkthrough.svelte";

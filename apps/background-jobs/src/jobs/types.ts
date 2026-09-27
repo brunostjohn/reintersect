@@ -1,11 +1,21 @@
 import type { FileUpload, PrismaService } from "@reintersect/database";
 import type { GenericError } from "@reintersect/effect/errors";
-import type { S3Service } from "@reintersect/effect/services";
+import type { MuxError, S3Service } from "@reintersect/effect/services";
 import type { Effect } from "effect";
 
-export type FileUploadRecord = Pick<FileUpload, "bucket" | "id" | "mimeType" | "objectUrl"> & {
-  readonly member: { readonly organizationId: string };
-};
+export interface VideoCleanupResources {
+  readonly muxAssetId: string | null;
+  readonly muxUploadId: string | null;
+}
+
+export interface VideoCleanupTarget {
+  readonly videoAsset: VideoCleanupResources | null;
+}
+
+export type FileUploadRecord = Pick<FileUpload, "bucket" | "id" | "mimeType" | "objectUrl"> &
+  VideoCleanupTarget & {
+    readonly member: { readonly organizationId: string };
+  };
 
 export type FileCleanupRecord = FileUploadRecord &
   Pick<
@@ -25,7 +35,10 @@ export interface FileObjectDeleters {
   readonly agentAttachmentsBucket: string;
   readonly deleteAgentAttachment: S3Service["deleteAgentAttachment"];
   readonly deleteFile: S3Service["deleteFile"];
+  readonly deleteVideoResources: DeleteVideoResources;
 }
+
+export type DeleteVideoResources = (file: VideoCleanupTarget) => Effect.Effect<void, MuxError>;
 
 export interface PrunePendingFileOptions extends FileObjectDeleters {
   readonly cutoff: Date;
@@ -54,6 +67,7 @@ export interface RunPendingFileCleanupBatchOptions extends FileObjectDeleters {
 export interface DeleteMarkedFileOptions {
   readonly db: PrismaService;
   readonly deleteFile: S3Service["deleteFile"];
+  readonly deleteVideoResources: DeleteVideoResources;
   readonly file: FileUploadRecord;
 }
 

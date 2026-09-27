@@ -120,6 +120,8 @@ model Organization {
   customEmojiAliases        CustomEmojiAlias[]
   referenceOccurrences      ReferenceOccurrence[]
   referenceContexts         ReferenceContext[]
+  videoAssets               VideoAsset[]
+  videoMomentReactions      VideoMomentReaction[]
 
   @@unique([slug])
   @@map("organization")
@@ -224,6 +226,7 @@ model Member {
   createdAppStreams                             AppStream[]                               @relation("AppStreamCreatedBy")
   promotedAppConversations                      TeamMessageBoardPost[]                    @relation("AppConversationPromotedBy")
   authoredReferenceOccurrences                  ReferenceOccurrence[]
+  videoMomentReactions                          VideoMomentReaction[]
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

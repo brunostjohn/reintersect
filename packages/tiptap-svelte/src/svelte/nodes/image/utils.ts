@@ -26,9 +26,12 @@ export interface ImageState {
   naturalSize: ElementDimensions;
 }
 
+export type FileMimeGroup = "video/*";
+
 export type FileValidationOptions = {
   allowedMimeTypes: string[];
   maxFileSize?: number;
+  maxFileSizeByMimeGroup?: Partial<Record<FileMimeGroup, number>>;
   /** When omitted or false, base64/data: inputs are rejected. */
   allowBase64?: boolean;
 };
@@ -213,12 +216,22 @@ const validateFileOrBase64 = <T extends FileInput>(
   }
 };
 
+const maxFileSizeFor = (
+  mimeType: string,
+  { maxFileSize, maxFileSizeByMimeGroup = {} }: FileValidationOptions,
+) =>
+  Object.entries(maxFileSizeByMimeGroup).find(([group]) =>
+    mimeType.startsWith(group.slice(0, -1)),
+  )?.[1] ?? maxFileSize;
+
 const checkTypeAndSize = (
   input: File | string,
-  { allowedMimeTypes, maxFileSize }: FileValidationOptions,
+  options: FileValidationOptions,
 ): { isValidType: boolean; isValidSize: boolean } => {
+  const { allowedMimeTypes } = options;
   const mimeType = input instanceof File ? input.type : base64MimeType(input);
   const size = input instanceof File ? input.size : atob(input.split(",")[1]).length;
+  const maxFileSize = maxFileSizeFor(mimeType, options);
 
   const isValidType =
     allowedMimeTypes.length === 0 ||

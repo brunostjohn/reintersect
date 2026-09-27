@@ -13,7 +13,7 @@ those internal measurement props. This keeps the Svelte/native TypeScript bounda
 
 ## Export surface
 
-`@reintersect/tiptap-svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `InteractiveCodeBlock`, `InteractiveMention`, the mention-card renderers and display-label helpers, `StaticImage`, `getAssetUrl`, the attachment picture-source helpers from `nodes/image/pictureSources.ts`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the custom emoji adapter contract with `StaticCustomEmoji` and `CustomEmojiCard`, the upload provider contract, provenance context providers, and editor/node option types.
+`@reintersect/tiptap-svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `InteractiveCodeBlock`, `InteractiveMention`, the mention-card renderers and display-label helpers, `StaticImage`, the video components (`VideoAssetPlayer`, `VideoNode`, `StaticVideo`, `VideoMomentChip`, `VideoMomentNode`, `StaticVideoMoment`), the video adapter, moment-actions, and player-registry contexts, `getAssetUrl`, the attachment picture-source helpers from `nodes/image/pictureSources.ts`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the custom emoji adapter contract with `StaticCustomEmoji` and `CustomEmojiCard`, the upload provider contract, provenance context providers, and editor/node option types.
 
 `@reintersect/tiptap-svelte/tiptap.css` exposes the single content stylesheet shared by the editor and both read-only renderers. Hosts that render Tiptap-styled content outside `MaybeStaticContent` (such as the agent-conversation markdown renderer) import it directly and put the `tiptapEditor` class on their content container; the stylesheet's descendant rules (typography rhythm, `hljs-*` code colors, code-block wrap and collapse styles) activate under that class alone. Do not add the `tiptap`, `ProseMirror`, or `empty-p-line-breaks` classes outside real editor/static-render trees: they gate editor machinery and `white-space` behavior that markdown hosts must not inherit.
 
@@ -722,6 +722,13 @@ The `comments` and `posts` presets install it with `createQuote(contexts)`.
   provider the link still navigates and nothing flashes. Modified clicks keep native link
   behavior.
 
+- **Video moments.** A quote with a `video` source skips `QuoteInteractive` and renders
+  `QuoteVideo.svelte`: the footer reads "Quoting the video" followed by a moment chip for
+  the source's `id`, `timeMs`, and `label`. In the editor and in interactive rows the chip is
+  `VideoMomentChip`, so clicking it seeks the mounted player through the `VideoPlayerRegistry`
+  exactly like a chip in a reply; static rows show `StaticVideoMoment`. The footer is never a link,
+  and video quotes never call `goto` or `flash`.
+
 `getQuoteNavigation`, `setQuoteNavigation`, and `QuoteNavigation` are exported from the package
 root.
 
@@ -729,7 +736,7 @@ root.
 
 Read-only content is rendered by different serializers than the live editor (`MaybeStaticContent` picks the interactive Svelte renderer or `renderToHTMLString` per content), so copy/paste fidelity is handled explicitly on both sides:
 
-- **Copy**: `MaybeStaticContent` intercepts `copy` events on its read-only branches and writes canonical `text/html`/`text/plain` itself (`copyCanonicalizer.ts`). This bypasses browser re-serialization and stamps HTML with `data-rei-content="1"` (`isomorphic/clipboardOrigin.ts` in the core package). UI chrome opts out with `data-rei-copy-ignore`; file cards retain a hidden canonical `<file>` node whose title is preserved in plain text. A shared read-only `selectionchange` observer expands partial mention ranges and paints the complete chip. Live editors leave selection ownership to ProseMirror's atomic mention node and node-view selection state. Triple-click selects the surrounding block explicitly to bypass Chromium's inline-flex boundary. Copy repeats mention normalization defensively and replaces avatar/icon subtrees with minimal mention markup. Partially-copied ordered lists keep their `start` value, while selections reaching outside one content container fall through to native copy. When a single-range selection sits inside one `[data-anchor-kind]` container (post and reply bodies), `quoteProvenanceFromRange` stamps the root with `data-quote-source` and `data-quote-anchor`, so the paste side can turn it into a quote; multi-range selections, unanchored containers, and passages over the anchor length limit keep the plain payload.
+- **Copy**: `MaybeStaticContent` intercepts `copy` events on its read-only branches and writes canonical `text/html`/`text/plain` itself (`copyCanonicalizer.ts`). This bypasses browser re-serialization and stamps HTML with `data-rei-content="1"` (`isomorphic/clipboardOrigin.ts` in the core package). UI chrome opts out with `data-rei-copy-ignore`; file cards retain a hidden canonical `<file>` node whose title is preserved in plain text. Video posters are rewritten to the `renderHTML` div of the `video` node (`data-type="video"`, `data-id`, `data-title`, `data-size`, `data-mime-type`, `data-duration-ms`, `data-aspect-ratio`) and moment chips to a `span` with `data-type="videoMoment"`, `data-asset-id`, `data-time-ms`, and `data-label`; both carry the same `▶` text the node's `renderText` emits, so a copied video or moment pastes back as the node. A shared read-only `selectionchange` observer expands partial mention ranges and paints the complete chip. Live editors leave selection ownership to ProseMirror's atomic mention node and node-view selection state. Triple-click selects the surrounding block explicitly to bypass Chromium's inline-flex boundary. Copy repeats mention normalization defensively and replaces avatar/icon subtrees with minimal mention markup. Partially-copied ordered lists keep their `start` value, while selections reaching outside one content container fall through to native copy. When a single-range selection sits inside one `[data-anchor-kind]` container (post and reply bodies), `quoteProvenanceFromRange` stamps the root with `data-quote-source` and `data-quote-anchor`, so the paste side can turn it into a quote; multi-range selections, unanchored containers, and passages over the anchor length limit keep the plain payload.
 - **Paste**: the `PasteCleanup` extension (`isomorphic/editorExtensions/pasteCleanup.ts` in the core package, registered in the `posts`/`comments`/`messages` presets) is **source-gated**: HTML carrying the Reintersect marker is passed through untouched, external transforms (Google Docs wrappers, Slack paragraph-break spans, heading inline `font-weight`, Word artifacts) run only when their clipboard signature is detected, and unmatched HTML passes through byte-identical. ProseMirror's `data-pm-slice` is deliberately *not* treated as in-app origin, because third-party TipTap apps such as Granola stamp it too. Transforms are DOM-based, never regex-over-HTML, and never touch styled `<span>`s: stock Bold/Italic/Strike/Underline already parse `font-weight`/`font-style`/`text-decoration` inline styles, so styled spans are a formatting signal, not junk. Elements whose parse rules require `data-*` attributes (mentions, emoji, file/image placeholders) are protected from mutation.
 
 Raw Markdown pasted as plain text into posts, comments, and messages is parsed by the official `@tiptap/markdown` extension through `PasteMarkdown`. HTML clipboard content keeps the existing HTML path. Explicit paste-as-plain-text bypasses Markdown conversion, and pastes into code blocks remain literal. Unsupported tables, raw HTML tokens, data-URL images, and schema-invalid parser output fall back to the original text for the entire paste, including when nested. Raw HTML tags and comments stay visible as text; the separate rich HTML clipboard path is unchanged. Text fallbacks retain the existing line-break handling and native inline paste rules, so syntax such as `**bold**` can still become bold. Tables, HTML, and image syntax inside code remain code. Heading levels 4 to 6 are clamped to level 3, including nested headings. Titles and agent prompts do not enable Markdown paste. Documents continue to be stored as Tiptap JSON. This formatting operation uses existing submit/save analytics rather than a separate clipboard event.
@@ -944,6 +951,68 @@ The host uses the shared Bits UI modal stack for focus, Escape, and scroll locki
 
 `setImageGalleryAnalytics` from `@reintersect/ui/image-gallery` connects the host application's typed analytics adapter. The dashboard captures opened, navigated, zoomed, and terminal failure outcomes without filenames, image URLs, or content. File download success remains owned by the existing backend event.
 
+## Videos
+
+The `posts`, `comments`, and `messages` presets register `Video` and `VideoPlaceholder` next to the image and file nodes, so in comments they exist only when `allowUploads` is on. `VideoMoment` is registered in all three presets regardless of uploads, because the reply-at and quote actions insert moment chips into any composer. The `resolutionNote` preset and schema register none of the video nodes. The static interactive renderer maps `video` to `VideoNode` and `videoMoment` to `VideoMomentNode`; both switch between the live component and a static fallback (`StaticVideo`, `StaticVideoMoment`) through `useRichContentInteractive()`.
+
+### Upload provider
+
+Dropping or pasting a `video/*` file inserts a `videoPlaceholder` and starts a `VideoUploadSession` held in `FileHandler` storage, so a 2 GB upload survives node-view remounts. The session talks to the host through `UploadProviderContext.videoUpload`. `create` and `complete` resolve to an Effect `Either` whose left side is a closed failure literal, so the package never inspects error tags:
+
+```ts
+import type { VideoUploadProvider } from "@reintersect/tiptap-svelte";
+
+const videoUpload: VideoUploadProvider = {
+  create: (request, signal) =>
+    runtime.runPromise(
+      createVideoUpload(request).pipe(
+        Effect.map(Either.right),
+        Effect.catchTags({ VideoUploadRejectedError: () => Effect.succeed(Either.left("rejected")) }),
+        Effect.orElseSucceed(() => Either.left("network")),
+      ),
+      { signal },
+    ),
+  complete: (fileUploadId, signal) =>
+    runtime.runPromise(
+      completeVideoUpload(fileUploadId).pipe(
+        Effect.map(({ status }) => Either.right({ status })),
+        Effect.catchTags({
+          VideoUploadNotReceivedError: () => Effect.succeed(Either.left("not_received")),
+          VideoUploadFailedError: () => Effect.succeed(Either.left("failed")),
+        }),
+        Effect.orElseSucceed(() => Either.left("network")),
+      ),
+      { signal },
+    ),
+  onFailed: ({ failureCategory, retryable, sizeBucket, surface }) =>
+    capture("video_upload_failed", { failureCategory, retryable, sizeBucket, surface }),
+};
+```
+
+- `create(request, signal)` resolves to `Either<VideoUploadTarget, "rejected" | "network">`, where `VideoUploadTarget` is `{ fileUploadId, uploadId, uploadUrl }`. The session streams the file to `uploadUrl` with UpChunk. `"rejected"` means the server refused the upload (size, type, or quota); the session fails with `create_rejected` and offers no retry. `"network"`, or a rejected promise, is retryable.
+- `complete(fileUploadId, signal)` runs after the last chunk lands and resolves to `Either<{ status }, "not_received" | "failed" | "network">`, where `status` is the asset's `Uploading`, `Preparing`, `Ready`, or `Errored`. The session retries `"not_received"` up to five attempts in total on a jittered exponential schedule starting at one second. Any other failure, a rejected promise, or exhausting the retries fails the session with `complete_failed`, which is retryable. On success the placeholder is replaced by a `video` node carrying the new `fileUploadId`.
+- `onFailed(outcome)` receives `{ failureCategory, retryable, sizeBucket, surface }` once per failed attempt, where `surface` is the editor preset (`posts`, `comments`, `messages`, or `unknown`). It is the only failure signal the package emits, and it never contains file names or ids.
+
+Both functions receive an `AbortSignal` that fires when the author cancels, retries, or removes the placeholder; pass it through so abandoned requests stop. A retry always calls `create` again, because Mux upload URLs cannot resume across sessions. The dashboard's implementation is `makeVideoUploadProvider` in `apps/dashboard/src/lib/video/videoUploadProvider.ts`.
+
+While any session is active, `FileHandler` blocks page unload with `beforeunload`. It also keeps a module-level registry of every editor's sessions, and `hasActiveVideoUploads()` returns `true` while any editor on the page has an active upload. The dashboard's `TipTapContextProvider` calls it from a single `beforeNavigate` guard that asks for confirmation before an in-app navigation to another pathname; same-pathname navigations and full page leaves (handled by `beforeunload`) are not guarded.
+
+### Player contexts
+
+Video node views read three optional Svelte contexts. Set them above `createTiptap` (or above `MaybeStaticContent`) so the controller captures them for its node views.
+
+- `setVideoAdapter(adapter)` supplies `playbackQueryOptions(fileUploadId)` and `transcriptQueryOptions(fileUploadId)` (TanStack query options for signed playback tokens and transcript cues), `imageResolver`, `openMoment(moment)` resolving to `"navigated"` or `"unavailable"` when a chip points at a video that is not on the page, and `onOutcome(outcome)` for the typed `video_played` and `video_transcript_opened` analytics outcomes. Without an adapter the player cannot fetch playback and moment chips do nothing. The dashboard sets it once for the whole app through `provideVideoAdapter()` (`apps/dashboard/src/lib/video/useVideoAdapter.ts`), called from `TipTapContextProvider`; its `openMoment` resolves the post or reply that holds the video through Zero and navigates to it.
+- `setVideoMomentActions(actions)` enables the pause overlay, reaction markers, and transcript Quote and Reply here actions. It carries the `surface` (`post` or `reply`), `replyAt(moment)`, `quoteAt(quote)`, `react({ fileUploadId, emoji, timeMs, source })`, and `unreact({ id, fileUploadId, emoji, source })`. Leave it unset in DMs, editors, and agent chat; the player then renders without overlay or markers. `VideoMomentLayer` wires the marker panel's `onToggle` to `unreact` when the toggle carries the member's reaction id and to `react` at the toggle's time otherwise, both with source `marker_panel`, and mounts `VideoReactionBursts` through the surface's `frame` slot, playing while the controller is not paused, ended, or seeking. Adding a reaction from the pause overlay or the marker panel calls the bursts' `fire` with the resolved emoji, so the viewer immediately sees the same seeded, varied burst other viewers get at that moment; removing a reaction fires nothing.
+- `provideVideoPlayerRegistry()` creates a `VideoPlayerRegistry` for one page (the dashboard provides it at `PostView` and `ConversationMain`). Players register themselves; moment chips call `seekTo(assetId, ms, { play })` when the video is mounted, and `requestSeek(assetId, ms)` stores a pending seek for `PENDING_VIDEO_SEEK_TTL_MS` (30 seconds) that the next player for that asset consumes on register. `useVideoPlayerRegistry()` reads it back.
+
+### Components
+
+- `VideoAssetPlayer` takes `{ fileUploadId, title, durationMs?, aspectRatio?, surface, startAtMs?, editable?, class? }` and owns the whole player: Zero asset status, playback token refresh, the moment layer, and the collapsible transcript. Use it anywhere outside a document, such as agent chat.
+- `VideoNode` is what the read-only renderer mounts for a `video` node; `StaticVideo` is its poster-only fallback and matches the node's `renderHTML` attributes. `StaticVideo` sizes its aspect box from the `--video-max-h` and `--video-max-w` custom properties (540 px and 720 px by default) and takes `variant`: `block` (the default) centres it, while `poster` aligns it to the start and gives it a `--tiptap-paragraph-gap` block margin (none above the document's first block). `MaybeStaticContent`'s `videoPresentation="poster"` makes every `VideoNode` below it render the `poster` variant even while the content is interactive; the circle feed card uses it with `--video-max-h: 140px`, so each video in a post is a poster block in document order, budgeted like an image.
+- `VideoMomentChip` is the clickable `▶ 0:42 label` pill; it takes `{ assetId, timeMs, label, selected?, onPlayerMissing?, class? }`. It seeks a mounted player through the registry; when that video is not mounted it calls `onPlayerMissing` if given, otherwise the adapter's `openMoment`, and toasts when the moment is unavailable. The editor node view passes `onPlayerMissing` only while editable, so a click selects the chip instead of navigating away from the draft. `VideoMomentNode` picks between it and `StaticVideoMoment`, the non-interactive pill.
+
+In the editor, a video that is still uploading, processing, errored, or unavailable has no playable controls, so a click anywhere on it outside a button selects the node and Backspace removes it. Once the player is ready, clicks go to the player controls instead.
+
 ## Reactive editor state
 
 Use `tiptap.derived(selector, equals?)` in application code and the internal `editorDerived` helper inside the package. They subscribe to the relevant editor events, coalesce bursts into one microtask, dispose subscriptions with their Svelte owner, and avoid unsafe synchronous rune writes during teardown. Submit and keyboard handlers must still read `editor.state` directly because a queued presentation snapshot may not have flushed yet.
@@ -963,7 +1032,7 @@ Use `tiptap.derived(selector, equals?)` in application code and the internal `ed
 
 ## Workflows
 
-`build` packages the source through `svelte-package` into `dist` and removes generated type files. `typecheck` runs `svelte-check` over the whole package. Stories run through `pnpm --filter @reintersect/tiptap-svelte storybook`. The Vitest Storybook browser project is opt-in: run `STORYBOOK_VITEST=1 pnpm --filter @reintersect/tiptap-svelte test` with Playwright's `chromium-headless-shell` installed; plain `test`/`test:ci` skip it because CI's unit-test job has no browser. Storybook's Vite builder loads only `vite.config.*`, so the package keeps `vite.config.ts` with `sveltekit()` alongside `src/app.html`, `tailwind.config.ts`, and `postcss.config.js`, and `.storybook/preview.ts` wraps every story in `src/stories/StoryProviders.svelte` for the phone-breakpoint and tooltip contexts the app root normally supplies.
+`build` packages the source through `svelte-package` into `dist` and removes generated type files. `typecheck` runs `svelte-check` over the whole package. Stories run through `pnpm --filter @reintersect/tiptap-svelte storybook`. The Vitest Storybook browser project is opt-in: run `STORYBOOK_VITEST=1 pnpm --filter @reintersect/tiptap-svelte test` with Playwright's `chromium-headless-shell` installed; plain `test`/`test:ci` skip it because CI's unit-test job has no browser. The unit project's setup file `src/testSetup/videoPlayerMock.ts` stubs `@reintersect/ui/video-player` for every test (no-op components, a `VideoController` stub, the real pure helpers), because its drawer and media-chrome imports cannot load under Node; a test's own `vi.mock` of that entry still overrides it. Storybook's Vite builder loads only `vite.config.*`, so the package keeps `vite.config.ts` with `sveltekit()` alongside `src/app.html`, `tailwind.config.ts`, and `postcss.config.js`, and `.storybook/preview.ts` wraps every story in `src/stories/StoryProviders.svelte` for the phone-breakpoint and tooltip contexts the app root normally supplies.
 
 ## Gotchas
 

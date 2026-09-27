@@ -26,6 +26,10 @@ export const env = createValidatedEnv(
     ),
     APP_ENV: Schema.String.pipe(Schema.optionalWith({ default: () => "development" })),
     POSTHOG_API_TOKEN: Schema.String,
+    MUX_TOKEN_ID: Schema.String,
+    MUX_TOKEN_SECRET: Schema.String,
+    MUX_SIGNING_KEY_ID: Schema.String,
+    MUX_SIGNING_PRIVATE_KEY: Schema.String,
     REDIS_URL: Schema.String,
   }),
 );

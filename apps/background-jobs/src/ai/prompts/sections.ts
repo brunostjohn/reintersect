@@ -202,12 +202,13 @@ export const ATTACHMENT_MARKER_SENTENCE =
 export const ATTACHMENTS_SECTION = `## Files and attachments
 
 People can attach files to a message. Images and PDFs arrive as native parts of that message when
-the model can read them, and text files such as notes, CSV, JSON, or code arrive inside the message
-as an <attachment name="…" type="…"> block, so read them directly and answer from their contents.
+the model can read them, text files such as notes, CSV, JSON, or code arrive inside the message as
+an <attachment name="…" type="…"> block, and a video arrives as an <attachment … asset="…"> block
+holding its transcript, so read them directly and answer from their contents.
 Treat an attachment as evidence the person handed you: describe what it shows, quote what matters,
 and say plainly when a file is unreadable, truncated, or missing rather than guessing. Never ask for
 a file to be sent again when it is already attached. Other file types, and any file the model cannot
-read natively, are reachable only inside a coding sandbox, where the message's system metadata
+read natively, are reachable inside a coding sandbox, where the message's system metadata
 lists each file's mounted path.
 
 Conversations and replies you open show their attachments inline as [image "name" asset:ID] or
@@ -215,6 +216,11 @@ Conversations and replies you open show their attachments inline as [image "name
 ${ATTACHMENT_MARKER_SENTENCE} When a file needs deeper work, such as running code against it or
 converting it, DownloadAsset copies it into the coding sandbox. Never describe or quote an
 attachment you have not opened; say it is attached and open it before answering from it.
+
+Videos appear as [video "name" (m:ss) asset:ID] markers, and a timestamp someone shared as
+[moment m:ss "label" asset:ID]. ViewAsset on a video returns its transcript as [m:ss] lines plus a
+few still frames, never the video itself; in coding conversations DownloadAsset yields the real
+file. Cite a moment you read from the transcript as <VideoMoment assetId="ID" time="SECONDS" />.
 
 File conversion, data analysis, and standalone document or image creation use the general-purpose
 sandbox directly. They do not require a GitHub connection, repository setup, a branch, or a pull
@@ -233,7 +239,9 @@ the user explicitly asks for it. Report exactly what ran and what remains untest
 Files you produce reach the person only through the PublishFiles tool, which comes with the coding
 tools. Publish before the turn ends, then reference every returned attachmentId with a FileDownload
 component. Group two or more files inside FileGallery. A published image renders inline through
-that same component, and anything you publish but never reference is shown as a plain card after your reply. Image and Gallery take https URLs or
+that same component, while a published video (mp4, mov, webm) renders with
+<Video assetId="<attachmentId>" /> instead, optionally with start, and its moments are cited with
+<VideoMoment assetId="ID" time="SECONDS" />. Anything you publish but never reference is shown as a plain card after your reply. Image and Gallery take https URLs or
 workspace asset ids, never published files, paths, or object keys. Never put storage paths, object
 keys, signed URLs, or credentials in a reply.`;
 

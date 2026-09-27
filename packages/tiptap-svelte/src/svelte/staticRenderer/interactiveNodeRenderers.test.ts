@@ -11,6 +11,8 @@ import ExternalReferenceNode from "#svelte/nodes/externalReference/ExternalRefer
 import MentionNode from "#svelte/nodes/mention/MentionNode.svelte";
 import QuoteNode from "#svelte/nodes/quote/QuoteNode.svelte";
 import ReferenceBlockNode from "#svelte/nodes/referenceBlock/ReferenceBlockNode.svelte";
+import VideoNode from "#svelte/nodes/video/components/VideoNode.svelte";
+import VideoMomentNode from "#svelte/nodes/videoMoment/VideoMomentNode.svelte";
 import { RawHtml, StaticNodeViewWrapper } from "./components";
 import { interactiveNodeRenderers } from "./interactiveNodeRenderers";
 
@@ -24,6 +26,8 @@ vi.mock("#svelte/nodes/externalReference/ExternalReferenceNode.svelte", () => ({
   default: vi.fn(),
 }));
 vi.mock("#svelte/nodes/referenceBlock/ReferenceBlockNode.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/video/components/VideoNode.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/videoMoment/VideoMomentNode.svelte", () => ({ default: vi.fn() }));
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 const tiptapCss = readFileSync(join(process.cwd(), "src/svelte/staticRenderer/tiptap.css"), "utf8");
@@ -66,6 +70,30 @@ const schema = new Schema({
     },
     image: { atom: true, group: "block" },
     file: { atom: true, group: "block" },
+    video: {
+      atom: true,
+      group: "block",
+      attrs: {
+        id: { default: "upload-1" },
+        title: { default: "Launch demo" },
+        size: { default: 1024 },
+        type: { default: "video/mp4" },
+        durationMs: { default: 42_000 },
+        aspectRatio: { default: "16:9" },
+        extra: { default: "ignored" },
+      },
+    },
+    videoMoment: {
+      atom: true,
+      group: "inline",
+      inline: true,
+      attrs: {
+        assetId: { default: "upload-1" },
+        timeMs: { default: 42_000 },
+        label: { default: "Launch demo" },
+        extra: { default: "ignored" },
+      },
+    },
     codeBlock: {
       attrs: { language: { default: null } },
       code: true,
@@ -97,6 +125,8 @@ describe("interactiveNodeRenderers", () => {
     ["referenceBlock", "div"],
     ["image", "div"],
     ["file", "div"],
+    ["video", "div"],
+    ["videoMoment", "span"],
     ["codeBlock", "div"],
     ["quote", "div"],
   ] as const)("wraps %s in a non-editable node view", (name, as) => {
@@ -158,6 +188,33 @@ describe("interactiveNodeRenderers", () => {
     expect(config.children[0]).toMatchObject({
       component: ReferenceBlockNode,
       props: node.attrs,
+    });
+  });
+
+  it("passes video attributes to the video component", () => {
+    const config = interactiveNodeRenderers.video({ node: schema.node("video") });
+
+    expect(config.children[0]).not.toHaveProperty("props.extra");
+    expect(config.children[0]).toMatchObject({
+      component: VideoNode,
+      props: {
+        id: "upload-1",
+        title: "Launch demo",
+        size: 1024,
+        type: "video/mp4",
+        durationMs: 42_000,
+        aspectRatio: "16:9",
+      },
+    });
+  });
+
+  it("passes moment attributes to the video moment component", () => {
+    const config = interactiveNodeRenderers.videoMoment({ node: schema.node("videoMoment") });
+
+    expect(config.children[0]).not.toHaveProperty("props.extra");
+    expect(config.children[0]).toMatchObject({
+      component: VideoMomentNode,
+      props: { assetId: "upload-1", timeMs: 42_000, label: "Launch demo" },
     });
   });
 

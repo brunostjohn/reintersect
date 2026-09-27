@@ -618,6 +618,7 @@
         "commentParentId",
         "conversationId",
         "createdAt",
+        "durationMs",
         "embeddingText",
         "extractedText",
         "fileName",

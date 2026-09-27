@@ -47,6 +47,15 @@ export const loadAccessibleAsset = Effect.fn("ai.loadAccessibleAsset")(function*
         agentConversationId: true,
         agentConversationAttachment: { select: { id: true } },
         member: { select: { organizationId: true } },
+        videoAsset: {
+          select: {
+            status: true,
+            playbackId: true,
+            durationMs: true,
+            transcriptStatus: true,
+            staticRenditionStatus: true,
+          },
+        },
       },
     }),
   ).pipe(

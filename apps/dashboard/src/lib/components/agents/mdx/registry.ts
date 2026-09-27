@@ -28,6 +28,8 @@ import {
   SUGGESTIONS_META,
   TAB_META,
   TABS_META,
+  VIDEO_META,
+  VIDEO_MOMENT_META,
   WALKTHROUGH_META,
 } from "@reintersect/background-jobs/ai/markdown";
 import { AgentMention } from "$lib/components/agents/mentions";
@@ -58,6 +60,8 @@ import {
   MdxSuggestions,
   MdxTab,
   MdxTabs,
+  MdxVideo,
+  MdxVideoMoment,
   MdxWalkthrough,
 } from "./components";
 import { CUSTOM_EMOJI_TAG_NAME } from "./customEmojiExtension";
@@ -74,6 +78,7 @@ export const AGENT_MDX_ENTRIES = [
   { meta: BADGE_META, component: MdxBadge },
   { meta: CITE_META, component: MdxCite },
   { meta: KBD_META, component: MdxKbd },
+  { meta: VIDEO_MOMENT_META, component: MdxVideoMoment },
   { meta: BUTTON_META, component: MdxButton },
   { meta: PREVIEW_META, component: MdxPreview },
   { meta: CALLOUT_META, component: MdxCallout },
@@ -91,6 +96,7 @@ export const AGENT_MDX_ENTRIES = [
   { meta: IMAGE_META, component: MdxImage },
   { meta: FILE_DOWNLOAD_META, component: MdxFileDownload },
   { meta: FILE_GALLERY_META, component: MdxFileGallery },
+  { meta: VIDEO_META, component: MdxVideo },
   { meta: COMPARISON_META, component: MdxComparison },
   { meta: FAQ_META, component: MdxFaq },
   { meta: CTA_META, component: MdxCta },

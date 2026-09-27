@@ -31,6 +31,7 @@ cap that changes the draft height again while the keyboard is opening.
 - `@reintersect/ui/utils`
 - `@reintersect/ui/emoji`
 - `@reintersect/ui/emojiPicker`
+- `@reintersect/ui/video-player`
 
 ### Root exports
 
@@ -565,6 +566,49 @@ Dashboard root layout wraps the app with `RegistryProvider`.
 - Apps consume packaged outputs and include `packages/ui/dist` in Tailwind content.
 - Source of truth remains `src/lib`, not generated `dist` files.
 - Keep component props typed with `interface Props` and Svelte 5 runes.
+
+## Video player
+
+`@reintersect/ui/video-player` is the data-free video player. It knows nothing about Zero, Mux ids,
+or the backend; `VideoAssetPlayer` in `@reintersect/tiptap-svelte` binds it to data. See
+[Video](/architecture/video#playback).
+
+| Export | Purpose |
+| --- | --- |
+| `loadMediaElements`, `mediaElementsLoaded` | Memoized dynamic import of `@mux/mux-video`, `media-chrome`, and `media-chrome/menu`. Browser-only, because both define custom elements; a failed load clears the memo so the next mount retries. |
+| `VideoController` | Rune-backed state attached to the media element: `currentTimeMs` (animation-frame throttled), `durationMs`, `paused`, `ended`, `seeking`, `ready`. `seekTo(ms, { play })` queues until metadata loads, `play()` swallows autoplay rejections, and `onFirstPlay` fires once. |
+| `VideoSurface` | The aspect-ratio box. `phase` is `pending`, `uploading`, `preparing`, `ready`, `errored`, or `unavailable`. `ready` with a playback id and tokens renders `<media-controller>` with `<mux-video>` and `VideoControls`; every other phase renders `VideoStatusPoster`. Snippets `overlay`, `markers`, `frame`, and `below`. `frame` renders inside `<media-controller>` as a `pointer-events-none absolute inset-0 z-[15]` layer, only in the ready branch. The box always reserves its size, so nothing shifts when the phase changes. |
+| `VideoControls` | The control bar. Desktop and phone layouts; `timeRangeOverlay` hosts the reaction markers over the time range. |
+| `VideoStatusPoster` | Non-ready phases: poster or blurhash, shimmer text while working, one line plus Remove when errored and `canRemove` is set. |
+| `VideoPauseOverlay` | "Reply at m:ss" plus quick reactions and a `picker` snippet, as an in-player `overlay` or a `bar` below the player on phones. Reacting does not resume playback. |
+| `VideoReactionMarkers`, `clusterMarkers` | Emoji markers over the time range. `clusterMarkers` splits the track into periods of whole seconds, at least one second long and wide enough for one pill of `slotPx` (60 px by default) at the current track width, and returns one `VideoMarkerCluster` per period that has reactions. Each period renders one pill; hovering or tapping it opens a panel with one `VideoMarkerRow` per emoji (most reactions first) listing who reacted. A row's chip calls `onToggle({ emoji, timeMs, ownReactionId })`: a non-null `ownReactionId` means remove that reaction, `null` means add the emoji at `timeMs` (the member's own reaction time, else the period's average time). Without `onToggle` the chips are disabled. |
+| `VideoReactionBursts` | Floats reaction emoji up from the frame's bottom-right corner while the video plays, mounted through `VideoSurface`'s `frame` slot. Takes `markers`, `currentTimeMs`, `playing`, `resolveEmoji`, and `maxInFlight` (10). `advanceBursts` fires each marker once as the playhead crosses it; rewinding before a marker re-arms it, and a forward jump over `SEEK_JUMP_MS` (2 seconds) or crossing while paused marks markers as passed without firing. Each particle gets a deterministic duration, start offset, sway amplitude and phase, tilt, and size from `burstVariation(seed)` (seeded by the running burst count), so rise, sway, and pop run on separate curves and no two particles move in unison. The instance method `fire(emoji)`, reached through `bind:this`, spawns one burst immediately, even while paused. Under `prefers-reduced-motion` the emoji fade in place instead of rising. Renders nothing when there are no markers and no bursts in flight. |
+| `VideoTranscriptPanel`, `findActiveCue` | The transcript list in `loading`, `error`, or `ready` state, with click-to-seek, the active cue highlighted (binary search), and optional Quote and Reply here actions per row. |
+| `probeVideoFile` | Reads duration, aspect ratio, and a 640 px JPEG first frame from a local `File` through a hidden `<video>`, with a 3 second timeout. Resolves `null` rather than failing. |
+
+Types `VideoPhase`, `VideoTokens`, `VideoMarker`, `VideoMarkerCluster`, `VideoMarkerRow`, `VideoCue`, `VideoProbe`, the reaction types (including `VideoReactionToggle`), and
+the `mux-video` element attribute typings are exported alongside. Stories cover each component's
+states.
+
+The speed and captions menus (and the phone "More" menu, which holds both as labelled radio
+groups) use the repo `Dropdown` menu with the compact menu material instead of media-chrome's
+menus. `VideoMenuButton` is the round trigger (`--video-menu-button-size`, 32 px on desktop and
+44 px on phones) with the repo tooltip; it carries `keysused="Enter Space ArrowUp ArrowDown"` so
+media-chrome's hotkeys skip it, and the menu content stops `keyup` so arrow keys inside the menu do
+not seek or change volume. `MediaState` (`mediaState.svelte.ts`) mirrors the `media-controller`
+attributes through a `MutationObserver` and dispatches `mediaplaybackraterequest`,
+`mediadisablesubtitlesrequest` (the showing tracks), and `mediashowsubtitlesrequest` (the chosen
+track descriptors) on the controller. Menus portal to `body`, or into the `media-controller` while
+it is fullscreen so they stay visible. While `mediaispip` is set, `VideoMedia` covers the frame
+with `VideoPipPlaceholder`, a black `noautohide` layer at `z-[12]` with an outline picture in
+picture glyph and one sentence; the control islands stay above it so the PiP button can exit.
+
+Every chrome icon is a lucide icon passed through media-chrome's named icon slots (`play`/`pause`,
+`icon` on the seek buttons with the offset drawn inside the arc, `off`/`low`/`medium`/`high` on
+mute, `enter`/`exit` on PiP and fullscreen) with `fill-none`, so the shadow `::slotted(svg)` fill
+never paints the strokes. The control islands draw their blur on a `::before` layer
+(`FLOATING_SURFACE_GLASS_LAYER_CLASS`) rather than on the island itself, so the island is not a
+backdrop root and the reaction pills inside the scrubber blur the video frame.
 
 ## Image gallery
 

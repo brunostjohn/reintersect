@@ -236,6 +236,7 @@ describe("loadMemoryWindow", () => {
             mimeType: "image/png",
             objectUrl: `${REINTERSECT_ORG_ID}/uploads/${UPLOAD_ID}`,
             status: "Uploaded",
+            videoAsset: null,
           },
         },
       ]);

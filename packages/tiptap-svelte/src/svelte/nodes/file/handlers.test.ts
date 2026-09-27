@@ -5,6 +5,8 @@ import {
   FilePlaceholder,
   Image,
   ImagePlaceholder,
+  Video,
+  VideoPlaceholder,
 } from "@reintersect/tiptap/isomorphic";
 import { Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
@@ -13,13 +15,34 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { updateImageMetadata } from "#svelte/nodes/image/utils.ts";
 import { FileHandler } from "./fileHandler";
-import { HandleFileInsertion, HandleFilePaste } from "./handlers";
+import { HandleFileInsertion, HandleFilePaste, HandleFileValidationErrors } from "./handlers";
+
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
+
+vi.mock("svelte-sonner", () => ({ toast: { error: toastError } }));
+
+vi.mock("@reintersect/ui/video-player", () => ({
+  probeVideoFile: vi.fn(async () => ({
+    durationMs: 4200,
+    aspectRatio: "16:9",
+    posterBlob: new Blob(["poster"], { type: "image/jpeg" }),
+  })),
+}));
 
 const editors: Editor[] = [];
 
-const createEditor = () => {
+const createEditor = (fileHandler = FileHandler) => {
   const editor = new Editor({
-    extensions: [StarterKit, FileNode, FilePlaceholder, Image, ImagePlaceholder, FileHandler],
+    extensions: [
+      StarterKit,
+      FileNode,
+      FilePlaceholder,
+      Image,
+      ImagePlaceholder,
+      Video().baseNodeCreate(),
+      VideoPlaceholder,
+      fileHandler,
+    ],
     content: {
       type: "doc",
       content: [{ type: "paragraph", content: [{ type: "text", text: "Before" }] }],
@@ -251,6 +274,74 @@ describe("file paste selection", () => {
       { type: "paragraph", content: [{ type: "text", text: "Before" }] },
       { type: "file" },
       { type: "paragraph", content: [{ type: "text", text: "x" }] },
+    ]);
+  });
+
+  it("routes a video file to a video placeholder with its probed metadata", async () => {
+    const editor = createEditor();
+    const file = new File(["video"], "demo.mp4", { type: "video/mp4" });
+
+    HandleFilePaste(editor, [file]);
+
+    await vi.waitFor(() => expect(getBlock(editor, "videoPlaceholder")).toBeDefined());
+    const placeholder = getBlock(editor, "videoPlaceholder");
+    expect(getBlock(editor, "filePlaceholder")).toBeUndefined();
+    expect(placeholder?.attrs).toMatchObject({
+      title: "demo.mp4",
+      type: "video/mp4",
+      size: 5,
+      durationMs: 4200,
+      aspectRatio: "16:9",
+      previewUrl: "blob:preview",
+    });
+    expect(editor.storage.fileHandler.pendingFiles.get(placeholder?.attrs?.id)).toBe(file);
+  });
+
+  it("tags a video dropped into a comments editor with the comments surface", async () => {
+    const editor = createEditor(FileHandler.configure({ surface: "comments" }));
+
+    HandleFileInsertion(editor, [new File(["video"], "demo.mp4", { type: "video/mp4" })], 7);
+
+    await vi.waitFor(() => expect(getBlock(editor, "videoPlaceholder")).toBeDefined());
+    expect(editor.storage.fileHandler.surface).toBe("comments");
+  });
+
+  it("falls back to the unknown surface when no preset sets one", () => {
+    expect(createEditor().storage.fileHandler.surface).toBe("unknown");
+  });
+});
+
+describe("file validation errors", () => {
+  it("explains each rejection instead of showing the raw reason", () => {
+    const video = new File(["video"], "long.mp4", { type: "video/mp4" });
+    const document = new File(["pdf"], "scan.pdf", { type: "application/pdf" });
+    const archive = new File(["zip"], "bundle.zip", { type: "application/zip" });
+    toastError.mockClear();
+
+    HandleFileValidationErrors([
+      { file: video, reason: "size" },
+      { file: document, reason: "size" },
+      { file: archive, reason: "type" },
+      { file: "data:image/png;base64,", reason: "invalidBase64" },
+    ]);
+
+    expect(toastError.mock.calls).toEqual([
+      [
+        "file validation error",
+        { position: "bottom-right", description: "Videos must be 2 GB or smaller." },
+      ],
+      [
+        "file validation error",
+        { position: "bottom-right", description: "That file is too large." },
+      ],
+      [
+        "file validation error",
+        { position: "bottom-right", description: "That file type isn't supported." },
+      ],
+      [
+        "file validation error",
+        { position: "bottom-right", description: "That file couldn't be read." },
+      ],
     ]);
   });
 });

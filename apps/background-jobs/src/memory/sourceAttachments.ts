@@ -1,20 +1,24 @@
 import type { FileUploadStatus, Prisma, UploadLocation } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
+import type { TranscriptCue } from "#assets/videoTranscript";
 import { PrismaService } from "@reintersect/database";
 import { assetMarker } from "@reintersect/tiptap/server";
-import { Array, Effect, HashMap, Option, Order, pipe, Struct } from "effect";
+import { Array, Effect, HashMap, Match, Option, Order, pipe, Struct } from "effect";
 import { assetKind } from "#assets/assetDocument";
 import { attachmentRefs } from "#assets/attachmentRefs";
+import { renderTranscriptLines } from "#assets/videoTranscript";
 
 export const MEMORY_ATTACHMENT_CAPTION_MAX_CHARS = 400;
 export const MEMORY_ATTACHMENT_OCR_MAX_CHARS = 1024;
 export const MEMORY_ATTACHMENT_TEXT_MAX_CHARS = 2560;
 export const MEMORY_MESSAGE_ATTACHMENTS_MAX = 6;
 export const MEMORY_MESSAGE_ATTACHMENTS_MAX_CHARS = 8000;
+export const MEMORY_ATTACHMENT_TRANSCRIPT_CUES_MAX = 200;
 
 export const MEMORY_ATTACHMENT_BLOCK_HEADER = "[attachments shared with this message]";
 
 const TRUNCATION_MARKER = " [truncated]";
+const TRANSCRIPT_CONTINUES = "… transcript continues";
 const LINE_SEPARATOR = "\n";
 const BLOCK_SEPARATOR = "\n\n";
 const PENDING_DERIVATION_REVISION = 0;
@@ -32,6 +36,33 @@ export interface MemoryAttachment {
   readonly fileSize: number;
   readonly id: string;
   readonly mimeType: string;
+  readonly transcriptCues: ReadonlyArray<TranscriptCue>;
+  readonly transcriptPending: boolean;
+  readonly videoDurationMs: number | null;
+}
+
+export const MEMORY_ATTACHMENT_VIDEO_SELECT = {
+  durationMs: true,
+  status: true,
+  transcriptStatus: true,
+  cues: {
+    orderBy: { seq: "asc" },
+    select: { startMs: true, endMs: true, text: true },
+    take: MEMORY_ATTACHMENT_TRANSCRIPT_CUES_MAX + 1,
+  },
+} satisfies Prisma.VideoAssetSelect;
+
+type MemoryAttachmentVideo = Prisma.VideoAssetGetPayload<{
+  select: typeof MEMORY_ATTACHMENT_VIDEO_SELECT;
+}>;
+
+interface MemoryAttachmentSource {
+  readonly derivative: MemoryAttachmentDerivative | null;
+  readonly fileName: string;
+  readonly fileSize: number;
+  readonly id: string;
+  readonly mimeType: string;
+  readonly videoAsset: MemoryAttachmentVideo | null;
 }
 
 export interface MemoryConversationAttachment {
@@ -44,6 +75,7 @@ export interface MemoryConversationAttachment {
     readonly mimeType: string;
     readonly objectUrl: string;
     readonly status: FileUploadStatus;
+    readonly videoAsset: MemoryAttachmentVideo | null;
   };
 }
 
@@ -62,6 +94,7 @@ const MEMORY_ATTACHMENT_UPLOAD_SELECT = {
   uploadLocation: true,
   locationId: true,
   derivative: { select: MEMORY_ATTACHMENT_DERIVATIVE_SELECT },
+  videoAsset: { select: MEMORY_ATTACHMENT_VIDEO_SELECT },
 } satisfies Prisma.FileUploadSelect;
 
 type MemoryAttachmentUpload = Prisma.FileUploadGetPayload<{
@@ -82,34 +115,78 @@ const byPosition = Order.mapInput(
   ({ position }: MemoryConversationAttachment) => position,
 );
 
-const toMemoryAttachment = (upload: MemoryAttachment): MemoryAttachment =>
-  Struct.pick(upload, "derivative", "fileName", "fileSize", "id", "mimeType");
+const toMemoryAttachment = ({
+  videoAsset,
+  ...upload
+}: MemoryAttachmentSource): MemoryAttachment => ({
+  ...Struct.pick(upload, "derivative", "fileName", "fileSize", "id", "mimeType"),
+  transcriptCues: videoAsset?.transcriptStatus === "Ready" ? videoAsset.cues : [],
+  transcriptPending: videoAsset?.transcriptStatus === "Pending" && videoAsset.status !== "Errored",
+  videoDurationMs: videoAsset?.durationMs ?? null,
+});
 
-export const attachmentPending = ({ derivative }: MemoryAttachment) =>
+const derivativePending = (derivative: MemoryAttachmentDerivative | null) =>
   derivative === null || derivative.derivationRevision === PENDING_DERIVATION_REVISION;
 
-const attachmentLines = ({ derivative, fileName, fileSize, id, mimeType }: MemoryAttachment) => {
-  const image = assetKind(mimeType) === "image";
-  const marker = assetMarker({
-    id,
-    kind: image ? "image" : "file",
-    size: fileSize,
-    title: fileName,
-    type: mimeType,
+export const attachmentPending = ({ derivative, mimeType, transcriptPending }: MemoryAttachment) =>
+  assetKind(mimeType) === "video" ? transcriptPending : derivativePending(derivative);
+
+const transcriptLines = (cues: ReadonlyArray<TranscriptCue>) => {
+  const { text, truncatedAtMs } = renderTranscriptLines({
+    cues: Array.take(cues, MEMORY_ATTACHMENT_TRANSCRIPT_CUES_MAX),
+    fromMs: 0,
+    toMs: Number.POSITIVE_INFINITY,
+    maxBytes: MEMORY_ATTACHMENT_TEXT_MAX_CHARS,
   });
 
+  if (text.length === 0) return [];
+
+  const continues =
+    Option.isSome(truncatedAtMs) || cues.length > MEMORY_ATTACHMENT_TRANSCRIPT_CUES_MAX;
+
+  return [`transcript: ${text}`, ...(continues ? [TRANSCRIPT_CONTINUES] : [])];
+};
+
+const derivativeLines = (derivative: MemoryAttachmentDerivative | null, image: boolean) => {
   if (derivative === null || derivative.derivationRevision === PENDING_DERIVATION_REVISION) {
-    return [marker];
+    return [];
   }
 
   const { caption, extractedText, ocrText } = derivative;
 
   return [
-    marker,
     ...labelledLine("caption", caption, MEMORY_ATTACHMENT_CAPTION_MAX_CHARS),
     ...(image
       ? labelledLine("text in image", ocrText, MEMORY_ATTACHMENT_OCR_MAX_CHARS)
       : labelledLine("document text", extractedText, MEMORY_ATTACHMENT_TEXT_MAX_CHARS)),
+  ];
+};
+
+const attachmentLines = ({
+  derivative,
+  fileName,
+  fileSize,
+  id,
+  mimeType,
+  transcriptCues,
+  videoDurationMs,
+}: MemoryAttachment) => {
+  const kind = assetKind(mimeType);
+  const marker = assetMarker({
+    durationMs: videoDurationMs,
+    id,
+    kind: kind === "image" || kind === "video" ? kind : "file",
+    size: fileSize,
+    title: fileName,
+    type: mimeType,
+  });
+
+  return [
+    marker,
+    ...Match.value(kind).pipe(
+      Match.when("video", () => transcriptLines(transcriptCues)),
+      Match.orElse(() => derivativeLines(derivative, kind === "image")),
+    ),
   ];
 };
 

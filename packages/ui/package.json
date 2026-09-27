@@ -83,6 +83,11 @@
       "types": "./src/lib/relativeAge.ts",
       "svelte": "./src/lib/relativeAge.ts",
       "default": "./src/lib/relativeAge.ts"
+    },
+    "./video-player": {
+      "types": "./src/lib/components/ui/video-player/index.ts",
+      "svelte": "./src/lib/components/ui/video-player/index.ts",
+      "default": "./src/lib/components/ui/video-player/index.ts"
     }
   },
   "peerDependencies": {
@@ -150,6 +155,7 @@
     "@ai-sdk/svelte": "catalog:ai",
     "@blobatar/svelte": "catalog:",
     "@humanspeak/svelte-render": "catalog:",
+    "@mux/mux-video": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
     "@reintersect/copy": "workspace:*",
     "@reintersect/effect": "workspace:*",
@@ -174,6 +180,7 @@
     "fast-blurhash": "^1.1.4",
     "isomorphic-dompurify": "catalog:",
     "layerchart": "catalog:",
+    "media-chrome": "catalog:",
     "moment": "catalog:",
     "motion": "catalog:",
     "package-manager-detector": "catalog:",

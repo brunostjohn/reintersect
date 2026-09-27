@@ -589,6 +589,37 @@ Embedder renames expand and then contract across two runs; see [Search](/archite
 Managed environments skip the experimental-features call, so on Meilisearch Cloud enable `multimodal`
 in the project settings UI before the first setup that creates `assets-multimodal`.
 
+## Videos
+
+Three groups in `src/api.ts` serve video, with handlers in `src/routes/videos/`. See
+[Video](/architecture/video) for the lifecycle they drive.
+
+| Group | Route | Detail |
+| --- | --- | --- |
+| `VideoUploads` | `POST /video/uploads` | `PaidMiddleware`. Payload `{ fileName, mimeType, fileSize }`: trimmed name of 1 to 255 characters, `video/*` MIME type, size 1 to `MAX_VIDEO_UPLOAD_BYTES` (2 GB). Consumes two rate limits per member, `video::upload::<memberId>` at 20 uploads per hour and a 20 GB per hour token bucket. Creates the `FileUpload` (`bucket: "mux"`) and `VideoAsset`, creates the Mux direct upload, and returns `{ fileUploadId, uploadId, uploadUrl }`. Captures `video_upload_created`. |
+| `VideoUploads` | `POST /video/uploads/:fileUploadId/complete` | `PaidMiddleware`, uploader only. Returns `{ fileUploadId, status }` straight away when the file is already `Uploaded`. Otherwise polls `retrieveDirectUpload` (up to four jittered retries from 500 ms) while Mux reports `waiting`, then applies `markUploadAssetCreated`, or `markUploadFailed` with 409 `VideoUploadFailedError`. Still waiting answers 409 `VideoUploadNotReceivedError`, which the client retries. |
+| `Videos` | `GET /video/:fileUploadId/playback` | `PaidMiddleware`, 600 requests per hour per member. `{ status, playbackId, tokens, expiresAt, durationMs, aspectRatio }`; `tokens` and `expiresAt` only when `Ready`. `Cache-Control: private, no-store`. |
+| `Videos` | `GET /video/:fileUploadId/transcript` | `PaidMiddleware`. `{ transcriptStatus, cues }`, cues ordered by `seq` and empty unless `Ready`. `Cache-Control: private, max-age=60`. |
+| `Videos` | `GET /video/:fileUploadId/thumbnail` | `PaidMiddleware`, 120 requests per minute per member. `time` (seconds, clamped to the duration and floored), `width` (`160`, `320`, or `640`, default 640), and `redirect=false`. Redirects 302 to a signed Mux JPEG with `Cache-Control: private, max-age=3600`, or returns `{ url }` as `no-store` JSON. Not found unless `Ready`. |
+| `MuxWebhook` | `POST /integrations/mux/webhook` | No middleware. Verifies the signature, deduplicates by event id in Redis, and dispatches; answers 503 to ask Mux to redeliver when a transition fails. |
+
+`src/routes/videos/access.ts` (`loadAccessibleVideoAsset`) runs `hasAccessToFile` before loading the
+row, and `hasAccessToFile` requires `Uploaded`, so the `Videos` routes answer not found until
+`/complete` or the webhook flips the upload. The composer previews from the local file until then.
+
+`withVideoInfrastructureErrors` (`routes/videos/errors.ts`) maps a `MuxError` to 503 after logging
+only its `operation` and `reason`, and a Prisma error to `DbError`. `VideoUploadRejectedError` (400)
+is declared on `createVideoUpload` but no handler raises it today; an invalid type or size fails
+payload decoding instead. The webhook sits in its own `MuxWebhook` group, like the other webhook
+groups, because it carries no middleware and needs `ServiceUnavailable`, which
+`IntegrationWebhooks` does not declare.
+
+`Mux.Default` is part of `LayersLive` in `src/index.ts`. Outside these routes, `src/videoIngest.ts`
+(`scheduleVideoIngest`) enqueues `ingest-video-to-mux` from agent attachment finalize and message
+attachment commits, `utils/fileDownload.ts` serves `"mux"` downloads from the static rendition,
+`mutations/server/videoMomentReaction.ts` overrides the reaction `create` mutator, and
+`zero/helpers/files.ts` associates `video` nodes through `getUploadAssetIds`.
+
 ## Asset images
 
 `GET /asset/image/*` and `GET /asset/banner/*` in `src/routes/asset.ts` accept an optional `w`

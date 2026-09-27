@@ -373,4 +373,45 @@ describe("ReconcileImageTransforms", () => {
       expect(captionIds).not.toContain(storedEmoji);
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
+
+  it.effect("selects stale video uploads only once their Mux asset is Ready", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const scheduler = yield* makeScheduler;
+
+      const seedVideo = (status: "Preparing" | "Ready", transformRevision: number) =>
+        db.fileUpload
+          .create({
+            data: {
+              bucket: "mux",
+              createdAt: OLDEST,
+              fileName: "clip.mp4",
+              fileSize: 10,
+              memberId: BRUNO_MEMBER_ID,
+              mimeType: "video/mp4",
+              objectUrl: `uploads/${createId()}`,
+              status: "Uploaded",
+              transformRevision,
+              videoAsset: { create: { orgId: REINTERSECT_ORG_ID, status } },
+            },
+            select: { id: true },
+          })
+          .pipe(Effect.map(({ id }) => id));
+
+      const ready = yield* seedVideo("Ready", 0);
+      const preparing = yield* seedVideo("Preparing", 0);
+      const current = yield* seedVideo("Ready", LADDER_REVISION);
+
+      yield* ReconcileImageTransforms.run({ drain: false }, Option.none()).pipe(
+        Effect.provide(scheduler.layer),
+        Effect.withConfigProvider(STAGING_CONFIG),
+      );
+
+      const targetIds = (yield* scheduler.scheduled).map(({ target }) => transformTargetId(target));
+
+      expect(targetIds).toContain(ready);
+      expect(targetIds).not.toContain(preparing);
+      expect(targetIds).not.toContain(current);
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
 });

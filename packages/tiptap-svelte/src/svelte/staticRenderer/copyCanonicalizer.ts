@@ -10,6 +10,10 @@ import {
   quoteClipboardAttributes,
   REI_CLIPBOARD_ORIGIN_ATTRIBUTE,
   REI_CLIPBOARD_ORIGIN_VALUE,
+  VideoAttrsSchema,
+  VideoMomentAttrsSchema,
+  videoMomentText,
+  videoText,
 } from "@reintersect/tiptap/isomorphic";
 import { Option, Schema } from "effect";
 import { isElementNode, isTextNode } from "./dom";
@@ -154,6 +158,107 @@ const canonicalizeMentions = (root: HTMLElement): boolean => {
   return mentions.length > 0;
 };
 
+interface ReplaceWithCanonicalOptions {
+  element: Element;
+  tagName: "div" | "span";
+  attributes: readonly string[];
+  text: string;
+}
+
+const VIDEO_CLIPBOARD_ATTRIBUTES = [
+  "data-type",
+  "data-id",
+  "data-title",
+  "data-size",
+  "data-mime-type",
+  "data-duration-ms",
+  "data-aspect-ratio",
+] as const;
+
+const VIDEO_MOMENT_CLIPBOARD_ATTRIBUTES = [
+  "data-type",
+  "data-asset-id",
+  "data-time-ms",
+  "data-label",
+] as const;
+
+const decodeVideoAttrs = Schema.decodeUnknownOption(VideoAttrsSchema);
+const decodeVideoMomentAttrs = Schema.decodeUnknownOption(VideoMomentAttrsSchema);
+
+const numericAttribute = (element: Element, name: string) => {
+  const value = element.getAttribute(name);
+
+  return value === null ? null : Number(value);
+};
+
+const replaceWithCanonical = ({
+  element,
+  tagName,
+  attributes,
+  text,
+}: ReplaceWithCanonicalOptions) => {
+  const canonical = element.ownerDocument.createElement(tagName);
+
+  for (const attribute of attributes) {
+    const value = element.getAttribute(attribute);
+    if (value !== null) canonical.setAttribute(attribute, value);
+  }
+
+  canonical.textContent = text;
+  element.replaceWith(canonical);
+};
+
+const canonicalizeVideos = (root: HTMLElement) => {
+  const videos = Array.from(root.querySelectorAll('[data-type="video"]'));
+
+  for (const video of videos) {
+    const attrs = decodeVideoAttrs({
+      id: video.getAttribute("data-id"),
+      title: video.getAttribute("data-title"),
+      size: numericAttribute(video, "data-size"),
+      type: video.getAttribute("data-mime-type"),
+      durationMs: numericAttribute(video, "data-duration-ms"),
+      aspectRatio: video.getAttribute("data-aspect-ratio"),
+    });
+
+    replaceWithCanonical({
+      element: video,
+      tagName: "div",
+      attributes: VIDEO_CLIPBOARD_ATTRIBUTES,
+      text: Option.match(attrs, {
+        onNone: () => video.getAttribute("data-title") ?? "",
+        onSome: videoText,
+      }),
+    });
+  }
+
+  return videos.length > 0;
+};
+
+const canonicalizeVideoMoments = (root: HTMLElement) => {
+  const moments = Array.from(root.querySelectorAll('[data-type="videoMoment"]'));
+
+  for (const moment of moments) {
+    const attrs = decodeVideoMomentAttrs({
+      assetId: moment.getAttribute("data-asset-id"),
+      timeMs: numericAttribute(moment, "data-time-ms"),
+      label: moment.getAttribute("data-label"),
+    });
+
+    replaceWithCanonical({
+      element: moment,
+      tagName: "span",
+      attributes: VIDEO_MOMENT_CLIPBOARD_ATTRIBUTES,
+      text: Option.match(attrs, {
+        onNone: () => moment.getAttribute("data-label") ?? "",
+        onSome: videoMomentText,
+      }),
+    });
+  }
+
+  return moments.length > 0;
+};
+
 const serializeCanonicalText = (root: HTMLElement): string => {
   const serialize = (node: Node): string => {
     if (isTextNode(node)) return node.data;
@@ -274,6 +379,8 @@ export const buildClipboardPayload = ({
   const hasBlocks = canonicalizeReferenceBlocks(root);
   const hasReferences = canonicalizeExternalReferences(root) || hasBlocks;
   const hasCustomEmoji = canonicalizeCustomEmoji(root);
+  const hasVideos = canonicalizeVideos(root);
+  const hasVideoMoments = canonicalizeVideoMoments(root);
 
   // cloneContents ignores user-select/pointer-events, so interactive-node UI
   // chrome must be scrubbed explicitly: buttons, aria-hidden decorations, and
@@ -290,7 +397,7 @@ export const buildClipboardPayload = ({
   return {
     html: root.outerHTML,
     text:
-      hasMentions || hasReferences || hasCustomEmoji
+      hasMentions || hasReferences || hasCustomEmoji || hasVideos || hasVideoMoments
         ? serializeCanonicalText(root)
         : plainText || (root.textContent ?? ""),
   };

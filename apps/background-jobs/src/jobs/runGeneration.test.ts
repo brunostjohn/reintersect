@@ -55,6 +55,7 @@ import { MarketingScheduling } from "#services/marketingScheduling";
 import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { VideoMedia } from "#services/videoMedia";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
 
 const CHAT_ID = "run-generation-conversation";
@@ -164,6 +165,7 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(Resource.Resource),
   unreached(ResumableStreams),
   unreached(VercelSandbox),
+  unreached(VideoMedia),
   unreached(WaitTokens),
   unreached(WorkspaceIntegrations),
   unreached(Firecrawl),

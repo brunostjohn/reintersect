@@ -12,6 +12,31 @@ export const nativeModality = (mediaType: string | undefined) => {
   return kind === "image" || kind === "pdf" ? kind : undefined;
 };
 
+export interface NativeOutputFile {
+  readonly mediaType: string;
+  readonly filename: string | undefined;
+  readonly data: Uint8Array;
+}
+
+export interface NativeFilesContentOptions {
+  readonly json: unknown;
+  readonly files: ReadonlyArray<NativeOutputFile>;
+}
+
+export const nativeFilesContent = ({ json, files }: NativeFilesContentOptions) =>
+  ({
+    type: "content" as const,
+    value: [
+      { type: "text" as const, text: JSON.stringify(json) },
+      ...files.map(({ mediaType, filename, data }) => ({
+        type: "file" as const,
+        mediaType,
+        filename,
+        data: { type: "data" as const, data },
+      })),
+    ],
+  }) satisfies ToolResultOutput;
+
 export interface NativeFileContentOptions {
   readonly json: JSONValue;
   readonly mediaType: string;
@@ -20,15 +45,4 @@ export interface NativeFileContentOptions {
 }
 
 export const nativeFileContent = ({ json, mediaType, filename, data }: NativeFileContentOptions) =>
-  ({
-    type: "content" as const,
-    value: [
-      { type: "text" as const, text: JSON.stringify(json) },
-      {
-        type: "file" as const,
-        mediaType,
-        filename,
-        data: { type: "data" as const, data },
-      },
-    ],
-  }) satisfies ToolResultOutput;
+  nativeFilesContent({ json, files: [{ mediaType, filename, data }] });

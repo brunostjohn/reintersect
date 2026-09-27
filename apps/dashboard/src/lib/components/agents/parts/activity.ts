@@ -298,6 +298,17 @@ export const getViewAssetActivity = (part: PartByType<"tool-ViewAsset">): PartAc
 
   const fileName = part.output.fileName.trim();
 
+  if (part.output.video !== undefined) {
+    return {
+      icon,
+      label: settledLabel(
+        fileName
+          ? m.video_activity_read_transcript_of({ fileName })
+          : m.video_activity_read_transcript(),
+      ),
+    };
+  }
+
   return {
     icon,
     label: settledLabel(

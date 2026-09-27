@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { FileSearchResult, SearchResult } from "$lib/search/types";
+  import { formatVideoTimestamp } from "@reintersect/effect/schema";
   import { mimeLabelOf } from "$lib/search/fileLabel";
   import FileThumb from "./FileThumb.svelte";
   import PaletteRow from "./PaletteRow.svelte";
@@ -23,6 +24,10 @@
   {/snippet}
 
   {#snippet context()}
+    {#if result.durationMs !== undefined}
+      <span class="tabular-nums">{formatVideoTimestamp(result.durationMs)}</span>
+      <span aria-hidden="true">·</span>
+    {/if}
     {#if result.snippet}
       <SnippetText tokens={result.snippet} />
     {:else}

@@ -10,6 +10,7 @@
     author?: string;
     avatar?: Snippet;
     createdAt?: number | null;
+    footer?: Snippet;
     href?: string;
     note?: string | null;
     onSourceClick?: (event: MouseEvent) => void;
@@ -23,6 +24,7 @@
     bodyAttributes,
     children,
     createdAt,
+    footer,
     href,
     metaAttributes,
     note,
@@ -64,7 +66,9 @@
       {@render actions?.()}
     </div>
     <div class="rei-quote-body" {...bodyAttributes}>{@render children?.()}</div>
-    {#if href}
+    {#if footer}
+      <div class="rei-quote-source">{@render footer()}</div>
+    {:else if href}
       <a class="rei-quote-source" {href} aria-label={sourceLabel} onclick={onSourceClick}>
         {@render source()}
       </a>

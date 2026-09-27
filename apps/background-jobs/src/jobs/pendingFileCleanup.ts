@@ -7,11 +7,13 @@ import {
   currentPendingFileCleanupCutoff,
   runPendingFileCleanupBatch,
 } from "./pendingFileCleanup/run";
+import { videoCleanupDeleters } from "./videoCleanup";
 
 export const runPendingFileCleanup = Effect.fn("PendingFileCleanupJob.run")(function* () {
   const db = yield* PrismaService;
   const { agentAttachmentsBucket, deleteAgentAttachment, deleteFile } = yield* S3Service;
 
+  const { deleteVideoResources } = yield* videoCleanupDeleters;
   const cutoff = yield* currentPendingFileCleanupCutoff();
 
   yield* runPendingFileCleanupBatch({
@@ -20,6 +22,7 @@ export const runPendingFileCleanup = Effect.fn("PendingFileCleanupJob.run")(func
     database: makePendingFileCleanupDatabase(db),
     deleteAgentAttachment,
     deleteFile,
+    deleteVideoResources,
   });
 });
 

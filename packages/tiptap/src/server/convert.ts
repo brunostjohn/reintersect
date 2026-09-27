@@ -1,6 +1,7 @@
 import type { JSONContent, TextSerializer } from "@tiptap/core";
 import type { TranslatorConfigFactory } from "node-html-markdown";
 import type { TiptapContentType } from "#isomorphic/index.ts";
+import { formatVideoTimestamp } from "@reintersect/effect/schema";
 import { generateText } from "@tiptap/core";
 import { generateHTML } from "@tiptap/html/server";
 import { Effect, Option, pipe } from "effect";
@@ -40,21 +41,33 @@ const assetSuffix = (id: string | null | undefined) => (id == null ? "" : ` asse
 
 const markerTitle = (title: string) => title.replaceAll('"', "'");
 
+const videoDurationPart = (durationMs: number | null | undefined) =>
+  durationMs == null ? "" : ` (${formatVideoTimestamp(durationMs)})`;
+
+const momentLabelPart = (label: string | null | undefined) =>
+  label ? ` "${markerTitle(label)}"` : "";
+
 const fileMarkerDetails = (type: string | null | undefined, size: number | null | undefined) =>
   [type ?? "unknown", ...(size == null ? [] : [formatAttachmentSize(size)])].join(", ");
 
 export interface AssetMarkerOptions {
+  readonly durationMs?: number | null;
   readonly id: string | null | undefined;
-  readonly kind: "file" | "image";
+  readonly kind: "file" | "image" | "video";
   readonly size?: number | null;
   readonly title: string | null | undefined;
   readonly type?: string | null;
 }
 
-export const assetMarker = ({ id, kind, size, title, type }: AssetMarkerOptions) =>
-  kind === "image"
-    ? `[image "${markerTitle(title ?? "image")}"${assetSuffix(id)}]`
-    : `[file "${markerTitle(title ?? "File")}" (${fileMarkerDetails(type, size)})${assetSuffix(id)}]`;
+export const assetMarker = ({ durationMs, id, kind, size, title, type }: AssetMarkerOptions) => {
+  if (kind === "image") return `[image "${markerTitle(title ?? "image")}"${assetSuffix(id)}]`;
+
+  if (kind === "video") {
+    return `[video "${markerTitle(title || "Video")}"${videoDurationPart(durationMs)}${assetSuffix(id)}]`;
+  }
+
+  return `[file "${markerTitle(title ?? "File")}" (${fileMarkerDetails(type, size)})${assetSuffix(id)}]`;
+};
 
 const ASSET_MARKER_SERIALIZERS: Record<string, TextSerializer> = {
   file: ({ node }) =>
@@ -67,6 +80,15 @@ const ASSET_MARKER_SERIALIZERS: Record<string, TextSerializer> = {
     }),
   image: ({ node }) =>
     assetMarker({ id: node.attrs.id, kind: "image", title: node.attrs.title ?? node.attrs.alt }),
+  video: ({ node }) =>
+    assetMarker({
+      durationMs: node.attrs.durationMs,
+      id: node.attrs.id,
+      kind: "video",
+      title: node.attrs.title,
+    }),
+  videoMoment: ({ node }) =>
+    `[moment ${formatVideoTimestamp(node.attrs.timeMs)}${momentLabelPart(node.attrs.label)}${assetSuffix(node.attrs.assetId)}]`,
 };
 
 export const convertToMarkdown = Effect.fn("convertToMarkdown")(function* (

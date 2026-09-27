@@ -137,7 +137,7 @@ export interface EntitiesIndexDocument {
   updatedAt: number;
 }
 
-export type AssetKind = "image" | "pdf" | "text" | "other";
+export type AssetKind = "image" | "pdf" | "text" | "video" | "other";
 
 export type AssetSource = "post" | "reply" | "agent_conversation";
 
@@ -163,6 +163,7 @@ export interface AssetsIndexDocument {
   sharedWithCircles: ReadonlyArray<string>;
   authorMemberId: string;
   createdAt: number;
+  durationMs?: number;
   thumbnailUrl?: string;
 }
 

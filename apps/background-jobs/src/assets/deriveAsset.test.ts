@@ -57,6 +57,7 @@ const UPLOAD: DerivableUpload = {
   member: { organizationId: "org-1" },
   mimeType: "text/markdown",
   objectUrl: "org-1/notes.md",
+  width: null,
 };
 
 const IMAGE_UPLOAD: DerivableUpload = { ...UPLOAD, fileName: "chart.png", mimeType: "image/png" };
@@ -102,11 +103,13 @@ const captionModelLayer = (requests: Ref.Ref<ReadonlyArray<string>>, content: st
 interface HarnessOptions {
   readonly captionContent?: string;
   readonly read: () => Effect.Effect<Uint8Array, S3Error>;
+  readonly videoAsset?: { readonly cues: ReadonlyArray<never>; readonly status: "Errored" };
 }
 
 const makeHarness = Effect.fn("test.makeDeriveHarness")(function* ({
   captionContent = "{}",
   read,
+  videoAsset,
 }: HarnessOptions) {
   const requests = yield* Ref.make<ReadonlyArray<string>>([]);
   const upsert = vi.fn(({ create }: { create: Record<string, unknown> }) =>
@@ -124,7 +127,10 @@ const makeHarness = Effect.fn("test.makeDeriveHarness")(function* ({
     S3Layer,
     AiObservabilityTestLayer,
     captionModelLayer(requests, captionContent),
-    Layer.succeed(PrismaService, { fileUploadDerivative: { upsert } } as never),
+    Layer.succeed(PrismaService, {
+      fileUploadDerivative: { upsert },
+      videoAsset: { findUnique: () => Effect.succeed(videoAsset ?? null) },
+    } as never),
   );
 
   return { layer, readFile, requests: Ref.get(requests), upsert, uploadFile };
@@ -267,6 +273,31 @@ describe("deriveAsset", () => {
       expect(result).toMatchObject({
         derivationRevision: DERIVATION_REVISION,
         embeddingText: "bundle.zip.",
+      });
+      expect(harness.readFile).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("derives videos from their Mux row before the size gate without reading bytes", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        read: () => Effect.succeed(encoder.encode("video")),
+        videoAsset: { cues: [], status: "Errored" },
+      });
+
+      const result = yield* deriveAsset({
+        ...UPLOAD,
+        bucket: "mux",
+        fileName: "demo.mp4",
+        fileSize: 3 * 1024 * 1024 * 1024,
+        mimeType: "video/mp4",
+      }).pipe(Effect.provide(harness.layer));
+
+      expect(result).toMatchObject({
+        derivationRevision: DERIVATION_REVISION,
+        caption: "demo",
+        embeddingText: "demo.mp4. demo",
+        thumbnailKey: null,
       });
       expect(harness.readFile).not.toHaveBeenCalled();
     }),

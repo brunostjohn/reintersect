@@ -1,5 +1,7 @@
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
+import { AddJobError, BackgroundJobs } from "@reintersect/background-jobs";
+import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
 import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
 import {
@@ -9,7 +11,7 @@ import {
   S3Service,
 } from "@reintersect/effect/services";
 import { AnalyticsTestLayer } from "@reintersect/effect/test";
-import { type Context, Effect, Layer } from "effect";
+import { type Context, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { Paid } from "#middleware/paid/definition";
 import { AgentAttachments } from "#services/agentAttachments";
@@ -345,8 +347,32 @@ const attachmentsLayer = (world: World) =>
 
 const withService = <A, E>(
   world: World,
-  use: (service: AgentAttachments) => Effect.Effect<A, E, never>,
-) => AgentAttachments.pipe(Effect.flatMap(use), Effect.provide(attachmentsLayer(world)));
+  use: (service: AgentAttachments) => Effect.Effect<A, E, BackgroundJobs | BackgroundJobsTest>,
+) =>
+  AgentAttachments.pipe(
+    Effect.flatMap(use),
+    Effect.provide(Layer.merge(attachmentsLayer(world), BackgroundJobsTestLayer)),
+  );
+
+const FailingBackgroundJobsLayer = Layer.succeed(BackgroundJobs, (() =>
+  Effect.fail(
+    new AddJobError({ jobId: "ingest-video-to-mux", originalError: Option.none() }),
+  )) as unknown as BackgroundJobs);
+
+const videoFile = () =>
+  imageFile({
+    id: "file_2",
+    fileName: "clip.mp4",
+    mimeType: "video/mp4",
+    objectUrl: `unfinished/${ORG_ID}/${CONVERSATION_ID}/${USER_MESSAGE_ID}/file_2-clip.mp4`,
+  });
+
+const finalizeOptions = {
+  actor: actorFor("member_owner"),
+  conversationId: CONVERSATION_ID,
+  userMessageId: USER_MESSAGE_ID,
+  attachmentIds: ["file_1", "file_2"],
+};
 
 describe("agent attachment finalization", () => {
   it.effect("rejects a repeated attachment id", () => {
@@ -510,6 +536,39 @@ describe("agent attachment finalization", () => {
         ]);
       }),
     );
+  });
+});
+
+describe("agent attachment video ingest", () => {
+  it.effect("schedules one ingest per finalized video and none for images", () => {
+    const world = makeWorld({ files: [imageFile(), videoFile()] });
+
+    return withService(world, (service) =>
+      Effect.gen(function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+
+        yield* service.finalize(finalizeOptions);
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+
+        expect(world.copies).toHaveLength(2);
+        expect(
+          jobs.filter(({ jobId }) => jobId === "ingest-video-to-mux").map(({ payload }) => payload),
+        ).toStrictEqual([{ fileUploadId: "file_2" }]);
+      }),
+    );
+  });
+
+  it.effect("finalizes the message when the ingest cannot be scheduled", () => {
+    const world = makeWorld({ files: [imageFile(), videoFile()] });
+
+    return Effect.gen(function* () {
+      const service = yield* AgentAttachments;
+
+      const finalized = yield* service.finalize(finalizeOptions);
+
+      expect(finalized.map(({ id }) => id)).toStrictEqual(["file_1", "file_2"]);
+    }).pipe(Effect.provide(Layer.merge(attachmentsLayer(world), FailingBackgroundJobsLayer)));
   });
 });
 

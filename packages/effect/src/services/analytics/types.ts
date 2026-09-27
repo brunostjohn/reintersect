@@ -45,6 +45,12 @@ export type AgentAttachmentSource =
   | "screenshot"
   | "agent";
 
+export type VideoAssetSource = "direct_upload" | "agent";
+
+export type VideoDurationBucket = "lt_30s" | "30s_2m" | "2m_10m" | "10m_30m" | "gte_30m";
+
+export type VideoOrientation = "landscape" | "portrait" | "square";
+
 export interface PreviewOutcomeProperties {
   conversation_id: string;
   preview_id: string;
@@ -145,6 +151,8 @@ export interface BackendAnalyticsEventProperties {
     native_text_count: number;
     omitted_count: number;
     selection_after_compaction: boolean;
+    video_transcript_count: number;
+    video_pending_count: number;
   };
   agent_files_published: {
     conversation_id: string;
@@ -332,6 +340,7 @@ export interface BackendAnalyticsEventProperties {
     comment_id: string;
     post_id: string;
     quote_count: number;
+    video_moment_count?: number;
   };
   message_board_post_comment_deleted: {
     comment_id: string;
@@ -1049,6 +1058,43 @@ export interface BackendAnalyticsEventProperties {
   invite_accepted_for_inviter: {
     invitation_id: string;
     target_member_id: string;
+  };
+  video_upload_created: {
+    file_upload_id: string;
+    byte_size: number;
+    content_type: string;
+  };
+  video_asset_ready: {
+    file_upload_id: string;
+    source: VideoAssetSource;
+    duration_seconds: number;
+    duration_bucket: VideoDurationBucket;
+    resolution_tier: string | null;
+    orientation: VideoOrientation;
+    processing_seconds: number;
+  };
+  video_asset_failed: {
+    file_upload_id: string;
+    source: VideoAssetSource;
+    stage: "upload" | "processing" | "ingest";
+    reason: "invalid_input" | "timed_out" | "provider";
+  };
+  video_transcript_ready: {
+    file_upload_id: string;
+    cue_count: number;
+    duration_bucket: VideoDurationBucket;
+  };
+  video_transcript_failed: {
+    file_upload_id: string;
+    category: "mux" | "storage";
+  };
+  video_moment_reaction_added: {
+    file_upload_id: string;
+    emoji: string;
+    emoji_kind: ReactionEmojiKind;
+    location: "post" | "reply" | "draft";
+    post_id: string | null;
+    moment_seconds: number;
   };
 }
 

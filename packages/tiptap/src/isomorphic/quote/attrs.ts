@@ -4,9 +4,11 @@ import {
   formatConversationPermalinkHash,
   formatReplyPermalinkHash,
 } from "@reintersect/effect/schema/replyPermalink";
+import { formatVideoTimestamp, videoMomentSearch } from "@reintersect/effect/schema/videoMoments";
 import { Either, Match, Schema } from "effect";
 import { type TextAnchor, TextAnchorSchema } from "#isomorphic/anchor/index.ts";
 import { REI_CLIPBOARD_ORIGIN_ATTRIBUTE } from "#isomorphic/clipboardOrigin.ts";
+import { VideoMomentAttrsSchema } from "#isomorphic/video/attrs.ts";
 
 export const QUOTABLE_CONTENT_TYPES: ReadonlySet<TiptapContentType> = new Set([
   "comments",
@@ -20,14 +22,28 @@ const QUOTE_ANCHOR_ATTRIBUTE = "data-quote-anchor";
 
 export const QUOTE_CLIPBOARD_SELECTOR = `div[${REI_CLIPBOARD_ORIGIN_ATTRIBUTE}][${QUOTE_SOURCE_ATTRIBUTE}]`;
 
-export const QUOTE_SOURCE_KINDS = ["post", "reply"] as const;
+const QUOTE_CONVERSATION_SOURCE_KINDS = ["post", "reply"] as const;
+
+export const QUOTE_SOURCE_KINDS = [...QUOTE_CONVERSATION_SOURCE_KINDS, "video"] as const;
 
 export const QuoteSourceKindSchema = Schema.Literal(...QUOTE_SOURCE_KINDS);
 
-export const QuoteSourceSchema = Schema.Struct({
-  kind: QuoteSourceKindSchema,
+export const QuoteConversationSourceSchema = Schema.Struct({
+  kind: Schema.Literal(...QUOTE_CONVERSATION_SOURCE_KINDS),
   id: Schema.String.pipe(Schema.nonEmptyString()),
 });
+
+export const QuoteVideoSourceSchema = Schema.Struct({
+  kind: Schema.Literal("video"),
+  id: Schema.NonEmptyString,
+  timeMs: VideoMomentAttrsSchema.fields.timeMs,
+  label: VideoMomentAttrsSchema.fields.label,
+});
+
+export const QuoteSourceSchema = Schema.Union(
+  QuoteConversationSourceSchema,
+  QuoteVideoSourceSchema,
+);
 
 export const QuoteAttrsSchema = Schema.Struct({
   source: QuoteSourceSchema,
@@ -35,6 +51,8 @@ export const QuoteAttrsSchema = Schema.Struct({
 });
 
 export type QuoteSourceKind = typeof QuoteSourceKindSchema.Type;
+export type QuoteConversationSource = typeof QuoteConversationSourceSchema.Type;
+export type QuoteVideoSource = typeof QuoteVideoSourceSchema.Type;
 export type QuoteSource = typeof QuoteSourceSchema.Type;
 export type QuoteAttrs = typeof QuoteAttrsSchema.Type;
 
@@ -64,9 +82,12 @@ export const isQuoteClipboardHtml = (element: HTMLElement) =>
   Either.isRight(decodeQuoteAttrs(quoteAttrsFromHtml(element)));
 
 export const quoteSourceHash = (source: QuoteSource) =>
-  Match.value(source.kind).pipe(
-    Match.when("post", () => formatConversationPermalinkHash(source.id)),
-    Match.when("reply", () => formatReplyPermalinkHash({ replyId: source.id })),
+  Match.value(source).pipe(
+    Match.when({ kind: "post" }, ({ id }) => formatConversationPermalinkHash(id)),
+    Match.when({ kind: "reply" }, ({ id }) => formatReplyPermalinkHash({ replyId: id })),
+    Match.when({ kind: "video" }, ({ id, timeMs }) =>
+      videoMomentSearch({ fileUploadId: id, timeMs }),
+    ),
     Match.exhaustive,
   );
 
@@ -74,13 +95,18 @@ export const quoteSourceLabel = (source: QuoteSource) =>
   Match.value(source.kind).pipe(
     Match.when("post", () => "Open the original post"),
     Match.when("reply", () => "Open this reply in the thread"),
+    Match.when("video", () => "Play this moment"),
     Match.exhaustive,
   );
 
 const quoteSourceCaption = (source: QuoteSource) =>
-  Match.value(source.kind).pipe(
-    Match.when("post", () => "Quoting a post:"),
-    Match.when("reply", () => "Quoting a reply:"),
+  Match.value(source).pipe(
+    Match.when({ kind: "post" }, () => "Quoting a post:"),
+    Match.when({ kind: "reply" }, () => "Quoting a reply:"),
+    Match.when(
+      { kind: "video" },
+      ({ timeMs }) => `Quoting the video at ${formatVideoTimestamp(timeMs)}:`,
+    ),
     Match.exhaustive,
   );
 

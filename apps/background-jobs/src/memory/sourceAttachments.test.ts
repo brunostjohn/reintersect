@@ -13,6 +13,7 @@ import {
   MEMORY_ATTACHMENT_CAPTION_MAX_CHARS,
   MEMORY_ATTACHMENT_OCR_MAX_CHARS,
   MEMORY_ATTACHMENT_TEXT_MAX_CHARS,
+  MEMORY_ATTACHMENT_TRANSCRIPT_CUES_MAX,
   MEMORY_MESSAGE_ATTACHMENTS_MAX,
   MEMORY_MESSAGE_ATTACHMENTS_MAX_CHARS,
   renderAttachmentBlock,
@@ -40,6 +41,9 @@ const image = (overrides: Partial<MemoryAttachment> = {}): MemoryAttachment => (
   fileSize: 2048,
   id: "asset-image-1",
   mimeType: "image/png",
+  transcriptCues: [],
+  transcriptPending: false,
+  videoDurationMs: null,
   ...overrides,
 });
 
@@ -52,6 +56,25 @@ const file = (overrides: Partial<MemoryAttachment> = {}): MemoryAttachment => ({
   fileSize: 2048,
   id: "asset-file-1",
   mimeType: "application/pdf",
+  transcriptCues: [],
+  transcriptPending: false,
+  videoDurationMs: null,
+  ...overrides,
+});
+
+const video = (overrides: Partial<MemoryAttachment> = {}): MemoryAttachment => ({
+  derivative: derivative({ caption: "standup", extractedText: "Flattened transcript" }),
+  fileName: "standup.mp4",
+  fileSize: 2048,
+  id: "asset-video-1",
+  mimeType: "video/mp4",
+  transcriptCues: [
+    { startMs: 0, endMs: 4000, text: "Morning everyone." },
+    { startMs: 4000, endMs: 9000, text: "The deploy is  blocked\non review." },
+    { startMs: 16_000, endMs: 20_000, text: "Ship it Thursday." },
+  ],
+  transcriptPending: false,
+  videoDurationMs: 83_400,
   ...overrides,
 });
 
@@ -68,6 +91,7 @@ const conversationAttachment = (
     mimeType: "image/png",
     objectUrl: `org/uploads/shot-${position}.png`,
     status: "Uploaded",
+    videoAsset: null,
     ...overrides,
   },
 });
@@ -178,6 +202,76 @@ describe("renderAttachmentBlock", () => {
   });
 });
 
+describe("renderAttachmentBlock for videos", () => {
+  const header = "[attachments shared with this message]";
+  const marker = '[video "standup.mp4" (1:23) asset:asset-video-1]';
+
+  it("renders the transcript as timestamped lines grouped into spans", () => {
+    expect(renderAttachmentBlock([video()])).toBe(
+      [
+        header,
+        marker,
+        "transcript: [0:00] Morning everyone. The deploy is blocked on review.",
+        "[0:16] Ship it Thursday.",
+      ].join("\n"),
+    );
+  });
+
+  it("caps the transcript and says it continues", () => {
+    const block = renderAttachmentBlock([
+      video({
+        transcriptCues: Array.makeBy(400, (index) => ({
+          startMs: index * 20_000,
+          endMs: index * 20_000 + 5000,
+          text: `Cue number ${index} talks through the rollout plan.`,
+        })),
+      }),
+    ]);
+    const lines = block.split("\n");
+    const transcript = lines.slice(2, -1).join("\n").replace("transcript: ", "");
+
+    expect(lines[2]).toBe("transcript: [0:00] Cue number 0 talks through the rollout plan.");
+    expect(lines.at(-1)).toBe("… transcript continues");
+    expect(new TextEncoder().encode(transcript).byteLength).toBeLessThanOrEqual(
+      MEMORY_ATTACHMENT_TEXT_MAX_CHARS,
+    );
+    expect(block).not.toContain(TRUNCATED);
+  });
+
+  it("says the transcript continues when more cues exist than were loaded", () => {
+    const block = renderAttachmentBlock([
+      video({
+        transcriptCues: Array.makeBy(MEMORY_ATTACHMENT_TRANSCRIPT_CUES_MAX + 1, (index) => ({
+          startMs: index * 1000,
+          endMs: index * 1000 + 500,
+          text: `cue${index}.`,
+        })),
+      }),
+    ]);
+
+    expect(block.split("\n").at(-1)).toBe("… transcript continues");
+    expect(block).toContain(`cue${MEMORY_ATTACHMENT_TRANSCRIPT_CUES_MAX - 1}.`);
+    expect(block).not.toContain(`cue${MEMORY_ATTACHMENT_TRANSCRIPT_CUES_MAX}.`);
+  });
+
+  it("renders the marker alone while the transcript is not ready", () => {
+    expect(renderAttachmentBlock([video({ transcriptCues: [] })])).toBe(`${header}\n${marker}`);
+  });
+
+  it("omits the duration from the marker while it is unknown", () => {
+    expect(renderAttachmentBlock([video({ transcriptCues: [], videoDurationMs: null })])).toBe(
+      `${header}\n[video "standup.mp4" asset:asset-video-1]`,
+    );
+  });
+
+  it("never renders the derivative fields for a video", () => {
+    const block = renderAttachmentBlock([video()]);
+
+    expect(block).not.toContain("caption:");
+    expect(block).not.toContain("document text:");
+  });
+});
+
 describe("withAttachmentBlock", () => {
   it("leaves a body without attachments untouched", () => {
     expect(withAttachmentBlock("We ship on Thursday.", [])).toBe("We ship on Thursday.");
@@ -212,6 +306,13 @@ describe("attachmentPending", () => {
     );
     expect(attachmentPending(image())).toBe(false);
   });
+
+  it("follows the transcript for a video whatever its derivative says", () => {
+    expect(attachmentPending(video({ transcriptCues: [], transcriptPending: true }))).toBe(true);
+    expect(attachmentPending(video({ transcriptCues: [] }))).toBe(false);
+    expect(attachmentPending(video())).toBe(false);
+    expect(attachmentPending(video({ derivative: null }))).toBe(false);
+  });
 });
 
 describe("conversationAttachments", () => {
@@ -224,6 +325,66 @@ describe("conversationAttachments", () => {
     ]);
 
     expect(attachments.map(({ id }) => id)).toEqual(["asset-0", "asset-1", "asset-2"]);
+  });
+
+  it("carries the cues and duration of a video only once its transcript is ready", () => {
+    const cues = [{ startMs: 0, endMs: 4000, text: "Morning everyone." }];
+    const videoUpload = (transcriptStatus: "Pending" | "Ready") =>
+      conversationAttachment(0, {
+        derivative: null,
+        fileName: "standup.mp4",
+        id: "asset-video-1",
+        mimeType: "video/mp4",
+        videoAsset: { cues, durationMs: 83_400, status: "Ready", transcriptStatus },
+      });
+
+    const ready = conversationAttachments([videoUpload("Ready")]);
+    const pending = conversationAttachments([videoUpload("Pending")]);
+    const videoFields = ({ transcriptCues, videoDurationMs }: MemoryAttachment) => ({
+      transcriptCues,
+      videoDurationMs,
+    });
+
+    expect(Array.map(ready, videoFields)).toEqual([
+      { transcriptCues: cues, videoDurationMs: 83_400 },
+    ]);
+    expect(Array.map(pending, videoFields)).toEqual([
+      { transcriptCues: [], videoDurationMs: 83_400 },
+    ]);
+    expect(Array.map([...ready, ...pending], attachmentPending)).toEqual([false, true]);
+    expect(renderAttachmentBlock(pending)).toBe(
+      [
+        "[attachments shared with this message]",
+        '[video "standup.mp4" (1:23) asset:asset-video-1]',
+      ].join("\n"),
+    );
+  });
+
+  it("waits only on a pending transcript of a video that has not errored", () => {
+    const videoUpload = (
+      status: "Preparing" | "Ready" | "Errored",
+      transcriptStatus: "None" | "Pending" | "Ready" | "Failed",
+    ) =>
+      conversationAttachment(0, {
+        derivative: null,
+        mimeType: "video/mp4",
+        videoAsset: { cues: [], durationMs: null, status, transcriptStatus },
+      });
+
+    const pending = Array.map(
+      [
+        videoUpload("Preparing", "Pending"),
+        videoUpload("Ready", "Pending"),
+        videoUpload("Errored", "Pending"),
+        videoUpload("Ready", "None"),
+        videoUpload("Ready", "Failed"),
+        videoUpload("Ready", "Ready"),
+        conversationAttachment(0, { derivative: null, mimeType: "video/mp4" }),
+      ],
+      (attachment) => Array.every(conversationAttachments([attachment]), attachmentPending),
+    );
+
+    expect(pending).toEqual([true, true, false, false, false, false, false]);
   });
 
   it("answers an empty list for a message with no attachments", () => {
@@ -242,6 +403,26 @@ describe("asset marker parity", () => {
         markerContent({
           type: "image",
           attrs: { id: attachment.id, title: attachment.fileName },
+        }),
+        { assetMarkers: true },
+      );
+
+      expect(renderAttachmentBlock([attachment]).split("\n")[1]).toBe(serialized);
+    }),
+  );
+
+  it.effect("writes the video marker convertToPlainText writes", () =>
+    Effect.gen(function* () {
+      const attachment = video({ transcriptCues: [] });
+      const serialized = yield* convertToPlainText(
+        "posts",
+        markerContent({
+          type: "video",
+          attrs: {
+            durationMs: attachment.videoDurationMs,
+            id: attachment.id,
+            title: attachment.fileName,
+          },
         }),
         { assetMarkers: true },
       );

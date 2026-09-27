@@ -39,3 +39,8 @@ export const getAssetUrl = (type: string, id: string) => {
   if (!id) return undefined;
   return `${API_URL}/asset/${type}/${id}`;
 };
+
+export const getVideoThumbnailUrl = (fileUploadId: string, seconds?: number) => {
+  const url = `${API_URL}/video/${fileUploadId}/thumbnail`;
+  return seconds === undefined ? url : `${url}?time=${Math.floor(seconds)}`;
+};

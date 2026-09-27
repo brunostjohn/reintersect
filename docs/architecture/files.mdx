@@ -55,7 +55,8 @@ the worker, and the dashboard all share; the worker's `transform-image` job rend
 | Custom emoji | `webp` at 32, 64, and 128 (`EMOJI_IMAGE_WIDTHS`), fitted inside a square of the rung's size so a wide or tall emoji keeps its aspect ratio. An animated source renders animated `webp`. Never upscaled, so a small source yields rungs at its own size. |
 
 Only `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/avif`, and `image/apng` enter the
-pipeline (`isRasterImageMimeType`); everything else is served as uploaded.
+pipeline (`isRasterImageMimeType`); everything else is served as uploaded. The one exception is a
+`Ready` video, whose poster ladder is rendered from a Mux frame (see [Video](/architecture/video#posters)).
 
 ### Storage keys
 
@@ -93,8 +94,14 @@ row decides:
 
 Banners use `Team.imageTransformedAt` the same way: stamped serves the rung, null serves the original
 as pending. Rungs keep the originals' seven-day signature and private cache policy but never carry a
-download filename, so they render inline. Downloads always serve originals: `GET /files/download/:id`
-and the share-link resolve path presign `objectUrl` and never consult the ladder.
+download filename, so they render inline.
+
+Downloads go through `issueFileDownloadUrl` in `apps/backend/src/utils/fileDownload.ts`, shared by
+`GET /files/download/:id` and the share-link resolve path. They serve the original by default.
+`GET /files/download/:id?variant=jpeg` serves the `jpeg` download rung for a `Completed` raster
+image instead (`jpegDownloadRung` in `utils/imageDownload.ts`), which is how Save image gets a JPEG.
+A `"mux"` bucket video has no stored original, so both paths serve its signed `highest.mp4` static
+rendition, named `<name>.mp4` with `video/mp4`; see [Video](#video).
 
 Presigning follows the bucket. `apollo` and `aphrodite` keys go through `S3Service.getFile`; a key in
 the agent attachment bucket goes through `getAgentAttachment`, so agent chat images requested through
@@ -184,6 +191,20 @@ the backend clamp:
   `CircleBanner` renders a `<picture>` on `/asset/banner/*` and falls back to the plain banner URL on
   error.
 
+## Video
+
+Videos are `FileUpload` rows with a 1:1 `VideoAsset` sidecar. Composer uploads go straight from the
+browser to Mux: the row gets `bucket: "mux"` and `objectUrl` holds the Mux direct upload id, so no
+object exists in R2. Agent chat attachments and published sandbox files keep their agent bucket
+object, and the `ingest-video-to-mux` job copies them to Mux. Code that presigns by bucket must
+handle `"mux"` explicitly: the download routes serve the Mux `highest.mp4` rendition once
+`VideoAsset.status` and `staticRenditionStatus` are both `Ready` and answer not found before that,
+and `/asset/image/*` serves a video only as a poster ladder rung, never an original.
+
+Both file cleanup jobs delete the Mux asset (or cancel the pending direct upload) for any file with
+a `VideoAsset`, skip the R2 delete for `"mux"` rows, and remove the poster ladder with the other
+variants. See [Video](/architecture/video) for the lifecycle, webhooks, playback, and agent surfaces.
+
 ## Derivatives
 
 `FileUploadDerivative` holds what the worker derives from an upload for search: `caption`, `ocrText`, `extractedText`, `embeddingText`, `thumbnailKey`, and the `derivationRevision` and `derivedAt` that decide when to recompute. It has one row per upload, keyed by `fileUploadId`, and is deleted with the upload. The table is listed in the Zero generator's `excludeTables` in `schema.prisma`, so derived text never syncs to a client.
@@ -192,7 +213,7 @@ The asset sync job derives on demand (`apps/background-jobs/src/assets`). It rea
 
 ## Thumbnails
 
-`GET /asset/thumb/:fileUploadId/:token` (`apps/backend/src/routes/assetThumbnail.ts`) serves the JPEG thumbnail recorded in `FileUploadDerivative.thumbnailKey` so an external embedder such as Voyage can fetch it without a session. The token is an HMAC of the file id under `ASSET_THUMBNAIL_SIGNING_SECRET` (`assetThumbnailToken` in `@reintersect/effect/utils`), verified in constant time. The route only answers for `Uploaded` files with an `image/*` MIME type and never serves the original object. It is rate limited per file id at `120` requests per minute and returns `429` beyond that; every other failure, including a bad token or a missing thumbnail, returns the same `404`. Responses are `image/jpeg`, `immutable`, with a one-year `max-age`. This thumbnail is a separate pipeline from the image variants above and exists only for embedding; dashboard surfaces use the variant rungs instead.
+`GET /asset/thumb/:fileUploadId/:token` (`apps/backend/src/routes/assetThumbnail.ts`) serves the JPEG thumbnail recorded in `FileUploadDerivative.thumbnailKey` so an external embedder such as Voyage can fetch it without a session. The token is an HMAC of the file id under `ASSET_THUMBNAIL_SIGNING_SECRET` (`assetThumbnailToken` in `@reintersect/effect/utils`), verified in constant time. The route only answers for `Uploaded` files with an `image/*` or `video/*` MIME type and never serves the original object. It is rate limited per file id at `120` requests per minute and returns `429` beyond that; every other failure, including a bad token or a missing thumbnail, returns the same `404`. Responses are `image/jpeg`, `immutable`, with a one-year `max-age`. This thumbnail is a separate pipeline from the image variants above and exists only for embedding; dashboard surfaces use the variant rungs instead.
 
 ## Environment variables
 

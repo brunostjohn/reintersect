@@ -10,3 +10,4 @@ export * from "./model";
 export * from "./search";
 export * from "./subscription";
 export * from "./token";
+export * from "./video";

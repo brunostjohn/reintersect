@@ -204,6 +204,62 @@ describe("asset image route", () => {
   );
 });
 
+describe("asset image route for videos", () => {
+  const createVideo = (overrides: Parameters<typeof createFileUpload>[0] = {}) =>
+    createFileUpload({ fileName: "clip.mp4", mimeType: "video/mp4", ...overrides });
+
+  it.scoped(
+    "presigns the poster rung for a completed ladder",
+    Effect.fn(
+      function* () {
+        const client = yield* makeAssetClient;
+
+        const file = yield* createVideo({
+          width: 1920,
+          transformStatus: "Completed",
+          transformRevision: LADDER_REVISION,
+        });
+        const response = yield* client.get(`/asset/image/${file.id}/clip.mp4?w=640&f=webp`);
+        const variantKey = `${REINTERSECT_ORG_ID}/variants/${file.id}/w320.webp`;
+
+        expect(response.status).toBe(302);
+        expect(response.headers.get("location")).toBe(
+          `https://storage.test/aphrodite/${variantKey}`,
+        );
+        expect(yield* client.calls).toEqual([
+          { method: "getFile", key: variantKey, cdn: "aphrodite", fileName: undefined },
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+
+  it.scoped(
+    "returns not found without a selector or before the ladder exists",
+    Effect.fn(
+      function* () {
+        const client = yield* makeAssetClient;
+
+        const completed = yield* createVideo({
+          width: 1920,
+          transformStatus: "Completed",
+          transformRevision: LADDER_REVISION,
+        });
+        const pending = yield* createVideo({ transformStatus: "Pending" });
+        const unselected = yield* client.get(`/asset/image/${completed.id}/clip.mp4`);
+        const unselectedJson = yield* client.get(`/asset/image/${completed.id}?redirect=false`);
+        const pendingPoster = yield* client.get(`/asset/image/${pending.id}?w=640&f=webp`);
+
+        expect(unselected.status).toBe(404);
+        expect(unselectedJson.status).toBe(404);
+        expect(pendingPoster.status).toBe(404);
+        expect(yield* client.calls).toEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("asset banner route", () => {
   it.scoped(
     "presigns the banner rung once the team is stamped",

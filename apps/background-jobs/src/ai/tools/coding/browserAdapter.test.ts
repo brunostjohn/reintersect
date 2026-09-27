@@ -7,6 +7,7 @@ import { ConfigProvider, Effect, Layer } from "effect";
 import { BROWSER_TOOL_NAMES } from "#exports/ai/codingToolNames";
 import { SANDBOX_IMAGE_MANIFEST } from "#services/codingSandboxImage";
 import { CodingWorkspace } from "#services/codingWorkspace";
+import { VideoMedia } from "#services/videoMedia";
 import { publishFixture } from "#testFixtures/publish";
 import { CodingToolkitLive } from "./handlers";
 import { CodingToolkit } from "./tools";
@@ -153,6 +154,7 @@ const fixture = Effect.gen(function* () {
   });
   const dependencies = Layer.mergeAll(
     publish.layer,
+    Layer.succeed(VideoMedia, {} as VideoMedia),
     Layer.succeed(CodingWorkspace, {
       sandbox: () => Effect.succeed({ row: { id: "sandbox-row" }, wrapper, image }),
       filePath: ({ path }: { readonly path: string }) =>

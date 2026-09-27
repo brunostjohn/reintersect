@@ -13,8 +13,9 @@ import {
 } from "@reintersect/effect/imageVariants";
 import { Array, Clock, Effect, Match, Option } from "effect";
 import { DERIVATION_MAX_BYTES } from "#assets/deriveAsset";
+import { SearchSyncScheduler } from "#services/searchSync";
 import { transformEntityImage } from "./entity";
-import { logStaleTransformWrite, logTransformSkip } from "./log";
+import { logStaleTransformWrite, logTransformSkip, targetAnnotations } from "./log";
 import { probeTransformSource, renderVariantLadder } from "./variants";
 import { transformWebImage } from "./web";
 
@@ -91,24 +92,79 @@ interface TransformFileRecordOptions {
   readonly target: TransformFileTarget;
 }
 
+interface TransformFileSourceOptions extends TransformFileRecordOptions {
+  readonly source: Uint8Array;
+}
+
+const transformFileSource = Effect.fn("TransformImageJob.transformFileSource")(function* ({
+  capabilities,
+  file,
+  source,
+  target,
+}: TransformFileSourceOptions) {
+  const probed = yield* probeTransformSource(capabilities, source);
+
+  return yield* Option.match(probed, {
+    onNone: () =>
+      skipFileTransform({ capabilities, reason: "undecodable-image", target }).pipe(
+        Effect.as(false),
+      ),
+    onSome: (probe) =>
+      completeFileVariants({ capabilities, file, probe, source, target }).pipe(Effect.as(true)),
+  });
+});
+
+const readyPosterFrameSource = ({ videoAsset }: FileTransformRecord) =>
+  Option.fromNullable(videoAsset).pipe(
+    Option.filter(({ status }) => status === "Ready"),
+    Option.flatMap(({ durationMs, playbackId }) =>
+      Option.map(Option.fromNullable(playbackId), (readyPlaybackId) => ({
+        durationMs,
+        playbackId: readyPlaybackId,
+      })),
+    ),
+  );
+
+const transformVideoPoster = Effect.fn("TransformImageJob.transformVideoPoster")(function* ({
+  capabilities,
+  file,
+  target,
+}: TransformFileRecordOptions) {
+  const searchSync = yield* Effect.serviceOption(SearchSyncScheduler);
+
+  const frameSource = readyPosterFrameSource(file);
+  if (Option.isNone(frameSource))
+    return yield* Effect.logInfo("Skipped a video poster transform", {
+      ...targetAnnotations(target),
+      reason: "video-not-ready",
+    });
+
+  const source = yield* capabilities.readPosterFrame(frameSource.value);
+  const completed = yield* transformFileSource({ capabilities, file, source, target });
+  if (!completed) return;
+
+  yield* Option.match(searchSync, {
+    onNone: () => Effect.void,
+    onSome: (scheduler) => scheduler.scheduleAssetSync(file.id),
+  });
+});
+
 const transformFileRecord = Effect.fn("TransformImageJob.transformFileRecord")(function* ({
   capabilities,
   file,
   target,
 }: TransformFileRecordOptions) {
   if (file.status !== "Uploaded") return yield* logTransformSkip(target, "not-uploaded");
+  if (file.mimeType.startsWith("video/"))
+    return yield* transformVideoPoster({ capabilities, file, target });
   if (!isRasterImageMimeType(file.mimeType))
     return yield* skipFileTransform({ capabilities, reason: "unsupported-mime-type", target });
   if (file.fileSize > DERIVATION_MAX_BYTES)
     return yield* skipFileTransform({ capabilities, reason: "source-too-large", target });
 
   const source = yield* capabilities.read(file);
-  const probed = yield* probeTransformSource(capabilities, source);
 
-  return yield* Option.match(probed, {
-    onNone: () => skipFileTransform({ capabilities, reason: "undecodable-image", target }),
-    onSome: (probe) => completeFileVariants({ capabilities, file, probe, source, target }),
-  });
+  return yield* transformFileSource({ capabilities, file, source, target });
 });
 
 const transformFileUpload = Effect.fn("TransformImageJob.transformFile")(function* (

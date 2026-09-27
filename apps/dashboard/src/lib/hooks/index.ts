@@ -42,6 +42,7 @@ export * from "./useTippy.svelte";
 export * from "./useTitleOverride.svelte";
 export * from "./useTyping.svelte";
 export * from "./useUnreadCounts.svelte";
+export * from "./useVideoMomentParams.svelte";
 export * from "./useWindowFocus.svelte";
 export * from "./useWorkspacePlan.svelte";
 export * from "./zeroOffline.svelte";

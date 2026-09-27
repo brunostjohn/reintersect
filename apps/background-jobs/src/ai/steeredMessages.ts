@@ -45,17 +45,20 @@ const injectSteer = Effect.fn("ai.injectSteer")(function* ({
     attributeSenders,
     codingEnabled,
   });
-  const { selected, parts } = yield* nativeAttachmentParts({
+  const { selected, parts, video } = yield* nativeAttachmentParts({
     orgId: user.orgId,
     candidates: attachments,
     modelDetails,
+    codingEnabled,
   }).pipe(
     Effect.catchTag("S3Error", (error) =>
       Effect.logWarning("Steer attachments could not be read", {
         error,
         conversationId,
         steerId: row.id,
-      }).pipe(Effect.as({ selected: [], parts: [] })),
+      }).pipe(
+        Effect.as({ selected: [], parts: [], video: { transcriptCount: 0, pendingCount: 0 } }),
+      ),
     ),
   );
   const textParts = text.length === 0 ? [] : [{ type: "text" as const, text }];
@@ -71,6 +74,7 @@ const injectSteer = Effect.fn("ai.injectSteer")(function* ({
       candidates: attachments,
       attached: selected,
       selectionAfterCompaction: false,
+      video,
     }).pipe(Effect.when(() => attachments.length > 0)),
   );
 

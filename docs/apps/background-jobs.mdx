@@ -27,8 +27,10 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/jobs/transformImage` | The `transform-image` job core: target loading, ladder rendering, and guarded writes. |
 | `src/services/imageTransform.ts` | `SharpImageTransformLive`, the sharp encoder behind the `ImageTransform` tag. |
 | `src/services/circleBookmarks.ts` | Loads a circle's sidebar bookmarks as folder-grouped links, behind `ListCircleBookmarks` and the execute-run `## Circle bookmarks` section. |
+| `src/videos` | Video ingest, transcript persistence, the `VideoScheduling` tag, and the `reconcile-video-assets` helpers. |
+| `src/services/videoMedia.ts` | `VideoMedia`, the capped frame and rendition downloader over `Mux`. |
 | `src/retoolRpc` | Retool RPC transport and schema helpers. |
-| `src/rpcs` | Retool RPC implementations: waitlist, agent memory backfill, and the image transform backfill and backlog. |
+| `src/rpcs` | Retool RPC implementations: waitlist, agent memory backfill, the image transform backfill and backlog, and the legacy video file node count and backfill. |
 | `src/exports/index.ts` | Package export surface. |
 | `src/exports/boundary.test.ts` | Guards the export surface against reaching entrypoint-private modules. |
 
@@ -117,8 +119,10 @@ defaults.
 - `ExtractConversationMemories`
 - `ExtractPostDecision`
 - `ExtractPostMemories`
+- `FetchVideoTranscript`
 - `ForceReleaseStuckGenerations`
 - `GatherPostDecision`
+- `IngestVideoToMux`
 - `KillCodingTerminalSession`
 - `MirrorDecisionMemory`
 - `OnboardUserInMarketing`
@@ -128,6 +132,7 @@ defaults.
 - `RecomputeTopCommenters`
 - `ReconcileDeactivatedMemberOwnership`
 - `ReconcileImageTransforms`
+- `ReconcileVideoAssets`
 - `RecordTrialStatusInMarketing`
 - `RecordUserAcceptedInviteInMarketing`
 - `RecordUserActivationInMarketing`
@@ -219,7 +224,7 @@ failure releases the lock instead of wedging the conversation until the lease ex
 `WatchConnection` and `ForceReleaseStuckGenerations` are the jobs that enqueue another job.
 `BackgroundJobs` is provided *into* `JobSchedulingLive`, not to job `run` functions, so they reach
 `run-generation` through the narrow `GenerationScheduler` service, the same escape hatch
-`SearchSyncScheduler` and `ImageTransformScheduler` use. Adding a job that schedules work means depending on such a narrow
+`SearchSyncScheduler`, `ImageTransformScheduler`, and `VideoScheduling` use. Adding a job that schedules work means depending on such a narrow
 scheduler service, not reaching for `BackgroundJobs` directly.
 
 ## Generation heartbeat and recovery
@@ -309,6 +314,8 @@ Non-success outcomes are not interchangeable:
 - **Skip without a write.** A file that is no longer `Uploaded`, a missing row, an entity with no
   image, an external image URL, or an undecodable entity image logs `Skipped an image transform` and
   returns. The row is not this job's to settle.
+- **Video not ready.** A `video/*` file whose `VideoAsset` is not `Ready` with a playback id logs
+  `Skipped a video poster transform` and stays `Pending`; the `Ready` flip schedules it again.
 - **`Skipped`.** A non-raster MIME type, a source over `DERIVATION_MAX_BYTES` (50 MB), or an
   undecodable file writes `transformStatus: "Skipped"` with the current `LADDER_REVISION`, so the
   reconcile stops picking it up and the asset route serves the original without the pending marker.
@@ -383,6 +390,13 @@ otherwise, or when that rung is missing, it reads the original and, for a raster
 downscales it inline to a 1536 px JPEG with sharp. A missing runtime or an encode failure sends the
 original bytes. User-sent attachments (`nativeAttachmentParts`) and `ViewAsset` both go through it.
 The 20-file and 32 MB native attachment gates still measure the original `fileSize`.
+
+A `video/*` file target renders a poster ladder instead of reading an object. `transformVideoPoster`
+in `run.ts` requires a `Ready` `VideoAsset` with a playback id, and the `readPosterFrame` capability
+fetches a 1920 px JPEG through `VideoMedia.fetchFrame` at `max(1 s, 10% of duration)`. The frame then
+goes through the same probe, blurhash, attachment plan, upload, and `completeFileTransform` path as
+a still image. `ReconcileImageTransforms` selects `video/*` uploads whose `VideoAsset` is `Ready`
+alongside raster uploads. See [Video](/architecture/video#posters).
 
 The search thumbnail in the [assets pipeline](#assets-pipeline) stays a separate derivation with its
 own key and route; the variant ladder does not replace it.
@@ -1231,6 +1245,13 @@ its next sync. The bytes come from `S3Service.readFile`. By kind:
   image types are captioned from the thumbnail.
 - PDFs get their text extracted with unpdf.
 - Text files up to 256 KB are decoded as UTF-8, with the stored text capped at 50 KB.
+- Videos never read their bytes, whatever their size. `deriveVideoParts` reads the `VideoAsset`
+  row instead: the caption is the file name without its extension, the extracted text is the
+  transcript cues joined and capped at 50 KB, and `durationMs` rides along on the document. The
+  thumbnail comes from the poster ladder's `jpeg` rung (the `transform-image` render of a Mux
+  frame), so the row stays pending until the video is `Ready`, the rung exists, and the transcript
+  is `Ready`, `Failed`, or `None`. Run `reindex-assets-in-meilisearch` after deploying this so
+  existing videos pick up `kind: "video"` and their duration.
 - Anything else keeps only its file name.
 
 `ASSET_CAPTIONING_ENABLED=false` skips the caption call everywhere, and `IN_PLAYWRIGHT` skips it
@@ -1248,6 +1269,47 @@ that happens.
 
 At startup the worker logs `asset runtime` with whether sharp and unpdf loaded, which is the quickest
 check that a deployed image staged sharp correctly.
+
+## Videos
+
+The worker owns the Mux side of [Video](/architecture/video) that does not run in a request.
+
+| Job | Payload | Behavior |
+| --- | --- | --- |
+| `IngestVideoToMux` (`ingest-video-to-mux`) | `{ fileUploadId }` | Concurrency 2. Copies an agent-bucket video to Mux: presigns the R2 object for six hours, upserts `VideoAsset { status: "Preparing" }`, calls `createAssetFromUrl` once, stores `muxAssetId`, and applies the returned snapshot. Skips uploads that are not `Uploaded` `video/*` outside the `"mux"` bucket, or that already have a Mux asset or an `Errored` row. A non-retryable `MuxError` marks the row `Errored` and captures `video_asset_failed` (`stage: "ingest"`); `onFinalFailure` marks it `Errored`. Enqueued with `VIDEO_INGEST_JOB_OPTIONS` (five attempts, exponential from 5 s with jitter) and the deduplication id `ingest-video-to-mux:<fileUploadId>`. |
+| `FetchVideoTranscript` (`fetch-video-transcript`) | `{ fileUploadId, trackId }` | Concurrency 2. Downloads the signed VTT for the generated track, parses it with `parseWebVtt`, and replaces the `VideoAssetTranscriptCue` rows, sets `transcriptStatus: "Ready"`, and resets the derivative's `derivationRevision` in one transaction, then schedules an asset sync. Retrieves and applies the asset first when the row has no playback id. Mux calls use `MUX_READ_RETRY` and a two-minute timeout. A non-retryable `MuxError` marks the transcript `Failed` and captures `video_transcript_failed`; `onFinalFailure` marks it `Failed` without an event. Enqueued with `VIDEO_TRANSCRIPT_JOB_OPTIONS` (three attempts, exponential from 30 s) and the deduplication id `video-transcript:<fileUploadId>:<trackId>`. |
+| `ReconcileVideoAssets` (`reconcile-video-assets`) | `{}` | Concurrency 1, every two minutes. Polls Mux for stuck uploads, stuck assets, and pending transcripts, times out rows past their limits, and schedules ingest for orphaned agent videos. Up to 50 rows per category, concurrency 2, per-row isolation. See [Reconcile cron](/architecture/video#reconcile-cron). |
+| `BackfillVideoFileNodes` (`backfill-video-file-nodes`) | `{ organizationId?, dryRun? }` | Concurrency 1, enqueued by the `BackfillVideoFileNodes` Retool RPC across every workspace. Pages 200 at a time by id through `Uploaded` `video/*` uploads in the `"apollo"` bucket that sit in a post, reply, draft, or DM and have no `VideoAsset` (every workspace without `organizationId`). Per upload, in one transaction, rewrites each block `file` node for that id into a `video` node (`durationMs` and `aspectRatio` null), validates the document for its content type, and writes it back with its `updatedAt` kept; a document that fails validation is skipped with a warning. Then schedules `ingest-video-to-mux` and, for posts and replies, the post search sync; scheduling failures are logged per upload. `dryRun` writes and schedules nothing. Logs `scanned`, `rewritten`, and `skipped`. See [Backfilling legacy video file nodes](/architecture/video#backfilling-legacy-video-file-nodes). |
+
+| Retool RPC | Payload | Behavior |
+| --- | --- | --- |
+| `CountLegacyVideoFileNodes` (`src/rpcs/countLegacyVideoFileNodes.ts`) | `{ note? }` | Read-only. Groups the job's candidates (`legacyVideoUploadsWhere` in `src/videos/legacyVideoUploads.ts`, shared with the job) by location and member, and returns `{ total, byLocation: { Post, PostDraft, Comment, Message }, organizations, byOrganization }` with the top 50 workspaces by count. Loads no documents. |
+| `BackfillVideoFileNodes` (`src/rpcs/backfillVideoFileNodes.ts`) | `{ dryRun? }`, default `true` | Enqueues `backfill-video-file-nodes` for every workspace through `BackgroundJobs` with the deduplication id `backfill-video-file-nodes:all`, so a second request while one is queued or running returns that job. Returns `{ jobId, dryRun }`. |
+
+The job options and deduplication helpers are exported from `src/exports/videoIngest.ts` so the
+backend enqueues with the same policy. Run the backfill once after the video node ships to an
+environment, in order: `CountLegacyVideoFileNodes`, `BackfillVideoFileNodes` with the default dry
+run, then `BackfillVideoFileNodes` with `dryRun: false`, so videos uploaded as plain files play in
+the video player. Worker code enqueues through the `VideoScheduling` tag
+(`scheduleIngest`, `scheduleTranscriptFetch`; live layer `src/videos/videoScheduler.ts`, provided in
+`JobSchedulingLive`). `schedulePublishedFileJobs` in `src/services/publishedFileJobs.ts` schedules
+search sync, image transforms, and video ingest for files a coding sandbox publishes, and
+`publishedFilesAnalytics` counts audio and video files for `agent_files_published`.
+
+`VideoMedia` (`src/services/videoMedia.ts`, provided in `MainLive` over `Mux.Default`) is the policy
+layer over the raw `Mux` service for bytes: `fetchFrame({ playbackId, timeMs, width })` fetches a
+signed thumbnail with a four-second timeout and a 1 MB cap, and `fetchRendition({ playbackId,
+maxBytes })` streams the signed `highest.mp4` with a two-minute timeout, rejecting on
+`content-length` before reading and capping the stream. Failures are a `VideoMediaError` with reason
+`Timeout`, `NotFound`, `TooLarge`, or `Unavailable`. `ViewAsset` keyframes, the `DownloadAsset`
+rendition, and the poster frame all go through it.
+
+Both file cleanup jobs load each file's `VideoAsset` ids. `deleteVideoResources`
+(`src/jobs/videoCleanup.ts`) deletes the Mux asset or cancels the direct upload and treats a 404 as
+done. `pending-file-cleanup` skips the R2 delete for `"mux"` rows and deletes the `VideoAsset` when it
+prunes the row; `deleted-file-cleanup` accepts the `"mux"` bucket, deletes the Mux resources and then
+the `VideoAsset` (cascading cues and reactions). A `MuxError` is reported under the failure category
+`video-provider`. `deleteAssetVariants` also removes a video's poster ladder.
 
 ## Scheduled cron jobs
 
@@ -1276,7 +1338,7 @@ candidate set, the backoff and the gone, lost-access and terminal-state rules.
 `frequentCrons` holds the sub-daily entries: `refresh-integration-tokens-half-hourly`,
 `sweep-stale-queued-messages-frequent` and `sweep-stale-generations-frequent` every ten minutes, and
 `sweep-pending-task-continuations-frequent` and `force-release-stuck-generations-frequent` every
-minute, and `deleted-file-cleanup-six-hourly` at twenty past every sixth hour. Both per-minute entries are user visible when they miss a tick: a conversation whose task
+minute, `reconcile-video-assets-frequent` every two minutes, and `deleted-file-cleanup-six-hourly` at twenty past every sixth hour. Both per-minute entries are user visible when they miss a tick: a conversation whose task
 finished stays silent until the first runs, and a conversation whose worker died keeps spinning
 until the second does.
 
@@ -1290,7 +1352,7 @@ Nightly reindexes get six total attempts with one-minute exponential backoff and
 
 Each reindex batch waits up to ten minutes for its Meilisearch task. This keeps the workflow bounded while allowing queued Voyage embedding work substantially longer than the one-minute incremental-write default.
 
-Local development replaces the deployed registry with `localDevelopmentCrons`, which keeps only the generation and queue safety nets (`sweep-stale-queued-messages`, `sweep-pending-task-continuations`, `sweep-stale-generations`, and `force-release-stuck-generations`), so a local worker never registers the reindex or cleanup crons. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
+Local development replaces the deployed registry with `localDevelopmentCrons`, which keeps only the generation and queue safety nets (`sweep-stale-queued-messages`, `sweep-pending-task-continuations`, `sweep-stale-generations`, and `force-release-stuck-generations`) plus `resolve-connector-resources` and `reconcile-video-assets`, so a local worker never registers the reindex or cleanup crons and local videos still converge without a Mux webhook. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
 
 To run a deployed cron once without waiting for its tick, use the dashboard devtools Crons panel instead of editing the registry. It lists `scheduledCrons` and enqueues a job under the entry's scheduler id with the template's payload and options but without the `cron` check-in block, so the run does the work and leaves the Sentry monitor untouched. See [Crons devtools](/architecture/frontend#crons-devtools).
 
@@ -1571,6 +1633,11 @@ clips. The block is appended before the secret and sentinel scrubbers run, so OC
 are redacted like any other string the pipeline writes. A prior message keeps the person's words
 alone. The marker line is byte-identical to what `convertToPlainText(..., { assetMarkers: true })`
 writes, because both sides call the same `assetMarker` helper in `@reintersect/tiptap/server`.
+
+A video attachment renders a `transcript:` line instead of `document text:`. It comes from the
+stored `VideoAssetTranscriptCue` rows rather than the flattened `extractedText`: `[m:ss] text` lines
+grouped into spans of at most 15 seconds, capped at 2560 characters, followed by
+`… transcript continues` when clipped. A video with no cues yet counts as pending.
 
 Derivation is `sync-asset-to-meilisearch`'s work, so a post that was just published or a turn that
 just finished can reach extraction while `derivationRevision` is still `0`. An attachment in that

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { getBaseExtensions } from "@reintersect/tiptap/isomorphic";
+import { generateJSON } from "@tiptap/html/server";
 import { describe, expect, it, vi } from "vitest";
 import { buildClipboardPayload, handleCanonicalCopy } from "./copyCanonicalizer";
 
@@ -332,6 +334,167 @@ describe("buildClipboardPayload", () => {
     expect(payload?.html).toContain('data-type="mention"');
     expect(payload?.html).toContain('data-title="report.pdf"');
     expect(payload?.text).toBe("@Ada\nreport.pdf");
+  });
+
+  it("round-trips a copied static video as a video node", () => {
+    const { container, editor } = setup();
+    editor.innerHTML =
+      '<div data-node-view-wrapper=""><div data-type="video" data-id="upload-1" data-title="Launch demo" data-size="1048576" data-mime-type="video/mp4" data-duration-ms="83000" data-aspect-ratio="16:9" contenteditable="false" class="rounded-xl"><img src="/asset/thumb/upload-1" alt=""><div aria-hidden="true"><span>play</span></div><div><span>Launch demo</span><span>1:23</span></div></div></div>';
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "Launch demo1:23",
+    });
+
+    expect(payload?.html).toBe(
+      '<div data-rei-content="1"><div data-node-view-wrapper=""><div data-type="video" data-id="upload-1" data-title="Launch demo" data-size="1048576" data-mime-type="video/mp4" data-duration-ms="83000" data-aspect-ratio="16:9">▶ Launch demo (1:23)</div></div></div>',
+    );
+    expect(payload?.text).toBe("▶ Launch demo (1:23)");
+    expect(generateJSON(payload?.html ?? "", getBaseExtensions({ type: "posts" }))).toEqual({
+      type: "doc",
+      content: [
+        {
+          type: "video",
+          attrs: {
+            id: "upload-1",
+            title: "Launch demo",
+            size: 1_048_576,
+            type: "video/mp4",
+            durationMs: 83_000,
+            aspectRatio: "16:9",
+          },
+        },
+      ],
+    });
+  });
+
+  it("round-trips a copied video without duration or aspect ratio", () => {
+    const { container, editor } = setup();
+    editor.innerHTML =
+      '<div data-type="video" data-id="upload-2" data-title="Raw clip" data-size="2048" data-mime-type="video/quicktime"><img src="/poster" alt=""></div>';
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "",
+    });
+
+    expect(payload?.text).toBe("▶ Raw clip");
+    expect(generateJSON(payload?.html ?? "", getBaseExtensions({ type: "posts" }))).toEqual({
+      type: "doc",
+      content: [
+        {
+          type: "video",
+          attrs: {
+            id: "upload-2",
+            title: "Raw clip",
+            size: 2048,
+            type: "video/quicktime",
+            durationMs: null,
+            aspectRatio: null,
+          },
+        },
+      ],
+    });
+  });
+
+  it("round-trips a copied live player through its hidden canonical marker", () => {
+    const { container, editor } = setup();
+    editor.innerHTML =
+      '<div data-node-view-wrapper=""><div data-type="video" data-id="upload-3" data-title="Live demo" data-size="4096" data-mime-type="video/mp4" data-duration-ms="42000" data-aspect-ratio="9:16" hidden aria-hidden="true">▶ Live demo (0:42)</div><div data-rei-copy-ignore class="w-full"><button type="button">Play</button><span>0:00 / 0:42</span><div><p>Transcript cue</p></div></div></div>';
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "0:00 / 0:42Transcript cue",
+    });
+
+    expect(payload?.html).toBe(
+      '<div data-rei-content="1"><div data-node-view-wrapper=""><div data-type="video" data-id="upload-3" data-title="Live demo" data-size="4096" data-mime-type="video/mp4" data-duration-ms="42000" data-aspect-ratio="9:16">▶ Live demo (0:42)</div></div></div>',
+    );
+    expect(payload?.text).toBe("▶ Live demo (0:42)");
+    expect(generateJSON(payload?.html ?? "", getBaseExtensions({ type: "posts" }))).toEqual({
+      type: "doc",
+      content: [
+        {
+          type: "video",
+          attrs: {
+            id: "upload-3",
+            title: "Live demo",
+            size: 4096,
+            type: "video/mp4",
+            durationMs: 42_000,
+            aspectRatio: "9:16",
+          },
+        },
+      ],
+    });
+  });
+
+  it("round-trips a copied editor node view player with size and type", () => {
+    const { container, editor } = setup();
+    editor.innerHTML =
+      '<div data-node-view-wrapper="" role="none" style="white-space: normal;" data-drag-handle="" contenteditable="false" class="relative my-2 w-full"><div data-video-player="" class="rounded-xl transition-shadow ring-2 ring-ring"><div data-type="video" data-id="upload-4" data-title="Editor demo" data-size="8192" data-mime-type="video/webm" data-duration-ms="5000" data-aspect-ratio="4:3" hidden="" aria-hidden="true">▶ Editor demo (0:05)</div><div data-rei-copy-ignore="" class="w-full" style="--video-max-w: 720px; --video-max-h: 540px;"><button type="button">Play</button><span>0:00 / 0:05</span></div></div></div>';
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "0:00 / 0:05",
+    });
+
+    expect(payload?.text).toBe("▶ Editor demo (0:05)");
+    expect(generateJSON(payload?.html ?? "", getBaseExtensions({ type: "posts" }))).toEqual({
+      type: "doc",
+      content: [
+        {
+          type: "video",
+          attrs: {
+            id: "upload-4",
+            title: "Editor demo",
+            size: 8192,
+            type: "video/webm",
+            durationMs: 5000,
+            aspectRatio: "4:3",
+          },
+        },
+      ],
+    });
+  });
+
+  it("round-trips a copied moment chip as a video moment node", () => {
+    const { container, editor } = setup();
+    editor.innerHTML =
+      '<p>see <span data-node-view-wrapper=""><button type="button" data-type="videoMoment" data-asset-id="upload-1" data-time-ms="42000" data-label="pricing slide" class="mention-chip" aria-label="Play pricing slide at 0:42"><svg aria-hidden="true"></svg><span>0:42</span><span>pricing slide</span></button></span> here</p>';
+
+    const payload = buildClipboardPayload({
+      ranges: [rangeOverNodeContents(editor)],
+      container,
+      plainText: "see 0:42pricing slide here",
+    });
+
+    expect(payload?.html).toContain(
+      '<span data-type="videoMoment" data-asset-id="upload-1" data-time-ms="42000" data-label="pricing slide">▶ 0:42 pricing slide</span>',
+    );
+    expect(payload?.html).not.toContain("<button");
+    expect(payload?.html).not.toContain("mention-chip");
+    expect(payload?.text).toBe("see ▶ 0:42 pricing slide here");
+    expect(generateJSON(payload?.html ?? "", getBaseExtensions({ type: "messages" }))).toEqual({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "see " },
+            {
+              type: "videoMoment",
+              attrs: { assetId: "upload-1", timeMs: 42_000, label: "pricing slide" },
+            },
+            { type: "text", text: " here" },
+          ],
+        },
+      ],
+    });
   });
 
   it("serializes mention text from another document realm", () => {

@@ -2,7 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Array, pipe, Schema } from "effect";
 
-const AttachmentKind = Schema.Literal("image", "file");
+const AttachmentKind = Schema.Literal("image", "file", "video");
 
 const AttachmentNode = Schema.Struct({
   type: AttachmentKind,

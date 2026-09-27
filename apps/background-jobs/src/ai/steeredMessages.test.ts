@@ -196,6 +196,8 @@ describe("claimSteeredInjection", () => {
             native_image_count: 1,
             omitted_count: 0,
             selection_after_compaction: false,
+            video_transcript_count: 0,
+            video_pending_count: 0,
           }),
         },
       ]);

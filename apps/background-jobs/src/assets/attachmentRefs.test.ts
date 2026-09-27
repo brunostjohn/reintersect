@@ -27,6 +27,21 @@ describe("attachmentRefs", () => {
     ]);
   });
 
+  it("collects video attachments as videos", () => {
+    const content: JSONContent = {
+      type: "doc",
+      content: [
+        { type: "video", attrs: { id: "video_1", title: "demo.mp4" } },
+        { type: "file", attrs: { id: "file_1" } },
+      ],
+    };
+
+    expect(attachmentRefs(content)).toStrictEqual([
+      { id: "video_1", kind: "video" },
+      { id: "file_1", kind: "file" },
+    ]);
+  });
+
   it("skips attachment nodes without an id", () => {
     const content: JSONContent = {
       type: "doc",

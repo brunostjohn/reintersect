@@ -1,5 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
 import {
+  parseAspectRatio,
+  VIDEO_MAX_HEIGHT,
+  VIDEO_MAX_WIDTH,
+  VIDEO_TRANSCRIPT_ROW_HEIGHT,
+} from "#isomorphic/video/attrs.ts";
+import {
   getPreferredImageDimensions,
   MAX_IMAGE_HEIGHT,
   MIN_IMAGE_HEIGHT,
@@ -12,6 +18,7 @@ export interface ContentHeightRegime {
   /** Average glyph advance as a fraction of font size. */
   charAdvance: number;
   headingFontSizes: readonly [number, number, number];
+  videoMaxHeightPx?: number;
 }
 
 /** Measured from tiptap.css at the default (non-compact) preset with a 16px base. */
@@ -121,6 +128,17 @@ export const estimateBlockHeight = (
       const renderedWidth = Math.min(layout.preferredWidth, regime.widthPx);
 
       return Math.min(renderedWidth / layout.aspectRatio, MAX_IMAGE_HEIGHT);
+    }
+    case "video":
+    case "videoPlaceholder": {
+      const aspectRatio = parseAspectRatio(node.attrs?.aspectRatio ?? null);
+      const renderedWidth = Math.min(
+        regime.widthPx,
+        VIDEO_MAX_WIDTH,
+        (regime.videoMaxHeightPx ?? VIDEO_MAX_HEIGHT) * aspectRatio,
+      );
+
+      return renderedWidth / aspectRatio + VIDEO_TRANSCRIPT_ROW_HEIGHT + PARAGRAPH_GAP;
     }
     default:
       return (

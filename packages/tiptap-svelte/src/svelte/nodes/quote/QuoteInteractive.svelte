@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { QuoteSource, TextAnchor } from "@reintersect/tiptap/isomorphic";
+  import type { QuoteConversationSource, TextAnchor } from "@reintersect/tiptap/isomorphic";
   import type { JSONContent } from "@tiptap/core";
   import type { QuoteChromeProps } from "./types";
   import { m } from "@reintersect/copy/messages";
@@ -15,7 +15,7 @@
   import QuoteFrame from "./QuoteFrame.svelte";
 
   interface Props extends QuoteChromeProps {
-    source: QuoteSource;
+    source: QuoteConversationSource;
     anchor: TextAnchor;
     linked?: boolean;
   }

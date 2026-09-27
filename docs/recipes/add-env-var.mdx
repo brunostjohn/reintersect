@@ -26,3 +26,9 @@ Environment variables are part of the runtime contract. Add them deliberately an
 ## Rule
 
 Document variable names and purpose. Never document secret values.
+
+## Multi-line secrets
+
+Store a multi-line PEM secret base64-encoded on a single line. Mux already hands out the signing
+private key that way. Do not let a pasted value gain a trailing newline. Check its length after you
+paste it.

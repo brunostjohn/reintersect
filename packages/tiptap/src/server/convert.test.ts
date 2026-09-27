@@ -317,6 +317,133 @@ describe("convertToPlainText asset markers", () => {
   );
 });
 
+const videoAttrs = {
+  id: "vid-1",
+  title: "Launch demo",
+  size: 1234,
+  type: "video/mp4",
+  durationMs: 83_400,
+};
+
+const videoDoc = (attrs: Record<string, unknown>): JSONContent => ({
+  type: "doc",
+  content: [{ type: "video", attrs }],
+});
+
+const momentDoc = (attrs: Record<string, unknown>): JSONContent => ({
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "See " },
+        { type: "videoMoment", attrs },
+        { type: "text", text: " now" },
+      ],
+    },
+  ],
+});
+
+describe("convertToPlainText video markers", () => {
+  it.effect("marks a video with its title, duration and asset id", () =>
+    Effect.gen(function* () {
+      expect(yield* convertToPlainText("posts", videoDoc(videoAttrs), { assetMarkers: true })).toBe(
+        '[video "Launch demo" (1:23) asset:vid-1]',
+      );
+    }),
+  );
+
+  it.effect("omits the duration when it is unknown", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* convertToPlainText("posts", videoDoc({ ...videoAttrs, durationMs: null }), {
+          assetMarkers: true,
+        }),
+      ).toBe('[video "Launch demo" asset:vid-1]');
+    }),
+  );
+
+  it.effect("replaces double quotes in the title and formats hours", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* convertToPlainText(
+          "posts",
+          videoDoc({ ...videoAttrs, title: 'Say "hi"', durationMs: 3_723_000 }),
+          { assetMarkers: true },
+        ),
+      ).toBe("[video \"Say 'hi'\" (1:02:03) asset:vid-1]");
+    }),
+  );
+
+  it.effect("falls back to Video without a title", () =>
+    Effect.gen(function* () {
+      const { title: _title, ...untitled } = videoAttrs;
+
+      expect(yield* convertToPlainText("posts", videoDoc(untitled), { assetMarkers: true })).toBe(
+        '[video "Video" (1:23) asset:vid-1]',
+      );
+    }),
+  );
+
+  it.effect("writes the same video marker from the standalone helper", () =>
+    Effect.gen(function* () {
+      const marker = assetMarker({
+        durationMs: videoAttrs.durationMs,
+        id: videoAttrs.id,
+        kind: "video",
+        title: videoAttrs.title,
+      });
+
+      expect(marker).toBe('[video "Launch demo" (1:23) asset:vid-1]');
+      expect(yield* convertToPlainText("posts", videoDoc(videoAttrs), { assetMarkers: true })).toBe(
+        marker,
+      );
+      expect(assetMarker({ durationMs: null, id: "vid-2", kind: "video", title: "" })).toBe(
+        '[video "Video" asset:vid-2]',
+      );
+    }),
+  );
+
+  it.effect("marks a moment inline with its label", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* convertToPlainText(
+          "posts",
+          momentDoc({ assetId: "vid-1", timeMs: 83_000, label: "pricing" }),
+          { assetMarkers: true },
+        ),
+      ).toBe('See [moment 1:23 "pricing" asset:vid-1] now');
+    }),
+  );
+
+  it.effect("omits an empty moment label", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* convertToPlainText("posts", momentDoc({ assetId: "vid-1", timeMs: 83_000 }), {
+          assetMarkers: true,
+        }),
+      ).toBe("See [moment 1:23 asset:vid-1] now");
+    }),
+  );
+
+  it.effect("converts video nodes without markers and to markdown", () =>
+    Effect.gen(function* () {
+      const content: JSONContent = {
+        type: "doc",
+        content: [
+          ...(videoDoc(videoAttrs).content ?? []),
+          ...(momentDoc({ assetId: "vid-1", timeMs: 83_000, label: "pricing" }).content ?? []),
+        ],
+      };
+
+      const expected = "▶ Launch demo (1:23)\n\nSee ▶ 1:23 pricing now";
+
+      expect(yield* convertToPlainText("posts", content)).toBe(expected);
+      expect(yield* convertToMarkdown("posts", content)).toBe(expected);
+    }),
+  );
+});
+
 describe("assetMarker", () => {
   it.effect("writes the same file marker the serializer writes", () =>
     Effect.gen(function* () {
@@ -405,6 +532,25 @@ describe("quotes", () => {
     Effect.gen(function* () {
       expect(yield* convertToPlainText("comments", quotedReplyContent)).toBe(
         "> Quoting a post:\n> Ship Friday\n> after review\n\nWorks for me.",
+      );
+    }),
+  );
+
+  it.effect("captions a quoted video moment with its time in plain text", () =>
+    Effect.gen(function* () {
+      const content: JSONContent = {
+        type: "doc",
+        content: [
+          quoteNode({
+            source: { kind: "video", id: "upload-1", timeMs: 83_000, label: "Demo" },
+            anchor: { exact: "Ship Friday", prefix: "", suffix: "", start: 0 },
+            content: [{ type: "paragraph", content: [{ type: "text", text: "Ship Friday" }] }],
+          }),
+        ],
+      };
+
+      expect(yield* convertToPlainText("comments", content)).toBe(
+        "> Quoting the video at 1:23:\n> Ship Friday",
       );
     }),
   );

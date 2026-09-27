@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
-import { expect } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 import { createPost, shortId } from "$e2e/fixtures";
 import {
   EFFECT_TITLE,
@@ -13,6 +13,11 @@ import {
 const test = referenceTest;
 
 const LINK_PREVIEW_WINDOW_MS = 1500;
+
+const moveAcross = async (link: Locator) => {
+  await link.hover({ position: { x: 2, y: 2 } });
+  await link.hover({ position: { x: 6, y: 4 } });
+};
 
 const documentWithLink = (url: string): JSONContent => ({
   type: "doc",
@@ -50,7 +55,7 @@ test.describe("hovering a plain link in a published conversation", () => {
 
       const link = linkTo(adminPage.getByTestId("postContent").first(), EFFECT_URL);
       await expect(link).toBeVisible();
-      await link.hover();
+      await moveAcross(link);
 
       const card = adminPage.getByRole("dialog");
       await expect(card).toBeVisible();
@@ -84,7 +89,7 @@ test.describe("hovering a plain link in a published conversation", () => {
 
       const link = linkTo(adminPage.getByTestId("postContent").first(), failedUrl);
       await expect(link).toBeVisible();
-      await link.hover();
+      await moveAcross(link);
 
       const card = adminPage.getByRole("dialog");
       await expect(expect(card).toBeVisible({ timeout: LINK_PREVIEW_WINDOW_MS })).rejects.toThrow();

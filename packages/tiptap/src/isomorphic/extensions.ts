@@ -9,6 +9,7 @@ import { Mention } from "./mention";
 import { File, FilePlaceholder, Image, ImagePlaceholder, MediaPlaceholder } from "./nodes";
 import { Provenance } from "./provenance";
 import { QUOTABLE_CONTENT_TYPES, Quote } from "./quote";
+import { Video, VideoMoment, VideoPlaceholder } from "./video";
 
 export interface BaseExtensionOptions {
   type: TiptapContentType;
@@ -104,6 +105,9 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     ImagePlaceholder,
     MediaPlaceholder,
     Image,
+    Video().baseNodeCreate(),
+    VideoPlaceholder,
+    VideoMoment().baseNodeCreate(),
   ];
 
   if (options.type === "decisions") {

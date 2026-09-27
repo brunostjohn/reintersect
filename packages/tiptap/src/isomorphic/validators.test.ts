@@ -14,6 +14,26 @@ import { TiptapContentSchema, validateTiptapDocument } from "#isomorphic/validat
 const documentWith = (nodes: JSONContent[]): JSONContent =>
   documentNode([paragraphNode([textNode("Intro"), ...nodes])]);
 
+const VIDEO_ATTRS = {
+  id: "video_asset_1",
+  title: "Walkthrough",
+  size: 1024,
+  type: "video/mp4",
+  durationMs: 90_000,
+  aspectRatio: "16:9",
+};
+
+const VIDEO_MOMENT_ATTRS = { assetId: "video_asset_1", timeMs: 12_000, label: "The fix" };
+
+const videoDocument = (
+  videoAttrs: Record<string, unknown>,
+  momentAttrs: Record<string, unknown>,
+): JSONContent =>
+  documentNode([
+    { type: "video", attrs: videoAttrs },
+    paragraphNode([textNode("See "), { type: "videoMoment", attrs: momentAttrs }]),
+  ]);
+
 const detailsDocument = documentNode([
   detailsNode({ title: "Context", content: [textParagraphNode("Details")] }),
 ]);
@@ -138,6 +158,62 @@ describe("Tiptap document validation", () => {
       expect(Either.isLeft(result)).toBe(true);
       if (Either.isLeft(result)) {
         expect(String(result.left)).toContain('["content"][0]["content"][1]["attrs"]');
+      }
+    }),
+  );
+
+  it.effect("accepts video and video moment nodes with valid attributes", () =>
+    Effect.gen(function* () {
+      const result = yield* validateTiptapDocument({
+        type: "posts",
+        document: videoDocument(VIDEO_ATTRS, VIDEO_MOMENT_ATTRS),
+      }).pipe(Effect.either);
+
+      expect(Either.isRight(result)).toBe(true);
+    }),
+  );
+
+  it.effect("rejects a video without an id at the video node path", () =>
+    Effect.gen(function* () {
+      const result = yield* validateTiptapDocument({
+        type: "posts",
+        document: videoDocument({ ...VIDEO_ATTRS, id: null }, VIDEO_MOMENT_ATTRS),
+      }).pipe(Effect.either);
+
+      expect(Either.isLeft(result)).toBe(true);
+      if (Either.isLeft(result)) {
+        expect(String(result.left)).toContain('["content"][0]["attrs"]');
+        expect(String(result.left)).toContain('["id"]');
+      }
+    }),
+  );
+
+  it.effect("rejects a video moment with a negative time", () =>
+    Effect.gen(function* () {
+      const result = yield* validateTiptapDocument({
+        type: "posts",
+        document: videoDocument(VIDEO_ATTRS, { ...VIDEO_MOMENT_ATTRS, timeMs: -1 }),
+      }).pipe(Effect.either);
+
+      expect(Either.isLeft(result)).toBe(true);
+      if (Either.isLeft(result)) {
+        expect(String(result.left)).toContain('["content"][1]["content"][1]["attrs"]');
+        expect(String(result.left)).toContain('["timeMs"]');
+      }
+    }),
+  );
+
+  it.effect("rejects a video moment label longer than 200 characters", () =>
+    Effect.gen(function* () {
+      const result = yield* validateTiptapDocument({
+        type: "posts",
+        document: videoDocument(VIDEO_ATTRS, { ...VIDEO_MOMENT_ATTRS, label: "a".repeat(201) }),
+      }).pipe(Effect.either);
+
+      expect(Either.isLeft(result)).toBe(true);
+      if (Either.isLeft(result)) {
+        expect(String(result.left)).toContain('["content"][1]["content"][1]["attrs"]');
+        expect(String(result.left)).toContain('["label"]');
       }
     }),
   );

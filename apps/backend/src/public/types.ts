@@ -1,11 +1,12 @@
 import type {
   ReintersectApiPrincipal,
   ReintersectDocument,
+  ReintersectFileUpload,
   ReintersectJsonObject,
   ReintersectMimeType,
 } from "@reintersect/api";
 import type { ActorIdentityRow, PrismaService } from "@reintersect/database";
-import type { Redacted } from "effect";
+import type { Option, Redacted } from "effect";
 import type { BetterAuth } from "#services/index";
 
 export type ReintersectApiRequiredAccess = "read" | "readWrite";
@@ -73,8 +74,17 @@ export interface DocumentNodeOccurrence {
 
 export interface DocumentAssetOccurrence {
   readonly id: string;
-  readonly kind: "file" | "image";
+  readonly kind: "file" | "image" | "video";
   readonly path: ReadonlyArray<string | number>;
+}
+
+export interface DocumentVideoMetadata {
+  readonly durationMs: number | null;
+  readonly aspectRatio: string | null;
+}
+
+export interface ResolvedDocumentAsset extends ReintersectFileUpload {
+  readonly video: Option.Option<DocumentVideoMetadata>;
 }
 
 export interface PrepareReplyDocumentOptions {

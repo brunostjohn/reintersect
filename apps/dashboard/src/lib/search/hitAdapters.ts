@@ -101,7 +101,7 @@ const MeiliAssetPost = Schema.Union(
 
 const MeiliAsset = Schema.Struct({
   id: Schema.String,
-  kind: Schema.Literal("image", "pdf", "text", "other"),
+  kind: Schema.Literal("image", "pdf", "text", "video", "other"),
   fileName: Schema.String,
   mimeType: Schema.String,
   caption: Schema.optional(Schema.String),
@@ -112,6 +112,7 @@ const MeiliAsset = Schema.Struct({
   commentParentId: Schema.optional(Schema.String),
   conversationId: Schema.optional(Schema.String),
   thumbnailUrl: Schema.optional(Schema.String),
+  durationMs: Schema.optional(Schema.Number),
   _formatted: Schema.optional(Schema.Struct({ extractedText: Schema.optional(Schema.String) })),
 });
 
@@ -338,6 +339,7 @@ const toAsset = (hit: Hit, circles: CirclesById | undefined) =>
         circleSlug: circle?.slug,
         circleName: circle?.name,
         thumbnailUrl: asset.thumbnailUrl,
+        durationMs: asset.durationMs,
         ...meiliFields(hit, assetSnippetOf(hit, asset)),
       };
     }),

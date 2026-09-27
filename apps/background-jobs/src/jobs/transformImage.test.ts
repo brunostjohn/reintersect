@@ -3,6 +3,7 @@ import type { DeleteFilesOptions, ImageProbe } from "@reintersect/effect/service
 import type {
   CompleteFileTransformOptions,
   FileTransformRecord,
+  PosterFrameSource,
   ScheduleEmojiCaptionOptions,
   StampCustomEmojiImageOptions,
   StampEntityImageOptions,
@@ -12,6 +13,7 @@ import type {
   UploadObjectRef,
   WebImageRecord,
 } from "#jobs/transformImage/types";
+import type { SearchSyncSchedulerService } from "#services/searchSync";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
@@ -40,6 +42,8 @@ import { runTransformImage } from "#jobs/transformImage/run";
 import { transformDeduplicationId } from "#jobs/transformImage/types";
 import { jobs } from "#jobsList";
 import { CustomEmojiCaptionScheduler } from "#services/customEmojiCaptionScheduling";
+import { SearchSyncScheduler } from "#services/searchSync";
+import { VideoMedia, VideoMediaError } from "#services/videoMedia";
 
 const STILL_PROBE: ImageProbe = {
   animated: false,
@@ -65,7 +69,24 @@ const UPLOADED_FILE: FileTransformRecord = {
   mimeType: "image/png",
   objectUrl: "agent/file-1.png",
   status: "Uploaded",
+  videoAsset: null,
   width: null,
+};
+
+const READY_VIDEO_FILE: FileTransformRecord = {
+  ...UPLOADED_FILE,
+  fileSize: DERIVATION_MAX_BYTES * 4,
+  mimeType: "video/mp4",
+  objectUrl: "agent/file-1.mp4",
+  videoAsset: { durationMs: 60_000, playbackId: "playback-1", status: "Ready" },
+};
+
+const FRAME_PROBE: ImageProbe = {
+  animated: false,
+  format: "jpeg",
+  height: 1080,
+  pages: 1,
+  width: 1920,
 };
 
 const FILE_TARGET = { _tag: "file", fileUploadId: "file-1" } as const;
@@ -107,6 +128,7 @@ interface MakeHarnessOptions {
   readonly entityImage?: string;
   readonly file?: FileTransformRecord;
   readonly missingObject?: boolean;
+  readonly posterFrameFailure?: boolean;
   readonly probe?: ImageProbe;
   readonly probeFailure?: boolean;
   readonly stampMatches?: number;
@@ -120,16 +142,19 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
   entityImage,
   file,
   missingObject = false,
+  posterFrameFailure = false,
   probe = STILL_PROBE,
   probeFailure = false,
   stampMatches = 1,
   webImage,
 }: MakeHarnessOptions) {
+  const assetSyncs = yield* Ref.make<ReadonlyArray<string>>([]);
   const captionSchedules = yield* Ref.make<ReadonlyArray<ScheduleEmojiCaptionOptions>>([]);
   const colourSources = yield* Ref.make<ReadonlyArray<Uint8Array>>([]);
   const completions = yield* Ref.make<ReadonlyArray<CompleteFileTransformOptions>>([]);
   const deletions = yield* Ref.make<ReadonlyArray<DeleteFilesOptions>>([]);
   const emojiStamps = yield* Ref.make<ReadonlyArray<StampCustomEmojiImageOptions>>([]);
+  const posterFrames = yield* Ref.make<ReadonlyArray<PosterFrameSource>>([]);
   const reads = yield* Ref.make<ReadonlyArray<UploadObjectRef>>([]);
   const renders = yield* Ref.make<ReadonlyArray<string>>([]);
   const skips = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -162,6 +187,14 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
           missingObject
             ? Effect.fail(new S3Error({ cause: new MissingObjectCause({ message: "missing" }) }))
             : Effect.succeed(new Uint8Array([1, 2, 3])),
+        ),
+      ),
+    readPosterFrame: (source) =>
+      Ref.update(posterFrames, Array.append(source)).pipe(
+        Effect.zipRight(
+          posterFrameFailure
+            ? Effect.fail(new VideoMediaError({ reason: "Timeout", message: "timeout" }))
+            : Effect.succeed(new Uint8Array([4, 5, 6])),
         ),
       ),
     upload: ({ bucket, cacheControl, contentType, key }) =>
@@ -207,13 +240,25 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
       ),
   } satisfies TransformImageCapabilities;
 
+  const searchSync = {
+    scheduleAgentConversationMessagesSync: () => Effect.void,
+    schedulePostSync: () => Effect.void,
+    schedulePostDecisionSync: () => Effect.void,
+    scheduleMemorySync: () => Effect.void,
+    scheduleLinkSync: () => Effect.void,
+    scheduleAssetSync: (fileUploadId) => Ref.update(assetSyncs, Array.append(fileUploadId)),
+  } satisfies SearchSyncSchedulerService;
+
   return {
+    assetSyncs: Ref.get(assetSyncs),
     capabilities,
+    searchSync,
     captionSchedules: Ref.get(captionSchedules),
     colourSources: Ref.get(colourSources),
     completions: Ref.get(completions),
     deletions: Ref.get(deletions),
     emojiStamps: Ref.get(emojiStamps),
+    posterFrames: Ref.get(posterFrames),
     reads: Ref.get(reads),
     renders: Ref.get(renders),
     skips: Ref.get(skips),
@@ -230,7 +275,9 @@ describe("transform image file targets", () => {
     Effect.gen(function* () {
       const harness = yield* makeHarness({ file: UPLOADED_FILE });
 
-      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET }).pipe(
+        Effect.provideService(SearchSyncScheduler, harness.searchSync),
+      );
 
       const uploads = yield* harness.uploads;
 
@@ -277,6 +324,7 @@ describe("transform image file targets", () => {
         },
       ]);
       expect(yield* harness.skips).toEqual([]);
+      expect(yield* harness.assetSyncs).toEqual([]);
     }),
   );
 
@@ -397,6 +445,85 @@ describe("transform image file targets", () => {
 
       expect([...(yield* missing.skips), ...(yield* pending.skips)]).toEqual([]);
       expect([...(yield* missing.reads), ...(yield* pending.reads)]).toEqual([]);
+    }),
+  );
+});
+
+describe("transform image video poster targets", () => {
+  it.effect("renders the attachment ladder from a ready video's poster frame", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ file: READY_VIDEO_FILE, probe: FRAME_PROBE });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET }).pipe(
+        Effect.provideService(SearchSyncScheduler, harness.searchSync),
+      );
+
+      expect(yield* harness.posterFrames).toEqual([
+        { durationMs: 60_000, playbackId: "playback-1" },
+      ]);
+      expect(yield* harness.reads).toEqual([]);
+      expect(yield* harness.renders).toEqual([
+        "avif:320",
+        "webp:320",
+        "avif:768",
+        "webp:768",
+        "avif:1536",
+        "webp:1536",
+        "avif:1920",
+        "webp:1920",
+        "jpeg:1536",
+        "jpeg:1920",
+      ]);
+      expect(uploadKeys(yield* harness.uploads)).toContain(`${VARIANT_PREFIX}w1920.jpeg`);
+      expect(yield* harness.completions).toEqual([
+        {
+          fileId: "file-1",
+          width: 1920,
+          height: 1080,
+          blurhash: BLURHASH,
+          imageAnimated: false,
+          transformedAt: new Date(0),
+        },
+      ]);
+      expect(yield* harness.skips).toEqual([]);
+      expect(yield* harness.assetSyncs).toEqual(["file-1"]);
+    }),
+  );
+
+  it.effect("leaves a video that is not ready pending without rendering", () =>
+    Effect.gen(function* () {
+      const preparing = yield* makeHarness({
+        file: {
+          ...READY_VIDEO_FILE,
+          videoAsset: { durationMs: null, playbackId: null, status: "Preparing" },
+        },
+      });
+      const unlinked = yield* makeHarness({ file: { ...READY_VIDEO_FILE, videoAsset: null } });
+
+      yield* runTransformImage({ ...preparing.capabilities, target: FILE_TARGET });
+      yield* runTransformImage({ ...unlinked.capabilities, target: FILE_TARGET });
+
+      expect([...(yield* preparing.posterFrames), ...(yield* unlinked.posterFrames)]).toEqual([]);
+      expect([...(yield* preparing.renders), ...(yield* unlinked.renders)]).toEqual([]);
+      expect([...(yield* preparing.skips), ...(yield* unlinked.skips)]).toEqual([]);
+      expect([...(yield* preparing.completions), ...(yield* unlinked.completions)]).toEqual([]);
+    }),
+  );
+
+  it.effect("fails without writing when the poster frame fetch fails so the job retries", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ file: READY_VIDEO_FILE, posterFrameFailure: true });
+
+      const exit = yield* Effect.exit(
+        runTransformImage({ ...harness.capabilities, target: FILE_TARGET }),
+      );
+
+      expect(exit).toStrictEqual(
+        Exit.fail(new VideoMediaError({ reason: "Timeout", message: "timeout" })),
+      );
+      expect(yield* harness.skips).toEqual([]);
+      expect(yield* harness.uploads).toEqual([]);
+      expect(yield* harness.completions).toEqual([]);
     }),
   );
 });
@@ -944,6 +1071,7 @@ describe("transform image final failure", () => {
           S3TestLayer,
           Layer.succeed(ImageTransform, {} as never),
           Layer.succeed(CustomEmojiCaptionScheduler, { scheduleCaption: () => Effect.void }),
+          Layer.succeed(VideoMedia, {} as never),
         ),
       ),
     ),

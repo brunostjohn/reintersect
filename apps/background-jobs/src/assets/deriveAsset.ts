@@ -1,12 +1,17 @@
-import type { FileUpload, Prisma } from "@reintersect/database";
+import type { Prisma } from "@reintersect/database";
+import type { DerivableUpload } from "#assets/derivedParts";
 import { PrismaService } from "@reintersect/database";
 import { S3Service } from "@reintersect/effect/services";
 import { Clock, Effect, Match, Option } from "effect";
 import { assetEmbeddingText, assetKind, TEXT_ASSET_MAX_BYTES } from "#assets/assetDocument";
 import { captionImage } from "#assets/caption";
+import { assetThumbnailKey, EMPTY_PARTS, PENDING_PARTS } from "#assets/derivedParts";
 import { extractPdfText, PDF_TEXT_MAX_BYTES, utf8Prefix } from "#assets/pdfText";
 import { readUploadBytes } from "#assets/readUploadBytes";
 import { makeThumbnail, THUMBNAIL_MIME_TYPE } from "#assets/thumbnail";
+import { deriveVideoParts } from "#assets/videoDerivation";
+
+export type { DerivableUpload } from "#assets/derivedParts";
 
 export const DERIVATION_REVISION = 1;
 
@@ -18,37 +23,8 @@ export const CAPTION_SOURCE_MAX_BYTES = 4 * 1024 * 1024;
 
 const CAPTIONABLE_MIME_TYPES: ReadonlyArray<string> = ["image/jpeg", "image/png", "image/webp"];
 
-export type DerivableUpload = Pick<
-  FileUpload,
-  "bucket" | "fileName" | "fileSize" | "id" | "mimeType" | "objectUrl"
-> & {
-  readonly derivative: Prisma.FileUploadDerivativeModel | null;
-  readonly member: { readonly organizationId: string };
-};
-
-interface DerivedParts {
-  readonly caption: string;
-  readonly extractedText: string;
-  readonly ocrText: string;
-  readonly settled: boolean;
-  readonly thumbnailKey: Option.Option<string>;
-}
-
-const EMPTY_PARTS: DerivedParts = {
-  caption: "",
-  extractedText: "",
-  ocrText: "",
-  settled: true,
-  thumbnailKey: Option.none(),
-};
-
-const PENDING_PARTS: DerivedParts = { ...EMPTY_PARTS, settled: false };
-
 export const needsDerivation = (derivative: Prisma.FileUploadDerivativeModel | null) =>
   derivative === null || derivative.derivationRevision < DERIVATION_REVISION;
-
-const assetThumbnailKey = (upload: DerivableUpload) =>
-  `${upload.member.organizationId}/thumbs/${upload.id}.jpg`;
 
 const deriveImageParts = Effect.fn("assets.deriveImageParts")(function* (
   upload: DerivableUpload,
@@ -111,8 +87,9 @@ const derivePdfParts = Effect.fn("assets.derivePdfParts")(function* (
 
 const deriveParts = Effect.fn("assets.deriveParts")(function* (upload: DerivableUpload) {
   const kind = assetKind(upload.mimeType);
-  const sizeLimit = kind === "text" ? TEXT_ASSET_MAX_BYTES : DERIVATION_MAX_BYTES;
+  if (kind === "video") return yield* deriveVideoParts(upload);
 
+  const sizeLimit = kind === "text" ? TEXT_ASSET_MAX_BYTES : DERIVATION_MAX_BYTES;
   if (kind === "other" || upload.fileSize > sizeLimit) return EMPTY_PARTS;
 
   const bytes = yield* readUploadBytes(upload).pipe(

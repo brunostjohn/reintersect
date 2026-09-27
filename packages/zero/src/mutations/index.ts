@@ -161,6 +161,11 @@ import {
   type PostResourceDismissalGroup,
 } from "#mutations/types";
 import {
+  CreateVideoMomentReactionArgsSchema,
+  DeleteVideoMomentReactionArgsSchema,
+  videoMomentReactionClientMutators,
+} from "#mutations/videoMomentReaction";
+import {
   DisconnectWorkspaceIntegrationArgsSchema,
   ImportWindowNotAllowedError,
   LinkCircleConnectorArgsSchema,
@@ -210,6 +215,7 @@ const __clientMutators = {
   team: teamClientMutators,
   teamBookmark: teamBookmarkClientMutators,
   teamMember: teamMemberClientMutators,
+  videoMomentReaction: videoMomentReactionClientMutators,
   workspaceIntegrations: workspaceIntegrationsClientMutators,
 };
 
@@ -246,6 +252,7 @@ export {
   CompactConversationArgsSchema,
   ContinueGenerationArgsSchema,
   CopyConversationArgsSchema,
+  CreateVideoMomentReactionArgsSchema,
   commentReactionClientMutators,
   compactCommandContent,
   consumeBankedCompaction,
@@ -255,6 +262,7 @@ export {
   DecisionAnchorReplyNotFoundError,
   DecisionPostNotFoundError,
   DecisionRemovalTargetChangedError,
+  DeleteVideoMomentReactionArgsSchema,
   DisconnectWorkspaceIntegrationArgsSchema,
   DismissConversationNudgeArgsSchema,
   DismissPostLinkArgsSchema,
@@ -352,5 +360,6 @@ export {
   UpdateTeamBookmarkArgsSchema,
   upsertMessageAttachments,
   upsertParticipant,
+  videoMomentReactionClientMutators,
   workspaceIntegrationsClientMutators,
 };

@@ -24,6 +24,7 @@ import { postQueries } from "#queries/posts";
 import { referenceContextQueries } from "#queries/referenceContexts";
 import { repliesQueries } from "#queries/replies";
 import { teamBookmarkQueries } from "#queries/teamBookmarks";
+import { videoAssetQueries, videoMomentReactionQueries } from "#queries/videos";
 
 export { EXCLUDED_APP_STREAMS_MAX } from "#queries/appStreams";
 
@@ -53,6 +54,8 @@ export const queries = defineQueries({
   developer: developerQueries,
   integrations: integrationQueries,
   memories: memoryQueries,
+  videoAssets: videoAssetQueries,
+  videoMomentReactions: videoMomentReactionQueries,
 });
 
 export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 30;

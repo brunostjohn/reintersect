@@ -76,3 +76,25 @@ export const KBD_META = {
     keys: 'The shortcut with keys joined by +, like "mod+K", "shift+enter", or "ctrl+alt+P".',
   },
 } as const satisfies AgentMdxTagMeta<KbdAttrs>;
+
+export interface VideoMomentAttrs {
+  assetId: string;
+  time: string;
+  label?: string;
+}
+
+export const VIDEO_MOMENT_META = {
+  name: "VideoMoment",
+  placement: "inline",
+  selfClosing: true,
+  description: "A timestamp chip that seeks a workspace video.",
+  example:
+    'The pricing change is announced at <VideoMoment assetId="clx123" time="83" label="pricing" />.',
+  whenToUse:
+    "Right after a sentence about something said or shown in a video, using a time you read from ViewAsset's [m:ss] transcript lines or frames, or from a [moment …] marker. Convert m:ss to whole seconds: 1:23 is 83. Never cite a moment you have not read.",
+  propDescriptions: {
+    assetId: "The video's asset id, exactly as in the marker or ViewAsset result.",
+    time: 'Whole seconds from the start as a quoted string: time="83".',
+    label: "Optional two-to-four word description; the chip always shows the timestamp.",
+  },
+} as const satisfies AgentMdxTagMeta<VideoMomentAttrs>;

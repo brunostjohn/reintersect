@@ -7,7 +7,6 @@ import {
   PasteCleanup,
 } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
-import { toast } from "svelte-sonner";
 import {
   collapseSelectionOnEscape,
   PasteMentionLinks,
@@ -29,10 +28,13 @@ import {
   FilePlaceholder,
   HandleFileInsertion,
   HandleFilePaste,
+  HandleFileValidationErrors,
 } from "#svelte/nodes/file/index.ts";
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
 import { getImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
 import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
+import { Video, VideoPlaceholder } from "#svelte/nodes/video/index.ts";
+import { VideoMoment } from "#svelte/nodes/videoMoment/index.ts";
 import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
 
 export interface MessagesPresetConfig {
@@ -83,22 +85,19 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     FilePlaceholder.configure({ contexts }),
     ImagePlaceholder.configure({ contexts }),
     Image.configure({ contexts }),
+    VideoPlaceholder.configure({ contexts }),
+    Video.configure({ contexts }),
     Mention.configure({ contexts }),
+    VideoMoment.configure({ contexts }),
     ExternalReference.configure({ contexts }),
     PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),
     PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     FileHandler.configure({
+      surface: "messages",
       allowedMimeTypes: [],
       onDrop: HandleFileInsertion,
       onPaste: HandleFilePaste,
-      onValidationError: (errors) => {
-        errors.forEach((error) => {
-          toast.error(m.editor_files_validation_error(), {
-            position: "bottom-right",
-            description: error.reason,
-          });
-        });
-      },
+      onValidationError: HandleFileValidationErrors,
     }),
     sharedEmoji(),
     CustomEmoji.configure({ contexts }),

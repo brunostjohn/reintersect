@@ -34,6 +34,7 @@ import {
 } from "#services/agentAttachmentTypes";
 import { BetterAuth } from "#services/betterAuth";
 import { type DownloadVariant, jpegDownloadRung } from "#utils/imageDownload";
+import { isVideoUpload, scheduleVideoIngest } from "#videoIngest";
 
 export const AGENT_ATTACHMENT_CONTENT_EXPIRY = Duration.hours(1);
 
@@ -336,7 +337,7 @@ export class AgentAttachments extends Effect.Service<AgentAttachments>()(
         }
 
         const byId = new Map(files.map((file) => [file.id, file]));
-        return yield* Effect.forEach(
+        const finalized = yield* Effect.forEach(
           options.attachmentIds,
           (id) =>
             Effect.gen(function* () {
@@ -373,6 +374,14 @@ export class AgentAttachments extends Effect.Service<AgentAttachments>()(
             }),
           { concurrency: 3 },
         );
+
+        yield* Effect.forEach(
+          Array.filter(files, (file) => isVideoUpload(file.mimeType)),
+          (file) => scheduleVideoIngest(file.id),
+          { discard: true },
+        );
+
+        return finalized;
       });
 
       const cancel = Effect.fn("agentAttachments.cancel")(function* (id: string, actor: Paid) {

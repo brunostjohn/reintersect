@@ -1,6 +1,14 @@
 import type { JSONContent } from "@tiptap/core";
+import type { VideoMomentAttrs } from "#isomorphic/video/attrs.ts";
 import { Array, Option, Schema } from "effect";
-import { isQuoteNode, QUOTE_NODE_TYPE, type QuoteSource, QuoteSourceSchema } from "./attrs";
+import { textParagraphNode } from "#isomorphic/contentBuilders.ts";
+import {
+  isQuoteNode,
+  QUOTE_NODE_TYPE,
+  type QuoteSource,
+  QuoteSourceSchema,
+  quoteNode,
+} from "./attrs";
 
 const QUOTE_MEDIA_NODE_TYPES: ReadonlySet<string> = new Set([
   "file",
@@ -63,3 +71,14 @@ export const getQuoteSources = (
     ),
     (left, right) => left.kind === right.kind && left.id === right.id,
   );
+
+interface VideoQuoteNodeOptions extends VideoMomentAttrs {
+  readonly text: string;
+}
+
+export const makeVideoQuoteNode = ({ assetId, timeMs, label, text }: VideoQuoteNodeOptions) =>
+  quoteNode({
+    source: { kind: "video", id: assetId, timeMs, label },
+    anchor: { exact: text, prefix: "", suffix: "", start: 0 },
+    content: [textParagraphNode(text)],
+  });

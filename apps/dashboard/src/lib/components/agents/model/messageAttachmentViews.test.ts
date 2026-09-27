@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { messageAttachmentViews } from "./messageAttachmentViews";
+import {
+  attachmentAspectRatio,
+  isImageAttachmentView,
+  isVideoAttachmentView,
+  messageAttachmentViews,
+} from "./messageAttachmentViews";
 
 const preview = (fileUploadId: string) => ({
   fileUploadId,
@@ -125,5 +130,58 @@ describe("messageAttachmentViews", () => {
         exclude: new Set(["first"]),
       }).map(({ fileUploadId }) => fileUploadId),
     ).toEqual(["second"]);
+  });
+
+  it("classifies video attachments apart from images", () => {
+    const views = messageAttachmentViews({
+      attachments: [],
+      pending: [
+        { ...preview("clip"), fileName: "clip.mp4", mimeType: "video/mp4" },
+        preview("still"),
+      ],
+    });
+
+    expect(views.map((view) => [isVideoAttachmentView(view), isImageAttachmentView(view)])).toEqual(
+      [
+        [true, false],
+        [false, true],
+      ],
+    );
+  });
+
+  it("carries synchronized video dimensions and blurhash as an aspect ratio", () => {
+    const views = messageAttachmentViews({
+      attachments: [
+        {
+          id: "relation",
+          position: 0,
+          fileUpload: {
+            ...preview("clip"),
+            id: "clip",
+            fileName: "clip.mp4",
+            mimeType: "video/mp4",
+            objectUrl: "org/conversation/message/clip.mp4",
+            width: 1080,
+            height: 1920,
+            blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+          },
+        },
+      ],
+      pending: [],
+    });
+
+    expect(views).toMatchObject([
+      { fileUploadId: "clip", fileName: "clip.mp4", blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj" },
+    ]);
+    expect(views.map(attachmentAspectRatio)).toEqual(["1080:1920"]);
+  });
+
+  it("leaves the aspect ratio undefined until both dimensions are known", () => {
+    const views = messageAttachmentViews({
+      attachments: [],
+      pending: [{ ...preview("clip"), mimeType: "video/mp4" }],
+    });
+
+    expect(views.map(attachmentAspectRatio)).toEqual([undefined]);
   });
 });

@@ -11,7 +11,7 @@ import {
   planVariants,
   selectVariant,
 } from "@reintersect/effect/imageVariants";
-import { Effect, Match, Option, pipe, Schema } from "effect";
+import { Effect, Either, Match, Option, pipe, Schema } from "effect";
 
 const VARIANT_BUCKET = "aphrodite";
 
@@ -73,24 +73,38 @@ export const resolveAttachmentVariant = ({
     pending,
   });
 
-  const completed = (requested: VariantSelector) => (sourceWidth: number) =>
+  const hasCurrentLadder =
+    fileUpload.transformStatus === "Completed" && fileUpload.transformRevision === LADDER_REVISION;
+
+  const ladderRung = (requested: VariantSelector) =>
     pipe(
-      selectVariant({
-        plan: planVariants({
-          context: "attachment",
-          source: { width: sourceWidth, animated: fileUpload.imageAnimated === true },
+      Option.fromNullable(fileUpload.width),
+      Option.flatMap((sourceWidth) =>
+        selectVariant({
+          plan: planVariants({
+            context: "attachment",
+            source: { width: sourceWidth, animated: fileUpload.imageAnimated === true },
+          }),
+          width: requested.width,
+          format: requested.format,
         }),
-        width: requested.width,
-        format: requested.format,
-      }),
+      ),
       Option.map(({ width, format }) => ({
         key: attachmentVariantKey({ orgId, fileUploadId: fileUpload.id, width, format }),
         bucket: VARIANT_BUCKET,
         original: false,
         pending: false,
       })),
-      Option.getOrElse(() => original(false)),
     );
+
+  if (fileUpload.mimeType.startsWith("video/")) {
+    return pipe(
+      selector,
+      Option.filter(() => hasCurrentLadder),
+      Option.flatMap(ladderRung),
+      Either.fromOption(() => new NotFoundError({ message: "Asset not found" })),
+    );
+  }
 
   return pipe(
     selector,
@@ -100,15 +114,13 @@ export const resolveAttachmentVariant = ({
       onSome: (requested) =>
         Match.value(fileUpload).pipe(
           Match.when({ transformStatus: "Completed", transformRevision: LADDER_REVISION }, () =>
-            Option.match(Option.fromNullable(fileUpload.width), {
-              onNone: () => original(false),
-              onSome: completed(requested),
-            }),
+            Option.getOrElse(ladderRung(requested), () => original(false)),
           ),
           Match.when({ transformStatus: "Skipped" }, () => original(false)),
           Match.orElse(() => original(true)),
         ),
     }),
+    Either.right,
   );
 };
 

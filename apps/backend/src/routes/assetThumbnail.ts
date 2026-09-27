@@ -46,7 +46,11 @@ const serveAssetThumbnail = Effect.gen(function* () {
 
   const thumbnailKey = yield* db.fileUpload
     .findFirst({
-      where: { id: fileUploadId, status: "Uploaded", mimeType: { startsWith: "image/" } },
+      where: {
+        id: fileUploadId,
+        status: "Uploaded",
+        OR: [{ mimeType: { startsWith: "image/" } }, { mimeType: { startsWith: "video/" } }],
+      },
       include: { derivative: true },
     })
     .pipe(Effect.andThen((file) => Option.fromNullable(file?.derivative?.thumbnailKey)));

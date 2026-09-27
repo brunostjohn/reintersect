@@ -49,6 +49,7 @@
     "@floating-ui/dom": "catalog:",
     "@humanspeak/svelte-render": "catalog:",
     "@lucide/svelte": "catalog:",
+    "@mux/upchunk": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
     "@reintersect/copy": "workspace:*",
     "@reintersect/effect": "workspace:*",

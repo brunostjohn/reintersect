@@ -7,6 +7,7 @@ import { asSchema } from "ai";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { CodingWorkspace } from "#services/codingWorkspace";
+import { VideoMedia } from "#services/videoMedia";
 import { CodingConversationContext } from "./context";
 import { CodingToolkitLive } from "./handlers";
 import { CodingToolkit, type StartPreview } from "./tools";
@@ -32,6 +33,7 @@ const fixture = Effect.gen(function* () {
     Layer.succeed(PrismaService, {} as PrismaService),
     Layer.succeed(S3Service, {} as S3Service),
     Layer.succeed(AnalyticsService, {} as AnalyticsService),
+    Layer.succeed(VideoMedia, {} as VideoMedia),
   );
   const tools = yield* effectToolkitToAiSdkToolset({
     toolkit: CodingToolkit,

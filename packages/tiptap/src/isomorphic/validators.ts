@@ -7,6 +7,7 @@ import { decodeMentionAttrs } from "#isomorphic/mention/attrs.ts";
 import { decodeProvenanceAttrs } from "#isomorphic/provenance/attrs.ts";
 import { decodeQuoteAttrs } from "#isomorphic/quote/attrs.ts";
 import { hasQuotedMediaNodes } from "#isomorphic/quote/content.ts";
+import { VideoAttrsSchema, VideoMomentAttrsSchema } from "#isomorphic/video/attrs.ts";
 import { getContentStatus, hasNode } from "./contentHelpers";
 import { type TiptapContentType, TiptapContentTypeSchema } from "./contentTypes";
 import { getBaseExtensions } from "./extensions";
@@ -28,6 +29,8 @@ const NODE_ATTRS_DECODERS = HashMap.fromIterable<
   ["externalReference", decodeExternalReferenceAttrs],
   ["referenceBlock", decodeExternalReferenceAttrs],
   ["customEmoji", decodeCustomEmojiAttrs],
+  ["video", Schema.decodeUnknownEither(VideoAttrsSchema)],
+  ["videoMoment", Schema.decodeUnknownEither(VideoMomentAttrsSchema)],
 ]);
 
 const attrsIssues = (

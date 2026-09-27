@@ -9,9 +9,10 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
-import { type QuoteSource, quoteNode } from "@reintersect/tiptap/isomorphic";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { makeVideoQuoteNode, type QuoteSource, quoteNode } from "@reintersect/tiptap/isomorphic";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
-import { Effect, Equal, Exit } from "effect";
+import { type Context, Effect, Equal, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runTransaction } from "#__test__/index";
 import { validateQuotes } from "#mutations/server/quoteValidation";
 
@@ -40,6 +41,83 @@ const quotingDocument = (source: QuoteSource, quotedText: string) => ({
   ],
 });
 
+const CUE_TEXT = "We lose most people on the second screen.";
+
+const videoQuotingDocument = (fileUploadId: string, text: string) => ({
+  type: "doc",
+  content: [
+    makeVideoQuoteNode({ assetId: fileUploadId, timeMs: 42_000, label: "Demo", text }),
+    { type: "paragraph", content: [{ type: "text", text: "Agreed" }] },
+  ],
+});
+
+const seedTranscribedVideo = Effect.fn("seedTranscribedVideo")(function* (postId: string) {
+  const db = yield* PrismaService;
+  const fileUploadId = createId();
+
+  yield* db.fileUpload.create({
+    data: {
+      id: fileUploadId,
+      fileName: "demo.mp4",
+      mimeType: "video/mp4",
+      fileSize: 1024,
+      memberId: BRUNO_MEMBER_ID,
+      bucket: "mux",
+      objectUrl: "mux/demo.mp4",
+      status: "Uploaded",
+      uploadLocation: "Post",
+      locationId: postId,
+    },
+  });
+  yield* db.videoAsset.create({
+    data: { fileUploadId, orgId: REINTERSECT_ORG_ID, durationMs: 60_000, status: "Ready" },
+  });
+  yield* db.videoAssetTranscriptCue.create({
+    data: { fileUploadId, seq: 0, startMs: 41_500, endMs: 44_000, text: CUE_TEXT },
+  });
+
+  return fileUploadId;
+});
+
+const unreadableVideoQuote = new InvalidArgumentException({
+  argumentName: "content",
+  message: "Quotes must reference a moment in a video you can read",
+});
+
+const unmatchedTranscript = new InvalidArgumentException({
+  argumentName: "content",
+  message: "Quoted text must match the transcript at that moment",
+});
+
+const validateWithPrisma = Effect.fn("validateWithPrisma")(function* (
+  options: Parameters<typeof validateQuotes>[0],
+) {
+  const db = yield* PrismaService;
+
+  return yield* runTransaction(
+    validateQuotes(options).pipe(Effect.provideService(PrismaService, db)),
+  );
+});
+
+type ZeroTransaction = Context.Tag.Service<TransactionService>;
+
+const PRISMA_ONLY_TRANSACTION: ZeroTransaction = {
+  location: "server",
+  clientID: "quote-validation-test",
+  mutationID: 0,
+  reason: "authoritative",
+  mutate: {} as ZeroTransaction["mutate"],
+  run: () => Effect.die(new Error("Video quotes validate through Prisma only")),
+};
+
+const validateVideoQuotes = Effect.fn("validateVideoQuotes")(function* (
+  options: Parameters<typeof validateQuotes>[0],
+) {
+  return yield* validateQuotes(options).pipe(
+    Effect.provideService(TransactionService, PRISMA_ONLY_TRANSACTION),
+  );
+});
+
 const seedSourceBody = Effect.fn("seedSourceBody")(function* () {
   const db = yield* PrismaService;
 
@@ -64,9 +142,7 @@ describe("quoteValidation.validate", () => {
     "counts zero quotes in plain content",
     Effect.fn(
       function* () {
-        const count = yield* runTransaction(
-          validateQuotes({ content: SOURCE_BODY, ctx: BRUNO_CTX }),
-        );
+        const count = yield* validateWithPrisma({ content: SOURCE_BODY, ctx: BRUNO_CTX });
 
         expect(count).toBe(0);
       },
@@ -81,12 +157,10 @@ describe("quoteValidation.validate", () => {
       function* () {
         yield* seedSourceBody();
 
-        const count = yield* runTransaction(
-          validateQuotes({
-            content: quotingDocument({ kind: "post", id: testPostId(0) }, "  Brown   FOX "),
-            ctx: BRUNO_CTX,
-          }),
-        );
+        const count = yield* validateWithPrisma({
+          content: quotingDocument({ kind: "post", id: testPostId(0) }, "  Brown   FOX "),
+          ctx: BRUNO_CTX,
+        });
 
         expect(count).toBe(1);
       },
@@ -101,12 +175,10 @@ describe("quoteValidation.validate", () => {
       function* () {
         yield* seedSourceBody();
 
-        const result = yield* runTransaction(
-          validateQuotes({
-            content: quotingDocument({ kind: "post", id: testPostId(0) }, "brown wolf"),
-            ctx: BRUNO_CTX,
-          }),
-        ).pipe(Effect.exit);
+        const result = yield* validateWithPrisma({
+          content: quotingDocument({ kind: "post", id: testPostId(0) }, "brown wolf"),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
 
         expect(Equal.equals(result, Exit.fail(changedQuote))).toBe(true);
       },
@@ -119,12 +191,10 @@ describe("quoteValidation.validate", () => {
     "rejects a quote whose anchor no longer resolves in the source",
     Effect.fn(
       function* () {
-        const result = yield* runTransaction(
-          validateQuotes({
-            content: quotingDocument({ kind: "post", id: testPostId(0) }, "brown fox"),
-            ctx: BRUNO_CTX,
-          }),
-        ).pipe(Effect.exit);
+        const result = yield* validateWithPrisma({
+          content: quotingDocument({ kind: "post", id: testPostId(0) }, "brown fox"),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
 
         expect(Equal.equals(result, Exit.fail(changedQuote))).toBe(true);
       },
@@ -144,15 +214,13 @@ describe("quoteValidation.validate", () => {
           data: { content: SOURCE_BODY },
         });
 
-        const result = yield* runTransaction(
-          validateQuotes({
-            content: quotingDocument(
-              { kind: "post", id: FABIA_ONLY_MENTION_VISUAL_POST_ID },
-              "brown fox",
-            ),
-            ctx: BRUNO_CTX,
-          }),
-        ).pipe(Effect.exit);
+        const result = yield* validateWithPrisma({
+          content: quotingDocument(
+            { kind: "post", id: FABIA_ONLY_MENTION_VISUAL_POST_ID },
+            "brown fox",
+          ),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
 
         expect(Equal.equals(result, Exit.fail(unreadableQuote))).toBe(true);
       },
@@ -176,12 +244,10 @@ describe("quoteValidation.validate", () => {
           },
         });
 
-        const count = yield* runTransaction(
-          validateQuotes({
-            content: quotingDocument({ kind: "reply", id: reply.id }, "brown fox"),
-            ctx: BRUNO_CTX,
-          }),
-        );
+        const count = yield* validateWithPrisma({
+          content: quotingDocument({ kind: "reply", id: reply.id }, "brown fox"),
+          ctx: BRUNO_CTX,
+        });
 
         expect(count).toBe(1);
       },
@@ -205,14 +271,88 @@ describe("quoteValidation.validate", () => {
           },
         });
 
-        const result = yield* runTransaction(
-          validateQuotes({
-            content: quotingDocument({ kind: "reply", id: reply.id }, "brown fox"),
-            ctx: BRUNO_CTX,
-          }),
-        ).pipe(Effect.exit);
+        const result = yield* validateWithPrisma({
+          content: quotingDocument({ kind: "reply", id: reply.id }, "brown fox"),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
 
         expect(Equal.equals(result, Exit.fail(unreadableQuote))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "accepts a quote of the transcript line at a moment of a readable video",
+    Effect.fn(
+      function* () {
+        const fileUploadId = yield* seedTranscribedVideo(testPostId(0));
+
+        const count = yield* validateVideoQuotes({
+          content: videoQuotingDocument(
+            fileUploadId,
+            "  we lose MOST people on the second screen. ",
+          ),
+          ctx: BRUNO_CTX,
+        });
+
+        expect(count).toBe(1);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a video quote whose text differs from the transcript",
+    Effect.fn(
+      function* () {
+        const fileUploadId = yield* seedTranscribedVideo(testPostId(0));
+
+        const result = yield* validateVideoQuotes({
+          content: videoQuotingDocument(fileUploadId, "Everyone loves the second screen."),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(unmatchedTranscript))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a video quote of an upload the member cannot read",
+    Effect.fn(
+      function* () {
+        const fileUploadId = yield* seedTranscribedVideo(FABIA_ONLY_MENTION_VISUAL_POST_ID);
+
+        const result = yield* validateVideoQuotes({
+          content: videoQuotingDocument(fileUploadId, CUE_TEXT),
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(unreadableVideoQuote))).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "skips an unchanged video quote already in the stored content",
+    Effect.fn(
+      function* () {
+        const content = videoQuotingDocument(createId(), CUE_TEXT);
+
+        const count = yield* validateWithPrisma({
+          content,
+          ctx: BRUNO_CTX,
+          storedContent: content,
+        });
+
+        expect(count).toBe(1);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),
@@ -225,24 +365,22 @@ describe("quoteValidation.validate", () => {
       function* () {
         yield* seedSourceBody();
 
-        const result = yield* runTransaction(
-          validateQuotes({
-            content: {
-              type: "doc",
-              content: [
-                quoteNode({
-                  source: { kind: "post", id: testPostId(0) },
-                  anchor: BROWN_FOX_ANCHOR,
-                  content: [
-                    { type: "paragraph", content: [{ type: "text", text: "brown fox" }] },
-                    { type: "image", attrs: { id: createId(), title: "photo.png", src: null } },
-                  ],
-                }),
-              ],
-            },
-            ctx: BRUNO_CTX,
-          }),
-        ).pipe(Effect.exit);
+        const result = yield* validateWithPrisma({
+          content: {
+            type: "doc",
+            content: [
+              quoteNode({
+                source: { kind: "post", id: testPostId(0) },
+                anchor: BROWN_FOX_ANCHOR,
+                content: [
+                  { type: "paragraph", content: [{ type: "text", text: "brown fox" }] },
+                  { type: "image", attrs: { id: createId(), title: "photo.png", src: null } },
+                ],
+              }),
+            ],
+          },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
 
         expect(
           Equal.equals(
@@ -265,15 +403,13 @@ describe("quoteValidation.validate", () => {
     "rejects undecodable quote attributes",
     Effect.fn(
       function* () {
-        const result = yield* runTransaction(
-          validateQuotes({
-            content: {
-              type: "doc",
-              content: [{ type: "quote", attrs: { source: null }, content: [] }],
-            },
-            ctx: BRUNO_CTX,
-          }),
-        ).pipe(Effect.exit);
+        const result = yield* validateWithPrisma({
+          content: {
+            type: "doc",
+            content: [{ type: "quote", attrs: { source: null }, content: [] }],
+          },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
 
         expect(
           Equal.equals(

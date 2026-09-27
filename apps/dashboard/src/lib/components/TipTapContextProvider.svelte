@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { createId } from "@paralleldrive/cuid2";
+  import { m } from "@reintersect/copy/messages";
   import {
+    hasActiveVideoUploads,
     setCustomEmojiAdapter,
     setMentionAdapter,
     setRichContentActionRegistry,
@@ -13,13 +15,14 @@
   import { useZero } from "@reintersect/zero-svelte";
   import { Effect, Fiber, Match, Runtime } from "effect";
   import { setContext } from "svelte";
+  import { beforeNavigate } from "$app/navigation";
   import { analytics } from "$lib/analytics";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useZeroQuery } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
   import { CustomEmojiStore } from "$lib/customEmoji";
-  import { APIClient, eq } from "$lib/effect";
+  import { APIClient, eq, ReintersectClientRuntime } from "$lib/effect";
   import { useExternalReferences } from "$lib/externalReferences/useExternalReferences";
   import { useMemoryExtrasFeature } from "$lib/hooks";
   import { getDefaultMentionItems } from "$lib/mentions/defaultMentionItems";
@@ -30,6 +33,8 @@
   import { createFrecencyAdapter, FRECENCY_RECENT_LIMIT } from "$lib/search/frecency.svelte";
   import { useImageLinkPaste } from "$lib/useImageLinkPaste";
   import { toolkitLogoUrl, wrapApollo } from "$lib/utils";
+  import { provideVideoAdapter } from "$lib/video/useVideoAdapter";
+  import { makeVideoUploadProvider } from "$lib/video/videoUploadProvider";
 
   interface Props {
     children: Snippet;
@@ -44,6 +49,14 @@
 
   useExternalReferences();
   useImageLinkPaste();
+  provideVideoAdapter();
+
+  beforeNavigate(({ type, from, to, cancel }) => {
+    if (type === "leave" || to?.url.pathname === from?.url.pathname) return;
+
+    // biome-ignore lint/suspicious/noAlert: beforeNavigate must decide synchronously, so only a native confirm can hold the navigation
+    if (hasActiveVideoUploads() && !confirm(m.video_upload_leave_confirm())) cancel();
+  });
 
   setImageGalleryAnalytics((outcome) => {
     switch (outcome.event) {
@@ -116,6 +129,7 @@
     downloadMutationOptions,
     downloadImageMutationOptions,
     copyLinkMutationOptions,
+    videoUpload: makeVideoUploadProvider({ runtime: ReintersectClientRuntime }),
   });
 
   // One stable registry serves normal descendants and the out-of-tree node views

@@ -331,13 +331,26 @@ describe("crons", () => {
     );
   });
 
-  it("keeps the agent recovery sweeps and the resource resolver as local development crons", () => {
+  it("keeps the agent recovery sweeps, the resource resolver and the video reconcile as local development crons", () => {
     expect(localDevelopmentCrons.map(({ jobId }) => jobId)).toEqual([
       "sweep-stale-queued-messages",
       "sweep-pending-task-continuations",
       "sweep-stale-generations",
       "force-release-stuck-generations",
       "resolve-connector-resources",
+      "reconcile-video-assets",
+    ]);
+  });
+
+  it("reconciles video assets every two minutes in both registries", () => {
+    const entries = [...scheduledCrons, ...localDevelopmentCrons].filter(
+      ({ jobId }) => jobId === "reconcile-video-assets",
+    );
+
+    expect(entries).toHaveLength(2);
+    expect(entries.map(({ schedule }) => schedule.pattern)).toEqual([
+      "0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58 * * * *",
+      "0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58 * * * *",
     ]);
   });
 

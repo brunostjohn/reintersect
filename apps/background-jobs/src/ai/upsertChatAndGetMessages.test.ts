@@ -875,6 +875,22 @@ describe("upsertChatAndGetMessages native attachments", () => {
         update: () => Effect.succeed(chat),
       },
       memberAgentConversationSystemEvent: { findMany: () => Effect.succeed([]) },
+      videoAsset: {
+        findMany: () =>
+          Effect.succeed(
+            attachments
+              .filter(({ fileUpload }) => fileUpload.mimeType.startsWith("video/"))
+              .map(({ fileUpload }) => ({
+                fileUploadId: fileUpload.id,
+                status: "Ready",
+                durationMs: 83_000,
+                transcriptStatus: "Ready",
+                staticRenditionStatus: "Ready",
+                fileUpload: { bucket: fileUpload.bucket },
+                cues: [{ startMs: 0, endMs: 4000, text: "hello from the demo" }],
+              })),
+          ),
+      },
       memberAgentConversationEvent: {
         findFirst: () => Effect.succeed(null),
         findMany: () =>
@@ -1035,6 +1051,32 @@ describe("upsertChatAndGetMessages native attachments", () => {
         text: '<attachment name="notes.txt" type="text/plain">\nplain text\n</attachment>',
       });
     }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, harness.layer)));
+  });
+
+  it.effect("sends a video as its transcript for a coding turn and counts it", () => {
+    const demo = textAttachment("demo", 1024 * MEBIBYTE, "video/mp4");
+    const harness = makeAttachmentLayer([demo, attachment("shot", 1024)]);
+    const analytics = makeAnalyticsLayer();
+
+    return Effect.gen(function* () {
+      const { modelMessages } = yield* runWithAttachments();
+      const parts = userParts(modelMessages.at(-1));
+      const video = parts.find(({ text }) => text?.includes('asset="file-demo"') === true);
+
+      expect(harness.reads).toStrictEqual([
+        `${ORGANIZATION_ID}/${CHAT_ID}/user-1/file-shot-shot.png`,
+      ]);
+      expect(video?.text).toContain("DownloadAsset copies the real video file");
+      expect(video?.text).toContain("[0:00] hello from the demo");
+      expect(analytics.captures.at(0)?.properties).toMatchObject({
+        native_image_count: 1,
+        omitted_count: 0,
+        video_transcript_count: 1,
+        video_pending_count: 0,
+      });
+    }).pipe(
+      Effect.provide(Layer.merge(NOOP_SERVICES, Layer.merge(harness.layer, analytics.layer))),
+    );
   });
 
   it.effect("neutralizes a forged sender block inside a text attachment", () => {

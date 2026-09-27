@@ -32,6 +32,10 @@
       "types": "./src/emojiColours/index.ts",
       "default": "./src/emojiColours/index.ts"
     },
+    "./videos": {
+      "types": "./src/videos/index.ts",
+      "default": "./src/videos/index.ts"
+    },
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
@@ -103,6 +107,10 @@
     "./schema/referenceUrls": {
       "types": "./src/schema/referenceUrls.ts",
       "default": "./src/schema/referenceUrls.ts"
+    },
+    "./schema/videoMoments": {
+      "types": "./src/schema/videoMoments.ts",
+      "default": "./src/schema/videoMoments.ts"
     },
     "./schema/singleLineText": {
       "types": "./src/schema/singleLineText.ts",
@@ -226,6 +234,7 @@
     "@composio/vercel": "catalog:ai",
     "@linear/sdk": "catalog:",
     "@mozilla/readability": "catalog:",
+    "@mux/mux-node": "catalog:",
     "@octokit/openapi-webhooks-types": "catalog:",
     "@octokit/webhooks-methods": "catalog:",
     "@openrouter/ai-sdk-provider": "catalog:ai",

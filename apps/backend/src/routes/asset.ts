@@ -14,6 +14,8 @@ import {
   resolveBannerVariant,
 } from "#utils/assetVariants";
 
+const SERVABLE_MIME_PREFIXES = ["image/", "video/"];
+
 const memberHasAccessToAsset = Effect.fn("asset.memberHasAccessToAsset")(
   function* (memberId: string, assetId: string) {
     const db = yield* PrismaService;
@@ -98,7 +100,7 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
             Effect.mapError(() => new NotFoundError({ message: "Asset not found" })),
           );
 
-        if (!imageUpload.mimeType.startsWith("image/")) {
+        if (!SERVABLE_MIME_PREFIXES.some((prefix) => imageUpload.mimeType.startsWith(prefix))) {
           return yield* new MemberHasNoAccessToAssetError({
             message: "You do not have access to this asset",
           });
@@ -107,7 +109,7 @@ export const AssetApiLive = HttpApiBuilder.group(Api, "Assets", (handlers) =>
         yield* hasAccessToFile({ fileId: imageUpload.id, memberId: member.id });
 
         const selector = yield* requestedVariantSelector(query);
-        const resolved = resolveAttachmentVariant({
+        const resolved = yield* resolveAttachmentVariant({
           fileUpload: imageUpload,
           orgId: imageUpload.member.organizationId,
           selector,

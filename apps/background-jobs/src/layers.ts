@@ -29,6 +29,7 @@ import {
   Loops,
   MarketingService,
   MeilisearchService,
+  Mux,
   PosthogService,
   RecentActivity,
   RedisClientService,
@@ -65,6 +66,7 @@ import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { MemoryRepositoryAccessLive } from "#services/memoryRepositoryAccess";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
+import { VideoMedia } from "#services/videoMedia";
 import { WebPageCrawlSchedulerLive } from "#services/webPageCrawlScheduler";
 
 const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN, () => {
@@ -248,6 +250,8 @@ export const MainLive = Layer.mergeAll(
   AgentMemoryLayer,
   MemoryRepositoryAccessLayer,
   OpenRouterLive,
+  Mux.Default,
+  VideoMedia.Default.pipe(Layer.provide(Mux.Default)),
 );
 
 export type LayersProvidedByMainLive = Layer.Layer.Success<typeof MainLive>;

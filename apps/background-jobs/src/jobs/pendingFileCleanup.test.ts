@@ -5,13 +5,14 @@ import type {
 } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { GenericError, S3DeleteCause, S3Error } from "@reintersect/effect/errors";
-import { S3Service } from "@reintersect/effect/services";
-import { S3Test, S3TestLayer } from "@reintersect/effect/test";
-import { Array, Effect, HashMap, HashSet, Option, Order, pipe, Ref } from "effect";
+import { MuxError, S3Service } from "@reintersect/effect/services";
+import { MuxTest, MuxTestLayer, S3Test, S3TestLayer } from "@reintersect/effect/test";
+import { Array, Effect, HashMap, HashSet, Layer, Option, Order, pipe, Ref } from "effect";
 import {
   isPendingFileCleanupCandidate,
   runPendingFileCleanupBatch,
 } from "./pendingFileCleanup/run";
+import { videoCleanupDeleters } from "./videoCleanup";
 
 const CUTOFF = new Date("2026-07-11T00:00:00.000Z");
 const STALE = new Date("2026-07-10T00:00:00.000Z");
@@ -19,6 +20,7 @@ const FRESH = new Date("2026-07-12T00:00:00.000Z");
 
 const AGENT_ATTACHMENTS_BUCKET = "reintersect-agent-uploads-dev";
 const ORG_ID = "org-1";
+const TestLayer = Layer.merge(S3TestLayer, MuxTestLayer);
 const RASTER_VARIANT_KEYS = [
   `${ORG_ID}/variants/raster/w320.webp`,
   `${ORG_ID}/variants/raster/w768.avif`,
@@ -34,6 +36,7 @@ interface MakeFileOptions {
   readonly status?: FileCleanupRecord["status"];
   readonly updatedAt?: Date;
   readonly uploadLocation?: FileCleanupRecord["uploadLocation"];
+  readonly videoAsset?: FileCleanupRecord["videoAsset"];
 }
 
 const makeFile = ({
@@ -46,6 +49,7 @@ const makeFile = ({
   status = "Pending",
   updatedAt = STALE,
   uploadLocation = null,
+  videoAsset = null,
 }: MakeFileOptions): FileCleanupRecord => ({
   bucket,
   agentAttachmentSource,
@@ -58,6 +62,7 @@ const makeFile = ({
   status,
   updatedAt,
   uploadLocation,
+  videoAsset,
 });
 
 interface MakeHarnessOptions {
@@ -77,6 +82,8 @@ const makeHarness = Effect.fn("PendingFileCleanupJob.test.makeHarness")(function
   files,
   loadFailure = false,
 }: MakeHarnessOptions) {
+  const { deleteVideoResources } = yield* videoCleanupDeleters;
+
   const state = yield* Ref.make(files);
   const deleted = yield* Ref.make<ReadonlyArray<{ bucket: string; key: string }>>(Array.empty());
 
@@ -171,14 +178,20 @@ const makeHarness = Effect.fn("PendingFileCleanupJob.test.makeHarness")(function
   } satisfies PendingFileCleanupDatabase;
 
   return {
-    agentAttachmentsBucket: AGENT_ATTACHMENTS_BUCKET,
     database,
-    deleteAgentAttachment,
-    deleteFile,
+    deleters: {
+      agentAttachmentsBucket: AGENT_ATTACHMENTS_BUCKET,
+      deleteAgentAttachment,
+      deleteFile,
+      deleteVideoResources,
+    },
     deleted: Ref.get(deleted),
     files: Ref.get(state),
   };
 });
+
+const muxFailure = (reason: MuxError["reason"]) =>
+  new MuxError({ operation: "deleteAsset", reason, retryable: false, message: "Mux failed" });
 
 const statusById = (files: ReadonlyArray<FileCleanupRecord>) =>
   pipe(
@@ -200,11 +213,9 @@ describe("pending file cleanup", () => {
       });
 
       yield* runPendingFileCleanupBatch({
-        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        ...harness.deleters,
         cutoff: CUTOFF,
         database: harness.database,
-        deleteAgentAttachment: harness.deleteAgentAttachment,
-        deleteFile: harness.deleteFile,
       });
 
       const statuses = statusById(yield* harness.files);
@@ -218,7 +229,7 @@ describe("pending file cleanup", () => {
       expect(HashMap.get(statuses, "uploaded")).toEqual(Option.some("Pruned"));
       expect(HashMap.get(statuses, "fresh")).toEqual(Option.some("Pending"));
       expect(deleted).toEqual(["files/pending", "files/uploaded"]);
-    }, Effect.provide(S3TestLayer)),
+    }, Effect.provide(TestLayer)),
   );
 
   it.effect(
@@ -236,18 +247,16 @@ describe("pending file cleanup", () => {
       });
 
       yield* runPendingFileCleanupBatch({
-        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        ...harness.deleters,
         cutoff: CUTOFF,
         database: harness.database,
-        deleteAgentAttachment: harness.deleteAgentAttachment,
-        deleteFile: harness.deleteFile,
       });
 
       expect(HashMap.get(statusById(yield* harness.files), "associated")).toEqual(
         Option.some("Uploaded"),
       );
       expect(yield* harness.deleted).toEqual([]);
-    }, Effect.provide(S3TestLayer)),
+    }, Effect.provide(TestLayer)),
   );
 
   it.effect(
@@ -259,18 +268,16 @@ describe("pending file cleanup", () => {
       });
 
       yield* runPendingFileCleanupBatch({
-        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        ...harness.deleters,
         cutoff: CUTOFF,
         database: harness.database,
-        deleteAgentAttachment: harness.deleteAgentAttachment,
-        deleteFile: harness.deleteFile,
       });
 
       expect(HashMap.get(statusById(yield* harness.files), "raced")).toEqual(
         Option.some("Pending"),
       );
       expect(yield* harness.deleted).toEqual([]);
-    }, Effect.provide(S3TestLayer)),
+    }, Effect.provide(TestLayer)),
   );
 
   it.effect(
@@ -289,11 +296,9 @@ describe("pending file cleanup", () => {
       });
 
       yield* runPendingFileCleanupBatch({
-        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        ...harness.deleters,
         cutoff: CUTOFF,
         database: harness.database,
-        deleteAgentAttachment: harness.deleteAgentAttachment,
-        deleteFile: harness.deleteFile,
       });
 
       const statuses = statusById(yield* harness.files);
@@ -308,7 +313,7 @@ describe("pending file cleanup", () => {
       expect(HashMap.get(statuses, "complete-failure")).toEqual(Option.some("MarkedForDeletion"));
       expect(HashMap.get(statuses, "success")).toEqual(Option.some("Pruned"));
       expect(deleted).toEqual(["files/complete-failure", "files/success"]);
-    }, Effect.provide(S3TestLayer)),
+    }, Effect.provide(TestLayer)),
   );
 
   it.effect(
@@ -327,11 +332,9 @@ describe("pending file cleanup", () => {
         { discard: true },
       );
       yield* runPendingFileCleanupBatch({
-        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        ...harness.deleters,
         cutoff: CUTOFF,
         database: harness.database,
-        deleteAgentAttachment: harness.deleteAgentAttachment,
-        deleteFile: harness.deleteFile,
       });
 
       expect(HashMap.get(statusById(yield* harness.files), "raster")).toEqual(
@@ -340,7 +343,7 @@ describe("pending file cleanup", () => {
       expect(yield* s3Test.getDeletedFiles).toEqual(
         Array.map(RASTER_VARIANT_KEYS, (key) => ({ bucket: "aphrodite", key })),
       );
-    }, Effect.provide(S3TestLayer)),
+    }, Effect.provide(TestLayer)),
   );
 
   it.effect(
@@ -359,18 +362,16 @@ describe("pending file cleanup", () => {
         key: `${ORG_ID}/variants/document/w320.webp`,
       });
       yield* runPendingFileCleanupBatch({
-        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        ...harness.deleters,
         cutoff: CUTOFF,
         database: harness.database,
-        deleteAgentAttachment: harness.deleteAgentAttachment,
-        deleteFile: harness.deleteFile,
       });
 
       expect(HashMap.get(statusById(yield* harness.files), "document")).toEqual(
         Option.some("Pruned"),
       );
       expect(yield* s3Test.getDeletedFiles).toEqual([]);
-    }, Effect.provide(S3TestLayer)),
+    }, Effect.provide(TestLayer)),
   );
 
   it.effect(
@@ -378,15 +379,13 @@ describe("pending file cleanup", () => {
     Effect.fn("PendingFileCleanupJob.test.surfacesLoadFailure")(function* () {
       const harness = yield* makeHarness({ files: [], loadFailure: true });
       const error = yield* runPendingFileCleanupBatch({
-        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        ...harness.deleters,
         cutoff: CUTOFF,
         database: harness.database,
-        deleteAgentAttachment: harness.deleteAgentAttachment,
-        deleteFile: harness.deleteFile,
       }).pipe(Effect.flip);
 
       expect(error).toMatchObject({ _tag: "GenericError", message: "load failed" });
-    }, Effect.provide(S3TestLayer)),
+    }, Effect.provide(TestLayer)),
   );
 });
 
@@ -407,11 +406,9 @@ describe("agent attachment cleanup", () => {
       const harness = yield* makeHarness({ files: [agentFile("orphan")] });
 
       yield* runPendingFileCleanupBatch({
-        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        ...harness.deleters,
         cutoff: CUTOFF,
         database: harness.database,
-        deleteAgentAttachment: harness.deleteAgentAttachment,
-        deleteFile: harness.deleteFile,
       });
 
       expect(HashMap.get(statusById(yield* harness.files), "orphan")).toEqual(
@@ -420,7 +417,7 @@ describe("agent attachment cleanup", () => {
       expect(yield* harness.deleted).toEqual([
         { bucket: AGENT_ATTACHMENTS_BUCKET, key: "files/orphan" },
       ]);
-    }, Effect.provide(S3TestLayer)),
+    }, Effect.provide(TestLayer)),
   );
 
   it.effect(
@@ -431,18 +428,16 @@ describe("agent attachment cleanup", () => {
       });
 
       yield* runPendingFileCleanupBatch({
-        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        ...harness.deleters,
         cutoff: CUTOFF,
         database: harness.database,
-        deleteAgentAttachment: harness.deleteAgentAttachment,
-        deleteFile: harness.deleteFile,
       });
 
       expect(HashMap.get(statusById(yield* harness.files), "attached")).toEqual(
         Option.some("Uploaded"),
       );
       expect(yield* harness.deleted).toEqual([]);
-    }, Effect.provide(S3TestLayer)),
+    }, Effect.provide(TestLayer)),
   );
 
   it.effect(
@@ -451,14 +446,127 @@ describe("agent attachment cleanup", () => {
       const harness = yield* makeHarness({ files: [makeFile({ id: "cdn" })] });
 
       yield* runPendingFileCleanupBatch({
-        agentAttachmentsBucket: harness.agentAttachmentsBucket,
+        ...harness.deleters,
         cutoff: CUTOFF,
         database: harness.database,
-        deleteAgentAttachment: harness.deleteAgentAttachment,
-        deleteFile: harness.deleteFile,
       });
 
       expect(yield* harness.deleted).toEqual([{ bucket: "apollo", key: "files/cdn" }]);
-    }, Effect.provide(S3TestLayer)),
+    }, Effect.provide(TestLayer)),
+  );
+});
+
+describe("video cleanup", () => {
+  const pendingUpload = makeFile({
+    id: "video-upload",
+    bucket: "mux",
+    mimeType: "video/mp4",
+    videoAsset: { muxAssetId: null, muxUploadId: "upload-1" },
+  });
+  const ingestedVideo = makeFile({
+    id: "video-asset",
+    bucket: "mux",
+    mimeType: "video/mp4",
+    videoAsset: { muxAssetId: "asset-1", muxUploadId: "upload-2" },
+  });
+
+  it.effect(
+    "cancels the direct upload of a pending Mux video and skips object storage",
+    Effect.fn("PendingFileCleanupJob.test.cancelsMuxUpload")(function* () {
+      const mux = yield* MuxTest;
+
+      const harness = yield* makeHarness({ files: [pendingUpload] });
+
+      yield* runPendingFileCleanupBatch({
+        ...harness.deleters,
+        cutoff: CUTOFF,
+        database: harness.database,
+      });
+
+      expect(HashMap.get(statusById(yield* harness.files), "video-upload")).toEqual(
+        Option.some("Pruned"),
+      );
+      expect(yield* mux.calls).toEqual([
+        { operation: "cancelDirectUpload", args: { uploadId: "upload-1" } },
+      ]);
+      expect(yield* harness.deleted).toEqual([]);
+    }, Effect.provide(TestLayer)),
+  );
+
+  it.effect(
+    "treats a Mux asset that is already gone as deleted",
+    Effect.fn("PendingFileCleanupJob.test.muxNotFound")(function* () {
+      const mux = yield* MuxTest;
+
+      const harness = yield* makeHarness({ files: [ingestedVideo] });
+
+      yield* mux.failNext("deleteAsset", muxFailure("NotFound"));
+      yield* runPendingFileCleanupBatch({
+        ...harness.deleters,
+        cutoff: CUTOFF,
+        database: harness.database,
+      });
+
+      expect(HashMap.get(statusById(yield* harness.files), "video-asset")).toEqual(
+        Option.some("Pruned"),
+      );
+      expect(yield* mux.calls).toEqual([
+        { operation: "deleteAsset", args: { assetId: "asset-1" } },
+      ]);
+    }, Effect.provide(TestLayer)),
+  );
+
+  it.effect(
+    "leaves the file claimed when Mux fails to delete the asset",
+    Effect.fn("PendingFileCleanupJob.test.muxFailure")(function* () {
+      const mux = yield* MuxTest;
+
+      const harness = yield* makeHarness({ files: [ingestedVideo] });
+
+      yield* mux.failNext("deleteAsset", muxFailure("Upstream"));
+      yield* runPendingFileCleanupBatch({
+        ...harness.deleters,
+        cutoff: CUTOFF,
+        database: harness.database,
+      });
+
+      expect(HashMap.get(statusById(yield* harness.files), "video-asset")).toEqual(
+        Option.some("MarkedForDeletion"),
+      );
+    }, Effect.provide(TestLayer)),
+  );
+
+  it.effect(
+    "deletes both the Mux asset and the stored object of an agent attachment video",
+    Effect.fn("PendingFileCleanupJob.test.agentVideo")(function* () {
+      const mux = yield* MuxTest;
+
+      const harness = yield* makeHarness({
+        files: [
+          makeFile({
+            id: "agent-video",
+            agentAttachmentSource: "Picker",
+            bucket: AGENT_ATTACHMENTS_BUCKET,
+            locationId: "user-message-1",
+            mimeType: "video/mp4",
+            status: "Uploaded",
+            videoAsset: { muxAssetId: "asset-3", muxUploadId: null },
+          }),
+        ],
+      });
+
+      yield* runPendingFileCleanupBatch({
+        ...harness.deleters,
+        cutoff: CUTOFF,
+        database: harness.database,
+      });
+
+      expect(yield* mux.calls).toEqual([
+        { operation: "deleteAsset", args: { assetId: "asset-3" } },
+      ]);
+      expect(yield* harness.deleted).toEqual([
+        { bucket: AGENT_ATTACHMENTS_BUCKET, key: "files/agent-video" },
+      ]);
+    }, Effect.provide(TestLayer)),
   );
 });

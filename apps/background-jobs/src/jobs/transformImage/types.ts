@@ -1,4 +1,4 @@
-import type { FileUpload } from "@reintersect/database";
+import type { FileUpload, Prisma } from "@reintersect/database";
 import type { EmojiColourMap } from "@reintersect/effect/emojiColours";
 import type { GenericError, ImageTransformError, S3Error } from "@reintersect/effect/errors";
 import type { PlannedVariant } from "@reintersect/effect/imageVariants";
@@ -9,6 +9,7 @@ import type {
 } from "@reintersect/effect/services";
 import type { Effect } from "effect";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
+import type { VideoMediaError } from "#services/videoMedia";
 import { createHash } from "node:crypto";
 import { Match, Option, Schema } from "effect";
 
@@ -100,7 +101,15 @@ export type FileTransformRecord = Pick<
   "bucket" | "fileSize" | "id" | "mimeType" | "objectUrl" | "status" | "width"
 > & {
   readonly member: { readonly organizationId: string };
+  readonly videoAsset: Prisma.VideoAssetGetPayload<{
+    select: { durationMs: true; playbackId: true; status: true };
+  }> | null;
 };
+
+export interface PosterFrameSource {
+  readonly playbackId: string;
+  readonly durationMs: number | null;
+}
 
 export interface CompleteFileTransformOptions {
   readonly fileId: string;
@@ -169,6 +178,9 @@ export interface TransformImageCapabilities {
   readonly cdnPrefixes: ReadonlyArray<string>;
   readonly database: TransformImageDatabase;
   readonly read: (object: UploadObjectRef) => Effect.Effect<Uint8Array, S3Error>;
+  readonly readPosterFrame: (
+    source: PosterFrameSource,
+  ) => Effect.Effect<Uint8Array, VideoMediaError>;
   readonly upload: (options: UploadFileOptions) => Effect.Effect<unknown, S3Error>;
   readonly deleteKeys: (options: DeleteFilesOptions) => Effect.Effect<void, S3Error>;
   readonly probe: ImageTransformService["probe"];

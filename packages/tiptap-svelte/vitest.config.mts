@@ -35,6 +35,7 @@ export default defineConfig({
         extends: true,
         test: {
           include: ["src/**/*.test.{ts,tsx}"],
+          setupFiles: ["./src/testSetup/videoPlayerMock.ts"],
           server: { deps: { inline: ["photoswipe", "bits-ui"] } },
         },
       },

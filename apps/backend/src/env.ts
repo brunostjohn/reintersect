@@ -31,6 +31,11 @@ export const env = createValidatedEnv(
     FEATUREBASE_JWT_SECRET: Schema.String,
     ASSET_THUMBNAIL_SIGNING_SECRET: Schema.String,
     APP_STREAM_SIGNING_SECRET: Schema.String,
+    MUX_TOKEN_ID: Schema.String,
+    MUX_TOKEN_SECRET: Schema.String,
+    MUX_WEBHOOK_SECRET: Schema.String,
+    MUX_SIGNING_KEY_ID: Schema.String,
+    MUX_SIGNING_PRIVATE_KEY: Schema.String,
     AI_PROVIDER: Schema.Union(
       Schema.Literal("openai"),
       Schema.Literal("azure"),

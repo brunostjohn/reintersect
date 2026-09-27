@@ -9,7 +9,7 @@
       docs: {
         description: {
           component:
-            "Image thumbs load the 320px webp rung from the asset route. A populated frame needs a running backend, so image stories here reach the icon fallback.",
+            "Image and video thumbs load the 320px webp rung from the asset route; videos add a play glyph over the poster. A populated frame needs a running backend, so image and video stories here reach the icon fallback.",
         },
       },
     },
@@ -21,6 +21,22 @@
     class="flex size-8 shrink-0 items-center justify-center overflow-hidden text-muted-foreground"
   >
     <FileThumb fileUploadId="upload-missing-image" assetKind="image" />
+  </div>
+</Story>
+
+<Story name="Video with poster, asset route unreachable without a backend">
+  <div
+    class="flex size-8 shrink-0 items-center justify-center overflow-hidden text-muted-foreground"
+  >
+    <FileThumb fileUploadId="upload-demo-video" assetKind="video" />
+  </div>
+</Story>
+
+<Story name="Video without poster">
+  <div
+    class="flex size-8 shrink-0 items-center justify-center overflow-hidden text-muted-foreground"
+  >
+    <FileThumb fileUploadId="upload-missing-video" assetKind="video" />
   </div>
 </Story>
 

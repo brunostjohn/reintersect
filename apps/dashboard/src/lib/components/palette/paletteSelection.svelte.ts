@@ -2,7 +2,7 @@ import type { PalettePhase } from "$lib/search/state.svelte";
 import type { FileSearchResult, SearchResult } from "$lib/search/types";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
-import { formatReplyPermalinkHash } from "@reintersect/effect/schema";
+import { formatReplyPermalinkHash, videoMomentSearch } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
 import { Match } from "effect";
 import { toast } from "svelte-sonner";
@@ -23,6 +23,8 @@ const conversationPath = (circleSlug: string, postId: string) =>
   resolve(`/circles/${circleSlug}/conversation/${postId}`);
 
 const fileDestination = ({
+  id,
+  assetKind,
   postId,
   circleSlug,
   commentId,
@@ -31,10 +33,12 @@ const fileDestination = ({
 }: FileSearchResult) => {
   if (postId && circleSlug) {
     const path = conversationPath(circleSlug, postId);
+    const search = assetKind === "video" ? videoMomentSearch({ fileUploadId: id, timeMs: 0 }) : "";
+    const hash = commentId
+      ? formatReplyPermalinkHash({ replyId: commentId, parentReplyId: commentParentId })
+      : "";
 
-    return commentId
-      ? `${path}${formatReplyPermalinkHash({ replyId: commentId, parentReplyId: commentParentId })}`
-      : path;
+    return `${path}${search}${hash}`;
   }
   if (conversationId) return resolve(`/agents/${conversationId}`);
 

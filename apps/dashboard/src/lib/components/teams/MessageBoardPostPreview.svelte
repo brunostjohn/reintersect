@@ -116,13 +116,13 @@
   const viewerCount = $derived(interactive.ready ? presence.viewerCount : settledViewerCount);
 
   const PREVIEW_HEIGHT_BUDGET_PX = 150;
+  const PREVIEW_VIDEO_MAX_HEIGHT_PX = 140;
   const isPhone = useIsPhone();
   const previewContent = $derived(
-    takeBlocksWithinHeight(
-      post.content as unknown as JSONContent,
-      PREVIEW_HEIGHT_BUDGET_PX,
-      isPhone.current ? PHONE_REGIME : DESKTOP_REGIME,
-    ),
+    takeBlocksWithinHeight(post.content as unknown as JSONContent, PREVIEW_HEIGHT_BUDGET_PX, {
+      ...(isPhone.current ? PHONE_REGIME : DESKTOP_REGIME),
+      videoMaxHeightPx: PREVIEW_VIDEO_MAX_HEIGHT_PX,
+    }),
   );
   let tiptapOverflowing = $state(false);
   let dropdownOpen = $state(false);
@@ -238,6 +238,7 @@
             "after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-[100px] after:bg-gradient-to-b after:from-transparent after:to-card after:content-['']":
               tiptapOverflowing,
           })}
+          style:--video-max-h="{PREVIEW_VIDEO_MAX_HEIGHT_PX}px"
           bind:this={contentContainer}
         >
           {#if decision}
@@ -270,6 +271,7 @@
               type="posts"
               config={READ_ONLY_RICH_TEXT_CONFIG}
               imageColumn={FEED_CARD_IMAGE_COLUMN}
+              videoPresentation="poster"
               class="pointer-events-none relative overflow-hidden px-4 text-base sm:px-6"
             />
           {/if}

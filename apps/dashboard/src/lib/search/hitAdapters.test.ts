@@ -217,6 +217,7 @@ describe("hitsToResults per index", () => {
       circleSlug: undefined,
       circleName: undefined,
       thumbnailUrl: undefined,
+      durationMs: undefined,
       meiliScore: 0.5,
       snippet: undefined,
     });
@@ -384,6 +385,21 @@ describe("hitsToResults per index", () => {
     });
   });
 
+  it("carries a video asset's duration", () => {
+    expect(
+      adapt(
+        {
+          ...assetHit,
+          kind: "video",
+          mimeType: "video/mp4",
+          fileName: "demo.mp4",
+          durationMs: 83_000,
+        },
+        "assets",
+      ),
+    ).toMatchObject({ assetKind: "video", durationMs: 83_000 });
+  });
+
   it("links a post asset through its hydrated circle", () => {
     expect(
       adapt(
@@ -426,8 +442,14 @@ describe("hitsToResults per index", () => {
     });
   });
 
+  it("keeps a video asset", () => {
+    expect(
+      adapt({ ...assetHit, kind: "video", fileName: "demo.mp4", mimeType: "video/mp4" }, "assets"),
+    ).toMatchObject({ assetKind: "video" });
+  });
+
   it("drops an asset with an unknown kind", () => {
-    expect(adapt({ ...assetHit, kind: "video" }, "assets")).toBeNull();
+    expect(adapt({ ...assetHit, kind: "archive" }, "assets")).toBeNull();
   });
 
   it("drops hits from unknown indexes", () => {

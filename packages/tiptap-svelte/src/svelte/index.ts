@@ -6,7 +6,6 @@ export type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.t
 export type { ReferenceHost } from "#svelte/nodes/referenceBlock/types.ts";
 export type { EditorDerivedRef } from "./editor/editorDerived.svelte";
 export type { TiptapConfig, TiptapFocusPosition } from "./editor/types";
-export type { FileHandlerStorage } from "./nodes/file/fileHandler";
 export type { FileOptions, ReplaceFileOptions, SetFileOptions } from "./nodes/file/fileNode";
 export type { FilePlaceholderOptions } from "./nodes/file/filePlaceholderNode";
 export type { CustomImageOptions } from "./nodes/image/extension";
@@ -39,6 +38,7 @@ export {
   useOptionalCustomEmojiAdapter,
 } from "#svelte/nodes/customEmoji/index.ts";
 export * from "#svelte/nodes/externalReference/index.ts";
+export { type FileHandlerStorage, hasActiveVideoUploads } from "#svelte/nodes/file/fileHandler.ts";
 export { default as StaticImage } from "#svelte/nodes/image/components/StaticImage.svelte";
 export { setImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
 export {
@@ -65,6 +65,35 @@ export {
   useReferenceHost,
 } from "#svelte/nodes/referenceBlock/referenceHost.ts";
 export { getAssetUrl } from "#svelte/nodes/utils.ts";
+export {
+  provideVideoPlayerRegistry,
+  StaticVideo,
+  setVideoAdapter,
+  setVideoMomentActions,
+  useVideoAdapter,
+  useVideoMomentActions,
+  useVideoPlayerRegistry,
+  type VideoAdapter,
+  VideoAssetPlayer,
+  type VideoMomentActions,
+  type VideoMomentOpenResult,
+  type VideoMomentQuote,
+  type VideoMomentReactOptions,
+  type VideoMomentReplySource,
+  type VideoMomentUnreactOptions,
+  VideoNode,
+  type VideoOutcome,
+  type VideoPlayback,
+  VideoPlayerRegistry,
+  type VideoPlayStartSource,
+  type VideoSurfaceKind,
+  type VideoTranscript,
+} from "#svelte/nodes/video/index.ts";
+export {
+  StaticVideoMoment,
+  VideoMomentChip,
+  VideoMomentNode,
+} from "#svelte/nodes/videoMoment/index.ts";
 export * from "#svelte/staticRenderer/anchorHighlights.ts";
 export { closestAnchorContainer } from "#svelte/staticRenderer/quoteProvenance.ts";
 export { type ClipboardPayload, writeClipboardPayload } from "./clipboard";
@@ -92,6 +121,14 @@ export {
   type UploadMutationOptions,
   type UploadProviderContext,
   type UploadVariables,
+  type VideoUploadCompleteFailure,
+  type VideoUploadCreateFailure,
+  type VideoUploadFailure,
+  type VideoUploadFailureCategory,
+  type VideoUploadProvider,
+  type VideoUploadRequest,
+  type VideoUploadSizeBucket,
+  type VideoUploadTarget,
 } from "./nodes/file/uploadProviderContext";
 export {
   DecisionMentionCard,

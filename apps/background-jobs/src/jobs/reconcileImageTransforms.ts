@@ -17,7 +17,10 @@ export const RECONCILE_DRAIN_REQUEST = {
 
 export const RASTER_UPLOAD_WHERE = {
   status: "Uploaded" as const,
-  mimeType: { in: [...RASTER_IMAGE_MIME_TYPES], mode: "insensitive" as const },
+  OR: [
+    { mimeType: { in: [...RASTER_IMAGE_MIME_TYPES], mode: "insensitive" as const } },
+    { mimeType: { startsWith: "video/" }, videoAsset: { status: "Ready" as const } },
+  ],
 };
 
 export const unstampedEntityImageWheres = (cdnPrefixes: ReadonlyArray<string>) => {

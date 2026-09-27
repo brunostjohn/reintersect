@@ -1,7 +1,8 @@
 import type { ActorIdentityRow, Prisma } from "@reintersect/database";
-import type { QuoteSource } from "@reintersect/tiptap/isomorphic";
+import type { QuoteConversationSource, QuoteSource } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
+import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
 import { actorDisplayName } from "@reintersect/effect/utils";
 import {
   decodeQuoteAttrs,
@@ -34,6 +35,14 @@ const QUOTED_REPLY_SELECT = {
   post: { select: { id: true, title: true, team: { select: QUOTED_TEAM_SELECT } } },
 } satisfies Prisma.TeamMessageBoardPostCommentSelect;
 
+const QUOTED_UPLOAD_SELECT = {
+  id: true,
+  uploadLocation: true,
+  locationId: true,
+} satisfies Prisma.FileUploadSelect;
+
+type QuotedUpload = Prisma.FileUploadGetPayload<{ select: typeof QUOTED_UPLOAD_SELECT }>;
+
 interface QuoteOrigin {
   readonly authorName: string;
   readonly orgId: string;
@@ -64,9 +73,11 @@ interface AttributedCaptionOptions {
   readonly source: QuoteSource;
 }
 
-const sourceKey = ({ kind, id }: QuoteSource) => `${kind}:${id}`;
+type SourceIdentity = Pick<QuoteSource, "kind" | "id">;
 
-const idsOfKind = (sources: ReadonlyArray<QuoteSource>, kind: QuoteSource["kind"]) =>
+const sourceKey = ({ kind, id }: SourceIdentity) => `${kind}:${id}`;
+
+const idsOfKind = (sources: ReadonlyArray<SourceIdentity>, kind: QuoteSource["kind"]) =>
   pipe(
     sources,
     Array.filter((source) => source.kind === kind),
@@ -91,6 +102,23 @@ const originEntry = Effect.fn("memory.quoteAttribution.origin")(function* ({
   return [key, origin] as const;
 });
 
+const uploadOwner = ({ uploadLocation, locationId }: QuotedUpload) =>
+  Option.flatMap(Option.fromNullable(locationId), (id) =>
+    Match.value(uploadLocation).pipe(
+      Match.when("Post", () => Option.some<QuoteConversationSource>({ kind: "post", id })),
+      Match.when("Comment", () => Option.some<QuoteConversationSource>({ kind: "reply", id })),
+      Match.orElse(() => Option.none()),
+    ),
+  );
+
+const quotedNoun = (source: QuoteSource) =>
+  Match.value(source).pipe(
+    Match.when({ kind: "post" }, () => "post"),
+    Match.when({ kind: "reply" }, () => "reply"),
+    Match.when({ kind: "video" }, ({ timeMs }) => `video at ${formatVideoTimestamp(timeMs)}`),
+    Match.exhaustive,
+  );
+
 const visibleTitle = ({ origin, quoting }: Omit<AttributedCaptionOptions, "source">) =>
   Option.liftPredicate(
     origin.title,
@@ -98,27 +126,17 @@ const visibleTitle = ({ origin, quoting }: Omit<AttributedCaptionOptions, "sourc
   );
 
 const attributedCaption = ({ origin, quoting, source }: AttributedCaptionOptions) => {
-  const author = origin.authorName;
+  const subject = `${origin.authorName}'s ${quotedNoun(source)}`;
 
-  if (origin.postId === quoting.postId) return `Quoting ${author}'s ${source.kind}:`;
+  if (origin.postId === quoting.postId) return `Quoting ${subject}:`;
 
-  const title = visibleTitle({ origin, quoting });
-
-  return Match.value(source.kind).pipe(
-    Match.when("post", () =>
-      Option.match(title, {
-        onNone: () => `Quoting ${author}'s post in another conversation:`,
-        onSome: (value) => `Quoting ${author}'s post "${value}":`,
-      }),
-    ),
-    Match.when("reply", () =>
-      Option.match(title, {
-        onNone: () => `Quoting ${author}'s reply in another conversation:`,
-        onSome: (value) => `Quoting ${author}'s reply in "${value}":`,
-      }),
-    ),
-    Match.exhaustive,
-  );
+  return Option.match(visibleTitle({ origin, quoting }), {
+    onNone: () => `Quoting ${subject} in another conversation:`,
+    onSome: (title) =>
+      source.kind === "post"
+        ? `Quoting ${subject} "${title}":`
+        : `Quoting ${subject} in "${title}":`,
+  });
 };
 
 const attributedQuote = (node: JSONContent, caption: string): JSONContent => ({
@@ -145,20 +163,28 @@ export const attributeQuotes = Effect.fn("memory.quoteAttribution")(function* ({
   if (Array.isEmptyReadonlyArray(getQuoteNodes(content))) return content;
 
   const sources = getQuoteSources(content);
+  const uploads = yield* db.fileUpload.findMany({
+    where: { id: { in: idsOfKind(sources, "video") } },
+    select: QUOTED_UPLOAD_SELECT,
+  });
+  const uploadOwners = Array.filterMap(uploads, (upload) =>
+    Option.map(uploadOwner(upload), (owner) => [upload.id, owner] as const),
+  );
+  const attributable = [...sources, ...Array.map(uploadOwners, ([, owner]) => owner)];
   const [posts, replies] = yield* Effect.all(
     [
       db.teamMessageBoardPost.findMany({
-        where: { id: { in: Array.dedupe([postId, ...idsOfKind(sources, "post")]) } },
+        where: { id: { in: Array.dedupe([postId, ...idsOfKind(attributable, "post")]) } },
         select: QUOTED_POST_SELECT,
       }),
       db.teamMessageBoardPostComment.findMany({
-        where: { id: { in: idsOfKind(sources, "reply") } },
+        where: { id: { in: Array.dedupe(idsOfKind(attributable, "reply")) } },
         select: QUOTED_REPLY_SELECT,
       }),
     ],
     { concurrency: 2 },
   );
-  const origins = HashMap.fromIterable(
+  const conversationOrigins = HashMap.fromIterable(
     yield* Effect.all([
       ...posts.map((post) =>
         originEntry({ author: post.author, key: sourceKey({ kind: "post", id: post.id }), post }),
@@ -171,6 +197,17 @@ export const attributeQuotes = Effect.fn("memory.quoteAttribution")(function* ({
         }),
       ),
     ]),
+  );
+  const origins = HashMap.union(
+    conversationOrigins,
+    HashMap.fromIterable(
+      Array.filterMap(uploadOwners, ([uploadId, owner]) =>
+        Option.map(
+          HashMap.get(conversationOrigins, sourceKey(owner)),
+          (origin) => [sourceKey({ kind: "video", id: uploadId }), origin] as const,
+        ),
+      ),
+    ),
   );
   const quoting = HashMap.get(origins, sourceKey({ kind: "post", id: postId }));
   const captionFor = (attrs: unknown) =>

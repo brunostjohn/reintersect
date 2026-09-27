@@ -118,6 +118,7 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "WebPage",
   "WebPageContent",
   "WebFavicon",
+  "VideoAssetTranscriptCue",
 ]);
 
 export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
@@ -203,6 +204,8 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "MemberConversationNudgeDismissal", where: `"postId" IN (${POSTS})` },
   { table: "Notification", where: `"memberId" IN (${MEMBERS})` },
   { table: "fileUploads", where: `"memberId" IN (${MEMBERS})` },
+  { table: "VideoAsset", where: `"fileUploadId" IN (${FILE_UPLOADS})` },
+  { table: "VideoMomentReaction", where: `"fileUploadId" IN (${FILE_UPLOADS})` },
   {
     table: "MemberAgentConversation",
     where: ORGANIZATION_OWNED,

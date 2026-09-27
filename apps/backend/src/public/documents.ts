@@ -33,7 +33,8 @@ const inspectNode = Effect.fn("reintersectApi.document.inspectNode")(function* (
     return yield* invalidDocument(path, "unsupported");
   }
 
-  const asset = yield* Effect.if(node.type === "file" || node.type === "image", {
+  const isUploadNode = node.type === "file" || node.type === "image" || node.type === "video";
+  const asset = yield* Effect.if(isUploadNode, {
     onFalse: () => Effect.succeed(Option.none<DocumentAssetOccurrence>()),
     onTrue: () => inspectDocumentAsset(occurrence).pipe(Effect.map(Option.some)),
   });

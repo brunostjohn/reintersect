@@ -2,6 +2,7 @@
 
 import type { ComponentProps } from "svelte";
 import type { UploadProviderContext } from "#svelte/nodes/file/uploadProviderContext.ts";
+import { Either } from "effect";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { attachmentVariantUrl } from "#svelte/nodes/image/pictureSources.ts";
@@ -197,6 +198,12 @@ const createUploadProvider = () => {
     downloadImageMutationOptions: { mutationFn: downloadImage },
     copyLinkMutationOptions: {
       mutationFn: async () => ({ shareUrl: "", fileName: "", mimeType: "" }),
+    },
+    videoUpload: {
+      create: async () =>
+        Either.right({ fileUploadId: "video", uploadId: "upload", uploadUrl: "" }),
+      complete: async () => Either.right({ status: "Preparing" }),
+      onFailed: () => {},
     },
   };
 

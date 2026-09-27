@@ -1,5 +1,10 @@
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import type { VideoUploadSurface } from "#svelte/nodes/file/uploadProviderContext.ts";
+import type { VideoUploadSession } from "#svelte/nodes/video/index.ts";
+import { MAX_VIDEO_UPLOAD_BYTES } from "@reintersect/tiptap/isomorphic";
 import { type Editor, Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { BROWSER } from "esm-env";
 import { type FileError, type FileValidationOptions, filterFiles } from "../image/utils";
 
 type FileHandlePluginOptions = {
@@ -9,6 +14,10 @@ type FileHandlePluginOptions = {
   onDrop?: (editor: Editor, files: File[], pos: number) => void;
   onValidationError?: (errors: FileError[]) => void;
 } & FileValidationOptions;
+
+type FileHandlerOptions = Omit<FileHandlePluginOptions, "key" | "editor"> & {
+  surface: VideoUploadSurface;
+};
 
 type AttachFileOptions = {
   multiple?: boolean;
@@ -24,7 +33,65 @@ export interface FileHandlerStorage {
    * placeholder NodeViews on success / destroy.
    */
   pendingFiles: Map<string, File>;
+  videoSessions: Map<string, VideoUploadSession>;
+  surface: VideoUploadSurface;
 }
+
+const sessionMapsWithUploads = new Set<VideoSessionMap>();
+
+export const hasActiveVideoUploads = () =>
+  Array.from(sessionMapsWithUploads).some((sessions) => sessions.hasActiveUpload);
+
+class VideoSessionMap extends Map<string, VideoUploadSession> {
+  get hasActiveUpload() {
+    return Array.from(this.values()).some((session) => session.active);
+  }
+
+  #guardUnload = (event: BeforeUnloadEvent) => {
+    if (!this.hasActiveUpload) return;
+
+    event.preventDefault();
+    event.returnValue = "";
+  };
+
+  override set(placeholderId: string, session: VideoUploadSession) {
+    super.set(placeholderId, session);
+    this.#syncUnloadGuard();
+    return this;
+  }
+
+  override delete(placeholderId: string) {
+    const deleted = super.delete(placeholderId);
+    this.#syncUnloadGuard();
+    return deleted;
+  }
+
+  override clear() {
+    super.clear();
+    this.#syncUnloadGuard();
+  }
+
+  #syncUnloadGuard() {
+    if (this.size > 0) sessionMapsWithUploads.add(this);
+    else sessionMapsWithUploads.delete(this);
+
+    if (!BROWSER) return;
+
+    if (this.size > 0) window.addEventListener("beforeunload", this.#guardUnload);
+    else window.removeEventListener("beforeunload", this.#guardUnload);
+  }
+}
+
+const videoPlaceholderIds = (doc: ProseMirrorNode) => {
+  const ids = new Set<string>();
+
+  doc.descendants((node) => {
+    if (node.type.name === "videoPlaceholder") ids.add(node.attrs.id);
+    return !node.isAtom;
+  });
+
+  return ids;
+};
 
 declare module "@tiptap/core" {
   interface Commands<ReturnType> {
@@ -38,8 +105,16 @@ declare module "@tiptap/core" {
 }
 
 const FileHandlePlugin = (options: FileHandlePluginOptions) => {
-  const { key, editor, onPaste, onDrop, onValidationError, allowedMimeTypes, maxFileSize } =
-    options;
+  const {
+    key,
+    editor,
+    onPaste,
+    onDrop,
+    onValidationError,
+    allowedMimeTypes,
+    maxFileSize,
+    maxFileSizeByMimeGroup,
+  } = options;
 
   return new Plugin({
     key: key || new PluginKey("fileHandler"),
@@ -69,6 +144,7 @@ const FileHandlePlugin = (options: FileHandlePluginOptions) => {
         const [validFiles, errors] = filterFiles(Array.from(dataTransfer.files), {
           allowedMimeTypes,
           maxFileSize,
+          maxFileSizeByMimeGroup,
           allowBase64: false,
         });
 
@@ -93,6 +169,7 @@ const FileHandlePlugin = (options: FileHandlePluginOptions) => {
         const [validFiles, errors] = filterFiles(Array.from(clipboardData.files), {
           allowedMimeTypes,
           maxFileSize,
+          maxFileSizeByMimeGroup,
           allowBase64: false,
         });
         const html = clipboardData.getData("text/html");
@@ -113,23 +190,46 @@ const FileHandlePlugin = (options: FileHandlePluginOptions) => {
   });
 };
 
-export const FileHandler = Extension.create<
-  Omit<FileHandlePluginOptions, "key" | "editor">,
-  FileHandlerStorage
->({
+export const FileHandler = Extension.create<FileHandlerOptions, FileHandlerStorage>({
   name: "fileHandler",
 
   addOptions() {
     return {
       allowedMimeTypes: [],
       maxFileSize: DEFAULT_MAX_FILE_SIZE,
+      maxFileSizeByMimeGroup: { "video/*": MAX_VIDEO_UPLOAD_BYTES },
+      surface: "unknown",
     };
   },
 
   addStorage() {
     return {
       pendingFiles: new Map<string, File>(),
+      videoSessions: new VideoSessionMap(),
+      surface: this.options.surface,
     };
+  },
+
+  onTransaction({ transaction }) {
+    const { videoSessions } = this.storage;
+    if (videoSessions.size === 0 || !transaction.docChanged) return;
+
+    const remaining = videoPlaceholderIds(transaction.doc);
+    const vanished = Array.from(videoSessions).filter(([id]) => !remaining.has(id));
+
+    vanished.forEach(([id, session]) => {
+      videoSessions.delete(id);
+      session.cancel();
+    });
+  },
+
+  onDestroy() {
+    const { videoSessions } = this.storage;
+
+    videoSessions.forEach((session) => {
+      session.abort();
+    });
+    videoSessions.clear();
   },
 
   addCommands() {
@@ -148,6 +248,7 @@ export const FileHandler = Extension.create<
             const [validFiles, errors] = filterFiles(Array.from(files), {
               allowedMimeTypes: this.options.allowedMimeTypes,
               maxFileSize: this.options.maxFileSize,
+              maxFileSizeByMimeGroup: this.options.maxFileSizeByMimeGroup,
               allowBase64: false,
             });
 

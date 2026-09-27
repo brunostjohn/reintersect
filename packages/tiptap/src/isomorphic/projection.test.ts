@@ -178,3 +178,48 @@ describe("projectDocumentSegments", () => {
     ]);
   });
 });
+
+const videoDocument: JSONContent = {
+  type: "doc",
+  content: [
+    {
+      type: "video",
+      attrs: {
+        id: "upload-1",
+        title: "Launch walkthrough",
+        size: 1,
+        type: "video/mp4",
+        durationMs: 83_000,
+        aspectRatio: "16:9",
+      },
+    },
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: "See " },
+        { type: "videoMoment", attrs: { assetId: "upload-1", timeMs: 83_000, label: "pricing" } },
+        { type: "videoMoment", attrs: { assetId: "", timeMs: -1, label: "broken" } },
+      ],
+    },
+  ],
+};
+
+describe("video projection", () => {
+  it("writes a moment as its timestamp and label and leaves the video itself out", () => {
+    expect(projectDocumentSegments(videoDocument)).toEqual([
+      { type: "text", text: "See " },
+      { type: "text", text: "▶ 1:23 pricing" },
+      { type: "text", text: "\n" },
+    ]);
+  });
+
+  it("previews a moment as plain text and leaves the video itself out", () => {
+    const plain = { bold: false, italic: false, strike: false, code: false };
+
+    expect(projectPreviewSegments(videoDocument)).toEqual([
+      { type: "text", text: "See ", marks: plain },
+      { type: "text", text: "▶ 1:23 pricing", marks: plain },
+      { type: "text", text: "\n", marks: plain },
+    ]);
+  });
+});

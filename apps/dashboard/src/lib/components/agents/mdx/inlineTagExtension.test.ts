@@ -110,6 +110,14 @@ describe("AGENT_MARKDOWN_EXTENSIONS", () => {
     ]);
   });
 
+  it("tokenizes a video moment mid-sentence", () => {
+    expect(
+      collectMdx(tokenize('See <VideoMoment assetId="a1" time="83" label="intro" /> now')),
+    ).toEqual([
+      { tagName: "VideoMoment", attributes: { assetId: "a1", time: "83", label: "intro" } },
+    ]);
+  });
+
   it("tokenizes different inline tags mixed in one paragraph", () => {
     expect(
       collectMdx(

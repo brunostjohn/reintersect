@@ -30,6 +30,7 @@ const ASSET_FIELDS = [
   "sharedWithCircles",
   "authorMemberId",
   "createdAt",
+  "durationMs",
   "thumbnailUrl",
 ];
 

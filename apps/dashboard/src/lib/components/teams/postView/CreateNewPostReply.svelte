@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { JSONContent } from "@tiptap/core";
-  import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import type { EmojiPick } from "$lib/customEmoji";
   import type { floatingReplyPane } from "./floatingReplyPane.svelte";
@@ -14,12 +13,14 @@
   import { IsPhone, ViewportFrame } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
   import { watch } from "runed";
+  import { onMount, type Snippet } from "svelte";
   import { toast } from "svelte-sonner";
   import { analytics } from "$lib/analytics";
   import { MentionShareGate, useMentionShareGate } from "$lib/components/mentionShareGate";
   import TypersWrapper from "$lib/components/TypersWrapper.svelte";
   import CreateNewPostReplyActions from "$lib/components/teams/postView/CreateNewPostReplyActions.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
+  import { usePostVideoMoments } from "$lib/components/teams/postView/postVideoMoments.svelte";
   import { useQuoteComposer } from "$lib/components/teams/postView/quoteComposer.svelte";
   import { useReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
   import UpdateDecisionDialog from "$lib/components/teams/UpdateDecisionDialog.svelte";
@@ -85,6 +86,8 @@
   const decisions = usePostDecisionState();
   const replyComposerTarget = useReplyComposerTarget();
   const quoteComposer = useQuoteComposer();
+
+  const videoMoments = usePostVideoMoments();
 
   let resolveOnSend = $state(false);
   let resolvingReplySend = $state(false);
@@ -176,6 +179,12 @@
         .insertContent([...nodes])
         .run();
       ref?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }),
+  );
+
+  onMount(() =>
+    videoMoments?.registerComposer((nodes) => {
+      tiptap.editor.chain().focus("end").insertContent(nodes).scrollIntoView().run();
     }),
   );
 

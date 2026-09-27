@@ -16,7 +16,7 @@ export const FILE_DOWNLOAD_META = {
     "A download card for a file published into this conversation; a published image renders as an inline tile that zooms on click.",
   example: '<FileDownload attachmentId="clx123" label="Report" />',
   whenToUse:
-    "For every file returned by PublishFiles or BrowserScreenshot, images included; it is the only way to show a published file, and Image or Gallery cannot reference one.",
+    "For every non-video file returned by PublishFiles or BrowserScreenshot, images included; a published video uses Video. Image or Gallery cannot reference a published file.",
   propDescriptions: {
     attachmentId: "The exact attachmentId returned by PublishFiles or BrowserScreenshot.",
     label:
@@ -32,7 +32,7 @@ export const FILE_GALLERY_META = {
   example:
     '<FileGallery>\n<FileDownload attachmentId="clx123" />\n<FileDownload attachmentId="clx456" />\n</FileGallery>',
   whenToUse:
-    "For two or more files returned by PublishFiles or BrowserScreenshot. Nest one FileDownload per attachmentId, including images. Use FileDownload alone for one file.",
+    "For two or more non-video files returned by PublishFiles or BrowserScreenshot. Nest one FileDownload per attachmentId, including images. Use FileDownload alone for one file.",
   propDescriptions: {},
 } as const satisfies AgentMdxTagMeta<GalleryAttrs>;
 
@@ -78,3 +78,23 @@ export const IMAGE_META = {
     height: "Natural pixel height in braces, height={800}.",
   },
 } as const satisfies AgentMdxTagMeta<ImageAttrs>;
+
+export interface VideoAttrs {
+  assetId: string;
+  start?: number;
+}
+
+export const VIDEO_META = {
+  name: "Video",
+  placement: "block",
+  selfClosing: true,
+  description: "A player for a workspace video.",
+  example: '<Video assetId="clx123" start={83} />',
+  whenToUse:
+    "To show a video the reader should watch: a workspace video from a [video …] marker, an attachments list, or SearchReintersect, or a video you published with PublishFiles, which renders with Video instead of FileDownload. Pass start to open at the moment you are discussing; to point at several moments, embed the video once and cite each moment with VideoMoment.",
+  propDescriptions: {
+    assetId:
+      "The video's asset id from a [video … asset:ID] marker, an attachments list, SearchReintersect, or the attachmentId PublishFiles returned. Never invent one.",
+    start: "Optional whole seconds from the beginning to start playback, start={83} for 1:23.",
+  },
+} as const satisfies AgentMdxTagMeta<VideoAttrs>;

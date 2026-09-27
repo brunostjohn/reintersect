@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
 import { getAgentConversationPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Exit, Layer } from "effect";
@@ -55,12 +56,54 @@ const onePagePdf = (line: string) => {
   return new TextEncoder().encode(`${header}${bodies.join("")}${xref}\n`);
 };
 
-const fixture = ({ codingEnabled = true, inputModalities, ...assets }: FixtureOptions) => {
-  const test = accessibleAssetLayer(assets);
+interface PrismaOverrides {
+  readonly bucket?: string;
+  readonly cueQueries?: Array<unknown>;
+}
+
+const fixture = ({
+  codingEnabled = true,
+  inputModalities,
+  ...assets
+}: FixtureOptions & PrismaOverrides) => {
+  const { bucket, cueQueries, ...rows } = assets;
+  const test = accessibleAssetLayer(rows);
+  const prisma = Layer.effect(
+    PrismaService,
+    Effect.map(
+      PrismaService,
+      (db) =>
+        ({
+          ...db,
+          fileUpload: {
+            findUnique: (args: never) =>
+              db.fileUpload
+                .findUnique(args)
+                .pipe(
+                  Effect.map((row) =>
+                    row === null || bucket === undefined ? row : { ...row, bucket },
+                  ),
+                ),
+          },
+          videoAssetTranscriptCue: {
+            findMany: (args: { readonly where: { readonly startMs?: unknown } }) => {
+              cueQueries?.push(args);
+
+              return args.where.startMs === undefined
+                ? Effect.succeed(
+                    (rows.cues ?? []).map(({ startMs, endMs, text }) => ({ startMs, endMs, text })),
+                  )
+                : db.videoAssetTranscriptCue.findMany(args as never);
+            },
+          },
+        }) as never,
+    ),
+  ).pipe(Layer.provide(test.layer));
 
   return {
-    layer: Layer.merge(
+    layer: Layer.mergeAll(
       test.layer,
+      prisma,
       Layer.succeed(AssetViewContext, { codingEnabled, inputModalities }),
     ),
     reads: test.reads,
@@ -279,5 +322,315 @@ describe("ViewAsset", () => {
       });
       expect(test.reads).toEqual([]);
     }).pipe(Effect.provide(test.layer));
+  });
+
+  describe("videos", () => {
+    const readyVideo = {
+      status: "Ready" as const,
+      playbackId: "playback-1",
+      durationMs: 90_000,
+      transcriptStatus: "Ready" as const,
+      staticRenditionStatus: "Ready" as const,
+    };
+    const video = {
+      id: "asset-video",
+      fileName: "demo.mp4",
+      mimeType: "video/mp4",
+      fileSize: 3,
+      memberId: ASSET_CALLER.memberId,
+      videoAsset: readyVideo,
+    };
+    const cue = (seq: number, startMs: number, text: string) => ({
+      fileUploadId: video.id,
+      seq,
+      startMs,
+      endMs: startMs + 4000,
+      text,
+    });
+    const cues = [
+      cue(1, 2000, "Welcome to the launch review."),
+      cue(2, 40_000, "The rollout starts Monday."),
+      cue(3, 70_000, "Questions at the end."),
+    ];
+
+    it.effect("says a video without a processing record cannot be viewed", () => {
+      const test = fixture({
+        files: [{ ...video, videoAsset: null }],
+        inputModalities: ["text", "image"],
+      });
+
+      return Effect.gen(function* () {
+        const result = yield* ViewAssetLive({ assetId: video.id });
+
+        expect(result).toStrictEqual({
+          assetId: video.id,
+          fileName: video.fileName,
+          mediaCategory: "video",
+          fileSize: 3,
+          url: CONVERSATION_URL,
+          delivery: "unsupported",
+          note: "This video has not been processed for viewing. Use DownloadAsset to inspect the original file in the sandbox.",
+        });
+        expect(test.reads).toEqual([]);
+      }).pipe(Effect.provide(test.layer));
+    });
+
+    it.effect("asks to try again while the video is processing", () => {
+      const test = fixture({
+        files: [
+          {
+            ...video,
+            videoAsset: {
+              ...readyVideo,
+              status: "Preparing" as const,
+              durationMs: null,
+              transcriptStatus: "Pending" as const,
+            },
+          },
+        ],
+        inputModalities: ["text", "image"],
+      });
+
+      return Effect.gen(function* () {
+        const result = yield* ViewAssetLive({ assetId: video.id });
+
+        expect(result).toMatchObject({
+          delivery: "unsupported",
+          note: "This video is still processing. Try ViewAsset again in a minute.",
+        });
+        expect(result.video).toStrictEqual({
+          status: "processing",
+          transcript: "processing",
+          fromMs: 0,
+          toMs: 0,
+          keyframeTimesMs: [],
+        });
+      }).pipe(Effect.provide(test.layer));
+    });
+
+    it.effect("says a failed video could not be processed", () => {
+      const test = fixture({
+        files: [{ ...video, videoAsset: { ...readyVideo, status: "Errored" as const } }],
+        codingEnabled: false,
+        inputModalities: ["text"],
+      });
+
+      return Effect.gen(function* () {
+        const result = yield* ViewAssetLive({ assetId: video.id });
+
+        expect(result.delivery).toBe("unsupported");
+        expect(result.note).toBe(
+          "This video could not be processed. It cannot be inspected further in this conversation.",
+        );
+        expect(result.video).toStrictEqual({
+          status: "failed",
+          durationMs: 90_000,
+          transcript: "ready",
+          fromMs: 0,
+          toMs: 0,
+          keyframeTimesMs: [],
+        });
+      }).pipe(Effect.provide(test.layer));
+    });
+
+    it.effect.each([
+      { label: "no processing record", videoAsset: null },
+      { label: "a failed Mux asset", videoAsset: { ...readyVideo, status: "Errored" as const } },
+    ])("does not offer DownloadAsset for a Mux-only video with $label", ({ videoAsset }) => {
+      const test = fixture({
+        files: [{ ...video, videoAsset }],
+        bucket: "mux",
+        inputModalities: ["text"],
+      });
+
+      return Effect.gen(function* () {
+        const result = yield* ViewAssetLive({ assetId: video.id });
+
+        expect(result.delivery).toBe("unsupported");
+        expect(result.note).toContain("It cannot be inspected further in this conversation.");
+        expect(result.note).not.toContain("DownloadAsset");
+      }).pipe(Effect.provide(test.layer));
+    });
+
+    it.effect(
+      "drops the DownloadAsset hint for a Mux-only video whose rendition was skipped",
+      () => {
+        const test = fixture({
+          files: [
+            {
+              ...video,
+              videoAsset: { ...readyVideo, staticRenditionStatus: "Skipped" as const },
+            },
+          ],
+          bucket: "mux",
+          cues,
+          inputModalities: ["text"],
+        });
+
+        return Effect.gen(function* () {
+          const result = yield* ViewAssetLive({ assetId: video.id });
+
+          expect(result.text).toContain("[0:02] Welcome to the launch review.");
+          expect(result.text).not.toContain("DownloadAsset");
+        }).pipe(Effect.provide(test.layer));
+      },
+    );
+
+    it.effect("keeps the DownloadAsset hint for a Mux-only video with a ready rendition", () => {
+      const test = fixture({ files: [video], bucket: "mux", cues, inputModalities: ["text"] });
+
+      return Effect.gen(function* () {
+        const result = yield* ViewAssetLive({ assetId: video.id });
+
+        expect(result.text).toContain("DownloadAsset copies the real video file");
+      }).pipe(Effect.provide(test.layer));
+    });
+
+    it.effect("clamps a start past the end of the video to its duration", () => {
+      const test = fixture({ files: [video], cues, inputModalities: ["text", "image"] });
+
+      return Effect.gen(function* () {
+        const result = yield* ViewAssetLive({ assetId: video.id, fromSeconds: 500 });
+
+        expect(result.video).toMatchObject({ fromMs: 90_000, toMs: 90_000, keyframeTimesMs: [] });
+        expect(result.text).toContain("Showing: 1:30 to 1:30");
+        expect(result.text).toContain("[No transcript in this range.]");
+      }).pipe(Effect.provide(test.layer));
+    });
+
+    it.effect("leaves the range open when neither the duration nor toSeconds is known", () => {
+      const cueQueries: Array<unknown> = [];
+      const test = fixture({
+        files: [{ ...video, videoAsset: { ...readyVideo, durationMs: null } }],
+        cues,
+        cueQueries,
+        inputModalities: ["text", "image"],
+      });
+
+      return Effect.gen(function* () {
+        const result = yield* ViewAssetLive({ assetId: video.id, fromSeconds: 30 });
+
+        expect(result.video).toStrictEqual({
+          status: "ready",
+          transcript: "ready",
+          fromMs: 30_000,
+          keyframeTimesMs: [],
+        });
+        expect(result.text).toContain("Showing: from 0:30\n");
+        expect(result.text).toContain(
+          "[0:40] The rollout starts Monday.\n[1:10] Questions at the end.",
+        );
+        expect(cueQueries).toStrictEqual([
+          {
+            where: { fileUploadId: video.id, endMs: { gt: 30_000 } },
+            orderBy: { seq: "asc" },
+            select: { startMs: true, endMs: true, text: true },
+          },
+        ]);
+      }).pipe(Effect.provide(test.layer));
+    });
+
+    it.effect("returns the timestamped transcript with keyframes planned", () => {
+      const test = fixture({ files: [video], cues, inputModalities: ["text", "image"] });
+
+      return Effect.gen(function* () {
+        const result = yield* ViewAssetLive({ assetId: video.id });
+
+        expect(result.delivery).toBe("text");
+        expect(result.text).toContain("still frames sampled from the video follow this result");
+        expect(result.text).toContain('Video: "demo.mp4" asset:asset-video');
+        expect(result.text).toContain("Duration: 1:30");
+        expect(result.text).not.toContain("Showing:");
+        expect(result.text).toContain(
+          "[0:02] Welcome to the launch review.\n[0:40] The rollout starts Monday.\n[1:10] Questions at the end.",
+        );
+        expect(result.video).toStrictEqual({
+          status: "ready",
+          durationMs: 90_000,
+          transcript: "ready",
+          fromMs: 0,
+          toMs: 90_000,
+          keyframeTimesMs: [7500, 22_500, 37_500, 52_500, 67_500, 82_500],
+        });
+      }).pipe(Effect.provide(test.layer));
+    });
+
+    it.effect("returns only the header while the transcript is still processing", () => {
+      const test = fixture({
+        files: [{ ...video, videoAsset: { ...readyVideo, transcriptStatus: "Pending" as const } }],
+        cues,
+        inputModalities: ["text", "image"],
+      });
+
+      return Effect.gen(function* () {
+        const result = yield* ViewAssetLive({ assetId: video.id });
+
+        expect(result.delivery).toBe("text");
+        expect(result.text).toContain("Transcript: still processing");
+        expect(result.text).not.toContain("Welcome");
+        expect(result.text).not.toContain("[No transcript in this range.]");
+        expect(result.video?.transcript).toBe("processing");
+        expect(result.video?.keyframeTimesMs).toHaveLength(6);
+      }).pipe(Effect.provide(test.layer));
+    });
+
+    it.effect("reads the requested range of the transcript", () => {
+      const test = fixture({ files: [video], cues, inputModalities: ["text", "image"] });
+
+      return Effect.gen(function* () {
+        const [result, empty, inverted] = yield* Effect.all([
+          ViewAssetLive({ assetId: video.id, fromSeconds: 30, toSeconds: 60 }),
+          ViewAssetLive({ assetId: video.id, fromSeconds: 50, toSeconds: 60 }),
+          ViewAssetLive({ assetId: video.id, fromSeconds: 60, toSeconds: 10 }),
+        ]);
+
+        expect(result.text).toContain("Showing: 0:30 to 1:00");
+        expect(result.text).toContain("[0:40] The rollout starts Monday.");
+        expect(result.text).not.toContain("Welcome");
+        expect(result.text).not.toContain("Questions");
+        expect(result.video).toMatchObject({
+          fromMs: 30_000,
+          toMs: 60_000,
+          keyframeTimesMs: [32_500, 37_500, 42_500, 47_500, 52_500, 57_500],
+        });
+        expect(empty.text).toContain("[No transcript in this range.]");
+        expect(inverted.video).toMatchObject({ fromMs: 60_000, toMs: 90_000 });
+        expect(inverted.text).toContain("[1:10] Questions at the end.");
+      }).pipe(Effect.provide(test.layer));
+    });
+
+    it.effect("truncates a transcript over the size cap and points at fromSeconds", () => {
+      const longText = "word ".repeat(2000).trim();
+      const longCues = Array.from({ length: 30 }, (_, index) =>
+        cue(index, index * 20_000, `${index} ${longText}`),
+      );
+      const test = fixture({
+        files: [{ ...video, videoAsset: { ...readyVideo, durationMs: 600_000 } }],
+        cues: longCues,
+        inputModalities: ["text"],
+      });
+
+      return Effect.gen(function* () {
+        const result = yield* ViewAssetLive({ assetId: video.id });
+        const truncatedAtMs = result.video?.transcriptTruncatedAtMs ?? 0;
+
+        expect(truncatedAtMs).toBeGreaterThan(0);
+        expect(result.text).toContain(
+          `Call ViewAsset with fromSeconds=${truncatedAtMs / 1000} to read on, or use DownloadAsset for the full video.`,
+        );
+        expect(new TextEncoder().encode(result.text).byteLength).toBeLessThan(130 * 1024);
+      }).pipe(Effect.provide(test.layer));
+    });
+
+    it.effect("plans no frames when the model cannot see images", () => {
+      const test = fixture({ files: [video], cues, inputModalities: ["text"] });
+
+      return Effect.gen(function* () {
+        const result = yield* ViewAssetLive({ assetId: video.id });
+
+        expect(result.video?.keyframeTimesMs).toEqual([]);
+        expect(result.text).not.toContain("still frames");
+      }).pipe(Effect.provide(test.layer));
+    });
   });
 });

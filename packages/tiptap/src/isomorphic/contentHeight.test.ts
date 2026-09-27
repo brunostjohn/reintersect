@@ -72,6 +72,31 @@ describe("estimateBlockHeight", () => {
     expect(tall).toBeLessThanOrEqual(400);
   });
 
+  it("sizes a video by its aspect ratio within the player box plus its transcript row", () => {
+    const video = (aspectRatio: string | null) => ({ attrs: { aspectRatio }, type: "video" });
+
+    expect(estimateBlockHeight(video("16:9"), DESKTOP_REGIME)).toBe(720 / (16 / 9) + 36 + 12);
+    expect(estimateBlockHeight(video("16:9"), PHONE_REGIME)).toBe(311 / (16 / 9) + 36 + 12);
+    expect(estimateBlockHeight(video("9:16"), DESKTOP_REGIME)).toBe(540 + 36 + 12);
+    expect(estimateBlockHeight(video(null), DESKTOP_REGIME)).toBe(
+      estimateBlockHeight(video("16:9"), DESKTOP_REGIME),
+    );
+    expect(estimateBlockHeight({ attrs: { aspectRatio: "9:16" }, type: "videoPlaceholder" })).toBe(
+      540 + 36 + 12,
+    );
+  });
+
+  it("caps a video at the regime's video max height when the regime sets one", () => {
+    const video = (aspectRatio: string) => ({ attrs: { aspectRatio }, type: "video" });
+    const feed = { ...DESKTOP_REGIME, videoMaxHeightPx: 140 };
+
+    expect(estimateBlockHeight(video("16:9"), feed)).toBe(140 + 36 + 12);
+    expect(estimateBlockHeight(video("9:16"), feed)).toBe(140 + 36 + 12);
+    expect(estimateBlockHeight(video("16:9"), { ...PHONE_REGIME, videoMaxHeightPx: 140 })).toBe(
+      140 + 36 + 12,
+    );
+  });
+
   it("treats mentions as inline rather than as their own block", () => {
     const withMention = estimateBlockHeight(
       {
@@ -156,6 +181,19 @@ describe("takeBlocksWithinHeight", () => {
     const trimmed = takeBlocksWithinHeight(content, 150, DESKTOP_REGIME);
 
     expect(trimmed?.content?.map((block) => block.type)).toEqual(["paragraph", "image"]);
+  });
+
+  it("admits videos in order under a capped video height, clipping the rest like images", () => {
+    const video = { attrs: { aspectRatio: "16:9" }, type: "video" };
+    const content = documentNode([video, video, video, textParagraphNode("after")]);
+    const feed = { ...DESKTOP_REGIME, videoMaxHeightPx: 140 };
+
+    expect(takeBlocksWithinHeight(content, 150, feed)?.content?.map((block) => block.type)).toEqual(
+      ["video", "video"],
+    );
+    expect(
+      takeBlocksWithinHeight(content, 150, DESKTOP_REGIME)?.content?.map((block) => block.type),
+    ).toEqual(["video"]);
   });
 
   it("keeps at least one block even when it alone blows the budget", () => {

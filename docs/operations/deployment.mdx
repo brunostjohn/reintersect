@@ -78,6 +78,29 @@ contract before deployment. The background worker trigger still reports acceptan
 for rollout, so its health checks and failed/crashed deployment notifications remain release
 prerequisites.
 
+### Mux secrets
+
+Mux's free tier has two environments. The Mux `Development` environment serves local development
+and staging (the deployed dev stage); `Production` serves production. Staging and local stacks
+therefore share one Mux account environment, and the backend answers 200 to webhook events for
+videos it does not know.
+
+Mux keys live in Infisical (`dev`, `staging`, and `prod`). Infisical never syncs to Railway, so you
+must also mirror every deployed Mux key to the Railway shared variables of the matching environment.
+Bind `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET`, `MUX_SIGNING_KEY_ID`, and `MUX_SIGNING_PRIVATE_KEY` on both
+Backend and Worker, and `MUX_WEBHOOK_SECRET` on Backend. Both services refuse to boot without
+their keys.
+
+Give each deployed backend its own webhook: in `Development`, one pointing at the staging API origin
+plus `/integrations/mux/webhook`; in `Production`, one pointing at the production API origin. Every
+Mux webhook has its own signing secret, shown only when it is created, so copy it into
+`MUX_WEBHOOK_SECRET` for that stage in both Infisical and Railway. A local stack that registers a
+temporary tunnel webhook in `Development` uses that webhook's secret locally; see
+[Video](/architecture/video#local-development).
+
+After the first deploy with video search support, run `reindex-assets-in-meilisearch` so existing
+videos gain `kind: "video"` and `durationMs` in the `assets` index.
+
 ## Vercel projects
 
 Dashboard, landing, and memo use Vercel projects `dashboard`, `landing`, and `memo`. The `dev`

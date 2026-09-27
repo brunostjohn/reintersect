@@ -15,14 +15,21 @@ import {
 } from "./blockTags";
 import { CHART_META, POINT_META } from "./chartTags";
 import { COMPARISON_META, CTA_META, FAQ_META, WALKTHROUGH_META } from "./compositeTags";
-import { BADGE_META, CITE_META, KBD_META, MENTION_META } from "./inlineTags";
-import { FILE_DOWNLOAD_META, FILE_GALLERY_META, GALLERY_META, IMAGE_META } from "./mediaTags";
+import { BADGE_META, CITE_META, KBD_META, MENTION_META, VIDEO_MOMENT_META } from "./inlineTags";
+import {
+  FILE_DOWNLOAD_META,
+  FILE_GALLERY_META,
+  GALLERY_META,
+  IMAGE_META,
+  VIDEO_META,
+} from "./mediaTags";
 
 export const AGENT_MDX_CATALOG = [
   MENTION_META,
   CITE_META,
   BADGE_META,
   KBD_META,
+  VIDEO_MOMENT_META,
   BUTTON_META,
   PREVIEW_META,
   CALLOUT_META,
@@ -40,6 +47,7 @@ export const AGENT_MDX_CATALOG = [
   IMAGE_META,
   FILE_DOWNLOAD_META,
   FILE_GALLERY_META,
+  VIDEO_META,
   COMPARISON_META,
   FAQ_META,
   CTA_META,

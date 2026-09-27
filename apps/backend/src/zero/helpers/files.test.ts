@@ -240,6 +240,71 @@ describe("associateUploads", () => {
       );
     }, Effect.provide(testLayer)),
   );
+
+  it.effect(
+    "should associate a video upload to a Post",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const video = yield* createFileUpload({ mimeType: "video/mp4", fileName: "clip.mp4" });
+      const postId = `test-post-${createId()}`;
+
+      yield* runWithJobs(
+        associateUploads(BRUNO_MEMBER_ID, "Post", postId, {
+          type: "doc",
+          content: [
+            {
+              type: "video",
+              attrs: {
+                id: video.id,
+                title: "Demo",
+                size: 1024,
+                type: "video/mp4",
+                durationMs: 12_000,
+                aspectRatio: "16:9",
+              },
+            },
+          ],
+        }),
+      );
+
+      const updated = yield* db.fileUpload.findUnique({ where: { id: video.id } });
+      expect(updated?.uploadLocation).toBe("Post");
+      expect(updated?.locationId).toBe(postId);
+    }, Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "should not associate the video a moment chip points at",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const sourcePostId = `test-post-${createId()}`;
+      const video = yield* createFileUpload({
+        mimeType: "video/mp4",
+        fileName: "clip.mp4",
+        uploadLocation: "Post",
+        locationId: sourcePostId,
+      });
+
+      yield* runWithJobs(
+        associateUploads(BRUNO_MEMBER_ID, "Comment", createId(), {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                { type: "videoMoment", attrs: { assetId: video.id, timeMs: 1000, label: "Demo" } },
+              ],
+            },
+          ],
+        }),
+      );
+
+      const updated = yield* db.fileUpload.findUnique({ where: { id: video.id } });
+      expect(updated?.uploadLocation).toBe("Post");
+      expect(updated?.locationId).toBe(sourcePostId);
+      expect(yield* scheduledAssetSyncIds).toStrictEqual([]);
+    }, Effect.provide(testLayer)),
+  );
 });
 
 describe("deleteAssociatedUploads", () => {

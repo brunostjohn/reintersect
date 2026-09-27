@@ -237,3 +237,56 @@ describe("replies.authoredByMe", () => {
     { timeout: 30_000 },
   );
 });
+
+const LOCATION_SUBREPLY_ID = "location-subreply";
+
+const replyLocation = (ctx: ReplyQueryContext, id: string) =>
+  runZQL(repliesQueries.location.fn({ args: { id }, ctx }));
+
+describe("replies.location", () => {
+  it.effect(
+    "resolves an accessible reply's post and parent without relations through the non-scalar accessible-post filter and hides it otherwise",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: LOCATION_SUBREPLY_ID,
+            content: validParagraphContent,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            repliesToId: ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+            authorId: AUSTIN_MEMBER_ID,
+          },
+        });
+
+        const sandboxMember = yield* db.member.findFirstOrThrow({
+          where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+        });
+
+        const subreply = yield* replyLocation(brunoSession, LOCATION_SUBREPLY_ID);
+        const root = yield* replyLocation(brunoSession, ALL_HANDS_MENTION_VISUAL_COMMENT_ID);
+        const foreign = yield* replyLocation(
+          { memberId: sandboxMember.id, orgId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+          LOCATION_SUBREPLY_ID,
+        );
+        const missing = yield* replyLocation(brunoSession, "missing-comment");
+
+        expect(subreply).toMatchObject({
+          id: LOCATION_SUBREPLY_ID,
+          postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+          repliesToId: ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+        });
+        expect(subreply).not.toHaveProperty("author");
+        expect(subreply).not.toHaveProperty("reactions");
+        expect(root).toMatchObject({
+          id: ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
+          postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+          repliesToId: null,
+        });
+        expect(foreign).toBeUndefined();
+        expect(missing).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});

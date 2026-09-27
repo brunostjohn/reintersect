@@ -86,7 +86,7 @@ describe("SearchReintersect", () => {
 
   it("describes file results and how to open them", () => {
     expect(SearchReintersect.description).toContain("files");
-    expect(SearchReintersect.description).toContain("caption, OCR, or extracted text");
+    expect(SearchReintersect.description).toContain("caption, OCR, extracted text, or transcript");
     expect(SearchReintersect.description).toContain("ViewAsset");
   });
 
@@ -120,6 +120,23 @@ describe("SearchReintersect", () => {
     });
 
     expect(page._tag).toBe("Right");
+    expect(
+      decode({
+        hasMore: false,
+        results: [
+          {
+            kind: "file",
+            caption: null,
+            excerpt: "we agreed to ship on Friday",
+            fileName: "standup.mp4",
+            id: "file-3",
+            mediaCategory: "video",
+            source: "post",
+            url: "https://app.reintersect.com/circles/launch/conversation/post-1",
+          },
+        ],
+      })._tag,
+    ).toBe("Right");
     expect(
       decode({
         hasMore: false,

@@ -169,6 +169,13 @@ const frequentCrons = [
     schedule: everyHours({ hours: 6, minute: 20, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "deleted-file-cleanup-six-hourly",
   },
+  {
+    jobId: "reconcile-video-assets",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 2, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reconcile-video-assets-frequent",
+  },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const nightlyCrons = [
@@ -335,6 +342,13 @@ export const localDevelopmentCrons = [
     payload: {},
     schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "resolve-connector-resources-frequent",
+  },
+  {
+    jobId: "reconcile-video-assets",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 2, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reconcile-video-assets-frequent",
   },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 

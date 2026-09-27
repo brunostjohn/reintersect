@@ -2,6 +2,7 @@
   import type { AgentEventRow } from "$lib/components/agents/model";
   import type { ZeroVirtualListController } from "$lib/components/zero";
   import type { ConversationCore } from "./conversationCore.svelte";
+  import { provideVideoPlayerRegistry } from "@reintersect/tiptap-svelte";
   import { ProgressiveBlur } from "@reintersect/ui";
   import { PromptInput } from "$lib/components/agents/composer";
   import { NewConversationEmptyState } from "$lib/components/agents/newConversation";
@@ -17,6 +18,8 @@
   }
 
   let { core, listController = $bindable(), awayFromBottom = $bindable(false) }: Props = $props();
+
+  provideVideoPlayerRegistry();
 
   let containerRef = $state<HTMLDivElement | null>(null);
   let endSentinel = $state<HTMLDivElement | null>(null);

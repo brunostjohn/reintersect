@@ -4,6 +4,7 @@ import { InvocationStatus } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Schema } from "effect";
 import { optionalArgument, withSafeToolFailure } from "#ai/tools/lib";
+import { AssetKind } from "#assets/assetDocument";
 import { ReintersectSearch, ReintersectSearchKind } from "#services/reintersectSearch/index";
 
 const CircleContext = Schema.Struct({
@@ -52,7 +53,7 @@ const SearchResult = Schema.Union(
     excerpt: Schema.String,
     fileName: Schema.String,
     id: Schema.String,
-    mediaCategory: Schema.Literal("image", "pdf", "text", "other"),
+    mediaCategory: AssetKind,
     source: Schema.Literal("post", "reply", "agent_conversation"),
     url: Schema.String,
   }),
@@ -137,7 +138,7 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
     ),
   },
   description:
-    "Search accessible conversations, replies, decisions, files, circles, and people in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. File results are images, PDFs, and text files attached to conversations, replies, or agent chats, matched by caption, OCR, or extracted text; read one by passing its id as assetId to ViewAsset. Use this first when the user describes a topic or name instead of providing an exact ID.",
+    "Search accessible conversations, replies, decisions, files, circles, and people in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. File results are images, PDFs, text files, and videos attached to conversations, replies, or agent chats, matched by caption, OCR, extracted text, or transcript; read one by passing its id as assetId to ViewAsset. Use this first when the user describes a topic or name instead of providing an exact ID.",
   dependencies: [CurrentUser, ReintersectSearch],
   success: Schema.Struct({
     hasMore: Schema.Boolean,

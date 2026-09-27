@@ -57,6 +57,8 @@ export {
   type KbdAttrs,
   MENTION_META,
   type MentionAttrs,
+  VIDEO_MOMENT_META,
+  type VideoMomentAttrs,
 } from "./inlineTags";
 export {
   FILE_DOWNLOAD_META,
@@ -66,5 +68,7 @@ export {
   type GalleryAttrs,
   IMAGE_META,
   type ImageAttrs,
+  VIDEO_META,
+  type VideoAttrs,
 } from "./mediaTags";
 export { isAllowedAgentHref } from "./urlPolicy";

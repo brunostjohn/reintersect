@@ -5,6 +5,7 @@ import { standardEmojiCharacter } from "#isomorphic/emoji.ts";
 import { externalReferenceText } from "#isomorphic/externalReference/attrs.ts";
 import { type MentionAttrs, mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 import { quoteCaption } from "#isomorphic/quote/attrs.ts";
+import { VideoMomentAttrsSchema, videoMomentText } from "#isomorphic/video/attrs.ts";
 
 export type ProjectedSegment =
   | { readonly type: "text"; readonly text: string }
@@ -19,6 +20,9 @@ const BLOCK_NODE_TYPES = HashSet.fromIterable<string>([
 ]);
 
 const textSegment = (value: string): ProjectedSegment => ({ type: "text", text: value });
+
+const videoMomentLabel = (node: JSONContent) =>
+  pipe(Schema.decodeUnknownOption(VideoMomentAttrsSchema)(node.attrs), Option.map(videoMomentText));
 
 const mentionFallbackLabel = (node: JSONContent) =>
   pipe(
@@ -101,6 +105,9 @@ const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
       ]),
     ),
     Match.when("referenceBlock", () => [textSegment(`${externalReferenceText(node.attrs)}\n`)]),
+    Match.when("videoMoment", () =>
+      pipe(videoMomentLabel(node), Option.map(textSegment), Array.fromOption),
+    ),
     Match.orElse((type) => [
       ...Array.filterMap([type], (nodeType) =>
         nodeType === "listItem" ? Option.some(textSegment("- ")) : Option.none(),
@@ -181,6 +188,13 @@ const projectPreviewNode = (node: JSONContent, bold: boolean): readonly PreviewS
     Match.when("hardBreak", () => [previewText("\n")]),
     Match.when("externalReference", () => [previewText(externalReferenceText(node.attrs))]),
     Match.when("referenceBlock", () => [previewText(`${externalReferenceText(node.attrs)}\n`)]),
+    Match.when("videoMoment", () =>
+      pipe(
+        videoMomentLabel(node),
+        Option.map((text) => previewText(text)),
+        Array.fromOption,
+      ),
+    ),
     Match.when("codeBlock", () => codeBlockPreview(node)),
     Match.when("quote", (): readonly PreviewSegment[] => []),
     Match.when("heading", () => [

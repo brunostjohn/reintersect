@@ -9,6 +9,7 @@ import {
 } from "@reintersect/zero/mutations";
 import { Clock, Effect, Option, Schema } from "effect";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { VideoScheduling } from "#videos/scheduling";
 
 export interface ClaimedSteerRow {
   readonly id: string;
@@ -50,6 +51,7 @@ export const commitQueuedMessageAttachments = Effect.fn("messageQueue.commitAtta
   }: QueuedAttachmentDeliveryOptions) {
     const db = yield* PrismaService;
     const analytics = yield* Effect.serviceOption(AnalyticsService);
+    const videoScheduling = yield* Effect.serviceOption(VideoScheduling);
 
     const row = yield* db.memberAgentConversationQueuedMessage.findUnique({
       where: { id: queuedMessageId },
@@ -87,6 +89,29 @@ export const commitQueuedMessageAttachments = Effect.fn("messageQueue.commitAtta
         position,
         createdAt,
       })),
+    });
+
+    yield* Option.match(videoScheduling, {
+      onNone: () => Effect.void,
+      onSome: (scheduling) =>
+        Effect.forEach(
+          files.filter(({ mimeType }) => mimeType.startsWith("video/")),
+          ({ id }) => scheduling.scheduleIngest(id),
+          { discard: true },
+        ).pipe(
+          Effect.catchTags({
+            AddJobError: (cause) =>
+              Effect.logWarning("Could not schedule the queued video ingest", {
+                cause,
+                queuedMessageId,
+              }),
+            GetQueueError: (cause) =>
+              Effect.logWarning("Could not schedule the queued video ingest", {
+                cause,
+                queuedMessageId,
+              }),
+          }),
+        ),
     });
 
     yield* Option.match(analytics, {

@@ -2,6 +2,7 @@
 
 import type { UploadProviderContext } from "#svelte/nodes/file/uploadProviderContext.ts";
 import { MutationObserver } from "@tanstack/query-core";
+import { Either } from "effect";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ImagePlaceholderNodeViewHarness from "./ImagePlaceholderNodeViewHarness.test.svelte";
@@ -63,6 +64,11 @@ const createUploadProvider = (mutationFn: UploadMutationFn): UploadProviderConte
       fileName: "image.png",
       mimeType: "image/png",
     }),
+  },
+  videoUpload: {
+    create: async () => Either.right({ fileUploadId: "video", uploadId: "upload", uploadUrl: "" }),
+    complete: async () => Either.right({ status: "Preparing" }),
+    onFailed: () => {},
   },
 });
 

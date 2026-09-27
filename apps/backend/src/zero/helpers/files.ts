@@ -3,15 +3,10 @@ import type { JSONContent } from "@tiptap/core";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { BadRequestError, NotAllowedError } from "@reintersect/effect/errors";
 import { defer } from "@reintersect/effect/utils";
-import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
+import { getUploadAssetIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { builder } from "@reintersect/zero";
 import { Array, Effect, HashSet, Match, pipe } from "effect";
 import { scheduleAssetSync } from "#meilisearchSync";
-
-const extractUploadIds = (content: JSONContent) =>
-  getMatchingNodes(content, ["file", "image"])
-    .map((node) => node.attrs?.id)
-    .filter(Boolean) as string[];
 
 const validateAndAssociateUploadIds = Effect.fn("utils.validateAndAssociateUploadIds")(function* (
   memberId: string,
@@ -116,7 +111,7 @@ export const associateUploads = Effect.fn("utils.associateUploads")(function* (
   content: JSONContent,
 ) {
   if (!content) return;
-  yield* validateAndAssociateUploadIds(memberId, location, locationId, extractUploadIds(content));
+  yield* validateAndAssociateUploadIds(memberId, location, locationId, getUploadAssetIds(content));
 });
 
 interface AssociateAddedUploadsOptions {
@@ -132,7 +127,7 @@ export const associateAddedUploads = Effect.fn("utils.associateAddedUploads")(fu
   locationId,
   content,
 }: AssociateAddedUploadsOptions) {
-  const referencedIds = HashSet.fromIterable(extractUploadIds(content));
+  const referencedIds = HashSet.fromIterable(getUploadAssetIds(content));
   if (HashSet.size(referencedIds) === 0) return;
 
   const currentUploads = yield* queryUploadedFiles(location, locationId);
@@ -158,7 +153,7 @@ const transferReferencedDraftUploadsToPost = Effect.fn(
 )(function* ({ memberId, draftId, postId, content }: PublishDraftUploadsOptions) {
   const tx = yield* TransactionService;
 
-  const referencedIds = pipe(extractUploadIds(content), HashSet.fromIterable, HashSet.toValues);
+  const referencedIds = pipe(getUploadAssetIds(content), HashSet.fromIterable, HashSet.toValues);
   if (referencedIds.length === 0) return;
 
   yield* Effect.annotateCurrentSpan({ uploads: referencedIds });
@@ -221,7 +216,7 @@ export const reassociateUploads = Effect.fn("utils.reassociateUploads")(function
 ) {
   if (!content) return;
 
-  const newUploadIds = new Set(extractUploadIds(content));
+  const newUploadIds = new Set(getUploadAssetIds(content));
   const currentUploads = yield* queryUploadedFiles(location, locationId);
   const currentIds = new Set(currentUploads.map((u) => u.id));
 

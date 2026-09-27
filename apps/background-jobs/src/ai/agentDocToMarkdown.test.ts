@@ -324,6 +324,24 @@ describe("agentDocToMarkdown", () => {
     ).toBe("> Quoting a reply:\n> Ship it");
   });
 
+  it("captions a quoted video moment with its moment token", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          quote(
+            {
+              source: { kind: "video", id: "01JUPLOAD", timeMs: 42_900, label: "Demo" },
+              anchor: { exact: "Ship it", prefix: "", suffix: "", start: 0 },
+            },
+            paragraph(text("Ship it")),
+          ),
+        ),
+      ),
+    ).toBe(
+      '> Quoting the video at 0:42: <VideoMoment assetId="01JUPLOAD" time="42" label="Demo" />\n> Ship it',
+    );
+  });
+
   it("keeps lists and mentions inside a quote", () => {
     expect(
       agentDocToMarkdown(
@@ -356,4 +374,92 @@ describe("agentDocToMarkdown", () => {
       ),
     ).toBe("> Quoting:\n> Ship it");
   });
+
+  it("embeds a video block by its asset id", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(paragraph(text("demo")), {
+          type: "video",
+          attrs: {
+            id: "vid-1",
+            title: "Launch",
+            size: 10,
+            type: "video/mp4",
+            durationMs: 1000,
+            aspectRatio: 1.7,
+          },
+        }),
+      ),
+    ).toBe('demo\n\n<Video assetId="vid-1" />');
+  });
+
+  it.each([{}, { id: "" }, { id: "  " }, { id: null }])(
+    "drops a video block without an asset id %j",
+    (attrs) => {
+      expect(agentDocToMarkdown(doc(paragraph(text("demo")), { type: "video", attrs }))).toBe(
+        "demo",
+      );
+    },
+  );
+
+  it("cites a video moment in whole seconds with an escaped label", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          paragraph(text("see "), {
+            type: "videoMoment",
+            attrs: { assetId: "vid-1", timeMs: 83_900, label: 'a "b"' },
+          }),
+        ),
+      ),
+    ).toBe('see <VideoMoment assetId="vid-1" time="83" label="a &quot;b&quot;" />');
+  });
+
+  it("omits the label of an unlabelled video moment", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          paragraph({ type: "videoMoment", attrs: { assetId: "vid-1", timeMs: 5000, label: "" } }),
+        ),
+      ),
+    ).toBe('<VideoMoment assetId="vid-1" time="5" />');
+  });
+
+  it("trims the label of a video moment", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          paragraph({
+            type: "videoMoment",
+            attrs: { assetId: "vid-1", timeMs: 0, label: "  intro  " },
+          }),
+        ),
+      ),
+    ).toBe('<VideoMoment assetId="vid-1" time="0" label="intro" />');
+  });
+
+  it.each([
+    { assetId: "vid-1", timeMs: Number.POSITIVE_INFINITY },
+    { assetId: "vid-1", timeMs: Number.NaN },
+    { assetId: "vid-1", timeMs: -1000 },
+    { assetId: "vid-1", timeMs: "5000" },
+    { assetId: "vid-1" },
+  ])("drops a video moment without a usable time %j", (attrs) => {
+    expect(
+      agentDocToMarkdown(
+        doc(paragraph(text("before"), { type: "videoMoment", attrs }, text(" after"))),
+      ),
+    ).toBe("before after");
+  });
+
+  it.each([{ timeMs: 5000 }, { assetId: "", timeMs: 5000 }, { assetId: " ", timeMs: 5000 }])(
+    "drops a video moment without an asset id %j",
+    (attrs) => {
+      expect(
+        agentDocToMarkdown(
+          doc(paragraph(text("before"), { type: "videoMoment", attrs }, text(" after"))),
+        ),
+      ).toBe("before after");
+    },
+  );
 });

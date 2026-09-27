@@ -2,6 +2,7 @@ import type { AgentAttachmentSource } from "$lib/analytics/types";
 import type { PendingAttachmentPreview } from "$lib/components/agents/model";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
+import { probeVideoFile } from "@reintersect/ui/video-player";
 import { Array, Effect, Option } from "effect";
 import { watch } from "runed";
 import { toast } from "svelte-sonner";
@@ -34,6 +35,8 @@ export interface ComposerAttachment {
   readonly fileSize: number;
   readonly source: AgentAttachmentSource;
   readonly previewUrl?: string;
+  readonly posterUrl?: string;
+  readonly durationMs?: number;
   readonly status: ComposerAttachmentStatus;
   readonly progress: number;
 }
@@ -55,6 +58,11 @@ const toPendingPreview = (item: ComposerAttachment): Option.Option<PendingAttach
         previewUrl: item.previewUrl,
       });
 
+const revokeObjectUrls = ({ previewUrl, posterUrl }: ComposerAttachment) => {
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  if (posterUrl) URL.revokeObjectURL(posterUrl);
+};
+
 export const createComposerAttachments = (conversationId: () => string) => {
   const pendingSends = usePendingSendContext();
 
@@ -69,6 +77,16 @@ export const createComposerAttachments = (conversationId: () => string) => {
 
   const replace = (localId: string, update: Partial<ComposerAttachment>) => {
     items = items.map((item) => (item.localId === localId ? { ...item, ...update } : item));
+  };
+
+  const probeVideo = async (localId: string, file: File) => {
+    const { posterBlob, durationMs } = await probeVideoFile(file);
+    if (lifecycle.signal.aborted || !items.some((item) => item.localId === localId)) return;
+
+    replace(localId, {
+      posterUrl: posterBlob === null ? undefined : URL.createObjectURL(posterBlob),
+      durationMs: durationMs ?? undefined,
+    });
   };
 
   const cancelAttachment = (attachmentId: string) =>
@@ -198,6 +216,10 @@ export const createComposerAttachments = (conversationId: () => string) => {
     }));
     items = [...items, ...added];
 
+    for (const item of added) {
+      if (item.mimeType.startsWith("video/")) void probeVideo(item.localId, item.file);
+    }
+
     analytics.capture("agent_attachment_added", {
       conversation_id: conversationId(),
       source,
@@ -213,7 +235,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
     const controller = uploadControllers.get(localId);
     const attachmentId = reservationIds.get(localId) ?? item?.id;
 
-    if (item?.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    if (item !== undefined) revokeObjectUrls(item);
     items = items.filter((candidate) => candidate.localId !== localId);
 
     if (controller !== undefined) {
@@ -240,7 +262,13 @@ export const createComposerAttachments = (conversationId: () => string) => {
   };
 
   const take = (): ComposerDraft => {
-    const draft = { conversationId: conversationId(), userMessageId, items };
+    const draft = {
+      conversationId: conversationId(),
+      userMessageId,
+      items: items.map((item) => ({ ...item, posterUrl: undefined })),
+    };
+
+    for (const { posterUrl } of items) if (posterUrl) URL.revokeObjectURL(posterUrl);
 
     pendingAttachmentPreviews.hold(userMessageId, Array.filterMap(items, toPendingPreview));
     sentDraftMessageIds.add(userMessageId);
@@ -295,7 +323,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
     items = [...restoredItems];
     userMessageId = restoredMessageId;
 
-    for (const item of discarded) if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    for (const item of discarded) revokeObjectUrls(item);
     if (discarded.length > 0) {
       toast.info(m.agents_attachments_stay_with_conversation());
     }
@@ -305,7 +333,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
     const foreign = items.filter((item) => item.conversationId !== targetConversationId);
     for (const item of foreign) {
       uploadControllers.get(item.localId)?.abort();
-      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      revokeObjectUrls(item);
     }
     if (foreign.length > 0) {
       items = items.filter((item) => item.conversationId === targetConversationId);
@@ -319,7 +347,7 @@ export const createComposerAttachments = (conversationId: () => string) => {
   $effect(() => () => {
     lifecycle.abort();
     for (const controller of uploadControllers.values()) controller.abort();
-    for (const item of items) if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    for (const item of items) revokeObjectUrls(item);
   });
 
   return {

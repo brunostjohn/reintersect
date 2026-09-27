@@ -104,5 +104,6 @@
   "editor_quote_edited_since_quoted": "Edited since quoted",
   "editor_quote_source_label": "{navigationLabel}, quoted from {author}",
   "editor_quote_remove": "Remove quote",
+  "editor_quote_video_caption": "Quoting the video",
   "editor_emoji_suggestion_via_alias": "via {shortcode}"
 }

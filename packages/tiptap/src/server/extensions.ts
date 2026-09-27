@@ -14,7 +14,10 @@ import {
   quoteAttrsToHtml,
   quoteCaption,
   ReferenceBlock,
+  Video,
+  VideoMoment,
 } from "#isomorphic/index.ts";
+import { createServerNode } from "#lib/server/index.ts";
 import { CustomEmoji } from "./customEmoji";
 import { Mention } from "./mention";
 
@@ -164,6 +167,9 @@ export const getServerExtensions = (options: ServerExtensionOptions): Extensions
     Image,
     PlaceholderNode("filePlaceholder"),
     PlaceholderNode("imagePlaceholder"),
+    createServerNode(Video)(),
+    PlaceholderNode("videoPlaceholder"),
+    VideoMoment().baseNodeCreate(),
   ];
 
   if (options.type === "decisions") {

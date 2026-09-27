@@ -3,7 +3,7 @@ import type {
   ReintersectDocument,
   ReintersectJsonValue,
 } from "@reintersect/api";
-import type { DocumentAssetOccurrence } from "./types";
+import type { DocumentAssetOccurrence, ResolvedDocumentAsset } from "./types";
 import { ReintersectFileUploadSchema } from "@reintersect/api";
 import { ReintersectApiInvalidAssetReferenceError } from "@reintersect/api/errors";
 import { PrismaService } from "@reintersect/database";
@@ -12,6 +12,12 @@ import { isRecord } from "./documentTraversal";
 import { internalError, reintersectApiErrorFields } from "./errors";
 
 type AssetReferenceReason = "conflict" | "missing" | "not-ready";
+
+const MIME_TYPE_PREFIX_BY_KIND = {
+  file: "",
+  image: "image/",
+  video: "video/",
+} satisfies Record<DocumentAssetOccurrence["kind"], string>;
 
 interface ResolveDocumentAssetsOptions {
   readonly existingReplyId?: string;
@@ -70,6 +76,7 @@ export const resolveDocumentAssets = Effect.fn("reintersectApi.document.resolveA
         mimeType: true,
         status: true,
         uploadLocation: true,
+        videoAsset: { select: { aspectRatio: true, durationMs: true } },
       },
     })
     .pipe(
@@ -106,11 +113,16 @@ export const resolveDocumentAssets = Effect.fn("reintersectApi.document.resolveA
                 Effect.fail(invalidAsset(occurrence, "conflict")),
               ),
             );
-            if (occurrence.kind === "image" && !metadata.mimeType.startsWith("image/")) {
+            if (!metadata.mimeType.startsWith(MIME_TYPE_PREFIX_BY_KIND[occurrence.kind])) {
               return yield* invalidAsset(occurrence, "conflict");
             }
 
-            return [occurrence.id, metadata] as const;
+            const asset: ResolvedDocumentAsset = {
+              ...metadata,
+              video: Option.fromNullable(row.videoAsset),
+            };
+
+            return [occurrence.id, asset] as const;
           }),
       }),
     ),
@@ -121,7 +133,7 @@ export const resolveDocumentAssets = Effect.fn("reintersectApi.document.resolveA
 
 export const enrichDocumentAssets = (
   value: ReintersectJsonValue,
-  assets: HashMap.HashMap<string, Schema.Schema.Type<typeof ReintersectFileUploadSchema>>,
+  assets: HashMap.HashMap<string, ResolvedDocumentAsset>,
 ): ReintersectJsonValue => {
   if (Array.isArray(value)) {
     return pipe(
@@ -138,7 +150,7 @@ export const enrichDocumentAssets = (
     ),
   );
   const enriched = Object.fromEntries(entries);
-  if (value.type !== "file" && value.type !== "image") return enriched;
+  if (value.type !== "file" && value.type !== "image" && value.type !== "video") return enriched;
 
   const attributes = isRecord(value.attrs) ? value.attrs : {};
   const metadata = pipe(
@@ -161,6 +173,29 @@ export const enrichDocumentAssets = (
             src: asset.id,
             title: asset.name,
             width: null,
+          },
+        };
+      }
+
+      if (value.type === "video") {
+        const video = Option.getOrElse(asset.video, () => ({
+          aspectRatio: Option.getOrNull(
+            Schema.decodeUnknownOption(Schema.String)(attributes.aspectRatio),
+          ),
+          durationMs: Option.getOrNull(
+            Schema.decodeUnknownOption(Schema.Number)(attributes.durationMs),
+          ),
+        }));
+
+        return {
+          ...enriched,
+          attrs: {
+            aspectRatio: video.aspectRatio,
+            durationMs: video.durationMs,
+            id: asset.id,
+            size: asset.size,
+            title: asset.name,
+            type: asset.mimeType,
           },
         };
       }

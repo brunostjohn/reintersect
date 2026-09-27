@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import type { VideoPlayback } from "@reintersect/tiptap-svelte";
   import type { MessageAttachmentView } from "$lib/components/agents/model";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
@@ -46,6 +47,46 @@
     height: 1200,
     blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
   };
+
+  const processingVideo: MessageAttachmentView = {
+    fileUploadId: "story-file-video",
+    fileName: "checkout-walkthrough.mp4",
+    mimeType: "video/mp4",
+    fileSize: 48_000_000,
+    downloadable: true,
+    width: 1920,
+    height: 1080,
+  };
+
+  const PREPARING_PLAYBACK: VideoPlayback = {
+    status: "preparing",
+    playbackId: null,
+    tokens: null,
+    expiresAt: null,
+    durationMs: null,
+    aspectRatio: "16:9",
+  };
+</script>
+
+<script lang="ts">
+  import { setVideoAdapter } from "@reintersect/tiptap-svelte";
+  import { provideStoryZero, STORY_COMPLETE } from "$lib/components/zero/storyZero";
+
+  provideStoryZero(() => ({ current: undefined, details: STORY_COMPLETE }));
+
+  setVideoAdapter({
+    playbackQueryOptions: (fileUploadId) => ({
+      queryKey: ["story-message-attachments-playback", fileUploadId],
+      queryFn: () => Promise.resolve(PREPARING_PLAYBACK),
+    }),
+    transcriptQueryOptions: (fileUploadId) => ({
+      queryKey: ["story-message-attachments-transcript", fileUploadId],
+      queryFn: () => Promise.resolve({ transcriptStatus: "None" as const, cues: [] }),
+    }),
+    imageResolver: (image) => image ?? undefined,
+    openMoment: () => Promise.resolve("unavailable" as const),
+    onOutcome: () => undefined,
+  });
 </script>
 
 {#snippet attachments(views: readonly MessageAttachmentView[])}
@@ -66,4 +107,8 @@
 
 <Story name="Mixed attachments">
   {@render attachments([pendingImage, unreachableImage, fileCard])}
+</Story>
+
+<Story name="Processing video with files">
+  {@render attachments([processingVideo, pendingImage, fileCard])}
 </Story>

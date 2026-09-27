@@ -14,8 +14,11 @@ import {
 import { createJob } from "#lib/jobs/index";
 import { CustomEmojiCaptionScheduler } from "#services/customEmojiCaptionScheduling";
 import { deriveEmojiColourMap } from "#services/emojiColours";
+import { VideoMedia } from "#services/videoMedia";
 
 const TRANSFORM_IMAGE_CONCURRENCY = 2;
+const POSTER_FRAME_MIN_MS = 1000;
+const POSTER_FRAME_POSITION = 0.1;
 
 export const TransformImage = createJob({
   id: "transform-image",
@@ -26,6 +29,7 @@ export const TransformImage = createJob({
     const s3 = yield* S3Service;
     const imageTransform = yield* ImageTransform;
     const captions = yield* CustomEmojiCaptionScheduler;
+    const videoMedia = yield* VideoMedia;
 
     yield* Effect.annotateCurrentSpan({
       targetId: transformTargetId(target),
@@ -38,6 +42,15 @@ export const TransformImage = createJob({
       database: makeTransformImageDatabase(db),
       read: (object: UploadObjectRef) =>
         readUploadBytes(object).pipe(Effect.provideService(S3Service, s3)),
+      readPosterFrame: ({ playbackId, durationMs }) =>
+        videoMedia.fetchFrame({
+          playbackId,
+          timeMs: Math.max(
+            POSTER_FRAME_MIN_MS,
+            Math.floor((durationMs ?? 0) * POSTER_FRAME_POSITION),
+          ),
+          width: 1920,
+        }),
       upload: s3.uploadFile,
       deleteKeys: s3.deleteFiles,
       probe: imageTransform.probe,

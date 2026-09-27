@@ -64,6 +64,7 @@ export const makePendingFileCleanupDatabase = (db: PrismaService): PendingFileCl
           status: true,
           updatedAt: true,
           uploadLocation: true,
+          videoAsset: { select: { muxAssetId: true, muxUploadId: true } },
         },
         orderBy: { id: "asc" },
         take: FILE_CLEANUP_BATCH_SIZE,
@@ -177,7 +178,15 @@ export const makePendingFileCleanupDatabase = (db: PrismaService): PendingFileCl
 
     yield* Effect.if(completed.count === 1, {
       onFalse: () => failCompletion(),
-      onTrue: () => Effect.void,
+      onTrue: () =>
+        db.videoAsset.deleteMany({ where: { fileUploadId: fileId } }).pipe(
+          Effect.catchTags({
+            PrismaConnectionError: failCompletion,
+            PrismaForeignKeyConstraintError: failCompletion,
+            PrismaRelationViolationError: failCompletion,
+            PrismaTransactionConflictError: failCompletion,
+          }),
+        ),
     });
   });
 

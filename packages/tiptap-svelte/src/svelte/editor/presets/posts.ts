@@ -8,7 +8,6 @@ import {
   PasteCleanup,
 } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
-import { toast } from "svelte-sonner";
 import GlobalDragHandle from "tiptap-extension-global-drag-handle";
 import {
   collapseSelectionOnEscape,
@@ -32,12 +31,15 @@ import {
   FilePlaceholder,
   HandleFileInsertion,
   HandleFilePaste,
+  HandleFileValidationErrors,
 } from "#svelte/nodes/file/index.ts";
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
 import { getImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
 import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
 import { createQuote } from "#svelte/nodes/quote/extension.ts";
 import { ReferenceBlock } from "#svelte/nodes/referenceBlock/extension.ts";
+import { Video, VideoPlaceholder } from "#svelte/nodes/video/index.ts";
+import { VideoMoment } from "#svelte/nodes/videoMoment/index.ts";
 import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
 
 export interface PostsPresetConfig {
@@ -89,7 +91,10 @@ export const getPostsPreset = (
     FilePlaceholder.configure({ contexts }),
     ImagePlaceholder.configure({ contexts }),
     Image.configure({ contexts }),
+    VideoPlaceholder.configure({ contexts }),
+    Video.configure({ contexts }),
     Mention.configure({ contexts }),
+    VideoMoment.configure({ contexts }),
     ExternalReference.configure({ contexts }),
     ...(referenceBlocks
       ? [
@@ -107,17 +112,11 @@ export const getPostsPreset = (
         ]),
     LinkHoverPreview.configure({ contexts }),
     FileHandler.configure({
+      surface: "posts",
       allowedMimeTypes: [],
       onDrop: HandleFileInsertion,
       onPaste: HandleFilePaste,
-      onValidationError: (errors) => {
-        errors.forEach((error) => {
-          toast.error(m.editor_files_validation_error(), {
-            position: "bottom-right",
-            description: error.reason,
-          });
-        });
-      },
+      onValidationError: HandleFileValidationErrors,
     }),
     sharedEmoji(),
     CustomEmoji.configure({ contexts }),

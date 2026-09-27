@@ -346,10 +346,15 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
     ...triggerAttachments,
     ...postCompactionAttachments.filter(({ id }) => !triggerAttachmentIds.has(id)),
   ];
-  const { selected: selectedAttachments, parts: nativeParts } = yield* nativeAttachmentParts({
+  const {
+    selected: selectedAttachments,
+    parts: nativeParts,
+    video: videoAttachments,
+  } = yield* nativeAttachmentParts({
     orgId: organizationId,
     candidates: attachmentCandidates,
     modelDetails,
+    codingEnabled,
   });
   const lastUserIndex = convertedModelMessages.map(({ role }) => role).lastIndexOf("user");
   const modelMessages = convertedModelMessages.map((message, index): ModelMessage => {
@@ -362,6 +367,8 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
     return { ...message, content };
   });
   const attachedAttachments = lastUserIndex === -1 ? [] : selectedAttachments;
+  const attachedVideos =
+    lastUserIndex === -1 ? { transcriptCount: 0, pendingCount: 0 } : videoAttachments;
 
   yield* Effect.transposeMapOption(
     Option.fromNullable(attachmentContextUserMessageId),
@@ -375,6 +382,7 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
         candidates: attachmentCandidates,
         attached: attachedAttachments,
         selectionAfterCompaction: Option.isSome(checkpoint),
+        video: attachedVideos,
       }).pipe(Effect.when(() => attachmentCandidates.length > 0)),
   );
 

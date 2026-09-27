@@ -61,6 +61,7 @@ const upload = (overrides: { readonly id: string } & Record<string, unknown>) =>
   objectUrl: "org-1/chart.png",
   status: "Uploaded",
   uploadLocation: null,
+  videoAsset: null,
   ...overrides,
 });
 
@@ -101,6 +102,16 @@ const ORPHANED_POST_UPLOAD = upload({
   uploadLocation: "Post",
 });
 
+const VIDEO_UPLOAD = upload({
+  derivative: derivative("file-video", null),
+  fileName: "demo.mp4",
+  id: "file-video",
+  locationId: "post-1",
+  mimeType: "video/mp4",
+  uploadLocation: "Post",
+  videoAsset: { durationMs: 42_000 },
+});
+
 const UPLOADS = [
   POST_UPLOAD,
   REPLY_UPLOAD,
@@ -128,6 +139,17 @@ const PrismaLayer = Layer.succeed(PrismaService, {
     ),
   },
 } as never);
+
+const videoPrismaLayer = (fileUpload: object) =>
+  Layer.succeed(PrismaService, {
+    fileUpload,
+    teamMessageBoardPost: {
+      findMany: vi.fn(() =>
+        Effect.succeed([{ id: "post-1", team: { orgId: "org-1" }, teamId: "team-1" }]),
+      ),
+    },
+    teamMessageBoardPostComment: { findMany: vi.fn(() => Effect.succeed([])) },
+  } as never);
 
 const withoutThumbnailBase = Effect.withConfigProvider(ConfigProvider.fromMap(new Map()));
 
@@ -206,6 +228,19 @@ describe("loadAssetDocumentsPage", () => {
       expect(page.documents[1]).not.toHaveProperty("thumbnailUrl");
     }).pipe(Effect.provide(PrismaLayer), withThumbnailBase),
   );
+
+  it.effect("carries a video's duration into its document", () =>
+    Effect.gen(function* () {
+      const page = yield* loadAssetDocumentsPage(Option.none());
+
+      expect(page.documents).toEqual([
+        expect.objectContaining({ durationMs: 42_000, id: "file-video", kind: "video" }),
+      ]);
+    }).pipe(
+      Effect.provide(videoPrismaLayer({ findMany: vi.fn(() => Effect.succeed([VIDEO_UPLOAD])) })),
+      withoutThumbnailBase,
+    ),
+  );
 });
 
 describe("loadLiveAssetDocumentIds", () => {
@@ -264,6 +299,23 @@ describe("loadAssetDocument", () => {
       }).pipe(Effect.provide(makeDerivationLayer(findUnique)), withoutThumbnailBase);
     },
   );
+
+  it.effect("passes the video duration of the upload read after derivation", () => {
+    const findUnique = vi.fn(() => Effect.succeed(VIDEO_UPLOAD));
+
+    mocks.deriveAsset.mockReturnValueOnce(Effect.succeed(derivative("file-video", null)));
+
+    return Effect.gen(function* () {
+      const document = yield* loadAssetDocument("file-video");
+
+      expect(Option.getOrThrow(document)).toMatchObject({ durationMs: 42_000, kind: "video" });
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(makeDerivationLayer(findUnique), videoPrismaLayer({ findUnique })),
+      ),
+      withoutThumbnailBase,
+    );
+  });
 
   it.effect("skips indexing when the upload stops being live during derivation", () => {
     const findUnique = vi

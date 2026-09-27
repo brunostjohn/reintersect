@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { UploadProviderContext } from "#svelte/nodes/file/uploadProviderContext.ts";
+import { Either } from "effect";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import GalleryActionsHarness from "./GalleryActionsHarness.test.svelte";
@@ -41,6 +42,12 @@ const createUploadProvider = () => {
     downloadImageMutationOptions: { mutationFn: downloadImage },
     copyLinkMutationOptions: {
       mutationFn: async () => ({ shareUrl: "", fileName: "", mimeType: "" }),
+    },
+    videoUpload: {
+      create: async () =>
+        Either.right({ fileUploadId: "video", uploadId: "upload", uploadUrl: "" }),
+      complete: async () => Either.right({ status: "Preparing" }),
+      onFailed: () => {},
     },
   };
 

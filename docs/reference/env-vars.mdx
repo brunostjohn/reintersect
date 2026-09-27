@@ -122,6 +122,23 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `VAPID_PUBLIC_KEY` | Public VAPID key used by server-side Web Push delivery. |
 | `VAPID_PRIVATE_KEY` | Secret VAPID key used to sign Web Push delivery requests. |
 | `VAPID_SUBJECT` | VAPID contact subject, such as a `mailto:` address or HTTPS URL. |
+| `MUX_TOKEN_ID` | Backend and worker. Mux Video API access token id, paired with `MUX_TOKEN_SECRET`. See [Mux environments](#mux-environments). |
+| `MUX_TOKEN_SECRET` | Backend and worker. Mux Video API access token secret, paired with `MUX_TOKEN_ID`. See [Mux environments](#mux-environments). |
+| `MUX_SIGNING_KEY_ID` | Backend and worker. Id of the Mux signing key that signs playback, thumbnail and storyboard JWTs. See [Mux environments](#mux-environments). |
+| `MUX_SIGNING_PRIVATE_KEY` | Backend and worker. Base64-encoded RSA private key of that signing key, stored on one line exactly as Mux hands it out. Signs playback, thumbnail and storyboard JWTs. See [Mux environments](#mux-environments). |
+| `MUX_WEBHOOK_SECRET` | Backend. Verifies the `mux-signature` header on `POST /integrations/mux/webhook`. See [Mux environments](#mux-environments). |
+
+### Mux environments
+
+Mux's free tier has two environments. `Development` serves local development (Infisical `dev`) and
+the deployed dev stage (Infisical `staging`); `Production` serves production. Access tokens and
+signing keys belong to an environment, so the `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET`,
+`MUX_SIGNING_KEY_ID`, and `MUX_SIGNING_PRIVATE_KEY` values in Infisical `dev` and `staging` both come
+from `Development`.
+`MUX_WEBHOOK_SECRET` belongs to one webhook, not to the environment: every Mux webhook has its own
+signing secret, so each backend holds the secret of the webhook that points at it. The deployed
+values live in both Infisical and the Railway shared variables, because Infisical does not sync to
+Railway. See [Mux secrets](/operations/deployment#mux-secrets) and [Video](/architecture/video#local-development).
 
 ## Dashboard
 

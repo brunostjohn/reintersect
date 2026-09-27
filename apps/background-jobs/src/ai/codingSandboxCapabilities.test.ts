@@ -59,6 +59,7 @@ describe("SANDBOX_CAPABILITIES_SECTION", () => {
     );
     expect(flattened).toContain("a script that hangs costs the browser session");
     expect(flattened).toContain("two or more inside `FileGallery`");
+    expect(flattened).not.toContain("A published video");
     expect(flattened).not.toContain("CaptureScreenshot");
   });
 });

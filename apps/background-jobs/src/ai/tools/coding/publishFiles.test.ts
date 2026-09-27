@@ -5,9 +5,11 @@ import { PrismaService } from "@reintersect/database";
 import { S3Error, S3UploadCause } from "@reintersect/effect/errors";
 import { VercelSandboxOperationFailedError } from "@reintersect/effect/services";
 import { Effect, Layer, Option, Ref } from "effect";
+import { AddJobError } from "#exports/errors/index";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { ImageTransformScheduler } from "#services/imageTransformScheduling";
 import { publishFixture } from "#testFixtures/publish";
+import { VideoScheduling } from "#videos/scheduling";
 import { normalizeCodingToolFailure, PublishFilesLive } from "./handlers";
 
 const REPOSITORY_WORK_DIR = "/reintersect/sandbox/repositories/acme-widget";
@@ -215,6 +217,53 @@ describe("PublishFiles", () => {
       ]);
       expect(scheduled).toStrictEqual([{ _tag: "file", fileUploadId: image?.attachmentId }]);
       expect(document?.attachmentId).not.toBe(image?.attachmentId);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.scoped("schedules one ingest per published video and counts audio and video", () => {
+    const test = fixture();
+    const ingested: Array<string> = [];
+    const layer = Layer.merge(
+      test.layer,
+      Layer.succeed(VideoScheduling, {
+        scheduleIngest: (fileUploadId) =>
+          Effect.sync(() => {
+            ingested.push(fileUploadId);
+          }),
+        scheduleTranscriptFetch: () => Effect.void,
+      }),
+    );
+
+    return Effect.gen(function* () {
+      const result = yield* PublishFilesLive({ paths: ["/tmp/demo.mp4", "/tmp/memo.m4a"] });
+
+      expect(ingested).toStrictEqual([result.files[0]?.attachmentId]);
+      expect(test.events[0]?.properties).toMatchObject({
+        attachment_count: 2,
+        video_count: 1,
+        audio_count: 1,
+        other_count: 0,
+      });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.scoped("publishes the video when its ingest cannot be queued", () => {
+    const test = fixture();
+    const layer = Layer.merge(
+      test.layer,
+      Layer.succeed(VideoScheduling, {
+        scheduleIngest: (fileUploadId) =>
+          Effect.fail(new AddJobError({ jobId: fileUploadId, originalError: Option.none() })),
+        scheduleTranscriptFetch: () => Effect.void,
+      }),
+    );
+
+    return Effect.gen(function* () {
+      const result = yield* PublishFilesLive({ paths: ["/tmp/demo.mp4"] });
+
+      expect(result.files[0]).toMatchObject({ mimeType: "video/mp4" });
+      expect(test.attachments).toHaveLength(1);
+      expect(test.events[0]?.properties).toMatchObject({ video_count: 1 });
     }).pipe(Effect.provide(layer));
   });
 });

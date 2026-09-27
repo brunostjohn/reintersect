@@ -30,6 +30,7 @@ export * from "./team";
 export * from "./terminal";
 export * from "./toolkitLogo";
 export * from "./user";
+export * from "./videos";
 export * from "./workspace";
 export * from "./workspaceDomain";
 export * from "./zero";

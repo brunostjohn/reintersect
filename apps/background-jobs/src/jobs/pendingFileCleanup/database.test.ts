@@ -88,8 +88,34 @@ const loadCleanupRecord = Effect.fn("test.loadCleanupRecord")(function* (fileId:
     include: {
       agentConversationAttachment: { select: { id: true } },
       member: { select: { organizationId: true } },
+      videoAsset: { select: { muxAssetId: true, muxUploadId: true } },
     },
   });
+});
+
+const seedPendingVideo = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const id = createId();
+  const muxUploadId = `upload-${id}`;
+  yield* db.fileUpload.create({
+    data: {
+      id,
+      fileName: `${id}.mp4`,
+      mimeType: "video/mp4",
+      fileSize: 1024,
+      memberId: BRUNO_MEMBER_ID,
+      uploadLocation: null,
+      bucket: "mux",
+      objectUrl: muxUploadId,
+      status: "Pending",
+    },
+  });
+  yield* db.videoAsset.create({
+    data: { fileUploadId: id, orgId: REINTERSECT_ORG_ID, muxUploadId },
+  });
+
+  return { id, muxUploadId };
 });
 
 describe("makePendingFileCleanupDatabase.loadFiles", () => {
@@ -180,6 +206,27 @@ describe("makePendingFileCleanupDatabase.loadFiles", () => {
   );
 });
 
+describe("makePendingFileCleanupDatabase.loadFiles video resources", () => {
+  it.effect(
+    "loads the Mux identifiers of a pending video upload",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const video = yield* seedPendingVideo;
+
+        const files = yield* makePendingFileCleanupDatabase(db).loadFiles(CUTOFF);
+
+        expect(files.find((file) => file.id === video.id)?.videoAsset).toEqual({
+          muxAssetId: null,
+          muxUploadId: video.muxUploadId,
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
 describe("makePendingFileCleanupDatabase.claimFile", () => {
   it.effect(
     "refuses an attachment a pending queued message still references",
@@ -221,6 +268,31 @@ describe("makePendingFileCleanupDatabase.claimFile", () => {
 
         expect(claimed).toBe(true);
         expect((yield* loadCleanupRecord(fileId)).status).toBe("MarkedForDeletion");
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("makePendingFileCleanupDatabase.completeFile", () => {
+  it.effect(
+    "removes the video row of a pruned pending upload",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const video = yield* seedPendingVideo;
+        const cleanup = makePendingFileCleanupDatabase(db);
+        const file = yield* loadCleanupRecord(video.id);
+
+        const claimed = yield* cleanup.claimFile({ cutoff: CUTOFF, file });
+        yield* cleanup.completeFile(video.id);
+
+        const remaining = yield* db.videoAsset.findUnique({ where: { fileUploadId: video.id } });
+
+        expect(claimed).toBe(true);
+        expect((yield* loadCleanupRecord(video.id)).status).toBe("Pruned");
+        expect(remaining).toBeNull();
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

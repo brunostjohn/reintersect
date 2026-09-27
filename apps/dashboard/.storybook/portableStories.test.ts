@@ -2,11 +2,15 @@ import { composeStories, type composeStory } from "@storybook/sveltekit";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as attachmentRail from "$lib/components/agents/composer/AttachmentRail.stories.svelte";
 import * as conversationMobileTopbar from "$lib/components/agents/conversation/ConversationMobileTopbar.stories.svelte";
 import * as conversationTopbar from "$lib/components/agents/conversation/ConversationTopbar.stories.svelte";
 import * as mdxGallery from "$lib/components/agents/mdx/components/MdxGallery.stories.svelte";
 import * as mdxImage from "$lib/components/agents/mdx/components/MdxImage.stories.svelte";
+import * as mdxVideo from "$lib/components/agents/mdx/components/MdxVideo.stories.svelte";
+import * as mdxVideoMoment from "$lib/components/agents/mdx/components/MdxVideoMoment.stories.svelte";
 import * as messageAttachments from "$lib/components/agents/messages/MessageAttachments.stories.svelte";
+import * as messageAttachmentVideo from "$lib/components/agents/messages/MessageAttachmentVideo.stories.svelte";
 import * as conversationPanel from "$lib/components/agents/panel/ConversationPanel.stories.svelte";
 import * as conversationPanelDrawer from "$lib/components/agents/panel/ConversationPanelDrawer.stories.svelte";
 import * as panelTabStrip from "$lib/components/agents/panel/PanelTabStrip.stories.svelte";
@@ -41,10 +45,12 @@ import * as circleAppStreamNotificationItems from "$lib/components/teams/CircleA
 import * as circleBanner from "$lib/components/teams/CircleBanner.stories.svelte";
 import * as deletePostDialog from "$lib/components/teams/DeletePostDialog.stories.svelte";
 import * as inviteTrigger from "$lib/components/teams/InviteTrigger.stories.svelte";
+import * as messageBoardPostPreview from "$lib/components/teams/MessageBoardPostPreview.stories.svelte";
 import * as memberDrawer from "$lib/components/teams/membersTable/MemberDrawer.stories.svelte";
 import * as mobileMembers from "$lib/components/teams/membersTable/MembersTableMobile.stories.svelte";
 import * as appConversationNotice from "$lib/components/teams/postView/AppConversationNotice.stories.svelte";
 import * as deleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.stories.svelte";
+import * as postVideoMoments from "$lib/components/teams/postView/PostVideoMomentsPlayground.stories.svelte";
 import * as replyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.stories.svelte";
 import * as teamSidebar from "$lib/components/teams/TeamSidebar.stories.svelte";
 import * as avatarWrapper from "$lib/components/ui/AvatarWrapper.stories.svelte";
@@ -104,7 +110,11 @@ const modules = {
   terminalTab,
   mdxImage,
   mdxGallery,
+  mdxVideo,
+  mdxVideoMoment,
   messageAttachments,
+  messageAttachmentVideo,
+  attachmentRail,
   sharedAccessDialog,
   shareConversationPopover,
   reactionChip,
@@ -134,7 +144,9 @@ const modules = {
   appConversationPreview,
   discussButton,
   inviteTrigger,
+  messageBoardPostPreview,
   teamSidebar,
+  postVideoMoments,
   circleDialog,
   existingMembers,
   memberSearch,
@@ -190,6 +202,15 @@ describe("portable Svelte CSF stories", () => {
     await fireEvent.input(input, { target: { value: "br" } });
 
     expect(await screen.findByText("Bruno St John")).not.toBeNull();
+  });
+
+  it("shows a video post's first video as a poster card instead of a player", async () => {
+    const story = composed.messageBoardPostPreview.VideoPost;
+    const { container } = render(story.Component, { props: story.props });
+    await tick();
+
+    expect(screen.getByRole("img", { name: "Onboarding walkthrough.mp4, 1:23" })).not.toBeNull();
+    expect(container.querySelector('[data-type="video"]')).toBeNull();
   });
 
   it("renders the populated menu through the CSF wrapper", async () => {

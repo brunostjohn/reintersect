@@ -11,7 +11,7 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { createUlid, decodeUlidTime } from "@reintersect/database/ulid";
-import { RecentActivityTest } from "@reintersect/effect/test";
+import { PosthogTest, RecentActivityTest } from "@reintersect/effect/test";
 import { builder } from "@reintersect/zero";
 import { Effect, Exit, Option } from "effect";
 import {
@@ -1024,6 +1024,67 @@ describe("[zero.server] comment.create — activation milestones", () => {
         expect(hints[0]?.options).toMatchObject({
           attempts: 3,
           backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+        });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+});
+
+const videoMomentChip = (timeMs: number) => ({
+  type: "videoMoment",
+  attrs: { assetId: createId(), timeMs, label: "Demo" },
+});
+
+describe("[zero.server] comment.create — analytics", () => {
+  it.effect(
+    "counts the video moment chips in the reply",
+    Effect.fn(
+      function* () {
+        const posthog = yield* PosthogTest;
+        const id = createId();
+
+        yield* runMutator(commentServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+            id,
+            postId: testPostId(0),
+            content: {
+              type: "doc",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [
+                    { type: "text", text: "Look at " },
+                    videoMomentChip(1000),
+                    { type: "text", text: " and " },
+                    videoMomentChip(5000),
+                  ],
+                },
+              ],
+            },
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const captured = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "message_board_post_comment_created",
+        );
+
+        expect(captured).toHaveLength(1);
+        expect(captured[0]?.properties).toMatchObject({
+          comment_id: id,
+          post_id: testPostId(0),
+          video_moment_count: 2,
         });
       },
       Effect.provide(createServerTestLayer({ seed: true })),

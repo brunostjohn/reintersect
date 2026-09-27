@@ -44,6 +44,7 @@
               "architecture/coding-agents",
               "architecture/billing",
               "architecture/files",
+              "architecture/video",
               "architecture/search",
               "architecture/notifications",
               "architecture/app-streams",

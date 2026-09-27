@@ -86,6 +86,7 @@ const RETRIEVED_ASSET_FIELDS: Record.ReadonlyRecord<
   sharedWithCircles: true,
   authorMemberId: true,
   createdAt: true,
+  durationMs: true,
   thumbnailUrl: true,
 };
 

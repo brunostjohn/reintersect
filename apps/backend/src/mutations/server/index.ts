@@ -27,6 +27,7 @@ import { searchesServerMutators } from "#mutations/server/searches";
 import { teamServerMutators } from "#mutations/server/team";
 import { teamBookmarkServerMutators } from "#mutations/server/teamBookmark";
 import { teamMemberServerMutators } from "#mutations/server/teamMember";
+import { videoMomentReactionServerMutators } from "#mutations/server/videoMomentReaction";
 import { workspaceIntegrationsServerMutators } from "#mutations/server/workspaceIntegrations";
 
 const __serverOverrides = {
@@ -53,6 +54,7 @@ const __serverOverrides = {
   team: teamServerMutators,
   teamBookmark: teamBookmarkServerMutators,
   teamMember: teamMemberServerMutators,
+  videoMomentReaction: videoMomentReactionServerMutators,
   workspaceIntegrations: workspaceIntegrationsServerMutators,
 };
 

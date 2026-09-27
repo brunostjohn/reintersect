@@ -23,5 +23,8 @@
   "common_feedback_no_matches_for": "No matches for “{query}”",
   "common_feedback_no_repositories_yet": "No repositories yet. Choose the repositories the Reintersect app can use on GitHub.",
   "common_feedback_no_results_plain": "No results",
-  "common_feedback_unknown_error": "Unknown error"
+  "common_feedback_unknown_error": "Unknown error",
+  "common_feedback_file_too_large": "That file is too large.",
+  "common_feedback_file_type_unsupported": "That file type isn't supported.",
+  "common_feedback_file_unreadable": "That file couldn't be read."
 }

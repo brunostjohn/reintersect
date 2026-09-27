@@ -9,12 +9,14 @@
   import type { HTMLAttributes } from "svelte/elements";
   import type { PresetConfig } from "#svelte/editor/presets/index.ts";
   import type { ImageColumn } from "#svelte/nodes/image/pictureSources.ts";
+  import type { VideoPresentation } from "#svelte/nodes/video/presentation.ts";
   import { hasInteractiveNode } from "@reintersect/tiptap/isomorphic";
   import "./tiptap.css";
   import { provideImageGallery } from "#svelte/nodes/image/gallery/context.svelte.ts";
   import GalleryHost from "#svelte/nodes/image/gallery/GalleryHost.svelte";
   import { setImageColumn } from "#svelte/nodes/image/imageColumn.ts";
   import LinkPreviewHost from "#svelte/nodes/linkPreview/LinkPreviewHost.svelte";
+  import { setVideoPresentation } from "#svelte/nodes/video/presentation.ts";
   import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import { handleCanonicalCopy } from "./copyCanonicalizer";
   import InteractiveContent from "./InteractiveContent.svelte";
@@ -32,6 +34,7 @@
     memoKey: string;
     devMode?: boolean;
     imageColumn?: ImageColumn;
+    videoPresentation?: VideoPresentation;
   }
 
   const {
@@ -41,6 +44,7 @@
     memoKey,
     devMode = false,
     imageColumn,
+    videoPresentation,
     class: className,
     ...rest
   }: Props = $props();
@@ -50,6 +54,7 @@
   const interactive = useRichContentInteractive();
   const gallery = provideImageGallery();
   setImageColumn(() => imageColumn);
+  setVideoPresentation(() => videoPresentation);
   const linkPreview = $derived(interactive.current && LINK_PREVIEW_TYPES.has(type));
   let element = $state<HTMLDivElement | null>(null);
 

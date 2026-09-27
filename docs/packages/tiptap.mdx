@@ -142,13 +142,15 @@ A document containing a quote fails to parse under any schema that omits the nod
 | --- | --- |
 | `Quote` | The node factory. Block group, `content: "block+"`, isolating, defining, selectable, draggable. |
 | `QuoteAttrsSchema`, `QuoteAttrs`, `decodeQuoteAttrs` | `{ source, anchor }`, both required. |
-| `QuoteSourceSchema`, `QuoteSource`, `QUOTE_SOURCE_KINDS`, `QuoteSourceKindSchema`, `QuoteSourceKind` | `{ kind: "post" \| "reply", id }`. |
+| `QuoteSourceSchema`, `QuoteSource`, `QUOTE_SOURCE_KINDS`, `QuoteSourceKindSchema`, `QuoteSourceKind` | `{ kind: "post" \| "reply", id }` or `{ kind: "video", id, timeMs, label }`. |
+| `QuoteConversationSourceSchema`, `QuoteVideoSourceSchema` and their types | The two members of the source union. |
 | `quoteNode({ source, anchor, content })` | Builds the JSON node. |
+| `makeVideoQuoteNode({ assetId, timeMs, label, text })` | A quote of one transcript line: a `video` source, an anchor of the text with empty context at `start: 0`, and one paragraph. |
 | `isQuoteNode(node)` | Type check used by emptiness and projection code. |
-| `quoteSourceHash(source)` | The conversation or reply permalink hash for the source. |
+| `quoteSourceHash(source)` | The conversation or reply permalink hash for the source, or the `?video=…&t=…` moment search for a video. |
 | `quoteAttrsToHtml`, `quoteAttrsFromHtml`, `quoteClipboardAttributes` | The `data-quote`, `data-quote-source`, and `data-quote-anchor` attributes; the latter two hold JSON. |
 | `QUOTE_CLIPBOARD_SELECTOR`, `isQuoteClipboardHtml` | The stamped clipboard root and the check that its attrs decode. |
-| `quoteCaption(attrs)` | `Quoting a post:` or `Quoting a reply:`, or `Quoting:` for undecodable attrs. |
+| `quoteCaption(attrs)` | `Quoting a post:`, `Quoting a reply:`, or `Quoting the video at m:ss:`, or `Quoting:` for undecodable attrs. |
 | `quoteContentBlocks(nodes)` | The blocks a quote may hold: nested quotes, files, images, and their placeholders removed, empty paragraphs dropped. |
 | `getQuoteNodes(content)`, `getQuoteSources(...contents)` | Every quote node in a document, and their decoded sources deduplicated by kind and id. |
 
@@ -182,6 +184,15 @@ in the source's current projection, the quote body's projection must equal the r
 normalization, and every mention or reference inside it must also appear in the source. Failures
 surface as `InvalidArgumentException` on `content`. The returned count is the `quote_count`
 property of `message_board_post_created` and `message_board_post_comment_created`.
+
+A `video` source quotes a moment of an uploaded video: `id` is the `fileUploadId`, `timeMs` and
+`label` follow the `videoMoment` attrs, and the anchor holds the quoted transcript line. The
+transcript's Quote action inserts one through `makeVideoQuoteNode`. The backend accepts it when the
+author can read the upload (`hasAccessToFile`), the upload has a `VideoAsset`, and the quoted
+paragraph equals, after the same normalization, the text of a transcript cue that contains
+`timeMs` or starts within one second of it ("Quotes must reference a moment in a video you can
+read", "Quoted text must match the transcript at that moment"). Agents read the caption followed by
+a `<VideoMoment>` token, and memory attributes the quote to the post or reply that holds the upload.
 
 The worker's `bind-post-links` job reads `getQuoteSources` from a post and its replies and binds a
 `mention` post link to each quoted conversation (a quoted reply resolves to its post), which the
@@ -306,6 +317,33 @@ is an `emoji` or `customEmoji` node or whitespace-only text, and there are betwe
 `JUMBO_EMOJI_MAX` (6) emoji. Any other node, a hard break included, keeps the paragraph at text
 size. `jsonInlineChildren(node)` adapts a JSON paragraph to its input, and renderers apply
 `JUMBO_EMOJI_CLASS` (`emoji-jumbo`).
+
+## Videos
+
+`isomorphic/video` defines three nodes and exports them from `@reintersect/tiptap/isomorphic`:
+
+| Node | Kind | Attrs and rendering |
+| --- | --- | --- |
+| `video` | Block atom, selectable | `VideoAttrsSchema`: `id` (the file upload id), `title` (up to 512 characters), `size`, `type` (`video/*`), `durationMs` (nullable), `aspectRatio` (nullable `w:h`). Renders `div[data-type="video"]` with `data-id`, `data-title`, `data-size`, `data-mime-type`, `data-duration-ms`, and `data-aspect-ratio`, and a text child `▶ title (m:ss)`, which is also its `renderText` and Markdown. Command `setVideo`. |
+| `videoPlaceholder` | Block atom | `id`, `title`, `type`, `size`, `durationMs`, `aspectRatio`, and `previewUrl` while a composer upload runs. Commands `setVideoPlaceholder`, `replaceVideoPlaceholder(id, attrs)`, and `deleteVideoPlaceholder(id)`. |
+| `videoMoment` | Inline atom, selectable | `VideoMomentAttrsSchema`: `assetId`, `timeMs` (0 to 24 hours), `label` (up to 200 characters). Renders `span[data-type="videoMoment"]` with `data-asset-id`, `data-time-ms`, and `data-label`; text `▶ m:ss label`. Backspace selects the atom before deleting it (`inlineAtomBackspace` in `lib/inlineAtom.ts`, shared with external references). |
+
+`makeVideoMomentNode(attrs)` builds a validated moment node, and `videoText`, `videoMomentText`, and
+`parseAspectRatio` live in `video/attrs.ts` with the layout constants `VIDEO_MAX_WIDTH` (720) and
+`VIDEO_MAX_HEIGHT` (540).
+
+The nodes join every registry that would otherwise drop them silently: `richTextExtensions`, the
+server extension set (`createServerNode(Video)`, a `videoPlaceholder` placeholder, and
+`VideoMoment`), `PLACEHOLDER_NODE_TYPES` (a pending upload blocks sending), `INTERACTIVE_NODES`,
+`contentHeight.ts` (the aspect box, capped at the regime's optional `videoMaxHeightPx` or
+`VIDEO_MAX_HEIGHT`, plus a transcript row), the document validators, and
+`projectDocumentSegments` (a moment becomes its `▶ m:ss label` text; a video emits nothing, like
+files and images). `UPLOAD_NODE_TYPES` is `["file", "image", "video"]`, and `getUploadAssetIds`
+collects their ids for upload association. The `resolutionNote` content type accepts none of them.
+
+With `assetMarkers: true`, `convertToPlainText` writes `[video "title" (m:ss) asset:ID]` (duration
+left out when unknown, title falling back to `Video`) and `[moment m:ss "label" asset:ID]` (label left
+out when empty). `assetMarker` also accepts `kind: "video"` for the worker's memory attachment block.
 
 ## Mention conversion
 

@@ -4,6 +4,7 @@ import { Schema } from "effect";
 import { EntityId, optionalArgument } from "#ai/tools/lib";
 import { ASSET_ID_DESCRIPTION } from "#assets/accessibleAsset";
 import { AssetKind } from "#assets/assetDocument";
+import { VideoMedia } from "#services/videoMedia";
 import { CodingToolDependencies, CodingToolFailure, RepositoryInput } from "./common";
 import {
   OpenedRepository,
@@ -219,7 +220,7 @@ export const ReadFile = Tool.make("ReadFile", {
   .annotate(Tool.OpenWorld, false);
 
 export const DownloadAsset = Tool.make("DownloadAsset", {
-  dependencies: CodingToolDependencies,
+  dependencies: [...CodingToolDependencies, VideoMedia],
   parameters: {
     assetId: Schema.propertySignature(EntityId).annotations({ description: ASSET_ID_DESCRIPTION }),
     path: Schema.optional(SandboxPath).annotations({
@@ -227,13 +228,24 @@ export const DownloadAsset = Tool.make("DownloadAsset", {
     }),
   },
   description:
-    'Copy one workspace attachment into the sandbox by asset ID so commands can work with it: resize or crop an image, inspect a PDF\'s layout or figures, unpack an archive, or read a text file too large for ViewAsset. Use it after seeing an [image "…" asset:ID] or [file "…" asset:ID] marker or an attachments list. Prefer ViewAsset when you only need to look at the file. Returns the sandbox path to pass to ReadFile or RunCommand.',
+    'Copy one workspace attachment into the sandbox by asset ID so commands can work with it: resize or crop an image, inspect a PDF\'s layout or figures, unpack an archive, or read a text file too large for ViewAsset. Use it after seeing an [image "…" asset:ID] or [file "…" asset:ID] marker or an attachments list. Prefer ViewAsset when you only need to look at the file. Returns the sandbox path to pass to ReadFile or RunCommand. For a video this is the real file (the processed mp4 when ready); ViewAsset only gives its transcript and frames.',
   success: Schema.Struct({
     path: Schema.String.pipe(
       Schema.annotations({ description: "Absolute sandbox path of the downloaded file." }),
     ),
     bytes: Schema.NonNegativeInt,
     mediaCategory: AssetKind,
+    durationMs: Schema.optional(
+      Schema.NonNegativeInt.annotations({
+        description: "Video length in milliseconds, for videos.",
+      }),
+    ),
+    source: Schema.optional(
+      Schema.Literal("mux", "r2").annotations({
+        description:
+          "Videos only. mux: the processed mp4 (capped at 1080p). r2: the original upload.",
+      }),
+    ),
   }),
   failure: CodingToolFailure,
 })
@@ -260,7 +272,7 @@ export const PublishFiles = Tool.make("PublishFiles", {
     ),
   },
   description:
-    "Publish completed sandbox files into this conversation so the user can download them. No GitHub connection or pull request is required. Call this for every user-facing file you create, then reference each returned attachmentId with a FileDownload component in the final response. Group two or more files inside FileGallery.",
+    'Publish completed sandbox files into this conversation so the user can download them. No GitHub connection or pull request is required. Call this for every user-facing file you create, then reference each returned attachmentId with a FileDownload component in the final response. Group two or more files inside FileGallery. A published video (mp4, mov, webm) renders with <Video assetId="<attachmentId>" /> instead, optionally with start, and its moments are cited with <VideoMoment assetId="ID" time="SECONDS" />.',
   success: Schema.Struct({
     files: Schema.Array(
       Schema.Struct({

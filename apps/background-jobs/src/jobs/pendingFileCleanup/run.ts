@@ -28,20 +28,25 @@ interface DeleteFileObjectOptions extends FileObjectDeleters {
   readonly file: FileCleanupRecord;
 }
 
-const deleteFileObject = ({
+const deleteFileObject = Effect.fn("PendingFileCleanupJob.deleteFileObject")(function* ({
   agentAttachmentsBucket,
   deleteAgentAttachment,
   deleteFile,
+  deleteVideoResources,
   file,
-}: DeleteFileObjectOptions) =>
-  file.bucket === agentAttachmentsBucket
-    ? deleteAgentAttachment(file.objectUrl)
-    : Schema.decodeUnknown(FileBucketSchema)(file.bucket).pipe(
-        Effect.catchTag("ParseError", () =>
-          Effect.fail(new GenericError({ message: "The file bucket is invalid." })),
-        ),
-        Effect.flatMap((bucket) => deleteFile(file.objectUrl, bucket)),
-      );
+}: DeleteFileObjectOptions) {
+  if (file.videoAsset !== null) yield* deleteVideoResources(file);
+  if (file.bucket === "mux") return;
+  if (file.bucket === agentAttachmentsBucket) return yield* deleteAgentAttachment(file.objectUrl);
+
+  const bucket = yield* Schema.decodeUnknown(FileBucketSchema)(file.bucket).pipe(
+    Effect.catchTag("ParseError", () =>
+      Effect.fail(new GenericError({ message: "The file bucket is invalid." })),
+    ),
+  );
+
+  yield* deleteFile(file.objectUrl, bucket);
+});
 
 const prunePendingFile = Effect.fn("PendingFileCleanupJob.pruneFile")(function* ({
   cutoff,
@@ -69,7 +74,7 @@ const prunePendingFile = Effect.fn("PendingFileCleanupJob.pruneFile")(function* 
 
 const reportPendingFileFailure = Effect.fn("PendingFileCleanupJob.reportFailure")(function* (
   fileId: string,
-  failure: "database" | "object-storage",
+  failure: "database" | "object-storage" | "video-provider",
 ) {
   yield* Effect.logError("Failed to prune an unassociated file", {
     failure,
@@ -85,6 +90,7 @@ const prunePendingFileSafely = Effect.fn("PendingFileCleanupJob.pruneFileSafely"
   yield* prunePendingFile(options).pipe(
     Effect.catchTags({
       GenericError: () => reportPendingFileFailure(options.file.id, "database"),
+      MuxError: () => reportPendingFileFailure(options.file.id, "video-provider"),
       S3Error: () => reportPendingFileFailure(options.file.id, "object-storage"),
     }),
   );

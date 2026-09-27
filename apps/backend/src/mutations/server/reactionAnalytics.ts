@@ -27,6 +27,21 @@ interface CaptureCommentReactionAddedOptions {
   emojiKind: ReactionEmojiKind;
 }
 
+export interface VideoMomentTarget {
+  circleId: string | null;
+  location: "post" | "reply" | "draft";
+  postId: string | null;
+}
+
+interface CaptureVideoMomentReactionAddedOptions {
+  ctx: ServerMutationContext;
+  emoji: string;
+  emojiKind: ReactionEmojiKind;
+  fileUploadId: string;
+  target: VideoMomentTarget;
+  timeMs: number;
+}
+
 export const capturePostReactionAdded = Effect.fn("reactionAnalytics.capturePostReactionAdded")(
   function* ({ anchored, ctx, emoji, emojiKind, postId }: CapturePostReactionAddedOptions) {
     const analytics = yield* AnalyticsService;
@@ -88,6 +103,32 @@ export const captureCommentReactionAdded = Effect.fn(
       emoji_kind: emojiKind,
       post_id: comment.value.postId,
       $set_once: { first_reaction_at: new Date() },
+    }),
+  );
+});
+
+export const captureVideoMomentReactionAdded = Effect.fn(
+  "reactionAnalytics.captureVideoMomentReactionAdded",
+)(function* ({
+  ctx,
+  emoji,
+  emojiKind,
+  fileUploadId,
+  target,
+  timeMs,
+}: CaptureVideoMomentReactionAddedOptions) {
+  const analytics = yield* AnalyticsService;
+
+  const session = analytics.sessionFromCtx(ctx, { circleId: target.circleId ?? undefined });
+
+  yield* defer(
+    session.capture("video_moment_reaction_added", {
+      file_upload_id: fileUploadId,
+      emoji,
+      emoji_kind: emojiKind,
+      location: target.location,
+      post_id: target.postId,
+      moment_seconds: Math.floor(timeMs / 1000),
     }),
   );
 });

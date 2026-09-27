@@ -24,6 +24,8 @@ import {
   AcceptFromWaitlist,
   AddToWaitlist,
   BackfillAgentMemoryRpc,
+  BackfillVideoFileNodesRpc,
+  CountLegacyVideoFileNodesRpc,
   EnqueueImageTransformBackfill,
   GetImageTransformBacklog,
   GetWaitlist,
@@ -41,6 +43,7 @@ import { MarketingSchedulerLive } from "#services/marketingScheduler";
 import { QueuedMessageSchedulerLive } from "#services/queuedMessageScheduler";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
 import { runWorkerMain } from "#shutdown";
+import { VideoSchedulerLive } from "#videos/videoScheduler";
 
 const HealthzLive = HttpLayerRouter.add(
   "GET",
@@ -92,6 +95,7 @@ const JobSchedulingLive = Layer.mergeAll(
   ConnectorSchedulerLive,
   ImageTransformSchedulerLive,
   CustomEmojiCaptionSchedulerLive,
+  VideoSchedulerLive,
 ).pipe(Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)));
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(
@@ -120,6 +124,8 @@ const RetoolRpcLive = Layer.mergeAll(
   GetWaitlist.layer,
   AcceptFromWaitlist.layer,
   BackfillAgentMemoryRpc.layer,
+  CountLegacyVideoFileNodesRpc.layer,
+  BackfillVideoFileNodesRpc.layer,
   EnqueueImageTransformBackfill.layer,
   GetImageTransformBacklog.layer,
 );

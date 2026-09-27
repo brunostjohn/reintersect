@@ -5,7 +5,7 @@ import { PrismaService } from "@reintersect/database";
 import { GenericError, RateLimitError } from "@reintersect/effect/errors";
 import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
-import { Duration, Effect, Layer, Option } from "effect";
+import { Duration, Effect, Layer } from "effect";
 import { Api } from "#api";
 import { DbError } from "#errors/index";
 import { pendingTransformStatus, scheduleImageTransform } from "#imageTransforms";
@@ -24,8 +24,7 @@ import {
   storeDownloadLink,
 } from "#utils/downloadLinks";
 import { FILE_BANDWIDTH_LIMIT, fileBandwidthKey } from "#utils/fileBandwidth";
-import { prepareFileDownload } from "#utils/fileDownload";
-import { jpegDownloadRung } from "#utils/imageDownload";
+import { downloadIdentity, issueFileDownloadUrl, prepareFileDownload } from "#utils/fileDownload";
 
 export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
   handlers
@@ -130,32 +129,17 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
       "download",
       Effect.fn("files.download")(function* ({ path: { id }, urlParams: { variant } }) {
         const { member, org, user } = yield* CurrentOrgAndMember;
-        const { getFile } = yield* S3Service;
         const analytics = yield* AnalyticsService;
 
         const file = yield* prepareFileDownload({ fileId: id, memberId: member.id });
 
-        const target = Option.match(
-          jpegDownloadRung({ file, orgId: file.member.organizationId, variant }),
-          {
-            onNone: () => ({
-              key: file.objectUrl,
-              cdn: file.bucket,
-              fileName: file.fileName,
-              mimeType: file.mimeType,
-              format: "original" as const,
-            }),
-            onSome: (rung) => ({ ...rung, cdn: "aphrodite", format: "jpeg" as const }),
-          },
-        );
-
-        const url = yield* getFile({ key: target.key, cdn: target.cdn, fileName: target.fileName });
+        const { url, fileName, mimeType, format } = yield* issueFileDownloadUrl({ file, variant });
 
         yield* analytics
           .sessionFromAuth({ user, member, org })
-          .capture("file_download_url_issued", { file_id: file.id, format: target.format });
+          .capture("file_download_url_issued", { file_id: file.id, format });
 
-        return { url, fileName: target.fileName, mimeType: target.mimeType };
+        return { url, fileName, mimeType };
       }),
     )
     .handle(
@@ -173,25 +157,22 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
           fileId: file.id,
         });
 
-        return { shareId, fileName: file.fileName, mimeType: file.mimeType };
+        return { shareId, ...downloadIdentity(file) };
       }),
     )
     .handle(
       "resolveDownloadLink",
       Effect.fn("files.resolveDownloadLink.handler")(function* ({ path: { shareId } }) {
         const { user } = yield* CurrentSessionAndUser;
-        const { getFile } = yield* S3Service;
 
         const file = yield* resolveDownloadLink({ shareId, userId: user.id });
 
-        const url = yield* getFile({
-          key: file.objectUrl,
-          cdn: file.bucket,
-          fileName: file.fileName,
+        const { url, fileName, mimeType } = yield* issueFileDownloadUrl({
+          file,
           expireIn: Duration.toSeconds(DOWNLOAD_URL_EXPIRY),
         });
 
-        return { url, fileName: file.fileName, mimeType: file.mimeType };
+        return { url, fileName, mimeType };
       }),
     ),
 ).pipe(Layer.provide(Layer.mergeAll(AuthMiddlewareLive, OrgMiddlewareLive, PaidMiddlewareLive)));

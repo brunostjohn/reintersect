@@ -62,6 +62,11 @@ import {
   UserSchema,
 } from "#middleware/definitions";
 import {
+  VideoUploadFailedError,
+  VideoUploadNotReceivedError,
+  VideoUploadRejectedError,
+} from "#routes/videos/errors";
+import {
   MemberProfileNameSchema,
   SearchAnswerQuerySchema,
   SearchAnswerSchema,
@@ -70,6 +75,15 @@ import {
   TokenHashSchema,
   TokenSchema,
 } from "#schema/index";
+import {
+  CompletedVideoUploadSchema,
+  CreatedVideoUploadSchema,
+  CreateVideoUploadPayload,
+  FileUploadIdPath,
+  VideoPlaybackSchema,
+  VideoThumbnailQuerySchema,
+  VideoTranscriptSchema,
+} from "#schema/video";
 import { DownloadQuerySchema } from "#utils/imageDownload";
 
 export const AssetApi = HttpApiGroup.make("Assets")
@@ -787,6 +801,58 @@ export const IntegrationWebhookApi = HttpApiGroup.make("IntegrationWebhooks")
       .addError(WebhookPayloadError),
   );
 
+export const VideoUploadsApi = HttpApiGroup.make("VideoUploads")
+  .add(
+    HttpApiEndpoint.post("createVideoUpload", "/video/uploads")
+      .setPayload(CreateVideoUploadPayload)
+      .addSuccess(CreatedVideoUploadSchema)
+      .addError(VideoUploadRejectedError)
+      .addError(RateLimitError),
+  )
+  .add(
+    HttpApiEndpoint.post("completeVideoUpload", "/video/uploads/:fileUploadId/complete")
+      .setPath(FileUploadIdPath)
+      .addSuccess(CompletedVideoUploadSchema)
+      .addError(NotFoundError)
+      .addError(VideoUploadNotReceivedError)
+      .addError(VideoUploadFailedError),
+  )
+  .addError(DbError)
+  .addError(HttpApiError.ServiceUnavailable)
+  .middleware(PaidMiddleware);
+
+export const VideosApi = HttpApiGroup.make("Videos")
+  .add(
+    HttpApiEndpoint.get("getVideoPlayback", "/video/:fileUploadId/playback")
+      .setPath(FileUploadIdPath)
+      .addSuccess(VideoPlaybackSchema),
+  )
+  .add(
+    HttpApiEndpoint.get("getVideoTranscript", "/video/:fileUploadId/transcript")
+      .setPath(FileUploadIdPath)
+      .addSuccess(VideoTranscriptSchema),
+  )
+  .add(
+    HttpApiEndpoint.get("getVideoThumbnail", "/video/:fileUploadId/thumbnail")
+      .setPath(FileUploadIdPath)
+      .setUrlParams(VideoThumbnailQuerySchema),
+  )
+  .addError(NotFoundError)
+  .addError(NotAllowedError)
+  .addError(GenericError)
+  .addError(RateLimitError)
+  .addError(DbError)
+  .addError(HttpApiError.ServiceUnavailable)
+  .middleware(PaidMiddleware);
+
+export const MuxWebhookApi = HttpApiGroup.make("MuxWebhook").add(
+  HttpApiEndpoint.post("muxWebhook", "/integrations/mux/webhook")
+    .addSuccess(WebhookAccepted)
+    .addError(WebhookSignatureError)
+    .addError(WebhookPayloadError)
+    .addError(HttpApiError.ServiceUnavailable),
+);
+
 export const Api = HttpApi.make("Api")
   .add(AssetApi)
   .add(LinkAssetsApi)
@@ -804,4 +870,7 @@ export const Api = HttpApi.make("Api")
   .add(ChatApi)
   .add(SearchApi)
   .add(IntegrationApi)
-  .add(IntegrationWebhookApi);
+  .add(IntegrationWebhookApi)
+  .add(VideoUploadsApi)
+  .add(VideosApi)
+  .add(MuxWebhookApi);

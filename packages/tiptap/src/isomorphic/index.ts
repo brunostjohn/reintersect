@@ -20,3 +20,4 @@ export * from "./provenance";
 export * from "./quote";
 export * from "./safeLink";
 export * from "./validators";
+export * from "./video";

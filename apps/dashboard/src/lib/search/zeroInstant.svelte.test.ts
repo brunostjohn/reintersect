@@ -6,6 +6,7 @@ import { toolkitLogoUrl } from "$lib/utils";
 import { KEYWORD_DEBOUNCE_MS } from "./meiliQueries";
 import {
   createZeroInstantSource,
+  fileResultOf,
   postResultOf,
   ZERO_TITLE_QUERY_OPTIONS,
 } from "./zeroInstant.svelte";
@@ -259,5 +260,18 @@ describe("createZeroInstantSource", () => {
     expect(source.loading).toBe(false);
 
     dispose();
+  });
+});
+
+describe("fileResultOf", () => {
+  it("classifies a video upload as a video asset", () => {
+    const file = {
+      id: "f1",
+      fileName: "demo.mp4",
+      mimeType: "video/MP4",
+      agentConversationId: "a1",
+    };
+
+    expect(fileResultOf(file, undefined)).toMatchObject({ assetKind: "video" });
   });
 });

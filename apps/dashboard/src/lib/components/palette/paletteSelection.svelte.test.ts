@@ -147,6 +147,27 @@ describe("destinationOf", () => {
       "/base/circles/design/conversation/post-3#reply-reply-1-subreply-reply-2",
     ],
     [
+      "video on a conversation",
+      { ...file, assetKind: "video", postId: "post-3", circleSlug: "design" },
+      "/base/circles/design/conversation/post-3?video=upload-1&t=0",
+    ],
+    [
+      "video on a reply",
+      {
+        ...file,
+        assetKind: "video",
+        postId: "post-3",
+        circleSlug: "design",
+        commentId: "reply-1",
+      },
+      "/base/circles/design/conversation/post-3?video=upload-1&t=0#reply-reply-1",
+    ],
+    [
+      "video in an agent chat",
+      { ...file, assetKind: "video", conversationId: "chat-1" },
+      "/base/agents/chat-1",
+    ],
+    [
       "reply",
       {
         key: resultKey("reply", "reply-1"),

@@ -52,6 +52,20 @@ describe("readUploadBytes", () => {
     }).pipe(Effect.provide(RecordingS3Layer)),
   );
 
+  it.effect("reports mux-hosted uploads as missing objects", () =>
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(readAs("mux"));
+
+      expect(Exit.isFailure(exit) && exit.cause._tag === "Fail").toBe(true);
+      expect(
+        Exit.match(exit, {
+          onFailure: (cause) => cause._tag === "Fail" && cause.error.cause._tag,
+          onSuccess: () => undefined,
+        }),
+      ).toBe("MissingObjectCause");
+    }).pipe(Effect.provide(RecordingS3Layer)),
+  );
+
   it.effect("treats an unknown bucket as a defect", () =>
     Effect.gen(function* () {
       const exit = yield* Effect.exit(readAs("somewhere-else"));

@@ -275,6 +275,15 @@ describe("PublishFiles contract", () => {
     expect(schema.properties.repositoryId).toBeUndefined();
     expect(schema.properties.paths?.description).toMatch(/\/reintersect\/sandbox/);
   });
+
+  it("renders a published video with Video and cites its moments with VideoMoment", () => {
+    const { description } = CodingToolkit.tools.PublishFiles;
+
+    expect(description).toContain(
+      'A published video (mp4, mov, webm) renders with <Video assetId="<attachmentId>" /> instead',
+    );
+    expect(description).toContain('<VideoMoment assetId="ID" time="SECONDS" />');
+  });
 });
 
 describe("command tool contract", () => {
@@ -294,6 +303,18 @@ describe("command tool contract", () => {
     expect(schema.properties.waitMilliseconds?.description).toMatch(
       /keeps running in the background/,
     );
+  });
+
+  it("tells the model where a downloaded video came from", () => {
+    const download = CodingToolkit.tools.DownloadAsset;
+    const success = toolJsonSchema(download.successSchema);
+
+    expect(download.description).toMatch(/the processed mp4 when ready/);
+    expect(success.properties.durationMs?.description).toBe(
+      "Video length in milliseconds, for videos.",
+    );
+    expect(success.properties.source?.description).toMatch(/^Videos only\. mux:/);
+    expect(success.required).not.toContain("source");
   });
 
   it("no longer exposes a tool for waiting on one command", () => {

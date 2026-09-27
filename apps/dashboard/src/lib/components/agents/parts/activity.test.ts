@@ -258,6 +258,19 @@ describe("getViewAssetActivity", () => {
     );
   });
 
+  it("says it read the transcript when the viewed asset is a video", () => {
+    const part = viewAssetPart("output-available", "demo.mp4");
+    const videoPart = {
+      ...part,
+      output: { ...part.output, video: { durationMs: 65_000 } },
+    } as unknown as Parameters<typeof getViewAssetActivity>[0];
+
+    expect(getViewAssetActivity(videoPart)).toEqual({
+      icon: { type: "file" },
+      label: "Read the transcript of demo.mp4.",
+    });
+  });
+
   it("reports a failed view", () => {
     expect(getViewAssetActivity(viewAssetPart("output-error")).label).toBe(
       "Couldn't view the attachment.",

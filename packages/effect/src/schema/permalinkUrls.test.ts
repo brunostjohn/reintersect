@@ -12,6 +12,7 @@ import {
   parsePermalinkPath,
   personPath,
   replyPath,
+  videoMomentPath,
 } from "./permalinkUrls";
 
 const origin = "https://app.reintersect.com";
@@ -65,6 +66,35 @@ describe("reply permalinks", () => {
     const options = { postId: "conversation-123", replyId: "reply-456", teamSlug: "product" };
 
     expect(replyPath({ ...options, parentReplyId: null })).toBe(replyPath(options));
+  });
+});
+
+describe("video moment paths", () => {
+  const options = {
+    fileUploadId: "upload-1",
+    postId: "conversation-123",
+    teamSlug: "product",
+    timeMs: 83_400,
+  };
+
+  it("adds the video moment search to the conversation path", () => {
+    expect(videoMomentPath(options)).toBe(
+      "/circles/product/conversation/conversation-123?video=upload-1&t=83",
+    );
+  });
+
+  it("appends the reply hash after the search", () => {
+    expect(videoMomentPath({ ...options, replyId: "reply-456" })).toBe(
+      "/circles/product/conversation/conversation-123?video=upload-1&t=83#reply-reply-456",
+    );
+  });
+
+  it("appends the subreply hash when a parent reply is given", () => {
+    expect(
+      videoMomentPath({ ...options, parentReplyId: "reply-456", replyId: "subreply-789" }),
+    ).toBe(
+      "/circles/product/conversation/conversation-123?video=upload-1&t=83#reply-reply-456-subreply-subreply-789",
+    );
   });
 });
 

@@ -98,6 +98,23 @@ describe("asset thumbnail route", () => {
   );
 
   it.scoped(
+    "serves the derived thumbnail of a video upload",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const client = yield* makeThumbnailClient();
+      const thumbnailKey = `thumbnails/${createId()}.jpg`;
+
+      const file = yield* createFileUpload({ fileName: "clip.mp4", mimeType: "video/mp4" });
+      yield* db.fileUploadDerivative.create({ data: { fileUploadId: file.id, thumbnailKey } });
+      const response = yield* client.get(signedPath(file.id));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("image/jpeg");
+      expect(yield* client.reads).toEqual([thumbnailKey]);
+    }, Effect.provide(createTestLayer())),
+  );
+
+  it.scoped(
     "refuses a token signed for another file",
     Effect.fn(function* () {
       const client = yield* makeThumbnailClient();
@@ -129,7 +146,7 @@ describe("asset thumbnail route", () => {
   );
 
   it.scoped(
-    "never serves a thumbnail for a non-image upload",
+    "never serves a thumbnail for a non-media upload",
     Effect.fn(function* () {
       const db = yield* PrismaService;
       const client = yield* makeThumbnailClient();

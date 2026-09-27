@@ -2,8 +2,10 @@
   import type { ComposerAttachment, ComposerAttachments } from "./composerAttachments.svelte";
   import FileIcon from "@lucide/svelte/icons/file";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
+  import VideoIcon from "@lucide/svelte/icons/video";
   import XIcon from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
+  import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
   import { Button } from "@reintersect/ui";
   import { flip } from "svelte/animate";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
@@ -84,6 +86,42 @@
   {/if}
 {/snippet}
 
+{#snippet videoTile(attachment: ComposerAttachment, active: boolean, percent: number)}
+  <div
+    {@attach trackTile(attachment.localId)}
+    class={[
+      "bg-muted/45 relative size-16 overflow-hidden rounded-xl border transition-colors",
+      attachment.status === "failed" ? "border-destructive/60" : "border-border/70",
+    ]}
+    title={tileTitle(attachment)}
+  >
+    {#if attachment.posterUrl}
+      <img
+        class={["size-full object-cover transition-opacity", active && "opacity-60"]}
+        src={attachment.posterUrl}
+        alt={attachment.fileName}
+      >
+    {:else}
+      <span
+        role="img"
+        aria-label={attachment.fileName}
+        class="text-muted-foreground grid size-full place-items-center"
+      >
+        <VideoIcon class="size-5" />
+      </span>
+    {/if}
+    {#if attachment.durationMs !== undefined}
+      <span
+        class="bg-foreground/75 text-background absolute right-1 bottom-1.5 rounded-full px-1.5 text-[11px] leading-4 font-medium tabular-nums"
+      >
+        {formatVideoTimestamp(attachment.durationMs)}
+      </span>
+    {/if}
+    {@render progressBar(active, percent)}
+    {@render retryControl(attachment)}
+  </div>
+{/snippet}
+
 {#if attachments.items.length > 0 || dropActive}
   <div transition:reveal>
     {#if attachments.items.length > 0}
@@ -120,6 +158,8 @@
                 {@render progressBar(active, percent)}
                 {@render retryControl(attachment)}
               </div>
+            {:else if attachment.mimeType.startsWith("video/")}
+              {@render videoTile(attachment, active, percent)}
             {:else}
               <div
                 class={[

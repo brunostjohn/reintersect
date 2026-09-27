@@ -24,6 +24,7 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `auth`, `onboarding`, `sidebar`, `palette`, `home`, `circles`, `circles-apps`, `dms`, `composer`, `text-reactions`, `agents`, `agents-activity`, `notifications`, `settings-user`, `settings-workspace`, `settings-agents`, `settings-circle`, `billing`, `connections`, `errors`, `pwa` | Dashboard feature areas |
 | `editor`, `editor-references`, `mentions` | `packages/tiptap-svelte` |
 | `ui` | `packages/ui` |
+| `video` | Video upload, player, transcript and moment copy across the dashboard, `tiptap-svelte` and `ui` |
 
 Adding a file means adding it to `pathPattern` in `../project.inlang/settings.json` as well. The
 plugin merges every listed file; keys must be unique across the whole catalog because a

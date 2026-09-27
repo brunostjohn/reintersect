@@ -1,6 +1,8 @@
 import type { Editor, JSONContent, Range } from "@tiptap/core";
+import type { FileError } from "#svelte/nodes/image/utils.ts";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
+import { probeVideoFile } from "@reintersect/ui/video-player";
 import { NodeSelection } from "@tiptap/pm/state";
 import { DEV } from "esm-env";
 import { toast } from "svelte-sonner";
@@ -17,6 +19,25 @@ export const HandleFileInsertion = (editor: Editor, files: File[], pos: number) 
 export const HandleFilePaste = (editor: Editor, files: File[]) => {
   files.forEach((file) => {
     void processFile(editor, file);
+  });
+};
+
+const FILE_ERROR_DESCRIPTIONS = {
+  size: m.common_feedback_file_too_large,
+  type: m.common_feedback_file_type_unsupported,
+  invalidBase64: m.common_feedback_file_unreadable,
+  base64NotAllowed: m.common_feedback_file_unreadable,
+} satisfies Record<FileError["reason"], () => string>;
+
+export const HandleFileValidationErrors = (errors: FileError[]) => {
+  errors.forEach(({ file, reason }) => {
+    const oversizedVideo =
+      reason === "size" && file instanceof File && file.type.startsWith("video/");
+
+    toast.error(m.editor_files_validation_error(), {
+      position: "bottom-right",
+      description: oversizedVideo ? m.video_upload_too_large() : FILE_ERROR_DESCRIPTIONS[reason](),
+    });
   });
 };
 
@@ -130,9 +151,47 @@ const handleGenericFile = (editor: Editor, file: File, insertPosition: number | 
   });
 };
 
+const handleVideoFile = async (editor: Editor, file: File, insertPosition: number | Range) => {
+  const placeholderId = createId();
+  editor.storage.fileHandler.pendingFiles.set(placeholderId, file);
+
+  const { durationMs, aspectRatio, posterBlob } = await probeVideoFile(file);
+  if (editor.isDestroyed) {
+    editor.storage.fileHandler.pendingFiles.delete(placeholderId);
+    return;
+  }
+
+  const documentEnd = editor.state.doc.content.size;
+  const clampedPosition =
+    typeof insertPosition === "number"
+      ? Math.min(insertPosition, documentEnd)
+      : {
+          from: Math.min(insertPosition.from, documentEnd),
+          to: Math.min(insertPosition.to, documentEnd),
+        };
+
+  insertPlaceholder({
+    editor,
+    insertPosition: clampedPosition,
+    placeholder: {
+      type: "videoPlaceholder",
+      attrs: {
+        id: placeholderId,
+        title: file.name,
+        type: file.type,
+        size: file.size,
+        durationMs,
+        aspectRatio,
+        previewUrl: posterBlob ? URL.createObjectURL(posterBlob) : "",
+      },
+    },
+  });
+};
+
 const handlers: Record<
   string,
   (editor: Editor, file: File, insertPosition: number | Range) => Promise<void> | void
 > = {
   "image/*": handleImageFile,
+  "video/*": handleVideoFile,
 } as const;

@@ -15,6 +15,16 @@ vi.mock("@reintersect/ui", () => ({
   },
   VIEWPORT_FRAME_TRANSITION_MS: 250,
 }));
+vi.mock("@reintersect/ui/video-player", () => ({
+  findActiveCue: vi.fn(),
+  loadMediaElements: vi.fn(async () => undefined),
+  probeVideoFile: vi.fn(),
+  VideoController: class MockVideoController {},
+  VideoPauseOverlay: vi.fn(),
+  VideoReactionMarkers: vi.fn(),
+  VideoSurface: vi.fn(),
+  VideoTranscriptPanel: vi.fn(),
+}));
 
 const mounted: Array<ReturnType<typeof mount>> = [];
 
@@ -224,6 +234,21 @@ describe("Tiptap autofocus policy", () => {
 
     expect(component.activeMountPoint()).toBe("replacement");
     expect(component.selectionFrom()).toBe(1);
+  });
+
+  it("defers desktop autofocus to the next frame so an opener's focus trap has released", () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+
+    mountFocusHarness({ autofocus: "end" });
+
+    expect(focus).not.toHaveBeenCalled();
+    for (const frame of frames.splice(0)) frame(0);
+    expect(focus).toHaveBeenCalled();
   });
 
   it("autofocuses content that the trailing-node rule normalizes when focus lands synchronously", () => {

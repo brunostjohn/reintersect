@@ -19,7 +19,7 @@ const OCR_EMBEDDING_CHARS = 1024;
 const EXTRACTED_EMBEDDING_CHARS = 2560;
 const EMBEDDING_TEXT_MAX_CHARS = 4096;
 
-export const AssetKind = Schema.Literal("image", "pdf", "text", "other");
+export const AssetKind = Schema.Literal("image", "pdf", "text", "video", "other");
 
 export type AssetKind = typeof AssetKind.Type;
 
@@ -34,6 +34,10 @@ export const assetKind = (mimeType: string) =>
     ),
     Match.when("application/pdf", () => "pdf" as const),
     Match.when(isTextMimeType, () => "text" as const),
+    Match.when(
+      (value) => value.toLowerCase().startsWith("video/"),
+      () => "video" as const,
+    ),
     Match.orElse(() => "other" as const),
   );
 
@@ -138,6 +142,7 @@ const locationFields = (location: AssetLocation) =>
   );
 
 export interface BuildAssetDocumentOptions {
+  readonly durationMs?: number;
   readonly location: AssetLocation;
   readonly text: AssetDerivedText | null;
   readonly thumbnailUrl: string | undefined;
@@ -148,6 +153,7 @@ export interface BuildAssetDocumentOptions {
 }
 
 export const buildAssetDocument = ({
+  durationMs,
   location,
   text,
   thumbnailUrl,
@@ -158,6 +164,7 @@ export const buildAssetDocument = ({
   return {
     ...locationFields(location),
     ...(thumbnailUrl === undefined ? {} : { thumbnailUrl }),
+    ...(durationMs === undefined ? {} : { durationMs }),
     authorMemberId: upload.memberId,
     caption,
     createdAt: Math.floor(upload.createdAt.getTime() / 1000),

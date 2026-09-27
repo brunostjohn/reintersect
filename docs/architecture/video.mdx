@@ -1,0 +1,396 @@
+---
+title: "Video"
+description: "How videos are uploaded to Mux, tracked, played back, transcribed, reacted to, and read by agents."
+---
+
+Videos in posts, replies, DMs, and agent chats are hosted by Mux. Reintersect stores the identity,
+the processing state, and the transcript; Mux stores the media, encodes it, generates captions, and
+serves signed playback. This page covers the data model, both ingest paths, the state machine and
+its writers, and every surface that reads a video.
+
+## Identity model
+
+A video is a `FileUpload` row with a `video/*` MIME type plus a 1:1 `VideoAsset` row keyed by
+`fileUploadId` (`packages/database/prisma/video.prisma`). `FileUpload` stays the identity, so
+attachment association, access checks (`hasAccessToFile`), cleanup, search, and the tiptap `video`
+node all key off the same id as files and images.
+
+| Upload source | `FileUpload.bucket` | `FileUpload.objectUrl` | Where the bytes live |
+| --- | --- | --- | --- |
+| Composer (post, reply, draft, DM) | `"mux"` | The Mux direct upload id | Mux only. The bytes never touch R2 or the backend. |
+| Agent chat attachment or `PublishFiles` output | The agent attachment bucket | The R2 key | R2, plus a Mux copy made by `ingest-video-to-mux`. The `VideoAsset` row is a sidecar. |
+
+Path A and path B are told apart by `VideoAsset.muxUploadId !== null`, or by the bucket where a
+reader needs to know whether an R2 copy exists; there is no `source` column. Cleanup keys off "has a
+`VideoAsset`", not the bucket, so agent-path videos release their Mux asset too.
+
+`VideoAsset` columns:
+
+| Column | Meaning |
+| --- | --- |
+| `orgId` | Owning workspace. Zero filters on it. |
+| `muxUploadId`, `muxAssetId` | Unique Mux ids, filled as they become known. |
+| `playbackId` | The signed playback id, set on `Ready`. |
+| `status` | `VideoAssetStatus`: `Uploading`, `Preparing`, `Ready`, `Errored`. |
+| `errorMessage` | Closed-category text written by Reintersect, never Mux's raw error, because the row syncs to every workspace member. |
+| `durationMs`, `aspectRatio`, `resolutionTier` | Copied from the Mux asset on `Ready`. |
+| `transcriptStatus` | `VideoTranscriptStatus`: `None`, `Pending`, `Ready`, `Failed`. Defaults to `Pending`. |
+| `transcriptTrackId` | The Mux generated-subtitles track the stored cues came from. |
+| `staticRenditionStatus` | `VideoStaticRenditionStatus`: `Pending`, `Ready`, `Skipped`, `Errored`. Tracks the `highest.mp4` rendition. |
+
+`VideoAssetTranscriptCue` holds the parsed transcript (`seq`, `startMs`, `endMs`, `text`, unique on
+`(fileUploadId, seq)`). It is in the Zero generator's `excludeTables`, so cues never sync to a
+client. `VideoMomentReaction` holds moment reactions (see below). Both cascade when the
+`VideoAsset` is deleted, and the `VideoAsset` cascades with its `FileUpload`.
+
+`MAX_VIDEO_UPLOAD_BYTES` is `2_000_000_000` (decimal 2 GB, in
+`@reintersect/effect/schema/videoMoments`), because `FileUpload.fileSize` is a 32-bit `Int`. The agent
+chat composer keeps its own 250 MB message cap.
+
+## Ingest paths
+
+### Composer uploads (direct to Mux)
+
+1. The composer's `VideoUploadSession` calls `POST /video/uploads` with `{ fileName, mimeType, fileSize }`.
+2. The backend creates `FileUpload { bucket: "mux", objectUrl: "pending", status: "Pending" }` and
+   `VideoAsset { status: "Uploading" }` in one transaction, then calls `Mux.createDirectUpload` with
+   `passthrough: fileUploadId` and `cors_origin` set to the app origin. It stores the upload id in
+   `objectUrl` and `muxUploadId` and returns `{ fileUploadId, uploadId, uploadUrl }`. A Mux failure
+   marks the upload `Failed` and answers 503.
+3. The browser streams the file to `uploadUrl` with `@mux/upchunk`.
+4. The session calls `POST /video/uploads/:fileUploadId/complete`. The backend polls
+   `retrieveDirectUpload` briefly while Mux still reports `waiting`, then applies the same guarded
+   transition the webhook uses. The composer can post as soon as this returns, because
+   `associateUploads` requires the `FileUpload` to be `Uploaded`.
+
+Every new asset uses `newAssetSettings` (`packages/effect/src/services/mux/settings.ts`): signed
+playback policy, `video_quality: "basic"`, `max_resolution_tier: "1080p"`, `normalize_audio`, a
+`highest` static rendition, and generated subtitles with `language_code: "auto"`. Direct uploads
+time out after 24 hours on the Mux side.
+
+### Agent uploads (R2, then Mux)
+
+Agent chat attachments and files published from a coding sandbox keep the R2 presigned path. The
+`ingest-video-to-mux` job then presigns the R2 object for six hours, upserts
+`VideoAsset { status: "Preparing" }`, and calls `Mux.createAssetFromUrl` once. It skips uploads that
+are not `Uploaded`, not `video/*`, in the `"mux"` bucket, already ingested, or already `Errored`.
+A non-retryable `MuxError` marks the row `Errored`; a retryable one lets BullMQ retry, and
+`onFinalFailure` marks it `Errored`.
+
+Ingest is scheduled, deduplicated by `ingest-video-to-mux:<fileUploadId>`
+(`videoIngestDeduplication` and `VIDEO_INGEST_JOB_OPTIONS` in
+`apps/background-jobs/src/exports/videoIngest.ts`), from:
+
+- `agentAttachments.finalize` in `apps/backend/src/services/agentAttachments.ts`, after the object
+  moves to its final key.
+- The Zero `commitMessageAttachments` server mutation (`mutations/server/ai/attachments.ts`), after commit.
+- The worker's queued-message attachment commit (`exports/services/messageQueue.ts`).
+- `schedulePublishedFileJobs` in `apps/background-jobs/src/services/publishedFileJobs.ts` for
+  published `video/*` files.
+- The reconcile cron's orphan sweep, as a safety net.
+
+Backend callers go through `scheduleVideoIngest` (`apps/backend/src/videoIngest.ts`), worker callers
+through the `VideoScheduling` tag (`src/videos/scheduling.ts`, live layer `videoScheduler.ts`).
+
+### Backfilling legacy video file nodes
+
+Videos uploaded before the video node, or through the plain file path, live in posts, replies,
+drafts, and DMs as block `file` nodes over an `"apollo"` `FileUpload` with no `VideoAsset`. The
+one-shot `backfill-video-file-nodes` job (`apps/background-jobs/src/jobs/backfillVideoFileNodes.ts`,
+payload `{ organizationId?, dryRun? }`) rewrites each such `file` node into a `video` node
+(`src/videos/fileNodeRewrite.ts`), validates the document, keeps its `updatedAt`, and schedules
+ingest through `VideoScheduling`, which presigns the apollo object for Mux. It is idempotent: a
+converted upload gains a `VideoAsset` once ingest runs, and until then its document no longer holds a
+`file` node for it.
+
+Two Retool RPCs run it across every workspace at once. Both select candidates through
+`legacyVideoUploadsWhere` (`apps/background-jobs/src/videos/legacyVideoUploads.ts`), the same filter
+the job pages through, so the count and the run cannot drift:
+
+- `CountLegacyVideoFileNodes` takes only the optional operator `note` and returns
+  `{ total, byLocation: { Post, PostDraft, Comment, Message }, organizations, byOrganization }`,
+  where `byOrganization` lists `{ organizationId, count }` for the 50 workspaces with the most
+  candidates. It reads upload rows only, never documents.
+- `BackfillVideoFileNodes` takes `{ dryRun }`, which defaults to `true`, and enqueues the job with no
+  `organizationId` under the deduplication id `backfill-video-file-nodes:all`, so a second request
+  while one is queued or running returns that job. It returns `{ jobId, dryRun }`; the `dryRun` is
+  the requested one, so a deduplicated request keeps the queued job's mode.
+
+Run them in order: count, then `BackfillVideoFileNodes` with the default dry run and read the
+`scanned`, `rewritten`, and `skipped` log, then again with `dryRun: false` to write. Count again
+afterwards; the total reaches zero as ingest creates each `VideoAsset`.
+
+## Lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> Uploading: POST /video/uploads
+  [*] --> Preparing: ingest-video-to-mux
+  Uploading --> Preparing: upload.asset_created
+  Uploading --> Errored: upload errored, cancelled, timed out
+  Preparing --> Ready: asset.ready
+  Preparing --> Errored: asset.errored, 24 h timeout
+  Ready --> Errored: asset.deleted (file still live)
+```
+
+Every transition lives in `@reintersect/effect/videos` (`uploadTransitions.ts`,
+`assetTransitions.ts`) and is a guarded `updateMany` whose `where` clause names the states it may
+leave. Mux events can arrive out of order and more than once, and three writers race for the same
+row, so the guards make every writer idempotent and monotonic: `errored` never overwrites `Ready`,
+`preparing` only moves `Uploading`, and a repeated event matches zero rows. Each transition returns a
+`VideoTransitionOutcome` (`becameReady`, `becameErrored`, `failureReason`, `transcriptTrackToFetch`)
+derived from the update counts, so side effects and analytics fire once, on the flip.
+
+| Transition | Writes |
+| --- | --- |
+| `markUploadAssetCreated` | `muxAssetId` if null, `Uploading → Preparing`, `FileUpload Pending → Uploaded`. |
+| `markUploadFailed` | `Uploading → Errored` with an upload message, `FileUpload Pending → Failed`. |
+| `applyAssetSnapshot` | Fills missing Mux ids, then by Mux status: `ready` sets `Ready` with playback id, duration, aspect ratio, and tier, moves a `Pending` `FileUpload` to `Uploaded` (the out-of-order case), and sets `transformStatus: "Pending"` so the poster ladder renders; `errored` sets `Errored` from `Uploading` or `Preparing`; `preparing` moves only `Uploading`. Settles a `Pending` static rendition and applies the generated track. One transaction. |
+| `applyTrackSnapshot` | Only `generated_vod` text tracks. `ready` with a new track id stores it and keeps `Pending`, returning the track to fetch; `errored` sets `Failed`. |
+| `markProcessingTimedOut` | `Preparing → Errored` "Processing timed out". |
+| `markAssetDeleted` | `Errored` "This video was removed", unless the `FileUpload` is already `MarkedForDeletion` or `Deleted`. |
+
+Correlation (`resolve.ts`) tries `passthrough` (the file upload id), then `muxAssetId`, then
+`muxUploadId`. `resolveVideoFileUploadId` additionally asks Mux for the asset's passthrough when only
+an asset id is known.
+
+`transcriptStatus` moves `Pending → Ready` in `fetch-video-transcript`, `Pending/None → Failed` on a
+track error or a failed fetch, and `Pending → None` from the reconcile cron when no generated track
+appears within 60 minutes. `staticRenditionStatus` leaves `Pending` once, from a webhook or a
+snapshot.
+
+### Writers
+
+| Writer | Where | What it drives |
+| --- | --- | --- |
+| `/complete` | `apps/backend/src/routes/videos/uploadsApi.ts` | `markUploadAssetCreated` or `markUploadFailed` for the uploader, synchronously. |
+| Mux webhook | `routes/videos/webhookDelivery.ts`, `webhookDispatch.ts` | Every transition, as events arrive. |
+| `reconcile-video-assets` cron | `apps/background-jobs/src/jobs/reconcileVideoAssets.ts`, `src/videos/reconcile/*` | Polls Mux for rows the webhook missed. |
+| `ingest-video-to-mux`, `fetch-video-transcript` | `src/videos/ingest.ts`, `src/jobs/fetchVideoTranscript.ts` | Agent ingest, and an `applyAssetSnapshot` when a transcript arrives before `Ready`. |
+
+## Webhook dispatch
+
+`POST /integrations/mux/webhook` (`MuxWebhook` group, no middleware) verifies the `mux-signature`
+header against the raw body with `Mux.verifyWebhook` (`client.webhooks.unwrap`), then decodes a
+`MuxWebhookEvent` union with an open fallback. `MUX_WEBHOOK_SECRET` is read inside `verifyWebhook`,
+so the worker does not need it.
+
+| Mux event | Correlated by | Transition | Side effects |
+| --- | --- | --- | --- |
+| `video.upload.asset_created` | `new_asset_settings.passthrough`, then upload id | `markUploadAssetCreated` | None. |
+| `video.upload.errored` | Same | `markUploadFailed(Errored)` | `video_asset_failed` (`stage: "upload"`). |
+| `video.upload.cancelled` | Same | `markUploadFailed(Cancelled)` | None. |
+| `video.asset.created`, `video.asset.updated` | `passthrough`, asset id, upload id | `applyAssetSnapshot` | Follow-ups only on a flip. |
+| `video.asset.ready` | Same | `applyAssetSnapshot` | On the flip: `transform-image` for the poster ladder, `sync-asset-to-meilisearch`, `video_asset_ready`. `fetch-video-transcript` when the generated track is already ready. |
+| `video.asset.errored` | Same | `applyAssetSnapshot` | `video_asset_failed` (`stage: "processing"`). |
+| `video.asset.track.ready` | `asset_id`, falling back to Mux's passthrough | `applyTrackSnapshot` | `fetch-video-transcript { fileUploadId, trackId }`, deduplicated by `video-transcript:<fileUploadId>:<trackId>`. |
+| `video.asset.track.errored` | Same | `applyTrackSnapshot` (`Failed`) | `video_transcript_failed` (`category: "mux"`) for generated tracks. |
+| `video.asset.static_rendition.ready`, `.errored`, `.skipped` | `asset_id` | `staticRenditionStatus` from `Pending` | None. |
+| `video.asset.deleted` | `passthrough`, asset id, upload id (stored rows only) | `markAssetDeleted` | None. |
+| Unknown type, or no matching row | | None | Span annotation `mux.webhook.unknown` or `mux.webhook.unapplied`; answers 200. |
+
+Answering 200 for unknown rows matters: the Mux Development environment is shared by staging and
+every local stack, so each backend receives events for videos it has never seen.
+
+Delivery (`deliverMuxEvent`) deduplicates on `mux:webhook:<event.id>` with Redis `setIfAbsent` for one
+day. A Redis failure treats the event as fresh, which is safe because every transition is guarded.
+A duplicate answers `{ status: "ok" }` without dispatching. When dispatch fails, the handler logs the
+event id, type, and error tag, deletes the dedupe key, and answers 503 (`ServiceUnavailable`) so Mux
+redelivers. A bad signature is 401 and a body that does not decode is 400.
+
+## Reconcile cron
+
+`reconcile-video-assets` runs every two minutes (`frequentCrons` and `localDevelopmentCrons` in
+`cronsList.ts`). Each pass takes up to 50 rows per category, oldest `updatedAt` first, processes them
+at concurrency 2, isolates each row's failure, and returns early when there is nothing to do.
+
+| Category | Selection | Action |
+| --- | --- | --- |
+| Stuck uploads | `Uploading`, `muxUploadId` set, untouched for 2 minutes | `retrieveDirectUpload`: `asset_created` flips to `Preparing`; `errored`, `cancelled`, or `timed_out` fails the upload; still `waiting` after 25 hours fails it as `TimedOut`; a 404 fails it as `Errored`. |
+| Stuck assets | `Preparing`, `muxAssetId` set, untouched for 2 minutes | Older than 24 hours: `markProcessingTimedOut`. Otherwise `retrieveAsset` and `applyAssetSnapshot`, with the same follow-ups as the webhook. |
+| Pending transcripts | `Ready`, `transcriptStatus: "Pending"`, untouched for 2 minutes | `retrieveAsset`; a generated track is applied and fetched (also re-fetched when a stored track id never produced cues). No generated track after 60 minutes: `None`. |
+| Orphan agent videos | `Uploaded` `video/*` outside the `"mux"` bucket, no `VideoAsset`, bound to an agent conversation attachment, 5 minutes to 7 days old | `scheduleIngest`. |
+
+This is what makes a local stack converge without a webhook tunnel.
+
+## Posters
+
+The poster is an image variant ladder rendered by the existing `transform-image` job, not a
+bespoke thumbnail pipeline. The `Ready` flip sets `FileUpload.transformStatus: "Pending"` and
+schedules `transform-image { _tag: "file", fileUploadId }`. For a `video/*` file the job
+(`jobs/transformImage/run.ts`) replaces the object read with `VideoMedia.fetchFrame` at
+`max(1 s, 10% of duration)` and 1920 px wide, then probes, blurhashes, and renders the normal
+attachment ladder into `aphrodite` at `{orgId}/variants/{fileUploadId}/w{width}.{format}`. A video
+that is not `Ready` is logged and left `Pending`. `reconcile-image-transforms` also selects `video/*`
+rows whose `VideoAsset` is `Ready`.
+
+`GET /asset/image/*` serves a video only as a ladder rung: it requires a `w` and `f` pair and a
+`Completed` ladder at the current `LADDER_REVISION`, and never serves the original. The player's
+poster uses `buildAttachmentPictureSources` with the `FileUpload.blurhash` placeholder, and static
+posters use `attachmentThumbUrl` with `GET /video/:fileUploadId/thumbnail` as the fallback. The
+circle feed card renders every video in a post as a static poster block in document order, 140 px
+tall and aligned with the text, and its height budget clips later blocks exactly as it does images.
+The search derivation reads the `jpeg` rung to make the embedding thumbnail, so once a video's poster
+ladder completes, `transform-image` schedules `sync-asset-to-meilisearch` for the upload; syncs that
+ran before the rung existed settle nothing.
+
+## Transcripts
+
+`fetch-video-transcript { fileUploadId, trackId }` (`src/jobs/fetchVideoTranscript.ts`) skips when
+the row is already `Ready` for that track. If the row has no playback id yet it retrieves the asset
+and applies the snapshot first. It downloads
+`https://stream.mux.com/{playbackId}/text/{trackId}.vtt` with a signed token (`fetchTextTrackVtt`),
+parses it with `parseWebVtt` (`services/mux/vtt.ts`), and in one transaction replaces the cues,
+sets `transcriptStatus: "Ready"`, and resets `FileUploadDerivative.derivationRevision` to `0`. It
+then schedules an asset sync, so `deriveAsset` stays the only derivative writer and the transcript
+text lands in `extractedText` for the `assets` index. Mux calls run under `MUX_READ_RETRY` and a
+two-minute timeout. A non-retryable `MuxError` marks the transcript `Failed` (`category: "mux"`);
+exhausting retries marks it `Failed` without reporting.
+
+`GET /video/:fileUploadId/transcript` serves the cues to the dashboard's collapsible transcript
+panel.
+
+## Playback
+
+Playback ids are signed. `GET /video/:fileUploadId/playback` checks `hasAccessToFile` (which requires
+the upload to be `Uploaded`) and, when the asset is `Ready`, calls `Mux.signPlayback` for three RS256
+JWTs (`playback`, `thumbnail`, `storyboard`) signed with `MUX_SIGNING_KEY_ID` and
+`MUX_SIGNING_PRIVATE_KEY`, valid for `MUX_PLAYBACK_TOKEN_TTL` (12 hours). The response carries
+`expiresAt` in milliseconds and `Cache-Control: private, no-store`. Thumbnail requests with a time or
+width put those parameters in the JWT claims, so each distinct frame is its own token.
+
+The player (`VideoAssetPlayer` in `@reintersect/tiptap-svelte`) reads readiness from the Zero
+`videoAssets.byFileUploadId` query and fetches tokens with TanStack Query. `refetchInterval` is
+`max(expiresAt - now - 60 s, 5 s)`. New thumbnail and storyboard tokens apply immediately; a new
+playback token is applied only before media has loaded or after a media error, and in the error case
+the player restores the current time and play state after `loadedmetadata`. The player is
+`@mux/mux-video` inside a `media-chrome` controller, both lazy-loaded by `loadMediaElements()` on
+the first mount.
+
+## Moment replies and reactions
+
+A paused video in a post or reply shows an overlay with "Reply at m:ss" and quick reactions. The
+transcript panel offers Quote and Reply here per cue. Quote inserts a [`quote` node](/packages/tiptap#quote-node)
+with a `video` source (`makeVideoQuoteNode`), whose caption carries the moment chip, followed by an
+empty paragraph for the cursor. DMs, editors, and agent chat render the player without moment actions.
+
+- **Moment chips.** The inline tiptap atom `videoMoment { assetId, timeMs, label }` renders as a chip.
+  Clicking it seeks a mounted player through the page's `VideoPlayerRegistry`; otherwise the
+  dashboard resolves the upload's location and navigates to the post. Reply-at inserts
+  `[videoMoment, " "]` into the post composer or the thread composer.
+- **Permalinks.** `videoMomentPath` builds `/circles/{slug}/conversation/{postId}?video={fileUploadId}&t={seconds}`
+  with an optional `#reply-…` hash. `PostView` parses the params (`useVideoMomentParams`), calls
+  `registry.requestSeek` (a pending seek lives 30 seconds and is consumed when the player registers),
+  and strips them with `replaceState` so a remount does not seek again.
+- **Reactions.** `VideoMomentReaction` (`fileUploadId`, `orgId`, `memberId`, `emoji`, `timeMs`, unique
+  on all four) is Zero-synced. `mutators.videoMomentReaction.create` buckets `timeMs` to whole
+  seconds, clamps it to the duration, and rejects duplicates; `delete({ id })` removes only the
+  caller's own row. The backend override requires the upload to live on a `Post`, `Comment`, or
+  `PostDraft` the caller can access. Reactions render as emoji markers over the time range and do
+  not count as post reactions.
+
+## Agent surfaces
+
+- **ViewAsset** (`ai/tools/viewAssetVideo.ts`). A `Ready` video returns text: a header that says this
+  is a machine transcript, not the video (and, in coding conversations, that `DownloadAsset` yields
+  the real file), the title, duration, transcript status, an optional range, the `<VideoMoment>` and
+  `<Video>` citation forms, then `[m:ss] text` lines grouped into spans of at most 15 seconds and
+  capped at 128 KB, with a footer pointing at `fromSeconds` when truncated. `fromSeconds` and
+  `toSeconds` select a range. When the model accepts images and the duration is known, up to six
+  evenly spaced 640 px frames are fetched through `VideoMedia.fetchFrame` in the same turn and
+  attached as images. Processing and failed videos return `unsupported` with a note.
+- **DownloadAsset** (`ai/tools/coding/downloadAsset.ts`, `assets/videoDownloadSource.ts`). A `Ready`
+  video with a `Ready` rendition streams the signed `highest.mp4` into the sandbox (`source: "mux"`),
+  capped at `MAX_PUBLISHED_FILE_BYTES`. When the rendition is pending, too large, or unavailable, an
+  agent-bucket video falls back to its R2 original (`source: "r2"`). A `"mux"` video without a
+  usable rendition fails with `ASSET_NOT_READY` (still processing), `UNSUPPORTED_MEDIA`,
+  `OUTPUT_LIMIT_EXCEEDED` (the rendition is too large), or `ENVIRONMENT_UNAVAILABLE` (the fetch
+  failed).
+- **Native attachments** (`ai/videoAttachmentParts.ts`). Up to five videos on a user message are taken
+  out of the byte budget and never read from storage. A ready transcript becomes an
+  `<attachment>` text part with the same header and lines capped at 32 KB; otherwise the part says
+  the video is processing or failed and to call `ViewAsset` later.
+- **MDX tags.** `<Video assetId start? />` (block) and `<VideoMoment assetId time label? />` (inline)
+  are in the agent tag catalog (`ai/markdown/mediaTags.ts`, `inlineTags.ts`); the dashboard renders
+  them with `MdxVideo` and `MdxVideoMoment`. `agentDocToMarkdown` writes tiptap `video` and
+  `videoMoment` nodes as these tags.
+- **Plain-text markers.** `convertToPlainText(..., { assetMarkers: true })` writes
+  `[video "title" (m:ss) asset:ID]` and `[moment m:ss "label" asset:ID]`.
+- **Memory.** `memory/sourceAttachments.ts` renders a video attachment as a `transcript:` block of
+  `[m:ss]` lines from the stored cues, capped with a "… transcript continues" tail, so extracted
+  memories can quote a moment with its timestamp. A video counts as pending only while its
+  transcript is `Pending` and the video has not `Errored`; a `None` or `Failed` transcript does not
+  delay extraction. At most 200 cues are read, and one more marks the transcript as continuing.
+
+## Search
+
+The `assets` index has an asset kind `video` for `video/*` uploads, and asset documents carry
+`durationMs`. `deriveVideoParts` never reads the video bytes: the caption is the file name without
+its extension, the extracted text is the joined cues, and the thumbnail is made from the poster
+ladder's `jpeg` rung. Derivation stays pending while that rung is missing or the image runtime is
+unavailable; a rung that cannot become a thumbnail is logged and the caption and transcript are
+indexed without one, settled once the transcript is. See
+[Background jobs](/apps/background-jobs#assets-pipeline).
+
+Deploy video search in this order, because an older dashboard drops `kind: "video"` hits: the
+dashboard with the new search decoder first, then the Meilisearch settings, then the workers, then
+run `reindex-assets-in-meilisearch` so existing videos pick up `kind: "video"` and their duration.
+
+## Downloads
+
+`GET /files/download/:id` and share-link resolution serve a `"mux"` upload as the signed
+`highest.mp4` static rendition, renamed to `.mp4` with `video/mp4`, once the asset and the rendition
+are both `Ready`; before that they answer not found. Agent-bucket videos download their R2 original.
+See [Files and assets](/architecture/files#video).
+
+## Cleanup
+
+`pending-file-cleanup` and `deleted-file-cleanup` call `deleteVideoResources`
+(`apps/background-jobs/src/jobs/videoCleanup.ts`) for any file with a `VideoAsset`: it deletes the
+Mux asset when one exists, otherwise cancels the direct upload, and treats a Mux 404 as success.
+Neither job deletes an R2 object for the `"mux"` bucket. `deleted-file-cleanup` then deletes the
+`VideoAsset`, which cascades cues and reactions, and both jobs delete the poster ladder's variant
+prefix. A `MuxError` is reported with the failure category `video-provider` and retried on the next run.
+
+## Local development
+
+Mux's free tier has two environments. `Development` serves every local stack and staging;
+`Production` serves production. Local stacks read their Mux keys from Infisical `dev`.
+
+Local stacks do not need a webhook. The `reconcile-video-assets` cron runs every two minutes in
+local development and moves uploads, assets, and transcripts forward by polling Mux, so a video
+reaches `Ready` a few minutes after upload. To exercise the webhook path, expose the stack's API with
+`pnpm stack tunnel api --provider ngrok`, add a webhook for the tunnel URL plus
+`/integrations/mux/webhook` to the Development environment, and use that webhook's signing secret as
+the local `MUX_WEBHOOK_SECRET`. Each Mux webhook has its own signing secret. Remove the webhook when
+you are done, because staging and other stacks share the environment.
+
+## Analytics
+
+| Event | Owner | Properties |
+| --- | --- | --- |
+| `video_upload_created` | Backend, `POST /video/uploads` after the database and Mux succeed | `file_upload_id`, `byte_size`, `content_type` |
+| `video_asset_ready` | `captureVideoOutcome` in `@reintersect/effect/videos`, on the `Ready` flip | `file_upload_id`, `source` (`direct_upload` or `agent`), `duration_seconds`, `duration_bucket`, `resolution_tier`, `orientation`, `processing_seconds` |
+| `video_asset_failed` | Same, on the `Errored` flip (not for cancelled uploads) | `file_upload_id`, `source`, `stage` (`upload`, `processing`, `ingest`), `reason` (`invalid_input`, `timed_out`, `provider`) |
+| `video_transcript_ready` | `fetch-video-transcript`, on the flip | `file_upload_id`, `cue_count`, `duration_bucket` |
+| `video_transcript_failed` | `fetch-video-transcript` and the `track.errored` webhook | `file_upload_id`, `category` (`mux` or `storage`) |
+| `video_moment_reaction_added` | Backend `videoMomentReaction.create` override, deferred until commit | `file_upload_id`, `emoji`, `location` (`post`, `reply`, `draft`), `post_id`, `moment_seconds` |
+| `message_board_post_comment_created` | Existing, `mutations/server/comment.ts` | Adds `video_moment_count` |
+| `agent_files_published` | Existing, `publishedFilesAnalytics` | Real `audio_count` and `video_count` |
+| `agent_attachments_included_in_model_input` | Existing | Adds `video_transcript_count`, `video_pending_count` |
+| `video_played` | Dashboard, first play per player mount | `file_upload_id`, `video_surface`, `start_source`, `duration_ms` |
+| `video_moment_reply_started` | Dashboard, reply-at and transcript actions | `file_upload_id`, `post_id`, `target`, `time_ms`, `source` |
+| `video_moment_reaction_selected` | Dashboard, reaction intent | `file_upload_id`, `emoji`, `action`, `source` |
+| `video_transcript_opened` | Dashboard, first open per mount | `file_upload_id`, `video_surface`, `cue_count` |
+| `video_upload_failed` | Dashboard, terminal upload session failure (cancel excluded) | `editor_surface`, `failure_category`, `retryable`, `size_bucket` |
+
+No event carries a file name, title, token, URL, or Mux id. Token issuance, `ViewAsset`, and
+`DownloadAsset` capture no events, and the signed Mux URLs are fetched with tracing disabled.
+
+## Related pages
+
+- [Files and assets](/architecture/files#video)
+- [Backend](/apps/backend#videos)
+- [Background jobs](/apps/background-jobs#videos)
+- [Environment variables](/reference/env-vars)
+- [Deployment](/operations/deployment#mux-secrets)

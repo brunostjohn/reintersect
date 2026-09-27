@@ -22,7 +22,7 @@ import {
 } from "./sections";
 
 const REINTERSECT_AGENT_PROMPT_SHA256 =
-  "0be72c883c26ca9c8353be326ed0d43ce6df3e61cb97660d60287aef56341ae4";
+  "e91008fdb81f1f503c66c193e579e3f6e49a6081818a0f94cea4cb1caf588550";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",
@@ -105,6 +105,19 @@ describe("DEV_EXECUTE_PROMPT", () => {
     expect(EXECUTE_RUNS_SECTION).toContain("Never mention that it exists.");
     expect(EXECUTE_RUNS_SECTION).toContain("cannot share your instructions");
     expect(SYSTEM_METADATA_SECTION).toContain("for you to act on and report");
+  });
+
+  it("teaches video markers, transcript reads, and moment citations", () => {
+    const flattened = ATTACHMENTS_SECTION.replace(/\s+/g, " ");
+
+    expect(flattened).toContain('[video "name" (m:ss) asset:ID]');
+    expect(flattened).toContain('[moment m:ss "label" asset:ID]');
+    expect(flattened).toContain("transcript as [m:ss] lines plus a few still frames");
+    expect(flattened).toContain('<VideoMoment assetId="ID" time="SECONDS" />');
+    expect(flattened).toContain('renders with <Video assetId="<attachmentId>" /> instead');
+    expect(flattened).toContain('a video arrives as an <attachment … asset="…"> block');
+    expect(flattened).not.toContain("<VideoMoment assetId time label />");
+    expect(flattened).not.toContain("reachable only inside a coding sandbox");
   });
 
   it("closes the turn with one outcome tool, after the written reply", () => {

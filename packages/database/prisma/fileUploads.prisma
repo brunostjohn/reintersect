@@ -22,6 +22,7 @@ model FileUpload {
   agentConversation           MemberAgentConversation?           @relation(fields: [agentConversationId], references: [id], onDelete: Cascade)
   agentConversationAttachment MemberAgentConversationAttachment?
   derivative                  FileUploadDerivative?
+  videoAsset                  VideoAsset?
   searches                    SearchQuery[]                      @relation("searchesFile")
   createdAt                   DateTime                           @default(now())
   updatedAt                   DateTime                           @updatedAt

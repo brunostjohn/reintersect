@@ -1,6 +1,7 @@
+import type { AccessibleAsset } from "#assets/accessibleAsset";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser, S3Service } from "@reintersect/effect/services";
-import { Effect, Layer } from "effect";
+import { Effect, Array as EffectArray, Layer, Order, pipe } from "effect";
 
 export interface AccessibleAssetRow {
   readonly id: string;
@@ -8,12 +9,30 @@ export interface AccessibleAssetRow {
   readonly mimeType: string;
   readonly fileSize: number;
   readonly memberId: string;
+  readonly videoAsset?: AccessibleAsset["videoAsset"];
+}
+
+export interface AccessibleAssetCueRow {
+  readonly fileUploadId: string;
+  readonly seq: number;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly text: string;
+}
+
+interface CueQuery {
+  readonly where: {
+    readonly fileUploadId: string;
+    readonly startMs: { readonly lt: number };
+    readonly endMs: { readonly gt: number };
+  };
 }
 
 export interface AccessibleAssetLayerOptions {
   readonly files: ReadonlyArray<AccessibleAssetRow>;
   readonly bytes?: Uint8Array;
   readonly sharedWithCaller?: boolean;
+  readonly cues?: ReadonlyArray<AccessibleAssetCueRow>;
 }
 
 export const ASSET_CALLER = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
@@ -22,6 +41,7 @@ export const accessibleAssetLayer = ({
   files,
   bytes = new Uint8Array([1, 2, 3]),
   sharedWithCaller = false,
+  cues = [],
 }: AccessibleAssetLayerOptions) => {
   const reads: Array<string> = [];
   const chatAttachment = (id: string) => {
@@ -30,6 +50,7 @@ export const accessibleAssetLayer = ({
     return file === undefined
       ? null
       : {
+          videoAsset: null,
           ...file,
           bucket: "agent-attachments",
           objectUrl: `org-1/agent-attachments/${file.id}`,
@@ -49,6 +70,24 @@ export const accessibleAssetLayer = ({
       },
       member: {
         findUnique: () => Effect.succeed({ organizationId: "org-1", userId: "user-1" }),
+      },
+      videoAssetTranscriptCue: {
+        findMany: ({ where }: CueQuery) =>
+          Effect.succeed(
+            pipe(
+              cues,
+              EffectArray.filter(
+                (cue) =>
+                  cue.fileUploadId === where.fileUploadId &&
+                  cue.startMs < where.startMs.lt &&
+                  cue.endMs > where.endMs.gt,
+              ),
+              EffectArray.sort(
+                Order.mapInput(Order.number, (cue: AccessibleAssetCueRow) => cue.seq),
+              ),
+              EffectArray.map(({ startMs, endMs, text }) => ({ startMs, endMs, text })),
+            ),
+          ),
       },
       memberAgentConversationAttachment: {
         findFirst: () => Effect.succeed(sharedWithCaller ? { id: "attachment-shared" } : null),

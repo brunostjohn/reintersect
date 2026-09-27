@@ -19,6 +19,13 @@ export const readUploadBytes = Effect.fn("assets.readUploadBytes")(function* (
         }),
       ),
     ),
+    Match.when("mux", () =>
+      Effect.fail(
+        new S3Error({
+          cause: new MissingObjectCause({ message: "Mux-hosted uploads have no stored object" }),
+        }),
+      ),
+    ),
     Match.orElse((bucket) => Effect.dieMessage(`Unknown upload bucket ${bucket}`)),
   );
 });

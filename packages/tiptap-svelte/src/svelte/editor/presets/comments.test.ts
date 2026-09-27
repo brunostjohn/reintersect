@@ -9,6 +9,16 @@ import { getCommentsPreset, getResolutionNotePreset } from "./comments";
 vi.mock("@reintersect/ui", () => ({
   cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
 }));
+vi.mock("@reintersect/ui/video-player", () => ({
+  findActiveCue: vi.fn(),
+  loadMediaElements: vi.fn(async () => undefined),
+  probeVideoFile: vi.fn(),
+  VideoController: class MockVideoController {},
+  VideoPauseOverlay: vi.fn(),
+  VideoReactionMarkers: vi.fn(),
+  VideoSurface: vi.fn(),
+  VideoTranscriptPanel: vi.fn(),
+}));
 
 describe("comments without uploads", () => {
   it("supports remote images and pending media without enabling file uploads", () => {

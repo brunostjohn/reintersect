@@ -13,7 +13,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Array, Effect, pipe } from "effect";
-import { createServerTestLayer } from "#__test__/index";
+import { createFileUpload, createServerTestLayer } from "#__test__/index";
 import { prepareReplyDocument } from "#public/documents";
 
 const principal = {
@@ -33,6 +33,24 @@ const mentionDocument = (...attributes: ReadonlyArray<ReintersectJsonObject>) =>
           Array.map((attrs) => ({ attrs, type: "mention" })),
         ),
         type: "paragraph",
+      },
+    ],
+    type: "doc",
+  }) satisfies ReintersectDocument;
+
+const videoDocument = (id: string) =>
+  ({
+    content: [
+      {
+        attrs: {
+          aspectRatio: "16:9",
+          durationMs: 95_400,
+          id,
+          size: 4096,
+          title: "Quarterly planning walkthrough",
+          type: "video/mp4",
+        },
+        type: "video",
       },
     ],
     type: "doc",
@@ -192,6 +210,36 @@ describe("public reply document preparation", () => {
           slug: "austin-only",
         }),
       ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("accepts a video node and collects its upload for association", () =>
+    Effect.gen(function* () {
+      const video = yield* createFileUpload({
+        bucket: "mux",
+        fileName: "Quarterly planning walkthrough",
+        fileSize: 4096,
+        mimeType: "video/mp4",
+      });
+      const document = videoDocument(video.id);
+
+      const prepared = yield* prepareReplyDocument(document, { principal });
+
+      expect(prepared).toEqual({ assetIds: [video.id], document });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("rejects a video node whose upload does not exist", () =>
+    Effect.gen(function* () {
+      const error = yield* prepareReplyDocument(videoDocument(createId()), { principal }).pipe(
+        Effect.flip,
+      );
+
+      expect(error).toMatchObject({
+        _tag: "ReintersectApiInvalidAssetReferenceError",
+        path: ["content", "content", 0, "attrs", "id"],
+        reason: "missing",
+      });
     }).pipe(Effect.provide(TestLayer)),
   );
 

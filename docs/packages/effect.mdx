@@ -16,9 +16,11 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/emojiColours`
 - `@reintersect/effect/links`
 - `@reintersect/effect/referenceLines`
+- `@reintersect/effect/videos`
 - `@reintersect/effect/schema`
 - `@reintersect/effect/schema/externalReferences`
 - `@reintersect/effect/schema/referenceUrls`
+- `@reintersect/effect/schema/videoMoments`
 - `@reintersect/effect/types`
 - `@reintersect/effect/utils`
 - `@reintersect/effect/utils/handleRegistry`
@@ -36,10 +38,35 @@ authorized control response are server-only and must never enter browser or anal
 
 `links`, `referenceLines`, and `schema/referenceUrls` are browser-safe: the editor, the dashboard,
 the backend, and the worker all import them, so they import no services and no database.
+`@reintersect/effect/schema/videoMoments` is a browser-safe leaf shared by tiptap, ui, tiptap-svelte,
+the dashboard, and the worker: `MAX_VIDEO_UPLOAD_BYTES` (2 GB), `formatVideoTimestamp` (`m:ss` or
+`h:mm:ss`, floored to seconds), and the `?video=<fileUploadId>&t=<seconds>` helpers
+`videoMomentSearch`, `parseVideoMomentSearch`, and `stripVideoMomentSearch`. `videoMomentPath` in
+`schema/permalinkUrls.ts` builds a post path with those params and an optional reply hash.
 
 Browser-facing code imports `userDisplayName`, `profileName`, and `UNKNOWN_MEMBER_NAME` from
 `@reintersect/effect/utils/userDisplayName`. The broader `utils` barrel also exports server
 utilities and should stay out of browser module graphs.
+
+## Videos
+
+`@reintersect/effect/videos` holds the video state transitions that the backend webhook, the backend
+`/complete` route, and the worker's jobs and reconcile cron all share, so every writer applies the
+same guarded update:
+
+- `uploadTransitions.ts`: `markUploadAssetCreated`, `markUploadFailed`, `markAssetDeleted`.
+- `assetTransitions.ts`: `applyAssetSnapshot`, `applyTrackSnapshot`, `markProcessingTimedOut`.
+- `resolve.ts`: `findVideoFileUploadId` (passthrough, then Mux asset id, then upload id) and
+  `resolveVideoFileUploadId`, which also asks Mux for an asset's passthrough.
+- `snapshot.ts`: pure helpers (`assetSnapshotPatch`, `errorMessageFor`, `generatedTranscriptTrack`,
+  `durationBucket`, `orientationFor`).
+- `analytics.ts`: `captureVideoOutcome`, which emits `video_asset_ready` or `video_asset_failed` only
+  when the transition outcome records a flip.
+- `constants.ts`: `VIDEO_STALE_AFTER` (2 minutes), `VIDEO_UPLOAD_TIMEOUT` (25 hours),
+  `VIDEO_PROCESSING_TIMEOUT` (24 hours), and `VIDEO_TRANSCRIPT_WAIT` (60 minutes).
+
+Every transition is an `updateMany` guarded by the states it may leave and returns a
+`VideoTransitionOutcome` computed from the update counts. See [Video](/architecture/video#lifecycle).
 
 ## Image variants
 
@@ -800,7 +827,7 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 ## Services
 
 `src/services/index.ts` exports services for Analytics, Coding repositories cache, Drizzle, Expo,
-Granola, image transform, logging, Meilisearch, PostHog, Prisma, Recent activity, Redis, Redis KV,
+Granola, image transform, logging, Meilisearch, Mux, PostHog, Prisma, Recent activity, Redis, Redis KV,
 Resend, S3, Stripe, Vercel Sandbox, WaitTokens, and Web Push.
 
 ### File access and object reads
@@ -823,6 +850,41 @@ removes many keys through `DeleteObjects`, chunked at S3's 1000-key limit, and f
 `S3DeleteCause` when a batch reports per-key `Errors`. `listKeys({ bucket, prefix })` pages through
 `ListObjectsV2` with continuation tokens and fails with `S3ListCause`; the cleanup jobs list a
 variant prefix and pass the result to `deleteFiles`.
+
+### Mux
+
+`Mux` (`src/services/mux`) wraps `@mux/mux-node`. It reads `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET`,
+`MUX_SIGNING_KEY_ID`, and `MUX_SIGNING_PRIVATE_KEY` with `Config` at construction and fails with
+`MuxConfigurationError` when one is missing. `MUX_WEBHOOK_SECRET` is read only inside
+`verifyWebhook`, so the worker builds the service without it. The SDK client runs with
+`maxRetries: 0` and a fixed request timeout; reads compose `MUX_READ_RETRY` (jittered exponential
+from one second, two retries, `while: isRetryableMuxError`) at call sites, and creates and deletes
+run once.
+
+| Method | Purpose |
+| --- | --- |
+| `createDirectUpload`, `retrieveDirectUpload`, `cancelDirectUpload` | Browser direct uploads, created with `newAssetSettings` and a 24-hour timeout. |
+| `createAssetFromUrl`, `retrieveAsset`, `deleteAsset` | Assets. |
+| `signPlayback` | RS256 `playback`, `thumbnail`, and `storyboard` tokens valid for `MUX_PLAYBACK_TOKEN_TTL` (12 hours), plus `expiresAtMs`. |
+| `signedThumbnailUrl`, `fetchThumbnailBytes` | A signed `image.mux.com` frame, with time and width in the JWT claims. |
+| `signedStaticRenditionUrl` | The signed `highest.mp4` URL. |
+| `fetchTextTrackVtt` | A signed text-track VTT download. |
+| `verifyWebhook` | Reads the raw request body, verifies `mux-signature` with `client.webhooks.unwrap`, and decodes `MuxWebhookEventSchema`. Fails with `WebhookSignatureError` or `WebhookPayloadError` (`provider: "mux"`). |
+
+`MuxError { operation, reason, retryable, message }` classifies failures: 404 is `NotFound`, 429 is
+`RateLimited` and retryable, 5xx is `Upstream` and retryable, other 4xx is `Upstream`, timeouts and
+connection failures are `Network` and retryable, and undecodable responses are `InvalidResponse`.
+`wire.ts` decodes Mux's snake_case payloads into the domain types in `types.ts` (`toMuxAsset`,
+`toMuxTrack`), so SDK types never leave the service. `settings.ts` holds `newAssetSettings`
+(signed playback, basic quality, 1080p cap, normalized audio, a `highest` static rendition, and
+generated subtitles in `auto` language). `vtt.ts` exports `parseWebVtt`, a total parser that
+handles CRLF, `NOTE`/`STYLE`/`REGION` blocks, cue ids, both timestamp forms, tags, and entities, and
+drops empty cues. `webhook.ts` defines the known event union plus an open fallback and
+`isKnownMuxEvent`.
+
+`MuxTestLayer` (`src/testFixtures/mux.ts`, part of the merged test layer) serves the service from
+in-memory maps. The `MuxTest` tag records `calls` and seeds state with `setAsset`, `setUpload`,
+`setVtt`, `setWebhookEvent`, and `failNext`.
 
 ### Image transform
 
@@ -1934,7 +1996,7 @@ window before the first byte, but the heartbeat is what keeps a live stream open
 
 ## Test layer
 
-`src/testFixtures/testLayer.ts` merges Analytics, Attio, Expo, Loops, Meilisearch, PostHog, Recent activity, Redis, Resend, S3, and Stripe test layers. Redis is backed by a scoped `redis:latest` Testcontainer with worker-isolated logical databases; the other test services remain focused in-process fixtures. Backend and worker tests use these layers instead of shared external services.
+`src/testFixtures/testLayer.ts` merges Analytics, Attio, Expo, Loops, Meilisearch, Mux, PostHog, Recent activity, Redis, Resend, S3, and Stripe test layers. Redis is backed by a scoped `redis:latest` Testcontainer with worker-isolated logical databases; the other test services remain focused in-process fixtures. Backend and worker tests use these layers instead of shared external services.
 
 The S3 test layer records `cacheControl` on every upload, records one deletion per key from
 `deleteFiles`, and answers `listKeys` from the recorded uploads in that bucket and prefix minus the

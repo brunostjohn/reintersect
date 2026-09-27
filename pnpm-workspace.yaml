@@ -104,6 +104,9 @@ catalog:
   '@linear/sdk': 89.0.0
   '@lucide/svelte': 0.482.0
   '@mcp-use/inspector': 20.2.3
+  '@mux/mux-node': 15.2.0
+  '@mux/mux-video': 0.31.4
+  '@mux/upchunk': 3.5.0
   '@octokit/openapi-webhooks-types': 12.1.0
   '@octokit/webhooks-methods': ^6.0.0
   '@openrouter/ai-sdk-provider': 2.2.5
@@ -268,6 +271,7 @@ catalog:
   lint-staged: ^15.4.3
   lucide: 1.28.0
   marked: 18.0.5
+  media-chrome: 4.19.2
   meilisearch: 0.59.0
   mode-watcher: 1.1.0
   moment: ^2.30.1

@@ -23,6 +23,12 @@ import { AssetKind, assetKind, assetSourceOf } from "#assets/assetDocument";
 import { DERIVATION_MAX_BYTES } from "#assets/deriveAsset";
 import { extractPdfText } from "#assets/pdfText";
 import { readUploadBytes } from "#assets/readUploadBytes";
+import {
+  assetNote,
+  type VideoAssetViewOptions,
+  ViewAssetVideo,
+  videoAssetView,
+} from "./viewAssetVideo";
 
 export interface AssetViewContextValue {
   readonly codingEnabled: boolean;
@@ -34,17 +40,6 @@ export class AssetViewContext extends Context.Tag("@reintersect/background-jobs/
   AssetViewContextValue
 >() {}
 
-interface AssetNoteOptions {
-  readonly codingEnabled: boolean;
-  readonly sandboxAction: string;
-  readonly summary: string;
-}
-
-const assetNote = ({ codingEnabled, sandboxAction, summary }: AssetNoteOptions) =>
-  codingEnabled
-    ? `${summary} Use DownloadAsset to ${sandboxAction}.`
-    : `${summary} It cannot be inspected further in this conversation.`;
-
 export const nativeTooLargeNote = (codingEnabled: boolean) =>
   assetNote({
     codingEnabled,
@@ -55,9 +50,17 @@ export const nativeTooLargeNote = (codingEnabled: boolean) =>
 export const ViewAsset = Tool.make("ViewAsset", {
   parameters: {
     assetId: Schema.propertySignature(EntityId).annotations({ description: ASSET_ID_DESCRIPTION }),
+    fromSeconds: Schema.optional(Schema.NonNegativeInt).annotations({
+      description:
+        "Videos only: first second of the transcript section to read. Omit to start at 0:00.",
+    }),
+    toSeconds: Schema.optional(Schema.NonNegativeInt).annotations({
+      description:
+        "Videos only: last second of the transcript section to read. Omit to read to the end, up to the size cap.",
+    }),
   },
   description:
-    'Open one workspace attachment by asset ID. Images and PDFs come back as native content when this model can read them, text files come back inline, and PDFs come back as extracted text when the model cannot read PDFs. Use it after seeing an [image "…" asset:ID] or [file "…" asset:ID] marker or an attachments list and the answer depends on the file\'s contents. When coding tools are available, DownloadAsset puts the file in the sandbox instead, for files this tool cannot show or for work with commands.',
+    'Open one workspace attachment by asset ID. Images and PDFs come back as native content when this model can read them, text files come back inline, and PDFs come back as extracted text when the model cannot read PDFs. Use it after seeing an [image "…" asset:ID], [video "…" (m:ss) asset:ID] or [file "…" asset:ID] marker or an attachments list and the answer depends on the file\'s contents. When coding tools are available, DownloadAsset puts the file in the sandbox instead, for files this tool cannot show or for work with commands. Videos come back as a timestamped transcript plus a few still frames, never the video itself; pass fromSeconds/toSeconds to read part of a long transcript.',
   dependencies: [CurrentUser, PrismaService, S3Service, AssetViewContext],
   success: Schema.Struct({
     assetId: Schema.String,
@@ -67,11 +70,12 @@ export const ViewAsset = Tool.make("ViewAsset", {
     delivery: Schema.Literal("native", "text", "unsupported").pipe(
       Schema.annotations({
         description:
-          "native: the file follows as model content, visible only in the turn that opened it; a later turn must call ViewAsset again to see it. text: read the text field. unsupported: read the note.",
+          "native: the file follows as model content, visible only in the turn that opened it; a later turn must call ViewAsset again to see it. text: read the text field; for a video, still frames may follow as images in this turn only. unsupported: read the note.",
       }),
     ),
     text: Schema.optional(Schema.String),
     note: Schema.optional(Schema.String),
+    video: Schema.optional(ViewAssetVideo),
     url: Schema.String.pipe(
       Schema.annotations({ description: "Link to where the attachment lives in Reintersect." }),
     ),
@@ -210,15 +214,19 @@ const pdfTextView = Effect.fn("ai.ViewAsset.pdfText")(function* ({
   );
 });
 
-interface AssetViewOptions extends AssetViewContextValue {
-  readonly asset: AccessibleAsset;
-}
+type AssetViewOptions = AssetViewContextValue & VideoAssetViewOptions;
 
 const assetView = Effect.fn("ai.ViewAsset.view")(function* ({
   asset,
   codingEnabled,
   inputModalities,
+  fromSeconds,
+  toSeconds,
 }: AssetViewOptions) {
+  if (assetKind(asset.mimeType) === "video") {
+    return yield* videoAssetView({ asset, codingEnabled, inputModalities, fromSeconds, toSeconds });
+  }
+
   const modality = nativeModality(asset.mimeType);
   const modalityAccepted = modality !== undefined && inputModalities.includes(modality);
 
@@ -243,12 +251,14 @@ const assetView = Effect.fn("ai.ViewAsset.view")(function* ({
 
 export const ViewAssetLive = Effect.fn("ai.ViewAssetLive")(function* ({
   assetId,
+  fromSeconds,
+  toSeconds,
 }: Tool.Parameters<typeof ViewAsset>): EffectToolFn<typeof ViewAsset> {
   const context = yield* AssetViewContext;
 
   const asset = yield* loadAccessibleAsset(assetId);
   const url = yield* withSafeToolFailure(assetUrl(asset));
-  const view = yield* assetView({ ...context, asset });
+  const view = yield* assetView({ ...context, asset, fromSeconds, toSeconds });
   const mediaCategory = assetKind(asset.mimeType);
 
   yield* Effect.annotateCurrentSpan({

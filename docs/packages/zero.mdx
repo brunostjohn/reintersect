@@ -37,7 +37,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`appStreams`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `referenceContexts`, `replies`, `searches`, `teamBookmarks`) |
+| `src/queries/` | `defineQueries` registry (`appStreams`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `referenceContexts`, `replies`, `searches`, `teamBookmarks`, `videoAssets`, `videoMomentReactions`) |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
@@ -599,6 +599,32 @@ Names, addresses and icons decode with the `schema/teamBookmark.ts` schemas from
 workspace with `requireWorkspaceReactionKey` and capture `circle_bookmark_added`,
 `circle_bookmark_updated`, `circle_bookmark_moved` (with `method` and `nested`), and
 `circle_bookmark_removed` (with `removed_count`) after commit.
+### Videos
+
+`queries.videoAssets.byFileUploadId({ fileUploadId })` returns one `videoAsset` row with its
+`fileUpload` related, and `queries.videoMomentReactions.byFileUploadId({ fileUploadId })` returns the
+video's reactions with `member` and `member.user`, ordered by `timeMs` then `id`
+(`src/queries/videos.ts`). Both are scoped by `orgId = ctx.orgId` and gated by the caller's active
+membership through two scalar hints: `organization` pinned by its primary key and `members` pinned
+by `isMember`. Access is org-wide on purpose: the row only carries processing state and ids, and
+playback stays behind the backend's signed tokens. The related `fileUpload` supplies
+`uploadLocation` and `locationId` for moment chip navigation, and `width` and `blurhash` for the
+poster. Transcript cues are not synced; they come from `GET /video/:fileUploadId/transcript`.
+
+`queries.replies.location({ id })` returns one reply in an accessible circle. The dashboard uses it
+to turn a moment chip on a reply's video into the reply's post permalink.
+
+`mutators.videoMomentReaction.create({ id, fileUploadId, emoji, timeMs, createdAt })`
+(`src/mutations/videoMomentReaction.ts`) buckets `timeMs` down to whole seconds, requires a
+`videoAsset` in `ctx.orgId` (`NotAllowedException` otherwise), clamps the moment to `durationMs`,
+fails with `AlreadyExistsException` when the member already left that emoji at that second, and
+inserts with `memberId: ctx.memberId`. `emoji` is 1 to 32 characters and `timeMs` at most 24 hours.
+`mutators.videoMomentReaction.delete({ id })` deletes the row only when it belongs to
+`ctx.memberId`. The client mutator cannot see every `FileUpload`, so the location check lives in the
+backend override (`apps/backend/src/mutations/server/videoMomentReaction.ts`): it clamps
+`createdAt`, requires the upload to be `Uploaded` on a `Post` or `Comment` in an accessible circle,
+or on the caller's own `PostDraft`, runs the client mutator, and defers
+`video_moment_reaction_added`. `delete` has no override.
 
 ### App streams
 

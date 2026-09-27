@@ -88,6 +88,9 @@ describe("CODING_AGENT_PROMPT", () => {
       "Standalone output files are instead preserved through PublishFiles",
     );
     expect(CODING_AGENT_PROMPT).toContain("smallest relevant test files or named cases first");
+    expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
+      'inside FileGallery. A published video (`mp4`, `mov`, `webm`) renders with `<Video assetId="<attachmentId>" />` instead, optionally with `start`',
+    );
     expect(CODING_AGENT_PROMPT).toContain("Avoid bare `pnpm test`");
   });
   it("uses the available package manager without forcing a Corepack download", () => {

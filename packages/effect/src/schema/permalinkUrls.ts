@@ -1,4 +1,5 @@
 import { formatMessagePermalinkHash, formatReplyPermalinkHash } from "./replyPermalink";
+import { videoMomentSearch } from "./videoMoments";
 
 export interface CirclePathOptions {
   teamSlug: string;
@@ -40,6 +41,26 @@ export interface ReplyPathOptions extends ConversationPathOptions {
 
 export const replyPath = ({ parentReplyId, postId, replyId, teamSlug }: ReplyPathOptions) =>
   `${conversationPath({ postId, teamSlug })}${formatReplyPermalinkHash({ parentReplyId, replyId })}`;
+
+export interface VideoMomentPathOptions extends ConversationPathOptions {
+  readonly replyId?: string | null;
+  readonly parentReplyId?: string | null;
+  readonly fileUploadId: string;
+  readonly timeMs: number;
+}
+
+export const videoMomentPath = ({
+  fileUploadId,
+  parentReplyId,
+  postId,
+  replyId,
+  teamSlug,
+  timeMs,
+}: VideoMomentPathOptions) => {
+  const path = `${conversationPath({ postId, teamSlug })}${videoMomentSearch({ fileUploadId, timeMs })}`;
+
+  return replyId ? `${path}${formatReplyPermalinkHash({ parentReplyId, replyId })}` : path;
+};
 
 export interface ConversationPermalinkOptions extends ConversationPathOptions {
   origin: string;

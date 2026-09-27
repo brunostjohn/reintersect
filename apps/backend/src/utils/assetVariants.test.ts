@@ -1,7 +1,7 @@
 import type { FileUpload } from "@reintersect/database";
 import { describe, expect, it } from "@effect/vitest";
 import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
-import { Effect, Option } from "effect";
+import { Effect, Either, Option } from "effect";
 import {
   requestedVariantSelector,
   resolveAttachmentVariant,
@@ -36,17 +36,22 @@ const completedRow: AttachmentRow = {
 const selectorOf = (width: number, format: VariantSelector["format"]) =>
   Option.some({ width, format });
 
-const resolveCompleted = (
-  selector: Option.Option<VariantSelector>,
-  overrides: Partial<
-    Pick<FileUpload, "imageAnimated" | "mimeType" | "transformRevision" | "transformStatus">
-  > = {},
-) =>
+type RowOverrides = Partial<
+  Pick<FileUpload, "imageAnimated" | "mimeType" | "transformRevision" | "transformStatus">
+>;
+
+const resolveRow = (selector: Option.Option<VariantSelector>, overrides: RowOverrides = {}) =>
   resolveAttachmentVariant({
     fileUpload: { ...completedRow, ...overrides },
     orgId: ORG_ID,
     selector,
   });
+
+const resolveCompleted = (selector: Option.Option<VariantSelector>, overrides?: RowOverrides) =>
+  Either.getOrThrow(resolveRow(selector, overrides));
+
+const resolveVideo = (selector: Option.Option<VariantSelector>, overrides?: RowOverrides) =>
+  resolveRow(selector, { mimeType: "video/mp4", ...overrides });
 
 describe("requestedVariantSelector", () => {
   it.effect("reads no variant request when neither w nor f is present", () =>
@@ -143,6 +148,32 @@ describe("resolveAttachmentVariant", () => {
       pending: false,
     });
     expect(svg).toStrictEqual(skipped);
+  });
+});
+
+describe("resolveAttachmentVariant for videos", () => {
+  it("serves the poster rung once the ladder is completed", () => {
+    expect(resolveVideo(selectorOf(640, "webp"))).toStrictEqual(
+      Either.right({
+        key: `${VARIANT_PREFIX}/w320.webp`,
+        bucket: "aphrodite",
+        original: false,
+        pending: false,
+      }),
+    );
+  });
+
+  it("never serves a video original", () => {
+    const unselected = resolveVideo(Option.none());
+    const pending = resolveVideo(selectorOf(768, "webp"), { transformStatus: "Pending" });
+    const skipped = resolveVideo(selectorOf(768, "webp"), { transformStatus: "Skipped" });
+    const stale = resolveVideo(selectorOf(768, "webp"), { transformRevision: 0 });
+
+    expect(
+      [unselected, pending, skipped, stale].map((resolved) =>
+        Either.getLeft(resolved).pipe(Option.map(({ _tag }) => _tag)),
+      ),
+    ).toStrictEqual(Array(4).fill(Option.some("NotFoundError")));
   });
 });
 

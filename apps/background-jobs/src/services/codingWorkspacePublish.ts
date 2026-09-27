@@ -2,14 +2,13 @@ import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
 import { AnalyticsService, CurrentUser, S3Service } from "@reintersect/effect/services";
-import { Effect, Option, Ref } from "effect";
+import { Effect, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
 import { CodingActionableError, CodingEnvironmentUnavailableError } from "#ai/tools/coding/errors";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { environmentFailure } from "#services/codingWorkspaceHelpers";
 import { regularFileSize } from "#services/codingWorkspacePaths";
-import { ImageTransformScheduler } from "#services/imageTransformScheduling";
-import { SearchSyncScheduler } from "#services/searchSync";
+import { publishedFilesAnalytics, schedulePublishedFileJobs } from "#services/publishedFileJobs";
 
 const PUBLISHED_MIME_TYPES: Record<string, string> = {
   csv: "text/csv",
@@ -58,17 +57,6 @@ const publishedFileNames = (paths: readonly string[]) =>
   });
 
 export const MAX_PUBLISHED_FILE_BYTES = 250 * 1024 * 1024;
-const PUBLISHED_DOCUMENT_MIME_TYPES = ["application/json", "application/pdf"];
-
-const publishedMediaCategory = (mimeType: string) => {
-  if (mimeType.startsWith("image/")) return "image";
-  if (mimeType.startsWith("audio/")) return "audio";
-  if (mimeType.startsWith("video/")) return "video";
-  if (mimeType.startsWith("text/") || PUBLISHED_DOCUMENT_MIME_TYPES.includes(mimeType)) {
-    return "document";
-  }
-  return "other";
-};
 
 export const publishSandboxFiles = Effect.fn("codingWorkspace.publishSandboxFiles")(function* (
   paths: ReadonlyArray<string>,
@@ -79,8 +67,6 @@ export const publishSandboxFiles = Effect.fn("codingWorkspace.publishSandboxFile
   const analytics = yield* AnalyticsService;
   const currentUser = yield* CurrentUser;
   const context = yield* CodingConversationContext;
-  const searchSync = yield* Effect.serviceOption(SearchSyncScheduler);
-  const imageTransforms = yield* Effect.serviceOption(ImageTransformScheduler);
 
   if (context.assistantMessageId === undefined) {
     return yield* new CodingEnvironmentUnavailableError({
@@ -202,51 +188,14 @@ export const publishSandboxFiles = Effect.fn("codingWorkspace.publishSandboxFile
       ),
     );
 
-  yield* Option.match(searchSync, {
-    onNone: () => Effect.void,
-    onSome: (scheduler) =>
-      Effect.forEach(uploaded, ({ id }) => scheduler.scheduleAssetSync(id), {
-        discard: true,
-      }).pipe(
-        Effect.catchAll((cause) =>
-          Effect.logWarning("Could not schedule the published file search sync", {
-            cause,
-            assistantMessageId,
-          }),
-        ),
-      ),
-  });
+  yield* schedulePublishedFileJobs(uploaded);
 
-  yield* Option.match(imageTransforms, {
-    onNone: () => Effect.void,
-    onSome: (scheduler) =>
-      Effect.forEach(
-        uploaded.filter(({ mimeType }) => isRasterImageMimeType(mimeType)),
-        ({ id }) => scheduler.scheduleTransform({ _tag: "file", fileUploadId: id }),
-        { discard: true },
-      ).pipe(
-        Effect.catchAll((cause) =>
-          Effect.logWarning("Could not schedule the published image transforms", {
-            cause,
-            assistantMessageId,
-          }),
-        ),
-      ),
-  });
-
-  const categories = prepared.map((file) => publishedMediaCategory(file.mimeType));
   yield* analytics
     .sessionFromCtx(currentUser)
     .capture("agent_files_published", {
       conversation_id: context.conversationId,
       assistant_message_id: assistantMessageId,
-      attachment_count: prepared.length,
-      total_bytes: totalBytes,
-      image_count: categories.filter((value) => value === "image").length,
-      document_count: categories.filter((value) => value === "document").length,
-      audio_count: 0,
-      video_count: 0,
-      other_count: categories.filter((value) => value === "other").length,
+      ...publishedFilesAnalytics(prepared),
     })
     .pipe(Effect.ignore);
 

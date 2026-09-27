@@ -4,6 +4,7 @@ import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
+  PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { Effect } from "effect";
@@ -19,7 +20,7 @@ const principal = {
 } satisfies ReintersectApiPrincipal;
 
 const assetDocument = (
-  kind: "file" | "image",
+  kind: "file" | "image" | "video",
   id: string,
   attributes: Readonly<Record<string, unknown>> = {},
 ) =>
@@ -27,6 +28,14 @@ const assetDocument = (
     content: [{ attrs: { ...attributes, id }, type: kind }],
     type: "doc",
   }) as ReintersectDocument;
+
+const FORGED_VIDEO_ATTRS = {
+  aspectRatio: "4:3",
+  durationMs: 1000,
+  size: 1,
+  title: "forged.mp4",
+  type: "video/webm",
+};
 
 const TestLayer = createServerTestLayer({ seed: true });
 
@@ -159,6 +168,100 @@ describe("public reply asset canonicalization", () => {
               width: null,
             },
             type: "image",
+          },
+        ],
+        type: "doc",
+      });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("rejects a non-video upload used as a video", () =>
+    Effect.gen(function* () {
+      const textFile = yield* createFileUpload({ mimeType: "text/plain" });
+
+      const error = yield* prepareReplyDocument(
+        assetDocument("video", textFile.id, FORGED_VIDEO_ATTRS),
+        { principal },
+      ).pipe(Effect.flip);
+
+      expect(error).toMatchObject({
+        _tag: "ReintersectApiInvalidAssetReferenceError",
+        assetId: textFile.id,
+        path: ["content", "content", 0, "attrs", "id"],
+        reason: "conflict",
+      });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("restores video metadata from the upload and its video asset", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      const video = yield* createFileUpload({
+        bucket: "mux",
+        fileName: "Launch walkthrough.mp4",
+        fileSize: 2048,
+        mimeType: "video/mp4",
+      });
+      yield* db.videoAsset.create({
+        data: {
+          aspectRatio: "16:9",
+          durationMs: 95_400,
+          fileUploadId: video.id,
+          orgId: REINTERSECT_ORG_ID,
+          status: "Ready",
+        },
+      });
+
+      const prepared = yield* prepareReplyDocument(
+        assetDocument("video", video.id, FORGED_VIDEO_ATTRS),
+        { principal },
+      );
+
+      expect(prepared.document).toEqual({
+        content: [
+          {
+            attrs: {
+              aspectRatio: "16:9",
+              durationMs: 95_400,
+              id: video.id,
+              size: 2048,
+              title: "Launch walkthrough.mp4",
+              type: "video/mp4",
+            },
+            type: "video",
+          },
+        ],
+        type: "doc",
+      });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("keeps the caller's duration and aspect ratio when no video asset exists", () =>
+    Effect.gen(function* () {
+      const video = yield* createFileUpload({
+        fileName: "Screen recording.webm",
+        fileSize: 512,
+        mimeType: "video/webm",
+      });
+
+      const prepared = yield* prepareReplyDocument(
+        assetDocument("video", video.id, FORGED_VIDEO_ATTRS),
+        { principal },
+      );
+
+      expect(prepared.document).toEqual({
+        content: [
+          {
+            attrs: {
+              aspectRatio: "4:3",
+              durationMs: 1000,
+              id: video.id,
+              size: 512,
+              title: "Screen recording.webm",
+              type: "video/webm",
+            },
+            type: "video",
           },
         ],
         type: "doc",

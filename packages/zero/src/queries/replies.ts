@@ -56,6 +56,12 @@ export const repliesQueries = {
       )
       .one(),
   ),
+  location: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
+    builder.teamMessageBoardPostComment
+      .where("id", "=", id)
+      .whereExists("post", inAccessibleTeam(ctx))
+      .one(),
+  ),
   authoredByMe: defineQuery(
     Schema.Struct({ limit: Schema.optional(Schema.Number) }),
     ({ args: { limit }, ctx }) =>
@@ -67,4 +73,5 @@ export const repliesQueries = {
   ),
 };
 
+export type ReplyLocationResult = QueryResultType<typeof repliesQueries.location>;
 export type AuthoredByMeRepliesResult = QueryResultType<typeof repliesQueries.authoredByMe>;

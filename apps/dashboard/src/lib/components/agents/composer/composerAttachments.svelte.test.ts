@@ -1,6 +1,6 @@
 import type { AgentAttachment } from "$lib/effect";
 import { flushSync } from "svelte";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { pendingAttachmentPreviews } from "$lib/components/agents/model";
 import { createComposerAttachments } from "./composerAttachments.svelte";
 
@@ -9,7 +9,10 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   toastInfo: vi.fn(),
   pending: new Map<string, unknown>(),
+  probeVideoFile: vi.fn(),
 }));
+
+vi.mock("@reintersect/ui/video-player", () => ({ probeVideoFile: mocks.probeVideoFile }));
 
 vi.mock("./composerAttachmentUpload", () => ({
   apiEffect: (effect: unknown) => mocks.apiEffect(effect),
@@ -74,6 +77,99 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.pending.clear();
   mocks.apiEffect.mockResolvedValue([]);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const stubObjectUrls = () => {
+  const createObjectURL = vi.fn(() => "blob:poster");
+  const revokeObjectURL = vi.fn();
+
+  vi.stubGlobal(
+    "URL",
+    Object.assign(class StubbedUrl extends URL {}, { createObjectURL, revokeObjectURL }),
+  );
+
+  return { createObjectURL, revokeObjectURL };
+};
+
+const settleProbe = async () => {
+  await vi.waitFor(() => expect(mocks.probeVideoFile).toHaveBeenCalled());
+  await Promise.resolve();
+  await Promise.resolve();
+  flushSync();
+};
+
+test("stores the probed poster frame and duration on a video and revokes them on removal", async () => {
+  const urls = stubObjectUrls();
+  mocks.probeVideoFile.mockResolvedValue({
+    durationMs: 42_000,
+    aspectRatio: "16:9",
+    posterBlob: new Blob(["frame"], { type: "image/jpeg" }),
+  });
+  const { attachments, dispose } = mount();
+  await settleRestore();
+
+  attachments.add([new File(["clip"], "clip.mp4", { type: "video/mp4" })], "picker");
+  await settleProbe();
+
+  const [video] = attachments.items;
+  expect(video).toMatchObject({ posterUrl: "blob:poster", durationMs: 42_000 });
+  expect(video?.previewUrl).toBeUndefined();
+
+  await attachments.remove(video?.localId ?? "");
+
+  expect(urls.revokeObjectURL).toHaveBeenCalledWith("blob:poster");
+  dispose();
+});
+
+test("keeps a video without a poster when the probe finds no frame", async () => {
+  const urls = stubObjectUrls();
+  mocks.probeVideoFile.mockResolvedValue({ durationMs: null, aspectRatio: null, posterBlob: null });
+  const { attachments, dispose } = mount();
+  await settleRestore();
+
+  attachments.add([new File(["clip"], "clip.mov", { type: "video/quicktime" })], "picker");
+  await settleProbe();
+
+  expect(attachments.items[0]).toMatchObject({ posterUrl: undefined, durationMs: undefined });
+  expect(urls.createObjectURL).not.toHaveBeenCalled();
+  dispose();
+});
+
+test("does not probe files that are not videos", async () => {
+  stubObjectUrls();
+  const { attachments, dispose } = mount();
+  await settleRestore();
+
+  attachments.add([new File(["notes"], "notes.md", { type: "text/markdown" })], "picker");
+  flushSync();
+
+  expect(mocks.probeVideoFile).not.toHaveBeenCalled();
+  dispose();
+});
+
+test("take revokes poster frames instead of handing them to the sent message", async () => {
+  const urls = stubObjectUrls();
+  mocks.probeVideoFile.mockResolvedValue({
+    durationMs: 3000,
+    aspectRatio: "9:16",
+    posterBlob: new Blob(["frame"], { type: "image/jpeg" }),
+  });
+  const { attachments, dispose } = mount();
+  await settleRestore();
+
+  attachments.add([new File(["clip"], "clip.mp4", { type: "video/mp4" })], "picker");
+  await settleProbe();
+
+  const draft = attachments.take();
+
+  expect(urls.revokeObjectURL).toHaveBeenCalledWith("blob:poster");
+  expect(draft.items[0]?.posterUrl).toBeUndefined();
+  pendingAttachmentPreviews.drop(draft.userMessageId);
+  dispose();
 });
 
 test("take clears the rail, rotates the message id, and hands previews to the registry", async () => {

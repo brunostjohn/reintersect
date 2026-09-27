@@ -1,7 +1,8 @@
 import type { AgentUIMessage } from "@reintersect/background-jobs/ai";
 import { Array, pipe } from "effect";
 
-const FILE_DOWNLOAD_ATTACHMENT_ID = /<FileDownload\b[^>]*?\battachmentId="([^"]+)"/gu;
+const INLINE_ATTACHMENT_ID =
+  /<(?:FileDownload\b[^>]*?\battachmentId|Video\b[^>]*?\bassetId)="([^"]+)"/gu;
 
 export const referencedAttachmentIds = (parts: AgentUIMessage["parts"]): ReadonlySet<string> =>
   new Set(
@@ -9,7 +10,7 @@ export const referencedAttachmentIds = (parts: AgentUIMessage["parts"]): Readonl
       parts,
       Array.filter((part) => part.type === "text"),
       Array.flatMap((part) =>
-        [...part.text.matchAll(FILE_DOWNLOAD_ATTACHMENT_ID)].flatMap((match) =>
+        [...part.text.matchAll(INLINE_ATTACHMENT_ID)].flatMap((match) =>
           match[1] === undefined ? [] : [match[1]],
         ),
       ),

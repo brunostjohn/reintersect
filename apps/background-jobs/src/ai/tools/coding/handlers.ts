@@ -33,11 +33,11 @@ import {
   StartCommandLive,
   StopCommandLive,
 } from "./commandHandlers";
+import { DownloadAssetLive } from "./downloadAsset";
 import { CodingEnvironmentUnavailableError, type CodingToolFailure } from "./errors";
 import {
   CreateFileLive,
   DeleteFileLive,
-  DownloadAssetLive,
   EditFileLive,
   ListFilesLive,
   ReadFileLive,
@@ -68,10 +68,10 @@ export {
   StartCommandLive,
   StopCommandLive,
 } from "./commandHandlers";
+export { DownloadAssetLive } from "./downloadAsset";
 export {
   CreateFileLive,
   DeleteFileLive,
-  DownloadAssetLive,
   EditFileLive,
   ListFilesLive,
   ReadFileLive,

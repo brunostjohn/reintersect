@@ -82,6 +82,14 @@ export const messageAttachmentViews = ({
 export const isImageAttachmentView = (view: MessageAttachmentView) =>
   view.mimeType.startsWith("image/");
 
+export const isVideoAttachmentView = (view: MessageAttachmentView) =>
+  view.mimeType.startsWith("video/");
+
+export const attachmentAspectRatio = ({ width, height }: MessageAttachmentView) =>
+  width !== undefined && height !== undefined && width > 0 && height > 0
+    ? `${width}:${height}`
+    : undefined;
+
 const KIB = 1024;
 const MIB = KIB * KIB;
 

@@ -1,10 +1,16 @@
 <script module lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import { quoteNode, quoteSourceHash, quoteSourceLabel } from "@reintersect/tiptap/isomorphic";
+  import {
+    makeVideoQuoteNode,
+    quoteNode,
+    quoteSourceHash,
+    quoteSourceLabel,
+  } from "@reintersect/tiptap/isomorphic";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import Tiptap from "#svelte/editor/Tiptap.svelte";
   import QuoteInteractive from "./QuoteInteractive.svelte";
   import QuoteStatic from "./QuoteStatic.svelte";
+  import QuoteVideo from "./QuoteVideo.svelte";
 
   const QUOTED_TEXT = "Ship the reply composer on Friday";
   const ANCHOR = { exact: QUOTED_TEXT, prefix: "", suffix: " once QA signs off.", start: 0 };
@@ -52,6 +58,14 @@
     "reply-loading": { current: undefined, details: UNKNOWN },
   };
   const SOURCE = { kind: "reply", id: "reply-loaded" } as const;
+  const VIDEO_QUOTED_TEXT = "We lose most people on the second screen, before they invite anyone.";
+  const VIDEO_SOURCE = {
+    kind: "video",
+    id: "upload-mounted",
+    timeMs: 83_000,
+    label: "Onboarding walkthrough",
+  } as const;
+  const VIDEO_PLAYER_REGISTRY_KEY = Symbol.for("@reintersect/tiptap/video-player-registry");
 
   const viewFor = (args: unknown) => {
     const ref = (args as { ref?: string } | undefined)?.ref;
@@ -70,6 +84,13 @@
         content: [paragraph(QUOTED_TEXT)],
       }),
       paragraph("Agreed, I'll take the QA pass."),
+      makeVideoQuoteNode({
+        assetId: VIDEO_SOURCE.id,
+        timeMs: VIDEO_SOURCE.timeMs,
+        label: VIDEO_SOURCE.label,
+        text: VIDEO_QUOTED_TEXT,
+      }),
+      paragraph("This is the drop-off we saw in the funnel."),
     ],
   };
 
@@ -81,6 +102,9 @@
   import { setContext } from "svelte";
   import { createTiptap } from "#svelte/editor/createTiptap.svelte.ts";
   import { setMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
+  import { setVideoAdapter } from "#svelte/nodes/video/adapter.ts";
+
+  let seeks = $state<ReadonlyArray<string>>([]);
 
   setContext(ZERO_CONTEXT_KEY, {
     clientID: "storybook",
@@ -103,11 +127,44 @@
     imageResolver: (image) => image ?? undefined,
   });
 
+  setContext(VIDEO_PLAYER_REGISTRY_KEY, {
+    has: (assetId: string) => assetId === VIDEO_SOURCE.id,
+    seekTo: (assetId: string, ms: number) => {
+      seeks = [...seeks, `Seeked ${assetId} to ${ms} ms`];
+      return true;
+    },
+  });
+  setVideoAdapter({
+    playbackQueryOptions: (fileUploadId) => ({
+      queryKey: ["story-video-playback", fileUploadId],
+      enabled: false,
+    }),
+    transcriptQueryOptions: (fileUploadId) => ({
+      queryKey: ["story-video-transcript", fileUploadId],
+      enabled: false,
+    }),
+    imageResolver: () => undefined,
+    openMoment: () => Promise.resolve("navigated"),
+    onOutcome: () => undefined,
+  });
+
   const tiptap = createTiptap({ type: "comments", content: editorContent });
 </script>
 
 {#snippet quotedBody()}
   <p>{QUOTED_TEXT}</p>
+{/snippet}
+
+{#snippet videoBody()}
+  <p>{VIDEO_QUOTED_TEXT}</p>
+{/snippet}
+
+{#snippet seekLog()}
+  <ol class="mt-3 font-mono text-xs text-muted-foreground">
+    {#each seeks as entry, index (index)}
+      <li>{entry}</li>
+    {/each}
+  </ol>
 {/snippet}
 
 {#snippet reply(id: string)}
@@ -140,9 +197,23 @@
   <div class="tiptapEditor max-w-xl p-6 text-base">{@render reply("reply-missing")}</div>
 </Story>
 
+<Story name="Video moment">
+  <div class="tiptapEditor max-w-xl p-6 text-base">
+    <QuoteVideo source={VIDEO_SOURCE} interactive children={videoBody} />
+    {@render seekLog()}
+  </div>
+</Story>
+
+<Story name="Video moment static">
+  <div class="tiptapEditor max-w-xl p-6 text-base">
+    <QuoteVideo source={VIDEO_SOURCE} interactive={false} children={videoBody} />
+  </div>
+</Story>
+
 <Story name="Inside the editor">
   <div class="max-w-xl rounded-lg border bg-background p-4 text-foreground">
     <Tiptap controller={tiptap} disableDragHandle />
+    {@render seekLog()}
   </div>
 </Story>
 
@@ -151,5 +222,6 @@
     <QuoteStatic children={quotedBody} />
     {@render reply("reply-loaded")}
     {@render reply("reply-edited")}
+    <QuoteVideo source={VIDEO_SOURCE} interactive children={videoBody} />
   </div>
 </Story>
