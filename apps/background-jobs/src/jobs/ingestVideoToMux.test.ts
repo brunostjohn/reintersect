@@ -102,6 +102,47 @@ describe("IngestVideoToMux", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("skips a video that Mux processing errored", () => {
+    const { database, layer } = setup();
+
+    return Effect.gen(function* () {
+      yield* database.seedFile(FILE_ID, AGENT_VIDEO);
+      yield* database.seedVideo(FILE_ID, { status: "Errored", muxAssetId: "asset-9" });
+      yield* IngestVideoToMux.run({ fileUploadId: FILE_ID }, Option.none());
+
+      expect(yield* muxOperations).toEqual([]);
+      expect(yield* database.video(FILE_ID)).toMatchObject({
+        status: "Errored",
+        muxAssetId: "asset-9",
+      });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("retries a video whose ingest never created a Mux asset", () => {
+    const { database, layer } = setup();
+
+    return Effect.gen(function* () {
+      const mux = yield* MuxTest;
+
+      yield* database.seedFile(FILE_ID, AGENT_VIDEO);
+      yield* database.seedVideo(FILE_ID, {
+        orgId: "org_1",
+        status: "Errored",
+        muxAssetId: null,
+        errorMessage: "Mux couldn't process this video",
+      });
+      yield* IngestVideoToMux.run({ fileUploadId: FILE_ID }, Option.none());
+
+      expect(yield* mux.calls).toEqual([
+        { operation: "createAssetFromUrl", args: { passthrough: FILE_ID } },
+      ]);
+      expect(yield* database.video(FILE_ID)).toMatchObject({
+        status: "Preparing",
+        muxAssetId: "asset-1",
+      });
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("marks a rejected ingest Errored and reports it once", () => {
     const { database, layer } = setup();
 

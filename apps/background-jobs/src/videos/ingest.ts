@@ -62,7 +62,7 @@ export const ingestAgentVideo = Effect.fn("videos.ingestAgentVideo")(function* (
         objectUrl: true,
         fileName: true,
         member: { select: { organizationId: true } },
-        videoAsset: { select: { muxAssetId: true, status: true } },
+        videoAsset: { select: { muxAssetId: true } },
       },
     })
     .pipe(Effect.map(Option.fromNullable));
@@ -80,7 +80,7 @@ export const ingestAgentVideo = Effect.fn("videos.ingestAgentVideo")(function* (
 
   const file = eligible.value;
 
-  if (file.videoAsset?.muxAssetId != null || file.videoAsset?.status === "Errored") {
+  if (file.videoAsset?.muxAssetId != null) {
     return yield* Effect.logInfo("Skipped video ingest", { fileUploadId, reason: "ingested" });
   }
 

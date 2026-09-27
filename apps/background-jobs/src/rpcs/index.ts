@@ -6,3 +6,4 @@ export * from "./countLegacyVideoFileNodes";
 export * from "./enqueueImageTransformBackfill";
 export * from "./getImageTransformBacklog";
 export * from "./getWaitlist";
+export * from "./retryFailedVideoIngests";

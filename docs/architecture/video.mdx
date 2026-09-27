@@ -73,9 +73,11 @@ time out after 24 hours on the Mux side.
 Agent chat attachments and files published from a coding sandbox keep the R2 presigned path. The
 `ingest-video-to-mux` job then presigns the R2 object for six hours, upserts
 `VideoAsset { status: "Preparing" }`, and calls `Mux.createAssetFromUrl` once. It skips uploads that
-are not `Uploaded`, not `video/*`, in the `"mux"` bucket, already ingested, or already `Errored`.
+are not `Uploaded`, not `video/*`, in the `"mux"` bucket, or already holding a `muxAssetId`.
 A non-retryable `MuxError` marks the row `Errored`; a retryable one lets BullMQ retry, and
-`onFinalFailure` marks it `Errored`.
+`onFinalFailure` marks it `Errored`. An `Errored` row without a `muxAssetId` never reached Mux, so
+the `RetryFailedVideoIngests` Retool RPC (`{ dryRun }`, default `true`) re-schedules ingest for
+every such row, for example after the Mux plan's asset cap rejected the creation.
 
 Ingest is scheduled, deduplicated by `ingest-video-to-mux:<fileUploadId>`
 (`videoIngestDeduplication` and `VIDEO_INGEST_JOB_OPTIONS` in

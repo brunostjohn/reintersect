@@ -29,6 +29,7 @@ import {
   EnqueueImageTransformBackfill,
   GetImageTransformBacklog,
   GetWaitlist,
+  RetryFailedVideoIngestsRpc,
 } from "#rpcs/index";
 import { AgentReferenceSchedulerLive } from "#services/agentReferenceScheduler";
 import { CodingRuntimeSchedulerLive } from "#services/codingRuntimeScheduler";
@@ -126,6 +127,7 @@ const RetoolRpcLive = Layer.mergeAll(
   BackfillAgentMemoryRpc.layer,
   CountLegacyVideoFileNodesRpc.layer,
   BackfillVideoFileNodesRpc.layer,
+  RetryFailedVideoIngestsRpc.layer,
   EnqueueImageTransformBackfill.layer,
   GetImageTransformBacklog.layer,
 );
