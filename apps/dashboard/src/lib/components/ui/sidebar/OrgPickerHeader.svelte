@@ -3,7 +3,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Search from "@lucide/svelte/icons/search";
-  import SquarePen from "@lucide/svelte/icons/square-pen";
+  import Pencil from "@lucide/svelte/icons/pencil";
   import { m } from "@reintersect/copy/messages";
   import { Button, Dropdown, IsTabletOrBelow, Sidebar, Skeleton, Tooltip } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -206,7 +206,7 @@
                 aria-keyshortcuts="Shift+N"
                 onclick={openComposer}
               >
-                <SquarePen strokeWidth={1.75} />
+                <Pencil strokeWidth={1.75} />
               </Button>
             {/snippet}
           </Tooltip.Trigger>
