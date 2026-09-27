@@ -106,6 +106,7 @@
                 notificationsMutedUntil={null}
                 team={{
                   id: circle.slug,
+                  createdAt: 1,
                   slug: circle.slug,
                   name: circle.name,
                   emoji: circle.emoji,

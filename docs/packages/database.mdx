@@ -48,6 +48,26 @@ Package exports include:
 
 Update this page when those exports change.
 
+## Backfill Central persistence
+
+`backfill.prisma` defines the worker-owned maintenance ledger:
+
+| Model | Purpose |
+| --- | --- |
+| `BackfillRun` | Definition/version, scope, parameters, cutoff, request idempotency, limits, discovery cursor, lifecycle state, requester, and recovery linkage. A nullable unique `activeKey` admits one unfinished execution per definition. |
+| `BackfillRunItem` | A discovered target keyed uniquely by `(runId, key)`, its workspace IDs, checkpoint, attempt count, outcome, numeric metrics, and safe error fields. |
+| `BackfillRunEvent` | Run audit actions with actor, timestamp, and safe action data. |
+
+All three tables are excluded from Zero. Run history has no automatic retention cleanup in v1.
+Migration `20261008120300_backfill_central` creates the tables and adds required `Team.createdAt`
+with a database default. Existing circles receive the migration timestamp; new circle writes use
+their creation time. This bounds image-backfill discovery to circles existing at the run cutoff.
+The generated Zero team table includes the timestamp, and the team create mutator supplies its
+existing creation timestamp when inserting the row.
+
+Apply the migration before the worker rollout. See [Backfill Central](/reference/backfill-central)
+for APIs, recovery, definition authoring, and deployment order.
+
 ## Coding cache preference
 
 `MemberAgentConversationCodingRepository.cacheBypassed` persists the model-selected cache bypass for
@@ -530,6 +550,8 @@ and `ASSET_SOURCES`. Whole groups stay behind:
   `McpWorkspaceSelection`.
 - Telemetry and raw command output: `SearchQuery`, `UserWebPushSubscription`, sandbox secrets,
   coding command environments, and `MemberAgentConversationCodingCommandOutputChunk`.
+- Backfill execution state: `BackfillRun`, `BackfillRunItem`, and `BackfillRunEvent`. Runs may span
+  workspaces and must not be restored into a local worker for recovery.
 - Derived file rows: `FileUploadDerivative` and `VideoAssetTranscriptCue`. `VideoAsset` and
   `VideoMomentReaction` are kept, scoped by the exported `fileUploads` rows, but the Mux assets they
   name stay in the production Mux environment and the transcript cues are not rebuilt locally.

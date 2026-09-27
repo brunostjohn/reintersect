@@ -333,6 +333,7 @@ describe("crons", () => {
 
   it("keeps the agent recovery sweeps, the resource resolver and the video reconcile as local development crons", () => {
     expect(localDevelopmentCrons.map(({ jobId }) => jobId)).toEqual([
+      "recover-backfills",
       "sweep-stale-queued-messages",
       "sweep-pending-task-continuations",
       "sweep-stale-generations",
@@ -352,6 +353,23 @@ describe("crons", () => {
       "0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58 * * * *",
       "0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58 * * * *",
     ]);
+  });
+
+  it("recovers durable backfills every minute in both registries", () => {
+    const entries = [...scheduledCrons, ...localDevelopmentCrons].filter(
+      ({ jobId }) => jobId === "recover-backfills",
+    );
+
+    expect(entries).toHaveLength(2);
+    expect(
+      entries.every(
+        ({ schedulerId, payload, schedule }) =>
+          schedulerId === "recover-backfills-frequent" &&
+          Object.keys(payload).length === 0 &&
+          schedule.pattern ===
+            `${Array.from({ length: 60 }, (_, minute) => minute).join(",")} * * * *`,
+      ),
+    ).toBe(true);
   });
 
   it("scans agent initiations every hour and forces every hour on a manual run", () => {

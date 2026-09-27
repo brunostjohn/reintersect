@@ -20,6 +20,7 @@
 
   const TEAM = {
     id: "team-engineering",
+    createdAt: LINKED_AT,
     name: "Engineering",
     emoji: "⚙️",
     slug: "engineering",

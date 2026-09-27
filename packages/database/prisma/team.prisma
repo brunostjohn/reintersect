@@ -18,6 +18,7 @@ enum PostNotificationPreference {
 model Team {
   id                       String                                  @id @default(cuid())
   name                     String
+  createdAt                DateTime                                @default(now())
   emoji                    String
   slug                     String
   description              String?

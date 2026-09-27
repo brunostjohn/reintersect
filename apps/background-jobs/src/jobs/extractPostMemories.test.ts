@@ -19,9 +19,12 @@ import {
   seedAppConversation,
   seedAppStream,
 } from "@reintersect/zero/test";
-import { Array, Effect, Layer, Option, Redacted, TestClock } from "effect";
+import { Array, Effect, Exit, Layer, Option, Redacted, TestClock } from "effect";
 import { vi } from "vitest";
+import { AddJobError } from "#exports/errors/index";
 import { ExtractPostMemories } from "#jobs/extractPostMemories";
+import { MemoryFollowupsBestEffort } from "#memory/followups";
+import { extractPostMemoriesOnce } from "#memory/postExtraction";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
@@ -335,6 +338,113 @@ describe("ExtractPostMemories", () => {
           coding_conversation: false,
           window_truncated: false,
         });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "finishes bounded backfill extraction without scheduling later replies",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        modelMocks.calls.length = 0;
+        rescheduledPosts.length = 0;
+        yield* TestClock.setTime(EDITED_AT);
+        yield* seedPost();
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: "newer-reply",
+            postId: POST_ID,
+            authorId: FABIA_MEMBER_ID,
+            content: doc("This reply arrived after the backfill started."),
+            createdAt: EDITED_AT,
+            updatedAt: EDITED_AT,
+          },
+        });
+        yield* db.teamMessageBoardPostEvent.create({
+          data: { id: "newer-event", replyId: "newer-reply", rootPostId: POST_ID, sortPath: "a2" },
+        });
+
+        const result = yield* extractPostMemoriesOnce({ postId: POST_ID, cutoff: EXTRACTED_AT });
+        const cursor = yield* db.agentMemoryPostCursor.findUniqueOrThrow({
+          where: { postId: POST_ID },
+        });
+        const memories = yield* db.agentMemory.findMany({ where: { text: MEMORY_TEXT } });
+
+        expect(result.eventsRemain).toBe(false);
+        expect(cursor.lastExtractedSortPath).toBe("a1");
+        expect(cursor.lastExtractedAt).toEqual(EXTRACTED_AT);
+        expect(memories).toHaveLength(1);
+        expect(rescheduledPosts).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "preserves committed backfill memories when every secondary enqueue fails",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const scheduling = yield* MemoryScheduling;
+        const search = yield* SearchSyncScheduler;
+
+        const attempted: string[] = [];
+        const unavailable = (jobId: string) =>
+          Effect.sync(() => attempted.push(jobId)).pipe(
+            Effect.zipRight(Effect.fail(new AddJobError({ jobId, originalError: Option.none() }))),
+          );
+
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedPost();
+        const result = yield* extractPostMemoriesOnce({
+          postId: POST_ID,
+          cutoff: EXTRACTED_AT,
+        }).pipe(
+          Effect.locally(MemoryFollowupsBestEffort, true),
+          Effect.provideService(SearchSyncScheduler, {
+            ...search,
+            scheduleMemorySync: () => unavailable("search"),
+          }),
+          Effect.provideService(MemoryScheduling, {
+            ...scheduling,
+            scheduleProfileRefresh: () => unavailable("profile"),
+            scheduleMemoryClarification: () => unavailable("clarification"),
+            scheduleDerivedPostLinks: () => unavailable("links"),
+          }),
+        );
+        const cursor = yield* db.agentMemoryPostCursor.findUniqueOrThrow({
+          where: { postId: POST_ID },
+        });
+        const memories = yield* db.agentMemory.findMany({ where: { text: MEMORY_TEXT } });
+
+        expect(result.counters.added).toBe(1);
+        expect(result.eventsRemain).toBe(false);
+        expect(memories).toHaveLength(1);
+        expect(cursor.lastExtractedSortPath).toBe("a1");
+        expect(attempted).toEqual(["search", "profile", "clarification", "links"]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "still propagates secondary enqueue failure from ordinary extraction",
+    () =>
+      Effect.gen(function* () {
+        const search = yield* SearchSyncScheduler;
+
+        yield* TestClock.setTime(EXTRACTED_AT);
+        yield* seedPost();
+        const result = yield* extractPostMemoriesOnce({ postId: POST_ID }).pipe(
+          Effect.provideService(SearchSyncScheduler, {
+            ...search,
+            scheduleMemorySync: () =>
+              Effect.fail(new AddJobError({ jobId: "search", originalError: Option.none() })),
+          }),
+          Effect.exit,
+        );
+
+        expect(Exit.isFailure(result)).toBe(true);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

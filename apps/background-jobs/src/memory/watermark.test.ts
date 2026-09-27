@@ -159,6 +159,30 @@ describe("loadMemoryWindow", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("bounds source events and ignores edits after the backfill cutoff", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seedConversation(["a1", "a2", "a3"]);
+      yield* seedCursor({ lastExtractedAt: EXTRACTED_AT, lastExtractedSortPath: "a1" });
+      yield* db.memberAgentConversationUserMessage.update({
+        where: { id: "a1-message" },
+        data: { updatedAt: MODEL_RETURNED_AT },
+      });
+      yield* db.memberAgentConversationUserMessage.update({
+        where: { id: "a3-message" },
+        data: { createdAt: MODEL_RETURNED_AT, updatedAt: MODEL_RETURNED_AT },
+      });
+
+      const window = yield* loadMemoryWindow(CONVERSATION_ID, EDITED_AT);
+
+      expect(window.events.map(({ sortPath }) => sortPath)).toEqual(["a2"]);
+      expect(window.priorEvents.map(({ sortPath }) => sortPath)).toEqual(["a1"]);
+      expect(window.readAt).toEqual(EDITED_AT);
+      expect(window.expectedSortPath).toBe("a1");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("carries the events before the cursor as the prior tail", () =>
     Effect.gen(function* () {
       yield* seedConversation(["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"]);

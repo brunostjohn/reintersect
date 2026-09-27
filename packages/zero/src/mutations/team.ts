@@ -117,6 +117,7 @@ export const teamClientMutators = {
       yield* tx.mutate.team.insert({
         id: teamId,
         name,
+        createdAt,
         slug,
         emoji,
         orgId,

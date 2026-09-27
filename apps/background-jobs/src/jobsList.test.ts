@@ -39,4 +39,11 @@ describe("jobsToConsume", () => {
       expect(consumableJobIds).toContain(id);
     }
   });
+
+  it("keeps Backfill Central available while domain processing is disabled", () => {
+    const consumableJobIds = Array.map(jobsToConsume(false, false), ({ id }) => id);
+
+    expect(consumableJobIds).toContain("run-backfill");
+    expect(consumableJobIds).toContain("recover-backfills");
+  });
 });

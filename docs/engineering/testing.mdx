@@ -7,6 +7,10 @@ description: "Unit, Effect, PGlite, Playwright E2E, and test fixture conventions
 
 Vitest is used for unit tests. Effect tests use `@effect/vitest`. Playwright is used for E2E tests.
 
+`pnpm test:ci` runs package suites sequentially. Each suite keeps its own worker pool; overlapping
+the backend, worker, and Zero pools exhausted the unit-test runner's memory. Keep package
+concurrency at one unless runner memory measurements support increasing it.
+
 ## Test files
 
 - Unit tests are colocated with source as `feature.test.ts`.

@@ -84,6 +84,9 @@ const CODING_SESSIONS = 'SELECT id FROM "AgentCodingSession" WHERE "organization
 
 export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   MIGRATIONS_TABLE,
+  "BackfillRun",
+  "BackfillRunItem",
+  "BackfillRunEvent",
   "account",
   "apikey",
   "twoFactor",

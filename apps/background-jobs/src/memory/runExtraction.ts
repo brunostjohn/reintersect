@@ -21,6 +21,7 @@ import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, pipe } from "effect";
 import { recordExtractionContradictions } from "#memory/contradictions";
 import { attemptMemoryExtraction } from "#memory/extractionGeneration";
+import { scheduleMemoryFollowup } from "#memory/followups";
 import { mirrorScopeOperations } from "#memory/mirrorScopes";
 import { applyNearDuplicates } from "#memory/nearDuplicates";
 import { OPENROUTER_ROUTE } from "#memory/route";
@@ -129,14 +130,20 @@ export const runMemoryExtraction = Effect.fn("memory.runExtraction")(function* <
     ),
   );
   yield* advanceCursor;
-  yield* Effect.forEach(syncIds, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
-    concurrency: 1,
-    discard: true,
-  });
+  yield* Effect.forEach(
+    syncIds,
+    (memoryId) => searchSync.scheduleMemorySync(memoryId).pipe(scheduleMemoryFollowup),
+    {
+      concurrency: 1,
+      discard: true,
+    },
+  );
   yield* Effect.forEach(
     recorded.touchedScopes,
     (scope) =>
-      memoryScheduling.scheduleProfileRefresh({ organizationId, scopeKey: scopeKey(scope) }),
+      memoryScheduling
+        .scheduleProfileRefresh({ organizationId, scopeKey: scopeKey(scope) })
+        .pipe(scheduleMemoryFollowup),
     { concurrency: 1, discard: true },
   );
 

@@ -76,8 +76,9 @@ Agent chat attachments and files published from a coding sandbox keep the R2 pre
 are not `Uploaded`, not `video/*`, in the `"mux"` bucket, or already holding a `muxAssetId`.
 A non-retryable `MuxError` marks the row `Errored`; a retryable one lets BullMQ retry, and
 `onFinalFailure` marks it `Errored`. An `Errored` row without a `muxAssetId` never reached Mux, so
-the `RetryFailedVideoIngests` Retool RPC (`{ dryRun }`, default `true`) re-schedules ingest for
-every such row, for example after the Mux plan's asset cap rejected the creation.
+the `failed-video-ingests` definition in [Backfill Central](/reference/backfill-central) can
+reschedule those rows globally or within selected workspaces, for example after the Mux plan's
+asset cap rejected the creation. Its optional preview does not schedule ingest.
 
 Ingest is scheduled, deduplicated by `ingest-video-to-mux:<fileUploadId>`
 (`videoIngestDeduplication` and `VIDEO_INGEST_JOB_OPTIONS` in
@@ -96,32 +97,25 @@ through the `VideoScheduling` tag (`src/videos/scheduling.ts`, live layer `video
 
 ### Backfilling legacy video file nodes
 
-Videos uploaded before the video node, or through the plain file path, live in posts, replies,
-drafts, and DMs as block `file` nodes over a `FileUpload` with no `VideoAsset`. Composer uploads sit
-in the `"aphrodite"` bucket; `LEGACY_VIDEO_BUCKETS` covers it and `"apollo"`. The
-one-shot `backfill-video-file-nodes` job (`apps/background-jobs/src/jobs/backfillVideoFileNodes.ts`,
-payload `{ organizationId?, dryRun? }`) rewrites each such `file` node into a `video` node
-(`src/videos/fileNodeRewrite.ts`), validates the document, keeps its `updatedAt`, and schedules
-ingest through `VideoScheduling`, which presigns the aphrodite or apollo object for Mux. It is
-idempotent: a converted upload gains a `VideoAsset` once ingest runs, and until then its document no
-longer holds a `file` node for it.
+Videos uploaded before the video node, or through the plain file path, can live in posts, replies,
+drafts, and DMs as block `file` nodes over uploads without a `VideoAsset`. The `video-file-nodes`
+definition in [Backfill Central](/reference/backfill-central) discovers uploaded `video/*` objects in
+`LEGACY_VIDEO_BUCKETS` (`aphrodite` and `apollo`) using a bounded cursor, cutoff, and explicit scope.
 
-Two Retool RPCs run it across every workspace at once. Both select candidates through
-`legacyVideoUploadsWhere` (`apps/background-jobs/src/videos/legacyVideoUploads.ts`), the same filter
-the job pages through, so the count and the run cannot drift:
+The definition reuses `rewriteVideoUploadDocument` from the retained batch job. It validates each
+rewritten document and commits in a Serializable transaction while preserving `updatedAt`. A
+concurrent conflicting write fails instead of silently replacing it. Ingest then follows the normal
+`ingest-video-to-mux` queue policy. The item remains pending until the video has ready playback;
+search updates and transcript extraction continue independently.
 
-- `CountLegacyVideoFileNodes` takes only the optional operator `note` and returns
-  `{ total, byLocation: { Post, PostDraft, Comment, Message }, organizations, byOrganization }`,
-  where `byOrganization` lists `{ organizationId, count }` for the 50 workspaces with the most
-  candidates. It reads upload rows only, never documents.
-- `BackfillVideoFileNodes` takes `{ dryRun }`, which defaults to `true`, and enqueues the job with no
-  `organizationId` under the deduplication id `backfill-video-file-nodes:all`, so a second request
-  while one is queued or running returns that job. It returns `{ jobId, dryRun }`; the `dryRun` is
-  the requested one, so a deduplicated request keeps the queued job's mode.
+Use the generic `StartBackfillRun` RPC with `backfillId: "video-file-nodes"` and either `preview` or
+`execute` mode. Scope can be all product data or one or more workspaces. Preview counts candidates;
+processing rechecks document presence and node eligibility. Progress and failed records are exposed
+through the shared run-detail and item-list RPCs.
 
-Run them in order: count, then `BackfillVideoFileNodes` with the default dry run and read the
-`scanned`, `rewritten`, and `skipped` log, then again with `dryRun: false` to write. Count again
-afterwards; the total reaches zero as ingest creates each `VideoAsset`.
+Retries use the original stored targets and cutoff. The processor recognizes a video node whose
+rewrite already committed, so a failed ingest can resume even though the upload no longer matches
+initial discovery. If the source document or node has been removed, the record is skipped.
 
 ## Lifecycle
 

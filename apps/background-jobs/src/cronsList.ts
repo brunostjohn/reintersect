@@ -103,6 +103,13 @@ const NIGHTLY_TIME_ZONE = "America/Los_Angeles";
 
 const frequentCrons = [
   {
+    jobId: "recover-backfills",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "recover-backfills-frequent",
+  },
+  {
     jobId: "scan-agent-initiations",
     manualRunPayload: { forceAllHours: true },
     opts: NIGHTLY_CRON_OPTIONS,
@@ -308,6 +315,13 @@ export const nightlyCrons = [
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const localDevelopmentCrons = [
+  {
+    jobId: "recover-backfills",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "recover-backfills-frequent",
+  },
   {
     jobId: "sweep-stale-queued-messages",
     opts: NIGHTLY_CRON_OPTIONS,

@@ -15,7 +15,7 @@ import { VideoScheduling } from "#videos/scheduling";
 
 const UPLOAD_PAGE_SIZE = 200;
 
-const LocatedUploadSchema = Schema.Struct({
+export const LocatedUploadSchema = Schema.Struct({
   id: Schema.String,
   fileName: Schema.String,
   fileSize: Schema.Number,
@@ -29,41 +29,40 @@ interface ConvertUploadOptions {
   readonly upload: LocatedUpload;
 }
 
-const rewriteInTransaction = Effect.fn("jobs.backfillVideoFileNodes.rewrite")(function* ({
-  dryRun,
-  upload,
-}: ConvertUploadOptions) {
-  const loaded = yield* loadLocatedDocument(upload);
-  const candidate = Option.flatMap(loaded, (located) =>
-    Option.map(rewriteVideoFileNodes({ document: located.content, upload }), (content) => ({
-      ...located,
-      content,
-    })),
-  );
+export const rewriteVideoUploadDocument = Effect.fn("jobs.backfillVideoFileNodes.rewrite")(
+  function* ({ dryRun, upload }: ConvertUploadOptions) {
+    const loaded = yield* loadLocatedDocument(upload);
+    const candidate = Option.flatMap(loaded, (located) =>
+      Option.map(rewriteVideoFileNodes({ document: located.content, upload }), (content) => ({
+        ...located,
+        content,
+      })),
+    );
 
-  if (Option.isNone(candidate)) return Option.none<Option.Option<string>>();
+    if (Option.isNone(candidate)) return Option.none<Option.Option<string>>();
 
-  const document = candidate.value;
-  const valid = yield* validateTiptapDocument({
-    type: document.contentType,
-    document: document.content,
-  }).pipe(
-    Effect.as(true),
-    Effect.catchTag("ParseError", () =>
-      Effect.logWarning("Skipped a video file node rewrite that failed validation", {
-        fileUploadId: upload.id,
-        location: upload.location,
-        locationId: upload.locationId,
-      }).pipe(Effect.as(false)),
-    ),
-  );
+    const document = candidate.value;
+    const valid = yield* validateTiptapDocument({
+      type: document.contentType,
+      document: document.content,
+    }).pipe(
+      Effect.as(true),
+      Effect.catchTag("ParseError", () =>
+        Effect.logWarning("Skipped a video file node rewrite that failed validation", {
+          fileUploadId: upload.id,
+          location: upload.location,
+          locationId: upload.locationId,
+        }).pipe(Effect.as(false)),
+      ),
+    );
 
-  if (!valid) return Option.none<Option.Option<string>>();
+    if (!valid) return Option.none<Option.Option<string>>();
 
-  yield* saveLocatedDocument({ document, upload }).pipe(Effect.unless(() => dryRun));
+    yield* saveLocatedDocument({ document, upload }).pipe(Effect.unless(() => dryRun));
 
-  return Option.some(document.postId);
-});
+    return Option.some(document.postId);
+  },
+);
 
 const logScheduleFailure = (fileUploadId: string) => (cause: unknown) =>
   Effect.logWarning("Failed to schedule the follow-up of a video file node rewrite", {
@@ -79,7 +78,7 @@ const convertUpload = Effect.fn("jobs.backfillVideoFileNodes.upload")(function* 
   const videos = yield* VideoScheduling;
   const search = yield* SearchSyncScheduler;
 
-  const converted = yield* db.$transaction(rewriteInTransaction({ dryRun, upload }));
+  const converted = yield* db.$transaction(rewriteVideoUploadDocument({ dryRun, upload }));
 
   if (Option.isNone(converted) || dryRun) return Option.isSome(converted);
 

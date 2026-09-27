@@ -2,9 +2,11 @@ import type { FeatureFlagNames } from "@reintersect/effect/services";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { PosthogService } from "@reintersect/effect/services";
-import { Config, Effect, Option } from "effect";
+import { Config, Effect, FiberRef, Option } from "effect";
 
 export const AGENT_MEMORY_FLAG = "agent-memory";
+
+export const MemoryFeatureGateOverride = FiberRef.unsafeMake(false);
 
 const inPlaywright = Config.boolean("IN_PLAYWRIGHT").pipe(Config.withDefault(false), Effect.orDie);
 
@@ -58,6 +60,7 @@ export const evaluateOrganizationFlag = Effect.fn("memory.flag.organization")(fu
   options: OrganizationFlagOptions,
 ) {
   if (yield* inPlaywright) return false;
+  if (yield* FiberRef.get(MemoryFeatureGateOverride)) return true;
 
   return yield* Effect.if(dev, {
     onTrue: () => Effect.succeed(true),

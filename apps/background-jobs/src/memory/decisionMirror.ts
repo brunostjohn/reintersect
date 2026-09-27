@@ -14,6 +14,7 @@ import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, pipe } from "effect";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
+import { scheduleMemoryFollowup } from "#memory/followups";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 
@@ -168,11 +169,13 @@ export const mirrorDecisionMemory = Effect.fn("memory.decisionMirror.run")(funct
     .findUnique({ where: { id: decisionId }, select: DECISION_SELECT })
     .pipe(Effect.map(Option.fromNullable));
 
-  if (Option.isNone(found)) return;
+  if (Option.isNone(found)) return { status: "skipped" as const, reason: "source_removed" };
 
   const decision = found.value;
 
-  if (decision.post.id !== postId || decision.post.currentDecisionId !== decisionId) return;
+  if (decision.post.id !== postId || decision.post.currentDecisionId !== decisionId) {
+    return { status: "skipped" as const, reason: "decision_replaced" };
+  }
 
   const organizationId = decision.post.team.orgId;
   const enabled = yield* memoryEnabled({
@@ -181,7 +184,9 @@ export const mirrorDecisionMemory = Effect.fn("memory.decisionMirror.run")(funct
   });
 
   if (!enabled) {
-    return yield* logMemoryOff({ job: "mirror-decision-memory", organizationId });
+    yield* logMemoryOff({ job: "mirror-decision-memory", organizationId });
+
+    return { status: "skipped" as const, reason: "feature_disabled" };
   }
 
   const scope: MemoryScope = { kind: "circle", organizationId, teamId: decision.post.teamId };
@@ -198,13 +203,20 @@ export const mirrorDecisionMemory = Effect.fn("memory.decisionMirror.run")(funct
     ...recorded.superseded.map(({ previousId: supersededId }) => supersededId),
   ]);
 
-  yield* Effect.forEach(syncIds, (memoryId) => searchSync.scheduleMemorySync(memoryId), {
-    concurrency: 1,
-    discard: true,
-  });
+  yield* Effect.forEach(
+    syncIds,
+    (memoryId) => searchSync.scheduleMemorySync(memoryId).pipe(scheduleMemoryFollowup),
+    {
+      concurrency: 1,
+      discard: true,
+    },
+  );
   yield* memoryScheduling
     .scheduleProfileRefresh({ organizationId, scopeKey: scopeKey(scope) })
-    .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(recorded.touchedScopes)));
+    .pipe(
+      scheduleMemoryFollowup,
+      Effect.when(() => Array.isNonEmptyReadonlyArray(recorded.touchedScopes)),
+    );
 
   const finishedAt = yield* Clock.currentTimeMillis;
   const operation = mirrorOperation(recorded);
@@ -230,4 +242,15 @@ export const mirrorDecisionMemory = Effect.fn("memory.decisionMirror.run")(funct
           }),
     }),
   );
+
+  return {
+    status: "succeeded" as const,
+    metrics: {
+      added: recorded.added.length,
+      blockedByForget: recorded.blockedByForget,
+      droppedSecret: recorded.droppedSecret,
+      skippedDuplicate: recorded.skippedDuplicate,
+      superseded: recorded.superseded.length,
+    },
+  };
 });

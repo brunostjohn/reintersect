@@ -1,0 +1,192 @@
+---
+title: "Backfill Central"
+description: "Define, preview, run, and recover workspace or product-wide backfills through generic Retool RPCs."
+---
+
+Backfill Central runs developer-defined maintenance operations in the existing worker. The static
+registry owns each backfill's parameters, discovery, processing, and completion boundary. Retool
+uses one catalog and seven generic RPCs for every definition.
+
+The [Retool agent handoff](/handovers/backfill-central-retool-prompt) contains the complete website
+brief, transport examples, response fields, polling behavior, and acceptance checks.
+
+## Available definitions
+
+| ID | Primary completion | Maximum concurrency |
+| --- | --- | --- |
+| `page-renders` | Missing PDF/iWork preview pages are persisted and their contiguous rendered count advances. | 2 |
+| `image-transforms` | Attachment derivatives or entity image stamps are persisted, including eligible custom emoji captions. | 2 |
+| `video-file-nodes` | The document rewrite is committed and the video has ready playback. | 1 |
+| `failed-video-ingests` | A previously failed ingest reaches ready playback or terminal failure. | 2 |
+| `agent-memory` | Selected decision, conversation, and optional post source windows finish persisting memories. | 2 |
+
+All definitions currently accept `{}` except `agent-memory`, whose `includePosts` and
+`overrideFeatureGates` booleans default to `false`. The override applies only to the run's feature
+gates. Source deletion, privacy, forgetting, repository access, and domain eligibility protections
+still apply. Search indexing, memory profiles, and video transcripts follow their ordinary worker
+lifecycle after primary completion.
+
+## Scope and preview
+
+Scope is either `{ "kind": "all" }` or
+`{ "kind": "workspaces", "workspaceIds": ["workspace-id"] }`. Workspace scope accepts one or more
+existing IDs. There is no implicit workspace selected from the operator's account. Image runs also
+include selected workspaces' members' shared avatars, once per user. A shared avatar can appear in
+multiple workspace totals; the run total counts it once.
+
+Discovery uses a fixed run cutoff and pages records created at or before that time. Persisted
+targets and cursors survive worker restarts. Eligibility is checked again before processing; rows
+deleted, replaced, or completed in the meantime can be skipped. Memory extraction also bounds its
+source events at the cutoff so active conversations cannot extend a run indefinitely.
+
+Preview is an asynchronous run using the same discovery path. It records candidate IDs, counts,
+and known skip reasons without executing primary work or paid processing. Candidate counts are
+not a guarantee of eventual writes: processing can detect further skips. Execution after preview
+creates a separate run with a fresh cutoff. Preview is optional.
+
+## Generic Retool API
+
+Every RPC takes one required JSON argument named `request`; pass an object, not a JSON string.
+The existing Retool resource permissions control access. Start and control actions require the
+authenticated caller's email from Retool context, which the server records as the audit actor.
+Do not accept a caller-supplied actor or workspace identity in its place.
+
+Responses use `{ "success": true, "data": ... }` or
+`{ "success": false, "error": { "code": "...", "message": "...", "runId": "optional" } }`.
+Handle transport failures separately.
+
+| RPC | `request` fields | Successful `data` |
+| --- | --- | --- |
+| `ListBackfills` | `{}` | Array of `id`, `version`, `title`, `description`, `completion`, `parameterSchema`, and `limits`. |
+| `ListBackfillWorkspaces` | Optional `search`, `after`, `limit`. | `{ items: [{ id, name, slug }], nextCursor }`. |
+| `StartBackfillRun` | `backfillId`, `mode`, `scope`, `parameters`, `requestId`; optional `limits`, `note`. | `{ runId, status }`. |
+| `ListBackfillRuns` | Optional `backfillId`, `workspaceId`, `mode`, `status`, `after`, `limit`. | `{ items, nextCursor }`, newest runs first. Workspace filters include all-product runs. |
+| `GetBackfillRun` | `runId`. | Scope, parameters, cutoff, limits, state, counts, workspace totals, times, safe errors, `availableActions`, and the latest 50 audit events. |
+| `ListBackfillRunItems` | `runId`; optional `workspaceId`, `status`, `after`, `limit`. | `{ items, nextCursor }` with safe target IDs, outcomes, metrics, and failure codes; no source bodies or internal checkpoints. |
+| `ControlBackfillRun` | `runId`, `action`; `limits` for `update_limits`, `requestId` for `retry_failed`. | `{ runId, status }`; retries return a new linked run. |
+
+Pagination limits default to 50 and accept 1–100. Pass `nextCursor` back as `after`; null ends the
+list. Workspace search accepts at most 256 characters. Run notes accept at most 2,000 characters.
+Request IDs accept 1–128 characters.
+
+```json
+{
+  "request": {
+    "backfillId": "image-transforms",
+    "mode": "preview",
+    "scope": { "kind": "workspaces", "workspaceIds": ["workspace-id"] },
+    "parameters": {},
+    "limits": { "concurrency": 2, "itemsPerMinute": 60 },
+    "requestId": "client-generated-uuid"
+  }
+}
+```
+
+Use `mode: "execute"` to perform the work. Reuse the same request ID for network retries or a
+duplicate click on the same intentional action. Reusing it with different inputs returns
+`BackfillConflict`. Each definition has at most one unfinished execution run, including paused
+runs; previews and different definitions can coexist. A conflict can return the existing run ID.
+
+Expected error codes are `BackfillInvalidRequest`, `BackfillNotFound`, `BackfillConflict`,
+`BackfillVersionMismatch`, and `BackfillUnavailable`. The envelope's message is safe to display.
+Refresh after a control conflict; retain the request ID when retrying an unavailable transport.
+
+## Progress, controls, and recovery
+
+Run states are `queued`, `running`, `pausing`, `paused`, `cancelling`, `cancelled`, `completed`,
+`completed_with_errors`, and `failed`. The last four are terminal. Item states are `pending`,
+`running`, `waiting`, `succeeded`, `skipped`, `failed`, and `cancelled`. A queued child job is
+`waiting`, not completed. Individual terminal failures do not stop other records.
+
+`GetBackfillRun.total` is null until discovery completes. Show discovery and counts until then;
+afterwards compute progress from terminal records and the known total. `availableActions` is the
+authority for enabled controls.
+
+| Action | Behavior |
+| --- | --- |
+| `pause` | Stops new admissions; active records finish primary processing before the run becomes `paused`. |
+| `resume` | Continues the same run, cutoff, and checkpoints. |
+| `cancel` | Stops admissions, waits for active records, and cancels untouched targets. Committed output stays in place. |
+| `retry_failed` | Creates a linked run from only failed stored targets, preserving scope, parameters, cutoff, limits, and recovery checkpoints. Requires a fresh request ID. |
+| `update_limits` | Requires both `concurrency` and `itemsPerMinute`; affects subsequent admissions. |
+
+Concurrency defaults to the catalog maximum. Admission defaults to 60 records/minute and accepts
+1–600. The rate counts records started, not every provider call within a record. Lowering limits
+does not interrupt active work, and normal domain queue congestion can reduce throughput.
+
+`run-backfill` owns the run loop under the existing renewed Redis mutex. PostgreSQL persists the
+run, discovered targets, outcomes, and checkpoints; BullMQ owns worker delivery.
+`recover-backfills` runs every minute in local and deployed registries to enqueue unfinished runs
+whose dispatch was interrupted. Stable queue IDs and idempotent handlers make repeated delivery
+safe. Media checkpoints store the actual returned child job ID, including deduplicated IDs, and
+inspect both its state and persisted output. Terminal child failures do not receive another
+automatic domain retry budget. Central child jobs retain their completed or failed queue records
+for two days, beyond the 24-hour pending-item deadline.
+
+A failed record can be retried through a linked run even if its partial write changed the original
+discovery predicate, such as a rewritten video awaiting ingest. Incompatible definition versions
+cannot resume or retry. Infrastructure failure that prevents further work produces `failed` with
+safe errors. Processing calls have a 30-minute timeout; a started record still pending after 24
+hours fails with `processing_timeout`.
+
+If a run fails before discovery completes, `retry_failed` includes only failed targets that were
+already persisted. Start a new ordinary execution run to discover the remaining dataset.
+
+## Add a definition
+
+Definitions live under `apps/background-jobs/src/backfills/central`. Add one `defineBackfill`
+declaration and a static entry in `registry.ts`; no new Retool RPC or website screen is required.
+
+1. Supply a stable ID, integer version, title, description, primary completion sentence,
+   `maxConcurrency`, and an annotated `Schema.Struct` for parameters. `defineBackfill` exports its
+   JSON Schema and rejects excess parameter fields. Increment the version when persisted targets,
+   checkpoints, or parameter semantics become incompatible.
+2. Implement `discover({ scope, cutoff, parameters, cursor })` as an Effect returning
+   `{ items, nextCursor }`. A target is `{ kind, id, workspaceIds, attributes }`; its run identity is
+   `kind:id`. Use bounded pages and stable keyset ordering. The cursor is `{ phase, after }` or null.
+   Advance past scanned rows even when filtering them out, and return null only when discovery is
+   finished. Store IDs and small safe attributes, never document bodies or credentials. A known
+   preview skip reason can be carried as `attributes.skipReason`.
+3. Implement `process({ scope, cutoff, parameters, target, checkpoint, itemId, runId })`. Recheck
+   existence, scope, and eligibility; reuse existing domain operations and idempotent writes.
+   Return `succeeded` with optional numeric metrics only after primary output exists, `skipped`
+   with a safe reason, or `pending` with a JSON checkpoint. Use `BackfillItemFailed({ code })` for
+   terminal record failures. Preserve defects and infrastructure failures for the runner.
+4. Provide additional services through `WorkerDependenciesLive` if necessary, then test all-product,
+   single-workspace, and multiple-workspace discovery; cutoff and deletion behavior; replay;
+   partial completion; and retry. Verify the unchanged catalog and RPCs expose the definition.
+
+Keep domain retry budgets in their existing queue options. For queued processing, use stable
+per-item dispatch identities, persist the returned queue ID, and verify domain output before
+success. A retry item receives a new item ID; preserve recovery state while allowing a failed
+child job to be dispatched again.
+
+Memory source operations persist their primary output before secondary indexing/profile jobs.
+Failures to enqueue those follow-ups are logged through the shared memory follow-up helper;
+they do not turn committed memory output into failed primary work. This behavior is scoped to
+Central through `MemoryFollowupsBestEffort`; ordinary memory workers retain their enqueue-failure
+behavior. Existing domain analytics remain at their committed boundaries; Central
+preserves `agent_memory_backfill_completed` on finished execution runs. Its internal controls use
+the audit event table and add no new product events.
+
+## Local validation and rollout
+
+Use the worktree stack for service-backed verification:
+
+```sh
+pnpm stack exec -- pnpm --filter @reintersect/background-jobs exec vitest run src/backfills/central
+pnpm --filter @reintersect/background-jobs typecheck
+```
+
+The existing `db:backfill:page-renders` and `db:backfill:image-transforms` package scripts now create
+all-product execution runs through Central and log the run ID. They need the stack's database and
+Redis endpoints; run them through `pnpm stack exec --` only when execution is intended.
+
+Apply migration `20261008120300_backfill_central` before deploying the worker. It creates the
+server-only run tables and adds `Team.createdAt` for bounded circle-image discovery. Then deploy
+the worker, refresh the Retool resource schema, and cut the website over to the seven generic RPCs.
+The old bespoke backfill RPCs have been removed. Scheduled image/video reconciliation continues.
+
+Production rollout and production backfill execution have not been performed as part of this
+implementation. Build the Retool website from the [handoff](/handovers/backfill-central-retool-prompt)
+after the migration and worker are available in its selected environment.

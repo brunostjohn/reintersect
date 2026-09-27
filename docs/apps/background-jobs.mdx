@@ -23,15 +23,14 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/lib/jobs/activeJobs.ts` | Count of the jobs a worker is running, read by the drain. |
 | `src/lib/notifications` | Notification creation helpers. |
 | `src/assets` | Asset derivation for the `assets` search index: thumbnails, PDF text, captions, and OCR. Also `readModelInputImage` for model-bound images. |
-| `src/backfills` | One-shot CLIs that enqueue a backfill job. Each is a `db:backfill:*` package script. |
+| `src/backfills` | Backfill Central definitions and durable execution, plus maintenance CLIs. |
 | `src/jobs/transformImage` | The `transform-image` job core: target loading, ladder rendering, and guarded writes. |
 | `src/services/imageTransform.ts` | `SharpImageTransformLive`, the sharp encoder behind the `ImageTransform` tag. |
 | `src/services/circleBookmarks.ts` | Loads a circle's sidebar bookmarks as folder-grouped links, behind `ListCircleBookmarks` and the execute-run `## Circle bookmarks` section. |
 | `src/videos` | Video ingest, transcript persistence, the `VideoScheduling` tag, and the `reconcile-video-assets` helpers. |
 | `src/services/videoMedia.ts` | `VideoMedia`, the capped frame and rendition downloader over `Mux`. |
 | `src/retoolRpc` | Retool RPC transport and schema helpers. |
-| `src/rpcs` | Retool RPC implementations: waitlist, agent memory backfill, the image transform backfill and backlog, and the page render backfill and backlog. |
-| `src/rpcs` | Retool RPC implementations: waitlist, agent memory backfill, the image transform backfill and backlog, and the legacy video file node count and backfill. |
+| `src/rpcs` | Waitlist RPCs and the seven generic Backfill Central RPCs. |
 | `src/exports/index.ts` | Package export surface. |
 | `src/exports/boundary.test.ts` | Guards the export surface against reaching entrypoint-private modules. |
 
@@ -98,6 +97,22 @@ reaper's job rather than BullMQ's, and because replaying a model turn costs more
 once. The notification worker in `src/services/notificationWorker.ts` still runs on BullMQ's
 defaults.
 
+## Backfill Central
+
+[Backfill Central](/reference/backfill-central) exposes discovery, previews, durable execution,
+progress, controls, and recovery through seven generic Retool RPCs. Definitions cover page renders,
+image transforms, video file-node rewrites, failed video ingests, and agent memory; each supports
+all-product or selected-workspace scope.
+
+`run-backfill` executes persisted runs under a renewed Redis mutex. `recover-backfills` runs every
+minute in both local and deployed cron registries. `BackfillRunnerLive` captures the worker's
+existing domain services; `BackfillSchedulingLive` dispatches stable run IDs. The three ledger
+tables remain outside Zero. Apply their migration before deploying this worker revision.
+
+The old per-backfill Retool RPCs are removed. The page-render and image-transform CLI scripts now
+create Central runs and log run IDs. Scheduled image and video reconciliation retain their existing
+jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt) for the generic UI.
+
 ## Registered jobs
 
 `src/jobsList.ts` is the source of truth; this list mirrors its `jobs` array.
@@ -141,6 +156,7 @@ defaults.
 - `RecordUserConvertedInMarketing`
 - `RecordUserCreatedWorkspaceInMarketing`
 - `RecordUserSignupInMarketing`
+- `RecoverBackfills`
 - `ReExtractEditedMessage`
 - `RefreshIntegrationTokens`
 - `RefreshMemoryProfile`
@@ -162,6 +178,7 @@ defaults.
 - `RemoveWorkspaceMemberNotifications`
 - `RetractMemories`
 - `RevokePersonalCommandEnvironments`
+- `RunBackfill`
 - `RunGeneration`
 - `RunRepositorySetup`
 - `SaveCodingCaches`
@@ -400,7 +417,7 @@ The blurhash is four by three components from a 32 px RGBA sample. Rungs resize 
 a square of the rung's size without upscaling. `readRgba` returns raw RGBA pixels fitted inside
 `maxSize` without upscaling.
 
-`ReconcileImageTransforms` (`reconcile-image-transforms`, concurrency 1) is the backfill and the
+`ReconcileImageTransforms` (`reconcile-image-transforms`, concurrency 1) remains the nightly
 safety net. Its payload is `{ drain }`, defaulting to `false`. The nightly cron sends
 `{ drain: false }`: one pass that schedules up to 500 `Uploaded` uploads whose MIME type is in
 `TRANSFORMABLE_MIME_TYPES` (the raster types plus `application/pdf`), starts with
@@ -411,21 +428,15 @@ not an external URL, and unstamped. The same pass runs the caption backfill as t
 `customEmojiCaptions` group (see "Custom emoji captions" below). `{ drain: true }` walks every group by
 an id keyset cursor, pass after pass, until a pass schedules nothing. There is no boot run.
 
-The drain is started from Retool or the CLI, and both enqueue it with the deduplication id
-`reconcile-image-transforms:drain`, so a second request while one is queued or running returns the
-same job:
+Manual image maintenance uses the `image-transforms` definition in
+[Backfill Central](/reference/backfill-central), through `StartBackfillRun`, previews, and the
+shared run-detail RPCs. It includes workspace logos, circle images, members' shared avatars, uploaded
+files, and eligible custom emoji captions. Shared avatars are deduplicated by user ID, and removed
+emoji are excluded. Completion waits for persisted transforms and eligible captions.
 
-- The `EnqueueImageTransformBackfill` Retool RPC takes no arguments and returns
-  `{ success, jobId }`.
-- `pnpm --filter @reintersect/background-jobs db:backfill:image-transforms` runs
-  `src/backfills/imageTransformsCli.ts` against Redis and logs the job id.
-
-The `GetImageTransformBacklog` Retool RPC reports progress without scanning rows. It returns
-`ladderRevision`, `uploads` (`Uploaded` transformable uploads, PDFs included, counted as `untransformed`, `pending`,
-`completedCurrent`, `completedStale`, `skipped`, and `failed`, where `completedStale` is `Completed`
-below the current revision), `unstamped` (orgs, teams, users, and custom emoji that reconcile
-would still schedule), and `uncaptioned.customEmojis` (custom emoji the caption backfill would still
-schedule).
+`pnpm stack exec -- pnpm --filter @reintersect/background-jobs db:backfill:image-transforms`
+creates an all-product Central execution run and logs its run ID. It needs both database and Redis
+access. Use preview mode through Retool to inspect candidates without starting transforms.
 
 Model-bound images use the `jpeg` rung. `readModelInputImage` in `src/assets/modelInputImage.ts`
 reads `{orgId}/variants/{id}/w{min(1536, width)}.jpeg` when the upload is a `Completed` raster;
@@ -451,63 +462,26 @@ own key and route; the variant ladder does not replace it.
 
 ### Page render backfill
 
-PDF and iWork uploads transformed before later pages were rendered eagerly kept
-`renderedPageCount = 0` with a `Completed` ladder, because the ladder revision did not change and
-`ReconcileImageTransforms` never schedules them again. `BackfillPageRenders`
-(`backfill-page-renders`, `src/jobs/backfillPageRenders.ts`, concurrency 1) renders their missing
-eager pages through `PageRender.ensurePageRender`.
+PDF and iWork uploads transformed before eager later-page rendering can have a completed image
+ladder with missing page variants. The `page-renders` definition in
+[Backfill Central](/reference/backfill-central) fills those pages through `PageRender.ensurePageRender`.
 
-Each run reads one batch of up to 100 `fileUploads` matching `PAGE_RENDER_BACKFILL_WHERE`:
-`TRANSFORMABLE_UPLOAD_WHERE` (so `status = Uploaded` and the same MIME type and file name filter as
-the reconcile job), `transformStatus = Completed`, `fileSize <= DERIVATION_MAX_BYTES`,
-`pageCount > 1`, and `renderedPageCount < RENDERED_PAGES_MAX`, ordered by `createdAt` then `id`
-ascending. `pendingPageIndexes` then keeps the rows whose `filePreviewKind` has rendered pages (PDF
-and iWork) and lists pages `renderedPageCount` through `min(pageCount, RENDERED_PAGES_MAX) - 1`;
-Prisma cannot compare two columns, so the `min(pageCount, 12)` bound is applied in code. Pages of
-one file render in order, so each success extends the contiguous `renderedPageCount`, and two files
-render at a time. `PageRenderUnsupportedError` logs `Skipped page renders for a file without
-renderable pages` and any other failure logs `Could not backfill the page renders of a file`, both
-with the file id; neither fails the job. The span and the `Backfilled attachment page renders` log
-carry counts only (`scanned`, `files`, `pages`, `unsupported`, `failed`, `continues`).
+Discovery pages uploads by ID with the run's creation cutoff and workspace scope. It uses
+`PAGE_RENDER_BACKFILL_WHERE` and filters with `pendingPageIndexes`, preserving the scan cursor even
+when a page contains no unfinished files. Eligible uploads are uploaded and transformed, within
+`DERIVATION_MAX_BYTES`, have more than one page, and need pages below `RENDERED_PAGES_MAX` (12).
+Each file's missing pages render in order so `renderedPageCount` remains contiguous. Two files may
+run concurrently; unsupported or deleted files are skipped, and other terminal failures remain
+visible as failed items. Success requires the completed page count to be persisted.
 
-When a batch comes back full, the job enqueues the next batch through the
-`PageRenderBackfillScheduler` tag (`src/services/pageRenderBackfillScheduling.ts`, live layer in
-`pageRenderBackfillScheduler.ts`) with payload `{ after: { createdAt, id } }`, the keyset cursor of
-the batch's last row, `removeOnFail: true`, and the deduplication id
-`backfill-page-renders:drain:<last id>`. The continuation cannot reuse the start id: BullMQ holds a
-deduplication id until its job completes or fails, so a re-enqueue from inside the running job under
-the same id would be dropped. The cursor also moves the drain past files that keep failing, so a
-batch of broken files cannot loop. One enqueue therefore drains the whole backlog, a batch at a time.
-There is no cron: new uploads render their pages in the transform job.
+`pnpm stack exec -- pnpm --filter @reintersect/background-jobs db:backfill:page-renders` creates an
+all-product Central execution run and logs its run ID. Retool uses the generic catalog, preview,
+start, progress, and control RPCs. There is no page-render cron: new uploads render pages during
+image transformation.
 
-The drain is started from Retool or the CLI with `PAGE_RENDER_DRAIN_REQUEST`: payload `{}`,
-deduplication id `backfill-page-renders:drain`, and `removeOnFail: true`, so a second request while
-the first batch is queued or running returns the same job:
-
-- The `EnqueuePageRenderBackfill` Retool RPC takes an optional operator `note` and returns
-  `{ success, jobId }`.
-- `pnpm --filter @reintersect/background-jobs db:backfill:page-renders` runs
-  `src/backfills/pageRendersCli.ts` against Redis and logs the job id.
-
-The `GetPageRenderBacklog` Retool RPC takes an optional `note` and returns `renderedPagesMax`
-(`RENDERED_PAGES_MAX`, 12), `files` (uploads the backfill would still render), and `pages` (the
-pages it would still render across them). It reads the same predicate and `pendingPageIndexes`, so
-unlike `GetImageTransformBacklog` it loads the candidate rows (id, dates, name, MIME type, and page
-counts) rather than counting in SQL.
-
-Operating it:
-
-- **Purpose.** Fill in the eager page renders (the 320 `webp` and 1536 `jpeg` rungs for pages up to
-  12) of documents uploaded before eager page rendering, so their previews and agent page reads hit
-  the cache and `renderedPageCount` reflects them.
-- **Permissions.** Both RPCs run with the worker's own database and Redis access. Retool RPC has no
-  per-RPC authorization, so access is whatever the Retool resource and its users are granted; anyone
-  who can run `EnqueueImageTransformBackfill` can run these.
-- **Rollback.** There is nothing to roll back. `ensurePageRender` is idempotent: it reuses a cached
-  page rung when one exists, writes page variants under their deterministic keys, and only ever
-  raises `renderedPageCount` by one when the stored count equals the page. Stopping the drain
-  midway leaves correct, partially extended counts; enqueueing again resumes from the start and
-  skips the files already complete.
+`ensurePageRender` reuses cached page variants and writes deterministic keys. Pause and cancel keep
+completed pages; resume continues the same run. The older `backfill-page-renders` batch job remains
+registered for already-queued continuations, but manual launchers now route through Central.
 
 ### Custom emoji captions
 
@@ -550,7 +524,8 @@ it is off, the job skips with `captioning-disabled` and the backfill schedules n
 `ReconcileImageTransforms` pass as the `customEmojiCaptions` group. It schedules up to 500 emoji
 matching `UNCAPTIONED_CUSTOM_EMOJI_WHERE` (transformed, never captioned, not removed), oldest first
 on the nightly pass and by id keyset on a drain, with scheduling concurrency 10.
-`GetImageTransformBacklog` counts the same predicate as `uncaptioned.customEmojis`.
+Backfill Central includes eligible uncaptioned emoji in its `image-transforms` discovery and waits
+for `captionedAt` before completing those targets.
 
 ## Links and references
 
@@ -1596,24 +1571,21 @@ The worker owns the Mux side of [Video](/architecture/video) that does not run i
 | `IngestVideoToMux` (`ingest-video-to-mux`) | `{ fileUploadId }` | Concurrency 2. Copies an agent-bucket video to Mux: presigns the R2 object for six hours, upserts `VideoAsset { status: "Preparing" }`, calls `createAssetFromUrl` once, stores `muxAssetId`, and applies the returned snapshot. Skips uploads that are not `Uploaded` `video/*` outside the `"mux"` bucket, or that already have a Mux asset; an `Errored` row without a `muxAssetId` is ingested again. A non-retryable `MuxError` marks the row `Errored` and captures `video_asset_failed` (`stage: "ingest"`); `onFinalFailure` marks it `Errored`. Enqueued with `VIDEO_INGEST_JOB_OPTIONS` (five attempts, exponential from 5 s with jitter) and the deduplication id `ingest-video-to-mux:<fileUploadId>`. |
 | `FetchVideoTranscript` (`fetch-video-transcript`) | `{ fileUploadId, trackId }` | Concurrency 2. Downloads the signed VTT for the generated track, parses it with `parseWebVtt`, and replaces the `VideoAssetTranscriptCue` rows, sets `transcriptStatus: "Ready"`, and resets the derivative's `derivationRevision` in one transaction, then schedules an asset sync. Retrieves and applies the asset first when the row has no playback id. Mux calls use `MUX_READ_RETRY` and a two-minute timeout. A non-retryable `MuxError` marks the transcript `Failed` and captures `video_transcript_failed`; `onFinalFailure` marks it `Failed` without an event. Enqueued with `VIDEO_TRANSCRIPT_JOB_OPTIONS` (three attempts, exponential from 30 s) and the deduplication id `video-transcript:<fileUploadId>:<trackId>`. |
 | `ReconcileVideoAssets` (`reconcile-video-assets`) | `{}` | Concurrency 1, every two minutes. Polls Mux for stuck uploads, stuck assets, and pending transcripts, times out rows past their limits, and schedules ingest for orphaned agent videos. Up to 50 rows per category, concurrency 2, per-row isolation. See [Reconcile cron](/architecture/video#reconcile-cron). |
-| `BackfillVideoFileNodes` (`backfill-video-file-nodes`) | `{ organizationId?, dryRun? }` | Concurrency 1, enqueued by the `BackfillVideoFileNodes` Retool RPC across every workspace. Pages 200 at a time by id through `Uploaded` `video/*` uploads in the `"aphrodite"` or `"apollo"` bucket that sit in a post, reply, draft, or DM and have no `VideoAsset` (every workspace without `organizationId`). Per upload, in one transaction, rewrites each block `file` node for that id into a `video` node (`durationMs` and `aspectRatio` null), validates the document for its content type, and writes it back with its `updatedAt` kept; a document that fails validation is skipped with a warning. Then schedules `ingest-video-to-mux` and, for posts and replies, the post search sync; scheduling failures are logged per upload. `dryRun` writes and schedules nothing. Logs `scanned`, `rewritten`, and `skipped`. See [Backfilling legacy video file nodes](/architecture/video#backfilling-legacy-video-file-nodes). |
+| `BackfillVideoFileNodes` (`backfill-video-file-nodes`) | `{ organizationId?, dryRun? }` | Retained batch job, concurrency 1. Manual runs now use the Central `video-file-nodes` definition, which reuses its document rewrite operation. Pages 200 at a time by id through `Uploaded` `video/*` uploads in the `"aphrodite"` or `"apollo"` bucket that sit in a post, reply, draft, or DM and have no `VideoAsset` (every workspace without `organizationId`). Per upload, in one transaction, rewrites each block `file` node for that id into a `video` node (`durationMs` and `aspectRatio` null), validates the document for its content type, and writes it back with its `updatedAt` kept; a document that fails validation is skipped with a warning. Then schedules `ingest-video-to-mux` and, for posts and replies, the post search sync; scheduling failures are logged per upload. `dryRun` writes and schedules nothing. Logs `scanned`, `rewritten`, and `skipped`. See [Backfilling legacy video file nodes](/architecture/video#backfilling-legacy-video-file-nodes). |
 
-| Retool RPC | Payload | Behavior |
-| --- | --- | --- |
-| `CountLegacyVideoFileNodes` (`src/rpcs/countLegacyVideoFileNodes.ts`) | `{ note? }` | Read-only. Groups the job's candidates (`legacyVideoUploadsWhere` in `src/videos/legacyVideoUploads.ts`, shared with the job) by location and member, and returns `{ total, byLocation: { Post, PostDraft, Comment, Message }, organizations, byOrganization }` with the top 50 workspaces by count. Loads no documents. |
-| `BackfillVideoFileNodes` (`src/rpcs/backfillVideoFileNodes.ts`) | `{ dryRun? }`, default `true` | Enqueues `backfill-video-file-nodes` for every workspace through `BackgroundJobs` with the deduplication id `backfill-video-file-nodes:all`, so a second request while one is queued or running returns that job. Returns `{ jobId, dryRun }`. |
-| `RetryFailedVideoIngests` (`src/rpcs/retryFailedVideoIngests.ts`) | `{ dryRun? }`, default `true` | Finds every `VideoAsset` that is `Errored` with no `muxAssetId`, across every workspace, and schedules `ingest-video-to-mux` for each through `VideoScheduling`; scheduling failures are logged per row. `dryRun` schedules nothing. Returns `{ dryRun, total, scheduled, byOrganization }` with the top 50 workspaces by count. |
+Video maintenance uses two [Backfill Central](/reference/backfill-central) definitions through the
+same generic RPCs as other backfills:
 
-The job options and deduplication helpers are exported from `src/exports/videoIngest.ts` so the
-backend enqueues with the same policy. Run the backfill once after the video node ships to an
-environment, in order: `CountLegacyVideoFileNodes`, `BackfillVideoFileNodes` with the default dry
-run, then `BackfillVideoFileNodes` with `dryRun: false`, so videos uploaded as plain files play in
-the video player.
+- `video-file-nodes` discovers legacy video uploads, rewrites their document nodes in a Serializable
+  transaction while preserving `updatedAt`, then waits for ready playback. Stored targets and
+  actual document contents let retry recover uploads whose rewrite committed before ingest failed.
+- `failed-video-ingests` selects `VideoAsset` rows that are `Errored` with no `muxAssetId` and
+  schedules the existing ingest job. Rows with an existing failed Mux asset are outside this repair.
 
-`RetryFailedVideoIngests` re-schedules `ingest-video-to-mux` for `VideoAsset` rows that are
-`Errored` without a `muxAssetId`: the ingest never created a Mux asset, for example when the Mux
-plan's asset cap rejected the creation. Rows `Errored` with a `muxAssetId` failed in Mux processing
-and stay as they are. `dryRun` defaults to `true`.
+Both support all-product and selected-workspace scope, optional previews, and durable item results.
+Queue dispatch alone is not completion. The definitions preserve `VIDEO_INGEST_JOB_OPTIONS` and
+`videoIngestDeduplication` from `src/exports/videoIngest.ts`; backend callers use the same policy.
+Search synchronization and transcripts may complete after the backfill's primary output.
 
 Worker code enqueues through the `VideoScheduling` tag
 (`scheduleIngest`, `scheduleTranscriptFetch`; live layer `src/videos/videoScheduler.ts`, provided in

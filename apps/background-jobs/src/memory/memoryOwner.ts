@@ -5,7 +5,9 @@ import { Option } from "effect";
 const memberOwner = (member: { readonly id: string; readonly userId: string } | null) =>
   Option.map(Option.fromNullable(member), ({ id, userId }) => ({ memberId: id, userId }));
 
-export const memoryOwner = (post: MemoryPost) => {
+export const memoryOwner = (
+  post: Pick<MemoryPost, "author" | "promotedByMember" | "appStream">,
+) => {
   const author = actorIdentity(post.author);
 
   return Option.firstSomeOf([

@@ -36,6 +36,8 @@ export interface MemoryExtractionCounters {
 export interface MemoryExtractionOutcome {
   readonly counters: MemoryExtractionCounters;
   readonly eventsRemain: boolean;
+  readonly pending?: "lock_busy" | "attachments_pending" | "cursor_conflict";
+  readonly skipped?: string;
 }
 
 export const NOTHING_EXTRACTED: MemoryExtractionOutcome = {
@@ -71,6 +73,7 @@ type Conversation = Prisma.MemberAgentConversationGetPayload<{
 interface ExtractOptions {
   readonly attachmentsWaited: boolean;
   readonly conversation: Conversation;
+  readonly cutoff?: Date;
   readonly owner: MemoryConversationOwner;
   readonly routing: MemoryConversationRouting;
 }
@@ -83,13 +86,14 @@ const windowAwaitsDerivation = (events: ReadonlyArray<MemoryConversationEvent>) 
 const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(function* ({
   attachmentsWaited,
   conversation,
+  cutoff,
   owner,
   routing,
 }: ExtractOptions) {
   const agentMemory = yield* AgentMemory;
   const memoryScheduling = yield* MemoryScheduling;
 
-  const window = yield* loadMemoryWindow(conversation.id);
+  const window = yield* loadMemoryWindow(conversation.id, cutoff);
 
   if (Array.isEmptyReadonlyArray(window.events) || window.unchanged) return NOTHING_EXTRACTED;
 
@@ -97,6 +101,10 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
     yield* Effect.logInfo("Waiting once for attachment derivation before memory extraction", {
       conversationId: conversation.id,
     });
+    if (cutoff !== undefined) {
+      return { ...NOTHING_EXTRACTED, eventsRemain: true, pending: "attachments_pending" as const };
+    }
+
     yield* memoryScheduling.rescheduleConversationExtraction({
       attachmentsWaited: true,
       conversationId: conversation.id,
@@ -149,8 +157,29 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
   );
   const hasPerson = Array.some(rendered, ({ role }) => role === "person");
 
-  if (Array.isEmptyReadonlyArray(rendered)) return NOTHING_EXTRACTED;
-  if (!hasPerson && conversation.purpose !== "execute") return NOTHING_EXTRACTED;
+  if (Array.isEmptyReadonlyArray(rendered) || (!hasPerson && conversation.purpose !== "execute")) {
+    if (cutoff === undefined) return NOTHING_EXTRACTED;
+
+    const last = Array.last(window.events);
+
+    yield* Option.match(last, {
+      onNone: () => Effect.void,
+      onSome: ({ id, sortPath }) =>
+        agentMemory.cursors.advanceConversation({
+          conversationId: conversation.id,
+          expectedSortPath: window.expectedSortPath,
+          extractedAt: window.readAt,
+          next: {
+            eventId: id,
+            extractionVersion: EXTRACTION_PROMPT_VERSION,
+            sortPath,
+            windowHash: window.windowHash,
+          },
+        }),
+    });
+
+    return { ...NOTHING_EXTRACTED, eventsRemain: window.atEventCap };
+  }
 
   const { entries, truncated } = capMemoryWindow({
     budgetChars: MEMORY_WINDOW_MAX_CHARS,
@@ -233,7 +262,9 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
       conversationId: conversation.id,
       delayMs: IMMEDIATE_RESCHEDULE_MS,
     })
-    .pipe(Effect.when(() => eventsRemain && routing === "member_subscription"));
+    .pipe(
+      Effect.when(() => cutoff === undefined && eventsRemain && routing === "member_subscription"),
+    );
 
   return { counters, eventsRemain };
 });
@@ -241,6 +272,7 @@ const extractConversationWindow = Effect.fn("memory.extractConversationWindow")(
 export interface ExtractConversationMemoriesOptions {
   readonly attachmentsWaited?: boolean;
   readonly conversationId: string;
+  readonly cutoff?: Date;
   readonly routing: MemoryConversationRouting;
 }
 
@@ -248,6 +280,7 @@ export const extractConversationMemoriesOnce = Effect.fn("memory.conversationExt
   function* ({
     attachmentsWaited = false,
     conversationId,
+    cutoff,
     routing,
   }: ExtractConversationMemoriesOptions) {
     const db = yield* PrismaService;
@@ -257,7 +290,12 @@ export const extractConversationMemoriesOnce = Effect.fn("memory.conversationExt
       .findUnique({ where: { id: conversationId }, select: CONVERSATION_SELECT })
       .pipe(Effect.map(Option.fromNullable));
 
-    if (Option.isNone(found) || found.value.deletedAt !== null) return NOTHING_EXTRACTED;
+    if (Option.isNone(found) || found.value.deletedAt !== null) {
+      return { ...NOTHING_EXTRACTED, skipped: "source_removed" };
+    }
+    if (found.value.member.deactivated) {
+      return { ...NOTHING_EXTRACTED, skipped: "owner_deactivated" };
+    }
 
     const conversation = found.value;
     const owner: MemoryConversationOwner = {
@@ -276,25 +314,42 @@ export const extractConversationMemoriesOnce = Effect.fn("memory.conversationExt
         organizationId: owner.orgId,
       });
 
-      return NOTHING_EXTRACTED;
+      return { ...NOTHING_EXTRACTED, skipped: "feature_disabled" };
     }
 
     return yield* withMemoryExtractionLock({
       key: `agent-memory::extract::conversation::${conversationId}`,
-      onBusy: memoryScheduling
-        .rescheduleConversationExtraction({
-          attachmentsWaited,
-          conversationId,
-          delayMs: MEMORY_EXTRACTION_DELAY_MS,
-        })
-        .pipe(Effect.as(NOTHING_EXTRACTED)),
-      run: extractConversationWindow({ attachmentsWaited, conversation, owner, routing }),
+      onBusy:
+        cutoff === undefined
+          ? memoryScheduling
+              .rescheduleConversationExtraction({
+                attachmentsWaited,
+                conversationId,
+                delayMs: MEMORY_EXTRACTION_DELAY_MS,
+              })
+              .pipe(Effect.as(NOTHING_EXTRACTED))
+          : Effect.succeed<MemoryExtractionOutcome>({
+              ...NOTHING_EXTRACTED,
+              eventsRemain: true,
+              pending: "lock_busy",
+            }),
+      run: extractConversationWindow({ attachmentsWaited, conversation, cutoff, owner, routing }),
     }).pipe(
       Effect.catchTag("MemoryCursorConflictError", (error) =>
         Effect.logInfo("Another run already advanced the memory cursor", {
           conversationId,
           message: error.message,
-        }).pipe(Effect.as(NOTHING_EXTRACTED)),
+        }).pipe(
+          Effect.as(
+            cutoff === undefined
+              ? NOTHING_EXTRACTED
+              : {
+                  ...NOTHING_EXTRACTED,
+                  eventsRemain: true,
+                  pending: "cursor_conflict" as const,
+                },
+          ),
+        ),
       ),
     );
   },

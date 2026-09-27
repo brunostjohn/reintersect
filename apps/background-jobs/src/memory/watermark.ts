@@ -99,12 +99,14 @@ const retractRemovedEvents = Effect.fn("memory.watermark.retract")(function* (
 
 interface DriftOptions {
   readonly conversationId: string;
+  readonly cutoff?: Date;
   readonly lastExtractedAt: Date;
   readonly lastExtractedSortPath: string;
 }
 
 const rewindForDrift = Effect.fn("memory.watermark.drift")(function* ({
   conversationId,
+  cutoff,
   lastExtractedAt,
   lastExtractedSortPath,
 }: DriftOptions) {
@@ -115,7 +117,7 @@ const rewindForDrift = Effect.fn("memory.watermark.drift")(function* ({
       where: {
         conversationId,
         sortPath: { lte: lastExtractedSortPath },
-        userMessage: { updatedAt: { gt: lastExtractedAt } },
+        userMessage: { updatedAt: { gt: lastExtractedAt, lte: cutoff } },
       },
       orderBy: [{ sortPath: "asc" }, { id: "asc" }],
       select: { sortPath: true },
@@ -143,11 +145,12 @@ const rewindForDrift = Effect.fn("memory.watermark.drift")(function* ({
 
 export const loadMemoryWindow = Effect.fn("memory.watermark.window")(function* (
   conversationId: string,
+  cutoff?: Date,
 ) {
   const db = yield* PrismaService;
   const agentMemory = yield* AgentMemory;
 
-  const readAt = new Date(yield* Clock.currentTimeMillis);
+  const readAt = cutoff ?? new Date(yield* Clock.currentTimeMillis);
   const cursor = yield* agentMemory.cursors.forConversation(conversationId);
   const expectedSortPath = Option.getOrNull(
     Option.flatMap(cursor, ({ lastExtractedSortPath }) =>
@@ -159,10 +162,20 @@ export const loadMemoryWindow = Effect.fn("memory.watermark.window")(function* (
     onSome: ({ lastExtractedAt, lastExtractedSortPath }) =>
       lastExtractedSortPath === null || lastExtractedAt === null
         ? Effect.succeed(lastExtractedSortPath)
-        : rewindForDrift({ conversationId, lastExtractedAt, lastExtractedSortPath }),
+        : rewindForDrift({ conversationId, cutoff, lastExtractedAt, lastExtractedSortPath }),
   });
+  const bounded =
+    cutoff === undefined
+      ? {}
+      : {
+          OR: [
+            { userMessage: { createdAt: { lte: cutoff } } },
+            { assistantMessage: { createdAt: { lte: cutoff } } },
+            { systemEvent: { createdAt: { lte: cutoff } } },
+          ],
+        };
   const events = yield* db.memberAgentConversationEvent.findMany({
-    where: { conversationId, ...(after === null ? {} : { sortPath: { gt: after } }) },
+    where: { conversationId, ...bounded, ...(after === null ? {} : { sortPath: { gt: after } }) },
     orderBy: [{ sortPath: "asc" }, { id: "asc" }],
     take: MEMORY_WINDOW_MAX_EVENTS,
     select: MEMORY_EVENT_SELECT,
@@ -172,7 +185,7 @@ export const loadMemoryWindow = Effect.fn("memory.watermark.window")(function* (
     onSome: (sortPath) =>
       db.memberAgentConversationEvent
         .findMany({
-          where: { conversationId, sortPath: { lte: sortPath } },
+          where: { conversationId, ...bounded, sortPath: { lte: sortPath } },
           orderBy: [{ sortPath: "desc" }, { id: "desc" }],
           take: MEMORY_PRIOR_TAIL_EVENTS,
           select: MEMORY_EVENT_SELECT,

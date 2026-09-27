@@ -8,12 +8,14 @@ export interface PostWindowStart {
 }
 
 interface PostDriftOptions {
+  readonly cutoff?: Date;
   readonly lastExtractedAt: Date;
   readonly lastExtractedSortPath: string;
   readonly postId: string;
 }
 
 export const rewindForDrift = Effect.fn("memory.postSource.drift")(function* ({
+  cutoff,
   lastExtractedAt,
   lastExtractedSortPath,
   postId,
@@ -22,7 +24,7 @@ export const rewindForDrift = Effect.fn("memory.postSource.drift")(function* ({
 
   const editedPost = yield* db.teamMessageBoardPost
     .findFirst({
-      where: { id: postId, updatedAt: { gt: lastExtractedAt } },
+      where: { id: postId, updatedAt: { gt: lastExtractedAt, lte: cutoff } },
       select: { id: true },
     })
     .pipe(Effect.map(Option.fromNullable));
@@ -39,7 +41,7 @@ export const rewindForDrift = Effect.fn("memory.postSource.drift")(function* ({
         rootPostId: postId,
         kind: "reply",
         sortPath: { lte: lastExtractedSortPath },
-        reply: { updatedAt: { gt: lastExtractedAt } },
+        reply: { updatedAt: { gt: lastExtractedAt, lte: cutoff } },
       },
       orderBy: [{ sortPath: "asc" }, { id: "asc" }],
       select: { sortPath: true },

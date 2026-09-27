@@ -1,0 +1,70 @@
+model BackfillRun {
+  id                 String            @id @default(cuid())
+  definitionId       String
+  definitionVersion  Int
+  mode               String
+  status             String
+  scopeKind          String
+  workspaceIds       String[]
+  parameters         Json
+  cutoff             DateTime
+  cursor             Json?
+  discoveryComplete  Boolean           @default(false)
+  concurrency        Int
+  itemsPerMinute     Int
+  nextAdmissionAt    DateTime?
+  requestedBy        String
+  note               String?
+  requestId          String            @unique
+  requestFingerprint String
+  retryOfId          String?
+  retryOf            BackfillRun?      @relation("BackfillRunRetries", fields: [retryOfId], references: [id], onDelete: SetNull)
+  retries            BackfillRun[]     @relation("BackfillRunRetries")
+  activeKey          String?           @unique
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  heartbeatAt        DateTime?
+  errorCode          String?
+  errorMessage       String?
+  items              BackfillRunItem[]
+  events             BackfillRunEvent[]
+
+  @@index([definitionId, createdAt])
+  @@index([status, updatedAt])
+}
+
+model BackfillRunItem {
+  id           String      @id @default(cuid())
+  runId        String
+  run          BackfillRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  key          String
+  workspaceIds String[]
+  target       Json
+  checkpoint   Json?
+  status       String      @default("pending")
+  attempt      Int         @default(0)
+  metrics      Json?
+  errorCode    String?
+  errorMessage String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  startedAt    DateTime?
+  finishedAt   DateTime?
+
+  @@unique([runId, key])
+  @@index([runId, status, id])
+}
+
+model BackfillRunEvent {
+  id        String     @id @default(cuid())
+  runId     String
+  run       BackfillRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  action    String
+  actor     String
+  data      Json?
+  createdAt DateTime   @default(now())
+
+  @@index([runId, createdAt, id])
+}

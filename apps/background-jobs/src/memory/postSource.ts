@@ -35,7 +35,7 @@ import {
 import { loadPostMemoryReactions, memoryReactionFields } from "#memory/postReactions";
 import { rewindForDrift } from "#memory/postWindow";
 import { profileFor, UNNAMED_MEMBER, UNNAMED_WORKSPACE } from "#memory/scopes";
-import { attachmentsFor, loadPostAttachments } from "#memory/sourceAttachments";
+import { attachmentPending, attachmentsFor, loadPostAttachments } from "#memory/sourceAttachments";
 import { linksFor, loadPostLinks } from "#memory/sourceLinks";
 import { clip, PRIOR_MESSAGE_MAX_CHARS } from "#memory/transcript";
 import { capMemoryWindow, MEMORY_WINDOW_MAX_CHARS, memoryWindowHash } from "#memory/watermark";
@@ -63,6 +63,7 @@ export type MemoryPost = Prisma.TeamMessageBoardPostGetPayload<{ select: typeof 
 
 export const loadPostMemoryWindow = Effect.fn("memory.postSource.window")(function* (
   postId: string,
+  cutoff?: Date,
 ) {
   const db = yield* PrismaService;
   const agentMemory = yield* AgentMemory;
@@ -81,12 +82,13 @@ export const loadPostMemoryWindow = Effect.fn("memory.postSource.window")(functi
             after: lastExtractedSortPath,
             includePost: false,
           } satisfies PostWindowStart)
-        : rewindForDrift({ lastExtractedAt, lastExtractedSortPath, postId }),
+        : rewindForDrift({ cutoff, lastExtractedAt, lastExtractedSortPath, postId }),
   });
   const events = yield* db.teamMessageBoardPostEvent.findMany({
     where: {
       rootPostId: postId,
       kind: "reply",
+      ...(cutoff === undefined ? {} : { reply: { createdAt: { lte: cutoff } } }),
       ...(start.after === null ? {} : { sortPath: { gt: start.after } }),
     },
     orderBy: [{ sortPath: "asc" }, { id: "asc" }],
@@ -361,6 +363,9 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
         ? Option.map(Array.last(entries), ({ eventId, sortPath }) => ({ eventId, sortPath }))
         : Option.map(Array.last(events), ({ id, sortPath }) => ({ eventId: id, sortPath })),
       Option.getOrElse(() => ({ eventId: post.id, sortPath: POST_ROOT_SORT_PATH })),
+    ),
+    attachmentsPending: Array.some(Array.fromIterable(HashMap.values(attachments)), (items) =>
+      Array.some(items, attachmentPending),
     ),
     scopes,
     source,

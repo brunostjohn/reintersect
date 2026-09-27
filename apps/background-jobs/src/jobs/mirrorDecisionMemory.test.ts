@@ -9,7 +9,10 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/zero/test";
 import { Effect, Layer, Option } from "effect";
+import { GetQueueError } from "#exports/errors/index";
 import { MirrorDecisionMemory } from "#jobs/mirrorDecisionMemory";
+import { mirrorDecisionMemory } from "#memory/decisionMirror";
+import { MemoryFollowupsBestEffort } from "#memory/followups";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { memorySchedulingNoop } from "#testFixtures/memoryScheduling";
@@ -121,6 +124,46 @@ const circleMemories = Effect.fn("test.circleMemories")(function* () {
 });
 
 describe("MirrorDecisionMemory", () => {
+  it.effect("returns committed mirror counts when Central followup queues are unavailable", () =>
+    Effect.gen(function* () {
+      const search = yield* SearchSyncScheduler;
+      const scheduling = yield* MemoryScheduling;
+
+      const attempted: string[] = [];
+      const unavailable = (jobId: string) =>
+        Effect.sync(() => attempted.push(jobId)).pipe(
+          Effect.zipRight(Effect.fail(new GetQueueError({ jobId, originalError: Option.none() }))),
+        );
+
+      yield* seedPost();
+      yield* seedDecision({
+        decisionId: FIRST_DECISION_ID,
+        titleText: "Weekly digest",
+        summaryText: "Send the digest weekly.",
+      });
+      yield* makeCurrent(FIRST_DECISION_ID);
+      const result = yield* mirrorDecisionMemory({
+        decisionId: FIRST_DECISION_ID,
+        postId: POST_ID,
+      }).pipe(
+        Effect.locally(MemoryFollowupsBestEffort, true),
+        Effect.provideService(SearchSyncScheduler, {
+          ...search,
+          scheduleMemorySync: () => unavailable("search"),
+        }),
+        Effect.provideService(MemoryScheduling, {
+          ...scheduling,
+          scheduleProfileRefresh: () => unavailable("profile"),
+        }),
+      );
+      const memories = yield* circleMemories();
+
+      expect(result).toMatchObject({ status: "succeeded", metrics: { added: 1 } });
+      expect(memories).toHaveLength(1);
+      expect(attempted).toEqual(["search", "profile"]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect(
     "mirrors, supersedes and then leaves an unchanged decision alone",
     () =>

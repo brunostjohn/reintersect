@@ -1,12 +1,29 @@
 import { BunRuntime } from "@effect/platform-bun";
-import { Effect } from "effect";
+import { createId } from "@paralleldrive/cuid2";
+import { PrismaService } from "@reintersect/database";
+import { LivePrismaLayer } from "@reintersect/effect/services";
+import { Effect, Layer } from "effect";
+import { BackfillSchedulingLive } from "#backfills/central/scheduling";
+import { startBackfill } from "#backfills/central/start";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
-import { PAGE_RENDER_DRAIN_REQUEST } from "#jobs/backfillPageRenders";
 
-Effect.gen(function* () {
-  const schedule = yield* BackgroundJobs;
+const BackfillLive = Layer.mergeAll(
+  PrismaService.Default.pipe(Layer.provide(LivePrismaLayer)),
+  BackfillSchedulingLive.pipe(Layer.provide(BackgroundJobs.Default)),
+);
 
-  const job = yield* schedule("backfill-page-renders", PAGE_RENDER_DRAIN_REQUEST);
-
-  yield* Effect.logInfo("Page render backfill enqueued", { jobId: job.id });
-}).pipe(Effect.provide(BackgroundJobs.Default), Effect.scoped, BunRuntime.runMain);
+startBackfill({
+  actor: "cli",
+  request: {
+    backfillId: "page-renders",
+    mode: "execute",
+    scope: { kind: "all" },
+    parameters: {},
+    requestId: createId(),
+  },
+}).pipe(
+  Effect.tap(({ id }) => Effect.logInfo("Page render backfill enqueued", { runId: id })),
+  Effect.provide(BackfillLive),
+  Effect.scoped,
+  BunRuntime.runMain,
+);

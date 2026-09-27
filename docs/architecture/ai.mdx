@@ -1231,10 +1231,8 @@ member, and are capped at 20 per run. The `secretLeakage` eval scorer and a Post
 
 #### Profiles, the Decisions mirror, posts, and backfill
 
-<Note>
-The profile refresh job, the Decisions mirror, post extraction, and the backfill RPC land with the
-rest of the memory build. The contracts below are settled; the job files are not all in the tree yet.
-</Note>
+The profile refresh, Decisions mirror, and post extraction use the worker's memory services.
+Historical processing runs through [Backfill Central](/reference/backfill-central).
 
 **Profiles.** One scope-parametrised job, `refresh-memory-profile { scopeKind, scopeKey }`, fans out
 from every extraction that touched a scope, on a two minute debounce. It skips when
@@ -1532,12 +1530,20 @@ retrieval and the index. Spend is capped at `MEMORY_CONSOLIDATION_COST_CAP_USD` 
 per night), and the pass reports `agent_memory_consolidated` with its counters, its cost and its
 `skipped_reason`. See [Nightly consolidation](/packages/agent-memory#nightly-consolidation).
 
-**Backfill.** `BackfillAgentMemory { organizationId, includePosts, dryRun }` is a Retool RPC that
-enqueues a phased, self-re-enqueuing job: decisions, then conversations oldest first, then posts when
-the caller asked for them. Each job handles one page (100 decisions, 25 conversations at concurrency
-2, or 50 posts) and re-enqueues the next page with its keyset cursor, so a worker restart redoes at
-most one page and nothing caps how far a run walks. Each conversation still takes its own mutex and
-cursor, so a backfill and live extraction cannot double-write.
+**Backfill.** The `agent-memory` definition in [Backfill Central](/reference/backfill-central)
+walks decisions, conversations, and optional posts through the generic Retool API. Runs can cover
+all product data or selected workspaces. `includePosts` and `overrideFeatureGates` default to false;
+the latter overrides feature gates for this run while preserving privacy, forgetting, deletion,
+and repository-access protections. Discovery and source-event windows share the fixed run cutoff.
+
+Each source retains the normal extraction mutex and cursor. The run persists targets and recovery
+checkpoints, waits for the selected windows' memory writes, and continues past terminal record
+failures. Pause/resume and retry operate through the shared run controls. For Central, primary output
+remains complete if secondary indexing or profile-refresh enqueueing fails: its scoped
+`MemoryFollowupsBestEffort` setting logs that failure. Ordinary memory workers retain their existing
+enqueue-failure behavior. Central preserves the existing
+`agent_memory_backfill_completed` event after committed execution completion; its internal control
+actions use the audit ledger without new product events.
 
 `backfill-provenance-resources { organizationId }` is the one-shot repair for connector provenance
 written before the records existed. It walks every page of 500 connector provenance rows that carry
@@ -1635,7 +1641,8 @@ so editing them needs no republish.
 `DECISION_PROCESSING_ENABLED`, it removes the memory jobs (extraction, profiles, the Decisions
 mirror, posts, the bind and backfill jobs, reinforcement, the connector record resolver, the nightly consolidation, and the nightly repository availability sweep; the two
 Meilisearch index jobs stay in the search group) from the worker's consumption list at startup, so work queues up instead of being dropped and resumes when the worker restarts with it
-back on. It is not a product toggle: memory itself is always on, with no member, workspace, or
+back on. Backfill Central itself remains available; an `agent-memory` run only bypasses the gate
+when its explicit `overrideFeatureGates` parameter is true. It is not a product toggle: memory itself is always on, with no member, workspace, or
 rollout flag.
 
 ### Custom tags are an MDX catalog in both directions

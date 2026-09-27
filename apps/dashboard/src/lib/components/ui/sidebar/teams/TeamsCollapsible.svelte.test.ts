@@ -19,6 +19,7 @@ const SESSION = { memberId: "member-me", orgId: "org-1", userId: "user-me" };
 
 const TEAM = {
   id: "team-1",
+  createdAt: 1,
   name: "Product",
   slug: "product",
   emoji: "🌱",

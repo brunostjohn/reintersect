@@ -5,7 +5,7 @@ import { PosthogError, PosthogFeatureFlagCause } from "@reintersect/effect/error
 import { PosthogService } from "@reintersect/effect/services";
 import { ConfigProvider, Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
-import { AGENT_MEMORY_FLAG, memoryEnabled } from "#memory/flag";
+import { AGENT_MEMORY_FLAG, MemoryFeatureGateOverride, memoryEnabled } from "#memory/flag";
 
 const ORGANIZATION_ID = "organization-1";
 const OWNER_USER_ID = "user-owner";
@@ -37,7 +37,9 @@ const stubLayer = ({ calls, isFeatureEnabled, owner = { userId: OWNER_USER_ID } 
     } as never),
   );
 
-const evaluateOutsideDevelopment = async (options: StubOptions & { readonly userId?: string }) => {
+const evaluateOutsideDevelopment = async (
+  options: StubOptions & { readonly userId?: string; readonly overrideFeatureGates?: boolean },
+) => {
   vi.stubEnv("APP_ENV", "production");
   vi.resetModules();
 
@@ -47,7 +49,13 @@ const evaluateOutsideDevelopment = async (options: StubOptions & { readonly user
     return await effect.Effect.runPromise(
       flag
         .memoryEnabled({ organizationId: ORGANIZATION_ID, userId: options.userId })
-        .pipe(effect.Effect.provide(stubLayer(options))),
+        .pipe(
+          effect.Effect.locally(
+            flag.MemoryFeatureGateOverride,
+            options.overrideFeatureGates ?? false,
+          ),
+          effect.Effect.provide(stubLayer(options)),
+        ),
     );
   } finally {
     vi.unstubAllEnvs();
@@ -77,9 +85,17 @@ describe("memoryEnabled", () => {
       expect(enabled).toBe(false);
     }).pipe(
       Effect.withConfigProvider(ConfigProvider.fromMap(new Map([["IN_PLAYWRIGHT", "true"]]))),
+      Effect.locally(MemoryFeatureGateOverride, true),
       Effect.provide(stubLayer({ isFeatureEnabled: () => Effect.succeed(true) })),
     ),
   );
+
+  it("can override a disabled flag for one run without changing the next evaluation", async () => {
+    const options = { isFeatureEnabled: () => Effect.succeed(false), userId: ACTING_USER_ID };
+
+    expect(await evaluateOutsideDevelopment({ ...options, overrideFeatureGates: true })).toBe(true);
+    expect(await evaluateOutsideDevelopment(options)).toBe(false);
+  });
 
   it("stays off when the flag is disabled for the person", async () => {
     expect(

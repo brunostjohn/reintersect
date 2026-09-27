@@ -167,7 +167,8 @@
               "reference/brand",
               "reference/skills",
               "reference/test-accounts",
-              "reference/dependency-catalog"
+              "reference/dependency-catalog",
+              "reference/backfill-central"
             ]
           }
         ]

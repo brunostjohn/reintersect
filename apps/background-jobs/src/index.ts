@@ -8,6 +8,8 @@ import { GenericError } from "@reintersect/effect/errors";
 import { LivePrismaLayer, RedisClientService } from "@reintersect/effect/services";
 import { Array, Duration, Effect, Layer, Logger, LogLevel, Option } from "effect";
 import { assetRuntimeStatus } from "#assets/runtimeCheck";
+import { BackfillRunnerLive } from "#backfills/central/runtime";
+import { BackfillSchedulingLive } from "#backfills/central/scheduling";
 import { env } from "#env";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
 import { Notifications } from "#exports/services/notifications";
@@ -23,15 +25,14 @@ import { RetoolRPCService } from "#retoolRpc/index";
 import {
   AcceptFromWaitlist,
   AddToWaitlist,
-  BackfillAgentMemoryRpc,
-  BackfillVideoFileNodesRpc,
-  CountLegacyVideoFileNodesRpc,
-  EnqueueImageTransformBackfill,
-  EnqueuePageRenderBackfill,
-  GetImageTransformBacklog,
-  GetPageRenderBacklog,
+  ControlBackfillRun,
+  GetBackfillRun,
   GetWaitlist,
-  RetryFailedVideoIngestsRpc,
+  ListBackfillRunItems,
+  ListBackfillRuns,
+  ListBackfills,
+  ListBackfillWorkspaces,
+  StartBackfillRun,
 } from "#rpcs/index";
 import { AgentReferenceSchedulerLive } from "#services/agentReferenceScheduler";
 import { CodingRuntimeSchedulerLive } from "#services/codingRuntimeScheduler";
@@ -90,6 +91,7 @@ const allJobs = Array.map(
 ) as JobLayers[];
 const JobSchedulingLive = Layer.mergeAll(
   AgentReferenceSchedulerLive,
+  BackfillSchedulingLive,
   CodingRuntimeSchedulerLive,
   QueuedMessageSchedulerLive,
   SearchSyncSchedulerLive,
@@ -110,15 +112,19 @@ const JobSchedulingLive = Layer.mergeAll(
 const PageRenderWorkerLive = PageRenderLive.pipe(
   Layer.provide(Layer.merge(MainLive, SharpImageTransformLive)),
 );
+const WorkerDependenciesLive = Layer.mergeAll(
+  MainLive,
+  BackgroundJobs.Default,
+  Notifications.Default,
+  NotificationsOnWorker.Default,
+  SharpImageTransformLive,
+  PageRenderWorkerLive,
+  JobSchedulingLive,
+);
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(
-    MainLive.pipe(
-      Layer.merge(BackgroundJobs.Default),
-      Layer.merge(Notifications.Default),
-      Layer.merge(NotificationsOnWorker.Default),
-      Layer.merge(SharpImageTransformLive),
-      Layer.merge(PageRenderWorkerLive),
-      Layer.merge(JobSchedulingLive),
+    WorkerDependenciesLive.pipe(
+      Layer.merge(BackfillRunnerLive.pipe(Layer.provide(WorkerDependenciesLive))),
     ),
   ),
 );
@@ -137,14 +143,13 @@ const RetoolRpcLive = Layer.mergeAll(
   AddToWaitlist.layer,
   GetWaitlist.layer,
   AcceptFromWaitlist.layer,
-  BackfillAgentMemoryRpc.layer,
-  CountLegacyVideoFileNodesRpc.layer,
-  BackfillVideoFileNodesRpc.layer,
-  RetryFailedVideoIngestsRpc.layer,
-  EnqueueImageTransformBackfill.layer,
-  GetImageTransformBacklog.layer,
-  EnqueuePageRenderBackfill.layer,
-  GetPageRenderBacklog.layer,
+  ListBackfills.layer,
+  ListBackfillWorkspaces.layer,
+  StartBackfillRun.layer,
+  ListBackfillRuns.layer,
+  GetBackfillRun.layer,
+  ListBackfillRunItems.layer,
+  ControlBackfillRun.layer,
 );
 
 const STARTUP_SWEEP_TIMEOUT = Duration.seconds(30);
