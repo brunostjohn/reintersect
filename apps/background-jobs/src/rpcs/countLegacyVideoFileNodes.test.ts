@@ -25,6 +25,7 @@ interface SeedUploadOptions {
   readonly id: string;
   readonly mimeType: string;
   readonly uploadLocation: "Post" | "Comment" | "Message";
+  readonly bucket?: "aphrodite" | "apollo" | "mux";
 }
 
 const registeredRun = Effect.gen(function* () {
@@ -41,13 +42,16 @@ const registeredRun = Effect.gen(function* () {
   return yield* Array.head(yield* Ref.get(runs));
 });
 
-const seedUpload = Effect.fn("test.seedUpload")(function* (options: SeedUploadOptions) {
+const seedUpload = Effect.fn("test.seedUpload")(function* ({
+  bucket = "aphrodite",
+  ...options
+}: SeedUploadOptions) {
   const db = yield* PrismaService;
 
   yield* db.fileUpload.create({
     data: {
       ...options,
-      bucket: "apollo",
+      bucket,
       fileName: `${options.id}.bin`,
       fileSize: 4096,
       locationId: `${options.id}-location`,
@@ -60,7 +64,7 @@ const seedUpload = Effect.fn("test.seedUpload")(function* (options: SeedUploadOp
 
 describe("CountLegacyVideoFileNodes", () => {
   it.scoped(
-    "counts unconverted apollo video uploads by location and workspace",
+    "counts unconverted aphrodite and apollo video uploads by location and workspace",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -76,6 +80,18 @@ describe("CountLegacyVideoFileNodes", () => {
           mimeType: "video/quicktime",
           uploadLocation: "Comment",
         });
+        yield* seedUpload({
+          id: "legacy-dm-video",
+          mimeType: "video/mp4",
+          uploadLocation: "Message",
+          bucket: "apollo",
+        });
+        yield* seedUpload({
+          id: "mux-video",
+          mimeType: "video/mp4",
+          uploadLocation: "Post",
+          bucket: "mux",
+        });
         yield* seedUpload({ id: "converted-video", mimeType: "video/mp4", uploadLocation: "Post" });
         yield* seedUpload({ id: "legacy-image", mimeType: "image/png", uploadLocation: "Message" });
         yield* db.videoAsset.create({
@@ -83,10 +99,10 @@ describe("CountLegacyVideoFileNodes", () => {
         });
 
         expect(yield* run({}, {} as RetoolContext)).toEqual({
-          total: 2,
-          byLocation: { Post: 1, PostDraft: 0, Comment: 1, Message: 0 },
+          total: 3,
+          byLocation: { Post: 1, PostDraft: 0, Comment: 1, Message: 1 },
           organizations: 1,
-          byOrganization: [{ organizationId: REINTERSECT_ORG_ID, count: 2 }],
+          byOrganization: [{ organizationId: REINTERSECT_ORG_ID, count: 3 }],
         });
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 120_000 },

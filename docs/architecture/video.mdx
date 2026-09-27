@@ -95,13 +95,14 @@ through the `VideoScheduling` tag (`src/videos/scheduling.ts`, live layer `video
 ### Backfilling legacy video file nodes
 
 Videos uploaded before the video node, or through the plain file path, live in posts, replies,
-drafts, and DMs as block `file` nodes over an `"apollo"` `FileUpload` with no `VideoAsset`. The
+drafts, and DMs as block `file` nodes over a `FileUpload` with no `VideoAsset`. Composer uploads sit
+in the `"aphrodite"` bucket; `LEGACY_VIDEO_BUCKETS` covers it and `"apollo"`. The
 one-shot `backfill-video-file-nodes` job (`apps/background-jobs/src/jobs/backfillVideoFileNodes.ts`,
 payload `{ organizationId?, dryRun? }`) rewrites each such `file` node into a `video` node
 (`src/videos/fileNodeRewrite.ts`), validates the document, keeps its `updatedAt`, and schedules
-ingest through `VideoScheduling`, which presigns the apollo object for Mux. It is idempotent: a
-converted upload gains a `VideoAsset` once ingest runs, and until then its document no longer holds a
-`file` node for it.
+ingest through `VideoScheduling`, which presigns the aphrodite or apollo object for Mux. It is
+idempotent: a converted upload gains a `VideoAsset` once ingest runs, and until then its document no
+longer holds a `file` node for it.
 
 Two Retool RPCs run it across every workspace at once. Both select candidates through
 `legacyVideoUploadsWhere` (`apps/background-jobs/src/videos/legacyVideoUploads.ts`), the same filter

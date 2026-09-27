@@ -22,20 +22,26 @@ const REPLY_VIDEO_ID = "backfill-video-reply-upload";
 
 const IMAGE_ID = "backfill-video-image-upload";
 
+const MUX_VIDEO_ID = "backfill-video-mux-upload";
+
 interface SeedUploadOptions {
   readonly id: string;
   readonly mimeType: string;
   readonly uploadLocation: "Post" | "Comment";
   readonly locationId: string;
+  readonly bucket?: "aphrodite" | "apollo" | "mux";
 }
 
-const seedUpload = Effect.fn("test.seedUpload")(function* (options: SeedUploadOptions) {
+const seedUpload = Effect.fn("test.seedUpload")(function* ({
+  bucket = "aphrodite",
+  ...options
+}: SeedUploadOptions) {
   const db = yield* PrismaService;
 
   yield* db.fileUpload.create({
     data: {
       ...options,
-      bucket: "apollo",
+      bucket,
       fileName: `${options.id}.bin`,
       fileSize: 4096,
       memberId: BRUNO_MEMBER_ID,
@@ -85,6 +91,7 @@ const seedDocuments = Effect.gen(function* () {
         paragraph("Here is the recording"),
         fileNode(POST_VIDEO_ID, "video/mp4"),
         fileNode(IMAGE_ID, "image/png"),
+        fileNode(MUX_VIDEO_ID, "video/mp4"),
       ),
     },
   });
@@ -113,6 +120,14 @@ const seedDocuments = Effect.gen(function* () {
     mimeType: "video/mp4",
     uploadLocation: "Comment",
     locationId: COMMENT_ID,
+    bucket: "apollo",
+  });
+  yield* seedUpload({
+    id: MUX_VIDEO_ID,
+    mimeType: "video/mp4",
+    uploadLocation: "Post",
+    locationId: POST_ID,
+    bucket: "mux",
   });
 });
 
@@ -156,7 +171,7 @@ const loadDocuments = Effect.gen(function* () {
 
 describe("BackfillVideoFileNodes", () => {
   it.effect(
-    "rewrites video file nodes in posts and replies, schedules ingest and search, then finds nothing left",
+    "rewrites aphrodite and apollo video file nodes, ignores mux uploads, schedules ingest and search, then finds nothing left",
     () =>
       Effect.gen(function* () {
         yield* seedDocuments;
@@ -168,6 +183,7 @@ describe("BackfillVideoFileNodes", () => {
             paragraph("Here is the recording"),
             videoNode(POST_VIDEO_ID),
             fileNode(IMAGE_ID, "image/png"),
+            fileNode(MUX_VIDEO_ID, "video/mp4"),
           ),
           reply: doc(paragraph("And the follow-up"), videoNode(REPLY_VIDEO_ID)),
         });
