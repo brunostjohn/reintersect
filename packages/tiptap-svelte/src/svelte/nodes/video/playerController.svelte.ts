@@ -13,12 +13,6 @@ export class VideoPlayerController extends VideoController {
   #lastSeek: RecordedSeek | null = null;
   #permalink = false;
 
-  get media() {
-    const { root } = this;
-
-    return root instanceof HTMLVideoElement ? root : null;
-  }
-
   seekFrom = (source: VideoPlayStartSource | null, ms: number, options?: VideoSeekOptions) => {
     if (source === "permalink") this.#permalink = true;
     if (source !== null) this.#lastSeek = { source, at: Date.now() };

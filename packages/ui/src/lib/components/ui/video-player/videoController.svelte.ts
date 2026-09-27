@@ -54,6 +54,10 @@ export class VideoController {
     return this.#root;
   }
 
+  get media() {
+    return this.#root;
+  }
+
   attach: Attachment<HTMLVideoElement> = (element) =>
     untrack(() => {
       const frame: { id: number | null } = { id: null };

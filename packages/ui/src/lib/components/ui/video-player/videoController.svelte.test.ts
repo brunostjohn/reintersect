@@ -38,8 +38,20 @@ const flushFrames = () => {
   for (const callback of pending) callback(0);
 };
 
-const attach = (controller: VideoController, media: FakeMedia) =>
+const attach = (controller: VideoController, media: EventTarget) =>
   controller.attach(media as unknown as HTMLVideoElement) ?? (() => {});
+
+const muxVideoElement = () =>
+  Object.assign(document.createElement("mux-video"), {
+    currentTime: 0,
+    duration: 30,
+    paused: true,
+    ended: false,
+    seeking: false,
+    readyState: 4,
+    play: vi.fn(() => Promise.resolve()),
+    pause: vi.fn(),
+  });
 
 describe("VideoController", () => {
   beforeEach(() => {
@@ -210,6 +222,18 @@ describe("VideoController", () => {
 
     expect(first).toHaveBeenCalledOnce();
     expect(removed).not.toHaveBeenCalled();
+  });
+
+  it("exposes the attached element through media even when it is a custom media element", () => {
+    const controller = new VideoController();
+    const media = muxVideoElement();
+    const detach = attach(controller, media);
+
+    expect(controller.media).toBe(media);
+    expect(controller.media?.readyState).toBe(4);
+
+    detach();
+    expect(controller.media).toBeNull();
   });
 
   it("attaches from inside an effect without re-running it", () => {
