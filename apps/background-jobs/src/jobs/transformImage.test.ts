@@ -13,7 +13,6 @@ import type {
   UploadObjectRef,
   WebImageRecord,
 } from "#jobs/transformImage/types";
-import type { SearchSyncSchedulerService } from "#services/searchSync";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BRUNO_MEMBER_ID, PrismaService } from "@reintersect/database";
@@ -34,7 +33,16 @@ import { ImageTransform } from "@reintersect/effect/services";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Cause, Effect, Exit, Layer, Option, Ref } from "effect";
-import { DERIVATION_MAX_BYTES } from "#assets/deriveAsset";
+import { strToU8, zipSync } from "fflate";
+import { vi } from "vitest";
+import { DERIVATION_MAX_BYTES } from "#assets/limits";
+import {
+  PdfRenderError,
+  type RenderedPdfPageImage,
+  renderPdfPages,
+  renderPdfSourceImage,
+} from "#assets/pdfRender";
+import { AssetRuntimeUnavailableError } from "#assets/runtimeCheck";
 import { AddJobError } from "#exports/errors/index";
 import { TransformImage } from "#jobs/transformImage";
 import { makeTransformImageDatabase } from "#jobs/transformImage/database";
@@ -44,6 +52,12 @@ import { jobs } from "#jobsList";
 import { CustomEmojiCaptionScheduler } from "#services/customEmojiCaptionScheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { VideoMedia, VideoMediaError } from "#services/videoMedia";
+
+vi.mock("#assets/pdfRender", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#assets/pdfRender")>()),
+  renderPdfSourceImage: vi.fn(),
+  renderPdfPages: vi.fn(),
+}));
 
 const STILL_PROBE: ImageProbe = {
   animated: false,
@@ -63,6 +77,7 @@ const VARIANT_PREFIX = `${ORG_ID}/variants/file-1/`;
 
 const UPLOADED_FILE: FileTransformRecord = {
   bucket: "reintersect-agent-uploads-test",
+  fileName: "chart.png",
   fileSize: 1024,
   id: "file-1",
   member: { organizationId: ORG_ID },
@@ -72,6 +87,46 @@ const UPLOADED_FILE: FileTransformRecord = {
   videoAsset: null,
   width: null,
 };
+
+const PDF_FILE: FileTransformRecord = {
+  ...UPLOADED_FILE,
+  fileName: "report.pdf",
+  mimeType: "application/pdf",
+  objectUrl: "agent/file-1.pdf",
+};
+
+const IWORK_FILE: FileTransformRecord = {
+  ...UPLOADED_FILE,
+  fileName: "Plan.pages",
+  mimeType: "",
+  objectUrl: "agent/file-1.pages",
+};
+
+const PREVIEW_PDF = strToU8("%PDF-1.7 preview");
+
+const sourcePage = (pageCount: number): RenderedPdfPageImage => ({
+  page: 0,
+  png: RENDERED_PNG,
+  width: 2000,
+  height: 1000,
+  pageCount,
+});
+
+const renderedPages = (pages: ReadonlyArray<number>, pageCount = 12) =>
+  Array.map(
+    pages,
+    (page): RenderedPdfPageImage => ({
+      page,
+      png: RENDERED_PNG,
+      width: 1086,
+      height: 1536,
+      pageCount,
+    }),
+  );
+
+const UPLOADED_BYTES = new Uint8Array([1, 2, 3]);
+
+const RENDERED_PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
 const READY_VIDEO_FILE: FileTransformRecord = {
   ...UPLOADED_FILE,
@@ -131,6 +186,8 @@ interface MakeHarnessOptions {
   readonly posterFrameFailure?: boolean;
   readonly probe?: ImageProbe;
   readonly probeFailure?: boolean;
+  readonly scheduleFailure?: boolean;
+  readonly uploadedBytes?: Uint8Array;
   readonly stampMatches?: number;
   readonly webImage?: WebImageRecord;
 }
@@ -145,18 +202,21 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
   posterFrameFailure = false,
   probe = STILL_PROBE,
   probeFailure = false,
+  scheduleFailure = false,
+  uploadedBytes = UPLOADED_BYTES,
   stampMatches = 1,
   webImage,
 }: MakeHarnessOptions) {
-  const assetSyncs = yield* Ref.make<ReadonlyArray<string>>([]);
   const captionSchedules = yield* Ref.make<ReadonlyArray<ScheduleEmojiCaptionOptions>>([]);
   const colourSources = yield* Ref.make<ReadonlyArray<Uint8Array>>([]);
   const completions = yield* Ref.make<ReadonlyArray<CompleteFileTransformOptions>>([]);
   const deletions = yield* Ref.make<ReadonlyArray<DeleteFilesOptions>>([]);
   const emojiStamps = yield* Ref.make<ReadonlyArray<StampCustomEmojiImageOptions>>([]);
+  const probedSources = yield* Ref.make<ReadonlyArray<Uint8Array>>([]);
   const posterFrames = yield* Ref.make<ReadonlyArray<PosterFrameSource>>([]);
   const reads = yield* Ref.make<ReadonlyArray<UploadObjectRef>>([]);
   const renders = yield* Ref.make<ReadonlyArray<string>>([]);
+  const scheduledSyncs = yield* Ref.make<ReadonlyArray<string>>([]);
   const skips = yield* Ref.make<ReadonlyArray<string>>([]);
   const stamps = yield* Ref.make<ReadonlyArray<StampEntityImageOptions>>([]);
   const uploads = yield* Ref.make<ReadonlyArray<RecordedUpload>>([]);
@@ -186,7 +246,7 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
         Effect.zipRight(
           missingObject
             ? Effect.fail(new S3Error({ cause: new MissingObjectCause({ message: "missing" }) }))
-            : Effect.succeed(new Uint8Array([1, 2, 3])),
+            : Effect.succeed(uploadedBytes),
         ),
       ),
     readPosterFrame: (source) =>
@@ -200,14 +260,18 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
     upload: ({ bucket, cacheControl, contentType, key }) =>
       Ref.update(uploads, Array.append({ bucket, cacheControl, contentType, key })),
     deleteKeys: (options) => Ref.update(deletions, Array.append(options)),
-    probe: () =>
-      probeFailure
-        ? Effect.fail(
-            new ImageTransformError({
-              cause: new ImageProbeCause({ originalError: Option.none() }),
-            }),
-          )
-        : Effect.succeed(probe),
+    probe: (source) =>
+      Ref.update(probedSources, Array.append(source)).pipe(
+        Effect.zipRight(
+          probeFailure
+            ? Effect.fail(
+                new ImageTransformError({
+                  cause: new ImageProbeCause({ originalError: Option.none() }),
+                }),
+              )
+            : Effect.succeed(probe),
+        ),
+      ),
     render: ({ animated, fit, format, width }) =>
       Ref.update(
         renders,
@@ -238,29 +302,33 @@ const makeHarness = Effect.fn("TransformImageJob.test.makeHarness")(function* ({
             : Effect.void,
         ),
       ),
+    scheduleAssetSync: (fileUploadId) =>
+      Ref.update(scheduledSyncs, Array.append(fileUploadId)).pipe(
+        Effect.zipRight(
+          scheduleFailure
+            ? Effect.fail(
+                new AddJobError({
+                  jobId: "sync-asset-to-meilisearch",
+                  originalError: Option.none(),
+                }),
+              )
+            : Effect.void,
+        ),
+      ),
   } satisfies TransformImageCapabilities;
 
-  const searchSync = {
-    scheduleAgentConversationMessagesSync: () => Effect.void,
-    schedulePostSync: () => Effect.void,
-    schedulePostDecisionSync: () => Effect.void,
-    scheduleMemorySync: () => Effect.void,
-    scheduleLinkSync: () => Effect.void,
-    scheduleAssetSync: (fileUploadId) => Ref.update(assetSyncs, Array.append(fileUploadId)),
-  } satisfies SearchSyncSchedulerService;
-
   return {
-    assetSyncs: Ref.get(assetSyncs),
     capabilities,
-    searchSync,
     captionSchedules: Ref.get(captionSchedules),
     colourSources: Ref.get(colourSources),
     completions: Ref.get(completions),
     deletions: Ref.get(deletions),
     emojiStamps: Ref.get(emojiStamps),
+    probedSources: Ref.get(probedSources),
     posterFrames: Ref.get(posterFrames),
     reads: Ref.get(reads),
     renders: Ref.get(renders),
+    scheduledSyncs: Ref.get(scheduledSyncs),
     skips: Ref.get(skips),
     stamps: Ref.get(stamps),
     uploads: Ref.get(uploads),
@@ -275,9 +343,7 @@ describe("transform image file targets", () => {
     Effect.gen(function* () {
       const harness = yield* makeHarness({ file: UPLOADED_FILE });
 
-      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET }).pipe(
-        Effect.provideService(SearchSyncScheduler, harness.searchSync),
-      );
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
 
       const uploads = yield* harness.uploads;
 
@@ -324,7 +390,7 @@ describe("transform image file targets", () => {
         },
       ]);
       expect(yield* harness.skips).toEqual([]);
-      expect(yield* harness.assetSyncs).toEqual([]);
+      expect(yield* harness.scheduledSyncs).toEqual([]);
     }),
   );
 
@@ -378,10 +444,14 @@ describe("transform image file targets", () => {
     }),
   );
 
-  it.effect("skips a non-raster upload without reading it", () =>
+  it.effect("skips an unsupported document without reading it", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness({
-        file: { ...UPLOADED_FILE, mimeType: "application/pdf" },
+        file: {
+          ...UPLOADED_FILE,
+          fileName: "notes.docx",
+          mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        },
       });
 
       yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
@@ -389,6 +459,19 @@ describe("transform image file targets", () => {
       expect(yield* harness.skips).toEqual(["file-1"]);
       expect(yield* harness.reads).toEqual([]);
       expect(yield* harness.completions).toEqual([]);
+    }),
+  );
+
+  it.effect("skips a non-raster image without reading it", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        file: { ...UPLOADED_FILE, fileName: "logo.svg", mimeType: "image/svg+xml" },
+      });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(yield* harness.skips).toEqual(["file-1"]);
+      expect(yield* harness.reads).toEqual([]);
     }),
   );
 
@@ -449,14 +532,189 @@ describe("transform image file targets", () => {
   );
 });
 
+describe("transform image pdf targets", () => {
+  const renderPdf = vi.mocked(renderPdfSourceImage);
+  const renderPages = vi.mocked(renderPdfPages);
+
+  it.effect("renders the ladder from page one and records the page count", () =>
+    Effect.gen(function* () {
+      renderPdf.mockReturnValueOnce(Effect.succeed(sourcePage(2)));
+      renderPages.mockReturnValueOnce(Effect.succeed(renderedPages([1], 2)));
+      const harness = yield* makeHarness({ file: PDF_FILE });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(renderPdf).toHaveBeenLastCalledWith(UPLOADED_BYTES);
+      expect(yield* harness.reads).toEqual([
+        { bucket: "reintersect-agent-uploads-test", objectUrl: "agent/file-1.pdf" },
+      ]);
+      expect(yield* harness.probedSources).toEqual([RENDERED_PNG]);
+      expect(yield* harness.renders).toEqual([
+        "avif:320",
+        "webp:320",
+        "avif:768",
+        "webp:768",
+        "avif:1536",
+        "webp:1536",
+        "avif:2000",
+        "webp:2000",
+        "jpeg:1536",
+        "jpeg:2000",
+        "webp:320:inside",
+        "jpeg:1536:inside",
+      ]);
+      expect(uploadKeys(yield* harness.uploads)).toContain(`${VARIANT_PREFIX}w320.avif`);
+      expect(uploadKeys(yield* harness.uploads)).toContain(`${VARIANT_PREFIX}p1/w1536.jpeg`);
+      expect(yield* harness.completions).toEqual([
+        {
+          fileId: "file-1",
+          width: 2000,
+          height: 1000,
+          blurhash: BLURHASH,
+          imageAnimated: false,
+          pageCount: 2,
+          renderedPageCount: 2,
+          transformedAt: new Date(0),
+        },
+      ]);
+      expect(yield* harness.scheduledSyncs).toEqual(["file-1"]);
+      expect(yield* harness.skips).toEqual([]);
+    }),
+  );
+
+  it.effect("renders later pages up to the cap into page-keyed variants", () =>
+    Effect.gen(function* () {
+      renderPdf.mockReturnValueOnce(Effect.succeed(sourcePage(40)));
+      renderPages.mockReturnValueOnce(Effect.succeed(renderedPages(Array.range(1, 11), 40)));
+      const harness = yield* makeHarness({ file: PDF_FILE });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(renderPages).toHaveBeenLastCalledWith({
+        bytes: UPLOADED_BYTES,
+        pages: Array.range(1, 11),
+        maxWidth: 1536,
+      });
+      expect(uploadKeys(yield* harness.uploads)).toEqual(
+        expect.arrayContaining([
+          `${VARIANT_PREFIX}p1/w320.webp`,
+          `${VARIANT_PREFIX}p11/w1536.jpeg`,
+        ]),
+      );
+      expect(Array.map(yield* harness.completions, (row) => row.renderedPageCount)).toEqual([12]);
+    }),
+  );
+
+  it.effect("records only the page-one render when later pages cannot be rendered", () =>
+    Effect.gen(function* () {
+      renderPdf.mockReturnValueOnce(Effect.succeed(sourcePage(3)));
+      renderPages.mockReturnValueOnce(
+        Effect.fail(new PdfRenderError({ message: "Could not render a PDF page" })),
+      );
+      const harness = yield* makeHarness({ file: PDF_FILE });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(Array.map(yield* harness.completions, (row) => row.renderedPageCount)).toEqual([1]);
+      expect(yield* harness.skips).toEqual([]);
+    }),
+  );
+
+  it.effect("renders an iWork file from its QuickLook preview PDF", () =>
+    Effect.gen(function* () {
+      renderPdf.mockReturnValueOnce(Effect.succeed(sourcePage(1)));
+      const harness = yield* makeHarness({
+        file: IWORK_FILE,
+        uploadedBytes: zipSync({ "QuickLook/Preview.pdf": PREVIEW_PDF }),
+      });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(renderPdf).toHaveBeenLastCalledWith(PREVIEW_PDF);
+      expect(Array.map(yield* harness.completions, (row) => row.renderedPageCount)).toEqual([1]);
+      expect(yield* harness.scheduledSyncs).toEqual(["file-1"]);
+    }),
+  );
+
+  it.effect("skips an iWork file without a preview PDF", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ file: IWORK_FILE });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(yield* harness.skips).toEqual(["file-1"]);
+      expect(yield* harness.completions).toEqual([]);
+    }),
+  );
+
+  it.effect("keeps the completed transform when the asset sync cannot be scheduled", () =>
+    Effect.gen(function* () {
+      renderPdf.mockReturnValueOnce(Effect.succeed(sourcePage(1)));
+      const harness = yield* makeHarness({ file: PDF_FILE, scheduleFailure: true });
+
+      const exit = yield* Effect.exit(
+        runTransformImage({ ...harness.capabilities, target: FILE_TARGET }),
+      );
+
+      expect(Exit.isSuccess(exit)).toBe(true);
+      expect(yield* harness.completions).toHaveLength(1);
+      expect(yield* harness.scheduledSyncs).toEqual(["file-1"]);
+    }),
+  );
+
+  it.effect("skips an undecodable PDF without rendering variants", () =>
+    Effect.gen(function* () {
+      renderPdf.mockReturnValueOnce(
+        Effect.fail(new PdfRenderError({ message: "Could not open the PDF" })),
+      );
+      const harness = yield* makeHarness({ file: PDF_FILE });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(yield* harness.skips).toEqual(["file-1"]);
+      expect(yield* harness.probedSources).toEqual([]);
+      expect(yield* harness.uploads).toEqual([]);
+      expect(yield* harness.completions).toEqual([]);
+      expect(yield* harness.scheduledSyncs).toEqual([]);
+    }),
+  );
+
+  it.effect("fails the job without writing when pdfium is unavailable", () =>
+    Effect.gen(function* () {
+      renderPdf.mockReturnValueOnce(
+        Effect.fail(new AssetRuntimeUnavailableError({ module: "pdfium" })),
+      );
+      const harness = yield* makeHarness({ file: PDF_FILE });
+
+      const exit = yield* Effect.exit(
+        runTransformImage({ ...harness.capabilities, target: FILE_TARGET }),
+      );
+
+      expect(exit).toStrictEqual(Exit.fail(new AssetRuntimeUnavailableError({ module: "pdfium" })));
+      expect(yield* harness.skips).toEqual([]);
+      expect(yield* harness.completions).toEqual([]);
+      expect(yield* harness.scheduledSyncs).toEqual([]);
+    }),
+  );
+
+  it.effect("never schedules an asset sync for a raster upload", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ file: UPLOADED_FILE });
+
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
+
+      expect(yield* harness.completions).toHaveLength(1);
+      expect(yield* harness.scheduledSyncs).toEqual([]);
+    }),
+  );
+});
+
 describe("transform image video poster targets", () => {
   it.effect("renders the attachment ladder from a ready video's poster frame", () =>
     Effect.gen(function* () {
       const harness = yield* makeHarness({ file: READY_VIDEO_FILE, probe: FRAME_PROBE });
 
-      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET }).pipe(
-        Effect.provideService(SearchSyncScheduler, harness.searchSync),
-      );
+      yield* runTransformImage({ ...harness.capabilities, target: FILE_TARGET });
 
       expect(yield* harness.posterFrames).toEqual([
         { durationMs: 60_000, playbackId: "playback-1" },
@@ -486,7 +744,7 @@ describe("transform image video poster targets", () => {
         },
       ]);
       expect(yield* harness.skips).toEqual([]);
-      expect(yield* harness.assetSyncs).toEqual(["file-1"]);
+      expect(yield* harness.scheduledSyncs).toEqual(["file-1"]);
     }),
   );
 
@@ -1071,6 +1329,7 @@ describe("transform image final failure", () => {
           S3TestLayer,
           Layer.succeed(ImageTransform, {} as never),
           Layer.succeed(CustomEmojiCaptionScheduler, { scheduleCaption: () => Effect.void }),
+          Layer.succeed(SearchSyncScheduler, {} as never),
           Layer.succeed(VideoMedia, {} as never),
         ),
       ),

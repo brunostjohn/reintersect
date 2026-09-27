@@ -3,9 +3,9 @@ import { NotFoundError } from "@reintersect/effect/errors";
 import { S3Service } from "@reintersect/effect/services";
 import { Duration, Effect, Match } from "effect";
 
-const ASSET_SIGNED_URL_EXPIRY = Duration.days(7);
+export const ASSET_SIGNED_URL_EXPIRY = Duration.days(7);
 const ASSET_CACHE_MAX_AGE = Duration.subtract(ASSET_SIGNED_URL_EXPIRY, Duration.hours(1));
-const ASSET_CACHE_CONTROL = `private, max-age=${Duration.toSeconds(ASSET_CACHE_MAX_AGE)}`;
+export const ASSET_CACHE_CONTROL = `private, max-age=${Duration.toSeconds(ASSET_CACHE_MAX_AGE)}`;
 const PENDING_ASSET_CACHE_CONTROL = "private, no-store";
 
 const wantsPresignedUrlJson = (query: string | undefined) =>

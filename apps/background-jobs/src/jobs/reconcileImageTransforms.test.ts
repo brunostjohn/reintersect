@@ -284,94 +284,111 @@ describe("ReconcileImageTransforms", () => {
     }),
   );
 
-  it.effect("selects only stale raster uploads and internal entity images from the database", () =>
-    Effect.gen(function* () {
-      const db = yield* PrismaService;
-      const scheduler = yield* makeScheduler;
+  it.effect(
+    "selects only stale transformable uploads and internal entity images from the database",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const scheduler = yield* makeScheduler;
 
-      const seedFile = (mimeType: string, transformRevision: number) =>
-        db.fileUpload
-          .create({
-            data: {
-              bucket: "aphrodite",
-              createdAt: OLDEST,
-              fileName: "upload",
-              fileSize: 10,
-              memberId: BRUNO_MEMBER_ID,
-              mimeType,
-              objectUrl: `uploads/${createId()}`,
-              status: "Uploaded",
-              transformRevision,
-            },
-            select: { id: true },
-          })
-          .pipe(Effect.map(({ id }) => id));
-      const seedUser = (image: string) =>
-        db.user
-          .create({
-            data: {
-              createdAt: OLDEST,
-              email: `${createId()}@example.test`,
-              emailVerified: true,
-              image,
-              name: "Reconcile",
-            },
-            select: { id: true },
-          })
-          .pipe(Effect.map(({ id }) => id));
-      const seedEmoji = (image: string, deletedAt: Date | null, imageTransformedAt?: Date) =>
-        db.customEmoji
-          .create({
-            data: {
-              createdAt: OLDEST,
-              deletedAt,
-              image,
-              imageTransformedAt,
-              name: `reconcile_${createId().slice(0, 12)}`,
-              organizationId: REINTERSECT_ORG_ID,
-            },
-            select: { id: true },
-          })
-          .pipe(Effect.map(({ id }) => id));
+        const seedFile = (mimeType: string, transformRevision: number, fileName = "upload") =>
+          db.fileUpload
+            .create({
+              data: {
+                bucket: "aphrodite",
+                createdAt: OLDEST,
+                fileName,
+                fileSize: 10,
+                memberId: BRUNO_MEMBER_ID,
+                mimeType,
+                objectUrl: `uploads/${createId()}`,
+                status: "Uploaded",
+                transformRevision,
+              },
+              select: { id: true },
+            })
+            .pipe(Effect.map(({ id }) => id));
+        const seedUser = (image: string) =>
+          db.user
+            .create({
+              data: {
+                createdAt: OLDEST,
+                email: `${createId()}@example.test`,
+                emailVerified: true,
+                image,
+                name: "Reconcile",
+              },
+              select: { id: true },
+            })
+            .pipe(Effect.map(({ id }) => id));
+        const seedEmoji = (image: string, deletedAt: Date | null, imageTransformedAt?: Date) =>
+          db.customEmoji
+            .create({
+              data: {
+                createdAt: OLDEST,
+                deletedAt,
+                image,
+                imageTransformedAt,
+                name: `reconcile_${createId().slice(0, 12)}`,
+                organizationId: REINTERSECT_ORG_ID,
+              },
+              select: { id: true },
+            })
+            .pipe(Effect.map(({ id }) => id));
 
-      const staleRaster = yield* seedFile("IMAGE/PNG", 0);
-      const currentRaster = yield* seedFile("image/webp", LADDER_REVISION);
-      const document = yield* seedFile("application/pdf", 0);
-      const storedAvatar = yield* seedUser("avatars/stored.png");
-      const cdnAvatar = yield* seedUser(`${cdnPrefixesForStage("staging")[0]}avatars/cdn.png`);
-      const externalAvatar = yield* seedUser("https://images.example.test/avatar.png");
-      const storedEmoji = yield* seedEmoji("customEmoji/stored/a.png", null);
-      const deletedEmoji = yield* seedEmoji("customEmoji/deleted/a.png", OLDEST);
-      const externalEmoji = yield* seedEmoji("https://images.example.test/emoji.png", null);
-      const uncaptionedEmoji = yield* seedEmoji("customEmoji/uncaptioned/a.png", null, OLDEST);
-      const removedUncaptionedEmoji = yield* seedEmoji(
-        "customEmoji/removed-uncaptioned/a.png",
-        OLDEST,
-        OLDEST,
-      );
+        const staleRaster = yield* seedFile("IMAGE/PNG", 0);
+        const currentRaster = yield* seedFile("image/webp", LADDER_REVISION);
+        const stalePdf = yield* seedFile("application/pdf", 0);
+        const staleIwork = yield* seedFile("", 0, "Plan.pages");
+        const document = yield* seedFile(
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          0,
+        );
+        const storedAvatar = yield* seedUser("avatars/stored.png");
+        const cdnAvatar = yield* seedUser(`${cdnPrefixesForStage("staging")[0]}avatars/cdn.png`);
+        const externalAvatar = yield* seedUser("https://images.example.test/avatar.png");
+        const storedEmoji = yield* seedEmoji("customEmoji/stored/a.png", null);
+        const deletedEmoji = yield* seedEmoji("customEmoji/deleted/a.png", OLDEST);
+        const externalEmoji = yield* seedEmoji("https://images.example.test/emoji.png", null);
+        const uncaptionedEmoji = yield* seedEmoji("customEmoji/uncaptioned/a.png", null, OLDEST);
+        const removedUncaptionedEmoji = yield* seedEmoji(
+          "customEmoji/removed-uncaptioned/a.png",
+          OLDEST,
+          OLDEST,
+        );
 
-      yield* ReconcileImageTransforms.run({ drain: false }, Option.none()).pipe(
-        Effect.provide(scheduler.layer),
-        Effect.withConfigProvider(STAGING_CONFIG),
-      );
+        yield* ReconcileImageTransforms.run({ drain: false }, Option.none()).pipe(
+          Effect.provide(scheduler.layer),
+          Effect.withConfigProvider(STAGING_CONFIG),
+        );
 
-      const targetIds = (yield* scheduler.scheduled).map(({ target }) => transformTargetId(target));
+        const targetIds = (yield* scheduler.scheduled).map(({ target }) =>
+          transformTargetId(target),
+        );
 
-      expect(targetIds).toEqual(
-        expect.arrayContaining([staleRaster, storedAvatar, cdnAvatar, storedEmoji, deletedEmoji]),
-      );
-      expect(targetIds).not.toContain(currentRaster);
-      expect(targetIds).not.toContain(document);
-      expect(targetIds).not.toContain(externalAvatar);
-      expect(targetIds).not.toContain(externalEmoji);
-      expect(targetIds).not.toContain(uncaptionedEmoji);
+        expect(targetIds).toEqual(
+          expect.arrayContaining([
+            staleRaster,
+            stalePdf,
+            staleIwork,
+            storedAvatar,
+            cdnAvatar,
+            storedEmoji,
+            deletedEmoji,
+          ]),
+        );
+        expect(targetIds).not.toContain(currentRaster);
+        expect(targetIds).not.toContain(document);
+        expect(targetIds).not.toContain(externalAvatar);
+        expect(targetIds).not.toContain(externalEmoji);
+        expect(targetIds).not.toContain(uncaptionedEmoji);
 
-      const captionIds = (yield* scheduler.captions).map(({ id }) => id);
+        const captionIds = (yield* scheduler.captions).map(({ id }) => id);
 
-      expect(captionIds).toContain(uncaptionedEmoji);
-      expect(captionIds).not.toContain(removedUncaptionedEmoji);
-      expect(captionIds).not.toContain(storedEmoji);
-    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+        expect(captionIds).toContain(uncaptionedEmoji);
+        expect(captionIds).not.toContain(removedUncaptionedEmoji);
+        expect(captionIds).not.toContain(storedEmoji);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 
   it.effect("selects stale video uploads only once their Mux asset is Ready", () =>

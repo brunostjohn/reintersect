@@ -3,6 +3,8 @@ import { Effect } from "effect";
 import { AddTodo, AddTodoLive } from "./addTodo";
 import { CheckConnections, CheckConnectionsLive } from "./checkConnections";
 import { ExploreRelations, ExploreRelationsLive } from "./exploreRelations";
+import { FindInAsset, FindInAssetLive } from "./findInAsset";
+import { FindInLink, FindInLinkLive } from "./findInLink";
 import { FindPeople, FindPeopleLive } from "./findPeople";
 import { Forget, ForgetLive } from "./forget";
 import { GetCircles, GetCirclesLive } from "./getCircles";
@@ -17,6 +19,7 @@ import { MarkTodoDone, MarkTodoDoneLive } from "./markTodoDone";
 import { PromoteMemory, PromoteMemoryLive } from "./promoteMemory";
 import { ReadConversation, ReadConversationLive } from "./readConversation";
 import { Remember, RememberLive } from "./remember";
+import { RenderAssetPage, RenderAssetPageLive } from "./renderAssetPage";
 import { ReportProgress, ReportProgressLive } from "./reportProgress";
 import { SearchConversations, SearchConversationsLive } from "./searchConversations";
 import { SearchMemories, SearchMemoriesLive } from "./searchMemories";
@@ -26,6 +29,7 @@ import { TaskComplete, TaskCompleteLive } from "./taskComplete";
 import { TaskFailed, TaskFailedLive } from "./taskFailed";
 import { UpdateTodoStatus, UpdateTodoStatusLive } from "./updateTodoStatus";
 import { ViewAsset, ViewAssetLive } from "./viewAsset";
+import { ViewLink, ViewLinkLive } from "./viewLink";
 
 export const ReintersectToolkit = Toolkit.make(
   SearchReintersect,
@@ -44,6 +48,10 @@ export const AgentOnlyReintersectToolkit = Toolkit.make(
   UpdateTodoStatus,
   GetComponentDetails,
   ViewAsset,
+  FindInAsset,
+  ViewLink,
+  FindInLink,
+  RenderAssetPage,
   LookupEmoji,
   ListEmojis,
   SearchMemories,
@@ -100,6 +108,10 @@ export const AgentOnlyReintersectToolkitLive = {
   UpdateTodoStatus: UpdateTodoStatusLive,
   GetComponentDetails: GetComponentDetailsLive,
   ViewAsset: ViewAssetLive,
+  FindInAsset: FindInAssetLive,
+  ViewLink: ViewLinkLive,
+  FindInLink: FindInLinkLive,
+  RenderAssetPage: RenderAssetPageLive,
   LookupEmoji: LookupEmojiLive,
   ListEmojis: ListEmojisLive,
   ...MemoryToolkitLive,

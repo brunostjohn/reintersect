@@ -1,0 +1,43 @@
+import type { FileTypeCategory, FileTypeTone, FileTypeToneColors } from "./types.ts";
+
+export const TONE_BY_CATEGORY: Readonly<Record<FileTypeCategory, FileTypeTone>> = {
+  pdf: "red",
+  document: "blue",
+  spreadsheet: "green",
+  presentation: "orange",
+  image: "violet",
+  video: "indigo",
+  audio: "pink",
+  font: "teal",
+  archive: "amber",
+  ebook: "amber",
+  code: "cyan",
+  database: "cyan",
+  data: "slate",
+  text: "slate",
+  generic: "slate",
+  design: "fuchsia",
+  disk: "zinc",
+  calendar: "sky",
+  contact: "sky",
+  mail: "sky",
+  model: "lime",
+};
+
+export const TONE_COLORS: Readonly<Record<FileTypeTone, FileTypeToneColors>> = {
+  red: { light: "#dc2626", dark: "#f87171" },
+  blue: { light: "#2563eb", dark: "#60a5fa" },
+  green: { light: "#16a34a", dark: "#4ade80" },
+  orange: { light: "#ea580c", dark: "#fb923c" },
+  violet: { light: "#7c3aed", dark: "#a78bfa" },
+  indigo: { light: "#4f46e5", dark: "#818cf8" },
+  pink: { light: "#db2777", dark: "#f472b6" },
+  teal: { light: "#0d9488", dark: "#2dd4bf" },
+  amber: { light: "#d97706", dark: "#fbbf24" },
+  cyan: { light: "#0891b2", dark: "#22d3ee" },
+  slate: { light: "#475569", dark: "#94a3b8" },
+  fuchsia: { light: "#c026d3", dark: "#e879f9" },
+  zinc: { light: "#52525b", dark: "#a1a1aa" },
+  sky: { light: "#0284c7", dark: "#38bdf8" },
+  lime: { light: "#65a30d", dark: "#a3e635" },
+};

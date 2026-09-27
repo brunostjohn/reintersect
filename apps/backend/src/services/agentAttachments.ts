@@ -4,7 +4,7 @@ import type { Paid } from "#middleware/paid/definition";
 import { createId } from "@paralleldrive/cuid2";
 import { agentConversationAccessibleBy, PrismaService } from "@reintersect/database";
 import { GenericError, NotAllowedError, NotFoundError } from "@reintersect/effect/errors";
-import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
+import { isTransformableFile } from "@reintersect/effect/imageVariants";
 import {
   AGENT_ATTACHMENT_URL_EXPIRY_SECONDS,
   AnalyticsService,
@@ -241,11 +241,11 @@ export class AgentAttachments extends Effect.Service<AgentAttachments>()(
         const completed = yield* db.fileUpload
           .update({
             where: { id: file.id },
-            data: { status: "Uploaded", ...pendingTransformStatus(file.mimeType) },
+            data: { status: "Uploaded", ...pendingTransformStatus(file) },
           })
           .pipe(Effect.mapError((error) => new DbError({ message: error.message })));
         yield* scheduleImageTransform({ _tag: "file", fileUploadId: file.id }).pipe(
-          Effect.when(() => isRasterImageMimeType(file.mimeType)),
+          Effect.when(() => isTransformableFile(file)),
         );
         yield* capture(actor, "agent_attachment_upload_completed", {
           attachment_id: file.id,

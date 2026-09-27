@@ -296,8 +296,8 @@ empty paragraph for the cursor. DMs, editors, and agent chat render the player w
 
 - **ViewAsset** (`ai/tools/viewAssetVideo.ts`). A `Ready` video returns text: a header that says this
   is a machine transcript, not the video (and, in coding conversations, that `DownloadAsset` yields
-  the real file), the title, duration, transcript status, an optional range, the `<VideoMoment>` and
-  `<Video>` citation forms, then `[m:ss] text` lines grouped into spans of at most 15 seconds and
+  the real file), the title, duration, transcript status, an optional range, the `<AssetRef time>`
+  and `<Video>` citation forms, then `[m:ss] text` lines grouped into spans of at most 15 seconds and
   capped at 128 KB, with a footer pointing at `fromSeconds` when truncated. `fromSeconds` and
   `toSeconds` select a range. When the model accepts images and the duration is known, up to six
   evenly spaced 640 px frames are fetched through `VideoMedia.fetchFrame` in the same turn and
@@ -313,10 +313,16 @@ empty paragraph for the cursor. DMs, editors, and agent chat render the player w
   out of the byte budget and never read from storage. A ready transcript becomes an
   `<attachment>` text part with the same header and lines capped at 32 KB; otherwise the part says
   the video is processing or failed and to call `ViewAsset` later.
-- **MDX tags.** `<Video assetId start? />` (block) and `<VideoMoment assetId time label? />` (inline)
-  are in the agent tag catalog (`ai/markdown/mediaTags.ts`, `inlineTags.ts`); the dashboard renders
-  them with `MdxVideo` and `MdxVideoMoment`. `agentDocToMarkdown` writes tiptap `video` and
-  `videoMoment` nodes as these tags.
+- **MDX tags.** `<Video assetId start? />` (block) is in the agent tag catalog
+  (`ai/markdown/mediaTags.ts`). A moment is cited with the one citation primitive,
+  `<AssetRef assetId time label? />` (`inlineTags.ts`), where `time` is whole seconds from the start;
+  `MdxAssetRef` shows the file name and the `m:ss` stamp, seeks a mounted player through the
+  registry, and otherwise links to the moment (`?video=&t=` on the post, reply, or agent
+  conversation, which `provideConversationVideo.svelte.ts` consumes like `providePostVideo`). The
+  older `<VideoMoment assetId time label? />` tag stays in `AGENT_SUPERSEDED_MDX_TAGS` so stored
+  messages still render through `MdxVideoMoment`, but the model is no longer taught it.
+  `agentDocToMarkdown` writes tiptap `video` nodes as `<Video>` and `videoMoment` nodes as
+  `<AssetRef time>`.
 - **Plain-text markers.** `convertToPlainText(..., { assetMarkers: true })` writes
   `[video "title" (m:ss) asset:ID]` and `[moment m:ss "label" asset:ID]`.
 - **Memory.** `memory/sourceAttachments.ts` renders a video attachment as a `transcript:` block of
@@ -334,6 +340,15 @@ ladder's `jpeg` rung. Derivation stays pending while that rung is missing or the
 unavailable; a rung that cannot become a thumbnail is logged and the caption and transcript are
 indexed without one, settled once the transcript is. See
 [Background jobs](/apps/background-jobs#assets-pipeline).
+
+Transcripts also feed the parts pipeline that documents use. `deriveVideoParts` packs the 15 second
+cue groups into `Segment` parts of at most a minute and 1 KiB each, labelled with their start as
+`m:ss` and carrying `{ startMs, endMs }` in `meta`, so a video with a transcript gets a summary
+(`kind: "video transcript"`), a document memory, `assetParts` hits with `startMs` and `endMs`,
+FindInAsset matches with `startMs`, and a `.txt` sidecar in the coding sandbox, all using
+`[moment m:ss]` part markers. An agent search hit on a segment links to its moment with
+`videoMomentSearch` (`?video=<id>&t=<seconds>`) instead of a page hash. Videos derived before
+segments existed are re-derived by the nightly reindex, since videos moved to derivation revision 2.
 
 Deploy video search in this order, because an older dashboard drops `kind: "video"` hits: the
 dashboard with the new search decoder first, then the Meilisearch settings, then the workers, then

@@ -3,7 +3,6 @@ import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
-import { assetKind } from "#assets/assetDocument";
 import { attachmentSummaries } from "./attachmentSummaries";
 
 const SUBJECT = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
@@ -18,19 +17,6 @@ const layerWith = (findMany: ReturnType<typeof vi.fn>) =>
     Layer.succeed(CurrentUser, SUBJECT),
     Layer.succeed(PrismaService, { fileUpload: { findMany } } as never),
   );
-
-describe("assetKind", () => {
-  it.each([
-    ["image/png", "image"],
-    ["application/pdf", "pdf"],
-    ["text/csv", "text"],
-    ["application/json", "text"],
-    ["application/x-sh", "text"],
-    ["application/zip", "other"],
-  ])("maps %s to %s", (mimeType, category) => {
-    expect(assetKind(mimeType)).toBe(category);
-  });
-});
 
 describe("attachmentSummaries", () => {
   it.effect("loads every referenced upload once and groups summaries by location", () => {
@@ -88,7 +74,12 @@ describe("attachmentSummaries", () => {
           expect(summaries).toEqual([
             [
               { assetId: "asset-1", fileName: "chart.png", mediaCategory: "image", fileSize: 10 },
-              { assetId: "asset-2", fileName: "data.csv", mediaCategory: "text", fileSize: 20 },
+              {
+                assetId: "asset-2",
+                fileName: "data.csv",
+                mediaCategory: "spreadsheet",
+                fileSize: 20,
+              },
             ],
             [{ assetId: "asset-3", fileName: "reply.png", mediaCategory: "image", fileSize: 30 }],
             [],

@@ -29,6 +29,7 @@
   } from "$lib/components/agents/model";
   import { ZeroVirtualListTailed } from "$lib/components/zero";
   import { usePermalinkHash } from "$lib/hooks";
+  import { useAssetDeepLink } from "$lib/hooks/useAssetDeepLink.svelte";
   import ContextCompactionRow from "./ContextCompactionRow.svelte";
 
   const AGENT_MESSAGE_ITEM_SIZE = 480;
@@ -46,6 +47,7 @@
   let { core, scroller, endInset, controller = $bindable() }: Props = $props();
 
   const permalink = usePermalinkHash(() => "agentMessage");
+  useAssetDeepLink({ source: "agent_chat" });
 
   const conversationId = $derived(core.conversationId);
 

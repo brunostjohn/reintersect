@@ -1,156 +1,108 @@
-import type { Prisma } from "@reintersect/database";
-import type { DerivableUpload } from "#assets/derivedParts";
+import type { FileUpload, Prisma } from "@reintersect/database";
+import type { AssetKind } from "@reintersect/effect/types";
+import type { DerivableUpload } from "#assets/types";
 import { PrismaService } from "@reintersect/database";
-import { S3Service } from "@reintersect/effect/services";
-import { Clock, Effect, Match, Option } from "effect";
-import { assetEmbeddingText, assetKind, TEXT_ASSET_MAX_BYTES } from "#assets/assetDocument";
-import { captionImage } from "#assets/caption";
-import { assetThumbnailKey, EMPTY_PARTS, PENDING_PARTS } from "#assets/derivedParts";
-import { extractPdfText, PDF_TEXT_MAX_BYTES, utf8Prefix } from "#assets/pdfText";
-import { readUploadBytes } from "#assets/readUploadBytes";
-import { makeThumbnail, THUMBNAIL_MIME_TYPE } from "#assets/thumbnail";
-import { deriveVideoParts } from "#assets/videoDerivation";
+import { Array, Clock, Effect, Option } from "effect";
+import { assetEmbeddingText, assetMediaCategory } from "#assets/assetDocument";
+import { deriveParts } from "#assets/deriveParts";
+import { storedPartKind } from "#assets/partKinds";
+import { DocumentSummaryScheduler } from "#services/documentSummaryScheduling";
 
-export type { DerivableUpload } from "#assets/derivedParts";
+export const PENDING_DERIVATION_REVISION = 0;
 
-export const DERIVATION_REVISION = 1;
+export const DERIVATION_REVISIONS = {
+  image: 1,
+  text: 2,
+  pdf: 3,
+  document: 3,
+  spreadsheet: 3,
+  presentation: 3,
+  audio: 1,
+  font: 1,
+  iwork: 2,
+  video: 2,
+  other: 1,
+} satisfies Record<AssetKind, number>;
 
-const PENDING_DERIVATION_REVISION = 0;
+export const derivationRevision = (upload: Pick<FileUpload, "fileName" | "mimeType">) =>
+  DERIVATION_REVISIONS[assetMediaCategory(upload)];
 
-export const DERIVATION_MAX_BYTES = 50 * 1024 * 1024;
-
-export const CAPTION_SOURCE_MAX_BYTES = 4 * 1024 * 1024;
-
-const CAPTIONABLE_MIME_TYPES: ReadonlyArray<string> = ["image/jpeg", "image/png", "image/webp"];
-
-export const needsDerivation = (derivative: Prisma.FileUploadDerivativeModel | null) =>
-  derivative === null || derivative.derivationRevision < DERIVATION_REVISION;
-
-const deriveImageParts = Effect.fn("assets.deriveImageParts")(function* (
-  upload: DerivableUpload,
-  bytes: Uint8Array,
-) {
-  const s3 = yield* S3Service;
-
-  const thumbnail = yield* makeThumbnail(bytes).pipe(
-    Effect.map(Option.some),
-    Effect.catchTag("ThumbnailError", () =>
-      Effect.logWarning("Could not create an asset thumbnail", { fileUploadId: upload.id }).pipe(
-        Effect.as(Option.none()),
-      ),
-    ),
-  );
-  if (Option.isNone(thumbnail)) return EMPTY_PARTS;
-
-  const key = assetThumbnailKey(upload);
-  yield* s3.uploadFile({
-    bucket: "aphrodite",
-    contentLength: thumbnail.value.bytes.byteLength,
-    contentType: THUMBNAIL_MIME_TYPE,
-    file: thumbnail.value.bytes,
-    key,
-  });
-
-  const captionSource =
-    CAPTIONABLE_MIME_TYPES.includes(upload.mimeType) && bytes.byteLength <= CAPTION_SOURCE_MAX_BYTES
-      ? { bytes, mediaType: upload.mimeType }
-      : { bytes: thumbnail.value.bytes, mediaType: THUMBNAIL_MIME_TYPE };
-  const captioned = yield* captionImage(captionSource).pipe(
-    Effect.catchTag("CaptionError", () =>
-      Effect.logWarning("Could not caption an asset image", { fileUploadId: upload.id }).pipe(
-        Effect.as(Option.some({ caption: "", ocrText: "" })),
-      ),
-    ),
-  );
-
-  const thumbnailKey = Option.some(key);
-
-  return Option.match(captioned, {
-    onNone: () => ({ ...PENDING_PARTS, thumbnailKey }),
-    onSome: ({ caption, ocrText }) => ({ ...EMPTY_PARTS, caption, ocrText, thumbnailKey }),
-  });
-});
-
-const derivePdfParts = Effect.fn("assets.derivePdfParts")(function* (
-  upload: DerivableUpload,
-  bytes: Uint8Array,
-) {
-  return yield* extractPdfText(bytes).pipe(
-    Effect.map(({ text }) => ({ ...EMPTY_PARTS, extractedText: text })),
-    Effect.catchTag("PdfTextError", () =>
-      Effect.logWarning("Could not extract asset PDF text", { fileUploadId: upload.id }).pipe(
-        Effect.as(EMPTY_PARTS),
-      ),
-    ),
-  );
-});
-
-const deriveParts = Effect.fn("assets.deriveParts")(function* (upload: DerivableUpload) {
-  const kind = assetKind(upload.mimeType);
-  if (kind === "video") return yield* deriveVideoParts(upload);
-
-  const sizeLimit = kind === "text" ? TEXT_ASSET_MAX_BYTES : DERIVATION_MAX_BYTES;
-  if (kind === "other" || upload.fileSize > sizeLimit) return EMPTY_PARTS;
-
-  const bytes = yield* readUploadBytes(upload).pipe(
-    Effect.map(Option.some),
-    Effect.catchIf(
-      (error) => error.cause._tag === "MissingObjectCause",
-      () =>
-        Effect.logWarning("Asset object is missing, derivation will run again later", {
-          fileUploadId: upload.id,
-        }).pipe(Effect.as(Option.none<Uint8Array>())),
-    ),
-  );
-  if (Option.isNone(bytes)) return PENDING_PARTS;
-
-  return yield* Match.value(kind).pipe(
-    Match.when("image", () => deriveImageParts(upload, bytes.value)),
-    Match.when("pdf", () => derivePdfParts(upload, bytes.value)),
-    Match.when("text", () =>
-      Effect.succeed({
-        ...EMPTY_PARTS,
-        extractedText: utf8Prefix(bytes.value, PDF_TEXT_MAX_BYTES),
-      }),
-    ),
-    Match.exhaustive,
-    Effect.catchTag("AssetRuntimeUnavailableError", ({ module }) =>
-      Effect.logWarning("Asset runtime is unavailable, derivation will run again later", {
-        fileUploadId: upload.id,
-        module,
-      }).pipe(Effect.as(PENDING_PARTS)),
-    ),
-  );
-});
+export const needsDerivation = (
+  upload: Pick<FileUpload, "fileName" | "mimeType"> & {
+    readonly derivative: Prisma.FileUploadDerivativeModel | null;
+  },
+) =>
+  upload.derivative === null || upload.derivative.derivationRevision < derivationRevision(upload);
 
 const computeDerivative = Effect.fn("assets.computeDerivative")(function* (
   upload: DerivableUpload,
 ) {
   const db = yield* PrismaService;
+  const summaries = yield* DocumentSummaryScheduler;
 
-  const parts = yield* deriveParts(upload);
+  const derived = yield* deriveParts(upload);
+  const revision = derived.settled ? derivationRevision(upload) : PENDING_DERIVATION_REVISION;
   const derivedAt = new Date(yield* Clock.currentTimeMillis);
   const fields = {
-    caption: parts.caption,
-    derivationRevision: parts.settled ? DERIVATION_REVISION : PENDING_DERIVATION_REVISION,
+    caption: derived.caption,
+    derivationRevision: revision,
     derivedAt,
-    embeddingText: assetEmbeddingText({ ...parts, fileName: upload.fileName }),
-    extractedText: parts.extractedText,
-    ocrText: parts.ocrText,
-    thumbnailKey: Option.getOrNull(parts.thumbnailKey),
+    embeddingText: assetEmbeddingText({ ...derived, fileName: upload.fileName }),
+    extractedText: derived.extractedText,
+    ocrText: derived.ocrText,
+    partCount: derived.parts.length,
+    thumbnailKey: Option.getOrNull(derived.thumbnailKey),
   };
+  const parts = Array.map(derived.parts, (part) => ({
+    fileUploadId: upload.id,
+    kind: storedPartKind(part.kind),
+    index: part.index,
+    label: part.label,
+    text: part.text,
+    charCount: part.charCount,
+    figureHeavy: part.figureHeavy,
+    ocr: part.ocr,
+    meta: Option.getOrUndefined(part.meta),
+    revision,
+  }));
 
-  return yield* db.fileUploadDerivative.upsert({
-    where: { fileUploadId: upload.id },
-    create: { ...fields, fileUploadId: upload.id },
-    update: fields,
-  });
+  yield* Effect.annotateCurrentSpan({ "asset.parts": parts.length, "asset.revision": revision });
+  const derivative = yield* db.$transaction(
+    Effect.gen(function* () {
+      const saved = yield* db.fileUploadDerivative.upsert({
+        where: { fileUploadId: upload.id },
+        create: { ...fields, fileUploadId: upload.id },
+        update: fields,
+      });
+
+      yield* db.fileUploadPart.deleteMany({ where: { fileUploadId: upload.id } });
+      yield* db.fileUploadPart
+        .createMany({ data: parts })
+        .pipe(Effect.when(() => Array.isNonEmptyReadonlyArray(parts)));
+      yield* Option.match(derived.pageCount, {
+        onNone: () => Effect.void,
+        onSome: (pageCount) =>
+          db.fileUpload.updateMany({
+            where: { id: upload.id, pageCount: null },
+            data: { pageCount },
+          }),
+      });
+
+      return saved;
+    }),
+  );
+
+  yield* summaries
+    .scheduleSummary({ fileUploadId: upload.id, derivationRevision: revision })
+    .pipe(Effect.when(() => derivative.partCount > 0 && derivative.summarizedRevision < revision));
+
+  return derivative;
 });
 
 export const deriveAsset = Effect.fn("assets.deriveAsset")(function* (fileUpload: DerivableUpload) {
   yield* Effect.annotateCurrentSpan({ "asset.file_upload_id": fileUpload.id });
 
-  if (fileUpload.derivative !== null && !needsDerivation(fileUpload.derivative)) {
+  if (fileUpload.derivative !== null && !needsDerivation(fileUpload)) {
     return fileUpload.derivative;
   }
 

@@ -276,13 +276,13 @@ describe("PublishFiles contract", () => {
     expect(schema.properties.paths?.description).toMatch(/\/reintersect\/sandbox/);
   });
 
-  it("renders a published video with Video and cites its moments with VideoMoment", () => {
+  it("renders a published video with Video and cites its moments with AssetRef time", () => {
     const { description } = CodingToolkit.tools.PublishFiles;
 
     expect(description).toContain(
       'A published video (mp4, mov, webm) renders with <Video assetId="<attachmentId>" /> instead',
     );
-    expect(description).toContain('<VideoMoment assetId="ID" time="SECONDS" />');
+    expect(description).toContain('<AssetRef assetId="<attachmentId>" time="83" />');
   });
 });
 

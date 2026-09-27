@@ -3,6 +3,7 @@ import type {
   NotificationChannel,
   ReferenceProviderSlug,
 } from "@reintersect/effect/schema";
+import type { FilePreviewKind } from "@reintersect/effect/types";
 import type { AuthGuardRedirectTarget } from "$lib/components/authGuard/types";
 import type { SidebarSectionKey } from "$lib/preferences/types";
 import type { SearchMode } from "$lib/search/types";
@@ -216,6 +217,16 @@ export interface FrontendAnalyticsEventProperties {
   post_thread_follow_requested: {
     post_id: string;
     source: "reply" | "target_pill";
+  };
+  file_preview_opened: {
+    kind: FilePreviewKind;
+    source: "read_only" | "editor" | "agent_chat";
+    trigger: "auto" | "click" | "citation" | "deep_link";
+  };
+  file_preview_failed: {
+    kind: FilePreviewKind;
+    source: "read_only" | "editor" | "agent_chat";
+    reason: "fetch" | "decode" | "render" | "library_load" | "worker" | "download";
   };
   video_played: {
     file_upload_id: string;

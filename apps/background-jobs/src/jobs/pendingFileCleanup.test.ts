@@ -31,6 +31,7 @@ interface MakeFileOptions {
   readonly agentAttachmentSource?: FileCleanupRecord["agentAttachmentSource"];
   readonly agentConversationAttachment?: FileCleanupRecord["agentConversationAttachment"];
   readonly bucket?: string;
+  readonly fileName?: string;
   readonly locationId?: string | null;
   readonly mimeType?: string;
   readonly status?: FileCleanupRecord["status"];
@@ -44,6 +45,7 @@ const makeFile = ({
   agentAttachmentSource = null,
   agentConversationAttachment = null,
   bucket = "apollo",
+  fileName = `${id}.bin`,
   locationId = null,
   mimeType = "text/plain",
   status = "Pending",
@@ -54,6 +56,7 @@ const makeFile = ({
   bucket,
   agentAttachmentSource,
   agentConversationAttachment,
+  fileName,
   id,
   locationId,
   member: { organizationId: ORG_ID },
@@ -347,13 +350,18 @@ describe("pending file cleanup", () => {
   );
 
   it.effect(
-    "never touches the variant prefix of a non-raster file",
-    Effect.fn("PendingFileCleanupJob.test.skipsNonRasterVariants")(function* () {
+    "never touches the variant prefix of a file that is not a transform source",
+    Effect.fn("PendingFileCleanupJob.test.skipsNonTransformableVariants")(function* () {
       const s3 = yield* S3Service;
       const s3Test = yield* S3Test;
 
       const harness = yield* makeHarness({
-        files: [makeFile({ id: "document", mimeType: "application/pdf" })],
+        files: [
+          makeFile({
+            id: "document",
+            mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          }),
+        ],
       });
 
       yield* s3.uploadFile({

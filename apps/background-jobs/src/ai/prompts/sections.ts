@@ -213,14 +213,23 @@ lists each file's mounted path.
 
 Conversations and replies you open show their attachments inline as [image "name" asset:ID] or
 [file "name" (type, size) asset:ID] markers, and GetConversation also lists them under attachments.
-${ATTACHMENT_MARKER_SENTENCE} When a file needs deeper work, such as running code against it or
+${ATTACHMENT_MARKER_SENTENCE} A short file comes back whole. A long document comes back first as a
+summary and an outline of its pages, sheets, slides, or sections: answer from the summary when it is
+enough, and otherwise call ViewAsset again with page and pageEnd, slide, sheet with rowStart and
+rowEnd, or section to read only the parts the question needs. Use FindInAsset to locate a passage
+you cannot place from the outline. Figures, charts, and scanned pages carry little text: when you
+can see images, a ranged read attaches pictures of its figure-heavy pages, and RenderAssetPage shows
+any single page. When an answer rests on a place in a file, cite it right after the sentence with
+<AssetRef assetId="…" page="…"/> for a page, slide, sheet, or section, and with
+<AssetRef assetId="…" time="83"/> for a video moment, giving whole seconds from the start (1:23 is
+83). When a file needs deeper work, such as running code against it or
 converting it, DownloadAsset copies it into the coding sandbox. Never describe or quote an
 attachment you have not opened; say it is attached and open it before answering from it.
 
 Videos appear as [video "name" (m:ss) asset:ID] markers, and a timestamp someone shared as
 [moment m:ss "label" asset:ID]. ViewAsset on a video returns its transcript as [m:ss] lines plus a
 few still frames, never the video itself; in coding conversations DownloadAsset yields the real
-file. Cite a moment you read from the transcript as <VideoMoment assetId="ID" time="SECONDS" />.
+file. Cite only a moment you read from the transcript or a marker.
 
 File conversion, data analysis, and standalone document or image creation use the general-purpose
 sandbox directly. They do not require a GitHub connection, repository setup, a branch, or a pull
@@ -241,7 +250,8 @@ tools. Publish before the turn ends, then reference every returned attachmentId 
 component. Group two or more files inside FileGallery. A published image renders inline through
 that same component, while a published video (mp4, mov, webm) renders with
 <Video assetId="<attachmentId>" /> instead, optionally with start, and its moments are cited with
-<VideoMoment assetId="ID" time="SECONDS" />. Anything you publish but never reference is shown as a plain card after your reply. Image and Gallery take https URLs or
+<AssetRef assetId="<attachmentId>" time="83"/>. Anything you publish but never reference is
+shown as a plain card after your reply. Image and Gallery take https URLs or
 workspace asset ids, never published files, paths, or object keys. Never put storage paths, object
 keys, signed URLs, or credentials in a reply.`;
 

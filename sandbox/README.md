@@ -29,6 +29,15 @@ quick iteration, but never commit a manifest produced that way.
 `Dockerfile`, which carries the upstream `vercel/sandbox` ubuntu and universal definitions; set it
 to a registry reference to build on a pulled base instead.
 
+## Document tooling
+
+The image converts and produces the files agents read from `/reintersect/attachments` and
+publish from `/reintersect/out`: poppler-utils (`pdftotext`, `pdftoppm`, `pdfinfo`,
+`pdftocairo`), qpdf, Ghostscript, pandoc, Tesseract with English data, headless LibreOffice
+(Writer, Calc, Impress) as `soffice`, ffmpeg, and the Python libraries pypdf, pdfplumber,
+python-docx, openpyxl, XlsxWriter, python-pptx, ReportLab, odfpy, pandas, Markdown,
+pytesseract and Pillow.
+
 ## Layout
 
 ```

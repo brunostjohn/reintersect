@@ -128,12 +128,32 @@ describe("destinationOf", () => {
     [
       "file on a conversation",
       { ...file, postId: "post-3", circleSlug: "design" },
-      "/base/circles/design/conversation/post-3",
+      "/base/circles/design/conversation/post-3#asset-upload-1",
+    ],
+    [
+      "file matched on a page",
+      {
+        ...file,
+        postId: "post-3",
+        circleSlug: "design",
+        part: { kind: "page", number: 3, label: "Page 3" },
+      },
+      "/base/circles/design/conversation/post-3#asset-upload-1-p3",
+    ],
+    [
+      "file matched on a sheet",
+      {
+        ...file,
+        postId: "post-3",
+        circleSlug: "design",
+        part: { kind: "sheet", number: 2, label: "Budget" },
+      },
+      "/base/circles/design/conversation/post-3#asset-upload-1",
     ],
     [
       "file on a reply",
       { ...file, postId: "post-3", circleSlug: "design", commentId: "reply-1" },
-      "/base/circles/design/conversation/post-3#reply-reply-1",
+      "/base/circles/design/conversation/post-3#reply-reply-1-asset-upload-1",
     ],
     [
       "file on a sub-reply",
@@ -143,8 +163,9 @@ describe("destinationOf", () => {
         circleSlug: "design",
         commentId: "reply-2",
         commentParentId: "reply-1",
+        part: { kind: "slide", number: 4, label: "Slide 4" },
       },
-      "/base/circles/design/conversation/post-3#reply-reply-1-subreply-reply-2",
+      "/base/circles/design/conversation/post-3#reply-reply-1-subreply-reply-2-asset-upload-1-p4",
     ],
     [
       "video on a conversation",
@@ -166,6 +187,50 @@ describe("destinationOf", () => {
       "video in an agent chat",
       { ...file, assetKind: "video", conversationId: "chat-1" },
       "/base/agents/chat-1",
+    ],
+    [
+      "video moment on a conversation",
+      {
+        ...file,
+        assetKind: "video",
+        postId: "post-3",
+        circleSlug: "design",
+        part: { kind: "segment", number: 3, label: "1:30", startMs: 90_400 },
+      },
+      "/base/circles/design/conversation/post-3?video=upload-1&t=90",
+    ],
+    [
+      "video moment on a sub-reply",
+      {
+        ...file,
+        assetKind: "video",
+        postId: "post-3",
+        circleSlug: "design",
+        commentId: "reply-2",
+        commentParentId: "reply-1",
+        part: { kind: "segment", number: 1, label: "0:42", startMs: 42_000 },
+      },
+      "/base/circles/design/conversation/post-3?video=upload-1&t=42#reply-reply-1-subreply-reply-2",
+    ],
+    [
+      "video moment in an agent chat",
+      {
+        ...file,
+        assetKind: "video",
+        conversationId: "chat-1",
+        part: { kind: "segment", number: 2, label: "2:05", startMs: 125_000 },
+      },
+      "/base/agents/chat-1?video=upload-1&t=125",
+    ],
+    [
+      "video moment without a start time",
+      {
+        ...file,
+        assetKind: "video",
+        conversationId: "chat-1",
+        part: { kind: "segment", number: 1, label: "0:00" },
+      },
+      "/base/agents/chat-1?video=upload-1&t=0",
     ],
     [
       "reply",
@@ -202,7 +267,11 @@ describe("destinationOf", () => {
       },
       "/base/circles/design/conversation/post-3#reply-reply-1-subreply-reply-2",
     ],
-    ["file in an agent chat", { ...file, conversationId: "chat-1" }, "/base/agents/chat-1"],
+    [
+      "file in an agent chat",
+      { ...file, conversationId: "chat-1" },
+      "/base/agents/chat-1#asset-upload-1",
+    ],
     ["file without a destination", file, undefined],
     ["post without a circle", { ...post, circleSlug: "" }, undefined],
     ["link", link, "https://svelte.dev/blog/runes"],

@@ -12,6 +12,7 @@ import type {
 import type {
   AgentConversationsIndexDocument,
   AgentMessagesIndexDocument,
+  AssetPartsIndexDocument,
   AssetsIndexDocument,
   CirclesIndexDocument,
   CommentsIndexDocument,
@@ -55,6 +56,7 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
     getMemories: Effect.Effect<MeilisearchTestIndexDocuments<MemoriesIndexDocument>>;
     getEntities: Effect.Effect<MeilisearchTestIndexDocuments<EntitiesIndexDocument>>;
     getAssets: Effect.Effect<MeilisearchTestIndexDocuments<AssetsIndexDocument>>;
+    getAssetParts: Effect.Effect<MeilisearchTestIndexDocuments<AssetPartsIndexDocument>>;
     getAgentMessages: Effect.Effect<MeilisearchTestIndexDocuments<AgentMessagesIndexDocument>>;
     getAgentConversations: Effect.Effect<
       MeilisearchTestIndexDocuments<AgentConversationsIndexDocument>
@@ -108,6 +110,7 @@ const MeilisearchTestStateLive = Layer.effect(
     const memories = createMeilisearchTestIndexDocuments<MemoriesIndexDocument>();
     const entities = createMeilisearchTestIndexDocuments<EntitiesIndexDocument>();
     const assets = createMeilisearchTestIndexDocuments<AssetsIndexDocument>();
+    const assetParts = createMeilisearchTestIndexDocuments<AssetPartsIndexDocument>();
     const agentMessages = createMeilisearchTestIndexDocuments<AgentMessagesIndexDocument>();
     const agentConversations =
       createMeilisearchTestIndexDocuments<AgentConversationsIndexDocument>();
@@ -124,6 +127,7 @@ const MeilisearchTestStateLive = Layer.effect(
         emptyDocumentIdsEntry("memories"),
         emptyDocumentIdsEntry("entities"),
         emptyDocumentIdsEntry("assets"),
+        emptyDocumentIdsEntry("assetParts"),
         emptyDocumentIdsEntry("agentMessages"),
         emptyDocumentIdsEntry("agentConversations"),
         emptyDocumentIdsEntry("links"),
@@ -181,6 +185,7 @@ const MeilisearchTestStateLive = Layer.effect(
       getMemories: Effect.succeed(memories),
       getEntities: Effect.succeed(entities),
       getAssets: Effect.succeed(assets),
+      getAssetParts: Effect.succeed(assetParts),
       getAgentMessages: Effect.succeed(agentMessages),
       getAgentConversations: Effect.succeed(agentConversations),
       getLinks: Effect.succeed(links),
@@ -342,6 +347,11 @@ const MeilisearchTestService = Layer.effect(
       assets: createMeilisearchTestIndexEffects({
         getDocs: meili.getAssets,
         indexName: "assets",
+        state,
+      }),
+      assetParts: createMeilisearchTestIndexEffects({
+        getDocs: meili.getAssetParts,
+        indexName: "assetParts",
         state,
       }),
       agentMessages: createMeilisearchTestIndexEffects({

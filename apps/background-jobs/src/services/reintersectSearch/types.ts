@@ -1,4 +1,4 @@
-import type { AssetKind, AssetSource } from "@reintersect/effect/types";
+import type { AssetPartKindSchema, AssetSource, FilePreviewKind } from "@reintersect/effect/types";
 import { Schema } from "effect";
 
 export const ReintersectSearchKind = Schema.Literal(
@@ -76,6 +76,14 @@ export interface ReintersectDecisionSearchResult {
   readonly url: string;
 }
 
+export interface ReintersectFilePartMatch {
+  readonly excerpt: string;
+  readonly kind: typeof AssetPartKindSchema.Type;
+  readonly label: string;
+  readonly number: number;
+  readonly startMs?: number;
+}
+
 export interface ReintersectFileSearchResult {
   readonly kind: "file";
   readonly caption: string | null;
@@ -85,7 +93,8 @@ export interface ReintersectFileSearchResult {
   readonly excerpt: string;
   readonly fileName: string;
   readonly id: string;
-  readonly mediaCategory: AssetKind;
+  readonly mediaCategory: FilePreviewKind;
+  readonly part?: ReintersectFilePartMatch;
   readonly source: AssetSource;
   readonly url: string;
 }

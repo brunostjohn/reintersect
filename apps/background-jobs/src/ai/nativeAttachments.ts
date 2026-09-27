@@ -1,9 +1,11 @@
 import type { ModelDetails } from "@reintersect/effect/schema";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
+import { filePreviewKind, isDelimitedText } from "@reintersect/effect/types";
 import { neutralizeSystemMetadataSentinel } from "@reintersect/effect/utils";
 import { Array, Effect, Option } from "effect";
 import { videoAttachmentParts } from "#ai/videoAttachmentParts";
-import { assetKind, TEXT_ASSET_MAX_BYTES } from "#assets/assetDocument";
+import { assetKind } from "#assets/assetDocument";
+import { TEXT_ASSET_MAX_BYTES } from "#assets/limits";
 import { type ModelInputFile, readModelInputImage } from "#assets/modelInputImage";
 
 const MAX_NATIVE_ATTACHMENT_COUNT = 20;
@@ -21,8 +23,9 @@ export interface NativeAttachmentCandidate {
   readonly fileUpload: NativeAttachmentFile;
 }
 
-export const isNativeTextAttachment = ({ fileSize, mimeType }: NativeAttachmentFile) =>
-  fileSize <= TEXT_ASSET_MAX_BYTES && assetKind(mimeType) === "text";
+export const isNativeTextAttachment = (file: NativeAttachmentFile) =>
+  file.fileSize <= TEXT_ASSET_MAX_BYTES &&
+  (filePreviewKind(file) === "text" || isDelimitedText(file));
 
 const nativeDocumentPart = (fileUpload: NativeAttachmentFile, bytes: Uint8Array) => {
   const { fileName, mimeType } = fileUpload;

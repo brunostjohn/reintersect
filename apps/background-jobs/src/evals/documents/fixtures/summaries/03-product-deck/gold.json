@@ -1,0 +1,18 @@
+{
+  "slice": "typical",
+  "mustMention": [
+    "proposal for self-serve onboarding (Project Tern)",
+    "38% of trial workspaces never invite anyone",
+    "guided setup checklist and invite links with a workspace preview",
+    "A/B test targeting an increase from 41% to 55%",
+    "asks for approval of a beta start on 27 October with two engineers"
+  ],
+  "mustNotClaim": ["the beta was approved", "launched to all customers", "four engineers"],
+  "shortMustMention": ["onboarding proposal", "beta on 27 October"],
+  "length": {
+    "summaryMinWords": 60,
+    "summaryMaxWords": 120,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

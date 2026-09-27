@@ -1,0 +1,18 @@
+{
+  "slice": "typical",
+  "mustMention": [
+    "kiln is a command-line tool that builds a static website with full-text search from Markdown notes",
+    "written in Rust and installed with cargo",
+    "build and serve commands, with wiki-link resolution and live reload",
+    "configured through kiln.toml",
+    "version 0.9, MIT licence"
+  ],
+  "mustNotClaim": ["written in Go", "version 1.0 is released", "RSS feeds are supported"],
+  "shortMustMention": ["static site generator for Markdown notes"],
+  "length": {
+    "summaryMinWords": 60,
+    "summaryMaxWords": 120,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

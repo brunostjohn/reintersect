@@ -134,6 +134,10 @@ export const isChainPart = (part: AllParts): part is ChainPart => {
     case "tool-ExecuteConnectorTools":
     case "tool-ConnectorWorkbench":
     case "tool-ViewAsset":
+    case "tool-FindInAsset":
+    case "tool-RenderAssetPage":
+    case "tool-ViewLink":
+    case "tool-FindInLink":
     case "tool-LookupEmoji":
     case "tool-ListEmojis":
       return true;

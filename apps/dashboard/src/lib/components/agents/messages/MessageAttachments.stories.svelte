@@ -1,8 +1,11 @@
 <script module lang="ts">
   import type { VideoPlayback } from "@reintersect/tiptap-svelte";
   import type { MessageAttachmentView } from "$lib/components/agents/model";
+  import { FILE_PREVIEW_FIXTURES } from "@reintersect/ui/file-preview/fixtures";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+  import { ImageGallery } from "$lib/components/agents/mdx/lightbox";
+  import MessageAttachmentPreview from "./MessageAttachmentPreview.svelte";
   import MessageAttachments from "./MessageAttachments.svelte";
 
   const { Story } = defineMeta({
@@ -18,6 +21,20 @@
 
   const PREVIEW_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(PREVIEW_SVG)}`;
 
+  type FixtureKey = keyof typeof FILE_PREVIEW_FIXTURES;
+
+  const fixtureView = (
+    key: FixtureKey,
+    overrides: Partial<MessageAttachmentView> = {},
+  ): MessageAttachmentView => ({
+    fileUploadId: `story-file-${key}`,
+    fileName: FILE_PREVIEW_FIXTURES[key].fileName,
+    mimeType: FILE_PREVIEW_FIXTURES[key].mimeType,
+    fileSize: FILE_PREVIEW_FIXTURES[key].size,
+    downloadable: true,
+    ...overrides,
+  });
+
   const fileCard: MessageAttachmentView = {
     fileUploadId: "story-file-report",
     fileName: "quarterly-report.pdf",
@@ -25,6 +42,36 @@
     fileSize: 4 * 1024 * 1024,
     downloadable: true,
   };
+
+  const pdfView = fixtureView("pdf", {
+    pageCount: 2,
+    width: 612,
+    height: 792,
+    blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj",
+  });
+
+  const textView = fixtureView("ts");
+
+  const audioView = fixtureView("mp3");
+
+  const fontView = fixtureView("ttf");
+
+  const spreadsheetView = fixtureView("xlsx");
+
+  const docxView = fixtureView("docx");
+
+  const pastedText: MessageAttachmentView = {
+    fileUploadId: "story-file-pasted",
+    fileName: "Pasted text 2026-09-27 10-04-12.txt",
+    mimeType: "text/plain",
+    fileSize: 18_400,
+    downloadable: true,
+  };
+
+  const pendingFile = fixtureView("pdf", {
+    fileUploadId: "story-file-pending-pdf",
+    downloadable: false,
+  });
 
   const pendingImage: MessageAttachmentView = {
     fileUploadId: "story-file-pending",
@@ -97,6 +144,22 @@
   </QueryClientProvider>
 {/snippet}
 
+{#snippet preview(key: FixtureKey, view: MessageAttachmentView)}
+  <QueryClientProvider client={queryClient}>
+    <div class="bg-background w-[28rem] p-6">
+      <ImageGallery>
+        {#snippet children()}
+          <MessageAttachmentPreview
+            {view}
+            ondownload={() => {}}
+            urlsOverride={{ inline: FILE_PREVIEW_FIXTURES[key].url, content: "direct" }}
+          />
+        {/snippet}
+      </ImageGallery>
+    </div>
+  </QueryClientProvider>
+{/snippet}
+
 <Story name="Empty"> {@render attachments([])} </Story>
 
 <Story name="File card"> {@render attachments([fileCard])} </Story>
@@ -105,10 +168,39 @@
 
 <Story name="Unreachable image"> {@render attachments([unreachableImage])} </Story>
 
+<Story name="Documents, asset routes unreachable without a backend">
+  {@render attachments([pdfView, textView, audioView, fontView, spreadsheetView])}
+</Story>
+
+<Story name="Tiles beside images">
+  {@render attachments([
+    pendingImage,
+    unreachableImage,
+    pdfView,
+    docxView,
+    spreadsheetView,
+    textView,
+    audioView,
+    pastedText,
+  ])}
+</Story>
+
+<Story name="File still uploading"> {@render attachments([pendingFile])} </Story>
+
 <Story name="Mixed attachments">
-  {@render attachments([pendingImage, unreachableImage, fileCard])}
+  {@render attachments([pendingImage, unreachableImage, fileCard, textView])}
 </Story>
 
 <Story name="Processing video with files">
   {@render attachments([processingVideo, pendingImage, fileCard])}
 </Story>
+
+<Story name="PDF preview"> {@render preview("pdf", pdfView)} </Story>
+
+<Story name="Code file preview"> {@render preview("ts", textView)} </Story>
+
+<Story name="Audio preview"> {@render preview("mp3", audioView)} </Story>
+
+<Story name="Font preview"> {@render preview("ttf", fontView)} </Story>
+
+<Story name="Spreadsheet preview"> {@render preview("xlsx", spreadsheetView)} </Story>

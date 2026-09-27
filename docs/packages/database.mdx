@@ -61,7 +61,8 @@ read it from the database.
 `Failed`) and seven `FileUpload` columns the worker's `transform-image` job owns: `width`, `height`,
 `blurhash`, `imageAnimated`, `transformStatus`, `transformedAt`, and `transformRevision`
 (`Int @default(0)`), plus an index on `(status, transformRevision, createdAt)` for the nightly
-reconcile scan. `user`, `organization`, and `Team` each gain a nullable `imageTransformedAt` stamp
+reconcile scan. `renderedPageCount` (`Int @default(0)`) counts the leading pages of a PDF or iWork
+file that have rendered page variants. `user`, `organization`, and `Team` each gain a nullable `imageTransformedAt` stamp
 that says the avatar, logo, or banner ladder exists for the current image.
 
 `Completed` and `Skipped` write the current `LADDER_REVISION` from `@reintersect/effect/imageVariants`
@@ -220,7 +221,7 @@ Important domains:
 | Model | Holds |
 | --- | --- |
 | `AgentMemory` | One remembered fact. Exactly one of `memberId`, `teamId`, `repositoryId` is set for its `scopeKind`, with `scopeKey` mirroring it, plus `kind`, `text`, `contentHash`, the supersession pair, the forget tombstone, `repositoryAvailable`, and `extractionVersion`. |
-| `AgentMemoryProvenance` | Where a fact came from: `sourceKind` and `sourceKey` plus optional links to a conversation, user or assistant message, event, coding command, post, reply, decision, or `ConnectorResource`, with `externalRef`, `externalUrl`, the quote and `observedAt`. Every connector write path sets `connectorResourceId`, which is `SetNull` so a removed record leaves the fact and its reference standing. `@@unique([memoryId, sourceKey])` is what makes a replayed extraction idempotent. |
+| `AgentMemoryProvenance` | Where a fact came from: `sourceKind` and `sourceKey` plus optional links to a conversation, user or assistant message, event, coding command, post, reply, decision, or `ConnectorResource`, a plain `fileUploadId` (indexed, no foreign key) for a `fileUpload` source, with `externalRef`, `externalUrl`, the quote and `observedAt`. Every connector write path sets `connectorResourceId`, which is `SetNull` so a removed record leaves the fact and its reference standing. `@@unique([memoryId, sourceKey])` is what makes a replayed extraction idempotent. |
 | `AgentMemoryScopeProfile` | The narrative profile per scope, with `factsRevision` and `summarizedRevision` driving the refresh compare-and-set. |
 | `AgentMemoryConversationCursor` | The extraction watermark for one conversation. Excluded from Zero. |
 | `AgentMemoryPostCursor` | The same watermark over post events. Excluded from Zero. |
@@ -331,18 +332,20 @@ connections, adapters, and settings never see a provider that has no integration
 | Model | Holds |
 | --- | --- |
 | `WebPage` (`web.prisma`) | The global crawl cache, one row per `normalizedUrl` across every workspace: urls, `status` (`WebPageStatus`: `Pending`, `Ready`, `Failed`), `failure` (`WebPageFailure`: `invalid`, `blocked`, `timeout`, `unreachable`, `upstream_status`, `not_found`, `too_large`, `unsupported`) and `upstreamStatus`, page metadata, the agent's `seedTitle` and `seedPublishedAt`, the stored image key, size, and `imageTransformedAt`, `faviconId`, `contentHash`, `version`, `attempts`, and `fetchedAt`, indexed on `(status, fetchedAt)`. |
-| `WebPageContent` | The readable body of one page, keyed by `webPageId` with `Cascade`: `version`, `text`, `source` (`WebPageContentSource`: `firecrawl`, `readability`, `pdf`), `truncated`, `fetchedAt`. |
+| `WebPageContent` | The readable body of one page, keyed by `webPageId` with `Cascade`: `version`, `text`, `source` (`WebPageContentSource`: `firecrawl`, `readability`, `pdf`), `truncated`, `fetchedAt`, `partCount`, and the summary columns `summaryText`, `summaryShort`, `summaryModel`, and `summarizedVersion`. |
+| `WebPageContentPart` | One section of a page's body (table `webPageContentParts`), `Cascade` from `WebPage`: `version`, `index`, `label`, `text`, `charCount`, nullable `meta`, and `createdAt`, unique on `(webPageId, index)`. `WebPageContentPart` is exported as a type from the browser entry. |
 | `WebFavicon` | One icon per `host`: source url, stored key, size, `transformedAt`, failure, and attempts. |
 | `ReferenceOccurrence` (`integrations.prisma`) | Where a ref appears: `sourceKind` (`ReferenceOccurrenceSource`: `post`, `reply`, `agent_message`, `bookmark`) and `sourceId`, the optional post, reply, agent conversation, and circle bookmark (all `Cascade`), the author (`SetNull`), `form` (`ReferenceForm`: `link`, `chip`, `block`, `cite`, `search_source`, `bookmark`), and `position`, unique on `(sourceKind, sourceId, externalRef)` and pointing at its record through `(organizationId, externalRef)`. |
 | `ReferenceContext` | The "Why it matters" line of one block: post, optional comment, `hostKey` (`post` or the comment id), the ref, `status` (`ReferenceContextStatus`: `pending`, `ready`, `skipped`, `failed`), `reason` (`ReferenceContextReason`: the four model skips, `record_gone`, `no_content`, `post_cap`, `workspace_cap`, `generation`, `timeout`, and the five `invariant_*` codes), `line`, `quote`, `model`, `promptVersion`, `recordRevision`, `attempts`, and `generatedAt`, unique on `(postId, hostKey, externalRef)`. |
 
-`WebPage`, `WebPageContent`, `WebFavicon`, and `ReferenceOccurrence` are in `excludeTables`; a
+`WebPage`, `WebPageContent`, `WebPageContentPart`, `WebFavicon`, and `ReferenceOccurrence` are in `excludeTables`; a
 workspace reads a page only through its own `ConnectorResource` row. `ReferenceContext` syncs to
 Zero for the block's line. The four hand-written migrations are
 `20261007120000_connector_resource_provider` (the new enum and a `USING ::text::` column retype),
 `20261007120100_web_pages`, `20261007120200_reference_occurrences`, and
 `20261007120300_reference_contexts`. The workspace snapshot keeps `ReferenceOccurrence` and
-`ReferenceContext` as organization-owned tables and leaves the three global web tables out.
+`ReferenceContext` as organization-owned tables and leaves the four global web tables out.
+`20261008120200_web_page_parts` adds the section table and the summary columns.
 
 ## Memory access predicates
 

@@ -30,6 +30,7 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/videos` | Video ingest, transcript persistence, the `VideoScheduling` tag, and the `reconcile-video-assets` helpers. |
 | `src/services/videoMedia.ts` | `VideoMedia`, the capped frame and rendition downloader over `Mux`. |
 | `src/retoolRpc` | Retool RPC transport and schema helpers. |
+| `src/rpcs` | Retool RPC implementations: waitlist, agent memory backfill, the image transform backfill and backlog, and the page render backfill and backlog. |
 | `src/rpcs` | Retool RPC implementations: waitlist, agent memory backfill, the image transform backfill and backlog, and the legacy video file node count and backfill. |
 | `src/exports/index.ts` | Package export surface. |
 | `src/exports/boundary.test.ts` | Guards the export surface against reaching entrypoint-private modules. |
@@ -103,6 +104,7 @@ defaults.
 
 - `AddWaitlistContactToAttioAndLoops`
 - `BackfillAgentMemory`
+- `BackfillPageRenders`
 - `CaptionCustomEmoji`
 - `BindAgentMessageReferences`
 - `CompactConversation`
@@ -169,6 +171,7 @@ defaults.
 - `SendVerificationOTP`
 - `SendWaitlistEmail`
 - `StopCodingSandbox`
+- `SummarizeDocument`
 - `SweepExpiredCodingSandboxes`
 - `SweepPendingTaskContinuations`
 - `SweepRepositoryMemoryAvailability`
@@ -309,18 +312,56 @@ colour failure logs `Could not derive custom emoji colours` and stamps without a
 with no usable colours stamps without one too; neither fails the job, because the rungs already
 exist.
 
+A `file` target branches on `filePreviewKind` (file name and MIME type), in `transformImage/file.ts`.
+An `image` kind with a raster MIME type takes the path above. A `pdf` kind is a transform source too:
+`renderPdfSourceImage` (`src/assets/pdfRender.ts`) renders page 1 with PDFium to a PNG fitted inside
+2560 px on the long edge, and that PNG goes through the same probe, blurhash, and ladder, so a PDF's
+`width`, `height`, and `imageAnimated: false` describe the rendered page. The completion also writes
+`pageCount`, which raster completions leave untouched. After a PDF completes, the job schedules
+`sync-asset-to-meilisearch` for the file through `SearchSyncScheduler.scheduleAssetSync`, so the
+search document picks up the thumbnail the same day instead of at the nightly reindex; a scheduling
+failure is logged and ignored because the transform has already committed. An `iwork` kind (`.pages`,
+`.numbers`, `.key`) takes the PDF path from the package's `QuickLook/Preview.pdf`, which
+`transformImage/iworkSource.ts` extracts with `fflate`'s `unzipSync` and an entry filter capped at
+`IWORK_PREVIEW_MAX_BYTES` (25 MiB); a package without one is skipped as `missing-iwork-preview`.
+Every other kind is skipped as `unsupported-mime-type` without reading the object.
+
+Paged documents (`hasRenderedPages`: PDF and iWork) also render their later pages before the
+completion write. `renderLaterPages` (`transformImage/pages.ts`) asks `renderPdfPages` for pages 1
+through `min(pageCount, RENDERED_PAGES_MAX) - 1` in one loaded document at `PAGE_RENDER_MAX_WIDTH`
+(1536), encodes each through the same `renderVariantLadder` with `planPageVariants()` (a 320 `webp`
+and a 1536 `jpeg`, fit `inside`), and uploads them to `attachmentPageVariantKey` with
+`VARIANT_CACHE_CONTROL`. `completeFileTransform` then writes `renderedPageCount`, the contiguous run
+of rendered pages counting page 0. A page PDFium cannot render or libvips cannot encode ends the run
+and is logged, not failed, because page 0 already committed a usable ladder; upload errors still fail
+the job for retry.
+
+`PageRender` (`src/services/pageRender.ts`, live layer `PageRenderLive`) renders a page on demand.
+`ensurePageRender({ fileUploadId, page })` returns `{ bytes, mediaType: "image/jpeg", width, height }`:
+it reads the page's 1536 `jpeg` variant when it exists, and otherwise reads the original with
+`readUploadBytes` (iWork through the preview PDF), renders that page, uploads both page rungs (page 0
+keeps its ladder thumbnail), and returns the JPEG. It raises `renderedPageCount` to `page + 1` only
+when the stored count equals `page`, so the count stays a contiguous run. A missing upload fails with
+`PageRenderFileNotFoundError`, a kind without pages with `PageRenderUnsupportedError`, and a page
+outside the document with `PageOutOfRangeError`.
+
 Non-success outcomes are not interchangeable:
 
 - **Skip without a write.** A file that is no longer `Uploaded`, a missing row, an entity with no
   image, an external image URL, or an undecodable entity image logs `Skipped an image transform` and
   returns. The row is not this job's to settle.
+- **`Skipped`.** An unsupported kind or non-raster image MIME type (`unsupported-mime-type`), a
+  source over `DERIVATION_MAX_BYTES` (50 MB) (`source-too-large`), an undecodable image
+  (`undecodable-image`), or a PDF that PDFium cannot open or render (`undecodable-pdf`) writes `transformStatus: "Skipped"` with the current `LADDER_REVISION`, so the
 - **Video not ready.** A `video/*` file whose `VideoAsset` is not `Ready` with a playback id logs
   `Skipped a video poster transform` and stays `Pending`; the `Ready` flip schedules it again.
 - **`Skipped`.** A non-raster MIME type, a source over `DERIVATION_MAX_BYTES` (50 MB), or an
   undecodable file writes `transformStatus: "Skipped"` with the current `LADDER_REVISION`, so the
   reconcile stops picking it up and the asset route serves the original without the pending marker.
 - **`Failed`.** Read, encode, and upload errors propagate so BullMQ retries them. A missing object
-  also retries, which absorbs the agent attachment finalize key move. After the last attempt,
+  also retries, which absorbs the agent attachment finalize key move. An unavailable PDFium runtime
+  (`AssetRuntimeUnavailableError` with `module: "pdfium"`) also fails the job for retry rather than
+  skipping the PDF. After the last attempt,
   `onFinalFailure` writes `Failed` for `file` targets only; entity targets have no failure column and
   keep a null stamp. `Failed` leaves the revision behind, so the nightly reconcile retries it.
 
@@ -361,7 +402,9 @@ a square of the rung's size without upscaling. `readRgba` returns raw RGBA pixel
 
 `ReconcileImageTransforms` (`reconcile-image-transforms`, concurrency 1) is the backfill and the
 safety net. Its payload is `{ drain }`, defaulting to `false`. The nightly cron sends
-`{ drain: false }`: one pass that schedules up to 500 `Uploaded` raster uploads with
+`{ drain: false }`: one pass that schedules up to 500 `Uploaded` uploads whose MIME type is in
+`TRANSFORMABLE_MIME_TYPES` (the raster types plus `application/pdf`), starts with
+`application/vnd.apple.`, or whose file name ends in `.pdf`, `.pages`, `.numbers`, or `.key`, with
 `transformRevision < LADDER_REVISION`, oldest first, and up to 500 each of users, organizations,
 teams, and custom emoji (the `customEmojis` group, soft-deleted rows included) whose image is set,
 not an external URL, and unstamped. The same pass runs the caption backfill as the
@@ -378,7 +421,7 @@ same job:
   `src/backfills/imageTransformsCli.ts` against Redis and logs the job id.
 
 The `GetImageTransformBacklog` Retool RPC reports progress without scanning rows. It returns
-`ladderRevision`, `uploads` (`Uploaded` raster uploads counted as `untransformed`, `pending`,
+`ladderRevision`, `uploads` (`Uploaded` transformable uploads, PDFs included, counted as `untransformed`, `pending`,
 `completedCurrent`, `completedStale`, `skipped`, and `failed`, where `completedStale` is `Completed`
 below the current revision), `unstamped` (orgs, teams, users, and custom emoji that reconcile
 would still schedule), and `uncaptioned.customEmojis` (custom emoji the caption backfill would still
@@ -391,6 +434,11 @@ downscales it inline to a 1536 px JPEG with sharp. A missing runtime or an encod
 original bytes. User-sent attachments (`nativeAttachmentParts`) and `ViewAsset` both go through it.
 The 20-file and 32 MB native attachment gates still measure the original `fileSize`.
 
+`DeletedFileCleanup` removes the ladder under `attachmentVariantPrefix` for every
+`isTransformableFile` upload, so a deleted PDF or iWork file loses its rendered page rungs as well.
+`deleteAssetDerivative`, which the cleanup and `TeardownCodingSandbox` share, deletes the file's
+`FileUploadPart` rows with its derivative: uploads are soft-deleted, so the relation's
+`onDelete: Cascade` never fires.
 A `video/*` file target renders a poster ladder instead of reading an object. `transformVideoPoster`
 in `run.ts` requires a `Ready` `VideoAsset` with a playback id, and the `readPosterFrame` capability
 fetches a 1920 px JPEG through `VideoMedia.fetchFrame` at `max(1 s, 10% of duration)`. The frame then
@@ -400,6 +448,66 @@ alongside raster uploads. See [Video](/architecture/video#posters).
 
 The search thumbnail in the [assets pipeline](#assets-pipeline) stays a separate derivation with its
 own key and route; the variant ladder does not replace it.
+
+### Page render backfill
+
+PDF and iWork uploads transformed before later pages were rendered eagerly kept
+`renderedPageCount = 0` with a `Completed` ladder, because the ladder revision did not change and
+`ReconcileImageTransforms` never schedules them again. `BackfillPageRenders`
+(`backfill-page-renders`, `src/jobs/backfillPageRenders.ts`, concurrency 1) renders their missing
+eager pages through `PageRender.ensurePageRender`.
+
+Each run reads one batch of up to 100 `fileUploads` matching `PAGE_RENDER_BACKFILL_WHERE`:
+`TRANSFORMABLE_UPLOAD_WHERE` (so `status = Uploaded` and the same MIME type and file name filter as
+the reconcile job), `transformStatus = Completed`, `fileSize <= DERIVATION_MAX_BYTES`,
+`pageCount > 1`, and `renderedPageCount < RENDERED_PAGES_MAX`, ordered by `createdAt` then `id`
+ascending. `pendingPageIndexes` then keeps the rows whose `filePreviewKind` has rendered pages (PDF
+and iWork) and lists pages `renderedPageCount` through `min(pageCount, RENDERED_PAGES_MAX) - 1`;
+Prisma cannot compare two columns, so the `min(pageCount, 12)` bound is applied in code. Pages of
+one file render in order, so each success extends the contiguous `renderedPageCount`, and two files
+render at a time. `PageRenderUnsupportedError` logs `Skipped page renders for a file without
+renderable pages` and any other failure logs `Could not backfill the page renders of a file`, both
+with the file id; neither fails the job. The span and the `Backfilled attachment page renders` log
+carry counts only (`scanned`, `files`, `pages`, `unsupported`, `failed`, `continues`).
+
+When a batch comes back full, the job enqueues the next batch through the
+`PageRenderBackfillScheduler` tag (`src/services/pageRenderBackfillScheduling.ts`, live layer in
+`pageRenderBackfillScheduler.ts`) with payload `{ after: { createdAt, id } }`, the keyset cursor of
+the batch's last row, `removeOnFail: true`, and the deduplication id
+`backfill-page-renders:drain:<last id>`. The continuation cannot reuse the start id: BullMQ holds a
+deduplication id until its job completes or fails, so a re-enqueue from inside the running job under
+the same id would be dropped. The cursor also moves the drain past files that keep failing, so a
+batch of broken files cannot loop. One enqueue therefore drains the whole backlog, a batch at a time.
+There is no cron: new uploads render their pages in the transform job.
+
+The drain is started from Retool or the CLI with `PAGE_RENDER_DRAIN_REQUEST`: payload `{}`,
+deduplication id `backfill-page-renders:drain`, and `removeOnFail: true`, so a second request while
+the first batch is queued or running returns the same job:
+
+- The `EnqueuePageRenderBackfill` Retool RPC takes an optional operator `note` and returns
+  `{ success, jobId }`.
+- `pnpm --filter @reintersect/background-jobs db:backfill:page-renders` runs
+  `src/backfills/pageRendersCli.ts` against Redis and logs the job id.
+
+The `GetPageRenderBacklog` Retool RPC takes an optional `note` and returns `renderedPagesMax`
+(`RENDERED_PAGES_MAX`, 12), `files` (uploads the backfill would still render), and `pages` (the
+pages it would still render across them). It reads the same predicate and `pendingPageIndexes`, so
+unlike `GetImageTransformBacklog` it loads the candidate rows (id, dates, name, MIME type, and page
+counts) rather than counting in SQL.
+
+Operating it:
+
+- **Purpose.** Fill in the eager page renders (the 320 `webp` and 1536 `jpeg` rungs for pages up to
+  12) of documents uploaded before eager page rendering, so their previews and agent page reads hit
+  the cache and `renderedPageCount` reflects them.
+- **Permissions.** Both RPCs run with the worker's own database and Redis access. Retool RPC has no
+  per-RPC authorization, so access is whatever the Retool resource and its users are granted; anyone
+  who can run `EnqueueImageTransformBackfill` can run these.
+- **Rollback.** There is nothing to roll back. `ensurePageRender` is idempotent: it reuses a cached
+  page rung when one exists, writes page variants under their deterministic keys, and only ever
+  raises `renderedPageCount` by one when the stored count equals the page. Stopping the drain
+  midway leaves correct, partially extended counts; enqueueing again resumes from the start and
+  skips the files already complete.
 
 ### Custom emoji captions
 
@@ -451,14 +559,15 @@ The jobs behind [web and Reintersect references](/architecture/references) and t
 
 | Job | Payload | What it does |
 | --- | --- | --- |
-| `crawl-web-page` | `{ normalizedUrl, trigger, requestedBy?, force? }` | The only egress to the open web. Concurrency 4, two attempts with a 30 second backoff, deduplicated per url. Reuses a fresh, terminal, or exhausted page; otherwise fetches through `LinkFetcher`, reads the body through Firecrawl or Readability (PDFs through `assets/pdfText.ts`), stores the image and the host's favicon and schedules their transforms, records the crawl or its closed failure, fans the page out to every workspace record, then schedules the `links` sync and a context refresh for each. Captures `web_reference_resolved`. `WebPageCrawlSchedulerLive` in `src/services/webPageCrawlScheduler.ts` enqueues it for the backend and the worker. |
+| `crawl-web-page` | `{ normalizedUrl, trigger, requestedBy?, force? }` | The only egress to the open web. Concurrency 4, two attempts with a 30 second backoff, deduplicated per url. Reuses a fresh, terminal, or exhausted page; otherwise fetches through `LinkFetcher`, reads the body through Firecrawl or Readability (PDFs through `assets/pdfText.ts`), stores the image and the host's favicon and schedules their transforms, records the crawl or its closed failure, fans the page out to every workspace record, then schedules the `links` sync and a context refresh for each. When the content hash changed it derives the page's sections (`webPages/deriveWebPageParts.ts`) and queues `summarize-web-page`; a failure there is logged and left to the nightly sweep. Captures `web_reference_resolved`. `WebPageCrawlSchedulerLive` in `src/services/webPageCrawlScheduler.ts` enqueues it for the backend and the worker. |
 | `transform-image` (`link`, `favicon`) | `{ target: { _tag: "link", webPageId } }` or `{ _tag: "favicon", faviconId }` | Renders the page image and favicon ladders; see [Image transforms](#image-transforms). |
 | `bind-post-resources` | `{ postId }` | Per message of the conversation: collects chips, blocks, and link marks, classifies them, keeps the strongest form per ref, caps at 20 in document order, ensures a record for each (web records stay placeholders here), upserts `PostResource` only for chips, blocks, and provider link marks, replaces the message's `ReferenceOccurrence` set, schedules `write-reference-context` for every block and prunes the context rows of blocks that are gone, and schedules the `links` sync for web refs whose occurrences changed. Runs for every workspace; only `scheduleMentionWriteBacks` stays behind `memoryExtras`. |
 | `bind-agent-message-references` | `{ conversationId, assistantMessageId }` | Scheduled from `ai/runAgent.ts` once the assistant message is persisted, deduplicated per message, three attempts. Reads the `<Cite url>` tags and the rendered web search sources (`agentCitedUrls` in `exports/ai/webSearch.ts`), keeps allowed web urls up to 20, seeds each page with the search's title and date, resolves it with `trigger: "agent"`, writes the record, replaces the message's `agent_message` occurrences with form `cite` or `search_source`, and schedules the `links` sync. |
 | `write-reference-context` | `{ postId, commentId, externalRef }` | Concurrency 4, three attempts, a ten second delay, deduplicated per post, host, and ref for 30 seconds. Upserts the `ReferenceContext` row, runs `decideReferenceContext` (gates, one generation, invariants, quote grounding), and writes the status and reason, plus the line, quote, model, prompt version, revision, and time when the model ran. Captures `reference_context_written` or `reference_context_failed`. |
 | `refresh-reference-contexts` | `{ organizationId, externalRef }` | Delayed and deduplicated per ref. Re-queues up to 50 context rows of the ref that are pending or at an older record revision. Scheduled from `memory/connectorResourceResolve.ts`, `connectorResourceFetch.ts`, the backend's `resolveAndPersist`, and the crawl's fan-out. |
 | `sync-link-to-meilisearch` | `{ organizationId, externalRef }` | Concurrency 2. Builds the record's `links` document from `jobs/meilisearch/linkDocuments.ts`, retries once without the thumbnail after an embedding failure, and deletes the document when nothing readable shares the link, the crawl failed, or the record is gone. |
-| `reindex-links-in-meilisearch` | `{}` | Rebuilds the `links` index and deletes orphans. Nightly at `22:50` in `America/Los_Angeles`, and part of `scripts/rebuildSearchIndexes.ts`. |
+| `summarize-web-page` | `{ webPageId }` | Three attempts with exponential backoff, removed on final failure, deduplicated as `web-summary:<webPageId>:<version>` by `WebPageSummarySchedulerLive` (`src/services/webPageSummaryScheduler.ts`, tag in `webPageSummaryScheduling.ts`, wired in `src/index.ts`). `webPages/summarizeWebPage.ts` re-derives the sections when they are missing or stale, summarises them through the `summarizeDocument` generator (locally at 1 KiB or less), persists `summaryText`, `summaryShort`, `summaryModel`, and `summarizedVersion` only while the version still matches, and schedules the `links` sync for every workspace record of the page. Does nothing under `IN_PLAYWRIGHT` beyond deriving sections. |
+| `reindex-links-in-meilisearch` | `{}` | Rebuilds the `links` index and deletes orphans, then queues `summarize-web-page` for every `Ready` page with text whose `summarizedVersion` is behind its `version` or whose `partCount` is 0 (`webPages/scheduleDueWebPageSummaries.ts`, 500 pages per query). Nightly at `22:50` in `America/Los_Angeles`, and part of `scripts/rebuildSearchIndexes.ts`. |
 
 `src/referenceContext/` holds the pieces `write-reference-context` composes: `config.ts` (model,
 reasoning, caps), `gates.ts`, `transcript.ts`, `projection.ts`, `memoryContext.ts`,
@@ -517,8 +626,18 @@ exists when the tool runs: `runAgent` settles that reply before any tool runs, i
 client-tool resumes, command continuations, and regenerated turns, and after a steer or
 compaction boundary the id advances once the next segment's placeholder is persisted, so a tool
 call racing the boundary can still land on the previous segment. Standalone outputs use
-`PublishFiles`, not a pull request. The existing `agent_files_published` event records the
-committed publication outcome.
+`PublishFiles`, not a pull request. The coding prompt asks the model to write deliverables under
+`/reintersect/out` before publishing them; the folder is a convention the model creates with
+`mkdir -p`, not a mount. `PUBLISHED_MIME_TYPES` in `services/codingWorkspacePublishNames.ts` maps
+extensions to media types for images, audio, video, PDF, Markdown, CSV, JSON, Office Open XML
+(`docx`, `dotx`, `xlsx`, `xlsm`, `pptx`, `potx`), OpenDocument (`odt`, `ods`, `odp`), iWork
+(`pages`, `numbers`, `key`), HTML, SVG, archives (`zip`, `tar`, `gz`), fonts (`ttf`, `otf`, `woff`,
+`woff2`), YAML, TOML, XML, and TypeScript, JavaScript, and Python sources, using the vendor types
+`filePreviewKind` recognises; anything else is `application/octet-stream`. A published file that
+`isTransformableFile` accepts (raster images, PDFs, iWork) is created with `transformStatus` Pending
+and gets a transform job, so published PDFs and iWork files receive page renders and page counts
+like uploads do. The 250 MiB limit applies to the whole call. The existing `agent_files_published`
+event records the committed publication outcome.
 
 The source chat and Execute prompts share sandbox-first file guidance and require the smallest
 relevant test files or cases before broader validation. Publish matching PostHog prompt versions
@@ -882,14 +1001,34 @@ needs a toolchain still being provisioned runs anyway and comes back with a warn
 running setup task, which is the signal to await it rather than to trust the output.
 `StartPreview` takes a `ports` array instead of one port.
 
-`DownloadAsset { assetId, path? }` copies one workspace attachment into the sandbox by the id an
-`asset:ID` marker or an `attachments` list gave the model. It shares `loadAccessibleAsset` with the
-agent's `ViewAsset` tool, so access is the same `hasAccessToFile` check and a miss is
-`ASSET_NOT_FOUND`. Like the other file tools it provisions the sandbox on first use. Without `path`
-the file lands at `/reintersect/sandbox/assets/<id>-<name>`, where the name keeps letters, digits,
-`.`, `_`, and `-` and replaces every other run with `_`. Files over the 250 MiB publish limit fail with `OUTPUT_LIMIT_EXCEEDED`.
-The result is `{ path, bytes, mediaCategory }`, and the path is what `ReadFile` and `RunCommand`
-take next.
+`DownloadAsset { assetId, path?, withPages? }` copies one workspace attachment into the sandbox by
+the id an `asset:ID` marker or an `attachments` list gave the model. It shares `loadAccessibleAsset`
+with the agent's `ViewAsset` tool, so access is the same `hasAccessToFile` check and a miss is
+`ASSET_NOT_FOUND`; post and comment files the caller can open work as well as conversation
+attachments. Like the other file tools it provisions the sandbox on first use. Without `path` the
+file lands at `/reintersect/sandbox/assets/<id>-<name>`, where the name keeps letters, digits, `.`,
+`_`, and `-` and replaces every other run with `_`. Files over the 250 MiB publish limit fail with
+`OUTPUT_LIMIT_EXCEEDED`. When the file has `FileUploadPart` rows, `<path>.txt` is written beside it
+with the same text as the materialised sidecars below. `withPages: true` on a file whose preview kind
+has rendered pages (PDF and iWork) also writes `<path>.pages/NN.jpg`, 1-based and zero-padded to two
+digits, for pages 1 to `min(pageCount, 12)` through `PageRender.ensurePageRender`, so the 1536 px
+JPEGs come from the variant cache or render on demand; an unknown page count stops at the first
+out-of-range page, and a runtime without `PageRender` skips the images. The result is
+`{ path, bytes, mediaCategory, textPath?, pagePaths? }`, and those paths are what `ReadFile` and
+`RunCommand` take next. The handler lives in `ai/tools/coding/downloadAsset.ts`.
+
+Outside the sandbox, three agent-only tools read the same `FileUploadPart` rows without copying
+anything:
+
+| Tool | Input | Output |
+| --- | --- | --- |
+| `ViewAsset` (`ai/tools/viewAsset.ts`) | `assetId`, optional `page`/`pageEnd`, `slide`, `sheet`, `rowStart`/`rowEnd`, `section` | Whole-file delivery for short files, `delivery: "outline"` (summary, outline, peek) for long ones, or ranged `text` with `[page N]`-style markers |
+| `FindInAsset` (`ai/tools/findInAsset.ts`) | `assetId`, `query` (1 to 200 characters), `limit` (1 to 10, default 5) | `{ fileName, results: [{ kind, number, label, excerpt }] }` from the `assetParts` index, or an `ILIKE` over part text when the index returns nothing |
+| `RenderAssetPage` (`ai/tools/renderAssetPage.ts`) | `assetId`, `page` (1-based) | `{ fileName, page, pageCount, delivery }`; the 1536 px JPEG reaches the model through `renderAssetPageModelOutput` |
+
+`PageRenderLive` is composed into the job layers in `src/index.ts` so agent turns can call
+`PageRender.ensurePageRender` for `RenderAssetPage` and for the page images `viewAssetModelOutput`
+attaches to ranged reads. [AI architecture](/architecture/ai) covers the delivery rules.
 
 #### Browser tools
 
@@ -1160,6 +1299,38 @@ Mountpoint must be at least 1.9.0 for profile credential-process support. Normal
 the mount. Parent secrets never enter the sandbox, and both storage hosts use direct network access.
 Local development and deployed known stages use the same scoped authentication.
 
+`CodingWorkspaceMaterialize.ensure` runs right after the mount on every turn's first sandbox lease
+(not for background command reopenings) and gives the conversation's files stable names in
+`/reintersect/attachments/`. It lists every `Uploaded` `MemberAgentConversationAttachment` of the
+conversation, user uploads and published outputs alike, ordered by message time and position. A file
+whose object sits under the mounted `<org>/<conversation>/` prefix and is visible in the mount becomes
+a symlink to its mount path; anything else (a copied conversation's object, or a mount not yet
+showing a fresh upload) is copied through `readUploadBytes` when it is at most 250 MiB. Names are the
+original file names with slashes and control characters removed; a collision, including one with
+another file's sidecar or `manifest.json`, appends `-<first 6 id characters>` before the extension.
+A file whose derivative has parts gets `<name>.txt`: the parts joined with `[page N]`, `[sheet X]`,
+`[slide N]`, `[section X]`, or `[moment m:ss]` markers and, when a summary exists, a first line
+`# <fileName>: <summaryShort>` (`services/codingWorkspaceAttachmentText.ts`, shared with
+`DownloadAsset`). `manifest.json` is rewritten as
+`[{ id, fileName, path, mimeType, fileSize, kind, pageCount, renderedPageCount, summaryShort, textPath }]`.
+The work is incremental: `.materialized.json` in the folder records each placed id, its name, and
+its sidecar path plus the manifest digest, so later calls place only new files, retry sidecars for
+files whose parts arrived since, and write nothing when the manifest is unchanged. A rebuilt sandbox
+loses the folder and the state file together and starts over. A failed copy skips that file until
+the next lease; any other failure is logged and never fails the turn.
+
+The same call mirrors web references into `/reintersect/references/`
+(`services/codingWorkspaceMaterializeReferences.ts`). `listMaterializedReferences` in
+`codingWorkspaceMaterializeSources.ts` lists the `Web` records bound to the initiating post (the
+execute brief's `boundPostResourcesWhere`, checked against the conversation owner's circle access)
+and the `Web` occurrences of the conversation's messages, keeps `Ready` pages with sections, and
+stops at 40. Each gets `<title or host>.txt` with a `# <title> <url>` heading, the `summaryShort`
+line when there is one, and the sections under `[section N: label]` markers, and a
+`{ kind: "reference", url, title, textPath, summaryShort }` entry at the end of the attachments
+`manifest.json`. `/reintersect/references/.materialized.json` keeps each page's name, version, and
+short summary, so only changed pages are rewritten and pages no longer bound are deleted. A failure
+there is logged and leaves the attachments untouched.
+
 Each cache has an operational span and a `Coding cache transfer outcome` log record. The record's
 operation, state, skip reason, byte count, and duration support count, volume, and latency metrics
 in Axiom without paths, signed URLs, or credentials. Only
@@ -1228,20 +1399,86 @@ is derived, then upserted. `SyncConversationAssetsToMeilisearch`
 every live attachment in one agent conversation and deletes that conversation's other asset
 documents, which is how sharing changes reach the `sharedWithMembers` and `sharedWithCircles`
 attributes. `ReindexAssetsInMeilisearch` rebuilds the index nightly from stored derivatives only
-and schedules an asset sync for every live file whose derivative is missing or older than
-`DERIVATION_REVISION`, so the reindex itself never calls a model.
+and schedules an asset sync for every live file whose derivative is missing or older than its
+kind's derivation revision (`needsDerivation`), so the reindex itself never calls a model. The same
+pass schedules `summarize-document` through `DocumentSummaryScheduler` for every current derivative
+with parts whose `summarizedRevision` is below its `derivationRevision` (the page's `unsummarized`
+list), so a summary whose enqueue was lost heals on the next nightly run.
 The backend's `scheduleAssetSync` and `scheduleConversationAssetsSync` helpers and the worker's
 `SearchSyncScheduler` enqueue both sync jobs with the shared search-sync debounce.
 
 Derivation lives in `src/assets` and writes one `FileUploadDerivative` row per upload, keyed by
-`fileUploadId`. `deriveAsset` reuses a row whose `derivationRevision` matches
-`DERIVATION_REVISION` and recomputes otherwise, so bumping the constant re-derives every asset on
-its next sync. The bytes come from `S3Service.readFile`. By kind:
+`fileUploadId`, plus its `FileUploadPart` rows. The kind comes from the shared `filePreviewKind`
+classifier in `@reintersect/effect/types` (file extension first, MIME type second), and revisions are
+per kind: the exported `DERIVATION_REVISIONS` in `deriveAsset.ts` maps every kind to a number (image
+1, text 2, pdf 3, document 3, spreadsheet 3, presentation 3, iwork 2, audio, font and other 1).
+`deriveAsset` reuses a row whose `derivationRevision` has reached its kind's value and recomputes
+otherwise, so bumping one kind re-derives only those assets on their next sync. A settled row always
+stores a revision above zero; `PENDING_DERIVATION_REVISION` (`0`) means pending, and
+`memory/sourceAttachments.ts` imports that constant rather than keeping its own. The bytes come from
+`readUploadBytes`, and a file above its kind's size limit is never read. By kind:
 
-- Images get a JPEG thumbnail at most 1024 pixels on the long edge, made with sharp and stored in
-  the `aphrodite` bucket at `<orgId>/thumbs/<fileUploadId>.jpg`, then a caption and verbatim OCR
-  text from one structured OpenRouter call to `AI_ASSET_CAPTION_MODEL` (default
+- Images up to 50 MB get a JPEG thumbnail at most 1024 pixels on the long edge, made with sharp and
+  stored in the `aphrodite` bucket at `<orgId>/thumbs/<fileUploadId>.jpg`, then a caption and
+  verbatim OCR text from one structured OpenRouter call to `AI_ASSET_CAPTION_MODEL` (default
   `google/gemini-3.5-flash-lite`). JPEG, PNG, and WebP originals are captioned directly; other
+  image types are captioned from the thumbnail. Images have no parts.
+- PDFs up to 50 MB get their text extracted with unpdf (`mergePages: false`), one `Page` part per
+  page labelled with its 1-based number, `figureHeavy` when the page has fewer than
+  `FIGURE_HEAVY_MAX_CHARS` (200) characters, and the page count from `totalPages`. Derivation renders
+  no thumbnail; the [image transform](#image-transforms) job owns the rendered pages.
+- Scanned PDFs, whose whole text is under 200 characters, go through `ocrScannedPages`
+  (`pdfOcr.ts`): the first `OCR_PAGES_MAX` (12) pages with fewer than `SCANNED_PAGE_MAX_CHARS`
+  (20) characters, wherever they sit in the document, are rendered in one loaded document by `renderPdfPages`
+  (`pdfRender.ts`) at a 1536 pixel long edge, re-encoded as JPEG with sharp, and sent to
+  `captionImage`. The returned OCR text becomes that page part's text with `ocr: true`, the caption is
+  discarded, and the joined text is rebuilt from the pages. When captioning is off the pages stay as
+  extracted; a page whose caption call fails keeps its extracted text, and a render failure keeps
+  every page.
+- Text files up to 256 KB are decoded as UTF-8 into one `Section` part labelled with the file name.
+- Documents, spreadsheets, and presentations up to 20 MB go through `extractOfficeText`
+  (`officeText.ts` dispatches to one module per format). Zip containers are refused before unzipping
+  when their declared entries exceed 256 MB or 10,000 files.
+  - docx (`docxText.ts`): mammoth `convertToHtml` with images dropped. Headings h1 to h3 start a
+    `Section` labelled with the heading text and `meta.level`; text before the first heading, or a
+    document without headings, is cut into roughly 4 KiB `Part N` sections.
+  - odt (`odfText.ts`): the same section rules over `text:h` headings (`text:outline-level`), read
+    from `content.xml` only.
+  - xlsx, xlsm, xls, and ods (`workbookText.ts`): one `Sheet` part per sheet for the first 50 sheets,
+    whose text is the CSV of the first 1000 rows and whose `meta` is `{ rows, cols, header }` (rows
+    and columns from the sheet's full range, header from the first row). csv and tsv
+    (`delimitedText.ts`) are decoded directly into one `Sheet` part with the same `meta`.
+  - pptx, potx, and ppsx (`pptxText.ts`): one `Slide` part per slide labelled with its number, whose
+    text is the slide body followed by `Notes:` and the speaker notes from
+    `ppt/notesSlides/notesSlideN.xml` when present. The slide's rels file names its notes slide; a
+    slide without a rels file uses the notes slide with its own number. A slide whose body has fewer
+    than 200 characters is `figureHeavy`. odp (`odfText.ts`) reads each `draw:page` as a slide with
+    its `presentation:notes`.
+  - Legacy formats such as `.doc`, `.ppt`, and `.rtf` keep only their file name.
+- iWork files (`.pages`, `.numbers`, `.key`) up to 20 MB are unzipped for `QuickLook/Preview.pdf`
+  alone (`iworkPreview.ts`, entries above `IWORK_PREVIEW_MAX_BYTES`, 25 MiB, are ignored) and then
+  follow the PDF path, OCR included. A package without a preview keeps only its file name.
+- Audio, fonts, and anything else keep only their file name.
+
+Part markers follow one grammar wherever parts are rendered as text (summary samples, `.txt`
+sidecars, ViewAsset ranges): `[page N]`, `[slide N]`, `[sheet Name]`, `[section Heading]`, and
+`[moment m:ss]` for a video transcript segment (`partMarkerNoun` in `assets/partKinds.ts` maps
+`Segment` to `moment`). Inside a segment every 15 second group keeps its own `[m:ss]` line prefix.
+
+The joined `extractedText` keeps the `[page N]`, `[sheet Name]`, and `[slide N]` markers and is
+capped at 50 KB with a truncation marker, so `assets` search and older readers see the same shape.
+Each part's text is capped at `PART_TEXT_MAX_BYTES` (32 KiB) on a line boundary with the same
+`[truncated]` marker (`capPartText`), and `capParts` keeps at most `PARTS_MAX` (400) parts and stops
+before their text passes `PARTS_TOTAL_MAX_BYTES` (4 MiB).
+
+`computeDerivative` upserts the derivative with its `partCount` and replaces the parts in one
+`$transaction`: `deleteMany` by `fileUploadId`, then `createMany` with each part's `revision` set to
+the derivation revision. In the same transaction it writes `FileUpload.pageCount` when the column is
+still null and the extractor knows the count. After the commit, when the derivative has parts and its
+`summarizedRevision` is below the derivation revision, it schedules `summarize-document`
+(`SummarizeDocument`, payload `{ fileUploadId }`) through the worker's `DocumentSummaryScheduler`
+tag, with the file id and revision as the idempotency key. See
+[Document summaries](#document-summaries) for what the job does.
   image types are captioned from the thumbnail.
 - PDFs get their text extracted with unpdf.
 - Text files up to 256 KB are decoded as UTF-8, with the stored text capped at 50 KB.
@@ -1252,16 +1489,31 @@ its next sync. The bytes come from `S3Service.readFile`. By kind:
   frame), so the row stays pending until the video is `Ready`, the rung exists, and the transcript
   is `Ready`, `Failed`, or `None`. Run `reindex-assets-in-meilisearch` after deploying this so
   existing videos pick up `kind: "video"` and their duration.
+- The transcript also becomes `Segment` parts. The cues are grouped into 15 second groups with
+  `groupCues`, empty groups are dropped, and consecutive groups pack into one segment while the
+  segment's `endMs - startMs` stays at most `SEGMENT_SPAN_MS` (60 s) and its text stays at most
+  `SEGMENT_TEXT_MAX_BYTES` (1 KiB of UTF-8); a group that breaks either limit opens the next
+  segment, and a lone group over the byte limit is cut at 1 KiB. Each segment's text is its
+  `[m:ss] text` lines, its `label` is its start as `m:ss`, and its `meta` is `{ startMs, endMs }`
+  (`SegmentPartMeta`). `capParts` applies as for documents. Videos are at derivation revision 2, so
+  the nightly reindex re-derives videos stored before segments existed, and from there they get a
+  summary, a document memory, `assetParts` hits with `startMs`/`endMs`, FindInAsset matches, and a
+  `.txt` sidecar like any other document.
 - Anything else keeps only its file name.
 
 `ASSET_CAPTIONING_ENABLED=false` skips the caption call everywhere, and `IN_PLAYWRIGHT` skips it
-under end-to-end tests. A failed thumbnail, PDF extraction, or object read logs a warning and stores
-empty text rather than failing the job. `embeddingText` joins the file name, caption, the first 1024
-characters of OCR text, and the first 2560 characters of extracted text, capped at 4096 characters.
+under end-to-end tests. A failed thumbnail, PDF or office extraction logs a warning and stores empty
+text rather than failing the job; a missing object or an unavailable sharp, unpdf, or PDFium runtime
+stores a pending row that the next sync retries. `embeddingText` joins the file name with
+`summaryShort` and `summaryText` when a summary exists; otherwise it joins the file name, caption,
+the first 1024 characters of OCR text, and the first 2560 characters of extracted text. Either way it
+is capped at 4096 characters. `buildAssetDocument` passes a non-empty `summaryText` and
+`summaryShort` through as the index document's `summary` and `summaryShort`.
 
 The document carries `thumbnailUrl` only when `APP_STAGE` is `production` and the upload has a
-thumbnail. The URL is the stage-resolved `backendUrl` plus the signed `/asset/thumb/:fileUploadId/:token`
-path. Leave the field out entirely when there is no thumbnail: the `assets-multimodal` embedder
+thumbnail: a derivative `thumbnailKey`, or a transformable upload (a raster image or a PDF) whose
+transform is `Completed` at the current `LADDER_REVISION` with a stored width. The URL is the
+stage-resolved `backendUrl` plus the signed `/asset/thumb/:fileUploadId/:token` path. Leave the field out entirely when there is no thumbnail: the `assets-multimodal` embedder
 renders its image fragment for any present value, and an empty or null URL fails the embedding.
 Meilisearch fetches the thumbnail while it embeds the batch, so an unreachable URL fails the whole
 batch with `vector_embedding_error`. The single-asset sync retries once without `thumbnailUrl` when
@@ -1270,6 +1522,71 @@ that happens.
 At startup the worker logs `asset runtime` with whether sharp and unpdf loaded, which is the quickest
 check that a deployed image staged sharp correctly.
 
+## Document summaries
+
+`SummarizeDocument` (`summarize-document`, payload `{ fileUploadId }`) writes the summary of a file
+that has parts. `src/jobs/summarizeDocument.ts` is the definition; the work lives in
+`src/jobs/summarizeDocument/`: `run.ts` orchestrates, `upload.ts` loads the upload with its
+derivative, parts (ordered by `index`) and location, `input.ts` builds the model input, `generate.ts`
+makes the call, and `persist.ts` writes the result.
+
+The job skips, with an info log, a missing upload, one that is not `Uploaded`, a pending derivation
+(`derivationRevision` `0`), and one without parts. It also does nothing under `IN_PLAYWRIGHT`. When
+`summarizedRevision` already equals `derivationRevision` it makes no model call and goes straight to
+the document memory with the stored `summaryText`, so a retry after a failed memory step still
+records the memory, and the memory text always matches the persisted summary.
+
+A tiny document never reaches the model. When the parts' joined text is at most
+`TINY_DOCUMENT_SUMMARY_BYTES` (1 KiB of UTF-8), `tiny.ts` derives the summary locally:
+`summaryShort` is the first non-empty line, whitespace-normalised and cut to 20 words, `summaryText`
+is the whole text whitespace-normalised and cut at 120 words, each cut marked with `…`, and
+`summaryModel` is null. It is persisted, synced and recorded as a memory exactly like a model
+summary. Otherwise it builds the input
+defined by `DocumentSummaryInputSchema` in `#assets/documentSummary.prompt`, the same contract the
+documents eval in `src/evals/documents` scores:
+
+- `kind` maps the `filePreviewKind` onto the prompt's kinds: a file whose `assetMediaCategory` is
+  `video` is `video transcript`, csv and tsv files are `csv`, `.md` and `.markdown` are `markdown`,
+  iWork files are `pdf` (their parts come from the preview PDF), and pdf, spreadsheet, presentation
+  and document keep their names.
+- `outline` lists every part as `{ kind, number: index + 1, label, chars }`, at most 400 entries.
+- `sample` is at most `DOCUMENT_SUMMARY_SAMPLE_MAX_BYTES` (12 KiB of UTF-8): the first part with text
+  up to 3 KiB, the head (up to 1 KiB) of every part whose label matches summary, abstract,
+  conclusion or executive, then 1 KiB heads of parts spaced evenly from the second part to the last
+  until the budget is spent. Each chunk starts with its `[<kind> <label>]` marker (`[moment m:ss]`
+  for a video segment), chunks are joined
+  by a blank line in document order, and a head is cut on a UTF-8 boundary.
+
+One structured `generateObject` call to `AI_DOCUMENT_SUMMARY_MODEL` (default
+`google/gemini-3.5-flash-lite`, the bake-off winner) with minimal reasoning, the shared prompt,
+`DocumentSummarySchema` and `DOCUMENT_SUMMARY_MAX_OUTPUT_TOKENS` produces `summary`, `shortSummary`
+and `topics`. It runs under the caption policy: a 45 second timeout per attempt and a jittered
+exponential retry of transient failures bounded at 30 seconds. A final failure is a
+`DocumentSummaryError` that fails the attempt, and the scheduler's three BullMQ attempts retry it.
+The job id is keyed on the file and revision with `removeOnFail: true`, so a job that exhausted its
+attempts during a model outage does not dedupe the nightly reschedule.
+
+`persist.ts` writes `summaryText`, `summaryShort`, `summaryModel` and
+`summarizedRevision = derivationRevision` with an `updateMany` guarded on the same
+`derivationRevision` and a lower `summarizedRevision`. When a newer derivation landed first, or a
+duplicate delivery already wrote the summary, nothing matches and the job stops there. A write
+schedules the asset sync, so `embeddingText` and the index document pick the summary up.
+
+Then the job records the document memory through `#memory/documentMemory`, unless the file is an
+assistant-published output (`agentAttachmentSource` `Agent`) or has no location left (a draft, a
+deleted post, reply or conversation). The location is the post (circle scope), the reply (its post's
+circle), the agent conversation (its first shared circle, else the uploader's personal scope), or a
+bare `Message` upload (the uploader's personal scope). `recordDocumentMemory` returns early when
+the summary is empty or the `agent-memory` flag is off for the workspace, and skips a revision whose
+provenance `sourceKey` (`fileUpload:<id>:r<revision>`) already exists. Otherwise it writes one
+`knowledge` memory with salience `useful`: the summary normalised, scrubbed of secret shapes and
+trimmed to whole sentences within 60 words (a single longer sentence is cut at 60 words with an
+ellipsis). Its provenance is `{ sourceKind: "fileUpload", fileUploadId, revision }` plus `postId`,
+`replyId` or `conversationId`, authored by the uploader and observed at the file's `createdAt`. A
+current `knowledge` memory in the same scope with provenance on the same file is superseded through
+the store's supersede path. The job schedules `sync-memory-to-meilisearch` for the new and the
+superseded rows and a profile refresh for the touched scope. It emits no product analytics event:
+it is invisible infrastructure, and `agent_memory_extracted` stays with extraction runs.
 ## Videos
 
 The worker owns the Mux side of [Video](/architecture/video) that does not run in a request.
@@ -1630,14 +1947,20 @@ agent produced is not something the person said.
 caption: A screenshot of the Stripe webhooks page showing a failed delivery.
 text in image: <ocrText, first 1024 chars> [truncated]
 [file "board-pack-sept.pdf" (application/pdf, 212.4 KB) asset:clx...]
+summary: <summaryShort, first 400 chars>
+document summary: <summaryText, first 1200 chars> [truncated]
+[file "notes.txt" (text/plain, 3.1 KB) asset:clx...]
 document text: <extractedText, first 2560 chars> [truncated]
 ```
 
-A `caption:`, `text in image:` or `document text:` line is left out when its field is empty,
-`text in image:` is written only for images and `document text:` only for anything else, and the
-caps are 400 characters for the caption, 1024 for the image text, 2560 for the document text, six
-attachments per message and 8000 characters for the whole block, each marked ` [truncated]` where it
-clips. The block is appended before the secret and sentinel scrubbers run, so OCR and document text
+A `caption:`, `text in image:`, `summary:`, `document summary:` or `document text:` line is left out
+when its field is empty. `text in image:` is written only for images. Any other file whose
+derivative carries a `summaryShort` or `summaryText` gets `summary:` and `document summary:`
+instead of the raw `document text:` prefix; a file without a summary keeps `document text:`. The
+caps are 400 characters for the caption, 1024 for the image text, 400 for the short summary, 1200
+for the document summary, 2560 for the document text, six attachments per message and 8000
+characters for the whole block, each marked ` [truncated]` where it clips. The block's contract is
+part of `EXTRACTION_PROMPT_VERSION`, which moved to `2026-09-26.1` with the summary lines. The block is appended before the secret and sentinel scrubbers run, so OCR and document text
 are redacted like any other string the pipeline writes. A prior message keeps the person's words
 alone. The marker line is byte-identical to what `convertToPlainText(..., { assetMarkers: true })`
 writes, because both sides call the same `assetMarker` helper in `@reintersect/tiptap/server`.

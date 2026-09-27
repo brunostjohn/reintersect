@@ -8,7 +8,7 @@ import {
 } from "@reintersect/effect/imageVariants";
 import { S3Service } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
-import { DERIVATION_MAX_BYTES } from "#assets/deriveAsset";
+import { DERIVATION_MAX_BYTES } from "#assets/limits";
 import { readUploadBytes } from "#assets/readUploadBytes";
 import { loadSharp } from "#assets/runtimeCheck";
 

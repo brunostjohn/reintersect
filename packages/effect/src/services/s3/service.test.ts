@@ -2,7 +2,7 @@ import { NoSuchKey, S3Client, S3ServiceException } from "@aws-sdk/client-s3";
 import { describe, expect, it } from "@effect/vitest";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { afterEach, vi } from "vitest";
-import { S3Service } from "#services/s3/index";
+import { type GetFileOptions, inlineResponseContentType, S3Service } from "#services/s3/index";
 
 const S3_CONFIG = ConfigProvider.fromMap(
   new Map([
@@ -28,6 +28,21 @@ const readFailure = (read: (s3: S3Service) => Effect.Effect<Uint8Array, unknown>
     const s3 = yield* S3Service;
 
     return yield* Effect.flip(read(s3));
+  }).pipe(Effect.provide(S3Layer));
+
+const presignedParams = (
+  options: Pick<GetFileOptions<string>, "disposition" | "responseContentType">,
+) =>
+  Effect.gen(function* () {
+    const s3 = yield* S3Service;
+
+    const url = yield* s3.getFile({
+      ...options,
+      cdn: "aphrodite",
+      fileName: "report.pdf",
+      key: "org/report.pdf",
+    });
+    return new URL(url).searchParams;
   }).pipe(Effect.provide(S3Layer));
 
 describe("S3Service reads", () => {
@@ -101,4 +116,53 @@ describe("S3Service reads", () => {
       });
     }),
   );
+});
+
+describe("S3Service presigned downloads", () => {
+  it.effect("keeps attachment as the default disposition", () =>
+    Effect.gen(function* () {
+      const params = yield* presignedParams({});
+
+      expect(params.get("response-content-disposition")).toMatch(/^attachment;/);
+      expect(params.has("response-content-type")).toBe(false);
+    }),
+  );
+
+  it.effect("serves inline with the requested response content type", () =>
+    Effect.gen(function* () {
+      const params = yield* presignedParams({
+        disposition: "inline",
+        responseContentType: "text/plain; charset=utf-8",
+      });
+
+      expect(params.get("response-content-disposition")).toMatch(/^inline;/);
+      expect(params.get("response-content-type")).toBe("text/plain; charset=utf-8");
+    }),
+  );
+
+  it.effect("serves agent attachments inline when asked", () =>
+    Effect.gen(function* () {
+      const s3 = yield* S3Service;
+
+      const url = yield* s3.getAgentAttachment("org/report.pdf", {
+        disposition: "inline",
+        fileName: "report.pdf",
+      });
+
+      expect(new URL(url).searchParams.get("response-content-disposition")).toMatch(/^inline;/);
+    }).pipe(Effect.provide(S3Layer)),
+  );
+});
+
+describe("inlineResponseContentType", () => {
+  it("downgrades active content to plain text", () => {
+    expect(inlineResponseContentType("text/html")).toBe("text/plain; charset=utf-8");
+    expect(inlineResponseContentType("TEXT/HTML; charset=utf-8")).toBe("text/plain; charset=utf-8");
+    expect(inlineResponseContentType("image/svg+xml")).toBe("text/plain; charset=utf-8");
+  });
+
+  it("leaves passive types to the stored content type", () => {
+    expect(inlineResponseContentType("application/pdf")).toBeUndefined();
+    expect(inlineResponseContentType("text/plain")).toBeUndefined();
+  });
 });

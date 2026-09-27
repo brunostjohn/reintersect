@@ -229,6 +229,8 @@ describe("loadMemoryWindow", () => {
               derivationRevision: 1,
               extractedText: "",
               ocrText: "500 from the endpoint",
+              summaryShort: "",
+              summaryText: "",
             },
             fileName: "checkout-500.png",
             fileSize: 2048,

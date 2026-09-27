@@ -80,6 +80,46 @@ describe("resolveMomentHref", () => {
     );
   });
 
+  it("links a video attached to an agent conversation to that conversation", async () => {
+    const { zero, reads } = fakeZero({
+      "videoAssets.byFileUploadId:video-1": {
+        value: {
+          fileUploadId: "video-1",
+          fileUpload: {
+            uploadLocation: null,
+            locationId: "message-1",
+            agentConversationId: "conversation-1",
+          },
+        },
+      },
+    });
+
+    await expect(resolveMomentHref({ zero, moment: MOMENT })).resolves.toEqual(
+      Option.some("/agents/conversation-1?video=video-1&t=83"),
+    );
+    expect(reads).toEqual(["videoAssets.byFileUploadId:video-1:cached"]);
+  });
+
+  it("finds the agent conversation through the attachment's message", async () => {
+    const { zero } = fakeZero({
+      ...asset(null, "message-1"),
+      "files.byId:video-1": {
+        value: {
+          id: "video-1",
+          agentConversationId: null,
+          agentConversationAttachment: {
+            userMessage: { conversationId: "conversation-2" },
+            assistantMessage: null,
+          },
+        },
+      },
+    });
+
+    await expect(resolveMomentHref({ zero, moment: MOMENT })).resolves.toEqual(
+      Option.some("/agents/conversation-2?video=video-1&t=83"),
+    );
+  });
+
   it("falls back to the complete result when the cache has not synced", async () => {
     const { zero, reads } = fakeZero({
       "videoAssets.byFileUploadId:video-1": {

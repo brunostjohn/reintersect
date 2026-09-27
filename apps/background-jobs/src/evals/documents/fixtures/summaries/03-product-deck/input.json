@@ -1,0 +1,67 @@
+{
+  "fileName": "Project Tern review.pptx",
+  "kind": "presentation",
+  "outline": [
+    {
+      "kind": "slide",
+      "number": 1,
+      "label": "Title",
+      "chars": 151
+    },
+    {
+      "kind": "slide",
+      "number": 2,
+      "label": "The problem",
+      "chars": 194
+    },
+    {
+      "kind": "slide",
+      "number": 3,
+      "label": "What we heard",
+      "chars": 236
+    },
+    {
+      "kind": "slide",
+      "number": 4,
+      "label": "Proposal",
+      "chars": 197
+    },
+    {
+      "kind": "slide",
+      "number": 5,
+      "label": "Design",
+      "chars": 159
+    },
+    {
+      "kind": "slide",
+      "number": 6,
+      "label": "Experiment plan",
+      "chars": 244
+    },
+    {
+      "kind": "slide",
+      "number": 7,
+      "label": "Engineering cost",
+      "chars": 199
+    },
+    {
+      "kind": "slide",
+      "number": 8,
+      "label": "Risks",
+      "chars": 201
+    },
+    {
+      "kind": "slide",
+      "number": 9,
+      "label": "Timeline",
+      "chars": 174
+    },
+    {
+      "kind": "slide",
+      "number": 10,
+      "label": "Ask",
+      "chars": 150
+    }
+  ],
+  "sample": "[slide Title]\nProject Tern: self-serve onboarding\nProduct review, 9 September 2026\nSpeaker notes: Introduce the team. Ask for a decision on the beta date at the end.\n\n[slide The problem]\nNew workspaces take 6.5 days on average to invite a second teammate.\n38% of trial workspaces never invite anyone.\nSpeaker notes: This is the single biggest drop in the funnel. Emphasise the 38%.\n\n[slide What we heard]\nInterviews with 22 trial admins.\nTop reasons: unclear value before inviting (14), fear of spamming colleagues (9), no admin rights (6).\nSpeaker notes: Quote the admin from the logistics company about not wanting to email the whole team.\n\n[slide Proposal]\nGuided setup checklist in the first session.\nInvite links with a preview of the workspace.\nSample content so the workspace is not empty.\nSpeaker notes: The preview link is the most important piece.\n\n[slide Design]\nChecklist with four steps: name workspace, connect calendar, invite two people, post first update.\nSpeaker notes: Show the Figma prototype here if time allows.\n\n[slide Experiment plan]\nA/B test on 50% of new trial workspaces for four weeks.\nPrimary metric: share of workspaces with a second active member within 3 days.\nTarget: from 41% to 55%.\nSpeaker notes: Data team signed off the sample size, about 3,000 workspaces per arm.\n\n[slide Engineering cost]\nTwo engineers for six weeks. No backend migrations needed. Invite preview depends on the new permissions service, which ships 30 September.\nSpeaker notes: If permissions slips, the preview slips too.\n\n[slide Risks]\nChecklist fatigue. Sample content confusing real users. Invite preview exposing private channels, mitigated by showing public channels only.\nSpeaker notes: Security reviewed the preview on 2 September.\n\n[slide Timeline]\nBuild: 15 September to 24 October. Beta to 10% of trials: 27 October. Full experiment: 3 November to 1 December.\nSpeaker notes: 27 October is the date we want approved today.\n\n[slide Ask]\nApprove beta start on 27 October and two engineers from the Growth team.\nSpeaker notes: Close by asking the VP Product for a yes or no in the meeting."
+}

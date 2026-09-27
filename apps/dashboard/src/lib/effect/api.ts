@@ -1,5 +1,5 @@
 import { FetchHttpClient, HttpApiClient } from "@effect/platform";
-import { Api } from "@reintersect/backend/client";
+import { ClientApi } from "@reintersect/backend/client";
 import { Effect, Layer } from "effect";
 import { API_URL } from "$lib/constants";
 import { productHeaders } from "$lib/product";
@@ -17,7 +17,7 @@ export class APIClient extends Effect.Service<APIClient>()(
         ),
       ),
     ],
-    effect: HttpApiClient.make(Api, {
+    effect: HttpApiClient.make(ClientApi, {
       baseUrl: API_URL,
     }),
   },

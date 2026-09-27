@@ -1,0 +1,13 @@
+{
+  "fileName": "support_tickets_week36.csv",
+  "kind": "csv",
+  "outline": [
+    {
+      "kind": "sheet",
+      "number": 1,
+      "label": "support_tickets_week36",
+      "chars": 2315
+    }
+  ],
+  "sample": "[sheet support_tickets_week36]\nticket_id,created_at,channel,category,priority,status,first_response_minutes,csat\nT-5100,2026-09-01 08:00,email,billing,low,open,12,\nT-5101,2026-09-02 09:13,chat,billing,medium,resolved,19,4\nT-5102,2026-09-03 10:26,phone,billing,low,resolved,26,5\nT-5103,2026-09-04 11:39,email,billing,medium,resolved,33,3\nT-5104,2026-09-05 12:52,chat,billing,low,resolved,40,4\nT-5105,2026-09-06 13:05,phone,billing,medium,resolved,47,5\nT-5106,2026-09-07 14:18,email,billing,low,resolved,54,3\nT-5107,2026-09-01 15:31,chat,billing,medium,resolved,61,4\nT-5108,2026-09-02 16:44,phone,billing,low,open,18,\nT-5109,2026-09-03 08:57,email,login,high,resolved,25,3\nT-5110,2026-09-04 09:10,chat,login,low,resolved,32,4\nT-5111,2026-09-05 10:23,phone,login,medium,resolved,39,5\nT-5112,2026-09-06 11:36,email,login,high,resolved,46,3\nT-5113,2026-09-07 12:49,chat,login,medium,resolved,53,4\nT-5114,2026-09-01 13:02,phone,login,low,resolved,60,5\nT-5115,2026-09-02 14:15,email,login,high,resolved,17,3\nT-5116,2026-09-03 15:28,chat,login,low,open,24,\nT-5117,2026-09-04 16:41,phone,login,medium,resolved,31,5\nT-5118,2026-09-05 08:54,email,login,high,resolved,38,3\nT-5119,2026-09-06 09:07,chat,login,medium,resolved,45,4\nT-5120,2026-09-07 10:20,phone,login,low,resolved,52,5\nT-5121,2026-09-01 11:33,email,login,high,resolved,59,3\nT-5122,2026-09-02 12:46,chat,login,low,resolved,16,4\nT-5123,2026-09-03 13:59,phone,bug,medium,resolved,23,5\nT-5124,2026-09-04 14:12,email,bug,low,open,30,\nT-5125,2026-09-05 15:25,chat,bug,medium,resolved,37,4\nT-5126,2026-09-06 16:38,phone,bug,low,resolved,44,5\nT-5127,2026-09-07 08:51,email,bug,medium,resolved,51,3\nT-5128,2026-09-01 09:04,chat,bug,low,resolved,58,4\nT-5129,2026-09-02 10:17,phone,bug,medium,resolved,15,5\nT-5130,2026-09-03 11:30,email,bug,low,resolved,22,3\nT-5131,2026-09-04 12:43,chat,bug,medium,resolved,29,4\nT-5132,2026-09-05 13:56,phone,bug,low,open,36,\nT-5133,2026-09-06 14:09,email,bug,medium,resolved,43,3\nT-5134,2026-09-07 15:22,chat,feature request,low,resolved,50,4\nT-5135,2026-09-01 16:35,phone,feature request,medium,resolved,57,5\nT-5136,2026-09-02 08:48,email,feature request,low,resolved,14,3\nT-5137,2026-09-03 09:01,chat,feature request,medium,resolved,21,4\nT-5138,2026-09-04 10:14,phone,feature request,low,resolved,28,5\nT-5139,2026-09-05 11:27,email,feature request,medium,resolved,35,3"
+}

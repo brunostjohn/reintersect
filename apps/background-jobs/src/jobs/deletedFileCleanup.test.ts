@@ -1,12 +1,21 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { MuxError, S3Service } from "@reintersect/effect/services";
-import { MuxTest, MuxTestLayer, S3Test, S3TestLayer } from "@reintersect/effect/test";
+import {
+  MeilisearchTest,
+  MeilisearchTestLayer,
+  MuxTest,
+  MuxTestLayer,
+  S3Test,
+  S3TestLayer,
+} from "@reintersect/effect/test";
 import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { DeletedFileCleanup } from "./deletedFileCleanup";
 
 const RASTER_VARIANT_KEYS = ["org-1/variants/file-1/w320.webp", "org-1/variants/file-1/w768.avif"];
+const PDF_VARIANT_KEY = "org-1/variants/file-3/w320.webp";
+const IWORK_PAGE_VARIANT_KEY = "org-1/variants/file-4/p2/w1536.jpeg";
 const DOCUMENT_VARIANT_KEY = "org-1/variants/file-2/w320.webp";
 const POSTER_VARIANT_KEYS = [
   "org-1/variants/video-1/w320.webp",
@@ -30,6 +39,7 @@ const markedFile = (
   { bucket = "aphrodite", videoAsset = null }: MarkedFileOptions = {},
 ) => ({
   bucket,
+  fileName: objectUrl.slice(objectUrl.lastIndexOf("/") + 1),
   id,
   member: { organizationId: "org-1" },
   mimeType,
@@ -46,10 +56,11 @@ const muxVideo = (muxAssetId: string) =>
 const muxFailure = (reason: MuxError["reason"]) =>
   new MuxError({ operation: "deleteAsset", reason, retryable: false, message: "Mux failed" });
 
-const TestLayer = Layer.merge(S3TestLayer, MuxTestLayer);
+const TestLayer = Layer.mergeAll(S3TestLayer, MuxTestLayer, MeilisearchTestLayer);
 
 const makePrisma = (files: ReadonlyArray<ReturnType<typeof markedFile>>) => {
   const deleteDerivatives = vi.fn(() => Effect.succeed({ count: 1 }));
+  const deleteParts = vi.fn(() => Effect.succeed({ count: 3 }));
   const findMany = vi.fn(() => Effect.succeed(files));
   const markDeleted = vi.fn(() => Effect.succeed({ count: 1 }));
   const deleteVideoAssets = vi.fn(() => Effect.succeed({ count: 1 }));
@@ -60,9 +71,10 @@ const makePrisma = (files: ReadonlyArray<ReturnType<typeof markedFile>>) => {
       deleteMany: deleteDerivatives,
       findUnique: vi.fn(() => Effect.succeed({ thumbnailKey: "org-1/thumbs/file-1.jpg" })),
     },
+    fileUploadPart: { deleteMany: deleteParts },
   } as never);
 
-  return { deleteDerivatives, deleteVideoAssets, findMany, layer, markDeleted };
+  return { deleteDerivatives, deleteParts, deleteVideoAssets, findMany, layer, markDeleted };
 };
 
 const seedVariants = Effect.fn("DeletedFileCleanupJob.test.seedVariants")(function* (
@@ -76,10 +88,11 @@ const seedVariants = Effect.fn("DeletedFileCleanupJob.test.seedVariants")(functi
 });
 
 describe("DeletedFileCleanup", () => {
-  it.effect("removes the object, its thumbnail, its derivative row and its variant ladder", () => {
+  it.effect("removes the object, its thumbnail, its derivative, its parts and its variants", () => {
     const prisma = makePrisma([markedFile("file-1", "image/png", "org-1/chart.png")]);
 
     return Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchTest;
       const s3 = yield* S3Test;
 
       yield* seedVariants(RASTER_VARIANT_KEYS);
@@ -97,6 +110,10 @@ describe("DeletedFileCleanup", () => {
         }),
       );
       expect(prisma.deleteDerivatives).toHaveBeenCalledWith({ where: { fileUploadId: "file-1" } });
+      expect(prisma.deleteParts).toHaveBeenCalledWith({ where: { fileUploadId: "file-1" } });
+      expect((yield* meilisearch.getAssetParts).deletedByFilter).toEqual([
+        { filter: 'fileUploadId = "file-1"' },
+      ]);
       expect(prisma.markDeleted).toHaveBeenCalledWith({
         where: { id: "file-1", status: "MarkedForDeletion" },
         data: { status: "Deleted" },
@@ -104,8 +121,45 @@ describe("DeletedFileCleanup", () => {
     }).pipe(Effect.provide(Layer.merge(prisma.layer, TestLayer)));
   });
 
-  it.effect("never touches the variant prefix of a non-raster file", () => {
-    const prisma = makePrisma([markedFile("file-2", "application/pdf", "org-1/report.pdf")]);
+  it.effect("removes the variant ladder rendered from a PDF", () => {
+    const prisma = makePrisma([markedFile("file-3", "application/pdf", "org-1/report.pdf")]);
+
+    return Effect.gen(function* () {
+      const s3 = yield* S3Test;
+
+      yield* seedVariants([PDF_VARIANT_KEY]);
+      yield* DeletedFileCleanup.run({}, Option.none());
+
+      const deleted = yield* s3.getDeletedFiles;
+
+      expect(deleted).toContainEqual({ bucket: "aphrodite", key: "org-1/report.pdf" });
+      expect(deleted).toContainEqual({ bucket: "aphrodite", key: PDF_VARIANT_KEY });
+    }).pipe(Effect.provide(Layer.merge(prisma.layer, TestLayer)));
+  });
+
+  it.effect("removes the page variants rendered from an iWork file", () => {
+    const prisma = makePrisma([markedFile("file-4", "", "org-1/Plan.pages")]);
+
+    return Effect.gen(function* () {
+      const s3 = yield* S3Test;
+
+      yield* seedVariants([IWORK_PAGE_VARIANT_KEY]);
+      yield* DeletedFileCleanup.run({}, Option.none());
+
+      const deleted = yield* s3.getDeletedFiles;
+
+      expect(deleted).toContainEqual({ bucket: "aphrodite", key: IWORK_PAGE_VARIANT_KEY });
+    }).pipe(Effect.provide(Layer.merge(prisma.layer, TestLayer)));
+  });
+
+  it.effect("never touches the variant prefix of a non-transformable file", () => {
+    const prisma = makePrisma([
+      markedFile(
+        "file-2",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "org-1/report.docx",
+      ),
+    ]);
 
     return Effect.gen(function* () {
       const s3 = yield* S3Test;
@@ -115,7 +169,7 @@ describe("DeletedFileCleanup", () => {
 
       const deleted = yield* s3.getDeletedFiles;
 
-      expect(deleted).toContainEqual({ bucket: "aphrodite", key: "org-1/report.pdf" });
+      expect(deleted).toContainEqual({ bucket: "aphrodite", key: "org-1/report.docx" });
       expect(deleted).not.toContainEqual({ bucket: "aphrodite", key: DOCUMENT_VARIANT_KEY });
     }).pipe(Effect.provide(Layer.merge(prisma.layer, TestLayer)));
   });

@@ -12,6 +12,7 @@ const DOCUMENT_BUILDER_PATHS = {
   agentConversations: "apps/background-jobs/src/jobs/meilisearch/agentConversationDocuments.ts",
   agentMessages: "apps/background-jobs/src/jobs/meilisearch/agentConversationMessageDocuments.ts",
   assets: "apps/background-jobs/src/jobs/meilisearch/assetDocuments.ts",
+  assetParts: "apps/background-jobs/src/jobs/meilisearch/assetPartDocuments.ts",
   circles: "apps/background-jobs/src/jobs/meilisearch/circleDocuments.ts",
   comments: "apps/background-jobs/src/jobs/meilisearch/commentDocuments.ts",
   decisions: "apps/background-jobs/src/jobs/meilisearch/decisionDocuments.ts",

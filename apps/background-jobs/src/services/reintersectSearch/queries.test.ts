@@ -58,7 +58,7 @@ describe("buildSearchQueries", () => {
   });
 
   it("searches files a member can reach through a circle, ownership, or a share", () => {
-    const [query] = buildSearchQueries({
+    const [query, partQuery] = buildSearchQueries({
       circleIds: ["circle-1", "circle-2"],
       keywordOnly: false,
       kinds: ["file"],
@@ -93,6 +93,17 @@ describe("buildSearchQueries", () => {
     expect(query?.attributesToRetrieve).not.toContain("ocrText");
     expect(query?.attributesToRetrieve).not.toContain("extractedText");
     expect(query?.attributesToRetrieve).not.toContain("embeddingText");
+    expect(partQuery).toEqual({
+      indexUid: "assetParts",
+      q: "whiteboard sketch",
+      filter: query?.filter,
+      distinct: "fileUploadId",
+      rankingScoreThreshold: 0.1,
+      attributesToCrop: ["text"],
+      cropLength: 60,
+      attributesToRetrieve: ["fileUploadId", "id", "kind", "label", "number", "startMs"],
+      hybrid: { embedder: "assetParts-text", semanticRatio: 0.5 },
+    });
   });
 
   it("keeps a member's own and shared agent chat files searchable without circles", () => {
@@ -105,13 +116,28 @@ describe("buildSearchQueries", () => {
       query: "receipt",
     });
 
+    const filter =
+      'orgId = "org-1" AND (ownerMemberId = "member-1" OR sharedWithMembers = "member-1")';
+
     expect(queries).toEqual([
-      expect.objectContaining({
-        indexUid: "assets",
-        filter:
-          'orgId = "org-1" AND (ownerMemberId = "member-1" OR sharedWithMembers = "member-1")',
-      }),
+      expect.objectContaining({ indexUid: "assets", filter }),
+      expect.objectContaining({ indexUid: "assetParts", filter }),
     ]);
     expect(queries[0]).not.toHaveProperty("hybrid");
+    expect(queries[1]).not.toHaveProperty("hybrid");
+  });
+
+  it("keeps one part per file so a long document cannot fill the federated page", () => {
+    const [assetQuery, partQuery] = buildSearchQueries({
+      circleIds: ["circle-1"],
+      keywordOnly: true,
+      kinds: ["file"],
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "quarterly revenue",
+    });
+
+    expect(partQuery).toHaveProperty("distinct", "fileUploadId");
+    expect(assetQuery).not.toHaveProperty("distinct");
   });
 });

@@ -4,7 +4,7 @@ import { Array, Effect, Schema } from "effect";
 import { createJob } from "#lib/jobs/index";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { loadLiveAssetDocumentIds } from "./assetDocuments";
-import { filterEquals, filterExcludingIds } from "./filters";
+import { filterEquals, filterExcludingIds, filterExcludingValues } from "./filters";
 
 export const syncConversationAssetsToMeilisearch = Effect.fn(
   "SyncConversationAssetsToMeilisearchJob.run",
@@ -31,6 +31,14 @@ export const syncConversationAssetsToMeilisearch = Effect.fn(
     filter: filterExcludingIds(filterEquals("conversationId", conversationId), liveIds),
   });
   yield* meilisearch.waitForTask(deleteTask.taskUid);
+  const deletePartsTask = yield* meilisearch.assetParts.deleteDocuments({
+    filter: filterExcludingValues({
+      field: "fileUploadId",
+      parentFilter: filterEquals("conversationId", conversationId),
+      values: liveIds,
+    }),
+  });
+  yield* meilisearch.waitForTask(deletePartsTask.taskUid);
 });
 
 export const SyncConversationAssetsToMeilisearch = createJob({

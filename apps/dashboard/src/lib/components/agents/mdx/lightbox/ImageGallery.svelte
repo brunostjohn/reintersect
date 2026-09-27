@@ -8,6 +8,7 @@
   import { GalleryViewer } from "@reintersect/ui/image-gallery";
   import { onDestroy } from "svelte";
   import { provideImageGallery, useImageGallery } from "./context";
+  import GalleryDocumentActions from "./GalleryDocumentActions.svelte";
 
   interface Props {
     children: Snippet<[GalleryStore<AgentGalleryImage>]>;
@@ -34,7 +35,9 @@
   >
     {#snippet actions(key)}
       {@const image = gallery.images.find((item) => item.key === key)}
-      {#if image?.external && image.src.startsWith("https://")}
+      {#if image?.document}
+        <GalleryDocumentActions document={image.document} />
+      {:else if image?.external && image.src.startsWith("https://")}
         <Button
           variant="ghost"
           size="icon"

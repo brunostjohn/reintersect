@@ -12,6 +12,8 @@ export interface ReplaceFilePlaceholderAttrs {
   title: string;
   size: number;
   type: string;
+  pages?: number;
+  preview?: string;
 }
 
 export interface FilePlaceholderOptions {
@@ -95,6 +97,8 @@ export const FilePlaceholder = Node.create<FilePlaceholderOptions>({
             title: fileAttrs.title,
             size: fileAttrs.size,
             type: fileAttrs.type,
+            pages: fileAttrs.pages ?? null,
+            preview: fileAttrs.preview ?? null,
           });
           const tr = state.tr.replaceWith(from, to, fileNode).setMeta("addToHistory", false);
           if (dispatch) dispatch(tr);

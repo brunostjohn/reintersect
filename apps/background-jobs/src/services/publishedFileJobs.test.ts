@@ -41,9 +41,10 @@ const schedulers = ({ failIngest = false } = {}) => {
 };
 
 const UPLOADED = [
-  { id: "clip", mimeType: "video/mp4" },
-  { id: "shot", mimeType: "image/png" },
-  { id: "memo", mimeType: "audio/mp4" },
+  { id: "clip", fileName: "clip.mp4", mimeType: "video/mp4" },
+  { id: "shot", fileName: "shot.png", mimeType: "image/png" },
+  { id: "memo", fileName: "memo.m4a", mimeType: "audio/mp4" },
+  { id: "deck", fileName: "deck.pdf", mimeType: "application/pdf" },
 ];
 
 describe("schedulePublishedFileJobs", () => {
@@ -53,8 +54,11 @@ describe("schedulePublishedFileJobs", () => {
       yield* schedulePublishedFileJobs(UPLOADED);
 
       expect(test.ingested).toStrictEqual(["clip"]);
-      expect(test.synced).toStrictEqual(["clip", "shot", "memo"]);
-      expect(test.transformed).toStrictEqual([{ _tag: "file", fileUploadId: "shot" }]);
+      expect(test.synced).toStrictEqual(["clip", "shot", "memo", "deck"]);
+      expect(test.transformed).toStrictEqual([
+        { _tag: "file", fileUploadId: "shot" },
+        { _tag: "file", fileUploadId: "deck" },
+      ]);
     }).pipe(Effect.provide(test.layer));
   });
 
@@ -64,7 +68,7 @@ describe("schedulePublishedFileJobs", () => {
       yield* schedulePublishedFileJobs(UPLOADED);
 
       expect(test.ingested).toStrictEqual([]);
-      expect(test.synced).toStrictEqual(["clip", "shot", "memo"]);
+      expect(test.synced).toStrictEqual(["clip", "shot", "memo", "deck"]);
     }).pipe(Effect.provide(test.layer));
   });
 
@@ -77,12 +81,12 @@ describe("publishedFilesAnalytics", () => {
   it("places every published file in exactly one media bucket", () => {
     expect(
       publishedFilesAnalytics([
-        { mimeType: "video/mp4", byteSize: 10 },
-        { mimeType: "audio/mp4", byteSize: 5 },
-        { mimeType: "image/png", byteSize: 3 },
-        { mimeType: "application/pdf", byteSize: 2 },
-        { mimeType: "text/csv", byteSize: 1 },
-        { mimeType: "application/octet-stream", byteSize: 1 },
+        { fileName: "clip.mp4", mimeType: "video/mp4", byteSize: 10 },
+        { fileName: "memo.m4a", mimeType: "audio/mp4", byteSize: 5 },
+        { fileName: "shot.png", mimeType: "image/png", byteSize: 3 },
+        { fileName: "deck.pdf", mimeType: "application/pdf", byteSize: 2 },
+        { fileName: "rows.csv", mimeType: "text/csv", byteSize: 1 },
+        { fileName: "blob.bin", mimeType: "application/octet-stream", byteSize: 1 },
       ]),
     ).toStrictEqual({
       attachment_count: 6,

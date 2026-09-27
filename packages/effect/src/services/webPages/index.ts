@@ -131,7 +131,14 @@ export class WebPages extends Effect.Service<WebPages>()("WebPages", {
       readContent: Effect.fn("WebPages.readContent")(function* (webPageId: string) {
         const content = yield* db.webPageContent.findUnique({
           where: { webPageId },
-          select: { text: true, source: true, version: true, truncated: true },
+          select: {
+            text: true,
+            source: true,
+            version: true,
+            truncated: true,
+            summaryShort: true,
+            summaryText: true,
+          },
         });
 
         return Option.map(
@@ -141,6 +148,8 @@ export class WebPages extends Effect.Service<WebPages>()("WebPages", {
             source: row.source,
             version: row.version,
             truncated: row.truncated,
+            summaryShort: row.summaryShort,
+            summaryText: row.summaryText,
           }),
         );
       }),

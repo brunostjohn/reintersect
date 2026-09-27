@@ -21,7 +21,8 @@ concern. There is no separate script directory: the Dockerfile is the whole reci
 | yq | `yq` at `/opt/reintersect/bin/yq`, pinned and checksum-verified |
 | mdns | `mdns4_minimal` in `/etc/nsswitch.conf` and the avahi daemon settings |
 | fonts | Inter, downloaded and checksum-verified when apt has no `fonts-inter`, then `fc-cache` |
-| python | Pillow in the image's Python 3.14 |
+| documents | poppler-utils (`pdftotext`, `pdftoppm`, `pdfinfo`, `pdftocairo`), qpdf, Ghostscript (`gs`), pandoc, Tesseract with `tesseract-ocr-eng`, and headless LibreOffice (`libreoffice-core`, `-writer`, `-calc`, `-impress`) reached as `soffice`. It runs its own `apt-get update` and cleanup so LibreOffice and pandoc stay out of the apt block's layer; it asserts every binary resolves |
+| python | Pillow plus pinned document libraries in the image's Python 3.14: pypdf, pdfplumber, python-docx, openpyxl, XlsxWriter, python-pptx, ReportLab, odfpy, pandas, Markdown, and pytesseract. The block imports every module before the layer commits |
 | playwright | Playwright and Chromium with its system dependencies under `/opt/playwright`, plus `chrome-remote-interface` and `devtools-protocol` for browser scripts |
 | caddy | Caddy at `/opt/reintersect/bin/caddy`, pinned and checksum-verified |
 | mount-s3 | Mountpoint for Amazon S3, checksum-verified and installed as a local `.deb` so apt pulls `fuse` and `libfuse2`, reachable at `/usr/bin/mount-s3` |
@@ -30,13 +31,22 @@ concern. There is no separate script directory: the Dockerfile is the whole reci
 | git | the GitHub credential helper in `reintersect`'s global git config |
 | manifest | writes `/etc/reintersect/image.json` |
 
+For documents, reach for LibreOffice when the output must keep the layout of an Office or
+OpenDocument file, such as docx, xlsx or pptx to PDF or between those formats, and for pandoc
+when the content matters more than the layout, such as docx, Markdown and HTML to one another.
+Use the Python libraries to read or build a file's structure directly (cells, slides,
+paragraphs, PDF pages), and poppler, qpdf, Ghostscript and Tesseract to extract text, render
+pages, split or repair PDFs, and OCR scanned pages.
+
 Each block is its own `RUN` and its own layer, so Playwright's large browser download stays
 alone and the rest stay small, and editing one block only invalidates that block and the ones
 after it. The heredoc form needs the BuildKit frontend, so the first line of the Dockerfile is
 `# syntax=docker/dockerfile:1`, and each block opens with `#!/usr/bin/env bash` and
 `set -euo pipefail`. The apt block owns the package index: it runs one `apt-get update`,
-installs the union of every package the image needs, and ends with `apt-get clean` and the
-removal of `/var/lib/apt/lists`. The mount-s3 block runs the last `apt-get update` of the build,
+installs the union of every package the image needs except the document tools, and ends with
+`apt-get clean` and the removal of `/var/lib/apt/lists`. The documents block repeats that
+refresh and cleanup for its own packages, which add roughly 700 MB uncompressed, mostly
+LibreOffice and pandoc, so neither layer approaches the registry's per-layer limit. The mount-s3 block runs the last `apt-get update` of the build,
 because installing a local `.deb` needs a populated index, and it deliberately keeps that index:
 it runs `apt-get clean` but leaves `/var/lib/apt/lists` in place so the image ships a warm index.
 A repository whose `reintersect.toml` declares `system_packages` then installs straight away
@@ -302,10 +312,10 @@ during the smoke step.
 It no longer creates the workspace state directories: the image owns them, and `identity-state-directories`
 proves it.
 
-`/opt/reintersect/verify.sh` is the acceptance suite, 45 checks. It runs as `reintersect`, prints
+`/opt/reintersect/verify.sh` is the acceptance suite, 55 checks. It runs as `reintersect`, prints
 `ok <name>` or `FAIL <name>` per check, and exits non-zero on any failure. It covers identity and
 the absence of `/vercel`, every tool version the manifest records, the presence of the extra
-command-line tools, a Pillow TrueType render, the login banner, the five baked-runtime checks
+command-line tools, a Pillow TrueType render, the document libraries and a docx to PDF round trip, the login banner, the five baked-runtime checks
 above, one boot status line, the runtime lock, the Docker engine, an mDNS publish and resolve, and
 a Unix socket round trip under the workspace state directory. The build-time assertions in the
 provisioning blocks own what they already prove, so verify does not repeat them.
@@ -316,7 +326,7 @@ attribute, which is the Docker case above, the check prints `warn runtime-immuta
 failing, so the local loop and CI stay green while the smoke step on a real sandbox proves the
 lock.
 
-Seventeen of those checks belong to the account, the baked directories, and the toolchain this
+Twenty-seven of those checks belong to the account, the baked directories, and the toolchain this
 image adds:
 
 | Check | What it proves |
@@ -337,6 +347,16 @@ image adds:
 | `tool-yq` | `/opt/reintersect/bin/yq --version` answers |
 | `tool-htop` | `htop --version` answers |
 | `tool-strace` | `strace -V` answers |
+| `tool-poppler` | `pdftotext -v` matches the poppler version the manifest records |
+| `tool-pdftoppm` | `pdftoppm -v` answers |
+| `tool-pdfinfo` | `pdfinfo -v` answers |
+| `tool-qpdf` | `qpdf --version` matches the manifest |
+| `tool-ghostscript` | `gs --version` matches the manifest |
+| `tool-pandoc` | `pandoc --version` matches the manifest |
+| `tool-tesseract` | `tesseract --version` matches the manifest |
+| `tool-libreoffice` | `soffice --headless --version` matches the manifest |
+| `python-document-libraries` | one `python3 -c` imports every document library |
+| `documents-docx-to-pdf` | python-docx writes a one-line docx, `soffice --headless --convert-to pdf` converts it with a throwaway profile, and `pdftotext` reads the line back |
 | `runtime-immutable` | `sudo rm -f` cannot delete a baked runtime script while the lock holds |
 
 Flags:

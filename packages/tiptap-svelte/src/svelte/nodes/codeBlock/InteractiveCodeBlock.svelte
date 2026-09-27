@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+  import type { CodeBlockFileLabel } from "./types.ts";
   import { isLanguageRegistered, lowlight } from "@reintersect/tiptap/isomorphic/codeBlock";
   import { toHtml } from "hast-util-to-html";
   import CodeBlockShell from "./CodeBlockShell.svelte";
@@ -7,9 +9,17 @@
     language?: string | null;
     content?: string;
     languageClassPrefix?: string;
+    file?: CodeBlockFileLabel;
+    actions?: Snippet;
   }
 
-  const { language = null, content = "", languageClassPrefix = "language-" }: Props = $props();
+  const {
+    language = null,
+    content = "",
+    languageClassPrefix = "language-",
+    file,
+    actions,
+  }: Props = $props();
 
   const escapeHtml = (text: string) => {
     const map: Record<string, string> = {
@@ -49,7 +59,7 @@
   const lineCount = $derived(content ? content.split("\n").length : 0);
 </script>
 
-<CodeBlockShell {language} {lineCount} copyText={() => content}>
+<CodeBlockShell {language} {lineCount} copyText={() => content} {file} {actions}>
   <!-- This formatting is load-bearing for codeblock layout. -->
   <pre><code class={codeClass}>{@html highlightedHTML}</code></pre>
 </CodeBlockShell>

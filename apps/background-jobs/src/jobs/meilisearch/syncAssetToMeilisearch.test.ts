@@ -12,6 +12,7 @@ import {
 import { backendUrl } from "@reintersect/effect/utils";
 import { ConfigProvider, Effect, Exit, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
+import { DocumentSummaryScheduler } from "#services/documentSummaryScheduling";
 import { syncAssetToMeilisearch } from "./syncAssetToMeilisearch";
 
 const CREATED_AT = new Date("2026-09-20T10:00:00.000Z");
@@ -56,13 +57,20 @@ const AGENT_UPLOAD = {
   uploadLocation: "Message",
 };
 
-const makeDependencies = (upload: unknown) =>
+const SKETCH_PARTS = [
+  { index: 1, kind: "Section", label: "Notes", text: "Second section" },
+  { index: 0, kind: "Section", label: "Overview", text: "First section" },
+];
+
+const makeDependencies = (upload: unknown, parts: ReadonlyArray<unknown> = []) =>
   Layer.mergeAll(
     AiObservabilityTestLayer,
+    Layer.succeed(DocumentSummaryScheduler, { scheduleSummary: () => Effect.void }),
     Layer.succeed(OpenRouterClient.OpenRouterClient, {} as never),
     Layer.succeed(PrismaService, {
       fileUpload: { findUnique: vi.fn(() => Effect.succeed(upload)) },
       fileUploadDerivative: { upsert: vi.fn() },
+      fileUploadPart: { findMany: vi.fn(() => Effect.succeed(parts)) },
       teamMessageBoardPost: { findMany: vi.fn(() => Effect.succeed([])) },
       teamMessageBoardPostComment: { findMany: vi.fn(() => Effect.succeed([])) },
     } as never),
@@ -118,8 +126,11 @@ describe("syncAssetToMeilisearch", () => {
       yield* syncAssetToMeilisearch({ fileUploadId: "file-1" });
 
       const assets = yield* meilisearch.getAssets;
+      const parts = yield* meilisearch.getAssetParts;
       expect(assets.deleted).toEqual(["file-1"]);
       expect(assets.added).toEqual([]);
+      expect(parts.deletedByFilter).toEqual([{ filter: 'fileUploadId = "file-1"' }]);
+      expect(parts.added).toEqual([]);
     }).pipe(
       withoutThumbnailBase,
       Effect.provide(Layer.merge(makeDependencies(null), MeilisearchTestLayer)),
@@ -142,10 +153,41 @@ describe("syncAssetToMeilisearch", () => {
         }),
       ]);
       expect(assets.added[0]).not.toHaveProperty("thumbnailUrl");
-      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0]);
+      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0]);
+      expect((yield* meilisearch.getAssetParts).added).toEqual([]);
     }).pipe(
       withoutThumbnailBase,
       Effect.provide(Layer.merge(makeDependencies(AGENT_UPLOAD), MeilisearchTestLayer)),
+    ),
+  );
+
+  it.effect("replaces the file's parts after upserting its document", () =>
+    Effect.gen(function* () {
+      const meilisearch = yield* MeilisearchTest;
+
+      yield* syncAssetToMeilisearch({ fileUploadId: "file-1" });
+
+      const parts = yield* meilisearch.getAssetParts;
+      expect(parts.deletedByFilter).toEqual([{ filter: 'fileUploadId = "file-1"' }]);
+      expect(parts.added).toEqual([
+        expect.objectContaining({
+          conversationId: "conversation-1",
+          fileUploadId: "file-1",
+          id: "file-1_0",
+          kind: "section",
+          label: "Overview",
+          number: 1,
+          ownerMemberId: "member-owner",
+          source: "agent_conversation",
+        }),
+        expect.objectContaining({ id: "file-1_1", label: "Notes", number: 2 }),
+      ]);
+      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0, 0]);
+    }).pipe(
+      withoutThumbnailBase,
+      Effect.provide(
+        Layer.merge(makeDependencies(AGENT_UPLOAD, SKETCH_PARTS), MeilisearchTestLayer),
+      ),
     ),
   );
 

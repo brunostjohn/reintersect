@@ -32,6 +32,13 @@ const loadDimensions = (item: GalleryItem) =>
     ),
   );
 
+export const decodeGalleryImage = (src: string) =>
+  Effect.suspend(() => {
+    const image = new Image();
+    image.src = src;
+    return Effect.tryPromise(() => image.decode()).pipe(Effect.ignore, Effect.as(image));
+  });
+
 const finitePositive = Schema.Finite.pipe(Schema.positive());
 export const hasImageDimensions: (image: GalleryItem) => boolean = Schema.is(
   Schema.Struct({ width: finitePositive, height: finitePositive }),
@@ -50,5 +57,15 @@ export const galleryImageLoadWindow = (images: readonly GalleryItem[], activeInd
   );
 };
 
-export const prepareGalleryImage = (item: GalleryItem) =>
-  hasImageDimensions(item) ? Effect.succeed(item) : loadDimensions(item);
+export const needsPreparation = (image: GalleryItem) =>
+  !hasImageDimensions(image) || (image.render !== undefined && image.src === "");
+
+export const prepareGalleryImage = (item: GalleryItem) => {
+  if (item.render)
+    return item.render().pipe(
+      Effect.as(item),
+      Effect.catchAllCause(() => Effect.succeed({ ...item, failed: true })),
+    );
+
+  return hasImageDimensions(item) ? Effect.succeed(item) : loadDimensions(item);
+};

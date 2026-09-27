@@ -8,6 +8,7 @@ import { API_URL } from "#svelte/nodes/utils.ts";
 import { isUrl } from "./utils";
 
 export const ATTACHMENT_THUMB_WIDTH = 320;
+const ATTACHMENT_THUMB_SRCSET_WIDTHS = [ATTACHMENT_THUMB_WIDTH, 768, 1536] as const;
 
 type PictureSourceFormat = Exclude<ImageVariantFormat, "jpeg">;
 
@@ -38,6 +39,10 @@ export interface AttachmentImageOptions {
 export interface AttachmentVariantUrlOptions extends AttachmentImageOptions {
   readonly width: number;
   readonly format: ImageVariantFormat;
+}
+
+export interface AttachmentPageUrlOptions extends AttachmentVariantUrlOptions {
+  readonly page: number;
 }
 
 export interface AttachmentPictureSourcesOptions extends AttachmentImageOptions {
@@ -76,6 +81,13 @@ export const attachmentVariantUrl = ({
 
   url.searchParams.set("w", String(width));
   url.searchParams.set("f", format);
+  return url.href;
+};
+
+export const attachmentPageUrl = ({ page, ...options }: AttachmentPageUrlOptions) => {
+  const url = new URL(attachmentVariantUrl(options));
+
+  if (page > 0) url.searchParams.set("p", String(page));
   return url.href;
 };
 
@@ -141,5 +153,21 @@ export const buildAttachmentPictureSources = ({
 export const attachmentThumbUrl = (options: AttachmentImageOptions) =>
   attachmentVariantUrl({ ...options, width: ATTACHMENT_THUMB_WIDTH, format: "webp" });
 
+export const attachmentThumbSrcSet = (options: AttachmentImageOptions) =>
+  pipe(
+    ATTACHMENT_THUMB_SRCSET_WIDTHS,
+    Array.map(
+      // i18n-ignore: srcset descriptor
+      (width) => `${attachmentVariantUrl({ ...options, width, format: "webp" })} ${width}w`,
+    ),
+    Array.join(", "),
+  );
+
 export const attachmentViewerUrl = (options: AttachmentImageOptions) =>
   attachmentVariantUrl({ ...options, width: ATTACHMENT_MAX_WIDTH, format: "webp" });
+
+export const attachmentFileUrl = ({ fileUploadId, title }: AttachmentImageOptions) => {
+  const path = title ? `${fileUploadId}/${encodeURIComponent(title)}` : fileUploadId;
+
+  return new URL(`${API_URL}/asset/file/${path}`).href;
+};

@@ -1,7 +1,9 @@
 import type { PrismaConnectionError } from "@reintersect/database";
 import type { MeilisearchError, S3Error } from "@reintersect/effect/errors";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
+import type { DocumentSummaryScheduler } from "#services/documentSummaryScheduling";
 import type { SearchSyncScheduler } from "#services/searchSync";
+import type { WebPageSummaryScheduler } from "#services/webPageSummaryScheduling";
 import { BunRuntime } from "@effect/platform-bun";
 import { PrismaService } from "@reintersect/database";
 import {
@@ -27,7 +29,9 @@ import {
   ReindexMemoriesInMeilisearch,
   ReindexPostsInMeilisearch,
 } from "#jobs/meilisearch/index";
+import { DocumentSummarySchedulerLive } from "#services/documentSummaryScheduler";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
+import { WebPageSummarySchedulerLive } from "#services/webPageSummaryScheduler";
 
 const MILLISECONDS_PER_SECOND = 1000;
 
@@ -36,7 +40,14 @@ interface IndexRebuild {
   readonly run: Effect.Effect<
     void,
     AddJobError | GetQueueError | MeilisearchError | PrismaConnectionError | S3Error,
-    MeilisearchService | PosthogService | PrismaService | S3Service | SearchSyncScheduler | WebPages
+    | DocumentSummaryScheduler
+    | MeilisearchService
+    | PosthogService
+    | PrismaService
+    | S3Service
+    | SearchSyncScheduler
+    | WebPageSummaryScheduler
+    | WebPages
   >;
 }
 
@@ -53,7 +64,7 @@ const REBUILDS: ReadonlyArray<IndexRebuild> = [
     index: "agentConversations",
     run: ReindexAgentConversationsInMeilisearch.run({}, Option.none()),
   },
-  { index: "assets", run: ReindexAssetsInMeilisearch.run({}, Option.none()) },
+  { index: "assets and assetParts", run: ReindexAssetsInMeilisearch.run({}, Option.none()) },
   { index: "links", run: ReindexLinksInMeilisearch.run({}, Option.none()) },
 ];
 
@@ -114,9 +125,11 @@ const RebuildLive = Layer.mergeAll(
   MeilisearchService.Default,
   PosthogService.Default,
   S3Service.Default,
-  SearchSyncSchedulerLive.pipe(
-    Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)),
-  ),
+  Layer.mergeAll(
+    SearchSyncSchedulerLive,
+    DocumentSummarySchedulerLive,
+    WebPageSummarySchedulerLive,
+  ).pipe(Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default))),
   Logger.replace(Logger.prettyLoggerDefault, progressLogger),
 );
 

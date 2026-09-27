@@ -1,6 +1,19 @@
 export const filterEquals = (field: string, value: string) => `${field} = ${JSON.stringify(value)}`;
 
-export const filterExcludingIds = (parentFilter: string, documentIds: ReadonlyArray<string>) =>
-  documentIds.length === 0
+export interface FilterExcludingValuesOptions {
+  readonly field: string;
+  readonly parentFilter: string;
+  readonly values: ReadonlyArray<string>;
+}
+
+export const filterExcludingValues = ({
+  field,
+  parentFilter,
+  values,
+}: FilterExcludingValuesOptions) =>
+  values.length === 0
     ? parentFilter
-    : `${parentFilter} AND id NOT IN [${documentIds.map((id) => JSON.stringify(id)).join(", ")}]`;
+    : `${parentFilter} AND ${field} NOT IN [${values.map((value) => JSON.stringify(value)).join(", ")}]`;
+
+export const filterExcludingIds = (parentFilter: string, documentIds: ReadonlyArray<string>) =>
+  filterExcludingValues({ field: "id", parentFilter, values: documentIds });

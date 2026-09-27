@@ -13,7 +13,9 @@ import type {
   SnippetToken,
 } from "./types";
 import { m } from "@reintersect/copy/messages";
+import { FilePreviewKind } from "@reintersect/effect/types";
 import { Array, Match, Option, Schema } from "effect";
+import { mergeFileResults, toAssetPart } from "./assetPartHits";
 import { matchTokens, pickMatchedField } from "./snippet";
 import { resultKey } from "./types";
 
@@ -101,7 +103,7 @@ const MeiliAssetPost = Schema.Union(
 
 const MeiliAsset = Schema.Struct({
   id: Schema.String,
-  kind: Schema.Literal("image", "pdf", "text", "video", "other"),
+  kind: Schema.Union(FilePreviewKind, Schema.Literal("video")),
   fileName: Schema.String,
   mimeType: Schema.String,
   caption: Schema.optional(Schema.String),
@@ -389,10 +391,11 @@ const resultOf = (hit: Hit, circles: CirclesById | undefined) =>
     Match.when("members", () => toMember(hit)),
     Match.when("circles", () => toCircle(hit)),
     Match.when("assets", () => toAsset(hit, circles)),
+    Match.when("assetParts", () => toAssetPart(hit, circles)),
     Match.when("agentConversations", () => toAgentConversation(hit)),
     Match.when("links", () => toLink(hit)),
     Match.orElse(() => Option.none<SearchResult>()),
   );
 
 export const hitsToResults = ({ hits, circles }: HitsToResultsOptions) =>
-  Array.filterMap(hits, (hit) => resultOf(hit, circles));
+  mergeFileResults(Array.filterMap(hits, (hit) => resultOf(hit, circles)));

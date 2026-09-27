@@ -122,6 +122,48 @@ describe("messageAttachmentViews", () => {
     expect(view?.animated).toBeUndefined();
   });
 
+  it("carries the synchronized page count of a document into the view", () => {
+    const attachment = (pageCount: number | null) => ({
+      id: "relation",
+      position: 0,
+      fileUpload: {
+        ...preview("first"),
+        id: "first",
+        fileName: "report.pdf",
+        mimeType: "application/pdf",
+        objectUrl: "org/conversation/message/report.pdf",
+        pageCount,
+      },
+    });
+
+    const [counted] = messageAttachmentViews({ attachments: [attachment(12)], pending: [] });
+    const [unknown] = messageAttachmentViews({ attachments: [attachment(null)], pending: [] });
+
+    expect(counted?.pageCount).toBe(12);
+    expect(unknown?.pageCount).toBeUndefined();
+  });
+
+  it("carries the rendered page count of a document into the view", () => {
+    const attachment = (renderedPageCount: number | undefined) => ({
+      id: "relation",
+      position: 0,
+      fileUpload: {
+        ...preview("first"),
+        id: "first",
+        fileName: "report.pdf",
+        mimeType: "application/pdf",
+        objectUrl: "org/conversation/message/report.pdf",
+        renderedPageCount,
+      },
+    });
+
+    const [rendered] = messageAttachmentViews({ attachments: [attachment(5)], pending: [] });
+    const [unknown] = messageAttachmentViews({ attachments: [attachment(undefined)], pending: [] });
+
+    expect(rendered?.renderedPageCount).toBe(5);
+    expect(unknown?.renderedPageCount).toBeUndefined();
+  });
+
   it("honors explicit removal for both synchronized and pending attachments", () => {
     expect(
       messageAttachmentViews({

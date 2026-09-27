@@ -2,7 +2,7 @@ import type { TranscriptViewStatus } from "#assets/videoAsset";
 import { formatVideoTimestamp } from "@reintersect/effect/schema";
 import { neutralizeSystemMetadataSentinel } from "@reintersect/effect/utils";
 import { Array, Match, Option, pipe } from "effect";
-import { utf8Prefix } from "#assets/pdfText";
+import { utf8Prefix } from "#assets/textCap";
 
 export const VIDEO_TRANSCRIPT_MAX_BYTES = 128 * 1024;
 export const VIDEO_ATTACHMENT_TRANSCRIPT_MAX_BYTES = 32 * 1024;
@@ -156,7 +156,7 @@ export const videoViewHeader = ({
     `Duration: ${Option.match(durationMs, { onNone: () => "unknown", onSome: formatVideoTimestamp })}`,
     `Transcript: ${transcriptLabel(transcript)}`,
     ...Option.match(range, { onNone: () => [], onSome: (shown) => [rangeLabel(shown)] }),
-    `Cite a moment as <VideoMoment assetId="${assetId}" time="SECONDS" /> and embed the video as <Video assetId="${assetId}" />.`,
+    `Cite a moment as <AssetRef assetId="${assetId}" time="83" /> (whole seconds from the start, so 1:23 is 83) and embed the video as <Video assetId="${assetId}" />.`,
   ].join("\n");
 };
 

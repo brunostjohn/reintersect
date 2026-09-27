@@ -3,7 +3,7 @@ import { FileSystem, HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { GenericError, RateLimitError } from "@reintersect/effect/errors";
-import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
+import { isRasterImageMimeType, isTransformableFile } from "@reintersect/effect/imageVariants";
 import { AnalyticsService, S3Service } from "@reintersect/effect/services";
 import { Duration, Effect, Layer } from "effect";
 import { Api } from "#api";
@@ -72,6 +72,7 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
         const fileBuffer = yield* fs
           .readFile(file.path)
           .pipe(Effect.mapError(() => new GenericError({ message: "Failed to read file" })));
+        const transformable = { fileName: file.name, mimeType: file.contentType };
 
         yield* db.fileUpload
           .create({
@@ -106,14 +107,14 @@ export const FileApiLive = HttpApiBuilder.group(Api, "Files", (handlers) =>
             db.fileUpload
               .update({
                 where: { id: fileId },
-                data: { status: "Uploaded", ...pendingTransformStatus(file.contentType) },
+                data: { status: "Uploaded", ...pendingTransformStatus(transformable) },
               })
               .pipe(Effect.mapError((error) => new DbError({ message: error.message }))),
           ),
         );
 
         yield* scheduleImageTransform({ _tag: "file", fileUploadId: fileId }).pipe(
-          Effect.when(() => isRasterImageMimeType(file.contentType)),
+          Effect.when(() => isTransformableFile(transformable)),
         );
 
         yield* analytics.sessionFromAuth({ user, member, org }).capture("file_uploaded", {

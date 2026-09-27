@@ -28,7 +28,13 @@ export {
   type TabsAttrs,
 } from "./blockTags";
 export { BUILTIN_MARKDOWN_PROMPT } from "./builtinMarkdownPrompt";
-export { AGENT_INLINE_TAG_NAMES, AGENT_MDX_CATALOG, type AgentTagName } from "./catalog";
+export {
+  AGENT_INLINE_TAG_NAMES,
+  AGENT_MDX_CATALOG,
+  AGENT_RENDERED_MDX_TAGS,
+  AGENT_SUPERSEDED_MDX_TAGS,
+  type AgentTagName,
+} from "./catalog";
 export { CHART_META, type ChartAttrs, POINT_META, type PointAttrs } from "./chartTags";
 export {
   type ComponentAttribute,
@@ -49,6 +55,8 @@ export {
   type WalkthroughAttrs,
 } from "./compositeTags";
 export {
+  ASSET_REF_META,
+  type AssetRefAttrs,
   BADGE_META,
   type BadgeAttrs,
   CITE_META,

@@ -14,9 +14,12 @@ Backend file flows use S3-compatible object storage, currently wired through Clo
 | `FileApi` | `POST /files/link/:id` | Requires `PaidMiddleware`, verifies access with `prepareFileDownload`, mints an opaque share ID in Redis, and returns `{ shareId, fileName, mimeType }` (powers Copy link). |
 | `FileApi` | `POST /files/link/:shareId/resolve` | Requires `AuthMiddleware`, resolves the share ID, checks the file's workspace has a billable subscription, authorizes the requester as an active member of that workspace, charges their bandwidth policy, and returns a fresh five-minute presigned URL. Sensitive failures use the same `NotFoundError`. |
 | `AssetApi` | `GET /asset/banner/*` | Validates team banner access and redirects to a signed URL for the banner or, with `?w=&f=`, its best rendered rung. With `?redirect=false`, returns `{ url, pending }` as `no-store` JSON for the dashboard service worker's image cache. |
-| `AssetApi` | `GET /asset/image/*` | Validates uploaded image access and redirects to a signed URL for the original or, with `?w=&f=`, its best rendered rung. Presigns against the bucket the upload lives in. With `?redirect=false`, returns `{ url, pending }` as `no-store` JSON for the dashboard service worker's image cache. |
+| `AssetApi` | `GET /asset/image/*` | Validates uploaded image access and redirects to a signed URL for the original or, with `?w=&f=`, its best rendered rung. Presigns against the bucket the upload lives in. With `?redirect=false`, returns `{ url, pending }` as `no-store` JSON for the dashboard service worker's image cache. A PDF answers only with `?w=&f=` once its transform has completed at the current ladder revision and then redirects to a rendered page rung; the PDF original never leaves this route, so a missing selector, a pending render or a skipped render returns a `no-store` `404`. |
+| `AssetApi` | `GET /asset/file/*` | Serves any uploaded file's original bytes for inline previews. The path is `/asset/file/:id/:name`, where `:name` is cosmetic. Runs the same member access policy as `/files/download/:id` and charges the same 2 GB/hour bandwidth bucket, then redirects to a signed URL with an `inline` content disposition, presigned against the bucket the upload lives in. Active content (`text/html`, `image/svg+xml`, `application/xhtml+xml`, `text/xml`, `application/xml`) is served as `text/plain; charset=utf-8`. With `?redirect=false`, returns `{ url, pending: false }` as `no-store` JSON. |
 
 Upload, download, and link routes enforce a `2GB/hour/member` rate limit (link resolution charges the requester's bucket, so shared links count against each downloader; resolve additionally caps lookup attempts per user per hour to throttle slug enumeration). Asset signed URLs expire after `7` days. Asset redirects and their private object responses carry the same browser cache policy, expiring one hour before the signature, so remounting a rendered image can reuse the cached object without revalidation.
+
+Every multipart payload declares `fieldMimeTypes: []` on `HttpApiSchema.Multipart`, so any part with a filename decodes as a file whatever its content type (the platform default would parse an `application/json` part, such as a browser's `.json` upload, as a field); the part's content type is still recorded as the upload's `mimeType`.
 
 Upload, download, and link creation are paid-gated; link resolution independently asserts a billable subscription on the file's workspace. Workspaces without an `active` or `past_due` subscription receive `UnpaidError`. In the upload handler, resolve the workspace and member from `CurrentPaid` rather than `CurrentOrgAndMember` so the request runs through the paid check.
 
@@ -55,6 +58,11 @@ the worker, and the dashboard all share; the worker's `transform-image` job rend
 | Custom emoji | `webp` at 32, 64, and 128 (`EMOJI_IMAGE_WIDTHS`), fitted inside a square of the rung's size so a wide or tall emoji keeps its aspect ratio. An animated source renders animated `webp`. Never upscaled, so a small source yields rungs at its own size. |
 
 Only `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `image/avif`, and `image/apng` enter the
+pipeline as images (`isRasterImageMimeType`). PDFs and iWork files (`.pages`, `.numbers`, `.key`)
+enter it as paged documents: `hasRenderedPages(kind)` keys on `filePreviewKind({ fileName, mimeType })`
+because browsers report iWork files with vendor MIME types or none at all, and `isTransformableFile`
+combines both checks for every gate that decides whether an upload gets a transform. Everything else is
+served as uploaded.
 pipeline (`isRasterImageMimeType`); everything else is served as uploaded. The one exception is a
 `Ready` video, whose poster ladder is rendered from a Mux frame (see [Video](/architecture/video#posters)).
 
@@ -108,6 +116,31 @@ the agent attachment bucket goes through `getAgentAttachment`, so agent chat ima
 `/asset/image/*` get a URL for the bucket they actually live in. Rungs always presign against
 `aphrodite`.
 
+### Rendered pages
+
+A paged document's first page is its attachment ladder, rendered from page one of the PDF (for iWork,
+the package's `QuickLook/Preview.pdf`). Later pages get a smaller fixed plan, `planPageVariants()`: a
+`webp` thumbnail at 320 and a `jpeg` page at `PAGE_RENDER_MAX_WIDTH` (1536), both fitted inside a
+square of that size and never animated. They live under the upload's variant prefix at
+`{orgId}/variants/{fileUploadId}/p{page}/w{width}.{format}` (`attachmentPageVariantKey`, with `page`
+zero-based; page 0 maps to the plain ladder key), so the prefix cleanup covers them.
+
+The transform job renders pages 1 through `min(pageCount, RENDERED_PAGES_MAX) - 1` (12 pages in total)
+and records `FileUpload.renderedPageCount`, the length of the contiguous run of rendered pages counting
+page 0. Pages past that run are rendered on demand by the worker's `PageRender` service, which extends
+the count only when the page it rendered is the next one in the run.
+
+`GET /asset/image/*` accepts an optional `p` (a non-negative integer) beside `w` and `f`. `p` of 0 or
+absent resolves through the ladder as above. `p >= 1` resolves to the page rung that matches `f`, or to
+the page rung nearest `w` when `f` names a format the page plan lacks, while `p < renderedPageCount`;
+otherwise it is pending, which the image route answers with a `no-store` 404 for a paged document. The
+dashboard builds these URLs with `attachmentPageUrl` in `@reintersect/tiptap-svelte`, and the file
+preview's `DocumentPages` loader uses the 320 `webp` as the gallery thumbnail and the 1536 `jpeg` as the
+page image for every page below `renderedPageCount`, falling back to rendering with pdf.js past it, when
+the server page fails to load, or for a document read directly from a blob URL (the client-side iWork
+preview). Agent chat reads `renderedPageCount` from the synchronized `fileUploads` row; the post `file`
+node carries no count, so posts treat it as 0 and render every page with pdf.js.
+
 ### Transform state
 
 `FileUpload` carries the attachment side:
@@ -120,6 +153,8 @@ the agent attachment bucket goes through `getAgentAttachment`, so agent chat ima
 | `transformStatus` | `FileTransformStatus`: `Pending`, `Completed`, `Skipped`, or `Failed`. |
 | `transformedAt` | When the ladder completed. |
 | `transformRevision` | The `LADDER_REVISION` the row was last settled against, default `0`. |
+| `pageCount` | The page count of a paged document, from the transform render. |
+| `renderedPageCount` | How many leading pages have rendered page variants, counting page 0, default `0`. |
 
 The update that flips a raster upload to `Uploaded` also sets `Pending`, so null means the row
 predates the pipeline or is not an image. `Completed` and `Skipped` both write the current
@@ -144,13 +179,13 @@ rewritten, so the stamp only ever moves from null to set.
 
 ### Scheduling
 
-`apps/backend/src/imageTransforms.ts` holds the backend helpers: `pendingTransformStatus(mimeType)`
-for the `Uploaded` update, `clearImageTransformStamp(image)` for entity writes, and
+`apps/backend/src/imageTransforms.ts` holds the backend helpers: `pendingTransformStatus({ fileName,
+mimeType })` for the `Uploaded` update, `clearImageTransformStamp(image)` for entity writes, and
 `scheduleImageTransform(target, imageKey?)`, which logs rather than fails when the enqueue fails so a
 missing ladder never fails the upload that produced it. Transforms are scheduled from:
 
-- `POST /files/upload`, the public API upload finalize, and agent attachment `complete`, for raster
-  uploads.
+- `POST /files/upload`, the public API upload finalize, and agent attachment `complete`, for raster,
+  PDF, and iWork uploads (`isTransformableFile`).
 - The server `copyConversation` mutator, after commit, for each copied raster attachment (a copy is a
   new upload id with its own ladder).
 - Profile image, onboarding, workspace create and logo, domain logo, and circle banner writes, passing
@@ -207,12 +242,13 @@ variants. See [Video](/architecture/video) for the lifecycle, webhooks, playback
 
 ## Derivatives
 
-`FileUploadDerivative` holds what the worker derives from an upload for search: `caption`, `ocrText`, `extractedText`, `embeddingText`, `thumbnailKey`, and the `derivationRevision` and `derivedAt` that decide when to recompute. It has one row per upload, keyed by `fileUploadId`, and is deleted with the upload. The table is listed in the Zero generator's `excludeTables` in `schema.prisma`, so derived text never syncs to a client.
+`FileUploadDerivative` holds what the worker derives from an upload for search: `caption`, `ocrText`, `extractedText`, `embeddingText`, `thumbnailKey`, and the `derivationRevision` and `derivedAt` that decide when to recompute. It has one row per upload, keyed by `fileUploadId`, and is deleted with the upload. It also carries the document summary fields `summaryText`, `summaryShort`, `summaryModel`, and `summarizedRevision`, and `partCount`, the number of `FileUploadPart` rows (`fileUploadParts`) the upload was split into: one `Page` per PDF or iWork preview page, one `Sheet` per workbook sheet or delimited file, one `Slide` per slide (speaker notes appended), and one `Section` per document heading, roughly 4 KiB run of headingless text, or text file. Each part has a zero-based `index` unique within the upload, a `label` (page or slide number, sheet name, heading text, or `Part N`), `text` capped at 32 KiB, `charCount`, the `figureHeavy` flag for pages and slides with under 200 characters, the `ocr` flag for scanned PDF pages whose text came from the caption model, an optional `meta` (`{ level }` for heading sections, `{ rows, cols, header }` for sheets), and the `revision` that produced it. Derivation replaces an upload's parts in the same transaction as its derivative, keeps at most 400 parts and 4 MiB of part text, and fills `FileUpload.pageCount` when it is still null. `FileUpload.renderedPageCount` records how many pages were rendered. Both tables are listed in the Zero generator's `excludeTables` in `schema.prisma`, so derived text never syncs to a client. The per-kind rules and revisions are in [background jobs](/apps/background-jobs#assets-pipeline).
 
 The asset sync job derives on demand (`apps/background-jobs/src/assets`). It reads the object with `S3Service.readFile`. An image gets a JPEG thumbnail at most 1024 pixels on the long edge, stored in `aphrodite` at `<orgId>/thumbs/<fileUploadId>.jpg`, plus a caption and OCR text from an OpenRouter model. A PDF gets its text extracted, and a small text file its decoded text. The derived text and thumbnail feed the `assets` search index; see [Background jobs](/apps/background-jobs#assets-pipeline).
 
 ## Thumbnails
 
+`GET /asset/thumb/:fileUploadId/:token` (`apps/backend/src/routes/assetThumbnail.ts`) serves a JPEG thumbnail so an external embedder such as Voyage can fetch it without a session. The token is an HMAC of the file id under `ASSET_THUMBNAIL_SIGNING_SECRET` (`assetThumbnailToken` in `@reintersect/effect/utils`), verified in constant time. The route answers for any `Uploaded` file with a derivative thumbnail (`FileUploadDerivative.thumbnailKey`), or, when there is none, a completed transform's JPEG rung at `modelInputWidth(width)` for a raster image or PDF rendered at the current ladder revision. It never serves the original object. It is rate limited per file id at `120` requests per minute and returns `429` beyond that; every other failure, including a bad token or a missing thumbnail, returns the same `404`. Responses are `image/jpeg`, `immutable`, with a one-year `max-age`. The derivative thumbnail is a separate pipeline from the image variants above; both exist here only for embedding, and dashboard surfaces use the variant rungs instead.
 `GET /asset/thumb/:fileUploadId/:token` (`apps/backend/src/routes/assetThumbnail.ts`) serves the JPEG thumbnail recorded in `FileUploadDerivative.thumbnailKey` so an external embedder such as Voyage can fetch it without a session. The token is an HMAC of the file id under `ASSET_THUMBNAIL_SIGNING_SECRET` (`assetThumbnailToken` in `@reintersect/effect/utils`), verified in constant time. The route only answers for `Uploaded` files with an `image/*` or `video/*` MIME type and never serves the original object. It is rate limited per file id at `120` requests per minute and returns `429` beyond that; every other failure, including a bad token or a missing thumbnail, returns the same `404`. Responses are `image/jpeg`, `immutable`, with a one-year `max-age`. This thumbnail is a separate pipeline from the image variants above and exists only for embedding; dashboard surfaces use the variant rungs instead.
 
 ## Environment variables

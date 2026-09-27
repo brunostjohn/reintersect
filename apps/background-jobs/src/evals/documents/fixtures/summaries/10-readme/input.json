@@ -1,0 +1,31 @@
+{
+  "fileName": "README.md",
+  "kind": "markdown",
+  "outline": [
+    {
+      "kind": "section",
+      "number": 1,
+      "label": "kiln",
+      "chars": 241
+    },
+    {
+      "kind": "section",
+      "number": 2,
+      "label": "Usage",
+      "chars": 269
+    },
+    {
+      "kind": "section",
+      "number": 3,
+      "label": "Configuration",
+      "chars": 161
+    },
+    {
+      "kind": "section",
+      "number": 4,
+      "label": "Status and licence",
+      "chars": 144
+    }
+  ],
+  "sample": "[section kiln]\n# kiln\n\nkiln is a command-line tool that turns a folder of Markdown notes into a static website with full-text search. It is written in Rust and ships as a single binary.\n\n## Install\n\n    cargo install kiln-site\n\nRequires Rust 1.82 or newer.\n\n[section Usage]\n## Usage\n\n    kiln build ./notes --out ./site\n    kiln serve ./site --port 4000\n\n`kiln build` renders every `.md` file, resolves `[[wiki links]]` between notes, and writes a search index (about 40 KB per 1,000 notes). `kiln serve` runs a local preview with live reload.\n\n[section Configuration]\n## Configuration\n\nPut a `kiln.toml` in the notes folder. Supported keys: `title`, `base_url`, `theme` (`light`, `dark` or `auto`), and `exclude` (glob patterns).\n\n[section Status and licence]\n## Status\n\nkiln is at version 0.9. The 1.0 release will add RSS feeds and image optimisation. Windows support is experimental.\n\n## Licence\n\nMIT."
+}

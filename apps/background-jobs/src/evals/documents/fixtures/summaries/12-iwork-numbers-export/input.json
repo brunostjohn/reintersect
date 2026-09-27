@@ -1,0 +1,25 @@
+{
+  "fileName": "Offsite Planner.numbers",
+  "kind": "spreadsheet",
+  "outline": [
+    {
+      "kind": "sheet",
+      "number": 1,
+      "label": "Sheet 1 - Schedule",
+      "chars": 399
+    },
+    {
+      "kind": "sheet",
+      "number": 2,
+      "label": "Sheet 2 - Travel",
+      "chars": 320
+    },
+    {
+      "kind": "sheet",
+      "number": 3,
+      "label": "Sheet 3 - Budget",
+      "chars": 175
+    }
+  ],
+  "sample": "[sheet Sheet 1 - Schedule]\nTable 1\nDay,Time,Session,Lead,Location\nThu 16 Oct,09:30,Arrivals and coffee,,Lodge lobby\nThu 16 Oct,10:00,2027 strategy kickoff,Hannah Cole,Main room\nThu 16 Oct,14:00,Customer research readout,Deepak Shah,Main room\nThu 16 Oct,19:00,Team dinner,,The Boathouse\nFri 17 Oct,09:30,Roadmap workshop,Hannah Cole,Main room\nFri 17 Oct,13:00,Hike (optional),Leo Martins,Trailhead\nFri 17 Oct,16:00,Departures,,\n\n[sheet Sheet 2 - Travel]\nTable 1\nName,From,Mode,Arrives\nHannah Cole,Denver,Car,Wed 15 Oct 18:00\nDeepak Shah,Seattle,Flight UA 1432,Thu 16 Oct 08:10\nLeo Martins,Denver,Car,Thu 16 Oct 09:00\nMia Chen,San Francisco,Flight WN 2210,Thu 16 Oct 08:45\nSam Okoro,Chicago,Flight AA 3101,Thu 16 Oct 09:05\nShuttle from Denver airport departs 08:50 and 09:20.\n\n[sheet Sheet 3 - Budget]\nTable 1\nItem,Estimate (USD)\nLodge (2 nights x 5 rooms),3100\nMeeting room,600\nTeam dinner,750\nFlights,1450\nShuttle,300\nTotal,6200\nTable 2\nBudget cap approved,7000\nRemaining,800"
+}

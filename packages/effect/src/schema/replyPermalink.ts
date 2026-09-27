@@ -18,6 +18,9 @@ export type ReplyPermalinkTarget = ParentReplyPermalinkTarget | SubreplyPermalin
 
 const REPLY_PREFIX = "#reply-";
 const SUBREPLY_SEPARATOR = "-subreply-";
+const ASSET_PREFIX = "#asset-";
+const ASSET_SEPARATOR = "-asset-";
+const ASSET_PAGE_PATTERN = /^(.+?)(?:-p([1-9]\d*))?$/u;
 
 export const formatReplyPermalinkHash = ({
   replyId,
@@ -30,7 +33,9 @@ export const formatReplyPermalinkHash = ({
 export const parseReplyPermalinkHash = (hash: string): ReplyPermalinkTarget | undefined => {
   if (!hash.startsWith(REPLY_PREFIX)) return;
 
-  const value = hash.slice(REPLY_PREFIX.length);
+  const replyValue = hash.slice(REPLY_PREFIX.length);
+  const assetIndex = replyValue.indexOf(ASSET_SEPARATOR);
+  const value = assetIndex === -1 ? replyValue : replyValue.slice(0, assetIndex);
   const separatorIndex = value.indexOf(SUBREPLY_SEPARATOR);
 
   if (separatorIndex === -1) {
@@ -78,7 +83,16 @@ export interface AgentMessagePermalinkTarget {
   messageId: string;
 }
 
+export interface AssetPermalinkTarget {
+  kind: "asset";
+  fileUploadId: string;
+  page?: number;
+  parentReplyId?: string;
+  replyId?: string;
+}
+
 export type PermalinkTarget =
+  | AssetPermalinkTarget
   | ReplyPermalinkTarget
   | ConversationPermalinkTarget
   | MessagePermalinkTarget
@@ -101,7 +115,59 @@ export const formatNotificationPermalinkHash = (notificationId: string) =>
 export const formatAgentMessagePermalinkHash = (messageId: string) =>
   `${AGENT_MESSAGE_PREFIX}${messageId}`;
 
+export interface FormatAssetPermalinkHashOptions {
+  fileUploadId: string;
+  page?: number;
+  parentReplyId?: string | null;
+  replyId?: string | null;
+}
+
+export const formatAssetPermalinkHash = ({
+  fileUploadId,
+  page,
+  parentReplyId,
+  replyId,
+}: FormatAssetPermalinkHashOptions) => {
+  const target = page === undefined ? fileUploadId : `${fileUploadId}-p${page}`;
+
+  return replyId
+    ? `${formatReplyPermalinkHash({ parentReplyId, replyId })}${ASSET_SEPARATOR}${target}`
+    : `${ASSET_PREFIX}${target}`;
+};
+
+const parseAssetTarget = (value: string) => {
+  const match = ASSET_PAGE_PATTERN.exec(value);
+  const fileUploadId = match?.[1];
+
+  if (!fileUploadId) return;
+
+  return match[2] === undefined
+    ? { fileUploadId }
+    : { fileUploadId, page: Number.parseInt(match[2], 10) };
+};
+
+export const parseAssetPermalinkHash = (hash: string): AssetPermalinkTarget | undefined => {
+  if (hash.startsWith(ASSET_PREFIX)) {
+    const asset = parseAssetTarget(hash.slice(ASSET_PREFIX.length));
+    return asset ? { kind: "asset", ...asset } : undefined;
+  }
+
+  const assetIndex = hash.indexOf(ASSET_SEPARATOR);
+  if (!hash.startsWith(REPLY_PREFIX) || assetIndex === -1) return;
+
+  const reply = parseReplyPermalinkHash(hash);
+  const asset = parseAssetTarget(hash.slice(assetIndex + ASSET_SEPARATOR.length));
+  if (!(reply && asset)) return;
+
+  return reply.kind === "subreply"
+    ? { kind: "asset", ...asset, parentReplyId: reply.parentReplyId, replyId: reply.replyId }
+    : { kind: "asset", ...asset, replyId: reply.replyId };
+};
+
 export const parsePermalinkHash = (hash: string): PermalinkTarget | undefined => {
+  const asset = parseAssetPermalinkHash(hash);
+  if (asset) return asset;
+
   const reply = parseReplyPermalinkHash(hash);
   if (reply) return reply;
 

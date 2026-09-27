@@ -59,6 +59,7 @@ export const MEMORY_PROVENANCE_SELECT = {
   decisionId: true,
   externalRef: true,
   externalUrl: true,
+  fileUploadId: true,
   quote: true,
   observedAt: true,
   createdAt: true,
@@ -107,6 +108,7 @@ export interface MemorySourceColumns {
   readonly externalRef: string | null;
   readonly externalUrl: string | null;
   readonly connectorResourceId: string | null;
+  readonly fileUploadId: string | null;
 }
 
 const EMPTY_SOURCE_COLUMNS = {
@@ -122,6 +124,7 @@ const EMPTY_SOURCE_COLUMNS = {
   externalRef: null,
   externalUrl: null,
   connectorResourceId: null,
+  fileUploadId: null,
 } satisfies Omit<MemorySourceColumns, "sourceKind" | "sourceKey">;
 
 const memorySourceColumns = Match.type<MemorySource>().pipe(
@@ -163,6 +166,13 @@ const memorySourceColumns = Match.type<MemorySource>().pipe(
       externalRef: source.externalRef,
       externalUrl: source.externalUrl,
       connectorResourceId: source.connectorResourceId ?? null,
+    }),
+    fileUpload: (source) => ({
+      ...EMPTY_SOURCE_COLUMNS,
+      fileUploadId: source.fileUploadId,
+      postId: source.postId ?? null,
+      replyId: source.replyId ?? null,
+      conversationId: source.conversationId ?? null,
     }),
   }),
 );

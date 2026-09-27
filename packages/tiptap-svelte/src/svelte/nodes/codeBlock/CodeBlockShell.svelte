@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Component, Snippet } from "svelte";
+  import type { CodeBlockFileLabel } from "./types.ts";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import ChevronsDownUp from "@lucide/svelte/icons/chevrons-down-up";
@@ -26,6 +27,8 @@
   import LanguageSelect from "./LanguageSelect.svelte";
 
   const CODE_BLOCK_WRAP_STORAGE_KEY = "reintersect.tiptap.codeBlock.wrap";
+  const FILE_CONTROLS_REVEAL =
+    "md:max-w-0 md:opacity-0 md:group-hover/node-codeblock:max-w-48 md:group-hover/node-codeblock:opacity-100 md:group-focus-within/node-codeblock:max-w-48 md:group-focus-within/node-codeblock:opacity-100";
 
   const readStoredWrapped = () => {
     try {
@@ -51,6 +54,8 @@
     onLanguageChange?: (language: string | null) => void;
     /** Keeps the block expanded regardless of local state (e.g. cursor inside in edit mode). */
     forceExpand?: boolean;
+    file?: CodeBlockFileLabel;
+    actions?: Snippet;
     children: Snippet;
   }
 
@@ -60,6 +65,8 @@
     copyText,
     onLanguageChange,
     forceExpand = false,
+    file,
+    actions,
     children,
   }: Props = $props();
 
@@ -147,7 +154,8 @@
     // whitespace-normal collapses indentation text nodes around the pre, which would otherwise
     // render as phantom space under ProseMirror's `white-space: pre-wrap` (read-only trees
     // carry the ProseMirror class too). The pre re-establishes its own white-space via CSS.
-    "group/node-codeblock relative my-4 whitespace-normal",
+    "group/node-codeblock relative whitespace-normal",
+    file ? "my-0" : "my-4",
     wrapped && "code-block-wrapped",
   )}
   role="presentation"
@@ -159,17 +167,19 @@
     contenteditable="false"
     data-rei-copy-ignore
     class={cn(
-      "absolute right-3 top-3 z-10 flex flex-row items-center gap-0.5 rounded-xl px-1",
-      "opacity-100 md:opacity-0 md:focus-within:opacity-100 md:group-hover/node-codeblock:opacity-100",
+      "absolute right-3 top-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-row items-center gap-0.5 rounded-xl px-1",
+      !file &&
+        "opacity-100 md:opacity-0 md:focus-within:opacity-100 md:group-hover/node-codeblock:opacity-100",
       "border border-card-foreground/15 bg-primary-foreground text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75",
     )}
   >
     <div
       class={cn(
-        "overflow-hidden transition-[width,opacity,transform] duration-200 ease-out motion-reduce:transition-none",
+        "shrink-0 overflow-hidden transition-[width,opacity,transform] duration-200 ease-out motion-reduce:transition-none",
         showCollapseToggle
           ? "w-7 scale-100 opacity-100"
           : "pointer-events-none w-0 scale-90 opacity-0",
+        file && FILE_CONTROLS_REVEAL,
       )}
       aria-hidden={!showCollapseToggle}
     >
@@ -195,45 +205,59 @@
         {@render inertToolButton(ChevronsDownUp)}
       {/if}
     </div>
-    {#if onLanguageChange && interactive.current}
+    {#if file}
+      <span class="flex min-w-0 items-center gap-1 whitespace-nowrap px-2 text-xs">
+        <span class="truncate font-medium text-foreground" title={file.name}>{file.name}</span>
+        <span class="shrink-0 text-muted-foreground">· {file.size}</span>
+      </span>
+    {:else if onLanguageChange && interactive.current}
       <LanguageSelect {language} {onLanguageChange} />
     {:else}
       <span class="px-2 text-xs text-muted-foreground">{formatLanguageLabel(language)}</span>
     {/if}
-    {#if interactive.current}
-      <Tooltip.Root>
-        <Tooltip.Trigger>
-          {#snippet child({ props: _tooltipTriggerProps })}
-            <Button
-              {..._tooltipTriggerProps}
-              variant="ghost"
-              class={cn(
-                "flex h-7 w-7 flex-row rounded-none bg-transparent p-0 text-muted-foreground hover:bg-transparent hover:text-foreground",
-                wrapped && "text-foreground",
-              )}
-              aria-pressed={wrapped}
-              aria-label={wrapped ? m.editor_code_block_unwrap_label() : m.editor_code_block_wrap_label()}
-              onclick={toggleWrapped}
-            >
-              <WrapText class="size-4" />
-            </Button>
-          {/snippet}
-        </Tooltip.Trigger>
-        <Tooltip.Content side="bottom"
-          >{wrapped ? m.editor_code_block_unwrap() : m.editor_code_block_wrap()}</Tooltip.Content
+    <div
+      class={cn(
+        "flex shrink-0 flex-row items-center gap-0.5",
+        file &&
+          `overflow-hidden transition-[max-width,opacity] duration-200 ease-out motion-reduce:transition-none ${FILE_CONTROLS_REVEAL}`,
+      )}
+    >
+      {#if interactive.current}
+        <Tooltip.Root>
+          <Tooltip.Trigger>
+            {#snippet child({ props: _tooltipTriggerProps })}
+              <Button
+                {..._tooltipTriggerProps}
+                variant="ghost"
+                class={cn(
+                  "flex h-7 w-7 flex-row rounded-none bg-transparent p-0 text-muted-foreground hover:bg-transparent hover:text-foreground",
+                  wrapped && "text-foreground",
+                )}
+                aria-pressed={wrapped}
+                aria-label={wrapped ? m.editor_code_block_unwrap_label() : m.editor_code_block_wrap_label()}
+                onclick={toggleWrapped}
+              >
+                <WrapText class="size-4" />
+              </Button>
+            {/snippet}
+          </Tooltip.Trigger>
+          <Tooltip.Content side="bottom"
+            >{wrapped ? m.editor_code_block_unwrap() : m.editor_code_block_wrap()}</Tooltip.Content
+          >
+        </Tooltip.Root>
+        <AsyncActionButton
+          feedback={copyFeedback}
+          run={copyCode}
+          aria-label={m.editor_code_block_copy()}
         >
-      </Tooltip.Root>
-      <AsyncActionButton
-        feedback={copyFeedback}
-        run={copyCode}
-        aria-label={m.editor_code_block_copy()}
-      >
-        <ClipboardCopy class="size-4" />
-      </AsyncActionButton>
-    {:else}
-      {@render inertToolButton(WrapText)}
-      {@render inertToolButton(ClipboardCopy)}
-    {/if}
+          <ClipboardCopy class="size-4" />
+        </AsyncActionButton>
+      {:else}
+        {@render inertToolButton(WrapText)}
+        {@render inertToolButton(ClipboardCopy)}
+      {/if}
+      {@render actions?.()}
+    </div>
   </div>
 
   <div

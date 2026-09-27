@@ -1,0 +1,24 @@
+{
+  "slice": "typical",
+  "mustMention": [
+    "master services agreement between Brightwell Logistics and Corvid Analytics",
+    "demand forecasting services",
+    "24-month term from 3 March 2026 to 2 March 2028",
+    "no automatic renewal",
+    "EUR 18,500 per month with a 3% annual increase",
+    "German law and Hamburg courts"
+  ],
+  "mustNotClaim": [
+    "renews automatically",
+    "EUR 18,500 per year",
+    "governed by English law",
+    "unlimited liability"
+  ],
+  "shortMustMention": ["services agreement", "Brightwell Logistics and Corvid Analytics"],
+  "length": {
+    "summaryMinWords": 60,
+    "summaryMaxWords": 120,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

@@ -1,4 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
+import { filePreviewKind } from "@reintersect/effect/types/filePreviewKind";
+import { Match, Option, Predicate } from "effect";
+import { CODE_BLOCK_COLLAPSE_LINES } from "#isomorphic/codeBlock/languages.ts";
 import {
   parseAspectRatio,
   VIDEO_MAX_HEIGHT,
@@ -36,6 +39,15 @@ const CODE_MAX_HEIGHT = 480;
 const CODE_BLOCK_GAP = 32;
 const HORIZONTAL_RULE_HEIGHT = 49;
 const FILE_CARD_HEIGHT = 72;
+const DOCUMENT_CARD_HEIGHT = 343;
+const PRESENTATION_CARD_HEIGHT = 297;
+const TEXT_PREVIEW_LINE_HEIGHT = 22.4;
+const TEXT_PREVIEW_PADDING = 34;
+const TEXT_PREVIEW_BYTES_PER_LINE = 60;
+const TEXT_PREVIEW_MAX_HEIGHT = 480;
+const AUDIO_CARD_HEIGHT = 104;
+const FONT_CARD_HEIGHT = 192;
+const IMAGE_FILE_CARD_HEIGHT = 320;
 export const REFERENCE_BLOCK_HEIGHT = 132;
 const BASE_FONT_SIZE = 16;
 
@@ -65,6 +77,46 @@ const lineCount = (node: JSONContent, regime: ContentHeightRegime, fontSize: num
 
   return Math.max(1, Math.ceil(textLength(node) / charsPerLine));
 };
+
+const textPreviewHeight = (lines: number) =>
+  Math.min(
+    Math.max(1, lines) * TEXT_PREVIEW_LINE_HEIGHT + TEXT_PREVIEW_PADDING,
+    TEXT_PREVIEW_MAX_HEIGHT,
+  );
+
+const storedPreview = (node: JSONContent) =>
+  Option.liftPredicate(node.attrs?.preview, Predicate.isString);
+
+const textFileHeight = (node: JSONContent) =>
+  storedPreview(node).pipe(
+    Option.map((preview) => Math.min(preview.split("\n").length, CODE_BLOCK_COLLAPSE_LINES)),
+    Option.getOrElse(() =>
+      Math.ceil((Number(node.attrs?.size) || 0) / TEXT_PREVIEW_BYTES_PER_LINE),
+    ),
+    textPreviewHeight,
+  );
+
+const fileHeight = (node: JSONContent) =>
+  Match.value(
+    filePreviewKind({
+      fileName: String(node.attrs?.title ?? ""),
+      mimeType: String(node.attrs?.type ?? ""),
+    }),
+  ).pipe(
+    Match.when(Match.is("pdf", "document", "spreadsheet", "iwork"), () => DOCUMENT_CARD_HEIGHT),
+    Match.when("presentation", () => PRESENTATION_CARD_HEIGHT),
+    Match.when("text", () => textFileHeight(node)),
+    Match.when("other", () =>
+      Option.match(storedPreview(node), {
+        onNone: () => FILE_CARD_HEIGHT,
+        onSome: () => textFileHeight(node),
+      }),
+    ),
+    Match.when("audio", () => AUDIO_CARD_HEIGHT),
+    Match.when("font", () => FONT_CARD_HEIGHT),
+    Match.when("image", () => IMAGE_FILE_CARD_HEIGHT),
+    Match.orElse(() => FILE_CARD_HEIGHT),
+  );
 
 const listHeight = (node: JSONContent, regime: ContentHeightRegime): number => {
   const items = node.content ?? [];
@@ -116,6 +168,7 @@ export const estimateBlockHeight = (
     case "horizontalRule":
       return HORIZONTAL_RULE_HEIGHT;
     case "file":
+      return fileHeight(node);
     case "filePlaceholder":
       return FILE_CARD_HEIGHT;
     case "referenceBlock":

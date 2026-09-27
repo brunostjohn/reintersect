@@ -105,5 +105,8 @@
   "editor_quote_source_label": "{navigationLabel}, quoted from {author}",
   "editor_quote_remove": "Remove quote",
   "editor_quote_video_caption": "Quoting the video",
-  "editor_emoji_suggestion_via_alias": "via {shortcode}"
+  "editor_emoji_suggestion_via_alias": "via {shortcode}",
+  "editor_file_downloading_label": "Downloading file",
+  "editor_file_downloading": "Downloading file…",
+  "editor_file_could_not_download": "Could not download file. Try again."
 }

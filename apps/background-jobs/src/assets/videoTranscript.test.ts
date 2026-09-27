@@ -29,7 +29,7 @@ const CANNOT_SEE_VIDEO = "You cannot see the video or hear anything that is not 
 const DOWNLOAD =
   " DownloadAsset copies the real video file into the sandbox if you need to inspect it, for example with ffmpeg.";
 const CITE =
-  'Cite a moment as <VideoMoment assetId="asset-1" time="SECONDS" /> and embed the video as <Video assetId="asset-1" />.';
+  'Cite a moment as <AssetRef assetId="asset-1" time="83" /> (whole seconds from the start, so 1:23 is 83) and embed the video as <Video assetId="asset-1" />.';
 
 describe("groupCues", () => {
   it("merges consecutive cues while the span stays within the limit", () => {

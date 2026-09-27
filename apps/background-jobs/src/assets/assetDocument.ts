@@ -1,8 +1,15 @@
 import type { FileUpload } from "@reintersect/database";
-import type { AssetSource, AssetsIndexDocument } from "@reintersect/effect/types";
+import type { AssetKind, AssetSource, AssetsIndexDocument } from "@reintersect/effect/types";
+import {
+  FilePreviewKind,
+  type FilePreviewKindOptions,
+  filePreviewKind,
+} from "@reintersect/effect/types";
 import { Match, Schema } from "effect";
 
-export const TEXT_ASSET_MAX_BYTES = 256 * 1024;
+const OCR_EMBEDDING_CHARS = 1024;
+const EXTRACTED_EMBEDDING_CHARS = 2560;
+const EMBEDDING_TEXT_MAX_CHARS = 4096;
 
 const TEXT_ASSET_MIME_TYPES: ReadonlyArray<string> = [
   "application/json",
@@ -14,14 +21,6 @@ const TEXT_ASSET_MIME_TYPES: ReadonlyArray<string> = [
   "application/typescript",
   "application/x-sh",
 ];
-
-const OCR_EMBEDDING_CHARS = 1024;
-const EXTRACTED_EMBEDDING_CHARS = 2560;
-const EMBEDDING_TEXT_MAX_CHARS = 4096;
-
-export const AssetKind = Schema.Literal("image", "pdf", "text", "video", "other");
-
-export type AssetKind = typeof AssetKind.Type;
 
 const isTextMimeType = (mimeType: string) =>
   mimeType.startsWith("text/") || TEXT_ASSET_MIME_TYPES.includes(mimeType);
@@ -41,11 +40,21 @@ export const assetKind = (mimeType: string) =>
     Match.orElse(() => "other" as const),
   );
 
+export const AssetMediaCategory = Schema.Union(FilePreviewKind, Schema.Literal("video"));
+
+export const assetMediaCategory = (file: FilePreviewKindOptions): AssetKind => {
+  const kind = filePreviewKind(file);
+
+  return kind !== "text" && assetKind(file.mimeType) === "video" ? "video" : kind;
+};
+
 export interface AssetDerivedText {
   readonly caption: string;
   readonly embeddingText: string;
   readonly extractedText: string;
   readonly ocrText: string;
+  readonly summaryShort?: string;
+  readonly summaryText?: string;
 }
 
 const EMPTY_ASSET_TEXT: AssetDerivedText = {
@@ -58,22 +67,30 @@ const EMPTY_ASSET_TEXT: AssetDerivedText = {
 export type AssetEmbeddingTextOptions = Pick<FileUpload, "fileName"> &
   Omit<AssetDerivedText, "embeddingText">;
 
-export const assetEmbeddingText = ({
+const derivedEmbeddingParts = ({
   caption,
   extractedText,
-  fileName,
   ocrText,
-}: AssetEmbeddingTextOptions) =>
-  [
-    `${fileName}.`,
-    caption,
-    ocrText.slice(0, OCR_EMBEDDING_CHARS),
-    extractedText.slice(0, EXTRACTED_EMBEDDING_CHARS),
-  ]
+}: Omit<AssetEmbeddingTextOptions, "fileName">) => [
+  caption,
+  ocrText.slice(0, OCR_EMBEDDING_CHARS),
+  extractedText.slice(0, EXTRACTED_EMBEDDING_CHARS),
+];
+
+export const assetEmbeddingText = ({
+  fileName,
+  summaryShort = "",
+  summaryText = "",
+  ...derived
+}: AssetEmbeddingTextOptions) => {
+  const summary = `${summaryShort} ${summaryText}`.trim();
+
+  return [`${fileName}.`, ...(summary.length > 0 ? [summary] : derivedEmbeddingParts(derived))]
     .join(" ")
     .replace(/\s+/gu, " ")
     .trim()
     .slice(0, EMBEDDING_TEXT_MAX_CHARS);
+};
 
 export interface AssetSourceFields extends Pick<FileUpload, "uploadLocation"> {
   readonly agentConversationAttachment: object | null;
@@ -159,11 +176,20 @@ export const buildAssetDocument = ({
   thumbnailUrl,
   upload,
 }: BuildAssetDocumentOptions): AssetsIndexDocument => {
-  const { caption, embeddingText, extractedText, ocrText } = text ?? EMPTY_ASSET_TEXT;
+  const {
+    caption,
+    embeddingText,
+    extractedText,
+    ocrText,
+    summaryShort = "",
+    summaryText = "",
+  } = text ?? EMPTY_ASSET_TEXT;
 
   return {
     ...locationFields(location),
     ...(thumbnailUrl === undefined ? {} : { thumbnailUrl }),
+    ...(summaryText === "" ? {} : { summary: summaryText }),
+    ...(summaryShort === "" ? {} : { summaryShort }),
     ...(durationMs === undefined ? {} : { durationMs }),
     authorMemberId: upload.memberId,
     caption,
@@ -173,7 +199,7 @@ export const buildAssetDocument = ({
     fileName: upload.fileName,
     fileSize: upload.fileSize,
     id: upload.id,
-    kind: assetKind(upload.mimeType),
+    kind: assetMediaCategory(upload),
     mimeType: upload.mimeType,
     ocrText,
     orgId: location.orgId,

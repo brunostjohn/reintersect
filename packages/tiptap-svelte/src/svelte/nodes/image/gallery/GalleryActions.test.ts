@@ -61,6 +61,25 @@ const image = {
   alt: "Photo",
   width: 1600,
   height: 1200,
+  scope: "images",
+};
+
+const documentPage = {
+  key: "report",
+  element: document.createElement("div"),
+  src: "",
+  alt: "Page 1 of report.pdf",
+  width: 612,
+  height: 792,
+  scope: "report",
+  document: {
+    fileId: "uploadreport",
+    fileName: "report.pdf",
+    kind: "pdf" as const,
+    page: 0,
+    pageCount: 2,
+    openUrl: "https://api.example.com/asset/file/uploadreport/report.pdf",
+  },
 };
 
 describe("GalleryActions", () => {
@@ -100,5 +119,49 @@ describe("GalleryActions", () => {
 
     expect(document.querySelector("[aria-label='Save image']")).toBeNull();
     expect(document.querySelector("[aria-label='Open original']")).not.toBeNull();
+  });
+
+  it("downloads the original document and offers it in a new tab", async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const { uploadProvider, download, downloadImage } = createUploadProvider();
+    mounted.push(
+      mount(GalleryActionsHarness, {
+        target: document.body,
+        props: { uploadProvider, image: documentPage },
+      }),
+    );
+    flushSync();
+
+    expect(document.querySelector("[aria-label='Open in new tab']")).not.toBeNull();
+    expect(document.querySelector("[aria-label='Open original']")).toBeNull();
+
+    document.querySelector<HTMLButtonElement>("[aria-label='Download file']")?.click();
+
+    await vi.waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(download).toHaveBeenCalledWith("uploadreport", expect.anything());
+    expect(downloadImage).not.toHaveBeenCalled();
+  });
+
+  it("reports a failed document download as a file preview failure", async () => {
+    const analytics = vi.fn();
+    const { uploadProvider, download } = createUploadProvider();
+    download.mockRejectedValueOnce(new Error("offline"));
+    mounted.push(
+      mount(GalleryActionsHarness, {
+        target: document.body,
+        props: { uploadProvider, image: documentPage, analytics },
+      }),
+    );
+    flushSync();
+
+    document.querySelector<HTMLButtonElement>("[aria-label='Download file']")?.click();
+
+    await vi.waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith("Could not download file. Try again."),
+    );
+    expect(analytics).toHaveBeenCalledWith({
+      event: "file_preview_failed",
+      properties: { kind: "pdf", source: "read_only", reason: "download" },
+    });
   });
 });

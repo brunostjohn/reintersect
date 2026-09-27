@@ -19,6 +19,8 @@ const ASSET_FIELDS = [
   "mimeType",
   "fileSize",
   "caption",
+  "summary",
+  "summaryShort",
   "source",
   "teamId",
   "postId",
@@ -32,6 +34,24 @@ const ASSET_FIELDS = [
   "createdAt",
   "durationMs",
   "thumbnailUrl",
+];
+
+const ASSET_PART_FIELDS = [
+  "id",
+  "fileUploadId",
+  "kind",
+  "number",
+  "label",
+  "startMs",
+  "endMs",
+  "fileName",
+  "mimeType",
+  "source",
+  "teamId",
+  "postId",
+  "commentId",
+  "commentParentId",
+  "conversationId",
 ];
 
 const AGENT_CONVERSATION_FIELDS = [
@@ -92,6 +112,15 @@ const keywordPayloads = {
     cropLength: 40,
     showMatchesPosition: true,
   },
+  assetParts: {
+    ...base,
+    indexUid: "assetParts",
+    distinct: "fileUploadId",
+    attributesToRetrieve: ASSET_PART_FIELDS,
+    attributesToCrop: ["text"],
+    cropLength: 40,
+    showMatchesPosition: true,
+  },
   agentConversations: {
     ...base,
     indexUid: "agentConversations",
@@ -128,6 +157,7 @@ describe("buildPaletteQueries", () => {
       keywordPayloads.circles,
       keywordPayloads.decisions,
       keywordPayloads.assets,
+      keywordPayloads.assetParts,
       keywordPayloads.links,
     ]);
     expect(queries.every((query) => !("hybrid" in query))).toBe(true);
@@ -164,6 +194,7 @@ describe("buildPaletteQueries", () => {
       { embedder: "circles-text", semanticRatio: 0.5 },
       { embedder: "decisions-text", semanticRatio: 0.5 },
       { embedder: "assets-multimodal", semanticRatio: 0.5 },
+      { embedder: "assetParts-text", semanticRatio: 0.5 },
       { embedder: "links-multimodal", semanticRatio: 0.5 },
     ]);
   });
@@ -172,7 +203,7 @@ describe("buildPaletteQueries", () => {
     ["people", [keywordPayloads.members]],
     ["circles", [keywordPayloads.circles]],
     ["decisions", [keywordPayloads.decisions]],
-    ["files", [keywordPayloads.assets]],
+    ["files", [keywordPayloads.assets, keywordPayloads.assetParts]],
     ["links", [keywordPayloads.links]],
     ["agentChats", [keywordPayloads.agentConversations]],
   ] as const)("builds the %s category", (category, expected) => {
@@ -185,6 +216,20 @@ describe("buildPaletteQueries", () => {
         memoryExtras: true,
       }),
     ).toEqual(expected);
+  });
+
+  it("keeps one part per file so a long document cannot fill the federated page", () => {
+    const queries = buildPaletteQueries({
+      query: "launch",
+      category: "everything",
+      mode: "hybrid",
+      localRuntime: false,
+      memoryExtras: false,
+    });
+
+    expect(queries.filter((query) => "distinct" in query)).toEqual([
+      expect.objectContaining({ indexUid: "assetParts", distinct: "fileUploadId" }),
+    ]);
   });
 
   it("searches the agent conversations index with its own embedder", () => {

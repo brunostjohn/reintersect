@@ -4,6 +4,8 @@ export * from "./backfillAgentMemory";
 export * from "./backfillVideoFileNodes";
 export * from "./countLegacyVideoFileNodes";
 export * from "./enqueueImageTransformBackfill";
+export * from "./enqueuePageRenderBackfill";
 export * from "./getImageTransformBacklog";
+export * from "./getPageRenderBacklog";
 export * from "./getWaitlist";
 export * from "./retryFailedVideoIngests";

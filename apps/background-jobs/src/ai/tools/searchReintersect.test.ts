@@ -116,6 +116,16 @@ describe("SearchReintersect", () => {
           source: "agent_conversation",
           url: "https://app.reintersect.com/agents/agent-conversation-1",
         },
+        {
+          kind: "file",
+          caption: null,
+          excerpt: "Q3 revenue",
+          fileName: "forecast.xlsx",
+          id: "file-3",
+          mediaCategory: "spreadsheet",
+          source: "post",
+          url: "https://app.reintersect.com/circles/launch/conversation/post-1",
+        },
       ],
     });
 

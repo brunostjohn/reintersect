@@ -160,8 +160,12 @@ export const aiCopyServerMutators = {
                       height: fileUpload.height,
                       blurhash: fileUpload.blurhash,
                       imageAnimated: fileUpload.imageAnimated,
-                      ...pendingTransformStatus(fileUpload.mimeType),
+                      ...pendingTransformStatus({
+                        fileName: fileUpload.fileName,
+                        mimeType: fileUpload.mimeType,
+                      }),
                       transformRevision: 0,
+                      renderedPageCount: 0,
                       createdAt: now,
                       updatedAt: now,
                     });
@@ -236,8 +240,12 @@ export const aiCopyServerMutators = {
                       height: fileUpload.height,
                       blurhash: fileUpload.blurhash,
                       imageAnimated: fileUpload.imageAnimated,
-                      ...pendingTransformStatus(fileUpload.mimeType),
+                      ...pendingTransformStatus({
+                        fileName: fileUpload.fileName,
+                        mimeType: fileUpload.mimeType,
+                      }),
                       transformRevision: 0,
+                      renderedPageCount: 0,
                       createdAt: now,
                       updatedAt: now,
                     });

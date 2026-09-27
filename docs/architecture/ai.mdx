@@ -374,7 +374,11 @@ sandbox mount, and that produced files reach the person only through `PublishFil
 `FileDownload` tag. For multiple files, `FileGallery` groups nested `FileDownload` tags into a
 compact wrapping layout. Document cards fit their content, show the actual filename once with
 size beneath it, and retain individual download controls. Published images render inline through
-`FileDownload`; anything published but never referenced is shown as a plain card after the reply.
+`FileDownload`; anything published but never referenced is shown as a plain card after the reply. Inside the sandbox the coding prompt
+also points the model at `/reintersect/attachments/` (symlinks or copies of every conversation file,
+`.txt` text sidecars, and `manifest.json`), `DownloadAsset` `withPages` for page images, and
+`/reintersect/out` for deliverables; [Background jobs](/apps/background-jobs) describes the
+materialisation and the published media types.
 Browser screenshots reach the model the same way as attached images, as native file parts built by
 the shared `sandboxFileModelOutput` helper that `ReadFile` also uses. The coding prompt (`codingPrompt.ts`)
 carries the sandbox-specific mechanics: `ReadFile` opens a mounted attachment by its exact path,
@@ -387,17 +391,85 @@ recent-activity tools render post, reply, and message bodies with
 and any other file as `[file "name" (type, size) asset:ID]`. `GetConversation` also returns an
 `attachments` list (`assetId`, `fileName`, `mediaCategory`, `fileSize`) on the conversation and on
 each reply, limited to `Uploaded` files in the caller's workspace. `SearchReintersect`'s `file` kind
-returns the same ids. `ViewAsset { assetId }` opens one: it checks `hasAccessToFile`, answers a miss
-or a forbidden file with the same `AssetNotFoundError`, and returns the file's name, `mediaCategory`,
-size, permalink `url`, and a `delivery` field. `native` means the image or PDF follows as a native
-file part, which `viewAssetModelOutput` attaches only when the turn's model lists that input
-modality and the file is at most 20 MB. `text` carries a text file inline, or a PDF's extracted text
-when the model cannot read PDFs. `unsupported` carries a `note` that points at `DownloadAsset`, the
-coding tool that copies the file into the sandbox. `ViewAsset` is on `AgentOnlyReintersectToolkit`,
-so it never reaches MCP.
+returns the same ids. A file result may also carry `part` (`kind`, `number`, `label`, `excerpt`),
+the page, sheet, slide, or section whose `assetParts` document matched best, and its `url` then
+deep-links that part (`#asset-<id>-p<N>` for a page or slide); passing the part to `ViewAsset` as
+`page`, `slide`, `sheet`, or `section` reads it. `ViewAsset` opens one: it checks `hasAccessToFile`, answers a miss or a
+forbidden file with the same `AssetNotFoundError`, and returns the file's name, `mediaCategory`
+(the shared `FilePreviewKind`), size, permalink `url`, and a `delivery` field.
 
-`ATTACHMENTS_SECTION` in `prompts/sections.ts` explains the markers and names both tools, and it
-tells the model never to describe an attachment it has not opened. Its paragraph ends in
+Without a range, a file with no `FileUploadPart` rows, or whose parts total at most 12 KiB of text,
+keeps whole-file delivery. `native` means the image or PDF follows as a native file part, which
+`viewAssetModelOutput` attaches only when the turn's model lists that input modality, the file is
+at most 20 MB, and a PDF has at most 8 pages. `text` carries a text file inline (CSV and TSV
+included), a PDF's extracted text, or the extracted text of a Word, Excel, or PowerPoint file
+(`officeTextView` in `ai/tools/viewAssetText.ts`, up to 20 MB; legacy `.doc` and `.ppt` come back
+`unsupported`). A longer file comes back as `delivery: "outline"`: `summary` and `shortSummary`
+from `FileUploadDerivative`, `pageCount`, up to 400 `outline` entries
+(`{ kind, number, label, chars, figureHeavy, ocr }`), a 2 KiB `peek` of the first part, and a note
+that asks for a range or `FindInAsset`. An outline is never native.
+
+A range (`page`/`pageEnd` for pages or slides, `slide`, `sheet` by name or 1-based number with
+`rowStart`/`rowEnd`, or `section` by heading text; `ai/tools/viewAssetRange.ts`) returns
+`delivery: "text"` with `range: { kind, from, to, label?, rows? }` and the parts joined under
+`[page N]`, `[slide N]`, `[sheet X]`, or `[section X]` markers, capped at 40 KB with a note.
+Row slices keep the header row, rows past the 1000 stored ones get a note pointing at
+`DownloadAsset`, and an unknown sheet or section, or a page past the end, comes back `unsupported`
+with a note listing what exists. When the model accepts images and the range covers pages or
+slides of a PDF, an iWork file, or a presentation with renders, `viewAssetModelOutput` attaches
+the 1536 px JPEG of up to four figure-heavy parts through `PageRender` (`ai/assetPageImages.ts`);
+a failed render drops that image and adds a note instead of failing the call. The compaction
+estimator already counts each attached image part at `NATIVE_IMAGE_PART_TOKENS`.
+
+`FindInAsset { assetId, query, limit? }` searches the `assetParts` Meilisearch index filtered by
+`fileUploadId` with the hybrid embedder at a semantic ratio of 0.5 and `text` cropped to 60 words,
+and falls back to a case-insensitive `contains` over `FileUploadPart.text` (excerpt of 150
+characters either side of the first match) when the index returns nothing or fails. It returns
+`{ fileName, results: [{ kind, number, label, excerpt }] }`. `RenderAssetPage { assetId, page }`
+returns `{ fileName, page, pageCount, delivery: "native" | "unsupported", note? }`; a page past the
+known count fails with `AssetPageOutOfRangeError`, a file kind without rendered pages or a model
+without image input comes back `unsupported`, and the image itself reaches the model through the
+`toModelOutput` override in `runAgent.ts` (`renderAssetPageModelOutput`), the same shape as
+`BrowserScreenshot`. All three tools are read-only and live on `AgentOnlyReintersectToolkit`, so
+they never reach MCP. The dashboard renders them as chain steps (`parts/assetActivity.ts`), for
+example "Viewed pages 3–5 of report.pdf." A reply cites a place with the inline
+`<AssetRef assetId="…" page="…" label="…"/>` tag (or `time="83"` for a video moment, whole seconds
+from the start), whose meta lives in `ai/markdown/inlineTags.ts`.
+The dashboard's `MdxAssetRef` renders it as an inline chip: the tinted file-type icon, the file
+name, "p. N" when `page` is set, and the `label` as a muted hint. It resolves the file in three
+steps. First the same message's attachments. Then `queries.files.byId`, which returns an uploaded
+file only when the caller can read the agent conversation that carries it (its
+`agentConversationId`, or the user or assistant message it is attached to). When Zero reports the
+file as not found or errors, `useAssetLookup` (`apps/dashboard/src/lib/search/assetLookup.svelte.ts`)
+searches the Meilisearch `assets` index with `q: ""`, `filter: id = "<assetId>"` and `limit: 1`
+under the member's tenant token, which enforces the same access as the palette, and decodes the hit
+with the palette's assets adapter. That step covers files carried by circle posts and replies,
+which `files.byId` cannot reach because `fileUploads.locationId` has no Zero relationship. While a
+step is pending the chip renders the label alone, and only when all three miss does it render the
+label, or "Unavailable file", as muted text. Clicking opens the file in place through the page's
+`GalleryDirectory` when its card is mounted, reporting `file_preview_opened { trigger: "citation" }`;
+otherwise the chip links, through `assetDestination`, to the post or reply permalink or the agent
+conversation plus `#asset-<id>[-p<N>]`.
+
+Shared web pages are readable the same way. `ViewLink { url, section?, sectionEnd? }` and
+`FindInLink { url, query, limit? }` (`ai/tools/viewLink.ts`, `ai/tools/findInLink.ts`, sharing the
+gate in `ai/tools/linkAccess.ts`) read the crawled copy of a page from its `WebPageContentPart`
+sections. They answer only for a url with a `Web` `ConnectorResource` in the caller's workspace;
+any other url comes back `unsupported` with a note that it is not a reference here. A page that is
+still pending or failed asks `WebReferences.resolve` for a crawl with `trigger: "agent"` and answers
+`unsupported` with a note. A page whose sections total at most 12 KiB comes back whole with
+`[section N: label]` markers; a longer one comes back as an outline (`summary`, `shortSummary`,
+`sections`, `peek`), and `section`/`sectionEnd` read a range. `FindInLink` returns up to 10
+`{ number, label, excerpt }` matches from a case-insensitive search of the sections. Both sit on
+`AgentOnlyReintersectToolkit` beside `ViewAsset`, and `EXTERNAL_REFERENCES_SECTION` in
+`prompts/externalReferencesSection.ts` teaches outline-first reading and `<Cite url>` citations.
+[Web references](/architecture/references#sections-and-summaries) covers the sections and the
+summary job.
+
+`ATTACHMENTS_SECTION` in `prompts/sections.ts` explains the markers, the outline-first answer for
+long documents, ranged reads, `FindInAsset`, `RenderAssetPage` and the automatic page images,
+`AssetRef` citations, and `DownloadAsset`, and it tells the model never to describe an attachment it
+has not opened. Its paragraph ends in
 `ATTACHMENT_MARKER_SENTENCE`, and `compileAgentPrompt` in `preparePrompts.ts` logs a warning while the
 compiled PostHog prompt lacks that sentence. Republish `reintersect-agent` and
 `reintersect-agent-execute` with the section to clear it.
@@ -921,11 +993,14 @@ covered the window.
 post, a reply or a person's chat message reaches the model as a labelled block one blank line under
 their own words, built from the `FileUploadDerivative` row `sync-asset-to-meilisearch` writes: the
 marker line, `[image "name" asset:id]` or `[file "name" (type, size) asset:id]`, then `caption:`,
-then `text in image:` for an image or `document text:` for anything else. It is admissible as the
-person's own content, because they chose to share it with the people reading. Files the agent
-produced stay out, and a prior message keeps the person's words alone. The caps are 400 characters
-for the caption, 1024 for the image text, 2560 for the document text, six attachments per message
-and 8000 characters for the block, each marked ` [truncated]` where it clips, and the block is
+then `text in image:` for an image. Any other file sends `summary:` (its `summaryShort`) and
+`document summary:` (its `summaryText`) once `summarize-document` has written them, and the raw
+`document text:` prefix only while it has no summary. It is admissible as the person's own content,
+because they chose to share it with the people reading. Files the agent produced stay out, and a
+prior message keeps the person's words alone. The caps are 400 characters for the caption, 1024 for
+the image text, 400 for the short summary, 1200 for the document summary, 2560 for the document
+text, six attachments per message and 8000 characters for the block, each marked ` [truncated]`
+where it clips; the summary lines moved `EXTRACTION_PROMPT_VERSION` to `2026-09-26.1`. The block is
 appended before the secret and sentinel scrubbers run, so derived text is redacted like anything
 else. Derivation is asynchronous, so a window that still holds an attachment whose
 `derivationRevision` is `0` renders that marker line alone; a conversation reschedules itself once,
@@ -1179,6 +1254,19 @@ scope runs on OpenRouter and records the OpenRouter model id.
 supersedes the previous memory for the same post. It carries an `idempotencyKey`, unlike conversation
 extraction, because a decision should mirror exactly once. Decisions mirror to circle scope only;
 workspace-wide knowledge reaches workspace scope through ordinary promotion.
+
+**Document memories.** A summarised file becomes one `knowledge` memory per file and derivation
+revision with no extraction call: after `summarize-document` persists a summary, it records the
+summary trimmed to whole sentences within 60 words. The scope is the carrying post's circle (a reply
+uses its post's circle), an agent conversation's first shared circle or else the uploader's personal
+scope, and the uploader's personal scope for a bare message upload. Provenance is the `fileUpload`
+source, `{ fileUploadId, revision }` plus `postId`, `replyId` or `conversationId`, with the uploader
+as author and the file's `createdAt` as `observedAt`, so its `sourceKey` is
+`fileUpload:<id>:r<revision>` and its source label is "Document". That key is the idempotency probe:
+a revision whose provenance row exists is never written again, and a newer revision supersedes the
+previous revision's memory in the same scope. The job skips the memory when the `agent-memory` flag
+is off for the workspace and for assistant-published outputs (`agentAttachmentSource` `Agent`). See
+[Document summaries](/apps/background-jobs#document-summaries) for the job.
 
 **Posts.** Circle conversations and their replies run the same extraction core, gated by the one
 `agent-memory` flag like everything else. Triggers are the post summary job and comment create and

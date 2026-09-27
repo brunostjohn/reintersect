@@ -15,7 +15,14 @@ import {
 } from "./blockTags";
 import { CHART_META, POINT_META } from "./chartTags";
 import { COMPARISON_META, CTA_META, FAQ_META, WALKTHROUGH_META } from "./compositeTags";
-import { BADGE_META, CITE_META, KBD_META, MENTION_META, VIDEO_MOMENT_META } from "./inlineTags";
+import {
+  ASSET_REF_META,
+  BADGE_META,
+  CITE_META,
+  KBD_META,
+  MENTION_META,
+  VIDEO_MOMENT_META,
+} from "./inlineTags";
 import {
   FILE_DOWNLOAD_META,
   FILE_GALLERY_META,
@@ -27,9 +34,9 @@ import {
 export const AGENT_MDX_CATALOG = [
   MENTION_META,
   CITE_META,
+  ASSET_REF_META,
   BADGE_META,
   KBD_META,
-  VIDEO_MOMENT_META,
   BUTTON_META,
   PREVIEW_META,
   CALLOUT_META,
@@ -56,8 +63,15 @@ export const AGENT_MDX_CATALOG = [
   POINT_META,
 ] as const;
 
-export type AgentTagName = (typeof AGENT_MDX_CATALOG)[number]["name"];
+export const AGENT_SUPERSEDED_MDX_TAGS = [VIDEO_MOMENT_META] as const;
 
-export const AGENT_INLINE_TAG_NAMES: readonly AgentTagName[] = AGENT_MDX_CATALOG.filter(
+export const AGENT_RENDERED_MDX_TAGS = [
+  ...AGENT_MDX_CATALOG,
+  ...AGENT_SUPERSEDED_MDX_TAGS,
+] as const;
+
+export type AgentTagName = (typeof AGENT_RENDERED_MDX_TAGS)[number]["name"];
+
+export const AGENT_INLINE_TAG_NAMES: readonly AgentTagName[] = AGENT_RENDERED_MDX_TAGS.filter(
   ({ placement }) => placement === "inline",
 ).map(({ name }) => name);

@@ -56,6 +56,7 @@ export const makePendingFileCleanupDatabase = (db: PrismaService): PendingFileCl
           agentAttachmentSource: true,
           agentConversationAttachment: { select: { id: true } },
           bucket: true,
+          fileName: true,
           id: true,
           locationId: true,
           member: { select: { organizationId: true } },

@@ -262,6 +262,14 @@ const toLinkedPost = (entry: LinkEntry): ExecutionBriefLinkedPost => ({
   reason: entry.reason,
 });
 
+export const boundPostResourcesWhere = (postId: string, user: ActivitySession) =>
+  ({
+    postId,
+    dismissedAt: null,
+    boundBy: { not: "dismissed" },
+    post: { team: teamAccessibleBy(user) },
+  }) satisfies Prisma.PostResourceWhereInput;
+
 export interface ExecutionResourcesOptions {
   readonly postId: string;
   readonly user: ActivitySession;
@@ -277,12 +285,7 @@ export const loadExecutionResources = Effect.fn("ai.executionResources.load")(fu
   const [resourceRows, linkRows] = yield* Effect.all(
     [
       db.postResource.findMany({
-        where: {
-          postId,
-          dismissedAt: null,
-          boundBy: { not: "dismissed" },
-          post: readable,
-        },
+        where: boundPostResourcesWhere(postId, user),
         select: RESOURCE_SELECT,
         orderBy: [{ boundBy: "asc" }, { createdAt: "asc" }],
         take: EXECUTION_RESOURCE_LIMIT,

@@ -77,6 +77,32 @@ export const KBD_META = {
   },
 } as const satisfies AgentMdxTagMeta<KbdAttrs>;
 
+export interface AssetRefAttrs {
+  assetId: string;
+  page?: string;
+  time?: string;
+  label?: string;
+}
+
+export const ASSET_REF_META = {
+  name: "AssetRef",
+  placement: "inline",
+  selfClosing: true,
+  description:
+    "Cites a place in a workspace file as a chip: a page, slide, sheet, or section of a document, or a moment in a video, which the chip plays from that time.",
+  example: 'Churn fell to 3% in the third quarter. <AssetRef assetId="clx123" page="4" />',
+  whenToUse:
+    'Right after a sentence built on something you read in a file with ViewAsset, FindInAsset, or RenderAssetPage, so the reader can check the source. Pass page for a page, slide, sheet, or section, and time for a video moment: <AssetRef assetId="clx456" time="83" />. Use the asset id you opened, or the attachmentId of a video you published.',
+  propDescriptions: {
+    assetId:
+      "The exact asset id you passed to ViewAsset for that file, or the id in a video's marker.",
+    page: "Optional 1-based page or slide the claim comes from, as the outline numbers it.",
+    time: 'Optional whole seconds from the start of a video, as a quoted string: time="83"; convert m:ss to seconds, 1:23 is 83; never cite a time you did not read.',
+    label:
+      "Optional short name for the place, such as a sheet or section title. Never put a path or URL here.",
+  },
+} as const satisfies AgentMdxTagMeta<AssetRefAttrs>;
+
 export interface VideoMomentAttrs {
   assetId: string;
   time: string;
@@ -87,7 +113,8 @@ export const VIDEO_MOMENT_META = {
   name: "VideoMoment",
   placement: "inline",
   selfClosing: true,
-  description: "A timestamp chip that seeks a workspace video.",
+  description:
+    "A timestamp chip that seeks a workspace video. Superseded by AssetRef with time; kept so stored messages still render.",
   example:
     'The pricing change is announced at <VideoMoment assetId="clx123" time="83" label="pricing" />.',
   whenToUse:

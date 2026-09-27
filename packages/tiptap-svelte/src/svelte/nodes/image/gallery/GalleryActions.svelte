@@ -1,12 +1,14 @@
 <script lang="ts">
-  import type { ImageGallerySource } from "@reintersect/ui/image-gallery";
+  import type { GalleryDocumentMeta, ImageGallerySource } from "@reintersect/ui/image-gallery";
   import type { UploadProviderContext } from "#svelte/nodes/file/uploadProviderContext.ts";
   import type { GalleryItem } from "./types.ts";
   import Download from "@lucide/svelte/icons/download";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
+  import { getFilePreviewAnalytics, reportFilePreviewOutcome } from "@reintersect/ui/file-preview";
   import {
+    GalleryOpenOriginal,
     getImageGalleryAnalytics,
     reportImageGalleryOutcome,
   } from "@reintersect/ui/image-gallery";
@@ -28,6 +30,7 @@
 
   const provider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
   const analytics = getImageGalleryAnalytics();
+  const previewAnalytics = getFilePreviewAnalytics();
   const save = createMutation(() => ({
     ...provider?.downloadImageMutationOptions,
     onSuccess: downloadSavedImage,
@@ -39,21 +42,53 @@
       });
     },
   }));
+  const download = createMutation(() => ({
+    ...provider?.downloadMutationOptions,
+    onSuccess: downloadSavedImage,
+  }));
+
+  const documentMeta = $derived(image?.document);
+  const fileId = $derived(image?.fileId ?? documentMeta?.fileId);
+  const pending = $derived(documentMeta ? download.isPending : save.isPending);
+  const idleLabel = $derived(documentMeta ? m.editor_file_download() : SAVE_IMAGE_LABEL);
+  const busyLabel = $derived(
+    documentMeta ? m.editor_file_downloading_label() : m.editor_image_saving_label(),
+  );
+  const busyTitle = $derived(documentMeta ? m.editor_file_downloading() : m.editor_image_saving());
+
+  const downloadDocument = (meta: GalleryDocumentMeta) =>
+    download.mutate(meta.fileId, {
+      onError: () => {
+        toast.error(m.editor_file_could_not_download());
+        reportFilePreviewOutcome(previewAnalytics, {
+          event: "file_preview_failed",
+          properties: { kind: meta.kind, source, reason: "download" },
+        });
+      },
+    });
+
+  const onDownload = () => {
+    if (documentMeta) return downloadDocument(documentMeta);
+    if (fileId) save.mutate(fileId);
+  };
 </script>
 
-{#if image?.fileId && provider}
+{#if documentMeta?.openUrl}
+  <GalleryOpenOriginal href={documentMeta.openUrl} />
+{/if}
+{#if fileId && provider}
   <Button
     variant="ghost"
     size="icon"
     class="size-11 text-muted-foreground hover:text-foreground [&_svg]:size-5"
-    aria-label={save.isPending ? m.editor_image_saving_label() : SAVE_IMAGE_LABEL}
-    title={save.isPending ? m.editor_image_saving() : SAVE_IMAGE_LABEL}
-    disabled={save.isPending}
-    onclick={() => image?.fileId && save.mutate(image.fileId)}
+    aria-label={pending ? busyLabel : idleLabel}
+    title={pending ? busyTitle : idleLabel}
+    disabled={pending}
+    onclick={onDownload}
   >
     <Download aria-hidden="true" />
   </Button>
-{:else if image && !image.fileId}
+{:else if image && !documentMeta && !image.fileId}
   <Button
     variant="ghost"
     size="icon"

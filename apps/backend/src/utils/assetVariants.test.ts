@@ -26,18 +26,30 @@ const completedRow: AttachmentRow = {
   id: FILE_UPLOAD_ID,
   bucket: "apollo",
   objectUrl: OBJECT_KEY,
+  fileName: "photo.png",
   mimeType: "image/png",
+  renderedPageCount: 0,
   width: 2000,
   imageAnimated: false,
   transformStatus: "Completed",
   transformRevision: LADDER_REVISION,
 };
 
-const selectorOf = (width: number, format: VariantSelector["format"]) =>
-  Option.some({ width, format });
+const selectorOf = (width: number, format: VariantSelector["format"], page?: number) =>
+  Option.some({ width, format, page });
+
+const PDF_ROW = { fileName: "report.pdf", mimeType: "application/pdf", renderedPageCount: 4 };
 
 type RowOverrides = Partial<
-  Pick<FileUpload, "imageAnimated" | "mimeType" | "transformRevision" | "transformStatus">
+  Pick<
+    FileUpload,
+    | "fileName"
+    | "imageAnimated"
+    | "mimeType"
+    | "renderedPageCount"
+    | "transformRevision"
+    | "transformStatus"
+  >
 >;
 
 const resolveRow = (selector: Option.Option<VariantSelector>, overrides: RowOverrides = {}) =>
@@ -69,6 +81,28 @@ describe("requestedVariantSelector", () => {
       expect(yield* requestedVariantSelector("w=99999&f=avif")).toStrictEqual(
         Option.some({ width: 99_999, format: "avif" }),
       );
+    }),
+  );
+
+  it.effect("decodes an optional non-negative page index", () =>
+    Effect.gen(function* () {
+      expect(yield* requestedVariantSelector("w=1536&f=jpeg&p=3")).toStrictEqual(
+        Option.some({ width: 1536, format: "jpeg", page: 3 }),
+      );
+      expect(yield* requestedVariantSelector("w=320&f=webp&p=0")).toStrictEqual(
+        Option.some({ width: 320, format: "webp", page: 0 }),
+      );
+    }),
+  );
+
+  it.effect("rejects negative, fractional and non-numeric pages as not found", () =>
+    Effect.gen(function* () {
+      const rejected = yield* Effect.forEach(
+        ["w=320&f=webp&p=-1", "w=320&f=webp&p=1.5", "w=320&f=webp&p=two", "p=2"],
+        (query) => requestedVariantSelector(query).pipe(Effect.flip),
+      );
+
+      expect(rejected.map(({ _tag }) => _tag)).toEqual(Array(4).fill("NotFoundError"));
     }),
   );
 
@@ -137,9 +171,13 @@ describe("resolveAttachmentVariant", () => {
     });
   });
 
-  it("serves a settled original for skipped rows and non-raster files", () => {
+  it("serves a settled original for skipped rows and non-transformable files", () => {
     const skipped = resolveCompleted(selectorOf(768, "webp"), { transformStatus: "Skipped" });
     const svg = resolveCompleted(selectorOf(768, "webp"), { mimeType: "image/svg+xml" });
+    const archive = resolveCompleted(selectorOf(768, "webp"), {
+      fileName: "archive.zip",
+      mimeType: "application/zip",
+    });
 
     expect(skipped).toStrictEqual({
       key: OBJECT_KEY,
@@ -148,6 +186,69 @@ describe("resolveAttachmentVariant", () => {
       pending: false,
     });
     expect(svg).toStrictEqual(skipped);
+    expect(archive).toStrictEqual(skipped);
+  });
+
+  it("resolves a completed PDF to its rendered rung", () => {
+    expect(
+      resolveCompleted(selectorOf(320, "webp"), { mimeType: "application/pdf" }),
+    ).toStrictEqual({
+      key: `${VARIANT_PREFIX}/w320.webp`,
+      bucket: "aphrodite",
+      original: false,
+      pending: false,
+    });
+  });
+});
+
+describe("resolveAttachmentVariant pages", () => {
+  it("keys a rendered later page under its page segment", () => {
+    expect(resolveCompleted(selectorOf(1536, "jpeg", 2), PDF_ROW)).toStrictEqual({
+      key: `${VARIANT_PREFIX}/p2/w1536.jpeg`,
+      bucket: "aphrodite",
+      original: false,
+      pending: false,
+    });
+    expect(resolveCompleted(selectorOf(320, "webp", 3), PDF_ROW).key).toBe(
+      `${VARIANT_PREFIX}/p3/w320.webp`,
+    );
+  });
+
+  it("falls back to the page rung nearest the requested width for another format", () => {
+    expect(resolveCompleted(selectorOf(2560, "avif", 1), PDF_ROW).key).toBe(
+      `${VARIANT_PREFIX}/p1/w1536.jpeg`,
+    );
+    expect(resolveCompleted(selectorOf(100, "avif", 1), PDF_ROW).key).toBe(
+      `${VARIANT_PREFIX}/p1/w320.webp`,
+    );
+  });
+
+  it("serves the first page from the attachment ladder", () => {
+    expect(resolveCompleted(selectorOf(1536, "jpeg", 0), PDF_ROW).key).toBe(
+      `${VARIANT_PREFIX}/w1536.jpeg`,
+    );
+  });
+
+  it("marks a page beyond the rendered count pending", () => {
+    expect(resolveCompleted(selectorOf(1536, "jpeg", 4), PDF_ROW)).toStrictEqual({
+      key: OBJECT_KEY,
+      bucket: "apollo",
+      original: true,
+      pending: true,
+    });
+    expect(
+      resolveCompleted(selectorOf(1536, "jpeg", 1), { ...PDF_ROW, renderedPageCount: 0 }).pending,
+    ).toBe(true);
+  });
+
+  it("resolves an iWork page whatever MIME type the browser reported", () => {
+    expect(
+      resolveCompleted(selectorOf(320, "webp", 1), {
+        fileName: "Plan.pages",
+        mimeType: "",
+        renderedPageCount: 2,
+      }).key,
+    ).toBe(`${VARIANT_PREFIX}/p1/w320.webp`);
   });
 });
 

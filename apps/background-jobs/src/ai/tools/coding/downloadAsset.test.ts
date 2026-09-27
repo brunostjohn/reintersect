@@ -178,7 +178,7 @@ describe("DownloadAssetLive", () => {
   });
 
   it.scoped("reports the shared asset kind for text-like MIME types", () => {
-    const test = downloadFixture({ mimeType: "application/json" });
+    const test = downloadFixture({ fileName: "settings.json", mimeType: "application/json" });
 
     return Effect.gen(function* () {
       const result = yield* DownloadAssetLive({ assetId: "asset-1" });

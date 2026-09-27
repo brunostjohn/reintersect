@@ -49,9 +49,11 @@ import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments";
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
+import { CodingWorkspaceMaterialize } from "#services/codingWorkspaceMaterialize";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { MarketingScheduling } from "#services/marketingScheduling";
+import { PageRender } from "#services/pageRender";
 import { QueuedMessageScheduling } from "#services/queuedMessageScheduling";
 import { ReintersectSearch } from "#services/reintersectSearch/index";
 import { SearchSyncScheduler } from "#services/searchSync";
@@ -161,6 +163,7 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(MarketingService),
   unreached(OpenRouterClient.OpenRouterClient),
   unreached(OtelTracer.OtelTracer),
+  unreached(PageRender),
   unreached(ReintersectSearch),
   unreached(Resource.Resource),
   unreached(ResumableStreams),
@@ -177,6 +180,11 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(WebReferences),
 );
 
+const MaterializeTestLayer = Layer.succeed(
+  CodingWorkspaceMaterialize,
+  CodingWorkspaceMaterialize.make({ ensure: () => Effect.void }),
+);
+
 const MemoryTestLayer = Layer.mergeAll(
   Layer.succeed(AgentMemory, {} as never),
   MemoryRepositoryAccessAllowAll,
@@ -189,6 +197,7 @@ const testLayer = Layer.mergeAll(
   WorkerTestLayer,
   SchedulingTestLayer,
   MemoryTestLayer,
+  MaterializeTestLayer,
   UnreachedTestLayer,
 );
 

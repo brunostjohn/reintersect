@@ -21,6 +21,7 @@ const deleteConversationAttachments = Effect.fn("jobs.deleteConversationAttachme
     select: {
       fileUpload: {
         select: {
+          fileName: true,
           id: true,
           member: { select: { organizationId: true } },
           mimeType: true,
@@ -47,14 +48,19 @@ const deleteConversationAttachments = Effect.fn("jobs.deleteConversationAttachme
     .pipe(Effect.when(() => files.length > 0));
   yield* Effect.forEach(
     files,
-    ({ id, member, mimeType }) =>
+    ({ fileName, id, member, mimeType }) =>
       deleteAssetDerivative(id).pipe(
         logAndIgnoreFailure({
           label: "Failed to delete a conversation attachment derivative",
           context: { conversationId, fileId: id },
         }),
         Effect.zipRight(
-          deleteAssetVariants({ fileUploadId: id, mimeType, orgId: member.organizationId }),
+          deleteAssetVariants({
+            fileUploadId: id,
+            fileName,
+            mimeType,
+            orgId: member.organizationId,
+          }),
         ),
       ),
     { concurrency: 5, discard: true },
@@ -64,6 +70,10 @@ const deleteConversationAttachments = Effect.fn("jobs.deleteConversationAttachme
     filter: filterEquals("conversationId", conversationId),
   });
   yield* meilisearch.waitForTask(assetsTask.taskUid);
+  const assetPartsTask = yield* meilisearch.assetParts.deleteDocuments({
+    filter: filterEquals("conversationId", conversationId),
+  });
+  yield* meilisearch.waitForTask(assetPartsTask.taskUid);
 });
 
 export const TeardownCodingSandbox = createJob({

@@ -82,6 +82,18 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT).not.toContain("symlink");
   });
 
+  it("names the document converters baked into the sandbox", () => {
+    for (const tool of [
+      "pdftotext",
+      "soffice --headless",
+      "LibreOffice",
+      "pandoc",
+      "python-docx",
+    ]) {
+      expect(CODING_AGENT_PROMPT).toContain(tool);
+    }
+  });
+
   it("routes standalone file work without repository setup and limits tests to relevant cases", () => {
     expect(CODING_AGENT_PROMPT).toContain("No GitHub connection is needed");
     expect(CODING_AGENT_PROMPT).toContain(
@@ -91,6 +103,10 @@ describe("CODING_AGENT_PROMPT", () => {
     expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
       'inside FileGallery. A published video (`mp4`, `mov`, `webm`) renders with `<Video assetId="<attachmentId>" />` instead, optionally with `start`',
     );
+    expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
+      'its moments are cited with `<AssetRef assetId="<attachmentId>" time="83" />`',
+    );
+    expect(CODING_AGENT_PROMPT).not.toContain("<VideoMoment");
     expect(CODING_AGENT_PROMPT).toContain("Avoid bare `pnpm test`");
   });
   it("uses the available package manager without forcing a Corepack download", () => {
@@ -167,14 +183,36 @@ describe("CODING_AGENT_PROMPT", () => {
   });
 
   it("routes mounted attachments through ReadFile at their mounted path", () => {
-    expect(CODING_AGENT_PROMPT).toContain("Read them with `ReadFile`");
-    expect(CODING_AGENT_PROMPT).toContain("using the exact mounted path;");
-    expect(CODING_AGENT_PROMPT).toContain("images and PDFs reach you natively when the");
-    expect(CODING_AGENT_PROMPT).toContain("`content` field is empty by design");
-    expect(CODING_AGENT_PROMPT.replace(/\s+/g, " ")).toContain(
+    const flattened = CODING_AGENT_PROMPT.replace(/\s+/g, " ");
+
+    expect(flattened).toContain(
+      "Read attachments with `ReadFile` using the exact mounted or `/reintersect/attachments/` path;",
+    );
+    expect(flattened).toContain("images and PDFs reach you natively when the model supports them");
+    expect(flattened).toContain("`content` field is empty by design");
+    expect(flattened).toContain(
       "Do not expose sandbox paths, object keys, signed URLs, or credentials to the user",
     );
     expect(CODING_AGENT_PROMPT).not.toContain("Read those paths directly");
+  });
+
+  it("describes the attachments folder, its sidecars, page images, and the output folder", () => {
+    const flattened = CODING_AGENT_PROMPT.replace(/\s+/g, " ");
+
+    expect(flattened).toContain(
+      "also appears in `/reintersect/attachments/` under its original name",
+    );
+    expect(flattened).toContain(
+      "`<name>.txt` beside it holds that text with `[page N]`, `[sheet X]`, `[slide N]`, `[section X]`, or `[moment m:ss]` markers",
+    );
+    expect(flattened).toContain(
+      "`/reintersect/references/` holds a plain-text copy of each web page shared in the post",
+    );
+    expect(flattened).toContain('the manifest lists them as entries with `kind: "reference"`');
+    expect(flattened).toContain("`/reintersect/attachments/manifest.json` lists every file");
+    expect(flattened).toContain("call `DownloadAsset` with `withPages: true`");
+    expect(flattened).toContain("Write deliverables under `/reintersect/out`");
+    expect(flattened).toContain("call `PublishFiles` before completing the turn");
   });
 
   it("names one coding workspace root and keeps it out of authored content", () => {

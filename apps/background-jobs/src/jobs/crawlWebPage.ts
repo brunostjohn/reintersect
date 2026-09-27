@@ -9,6 +9,7 @@ import type {
 } from "#jobs/crawlWebPage/types";
 import { linkHostname, webPageFreshness } from "@reintersect/effect/links";
 import { WebPages, webPageContentHash } from "@reintersect/effect/services";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Effect, Either, Option } from "effect";
 import { captureWebReferenceResolved } from "#jobs/crawlWebPage/analytics";
 import { readPageBody } from "#jobs/crawlWebPage/body";
@@ -18,6 +19,7 @@ import { crawlFailureOf, fetchPageSource } from "#jobs/crawlWebPage/metadata";
 import { afterFanOut, CRAWL_WEB_PAGE_JOB_ID, CrawlWebPagePayload } from "#jobs/crawlWebPage/types";
 import { createJob } from "#lib/jobs/index";
 import { ImageTransformScheduler } from "#services/imageTransformScheduling";
+import { refreshWebPageDerivatives } from "#webPages/refreshWebPageDerivatives";
 
 const CRAWL_WEB_PAGE_CONCURRENCY = 4;
 
@@ -104,7 +106,16 @@ const recordReady = Effect.fn("jobs.crawlWebPage.record")(function* (
     yield* scheduler.scheduleTransform(stored.transform, stored.image?.key ?? undefined);
   }
 
-  yield* fanOutPage(page.id, page.contentHash !== contentHash);
+  const contentChanged = page.contentHash !== contentHash;
+
+  yield* fanOutPage(page.id, contentChanged);
+  yield* refreshWebPageDerivatives(page.id).pipe(
+    logAndIgnoreFailure({
+      label: "Could not derive the sections of a crawled page",
+      context: { webPageId: page.id },
+    }),
+    Effect.when(() => contentChanged),
+  );
 
   return {
     outcome: "ready",

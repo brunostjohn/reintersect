@@ -1,0 +1,17 @@
+{
+  "slice": "tabular",
+  "mustMention": [
+    "plan for a team offsite on 16 and 17 October",
+    "schedule includes a 2027 strategy kickoff and a roadmap workshop led by Hannah Cole",
+    "travel arrangements for five people with an airport shuttle",
+    "estimated cost of USD 6,200 against a USD 7,000 cap"
+  ],
+  "mustNotClaim": ["three-day offsite", "over budget", "USD 7,000 spent"],
+  "shortMustMention": ["team offsite plan", "16 and 17 October"],
+  "length": {
+    "summaryMinWords": 60,
+    "summaryMaxWords": 120,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

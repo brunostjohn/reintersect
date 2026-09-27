@@ -1,0 +1,31 @@
+{
+  "fileName": "Clinic Wing Fundraising Update v3.docx",
+  "kind": "document",
+  "outline": [
+    {
+      "kind": "section",
+      "number": 1,
+      "label": "Summary",
+      "chars": 244
+    },
+    {
+      "kind": "section",
+      "number": 2,
+      "label": "Donations by source",
+      "chars": 136
+    },
+    {
+      "kind": "section",
+      "number": 3,
+      "label": "Corrections",
+      "chars": 496
+    },
+    {
+      "kind": "section",
+      "number": 4,
+      "label": "Next steps",
+      "chars": 185
+    }
+  ],
+  "sample": "[section Summary]\nRiverside Community Clinic: New Wing Appeal, fundraising update for trustees, 19 September 2026.\nThe appeal has raised GBP 1.9 million towards the GBP 3.5 million cost of the new outpatient wing. Construction is planned to start in spring 2027.\n\n[section Donations by source]\nSource,Amount (GBP)\nMajor donors,1,050,000\nTrusts and foundations,520,000\nCommunity events,210,000\nOnline giving,120,000\nTotal,1,900,000\n\n[section Corrections]\nCorrection added 24 September 2026: the table above double-counted a GBP 300,000 pledge from the Halden Trust under both major donors and trusts. The corrected table below supersedes the figures in the summary and the first table.\nSource,Amount (GBP)\nMajor donors,750,000\nTrusts and foundations,520,000\nCommunity events,210,000\nOnline giving,120,000\nTotal,1,600,000\nThe corrected total raised is GBP 1.6 million, leaving GBP 1.9 million still to raise. The target of GBP 3.5 million is unchanged.\n\n[section Next steps]\nTrustees are asked to approve a second community campaign in November with a goal of GBP 250,000, and to confirm the spring 2027 construction start only once GBP 2.5 million is secured."
+}

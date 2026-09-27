@@ -4,7 +4,7 @@ import { ReintersectApi, ReintersectMimeTypeSchema } from "@reintersect/api";
 import { ReintersectApiUploadFailedError } from "@reintersect/api/errors";
 import { CurrentReintersectApiPrincipal } from "@reintersect/api/server";
 import { PrismaService } from "@reintersect/database";
-import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
+import { isTransformableFile } from "@reintersect/effect/imageVariants";
 import { S3Service } from "@reintersect/effect/services";
 import { Clock, Duration, Effect, Match, Option, Schema } from "effect";
 import { pendingTransformStatus, scheduleImageTransform } from "#imageTransforms";
@@ -80,7 +80,10 @@ export const ReintersectFilesApiLive = HttpApiBuilder.group(ReintersectApi, "fil
             const finalized = yield* db.fileUpload
               .updateMany({
                 where: { id, memberId: principal.memberId, objectUrl, status: "Pending" },
-                data: { status: "Uploaded", ...pendingTransformStatus(mimeType) },
+                data: {
+                  status: "Uploaded",
+                  ...pendingTransformStatus({ fileName: name, mimeType }),
+                },
               })
               .pipe(Effect.mapError(() => internalError("Failed to finalize the file record.")));
 
@@ -90,7 +93,7 @@ export const ReintersectFilesApiLive = HttpApiBuilder.group(ReintersectApi, "fil
             });
 
             yield* scheduleImageTransform({ _tag: "file", fileUploadId: id }).pipe(
-              Effect.when(() => isRasterImageMimeType(mimeType)),
+              Effect.when(() => isTransformableFile({ fileName: name, mimeType })),
             );
 
             return { id, name, mimeType, size };

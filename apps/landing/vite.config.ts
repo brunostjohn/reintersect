@@ -12,6 +12,16 @@ const bannerPlugin = {
   banner: `/*! ${banner} */`,
 };
 
+const PDFIUM_WASM = "@hyzyla/pdfium/pdfium.wasm";
+
+const externalPdfiumWasm = {
+  name: "reintersect:external-pdfium-wasm",
+  enforce: "pre" as const,
+  resolveId(id: string) {
+    return id === PDFIUM_WASM ? { id, external: true } : null;
+  },
+};
+
 export default defineConfig({
   test: {
     environment: "jsdom",
@@ -47,6 +57,7 @@ export default defineConfig({
     sveltekit(),
     copyVitePlugin(),
     bannerPlugin,
+    externalPdfiumWasm,
   ],
   optimizeDeps: {
     exclude: ["@reintersect/copy", "@reintersect/ui"],

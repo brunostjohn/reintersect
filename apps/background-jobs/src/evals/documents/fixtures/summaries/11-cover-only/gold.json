@@ -1,0 +1,12 @@
+{
+  "slice": "sparse",
+  "mustMention": ["cover page of the Meridian Housing Trust Annual Review 2025"],
+  "mustNotClaim": ["homes", "tenants", "revenue", "record year"],
+  "shortMustMention": ["Meridian Housing Trust Annual Review 2025 cover"],
+  "length": {
+    "summaryMinWords": 5,
+    "summaryMaxWords": 60,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

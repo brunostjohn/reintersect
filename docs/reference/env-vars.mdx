@@ -74,6 +74,7 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `AI_KEY` | AI provider key. |
 | `AI_SUMMARY_MODEL` | AI summary model name. |
 | `AI_ASSET_CAPTION_MODEL` | Worker. OpenRouter model that captions and transcribes image attachments for the `assets` search index. Defaults to `google/gemini-3.5-flash-lite`. |
+| `AI_DOCUMENT_SUMMARY_MODEL` | Worker. OpenRouter model that writes the `summarize-document` summary of a file with parts. Defaults to `google/gemini-3.5-flash-lite`. Documents of at most 1 KiB of text are summarised locally and never reach it. |
 | `ASSET_CAPTIONING_ENABLED` | Worker boolean kill switch for asset captioning. When `false`, images still get thumbnails but store an empty caption and OCR text. Captioning is also skipped under `IN_PLAYWRIGHT`. Defaults to `true`. |
 | `DECISION_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, decision pipeline jobs remain queued without consumers. Defaults to `true`. The E2E stack pins it to `false`, and an inherited value does not override that, so a Playwright run never bills a decision generation. |
 | `AGENT_MEMORY_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, agent memory jobs remain queued without consumers. It is an operations kill switch, never a product toggle. Defaults to `true`. The E2E stack pins it to `false`, and an inherited value does not override that, so a Playwright run never bills a memory generation. |

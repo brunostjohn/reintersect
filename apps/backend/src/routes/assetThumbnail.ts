@@ -1,6 +1,12 @@
 import { RateLimiter } from "@effect/experimental";
 import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
+import {
+  attachmentVariantKey,
+  isTransformableMimeType,
+  LADDER_REVISION,
+  modelInputWidth,
+} from "@reintersect/effect/imageVariants";
 import { S3Service } from "@reintersect/effect/services";
 import { AssetThumbnailSigningSecret, verifyAssetThumbnailToken } from "@reintersect/effect/utils";
 import { Duration, Effect, Option } from "effect";
@@ -44,16 +50,40 @@ const serveAssetThumbnail = Effect.gen(function* () {
 
   if (exceeded) return rateLimited;
 
-  const thumbnailKey = yield* db.fileUpload
+  const file = yield* db.fileUpload
     .findFirst({
-      where: {
-        id: fileUploadId,
-        status: "Uploaded",
-        OR: [{ mimeType: { startsWith: "image/" } }, { mimeType: { startsWith: "video/" } }],
+      where: { id: fileUploadId, status: "Uploaded" },
+      select: {
+        mimeType: true,
+        width: true,
+        transformStatus: true,
+        transformRevision: true,
+        derivative: { select: { thumbnailKey: true } },
+        member: { select: { organizationId: true } },
       },
-      include: { derivative: true },
     })
-    .pipe(Effect.andThen((file) => Option.fromNullable(file?.derivative?.thumbnailKey)));
+    .pipe(Effect.andThen(Option.fromNullable));
+  const thumbnailKey = yield* Option.fromNullable(file.derivative?.thumbnailKey).pipe(
+    Option.orElse(() =>
+      Option.fromNullable(file.width).pipe(
+        Option.filter(
+          (width) =>
+            width > 0 &&
+            isTransformableMimeType(file.mimeType) &&
+            file.transformStatus === "Completed" &&
+            file.transformRevision === LADDER_REVISION,
+        ),
+        Option.map((width) =>
+          attachmentVariantKey({
+            orgId: file.member.organizationId,
+            fileUploadId,
+            width: modelInputWidth(width),
+            format: "jpeg",
+          }),
+        ),
+      ),
+    ),
+  );
 
   const bytes = yield* readFile({ bucket: "aphrodite", key: thumbnailKey });
 

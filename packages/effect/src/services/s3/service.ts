@@ -1,5 +1,6 @@
 import type {
   AgentAttachmentObjectMetadata,
+  ContentDispositionType,
   CopyAgentAttachmentOptions,
   CreateAgentAttachmentUploadOptions,
   CreatePutObjectCommandOptions,
@@ -47,8 +48,10 @@ const agentAttachmentsBucketForStage = (appStage: string) => {
 export const AGENT_ATTACHMENT_URL_EXPIRY_SECONDS = 60 * 5;
 
 export interface GetAgentAttachmentOptions {
+  readonly disposition?: ContentDispositionType;
   readonly expiresIn?: number;
   readonly fileName?: string;
+  readonly responseContentType?: string;
 }
 
 /**
@@ -63,7 +66,7 @@ export interface GetAgentAttachmentOptions {
  *   *after* `filename=` so legacy clients that don't understand `filename*` fall
  *   back gracefully.
  */
-const buildContentDisposition = (fileName: string): string => {
+const buildContentDisposition = (fileName: string, type: ContentDispositionType): string => {
   // Strip control chars (incl. CR/LF — header-injection vector) and replace
   // any unsafe quoted-string chars in the ASCII fallback.
   const ascii = fileName
@@ -78,7 +81,7 @@ const buildContentDisposition = (fileName: string): string => {
     /['()*]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
   );
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${extended}`;
+  return `${type}; filename="${ascii}"; filename*=UTF-8''${extended}`;
 };
 
 export const createPutObjectCommand = Effect.fn("s3.createPutObjectCommand")(function* ({
@@ -298,6 +301,8 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       expireIn = 60 * 60 * 24 * 6,
       fileName,
       cacheControl,
+      disposition = "attachment",
+      responseContentType,
     }: GetFileOptions<string>) {
       const resolvedKey = yield* Option.fromNullable(key).pipe(
         Effect.filterOrFail(
@@ -321,8 +326,9 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
                 Key: resolvedKey,
                 ResponseCacheControl: cacheControl,
                 ResponseContentDisposition: fileName
-                  ? buildContentDisposition(fileName)
+                  ? buildContentDisposition(fileName, disposition)
                   : undefined,
+                ResponseContentType: responseContentType,
               }),
             catch: (error) =>
               new S3Error({
@@ -555,8 +561,9 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
         Bucket: agentAttachmentsBucket,
         Key: key,
         ResponseContentDisposition: options?.fileName
-          ? buildContentDisposition(options.fileName)
+          ? buildContentDisposition(options.fileName, options.disposition ?? "attachment")
           : undefined,
+        ResponseContentType: options?.responseContentType,
       });
 
       return yield* Effect.tryPromise({

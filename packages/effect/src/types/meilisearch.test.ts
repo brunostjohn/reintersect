@@ -1,5 +1,11 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { MEILISEARCH_INDEX_DEFINITIONS, type MeiliIndexName } from "./meilisearch";
+import {
+  type AssetPartsIndexDocument,
+  AssetPartsIndexDocumentSchema,
+  MEILISEARCH_INDEX_DEFINITIONS,
+  type MeiliIndexName,
+} from "./meilisearch";
 
 const DOCUMENT_PREFIX = "Represent the document for retrieval: ";
 
@@ -299,5 +305,78 @@ describe("Meilisearch index definitions", () => {
     expect(fragments.image?.value).toEqual({
       content: [{ type: "image_url", image_url: "{{doc.thumbnailUrl}}" }],
     });
+  });
+
+  it("searches asset summaries and returns both summary lengths", () => {
+    const assets = MEILISEARCH_INDEX_DEFINITIONS.find((definition) => definition.name === "assets");
+
+    if (!assets) throw new Error("Missing assets index definition");
+
+    expect(assets.settings.searchableAttributes).toEqual([
+      "fileName",
+      "caption",
+      "summaryShort",
+      "summary",
+      "ocrText",
+      "extractedText",
+    ]);
+    expect(assets.settings.displayedAttributes).toContain("summary");
+    expect(assets.settings.displayedAttributes).toContain("summaryShort");
+  });
+
+  it("filters asset parts by the asset readership without hydrating their file", () => {
+    const assetParts = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "assetParts",
+    );
+    const assets = MEILISEARCH_INDEX_DEFINITIONS.find((definition) => definition.name === "assets");
+
+    if (!(assetParts && assets)) throw new Error("Missing asset index definitions");
+
+    expect(assetParts.settings.filterableAttributes).toEqual([
+      ...assets.settings.filterableAttributes.slice(0, 1),
+      "fileUploadId",
+      ...assets.settings.filterableAttributes.slice(1),
+    ]);
+    expect(assetParts.settings.searchableAttributes).toEqual(["label", "text", "fileName"]);
+    expect(assetParts.settings.sortableAttributes).toEqual(["createdAt", "index"]);
+    expect(assetParts.settings.foreignKeys).toBeUndefined();
+    expect(textDocumentTemplate("assetParts")).toBe(
+      `${DOCUMENT_PREFIX}{{doc.label}} of {{doc.fileName}}: {{doc.text | truncatewords: 500}}`,
+    );
+  });
+});
+
+describe("AssetPartsIndexDocumentSchema", () => {
+  const part: AssetPartsIndexDocument = {
+    id: "upload-1:3",
+    fileUploadId: "upload-1",
+    orgId: "org-1",
+    kind: "page",
+    index: 2,
+    number: 3,
+    label: "Page 3",
+    fileName: "report.pdf",
+    mimeType: "application/pdf",
+    text: "Quarterly revenue grew.",
+    source: "post",
+    teamId: "team-1",
+    postId: "post-1",
+    sharedWithMembers: [],
+    sharedWithCircles: ["team-2"],
+    authorMemberId: "member-1",
+    createdAt: 1_790_000_000_000,
+  };
+
+  it("round-trips a part document", () => {
+    const encoded = Schema.encodeSync(AssetPartsIndexDocumentSchema)(part);
+
+    expect(Schema.decodeUnknownSync(AssetPartsIndexDocumentSchema)(encoded)).toEqual(part);
+  });
+
+  it("rejects an unknown part kind and a fractional page number", () => {
+    const decode = Schema.decodeUnknownSync(AssetPartsIndexDocumentSchema);
+
+    expect(() => decode({ ...part, kind: "chapter" })).toThrow();
+    expect(() => decode({ ...part, number: 2.5 })).toThrow();
   });
 });

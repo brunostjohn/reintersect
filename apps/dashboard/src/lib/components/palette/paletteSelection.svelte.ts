@@ -11,6 +11,7 @@ import { resolve } from "$app/paths";
 import { useStartAgentConversation } from "$lib/components/agents/hooks/useStartAgentConversation.svelte";
 import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
 import { useZeroMutation } from "$lib/components/zero";
+import { assetDestination, conversationPath } from "$lib/search/assetDestination";
 import { openUrlInNewContext } from "$lib/utils";
 import { paletteState } from "./paletteState.svelte";
 
@@ -19,31 +20,44 @@ export interface SelectResultOptions {
   phase: PalettePhase;
 }
 
-const conversationPath = (circleSlug: string, postId: string) =>
-  resolve(`/circles/${circleSlug}/conversation/${postId}`);
+const PAGED_PART_KINDS: ReadonlySet<string> = new Set(["page", "slide"]);
 
-const fileDestination = ({
+const videoDestination = ({
   id,
-  assetKind,
   postId,
   circleSlug,
   commentId,
   commentParentId,
   conversationId,
+  part,
 }: FileSearchResult) => {
+  const momentMs = part?.kind === "segment" ? (part.startMs ?? 0) : undefined;
+  const search = videoMomentSearch({ fileUploadId: id, timeMs: momentMs ?? 0 });
+
   if (postId && circleSlug) {
-    const path = conversationPath(circleSlug, postId);
-    const search = assetKind === "video" ? videoMomentSearch({ fileUploadId: id, timeMs: 0 }) : "";
     const hash = commentId
       ? formatReplyPermalinkHash({ replyId: commentId, parentReplyId: commentParentId })
       : "";
 
-    return `${path}${search}${hash}`;
+    return `${conversationPath(circleSlug, postId)}${search}${hash}`;
   }
-  if (conversationId) return resolve(`/agents/${conversationId}`);
+  if (conversationId) {
+    const path = resolve(`/agents/${conversationId}`);
+
+    return momentMs === undefined ? path : `${path}${search}`;
+  }
 
   return undefined;
 };
+
+const fileDestination = (result: FileSearchResult) =>
+  result.assetKind === "video" || result.part?.kind === "segment"
+    ? videoDestination(result)
+    : assetDestination({
+        ...result,
+        page:
+          result.part && PAGED_PART_KINDS.has(result.part.kind) ? result.part.number : undefined,
+      });
 
 export const destinationOf = (result: SearchResult) =>
   Match.value(result).pipe(

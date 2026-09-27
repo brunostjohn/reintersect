@@ -52,7 +52,7 @@ const videoMomentToken = (value: unknown) =>
   Option.match(Schema.decodeUnknownOption(VideoMomentTokenAttrs)(value), {
     onNone: () => "",
     onSome: ({ assetId, timeMs, label }) =>
-      `<VideoMoment ${jsxAttributes({ assetId, time: String(Math.floor(timeMs / 1000)), ...(label ? { label } : {}) })} />`,
+      `<AssetRef ${jsxAttributes({ assetId, time: String(Math.floor(timeMs / 1000)), ...(label ? { label } : {}) })} />`,
   });
 
 const mentionToken = (attrs: JSONContent["attrs"]) => {

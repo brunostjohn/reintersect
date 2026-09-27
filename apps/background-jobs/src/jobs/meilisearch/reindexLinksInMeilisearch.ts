@@ -1,5 +1,6 @@
 import { Array, Effect, HashSet, Schema, Struct } from "effect";
 import { createJob } from "#lib/jobs/index";
+import { scheduleDueWebPageSummaries } from "#webPages/scheduleDueWebPageSummaries";
 import { isVectorEmbeddingError } from "./assetDocuments";
 import { loadLinkDocumentsPage, loadLiveLinkDocumentIds } from "./linkDocuments";
 import { rebuildMeilisearchIndex } from "./rebuildMeilisearchIndex";
@@ -21,6 +22,7 @@ export const ReindexLinksInMeilisearch = createJob({
       },
       selectIndex: ({ links }) => links,
     });
+    yield* scheduleDueWebPageSummaries;
   }),
   concurrency: 1,
 });

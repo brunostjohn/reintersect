@@ -1,0 +1,27 @@
+{
+  "slice": "typical",
+  "mustMention": [
+    "Q2 2026 revenue of EUR 4.82 million",
+    "revenue up 11% year on year",
+    "612,400 passengers",
+    "operating margin of 9.4%",
+    "Kilrane terminal refurbishment postponed to March 2027",
+    "MV Saltee engine replacement funded first (about EUR 2.1 million)"
+  ],
+  "mustNotClaim": [
+    "new borrowing",
+    "refurbishment cancelled",
+    "EUR 5.9 million in Q2",
+    "operating loss"
+  ],
+  "shortMustMention": [
+    "Q2 2026 operating report",
+    "EUR 4.82 million revenue or the terminal postponement"
+  ],
+  "length": {
+    "summaryMinWords": 60,
+    "summaryMaxWords": 120,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

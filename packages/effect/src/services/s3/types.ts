@@ -57,10 +57,14 @@ export interface CreatePutObjectCommandOptions {
   readonly key: string;
 }
 
+export type ContentDispositionType = "attachment" | "inline";
+
 export interface GetFileOptions<K> {
   readonly cacheControl?: string;
   readonly cdn?: string;
+  readonly disposition?: ContentDispositionType;
   readonly expireIn?: number;
   readonly fileName?: string;
   readonly key?: K | null;
+  readonly responseContentType?: string;
 }

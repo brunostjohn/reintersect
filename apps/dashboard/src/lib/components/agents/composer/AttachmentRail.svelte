@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { ComposerAttachment, ComposerAttachments } from "./composerAttachments.svelte";
-  import FileIcon from "@lucide/svelte/icons/file";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import VideoIcon from "@lucide/svelte/icons/video";
   import XIcon from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { formatVideoTimestamp } from "@reintersect/effect/schema/videoMoments";
   import { Button } from "@reintersect/ui";
+  import { FileTypeIcon, FileTypeTag } from "@reintersect/ui/file-type-icon";
   import { flip } from "svelte/animate";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { attachmentTypeLabel, formatAttachmentSize } from "$lib/components/agents/model";
@@ -169,10 +169,21 @@
                 title={tileTitle(attachment)}
               >
                 <div class="bg-background/70 grid size-9 shrink-0 place-items-center rounded-lg">
-                  <FileIcon class="text-muted-foreground size-4" />
+                  <FileTypeIcon
+                    fileName={attachment.fileName}
+                    mimeType={attachment.mimeType}
+                    size={16}
+                  />
                 </div>
                 <div class="min-w-0 flex-1">
-                  <div class="truncate text-[13px] font-medium">{attachment.fileName}</div>
+                  <div class="flex min-w-0 items-center">
+                    <div class="truncate text-[13px] font-medium">{attachment.fileName}</div>
+                    <FileTypeTag
+                      fileName={attachment.fileName}
+                      mimeType={attachment.mimeType}
+                      class="ml-1.5"
+                    />
+                  </div>
                   {#if failed}
                     <div class="text-destructive text-[11px]">
                       {m.common_status_upload_failed()}

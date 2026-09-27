@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Drizzle, MeilisearchService, RedisClientService } from "@reintersect/effect/services";
 import { type Context, type Duration, Effect, Layer, Schema } from "effect";
 import { vi } from "vitest";
-import { meilisearchTokenKey } from "#meilisearchTokens";
+import { MEILISEARCH_SEARCH_RULES_VERSION, meilisearchTokenKey } from "#meilisearchTokens";
 import { CurrentOrgAndMember } from "#middleware/org/definition";
 import { GetMeilisearchJWT } from "#routes/member";
 
@@ -35,7 +35,7 @@ vi.mock("#marketing/scheduling", async () => {
 const MEMBER_ID = "member_1";
 const ORG_ID = "org_1";
 const LEGACY_TOKEN_KEY = `reintersect::{meilisearchTokens}::${MEMBER_ID}`;
-const PREVIOUS_VERSION_TOKEN_KEY = `reintersect::{meilisearchTokens}::v3::${MEMBER_ID}`;
+const PREVIOUS_VERSION_TOKEN_KEY = `reintersect::{meilisearchTokens}::v${MEILISEARCH_SEARCH_RULES_VERSION - 1}::${MEMBER_ID}`;
 
 const SearchRulesPayload = Schema.parseJson(
   Schema.Struct({
@@ -137,13 +137,13 @@ describe("GetMeilisearchJWT search rules versioning", () => {
     }),
   );
 
-  it.effect("ignores a token cached before the links rule existed", () =>
+  it.effect("ignores a token cached before the links and asset parts rules existed", () =>
     Effect.gen(function* () {
       const redisStub = createRedisStub([[PREVIOUS_VERSION_TOKEN_KEY, "stale-token"]]);
 
       const { token } = yield* GetMeilisearchJWT().pipe(Effect.provide(infraStub(redisStub)));
 
-      expect(meilisearchTokenKey(MEMBER_ID)).toContain("::v4::");
+      expect(meilisearchTokenKey(MEMBER_ID)).toContain(`::v${MEILISEARCH_SEARCH_RULES_VERSION}::`);
       expect(redisStub.reads).toEqual([meilisearchTokenKey(MEMBER_ID)]);
       expect(token).not.toBe("stale-token");
     }),

@@ -1,0 +1,24 @@
+{
+  "slice": "long",
+  "mustMention": [
+    "Tidewater Sync Protocol version 2.3 draft specification",
+    "replaces whole-document snapshot uploads from 2.2 with operation logs",
+    "WebSocket transport with CBOR frames up to 256 KiB",
+    "conflict rules such as delete winning over concurrent formatting and last-writer-wins moves",
+    "compaction increments an epoch and stale clients are rejected",
+    "phased rollout from October 2026 to January 2027"
+  ],
+  "mustNotClaim": [
+    "version 3",
+    "table-structure conflicts are resolved",
+    "finalised specification",
+    "2.2 clients are no longer supported"
+  ],
+  "shortMustMention": ["sync protocol specification", "operation logs"],
+  "length": {
+    "summaryMinWords": 60,
+    "summaryMaxWords": 120,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

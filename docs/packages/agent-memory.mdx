@@ -50,7 +50,7 @@ tables, of which five are excluded from Zero:
 | `AgentMemory` | One fact: scope columns, `scopeKey`, `kind`, `text`, `salience`, `contentHash`, supersession and forget tombstones, the usage counters `lastUsedAt`, `useCount` and `recentUses`, `repositoryAvailable`, `extractionVersion`. |
 | `AgentMemory.dueAt` | When a `commitment` or `work_state` fact comes due, null when nothing about the fact is dated. |
 | `AgentMemory.tag` | The one behavioural label a fact can carry, `answer_style`, null on every other fact. |
-| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, coding session, post, reply, decision, or connected tool it cites. A `connector` row carries `externalRef` (`github:pr:<owner>/<repo>#<n>`, `linear:issue:<identifier>` or `granola:meeting:<noteId>:<yyyy-mm-dd>`), `externalUrl` and `connectorResourceId` instead of a local id, and `sourceKey` reads `connector:<externalRef>:<eventId>`. |
+| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, coding session, post, reply, decision, or connected tool it cites. A `connector` row carries `externalRef` (`github:pr:<owner>/<repo>#<n>`, `linear:issue:<identifier>` or `granola:meeting:<noteId>:<yyyy-mm-dd>`), `externalUrl` and `connectorResourceId` instead of a local id, and `sourceKey` reads `connector:<externalRef>:<eventId>`. A `fileUpload` row cites a document: it carries `fileUploadId` plus the post, reply, or agent conversation the file was shared in, its `sourceKey` reads `fileUpload:<fileUploadId>:r<revision>`, retrieval labels it "Document" with the `document` link kind, and its permalink is the carrying post, reply, or conversation. |
 | `AgentMemoryEntity` | One named thing a fact is about: `name` as the text spells it, `normalizedName`, `type`, and `memberId` when the name resolved to a member. |
 | `AgentMemoryRelation` | One triple between two of a fact's entities: `subjectName`, `relation`, `objectName` with their normalised forms, plus its own `supersededAt` and `forgottenAt`. |
 | `AgentMemoryScopeProfile` | The narrative profile per scope, with `factsRevision` and `summarizedRevision` for the refresh CAS and `summarizedAt` for when the summary was last written. |
@@ -974,8 +974,9 @@ said anything, and the fact that somebody reacted is never written into a memory
 
 `versions.ts` exports `EXTRACTION_PROMPT_VERSION`, `PROFILE_PROMPT_VERSION`, and the composed
 `MEMORY_PIPELINE_VERSION`. Both use a dated `YYYY-MM-DD.N` format and are pinned by a test. The
-extraction prompt is at `2026-09-25.1`, which added `## Emoji and reactions` (the previous
-`2026-09-24.4` added `## Attachments a person shared`), and the profile prompt at `2026-09-16.1`. Bump the stage version whenever its persisted contract changes:
+extraction prompt is at `2026-09-26.1`, which changed the attachment block a document reaches the
+model through to its `summary:` and `document summary:` lines (the previous `2026-09-25.1` added
+`## Emoji and reactions`, and `2026-09-24.4` added `## Attachments a person shared`), and the profile prompt at `2026-09-16.1`. Bump the stage version whenever its persisted contract changes:
 `extractionVersion` is stored on every row and on the cursor, so the version is what tells you which
 prompt produced a fact.
 

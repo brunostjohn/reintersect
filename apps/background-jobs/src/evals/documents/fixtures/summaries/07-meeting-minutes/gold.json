@@ -1,0 +1,18 @@
+{
+  "slice": "typical",
+  "mustMention": [
+    "Parents' Association committee meeting on 10 September 2026",
+    "Halloween disco on 24 October with EUR 5 tickets",
+    "playground fund at EUR 4,100 of a EUR 12,000 target",
+    "Sinead Walsh to draft a council grant application (deadline 15 November)",
+    "next meeting on 8 October 2026"
+  ],
+  "mustNotClaim": ["meetings moved to Tuesdays", "grant was awarded", "EUR 12,000 raised"],
+  "shortMustMention": ["committee meeting minutes", "Halloween disco or playground fund"],
+  "length": {
+    "summaryMinWords": 60,
+    "summaryMaxWords": 120,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

@@ -14,6 +14,7 @@ import type {
 } from "./types";
 import { m } from "@reintersect/copy/messages";
 import { hasActorIdentitySource } from "@reintersect/effect/clientUtils";
+import { filePreviewKind } from "@reintersect/effect/types";
 import { queries } from "@reintersect/zero";
 import { SEARCH_TERM_MAX_LENGTH } from "@reintersect/zero/helpers";
 import { Match, Option } from "effect";
@@ -190,13 +191,10 @@ export const agentConversationResultOf = (
   lastMessageAt: conversation.lastMessageAt,
 });
 
-const assetKindOf = (mimeType: string): AssetKind => {
-  if (mimeType.startsWith("image/")) return "image";
-  if (mimeType === "application/pdf") return "pdf";
-  if (mimeType.startsWith("text/")) return "text";
-  if (mimeType.toLowerCase().startsWith("video/")) return "video";
+const assetKindOf = ({ fileName, mimeType }: FileSource): AssetKind => {
+  const kind = filePreviewKind({ fileName, mimeType });
 
-  return "other";
+  return kind === "other" && mimeType.toLowerCase().startsWith("video/") ? "video" : kind;
 };
 
 export const fileResultOf = (
@@ -218,7 +216,7 @@ export const fileResultOf = (
     title: file.fileName,
     context: team?.name ?? AGENT_CHAT_CONTEXT,
     mimeType: file.mimeType,
-    assetKind: assetKindOf(file.mimeType),
+    assetKind: assetKindOf(file),
     caption: null,
     postId,
     commentId,

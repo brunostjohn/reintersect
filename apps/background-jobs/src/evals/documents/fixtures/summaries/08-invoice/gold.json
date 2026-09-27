@@ -1,0 +1,17 @@
+{
+  "slice": "sparse",
+  "mustMention": [
+    "invoice INV-20931 from Northgate Print & Sign to Fernhill Climbing Centre",
+    "total due EUR 916.35 including 23% VAT",
+    "due 16 October 2026",
+    "items include vinyl wall banners and 40 route marker signs"
+  ],
+  "mustNotClaim": ["EUR 745.00 total due", "paid in full", "overdue"],
+  "shortMustMention": ["invoice", "EUR 916.35"],
+  "length": {
+    "summaryMinWords": 35,
+    "summaryMaxWords": 120,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

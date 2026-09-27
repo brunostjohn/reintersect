@@ -3,7 +3,9 @@ import { HttpLayerRouter } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
+import { REINTERSECT_ORG_ID } from "@reintersect/database/seedIds";
 import { GenericS3ErrorCause, MissingObjectCause, S3Error } from "@reintersect/effect/errors";
+import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
 import { S3Service } from "@reintersect/effect/services";
 import { assetThumbnailPath, assetThumbnailToken } from "@reintersect/effect/utils";
 import {
@@ -46,6 +48,13 @@ const createImageWithThumbnail = Effect.fn("test.createImageWithThumbnail")(func
 
   return file;
 });
+
+const createRenderedPdf = (overrides: Parameters<typeof createFileUpload>[0] = {}) =>
+  createFileUpload({
+    transformStatus: "Completed",
+    transformRevision: LADDER_REVISION,
+    ...overrides,
+  });
 
 const makeThumbnailClient = Effect.fn("test.makeThumbnailClient")(function* (
   read: Effect.Effect<Uint8Array, S3Error> = Effect.succeed(THUMBNAIL_BYTES),
@@ -146,14 +155,52 @@ describe("asset thumbnail route", () => {
   );
 
   it.scoped(
-    "never serves a thumbnail for a non-media upload",
+    "serves the jpeg rung of a completed PDF render",
     Effect.fn(function* () {
-      const db = yield* PrismaService;
       const client = yield* makeThumbnailClient();
 
-      const file = yield* createFileUpload();
-      yield* db.fileUploadDerivative.create({
-        data: { fileUploadId: file.id, thumbnailKey: `thumbnails/${createId()}.jpg` },
+      const wide = yield* createRenderedPdf({ width: 2480 });
+      const narrow = yield* createRenderedPdf({ width: 900 });
+      const wideResponse = yield* client.get(signedPath(wide.id));
+      const narrowResponse = yield* client.get(signedPath(narrow.id));
+
+      expect(wideResponse.status).toBe(200);
+      expect(wideResponse.headers.get("content-type")).toBe("image/jpeg");
+      expect(narrowResponse.status).toBe(200);
+      expect(yield* client.reads).toEqual([
+        `${REINTERSECT_ORG_ID}/variants/${wide.id}/w1536.jpeg`,
+        `${REINTERSECT_ORG_ID}/variants/${narrow.id}/w900.jpeg`,
+      ]);
+    }, Effect.provide(createTestLayer())),
+  );
+
+  it.scoped(
+    "returns not found for a PDF whose render is pending or from an older ladder",
+    Effect.fn(function* () {
+      const client = yield* makeThumbnailClient();
+
+      const pending = yield* createRenderedPdf({ width: 1200, transformStatus: "Pending" });
+      const stale = yield* createRenderedPdf({ width: 1200, transformRevision: 0 });
+      const pendingResponse = yield* client.get(signedPath(pending.id));
+      const staleResponse = yield* client.get(signedPath(stale.id));
+
+      expect(pendingResponse.status).toBe(404);
+      expect(staleResponse.status).toBe(404);
+      expect(yield* client.reads).toEqual([]);
+    }, Effect.provide(createTestLayer())),
+  );
+
+  it.scoped(
+    "never renders a thumbnail key for a completed non-transformable upload",
+    Effect.fn(function* () {
+      const client = yield* makeThumbnailClient();
+
+      const file = yield* createFileUpload({
+        fileName: "memo.mp3",
+        mimeType: "audio/mpeg",
+        width: 1200,
+        transformStatus: "Completed",
+        transformRevision: LADDER_REVISION,
       });
       const response = yield* client.get(signedPath(file.id));
 

@@ -1,0 +1,17 @@
+{
+  "slice": "tabular",
+  "mustMention": [
+    "export of 40 customer support tickets from early September 2026 (1 to 7 September)",
+    "columns include channel, category, priority, status, first response time and CSAT",
+    "login is the most common category",
+    "most tickets are resolved with a few still open"
+  ],
+  "mustNotClaim": ["1,000 tickets", "all tickets are resolved", "average CSAT of 5"],
+  "shortMustMention": ["support ticket export", "40 tickets"],
+  "length": {
+    "summaryMinWords": 60,
+    "summaryMaxWords": 120,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

@@ -4,6 +4,7 @@ import { Array, Option, pipe } from "effect";
 
 const SEARCH_RANKING_SCORE_THRESHOLD = 0.1;
 const SEARCH_SEMANTIC_RATIO = 0.5;
+const PART_EXCERPT_WORDS = 60;
 
 interface BuildSearchQueriesOptions {
   readonly circleIds: ReadonlyArray<string>;
@@ -51,7 +52,25 @@ const fileFilter = ({ circleIds, memberId, orgId }: FileFilterOptions) => {
 
 const peopleFilter = (orgId: string) => `orgId = ${JSON.stringify(orgId)} AND deactivated = false`;
 
-export const buildSearchQueries = ({
+const partSearchQuery = ({
+  circleIds,
+  keywordOnly,
+  memberId,
+  orgId,
+  query,
+}: BuildSearchQueriesOptions) => ({
+  indexUid: "assetParts",
+  q: query,
+  filter: fileFilter({ circleIds, memberId, orgId }),
+  distinct: "fileUploadId",
+  rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
+  attributesToCrop: ["text"],
+  cropLength: PART_EXCERPT_WORDS,
+  attributesToRetrieve: ["fileUploadId", "id", "kind", "label", "number", "startMs"],
+  ...hybrid(EMBEDDER_NAME_BY_INDEX.assetParts, keywordOnly),
+});
+
+const indexSearchQueries = ({
   circleIds,
   keywordOnly,
   kinds,
@@ -169,3 +188,11 @@ export const buildSearchQueries = ({
       });
     }),
   );
+
+export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
+  const queries = indexSearchQueries(options);
+
+  return Array.contains(options.kinds, "file")
+    ? Array.append(queries, partSearchQuery(options))
+    : queries;
+};

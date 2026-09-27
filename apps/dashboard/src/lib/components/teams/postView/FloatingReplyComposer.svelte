@@ -131,7 +131,13 @@
   style:width="{bounds?.width ?? 0}px"
   style:visibility={bounds ? "visible" : "hidden"}
 >
-  <div class="composer-content pointer-events-none shrink-0" bind:this={ref} {@attach measure}>
+  <div
+    data-lightbox-chrome="down"
+    class="composer-content pointer-events-none shrink-0"
+    style:--lightbox-exit="calc(100lvh - {bounds?.bottom ?? 0}px)"
+    bind:this={ref}
+    {@attach measure}
+  >
     <section
       aria-label={m.circles_reply_composer_label()}
       data-testid="post-floating-composer"

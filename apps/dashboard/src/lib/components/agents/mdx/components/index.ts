@@ -1,3 +1,4 @@
+export { default as MdxAssetRef } from "./MdxAssetRef.svelte";
 export { default as MdxBadge } from "./MdxBadge.svelte";
 export { default as MdxButton } from "./MdxButton.svelte";
 export { default as MdxCallout } from "./MdxCallout.svelte";

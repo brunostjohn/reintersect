@@ -223,6 +223,22 @@ describe("hitsToResults per index", () => {
     });
   });
 
+  it("decodes a document asset kind", () => {
+    const documentHit: Hit = {
+      ...assetHit,
+      id: "asset-2",
+      kind: "document",
+      fileName: "brief.docx",
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    };
+
+    expect(adapt(documentHit, "assets")).toMatchObject({
+      key: "file:asset-2",
+      title: "brief.docx",
+      assetKind: "document",
+    });
+  });
+
   it("adapts a link keyed by its connector resource", () => {
     expect(adapt(linkHit, "links")).toEqual({
       key: "link:resource-1",
@@ -475,5 +491,86 @@ describe("hitsToResults", () => {
     });
 
     expect(results.map((result) => result.key)).toEqual(["post:post-1", "circle:circle-1"]);
+  });
+
+  const partHit = (overrides: Partial<Hit>): Hit => ({
+    id: "asset-3_2",
+    fileUploadId: "asset-3",
+    kind: "page",
+    number: 3,
+    label: "Page 3",
+    fileName: "pricing.pdf",
+    mimeType: "application/pdf",
+    source: "post",
+    teamId: "circle-1",
+    postId: "post-1",
+    _formatted: { text: "  …the team tier moves to annual billing…  " },
+    _federation: { indexUid: "assetParts", queriesPosition: 1, weightedRankingScore: 0.7 },
+    ...overrides,
+  });
+
+  it("adapts a part hit into its file with the part and its excerpt", () => {
+    const [result] = hitsToResults({
+      hits: [partHit({})],
+      circles: new Map([["circle-1", { slug: "launch", name: "Launch" }]]),
+    });
+
+    expect(result).toEqual({
+      key: "file:asset-3",
+      kind: "file",
+      id: "asset-3",
+      title: "pricing.pdf",
+      context: "Launch",
+      mimeType: "application/pdf",
+      assetKind: "pdf",
+      caption: null,
+      postId: "post-1",
+      commentId: undefined,
+      commentParentId: undefined,
+      conversationId: undefined,
+      circleSlug: "launch",
+      circleName: "Launch",
+      part: { kind: "page", number: 3, label: "Page 3" },
+      meiliScore: 0.7,
+      snippet: [{ text: "…the team tier moves to annual billing…", highlighted: false }],
+    });
+  });
+
+  it("keeps one row per file, the best part and the file hit's own fields", () => {
+    const results = hitsToResults({
+      hits: [
+        partHit({}),
+        postHit,
+        partHit({
+          id: "asset-3_6",
+          number: 7,
+          label: "Page 7",
+          _federation: { indexUid: "assetParts", queriesPosition: 1, weightedRankingScore: 0.4 },
+        }),
+        {
+          ...assetHit,
+          id: "asset-3",
+          kind: "pdf",
+          fileName: "pricing.pdf",
+          mimeType: "application/pdf",
+          caption: "Pricing review",
+          thumbnailUrl: "https://thumbs/asset-3.webp",
+          _federation: { indexUid: "assets", queriesPosition: 0, weightedRankingScore: 0.5 },
+        },
+      ],
+    });
+
+    expect(results.map((result) => result.key)).toEqual(["file:asset-3", "post:post-1"]);
+    expect(results[0]).toMatchObject({
+      caption: "Pricing review",
+      thumbnailUrl: "https://thumbs/asset-3.webp",
+      part: { kind: "page", number: 3, label: "Page 3" },
+      meiliScore: 0.7,
+      snippet: [{ text: "…the team tier moves to annual billing…", highlighted: false }],
+    });
+  });
+
+  it("drops a part hit with an unknown part kind", () => {
+    expect(hitsToResults({ hits: [partHit({ kind: "chapter" })] })).toEqual([]);
   });
 });

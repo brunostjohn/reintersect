@@ -180,3 +180,19 @@ describe("document image galleries", () => {
     ).toBeUndefined();
   });
 });
+
+describe("opening a file by id", () => {
+  it("opens a registered upload by the file id resolved from its source", () => {
+    const gallery = new ImageGallery("read_only");
+    const element = document.createElement("div");
+    document.body.append(element);
+    gallery.attach(() => ({ src: "file1", width: 20, height: 10 }))(element);
+    flushSync();
+
+    expect(gallery.hasFile("file1")).toBe(true);
+    expect(gallery.find({ fileId: "file1" })?.element).toBe(element);
+    expect(gallery.openDocument({ fileId: "file2" })).toBe(false);
+    expect(gallery.openDocument({ fileId: "file1" })).toBe(true);
+    expect(gallery.request).toMatchObject({ opener: element, keyboard: false, scope: "images" });
+  });
+});

@@ -27,7 +27,9 @@ import {
   BackfillVideoFileNodesRpc,
   CountLegacyVideoFileNodesRpc,
   EnqueueImageTransformBackfill,
+  EnqueuePageRenderBackfill,
   GetImageTransformBacklog,
+  GetPageRenderBacklog,
   GetWaitlist,
   RetryFailedVideoIngestsRpc,
 } from "#rpcs/index";
@@ -36,13 +38,17 @@ import { CodingRuntimeSchedulerLive } from "#services/codingRuntimeScheduler";
 import { CronSchedulerLive } from "#services/cronScheduler";
 import { CustomEmojiCaptionSchedulerLive } from "#services/customEmojiCaptionScheduler";
 import { DecisionPipelineSchedulerLive } from "#services/decisionPipeline";
+import { DocumentSummarySchedulerLive } from "#services/documentSummaryScheduler";
 import { GenerationSchedulerLive } from "#services/generationScheduler";
 import { SharpImageTransformLive } from "#services/imageTransform";
 import { ImageTransformSchedulerLive } from "#services/imageTransformScheduler";
 import { NotificationsOnWorker } from "#services/index";
 import { MarketingSchedulerLive } from "#services/marketingScheduler";
+import { PageRenderLive } from "#services/pageRender";
+import { PageRenderBackfillSchedulerLive } from "#services/pageRenderBackfillScheduler";
 import { QueuedMessageSchedulerLive } from "#services/queuedMessageScheduler";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
+import { WebPageSummarySchedulerLive } from "#services/webPageSummaryScheduler";
 import { runWorkerMain } from "#shutdown";
 import { VideoSchedulerLive } from "#videos/videoScheduler";
 
@@ -96,8 +102,14 @@ const JobSchedulingLive = Layer.mergeAll(
   ConnectorSchedulerLive,
   ImageTransformSchedulerLive,
   CustomEmojiCaptionSchedulerLive,
+  DocumentSummarySchedulerLive,
+  WebPageSummarySchedulerLive,
+  PageRenderBackfillSchedulerLive,
   VideoSchedulerLive,
 ).pipe(Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)));
+const PageRenderWorkerLive = PageRenderLive.pipe(
+  Layer.provide(Layer.merge(MainLive, SharpImageTransformLive)),
+);
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(
     MainLive.pipe(
@@ -105,6 +117,7 @@ const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
       Layer.merge(Notifications.Default),
       Layer.merge(NotificationsOnWorker.Default),
       Layer.merge(SharpImageTransformLive),
+      Layer.merge(PageRenderWorkerLive),
       Layer.merge(JobSchedulingLive),
     ),
   ),
@@ -130,6 +143,8 @@ const RetoolRpcLive = Layer.mergeAll(
   RetryFailedVideoIngestsRpc.layer,
   EnqueueImageTransformBackfill.layer,
   GetImageTransformBacklog.layer,
+  EnqueuePageRenderBackfill.layer,
+  GetPageRenderBacklog.layer,
 );
 
 const STARTUP_SWEEP_TIMEOUT = Duration.seconds(30);
@@ -154,7 +169,7 @@ const RuntimeConfigurationLive = Layer.effectDiscard(
   }).pipe(
     Effect.zipRight(
       Effect.flatMap(assetRuntimeStatus, (status) =>
-        Effect.if(status.sharp && status.unpdf, {
+        Effect.if(status.sharp && status.unpdf && status.pdfium, {
           onTrue: () => Effect.logInfo("asset runtime", status),
           onFalse: () => Effect.logWarning("asset runtime is missing a module", status),
         }),

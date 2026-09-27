@@ -12,6 +12,7 @@ import {
   conversationAttachments,
   MEMORY_ATTACHMENT_CAPTION_MAX_CHARS,
   MEMORY_ATTACHMENT_OCR_MAX_CHARS,
+  MEMORY_ATTACHMENT_SUMMARY_MAX_CHARS,
   MEMORY_ATTACHMENT_TEXT_MAX_CHARS,
   MEMORY_ATTACHMENT_TRANSCRIPT_CUES_MAX,
   MEMORY_MESSAGE_ATTACHMENTS_MAX,
@@ -29,6 +30,8 @@ const derivative = (
   derivationRevision: 1,
   extractedText: "",
   ocrText: "",
+  summaryShort: "",
+  summaryText: "",
   ...overrides,
 });
 
@@ -136,6 +139,49 @@ describe("renderAttachmentBlock", () => {
 
     expect(block).not.toContain("document text:");
     expect(block).not.toContain("text in image:");
+    expect(block).not.toContain("Never shown");
+  });
+
+  it("sends a summarised document's summaries instead of its raw text", () => {
+    const block = renderAttachmentBlock([
+      file({
+        derivative: derivative({
+          caption: "",
+          extractedText: "Raw page text that the summary replaces.",
+          summaryShort: "September board pack: revenue up twelve percent.",
+          summaryText: "Board pack for September. Revenue grew twelve percent in August.",
+        }),
+      }),
+    ]);
+
+    expect(block).toBe(
+      [
+        "[attachments shared with this message]",
+        '[file "board-pack-sept.pdf" (application/pdf, 2.0 KB) asset:asset-file-1]',
+        "summary: September board pack: revenue up twelve percent.",
+        "document summary: Board pack for September. Revenue grew twelve percent in August.",
+      ].join("\n"),
+    );
+  });
+
+  it("caps the document summary at 1200 characters", () => {
+    const block = renderAttachmentBlock([
+      file({ derivative: derivative({ summaryText: "s".repeat(1500) }) }),
+    ]);
+
+    expect(block).toContain(
+      `document summary: ${"s".repeat(MEMORY_ATTACHMENT_SUMMARY_MAX_CHARS)}${TRUNCATED}`,
+    );
+    expect(block).not.toMatch(/^summary:/mu);
+    expect(block).not.toContain("document text:");
+  });
+
+  it("keeps an image's lines when a summary is somehow present", () => {
+    const block = renderAttachmentBlock([
+      image({ derivative: derivative({ ocrText: "Only OCR", summaryText: "Never shown" }) }),
+    ]);
+
+    expect(block).toContain("text in image: Only OCR");
     expect(block).not.toContain("Never shown");
   });
 

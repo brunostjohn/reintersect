@@ -6,6 +6,8 @@
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import { Collapsible, Shimmer } from "@reintersect/ui";
   import { untrack } from "svelte";
+  import AssetReadGroupActivity from "$lib/components/agents/parts/AssetReadGroupActivity.svelte";
+  import { groupAssetReads } from "$lib/components/agents/parts/assetReadGroups";
   import BrowserGroupActivity from "$lib/components/agents/parts/BrowserGroupActivity.svelte";
   import ChainPartActivity from "$lib/components/agents/parts/ChainPartActivity.svelte";
   import ChainStep from "$lib/components/agents/parts/ChainStep.svelte";
@@ -86,7 +88,9 @@
 
   let open = $derived(chainActive);
   const headerShimmer = $derived(chainActive && !(hasContent && open));
-  const items = $derived(groupHeadedReasoning(groupCodingChainParts(segment.parts)));
+  const items = $derived(
+    groupAssetReads(groupHeadedReasoning(groupCodingChainParts(segment.parts))),
+  );
 
   const contentPresence = createCollapsiblePresence(() => open);
 
@@ -170,6 +174,8 @@
                 <BrowserGroupActivity parts={item.parts} {isLast} {shimmer} />
               {:else if item.kind === "commands"}
                 <CommandGroupActivity parts={item.parts} {isLast} {shimmer} {conversationId} />
+              {:else if item.kind === "assetReads"}
+                <AssetReadGroupActivity parts={item.parts} {isLast} {shimmer} live={chainActive} />
               {:else if item.kind === "reasoning"}
                 <ReasoningGroupActivity parts={item.parts} {isLast} {shimmer} />
               {:else}

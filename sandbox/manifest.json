@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "manifestHash": "d569259a5685",
+  "manifestHash": "d1f652e54fd4",
   "tools": {
     "node": "24.x",
     "pnpm": "11.x",
@@ -15,6 +15,12 @@
     "imagemagick": "7.1",
     "ffmpeg": "8.0",
     "pillow": "12.3",
+    "poppler": "26.01",
+    "qpdf": "12.3",
+    "ghostscript": "10.06",
+    "pandoc": "3.7",
+    "tesseract": "5.5",
+    "libreoffice": "26.2",
     "mount-s3": "1.24",
     "caddy": "2.11.4",
     "script": true

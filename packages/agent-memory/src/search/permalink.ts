@@ -90,6 +90,7 @@ const SOURCE_VIEW = {
   reply: { link: "reply", label: "Reply" },
   decision: { link: "decision", label: "Decision" },
   connector: { link: "connector", label: null },
+  fileUpload: { link: "document", label: "Document" },
 } as const satisfies Record<MemorySourceKind, MemorySourceView>;
 
 export const memorySourceLinkKind = (sourceKind: MemorySourceKind) => SOURCE_VIEW[sourceKind].link;

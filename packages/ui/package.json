@@ -11,6 +11,7 @@
     "check:watch": "svelte-kit sync && svelte-check --tsgo --tsconfig ./tsconfig.json --watch",
     "codegen": "bun run --bun makeJsons.ts",
     "components:dev": "bun run --bun vite dev",
+    "fixtures:file-preview": "bun run --bun scripts/generateFilePreviewFixtures.ts",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "prepack": "svelte-kit sync && svelte-package",
@@ -74,10 +75,30 @@
       "svelte": "./src/lib/components/emojiPicker/customEmojiImage.ts",
       "default": "./src/lib/components/emojiPicker/customEmojiImage.ts"
     },
+    "./file-preview": {
+      "types": "./src/lib/components/ui/file-preview/index.ts",
+      "svelte": "./src/lib/components/ui/file-preview/index.ts",
+      "default": "./src/lib/components/ui/file-preview/index.ts"
+    },
+    "./file-preview/fixtures": {
+      "types": "./src/lib/components/ui/file-preview/fixtures/index.ts",
+      "svelte": "./src/lib/components/ui/file-preview/fixtures/index.ts",
+      "default": "./src/lib/components/ui/file-preview/fixtures/index.ts"
+    },
+    "./file-type-icon": {
+      "types": "./src/lib/components/ui/file-type-icon/index.ts",
+      "svelte": "./src/lib/components/ui/file-type-icon/index.ts",
+      "default": "./src/lib/components/ui/file-type-icon/index.ts"
+    },
     "./image-gallery": {
       "types": "./src/lib/components/ui/image-gallery/index.ts",
       "svelte": "./src/lib/components/ui/image-gallery/index.ts",
       "default": "./src/lib/components/ui/image-gallery/index.ts"
+    },
+    "./rolling-number": {
+      "types": "./src/lib/components/ui/rolling-number/index.ts",
+      "svelte": "./src/lib/components/ui/rolling-number/index.ts",
+      "default": "./src/lib/components/ui/rolling-number/index.ts"
     },
     "./relativeAge": {
       "types": "./src/lib/relativeAge.ts",
@@ -112,6 +133,7 @@
     "@sveltejs/vite-plugin-svelte": "catalog:",
     "@testing-library/svelte": "catalog:",
     "@tiptap/extension-emoji": "catalog:",
+    "@types/fontkit": "catalog:",
     "@typeschema/class-validator": "catalog:",
     "@vinejs/vine": "catalog:",
     "@vitest/coverage-v8": "catalog:",
@@ -187,6 +209,17 @@
     "shiki": "catalog:",
     "streamdown-svelte": "catalog:",
     "virtua": "catalog:",
-    "photoswipe": "catalog:"
+    "photoswipe": "catalog:",
+    "@aiden0z/pptx-renderer": "catalog:",
+    "@effect/platform": "catalog:effect",
+    "docx-preview": "catalog:",
+    "fflate": "catalog:",
+    "fontkit": "catalog:",
+    "jspreadsheet-ce": "catalog:",
+    "jsuites": "catalog:",
+    "odf-kit": "catalog:",
+    "pdfjs-dist": "catalog:",
+    "wavesurfer.js": "catalog:",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

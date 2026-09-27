@@ -116,6 +116,10 @@
       "types": "./src/schema/singleLineText.ts",
       "default": "./src/schema/singleLineText.ts"
     },
+    "./types/filePreviewKind": {
+      "types": "./src/types/filePreviewKind.ts",
+      "default": "./src/types/filePreviewKind.ts"
+    },
     "./schema/customEmoji": {
       "types": "./src/schema/customEmoji.ts",
       "default": "./src/schema/customEmoji.ts"

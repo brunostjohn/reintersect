@@ -1,4 +1,4 @@
-import { AGENT_MDX_CATALOG } from "@reintersect/background-jobs/ai/markdown";
+import { AGENT_RENDERED_MDX_TAGS } from "@reintersect/background-jobs/ai/markdown";
 import { lex, parseBlocks, parseIncompleteMarkdown } from "svelte-streamdown";
 import { describe, expect, it } from "vitest";
 import { AGENT_MARKDOWN_EXTENSIONS } from "./inlineTagExtension";
@@ -22,15 +22,15 @@ const tokenize = (markdown: string) =>
     .flatMap((block) => lex(block, AGENT_MARKDOWN_EXTENSIONS));
 
 describe("AGENT_MDX_COMPONENTS", () => {
-  it("registers a component for exactly the cataloged tags", () => {
+  it("registers a component for exactly the rendered tags", () => {
     const registered = Object.keys(AGENT_MDX_COMPONENTS).sort();
-    const cataloged = AGENT_MDX_CATALOG.map(({ name }) => name).sort();
+    const cataloged = AGENT_RENDERED_MDX_TAGS.map(({ name }) => name).sort();
 
     expect(registered).toEqual(cataloged);
   });
 
-  it("tokenizes every cataloged example into registered components", () => {
-    for (const meta of AGENT_MDX_CATALOG) {
+  it("tokenizes every rendered example into registered components", () => {
+    for (const meta of AGENT_RENDERED_MDX_TAGS) {
       const tagNames = collectMdxTagNames(tokenize(meta.example));
 
       expect(tagNames).toContain(meta.name);

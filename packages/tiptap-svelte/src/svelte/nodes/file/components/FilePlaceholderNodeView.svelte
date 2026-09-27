@@ -1,9 +1,17 @@
 <script lang="ts">
   import type { NodeViewProps } from "@tiptap/core";
-  import { FileText, LoaderCircle, RefreshCcw, XCircle } from "@lucide/svelte/icons";
+  import { LoaderCircle, RefreshCcw, XCircle } from "@lucide/svelte/icons";
   import { m } from "@reintersect/copy/messages";
   import { cn } from "@reintersect/ui";
+  import {
+    countPdfPages,
+    filePreviewKind,
+    textPreviewFormat,
+    textPreviewPrefix,
+  } from "@reintersect/ui/file-preview";
+  import { FileTypeIcon } from "@reintersect/ui/file-type-icon";
   import { createMutation } from "@tanstack/svelte-query";
+  import { Effect, Exit, Option } from "effect";
   import { DEV } from "esm-env";
   import { getAbortSignal, getContext, untrack } from "svelte";
   import { toast } from "svelte-sonner";
@@ -30,17 +38,47 @@
 
   const getFile = () => editor.storage.fileHandler?.pendingFiles.get(id);
 
-  const upload = (file: File, abortSignal?: AbortSignal) =>
+  const countPages = (file: File) =>
+    Effect.tryPromise(() => file.arrayBuffer())
+      .pipe(
+        Effect.flatMap((buffer) => countPdfPages(new Uint8Array(buffer))),
+        Effect.timeout("10 seconds"),
+        Effect.when(() => filePreviewKind({ fileName: file.name, mimeType: file.type }) === "pdf"),
+        Effect.runPromiseExit,
+      )
+      .then(Exit.match({ onFailure: () => undefined, onSuccess: Option.getOrUndefined }));
+
+  const capturePreview = (file: File) =>
+    Effect.gen(function* () {
+      const format = yield* textPreviewFormat({ fileName: title, mimeType: type, size: file.size });
+      const buffer = yield* Effect.tryPromise(() => file.arrayBuffer());
+      const preview = yield* textPreviewPrefix(new Uint8Array(buffer), {
+        delimited: format === "delimited",
+      });
+
+      return preview.text;
+    })
+      .pipe(Effect.timeout("10 seconds"), Effect.runPromiseExit)
+      .then(Exit.getOrElse(() => undefined));
+
+  const upload = (file: File, abortSignal?: AbortSignal) => {
+    const pages = countPages(file);
+    const preview = capturePreview(file);
+
     uploadMutation.mutate(
       { file, abortSignal },
       {
-        onSuccess: ({ id: uploadedId }) => {
+        onSuccess: async ({ id: uploadedId }) => {
           toast.success(m.editor_file_upload_success());
+          const [pageCount, previewText] = await Promise.all([pages, preview]);
+          if (editor.isDestroyed) return;
           editor.commands.replaceFilePlaceholder(id, {
             id: uploadedId,
             title,
             type,
             size,
+            pages: pageCount,
+            preview: previewText,
           });
           editor.storage.fileHandler?.pendingFiles.delete(id);
         },
@@ -51,6 +89,7 @@
         },
       },
     );
+  };
 
   $effect(() => {
     untrack(() => {
@@ -74,7 +113,7 @@
   };
 </script>
 
-<NodeViewWrapper class="relative w-full max-w-md p-2 leading-none">
+<NodeViewWrapper class="relative w-full max-w-md py-2 leading-none">
   <div
     contenteditable="false"
     class={cn(
@@ -85,7 +124,7 @@
       }
     )}
   >
-    <FileText class="file-icon size-4 shrink-0 text-muted-foreground" />
+    <FileTypeIcon fileName={title} mimeType={type} size={20} class="file-icon" />
 
     <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
       <div class="file-name w-full truncate text-left text-sm">{title}</div>

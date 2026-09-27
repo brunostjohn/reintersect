@@ -43,3 +43,36 @@ describe("file node HTML serialization", () => {
     expect(generateJSON(html, extensions).content?.[0]?.attrs?.size).toBe(1024);
   });
 });
+
+describe("file node preview attribute", () => {
+  const roundTrip = (attrs: Record<string, unknown>) =>
+    generateJSON(
+      generateHTML({ content: [{ attrs, type: "file" }], type: "doc" }, extensions),
+      extensions,
+    ).content?.[0]?.attrs;
+
+  it("round-trips a multi-line text preview through data-preview", () => {
+    const preview = 'name,note\n"Ada","said ""hi"" & <left>"\n';
+
+    expect(
+      roundTrip({ id: "file-1", preview, size: 64, title: "notes.csv", type: "text/csv" }),
+    ).toMatchObject({ preview });
+  });
+
+  it("keeps an empty preview for an empty file", () => {
+    expect(roundTrip({ id: "file-1", preview: "", size: 0, title: "empty.txt" })?.preview).toBe("");
+  });
+
+  it("defaults to no preview and renders no data-preview attribute", () => {
+    const html = generateHTML(
+      {
+        content: [{ attrs: { id: "file-1", size: 1024, title: "a.pdf" }, type: "file" }],
+        type: "doc",
+      },
+      extensions,
+    );
+
+    expect(html).not.toContain("data-preview");
+    expect(generateJSON(html, extensions).content?.[0]?.attrs?.preview).toBeNull();
+  });
+});

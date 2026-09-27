@@ -1,18 +1,17 @@
 import type { JSONValue } from "@ai-sdk/provider";
 import type { ToolResultOutput } from "@ai-sdk/provider-utils";
-import { assetKind } from "#assets/assetDocument";
+import { Match, String } from "effect";
 
 export const MAX_NATIVE_TOOL_FILE_BYTES = 20 * 1024 * 1024;
 
-export const nativeModality = (mediaType: string | undefined) => {
-  if (mediaType === undefined) return undefined;
+export const nativeModality = (mediaType: string | undefined) =>
+  Match.value(mediaType ?? "").pipe(
+    Match.when(String.startsWith("image/"), () => "image" as const),
+    Match.when("application/pdf", () => "pdf" as const),
+    Match.orElse(() => undefined),
+  );
 
-  const kind = assetKind(mediaType);
-
-  return kind === "image" || kind === "pdf" ? kind : undefined;
-};
-
-export interface NativeOutputFile {
+export interface NativeFilePart {
   readonly mediaType: string;
   readonly filename: string | undefined;
   readonly data: Uint8Array;
@@ -20,7 +19,7 @@ export interface NativeOutputFile {
 
 export interface NativeFilesContentOptions {
   readonly json: unknown;
-  readonly files: ReadonlyArray<NativeOutputFile>;
+  readonly files: ReadonlyArray<NativeFilePart>;
 }
 
 export const nativeFilesContent = ({ json, files }: NativeFilesContentOptions) =>
@@ -37,12 +36,9 @@ export const nativeFilesContent = ({ json, files }: NativeFilesContentOptions) =
     ],
   }) satisfies ToolResultOutput;
 
-export interface NativeFileContentOptions {
+export interface NativeFileContentOptions extends NativeFilePart {
   readonly json: JSONValue;
-  readonly mediaType: string;
-  readonly filename: string | undefined;
-  readonly data: Uint8Array;
 }
 
-export const nativeFileContent = ({ json, mediaType, filename, data }: NativeFileContentOptions) =>
-  nativeFilesContent({ json, files: [{ mediaType, filename, data }] });
+export const nativeFileContent = ({ json, ...file }: NativeFileContentOptions) =>
+  nativeFilesContent({ json, files: [file] });

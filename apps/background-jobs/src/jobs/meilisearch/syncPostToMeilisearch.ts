@@ -60,6 +60,10 @@ export const syncPostToMeilisearch = Effect.fn("SyncPostToMeilisearchJob.run")(f
           filter: `postId = "${postId}"`,
         });
         yield* meilisearch.waitForTask(assetsTask.taskUid);
+        const assetPartsTask = yield* meilisearch.assetParts.deleteDocuments({
+          filter: `postId = "${postId}"`,
+        });
+        yield* meilisearch.waitForTask(assetPartsTask.taskUid);
         const agentMessagesTask = yield* meilisearch.agentMessages.deleteDocuments({
           filter: filterEquals("conversationId", postId),
         });

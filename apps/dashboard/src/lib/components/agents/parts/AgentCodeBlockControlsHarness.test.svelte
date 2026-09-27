@@ -1,13 +1,16 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import { InteractiveCodeBlock } from "@reintersect/tiptap-svelte";
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { untrack } from "svelte";
 
   interface Props {
     initialContent: string;
+    file?: { name: string; size: string };
+    actions?: Snippet;
   }
 
-  const { initialContent }: Props = $props();
+  const { initialContent, file, actions }: Props = $props();
 
   setIsPhoneContext();
 
@@ -19,5 +22,5 @@
 </script>
 
 <Tooltip.Provider delayDuration={0}>
-  <InteractiveCodeBlock language="typescript" {content} />
+  <InteractiveCodeBlock language="typescript" {content} {file} {actions} />
 </Tooltip.Provider>

@@ -61,6 +61,10 @@ const sources: ReadonlyArray<{ readonly source: MemorySource; readonly key: stri
     },
     key: "connector:github:pr:reintersect/reintersect#12:merged",
   },
+  {
+    source: { sourceKind: "fileUpload", fileUploadId: "upl_7", revision: 2, postId: POST_ID },
+    key: "fileUpload:upl_7:r2",
+  },
 ];
 
 describe("sourceKey", () => {

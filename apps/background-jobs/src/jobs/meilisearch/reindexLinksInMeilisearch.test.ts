@@ -6,8 +6,15 @@ import { MeilisearchService, WebPages } from "@reintersect/effect/services";
 import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test";
 import { Array, ConfigProvider, Effect, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
+import { WebPageSummaryScheduler } from "#services/webPageSummaryScheduling";
 import { linkDocumentId } from "./linkDocuments";
 import { ReindexLinksInMeilisearch } from "./reindexLinksInMeilisearch";
+
+const scheduledSummaries: { readonly webPageId: string; readonly version: number }[] = [];
+
+const SummaryRecorderLayer = Layer.succeed(WebPageSummaryScheduler, {
+  scheduleSummary: (options) => Effect.sync(() => void scheduledSummaries.push(options)),
+});
 
 const SHARED_AT = new Date("2026-09-20T10:00:00.000Z");
 const REFERENCE = { externalRef: "web:example.com/launch", organizationId: "org-1" };
@@ -84,7 +91,15 @@ const EmbeddingFailsWithThumbnailsLayer = Layer.effect(
 
 const prisma = Layer.succeed(PrismaService, {
   connectorResource: { findMany: vi.fn(() => Effect.succeed([LINK_RECORD])) },
-  webPageContent: { findUnique: vi.fn(() => Effect.succeed(null)) },
+  webPageContent: {
+    findUnique: vi.fn(() => Effect.succeed(null)),
+    findMany: vi.fn(() =>
+      Effect.succeed([
+        { webPageId: "page-1", version: 3, partCount: 2, summarizedVersion: 2 },
+        { webPageId: "page-2", version: 1, partCount: 1, summarizedVersion: 1 },
+      ]),
+    ),
+  },
 } as never);
 
 const inProduction = Effect.withConfigProvider(
@@ -113,12 +128,14 @@ describe("ReindexLinksInMeilisearch", () => {
       expect(degraded).not.toHaveProperty("thumbnailUrl");
       expect(links.deleted).toEqual([ORPHAN_ID]);
       expect(yield* fixture.getDocumentIds("links")).toEqual([linkDocumentId(REFERENCE)]);
+      expect(scheduledSummaries).toEqual([{ webPageId: "page-1", version: 3 }]);
     }).pipe(
       inProduction,
       Effect.provide(
         Layer.mergeAll(
           EmbeddingFailsWithThumbnailsLayer,
           prisma,
+          SummaryRecorderLayer,
           WebPages.Default.pipe(Layer.provide(prisma)),
         ),
       ),

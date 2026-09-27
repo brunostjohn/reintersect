@@ -14,6 +14,13 @@ describe("EXTERNAL_REFERENCES_SECTION", () => {
     expect(body).toContain("report a reference to an item marked removed instead");
   });
 
+  it("teaches the web page tools outline first", () => {
+    expect(body).toContain("call ViewLink with its identifier");
+    expect(body).toContain("read the\nsummary first");
+    expect(body).toContain("use FindInLink to locate a passage");
+    expect(body).toContain('<Cite url="..." />');
+  });
+
   it("stays a single paragraph under the heading", () => {
     expect(EXTERNAL_REFERENCES_SECTION.startsWith("## External references\n\n")).toBe(true);
     expect(body).not.toContain("\n\n");

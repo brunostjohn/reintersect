@@ -19,11 +19,13 @@
     STORY_LINK,
     STORY_MEMBER,
     STORY_PAGE_ACTION,
+    STORY_PAGE_MATCH_FILE,
     STORY_PDF_FILE,
     STORY_PLAIN_LINK,
     STORY_POST,
     STORY_REPLY,
     STORY_SETTINGS_ACTION,
+    STORY_SHEET_MATCH_FILE,
   } from "./storyFixtures";
 
   const { Story } = defineMeta({
@@ -98,6 +100,18 @@
 <Story asChild name="Document file with an extracted excerpt">
   <PaletteRowStoryFrame>
     <PaletteResultRow result={STORY_EXCERPT_FILE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Document file matched on a page">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_PAGE_MATCH_FILE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Spreadsheet matched on a sheet">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_SHEET_MATCH_FILE} {onSelect} />
   </PaletteRowStoryFrame>
 </Story>
 

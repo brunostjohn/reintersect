@@ -1,0 +1,43 @@
+{
+  "fileName": "Harbourline Q2 2026 Operating Report.pdf",
+  "kind": "pdf",
+  "outline": [
+    {
+      "kind": "page",
+      "number": 1,
+      "label": "Cover and executive summary",
+      "chars": 720
+    },
+    {
+      "kind": "page",
+      "number": 2,
+      "label": "Revenue and passengers",
+      "chars": 495
+    },
+    {
+      "kind": "page",
+      "number": 3,
+      "label": "Costs",
+      "chars": 429
+    },
+    {
+      "kind": "page",
+      "number": 4,
+      "label": "Fleet and reliability",
+      "chars": 378
+    },
+    {
+      "kind": "page",
+      "number": 5,
+      "label": "Capital plan and decision",
+      "chars": 442
+    },
+    {
+      "kind": "page",
+      "number": 6,
+      "label": "Outlook and risks",
+      "chars": 273
+    }
+  ],
+  "sample": "[page Cover and executive summary]\nHarbourline Ferries Ltd\nQuarterly Operating Report, Q2 2026 (April to June)\nPrepared by the Finance and Operations team for the Board, 14 July 2026\n\nExecutive summary\nRevenue for Q2 2026 was EUR 4.82 million, up 11% on Q2 2025 (EUR 4.34 million) and ahead of the EUR 4.60 million plan. Passenger numbers reached 612,400, the highest second quarter on record. Operating margin improved to 9.4% from 7.1% a year earlier, helped by lower fuel costs and the new dynamic pricing on the Dunmore route.\nThe Board is asked to note one decision taken by the executive team in June: the Kilrane terminal refurbishment is postponed from September 2026 to March 2027 so that capital can go to replacing the engines on the MV Saltee.\n\n[page Revenue and passengers]\nRevenue by route (EUR thousands)\nRoute            Q2 2025   Q2 2026   Change\nDunmore-Kilrane   1,910     2,240     +17%\nKilrane-Arklow    1,280     1,350     +5%\nIsland shuttle    1,150     1,230     +7%\nTotal             4,340     4,820     +11%\n\nPassenger numbers by month: April 168,900; May 201,300; June 242,200. Total 612,400.\nDynamic pricing was introduced on the Dunmore-Kilrane route on 1 April. Average fare on that route rose from EUR 13.10 to EUR 14.60 while load factor held at 81%.\n\n[page Costs]\nOperating costs were EUR 4.37 million, up 8% year on year.\nFuel: EUR 1.21 million, down 6% because of the hedging contract signed in January.\nCrew and staff: EUR 1.64 million, up 12% after the pay agreement effective 1 May.\nMaintenance: EUR 0.73 million, up 21%, mostly unplanned work on the MV Saltee's port engine.\nPort fees and other: EUR 0.79 million, flat.\nOperating profit was EUR 0.45 million, an operating margin of 9.4%.\n\n[page Fleet and reliability]\nFleet availability averaged 93% against a 96% target. The MV Saltee was out of service for 11 days in May with a port engine failure. Two sailings in total were cancelled for weather.\nOn-time departures: 94.8% (target 95%).\nThe engineering review recommends replacing both engines on the MV Saltee in Q4 2026. Estimated cost EUR 2.1 million, with delivery lead time of 14 weeks.\n\n[page Capital plan and decision]\nCapital plan update\nThe Kilrane terminal refurbishment (budget EUR 1.6 million) was scheduled to start in September 2026. Because the MV Saltee engine replacement cannot wait, the executive team decided on 18 June to postpone the refurbishment to March 2027 and fund the engines first. The refurbishment budget is unchanged.\nFinancing: the engine replacement will be paid from cash reserves (EUR 3.4 million at 30 June) without new borrowing.\n\n[page Outlook and risks]\nOutlook for Q3 2026\nQ3 revenue is forecast at EUR 5.9 million, reflecting peak summer demand. Risks: a further engine failure before the Q4 replacement, fuel prices after the hedge expires in December, and the crew recruitment gap of 6 deckhands.\nNext report: October 2026."
+}

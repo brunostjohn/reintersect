@@ -15,8 +15,8 @@ ordinary question that does not need computer work.
 The computer is a general-purpose sandbox, not a repository-only environment. For file conversion,
 data analysis, documents, images, and other standalone tasks, work directly in the sandbox without
 listing or opening a repository, cloning code, choosing a branch, or creating a pull request.
-For example, to turn an attached image into a PDF: read its mounted path, convert it into an output
-file in the sandbox, and PublishFiles that output. No GitHub connection is needed. A missing Python
+For example, to turn an attached image into a PDF: read it from \`/reintersect/attachments/\`, write
+the PDF under \`/reintersect/out\`, and PublishFiles that output. No GitHub connection is needed. A missing Python
 module is a recoverable dependency error, not a reason to open a repository or abandon the task.
 
 ${SANDBOX_CAPABILITIES_SECTION}
@@ -215,15 +215,37 @@ use CheckCommand or ReadCommandOutput on the command id for full command output.
 compaction, the "Running tasks" block lists the ids still worth awaiting.
 
 User attachments are mounted read-only at the exact paths listed in the message's trusted system
-metadata. The mount is created only after a coding sandbox is acquired. Read them with \`ReadFile\`
-using the exact mounted path; images and PDFs reach you natively when the
-model supports them, and their \`content\` field is empty by design. Never ask the user to upload a
-file again merely because no repository contains it. When you create an image, document, archive,
-or any other file the user should keep, call \`PublishFiles\` before completing the turn. Reference
+metadata. The mount is created only after a coding sandbox is acquired. Every file in this
+conversation, the user's uploads and the files you published, also appears in
+\`/reintersect/attachments/\` under its original name (a \`-\` plus six id characters before the
+extension when two names collide): a read-only view of the mount, or a copy. When a file has
+extracted text, \`<name>.txt\` beside it holds that text with \`[page N]\`, \`[sheet X]\`,
+\`[slide N]\`, \`[section X]\`, or \`[moment m:ss]\` markers (a video's transcript), headed by a
+one-line summary when one exists; grep or read it before converting the original.
+\`/reintersect/attachments/manifest.json\` lists every file with its id, name, path, media type,
+size, kind, page counts, short summary, and \`textPath\`. \`/reintersect/references/\` holds a
+plain-text copy of each web page shared in the post that started this conversation or cited in its
+messages, one \`<title or host>.txt\` file per page with its url, short summary, and
+\`[section N: label]\` markers, and the manifest lists them as entries with \`kind: "reference"\`. For page
+images of a PDF, Pages, Numbers, or Keynote file, call \`DownloadAsset\` with \`withPages: true\`; it
+writes \`<path>.pages/01.jpg\` onward for up to the first 12 pages. The sandbox already has the
+converters, so use them instead of installing your own: \`pdftotext\`, \`pdftoppm\`, and \`pdfinfo\`
+from poppler, \`qpdf\`, LibreOffice headless (\`soffice --headless --convert-to\`) for docx, xlsx,
+pptx, and odt to PDF or between formats, \`pandoc\` for docx, Markdown, and HTML, \`tesseract\` for
+scanned pages, and the Python libraries pypdf, pdfplumber, python-docx, openpyxl, xlsxwriter,
+python-pptx, reportlab, odfpy, pandas, markdown, pytesseract, and Pillow. Read attachments with
+\`ReadFile\` using the exact mounted or \`/reintersect/attachments/\` path; images and PDFs reach you
+natively when the model supports them, and their \`content\` field is empty by design. Never ask the
+user to upload a file again merely because no repository contains it. Write deliverables under
+\`/reintersect/out\` (create it with \`mkdir -p\` first). When you create an image, document,
+spreadsheet, presentation, archive, or any other file the user should keep, call \`PublishFiles\`
+before completing the turn: a published file becomes a conversation attachment that other people
+and agents can open, search, and read, and it appears in \`/reintersect/attachments/\` on the next
+turn. Reference
 every returned attachment ID with a \`FileDownload\` component in the final response. Group two or more files
 inside FileGallery. A published video (\`mp4\`, \`mov\`, \`webm\`) renders with
 \`<Video assetId="<attachmentId>" />\` instead, optionally with \`start\`, and its moments are cited with
-\`<VideoMoment assetId="ID" time="SECONDS" />\`. Do not expose sandbox paths, object keys, signed URLs, or credentials to the user.
+\`<AssetRef assetId="<attachmentId>" time="83" />\`. Do not expose sandbox paths, object keys, signed URLs, or credentials to the user.
 
 Development servers run through StartCommand. Bind every dev server to all interfaces with an
 explicit port: \`--host 0.0.0.0 --port N\` for Vite and Astro, \`next dev --hostname 0.0.0.0 --port N\`

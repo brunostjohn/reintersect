@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterEquals, filterExcludingIds } from "./filters";
+import { filterEquals, filterExcludingIds, filterExcludingValues } from "./filters";
 
 describe("filterEquals", () => {
   it("encodes filter values as string literals", () => {
@@ -18,5 +18,17 @@ describe("filterExcludingIds", () => {
     expect(filterExcludingIds('postId = "post-1"', ["comment-1", "comment-2"])).toBe(
       'postId = "post-1" AND id NOT IN ["comment-1", "comment-2"]',
     );
+  });
+});
+
+describe("filterExcludingValues", () => {
+  it("excludes the live values of any field", () => {
+    expect(
+      filterExcludingValues({
+        field: "fileUploadId",
+        parentFilter: 'conversationId = "conversation-1"',
+        values: ["file-1"],
+      }),
+    ).toBe('conversationId = "conversation-1" AND fileUploadId NOT IN ["file-1"]');
   });
 });

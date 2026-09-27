@@ -10,6 +10,7 @@
     UPLOAD_PROVIDER_CONTEXT_KEY,
     type UploadProviderContext,
   } from "@reintersect/tiptap-svelte";
+  import { setFilePreviewAnalytics } from "@reintersect/ui/file-preview";
   import { setImageGalleryAnalytics } from "@reintersect/ui/image-gallery";
   import { mutators, queries } from "@reintersect/zero";
   import { useZero } from "@reintersect/zero-svelte";
@@ -71,6 +72,17 @@
         break;
       case "image_gallery_failed":
         analytics.capture("image_gallery_failed", outcome.properties);
+        break;
+    }
+  });
+
+  setFilePreviewAnalytics((outcome) => {
+    switch (outcome.event) {
+      case "file_preview_opened":
+        analytics.capture("file_preview_opened", outcome.properties);
+        break;
+      case "file_preview_failed":
+        analytics.capture("file_preview_failed", outcome.properties);
         break;
     }
   });

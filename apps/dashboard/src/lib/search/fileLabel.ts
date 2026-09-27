@@ -1,4 +1,6 @@
+import type { FileSearchPart } from "./types";
 import { m } from "@reintersect/copy/messages";
+import { Match } from "effect";
 
 const SHORT_FORMAT_MAX_LENGTH = 5;
 
@@ -17,3 +19,14 @@ export const mimeLabelOf = (mimeType: string) => {
 
   return m.common_labels_file();
 };
+
+export const filePartLabelOf = (part: FileSearchPart) =>
+  Match.value(part).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      page: ({ number }) => m.palette_file_part_page({ number }),
+      slide: ({ number }) => m.palette_file_part_slide({ number }),
+      sheet: ({ label }) => m.palette_file_part_sheet({ label }),
+      section: ({ label }) => m.palette_file_part_section({ label }),
+      segment: ({ label }) => m.palette_file_part_moment({ label }),
+    }),
+  );

@@ -1,0 +1,82 @@
+{
+  "pdf": {
+    "fileName": "sample.pdf",
+    "mimeType": "application/pdf",
+    "size": 1211
+  },
+  "xlsx": {
+    "fileName": "sample.xlsx",
+    "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "size": 6399
+  },
+  "csv": {
+    "fileName": "sample.csv",
+    "mimeType": "text/csv",
+    "size": 150
+  },
+  "ods": {
+    "fileName": "sample.ods",
+    "mimeType": "application/vnd.oasis.opendocument.spreadsheet",
+    "size": 2036
+  },
+  "odt": {
+    "fileName": "sample.odt",
+    "mimeType": "application/vnd.oasis.opendocument.text",
+    "size": 3075
+  },
+  "docx": {
+    "fileName": "sample.docx",
+    "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "size": 1696
+  },
+  "pptx": {
+    "fileName": "sample.pptx",
+    "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "size": 5350
+  },
+  "pages": {
+    "fileName": "sample.pages",
+    "mimeType": "application/vnd.apple.pages",
+    "size": 1824
+  },
+  "wav": {
+    "fileName": "sample.wav",
+    "mimeType": "audio/wav",
+    "size": 44144
+  },
+  "mp3": {
+    "fileName": "sample.mp3",
+    "mimeType": "audio/mpeg",
+    "size": 12245
+  },
+  "ttf": {
+    "fileName": "sample.ttf",
+    "mimeType": "font/ttf",
+    "size": 19436
+  },
+  "woff2": {
+    "fileName": "sample-variable.woff2",
+    "mimeType": "font/woff2",
+    "size": 29400
+  },
+  "ts": {
+    "fileName": "sample.ts",
+    "mimeType": "application/typescript",
+    "size": 932
+  },
+  "md": {
+    "fileName": "sample.md",
+    "mimeType": "text/markdown",
+    "size": 267
+  },
+  "bin": {
+    "fileName": "sample.bin",
+    "mimeType": "application/octet-stream",
+    "size": 2048
+  },
+  "cfg": {
+    "fileName": "sample-unknown-text.cfg",
+    "mimeType": "",
+    "size": 152
+  }
+}

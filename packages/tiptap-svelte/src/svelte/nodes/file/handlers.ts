@@ -4,6 +4,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
 import { probeVideoFile } from "@reintersect/ui/video-player";
 import { NodeSelection } from "@tiptap/pm/state";
+import { Option } from "effect";
 import { DEV } from "esm-env";
 import { toast } from "svelte-sonner";
 import { scrollSelectionAfterLayout } from "#svelte/editor/scrollCaretIntoView.ts";
@@ -42,11 +43,11 @@ export const HandleFileValidationErrors = (errors: FileError[]) => {
 };
 
 // "image/png" -> "image/*"
-const extractMimeGroup = (file: File): string => {
-  const parts = file.type.split("/");
-  invariant(parts.length > 1, `Expected MIME type to have a group and subtype: ${file.type}`);
-  return `${parts[0]}/*`;
-};
+const mimeGroup = (file: File) =>
+  Option.map(
+    Option.liftPredicate(file.type, (type) => type.includes("/")),
+    (type) => `${type.split("/")[0]}/*`,
+  );
 
 interface InsertPlaceholderOptions {
   editor: Editor;
@@ -89,9 +90,9 @@ const processFile = async (editor: Editor, file: File, pos?: number) => {
       return;
     }
 
-    const mimeGroup = extractMimeGroup(file);
-    if (mimeGroup in handlers) {
-      await handlers[mimeGroup](editor, file, insertPosition);
+    const group = mimeGroup(file);
+    if (Option.isSome(group) && group.value in handlers) {
+      await handlers[group.value](editor, file, insertPosition);
       return;
     }
 

@@ -120,6 +120,42 @@ describe("estimateBlockHeight", () => {
 
     expect(paragraphWith("customEmoji")).toBe(paragraphWith("emoji"));
   });
+
+  it.each([
+    { title: "report.pdf", type: "application/pdf", size: 2048, height: 343 },
+    { title: "notes.docx", type: "", size: 2048, height: 343 },
+    { title: "budget.xlsx", type: "", size: 2048, height: 343 },
+    { title: "deck.pptx", type: "", size: 2048, height: 297 },
+    { title: "plan.pages", type: "", size: 2048, height: 343 },
+    { title: "main.ts", type: "application/typescript", size: 600, height: 258 },
+    { title: "main.ts", type: "application/typescript", size: 20_000, height: 480 },
+    { title: "voice.mp3", type: "audio/mpeg", size: 2048, height: 104 },
+    { title: "brand.woff2", type: "font/woff2", size: 2048, height: 192 },
+    { title: "photo.png", type: "image/png", size: 2048, height: 320 },
+    { title: "archive.zip", type: "application/zip", size: 2048, height: 72 },
+  ])("estimates a $title file node at $height px", ({ title, type, size, height }) => {
+    expect(estimateBlockHeight({ attrs: { size, title, type }, type: "file" })).toBe(height);
+  });
+
+  it.each([
+    { title: "main.ts", type: "application/typescript", lines: 3, height: 101.2 },
+    { title: "main.ts", type: "application/typescript", lines: 20, height: 480 },
+    { title: "main.ts", type: "application/typescript", lines: 60, height: 480 },
+    { title: "settings", type: "", lines: 5, height: 146 },
+  ])(
+    "estimates a $title file node with a $lines-line preview at $height px",
+    ({ title, type, lines, height }) => {
+      const preview = Array.from({ length: lines }, (_, line) => `line ${line}`).join("\n");
+
+      expect(
+        estimateBlockHeight({ attrs: { preview, size: 400_000, title, type }, type: "file" }),
+      ).toBeCloseTo(height);
+    },
+  );
+
+  it("keeps the generic card height for an unknown file without a preview", () => {
+    expect(estimateBlockHeight({ attrs: { size: 400, title: "settings" }, type: "file" })).toBe(72);
+  });
 });
 
 describe("takeBlocksWithinHeight", () => {

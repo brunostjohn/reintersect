@@ -26,5 +26,6 @@
   "common_feedback_unknown_error": "Unknown error",
   "common_feedback_file_too_large": "That file is too large.",
   "common_feedback_file_type_unsupported": "That file type isn't supported.",
-  "common_feedback_file_unreadable": "That file couldn't be read."
+  "common_feedback_file_unreadable": "That file couldn't be read.",
+  "common_feedback_linked_file_not_found": "Couldn't find the linked file in this conversation."
 }

@@ -288,6 +288,35 @@ describe("loadPostLinks", () => {
   );
 
   it.effect(
+    "uses the page summary in place of the raw excerpt once it exists",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedBoundRecords(false);
+        yield* db.webPageContent.update({
+          where: { webPageId: WEB_PAGE_ID },
+          data: {
+            summaryShort: "Acme pricing page.",
+            summaryText: "The Team plan costs $96 per seat per year, billed yearly.",
+            summarizedVersion: 1,
+          },
+        });
+
+        const loaded = yield* loadPostLinks({
+          contents: [{ content: postContent, key: POST_ID }],
+          organizationId: REINTERSECT_ORG_ID,
+          postId: POST_ID,
+        });
+
+        expect(linksFor(loaded, POST_ID)[0]?.excerpt).toBe(
+          "Acme pricing page. The Team plan costs $96 per seat per year, billed yearly.",
+        );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "leaves out a dismissed binding and a plain web link",
     () =>
       Effect.gen(function* () {

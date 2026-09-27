@@ -11,6 +11,7 @@
     "ai:devtools": "devtools",
     "db:backfill:image-transforms": "bun run src/backfills/imageTransformsCli.ts",
     "db:backfill:memory-subjects": "bun run src/backfills/memorySubjectsCli.ts",
+    "db:backfill:page-renders": "bun run src/backfills/pageRendersCli.ts",
     "db:backfill:post-bindings": "bun run src/backfills/postBindingsCli.ts",
     "db:backfill:post-resolutions": "bun run src/backfills/postResolutionEventsCli.ts",
     "db:backfill:provenance-resources": "bun run src/backfills/provenanceResourcesCli.ts",
@@ -199,15 +200,19 @@
   "dependencies": {
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/s3-request-presigner": "catalog:",
+    "@hyzyla/pdfium": "catalog:",
     "@lokesh.dhakar/quantize": "1.4.0",
     "@reintersect/agent-memory": "workspace:*",
     "@reintersect/decisions": "workspace:*",
     "@reintersect/sandbox-image": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "blurhash": "^2.0.5",
+    "fflate": "catalog:",
     "ioredis": "catalog:",
+    "mammoth": "catalog:",
     "sharp": "0.35.4",
     "smol-toml": "catalog:",
-    "unpdf": "1.8.1"
+    "unpdf": "1.8.1",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

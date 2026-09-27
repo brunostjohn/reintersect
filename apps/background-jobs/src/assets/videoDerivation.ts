@@ -1,17 +1,84 @@
-import type { DerivableUpload } from "#assets/derivedParts";
+import type { DerivableUpload } from "#assets/types";
+import type { TranscriptCue } from "#assets/videoTranscript";
 import { PrismaService } from "@reintersect/database";
 import { attachmentVariantKey, modelInputWidth } from "@reintersect/effect/imageVariants";
+import { formatVideoTimestamp } from "@reintersect/effect/schema";
 import { S3Service } from "@reintersect/effect/services";
 import { Array, Effect, Option } from "effect";
+import { makePart } from "#assets/derivedPart";
 import { assetThumbnailKey, EMPTY_PARTS, PENDING_PARTS } from "#assets/derivedParts";
-import { PDF_TEXT_MAX_BYTES, utf8Prefix } from "#assets/pdfText";
+import { capParts, EXTRACTED_TEXT_MAX_BYTES, utf8ByteLength, utf8Prefix } from "#assets/textCap";
 import { makeThumbnail, THUMBNAIL_MIME_TYPE } from "#assets/thumbnail";
+import { groupCues, TRANSCRIPT_GROUP_SPAN_MS } from "#assets/videoTranscript";
 
 const SETTLED_TRANSCRIPT_STATUSES: ReadonlyArray<string> = ["Ready", "Failed", "None"];
 
-const TRANSCRIPT_CUE_TAKE = PDF_TEXT_MAX_BYTES / 2 + 1;
+const TRANSCRIPT_CUE_TAKE = EXTRACTED_TEXT_MAX_BYTES / 2 + 1;
+
+const SEGMENT_SPAN_MS = 60_000;
+
+export const SEGMENT_TEXT_MAX_BYTES = 1024;
 
 const encoder = new TextEncoder();
+
+const LINE_SEPARATOR_BYTES = 1;
+
+interface TranscriptSegment {
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly lines: ReadonlyArray<string>;
+  readonly bytes: number;
+}
+
+const groupLine = (group: TranscriptCue) =>
+  `[${formatVideoTimestamp(group.startMs)}] ${group.text}`;
+
+const openSegment = (group: TranscriptCue): TranscriptSegment => {
+  const line = groupLine(group);
+
+  return { startMs: group.startMs, endMs: group.endMs, lines: [line], bytes: utf8ByteLength(line) };
+};
+
+const extendSegment = (segment: TranscriptSegment, group: TranscriptCue) => {
+  const line = groupLine(group);
+  const bytes = segment.bytes + LINE_SEPARATOR_BYTES + utf8ByteLength(line);
+  const endMs = Math.max(segment.endMs, group.endMs);
+
+  return endMs - segment.startMs <= SEGMENT_SPAN_MS && bytes <= SEGMENT_TEXT_MAX_BYTES
+    ? Option.some({ ...segment, endMs, bytes, lines: Array.append(segment.lines, line) })
+    : Option.none();
+};
+
+const packSegments = (groups: ReadonlyArray<TranscriptCue>) =>
+  Array.reduce(groups, Array.empty<TranscriptSegment>(), (segments, group) =>
+    Option.match(Array.last(segments), {
+      onNone: () => Array.append(segments, openSegment(group)),
+      onSome: (segment) =>
+        Option.match(extendSegment(segment, group), {
+          onNone: () => Array.append(segments, openSegment(group)),
+          onSome: (extended) => Array.append(Array.dropRight(segments, 1), extended),
+        }),
+    }),
+  );
+
+const transcriptSegmentParts = (cues: ReadonlyArray<TranscriptCue>) => {
+  const groups = Array.filter(
+    groupCues(cues, { maxSpanMs: TRANSCRIPT_GROUP_SPAN_MS }),
+    ({ text }) => text.length > 0,
+  );
+
+  return capParts(
+    Array.map(packSegments(groups), ({ endMs, lines, startMs }, index) =>
+      makePart({
+        kind: "segment",
+        index,
+        label: formatVideoTimestamp(startMs),
+        text: utf8Prefix(encoder.encode(lines.join("\n")), SEGMENT_TEXT_MAX_BYTES),
+        meta: { startMs, endMs },
+      }),
+    ),
+  );
+};
 
 const videoCaption = (fileName: string) => fileName.replace(/\.[^.]+$/u, "");
 
@@ -83,7 +150,11 @@ export const deriveVideoParts = Effect.fn("assets.deriveVideoParts")(function* (
 
   const videoAsset = yield* db.videoAsset.findUnique({
     select: {
-      cues: { orderBy: { seq: "asc" }, select: { text: true }, take: TRANSCRIPT_CUE_TAKE },
+      cues: {
+        orderBy: { seq: "asc" },
+        select: { endMs: true, startMs: true, text: true },
+        take: TRANSCRIPT_CUE_TAKE,
+      },
       status: true,
       transcriptStatus: true,
     },
@@ -110,7 +181,8 @@ export const deriveVideoParts = Effect.fn("assets.deriveVideoParts")(function* (
   return {
     ...EMPTY_PARTS,
     caption,
-    extractedText: utf8Prefix(encoder.encode(transcript), PDF_TEXT_MAX_BYTES),
+    extractedText: utf8Prefix(encoder.encode(transcript), EXTRACTED_TEXT_MAX_BYTES),
+    parts: transcriptSegmentParts(videoAsset.cues),
     settled: SETTLED_TRANSCRIPT_STATUSES.includes(videoAsset.transcriptStatus),
     thumbnailKey: thumbnail.value,
   };

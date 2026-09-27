@@ -1,0 +1,73 @@
+{
+  "fileName": "tidewater-sync-v2.3.md",
+  "kind": "markdown",
+  "outline": [
+    {
+      "kind": "section",
+      "number": 1,
+      "label": "1. Introduction",
+      "chars": 4200
+    },
+    {
+      "kind": "section",
+      "number": 2,
+      "label": "2. Terminology",
+      "chars": 6100
+    },
+    {
+      "kind": "section",
+      "number": 3,
+      "label": "3. Transport",
+      "chars": 18400
+    },
+    {
+      "kind": "section",
+      "number": 4,
+      "label": "4. Operation log format",
+      "chars": 31200
+    },
+    {
+      "kind": "section",
+      "number": 5,
+      "label": "5. Conflict resolution",
+      "chars": 27600
+    },
+    {
+      "kind": "section",
+      "number": 6,
+      "label": "6. Compaction and epochs",
+      "chars": 22900
+    },
+    {
+      "kind": "section",
+      "number": 7,
+      "label": "7. Offline behaviour",
+      "chars": 19800
+    },
+    {
+      "kind": "section",
+      "number": 8,
+      "label": "8. Security considerations",
+      "chars": 14700
+    },
+    {
+      "kind": "section",
+      "number": 9,
+      "label": "9. Migration from 2.2",
+      "chars": 16300
+    },
+    {
+      "kind": "section",
+      "number": 10,
+      "label": "10. Appendix A: message catalogue",
+      "chars": 38900
+    },
+    {
+      "kind": "section",
+      "number": 11,
+      "label": "11. Appendix B: test vectors",
+      "chars": 44100
+    }
+  ],
+  "sample": "[section 1. Introduction]\nTidewater Sync Protocol, version 2.3 (draft for review, 11 September 2026). Owner: Platform Sync team. Status: proposed.\nThis specification defines how offline-capable clients synchronise documents with the Tidewater server. Version 2.3 replaces the whole-document snapshot upload of version 2.2 with operation logs, to cut upload size for large documents. Clients implementing 2.2 remain supported until 31 March 2027.\n1.2 Goals. Reduce bytes uploaded per edit for documents above 1 MiB; make reconnection after long offline periods predictable; keep the server authoritative for ordering and validation.\n1.3 Non-goals. End-to-end encryption of operation payloads is out of scope for 2.3 and tracked separately. Peer-to-peer sync between clients is not supported.\n1.4 Audience. Client engineers on web, desktop and mobile, and the server team operating the sync gateway.\n[...]\n\n[section 2. Terminology]\nReplica: a client-side copy of a document. Operation: an atomic change (insert, delete, format, move). Log: an ordered, append-only list of operations with a monotonically increasing sequence number per replica. Checkpoint: a server-acknowledged sequence number. Epoch: a server-issued integer that increases when the document is compacted.\nBatch: a group of operations sent in one OPS message. Snapshot: a full serialised document state at a given epoch. Gateway: the server process that terminates WebSocket connections and forwards operations to the document shard.\nThe key words MUST, SHOULD and MAY are to be interpreted as described in RFC 2119.\n[...]\n\n[section 3. Transport]\n3.1 Clients connect over WebSocket to /sync/v2. Each frame is a CBOR-encoded message no larger than 256 KiB. Larger batches must be split.\n3.2 Heartbeats every 20 seconds. The server closes a connection after 3 missed heartbeats (60 seconds).\n3.3 Authentication uses a short-lived sync token (15 minutes) obtained from the session API. Tokens are refreshed in band with a REFRESH message.\n[...]\n3.7 Compression: clients should apply zstd at level 3 to frames larger than 8 KiB. The server advertises support in the HELLO response.\n3.4 On connect, the client sends HELLO with its protocol version, replica id, last checkpoint and current epoch. The server replies WELCOME with the server epoch, the latest checkpoint for that replica, and the feature flags it supports.\n3.5 Ordering: messages on one connection are processed in order. There is no ordering guarantee across connections, so a client MUST NOT open more than one sync connection per document.\n3.6 Backpressure: the server may send a PAUSE message when a document shard is overloaded. Clients stop sending OPS until RESUME, but keep heartbeats running.\n[...]\n\n[section 4. Operation log format]\n4.1 Each operation carries: replica id (UUIDv7), sequence number (uint64), lamport clock (uint64), parent operation id, and payload.\n4.2 Operations are idempotent. The server discards a duplicate (same replica id and sequence number) silently and still acknowledges it.\n4.3 A client must not send an operation whose parent is not yet acknowledged, except within the same batch.\n[...]\n4.9 Maximum log length before the client must request compaction: 50,000 operations or 20 MiB, whichever is reached first.\n4.4 Payload encoding: inserts carry the position as a (block id, offset) pair rather than an absolute index, so they survive concurrent edits elsewhere in the document.\n4.5 Formatting operations carry a range and a mark set. Unknown marks are preserved by the server and passed through to other clients.\n4.6 The server acknowledges operations with ACK carrying the highest contiguous sequence number persisted for that replica. Clients discard log entries up to that number.\n4.7 Clients SHOULD batch operations produced within 250 ms into one OPS message.\n[...]\n\n[section 5. Conflict resolution]\n5.1 Text inserts at the same position are ordered by lamport clock, then by replica id.\n5.2 A delete wins over a concurrent format on the same range.\n5.3 Move operations use last-writer-wins by lamport clock; the losing move is converted into a no-op and reported to the client in a CONFLICT message so the UI can show that the block moved elsewhere.\n[...]\n5.6 Open question: whether concurrent table-structure changes (adding a column while another replica deletes it) should merge or reject. The team has not decided; see issue SYNC-812.\n5.4 Concurrent inserts into a block that another replica deleted are dropped, and the client is told through CONFLICT so it can offer to restore the text.\n5.5 Comments anchored to deleted text are kept and re-anchored to the nearest surviving block.\nWorked example: replica A formats words 3 to 5 bold while replica B deletes words 4 to 6. After sync, words 4 and 5 are gone and word 3 is bold on both replicas.\n[...]\n\n[section 6. Compaction and epochs]\n6.1 The server compacts a document when its log exceeds the limits in 4.9 or every 24 hours for active documents.\n6.2 Compaction produces a new snapshot and increments the epoch. Clients on an older epoch must fetch the snapshot before sending new operations. Operations sent against an old epoch are rejected with STALE_EPOCH.\n6.3 Snapshots are stored for 30 days after they are superseded, so that clients on the previous epoch can still download them.\n6.4 Compaction runs on the document shard and blocks writes for at most 2 seconds; clients see a PAUSE during that time.\n6.5 Metrics: compaction duration, snapshot size and STALE_EPOCH rejection rate are exported per shard.\n[...]\n\n[section 7. Offline behaviour]\n7.1 Clients may stay offline indefinitely. On reconnect they send their unacknowledged log from the last checkpoint.\n7.2 If a client has been offline for more than 30 days, the server may require a full snapshot upload instead (fallback to 2.2 behaviour) when the epoch gap exceeds 10.\n7.3 While offline, clients keep applying local operations to their replica and show a pending-changes indicator.\n7.4 Clients MUST persist their unacknowledged log to durable storage before showing a change as saved locally.\n7.5 If the reconnecting client's log is rejected with INVALID_OP, the client quarantines the rejected operations, keeps the rest, and offers the user a copy of the unsynced text.\n[...]\n\n[section 8. Security considerations]\n8.1 Operation payloads are validated server-side against the document schema; invalid operations are rejected with INVALID_OP and never persisted.\n8.2 Rate limit: 200 frames per 10 seconds per connection.\n8.3 Sync tokens are scoped to one document and one replica. A token used for a different document is rejected and the connection closed.\n8.4 The gateway logs replica ids and sequence numbers but never operation payloads.\n8.5 Denial of service: frames over the size limit are rejected before decompression, and zstd window size is capped at 8 MiB.\n[...]\n\n[section 9. Migration from 2.2]\n9.1 Rollout in three phases: internal (October 2026), 10% of workspaces (November 2026), everyone (January 2027).\n9.2 Success criteria: median upload size for documents over 1 MiB reduced by at least 80%; sync error rate no worse than 2.2 (0.3% of sessions).\n9.3 Rollback: a server-side flag returns affected workspaces to 2.2 snapshot uploads within minutes; operation logs stay on the client until acknowledged, so no edits are lost.\n9.4 Client support: web and desktop implement 2.3 first; the mobile apps follow in the January phase.\n9.5 Owners: Platform Sync team (server), Editor team (web and desktop), Mobile team.\n[...]\n\n[section 10. Appendix A: message catalogue]\nHELLO, WELCOME, OPS, ACK, CONFLICT, REFRESH, STALE_EPOCH, INVALID_OP, SNAPSHOT_REQUEST, SNAPSHOT, BYE.\nEach message has a one-byte type tag followed by a CBOR map. PAUSE and RESUME carry no body. CONFLICT carries the losing operation id and a reason code: MOVE_LOST, INSERT_INTO_DELETED or FORMAT_ON_DELETED.\n[...]\n\n[section 11. Appendix B: test vectors]\n[...] (binary test vectors omitted from sample)"
+}

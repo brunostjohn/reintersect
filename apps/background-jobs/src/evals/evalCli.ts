@@ -21,6 +21,11 @@ import {
   decisionsCommandWithoutModel,
 } from "#evals/decisions/commands/cli";
 import {
+  DOCUMENTS_EVAL_USAGE,
+  documentsCommandWithModel,
+  documentsCommandWithoutModel,
+} from "#evals/documents/commands/cli";
+import {
   LINKS_EVAL_USAGE,
   linksCommandWithModel,
   linksCommandWithoutModel,
@@ -82,6 +87,14 @@ const domains: readonly EvalDomain[] = [
     withModel: memoryCommandWithModel,
     withSubscription: () => Option.none(),
     withBenchmark: memoryCommandWithBenchmark,
+  },
+  {
+    name: "documents",
+    usage: DOCUMENTS_EVAL_USAGE,
+    withoutModel: documentsCommandWithoutModel,
+    withModel: documentsCommandWithModel,
+    withSubscription: () => Option.none(),
+    withBenchmark: () => Option.none(),
   },
   {
     name: "links",

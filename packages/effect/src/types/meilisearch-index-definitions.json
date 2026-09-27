@@ -609,7 +609,14 @@
         "sharedWithCircles",
         "createdAt"
       ],
-      "searchableAttributes": ["fileName", "caption", "ocrText", "extractedText"],
+      "searchableAttributes": [
+        "fileName",
+        "caption",
+        "summaryShort",
+        "summary",
+        "ocrText",
+        "extractedText"
+      ],
       "sortableAttributes": ["createdAt"],
       "displayedAttributes": [
         "authorMemberId",
@@ -633,6 +640,8 @@
         "sharedWithCircles",
         "sharedWithMembers",
         "source",
+        "summary",
+        "summaryShort",
         "teamId",
         "thumbnailUrl"
       ]
@@ -698,6 +707,84 @@
                 }
               ]
             }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "assetParts",
+    "settings": {
+      "filterableAttributes": [
+        "id",
+        "fileUploadId",
+        "orgId",
+        "kind",
+        "source",
+        "teamId",
+        "postId",
+        "commentId",
+        "conversationId",
+        "ownerMemberId",
+        "sharedWithMembers",
+        "sharedWithCircles",
+        "createdAt"
+      ],
+      "searchableAttributes": ["label", "text", "fileName"],
+      "sortableAttributes": ["createdAt", "index"],
+      "displayedAttributes": [
+        "authorMemberId",
+        "commentId",
+        "commentParentId",
+        "conversationId",
+        "createdAt",
+        "endMs",
+        "fileName",
+        "fileUploadId",
+        "id",
+        "index",
+        "kind",
+        "label",
+        "mimeType",
+        "number",
+        "orgId",
+        "ownerMemberId",
+        "postId",
+        "sharedWithCircles",
+        "sharedWithMembers",
+        "source",
+        "startMs",
+        "teamId",
+        "text"
+      ]
+    },
+    "embedder": {
+      "name": "assetParts-text",
+      "settings": {
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: {{doc.label}} of {{doc.fileName}}: {{doc.text | truncatewords: 500}}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
           }
         }
       }

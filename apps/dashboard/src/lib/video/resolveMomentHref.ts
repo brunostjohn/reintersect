@@ -1,6 +1,10 @@
 import type { Zero } from "@reintersect/database/zero";
 import type { VideoMomentAttrs } from "@reintersect/tiptap/isomorphic";
-import { videoMomentPath } from "@reintersect/effect/schema";
+import {
+  agentConversationPath,
+  videoMomentPath,
+  videoMomentSearch,
+} from "@reintersect/effect/schema";
 import { queries } from "@reintersect/zero";
 import { Option } from "effect";
 import { resolveCachedOrComplete } from "$lib/mentions/mentionLinks";
@@ -31,17 +35,15 @@ const locateReply = (zero: MomentZero, id: string) =>
       reply && { postId: reply.postId, replyId: reply.id, parentReplyId: reply.repliesToId },
   });
 
-const locateTarget = async (zero: MomentZero, fileUploadId: string) => {
-  const upload = await locateUpload(zero, fileUploadId);
-  const locationId = upload?.locationId;
-  if (!locationId) return;
-
-  if (upload.uploadLocation === "Post") {
-    return { postId: locationId, replyId: null, parentReplyId: null };
-  }
-
-  if (upload.uploadLocation === "Comment") return locateReply(zero, locationId);
-};
+const locateAgentConversation = (zero: MomentZero, id: string) =>
+  resolveCachedOrComplete({
+    read: (options) => zero.run(queries.files.byId({ id }), options),
+    resolve: (file) =>
+      file?.agentConversationId ??
+      file?.agentConversationAttachment?.userMessage?.conversationId ??
+      file?.agentConversationAttachment?.assistantMessage?.conversationId ??
+      undefined,
+  });
 
 const teamSlugOf = (zero: MomentZero, postId: string) =>
   resolveCachedOrComplete({
@@ -49,14 +51,43 @@ const teamSlugOf = (zero: MomentZero, postId: string) =>
     resolve: (post) => post?.team?.slug,
   });
 
-export const resolveMomentHref = async ({ zero, moment }: ResolveMomentHrefOptions) => {
-  const target = await locateTarget(zero, moment.assetId);
-  if (!target) return Option.none();
-
+const postMomentHref = async ({ zero, moment }: ResolveMomentHrefOptions, target: MomentTarget) => {
   const teamSlug = await teamSlugOf(zero, target.postId);
   if (!teamSlug) return Option.none();
 
   return Option.some(
     videoMomentPath({ ...target, teamSlug, fileUploadId: moment.assetId, timeMs: moment.timeMs }),
   );
+};
+
+const agentMomentHref = async (
+  { zero, moment }: ResolveMomentHrefOptions,
+  knownConversationId: string | null | undefined,
+) => {
+  const conversationId =
+    knownConversationId ?? (await locateAgentConversation(zero, moment.assetId));
+  if (!conversationId) return Option.none();
+
+  return Option.some(
+    `${agentConversationPath({ conversationId })}${videoMomentSearch({ fileUploadId: moment.assetId, timeMs: moment.timeMs })}`,
+  );
+};
+
+export const resolveMomentHref = async (options: ResolveMomentHrefOptions) => {
+  const upload = await locateUpload(options.zero, options.moment.assetId);
+  const locationId = upload?.locationId;
+
+  if (upload?.uploadLocation === "Post" && locationId) {
+    return postMomentHref(options, { postId: locationId, replyId: null, parentReplyId: null });
+  }
+
+  if (upload?.uploadLocation === "Comment" && locationId) {
+    const reply = await locateReply(options.zero, locationId);
+
+    return reply ? postMomentHref(options, reply) : Option.none();
+  }
+
+  if (upload?.uploadLocation) return Option.none();
+
+  return agentMomentHref(options, upload?.agentConversationId);
 };

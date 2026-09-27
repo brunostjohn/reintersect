@@ -7,13 +7,17 @@ import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { File } from "./fileNode";
 
+const { interactiveFile } = vi.hoisted(() => ({
+  interactiveFile: vi.fn<(anchor: unknown, props: Record<string, unknown>) => void>(),
+}));
+
 vi.mock("./components/InteractiveFile.svelte", () => ({
-  default: () => undefined,
+  default: interactiveFile,
 }));
 
 const editors: Array<{ editor: Editor; element: HTMLElement }> = [];
 
-const createEditor = () => {
+const createEditor = (attrs: Record<string, unknown> = {}) => {
   const element = document.createElement("div");
   document.body.appendChild(element);
 
@@ -31,6 +35,7 @@ const createEditor = () => {
             size: 1024,
             title: "report.pdf",
             type: "application/pdf",
+            ...attrs,
           },
         },
         { type: "paragraph", content: [{ type: "text", text: "After" }] },
@@ -47,6 +52,7 @@ const createEditor = () => {
 };
 
 afterEach(() => {
+  interactiveFile.mockReset();
   editors.splice(0).forEach(({ editor, element }) => {
     editor.destroy();
     element.remove();
@@ -68,5 +74,13 @@ describe("file node dragging", () => {
 
     expect(editor.state.selection).toBeInstanceOf(NodeSelection);
     expect((editor.state.selection as NodeSelection).node.type.name).toBe("file");
+  });
+});
+
+describe("file node preview", () => {
+  it("hands the stored text preview to the file card", () => {
+    createEditor({ preview: "first line\nsecond", title: "notes.txt", type: "text/plain" });
+
+    expect(interactiveFile.mock.lastCall?.[1].preview).toBe("first line\nsecond");
   });
 });

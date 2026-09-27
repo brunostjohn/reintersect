@@ -92,8 +92,7 @@ describe("MdxFileDownload", () => {
     await screen.findByText("report.pdf");
 
     expect(screen.queryByText("Quarterly report")).toBeNull();
-
-    expect(screen.getByText("4 KB")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Download report.pdf" })).not.toBeNull();
   });
 
   it("keeps the generic card while the attachment metadata is unknown", async () => {
@@ -246,6 +245,5 @@ ${imageTags[0]}
     await screen.findByAltText("chart.png");
     expect(await screen.findByRole("button", { name: "Download report.pdf" })).not.toBeNull();
     expect(screen.getAllByText("report.pdf")).toHaveLength(1);
-    expect(screen.getByText("4 KB")).not.toBeNull();
   });
 });

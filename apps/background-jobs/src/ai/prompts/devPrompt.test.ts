@@ -22,7 +22,7 @@ import {
 } from "./sections";
 
 const REINTERSECT_AGENT_PROMPT_SHA256 =
-  "e91008fdb81f1f503c66c193e579e3f6e49a6081818a0f94cea4cb1caf588550";
+  "157b9a724dfee7d3093732afefa576cb5d67775671c41e2d1510836a0bd278f8";
 
 const context = {
   agentSessionUrl: "{{agentSessionUrl}}",
@@ -113,10 +113,14 @@ describe("DEV_EXECUTE_PROMPT", () => {
     expect(flattened).toContain('[video "name" (m:ss) asset:ID]');
     expect(flattened).toContain('[moment m:ss "label" asset:ID]');
     expect(flattened).toContain("transcript as [m:ss] lines plus a few still frames");
-    expect(flattened).toContain('<VideoMoment assetId="ID" time="SECONDS" />');
+    expect(flattened).toContain(
+      '<AssetRef assetId="…" page="…"/> for a page, slide, sheet, or section',
+    );
+    expect(flattened).toContain('<AssetRef assetId="…" time="83"/> for a video moment');
+    expect(flattened).toContain('<AssetRef assetId="<attachmentId>" time="83"/>');
     expect(flattened).toContain('renders with <Video assetId="<attachmentId>" /> instead');
     expect(flattened).toContain('a video arrives as an <attachment … asset="…"> block');
-    expect(flattened).not.toContain("<VideoMoment assetId time label />");
+    expect(flattened).not.toContain("<VideoMoment");
     expect(flattened).not.toContain("reachable only inside a coding sandbox");
   });
 

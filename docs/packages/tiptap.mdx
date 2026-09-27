@@ -192,7 +192,7 @@ author can read the upload (`hasAccessToFile`), the upload has a `VideoAsset`, a
 paragraph equals, after the same normalization, the text of a transcript cue that contains
 `timeMs` or starts within one second of it ("Quotes must reference a moment in a video you can
 read", "Quoted text must match the transcript at that moment"). Agents read the caption followed by
-a `<VideoMoment>` token, and memory attributes the quote to the post or reply that holds the upload.
+an `<AssetRef time>` citation, and memory attributes the quote to the post or reply that holds the upload.
 
 The worker's `bind-post-links` job reads `getQuoteSources` from a post and its replies and binds a
 `mention` post link to each quoted conversation (a quoted reply resolves to its post), which the
@@ -373,6 +373,13 @@ on restore. Settled replacements stay outside undo history.
 Image and file placeholder replacement after upload is excluded from editor undo history.
 Undo removes the user's insertion; redo restores the completed attachment rather than an upload
 placeholder whose file or preview may already have been released.
+
+The `file` node carries `id`, `title`, `size`, `type`, `file`, `pages` (a PDF's page count) and
+`preview` (`data-preview`): the first lines of a text, CSV or TSV upload, captured by the composer
+through `textPreviewPrefix` from `@reintersect/ui/file-preview` and passed to
+`replaceFilePlaceholder`. It is a rendering aid only; the server converters and plain-text markers
+ignore it. `estimateBlockHeight` sizes a file node with a `preview` from its line count (capped at
+the collapsed code block's 20 lines) instead of its byte size.
 
 `@reintersect/tiptap/isomorphic` includes shared image sizing constants and helpers used by the Svelte image node view:
 

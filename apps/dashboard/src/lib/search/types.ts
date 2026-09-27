@@ -1,4 +1,4 @@
-import type { AssetKind, MeiliIndexName } from "@reintersect/effect/types";
+import type { AssetKind, AssetPartKindSchema, MeiliIndexName } from "@reintersect/effect/types";
 import type { Component } from "svelte";
 
 export type SearchKind =
@@ -84,6 +84,13 @@ export interface DecisionSearchResult extends SearchResultBase<"decision"> {
   circleName: string;
 }
 
+export interface FileSearchPart {
+  kind: typeof AssetPartKindSchema.Type;
+  number: number;
+  label: string;
+  startMs?: number;
+}
+
 export interface FileSearchResult extends SearchResultBase<"file"> {
   mimeType: string;
   assetKind: AssetKind;
@@ -95,6 +102,7 @@ export interface FileSearchResult extends SearchResultBase<"file"> {
   circleSlug?: string;
   circleName?: string;
   thumbnailUrl?: string;
+  part?: FileSearchPart;
   durationMs?: number;
 }
 
@@ -145,6 +153,7 @@ export type PaletteIndex = Extract<
   | "circles"
   | "decisions"
   | "assets"
+  | "assetParts"
   | "agentConversations"
   | "links"
 >;

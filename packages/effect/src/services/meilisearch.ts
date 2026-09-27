@@ -7,6 +7,7 @@ import type {
 import type {
   AgentConversationsIndexDocument,
   AgentMessagesIndexDocument,
+  AssetPartsIndexDocument,
   AssetsIndexDocument,
   CirclesIndexDocument,
   CommentsIndexDocument,
@@ -59,6 +60,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const memoriesIndex = meilisearch.index<MemoriesIndexDocument>("memories");
       const entitiesIndex = meilisearch.index<EntitiesIndexDocument>("entities");
       const assetsIndex = meilisearch.index<AssetsIndexDocument>("assets");
+      const assetPartsIndex = meilisearch.index<AssetPartsIndexDocument>("assetParts");
       const agentMessagesIndex = meilisearch.index<AgentMessagesIndexDocument>("agentMessages");
       const agentConversationsIndex =
         meilisearch.index<AgentConversationsIndexDocument>("agentConversations");
@@ -95,6 +97,10 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const assetsIndexEffects = createMeilisearchIndexEffects<AssetsIndexDocument>(
         assetsIndex,
         "assets",
+      );
+      const assetPartsIndexEffects = createMeilisearchIndexEffects<AssetPartsIndexDocument>(
+        assetPartsIndex,
+        "assetParts",
       );
       const agentMessagesIndexEffects = createMeilisearchIndexEffects<AgentMessagesIndexDocument>(
         agentMessagesIndex,
@@ -217,6 +223,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         memories: memoriesIndexEffects,
         entities: entitiesIndexEffects,
         assets: assetsIndexEffects,
+        assetParts: assetPartsIndexEffects,
         agentMessages: agentMessagesIndexEffects,
         agentConversations: agentConversationsIndexEffects,
         links: linksIndexEffects,

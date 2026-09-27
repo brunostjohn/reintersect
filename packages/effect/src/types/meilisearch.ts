@@ -1,4 +1,5 @@
 import type { JsonValue } from "@reintersect/database";
+import type { FilePreviewKind } from "./filePreviewKind";
 import { Schema } from "effect";
 import indexDefinitions from "./meilisearch-index-definitions.json" with { type: "json" };
 import {
@@ -137,9 +138,11 @@ export interface EntitiesIndexDocument {
   updatedAt: number;
 }
 
-export type AssetKind = "image" | "pdf" | "text" | "video" | "other";
+export type AssetKind = FilePreviewKind | "video";
 
-export type AssetSource = "post" | "reply" | "agent_conversation";
+export const AssetSourceSchema = Schema.Literal("post", "reply", "agent_conversation");
+
+export type AssetSource = Schema.Schema.Type<typeof AssetSourceSchema>;
 
 export interface AssetsIndexDocument {
   id: string;
@@ -152,6 +155,8 @@ export interface AssetsIndexDocument {
   ocrText: string;
   extractedText: string;
   embeddingText: string;
+  summary?: string;
+  summaryShort?: string;
   source: AssetSource;
   teamId?: string;
   postId?: string;
@@ -166,6 +171,36 @@ export interface AssetsIndexDocument {
   durationMs?: number;
   thumbnailUrl?: string;
 }
+
+export const AssetPartKindSchema = Schema.Literal("page", "sheet", "slide", "section", "segment");
+
+export const AssetPartsIndexDocumentSchema = Schema.Struct({
+  id: Schema.String,
+  fileUploadId: Schema.String,
+  orgId: Schema.String,
+  kind: AssetPartKindSchema,
+  index: Schema.Int,
+  number: Schema.Int,
+  label: Schema.String,
+  startMs: Schema.optional(Schema.Int),
+  endMs: Schema.optional(Schema.Int),
+  fileName: Schema.String,
+  mimeType: Schema.String,
+  text: Schema.String,
+  source: AssetSourceSchema,
+  teamId: Schema.optional(Schema.String),
+  postId: Schema.optional(Schema.String),
+  commentId: Schema.optional(Schema.String),
+  commentParentId: Schema.optional(Schema.String),
+  conversationId: Schema.optional(Schema.String),
+  ownerMemberId: Schema.optional(Schema.String),
+  sharedWithMembers: Schema.Array(Schema.String),
+  sharedWithCircles: Schema.Array(Schema.String),
+  authorMemberId: Schema.String,
+  createdAt: Schema.Int,
+});
+
+export type AssetPartsIndexDocument = Schema.Schema.Type<typeof AssetPartsIndexDocumentSchema>;
 
 export interface AgentMessagesIndexDocument {
   id: string;
@@ -245,6 +280,7 @@ export type MeiliIndexDocument =
   | MemoriesIndexDocument
   | EntitiesIndexDocument
   | AssetsIndexDocument
+  | AssetPartsIndexDocument
   | AgentMessagesIndexDocument
   | AgentConversationsIndexDocument
   | LinksIndexDocument;
@@ -265,6 +301,7 @@ export type MeiliIndexByName = {
   memories: MemoriesIndexDocument;
   entities: EntitiesIndexDocument;
   assets: AssetsIndexDocument;
+  assetParts: AssetPartsIndexDocument;
   agentMessages: AgentMessagesIndexDocument;
   agentConversations: AgentConversationsIndexDocument;
   links: LinksIndexDocument;
@@ -290,6 +327,7 @@ const [
   entities,
   memories,
   assets,
+  assetParts,
   agentMessages,
   agentConversations,
   links,
@@ -304,6 +342,7 @@ export const EMBEDDER_NAME_BY_INDEX = {
   entities: entities.embedder.name,
   memories: memories.embedder.name,
   assets: assets.embedder.name,
+  assetParts: assetParts.embedder.name,
   agentMessages: agentMessages.embedder.name,
   agentConversations: agentConversations.embedder.name,
   links: links.embedder.name,

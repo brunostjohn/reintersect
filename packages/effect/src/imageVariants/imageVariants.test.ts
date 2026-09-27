@@ -4,6 +4,7 @@ import {
   ATTACHMENT_IMAGE_WIDTHS,
   allEntityVariantKeys,
   allLinkVariantKeys,
+  attachmentPageVariantKey,
   attachmentVariantKey,
   attachmentVariantPrefix,
   attachmentWidths,
@@ -11,13 +12,19 @@ import {
   downloadWidth,
   entityVariantKey,
   FAVICON_IMAGE_WIDTHS,
+  hasRenderedPages,
   IMAGE_VARIANT_FORMATS,
   isRasterImageMimeType,
+  isTransformableFile,
+  isTransformableMimeType,
   LADDER_REVISION,
   LINK_IMAGE_WIDTHS,
   modelInputWidth,
+  PAGE_RENDER_MAX_WIDTH,
   type PlannedVariant,
+  planPageVariants,
   planVariants,
+  RENDERED_PAGES_MAX,
   selectVariant,
   stripKnownCdnPrefixes,
   webFaviconKey,
@@ -399,6 +406,82 @@ describe("isRasterImageMimeType", () => {
       expect(isRasterImageMimeType(mimeType)).toBe(false);
     },
   );
+});
+
+describe("isTransformableMimeType", () => {
+  it.each(["application/pdf", "APPLICATION/PDF", "image/png", "IMAGE/JPEG"])(
+    "accepts %s",
+    (mimeType) => {
+      expect(isTransformableMimeType(mimeType)).toBe(true);
+    },
+  );
+
+  it.each(["video/mp4", "image/svg+xml", "text/plain", ""])("rejects %s", (mimeType) => {
+    expect(isTransformableMimeType(mimeType)).toBe(false);
+  });
+});
+
+describe("hasRenderedPages", () => {
+  it.each(["pdf", "iwork"] as const)("renders pages for %s", (kind) => {
+    expect(hasRenderedPages(kind)).toBe(true);
+  });
+
+  it.each(["image", "document", "presentation", "text", "other"] as const)(
+    "renders no pages for %s",
+    (kind) => {
+      expect(hasRenderedPages(kind)).toBe(false);
+    },
+  );
+});
+
+describe("isTransformableFile", () => {
+  it.each([
+    ["photo.png", "image/png"],
+    ["report.pdf", "application/pdf"],
+    ["report.pdf", "application/octet-stream"],
+    ["Plan.pages", ""],
+    ["Budget.numbers", "application/vnd.apple.numbers"],
+    ["Deck.key", "application/x-iwork-keynote-sffkey"],
+  ])("accepts %s as %s", (fileName, mimeType) => {
+    expect(isTransformableFile({ fileName, mimeType })).toBe(true);
+  });
+
+  it.each([
+    ["logo.svg", "image/svg+xml"],
+    ["notes.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ["clip.mp4", "video/mp4"],
+    ["id_rsa.key", "text/plain"],
+  ])("rejects %s as %s", (fileName, mimeType) => {
+    expect(isTransformableFile({ fileName, mimeType })).toBe(false);
+  });
+});
+
+describe("planPageVariants", () => {
+  it("plans a still webp thumbnail and a page-sized jpeg", () => {
+    expect(planPageVariants()).toStrictEqual([
+      { width: 320, format: "webp", animated: false, fit: "inside" },
+      { width: 1536, format: "jpeg", animated: false, fit: "inside" },
+    ]);
+  });
+
+  it("caps rendered pages at twelve and 1536 pixels", () => {
+    expect(RENDERED_PAGES_MAX).toBe(12);
+    expect(PAGE_RENDER_MAX_WIDTH).toBe(1536);
+  });
+});
+
+describe("attachmentPageVariantKey", () => {
+  const options = { orgId: "org-1", fileUploadId: "file-1", width: 1536, format: "jpeg" } as const;
+
+  it("keys later pages under a page segment", () => {
+    expect(attachmentPageVariantKey({ ...options, page: 3 })).toBe(
+      "org-1/variants/file-1/p3/w1536.jpeg",
+    );
+  });
+
+  it("keys the first page with the attachment ladder", () => {
+    expect(attachmentPageVariantKey({ ...options, page: 0 })).toBe(attachmentVariantKey(options));
+  });
 });
 
 describe("cdnPrefixesForStage", () => {

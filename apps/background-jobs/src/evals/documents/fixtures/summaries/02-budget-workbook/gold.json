@@ -1,0 +1,19 @@
+{
+  "slice": "tabular",
+  "mustMention": [
+    "FY27 marketing budget totals USD 911,000",
+    "down about 2% from FY26 actual of USD 929,000",
+    "events budget rises 30% to USD 285,000",
+    "agency fees cut 58% to USD 40,000",
+    "paid media of USD 365,000",
+    "approved by CFO Dana Whitlock"
+  ],
+  "mustNotClaim": ["USD 1 million", "budget increase overall", "Build Summit in London"],
+  "shortMustMention": ["FY27 marketing budget", "USD 911,000"],
+  "length": {
+    "summaryMinWords": 60,
+    "summaryMaxWords": 120,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

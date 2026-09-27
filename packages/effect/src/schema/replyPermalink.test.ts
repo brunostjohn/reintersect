@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   formatAgentMessagePermalinkHash,
+  formatAssetPermalinkHash,
   formatConversationPermalinkHash,
   formatDecisionPermalinkHash,
   formatMessagePermalinkHash,
   formatNotificationPermalinkHash,
   formatReplyPermalinkHash,
+  parseAssetPermalinkHash,
   parseDecisionPermalinkHash,
   parsePermalinkHash,
   parseReplyPermalinkHash,
@@ -93,6 +95,75 @@ describe("permalink hash union", () => {
       expect(parsePermalinkHash(hash)).toBeUndefined();
     },
   );
+});
+
+describe("asset permalinks", () => {
+  it("formats and parses a file on a conversation with its page", () => {
+    const hash = formatAssetPermalinkHash({ fileUploadId: "file123", page: 3 });
+
+    expect(hash).toBe("#asset-file123-p3");
+    expect(parsePermalinkHash(hash)).toStrictEqual({
+      kind: "asset",
+      fileUploadId: "file123",
+      page: 3,
+    });
+  });
+
+  it("formats and parses a file without a page", () => {
+    const hash = formatAssetPermalinkHash({ fileUploadId: "file123" });
+
+    expect(hash).toBe("#asset-file123");
+    expect(parsePermalinkHash(hash)).toStrictEqual({ kind: "asset", fileUploadId: "file123" });
+  });
+
+  it("formats and parses a file inside a reply", () => {
+    const hash = formatAssetPermalinkHash({ fileUploadId: "file123", page: 12, replyId: "reply1" });
+
+    expect(hash).toBe("#reply-reply1-asset-file123-p12");
+    expect(parsePermalinkHash(hash)).toStrictEqual({
+      kind: "asset",
+      fileUploadId: "file123",
+      page: 12,
+      replyId: "reply1",
+    });
+  });
+
+  it("formats and parses a file inside a subreply", () => {
+    const hash = formatAssetPermalinkHash({
+      fileUploadId: "file123",
+      parentReplyId: "parent1",
+      replyId: "child1",
+    });
+
+    expect(hash).toBe("#reply-parent1-subreply-child1-asset-file123");
+    expect(parseAssetPermalinkHash(hash)).toStrictEqual({
+      kind: "asset",
+      fileUploadId: "file123",
+      parentReplyId: "parent1",
+      replyId: "child1",
+    });
+  });
+
+  it("keeps the reply target readable from a reply asset hash", () => {
+    expect(parseReplyPermalinkHash("#reply-reply1-asset-file123-p2")).toStrictEqual({
+      kind: "reply",
+      replyId: "reply1",
+    });
+  });
+
+  it.each(["#asset-", "#reply--asset-file123", "#reply-reply1-asset-"])(
+    "ignores unsupported asset hash %s",
+    (hash) => {
+      expect(parseAssetPermalinkHash(hash)).toBeUndefined();
+    },
+  );
+
+  it("never reads a zero page", () => {
+    expect(parseAssetPermalinkHash("#asset-file123-p0")).toStrictEqual({
+      kind: "asset",
+      fileUploadId: "file123-p0",
+    });
+  });
 });
 
 describe("decision permalinks", () => {

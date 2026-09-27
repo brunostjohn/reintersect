@@ -10,6 +10,12 @@ export const ATTACHMENT_MAX_WIDTH = 2560;
 
 export const MODEL_INPUT_MAX_WIDTH = 1536;
 
+export const RENDERED_PAGES_MAX = 12;
+
+export const PAGE_RENDER_MAX_WIDTH = 1536;
+
+export const PAGE_THUMBNAIL_WIDTH = 320;
+
 export const AVATAR_IMAGE_WIDTHS = [64, 128, 256] as const;
 
 export const AVATAR_JPEG_WIDTH = 128;
@@ -33,6 +39,8 @@ export const RASTER_IMAGE_MIME_TYPES = [
   "image/avif",
   "image/apng",
 ] as const;
+
+export const TRANSFORMABLE_MIME_TYPES = [...RASTER_IMAGE_MIME_TYPES, "application/pdf"] as const;
 
 export type RasterImageMimeType = (typeof RASTER_IMAGE_MIME_TYPES)[number];
 
@@ -96,6 +104,10 @@ export interface AttachmentVariantPrefixOptions {
 export interface AttachmentVariantKeyOptions extends AttachmentVariantPrefixOptions {
   readonly width: number;
   readonly format: ImageVariantFormat;
+}
+
+export interface AttachmentPageVariantKeyOptions extends AttachmentVariantKeyOptions {
+  readonly page: number;
 }
 
 export interface EntityVariantKeyOptions {

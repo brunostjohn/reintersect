@@ -1,0 +1,13 @@
+{
+  "fileName": "INV-20931.pdf",
+  "kind": "pdf",
+  "outline": [
+    {
+      "kind": "page",
+      "number": 1,
+      "label": "Page 1",
+      "chars": 1055
+    }
+  ],
+  "sample": "[page Page 1]\nNORTHGATE PRINT & SIGN LTD\nUnit 7, Riverside Trade Park, Galway H91 X2Y4 | VAT IE 9876543W\nINVOICE\nInvoice number: INV-20931\nInvoice date: 16 September 2026\nDue date: 16 October 2026\nBill to: Fernhill Climbing Centre, Accounts Payable, Oranmore, Co. Galway\nPO reference: FCC-PO-0417\n\nDescription                              Qty   Unit price   Amount\nVinyl wall banner 3m x 1m                 2     EUR 185.00   EUR 370.00\nRoute marker signs (A5, aluminium)       40     EUR 6.50     EUR 260.00\nDesign and setup fee                      1     EUR 90.00    EUR 90.00\nDelivery                                  1     EUR 25.00    EUR 25.00\nSubtotal                                                     EUR 745.00\nVAT 23%                                                      EUR 171.35\nTotal due                                                    EUR 916.35\n\nPayment by bank transfer to IBAN IE29 AIBK 9311 5212 3456 78, reference INV-20931.\nLate payments may incur interest under the European Communities (Late Payment in Commercial Transactions) Regulations."
+}

@@ -61,6 +61,7 @@ const overlayMeili = (
         meiliScore: result.meiliScore,
         snippet: result.snippet,
         context: result.context,
+        ...(result.kind === "file" && { part: result.part }),
       },
     ] as const;
   });

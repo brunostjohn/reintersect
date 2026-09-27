@@ -2,6 +2,7 @@ import type {
   ActionSearchResult,
   AgentConversationSearchResult,
   DecisionSearchResult,
+  FileSearchResult,
   ResultKey,
 } from "./types";
 import { describe, expect, it } from "vitest";
@@ -106,6 +107,27 @@ describe("mergeResults", () => {
     expect(keysOf(rows)).toEqual(["member:a", "member:k", "member:h"]);
     expect(rows[0].result.meiliScore).toBe(0.3);
     expect(rows.map((row) => row.order)).toEqual([0, 1, 2]);
+  });
+
+  it("takes the matching part from the latest Meilisearch pass", () => {
+    const file = (overrides: Partial<FileSearchResult>): FileSearchResult => ({
+      key: "file:f1",
+      kind: "file",
+      id: "f1",
+      title: "pricing.pdf",
+      context: "Launch",
+      mimeType: "application/pdf",
+      assetKind: "pdf",
+      caption: null,
+      ...overrides,
+    });
+    const [row] = merge({
+      query: "pricing",
+      keyword: [file({ meiliScore: 0.4, part: { kind: "page", number: 3, label: "Page 3" } })],
+      hybrid: [file({ meiliScore: 0.6, part: { kind: "page", number: 7, label: "Page 7" } })],
+    });
+
+    expect(row.result).toMatchObject({ part: { kind: "page", number: 7, label: "Page 7" } });
   });
 
   it("ranks by score and applies the frecency boost", () => {

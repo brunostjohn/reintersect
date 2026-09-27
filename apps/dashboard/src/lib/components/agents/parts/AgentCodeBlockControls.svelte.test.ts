@@ -1,5 +1,6 @@
+import type { ComponentProps } from "svelte";
 import { CODE_BLOCK_COLLAPSE_LINES } from "@reintersect/tiptap/isomorphic/codeBlock";
-import { flushSync, mount, unmount } from "svelte";
+import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import InteractiveCodeBlockHarness from "./AgentCodeBlockControlsHarness.test.svelte";
 
@@ -10,10 +11,14 @@ const shortCode = "const first = 1;\nconst second = 2;";
 const button = (label: string) =>
   document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 
-const mountCode = () => {
+const fileAction = createRawSnippet(() => ({
+  render: () => "<button data-file-action></button>",
+}));
+
+const mountCode = (props: Partial<ComponentProps<typeof InteractiveCodeBlockHarness>> = {}) => {
   const component = mount(InteractiveCodeBlockHarness, {
     target: document.body,
-    props: { initialContent: shortCode },
+    props: { initialContent: shortCode, ...props },
   });
   mounted.push(component);
   flushSync();
@@ -98,5 +103,39 @@ describe("InteractiveCodeBlock controls", () => {
     expect(document.querySelectorAll("[data-tooltip-trigger]")).toHaveLength(2);
     expect(button("Collapse code block")).toBeNull();
     expect(document.querySelector("pre code")?.textContent).toBe(shortCode);
+  });
+
+  it("labels a file preview with its name and size in place of the language", () => {
+    mountCode({ file: { name: "attachment.ts", size: "932 B" }, actions: fileAction });
+
+    const overlay = document.querySelector("[data-rei-copy-ignore]");
+    const buttons = Array.from(overlay?.querySelectorAll("button") ?? []);
+
+    expect(overlay?.textContent).toContain("attachment.ts");
+    expect(overlay?.textContent).toContain("· 932 B");
+    expect(overlay?.textContent).not.toContain("TypeScript");
+    expect(document.querySelector('[title="attachment.ts"]')?.classList.contains("truncate")).toBe(
+      true,
+    );
+    expect(buttons.at(-2)?.getAttribute("aria-label")).toBe("Copy code");
+    expect(buttons.at(-1)?.hasAttribute("data-file-action")).toBe(true);
+    expect(overlay?.classList.contains("md:opacity-0")).toBe(false);
+    expect(buttons.at(-1)?.parentElement?.classList.contains("md:opacity-0")).toBe(true);
+    expect(document.querySelector(".group\\/node-codeblock")?.classList.contains("my-4")).toBe(
+      false,
+    );
+  });
+
+  it("keeps the language label and block margin without a file", () => {
+    mountCode();
+
+    const overlay = document.querySelector("[data-rei-copy-ignore]");
+
+    expect(overlay?.textContent).toContain("TypeScript");
+    expect(overlay?.classList.contains("md:opacity-0")).toBe(true);
+    expect(document.querySelector("[data-file-action]")).toBeNull();
+    expect(document.querySelector(".group\\/node-codeblock")?.classList.contains("my-4")).toBe(
+      true,
+    );
   });
 });

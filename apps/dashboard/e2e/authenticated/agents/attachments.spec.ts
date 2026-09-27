@@ -1,5 +1,11 @@
 import { expect, type Page } from "@playwright/test";
-import { awaitServerMutations, shortId, testFilePath, testImagePath } from "$e2e/fixtures";
+import {
+  awaitServerMutations,
+  shortId,
+  testFilePath,
+  testImagePath,
+  testPdfPath,
+} from "$e2e/fixtures";
 import {
   countDraftUploads,
   getConversationAttachments,
@@ -25,6 +31,7 @@ const test = agentTest;
 
 const IMAGE_NAME = "gooseProfile.png";
 const TEXT_NAME = "test-file.txt";
+const PDF_NAME = "sample.pdf";
 const DROPPED_NAME = "dropped.txt";
 const UNFINISHED_PREFIX = "unfinished/";
 
@@ -286,7 +293,7 @@ test.describe("agent composer attachments", () => {
     expect(rows.map((row) => row.status)).toEqual(["Uploaded", "Uploaded"]);
     expect(rows.map((row) => row.position)).toEqual([0, 1]);
 
-    await expect(downloadFile).toHaveAttribute("aria-disabled", "false");
+    await expect(downloadFile).toBeEnabled();
 
     const downloadPromise = adminPage.waitForEvent("download");
     await downloadFile.click();
@@ -301,6 +308,31 @@ test.describe("agent composer attachments", () => {
     await expect(lightbox).toBeVisible();
     await adminPage.keyboard.press("Escape");
     await expect(lightbox).toBeHidden();
+  });
+
+  test("a sent PDF attachment renders as a document preview card", async ({ adminPage }) => {
+    await openAgentComposer(adminPage);
+    await pickAgentModel(adminPage, "Fixture: Echo");
+
+    await attachFiles(adminPage, [testPdfPath]);
+
+    await expect(attachmentTiles(adminPage)).toHaveCount(1);
+    await expectAttachmentsUploaded(adminPage);
+
+    const prompt = `PDF preview ${shortId()}`;
+    await sendAgentPrompt(adminPage, prompt);
+
+    await expect(adminPage).toHaveURL(AGENT_CONVERSATION_URL_PATTERN);
+
+    const sentMessage = adminPage.locator("svelte=UserMessage").filter({ hasText: prompt });
+
+    await expect(sentMessage).toBeVisible({ timeout: 30_000 });
+    await expect(
+      sentMessage.getByRole("button", { name: `Open ${PDF_NAME}`, exact: true }),
+    ).toBeVisible();
+    await expect(sentMessage.getByText(PDF_NAME, { exact: true })).toBeVisible();
+    await expect(sentMessage.getByText(/· 2 pages$/)).toBeVisible();
+    await awaitServerMutations(adminPage);
   });
 
   test("attachments survive a reload of the draft", async ({ adminPage }) => {

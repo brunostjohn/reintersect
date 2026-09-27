@@ -4,12 +4,13 @@ import { getAgentConversationPermalink } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Exit, Layer } from "effect";
 import { AssetNotFoundError } from "#assets/accessibleAsset";
-import { DERIVATION_MAX_BYTES } from "#assets/deriveAsset";
+import { DERIVATION_MAX_BYTES, OFFICE_DERIVATION_MAX_BYTES } from "#assets/limits";
 import {
   type AccessibleAssetLayerOptions,
   ASSET_CALLER,
   accessibleAssetLayer,
 } from "#testFixtures/accessibleAsset";
+import { buildDocx, buildPptx, buildXlsx } from "#testFixtures/documents";
 import { AssetViewContext, ViewAssetLive } from "./viewAsset";
 
 interface FixtureOptions extends AccessibleAssetLayerOptions {
@@ -129,6 +130,27 @@ const notes = {
   fileName: "notes.md",
   mimeType: "text/markdown",
   fileSize: 11,
+  memberId: ASSET_CALLER.memberId,
+};
+const docx = {
+  id: "asset-docx",
+  fileName: "brief.docx",
+  mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  fileSize: 3,
+  memberId: ASSET_CALLER.memberId,
+};
+const xlsx = {
+  id: "asset-xlsx",
+  fileName: "forecast.xlsx",
+  mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  fileSize: 3,
+  memberId: ASSET_CALLER.memberId,
+};
+const pptx = {
+  id: "asset-pptx",
+  fileName: "roadmap.pptx",
+  mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  fileSize: 3,
   memberId: ASSET_CALLER.memberId,
 };
 
@@ -321,6 +343,119 @@ describe("ViewAsset", () => {
         note: "This PDF is too large to read here. Use DownloadAsset to inspect it in the sandbox.",
       });
       expect(test.reads).toEqual([]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect.each([
+    {
+      file: docx,
+      bytes: buildDocx(["Launch brief", "Ship on Friday"]),
+      expected: "Ship on Friday",
+    },
+    {
+      file: xlsx,
+      bytes: buildXlsx([
+        ["Quarter", "Revenue"],
+        ["Q3", 42],
+      ]),
+      expected: "Revenue",
+    },
+    { file: pptx, bytes: buildPptx(["Roadmap", "Beta in October"]), expected: "Beta in October" },
+  ])("returns extracted text for $file.fileName", ({ file, bytes, expected }) => {
+    const test = fixture({ files: [file], bytes, inputModalities: ["text", "image", "pdf"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: file.id });
+
+      expect(result.delivery).toBe("text");
+      expect(result.text).toContain(expected);
+      expect(result.note).toBe(
+        "Extracted text only. Use DownloadAsset to inspect formatting or formulas.",
+      );
+      expect(test.reads).toEqual([`org-1/agent-attachments/${file.id}`]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("reports a legacy Word file as a type that cannot be shown", () => {
+    const legacy = {
+      ...docx,
+      id: "asset-doc",
+      fileName: "brief.doc",
+      mimeType: "application/msword",
+    };
+    const test = fixture({ files: [legacy], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: legacy.id });
+
+      expect(result).toMatchObject({
+        delivery: "unsupported",
+        mediaCategory: "document",
+        note: "This file type cannot be shown here. Use DownloadAsset to inspect it in the sandbox.",
+      });
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("refuses to extract an office file above the byte cap without reading it", () => {
+    const hugeDocx = { ...docx, fileSize: OFFICE_DERIVATION_MAX_BYTES + 1 };
+    const test = fixture({ files: [hugeDocx], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: hugeDocx.id });
+
+      expect(result).toMatchObject({
+        delivery: "unsupported",
+        note: "This file is too large to read here. Use DownloadAsset to inspect it in the sandbox.",
+      });
+      expect(test.reads).toEqual([]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("reports the preview kind as the media category", () => {
+    const song = {
+      id: "asset-audio",
+      fileName: "demo.mp3",
+      mimeType: "audio/mpeg",
+      fileSize: 3,
+      memberId: ASSET_CALLER.memberId,
+    };
+    const test = fixture({
+      files: [docx, song],
+      bytes: buildDocx(["Launch brief"]),
+      inputModalities: ["text"],
+    });
+
+    return Effect.gen(function* () {
+      const docxResult = yield* ViewAssetLive({ assetId: docx.id });
+      const songResult = yield* ViewAssetLive({ assetId: song.id });
+
+      expect(docxResult.mediaCategory).toBe("document");
+      expect(songResult).toMatchObject({ mediaCategory: "audio", delivery: "unsupported" });
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("keeps returning CSV files inline as text", () => {
+    const csv = {
+      id: "asset-csv",
+      fileName: "data.csv",
+      mimeType: "text/csv",
+      fileSize: 16,
+      memberId: ASSET_CALLER.memberId,
+    };
+    const test = fixture({
+      files: [csv],
+      bytes: new TextEncoder().encode("quarter,revenue\n"),
+      inputModalities: ["text"],
+    });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: csv.id });
+
+      expect(result).toMatchObject({
+        delivery: "text",
+        mediaCategory: "spreadsheet",
+        text: "quarter,revenue\n",
+      });
     }).pipe(Effect.provide(test.layer));
   });
 
@@ -632,5 +767,348 @@ describe("ViewAsset", () => {
         expect(result.text).not.toContain("still frames");
       }).pipe(Effect.provide(test.layer));
     });
+  });
+});
+
+const pageParts = (count: number, charsPerPage = 1000) =>
+  Array.from({ length: count }, (_, index) => ({
+    kind: "Page" as const,
+    index,
+    label: String(index + 1),
+    text: `Page ${index + 1} body `.padEnd(charsPerPage, "x"),
+    figureHeavy: index === 3,
+  }));
+
+const longPdf = {
+  ...pdf,
+  id: "asset-long-pdf",
+  fileName: "report.pdf",
+  pageCount: 20,
+  summaryText: "A twenty page annual report.",
+  summaryShort: "Annual report",
+  parts: pageParts(20),
+};
+
+const workbook = {
+  ...xlsx,
+  parts: [
+    {
+      kind: "Sheet" as const,
+      index: 0,
+      label: "Revenue",
+      text: "Quarter,Revenue\nQ1,1\nQ2,2\nQ3,3\nQ4,4",
+      meta: { rows: 5, cols: 2, header: ["Quarter", "Revenue"] },
+    },
+    {
+      kind: "Sheet" as const,
+      index: 1,
+      label: "Summary",
+      text: "Total,10",
+      meta: { rows: 1, cols: 2, header: ["Total", "10"] },
+    },
+  ],
+};
+
+const sectioned = {
+  ...docx,
+  parts: [
+    { kind: "Section" as const, index: 0, label: "Overview", text: "Plan overview." },
+    { kind: "Section" as const, index: 1, label: "Risks", text: "Supply delays." },
+  ],
+};
+
+const deck = {
+  ...pptx,
+  parts: [
+    { kind: "Slide" as const, index: 0, label: "Title", text: "Roadmap." },
+    { kind: "Slide" as const, index: 1, label: "Now", text: "Beta in October." },
+    { kind: "Slide" as const, index: 2, label: "Next", text: "Launch in May." },
+  ],
+};
+
+describe("ViewAsset over derived parts", () => {
+  it.effect("opens a long document as an outline and summary without reading its bytes", () => {
+    const test = fixture({ files: [longPdf], inputModalities: ["text", "image"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: longPdf.id });
+
+      expect(result).toMatchObject({
+        delivery: "outline",
+        summary: "A twenty page annual report.",
+        shortSummary: "Annual report",
+        pageCount: 20,
+      });
+      expect(result.outline).toHaveLength(20);
+      expect(result.outline?.[3]).toStrictEqual({
+        kind: "page",
+        number: 4,
+        label: "4",
+        chars: 1000,
+        figureHeavy: true,
+        ocr: false,
+      });
+      expect(result.peek?.startsWith("Page 1 body")).toBe(true);
+      expect(result.note).toContain("FindInAsset");
+      expect(result.text).toBeUndefined();
+      expect(test.reads).toEqual([]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("keeps today's delivery for a file whose parts are small", () => {
+    const test = fixture({
+      files: [{ ...notes, parts: [{ kind: "Section", index: 0, label: "notes.md", text: "Go" }] }],
+      bytes: new TextEncoder().encode("# Launch\nGo"),
+      inputModalities: ["text"],
+    });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: notes.id });
+
+      expect(result).toMatchObject({ delivery: "text", text: "# Launch\nGo" });
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("returns a page range as text with page markers", () => {
+    const test = fixture({ files: [longPdf], inputModalities: ["text", "pdf"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: longPdf.id, page: 3, pageEnd: 5 });
+
+      expect(result.delivery).toBe("text");
+      expect(result.range).toStrictEqual({ kind: "page", from: 3, to: 5 });
+      expect(result.text?.startsWith("[page 3]\nPage 3 body")).toBe(true);
+      expect(result.text).toContain("\n\n[page 5]\nPage 5 body");
+      expect(result.text).not.toContain("[page 6]");
+      expect(test.reads).toEqual([]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("reports a page past the end of the document in the note", () => {
+    const test = fixture({ files: [longPdf], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: longPdf.id, page: 40 });
+
+      expect(result).toMatchObject({
+        delivery: "unsupported",
+        note: "This file has 20 pages; ask for one of those.",
+      });
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("slices a sheet's rows and keeps the header row", () => {
+    const test = fixture({ files: [workbook], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({
+        assetId: workbook.id,
+        sheet: "revenue",
+        rowStart: 3,
+        rowEnd: 4,
+      });
+
+      expect(result).toMatchObject({
+        delivery: "text",
+        text: "[sheet Revenue]\nQuarter,Revenue\nQ2,2\nQ3,3",
+        range: { kind: "sheet", from: 1, to: 1, rows: { from: 3, to: 4 } },
+      });
+      expect(result.note).toBeUndefined();
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("points at DownloadAsset for rows beyond the stored ones", () => {
+    const tall = {
+      ...workbook,
+      parts: [{ ...workbook.parts[0], meta: { rows: 5000, cols: 2, header: ["Quarter"] } }],
+    };
+    const test = fixture({ files: [tall], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({
+        assetId: tall.id,
+        sheet: "1",
+        rowStart: 4,
+        rowEnd: 2000,
+      });
+
+      expect(result.text).toBe("[sheet Revenue]\nQuarter,Revenue\nQ3,3\nQ4,4");
+      expect(result.note).toBe(
+        "Only the first 5 of its 5000 rows are stored here. Use DownloadAsset to read the remaining rows in the sandbox.",
+      );
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("lists the available sheets when the sheet name is unknown", () => {
+    const test = fixture({ files: [workbook], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: workbook.id, sheet: "Costs" });
+
+      expect(result).toMatchObject({
+        delivery: "unsupported",
+        note: 'No sheet matches "Costs". The sheets are "Revenue", "Summary".',
+      });
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("opens a sheet with a numeric name by name before position", () => {
+    const years = {
+      ...workbook,
+      parts: [
+        { ...workbook.parts[0], label: "2023", text: "Year,Revenue\n2023,1" },
+        { ...workbook.parts[1], label: "2024", text: "Year,Revenue\n2024,2" },
+      ],
+    };
+    const test = fixture({ files: [years], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const byName = yield* ViewAssetLive({ assetId: years.id, sheet: "2024" });
+      const byPosition = yield* ViewAssetLive({ assetId: years.id, sheet: "2" });
+
+      expect(byName).toMatchObject({ delivery: "text", range: { kind: "sheet", from: 2, to: 2 } });
+      expect(byName.text).toContain("[sheet 2024]");
+      expect(byPosition.text).toContain("[sheet 2024]");
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("prefers the exact sheet name over a case-insensitive one", () => {
+    const cased = {
+      ...workbook,
+      parts: [
+        { ...workbook.parts[0], label: "totals" },
+        { ...workbook.parts[1], label: "Totals" },
+      ],
+    };
+    const test = fixture({ files: [cased], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const exact = yield* ViewAssetLive({ assetId: cased.id, sheet: "Totals" });
+      const folded = yield* ViewAssetLive({ assetId: cased.id, sheet: "TOTALS" });
+
+      expect(exact.range).toMatchObject({ from: 2, to: 2 });
+      expect(folded.range).toMatchObject({ from: 1, to: 1 });
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("opens the outline when non-ASCII parts exceed the byte budget", () => {
+    const greek = {
+      ...notes,
+      id: "asset-greek",
+      parts: [{ kind: "Section" as const, index: 0, label: "notes.md", text: "α".repeat(7000) }],
+    };
+    const test = fixture({ files: [greek], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: greek.id });
+
+      expect(result.delivery).toBe("outline");
+      expect(test.reads).toEqual([]);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("reads a PDF page when the model fills every range field", () => {
+    const twoPages = { ...longPdf, id: "asset-two-pages", pageCount: 2, parts: pageParts(2) };
+    const test = fixture({ files: [twoPages], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({
+        assetId: twoPages.id,
+        page: 2,
+        pageEnd: 2,
+        slide: 2,
+        rowStart: 1,
+        rowEnd: 1,
+      });
+
+      expect(result).toMatchObject({ delivery: "text", range: { kind: "page", from: 2, to: 2 } });
+      expect(result.text?.startsWith("[page 2]\nPage 2 body")).toBe(true);
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("reads the first sheet's rows when a spreadsheet also gets a page", () => {
+    const test = fixture({ files: [workbook], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({
+        assetId: workbook.id,
+        page: 1,
+        rowStart: 1,
+        rowEnd: 5,
+      });
+
+      expect(result).toMatchObject({
+        delivery: "text",
+        text: "[sheet Revenue]\nQuarter,Revenue\nQ1,1\nQ2,2\nQ3,3\nQ4,4",
+        range: { kind: "sheet", from: 1, to: 1, rows: { from: 1, to: 5 } },
+      });
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("reads a sheet by its position when a spreadsheet gets only a page", () => {
+    const test = fixture({ files: [workbook], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: workbook.id, page: 2 });
+
+      expect(result).toMatchObject({ delivery: "text", range: { kind: "sheet", from: 2, to: 2 } });
+      expect(result.text).toContain("[sheet Summary]");
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("reads a document section despite filler page and slide values", () => {
+    const test = fixture({ files: [sectioned], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const byName = yield* ViewAssetLive({
+        assetId: sectioned.id,
+        section: "Risks",
+        page: 1,
+        pageEnd: 1,
+        slide: 1,
+      });
+      const byPosition = yield* ViewAssetLive({ assetId: sectioned.id, page: 2 });
+
+      expect(byName).toMatchObject({ delivery: "text", range: { kind: "section", from: 2 } });
+      expect(byName.text).toContain("Supply delays.");
+      expect(byPosition.range).toMatchObject({ kind: "section", from: 2, to: 2 });
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("reads a presentation slide asked for as a page", () => {
+    const test = fixture({ files: [deck], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: deck.id, page: 3 });
+
+      expect(result).toMatchObject({ delivery: "text", range: { kind: "slide", from: 3, to: 3 } });
+      expect(result.text).toContain("Launch in May.");
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("names the dimension a file has when the request fits none of it", () => {
+    const test = fixture({ files: [longPdf], inputModalities: ["text"] });
+
+    return Effect.gen(function* () {
+      const result = yield* ViewAssetLive({ assetId: longPdf.id, sheet: "Revenue" });
+
+      expect(result).toMatchObject({
+        delivery: "unsupported",
+        note: "This file has pages, not sheets; pass page and pageEnd.",
+      });
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("keeps native delivery for a PDF of eight pages or fewer", () => {
+    const shortPdf = { ...longPdf, id: "asset-short-pdf", pageCount: 6, parts: pageParts(6, 4000) };
+    const test = fixture({ files: [shortPdf, longPdf], inputModalities: ["text", "pdf"] });
+
+    return Effect.gen(function* () {
+      const short = yield* ViewAssetLive({ assetId: shortPdf.id });
+      const long = yield* ViewAssetLive({ assetId: longPdf.id });
+
+      expect(short.delivery).toBe("native");
+      expect(long.delivery).toBe("outline");
+    }).pipe(Effect.provide(test.layer));
   });
 });

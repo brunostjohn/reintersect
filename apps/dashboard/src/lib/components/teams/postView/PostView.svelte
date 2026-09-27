@@ -74,6 +74,7 @@
   import { ZeroVirtualList, type ZeroVirtualListController } from "$lib/components/zero";
   import { reactionKeyForPick } from "$lib/customEmoji";
   import { useNotificationRead, usePermalinkHash, usePostPresence } from "$lib/hooks";
+  import { useAssetDeepLink } from "$lib/hooks/useAssetDeepLink.svelte";
   import { actorIdentity, isOwnedBy } from "$lib/identity/actorIdentity";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
@@ -91,6 +92,7 @@
   const appShell = useAppShellContext();
   const pane = floatingReplyPane(() => appShell.mainContent);
   const permalink = usePermalinkHash(() => "reply");
+  useAssetDeepLink({ source: "read_only" });
 
   const threadComposer = provideThreadComposerState();
   provideQuoteComposer(threadComposer);

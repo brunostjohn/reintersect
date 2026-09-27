@@ -257,5 +257,11 @@
   "agents_share_no_results": "No people or circles found.",
   "agents_share_update_failed": "Couldn't update sharing",
   "agents_layout_returning_home": "Returning home…",
-  "agents_all_page_title": "{nounTitlePlural} | Reintersect"
+  "agents_all_page_title": "{nounTitlePlural} | Reintersect",
+  "agents_gallery_download": "Download",
+  "agents_mdx_asset_ref_page": "p. {page}",
+  "agents_mdx_asset_ref_open": "Open {fileName}",
+  "agents_mdx_asset_ref_open_page": "Open {fileName} at page {page}",
+  "agents_mdx_asset_ref_play": "Play {fileName} at {time}",
+  "agents_mdx_asset_ref_unresolved": "Unavailable file"
 }

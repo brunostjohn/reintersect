@@ -62,6 +62,10 @@ pillow_version_output() {
   python3 -c 'import PIL; print(PIL.__version__)'
 }
 
+libreoffice_version_output() {
+  soffice -env:UserInstallation=file:///tmp/reintersect-verify-libreoffice --headless --version 2>/dev/null
+}
+
 tool_matches() {
   key="$1"
   shift
@@ -334,6 +338,30 @@ PYTHON
   is_png "$PILLOW_SCREENSHOT"
 }
 
+python_document_libraries_import() {
+  python3 -c 'import docx, markdown, odf, openpyxl, pandas, pdfplumber, pptx, pypdf, pytesseract, reportlab, xlsxwriter'
+}
+
+docx_converts_to_pdf() {
+  workdir="$(mktemp -d /tmp/reintersect-verify-documents.XXXXXX)"
+  status=0
+  python3 - "$workdir/verify.docx" <<'PYTHON' &&
+import sys
+
+from docx import Document
+
+document = Document()
+document.add_paragraph("Reintersect document check")
+document.save(sys.argv[1])
+PYTHON
+    timeout 180 soffice "-env:UserInstallation=file://$workdir/profile" --headless \
+      --convert-to pdf --outdir "$workdir" "$workdir/verify.docx" &&
+    pdftotext "$workdir/verify.pdf" - | grep -qF "Reintersect document check" ||
+    status=$?
+  rm -rf "$workdir"
+  return "$status"
+}
+
 boot_reports_status() {
   output="$(/opt/reintersect/boot.sh)"
   printf '%s\n' "$output" |
@@ -400,6 +428,14 @@ check tool-git-lfs tool_matches git-lfs git-lfs version
 check tool-imagemagick tool_matches imagemagick imagemagick_version_output
 check tool-ffmpeg tool_matches ffmpeg ffmpeg -version
 check tool-pillow tool_matches pillow pillow_version_output
+check tool-poppler tool_matches poppler pdftotext -v
+check tool-pdftoppm pdftoppm -v
+check tool-pdfinfo pdfinfo -v
+check tool-qpdf tool_matches qpdf qpdf --version
+check tool-ghostscript tool_matches ghostscript gs --version
+check tool-pandoc tool_matches pandoc pandoc --version
+check tool-tesseract tool_matches tesseract tesseract --version
+check tool-libreoffice tool_matches libreoffice libreoffice_version_output
 check tool-caddy tool_matches caddy /opt/reintersect/bin/caddy version
 check tool-mount-s3 tool_matches mount-s3 mount-s3 --version
 check tool-fd fd --version
@@ -410,6 +446,8 @@ check tool-htop htop --version
 check tool-strace strace -V
 
 check fonts-pillow-truetype pillow_renders_truetype_text
+check python-document-libraries python_document_libraries_import
+check documents-docx-to-pdf docx_converts_to_pdf
 check banner banner_is_login_shell_only
 check runtime-scripts runtime_scripts_parse
 check runtime-caddyfile preview_caddyfile_validates

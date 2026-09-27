@@ -1,4 +1,4 @@
-import type { DerivableUpload } from "#assets/derivedParts";
+import type { DerivableUpload } from "#assets/types";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { MissingObjectCause, S3Error } from "@reintersect/effect/errors";
@@ -7,8 +7,8 @@ import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect, Layer, Option } from "effect";
 import sharp from "sharp";
 import { vi } from "vitest";
-import { PDF_TEXT_MAX_BYTES } from "#assets/pdfText";
-import { deriveVideoParts } from "#assets/videoDerivation";
+import { EXTRACTED_TEXT_MAX_BYTES } from "#assets/textCap";
+import { deriveVideoParts, SEGMENT_TEXT_MAX_BYTES } from "#assets/videoDerivation";
 
 const UPLOAD: DerivableUpload = {
   bucket: "mux",
@@ -37,18 +37,32 @@ const STORED_DERIVATIVE = {
   extractedText: "",
   fileUploadId: "file-1",
   ocrText: "",
+  partCount: 0,
+  summarizedRevision: 0,
+  summaryModel: null,
+  summaryShort: "",
+  summaryText: "",
   thumbnailKey: THUMBNAIL_KEY,
   updatedAt: new Date(0),
 };
 
+interface CueRow {
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly text: string;
+}
+
 interface VideoRow {
-  readonly cues: ReadonlyArray<{ readonly text: string }>;
+  readonly cues: ReadonlyArray<CueRow>;
   readonly status: "Uploading" | "Preparing" | "Ready" | "Errored";
   readonly transcriptStatus: "None" | "Pending" | "Ready" | "Failed";
 }
 
 const readyRow = (overrides: Partial<VideoRow> = {}): VideoRow => ({
-  cues: [{ text: "Welcome to the launch." }, { text: "Here is the new dashboard." }],
+  cues: [
+    { startMs: 0, endMs: 2000, text: "Welcome to the launch." },
+    { startMs: 2000, endMs: 5000, text: "Here is the new dashboard." },
+  ],
   status: "Ready",
   transcriptStatus: "Ready",
   ...overrides,
@@ -266,7 +280,7 @@ describe("deriveVideoParts", () => {
 
   it.effect("caps the transcript text at the extracted text budget", () =>
     Effect.gen(function* () {
-      const cue = { text: "é".repeat(4096) };
+      const cue = { startMs: 0, endMs: 1000, text: "é".repeat(4096) };
       const harness = makeHarness({
         rung: Option.none(),
         row: readyRow({ cues: Array.from({ length: 16 }, () => cue), transcriptStatus: "Failed" }),
@@ -277,7 +291,7 @@ describe("deriveVideoParts", () => {
       );
 
       expect(new TextEncoder().encode(parts.extractedText).byteLength).toBeLessThanOrEqual(
-        PDF_TEXT_MAX_BYTES,
+        EXTRACTED_TEXT_MAX_BYTES,
       );
       expect(parts.extractedText.endsWith("é")).toBe(true);
       expect(parts.settled).toBe(true);
@@ -295,10 +309,104 @@ describe("deriveVideoParts", () => {
       expect(harness.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({
           select: expect.objectContaining({
-            cues: expect.objectContaining({ take: PDF_TEXT_MAX_BYTES / 2 + 1 }),
+            cues: expect.objectContaining({ take: EXTRACTED_TEXT_MAX_BYTES / 2 + 1 }),
           }),
         }),
       );
+    }),
+  );
+
+  it.effect("packs 15 second transcript groups into minute-long segment parts", () =>
+    Effect.gen(function* () {
+      const cues = Array.from({ length: 40 }, (_, seq) => ({
+        startMs: seq * 5000,
+        endMs: seq * 5000 + 4000,
+        text: `Line ${seq}.`,
+      }));
+      const harness = makeHarness({ rung: Option.none(), row: readyRow({ cues }) });
+
+      const parts = yield* deriveVideoParts({ ...UPLOAD, derivative: STORED_DERIVATIVE }).pipe(
+        Effect.provide(harness.layer),
+      );
+
+      expect(parts.extractedText).toBe(cues.map(({ text }) => text).join(" "));
+      expect(
+        parts.parts.map(({ index, kind, label, meta }) => ({ index, kind, label, meta })),
+      ).toStrictEqual([
+        {
+          index: 0,
+          kind: "segment",
+          label: "0:00",
+          meta: Option.some({ startMs: 0, endMs: 59_000 }),
+        },
+        {
+          index: 1,
+          kind: "segment",
+          label: "1:00",
+          meta: Option.some({ startMs: 60_000, endMs: 119_000 }),
+        },
+        {
+          index: 2,
+          kind: "segment",
+          label: "2:00",
+          meta: Option.some({ startMs: 120_000, endMs: 179_000 }),
+        },
+        {
+          index: 3,
+          kind: "segment",
+          label: "3:00",
+          meta: Option.some({ startMs: 180_000, endMs: 199_000 }),
+        },
+      ]);
+      expect(parts.parts[0]).toMatchObject({
+        text: [
+          "[0:00] Line 0. Line 1. Line 2.",
+          "[0:15] Line 3. Line 4. Line 5.",
+          "[0:30] Line 6. Line 7. Line 8.",
+          "[0:45] Line 9. Line 10. Line 11.",
+        ].join("\n"),
+        charCount: 125,
+        figureHeavy: false,
+        ocr: false,
+      });
+      expect(parts.parts[3]?.text).toBe("[3:00] Line 36. Line 37. Line 38.\n[3:15] Line 39.");
+    }),
+  );
+
+  it.effect("starts a new segment before its text passes the byte budget", () =>
+    Effect.gen(function* () {
+      const cues = Array.from({ length: 5 }, (_, seq) => ({
+        startMs: seq * 15_000,
+        endMs: seq * 15_000 + 15_000,
+        text: seq === 4 ? "y".repeat(2000) : "x".repeat(400),
+      }));
+      const harness = makeHarness({ rung: Option.none(), row: readyRow({ cues }) });
+
+      const parts = yield* deriveVideoParts({ ...UPLOAD, derivative: STORED_DERIVATIVE }).pipe(
+        Effect.provide(harness.layer),
+      );
+
+      expect(parts.parts.map(({ label }) => label)).toStrictEqual(["0:00", "0:30", "1:00"]);
+      expect(parts.parts.map(({ meta }) => meta)).toStrictEqual([
+        Option.some({ startMs: 0, endMs: 30_000 }),
+        Option.some({ startMs: 30_000, endMs: 60_000 }),
+        Option.some({ startMs: 60_000, endMs: 75_000 }),
+      ]);
+      expect(
+        parts.parts.every(
+          ({ text }) => new TextEncoder().encode(text).byteLength <= SEGMENT_TEXT_MAX_BYTES,
+        ),
+      ).toBe(true);
+    }),
+  );
+
+  it.effect("leaves an errored video without segment parts", () =>
+    Effect.gen(function* () {
+      const harness = makeHarness({ rung: Option.none(), row: readyRow({ status: "Errored" }) });
+
+      const parts = yield* deriveVideoParts(UPLOAD).pipe(Effect.provide(harness.layer));
+
+      expect(parts.parts).toStrictEqual([]);
     }),
   );
 });

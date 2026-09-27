@@ -22,12 +22,12 @@ enum WebPageContentSource {
 }
 
 model WebPage {
-  id                 String              @id @default(cuid())
-  normalizedUrl      String              @unique
+  id                 String               @id @default(cuid())
+  normalizedUrl      String               @unique
   url                String
   finalUrl           String?
   canonicalUrl       String?
-  status             WebPageStatus       @default(Pending)
+  status             WebPageStatus        @default(Pending)
   failure            WebPageFailure?
   upstreamStatus     Int?
   title              String?
@@ -47,27 +47,49 @@ model WebPage {
   imageHeight        Int?
   imageTransformedAt DateTime?
   faviconId          String?
-  favicon            WebFavicon?         @relation(fields: [faviconId], references: [id], onDelete: SetNull)
+  favicon            WebFavicon?          @relation(fields: [faviconId], references: [id], onDelete: SetNull)
   contentHash        String?
-  version            Int                 @default(0)
-  attempts           Int                 @default(0)
+  version            Int                  @default(0)
+  attempts           Int                  @default(0)
   fetchedAt          DateTime?
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
   content            WebPageContent?
+  contentParts       WebPageContentPart[]
   resources          ConnectorResource[]
 
   @@index([status, fetchedAt])
 }
 
 model WebPageContent {
-  webPageId String               @id
-  webPage   WebPage              @relation(fields: [webPageId], references: [id], onDelete: Cascade)
+  webPageId         String               @id
+  webPage           WebPage              @relation(fields: [webPageId], references: [id], onDelete: Cascade)
+  version           Int
+  text              String
+  source            WebPageContentSource
+  truncated         Boolean
+  fetchedAt         DateTime
+  partCount         Int                  @default(0)
+  summaryText       String               @default("")
+  summaryShort      String               @default("")
+  summaryModel      String?
+  summarizedVersion Int                  @default(0)
+}
+
+model WebPageContentPart {
+  id        String   @id @default(cuid())
+  webPageId String
+  webPage   WebPage  @relation(fields: [webPageId], references: [id], onDelete: Cascade)
   version   Int
+  index     Int
+  label     String
   text      String
-  source    WebPageContentSource
-  truncated Boolean
-  fetchedAt DateTime
+  charCount Int
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@unique([webPageId, index])
+  @@map("webPageContentParts")
 }
 
 model WebFavicon {

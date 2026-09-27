@@ -7,6 +7,7 @@ import { galleryImageLoadWindow, hasImageDimensions, prepareGalleryImage } from 
 const item = () => ({
   key: "image",
   element: document.createElement("div"),
+  scope: "images",
   src: "https://example.com/image.png",
   alt: "",
   width: 0,

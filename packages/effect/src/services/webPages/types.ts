@@ -61,6 +61,8 @@ export interface StoredWebPageContent {
   readonly source: WebPageContentSource;
   readonly version: number;
   readonly truncated: boolean;
+  readonly summaryShort: string;
+  readonly summaryText: string;
 }
 
 export interface WebPageContentHashOptions {

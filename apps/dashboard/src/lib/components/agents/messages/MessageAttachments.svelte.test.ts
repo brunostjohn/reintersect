@@ -77,37 +77,60 @@ afterEach(() => {
 });
 
 describe("MessageAttachments", () => {
-  it("keeps images and files in one top-aligned row in view order", () => {
+  it("keeps images and file tiles in one top-aligned wrapping row", () => {
     renderAttachments([imageView(), fileView(), imageView({ fileUploadId: "file_3" })]);
 
     const row = document.querySelector("div.flex.flex-wrap");
-    const labels = [...(row?.children ?? [])].map((child) => child.textContent?.trim() ?? "");
 
     expect(row?.classList.contains("items-start")).toBe(true);
     expect(row?.children).toHaveLength(3);
-    expect(labels[1]).toContain("report.pdf");
+    expect(row?.textContent).toContain("report.pdf");
   });
 
-  it("names the type and the exact size on a file card", () => {
-    renderAttachments([fileView({ fileSize: 192 })]);
+  it.each([
+    ["report.pdf", "application/pdf"],
+    ["brief.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ["budget.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    ["main.ts", "text/typescript"],
+    ["memo.mp3", "audio/mpeg"],
+  ])("renders %s as a compact 64px tile", (fileName, mimeType) => {
+    renderAttachments([fileView({ fileName, mimeType })]);
 
-    const card = screen.getByRole("button", { name: "Download report.pdf" });
+    const tile = screen.getByText(fileName).closest(".group\\/file-tile");
 
-    expect(screen.getByText("PDF · 192 B")).not.toBeNull();
-    expect(card.className).toContain("h-16");
-    expect(card.className).toContain("w-40");
+    expect(tile?.className).toContain("h-16");
+    expect(tile?.className).toContain("rounded-xl");
+    expect(screen.getByRole("button", { name: `Open ${fileName}` })).not.toBeNull();
   });
 
-  it("marks a file card that cannot be downloaded yet", async () => {
+  it("opens a code file in the document dialog instead of expanding the tile", async () => {
+    renderAttachments([fileView({ fileName: "main.ts", mimeType: "text/typescript" })]);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Open main.ts" }));
+
+    const dialog = await screen.findByRole("dialog");
+
+    expect(dialog.textContent).toContain("main.ts");
+  });
+
+  it("renders a PDF view through the file preview with its download action", () => {
+    renderAttachments([fileView({ pageCount: 3 })]);
+
+    expect(screen.getByText("report.pdf")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Download report.pdf" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /^View report\.pdf$/ })).toBeNull();
+  });
+
+  it("disables the download of a file that is still uploading", async () => {
     renderAttachments([fileView({ downloadable: false })]);
 
-    const card = screen.getByRole("button", { name: "Download report.pdf" });
+    const button = screen.getByRole("button", { name: "Download report.pdf" });
 
-    expect(card.getAttribute("aria-disabled")).toBe("true");
+    expect(button.hasAttribute("disabled")).toBe(true);
 
-    await fireEvent.click(card);
+    await fireEvent.click(button);
 
-    expect(document.querySelector("a[download]")).toBeNull();
+    expect(downloadAttachment).not.toHaveBeenCalled();
   });
 
   it("serves the thumbnail rung for a persisted image", () => {
@@ -193,7 +216,7 @@ describe("MessageAttachments", () => {
     expect(downloadAttachment).toHaveBeenCalledWith("file_1", "jpeg");
   });
 
-  it("downloads a file card as the original", async () => {
+  it("downloads a file preview as the original", async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
     renderAttachments([fileView()]);

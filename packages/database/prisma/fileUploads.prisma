@@ -13,6 +13,8 @@ model FileUpload {
   width                       Int?
   height                      Int?
   blurhash                    String?
+  pageCount                   Int?
+  renderedPageCount           Int                                @default(0)
   imageAnimated               Boolean?
   transformStatus             FileTransformStatus?
   transformedAt               DateTime?
@@ -22,6 +24,7 @@ model FileUpload {
   agentConversation           MemberAgentConversation?           @relation(fields: [agentConversationId], references: [id], onDelete: Cascade)
   agentConversationAttachment MemberAgentConversationAttachment?
   derivative                  FileUploadDerivative?
+  parts                       FileUploadPart[]
   videoAsset                  VideoAsset?
   searches                    SearchQuery[]                      @relation("searchesFile")
   createdAt                   DateTime                           @default(now())
@@ -45,8 +48,41 @@ model FileUploadDerivative {
   thumbnailKey       String?
   derivationRevision Int        @default(0)
   derivedAt          DateTime?
+  partCount          Int        @default(0)
+  summaryText        String     @default("")
+  summaryShort       String     @default("")
+  summaryModel       String?
+  summarizedRevision Int        @default(0)
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
+}
+
+enum FileUploadPartKind {
+  Page
+  Sheet
+  Slide
+  Section
+  Segment
+}
+
+model FileUploadPart {
+  id           String             @id @default(cuid())
+  fileUploadId String
+  fileUpload   FileUpload         @relation(fields: [fileUploadId], references: [id], onDelete: Cascade)
+  kind         FileUploadPartKind
+  index        Int
+  label        String
+  text         String
+  charCount    Int
+  figureHeavy  Boolean            @default(false)
+  ocr          Boolean            @default(false)
+  meta         Json?
+  revision     Int
+  createdAt    DateTime           @default(now())
+
+  @@unique([fileUploadId, index])
+  @@index([fileUploadId, kind])
+  @@map("fileUploadParts")
 }
 
 enum AgentAttachmentSource {

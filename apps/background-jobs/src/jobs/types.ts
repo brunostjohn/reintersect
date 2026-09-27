@@ -12,7 +12,10 @@ export interface VideoCleanupTarget {
   readonly videoAsset: VideoCleanupResources | null;
 }
 
-export type FileUploadRecord = Pick<FileUpload, "bucket" | "id" | "mimeType" | "objectUrl"> &
+export type FileUploadRecord = Pick<
+  FileUpload,
+  "bucket" | "fileName" | "id" | "mimeType" | "objectUrl"
+> &
   VideoCleanupTarget & {
     readonly member: { readonly organizationId: string };
   };
@@ -27,6 +30,7 @@ export type FileCleanupRecord = FileUploadRecord &
 
 export interface DeleteAssetVariantsOptions {
   readonly fileUploadId: string;
+  readonly fileName: string;
   readonly mimeType: string;
   readonly orgId: string;
 }
@@ -90,3 +94,8 @@ export type ReconcileGroup =
   | "users";
 
 export type ReconcileCursor = Readonly<Partial<Record<ReconcileGroup, string>>>;
+
+export type PageRenderBackfillFile = Pick<
+  FileUpload,
+  "fileName" | "mimeType" | "pageCount" | "renderedPageCount"
+>;

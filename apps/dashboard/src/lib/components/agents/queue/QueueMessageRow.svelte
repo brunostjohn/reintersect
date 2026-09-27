@@ -9,6 +9,7 @@
   import { m } from "@reintersect/copy/messages";
   import { attachmentThumbUrl, MaybeStaticContent } from "@reintersect/tiptap-svelte";
   import { cn, Queue, Shimmer } from "@reintersect/ui";
+  import { FileTypeIcon } from "@reintersect/ui/file-type-icon";
   import { queries } from "@reintersect/zero";
   import { SvelteSet } from "svelte/reactivity";
   import {
@@ -139,7 +140,7 @@
               class="border-border/60 bg-muted/40 text-muted-foreground flex h-8 max-w-40 items-center gap-1 rounded-md border px-1.5 text-[11px]"
               title={`${row.fileName} · ${attachmentTypeLabel(row.fileName, row.mimeType)}`}
             >
-              <FileIcon class="size-3 shrink-0" />
+              <FileTypeIcon fileName={row.fileName} mimeType={row.mimeType} size={16} />
               <span class="truncate">{row.fileName}</span>
               <span class="shrink-0 opacity-70">
                 {attachmentTypeLabel(row.fileName, row.mimeType)}

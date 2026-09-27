@@ -264,14 +264,28 @@ describe("createZeroInstantSource", () => {
 });
 
 describe("fileResultOf", () => {
-  it("classifies a video upload as a video asset", () => {
-    const file = {
-      id: "f1",
-      fileName: "demo.mp4",
-      mimeType: "video/MP4",
-      agentConversationId: "a1",
-    };
+  const file = (fileName: string, mimeType: string) => ({
+    id: "f1",
+    fileName,
+    mimeType,
+    agentConversationId: "a1",
+  });
 
-    expect(fileResultOf(file, undefined)).toMatchObject({ assetKind: "video" });
+  it("classifies the asset kind from the file name and mime type", () => {
+    expect(fileResultOf(file("brief.docx", "application/octet-stream"), undefined)).toMatchObject({
+      assetKind: "document",
+    });
+    expect(fileResultOf(file("report.pdf", "application/pdf"), undefined)).toMatchObject({
+      assetKind: "pdf",
+    });
+    expect(fileResultOf(file("notes.ts", "video/mp2t"), undefined)).toMatchObject({
+      assetKind: "text",
+    });
+  });
+
+  it("classifies a video upload as a video asset", () => {
+    expect(fileResultOf(file("demo.mp4", "video/MP4"), undefined)).toMatchObject({
+      assetKind: "video",
+    });
   });
 });

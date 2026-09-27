@@ -32,6 +32,7 @@ import { CrawlWebPage } from "#jobs/crawlWebPage";
 import { ConnectorSchedulerLive } from "#memory/connectorScheduler";
 import { ImageTransformScheduler } from "#services/imageTransformScheduling";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
+import { WebPageSummarySchedulerLive } from "#services/webPageSummaryScheduler";
 import { BackgroundJobsTest, BackgroundJobsTestLayer } from "#testFixtures/backgroundJobs";
 
 const PAGE_URL = "https://example.com/article";
@@ -280,6 +281,7 @@ const testLayer = (fixture: WebFixture) => {
     AnalyticsTestLayer,
     ConnectorSchedulerLive.pipe(Layer.provideMerge(BackgroundJobsTestLayer)),
     SearchSyncSchedulerLive.pipe(Layer.provide(BackgroundJobsTestLayer)),
+    WebPageSummarySchedulerLive.pipe(Layer.provide(BackgroundJobsTestLayer)),
     fakesLayer(fixture),
   );
 };
@@ -291,6 +293,11 @@ const scheduledRefreshes = Effect.map(
   Effect.flatten,
   Effect.map(Array.filter(({ jobId }) => jobId === "refresh-reference-contexts")),
 );
+
+const scheduledSummaries = Effect.map(
+  BackgroundJobsTest,
+  (scheduled) => scheduled.getScheduledJobs,
+).pipe(Effect.flatten, Effect.map(Array.filter(({ jobId }) => jobId === "summarize-web-page")));
 
 const crawl = (payload: Partial<CrawlWebPagePayload> = {}) =>
   CrawlWebPage.run(
@@ -470,6 +477,20 @@ describe("CrawlWebPage", () => {
       });
       expect(page.content?.source).toBe("pdf");
       expect(page.content?.text).toContain("Ship the memory window");
+      expect(page.content?.partCount).toBe(1);
+      expect(
+        yield* Effect.flatMap(PrismaService, (db) =>
+          db.webPageContentPart.findMany({ where: { webPageId: page.id } }),
+        ),
+      ).toEqual([
+        expect.objectContaining({ index: 0, version: 1, label: "Ship the memory window" }),
+      ]);
+      expect(yield* scheduledSummaries).toEqual([
+        expect.objectContaining({
+          payload: { webPageId: page.id },
+          options: expect.objectContaining({ deduplication: { id: `web-summary:${page.id}:1` } }),
+        }),
+      ]);
     }).pipe(
       Effect.provide(
         testLayer({

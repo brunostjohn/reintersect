@@ -1,6 +1,6 @@
 import type { ReconcileCursor, ReconcileGroup, ScheduleEntityTransformsOptions } from "./types";
 import { PrismaService } from "@reintersect/database";
-import { LADDER_REVISION, RASTER_IMAGE_MIME_TYPES } from "@reintersect/effect/imageVariants";
+import { LADDER_REVISION, TRANSFORMABLE_MIME_TYPES } from "@reintersect/effect/imageVariants";
 import { Array, Effect, Number, Option, pipe, Schema } from "effect";
 import { knownCdnPrefixes } from "#assets/cdnPrefixes";
 import { enqueueCustomEmojiCaptionBackfill } from "#jobs/customEmojiCaptionBackfill";
@@ -15,10 +15,18 @@ export const RECONCILE_DRAIN_REQUEST = {
   deduplication: { id: "reconcile-image-transforms:drain" },
 } as const;
 
-export const RASTER_UPLOAD_WHERE = {
+const PAGED_FILE_NAME_SUFFIXES = [".pdf", ".pages", ".numbers", ".key"];
+
+const IWORK_MIME_TYPE_PREFIX = "application/vnd.apple.";
+
+export const TRANSFORMABLE_UPLOAD_WHERE = {
   status: "Uploaded" as const,
   OR: [
-    { mimeType: { in: [...RASTER_IMAGE_MIME_TYPES], mode: "insensitive" as const } },
+    { mimeType: { in: [...TRANSFORMABLE_MIME_TYPES], mode: "insensitive" as const } },
+    { mimeType: { startsWith: IWORK_MIME_TYPE_PREFIX, mode: "insensitive" as const } },
+    ...Array.map(PAGED_FILE_NAME_SUFFIXES, (suffix) => ({
+      fileName: { endsWith: suffix, mode: "insensitive" as const },
+    })),
     { mimeType: { startsWith: "video/" }, videoAsset: { status: "Ready" as const } },
   ],
 };
@@ -80,7 +88,7 @@ const scheduleFileTransforms = Effect.fn("ReconcileImageTransformsJob.files")(fu
 
   const files = yield* db.fileUpload.findMany({
     where: {
-      ...RASTER_UPLOAD_WHERE,
+      ...TRANSFORMABLE_UPLOAD_WHERE,
       transformRevision: { lt: LADDER_REVISION },
       ...afterCursor(drain, "files"),
     },

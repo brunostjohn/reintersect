@@ -21,6 +21,10 @@ export type ChainPartName =
   | "tool-ExecuteConnectorTools"
   | "tool-ConnectorWorkbench"
   | "tool-ViewAsset"
+  | "tool-FindInAsset"
+  | "tool-RenderAssetPage"
+  | "tool-ViewLink"
+  | "tool-FindInLink"
   | "tool-LookupEmoji"
   | "tool-ListEmojis";
 

@@ -97,9 +97,17 @@ interface PrismaStubOptions {
   readonly found?: unknown;
   readonly rows?: ReadonlyArray<unknown>;
   readonly body?: string | null;
+  readonly summaryShort?: string;
+  readonly summaryText?: string;
 }
 
-const makeLayer = ({ body = null, found = null, rows = [] }: PrismaStubOptions) => {
+const makeLayer = ({
+  body = null,
+  found = null,
+  rows = [],
+  summaryShort = "",
+  summaryText = "",
+}: PrismaStubOptions) => {
   const findFirst = vi.fn(() => Effect.succeed(found));
   const findMany = vi.fn(() => Effect.succeed(rows));
   const prisma = Layer.succeed(PrismaService, {
@@ -109,7 +117,14 @@ const makeLayer = ({ body = null, found = null, rows = [] }: PrismaStubOptions) 
         Effect.succeed(
           body === null
             ? null
-            : { source: "readability", text: body, truncated: false, version: 1 },
+            : {
+                source: "readability",
+                text: body,
+                truncated: false,
+                version: 1,
+                summaryShort,
+                summaryText,
+              },
         ),
       ),
     },
@@ -186,6 +201,24 @@ describe("loadLinkDocument", () => {
         embeddingText:
           "Launch notes\n\nExample\n\nHow the launch went.\n\nThe launch went well. Everyone shipped.",
       });
+    }).pipe(inDevelopment, Effect.provide(layer));
+  });
+
+  it.effect("embeds the page summary and shows its short summary once they exist", () => {
+    const { layer } = makeLayer({
+      body: "The launch went well. Everyone shipped.",
+      found: record(),
+      summaryShort: "Launch retrospective.",
+      summaryText: "A retrospective of the launch, which shipped on time.",
+    });
+
+    return Effect.gen(function* () {
+      const document = Option.getOrThrow(yield* loadLinkDocument(REFERENCE));
+
+      expect(document.excerpt).toBe("Launch retrospective.");
+      expect(document.embeddingText).toBe(
+        "Launch notes\n\nExample\n\nHow the launch went.\n\nA retrospective of the launch, which shipped on time.",
+      );
     }).pipe(inDevelopment, Effect.provide(layer));
   });
 

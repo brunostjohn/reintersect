@@ -62,6 +62,7 @@ import { CodingSandboxRuntimeLive } from "#services/codingSandboxRuntime";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments";
 import { CodingWorkspaceCache } from "#services/codingWorkspaceCache";
+import { CodingWorkspaceMaterializeLive } from "#services/codingWorkspaceMaterialize";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { MemoryRepositoryAccessLive } from "#services/memoryRepositoryAccess";
@@ -152,6 +153,9 @@ const CodingEnvironmentVariablesLayer = CodingEnvironmentVariables.Default.pipe(
 );
 const CodingWorkspaceCacheLayer = CodingWorkspaceCache.Default;
 const CodingWorkspaceAttachmentsLayer = CodingWorkspaceAttachments.Default;
+const CodingWorkspaceMaterializeLayer = CodingWorkspaceMaterializeLive.pipe(
+  Layer.provide(Layer.mergeAll(PrismaLayer, S3Service.Default)),
+);
 const CodingWorkspaceSetupLayer = CodingWorkspaceSetup.Default.pipe(
   Layer.provide(Layer.mergeAll(CodingWorkspaceCacheLayer, CodingEnvironmentVariablesLayer)),
 );
@@ -223,6 +227,7 @@ export const MainLive = Layer.mergeAll(
   CodingEnvironmentVariablesLayer,
   CodingWorkspaceCacheLayer,
   CodingWorkspaceAttachmentsLayer,
+  CodingWorkspaceMaterializeLayer,
   CodingWorkspaceSetupLayer,
   GithubCodingLayer,
   CodingWorkspaceLayer,

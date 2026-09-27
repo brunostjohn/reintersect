@@ -9,6 +9,7 @@ import type {
 } from "@reintersect/effect/services";
 import type { Effect } from "effect";
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
+import type { SearchSyncSchedulerService } from "#services/searchSync";
 import type { VideoMediaError } from "#services/videoMedia";
 import { createHash } from "node:crypto";
 import { Match, Option, Schema } from "effect";
@@ -98,7 +99,7 @@ export type UploadObjectRef = Pick<FileUpload, "bucket" | "objectUrl">;
 
 export type FileTransformRecord = Pick<
   FileUpload,
-  "bucket" | "fileSize" | "id" | "mimeType" | "objectUrl" | "status" | "width"
+  "bucket" | "fileName" | "fileSize" | "id" | "mimeType" | "objectUrl" | "status" | "width"
 > & {
   readonly member: { readonly organizationId: string };
   readonly videoAsset: Prisma.VideoAssetGetPayload<{
@@ -117,6 +118,8 @@ export interface CompleteFileTransformOptions {
   readonly height: number;
   readonly blurhash: string;
   readonly imageAnimated: boolean;
+  readonly pageCount?: number;
+  readonly renderedPageCount?: number;
   readonly transformedAt: Date;
 }
 
@@ -192,6 +195,7 @@ export interface TransformImageCapabilities {
   readonly scheduleEmojiCaption: (
     options: ScheduleEmojiCaptionOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleAssetSync: SearchSyncSchedulerService["scheduleAssetSync"];
 }
 
 export interface RunTransformImageOptions extends TransformImageCapabilities {

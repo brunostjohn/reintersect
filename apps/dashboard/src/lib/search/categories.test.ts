@@ -28,12 +28,21 @@ describe("CATEGORIES", () => {
     );
 
     expect(indexes).toEqual({
-      everything: ["posts", "comments", "members", "circles", "decisions", "assets", "links"],
+      everything: [
+        "posts",
+        "comments",
+        "members",
+        "circles",
+        "decisions",
+        "assets",
+        "assetParts",
+        "links",
+      ],
       conversations: ["posts", "comments"],
       people: ["members"],
       circles: ["circles"],
       decisions: ["decisions"],
-      files: ["assets"],
+      files: ["assets", "assetParts"],
       links: ["links"],
       agentChats: ["agentConversations"],
     });
@@ -125,12 +134,13 @@ describe("paletteIndexesFor", () => {
       "circles",
       "decisions",
       "assets",
+      "assetParts",
       "links",
     ]);
     expect(paletteIndexesFor("everything", { memoryExtras: true })).toEqual(
       paletteIndexesFor("everything", { memoryExtras: false }),
     );
-    expect(paletteIndexesFor("files", { memoryExtras: false })).toEqual(["assets"]);
+    expect(paletteIndexesFor("files", { memoryExtras: false })).toEqual(["assets", "assetParts"]);
     expect(paletteIndexesFor("links", { memoryExtras: false })).toEqual(["links"]);
   });
 });

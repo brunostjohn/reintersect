@@ -47,6 +47,27 @@ describe("memorySourcePermalink", () => {
     expect(Option.getOrThrow(permalink)).toContain("reply_3");
   });
 
+  it("links a document to the reply that carries it", () => {
+    const permalink = memorySourcePermalink(
+      link({
+        sourceKind: "fileUpload",
+        post: { id: POST_ID, team: { slug: "all-hands" } },
+        reply: { id: "reply_3", repliesToId: null },
+      }),
+    );
+
+    expect(Option.getOrThrow(permalink)).toContain(`/circles/all-hands/conversation/${POST_ID}#`);
+    expect(Option.getOrThrow(permalink)).toContain("reply_3");
+  });
+
+  it("links a document to the agent conversation that carries it", () => {
+    const permalink = memorySourcePermalink(
+      link({ sourceKind: "fileUpload", conversation: { id: CONVERSATION_ID, title: null } }),
+    );
+
+    expect(Option.getOrThrow(permalink).endsWith(`/agents/${CONVERSATION_ID}`)).toBe(true);
+  });
+
   it("links a connector source straight to the tool", () => {
     const permalink = memorySourcePermalink(
       link({
@@ -126,6 +147,7 @@ describe("memorySourceLabel", () => {
     expect(memorySourceLabel(link({ sourceKind: "reply" }))).toBe("Reply");
     expect(memorySourceLabel(link({ sourceKind: "decision" }))).toBe("Decision");
     expect(memorySourceLabel(link({ sourceKind: "codingCommand" }))).toBe("Command output");
+    expect(memorySourceLabel(link({ sourceKind: "fileUpload" }))).toBe("Document");
   });
 
   it("names the host and the repository of a coding session", () => {

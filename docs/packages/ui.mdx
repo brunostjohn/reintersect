@@ -31,6 +31,10 @@ cap that changes the draft height again while the keyboard is opening.
 - `@reintersect/ui/utils`
 - `@reintersect/ui/emoji`
 - `@reintersect/ui/emojiPicker`
+- `@reintersect/ui/image-gallery`
+- `@reintersect/ui/file-preview`
+- `@reintersect/ui/file-preview/fixtures`
+- `@reintersect/ui/file-type-icon`
 - `@reintersect/ui/video-player`
 
 ### Root exports
@@ -639,6 +643,16 @@ renders and closes its viewer. Tiptap uses
 the shared registration class through an adapter that resolves document image attributes.
 All agent groups retain the existing `agent_chat` gallery analytics.
 
+`gallery.find({ fileId, page? })` returns the registered item for a file (a document page's
+`document.fileId`, or an image's own optional `fileId`), taking the 1-based `page` against the
+0-based `document.page` and falling back to the file's first item. `hasFile(fileId)` is reactive,
+and `openDocument({ fileId, page? })` sets the same request `open()` would, with the registration
+element as opener and `keyboard: false`, returning whether anything matched. `GalleryDirectory`
+collects galleries for a surface: `provideGalleryDirectory()` sets it in context, the Tiptap and
+agent `provideImageGallery()` helpers call `joinGalleryDirectory(gallery)`, and
+`directory.locate(query)` returns the first gallery holding the file as an `Option`. Image and iWork
+cards register their `fileId` so a deep link can find them.
+
 The viewer owns PhotoSwipe, pinch and click zoom, panning, preloading, blurhash fallback,
 light/dark styling, focus restoration, and swipe-synchronized thumbnails. Multi-image
 thumbnail rails are visible on mobile and desktop and eagerly render their sources; side arrows require a desktop pointer. Navigation wraps at either end. Missing dimensions are resolved only for the active slide and its immediate wrapped neighbors; completed measurements are reused for the same occurrence and source.
@@ -648,6 +662,53 @@ image URLs or file names.
 Focus restoration retains the opener for the viewer session rather than reading the
 caller's reactive request during teardown, when that request may already be cleared.
 
+Every lightbox zooms from its card (280 ms open, 220 ms close, `cubic-bezier(0.23, 1, 0.32, 1)`)
+while PhotoSwipe fades its own backdrop, so the host stays transparent. Reduced motion switches to a
+150 ms fade instead of PhotoSwipe's hard cut. The header, arrows, caption and thumbnails share one
+chrome layer that fades on the opening and closing animation starts. Document pages never show
+text as a loading state: an unrendered page is its `placeholderSrc` (the card snapshot, which
+`DocumentPages.usePlaceholder` receives from `PdfCard`) or its strip thumbnail, scaled up as an
+image slide, else a muted page-shaped slide. A centred spinner marks the pending page, and the
+page render starts when the opening animation ends. Once the render decodes, it fades in over the
+placeholder in 180 ms without rebuilding the slide. Cropped document cards use top-aligned thumb
+bounds to match their `object-top` crop. DOM slides (PPTX) mount only after PhotoSwipe connects
+their host to the slide: the PPTX renderer re-measures text two frames after rendering and drops
+shapes whose host is detached at that point. Corners stay continuous with the card:
+`bindCornerMorph` reads the radii of the nearest rounded clipping ancestor for the corners the
+thumbnail shares with it and hides the card snapshot for the duration of the zoom, once the
+placeholder has presented. Every slide's zoom-wrap
+sits permanently inside a viewport-sized `pswp-corner-window` (overflow hidden) and a
+`pswp-corner-content` layer, wrapped once on `afterSetContent` and never re-attached, because
+re-parenting would replay descendant CSS animations. At rest both are identity. For a cropped zoom
+the window scales to the card crop with elliptical radii while the content counter-scales, so
+PhotoSwipe's coordinates are unchanged. Transform only, no `clip-path` and no layout animation.
+The window's x scale and radius transition in the same style recalc as PhotoSwipe's own
+transitions. Its y scale (the `scale` property) and the counter-scale follow as sampled WAAPI
+keyframes of the same easing, and the window's bottom never passes the page's settled bottom, so
+the bottom edge moves monotonically. Uncropped images transition their own radius, compensated by the start
+scale. Reduced-motion fades only hide the snapshot.
+
+`<html>` carries `data-lightbox="open"` from PhotoSwipe's `firstZoomPan` (before the zoom's first
+frame), `closing` from its `close` event, and nothing after `destroy`. While the viewer opens, its
+host also carries `data-opening`, which sets its `z-index` to `var(--image-gallery-opening-z, 10000)`.
+Apps set that variable between their inline content and their floating chrome (the dashboard uses
+25, between the thread's `z-20` helpers and the composer's `z-30`), so a card under the chrome
+zooms out from beneath it exactly as the card itself sits beneath it. The chrome's slide finishes
+before `openingAnimationEnd` returns the host to 10000. Hosts mark floating chrome
+with `data-lightbox-chrome="up"` or `"down"`, and the chrome slides off-screen by its own height, plus its distance from
+that viewport edge (the host sets `--lightbox-exit`), plus 24 px, over 240 ms. It moves by transform only: opacity on an ancestor of a `backdrop-filter`
+surface would make it the backdrop root and flatten the blur. The chrome stays off-screen while
+closing, and slides back over the landed card after `destroy`. Reduced motion leaves the chrome in place.
+Page rendering (`render`, dimension probes, strip thumbnails) and the opening DOM slide's mount wait
+for `openingAnimationEnd`, so the zoom never competes with pdf.js or PPTX layout on the main thread.
+The card snapshot placeholder carries the zoom. For a DOM slide that is the item's
+`placeholderSrc` or `thumbnailSrc` image, else a clone of the card's rendered slide (the element
+marked `data-gallery-snapshot`, as in `PresentationCard`), removed in the same task as the mount.
+
+Word pages without `w:pgSz` or `w:pgMar` default to A4 (794 × 1123 CSS px, `min-height`) with 1 in
+padding; the inline page size and margins docx-preview writes for real documents still win. The
+reader shows pages at natural size, centred, and scales them down only when the dialog is narrower.
+
 `patches/photoswipe@5.4.4.patch` makes explicit viewer destruction synchronous during
 image decoding, opening, and closing. PhotoSwipe 5.4.4 otherwise delegates destruction
 to a close operation that can return without disposing an opening viewer. The patch
@@ -655,3 +716,143 @@ stops active animations and prevents delayed opening callbacks from reactivating
 destroyed viewer; ordinary animated close behavior stays intact. The image gallery
 owns this patch. Remove it when the pinned upstream version passes the destruction
 regressions without modification.
+
+## File type icon
+
+`@reintersect/ui/file-type-icon` exports `FileTypeIcon`, `FileTypeTag` and the pure
+`fileTypeIcon({ fileName, mimeType })` that drives both.
+
+- `fileTypeIcon` resolves the extension first (`filePreviewExtension`, plus a table in
+  `extensions.ts` that covers every `filePreviewKind` extension and archives, video, design,
+  ebooks, disk images, databases, calendars, contacts, mail and 3D models), then the MIME type
+  (`mimeTypes.ts`, then `filePreviewKind`). It returns `{ category, label, tone }`; `label` is
+  `Option.none()` when the name has no extension, and an unknown extension becomes `generic`
+  with its first four characters uppercased.
+- `FileTypeIcon` (`fileName`, `mimeType?`, `size?` default 24, `class?`) renders the unmodified
+  `@lucide/svelte` icon for the category from `icons.ts`, at Lucide's default stroke, coloured by
+  the tone: `FileText` for PDF, documents and text, `FileSpreadsheet`, `Presentation`,
+  `FileImage`, `FileVideo`, `FileAudio`, `FileType` (fonts), `FileArchive`, `FileCode`,
+  `FileJson` (data), `FilePen` (design), `BookText` (ebooks), `FileBox` (disk images), `Database`,
+  `CalendarDays`, `FileUser` (contacts), `Mail`, `FileAxis3d` (3D models) and `File`.
+- `FileTypeTag` (`fileName`, `mimeType?`, `class?`) renders the label as a 10 px bold uppercase
+  pill in the tone on a 15% tone background, and nothing when there is no extension. Place it
+  directly after a `truncate` file name inside a `flex min-w-0 items-center` row; it never wraps
+  or shrinks.
+- Tones are Tailwind palette hexes in `tones.ts`: 600 in light mode and 400 in dark mode,
+  switched by the `.dark` class through `--file-type-tone`. The icon is decorative
+  (`aria-hidden`).
+
+Icons sit at 20 px in 40 px tiles (document card, font specimen and audio player headers,
+`GenericFileRow`, MDX file downloads), 18 px in the palette's 32 px thumbnail box, 16 px in the
+composer rail's 36 px tile, 20 px in the editor's upload placeholder and 16 px in queued-message
+chips. The tag follows the file name in the document card, font specimen and audio player
+headers, `GenericFileRow`, palette file rows, MDX file downloads and composer rail tiles. Image tiles keep their thumbnails.
+
+## File preview
+
+`@reintersect/ui/file-preview` renders inline previews for uploaded files in posts, comments,
+DMs and agent chat. It exports `FilePreview`, `GenericFileRow`, `DocumentDialog`, the types
+`FilePreviewUrls`, `FilePreviewSource`, `FilePreviewGallery`, `FilePreviewFile`,
+`CodeFileContent`, `CodeFilePreviewBlock`, `FilePreviewOutcome` and `FilePreviewAnalytics`, the analytics adapter
+(`setFilePreviewAnalytics`, `getFilePreviewAnalytics`, `reportFilePreviewOutcome`),
+`filePreviewKind` and `FilePreviewKind` (re-exported from `@reintersect/effect/types`),
+`codeLanguageForFile`, `formatFileSize`, and `countPdfPages(bytes)`, which the tiptap composer
+uses to count a PDF's pages while it uploads. For text previews it also exports the `TextPreview`
+and `TextPreviewFormat` types, `textPreviewFormat(file)`, `textPreviewPrefix(bytes, { delimited })`
+and `storedTextPreview(preview, size)`.
+
+### `FilePreview` props
+
+| Prop | Meaning |
+| --- | --- |
+| `id`, `fileName`, `mimeType`, `size` | The file upload. |
+| `pageCount`, `width`, `height`, `blurhash` | Optional metadata from the transform job; `null` is accepted. |
+| `urls` | `{ inline, thumbnail?, content? }`. `inline` serves the original bytes (the `/asset/file` route, a data URL, or a fixture URL); `thumbnail` is the PDF first-page variant; `content: "api"` fetches through `?redirect=false`, `"direct"` fetches `inline` as is. |
+| `source` | `read_only`, `editor` or `agent_chat`, used only for analytics. |
+| `live` | Defaults to `true`. `false` renders the same box without loading bytes or opening viewers (static tiptap rows). |
+| `available` | Defaults to `true`. `false` (pending agent uploads, nodes without an id) always renders `GenericFileRow`. |
+| `gallery` | A `FilePreviewGallery`. Tiptap passes its gallery adapter; agents pass their `ImageGallery`. PDF, iWork and presentation cards open in it. |
+| `actions` | Caller-owned buttons (download, copy link) rendered in each card header. |
+| `textPreview` | Optional `{ text, complete }` stored on the tiptap `file` node at upload. See "Stored text previews". |
+| `code` | A `Snippet<[CodeFilePreviewBlock]>` that renders text: the decoded `language`, `content` and `truncated` flag plus `fileName`, the formatted `sizeLabel` and the `actions` snippet. `CodeFilePreview` draws no header, so the snippet owns the file label and actions; each consumer passes them to `InteractiveCodeBlock` as `file` and `actions`, which replace the language chip in the block's overlay. `packages/ui` cannot import the tiptap code block, so each consumer passes it. Idle, loading, too-large and failed states keep a quiet frame with the file name, size and actions. Without the snippet, text files render `GenericFileRow`. |
+
+### Kinds
+
+`FilePreview` classifies the file with the shared `filePreviewKind({ fileName, mimeType })`
+(extension first, then MIME) and dispatches:
+
+| Kind | Component |
+| --- | --- |
+| `image` | `ImageFileCard`, which opens in the gallery |
+| `pdf` | `PdfCard`: the server thumbnail, else a client pdf.js snapshot; pages open in the gallery |
+| `iwork` | `IworkCard`: the QuickLook PDF through `PdfCard`, else the preview JPEG |
+| `presentation` | `PresentationCard` for `.pptx`/`.potx`/`.ppsx`; `.ppt` and `.odp` render `GenericFileRow` |
+| `spreadsheet` | `SpreadsheetCard`, whose grid opens in `DocumentDialog` |
+| `document` | `DocxCard` for `.docx`/`.dotx`/`.odt`, opening in `DocumentDialog`; `.doc` and `.rtf` render `GenericFileRow` |
+| `audio` | `AudioPlayer` with a lazy waveform |
+| `font` | `FontSpecimen` |
+| `text` | `CodeFilePreview` with the caller's `code` snippet |
+| `other` | `GenericFileRow`. When the MIME type is empty or `application/octet-stream` and the file is at most 512 KB, a live preview sniffs the bytes (no NUL, valid UTF-8 in the first 8 KB) and upgrades to `CodeFilePreview` when they are text. |
+
+Every format without a listed kind lands on `GenericFileRow` without a dedicated branch.
+
+### Loading and size caps
+
+Cards load their bytes once they scroll into view. Files up to 20 MB load automatically
+(text up to 512 KB); larger files show a Preview button, and a click loads up to 100 MB. Text
+beyond 512 KB shows its first 512 KB. Bytes live in an in-memory cache keyed by `urls.inline`
+(96 MB budget), and snapshots, parsed documents and sniff results are cached per URL, so
+static and interactive variants of one row render the same box without reloading.
+
+### Stored text previews
+
+When a text file, a sniffable unknown file or a CSV/TSV of at most 512 KB is uploaded, the tiptap
+composer stores a bounded prefix in the node's `preview` attr. `textPreviewPrefix` rejects bytes
+that fail the text sniff or strict UTF-8 decoding, strips a byte order mark, and keeps at most
+6 KB, 60 lines and 1,000 characters per line (the guard for base64 and minified files). It cuts at
+the last newline inside the byte cap, and a single line longer than the caps keeps its head. For
+CSV and TSV it cuts only at a newline outside double quotes, stops at the first record longer than
+1,000 characters, and cuts the first record at the caps when no record ends inside them.
+`storedTextPreview` marks a stored preview `complete` when its UTF-8 length equals the file size.
+`CodeFilePreview` paints the preview on mount, static rows included, and `SpreadsheetCard` parses it
+through the spreadsheet worker (with a UTF-8 byte order mark) for its snapshot. A complete preview
+is the whole file and never fetches; a partial one keeps the viewport-triggered full load and swaps
+the content in place. With a preview, `file_preview_opened { trigger: "auto" }` fires on the first
+viewport entry of a live card.
+
+### Snapshot sizing
+
+`DocumentCard` draws its snapshot in a 3:2 box. With `sizing="content"`, a ready card lets the
+snapshot set its own height, capped at that 3:2 box, while idle, loading, too-large and failed
+cards keep the box so the layout changes once. `PresentationCard` uses the deck's slide aspect
+and `SpreadsheetCard` the rendered rows. PDF, iWork, DOCX and ODT snapshots fill the box with the
+top of the first page scaled to the card width.
+
+### Analytics
+
+The dashboard registers `setFilePreviewAnalytics` beside the gallery adapter. Cards report
+`file_preview_opened { kind, source, trigger: "auto" | "click" }` once per file when a preview
+first paints or a viewer opens, and `file_preview_failed { kind, source, reason }` with
+`fetch`, `decode`, `render`, `library_load`, `worker` or `download`. The sniff of an unknown file
+reports nothing. Properties never include file names, URLs or sizes. Two dashboard callers open the
+viewer without a card click and report the event themselves: `useAssetDeepLink` with
+`trigger: "deep_link"` when a `#asset-` hash opens a file, and the agent `<AssetRef>` chip with
+`trigger: "citation"`.
+
+### Fixtures
+
+`@reintersect/ui/file-preview/fixtures` exports `FILE_PREVIEW_FIXTURES` (PDF, XLSX, CSV, ODS,
+ODT, DOCX, PPTX, Pages, WAV, MP3, TTF, variable WOFF2, TypeScript, Markdown, an unknown text
+file and a binary file) as `?url` imports with their names, MIME types and sizes. It is a separate
+subpath so production bundles never include them. The `fixtures:file-preview` script in
+`packages/ui` regenerates them deterministically. Stories wrap previews in `stories/FilePreviewStoryFrame.svelte`,
+which provides an `ImageGallery` with its viewer, a no-op analytics callback, and a plain `<pre>`
+`code` snippet with a file name and size chip in its top-right corner.
+
+### Lazy imports
+
+pdf.js, `@aiden0z/pptx-renderer`, `docx-preview`, `jspreadsheet-ce`, `jsuites`, `odf-kit`,
+`fontkit`, `wavesurfer.js` and SheetJS load only through dynamic `import()` inside
+`file-preview/loaders/`, so they stay out of the dashboard's initial chunks. SheetJS is imported
+statically only by `loaders/spreadsheet.worker.ts`. `lazyImports.test.ts` fails when any other
+file imports one of these packages statically.

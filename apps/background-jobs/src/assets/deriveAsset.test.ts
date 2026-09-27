@@ -1,5 +1,5 @@
-import type { DerivableUpload } from "#assets/deriveAsset";
 import type { AssetRuntimeUnavailableError } from "#assets/runtimeCheck";
+import type { DerivableUpload } from "#assets/types";
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
@@ -11,15 +11,26 @@ import {
   provideTestAiTrace,
   S3TestLayer,
 } from "@reintersect/effect/test";
-import { ConfigProvider, Effect, Layer, Option, Redacted, Ref } from "effect";
+import { Array, ConfigProvider, Effect, Layer, Option, Redacted, Ref } from "effect";
 import sharp from "sharp";
 import { vi } from "vitest";
+import { deriveAsset } from "#assets/deriveAsset";
 import {
   CAPTION_SOURCE_MAX_BYTES,
   DERIVATION_MAX_BYTES,
-  DERIVATION_REVISION,
-  deriveAsset,
-} from "#assets/deriveAsset";
+  OFFICE_DERIVATION_MAX_BYTES,
+} from "#assets/limits";
+import { DocumentSummaryScheduler } from "#services/documentSummaryScheduling";
+import {
+  buildDocx,
+  buildIworkKey,
+  buildPdf,
+  buildPptx,
+  buildPptxWithNotes,
+  buildScannedPdf,
+  buildXlsx,
+  buildZipBomb,
+} from "#testFixtures/documents";
 
 const runtime = vi.hoisted(() => ({ unavailable: false }));
 
@@ -62,6 +73,57 @@ const UPLOAD: DerivableUpload = {
 
 const IMAGE_UPLOAD: DerivableUpload = { ...UPLOAD, fileName: "chart.png", mimeType: "image/png" };
 
+const PDF_UPLOAD: DerivableUpload = {
+  ...UPLOAD,
+  fileName: "deck.pdf",
+  mimeType: "application/pdf",
+};
+
+const officeUpload = (fileName: string, mimeType: string): DerivableUpload => ({
+  ...UPLOAD,
+  fileName,
+  mimeType,
+});
+
+const DOCX_UPLOAD = officeUpload(
+  "plan.docx",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+);
+
+const XLSX_UPLOAD = officeUpload(
+  "budget.xlsx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+);
+
+const PPTX_UPLOAD = officeUpload(
+  "deck.pptx",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+);
+
+const SUMMARY_FIELDS = {
+  partCount: 0,
+  summaryModel: null,
+  summaryShort: "",
+  summaryText: "",
+  summarizedRevision: 0,
+};
+
+const settledDerivative = (derivationRevision: number) => ({
+  ...SUMMARY_FIELDS,
+  caption: "",
+  createdAt: new Date(0),
+  derivationRevision,
+  derivedAt: new Date(0),
+  embeddingText: "cached",
+  extractedText: "cached",
+  fileUploadId: "file-1",
+  ocrText: "",
+  thumbnailKey: null,
+  updatedAt: new Date(0),
+});
+
+const KEY_UPLOAD = officeUpload("launch.key", "application/vnd.apple.keynote");
+
 const missingObject = () =>
   Effect.fail(new S3Error({ cause: new MissingObjectCause({ message: "missing" }) }));
 
@@ -103,18 +165,33 @@ const captionModelLayer = (requests: Ref.Ref<ReadonlyArray<string>>, content: st
 interface HarnessOptions {
   readonly captionContent?: string;
   readonly read: () => Effect.Effect<Uint8Array, S3Error>;
+  readonly summarizedRevision?: number;
   readonly videoAsset?: { readonly cues: ReadonlyArray<never>; readonly status: "Errored" };
 }
 
 const makeHarness = Effect.fn("test.makeDeriveHarness")(function* ({
   captionContent = "{}",
   read,
+  summarizedRevision = 0,
   videoAsset,
 }: HarnessOptions) {
   const requests = yield* Ref.make<ReadonlyArray<string>>([]);
+  const summaries = yield* Ref.make<ReadonlyArray<unknown>>([]);
+
   const upsert = vi.fn(({ create }: { create: Record<string, unknown> }) =>
-    Effect.succeed({ ...create, createdAt: new Date(0), updatedAt: new Date(0) }),
+    Effect.succeed({
+      ...SUMMARY_FIELDS,
+      ...create,
+      summarizedRevision,
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+    }),
   );
+  const deleteParts = vi.fn(() => Effect.succeed({ count: 0 }));
+  const createParts = vi.fn(({ data }: { data: ReadonlyArray<unknown> }) => ({
+    count: data.length,
+  }));
+  const updateUploads = vi.fn(() => Effect.succeed({ count: 1 }));
   const readFile = vi.fn(read);
   const uploadFile = vi.fn(() => Effect.succeed({ $metadata: {} }));
   const S3Layer = Layer.effect(
@@ -128,12 +205,32 @@ const makeHarness = Effect.fn("test.makeDeriveHarness")(function* ({
     AiObservabilityTestLayer,
     captionModelLayer(requests, captionContent),
     Layer.succeed(PrismaService, {
+      $transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) => effect,
+      fileUpload: { updateMany: updateUploads },
       fileUploadDerivative: { upsert },
       videoAsset: { findUnique: () => Effect.succeed(videoAsset ?? null) },
+      fileUploadPart: {
+        createMany: (args: { data: ReadonlyArray<unknown> }) =>
+          Effect.sync(() => createParts(args)),
+        deleteMany: deleteParts,
+      },
     } as never),
+    Layer.succeed(DocumentSummaryScheduler, {
+      scheduleSummary: (options) => Ref.update(summaries, (scheduled) => [...scheduled, options]),
+    }),
   );
 
-  return { layer, readFile, requests: Ref.get(requests), upsert, uploadFile };
+  return {
+    createParts,
+    deleteParts,
+    layer,
+    readFile,
+    requests: Ref.get(requests),
+    summaries: Ref.get(summaries),
+    updateUploads,
+    upsert,
+    uploadFile,
+  };
 });
 
 const makePng = (edge: number) =>
@@ -153,9 +250,10 @@ describe("deriveAsset", () => {
     Effect.gen(function* () {
       const harness = yield* makeHarness({ read: () => Effect.succeed(encoder.encode("unused")) });
       const derivative = {
+        ...SUMMARY_FIELDS,
         caption: "",
         createdAt: new Date(0),
-        derivationRevision: DERIVATION_REVISION,
+        derivationRevision: 2,
         derivedAt: new Date(0),
         embeddingText: "notes.md. cached",
         extractedText: "cached",
@@ -181,6 +279,7 @@ describe("deriveAsset", () => {
         read: () => Effect.succeed(encoder.encode("# Fresh notes")),
       });
       const derivative = {
+        ...SUMMARY_FIELDS,
         caption: "",
         createdAt: new Date(0),
         derivationRevision: 0,
@@ -198,11 +297,31 @@ describe("deriveAsset", () => {
       );
 
       expect(result).toMatchObject({
-        derivationRevision: DERIVATION_REVISION,
+        derivationRevision: 2,
         embeddingText: "notes.md. # Fresh notes",
         extractedText: "# Fresh notes",
+        partCount: 1,
       });
       expect(harness.upsert).toHaveBeenCalledTimes(1);
+      expect(harness.deleteParts).toHaveBeenCalledWith({ where: { fileUploadId: "file-1" } });
+      expect(harness.createParts).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            fileUploadId: "file-1",
+            kind: "Section",
+            index: 0,
+            label: "notes.md",
+            text: "# Fresh notes",
+            charCount: 13,
+            figureHeavy: false,
+            ocr: false,
+            meta: undefined,
+            revision: 2,
+          }),
+        ],
+      });
+      expect(harness.updateUploads).not.toHaveBeenCalled();
+      expect(yield* harness.summaries).toEqual([{ fileUploadId: "file-1", derivationRevision: 2 }]);
     }),
   );
 
@@ -271,7 +390,7 @@ describe("deriveAsset", () => {
       }).pipe(Effect.provide(harness.layer));
 
       expect(result).toMatchObject({
-        derivationRevision: DERIVATION_REVISION,
+        derivationRevision: 1,
         embeddingText: "bundle.zip.",
       });
       expect(harness.readFile).not.toHaveBeenCalled();
@@ -294,7 +413,7 @@ describe("deriveAsset", () => {
       }).pipe(Effect.provide(harness.layer));
 
       expect(result).toMatchObject({
-        derivationRevision: DERIVATION_REVISION,
+        derivationRevision: 2,
         caption: "demo",
         embeddingText: "demo.mp4. demo",
         thumbnailKey: null,
@@ -312,7 +431,7 @@ describe("deriveAsset", () => {
       );
 
       expect(result).toMatchObject({
-        derivationRevision: DERIVATION_REVISION,
+        derivationRevision: 2,
         embeddingText: "notes.md.",
         extractedText: "",
       });
@@ -336,15 +455,18 @@ describe("deriveAsset", () => {
       }).pipe(Effect.provide(harness.layer));
 
       expect(image).toMatchObject({
-        derivationRevision: DERIVATION_REVISION,
+        derivationRevision: 1,
         embeddingText: "chart.png.",
         thumbnailKey: null,
       });
       expect(pdf).toMatchObject({
-        derivationRevision: DERIVATION_REVISION,
+        derivationRevision: 3,
         embeddingText: "deck.pdf.",
+        partCount: 0,
       });
       expect(harness.readFile).not.toHaveBeenCalled();
+      expect(harness.createParts).not.toHaveBeenCalled();
+      expect(yield* harness.summaries).toEqual([]);
     }),
   );
 
@@ -389,7 +511,7 @@ describe("deriveAsset", () => {
 
       expect(result).toMatchObject({
         caption: "A flat grey square.",
-        derivationRevision: DERIVATION_REVISION,
+        derivationRevision: 1,
         ocrText: "Q3",
         thumbnailKey: "org-1/thumbs/file-1.jpg",
       });
@@ -430,7 +552,7 @@ describe("deriveAsset", () => {
 
       expect(result).toMatchObject({
         caption: "",
-        derivationRevision: DERIVATION_REVISION,
+        derivationRevision: 1,
         ocrText: "",
         thumbnailKey: "org-1/thumbs/file-1.jpg",
       });
@@ -459,6 +581,284 @@ describe("deriveAsset", () => {
       });
       expect(pdf).toMatchObject({ derivationRevision: 0, embeddingText: "deck.pdf." });
       expect(harness.uploadFile).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("extracts docx, xlsx, and pptx text at the office revision", () =>
+    Effect.gen(function* () {
+      const docx = yield* makeHarness({
+        read: () => Effect.succeed(buildDocx(["Quarterly plan", "Ship it"])),
+      });
+      const xlsx = yield* makeHarness({
+        read: () =>
+          Effect.succeed(
+            buildXlsx(
+              [
+                ["Name", "Total"],
+                ["Ada", 42],
+              ],
+              "Budget",
+            ),
+          ),
+      });
+      const pptx = yield* makeHarness({
+        read: () => Effect.succeed(buildPptx(["Roadmap", "Launch day"])),
+      });
+
+      const document = yield* deriveAsset(DOCX_UPLOAD).pipe(Effect.provide(docx.layer));
+      const spreadsheet = yield* deriveAsset(XLSX_UPLOAD).pipe(Effect.provide(xlsx.layer));
+      const presentation = yield* deriveAsset(PPTX_UPLOAD).pipe(Effect.provide(pptx.layer));
+
+      expect(document).toMatchObject({ derivationRevision: 3, partCount: 1, thumbnailKey: null });
+      expect(document.extractedText).toContain("Quarterly plan");
+      expect(document.extractedText).toContain("Ship it");
+      expect(spreadsheet).toMatchObject({
+        derivationRevision: 3,
+        extractedText: "[sheet Budget]\nName,Total\nAda,42",
+        partCount: 1,
+      });
+      expect(xlsx.createParts).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            kind: "Sheet",
+            label: "Budget",
+            meta: { rows: 2, cols: 2, header: ["Name", "Total"] },
+            revision: 3,
+          }),
+        ],
+      });
+      expect(presentation.extractedText).toBe("[slide 1]\nRoadmap\n\n[slide 2]\nLaunch day");
+      expect(presentation.embeddingText).toContain("deck.pptx.");
+      expect(presentation.partCount).toBe(2);
+    }),
+  );
+
+  it.effect("keeps office files above the office ceiling to their file name without reading", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ read: () => Effect.succeed(buildDocx(["unused"])) });
+
+      const result = yield* deriveAsset({
+        ...DOCX_UPLOAD,
+        fileSize: OFFICE_DERIVATION_MAX_BYTES + 1,
+      }).pipe(Effect.provide(harness.layer));
+
+      expect(result).toMatchObject({
+        derivationRevision: 3,
+        embeddingText: "plan.docx.",
+        extractedText: "",
+      });
+      expect(harness.readFile).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("settles a zip bomb with empty parts", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ read: () => Effect.succeed(buildZipBomb()) });
+
+      const result = yield* deriveAsset(DOCX_UPLOAD).pipe(Effect.provide(harness.layer));
+
+      expect(result).toMatchObject({
+        derivationRevision: 3,
+        embeddingText: "plan.docx.",
+        extractedText: "",
+        partCount: 0,
+      });
+      expect(harness.readFile).toHaveBeenCalledTimes(1);
+      expect(harness.deleteParts).toHaveBeenCalledTimes(1);
+      expect(harness.createParts).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("keeps audio, fonts, and other files to their name without reading", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ read: () => Effect.succeed(encoder.encode("bytes")) });
+      const uploads = [
+        officeUpload("memo.mp3", "audio/mpeg"),
+        officeUpload("brand.woff2", "font/woff2"),
+        officeUpload("clip.mp4", "video/mp4"),
+      ];
+
+      const results = yield* Effect.forEach(uploads, (upload) =>
+        deriveAsset(upload).pipe(Effect.provide(harness.layer)),
+      );
+
+      expect(results.map(({ derivationRevision }) => derivationRevision)).toEqual([1, 1, 2]);
+      expect(results.map(({ embeddingText }) => embeddingText)).toEqual([
+        "memo.mp3.",
+        "brand.woff2.",
+        "clip.mp4.",
+      ]);
+      expect(harness.readFile).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("re-derives a PDF at revision 2 but keeps an image at revision 1", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        read: () => Effect.succeed(buildPdf([["Quarterly plan"]])),
+      });
+      const image = { ...IMAGE_UPLOAD, derivative: settledDerivative(1) };
+
+      const kept = yield* deriveAsset(image).pipe(Effect.provide(harness.layer));
+      const rederived = yield* derived(
+        { ...PDF_UPLOAD, derivative: settledDerivative(2) },
+        CAPTIONING_DISABLED,
+      ).pipe(Effect.provide(harness.layer));
+
+      expect(kept).toBe(image.derivative);
+      expect(rederived).toMatchObject({ derivationRevision: 3 });
+      expect(harness.readFile).toHaveBeenCalledTimes(1);
+    }),
+  );
+
+  it.effect("extracts PDF text and page parts without storing a thumbnail", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        read: () => Effect.succeed(buildPdf([["Quarterly plan"], ["Second page notes"]])),
+      });
+
+      const result = yield* derived(PDF_UPLOAD, CAPTIONING_DISABLED).pipe(
+        Effect.provide(harness.layer),
+      );
+
+      expect(result).toMatchObject({ derivationRevision: 3, partCount: 2, thumbnailKey: null });
+      expect(result.extractedText).toContain("[page 2]");
+      expect(result.extractedText).toContain("Second page notes");
+      expect(harness.uploadFile).not.toHaveBeenCalled();
+      expect(harness.createParts).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({ kind: "Page", index: 0, label: "1", figureHeavy: true }),
+          expect.objectContaining({
+            kind: "Page",
+            index: 1,
+            label: "2",
+            text: "Second page notes",
+          }),
+        ],
+      });
+      expect(harness.updateUploads).toHaveBeenCalledWith({
+        where: { id: "file-1", pageCount: null },
+        data: { pageCount: 2 },
+      });
+      expect(yield* harness.requests).toHaveLength(0);
+    }),
+  );
+
+  it.effect("skips the summary when the current revision is already summarized", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        read: () => Effect.succeed(buildPdf([["Quarterly plan"]])),
+        summarizedRevision: 3,
+      });
+
+      yield* derived(PDF_UPLOAD, CAPTIONING_DISABLED).pipe(Effect.provide(harness.layer));
+
+      expect(yield* harness.summaries).toEqual([]);
+    }),
+  );
+
+  it.effect("reads the text of a scanned PDF from its rendered pages", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        captionContent: JSON.stringify({ caption: "A scanned invoice.", ocrText: "Invoice 42" }),
+        read: () => Effect.succeed(buildScannedPdf(2)),
+      });
+
+      const result = yield* derived(PDF_UPLOAD, CAPTIONING_ENABLED).pipe(
+        Effect.provide(harness.layer),
+      );
+      const requests = yield* harness.requests;
+
+      expect(requests).toHaveLength(2);
+      expect(requests.every((request) => request.includes("image/jpeg"))).toBe(true);
+      expect(result).toMatchObject({ caption: "", derivationRevision: 3, partCount: 2 });
+      expect(result.extractedText).toBe("[page 1]\nInvoice 42\n\n[page 2]\nInvoice 42");
+      expect(harness.createParts).toHaveBeenCalledWith({
+        data: Array.makeBy(2, (index) =>
+          expect.objectContaining({ index, text: "Invoice 42", ocr: true }),
+        ),
+      });
+    }),
+  );
+
+  it.effect("leaves scanned pages empty while captioning is off", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({ read: () => Effect.succeed(buildScannedPdf(2)) });
+
+      const result = yield* derived(PDF_UPLOAD, CAPTIONING_DISABLED).pipe(
+        Effect.provide(harness.layer),
+      );
+
+      expect(yield* harness.requests).toHaveLength(0);
+      expect(result).toMatchObject({ derivationRevision: 3, partCount: 2 });
+      expect(harness.createParts).toHaveBeenCalledWith({
+        data: Array.makeBy(2, (index) =>
+          expect.objectContaining({ index, text: "", ocr: false, figureHeavy: true }),
+        ),
+      });
+    }),
+  );
+
+  it.effect("derives an iWork file from its QuickLook preview PDF", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        read: () =>
+          Effect.succeed(
+            buildIworkKey(Option.some(buildPdf([["Launch keynote"], ["Timeline slide"]]))),
+          ),
+      });
+
+      const result = yield* derived(KEY_UPLOAD, CAPTIONING_DISABLED).pipe(
+        Effect.provide(harness.layer),
+      );
+
+      expect(result).toMatchObject({ derivationRevision: 2, partCount: 2 });
+      expect(result.extractedText).toContain("[page 2]\nTimeline slide");
+      expect(harness.updateUploads).toHaveBeenCalledWith({
+        where: { id: "file-1", pageCount: null },
+        data: { pageCount: 2 },
+      });
+    }),
+  );
+
+  it.effect("settles an iWork file without a preview to its file name", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        read: () => Effect.succeed(buildIworkKey(Option.none())),
+      });
+
+      const result = yield* deriveAsset(KEY_UPLOAD).pipe(Effect.provide(harness.layer));
+
+      expect(result).toMatchObject({
+        derivationRevision: 2,
+        embeddingText: "launch.key.",
+        partCount: 0,
+      });
+      expect(yield* harness.summaries).toEqual([]);
+    }),
+  );
+
+  it.effect("stores pptx slides with their speaker notes as parts", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        read: () =>
+          Effect.succeed(
+            buildPptxWithNotes([{ body: "Roadmap", notes: "Mention the beta" }, { body: "Q&A" }]),
+          ),
+      });
+
+      yield* deriveAsset(PPTX_UPLOAD).pipe(Effect.provide(harness.layer));
+
+      expect(harness.createParts).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            kind: "Slide",
+            label: "1",
+            text: "Roadmap\n\nNotes:\nMention the beta",
+          }),
+          expect.objectContaining({ kind: "Slide", label: "2", text: "Q&A" }),
+        ],
+      });
     }),
   );
 });

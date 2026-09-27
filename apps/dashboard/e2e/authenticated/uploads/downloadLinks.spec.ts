@@ -68,11 +68,11 @@ test.describe("File download links", () => {
       const postUrl = adminPage.url();
       const shareIdsBefore = await getDownloadLinkShareIds();
 
+      const postContent = adminPage.getByTestId("postContent");
+      await postContent.getByText("test-file.txt").hover();
+
       const downloadPromise = adminPage.waitForEvent("download");
-      await adminPage
-        .getByTestId("postContent")
-        .getByRole("button", { name: "Download file" })
-        .click();
+      await postContent.getByRole("button", { name: "Download file" }).click();
       const download = await downloadPromise;
 
       expect(download.suggestedFilename()).toBe("test-file.txt");
@@ -95,6 +95,7 @@ test.describe("File download links", () => {
       // steals focus from adminPage when both fixtures are alive.
       await adminPage.bringToFront();
       const shareIdsBefore = await getDownloadLinkShareIds();
+      await adminPage.getByTestId("postContent").getByText("test-file.txt").hover();
       await adminPage
         .getByTestId("postContent")
         .getByRole("button", { name: "Copy file link" })

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getAssetUrl } from "#svelte/nodes/utils.ts";
 import {
   attachmentImageSizes,
+  attachmentPageUrl,
   attachmentThumbUrl,
   attachmentVariantUrl,
   attachmentViewerUrl,
@@ -167,6 +168,26 @@ describe("fixed attachment URLs", () => {
     expect(attachmentViewerUrl({ fileUploadId: FILE_UPLOAD_ID, title: "x.png" })).toBe(
       `${base}/x.png?w=2560&f=webp`,
     );
+  });
+});
+
+describe("attachmentPageUrl", () => {
+  it("adds the page index for later pages", () => {
+    expect(
+      attachmentPageUrl({
+        fileUploadId: FILE_UPLOAD_ID,
+        title: "deck.pdf",
+        page: 3,
+        width: 1536,
+        format: "jpeg",
+      }),
+    ).toBe(`${base}/deck.pdf?w=1536&f=jpeg&p=3`);
+  });
+
+  it("keeps the first page on the plain variant URL", () => {
+    expect(
+      attachmentPageUrl({ fileUploadId: FILE_UPLOAD_ID, page: 0, width: 320, format: "webp" }),
+    ).toBe(attachmentThumbUrl({ fileUploadId: FILE_UPLOAD_ID }));
   });
 });
 

@@ -11,6 +11,7 @@ import type { DeclarationSegmentResult, ExecuteSignals } from "#ai/executeDeclar
 import type { AgentUIMessage } from "#exports/ai/index";
 import type { LayersProvidedByMainLive } from "#layers";
 import type { MemoryScheduling } from "#memory/scheduling";
+import type { PageRender } from "#services/pageRender";
 import type { SearchSyncScheduler } from "#services/searchSync";
 import { ModelProvider, PrismaService } from "@reintersect/database";
 import {
@@ -117,6 +118,7 @@ import {
   persistAssistantResponse,
 } from "./persistAssistantResponse";
 import { readFileModelOutput } from "./readFileModelOutput";
+import { renderAssetPageModelOutput } from "./renderAssetPageModelOutput";
 import { prepareReplyMessage } from "./replyMessage";
 import { sanitizeCodingUIStream } from "./sanitizeCodingUIStream";
 import {
@@ -133,7 +135,11 @@ import { viewAssetModelOutput } from "./viewAssetModelOutput";
 
 const AGENT_STREAM_MAX_REQUEST_RETRIES = 2;
 
-type AgentTurnServices = LayersProvidedByMainLive | MemoryScheduling | SearchSyncScheduler;
+type AgentTurnServices =
+  | LayersProvidedByMainLive
+  | MemoryScheduling
+  | PageRender
+  | SearchSyncScheduler;
 
 export interface CreateAgentOptions {
   codingEnabled: boolean;
@@ -393,7 +399,23 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
       }: Parameters<NonNullable<typeof tools.ViewAsset.toModelOutput>>[0]) =>
         viewAssetModelOutput({
           codingEnabled,
+          inputModalities: modelDetails.inputModalities ?? [],
           input,
+          output,
+        }).pipe(
+          Effect.provideService(CurrentUser, { memberId, orgId, userId }),
+          Runtime.runPromise(turnRuntime),
+        ),
+    },
+    RenderAssetPage: {
+      ...tools.RenderAssetPage,
+      toModelOutput: ({
+        input,
+        output,
+      }: Parameters<NonNullable<typeof tools.RenderAssetPage.toModelOutput>>[0]) =>
+        renderAssetPageModelOutput({
+          input,
+          inputModalities: modelDetails.inputModalities ?? [],
           output,
         }).pipe(
           Effect.provideService(CurrentUser, { memberId, orgId, userId }),

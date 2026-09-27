@@ -28,6 +28,7 @@ describe("TeardownCodingSandbox", () => {
             Effect.succeed([
               {
                 fileUpload: {
+                  fileName: "file-1.png",
                   id: "file-1",
                   member: { organizationId: "org-1" },
                   mimeType: "image/png",
@@ -42,6 +43,10 @@ describe("TeardownCodingSandbox", () => {
           findUnique: () => record("derivative.findUnique", { thumbnailKey: "org-1/thumbs/1.jpg" }),
           deleteMany: () => record("derivative.deleteMany", { count: 1 }),
         },
+        fileUploadPart: {
+          deleteMany: (query: { readonly where: { readonly fileUploadId: string } }) =>
+            record(`parts.deleteMany ${query.where.fileUploadId}`, { count: 3 }),
+        },
       } as never),
       Layer.succeed(S3Service, {
         deleteAgentAttachment: () => record("s3.deleteAgentAttachment", undefined),
@@ -50,7 +55,14 @@ describe("TeardownCodingSandbox", () => {
         listKeys: () => record("s3.listKeys", ["org-1/variants/file-1/w320.webp"]),
       } as never),
       Layer.succeed(MeilisearchService, {
-        assets: { deleteDocuments: () => Effect.succeed({ taskUid: 1 }) },
+        assetParts: {
+          deleteDocuments: (query: { readonly filter: string }) =>
+            record(`assetParts.deleteDocuments ${query.filter}`, { taskUid: 2 }),
+        },
+        assets: {
+          deleteDocuments: (query: { readonly filter: string }) =>
+            record(`assets.deleteDocuments ${query.filter}`, { taskUid: 1 }),
+        },
         waitForTask: () => Effect.void,
       } as never),
     );
@@ -63,9 +75,13 @@ describe("TeardownCodingSandbox", () => {
         "fileUpload.updateMany",
         "derivative.findUnique",
         "s3.deleteFile",
+        "parts.deleteMany file-1",
         "derivative.deleteMany",
+        'assetParts.deleteDocuments fileUploadId = "file-1"',
         "s3.listKeys",
         "s3.deleteFiles",
+        'assets.deleteDocuments conversationId = "conversation-1"',
+        'assetParts.deleteDocuments conversationId = "conversation-1"',
       ]);
     }).pipe(Effect.provide(layer));
   });

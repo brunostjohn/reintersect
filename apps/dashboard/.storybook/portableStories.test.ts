@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as attachmentRail from "$lib/components/agents/composer/AttachmentRail.stories.svelte";
 import * as conversationMobileTopbar from "$lib/components/agents/conversation/ConversationMobileTopbar.stories.svelte";
 import * as conversationTopbar from "$lib/components/agents/conversation/ConversationTopbar.stories.svelte";
+import * as mdxAssetRef from "$lib/components/agents/mdx/components/MdxAssetRef.stories.svelte";
 import * as mdxGallery from "$lib/components/agents/mdx/components/MdxGallery.stories.svelte";
 import * as mdxImage from "$lib/components/agents/mdx/components/MdxImage.stories.svelte";
 import * as mdxVideo from "$lib/components/agents/mdx/components/MdxVideo.stories.svelte";
@@ -16,6 +17,7 @@ import * as conversationPanelDrawer from "$lib/components/agents/panel/Conversat
 import * as panelTabStrip from "$lib/components/agents/panel/PanelTabStrip.stories.svelte";
 import * as terminalKeyBar from "$lib/components/agents/panel/terminal/TerminalKeyBar.stories.svelte";
 import * as terminalTab from "$lib/components/agents/panel/terminal/TerminalTab.stories.svelte";
+import * as assetReadGroupActivity from "$lib/components/agents/parts/AssetReadGroupActivity.stories.svelte";
 import * as shareConversationPopover from "$lib/components/agents/sharing/ShareConversationPopover.stories.svelte";
 import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
 import * as identity from "$lib/components/identity/Identity.stories.svelte";
@@ -84,9 +86,18 @@ vi.mock("$lib/posthog", () => ({
   },
 }));
 
-const { networkRequest } = vi.hoisted(() => {
-  const fetchRequest = vi.fn(() => Promise.reject(new Error("Unexpected story network request")));
-  vi.stubGlobal("fetch", fetchRequest);
+const { networkRequest, storyFetch } = vi.hoisted(() => {
+  const fetchRequest = vi.fn((url: string) =>
+    Promise.reject(new Error(`Unexpected story network request to ${url}`)),
+  );
+  const fileRequest = (input: RequestInfo | URL) => {
+    const url = input instanceof Request ? input.url : String(input);
+
+    return /\/file-preview\/fixtures\/|\/asset\/(file|image)\//.test(url)
+      ? Promise.reject(new Error("Story file preview request"))
+      : fetchRequest(url);
+  };
+  vi.stubGlobal("fetch", fileRequest);
   Element.prototype.scrollTo = () => undefined;
   vi.stubGlobal(
     "ResizeObserver",
@@ -97,7 +108,7 @@ const { networkRequest } = vi.hoisted(() => {
     },
   );
 
-  return { networkRequest: fetchRequest };
+  return { networkRequest: fetchRequest, storyFetch: fileRequest };
 });
 
 const modules = {
@@ -110,6 +121,8 @@ const modules = {
   terminalTab,
   mdxImage,
   mdxGallery,
+  mdxAssetRef,
+  assetReadGroupActivity,
   mdxVideo,
   mdxVideoMoment,
   messageAttachments,
@@ -173,7 +186,7 @@ const cases = Object.entries(composed).flatMap(([group, stories]) =>
 );
 
 beforeEach(() => {
-  vi.stubGlobal("fetch", networkRequest);
+  vi.stubGlobal("fetch", storyFetch);
 });
 
 afterEach(() => {
@@ -193,6 +206,41 @@ describe("portable Svelte CSF stories", () => {
     await tick();
   });
 
+  it("rolls the asset read count while the group grows and settles to plain text", async () => {
+    const growing = composed.assetReadGroupActivity.Growing;
+    const { container } = render(growing.Component, { props: growing.props });
+    await tick();
+
+    expect(container.querySelector(".rolling-number")).not.toBeNull();
+    expect(container.textContent).toContain("pages from sample.pdf…");
+    cleanup();
+
+    const settled = composed.assetReadGroupActivity.Settled;
+    const view = render(settled.Component, { props: settled.props });
+    await tick();
+
+    expect(view.container.querySelector(".rolling-number")).toBeNull();
+    expect(screen.getByText("Viewed 7 pages from sample.pdf.")).not.toBeNull();
+  });
+
+  it("renders the asset citation chip only once its file resolves", async () => {
+    const loading = composed.mdxAssetRef.Loading;
+    render(loading.Component, { props: loading.props });
+    await tick();
+
+    expect(screen.getByText("Pricing model")).not.toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    cleanup();
+
+    const withPage = composed.mdxAssetRef.WithPage;
+    render(withPage.Component, { props: withPage.props });
+    await tick();
+
+    const chip = screen.getByRole("link", { name: /Q3 board report\.pdf/ });
+    expect(chip.getAttribute("href")).toBe("#asset-file-story-p7");
+    expect(chip.textContent).toContain("p. 7");
+  });
+
   it("renders joined avatars in member search results when the popover opens", async () => {
     const story = composed.memberSearch.SearchResults;
     render(story.Component, { props: story.props });
@@ -204,13 +252,15 @@ describe("portable Svelte CSF stories", () => {
     expect(await screen.findByText("Bruno St John")).not.toBeNull();
   });
 
-  it("shows a video post's first video as a poster card instead of a player", async () => {
+  it("shows a video post's video inline as a poster instead of a player", async () => {
     const story = composed.messageBoardPostPreview.VideoPost;
     const { container } = render(story.Component, { props: story.props });
     await tick();
 
-    expect(screen.getByRole("img", { name: "Onboarding walkthrough.mp4, 1:23" })).not.toBeNull();
-    expect(container.querySelector('[data-type="video"]')).toBeNull();
+    const poster = container.querySelector('[data-type="video"]');
+    expect(poster?.getAttribute("data-title")).toBe("Onboarding walkthrough.mp4");
+    expect(poster?.textContent).toContain("1:23");
+    expect(container.querySelector("[data-video-player]")).toBeNull();
   });
 
   it("renders the populated menu through the CSF wrapper", async () => {

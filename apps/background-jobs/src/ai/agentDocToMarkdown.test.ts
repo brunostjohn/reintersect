@@ -338,7 +338,7 @@ describe("agentDocToMarkdown", () => {
         ),
       ),
     ).toBe(
-      '> Quoting the video at 0:42: <VideoMoment assetId="01JUPLOAD" time="42" label="Demo" />\n> Ship it',
+      '> Quoting the video at 0:42: <AssetRef assetId="01JUPLOAD" time="42" label="Demo" />\n> Ship it',
     );
   });
 
@@ -412,7 +412,7 @@ describe("agentDocToMarkdown", () => {
           }),
         ),
       ),
-    ).toBe('see <VideoMoment assetId="vid-1" time="83" label="a &quot;b&quot;" />');
+    ).toBe('see <AssetRef assetId="vid-1" time="83" label="a &quot;b&quot;" />');
   });
 
   it("omits the label of an unlabelled video moment", () => {
@@ -422,7 +422,7 @@ describe("agentDocToMarkdown", () => {
           paragraph({ type: "videoMoment", attrs: { assetId: "vid-1", timeMs: 5000, label: "" } }),
         ),
       ),
-    ).toBe('<VideoMoment assetId="vid-1" time="5" />');
+    ).toBe('<AssetRef assetId="vid-1" time="5" />');
   });
 
   it("trims the label of a video moment", () => {
@@ -435,7 +435,7 @@ describe("agentDocToMarkdown", () => {
           }),
         ),
       ),
-    ).toBe('<VideoMoment assetId="vid-1" time="0" label="intro" />');
+    ).toBe('<AssetRef assetId="vid-1" time="0" label="intro" />');
   });
 
   it.each([

@@ -1,14 +1,14 @@
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
+import { FilePreviewKind, filePreviewKind } from "@reintersect/effect/types";
 import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
-import { AssetKind, assetKind } from "#assets/assetDocument";
 import { attachmentRefs } from "#assets/attachmentRefs";
 
 export const AttachmentSummary = Schema.Struct({
   assetId: Schema.String,
   fileName: Schema.String,
-  mediaCategory: AssetKind,
+  mediaCategory: FilePreviewKind,
   fileSize: Schema.Number,
 });
 
@@ -70,7 +70,7 @@ export const attachmentSummaries = Effect.fn("ai.attachmentSummaries")(function*
         Option.map((upload) => ({
           assetId: upload.id,
           fileName: upload.fileName,
-          mediaCategory: assetKind(upload.mimeType),
+          mediaCategory: filePreviewKind(upload),
           fileSize: upload.fileSize,
         })),
       ),

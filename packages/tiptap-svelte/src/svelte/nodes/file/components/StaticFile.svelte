@@ -1,11 +1,16 @@
 <script lang="ts">
+  import type {
+    CodeFilePreviewBlock,
+    FilePreviewSource,
+    FilePreviewUrls,
+  } from "@reintersect/ui/file-preview";
   import type { Component } from "svelte";
   import Download from "@lucide/svelte/icons/download";
-  import FileText from "@lucide/svelte/icons/file-text";
   import Link2 from "@lucide/svelte/icons/link-2";
   import { m } from "@reintersect/copy/messages";
-  import { Button, cn } from "@reintersect/ui";
-  import { formatFileSize } from "#svelte/nodes/file/utils.ts";
+  import { Button } from "@reintersect/ui";
+  import { FilePreview, storedTextPreview } from "@reintersect/ui/file-preview";
+  import InteractiveCodeBlock from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
 
   interface Props {
     id?: string | null;
@@ -13,11 +18,23 @@
     size?: number | null;
     type?: string | null;
     file?: string | null;
+    urls?: FilePreviewUrls;
+    pages?: number | null;
+    preview?: string | null;
+    source?: FilePreviewSource;
   }
 
-  const { id, title = m.editor_file_default_title(), size = 0, type, file }: Props = $props();
-
-  const fileSize = $derived(formatFileSize(size ?? 0));
+  const {
+    id,
+    title = m.editor_file_default_title(),
+    size = 0,
+    type,
+    file,
+    urls,
+    pages,
+    preview,
+    source = "read_only",
+  }: Props = $props();
 </script>
 
 {#snippet inertAction(Icon: Component<{ class?: string }>)}
@@ -31,7 +48,7 @@
   </Button>
 {/snippet}
 
-<div class="relative w-full max-w-md p-2 leading-none">
+<div class="relative w-full py-2 leading-none">
   <file
     hidden
     data-id={id}
@@ -39,25 +56,36 @@
     data-size={size}
     data-type={type}
     data-file={file}
+    data-pages={pages}
+    data-preview={preview}
   ></file>
-  <div
-    contenteditable="false"
-    data-rei-copy-ignore
-    class={cn(
-      "flex items-center gap-3 rounded-lg border border-border bg-muted/50 px-3 py-2",
-    )}
-  >
-    <FileText class="file-icon size-4 shrink-0 text-muted-foreground" />
-    <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-      <div class="file-name w-full truncate text-left text-sm">{title}</div>
-      <div class="file-size text-xs text-muted-foreground">{fileSize}</div>
-    </div>
-
-    <div class="ml-auto flex shrink-0 flex-row gap-1 pl-2">
-      {@render inertAction(Download)}
-      {#if !!id}
-        {@render inertAction(Link2)}
-      {/if}
-    </div>
+  <div contenteditable="false" data-rei-copy-ignore class="group/node-file w-full rounded-lg">
+    <FilePreview
+      id={id ?? ""}
+      fileName={title ?? m.editor_file_default_title()}
+      mimeType={type ?? ""}
+      size={size ?? 0}
+      pageCount={pages}
+      textPreview={storedTextPreview(preview, size ?? 0)}
+      urls={urls ?? { inline: "", content: "direct" }}
+      {source}
+      live={false}
+      available={Boolean(id || file)}
+    >
+      {#snippet actions()}
+        {@render inertAction(Download)}
+        {#if !!id}
+          {@render inertAction(Link2)}
+        {/if}
+      {/snippet}
+      {#snippet code(block: CodeFilePreviewBlock)}
+        <InteractiveCodeBlock
+          language={block.language}
+          content={block.content}
+          file={{ name: block.fileName, size: block.sizeLabel }}
+          actions={block.actions}
+        />
+      {/snippet}
+    </FilePreview>
   </div>
 </div>

@@ -1,0 +1,19 @@
+{
+  "fileName": "Annual Review 2025 - Cover.pdf",
+  "kind": "pdf",
+  "outline": [
+    {
+      "kind": "page",
+      "number": 1,
+      "label": "Page 1",
+      "chars": 41
+    },
+    {
+      "kind": "page",
+      "number": 2,
+      "label": "Page 2",
+      "chars": 0
+    }
+  ],
+  "sample": "[page Page 1]\nMeridian Housing Trust\nAnnual Review 2025"
+}

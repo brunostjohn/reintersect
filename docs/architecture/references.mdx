@@ -17,10 +17,11 @@ A page is crawled once for the whole product. The global crawl cache lives in `w
 | Model | Holds |
 | --- | --- |
 | `WebPage` | One row per `normalizedUrl`: the url as pasted, the final and canonical urls, `status` (`Pending`, `Ready`, `Failed`), a closed `failure` and the upstream status, the page metadata (title, description, site name, Open Graph type, published and modified dates, author, language, content type), a `seedTitle` and `seedPublishedAt` from an agent's web search, the stored image key and size, `faviconId`, `contentHash`, `version`, `attempts`, and `fetchedAt`. |
-| `WebPageContent` | The readable body of one page, server only: `text` (at most 20,000 characters), `source` (`firecrawl`, `readability`, or `pdf`), `truncated`, and the page `version` it belongs to. |
+| `WebPageContent` | The readable body of one page, server only: `text` (at most 20,000 characters), `source` (`firecrawl`, `readability`, or `pdf`), `truncated`, the page `version` it belongs to, `partCount`, and the summary (`summaryText`, `summaryShort`, `summaryModel`, and `summarizedVersion`, the version it describes). |
+| `WebPageContentPart` | The body split into numbered sections (table `webPageContentParts`): `index`, `label`, `text`, `charCount`, `meta` (always null for now), and the `version` they were cut from, unique per page and index. |
 | `WebFavicon` | One icon per host across the product, with its stored key, size, failure, and attempts. |
 
-None of the three syncs to Zero. What a workspace sees is its own `ConnectorResource` row with
+None of the four syncs to Zero. What a workspace sees is its own `ConnectorResource` row with
 provider `Web` and a `webPageId`, which is the gate: a page reaches a workspace only through that
 row, so the chip, the block, the ledger, search, and the agent all read web records exactly the way
 they read a GitHub or Linear one. The details every workspace receives name the page by its
@@ -90,6 +91,9 @@ out of attempts is reused without a fetch unless `force` is set.
   `refresh-reference-contexts` run, so a changed page can rewrite the "Why it matters" line of every
   block that shows it.
 
+When the content hash changed, the crawl also derives the page's sections and queues its summary;
+see [Sections and summaries](#sections-and-summaries).
+
 A failed crawl maps to a closed failure: `blocked`, `invalid`, `timeout`, `unreachable`,
 `upstream_status`, `not_found` (a 404 or 410), `too_large`, or `unsupported`. `blocked` and
 `invalid` are terminal; every other failure counts an attempt and is retried after an hour, up to four
@@ -99,6 +103,57 @@ last attempt gives up, so a page never sits in `Pending` for the resolver sweep 
 pending web row keeps its resolve attempt count until the crawl is ready.
 Each run captures `web_reference_resolved` with the trigger, the outcome, the failure category, the
 content source, and whether an image and a favicon were stored.
+
+## Sections and summaries
+
+A page is as legible to an agent as an uploaded file. `deriveWebPageParts` in
+`apps/background-jobs/src/webPages/` cuts `WebPageContent.text` into sections in one transaction
+(delete, insert, then `partCount`): paragraphs are the text between blank lines, and consecutive
+paragraphs are grouped while the section stays at most 4 KiB of UTF-8. A single paragraph larger
+than that is cut at the last space or newline in its second half. A section's label is its first
+non-empty line, whitespace collapsed and cut to 60 characters, or `Part N` when it has none, and a
+page keeps at most 400 sections.
+
+`summarize-web-page { webPageId }` then writes the summary through the document summary generator
+in `jobs/summarizeDocument/`: a page of at most 1 KiB of text is summarised locally, anything larger
+goes to the document summary model with the page title (or host) as the name and the sections as
+the outline and sample. The job re-derives the sections first when they are missing or were cut
+from an older version, persists only while `version` still matches and `summarizedVersion` is
+older, and then schedules the `links` sync for every workspace record of the page so search embeds
+the summary. `WebPageSummaryScheduler` queues it deduplicated as `web-summary:<webPageId>:<version>`
+with three attempts, removed on final failure. The crawl queues it whenever the content hash
+changes, and the nightly `links` reindex queues it for every `Ready` page with text whose
+`summarizedVersion` is behind its `version` or whose `partCount` is still 0.
+
+The summary feeds three readers. Memory extraction (`memory/sourceLinks.ts`) uses `summaryShort`
+and `summaryText` in place of the 1,000 character page excerpt once they exist. The `links` index
+embeds `summaryText` in place of the 600 character excerpt, and its `excerpt` field shows
+`summaryShort`. Agents read the page directly:
+
+| Tool | Input | Answer |
+| --- | --- | --- |
+| `ViewLink` | `{ url, section?, sectionEnd? }` | `url` (normalized), `title`, `host`, `fetchedAt`, and a `delivery`. A page whose sections total at most 12 KiB comes back `text`, whole, with `[section N: label]` markers; a longer one comes back `outline` with `summary`, `shortSummary`, `sections: [{ number, label, chars }]`, and a 2 KiB `peek` of the first section. `section` and `sectionEnd` (1-based, inclusive) read a range as `text` with `range: { from, to }`. |
+| `FindInLink` | `{ url, query, limit? }` (at most 10) | `{ url, title?, matches: [{ number, label, excerpt }] }` from a case-insensitive `contains` (Postgres `ILIKE`) over the page's sections, each excerpt 240 characters around the first hit. |
+
+Both normalize the url the way references do (`parseWebReferenceUrl`) and read a page only through
+the workspace's own `Web` record for it: a url without a `ConnectorResource` row in the caller's
+workspace answers `unsupported` with a note that the link is not a reference here, whether or not
+another workspace shared it. A page that is missing, pending, or failed calls `WebReferences.resolve`
+with `trigger: "agent"`, which queues a crawl when one is due, and answers `unsupported` with a
+pending or failed note. Before the sections are derived both tools cut the stored text in memory
+with the same rule. The tools live on `AgentOnlyReintersectToolkit`, so they never reach MCP, and
+the prompt's external references section tells the model to read outline first and cite with
+`<Cite url>`.
+
+A coding sandbox also mirrors the pages. Beside `/reintersect/attachments/`,
+`CodingWorkspaceMaterialize` writes `/reintersect/references/<title or host>.txt` for every web
+record bound to the conversation's initiating post (the execute brief's `boundPostResourcesWhere`)
+and every web occurrence in the conversation's own messages, at most 40, when the page is `Ready`
+and has sections. Each file starts with `# <title> <url>`, then the `summaryShort` line when there is
+one, then the sections under `[section N: label]` markers. The attachments `manifest.json` lists
+each as `{ kind: "reference", url, title, textPath, summaryShort }`, and
+`/reintersect/references/.materialized.json` records the name, version, and short summary of each
+file so a later turn rewrites only changed pages and deletes the ones that are no longer bound.
 
 ## Images and favicons
 

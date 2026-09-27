@@ -2,6 +2,7 @@ import type { StreamdownProps } from "svelte-streamdown";
 import {
   type AgentTagName,
   type AnyAgentMdxTagMeta,
+  ASSET_REF_META,
   BADGE_META,
   BUTTON_META,
   CALLOUT_META,
@@ -34,6 +35,7 @@ import {
 } from "@reintersect/background-jobs/ai/markdown";
 import { AgentMention } from "$lib/components/agents/mentions";
 import {
+  MdxAssetRef,
   MdxBadge,
   MdxButton,
   MdxCallout,
@@ -77,6 +79,7 @@ export const AGENT_MDX_ENTRIES = [
   { meta: MENTION_META, component: AgentMention },
   { meta: BADGE_META, component: MdxBadge },
   { meta: CITE_META, component: MdxCite },
+  { meta: ASSET_REF_META, component: MdxAssetRef },
   { meta: KBD_META, component: MdxKbd },
   { meta: VIDEO_MOMENT_META, component: MdxVideoMoment },
   { meta: BUTTON_META, component: MdxButton },

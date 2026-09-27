@@ -277,6 +277,18 @@ describe("file paste selection", () => {
     ]);
   });
 
+  it("inserts a file placeholder for a file the browser gives no MIME type", async () => {
+    const editor = createEditor();
+
+    HandleFilePaste(editor, [new File(["export {}"], "main.ts", { type: "" })]);
+
+    await vi.waitFor(() => expect(getBlock(editor, "filePlaceholder")).toBeDefined());
+    expect(getBlock(editor, "filePlaceholder")?.attrs).toMatchObject({
+      title: "main.ts",
+      type: "",
+    });
+  });
+
   it("routes a video file to a video placeholder with its probed metadata", async () => {
     const editor = createEditor();
     const file = new File(["video"], "demo.mp4", { type: "video/mp4" });

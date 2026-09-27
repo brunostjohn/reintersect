@@ -10,7 +10,7 @@ import {
   parseConnectorResourceUrl,
   referenceDetailsOfRecord,
 } from "@reintersect/effect/schema";
-import { WebPages } from "@reintersect/effect/services";
+import { type StoredWebPageContent, WebPages } from "@reintersect/effect/services";
 import { externalReferenceText, parseExternalReferenceUrl } from "@reintersect/tiptap/isomorphic";
 import {
   getExternalReferenceAttrs,
@@ -191,6 +191,17 @@ const occurrencesIn = (content: JSONContent): ReadonlyArray<ReferenceOccurrence>
     (left, right) => left.externalRef === right.externalRef,
   );
 
+const pageExcerpt = (content: StoredWebPageContent) => {
+  const summary = pipe(
+    [content.summaryShort, content.summaryText],
+    Array.map((text) => text.trim()),
+    Array.filter((text) => text.length > 0),
+    Array.join(" "),
+  );
+
+  return summary.length > 0 ? summary : content.text;
+};
+
 export interface MemoryLinkContent {
   readonly content: JSONContent;
   readonly key: string;
@@ -248,7 +259,7 @@ export const loadPostLinks = Effect.fn("memory.sourceLinks.loadPost")(function* 
       (webPageId) =>
         Effect.map(
           webPages.readContent(webPageId),
-          (content) => [webPageId, Option.map(content, ({ text }) => text)] as const,
+          (content) => [webPageId, Option.map(content, pageExcerpt)] as const,
         ),
       { concurrency: WEB_PAGE_READ_CONCURRENCY },
     ),

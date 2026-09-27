@@ -12,6 +12,7 @@ import { decisionQueries } from "#queries/decisions";
 import { developerQueries } from "#queries/developer";
 import { eventQueries } from "#queries/events";
 import { favouriteQueries } from "#queries/favourites";
+import { fileQueries } from "#queries/files";
 import { integrationQueries } from "#queries/integrations";
 import { memoryQueries } from "#queries/memories";
 import { mySearches, mySearchHistory } from "#queries/mySearches";
@@ -51,6 +52,7 @@ export const queries = defineQueries({
   teamBookmarks: teamBookmarkQueries,
   events: eventQueries,
   favourites: favouriteQueries,
+  files: fileQueries,
   developer: developerQueries,
   integrations: integrationQueries,
   memories: memoryQueries,

@@ -137,3 +137,23 @@ export interface MemoryModelCallRecord {
   readonly durationMs: number;
   readonly fallbackReason: MemorySubscriptionFallbackReason | undefined;
 }
+
+export type DocumentMemoryLocation =
+  | { readonly kind: "post"; readonly postId: string; readonly teamId: string }
+  | {
+      readonly kind: "reply";
+      readonly postId: string;
+      readonly replyId: string;
+      readonly teamId: string;
+    }
+  | {
+      readonly kind: "conversation";
+      readonly circleIds: ReadonlyArray<string>;
+      readonly conversationId: string;
+    }
+  | { readonly kind: "message" };
+
+export interface DocumentMemoryUploader {
+  readonly memberId: string;
+  readonly userId: string;
+}

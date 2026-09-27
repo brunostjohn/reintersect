@@ -26,6 +26,7 @@ import {
   IMAGE_MANIFEST_PATH,
 } from "#services/codingSandboxImage";
 import { CodingWorkspaceAttachments } from "#services/codingWorkspaceAttachments";
+import { CodingWorkspaceMaterialize } from "#services/codingWorkspaceMaterialize";
 import { CodingWorkspaceSetup } from "#services/codingWorkspaceSetup";
 import { GithubCoding } from "#services/githubCoding";
 import { revokePersonalCommandEnvironments } from "#services/revokePersonalCommandEnvironments";
@@ -242,6 +243,7 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
   const setup = yield* CodingWorkspaceSetup;
   const github = yield* GithubCoding;
   const attachments = yield* Effect.serviceOption(CodingWorkspaceAttachments);
+  const materialize = yield* Effect.serviceOption(CodingWorkspaceMaterialize);
   const { conversationId } = yield* CodingConversationContext;
   const leaseCache = yield* Effect.serviceOption(CodingSandboxLeaseCache);
 
@@ -314,6 +316,13 @@ export const sandbox = Effect.fn("codingWorkspace.sandbox")(function* (
       service
         .mount({ conversationId, organizationId: orgId, sandbox: wrapper })
         .pipe(environmentFailure("open the attached files")),
+  });
+  yield* Option.match(materialize, {
+    onNone: () => Effect.void,
+    onSome: (service) =>
+      service
+        .ensure({ conversationId, organizationId: orgId, sandbox: wrapper })
+        .pipe(Effect.unless(() => options.touchTurn === false)),
   });
 
   yield* wrapper

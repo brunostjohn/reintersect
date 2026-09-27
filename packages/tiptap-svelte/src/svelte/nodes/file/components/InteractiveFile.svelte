@@ -1,16 +1,23 @@
 <script lang="ts">
-  import { Download, FileText, Link2 } from "@lucide/svelte/icons";
+  import type {
+    CodeFilePreviewBlock,
+    FilePreviewGallery,
+    FilePreviewSource,
+    FilePreviewUrls,
+  } from "@reintersect/ui/file-preview";
+  import { Download, Link2 } from "@lucide/svelte/icons";
   import { m } from "@reintersect/copy/messages";
   import { AsyncActionButton, cn, useActionFeedback } from "@reintersect/ui";
+  import { FilePreview, storedTextPreview } from "@reintersect/ui/file-preview";
   import { createMutation } from "@tanstack/svelte-query";
   import { DEV } from "esm-env";
   import { getContext } from "svelte";
   import { toast } from "svelte-sonner";
+  import InteractiveCodeBlock from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
   import {
     UPLOAD_PROVIDER_CONTEXT_KEY,
     type UploadProviderContext,
   } from "#svelte/nodes/file/uploadProviderContext.ts";
-  import { formatFileSize } from "#svelte/nodes/file/utils.ts";
   import { useRichContentActions } from "#svelte/richContentActions.ts";
   import { invariant } from "#svelte/utils.ts";
   import { COPY_FILE_LINK_TOOLTIPS, DOWNLOAD_FILE_TOOLTIPS } from "./actionFeedback";
@@ -23,6 +30,12 @@
     file?: string;
     selected?: boolean;
     editable?: boolean;
+    urls?: FilePreviewUrls;
+    previewGallery?: FilePreviewGallery;
+    pages?: number | null;
+    preview?: string | null;
+    live?: boolean;
+    source?: FilePreviewSource;
   }
 
   const {
@@ -33,6 +46,12 @@
     file,
     selected = false,
     editable = false,
+    urls,
+    previewGallery,
+    pages,
+    preview,
+    live = true,
+    source = "read_only",
   }: Props = $props();
 
   const uploadProvider = getContext<UploadProviderContext | undefined>(UPLOAD_PROVIDER_CONTEXT_KEY);
@@ -48,8 +67,6 @@
     reusableShareUrl = data.shareUrl;
     return data.shareUrl;
   };
-
-  const fileSize = $derived(formatFileSize(size ?? 0));
 
   const downloadFeedback = useActionFeedback(() => ({
     tooltips: DOWNLOAD_FILE_TOOLTIPS,
@@ -158,7 +175,7 @@
   };
 </script>
 
-<div class="relative w-full max-w-md p-2 leading-none" {@attach contextActions}>
+<div class="relative w-full py-2 leading-none" {@attach contextActions}>
   <!-- Hidden canonical form for the copy interceptor: the visible card is scrubbed
        from clipboard payloads (data-rei-copy-ignore) and this element, matching the
        File extension's parseHTML, makes copied attachments paste as real file nodes. -->
@@ -169,41 +186,56 @@
     data-size={size}
     data-type={type}
     data-file={file}
+    data-pages={pages}
+    data-preview={preview}
   ></file>
   <div
     contenteditable="false"
     data-rei-copy-ignore
-    class={cn(
-      "group/node-file flex items-center gap-3 rounded-lg border border-border bg-muted/50 px-3 py-2",
-      { "outline outline-2 outline-primary": selected }
-    )}
+    class={cn("group/node-file w-full rounded-lg", {
+      "outline outline-2 outline-primary": selected,
+    })}
   >
-    <FileText class="file-icon size-4 shrink-0 text-muted-foreground" />
-
-    <div class="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-      <div class="file-name w-full truncate text-left text-sm">{title}</div>
-
-      <div class="file-size text-xs text-muted-foreground">{fileSize}</div>
-    </div>
-
-    <div class="ml-auto flex shrink-0 flex-row gap-1 pl-2">
-      <AsyncActionButton
-        feedback={downloadFeedback}
-        run={onDownload}
-        aria-label={m.editor_file_download()}
-      >
-        <Download class="size-4" />
-      </AsyncActionButton>
-
-      {#if !!id && !editable}
+    <FilePreview
+      id={id ?? ""}
+      fileName={title}
+      mimeType={type ?? ""}
+      size={size ?? 0}
+      pageCount={pages}
+      textPreview={storedTextPreview(preview, size ?? 0)}
+      urls={urls ?? { inline: "", content: "direct" }}
+      source={editable ? "editor" : source}
+      {live}
+      gallery={previewGallery}
+      available={Boolean(id || file)}
+    >
+      {#snippet actions()}
         <AsyncActionButton
-          feedback={copyLinkFeedback}
-          run={onCopyLink}
-          aria-label={m.editor_file_copy_link()}
+          feedback={downloadFeedback}
+          run={onDownload}
+          aria-label={m.editor_file_download()}
         >
-          <Link2 class="size-4" />
+          <Download class="size-4" />
         </AsyncActionButton>
-      {/if}
-    </div>
+
+        {#if !!id && !editable}
+          <AsyncActionButton
+            feedback={copyLinkFeedback}
+            run={onCopyLink}
+            aria-label={m.editor_file_copy_link()}
+          >
+            <Link2 class="size-4" />
+          </AsyncActionButton>
+        {/if}
+      {/snippet}
+      {#snippet code(block: CodeFilePreviewBlock)}
+        <InteractiveCodeBlock
+          language={block.language}
+          content={block.content}
+          file={{ name: block.fileName, size: block.sizeLabel }}
+          actions={block.actions}
+        />
+      {/snippet}
+    </FilePreview>
   </div>
 </div>

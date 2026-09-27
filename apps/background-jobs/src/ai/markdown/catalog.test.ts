@@ -1,6 +1,12 @@
 import type { AnyAgentMdxTagMeta } from "./types";
 import { describe, expect, it } from "vitest";
-import { AGENT_INLINE_TAG_NAMES, AGENT_MDX_CATALOG } from "./catalog";
+import {
+  AGENT_INLINE_TAG_NAMES,
+  AGENT_MDX_CATALOG,
+  AGENT_RENDERED_MDX_TAGS,
+  AGENT_SUPERSEDED_MDX_TAGS,
+} from "./catalog";
+import { ASSET_REF_META } from "./inlineTags";
 
 const CATALOG: readonly AnyAgentMdxTagMeta[] = AGENT_MDX_CATALOG;
 const TAG_NAMES = CATALOG.map(({ name }) => name);
@@ -21,6 +27,14 @@ describe("AGENT_MDX_CATALOG", () => {
         expect(AGENT_INLINE_TAG_NAMES).toContain(meta.name);
       }
     }
+  });
+
+  it("cites video moments through AssetRef time instead of the superseded VideoMoment", () => {
+    expect(TAG_NAMES).not.toContain("VideoMoment");
+    expect(ASSET_REF_META.propDescriptions).toHaveProperty("time");
+    expect(AGENT_SUPERSEDED_MDX_TAGS.map(({ name }) => name)).toEqual(["VideoMoment"]);
+    expect(AGENT_RENDERED_MDX_TAGS.map(({ name }) => name)).toContain("VideoMoment");
+    expect(AGENT_INLINE_TAG_NAMES).toContain("VideoMoment");
   });
 
   it("points every parent reference at a cataloged tag", () => {

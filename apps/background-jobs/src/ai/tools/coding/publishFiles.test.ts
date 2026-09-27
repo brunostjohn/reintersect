@@ -180,7 +180,7 @@ describe("PublishFiles", () => {
     }).pipe(Effect.provide(test.layer));
   });
 
-  it.scoped("marks published raster images pending and schedules their transforms", () => {
+  it.scoped("marks transformable files pending and schedules their transforms", () => {
     const test = fixture();
     const created: Array<Record<string, unknown>> = [];
     const scheduled: Array<TransformTarget> = [];
@@ -208,17 +208,60 @@ describe("PublishFiles", () => {
     );
 
     return Effect.gen(function* () {
-      const result = yield* PublishFilesLive({ paths: ["/tmp/shot.png", "/tmp/result.pdf"] });
-      const [image, document] = result.files;
+      const result = yield* PublishFilesLive({
+        paths: ["/tmp/shot.png", "/tmp/result.pdf", "/tmp/deck.key", "/tmp/notes.md"],
+      });
+      const [image, document, keynote, notes] = result.files;
 
       expect(created).toMatchObject([
         { mimeType: "image/png", transformStatus: "Pending" },
-        { mimeType: "application/pdf", transformStatus: null },
+        { mimeType: "application/pdf", transformStatus: "Pending" },
+        { mimeType: "application/vnd.apple.keynote", transformStatus: "Pending" },
+        { mimeType: "text/markdown", transformStatus: null },
       ]);
-      expect(scheduled).toStrictEqual([{ _tag: "file", fileUploadId: image?.attachmentId }]);
-      expect(document?.attachmentId).not.toBe(image?.attachmentId);
+      expect(scheduled).toStrictEqual([
+        { _tag: "file", fileUploadId: image?.attachmentId },
+        { _tag: "file", fileUploadId: document?.attachmentId },
+        { _tag: "file", fileUploadId: keynote?.attachmentId },
+      ]);
+      expect(notes?.attachmentId).not.toBe(image?.attachmentId);
     }).pipe(Effect.provide(layer));
   });
+
+  it.scoped(
+    "publishes office, iWork, web, archive, font, and source files with their media types",
+    () => {
+      const test = fixture();
+      const expected = {
+        "report.docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "forecast.xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "deck.pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "letter.odt": "application/vnd.oasis.opendocument.text",
+        "budget.numbers": "application/vnd.apple.numbers",
+        "essay.pages": "application/vnd.apple.pages",
+        "index.html": "text/html",
+        "logo.svg": "image/svg+xml",
+        "bundle.zip": "application/zip",
+        "archive.tar": "application/x-tar",
+        "archive.gz": "application/gzip",
+        "font.woff2": "font/woff2",
+        "config.yml": "application/yaml",
+        "script.py": "text/x-python",
+        "unknown.bin": "application/octet-stream",
+      };
+
+      return Effect.gen(function* () {
+        const result = yield* PublishFilesLive({
+          paths: Object.keys(expected).map((name) => `/reintersect/out/${name}`),
+        });
+
+        expect(
+          Object.fromEntries(result.files.map((file) => [file.fileName, file.mimeType])),
+        ).toStrictEqual(expected);
+        expect(test.events[0]?.properties).toMatchObject({ document_count: 9, image_count: 1 });
+      }).pipe(Effect.provide(test.layer));
+    },
+  );
 
   it.scoped("schedules one ingest per published video and counts audio and video", () => {
     const test = fixture();

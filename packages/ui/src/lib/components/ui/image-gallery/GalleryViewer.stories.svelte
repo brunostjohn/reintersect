@@ -1,7 +1,9 @@
 <script lang="ts" module>
   import type { GalleryImage } from "./types.ts";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { Effect } from "effect";
   import { ImageGallery } from "./context.svelte.ts";
+  import GalleryOpenOriginal from "./GalleryOpenOriginal.svelte";
   import GalleryViewer from "./GalleryViewer.svelte";
 
   const { Story } = defineMeta({
@@ -79,10 +81,65 @@
     },
   ];
 
+  interface StoryDocumentOptions {
+    fileId: string;
+    snapshot?: string;
+    renderDelay: `${number} millis`;
+  }
+
+  const pageFills = ["#1e3a8a", "#9d174d", "#065f46"];
+  const cardSnapshot = svgUrl(pageFills[0] ?? "#1e3a8a", "Page 1", 306, 396);
+
+  const storyDocument = ({ fileId, snapshot, renderDelay }: StoryDocumentOptions) => {
+    const pages = $state<GalleryImage[]>(
+      pageFills.map((fill, index) => ({
+        src: "",
+        placeholderSrc: index === 0 ? snapshot : undefined,
+        alt: `Page ${index + 1}`,
+        width: 1224,
+        height: 1584,
+        document: {
+          fileId,
+          fileName: "Quarterly report.pdf",
+          kind: "pdf",
+          page: index,
+          pageCount: pageFills.length,
+        },
+        render: () =>
+          Effect.sleep(renderDelay).pipe(
+            Effect.andThen(() => {
+              const page = pages[index];
+              if (!page) return;
+              page.src = svgUrl(fill, `Page ${index + 1}`, 1224, 1584);
+              page.revision = "rendered";
+            }),
+          ),
+        requestThumbnail: () => {
+          const page = pages[index];
+          if (!page || page.thumbnailSrc) return;
+          page.thumbnailSrc = svgUrl(fill, `${index + 1}`, 153, 198);
+        },
+      })),
+    );
+    return pages;
+  };
+
+  const documentPages = storyDocument({
+    fileId: "story-document",
+    snapshot: cardSnapshot,
+    renderDelay: "600 millis",
+  });
+  const pendingDocumentPages = storyDocument({
+    fileId: "story-pending-document",
+    renderDelay: "2500 millis",
+  });
+
   const populatedGallery = new ImageGallery("read_only");
   const singleGallery = new ImageGallery("read_only");
   const unknownDimensionGallery = new ImageGallery("read_only");
   const failingGallery = new ImageGallery("read_only");
+  const documentGallery = new ImageGallery("read_only");
+  const pendingDocumentGallery = new ImageGallery("read_only");
 </script>
 
 {#snippet host(gallery: ImageGallery, images: readonly GalleryImage[])}
@@ -116,3 +173,35 @@
 </Story>
 
 <Story name="Failing slide" asChild> {@render host(failingGallery, failingImages)} </Story>
+
+{#snippet documentHost(gallery: ImageGallery, pages: readonly GalleryImage[], snapshot?: string)}
+  <button
+    type="button"
+    class="bg-muted relative aspect-[3/2] w-72 overflow-hidden rounded-lg border"
+    aria-label="Open Quarterly report.pdf"
+    {@attach gallery.attachDocument(() => pages)}
+  >
+    {#if snapshot}
+      <img src={snapshot} alt="" class="size-full object-cover object-top">
+    {/if}
+  </button>
+  {#if gallery.request}
+    <GalleryViewer
+      images={gallery.images}
+      request={gallery.request}
+      onclose={() => gallery.close()}
+    >
+      {#snippet actions()}
+        <GalleryOpenOriginal href="https://example.com/quarterly-report.pdf" />
+      {/snippet}
+    </GalleryViewer>
+  {/if}
+{/snippet}
+
+<Story name="Document" asChild>
+  {@render documentHost(documentGallery, documentPages, cardSnapshot)}
+</Story>
+
+<Story name="Document without snapshot" asChild>
+  {@render documentHost(pendingDocumentGallery, pendingDocumentPages)}
+</Story>

@@ -37,6 +37,7 @@ export const makeTransformImageDatabase = (db: PrismaService): TransformImageDat
         where: { id: fileUploadId },
         select: {
           bucket: true,
+          fileName: true,
           fileSize: true,
           id: true,
           member: { select: { organizationId: true } },
@@ -75,6 +76,8 @@ export const makeTransformImageDatabase = (db: PrismaService): TransformImageDat
     height,
     blurhash,
     imageAnimated,
+    pageCount,
+    renderedPageCount,
     transformedAt,
   }: CompleteFileTransformOptions) {
     const completed = yield* db.fileUpload
@@ -84,6 +87,8 @@ export const makeTransformImageDatabase = (db: PrismaService): TransformImageDat
           blurhash,
           height,
           imageAnimated,
+          pageCount,
+          renderedPageCount,
           transformRevision: LADDER_REVISION,
           transformStatus: "Completed",
           transformedAt,

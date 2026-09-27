@@ -91,7 +91,7 @@ export const VIDEO_META = {
   description: "A player for a workspace video.",
   example: '<Video assetId="clx123" start={83} />',
   whenToUse:
-    "To show a video the reader should watch: a workspace video from a [video …] marker, an attachments list, or SearchReintersect, or a video you published with PublishFiles, which renders with Video instead of FileDownload. Pass start to open at the moment you are discussing; to point at several moments, embed the video once and cite each moment with VideoMoment.",
+    "To show a video the reader should watch: a workspace video from a [video …] marker, an attachments list, or SearchReintersect, or a video you published with PublishFiles, which renders with Video instead of FileDownload. Pass start to open at the moment you are discussing; to point at several moments, embed the video once and cite each moment with AssetRef and time.",
   propDescriptions: {
     assetId:
       "The video's asset id from a [video … asset:ID] marker, an attachments list, SearchReintersect, or the attachmentId PublishFiles returned. Never invent one.",

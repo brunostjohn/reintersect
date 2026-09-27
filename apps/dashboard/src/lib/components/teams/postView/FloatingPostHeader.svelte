@@ -62,8 +62,9 @@
   inert={!visible}
   aria-hidden={!visible}
   data-testid="post-floating-header"
+  data-lightbox-chrome="up"
   class="pointer-events-none fixed z-40"
-  style={`left: ${bounds.left}px; top: ${bounds.top + 12}px; width: ${bounds.width}px;`}
+  style={`left: ${bounds.left}px; top: ${bounds.top + 12}px; width: ${bounds.width}px; --lightbox-exit: ${bounds.top + 12}px;`}
 >
   <div
     class="mx-auto flex w-full max-w-screen-xl items-center justify-between gap-3 px-2 sm:px-6 lg:px-8"

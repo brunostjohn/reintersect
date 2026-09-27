@@ -1,10 +1,11 @@
 import type { DeleteAssetVariantsOptions, DeleteMarkedFileOptions } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
-import { attachmentVariantPrefix, isRasterImageMimeType } from "@reintersect/effect/imageVariants";
+import { attachmentVariantPrefix, isTransformableFile } from "@reintersect/effect/imageVariants";
 import { S3Service } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Clock, Duration, Effect, Schema } from "effect";
+import { deleteAssetPartDocuments } from "#jobs/meilisearch/assetPartDocuments";
 import { createJob } from "#lib/jobs/index";
 import { videoCleanupDeleters } from "./videoCleanup";
 
@@ -58,15 +59,17 @@ export const deleteAssetDerivative = Effect.fn("DeletedFileCleanupJob.deleteAsse
     });
 
     if (derivative?.thumbnailKey) yield* deleteFile(derivative.thumbnailKey, "aphrodite");
+    yield* db.fileUploadPart.deleteMany({ where: { fileUploadId } });
     yield* db.fileUploadDerivative.deleteMany({ where: { fileUploadId } });
+    yield* deleteAssetPartDocuments(fileUploadId);
   },
 );
 
 export const deleteAssetVariants = Effect.fn("DeletedFileCleanupJob.deleteAssetVariants")(
-  function* ({ fileUploadId, mimeType, orgId }: DeleteAssetVariantsOptions) {
+  function* ({ fileUploadId, fileName, mimeType, orgId }: DeleteAssetVariantsOptions) {
     const { deleteFiles, listKeys } = yield* S3Service;
 
-    if (!(isRasterImageMimeType(mimeType) || mimeType.startsWith("video/"))) return;
+    if (!(isTransformableFile({ fileName, mimeType }) || mimeType.startsWith("video/"))) return;
 
     const keys = yield* listKeys({
       bucket: "aphrodite",
@@ -107,6 +110,7 @@ const deleteMarkedFileSafely = Effect.fn("DeletedFileCleanupJob.deleteFileSafely
   );
   yield* deleteAssetVariants({
     fileUploadId: options.file.id,
+    fileName: options.file.fileName,
     mimeType: options.file.mimeType,
     orgId: options.file.member.organizationId,
   });
@@ -135,6 +139,7 @@ export const DeletedFileCleanup = createJob({
         orderBy: { id: "asc" },
         select: {
           bucket: true,
+          fileName: true,
           id: true,
           member: { select: { organizationId: true } },
           mimeType: true,

@@ -1,11 +1,14 @@
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
 import { S3Service } from "@reintersect/effect/services";
 import { AiObservabilityTestLayer } from "@reintersect/effect/test";
 import { assetThumbnailToken, backendUrl } from "@reintersect/effect/utils";
 import { ConfigProvider, Effect, Layer, Option, Redacted } from "effect";
 import { vi } from "vitest";
+import { DERIVATION_REVISIONS } from "#assets/deriveAsset";
+import { DocumentSummaryScheduler } from "#services/documentSummaryScheduling";
 import {
   loadAssetDocument,
   loadAssetDocumentsPage,
@@ -60,7 +63,10 @@ const upload = (overrides: { readonly id: string } & Record<string, unknown>) =>
   mimeType: "image/png",
   objectUrl: "org-1/chart.png",
   status: "Uploaded",
+  transformRevision: 0,
+  transformStatus: null,
   uploadLocation: null,
+  width: null,
   videoAsset: null,
   ...overrides,
 });
@@ -140,6 +146,44 @@ const PrismaLayer = Layer.succeed(PrismaService, {
   },
 } as never);
 
+const TRANSFORMED_PDF_UPLOAD = upload({
+  derivative: { ...derivative("file-pdf", null), derivationRevision: DERIVATION_REVISIONS.pdf },
+  fileName: "brief.pdf",
+  id: "file-pdf",
+  locationId: "post-1",
+  mimeType: "application/pdf",
+  transformRevision: LADDER_REVISION,
+  transformStatus: "Completed",
+  uploadLocation: "Post",
+  width: 1700,
+});
+const STALE_PDF_UPLOAD = upload({
+  derivative: derivative("file-stale-pdf", null),
+  fileName: "old.pdf",
+  id: "file-stale-pdf",
+  locationId: "post-1",
+  mimeType: "application/pdf",
+  uploadLocation: "Post",
+});
+
+const ThumbnailPrismaLayer = Layer.succeed(PrismaService, {
+  fileUpload: {
+    findMany: vi.fn(() => Effect.succeed([POST_UPLOAD, TRANSFORMED_PDF_UPLOAD, STALE_PDF_UPLOAD])),
+  },
+  teamMessageBoardPost: {
+    findMany: vi.fn(() =>
+      Effect.succeed([{ id: "post-1", team: { orgId: "org-1" }, teamId: "team-1" }]),
+    ),
+  },
+  teamMessageBoardPostComment: { findMany: vi.fn(() => Effect.succeed([])) },
+} as never);
+
+const thumbnailUrlOf = (fileUploadId: string) =>
+  `${backendUrl}/asset/thumb/${fileUploadId}/${assetThumbnailToken({
+    fileUploadId,
+    secret: Redacted.make(THUMBNAIL_SECRET),
+  })}`;
+
 const videoPrismaLayer = (fileUpload: object) =>
   Layer.succeed(PrismaService, {
     fileUpload,
@@ -211,6 +255,7 @@ describe("loadAssetDocumentsPage", () => {
       });
       expect(agent).not.toHaveProperty("teamId");
       expect(page.underived).toEqual(["file-reply", "file-agent"]);
+      expect(page.unsummarized).toEqual([]);
       expect(page.skipped).toEqual([]);
       expect(Option.isNone(page.nextCursor)).toBe(true);
     }).pipe(Effect.provide(PrismaLayer), withoutThumbnailBase),
@@ -227,6 +272,83 @@ describe("loadAssetDocumentsPage", () => {
       expect(page.documents[0]?.thumbnailUrl).toBe(`${backendUrl}/asset/thumb/file-post/${token}`);
       expect(page.documents[1]).not.toHaveProperty("thumbnailUrl");
     }).pipe(Effect.provide(PrismaLayer), withThumbnailBase),
+  );
+
+  it.effect("signs a thumbnail URL for a PDF whose transform completed in production", () =>
+    Effect.gen(function* () {
+      const page = yield* loadAssetDocumentsPage(Option.none());
+      const [image, pdf, stale] = page.documents;
+
+      expect(image?.thumbnailUrl).toBe(thumbnailUrlOf("file-post"));
+      expect(pdf).toMatchObject({ kind: "pdf", thumbnailUrl: thumbnailUrlOf("file-pdf") });
+      expect(stale).not.toHaveProperty("thumbnailUrl");
+    }).pipe(Effect.provide(ThumbnailPrismaLayer), withThumbnailBase),
+  );
+
+  it.effect("leaves PDF thumbnails out outside production", () =>
+    Effect.gen(function* () {
+      const page = yield* loadAssetDocumentsPage(Option.none());
+
+      expect(page.documents.map((document) => document.thumbnailUrl)).toEqual([
+        undefined,
+        undefined,
+        undefined,
+      ]);
+    }).pipe(Effect.provide(ThumbnailPrismaLayer), withoutThumbnailBase),
+  );
+
+  it.effect("marks a PDF at an older per-kind revision as underived but keeps the image", () =>
+    Effect.gen(function* () {
+      const page = yield* loadAssetDocumentsPage(Option.none());
+
+      expect(page.underived).toEqual(["file-stale-pdf"]);
+    }).pipe(Effect.provide(ThumbnailPrismaLayer), withoutThumbnailBase),
+  );
+
+  it.effect("lists derived documents with parts whose summary is behind the derivation", () =>
+    Effect.gen(function* () {
+      const summarizedPdf = upload({
+        derivative: {
+          ...derivative("file-summarized", null),
+          derivationRevision: DERIVATION_REVISIONS.pdf,
+          partCount: 3,
+          summarizedRevision: DERIVATION_REVISIONS.pdf,
+        },
+        id: "file-summarized",
+        locationId: "post-1",
+        mimeType: "application/pdf",
+        uploadLocation: "Post",
+      });
+      const behindPdf = upload({
+        derivative: {
+          ...derivative("file-behind", null),
+          derivationRevision: DERIVATION_REVISIONS.pdf,
+          partCount: 3,
+          summarizedRevision: 0,
+        },
+        id: "file-behind",
+        locationId: "post-1",
+        mimeType: "application/pdf",
+        uploadLocation: "Post",
+      });
+      const layer = Layer.succeed(PrismaService, {
+        fileUpload: {
+          findMany: vi.fn(() => Effect.succeed([behindPdf, summarizedPdf, STALE_PDF_UPLOAD])),
+        },
+        teamMessageBoardPost: {
+          findMany: vi.fn(() =>
+            Effect.succeed([{ id: "post-1", team: { orgId: "org-1" }, teamId: "team-1" }]),
+          ),
+        },
+        teamMessageBoardPostComment: { findMany: vi.fn(() => Effect.succeed([])) },
+      } as never);
+
+      const page = yield* loadAssetDocumentsPage(Option.none()).pipe(Effect.provide(layer));
+
+      expect(page.unsummarized).toEqual([
+        { derivationRevision: DERIVATION_REVISIONS.pdf, fileUploadId: "file-behind" },
+      ]);
+    }).pipe(withoutThumbnailBase),
   );
 
   it.effect("carries a video's duration into its document", () =>
@@ -257,6 +379,7 @@ const makeDerivationLayer = (findUnique: unknown) =>
   Layer.mergeAll(
     AiObservabilityTestLayer,
     Layer.succeed(OpenRouterClient.OpenRouterClient, {} as never),
+    Layer.succeed(DocumentSummaryScheduler, { scheduleSummary: () => Effect.void }),
     Layer.succeed(S3Service, {} as never),
     Layer.succeed(PrismaService, {
       fileUpload: { findUnique },

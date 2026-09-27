@@ -4,13 +4,16 @@ import type { TranscriptCue } from "#assets/videoTranscript";
 import { PrismaService } from "@reintersect/database";
 import { assetMarker } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, Order, pipe, Struct } from "effect";
-import { assetKind } from "#assets/assetDocument";
+import { assetMediaCategory } from "#assets/assetDocument";
 import { attachmentRefs } from "#assets/attachmentRefs";
+import { PENDING_DERIVATION_REVISION } from "#assets/deriveAsset";
 import { renderTranscriptLines } from "#assets/videoTranscript";
 
 export const MEMORY_ATTACHMENT_CAPTION_MAX_CHARS = 400;
 export const MEMORY_ATTACHMENT_OCR_MAX_CHARS = 1024;
 export const MEMORY_ATTACHMENT_TEXT_MAX_CHARS = 2560;
+export const MEMORY_ATTACHMENT_SHORT_SUMMARY_MAX_CHARS = 400;
+export const MEMORY_ATTACHMENT_SUMMARY_MAX_CHARS = 1200;
 export const MEMORY_MESSAGE_ATTACHMENTS_MAX = 6;
 export const MEMORY_MESSAGE_ATTACHMENTS_MAX_CHARS = 8000;
 export const MEMORY_ATTACHMENT_TRANSCRIPT_CUES_MAX = 200;
@@ -21,13 +24,14 @@ const TRUNCATION_MARKER = " [truncated]";
 const TRANSCRIPT_CONTINUES = "… transcript continues";
 const LINE_SEPARATOR = "\n";
 const BLOCK_SEPARATOR = "\n\n";
-const PENDING_DERIVATION_REVISION = 0;
 
 export interface MemoryAttachmentDerivative {
   readonly caption: string;
   readonly derivationRevision: number;
   readonly extractedText: string;
   readonly ocrText: string;
+  readonly summaryShort: string;
+  readonly summaryText: string;
 }
 
 export interface MemoryAttachment {
@@ -84,6 +88,8 @@ export const MEMORY_ATTACHMENT_DERIVATIVE_SELECT = {
   derivationRevision: true,
   extractedText: true,
   ocrText: true,
+  summaryShort: true,
+  summaryText: true,
 } satisfies Prisma.FileUploadDerivativeSelect;
 
 const MEMORY_ATTACHMENT_UPLOAD_SELECT = {
@@ -128,8 +134,15 @@ const toMemoryAttachment = ({
 const derivativePending = (derivative: MemoryAttachmentDerivative | null) =>
   derivative === null || derivative.derivationRevision === PENDING_DERIVATION_REVISION;
 
-export const attachmentPending = ({ derivative, mimeType, transcriptPending }: MemoryAttachment) =>
-  assetKind(mimeType) === "video" ? transcriptPending : derivativePending(derivative);
+export const attachmentPending = ({
+  derivative,
+  fileName,
+  mimeType,
+  transcriptPending,
+}: MemoryAttachment) =>
+  assetMediaCategory({ fileName, mimeType }) === "video"
+    ? transcriptPending
+    : derivativePending(derivative);
 
 const transcriptLines = (cues: ReadonlyArray<TranscriptCue>) => {
   const { text, truncatedAtMs } = renderTranscriptLines({
@@ -152,13 +165,23 @@ const derivativeLines = (derivative: MemoryAttachmentDerivative | null, image: b
     return [];
   }
 
-  const { caption, extractedText, ocrText } = derivative;
+  const { caption, extractedText, ocrText, summaryShort, summaryText } = derivative;
+  const summarised = summaryShort.trim().length > 0 || summaryText.trim().length > 0;
 
   return [
     ...labelledLine("caption", caption, MEMORY_ATTACHMENT_CAPTION_MAX_CHARS),
-    ...(image
-      ? labelledLine("text in image", ocrText, MEMORY_ATTACHMENT_OCR_MAX_CHARS)
-      : labelledLine("document text", extractedText, MEMORY_ATTACHMENT_TEXT_MAX_CHARS)),
+    ...Match.value({ image, summarised }).pipe(
+      Match.when({ image: true }, () =>
+        labelledLine("text in image", ocrText, MEMORY_ATTACHMENT_OCR_MAX_CHARS),
+      ),
+      Match.when({ summarised: true }, () => [
+        ...labelledLine("summary", summaryShort, MEMORY_ATTACHMENT_SHORT_SUMMARY_MAX_CHARS),
+        ...labelledLine("document summary", summaryText, MEMORY_ATTACHMENT_SUMMARY_MAX_CHARS),
+      ]),
+      Match.orElse(() =>
+        labelledLine("document text", extractedText, MEMORY_ATTACHMENT_TEXT_MAX_CHARS),
+      ),
+    ),
   ];
 };
 
@@ -171,7 +194,7 @@ const attachmentLines = ({
   transcriptCues,
   videoDurationMs,
 }: MemoryAttachment) => {
-  const kind = assetKind(mimeType);
+  const kind = assetMediaCategory({ fileName, mimeType });
   const marker = assetMarker({
     durationMs: videoDurationMs,
     id,

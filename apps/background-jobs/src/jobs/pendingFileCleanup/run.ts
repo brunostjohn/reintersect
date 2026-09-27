@@ -63,6 +63,7 @@ const prunePendingFile = Effect.fn("PendingFileCleanupJob.pruneFile")(function* 
         Effect.zipRight(
           deleteAssetVariants({
             fileUploadId: file.id,
+            fileName: file.fileName,
             mimeType: file.mimeType,
             orgId: file.member.organizationId,
           }),

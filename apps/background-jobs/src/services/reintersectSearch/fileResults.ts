@@ -4,15 +4,24 @@ import type { HydrateSearchResultsOptions } from "#services/reintersectSearch/re
 import type { ReintersectFileSearchResult } from "#services/reintersectSearch/types";
 import { agentConversationAccessibleBy } from "@reintersect/database";
 import {
+  formatAssetPermalinkHash,
+  formatReplyPermalinkHash,
   getAgentConversationPermalink,
   getConversationPermalink,
-  getReplyPermalink,
+  videoMomentSearch,
 } from "@reintersect/effect/schema";
+import { filePreviewKind } from "@reintersect/effect/types";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, pipe, Tuple } from "effect";
-import { assetKind, assetSourceOf } from "#assets/assetDocument";
+import { assetSourceOf } from "#assets/assetDocument";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
+import {
+  bestPartsByFile,
+  fileIdsOfHits,
+  partPage,
+  partStartMs,
+} from "#services/reintersectSearch/fileHits";
 import { byId, circleContext, excerpt } from "#services/reintersectSearch/format";
 
 const FILE_UPLOAD_SELECT = {
@@ -31,10 +40,14 @@ const FILE_UPLOAD_SELECT = {
 
 type FileUploadRow = Prisma.FileUploadGetPayload<{ select: typeof FILE_UPLOAD_SELECT }>;
 
-type FilePlacement = Pick<
-  ReintersectFileSearchResult,
-  "circle" | "conversationId" | "conversationTitle" | "source" | "url"
->;
+interface FilePlacement
+  extends Pick<
+    ReintersectFileSearchResult,
+    "circle" | "conversationId" | "conversationTitle" | "source"
+  > {
+  readonly conversationUrl: string;
+  readonly reply?: { readonly parentReplyId: string | null; readonly replyId: string };
+}
 
 const fileLocation = (upload: FileUploadRow) => {
   const source = assetSourceOf(upload);
@@ -59,14 +72,14 @@ export const makeFileResultHydrator = (db: PrismaService) =>
     hits,
     subject,
   }: HydrateSearchResultsOptions) {
-    const fileHits = Array.filter(hits, (hit) => hit._federation.indexUid === "assets");
+    const fileIds = fileIdsOfHits(hits);
 
-    if (!Array.isNonEmptyReadonlyArray(fileHits))
+    if (!Array.isNonEmptyReadonlyArray(fileIds))
       return HashMap.empty<string, ReintersectFileSearchResult>();
 
     const uploads = yield* db.fileUpload.findMany({
       where: {
-        id: { in: Array.map(fileHits, ({ id }) => id) },
+        id: { in: fileIds },
         member: { organizationId: subject.orgId },
         status: "Uploaded",
       },
@@ -115,7 +128,8 @@ export const makeFileResultHydrator = (db: PrismaService) =>
 
     const agentConversationsById = byId(agentConversations);
     const circlesById = byId(circles);
-    const hitsById = byId(fileHits);
+    const hitsById = byId(Array.filter(hits, (hit) => hit._federation.indexUid === "assets"));
+    const partsById = bestPartsByFile(hits);
     const postsById = byId(posts);
     const repliesById = byId(replies);
 
@@ -129,12 +143,12 @@ export const makeFileResultHydrator = (db: PrismaService) =>
                 circle: circleContext(circle),
                 conversationId: post.id,
                 conversationTitle: post.conversationTitle,
-                source,
-                url: getConversationPermalink({
+                conversationUrl: getConversationPermalink({
                   origin: appUrl,
                   postId: post.id,
                   teamSlug: circle.slug,
                 }),
+                source,
               })),
             ),
           ),
@@ -147,14 +161,13 @@ export const makeFileResultHydrator = (db: PrismaService) =>
                 circle: circleContext(circle),
                 conversationId: reply.post.id,
                 conversationTitle: reply.post.conversationTitle,
-                source,
-                url: getReplyPermalink({
+                conversationUrl: getConversationPermalink({
                   origin: appUrl,
-                  parentReplyId: reply.repliesToId,
                   postId: reply.post.id,
-                  replyId: reply.id,
                   teamSlug: circle.slug,
                 }),
+                reply: { parentReplyId: reply.repliesToId, replyId: reply.id },
+                source,
               })),
             ),
           ),
@@ -163,36 +176,51 @@ export const makeFileResultHydrator = (db: PrismaService) =>
           Option.map(HashMap.get(agentConversationsById, id), (conversation) => ({
             conversationId: conversation.id,
             conversationTitle: conversation.title,
-            source,
-            url: getAgentConversationPermalink({
+            conversationUrl: getAgentConversationPermalink({
               conversationId: conversation.id,
               origin: appUrl,
             }),
+            source,
           })),
         ),
         Match.exhaustive,
       );
 
     return HashMap.fromIterable(
-      Array.filterMap(locatedUploads, ({ location, upload }) =>
-        Option.all({ hit: HashMap.get(hitsById, upload.id), place: placement(location) }).pipe(
-          Option.map(({ hit, place }) =>
-            Tuple.make(upload.id, {
-              ...place,
-              kind: "file" as const,
-              caption: hit.caption?.trim() || null,
-              excerpt: excerpt(
-                hit._formatted?.caption,
-                hit._formatted?.ocrText,
-                hit._formatted?.extractedText,
-                hit.caption,
-              ),
-              fileName: upload.fileName,
-              id: upload.id,
-              mediaCategory: assetKind(upload.mimeType),
+      Array.filterMap(locatedUploads, ({ location, upload }) => {
+        const hit = Option.getOrUndefined(HashMap.get(hitsById, upload.id));
+        const part = HashMap.get(partsById, upload.id);
+
+        return Option.map(placement(location), ({ conversationUrl, reply, ...place }) =>
+          Tuple.make(upload.id, {
+            ...place,
+            ...Option.match(part, { onNone: () => ({}), onSome: (match) => ({ part: match }) }),
+            kind: "file" as const,
+            caption: hit?.caption?.trim() || null,
+            excerpt: excerpt(
+              hit?._formatted?.caption,
+              hit?._formatted?.ocrText,
+              hit?._formatted?.extractedText,
+              hit?.caption,
+              Option.getOrUndefined(part)?.excerpt,
+            ),
+            fileName: upload.fileName,
+            id: upload.id,
+            mediaCategory: filePreviewKind(upload),
+            url: Option.match(partStartMs(part), {
+              onNone: () =>
+                `${conversationUrl}${formatAssetPermalinkHash({
+                  ...reply,
+                  fileUploadId: upload.id,
+                  page: partPage(part),
+                })}`,
+              onSome: (timeMs) =>
+                `${conversationUrl}${videoMomentSearch({ fileUploadId: upload.id, timeMs })}${
+                  reply ? formatReplyPermalinkHash(reply) : ""
+                }`,
             }),
-          ),
-        ),
-      ),
+          }),
+        );
+      }),
     );
   });

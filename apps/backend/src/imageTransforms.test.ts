@@ -92,11 +92,16 @@ describe("image transform scheduling", () => {
 });
 
 describe("image transform row fields", () => {
-  it("marks only raster uploads as pending", () => {
-    expect(pendingTransformStatus("image/png")).toEqual({ transformStatus: "Pending" });
-    expect(pendingTransformStatus("IMAGE/JPEG")).toEqual({ transformStatus: "Pending" });
-    expect(pendingTransformStatus("image/svg+xml")).toEqual({});
-    expect(pendingTransformStatus("application/pdf")).toEqual({});
+  it("marks only raster, PDF and iWork uploads as pending", () => {
+    const pending = (fileName: string, mimeType: string) =>
+      pendingTransformStatus({ fileName, mimeType });
+
+    expect(pending("a.png", "image/png")).toEqual({ transformStatus: "Pending" });
+    expect(pending("a.jpg", "IMAGE/JPEG")).toEqual({ transformStatus: "Pending" });
+    expect(pending("a.pdf", "application/pdf")).toEqual({ transformStatus: "Pending" });
+    expect(pending("Plan.pages", "")).toEqual({ transformStatus: "Pending" });
+    expect(pending("a.svg", "image/svg+xml")).toEqual({});
+    expect(pending("a.mp4", "video/mp4")).toEqual({});
   });
 
   it("clears the entity stamp only when the image changes", () => {

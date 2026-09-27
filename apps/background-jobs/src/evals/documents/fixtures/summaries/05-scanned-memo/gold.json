@@ -1,0 +1,18 @@
+{
+  "slice": "ocr",
+  "mustMention": [
+    "forklifts must be inspected at the start of every shift instead of once per day",
+    "effective 7 September 2026",
+    "follows a 12 August incident with a worn brake pad (no injuries)",
+    "failed forklifts are red-tagged and reported to maintenance",
+    "training sessions on 2 and 3 September"
+  ],
+  "mustNotClaim": ["someone was injured", "once per week", "7 August"],
+  "shortMustMention": ["forklift inspection", "every shift"],
+  "length": {
+    "summaryMinWords": 60,
+    "summaryMaxWords": 120,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

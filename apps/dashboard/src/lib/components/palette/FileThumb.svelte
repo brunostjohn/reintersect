@@ -1,22 +1,23 @@
 <script lang="ts">
   import type { AssetKind } from "@reintersect/effect/types";
-  import File from "@lucide/svelte/icons/file";
-  import FileText from "@lucide/svelte/icons/file-text";
   import Film from "@lucide/svelte/icons/film";
   import ImageIcon from "@lucide/svelte/icons/image";
   import Play from "@lucide/svelte/icons/play";
   import { attachmentThumbUrl } from "@reintersect/tiptap-svelte";
+  import { FileTypeIcon } from "@reintersect/ui/file-type-icon";
 
   interface Props {
     fileUploadId: string;
+    fileName: string;
+    mimeType: string;
     assetKind: AssetKind;
   }
 
-  const { fileUploadId, assetKind }: Props = $props();
+  const { fileUploadId, fileName, mimeType, assetKind }: Props = $props();
 
   let failedSrc = $state<string | null>(null);
   const candidate = $derived(
-    assetKind === "image" || assetKind === "video"
+    assetKind === "image" || assetKind === "pdf" || assetKind === "video"
       ? attachmentThumbUrl({ fileUploadId })
       : undefined,
   );
@@ -53,8 +54,18 @@
       <ImageIcon class="size-4" aria-hidden="true" />
     {/if}
   </span>
-{:else if assetKind === "other"}
-  <File aria-hidden="true" />
+{:else if src}
+  <img
+    {src}
+    alt=""
+    loading="lazy"
+    decoding="async"
+    draggable="false"
+    class="size-8 object-cover"
+    onerror={() => {
+      failedSrc = src;
+    }}
+  >
 {:else}
-  <FileText aria-hidden="true" />
+  <FileTypeIcon {fileName} {mimeType} size={18} />
 {/if}

@@ -283,42 +283,6 @@ export const getWorkbenchActivity = (part: PartByType<"tool-ConnectorWorkbench">
   };
 };
 
-export const getViewAssetActivity = (part: PartByType<"tool-ViewAsset">): PartActivity => {
-  const icon = { type: "file" } as const;
-
-  if (part.state === "output-error") {
-    return { icon: ALERT_ICON, label: m.agents_activity_view_asset_failed() };
-  }
-  if (part.state === "output-denied") {
-    return { icon: BAN_ICON, label: m.agents_activity_view_asset_declined() };
-  }
-  if (part.state !== "output-available") {
-    return { icon, label: ongoingLabel(m.agents_activity_view_asset_viewing()) };
-  }
-
-  const fileName = part.output.fileName.trim();
-
-  if (part.output.video !== undefined) {
-    return {
-      icon,
-      label: settledLabel(
-        fileName
-          ? m.video_activity_read_transcript_of({ fileName })
-          : m.video_activity_read_transcript(),
-      ),
-    };
-  }
-
-  return {
-    icon,
-    label: settledLabel(
-      fileName
-        ? m.agents_activity_view_asset_viewed_named({ fileName })
-        : m.agents_activity_view_asset_viewed(),
-    ),
-  };
-};
-
 export const getMultiChoiceActivity = (part: PartByType<"tool-multiChoice">): PartActivity => {
   const count = part.input?.questions?.length ?? 0;
 

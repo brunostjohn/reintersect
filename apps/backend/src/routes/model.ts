@@ -26,42 +26,37 @@ const summarizeVendors = (models: readonly ModelDetails[]) => ({
   },
 });
 
-const listAndCacheModels = Effect.fn("model.listAndCacheModels")(function* (userId: string) {
+const NO_MODELS: readonly ModelDetails[] = [];
+
+const providerModels = Effect.fn("model.providerModels")(function* <MP extends ModelProvider>(
+  userId: string,
+  provider: MP,
+) {
   const umc = yield* UserModelCredentials.UserModelCredentialsProvider;
+  const skipProvider = (error: unknown) =>
+    Effect.logWarning("Skipping a model provider whose credentials failed", {
+      provider,
+      error,
+    }).pipe(Effect.as(NO_MODELS));
 
-  const anthropic = umc
-    .getCredentials({
-      credentialsType: ModelProvider.AnthropicClaudeCode,
-      userId,
-    })
-    .pipe(
-      Effect.flatten,
-      Effect.andThen((credentials) =>
-        umc.listModels(ModelProvider.AnthropicClaudeCode, credentials),
-      ),
-      Effect.catchTags({
-        NoSuchElementException: () => Effect.succeed<ModelDetails[]>([]),
-      }),
-    );
-
-  const openai = umc
-    .getCredentials({
-      credentialsType: ModelProvider.OpenAICodex,
-      userId,
-    })
-    .pipe(
-      Effect.flatten,
-      Effect.andThen((credentials) => umc.listModels(ModelProvider.OpenAICodex, credentials)),
-      Effect.catchTags({
-        NoSuchElementException: () => Effect.succeed<ModelDetails[]>([]),
-      }),
-    );
-
-  const models: ModelDetails[] = yield* Effect.all([anthropic, openai]).pipe(
-    Effect.tapError((error) => Effect.logError("Failed to get credentials", error)),
-    Effect.mapError(() => new GenericError({ message: "Failed to get credentials" })),
-    Effect.andThen(Array.flatten),
+  return yield* umc.getCredentials({ credentialsType: provider, userId }).pipe(
+    Effect.flatten,
+    Effect.andThen((credentials) => umc.listModels(provider, credentials)),
+    Effect.catchTags({
+      NoSuchElementException: () => Effect.succeed(NO_MODELS),
+      UserModelCredentialsAdapterError: skipProvider,
+      UserModelCredentialsProviderError: skipProvider,
+      LocalModelCredentialsStaleError: skipProvider,
+      LocalModelCredentialsUnreadableError: skipProvider,
+    }),
   );
+});
+
+const listAndCacheModels = Effect.fn("model.listAndCacheModels")(function* (userId: string) {
+  const models: ModelDetails[] = yield* Effect.all([
+    providerModels(userId, ModelProvider.AnthropicClaudeCode),
+    providerModels(userId, ModelProvider.OpenAICodex),
+  ]).pipe(Effect.andThen(Array.flatten));
 
   yield* writeAvailableModels(userId, models).pipe(
     Effect.tapError((error) => Effect.logError("Failed to set cached models", error)),

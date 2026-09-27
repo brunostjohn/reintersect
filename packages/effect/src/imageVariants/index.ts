@@ -1,8 +1,14 @@
 import { Array, Match, Option, Order, pipe } from "effect";
+import {
+  type FilePreviewKind,
+  type FilePreviewKindOptions,
+  filePreviewKind,
+} from "#types/filePreviewKind";
 import { arrayIf } from "#utils/arrayIf";
 import {
   ATTACHMENT_IMAGE_WIDTHS,
   ATTACHMENT_MAX_WIDTH,
+  type AttachmentPageVariantKeyOptions,
   type AttachmentVariantKeyOptions,
   type AttachmentVariantPrefixOptions,
   AVATAR_IMAGE_WIDTHS,
@@ -17,10 +23,13 @@ import {
   type ImageVariantFormat,
   LINK_IMAGE_WIDTHS,
   MODEL_INPUT_MAX_WIDTH,
+  PAGE_RENDER_MAX_WIDTH,
+  PAGE_THUMBNAIL_WIDTH,
   type PlannedVariant,
   type PlanVariantsOptions,
   RASTER_IMAGE_MIME_TYPES,
   type SelectVariantOptions,
+  TRANSFORMABLE_MIME_TYPES,
   type VariantFit,
   type WebFaviconKeyOptions,
   type WebPageImageKeyOptions,
@@ -53,6 +62,14 @@ const variantsAt = (widths: readonly number[], formats: readonly ImageVariantFor
 
 export const isRasterImageMimeType = (mimeType: string) =>
   Array.contains(RASTER_IMAGE_MIME_TYPES, mimeType.toLowerCase());
+
+export const isTransformableMimeType = (mimeType: string) =>
+  Array.contains(TRANSFORMABLE_MIME_TYPES, mimeType.toLowerCase());
+
+export const hasRenderedPages = (kind: FilePreviewKind) => kind === "pdf" || kind === "iwork";
+
+export const isTransformableFile = (file: FilePreviewKindOptions) =>
+  isRasterImageMimeType(file.mimeType) || hasRenderedPages(filePreviewKind(file));
 
 const trimLadder = (rungs: Array.NonEmptyReadonlyArray<number>, sourceWidth: number) =>
   pipe(
@@ -127,6 +144,11 @@ export const planVariants = (options: PlanVariantsOptions) =>
     }),
   );
 
+export const planPageVariants = (): readonly [PlannedVariant, PlannedVariant] => [
+  { width: PAGE_THUMBNAIL_WIDTH, format: WEBP, animated: false, fit: INSIDE_FIT },
+  { width: PAGE_RENDER_MAX_WIDTH, format: "jpeg", animated: false, fit: INSIDE_FIT },
+];
+
 export const selectVariant = ({ plan, width, format }: SelectVariantOptions) => {
   const isCandidate = Array.some(plan, (variant) => variant.animated)
     ? (variant: PlannedVariant) => variant.animated && variant.format === WEBP
@@ -146,6 +168,11 @@ export const attachmentVariantPrefix = ({ orgId, fileUploadId }: AttachmentVaria
 
 export const attachmentVariantKey = ({ width, format, ...prefix }: AttachmentVariantKeyOptions) =>
   `${attachmentVariantPrefix(prefix)}w${width}.${format}`;
+
+export const attachmentPageVariantKey = ({ page, ...options }: AttachmentPageVariantKeyOptions) =>
+  page < 1
+    ? attachmentVariantKey(options)
+    : `${attachmentVariantPrefix(options)}p${page}/w${options.width}.${options.format}`;
 
 export const entityVariantKey = ({ originalKey, width, format }: EntityVariantKeyOptions) =>
   `${originalKey}__v/w${width}.${format}`;

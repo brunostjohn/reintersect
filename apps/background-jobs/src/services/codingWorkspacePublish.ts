@@ -1,6 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
-import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
+import { isTransformableFile } from "@reintersect/effect/imageVariants";
 import { AnalyticsService, CurrentUser, S3Service } from "@reintersect/effect/services";
 import { Effect, Ref } from "effect";
 import { CodingConversationContext } from "#ai/tools/coding/context";
@@ -8,53 +8,8 @@ import { CodingActionableError, CodingEnvironmentUnavailableError } from "#ai/to
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { environmentFailure } from "#services/codingWorkspaceHelpers";
 import { regularFileSize } from "#services/codingWorkspacePaths";
+import { publishedFileNames, publishedMimeType } from "#services/codingWorkspacePublishNames";
 import { publishedFilesAnalytics, schedulePublishedFileJobs } from "#services/publishedFileJobs";
-
-const PUBLISHED_MIME_TYPES: Record<string, string> = {
-  csv: "text/csv",
-  gif: "image/gif",
-  jpeg: "image/jpeg",
-  jpg: "image/jpeg",
-  json: "application/json",
-  m4a: "audio/mp4",
-  md: "text/markdown",
-  mov: "video/quicktime",
-  mp3: "audio/mpeg",
-  mp4: "video/mp4",
-  ogg: "audio/ogg",
-  pdf: "application/pdf",
-  png: "image/png",
-  txt: "text/plain",
-  wav: "audio/wav",
-  webm: "video/webm",
-  webp: "image/webp",
-};
-
-const publishedMimeType = (path: string) =>
-  PUBLISHED_MIME_TYPES[path.toLowerCase().split(".").at(-1) ?? ""] ?? "application/octet-stream";
-
-const publishedFileName = (path: string) =>
-  (path.split("/").at(-1) ?? "file")
-    .normalize("NFKC")
-    .replaceAll(/\p{Cc}/gu, "")
-    .replace(/[^\p{L}\p{N}._ -]/gu, "_")
-    .slice(0, 180) || "file";
-
-const publishedFileNames = (paths: readonly string[]) =>
-  paths.map((path, position) => {
-    const fileName = publishedFileName(path);
-    const collisionCount = paths
-      .slice(0, position)
-      .filter((priorPath) => publishedFileName(priorPath) === fileName).length;
-    if (collisionCount === 0) return fileName;
-
-    const dot = fileName.lastIndexOf(".");
-    const suffix = ` (${collisionCount + 1})`;
-    if (dot <= 0) return `${fileName.slice(0, 180 - suffix.length)}${suffix}`;
-
-    const extension = fileName.slice(dot);
-    return `${fileName.slice(0, 180 - suffix.length - extension.length)}${suffix}${extension}`;
-  });
 
 export const MAX_PUBLISHED_FILE_BYTES = 250 * 1024 * 1024;
 
@@ -166,7 +121,7 @@ export const publishSandboxFiles = Effect.fn("codingWorkspace.publishSandboxFile
                 objectUrl: file.key,
                 status: "Uploaded",
                 agentAttachmentSource: "Agent",
-                transformStatus: isRasterImageMimeType(file.mimeType) ? "Pending" : null,
+                transformStatus: isTransformableFile(file) ? "Pending" : null,
               },
             });
             yield* db.memberAgentConversationAttachment.create({

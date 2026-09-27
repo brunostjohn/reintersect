@@ -1,4 +1,5 @@
 import type { TransformTarget } from "@reintersect/background-jobs";
+import type { FilePreviewKindOptions } from "@reintersect/effect/types";
 import {
   BackgroundJobs,
   IMAGE_TRANSFORM_JOB_OPTIONS,
@@ -7,7 +8,7 @@ import {
   transformTargetId,
 } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
-import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
+import { isTransformableFile } from "@reintersect/effect/imageVariants";
 import { runAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Effect, Option } from "effect";
 import { ReintersectRuntime } from "#effects";
@@ -16,8 +17,8 @@ export const clearImageTransformStamp = (image: string | undefined) => ({
   imageTransformedAt: image === undefined ? undefined : null,
 });
 
-export const pendingTransformStatus = (mimeType: string) =>
-  isRasterImageMimeType(mimeType) ? { transformStatus: "Pending" as const } : {};
+export const pendingTransformStatus = (file: FilePreviewKindOptions) =>
+  isTransformableFile(file) ? { transformStatus: "Pending" as const } : {};
 
 export const previousUserImage = Effect.fn("imageTransforms.previousUserImage")(function* (
   userId: string,

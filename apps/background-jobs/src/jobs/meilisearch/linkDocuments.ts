@@ -4,7 +4,7 @@ import type { LinkSyncReference } from "#services/searchSync";
 import { createHash } from "node:crypto";
 import { PrismaService } from "@reintersect/database";
 import { linkHostname, normalizeLinkUrl } from "@reintersect/effect/links";
-import { WebPages } from "@reintersect/effect/services";
+import { type StoredWebPageContent, WebPages } from "@reintersect/effect/services";
 import {
   AssetThumbnailSigningSecret,
   backendUrl,
@@ -152,17 +152,28 @@ const byCreatedAt = Order.mapInput(Order.number, ({ createdAt }: LinkOccurrence)
 
 const toEpochSeconds = (value: Date) => Math.floor(value.getTime() / 1000);
 
-const excerptOf = (body: Option.Option<string>, description: string) =>
+const excerptOf = (body: Option.Option<StoredWebPageContent>, description: string) =>
   pipe(
     body,
-    Option.map((text) => text.replace(/\s+/gu, " ").trim().slice(0, EXCERPT_LENGTH).trim()),
+    Option.map(({ summaryShort, text }) =>
+      String.isNonEmpty(summaryShort.trim())
+        ? summaryShort.trim()
+        : text.replace(/\s+/gu, " ").trim().slice(0, EXCERPT_LENGTH).trim(),
+    ),
     Option.filter(String.isNonEmpty),
     Option.getOrElse(() => description),
   );
 
+const summaryOf = (body: Option.Option<StoredWebPageContent>) =>
+  pipe(
+    body,
+    Option.map(({ summaryText }) => summaryText.trim()),
+    Option.filter(String.isNonEmpty),
+  );
+
 interface BuildLinkDocumentOptions {
   readonly record: LinkRecord;
-  readonly body: Option.Option<string>;
+  readonly body: Option.Option<StoredWebPageContent>;
   readonly thumbnailUrl: (webPageId: string, imageKey: string | null) => string | undefined;
 }
 
@@ -218,7 +229,7 @@ const buildLinkDocument = ({ body, record, thumbnailUrl }: BuildLinkDocumentOpti
           onSome: (date) => ({ publishedAt: toEpochSeconds(date) }),
         }),
         embeddingText: pipe(
-          [title, siteName, description, excerpt],
+          [title, siteName, description, Option.getOrElse(summaryOf(body), () => excerpt)],
           Array.filter(String.isNonEmpty),
           Array.dedupe,
           Array.join("\n\n"),
@@ -240,10 +251,7 @@ const buildLinkDocuments = Effect.fn("meilisearch.buildLinkDocuments")(function*
       Effect.transposeMapOption(Option.fromNullable(record.webPageId), webPages.readContent).pipe(
         Effect.map((content) =>
           buildLinkDocument({
-            body: pipe(
-              Option.flatten(content),
-              Option.map(({ text }) => text),
-            ),
+            body: Option.flatten(content),
             record,
             thumbnailUrl,
           }),

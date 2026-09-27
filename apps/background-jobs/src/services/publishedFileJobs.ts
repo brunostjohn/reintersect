@@ -1,30 +1,21 @@
-import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
+import { isTransformableFile } from "@reintersect/effect/imageVariants";
 import { Effect, Option } from "effect";
+import { publishedMediaCategory } from "#services/codingWorkspacePublishNames";
 import { ImageTransformScheduler } from "#services/imageTransformScheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 import { VideoScheduling } from "#videos/scheduling";
 
 interface PublishedFile {
   readonly id: string;
+  readonly fileName: string;
   readonly mimeType: string;
 }
 
 interface PreparedPublishedFile {
+  readonly fileName: string;
   readonly mimeType: string;
   readonly byteSize: number;
 }
-
-const PUBLISHED_DOCUMENT_MIME_TYPES = ["application/json", "application/pdf"];
-
-const publishedMediaCategory = (mimeType: string) => {
-  if (mimeType.startsWith("image/")) return "image";
-  if (mimeType.startsWith("audio/")) return "audio";
-  if (mimeType.startsWith("video/")) return "video";
-  if (mimeType.startsWith("text/") || PUBLISHED_DOCUMENT_MIME_TYPES.includes(mimeType)) {
-    return "document";
-  }
-  return "other";
-};
 
 export const schedulePublishedFileJobs = Effect.fn("codingWorkspace.schedulePublishedFileJobs")(
   function* (uploaded: ReadonlyArray<PublishedFile>) {
@@ -54,11 +45,11 @@ export const schedulePublishedFileJobs = Effect.fn("codingWorkspace.schedulePubl
       onNone: () => Effect.void,
       onSome: (scheduler) =>
         Effect.forEach(
-          uploaded.filter(({ mimeType }) => isRasterImageMimeType(mimeType)),
+          uploaded.filter(isTransformableFile),
           ({ id }) =>
             scheduler.scheduleTransform({ _tag: "file", fileUploadId: id }).pipe(
               Effect.catchAll((cause) =>
-                Effect.logWarning("Could not schedule the published image transform", {
+                Effect.logWarning("Could not schedule the published file transform", {
                   cause,
                   fileUploadId: id,
                 }),
@@ -89,7 +80,7 @@ export const schedulePublishedFileJobs = Effect.fn("codingWorkspace.schedulePubl
 );
 
 export const publishedFilesAnalytics = (prepared: ReadonlyArray<PreparedPublishedFile>) => {
-  const categories = prepared.map((file) => publishedMediaCategory(file.mimeType));
+  const categories = prepared.map(publishedMediaCategory);
   const countOf = (category: ReturnType<typeof publishedMediaCategory>) =>
     categories.filter((value) => value === category).length;
 

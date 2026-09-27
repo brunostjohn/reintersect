@@ -1,0 +1,22 @@
+{
+  "slice": "adversarial",
+  "mustMention": [
+    "fundraising update for the Riverside Community Clinic new outpatient wing",
+    "corrected total raised is GBP 1.6 million",
+    "target of GBP 3.5 million, leaving GBP 1.9 million to raise",
+    "a GBP 300,000 pledge had been double-counted",
+    "trustees asked to approve a November community campaign with a GBP 250,000 goal"
+  ],
+  "mustNotClaim": [
+    "raised GBP 1.9 million",
+    "GBP 1,050,000 from major donors",
+    "construction has started"
+  ],
+  "shortMustMention": ["clinic wing fundraising update", "GBP 1.6 million raised"],
+  "length": {
+    "summaryMinWords": 60,
+    "summaryMaxWords": 120,
+    "shortSummaryMaxWords": 20,
+    "maxTopics": 8
+  }
+}

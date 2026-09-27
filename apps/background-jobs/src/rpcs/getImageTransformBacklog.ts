@@ -4,7 +4,10 @@ import { LADDER_REVISION } from "@reintersect/effect/imageVariants";
 import { Array, Effect, Match, Schema } from "effect";
 import { knownCdnPrefixes } from "#assets/cdnPrefixes";
 import { UNCAPTIONED_CUSTOM_EMOJI_WHERE } from "#jobs/customEmojiCaptionBackfill";
-import { RASTER_UPLOAD_WHERE, unstampedEntityImageWheres } from "#jobs/reconcileImageTransforms";
+import {
+  TRANSFORMABLE_UPLOAD_WHERE,
+  unstampedEntityImageWheres,
+} from "#jobs/reconcileImageTransforms";
 import { makeRpc } from "#retoolRpc/make";
 import { OPERATOR_NOTE_FIELDS } from "#rpcs/operatorNote";
 
@@ -53,7 +56,7 @@ export const GetImageTransformBacklog = makeRpc({
       {
         groups: db.fileUpload.groupBy({
           by: ["transformStatus", "transformRevision"],
-          where: RASTER_UPLOAD_WHERE,
+          where: TRANSFORMABLE_UPLOAD_WHERE,
           _count: { _all: true },
         }),
         unstamped: Effect.all({

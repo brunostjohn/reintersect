@@ -3,7 +3,7 @@ import { InvocationStatus } from "@reintersect/effect/ai";
 import { Schema } from "effect";
 import { EntityId, optionalArgument } from "#ai/tools/lib";
 import { ASSET_ID_DESCRIPTION } from "#assets/accessibleAsset";
-import { AssetKind } from "#assets/assetDocument";
+import { AssetMediaCategory } from "#assets/assetDocument";
 import { VideoMedia } from "#services/videoMedia";
 import { CodingToolDependencies, CodingToolFailure, RepositoryInput } from "./common";
 import {
@@ -226,15 +226,31 @@ export const DownloadAsset = Tool.make("DownloadAsset", {
     path: Schema.optional(SandboxPath).annotations({
       description: `${SANDBOX_PATH_DESCRIPTION} Omit to save under /reintersect/sandbox/assets/ with the asset ID and file name.`,
     }),
+    withPages: Schema.optional(Schema.Boolean).annotations({
+      description:
+        "Also write page images for a PDF, Pages, Numbers, or Keynote file: <path>.pages/01.jpg, 02.jpg, and so on for up to the first 12 pages, 1536 px wide. Use it to inspect layout, charts, or scanned pages with image tools. Omit or pass false to copy only the file.",
+    }),
   },
   description:
-    'Copy one workspace attachment into the sandbox by asset ID so commands can work with it: resize or crop an image, inspect a PDF\'s layout or figures, unpack an archive, or read a text file too large for ViewAsset. Use it after seeing an [image "…" asset:ID] or [file "…" asset:ID] marker or an attachments list. Prefer ViewAsset when you only need to look at the file. Returns the sandbox path to pass to ReadFile or RunCommand. For a video this is the real file (the processed mp4 when ready); ViewAsset only gives its transcript and frames.',
+    'Copy one workspace attachment into the sandbox by asset ID so commands can work with it: resize or crop an image, inspect a PDF\'s layout or figures, unpack an archive, or read a text file too large for ViewAsset. Works for any asset you can access, including files attached to posts or other conversations. Use it after seeing an [image "…" asset:ID] or [file "…" asset:ID] marker or an attachments list. When the file has extracted text, a <path>.txt sidecar with that text (page, sheet, slide, or section markers included, and [moment m:ss] markers for a video transcript) is written beside it. Conversation attachments are already under /reintersect/attachments/; download one of them only to get page images or a private copy. Prefer ViewAsset when you only need to look at the file. Returns the sandbox paths to pass to ReadFile or RunCommand. For a video this is the real file (the processed mp4 when ready); ViewAsset only gives its transcript and frames.',
   success: Schema.Struct({
     path: Schema.String.pipe(
       Schema.annotations({ description: "Absolute sandbox path of the downloaded file." }),
     ),
-    bytes: Schema.NonNegativeInt,
-    mediaCategory: AssetKind,
+    bytes: Schema.NonNegativeInt.pipe(
+      Schema.annotations({ description: "Size of the downloaded file in bytes." }),
+    ),
+    mediaCategory: AssetMediaCategory,
+    textPath: Schema.optional(Schema.String).annotations({
+      description: "Absolute sandbox path of the extracted-text sidecar, when the file has text.",
+    }),
+    pagePaths: Schema.optional(Schema.Array(Schema.String)).annotations({
+      description:
+        "Absolute sandbox paths of the page images written for withPages, in page order.",
+    }),
+    note: Schema.optional(Schema.String).annotations({
+      description: "Why page images were not written, when withPages was requested.",
+    }),
     durationMs: Schema.optional(
       Schema.NonNegativeInt.annotations({
         description: "Video length in milliseconds, for videos.",
@@ -272,7 +288,7 @@ export const PublishFiles = Tool.make("PublishFiles", {
     ),
   },
   description:
-    'Publish completed sandbox files into this conversation so the user can download them. No GitHub connection or pull request is required. Call this for every user-facing file you create, then reference each returned attachmentId with a FileDownload component in the final response. Group two or more files inside FileGallery. A published video (mp4, mov, webm) renders with <Video assetId="<attachmentId>" /> instead, optionally with start, and its moments are cited with <VideoMoment assetId="ID" time="SECONDS" />.',
+    'Publish completed sandbox files into this conversation so the user can download them. No GitHub connection or pull request is required. Call this for every user-facing file you create, then reference each returned attachmentId with a FileDownload component in the final response. Group two or more files inside FileGallery. A published video (mp4, mov, webm) renders with <Video assetId="<attachmentId>" /> instead, optionally with start, and its moments are cited with <AssetRef assetId="<attachmentId>" time="83" />.',
   success: Schema.Struct({
     files: Schema.Array(
       Schema.Struct({

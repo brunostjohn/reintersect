@@ -18,6 +18,7 @@ test("the checked-in Meilisearch manifest passes Effect validation", () => {
       "entities",
       "memories",
       "assets",
+      "assetParts",
       "agentMessages",
       "agentConversations",
       "links",
@@ -35,13 +36,27 @@ test("text indexes use a Voyage fragment embedder and assets and links a multimo
     entities: "entities-text",
     memories: "memories-text",
     assets: "assets-multimodal",
+    assetParts: "assetParts-text",
     agentMessages: "agentMessages-text",
     agentConversations: "agentConversations-text",
     links: "links-multimodal",
   });
   assert.deepEqual(
     MEILISEARCH_INDEX_DEFINITIONS.map(({ embedder }) => embedder.settings.source),
-    ["rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest", "rest"],
+    [
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+    ],
   );
 
   for (const { embedder } of MEILISEARCH_INDEX_DEFINITIONS) {

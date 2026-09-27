@@ -126,24 +126,50 @@ const seedFiles = Effect.gen(function* () {
   return conversationId;
 });
 
-const indexedHits = Effect.gen(function* () {
+interface PartHit {
+  readonly fileUploadId: string;
+  readonly kind: string;
+  readonly label: string;
+  readonly number: number;
+  readonly text: string;
+  readonly startMs?: number;
+}
+
+const partHit = ({ fileUploadId, kind, label, number, startMs, text }: PartHit) => ({
+  fileUploadId,
+  id: `${fileUploadId}_${number - 1}`,
+  kind,
+  label,
+  number,
+  ...(startMs !== undefined && { startMs }),
+  _federation: { indexUid: "assetParts", queriesPosition: 1, weightedRankingScore: 0.95 },
+  _formatted: { text },
+});
+
+const indexedHits = Effect.fn("test.indexedHits")(function* (
+  parts: ReadonlyArray<ReturnType<typeof partHit>>,
+) {
   const meilisearch = yield* MeilisearchTest;
 
   const assets = yield* meilisearch.getAssets;
 
-  return yield* decodeIndexedSearchHits(
-    Array.map(assets.added, (document, queriesPosition) => ({
+  return yield* decodeIndexedSearchHits([
+    ...parts,
+    ...Array.map(assets.added, (document) => ({
       ...document,
-      _federation: { indexUid: "assets", queriesPosition, weightedRankingScore: 0.9 },
+      _federation: { indexUid: "assets", queriesPosition: 0, weightedRankingScore: 0.9 },
       _formatted: { caption: document.caption, extractedText: document.extractedText },
     })),
-  );
+  ]);
 });
 
-const searchAs = Effect.fn("test.searchAs")(function* (subject: typeof brunoContext) {
+const searchAs = Effect.fn("test.searchAs")(function* (
+  subject: typeof brunoContext,
+  parts: ReadonlyArray<ReturnType<typeof partHit>> = [],
+) {
   const db = yield* PrismaService;
 
-  const hits = yield* indexedHits;
+  const hits = yield* indexedHits(parts);
   const circles = yield* db.team.findMany({
     where: activeCircleWhere(subject),
     select: { id: true, description: true, emoji: true, name: true, slug: true },
@@ -175,7 +201,7 @@ describe("file search hydration", () => {
             id: POST_FILE_ID,
             mediaCategory: "image",
             source: "post",
-            url: `${appUrl}/circles/file-search/conversation/${POST_ID}`,
+            url: `${appUrl}/circles/file-search/conversation/${POST_ID}#asset-${POST_FILE_ID}`,
           },
           {
             kind: "file",
@@ -187,11 +213,92 @@ describe("file search hydration", () => {
             id: AGENT_FILE_ID,
             mediaCategory: "image",
             source: "agent_conversation",
-            url: `${appUrl}/agents/${conversationId}`,
+            url: `${appUrl}/agents/${conversationId}#asset-${AGENT_FILE_ID}`,
           },
         ]);
         expect(Array.map(sharedMember, ({ id }) => id)).toEqual([AGENT_FILE_ID]);
         expect(outsider).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    60_000,
+  );
+
+  it.effect(
+    "names the best matching part once per file and deep-links its page",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* seedFiles;
+
+        const results = yield* searchAs(brunoContext, [
+          partHit({
+            fileUploadId: AGENT_FILE_ID,
+            kind: "section",
+            label: "Pricing",
+            number: 2,
+            text: "Pricing tiers for the launch",
+          }),
+          partHit({
+            fileUploadId: POST_FILE_ID,
+            kind: "page",
+            label: "Page 3",
+            number: 3,
+            text: "Timeline milestones on page three",
+          }),
+          partHit({
+            fileUploadId: POST_FILE_ID,
+            kind: "page",
+            label: "Page 7",
+            number: 7,
+            text: "A weaker match",
+          }),
+        ]);
+
+        expect(Array.map(results, ({ id }) => id)).toEqual([AGENT_FILE_ID, POST_FILE_ID]);
+        expect(results).toEqual([
+          expect.objectContaining({
+            part: {
+              excerpt: "Pricing tiers for the launch",
+              kind: "section",
+              label: "Pricing",
+              number: 2,
+            },
+            url: `${appUrl}/agents/${conversationId}#asset-${AGENT_FILE_ID}`,
+          }),
+          expect.objectContaining({
+            excerpt: CAPTION,
+            part: {
+              excerpt: "Timeline milestones on page three",
+              kind: "page",
+              label: "Page 3",
+              number: 3,
+            },
+            url: `${appUrl}/circles/file-search/conversation/${POST_ID}#asset-${POST_FILE_ID}-p3`,
+          }),
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    60_000,
+  );
+
+  it.effect(
+    "deep-links a transcript segment hit to its video moment",
+    () =>
+      Effect.gen(function* () {
+        yield* seedFiles;
+
+        const [result] = yield* searchAs(brunoContext, [
+          partHit({
+            fileUploadId: POST_FILE_ID,
+            kind: "segment",
+            label: "1:15",
+            number: 2,
+            startMs: 75_400,
+            text: "Then we walk through the launch timeline",
+          }),
+        ]);
+
+        expect(result).toMatchObject({
+          part: { kind: "segment", label: "1:15", number: 2, startMs: 75_400 },
+          url: `${appUrl}/circles/file-search/conversation/${POST_ID}?video=${POST_FILE_ID}&t=75`,
+        });
       }).pipe(Effect.provide(testLayer)),
     60_000,
   );

@@ -1,6 +1,7 @@
 import type { AccessibleAsset } from "#assets/accessibleAsset";
 import { Array, Effect, Option, Order, pipe, Schema } from "effect";
 import { withSafeToolFailure } from "#ai/tools/lib";
+import { assetNote } from "#ai/tools/viewAssetText";
 import { loadVideoTranscriptCues, transcriptViewStatus, videoViewStatus } from "#assets/videoAsset";
 import { videoDownloadAvailable } from "#assets/videoDownloadSource";
 import { keyframeTimes, VIDEO_KEYFRAME_MAX } from "#assets/videoFrames";
@@ -26,17 +27,6 @@ export const ViewAssetVideo = Schema.Struct({
   description:
     "Video details. text holds a timestamped transcript, not the video; still frames at keyframeTimesMs follow this result as images in the turn that opened it.",
 });
-
-interface AssetNoteOptions {
-  readonly codingEnabled: boolean;
-  readonly sandboxAction: string;
-  readonly summary: string;
-}
-
-export const assetNote = ({ codingEnabled, sandboxAction, summary }: AssetNoteOptions) =>
-  codingEnabled
-    ? `${summary} Use DownloadAsset to ${sandboxAction}.`
-    : `${summary} It cannot be inspected further in this conversation.`;
 
 const ORIGINAL_FILE_ACTION = "inspect the original file in the sandbox";
 

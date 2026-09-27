@@ -15,7 +15,15 @@ const createImage = () => {
   element.append(thumbnail);
 
   return {
-    item: { key: "image", element, src: thumbnail.src, alt: "Image", width: 1600, height: 1200 },
+    item: {
+      key: "image",
+      element,
+      scope: "images",
+      src: thumbnail.src,
+      alt: "Image",
+      width: 1600,
+      height: 1200,
+    },
     thumbnail,
   };
 };

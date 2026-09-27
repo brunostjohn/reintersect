@@ -1,0 +1,25 @@
+{
+  "fileName": "FY27 Marketing Budget.xlsx",
+  "kind": "spreadsheet",
+  "outline": [
+    {
+      "kind": "sheet",
+      "number": 1,
+      "label": "Summary",
+      "chars": 301
+    },
+    {
+      "kind": "sheet",
+      "number": 2,
+      "label": "Events",
+      "chars": 228
+    },
+    {
+      "kind": "sheet",
+      "number": 3,
+      "label": "Paid media by quarter",
+      "chars": 228
+    }
+  ],
+  "sample": "[sheet Summary]\nCategory,FY26 Actual (USD),FY27 Budget (USD),Change\nPaid media,410000,365000,-11%\nEvents,220000,285000,+30%\nContent and design,140000,150000,+7%\nTools and software,64000,71000,+11%\nAgency fees,95000,40000,-58%\nTotal,929000,911000,-2%\nNotes,,,\nApproved by,CFO Dana Whitlock,,\nApproval date,2026-08-29,,\n\n[sheet Events]\nEvent,City,Quarter,Budget (USD),Owner\nBuild Summit,Austin,Q1,120000,Priya Raman\nPartner Days,Chicago,Q2,45000,Marcus Hill\nCustomer Forum,London,Q3,80000,Priya Raman\nRegional roadshows,Various,Q4,40000,Marcus Hill\nTotal,,,285000,\n\n[sheet Paid media by quarter]\nChannel,Q1,Q2,Q3,Q4,Total\nSearch,40000,38000,36000,41000,155000\nSocial,30000,28000,25000,32000,115000\nSponsored newsletters,20000,20000,15000,20000,75000\nRetargeting,5000,5000,5000,5000,20000\nTotal,95000,91000,81000,98000,365000"
+}

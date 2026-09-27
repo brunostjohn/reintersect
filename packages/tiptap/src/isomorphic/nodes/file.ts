@@ -1,10 +1,13 @@
 import { mergeAttributes, Node } from "@tiptap/core";
+import { Predicate } from "effect";
 
 export interface SetFileOptions {
   id: string;
   title: string;
   type: string;
   size: number;
+  pages?: number;
+  preview?: string;
 }
 
 export interface ReplaceFileOptions {
@@ -12,6 +15,8 @@ export interface ReplaceFileOptions {
   title: string;
   type: string;
   size: number;
+  pages?: number;
+  preview?: string;
 }
 
 export interface FileOptions {
@@ -64,6 +69,18 @@ export const File = Node.create<FileOptions>({
       default: null,
       parseHTML: (el: HTMLDivElement) => el.getAttribute("data-id"),
       renderHTML: (attrs: Record<string, unknown>) => ({ "data-id": attrs.id }),
+    },
+    pages: {
+      default: null,
+      parseHTML: (el: HTMLDivElement) => Number(el.getAttribute("data-pages")) || null,
+      renderHTML: (attrs: Record<string, unknown>) =>
+        attrs.pages ? { "data-pages": attrs.pages } : {},
+    },
+    preview: {
+      default: null,
+      parseHTML: (el: HTMLDivElement) => el.getAttribute("data-preview"),
+      renderHTML: (attrs: Record<string, unknown>) =>
+        Predicate.isString(attrs.preview) ? { "data-preview": attrs.preview } : {},
     },
   }),
   parseHTML: () => [

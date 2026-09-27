@@ -1,8 +1,28 @@
 import type { AssetsIndexDocument } from "@reintersect/effect/types";
 import { MeilisearchService } from "@reintersect/effect/services";
-import { Effect, Option, Schema, Struct } from "effect";
+import { Array, Effect, Option, Schema, Struct } from "effect";
 import { createJob } from "#lib/jobs/index";
 import { isVectorEmbeddingError, loadAssetDocument } from "./assetDocuments";
+import {
+  buildAssetPartDocuments,
+  deleteAssetPartDocuments,
+  loadIndexedAssetParts,
+} from "./assetPartDocuments";
+
+const replaceAssetPartDocuments = Effect.fn("meilisearch.replaceAssetPartDocuments")(function* (
+  asset: AssetsIndexDocument,
+) {
+  const meilisearch = yield* MeilisearchService;
+
+  const parts = yield* loadIndexedAssetParts(asset.id);
+  const documents = buildAssetPartDocuments({ asset, parts });
+
+  yield* deleteAssetPartDocuments(asset.id);
+  yield* meilisearch.assetParts.addDocuments(Array.fromIterable(documents)).pipe(
+    Effect.flatMap(({ taskUid }) => meilisearch.waitForTask(taskUid)),
+    Effect.when(() => documents.length > 0),
+  );
+});
 
 const indexAssetDocument = Effect.fn("meilisearch.indexAssetDocument")(function* (
   document: AssetsIndexDocument,
@@ -35,10 +55,14 @@ export const syncAssetToMeilisearch = Effect.fn("SyncAssetToMeilisearchJob.run")
 
   yield* Option.match(assetDocument, {
     onNone: () =>
-      meilisearch.assets
-        .deleteDocument(fileUploadId)
-        .pipe(Effect.flatMap(({ taskUid }) => meilisearch.waitForTask(taskUid))),
-    onSome: indexAssetDocumentWithFallback,
+      meilisearch.assets.deleteDocument(fileUploadId).pipe(
+        Effect.flatMap(({ taskUid }) => meilisearch.waitForTask(taskUid)),
+        Effect.zipRight(deleteAssetPartDocuments(fileUploadId)),
+      ),
+    onSome: (document) =>
+      indexAssetDocumentWithFallback(document).pipe(
+        Effect.zipRight(replaceAssetPartDocuments(document)),
+      ),
   });
 });
 

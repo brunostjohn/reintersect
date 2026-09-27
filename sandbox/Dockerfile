@@ -251,13 +251,52 @@ RUN <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
-if ! uv pip install --system --break-system-packages pillow; then
-  python3 -m pip install --break-system-packages pillow
+apt-get update
+apt-get install -y --no-install-recommends \
+  ghostscript \
+  libreoffice-calc \
+  libreoffice-core \
+  libreoffice-impress \
+  libreoffice-writer \
+  pandoc \
+  poppler-utils \
+  qpdf \
+  tesseract-ocr \
+  tesseract-ocr-eng
+
+command -v pdftotext pdftoppm pdfinfo pdftocairo qpdf gs pandoc tesseract soffice
+
+apt-get clean
+rm -rf /var/lib/apt/lists/*
+EOF
+
+RUN <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+packages=(
+  pillow
+  markdown==3.11
+  odfpy==1.4.1
+  openpyxl==3.1.5
+  pandas==3.0.6
+  pdfplumber==0.11.10
+  pypdf==6.19.0
+  pytesseract==0.3.13
+  python-docx==1.2.0
+  python-pptx==1.0.2
+  reportlab==5.0.1
+  xlsxwriter==3.2.9
+)
+
+if ! uv pip install --system --break-system-packages "${packages[@]}"; then
+  python3 -m pip install --break-system-packages "${packages[@]}"
 fi
 
 rm -rf /root/.cache/pip /root/.cache/uv
 
 python3 -c 'import PIL; print(PIL.__version__)'
+python3 -c 'import docx, markdown, odf, openpyxl, pandas, pdfplumber, pptx, pypdf, pytesseract, reportlab, xlsxwriter'
 EOF
 
 RUN <<'EOF'
@@ -491,6 +530,12 @@ git-lfs minor git-lfs version
 imagemagick minor imagemagick_version_output
 ffmpeg minor ffmpeg -version
 pillow minor python3 -c 'import PIL; print(PIL.__version__)'
+poppler minor pdftotext -v
+qpdf minor qpdf --version
+ghostscript minor gs --version
+pandoc minor pandoc --version
+tesseract minor tesseract --version
+libreoffice minor soffice -env:UserInstallation=file:///tmp/reintersect-manifest-libreoffice --headless --version
 mount-s3 minor mount-s3 --version
 TOOLS
 }
@@ -545,6 +590,8 @@ jq -n \
     fonts: $fonts
   }' >/etc/reintersect/image.json
 
+rm -rf /tmp/reintersect-manifest-libreoffice
+rm -rf /reintersect/.cache/dconf
 chmod 644 /etc/reintersect/image.json
 EOF
 

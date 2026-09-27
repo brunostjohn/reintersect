@@ -55,6 +55,8 @@ export interface MessageAttachment {
     width?: number | null;
     height?: number | null;
     blurhash?: string | null;
+    pageCount?: number | null;
+    renderedPageCount?: number | null;
     imageAnimated?: boolean | null;
     transformStatus?: FileTransformStatus | null;
   } | null;

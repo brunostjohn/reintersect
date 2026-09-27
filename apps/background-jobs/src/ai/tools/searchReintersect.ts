@@ -2,9 +2,10 @@ import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
+import { AssetPartKindSchema } from "@reintersect/effect/types";
 import { Effect, Schema } from "effect";
 import { optionalArgument, withSafeToolFailure } from "#ai/tools/lib";
-import { AssetKind } from "#assets/assetDocument";
+import { AssetMediaCategory } from "#assets/assetDocument";
 import { ReintersectSearch, ReintersectSearchKind } from "#services/reintersectSearch/index";
 
 const CircleContext = Schema.Struct({
@@ -12,6 +13,24 @@ const CircleContext = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   slug: Schema.String,
+});
+
+const FilePartMatch = Schema.Struct({
+  kind: AssetPartKindSchema.annotations({
+    description:
+      "Which kind of part matched: page, sheet, slide, section, or segment (about a minute of a video transcript).",
+  }),
+  number: Schema.Number.annotations({
+    description:
+      "1-based position of the part in the file: the page or slide number, or the sheet or section's order.",
+  }),
+  label: Schema.String.annotations({
+    description: "The part's name, such as Page 3, a sheet name, or a section heading.",
+  }),
+  excerpt: Schema.String.annotations({ description: "The matching passage from that part." }),
+  startMs: Schema.optional(Schema.Number).annotations({
+    description: "For a video transcript segment, where it starts in milliseconds.",
+  }),
 });
 
 const SearchResult = Schema.Union(
@@ -53,7 +72,11 @@ const SearchResult = Schema.Union(
     excerpt: Schema.String,
     fileName: Schema.String,
     id: Schema.String,
-    mediaCategory: AssetKind,
+    mediaCategory: AssetMediaCategory,
+    part: Schema.optional(FilePartMatch).annotations({
+      description:
+        "The page, sheet, slide, section, or video transcript segment of the file that matched best, when the match came from inside the file.",
+    }),
     source: Schema.Literal("post", "reply", "agent_conversation"),
     url: Schema.String,
   }),
@@ -138,7 +161,7 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
     ),
   },
   description:
-    "Search accessible conversations, replies, decisions, files, circles, and people in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. File results are images, PDFs, text files, and videos attached to conversations, replies, or agent chats, matched by caption, OCR, extracted text, or transcript; read one by passing its id as assetId to ViewAsset. Use this first when the user describes a topic or name instead of providing an exact ID.",
+    "Search accessible conversations, replies, decisions, files, circles, and people in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. File results are images, PDFs, documents, text files, and videos attached to conversations, replies, or agent chats, matched by caption, OCR, extracted text, or transcript; read one by passing its id as assetId to ViewAsset. File results may name the page, sheet, slide, section, or video transcript segment that matched in part; ViewAsset with that range reads it (page or slide with its number, sheet or section with its label, a segment with fromSeconds at its start). Use this first when the user describes a topic or name instead of providing an exact ID.",
   dependencies: [CurrentUser, ReintersectSearch],
   success: Schema.Struct({
     hasMore: Schema.Boolean,

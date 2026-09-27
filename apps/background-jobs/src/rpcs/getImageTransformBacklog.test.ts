@@ -45,7 +45,7 @@ const registeredRun = Effect.gen(function* () {
 
 describe("GetImageTransformBacklog", () => {
   it.scoped(
-    "counts raster uploads by transform state, unstamped entity images and uncaptioned emoji",
+    "counts transformable uploads by transform state, unstamped entity images and uncaptioned emoji",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -120,6 +120,11 @@ describe("GetImageTransformBacklog", () => {
           transformRevision: 0,
           transformStatus: null,
         });
+        yield* seedUpload({
+          mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          transformRevision: 0,
+          transformStatus: null,
+        });
         yield* seedUser("avatars/stored.png");
         yield* seedUser(`${cdnPrefixesForStage("staging")[0]}avatars/cdn.png`);
         yield* seedUser("https://images.example.test/avatar.png");
@@ -136,7 +141,7 @@ describe("GetImageTransformBacklog", () => {
             (after.uploads[bucket] ?? 0) - (before.uploads[bucket] ?? 0),
           ]),
         ).toEqual([
-          ["untransformed", 1],
+          ["untransformed", 2],
           ["pending", 1],
           ["completedCurrent", 1],
           ["completedStale", 1],

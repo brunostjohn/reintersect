@@ -37,6 +37,8 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
+| `src/queries/` | `defineQueries` registry (`appStreams`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `files`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
+| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, and the agent message queue |
 | `src/queries/` | `defineQueries` registry (`appStreams`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `referenceContexts`, `replies`, `searches`, `teamBookmarks`, `videoAssets`, `videoMomentReactions`) |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
@@ -295,6 +297,20 @@ it.
 `whereExists("teamMembers", isTeamMember(ctx), { scalar: true })` leaves `memberId` as the only
 literal, which matches one row per circle the caller belongs to, resolves to no id, and returns zero
 rows for every caller. See the `zero-scalar-check` skill.
+
+### Files
+
+`files.byId({ id })` returns one `Uploaded` file upload when the caller can read the agent
+conversation that carries it: either `agentConversation` or the user or assistant message of its
+`agentConversationAttachment` must satisfy `accessibleAgentConversation(ctx)`, the same owner,
+member-share and circle-share predicate the `ai` conversation queries use. It relates the attachment
+messages so callers can read the carrying conversation id. Post and reply files never return a row:
+`uploadLocation`/`locationId` is polymorphic with no Zero relationship, so the query cannot apply
+the post's circle access. The dashboard's `<AssetRef>` chip is the only consumer and resolves in
+three steps: the same message's attachments, then `files.byId`, then a search of the Meilisearch
+`assets` index by id under the tenant token (`useAssetLookup` in
+`apps/dashboard/src/lib/search/assetLookup.svelte.ts`), which reaches post and reply files with the
+index's own access filter.
 
 ### Execute conversations
 

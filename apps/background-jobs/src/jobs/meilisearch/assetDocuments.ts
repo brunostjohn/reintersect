@@ -1,7 +1,8 @@
-import type { Prisma } from "@reintersect/database";
+import type { FileUpload, Prisma } from "@reintersect/database";
 import type { MeilisearchError } from "@reintersect/effect/errors";
 import type { AssetLocation } from "#assets/assetDocument";
 import { PrismaService } from "@reintersect/database";
+import { isTransformableMimeType, LADDER_REVISION } from "@reintersect/effect/imageVariants";
 import {
   AssetThumbnailSigningSecret,
   assetThumbnailPath,
@@ -46,18 +47,30 @@ type SearchAsset = Prisma.FileUploadGetPayload<{ include: typeof ASSET_SEARCH_IN
 
 const appStage = Config.string("APP_STAGE").pipe(Config.withDefault("development"));
 
+type ThumbnailAsset = Pick<
+  FileUpload,
+  "id" | "mimeType" | "transformRevision" | "transformStatus" | "width"
+>;
+
+const hasThumbnail = (asset: ThumbnailAsset, thumbnailKey: string | null) =>
+  thumbnailKey !== null ||
+  (isTransformableMimeType(asset.mimeType) &&
+    asset.transformStatus === "Completed" &&
+    asset.transformRevision === LADDER_REVISION &&
+    asset.width !== null);
+
 const makeThumbnailUrl = Effect.fn("meilisearch.makeAssetThumbnailUrl")(function* () {
   if ((yield* appStage) !== "production") {
-    return (_fileUploadId: string, _thumbnailKey: string | null) => undefined;
+    return (_asset: ThumbnailAsset, _thumbnailKey: string | null) => undefined;
   }
 
   const secret = yield* AssetThumbnailSigningSecret;
   const base = backendUrl.replace(/\/+$/u, "");
 
-  return (fileUploadId: string, thumbnailKey: string | null) =>
-    thumbnailKey === null
-      ? undefined
-      : `${base}${assetThumbnailPath(fileUploadId, assetThumbnailToken({ fileUploadId, secret }))}`;
+  return (asset: ThumbnailAsset, thumbnailKey: string | null) =>
+    hasThumbnail(asset, thumbnailKey)
+      ? `${base}${assetThumbnailPath(asset.id, assetThumbnailToken({ fileUploadId: asset.id, secret }))}`
+      : undefined;
 }, Effect.orDie);
 
 const loadLocationParents = Effect.fn("meilisearch.loadAssetLocationParents")(function* (
@@ -183,7 +196,7 @@ export const loadAssetDocument = Effect.fn("meilisearch.loadAssetDocument")(func
       durationMs: asset.videoAsset?.durationMs ?? undefined,
       location,
       text: derivative,
-      thumbnailUrl: thumbnailUrl(fileUploadId, derivative.thumbnailKey),
+      thumbnailUrl: thumbnailUrl(asset, derivative.thumbnailKey),
       upload: asset,
     }),
   );
@@ -209,7 +222,7 @@ export const loadAssetDocumentsPage = Effect.fn("meilisearch.loadAssetDocumentsP
         durationMs: asset.videoAsset?.durationMs ?? undefined,
         location,
         text: asset.derivative,
-        thumbnailUrl: thumbnailUrl(asset.id, asset.derivative?.thumbnailKey ?? null),
+        thumbnailUrl: thumbnailUrl(asset, asset.derivative?.thumbnailKey ?? null),
         upload: asset,
       }),
     ),
@@ -217,8 +230,18 @@ export const loadAssetDocumentsPage = Effect.fn("meilisearch.loadAssetDocumentsP
     skipped: [],
     underived: pipe(
       live,
-      Array.filter(({ asset }) => needsDerivation(asset.derivative)),
+      Array.filter(({ asset }) => needsDerivation(asset)),
       Array.map(({ asset }) => asset.id),
+    ),
+    unsummarized: Array.filterMap(live, ({ asset }) =>
+      pipe(
+        Option.fromNullable(asset.derivative),
+        Option.filter(
+          ({ derivationRevision, partCount, summarizedRevision }) =>
+            !needsDerivation(asset) && partCount > 0 && summarizedRevision < derivationRevision,
+        ),
+        Option.map(({ derivationRevision }) => ({ derivationRevision, fileUploadId: asset.id })),
+      ),
     ),
   };
 });
@@ -234,5 +257,26 @@ export const loadLiveAssetDocumentIds = Effect.fn("meilisearch.loadLiveAssetDocu
     const live = yield* loadLiveAssets(assets);
 
     return Array.map(live, ({ asset }) => asset.id);
+  },
+);
+
+export const loadLiveAssetDocumentsById = Effect.fn("meilisearch.loadLiveAssetDocumentsById")(
+  function* (fileUploadIds: ReadonlyArray<string>) {
+    const db = yield* PrismaService;
+
+    const assets = yield* db.fileUpload.findMany({
+      include: ASSET_SEARCH_INCLUDE,
+      where: { id: { in: Array.fromIterable(fileUploadIds) }, status: "Uploaded" },
+    });
+    const live = yield* loadLiveAssets(assets);
+
+    return Array.map(live, ({ asset, location }) =>
+      buildAssetDocument({
+        location,
+        text: asset.derivative,
+        thumbnailUrl: undefined,
+        upload: asset,
+      }),
+    );
   },
 );

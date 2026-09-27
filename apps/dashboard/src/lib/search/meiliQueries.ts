@@ -1,5 +1,6 @@
 import type {
   AgentConversationsIndexDocument,
+  AssetPartsIndexDocument,
   AssetsIndexDocument,
   LinksIndexDocument,
   MeiliIndexName,
@@ -29,6 +30,16 @@ export interface BuildMentionQueriesOptions {
 type PaletteIndexOptions = Omit<MultiSearchQueryWithFederation, "indexUid" | "q">;
 
 type HiddenAssetField = "ocrText" | "extractedText" | "embeddingText";
+
+type HiddenAssetPartField =
+  | "index"
+  | "text"
+  | "orgId"
+  | "ownerMemberId"
+  | "sharedWithMembers"
+  | "sharedWithCircles"
+  | "authorMemberId"
+  | "createdAt";
 
 type HiddenAgentConversationField =
   | "orgId"
@@ -75,6 +86,8 @@ const RETRIEVED_ASSET_FIELDS: Record.ReadonlyRecord<
   mimeType: true,
   fileSize: true,
   caption: true,
+  summary: true,
+  summaryShort: true,
   source: true,
   teamId: true,
   postId: true,
@@ -88,6 +101,27 @@ const RETRIEVED_ASSET_FIELDS: Record.ReadonlyRecord<
   createdAt: true,
   durationMs: true,
   thumbnailUrl: true,
+};
+
+const RETRIEVED_ASSET_PART_FIELDS: Record.ReadonlyRecord<
+  Exclude<keyof AssetPartsIndexDocument, HiddenAssetPartField>,
+  true
+> = {
+  id: true,
+  fileUploadId: true,
+  kind: true,
+  number: true,
+  label: true,
+  startMs: true,
+  endMs: true,
+  fileName: true,
+  mimeType: true,
+  source: true,
+  teamId: true,
+  postId: true,
+  commentId: true,
+  commentParentId: true,
+  conversationId: true,
 };
 
 const RETRIEVED_AGENT_CONVERSATION_FIELDS: Record.ReadonlyRecord<
@@ -143,6 +177,13 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
   assets: {
     attributesToRetrieve: Record.keys(RETRIEVED_ASSET_FIELDS),
     attributesToCrop: ["caption", "extractedText"],
+    cropLength: SNIPPET_CROP_LENGTH,
+    showMatchesPosition: true,
+  },
+  assetParts: {
+    distinct: "fileUploadId",
+    attributesToRetrieve: Record.keys(RETRIEVED_ASSET_PART_FIELDS),
+    attributesToCrop: ["text"],
     cropLength: SNIPPET_CROP_LENGTH,
     showMatchesPosition: true,
   },

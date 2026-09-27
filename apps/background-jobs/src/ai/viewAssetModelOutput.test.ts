@@ -1,6 +1,8 @@
+import type { EnsurePageRenderOptions } from "#services/pageRenderTypes";
 import { Buffer } from "node:buffer";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
+import { PageRender, PageRenderUnsupportedError } from "#services/pageRender";
 import { VideoMedia, VideoMediaError } from "#services/videoMedia";
 import {
   type AccessibleAssetLayerOptions,
@@ -56,6 +58,30 @@ const output = {
   url: "https://app.example/agents/conversation-1",
 };
 
+const pageRenderLayer = (failingPages: ReadonlyArray<number> = []) => {
+  const rendered: Array<number> = [];
+  const layer = Layer.succeed(
+    PageRender,
+    PageRender.make({
+      ensurePageRender: ({ fileUploadId, page }: EnsurePageRenderOptions) =>
+        failingPages.includes(page)
+          ? Effect.fail(new PageRenderUnsupportedError({ fileUploadId, message: "no pages" }))
+          : Effect.sync(() => {
+              rendered.push(page);
+
+              return {
+                bytes: new Uint8Array([page]),
+                mediaType: "image/jpeg",
+                width: 1536,
+                height: 2048,
+              } as const;
+            }),
+    } as never),
+  );
+
+  return { layer, rendered };
+};
+
 describe("viewAssetModelOutput", () => {
   it.effect("attaches the asset bytes as a native file part", () => {
     const test = fixture({ files: [image] });
@@ -63,6 +89,7 @@ describe("viewAssetModelOutput", () => {
     return Effect.gen(function* () {
       const result = yield* viewAssetModelOutput({
         codingEnabled: true,
+        inputModalities: ["text", "image"],
         input: { assetId: "asset-image" },
         output,
       });
@@ -80,7 +107,7 @@ describe("viewAssetModelOutput", () => {
         ],
       });
       expect(test.reads).toEqual(["org-1/agent-attachments/asset-image"]);
-    }).pipe(Effect.provide(test.layer));
+    }).pipe(Effect.provide(Layer.merge(test.layer, pageRenderLayer().layer)));
   });
 
   it.effect("passes non-native results through as JSON without reading bytes", () => {
@@ -90,13 +117,14 @@ describe("viewAssetModelOutput", () => {
     return Effect.gen(function* () {
       const result = yield* viewAssetModelOutput({
         codingEnabled: true,
+        inputModalities: ["text", "image"],
         input: { assetId: "asset-image" },
         output: textOutput,
       });
 
       expect(result).toStrictEqual({ type: "json", value: textOutput });
       expect(test.reads).toEqual([]);
-    }).pipe(Effect.provide(test.layer));
+    }).pipe(Effect.provide(Layer.merge(test.layer, pageRenderLayer().layer)));
   });
 
   it.effect.each([
@@ -119,6 +147,7 @@ describe("viewAssetModelOutput", () => {
       return Effect.gen(function* () {
         const result = yield* viewAssetModelOutput({
           codingEnabled,
+          inputModalities: ["text", "image"],
           input: { assetId: "asset-image" },
           output,
         });
@@ -127,7 +156,7 @@ describe("viewAssetModelOutput", () => {
           type: "json",
           value: { ...output, delivery: "unsupported", note },
         });
-      }).pipe(Effect.provide(test.layer));
+      }).pipe(Effect.provide(Layer.merge(test.layer, pageRenderLayer().layer)));
     },
   );
 
@@ -137,6 +166,7 @@ describe("viewAssetModelOutput", () => {
     return Effect.gen(function* () {
       const result = yield* viewAssetModelOutput({
         codingEnabled: true,
+        inputModalities: ["text", "image"],
         input: { assetId: "asset-image" },
         output,
       });
@@ -146,7 +176,155 @@ describe("viewAssetModelOutput", () => {
         error: { _tag: "AssetNotFoundError", assetId: "asset-image" },
       });
       expect(test.reads).toEqual([]);
-    }).pipe(Effect.provide(test.layer));
+    }).pipe(Effect.provide(Layer.merge(test.layer, pageRenderLayer().layer)));
+  });
+});
+
+const report = {
+  id: "asset-report",
+  fileName: "report.pdf",
+  mimeType: "application/pdf",
+  fileSize: 3,
+  memberId: ASSET_CALLER.memberId,
+  pageCount: 12,
+  parts: Array.from({ length: 12 }, (_, index) => ({
+    kind: "Page" as const,
+    index,
+    label: String(index + 1),
+    text: `Page ${index + 1}`,
+    figureHeavy: index !== 1,
+  })),
+};
+
+const rangeOutput = {
+  assetId: report.id,
+  fileName: report.fileName,
+  mediaCategory: "pdf" as const,
+  fileSize: 3,
+  delivery: "text" as const,
+  text: "[page 1]\nPage 1",
+  range: { kind: "page" as const, from: 1, to: 3 },
+  url: "https://app.example/agents/conversation-1",
+};
+
+describe("viewAssetModelOutput page images", () => {
+  it.effect("attaches the figure-heavy pages of a ranged read", () => {
+    const test = fixture({ files: [report] });
+    const pages = pageRenderLayer();
+
+    return Effect.gen(function* () {
+      const result = yield* viewAssetModelOutput({
+        codingEnabled: true,
+        inputModalities: ["text", "image"],
+        input: { assetId: report.id, page: 1, pageEnd: 3 },
+        output: rangeOutput,
+      });
+
+      expect(result.type).toBe("content");
+      expect(result.value).toStrictEqual([
+        {
+          type: "text",
+          text: JSON.stringify({
+            ...rangeOutput,
+            note: "Images of pages 1, 3 follow, since they are mostly figures.",
+          }),
+        },
+        {
+          type: "file",
+          mediaType: "image/jpeg",
+          filename: "report.pdf page 1.jpg",
+          data: { type: "data", data: new Uint8Array([0]) },
+        },
+        {
+          type: "file",
+          mediaType: "image/jpeg",
+          filename: "report.pdf page 3.jpg",
+          data: { type: "data", data: new Uint8Array([2]) },
+        },
+      ]);
+      expect(pages.rendered).toStrictEqual([0, 2]);
+    }).pipe(Effect.provide(Layer.merge(test.layer, pages.layer)));
+  });
+
+  it.effect("caps the attached page images at four per call", () => {
+    const test = fixture({ files: [report] });
+    const pages = pageRenderLayer();
+
+    return Effect.gen(function* () {
+      const result = yield* viewAssetModelOutput({
+        codingEnabled: true,
+        inputModalities: ["text", "image"],
+        input: { assetId: report.id, page: 1, pageEnd: 12 },
+        output: { ...rangeOutput, range: { kind: "page", from: 1, to: 12 } },
+      });
+
+      expect(result.type).toBe("content");
+      expect(pages.rendered).toStrictEqual([0, 2, 3, 4]);
+      expect(JSON.stringify(result.value)).toContain("RenderAssetPage shows any one of them");
+    }).pipe(Effect.provide(Layer.merge(test.layer, pages.layer)));
+  });
+
+  it.effect("drops a page image that fails to render and says so", () => {
+    const test = fixture({ files: [report] });
+    const pages = pageRenderLayer([0]);
+
+    return Effect.gen(function* () {
+      const result = yield* viewAssetModelOutput({
+        codingEnabled: true,
+        inputModalities: ["text", "image"],
+        input: { assetId: report.id, page: 1, pageEnd: 3 },
+        output: rangeOutput,
+      });
+
+      expect(result.type).toBe("content");
+      expect(Array.isArray(result.value) && result.value.length).toBe(2);
+      expect(JSON.stringify(result.value)).toContain(
+        "No image could be rendered for page 1; RenderAssetPage can try again.",
+      );
+    }).pipe(Effect.provide(Layer.merge(test.layer, pages.layer)));
+  });
+
+  it.effect("keeps ranged text as JSON when the model cannot see images", () => {
+    const test = fixture({ files: [report] });
+    const pages = pageRenderLayer();
+
+    return Effect.gen(function* () {
+      const result = yield* viewAssetModelOutput({
+        codingEnabled: true,
+        inputModalities: ["text"],
+        input: { assetId: report.id, page: 1, pageEnd: 3 },
+        output: rangeOutput,
+      });
+
+      expect(result).toStrictEqual({ type: "json", value: rangeOutput });
+      expect(pages.rendered).toStrictEqual([]);
+    }).pipe(Effect.provide(Layer.merge(test.layer, pages.layer)));
+  });
+
+  it.effect("never delivers an outline natively", () => {
+    const test = fixture({ files: [report] });
+    const pages = pageRenderLayer();
+    const outline = {
+      ...rangeOutput,
+      delivery: "outline" as const,
+      text: undefined,
+      range: undefined,
+      outline: [],
+      peek: "Page 1",
+    };
+
+    return Effect.gen(function* () {
+      const result = yield* viewAssetModelOutput({
+        codingEnabled: true,
+        inputModalities: ["text", "image", "pdf"],
+        input: { assetId: report.id },
+        output: outline,
+      });
+
+      expect(result).toStrictEqual({ type: "json", value: outline });
+      expect(test.reads).toEqual([]);
+      expect(pages.rendered).toStrictEqual([]);
+    }).pipe(Effect.provide(Layer.merge(test.layer, pages.layer)));
   });
 
   describe("videos", () => {
@@ -194,6 +372,7 @@ describe("viewAssetModelOutput", () => {
       return Effect.gen(function* () {
         const result = yield* viewAssetModelOutput({
           codingEnabled: true,
+          inputModalities: ["text", "image"],
           input: { assetId: "asset-video" },
           output: videoOutput,
         });
@@ -218,7 +397,7 @@ describe("viewAssetModelOutput", () => {
           { playbackId: "playback-1", timeMs: 45_000 },
           { playbackId: "playback-1", timeMs: 83_000 },
         ]);
-      }).pipe(Effect.provide(test.layer));
+      }).pipe(Effect.provide(Layer.merge(test.layer, pageRenderLayer().layer)));
     });
 
     it.effect("names the frames that could not be loaded", () => {
@@ -227,6 +406,7 @@ describe("viewAssetModelOutput", () => {
       return Effect.gen(function* () {
         const result = yield* viewAssetModelOutput({
           codingEnabled: true,
+          inputModalities: ["text", "image"],
           input: { assetId: "asset-video" },
           output: videoOutput,
         });
@@ -246,7 +426,7 @@ describe("viewAssetModelOutput", () => {
             frame(83_000, "frame-1m23s.jpg"),
           ],
         });
-      }).pipe(Effect.provide(test.layer));
+      }).pipe(Effect.provide(Layer.merge(test.layer, pageRenderLayer().layer)));
     });
 
     it.effect("falls back to the transcript when no frame arrives", () => {
@@ -255,6 +435,7 @@ describe("viewAssetModelOutput", () => {
       return Effect.gen(function* () {
         const result = yield* viewAssetModelOutput({
           codingEnabled: true,
+          inputModalities: ["text", "image"],
           input: { assetId: "asset-video" },
           output: videoOutput,
         });
@@ -267,7 +448,7 @@ describe("viewAssetModelOutput", () => {
             note: "Frames could not be loaded; transcript only.",
           },
         });
-      }).pipe(Effect.provide(test.layer));
+      }).pipe(Effect.provide(Layer.merge(test.layer, pageRenderLayer().layer)));
     });
 
     it.effect("keeps the transcript when the frames stage loses access to the asset", () => {
@@ -276,6 +457,7 @@ describe("viewAssetModelOutput", () => {
       return Effect.gen(function* () {
         const result = yield* viewAssetModelOutput({
           codingEnabled: true,
+          inputModalities: ["text", "image"],
           input: { assetId: "asset-video" },
           output: videoOutput,
         });
@@ -289,7 +471,7 @@ describe("viewAssetModelOutput", () => {
           },
         });
         expect(test.frameRequests).toEqual([]);
-      }).pipe(Effect.provide(test.layer));
+      }).pipe(Effect.provide(Layer.merge(test.layer, pageRenderLayer().layer)));
     });
 
     it.effect("passes a video without planned keyframes through as JSON", () => {
@@ -302,13 +484,14 @@ describe("viewAssetModelOutput", () => {
       return Effect.gen(function* () {
         const result = yield* viewAssetModelOutput({
           codingEnabled: true,
+          inputModalities: ["text", "image"],
           input: { assetId: "asset-video" },
           output: transcriptOnly,
         });
 
         expect(result).toStrictEqual({ type: "json", value: transcriptOnly });
         expect(test.frameRequests).toEqual([]);
-      }).pipe(Effect.provide(test.layer));
+      }).pipe(Effect.provide(Layer.merge(test.layer, pageRenderLayer().layer)));
     });
   });
 });

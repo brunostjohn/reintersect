@@ -47,6 +47,11 @@
   "palette_file_label_text": "Text file",
   "palette_file_label_image": "{format} image",
   "palette_file_label_format": "{format} file",
+  "palette_file_part_page": "p. {number}",
+  "palette_file_part_slide": "Slide {number}",
+  "palette_file_part_sheet": "Sheet {label}",
+  "palette_file_part_section": "§ {label}",
+  "palette_file_part_moment": "Moment {label}",
   "palette_agent_chat_context": "Agent chat",
   "palette_untitled_agent_chat": "Untitled chat",
   "palette_answer_link_citation_site": "Link · {siteName}"

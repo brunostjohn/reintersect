@@ -1,0 +1,55 @@
+{
+  "fileName": "MSA Brightwell x Corvid Analytics (signed).pdf",
+  "kind": "pdf",
+  "outline": [
+    {
+      "kind": "section",
+      "number": 1,
+      "label": "1. Parties and effective date",
+      "chars": 255
+    },
+    {
+      "kind": "section",
+      "number": 2,
+      "label": "2. Services",
+      "chars": 204
+    },
+    {
+      "kind": "section",
+      "number": 3,
+      "label": "3. Term and renewal",
+      "chars": 334
+    },
+    {
+      "kind": "section",
+      "number": 4,
+      "label": "4. Fees and payment",
+      "chars": 204
+    },
+    {
+      "kind": "section",
+      "number": 5,
+      "label": "5. Service levels",
+      "chars": 147
+    },
+    {
+      "kind": "section",
+      "number": 6,
+      "label": "6. Data protection",
+      "chars": 126
+    },
+    {
+      "kind": "section",
+      "number": 7,
+      "label": "7. Liability",
+      "chars": 178
+    },
+    {
+      "kind": "section",
+      "number": 8,
+      "label": "8. Governing law",
+      "chars": 219
+    }
+  ],
+  "sample": "[section 1. Parties and effective date]\nMASTER SERVICES AGREEMENT\nThis Master Services Agreement (\"Agreement\") is entered into on 3 March 2026 (the \"Effective Date\") between Brightwell Logistics GmbH, Hafenstrasse 12, Hamburg (\"Client\") and Corvid Analytics Ltd, 4 Mill Lane, Leeds (\"Supplier\").\n\n[section 2. Services]\n2.1 Supplier will provide demand forecasting services for Client's European warehouse network as described in Statement of Work No. 1.\n2.2 Supplier will deliver weekly forecasts every Monday by 09:00 CET.\n\n[section 3. Term and renewal]\n3.1 The initial term is 24 months from the Effective Date, ending on 2 March 2028.\n3.2 The Agreement does not renew automatically. The parties may agree a renewal in writing no later than 90 days before the end of the initial term.\n3.3 Either party may terminate for convenience with 60 days' written notice after the first 12 months.\n\n[section 4. Fees and payment]\n4.1 Client will pay a fixed fee of EUR 18,500 per month, invoiced monthly in arrears.\n4.2 Invoices are payable within 30 days of receipt.\n4.3 Fees increase by 3% on each anniversary of the Effective Date.\n\n[section 5. Service levels]\n5.1 If a weekly forecast is delivered more than 24 hours late, Client receives a service credit of 5% of that month's fee, capped at 20% per month.\n\n[section 6. Data protection]\n6.1 Supplier acts as processor. Personal data is processed only in the EU. The Data Processing Addendum in Schedule 2 applies.\n\n[section 7. Liability]\n7.1 Each party's total liability is capped at the fees paid in the 12 months before the claim. The cap does not apply to breach of confidentiality or data protection obligations.\n\n[section 8. Governing law]\n8.1 This Agreement is governed by the laws of Germany. Courts of Hamburg have exclusive jurisdiction.\nSigned for Client: Katrin Vogel, COO, 3 March 2026\nSigned for Supplier: Oliver Pratt, Managing Director, 3 March 2026"
+}

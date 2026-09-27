@@ -86,6 +86,8 @@ import {
 } from "#schema/video";
 import { DownloadQuerySchema } from "#utils/imageDownload";
 
+const partsWithFilenamesAreFiles = { fieldMimeTypes: [] };
+
 export const AssetApi = HttpApiGroup.make("Assets")
   .add(
     HttpApiEndpoint.get("resolveGif", "/asset/gif")
@@ -109,6 +111,16 @@ export const AssetApi = HttpApiGroup.make("Assets")
       .addError(NotAllowedError)
       .addError(GenericError)
       .addError(NotFoundError)
+      .middleware(OrgMiddleware),
+  )
+  .add(
+    HttpApiEndpoint.get("getFile", "/asset/file/*")
+      .addError(DbError)
+      .addError(S3Error)
+      .addError(NotFoundError)
+      .addError(NotAllowedError)
+      .addError(GenericError)
+      .addError(RateLimitError)
       .middleware(OrgMiddleware),
   );
 
@@ -137,6 +149,7 @@ export const WorkspaceApi = HttpApiGroup.make("Workspaces")
             name: Schema.String,
             logo: Schema.OptionFromUndefinedOr(Multipart.FilesSchema),
           }),
+          partsWithFilenamesAreFiles,
         ),
       )
       .addSuccess(
@@ -161,6 +174,7 @@ export const WorkspaceApi = HttpApiGroup.make("Workspaces")
           Schema.Struct({
             logo: Multipart.FilesSchema,
           }),
+          partsWithFilenamesAreFiles,
         ),
       )
       .addSuccess(
@@ -184,6 +198,7 @@ export const WorkspaceApi = HttpApiGroup.make("Workspaces")
           Schema.Struct({
             image: Multipart.FilesSchema,
           }),
+          partsWithFilenamesAreFiles,
         ),
       )
       .addSuccess(
@@ -242,6 +257,7 @@ export const MemberApi = HttpApiGroup.make("Members")
             image: Schema.OptionFromUndefinedOr(Multipart.FilesSchema),
             subtitle: Schema.OptionFromUndefinedOr(Schema.String),
           }),
+          partsWithFilenamesAreFiles,
         ),
       )
       .addError(PosthogError)
@@ -261,6 +277,7 @@ export const MemberApi = HttpApiGroup.make("Members")
           Schema.Struct({
             image: Multipart.FilesSchema,
           }),
+          partsWithFilenamesAreFiles,
         ),
       )
       .addError(PosthogError)
@@ -284,6 +301,7 @@ export const OnboardingApi = HttpApiGroup.make("Onboarding").add(
           onboardingFlowId: Schema.optional(Schema.UUID),
           image: Schema.OptionFromUndefinedOr(Multipart.FilesSchema),
         }),
+        partsWithFilenamesAreFiles,
       ),
     )
     .addSuccess(UserSchema)
@@ -304,6 +322,7 @@ export const OrganisationApi = HttpApiGroup.make("Organisations")
           name: Schema.OptionFromUndefinedOr(Schema.String),
           logo: Schema.OptionFromUndefinedOr(Multipart.FilesSchema),
         }),
+        partsWithFilenamesAreFiles,
       ),
     ),
   )
@@ -329,6 +348,7 @@ export const TeamApi = HttpApiGroup.make("Teams")
           Schema.Struct({
             banner: Schema.OptionFromUndefinedOr(Multipart.FilesSchema),
           }),
+          partsWithFilenamesAreFiles,
         ),
       )
       .addError(DbError)
@@ -353,6 +373,7 @@ export const CustomEmojiApi = HttpApiGroup.make("CustomEmoji")
             meaning: Schema.OptionFromUndefinedOr(Schema.String),
             file: Multipart.SingleFileSchema,
           }),
+          partsWithFilenamesAreFiles,
         ),
       )
       .addSuccess(Schema.Struct({ id: Schema.String }))
@@ -407,7 +428,12 @@ export const AppStreamApi = HttpApiGroup.make("AppStreams")
   .add(
     HttpApiEndpoint.put("uploadAppStreamAvatar", "/team/:slug/app-streams/:id/avatar")
       .setPath(AppStreamPath)
-      .setPayload(HttpApiSchema.Multipart(Schema.Struct({ avatar: AppStreamImageFile })))
+      .setPayload(
+        HttpApiSchema.Multipart(
+          Schema.Struct({ avatar: AppStreamImageFile }),
+          partsWithFilenamesAreFiles,
+        ),
+      )
       .addSuccess(Schema.Struct({ avatarKey: Schema.String }))
       .addError(S3Error)
       .addError(GenericError),
@@ -427,6 +453,7 @@ export const FileApi = HttpApiGroup.make("Files")
           Schema.Struct({
             file: Multipart.SingleFileSchema,
           }),
+          partsWithFilenamesAreFiles,
         ),
       )
       .addSuccess(
@@ -874,3 +901,22 @@ export const Api = HttpApi.make("Api")
   .add(VideoUploadsApi)
   .add(VideosApi)
   .add(MuxWebhookApi);
+
+export const ClientApi = HttpApi.make("Api")
+  .add(AssetApi)
+  .add(LinkAssetsApi)
+  .add(FileApi)
+  .add(WorkspaceApi)
+  .add(MemberApi)
+  .add(OnboardingApi)
+  .add(OrganisationApi)
+  .add(TeamApi)
+  .add(CustomEmojiApi)
+  .add(AppStreamApi)
+  .add(UserApi)
+  .add(InviteApi)
+  .add(ChatApi)
+  .add(SearchApi)
+  .add(IntegrationApi)
+  .add(VideoUploadsApi)
+  .add(VideosApi);

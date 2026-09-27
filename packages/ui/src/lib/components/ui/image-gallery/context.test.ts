@@ -5,6 +5,7 @@ import { flushSync } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImageGallery } from "./context.svelte.ts";
+import { GalleryDirectory } from "./directory.svelte.ts";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -181,5 +182,210 @@ describe("image gallery registration", () => {
 
     gallery.close();
     expect(gallery.request).toBeUndefined();
+  });
+
+  it("scopes a document's pages to its own viewer session in page order", () => {
+    const gallery = new ImageGallery("read_only");
+    const { element: imageElement } = registerImage(gallery);
+    const card = document.createElement("button");
+    document.body.append(card);
+    const page = (index: number) => ({
+      src: index === 1 ? "" : `https://example.com/page-${index}.png`,
+      alt: `Page ${index + 1}`,
+      width: 600,
+      height: 800,
+    });
+    gallery.attachDocument(() => [page(0), page(1), page(2)])(card);
+    flushSync();
+
+    expect(gallery.images.map((item) => item.element)).toEqual([imageElement]);
+    expect(gallery.images[0]?.scope).toBe("images");
+
+    card.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    const { request } = gallery;
+    expect(request?.scope).toBe(request?.key);
+    expect(gallery.images.map(({ key, alt, element }) => ({ key, alt, element }))).toEqual([
+      { key: request?.key, alt: "Page 1", element: card },
+      { key: `${request?.key}:1`, alt: "Page 2", element: card },
+      { key: `${request?.key}:2`, alt: "Page 3", element: card },
+    ]);
+    expect(gallery.images.every((item) => item.scope === request?.scope)).toBe(true);
+
+    gallery.close();
+    expect(gallery.images.map((item) => item.element)).toEqual([imageElement]);
+  });
+
+  it("carries the card snapshot as the first page placeholder", () => {
+    const gallery = new ImageGallery("read_only");
+    const card = document.createElement("button");
+    document.body.append(card);
+    gallery.attachDocument(() => [
+      {
+        src: "",
+        placeholderSrc: "blob:snapshot",
+        alt: "Page 1",
+        width: 600,
+        height: 800,
+      },
+      { src: "", alt: "Page 2", width: 600, height: 800 },
+    ])(card);
+    card.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    expect(gallery.images.map((item) => item.placeholderSrc)).toEqual(["blob:snapshot", undefined]);
+  });
+
+  it("keeps image sessions scoped to images when a document is registered", () => {
+    const gallery = new ImageGallery("read_only");
+    const card = document.createElement("div");
+    document.body.append(card);
+    gallery.attachDocument(() => [
+      { src: "https://example.com/page-0.png", alt: "Page 1", width: 600, height: 800 },
+    ])(card);
+    const button = document.createElement("button");
+    document.body.append(button);
+    gallery.attach(() => ({
+      src: "https://example.com/image.png",
+      alt: "Image",
+      width: 100,
+      height: 100,
+    }))(button);
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    expect(gallery.request?.scope).toBe("images");
+    expect(gallery.images.map((item) => item.element)).toEqual([button]);
+  });
+});
+
+const documentPages = (fileId: string, count: number) =>
+  globalThis.Array.from({ length: count }, (_, index) => ({
+    src: `https://example.com/${fileId}-${index}.png`,
+    alt: `Page ${index + 1}`,
+    width: 600,
+    height: 800,
+    document: {
+      fileId,
+      fileName: `${fileId}.pdf`,
+      kind: "pdf" as const,
+      page: index,
+      pageCount: count,
+    },
+  }));
+
+const registerDocument = (gallery: ImageGallery, fileId: string, count = 3) => {
+  const card = document.createElement("div");
+  document.body.append(card);
+  const remove = gallery.attachDocument(() => documentPages(fileId, count))(card);
+  flushSync();
+  return { card, remove };
+};
+
+describe("opening a registered file by id", () => {
+  it("opens the 1-based page of a registered document without a click", () => {
+    const gallery = new ImageGallery("read_only");
+    registerImage(gallery);
+    const { card } = registerDocument(gallery, "report");
+
+    expect(gallery.openDocument({ fileId: "report", page: 2 })).toBe(true);
+    expect(gallery.request).toMatchObject({
+      opener: card,
+      keyboard: false,
+      source: "read_only",
+      scope: gallery.request?.key.split(":")[0],
+    });
+    expect(gallery.request?.key.endsWith(":1")).toBe(true);
+    expect(gallery.images.map((item) => item.alt)).toEqual(["Page 1", "Page 2", "Page 3"]);
+  });
+
+  it("opens the first page when no page or an unknown page is asked for", () => {
+    const gallery = new ImageGallery("read_only");
+    registerDocument(gallery, "report");
+
+    expect(gallery.openDocument({ fileId: "report" })).toBe(true);
+    const first = gallery.request?.key;
+    expect(first?.includes(":")).toBe(false);
+
+    gallery.close();
+    expect(gallery.openDocument({ fileId: "report", page: 40 })).toBe(true);
+    expect(gallery.request?.key).toBe(first);
+  });
+
+  it("matches an image by its own file id and reports nothing for an unknown file", () => {
+    const gallery = new ImageGallery("read_only");
+    const button = document.createElement("button");
+    document.body.append(button);
+    gallery.attach(() => ({
+      src: "https://example.com/image.png",
+      alt: "Image",
+      width: 100,
+      height: 100,
+      fileId: "photo",
+    }))(button);
+
+    expect(gallery.openDocument({ fileId: "missing" })).toBe(false);
+    expect(gallery.request).toBeUndefined();
+    expect(gallery.openDocument({ fileId: "photo", page: 1 })).toBe(true);
+    expect(gallery.request).toMatchObject({ opener: button, scope: "images" });
+  });
+
+  it("tracks whether a file is registered as cards mount and unmount", () => {
+    const gallery = new ImageGallery("read_only");
+    expect(gallery.hasFile("report")).toBe(false);
+
+    const { remove } = registerDocument(gallery, "report");
+    expect(gallery.hasFile("report")).toBe(true);
+
+    remove();
+    flushSync();
+    expect(gallery.hasFile("report")).toBe(false);
+  });
+});
+
+describe("gallery motion", () => {
+  it("carries a settle attachment's motion from a click and from openDocument", () => {
+    const gallery = new ImageGallery("agent_chat");
+    const tile = document.createElement("button");
+    document.body.append(tile);
+    gallery.attachDocument(() => documentPages("sample", 2), { motion: "settle" })(tile);
+    flushSync();
+
+    tile.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(gallery.request?.motion).toBe("settle");
+
+    gallery.close();
+    expect(gallery.openDocument({ fileId: "sample", page: 2 })).toBe(true);
+    expect(gallery.request?.motion).toBe("settle");
+  });
+
+  it("zooms by default from a click and from openDocument", () => {
+    const gallery = new ImageGallery("read_only");
+    const { card } = registerDocument(gallery, "report");
+
+    card.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    expect(gallery.request?.motion).toBe("zoom");
+
+    gallery.close();
+    expect(gallery.openDocument({ fileId: "report" })).toBe(true);
+    expect(gallery.request?.motion).toBe("zoom");
+  });
+});
+
+describe("gallery directory", () => {
+  it("locates a file across joined galleries until the gallery leaves", () => {
+    const directory = new GalleryDirectory();
+    const first = new ImageGallery("read_only");
+    const second = new ImageGallery("read_only");
+    directory.join(first);
+    const leave = directory.join(second);
+    registerDocument(second, "report");
+
+    const located = directory.locate({ fileId: "report", page: 3 });
+    expect(located._tag).toBe("Some");
+    if (located._tag === "Some") {
+      expect(located.value.gallery).toBe(second);
+      expect(located.value.item.document?.page).toBe(2);
+    }
+
+    leave();
+    expect(directory.locate({ fileId: "report" })._tag).toBe("None");
   });
 });

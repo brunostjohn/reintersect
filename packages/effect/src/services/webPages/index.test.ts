@@ -97,6 +97,8 @@ const prisma = (calls: Call[], page: WebPageRow | null = PAGE) => {
         source: "readability",
         version: 2,
         truncated: false,
+        summaryShort: "A short page.",
+        summaryText: "A longer summary of the page.",
       }),
       upsert: record("webPageContent.upsert", {}),
       deleteMany: record("webPageContent.deleteMany", { count: 1 }),
@@ -269,7 +271,14 @@ describe("WebPages", () => {
       const content = yield* withPages([], (pages) => pages.readContent(PAGE.id));
 
       expect(content).toStrictEqual(
-        Option.some({ text: "Body", source: "readability", version: 2, truncated: false }),
+        Option.some({
+          text: "Body",
+          source: "readability",
+          version: 2,
+          truncated: false,
+          summaryShort: "A short page.",
+          summaryText: "A longer summary of the page.",
+        }),
       );
     }),
   );

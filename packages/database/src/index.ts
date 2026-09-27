@@ -11,6 +11,7 @@ export {
   AgentTaskKind,
   AgentTaskState,
   FileTransformStatus,
+  FileUploadPartKind,
   ModelProvider,
   PostNotificationPreference,
   TeamNotificationMode,

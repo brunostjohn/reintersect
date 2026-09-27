@@ -61,7 +61,8 @@ export type MemorySourceLinkKind =
   | "decision"
   | "command"
   | "codingSession"
-  | "connector";
+  | "connector"
+  | "document";
 
 export interface RetrievedMemorySource {
   readonly kind: MemorySourceLinkKind;

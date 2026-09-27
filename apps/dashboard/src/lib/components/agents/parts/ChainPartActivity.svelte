@@ -7,14 +7,22 @@
     getSearchToolsActivity,
     getTodoActivity,
     getUpdateTodoStatusActivity,
-    getViewAssetActivity,
     getWorkbenchActivity,
   } from "$lib/components/agents/parts/activity";
+  import {
+    getFindInAssetActivity,
+    getRenderAssetPageActivity,
+    getViewAssetActivity,
+  } from "$lib/components/agents/parts/assetActivity";
   import CreateConnectionActivity from "$lib/components/agents/parts/CreateConnectionActivity.svelte";
   import {
     getListEmojisActivity,
     getLookupEmojiActivity,
   } from "$lib/components/agents/parts/emojiActivity";
+  import {
+    getFindInLinkActivity,
+    getViewLinkActivity,
+  } from "$lib/components/agents/parts/linkActivity";
   import PartActivity from "$lib/components/agents/parts/PartActivity.svelte";
 
   interface Props {
@@ -43,6 +51,14 @@
         return getWorkbenchActivity(part);
       case "tool-ViewAsset":
         return getViewAssetActivity(part);
+      case "tool-FindInAsset":
+        return getFindInAssetActivity(part);
+      case "tool-RenderAssetPage":
+        return getRenderAssetPageActivity(part);
+      case "tool-ViewLink":
+        return getViewLinkActivity(part);
+      case "tool-FindInLink":
+        return getFindInLinkActivity(part);
       case "tool-LookupEmoji":
         return getLookupEmojiActivity(part);
       case "tool-ListEmojis":

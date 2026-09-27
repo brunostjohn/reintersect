@@ -168,6 +168,27 @@ export const STORY_EXCERPT_FILE: FileSearchResult = {
   snippet: [{ text: "…ship the palette behind the flag first, then…", highlighted: false }],
 };
 
+export const STORY_PAGE_MATCH_FILE: FileSearchResult = {
+  ...STORY_PDF_FILE,
+  key: resultKey("file", "upload-pricing"),
+  id: "upload-pricing",
+  title: "pricing-review.pdf",
+  part: { kind: "page", number: 3, label: "Page 3" },
+  snippet: [{ text: "…the team tier moves to annual billing only…", highlighted: false }],
+};
+
+export const STORY_SHEET_MATCH_FILE: FileSearchResult = {
+  ...STORY_IMAGE_FILE,
+  key: resultKey("file", "upload-budget"),
+  id: "upload-budget",
+  title: "q3-budget.xlsx",
+  mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  assetKind: "spreadsheet",
+  caption: null,
+  part: { kind: "sheet", number: 2, label: "Budget" },
+  snippet: [{ text: "Contractors, 42,000, approved", highlighted: false }],
+};
+
 const STORY_LINK_THUMBNAIL = `data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#1f1d2b"/><circle cx="22" cy="24" r="9" fill="#9068f7"/><path d="M0 64 24 38l14 14 10-8 16 20Z" fill="#c2b5fd"/></svg>',
 )}`;

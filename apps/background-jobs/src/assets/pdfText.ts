@@ -1,37 +1,32 @@
-import { Effect, Schema } from "effect";
+import { Array, Effect, Schema } from "effect";
+import { makePart, partsText } from "#assets/derivedPart";
+import { FIGURE_HEAVY_MAX_CHARS } from "#assets/limits";
 import { loadUnpdf } from "#assets/runtimeCheck";
-
-export const PDF_TEXT_MAX_BYTES = 50 * 1024;
-
-export const PDF_TEXT_TRUNCATION_MARKER = "[truncated]";
+import { capExtractedText, capParts, utf8ByteLength } from "#assets/textCap";
 
 export class PdfTextError extends Schema.TaggedError<PdfTextError>()("PdfTextError", {
   message: Schema.String,
 }) {}
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+export const joinPdfPages = (pages: ReadonlyArray<string>) =>
+  capExtractedText(
+    partsText(
+      Array.map(pages, (page, index) => ({ label: String(index + 1), text: page.trim() })),
+      "page",
+    ),
+  );
 
-const TRUNCATION_SUFFIX = `\n${PDF_TEXT_TRUNCATION_MARKER}`;
+export const pdfPagePart = (page: string, index: number) => {
+  const text = page.trim();
 
-const TRUNCATION_BUDGET = PDF_TEXT_MAX_BYTES - encoder.encode(TRUNCATION_SUFFIX).byteLength;
-
-export const utf8Prefix = (bytes: Uint8Array, maxBytes: number) =>
-  decoder.decode(bytes.subarray(0, maxBytes)).replace(/�+$/u, "");
-
-const capPdfText = (text: string) => {
-  const encoded = encoder.encode(text);
-  if (encoded.byteLength <= PDF_TEXT_MAX_BYTES) return text;
-
-  const head = utf8Prefix(encoded, TRUNCATION_BUDGET);
-  const lineEnd = head.lastIndexOf("\n");
-  const kept = lineEnd > 0 ? head.slice(0, lineEnd) : head;
-
-  return `${kept}${TRUNCATION_SUFFIX}`;
+  return makePart({
+    kind: "page",
+    index,
+    label: String(index + 1),
+    text,
+    figureHeavy: text.length < FIGURE_HEAVY_MAX_CHARS,
+  });
 };
-
-const renderPages = (pages: ReadonlyArray<string>) =>
-  pages.map((page, index) => `[page ${index + 1}]\n${page.trim()}`).join("\n\n");
 
 export const extractPdfText = Effect.fn("assets.extractPdfText")(function* (bytes: Uint8Array) {
   const unpdf = yield* loadUnpdf;
@@ -41,12 +36,14 @@ export const extractPdfText = Effect.fn("assets.extractPdfText")(function* (byte
     try: () => unpdf.extractText(new Uint8Array(bytes), { mergePages: false }),
     catch: () => new PdfTextError({ message: "Could not read the PDF text" }),
   });
-  const text = capPdfText(renderPages(extracted.text));
+  const text = joinPdfPages(extracted.text);
+  const parts = capParts(Array.map(extracted.text, pdfPagePart));
 
   yield* Effect.annotateCurrentSpan({
     "asset.pdf.pages": extracted.totalPages,
-    "asset.pdf.text_bytes": encoder.encode(text).byteLength,
+    "asset.pdf.parts": parts.length,
+    "asset.pdf.text_bytes": utf8ByteLength(text),
   });
 
-  return { text, pages: extracted.totalPages };
+  return { text, parts, pageCount: extracted.totalPages };
 });

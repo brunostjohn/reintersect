@@ -48,4 +48,5 @@ export const ReintersectFileUploadPayloadSchema = HttpApiSchema.Multipart(
     name: ReintersectNonBlankStringSchema,
     mimeType: ReintersectMimeTypeSchema,
   }),
+  { fieldMimeTypes: [] },
 ).annotations(reintersectApiStrictAnnotations);

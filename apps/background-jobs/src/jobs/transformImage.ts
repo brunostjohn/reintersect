@@ -14,6 +14,7 @@ import {
 import { createJob } from "#lib/jobs/index";
 import { CustomEmojiCaptionScheduler } from "#services/customEmojiCaptionScheduling";
 import { deriveEmojiColourMap } from "#services/emojiColours";
+import { SearchSyncScheduler } from "#services/searchSync";
 import { VideoMedia } from "#services/videoMedia";
 
 const TRANSFORM_IMAGE_CONCURRENCY = 2;
@@ -29,6 +30,7 @@ export const TransformImage = createJob({
     const s3 = yield* S3Service;
     const imageTransform = yield* ImageTransform;
     const captions = yield* CustomEmojiCaptionScheduler;
+    const searchSync = yield* SearchSyncScheduler;
     const videoMedia = yield* VideoMedia;
 
     yield* Effect.annotateCurrentSpan({
@@ -59,6 +61,7 @@ export const TransformImage = createJob({
       colourMap: (source: Uint8Array) =>
         deriveEmojiColourMap(source).pipe(Effect.provideService(ImageTransform, imageTransform)),
       scheduleEmojiCaption: captions.scheduleCaption,
+      scheduleAssetSync: searchSync.scheduleAssetSync,
       target,
     });
   }),

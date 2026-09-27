@@ -13,6 +13,8 @@ export interface MessageAttachmentView {
   readonly width?: number;
   readonly height?: number;
   readonly blurhash?: string;
+  readonly pageCount?: number;
+  readonly renderedPageCount?: number;
   readonly animated?: boolean;
 }
 
@@ -46,6 +48,8 @@ const persistedViews = (
             width: fileUpload.width ?? undefined,
             height: fileUpload.height ?? undefined,
             blurhash: fileUpload.blurhash ?? undefined,
+            pageCount: fileUpload.pageCount ?? undefined,
+            renderedPageCount: fileUpload.renderedPageCount ?? undefined,
             animated: fileUpload.imageAnimated ?? undefined,
           },
         ],

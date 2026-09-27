@@ -13,14 +13,22 @@ import {
   getTodoActivity,
   getToolUsage,
   getUpdateTodoStatusActivity,
-  getViewAssetActivity,
   getWebSearchActivity,
   getWorkbenchActivity,
 } from "$lib/components/agents/parts/activity";
 import {
+  getFindInAssetActivity,
+  getRenderAssetPageActivity,
+  getViewAssetActivity,
+} from "$lib/components/agents/parts/assetActivity";
+import {
   getListEmojisActivity,
   getLookupEmojiActivity,
 } from "$lib/components/agents/parts/emojiActivity";
+import {
+  getFindInLinkActivity,
+  getViewLinkActivity,
+} from "$lib/components/agents/parts/linkActivity";
 
 const workbenchPart = (state: string, thought: string | undefined = "Inspect the data") =>
   ({
@@ -46,7 +54,11 @@ const multiExecutePart = (state: string, tools: { tool_slug: string }[]) =>
     input: { tools },
   }) as unknown as Parameters<typeof getMultiExecuteToolSlugs>[0];
 
-const viewAssetPart = (state: string, fileName = "deck.pdf") =>
+const viewAssetPart = (
+  state: string,
+  fileName = "deck.pdf",
+  view: Record<string, unknown> = { delivery: "native" },
+) =>
   ({
     type: "tool-ViewAsset",
     state,
@@ -59,11 +71,66 @@ const viewAssetPart = (state: string, fileName = "deck.pdf") =>
             fileName,
             mediaCategory: "pdf",
             fileSize: 2048,
-            delivery: "native",
             url: "https://app.reintersect.com/files/tz9wq3k1m7x5c0bd82jvhr4n",
+            ...view,
           }
         : undefined,
   }) as unknown as Parameters<typeof getViewAssetActivity>[0];
+
+const findInAssetPart = (state: string, resultCount = 2) =>
+  ({
+    type: "tool-FindInAsset",
+    state,
+    toolCallId: "find-1",
+    input: { assetId: "tz9wq3k1m7x5c0bd82jvhr4n", query: "revenue" },
+    output:
+      state === "output-available"
+        ? {
+            fileName: "report.pdf",
+            results: Array.from({ length: resultCount }, (_, index) => ({
+              kind: "page",
+              number: index + 1,
+              label: String(index + 1),
+              excerpt: "Revenue grew",
+            })),
+          }
+        : undefined,
+  }) as unknown as Parameters<typeof getFindInAssetActivity>[0];
+
+const PAGE_URL = "https://www.example.com/guides/pricing";
+
+const viewLinkPart = (state: string, view: Record<string, unknown> = { delivery: "text" }) =>
+  ({
+    type: "tool-ViewLink",
+    state,
+    toolCallId: "view-link-1",
+    input: { url: PAGE_URL },
+    output: state === "output-available" ? { url: PAGE_URL, ...view } : undefined,
+  }) as unknown as Parameters<typeof getViewLinkActivity>[0];
+
+const findInLinkPart = (state: string, title?: string) =>
+  ({
+    type: "tool-FindInLink",
+    state,
+    toolCallId: "find-link-1",
+    input: { url: PAGE_URL, query: "annual billing" },
+    output:
+      state === "output-available"
+        ? { url: PAGE_URL, ...(title && { title }), matches: [] }
+        : undefined,
+  }) as unknown as Parameters<typeof getFindInLinkActivity>[0];
+
+const renderAssetPagePart = (state: string) =>
+  ({
+    type: "tool-RenderAssetPage",
+    state,
+    toolCallId: "render-1",
+    input: { assetId: "tz9wq3k1m7x5c0bd82jvhr4n", page: 4 },
+    output:
+      state === "output-available"
+        ? { fileName: "report.pdf", page: 4, pageCount: 12, delivery: "native" }
+        : undefined,
+  }) as unknown as Parameters<typeof getRenderAssetPageActivity>[0];
 
 const lookedUpEmoji = (name: string) => ({
   reference: `:${name}:`,
@@ -262,7 +329,7 @@ describe("getViewAssetActivity", () => {
     const part = viewAssetPart("output-available", "demo.mp4");
     const videoPart = {
       ...part,
-      output: { ...part.output, video: { durationMs: 65_000 } },
+      output: { ...part.output, video: { durationMs: 65_000, fromMs: 0, toMs: 65_000 } },
     } as unknown as Parameters<typeof getViewAssetActivity>[0];
 
     expect(getViewAssetActivity(videoPart)).toEqual({
@@ -271,10 +338,162 @@ describe("getViewAssetActivity", () => {
     });
   });
 
+  it.each([
+    [{ durationMs: 180_000, fromMs: 42_000, toMs: 90_000 }, "Viewed 0:42 to 1:30 of demo.mp4."],
+    [{ durationMs: 180_000, fromMs: 0, toMs: 60_000 }, "Viewed 0:00 to 1:00 of demo.mp4."],
+    [{ durationMs: 180_000, fromMs: 120_000 }, "Viewed 2:00 to 3:00 of demo.mp4."],
+    [{ fromMs: 0 }, "Read the transcript of demo.mp4."],
+  ])("names the stretch of a video transcript that was read", (video, label) => {
+    const part = viewAssetPart("output-available", "demo.mp4");
+    const videoPart = {
+      ...part,
+      output: { ...part.output, video },
+    } as unknown as Parameters<typeof getViewAssetActivity>[0];
+
+    expect(getViewAssetActivity(videoPart).label).toBe(label);
+  });
+
   it("reports a failed view", () => {
     expect(getViewAssetActivity(viewAssetPart("output-error")).label).toBe(
       "Couldn't view the attachment.",
     );
+  });
+
+  it.each([
+    [{ delivery: "outline" }, "Opened the outline of report.pdf."],
+    [
+      { delivery: "text", range: { kind: "page", from: 3, to: 5 } },
+      "Viewed pages 3–5 of report.pdf.",
+    ],
+    [{ delivery: "text", range: { kind: "page", from: 4, to: 4 } }, "Viewed page 4 of report.pdf."],
+    [
+      { delivery: "text", range: { kind: "slide", from: 2, to: 2 } },
+      "Viewed slide 2 of report.pdf.",
+    ],
+    [
+      { delivery: "text", range: { kind: "sheet", from: 1, to: 1, label: "Revenue" } },
+      "Viewed the Revenue sheet of report.pdf.",
+    ],
+    [
+      {
+        delivery: "text",
+        range: { kind: "sheet", from: 1, to: 1, label: "Revenue", rows: { from: 2, to: 50 } },
+      },
+      "Viewed rows 2–50 of report.pdf.",
+    ],
+    [
+      { delivery: "text", range: { kind: "section", from: 3, to: 3, label: "Pricing" } },
+      "Viewed the Pricing section of report.pdf.",
+    ],
+    [
+      { delivery: "text", range: { kind: "segment", from: 3, to: 3, label: "2:05" } },
+      "Viewed 2:05 of report.pdf.",
+    ],
+    [
+      { delivery: "text", range: { kind: "segment", from: 2, to: 4 } },
+      "Viewed 3 moments from report.pdf.",
+    ],
+  ])("names the part of the file that was read", (view, label) => {
+    expect(getViewAssetActivity(viewAssetPart("output-available", "report.pdf", view)).label).toBe(
+      label,
+    );
+  });
+});
+
+describe("getFindInAssetActivity", () => {
+  it("names the query while searching", () => {
+    expect(getFindInAssetActivity(findInAssetPart("input-available"))).toEqual({
+      icon: { type: "search" },
+      label: "Searching an attachment for revenue…",
+    });
+  });
+
+  it("counts the places found once settled", () => {
+    expect(getFindInAssetActivity(findInAssetPart("output-available")).label).toBe(
+      "Found 2 places in report.pdf.",
+    );
+    expect(getFindInAssetActivity(findInAssetPart("output-available", 0)).label).toBe(
+      "Found nothing in report.pdf.",
+    );
+  });
+
+  it("reports a failed search", () => {
+    expect(getFindInAssetActivity(findInAssetPart("output-error")).label).toBe(
+      "Couldn't search the attachment.",
+    );
+  });
+});
+
+describe("getViewLinkActivity", () => {
+  it("names the page's host while it is being read", () => {
+    expect(getViewLinkActivity(viewLinkPart("input-streaming")).label).toBe("Reading a page…");
+    expect(getViewLinkActivity(viewLinkPart("input-available"))).toEqual({
+      icon: { type: "globe" },
+      label: "Reading www.example.com…",
+    });
+  });
+
+  it.each([
+    [{ delivery: "text", title: "Pricing guide" }, "Read Pricing guide."],
+    [{ delivery: "text" }, "Read www.example.com."],
+    [{ delivery: "outline", title: "Pricing guide" }, "Read the outline of Pricing guide."],
+    [
+      { delivery: "text", title: "Pricing guide", range: { from: 2, to: 2 } },
+      "Read part 2 of Pricing guide.",
+    ],
+    [
+      { delivery: "text", title: "Pricing guide", range: { from: 2, to: 4 } },
+      "Read parts 2–4 of Pricing guide.",
+    ],
+    [{ delivery: "unsupported", title: "Pricing guide" }, "Couldn't read Pricing guide."],
+  ])("names what was read once settled", (view, label) => {
+    expect(getViewLinkActivity(viewLinkPart("output-available", view)).label).toBe(label);
+  });
+
+  it("reports a failed or declined read", () => {
+    expect(getViewLinkActivity(viewLinkPart("output-error")).label).toBe("Couldn't read the page.");
+    expect(getViewLinkActivity(viewLinkPart("output-denied")).label).toBe(
+      "You declined to read the page.",
+    );
+  });
+});
+
+describe("getFindInLinkActivity", () => {
+  it("names the page and the query while searching", () => {
+    expect(getFindInLinkActivity(findInLinkPart("input-streaming")).label).toBe(
+      "Searching a page…",
+    );
+    expect(getFindInLinkActivity(findInLinkPart("input-available"))).toEqual({
+      icon: { type: "search" },
+      label: "Searching www.example.com for “annual billing”…",
+    });
+  });
+
+  it("names the page by its title once settled, else by its host", () => {
+    expect(getFindInLinkActivity(findInLinkPart("output-available", "Pricing guide")).label).toBe(
+      "Searched Pricing guide for “annual billing”.",
+    );
+    expect(getFindInLinkActivity(findInLinkPart("output-available")).label).toBe(
+      "Searched www.example.com for “annual billing”.",
+    );
+  });
+
+  it("reports a failed search", () => {
+    expect(getFindInLinkActivity(findInLinkPart("output-error")).label).toBe(
+      "Couldn't search the page.",
+    );
+  });
+});
+
+describe("getRenderAssetPageActivity", () => {
+  it("names the page once it has been looked at", () => {
+    expect(getRenderAssetPageActivity(renderAssetPagePart("input-available")).label).toBe(
+      "Looking at a page of an attachment…",
+    );
+    expect(getRenderAssetPageActivity(renderAssetPagePart("output-available"))).toEqual({
+      icon: { type: "camera" },
+      label: "Looked at page 4 of report.pdf.",
+    });
   });
 });
 
@@ -715,6 +934,13 @@ const EVERY_STEP_LABEL = [
       activity: getWorkbenchActivity(workbenchPart(state, undefined)),
     },
     { name: `viewAsset.${state}`, activity: getViewAssetActivity(viewAssetPart(state)) },
+    { name: `findInAsset.${state}`, activity: getFindInAssetActivity(findInAssetPart(state)) },
+    { name: `viewLink.${state}`, activity: getViewLinkActivity(viewLinkPart(state)) },
+    { name: `findInLink.${state}`, activity: getFindInLinkActivity(findInLinkPart(state)) },
+    {
+      name: `renderAssetPage.${state}`,
+      activity: getRenderAssetPageActivity(renderAssetPagePart(state)),
+    },
     { name: `lookupEmoji.${state}`, activity: getLookupEmojiActivity(lookupEmojiPart(state)) },
     {
       name: `lookupEmoji.many.${state}`,

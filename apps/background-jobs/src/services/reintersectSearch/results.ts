@@ -15,6 +15,7 @@ import { actorIdentity, appUrl, userDisplayName } from "@reintersect/effect/util
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, pipe, Schema } from "effect";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
+import { collapseFileHits, fileIdOfHit } from "#services/reintersectSearch/fileHits";
 import { makeFileResultHydrator } from "#services/reintersectSearch/fileResults";
 import { byId, circleContext, excerpt } from "#services/reintersectSearch/format";
 
@@ -26,6 +27,7 @@ const FormattedHit = Schema.Struct({
   ocrText: Schema.optional(Schema.String),
   summary: Schema.optional(Schema.String),
   summaryWithoutMarkdown: Schema.optional(Schema.String),
+  text: Schema.optional(Schema.String),
 });
 
 const IndexedSearchHit = Schema.Struct({
@@ -39,8 +41,13 @@ const IndexedSearchHit = Schema.Struct({
   decidedAt: Schema.optional(Schema.Number),
   description: Schema.optional(Schema.NullOr(Schema.String)),
   emoji: Schema.optional(Schema.String),
+  fileUploadId: Schema.optional(Schema.String),
+  kind: Schema.optional(Schema.String),
+  label: Schema.optional(Schema.String),
   name: Schema.optional(Schema.String),
+  number: Schema.optional(Schema.Number),
   slug: Schema.optional(Schema.String),
+  startMs: Schema.optional(Schema.Number),
   subtitle: Schema.optional(Schema.String),
   summary: Schema.optional(Schema.String),
   summaryWithoutMarkdown: Schema.optional(Schema.String),
@@ -149,7 +156,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
     const repliesById = byId(resolvedReplies);
 
     return pipe(
-      hits,
+      collapseFileHits(hits),
       Array.filterMap(
         (hit): Option.Option<ReintersectSearchResult> =>
           Match.value(hit._federation.indexUid).pipe(
@@ -275,7 +282,9 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
                 })),
               ),
             ),
-            Match.when("assets", () => HashMap.get(filesById, hit.id)),
+            Match.whenOr("assets", "assetParts", () =>
+              Option.flatMap(fileIdOfHit(hit), (id) => HashMap.get(filesById, id)),
+            ),
             Match.orElse(() => Option.none()),
           ),
       ),

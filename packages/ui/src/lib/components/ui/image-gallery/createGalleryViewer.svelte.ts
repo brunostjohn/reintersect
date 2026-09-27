@@ -6,8 +6,31 @@ import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { toast } from "svelte-sonner";
 import { getImageGalleryAnalytics, reportImageGalleryOutcome } from "./analytics.ts";
-import { galleryImageLoadWindow, hasImageDimensions, prepareGalleryImage } from "./dimensions.ts";
-import { gallerySlide, reconcileGalleryImages, sameGallerySlide } from "./slides.ts";
+import { bindCornerMorph } from "./cornerMorph.ts";
+import {
+  galleryImageLoadWindow,
+  hasImageDimensions,
+  needsPreparation,
+  prepareGalleryImage,
+} from "./dimensions.ts";
+import { returnFocus } from "./focus.ts";
+import { bindLightboxAttribute } from "./lightboxAttribute.ts";
+import { bindGalleryKeys, visibleSlideIndex } from "./navigation.ts";
+import { bindSettleMotion } from "./settleMotion.ts";
+import {
+  bindCroppedThumbBounds,
+  bindDomSlides,
+  bindPlaceholderVisibility,
+  revealWhenDecoded,
+} from "./slideContent.ts";
+import {
+  gallerySlide,
+  reconcileGalleryImages,
+  revealsPlaceholder,
+  sameGallerySlide,
+  sameSlideView,
+} from "./slides.ts";
+import { galleryOptions, softenReducedMotion } from "./viewerOptions.ts";
 
 class ViewerLoadError extends Schema.TaggedError<ViewerLoadError>()("ViewerLoadError", {}) {}
 
@@ -20,13 +43,22 @@ interface UseGalleryViewerOptions {
   onchange: (index: number) => void;
 }
 
+interface ViewerSession {
+  closeRequested: boolean;
+  keyboardFocus: boolean;
+  opener: HTMLElement;
+  reportedZoom: boolean;
+  domSlides?: ReturnType<typeof bindDomSlides>;
+}
+
 export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
   const { onclose } = options;
   const images = $derived(options.images);
   const request = $derived(options.request);
   const analytics = getImageGalleryAnalytics();
   const reportedFailures = new SvelteSet<string>();
-  const session = {
+  const documentSession = untrack(() => request.scope !== "images");
+  const session: ViewerSession = {
     closeRequested: false,
     keyboardFocus: untrack(() => request.keyboard),
     opener: untrack(() => request.opener),
@@ -38,6 +70,7 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
   let thumbnailKey = $state(untrack(() => request.key));
   let sessionImages = $state.raw<readonly GalleryItem[]>([]);
   let ready = $state(false);
+  let uiVisible = $state(false);
   let zoomed = $state(false);
   const sourceImages = $derived(
     reconcileGalleryImages(
@@ -45,12 +78,22 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
       untrack(() => sessionImages),
     ),
   );
-  const activeImage = $derived(sessionImages.find((image) => image.key === activeKey));
+  const activeImage = $derived(
+    sessionImages.find((image) => image.key === activeKey) ??
+      images.find((image) => image.key === activeKey),
+  );
   const activeIndex = $derived(images.findIndex((image) => image.key === activeKey));
+  const pending = $derived(
+    activeImage !== undefined &&
+      !activeImage.failed &&
+      activeImage.content !== "dom" &&
+      (activeImage.src === "" || !hasImageDimensions(activeImage)),
+  );
 
   const reportImageFailure = (key: string) => {
     if (reportedFailures.has(key)) return;
     reportedFailures.add(key);
+    if (documentSession) return;
     reportImageGalleryOutcome(analytics, {
       event: "image_gallery_failed",
       properties: { source: request.source, reason: "image_load" },
@@ -73,25 +116,19 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
       ? activeElement
       : activeElement?.querySelector<HTMLElement>("button");
     const opener = session.opener.isConnected ? session.opener : activeButton;
-    if (!opener?.isConnected) return;
-
-    if (!session.keyboardFocus) {
-      opener.dataset.galleryPointerFocus = "";
-      const clear = () => {
-        delete opener.dataset.galleryPointerFocus;
-        opener.removeEventListener("blur", clear);
-        opener.removeEventListener("keydown", clear);
-      };
-      opener.addEventListener("blur", clear, { once: true });
-      opener.addEventListener("keydown", clear, { once: true });
-    }
-
-    opener.focus({ preventScroll: true });
+    if (opener?.isConnected) returnFocus({ opener, keyboard: session.keyboardFocus });
   };
 
   const handleDestroy = () => {
     viewer = undefined;
     onclose();
+  };
+
+  const thumbnailFor = (slideIndex: number) => {
+    const image = sessionImages[slideIndex];
+    if (image?.document) return image.element;
+
+    return image?.element.querySelector("img") ?? undefined;
   };
 
   const initialize = (PhotoSwipe: typeof PhotoSwipeInstance) => {
@@ -101,89 +138,51 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
     if (index < 0) return onclose();
 
     sessionImages = images;
-    const pswp = new PhotoSwipe({
-      appendToEl: container,
-      dataSource: sessionImages.map(gallerySlide),
-      index,
-      mainClass: "image-gallery",
-      loop: true,
-      arrowPrev: false,
-      arrowNext: false,
-      zoom: false,
-      close: false,
-      counter: false,
-      allowPanToNext: false,
-      trapFocus: false,
-      returnFocus: false,
-      escKey: false,
-      imageClickAction: "zoom",
-      bgClickAction: "close",
-      doubleTapAction: "zoom",
-      secondaryZoomLevel: (levels) => Math.max(1, levels.fit * 2),
-      maxZoomLevel: (levels) => Math.max(2, levels.fit * 4),
-      bgOpacity: 0.98,
-      preload: [1, 1],
-      padding: { top: 72, bottom: options.showCaption ? 128 : 88, left: 16, right: 16 },
-      errorMsg: m.ui_gallery_could_not_load_image(),
-      showHideAnimationType: "zoom",
-    });
+    const pswp = new PhotoSwipe(
+      galleryOptions({
+        container,
+        dataSource: sessionImages.map(gallerySlide),
+        index,
+        loop: !documentSession,
+        showCaption: options.showCaption,
+        motion: untrack(() => request.motion ?? "zoom"),
+      }),
+    );
+    softenReducedMotion(pswp);
+    if (request.motion === "settle") bindSettleMotion({ pswp, opener: request.opener });
 
-    pswp.on("contentAppendImage", ({ content }) => {
-      if (!content.isLoading() && content.placeholder?.element) {
-        content.placeholder.element.style.visibility = "hidden";
-      }
-    });
-    pswp.on("loadComplete", ({ content }) => {
-      if (content.element?.isConnected && !content.isDecoding && content.placeholder?.element) {
-        content.placeholder.element.style.visibility = "hidden";
-      }
-    });
-    pswp.on("contentResize", ({ content, width, height }) => {
-      const placeholder = content.placeholder?.element;
-      if (placeholder && width > 0 && height > 0) {
-        placeholder.style.aspectRatio = `${width} / ${height}`;
-      }
-    });
+    bindPlaceholderVisibility(pswp);
     pswp.addFilter(
       "thumbEl",
-      (element, _data, slideIndex) =>
-        sessionImages[slideIndex]?.element.querySelector("img") ?? element ?? request.opener,
+      (element, _data, slideIndex) => thumbnailFor(slideIndex) ?? element ?? request.opener,
     );
-    pswp.on("keydown", (event) => {
-      if (event.originalEvent.key === "Tab") event.preventDefault();
-      const key = event.originalEvent;
-      if (
-        sessionImages.length === 2 &&
-        !zoomed &&
-        !key.altKey &&
-        !key.ctrlKey &&
-        !key.metaKey &&
-        !key.shiftKey &&
-        (key.key === "ArrowLeft" || key.key === "ArrowRight")
-      ) {
-        event.preventDefault();
-        key.preventDefault();
-        pswp.goTo(1 - pswp.currIndex);
-      }
+    const thumbnail = (slideIndex: number) => thumbnailFor(slideIndex) ?? request.opener;
+    bindCroppedThumbBounds({ pswp, thumbnail });
+    bindCornerMorph({ pswp, thumbnail });
+    bindLightboxAttribute(pswp);
+    session.domSlides = bindDomSlides(pswp);
+    bindGalleryKeys({ pswp, count: () => sessionImages.length, zoomed: () => zoomed });
+    pswp.on("openingAnimationStart", () => {
+      uiVisible = true;
+    });
+    pswp.on("closingAnimationStart", () => {
+      uiVisible = false;
     });
     pswp.on("openingAnimationEnd", () => {
       ready = true;
+      galleryImageLoadWindow(sessionImages, pswp.currIndex).forEach((image) => {
+        image.requestThumbnail?.();
+      });
       if (session.closeRequested) return pswp.close();
+      if (documentSession) return;
       reportImageGalleryOutcome(analytics, {
         event: "image_gallery_opened",
         properties: { source: request.source, image_count: images.length },
       });
     });
-    pswp.on("moveMainScroll", ({ x, dragging }) => {
-      const offset = dragging
-        ? (pswp.mainScroll.getCurrSlideX() - x) / pswp.mainScroll.slideWidth
-        : 0;
-      const count = sessionImages.length;
-      const position = Math.round(pswp.potentialIndex + offset);
-      const visibleIndex = pswp.canLoop()
-        ? ((position % count) + count) % count
-        : Math.max(0, Math.min(count - 1, position));
-      const key = sessionImages[visibleIndex]?.key;
+    pswp.on("moveMainScroll", (scroll) => {
+      const key =
+        sessionImages[visibleSlideIndex({ pswp, scroll, count: sessionImages.length })]?.key;
       if (key) thumbnailKey = key;
     });
     pswp.on("change", () => {
@@ -194,7 +193,7 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
       activeKey = key;
       if (sessionImages[pswp.currIndex]?.failed || pswp.currSlide?.content.isError())
         reportImageFailure(key);
-      if (!ready) return;
+      if (!ready || documentSession) return;
       reportImageGalleryOutcome(analytics, {
         event: "image_gallery_navigated",
         properties: { source: request.source, image_count: images.length },
@@ -204,6 +203,7 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
       if (slide.isActive) zoomed = slide.currZoomLevel > slide.zoomLevels.fit;
       if (session.reportedZoom || slide.currZoomLevel <= slide.zoomLevels.fit) return;
       session.reportedZoom = true;
+      if (documentSession) return;
       reportImageGalleryOutcome(analytics, {
         event: "image_gallery_zoomed",
         properties: { source: request.source },
@@ -237,11 +237,16 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
         Effect.match({
           onSuccess: ({ default: PhotoSwipe }) => initialize(PhotoSwipe),
           onFailure: () => {
-            toast.error(m.ui_gallery_could_not_open_viewer());
-            reportImageGalleryOutcome(analytics, {
-              event: "image_gallery_failed",
-              properties: { source: request.source, reason: "viewer_load" },
-            });
+            if (documentSession) {
+              toast.error(m.ui_gallery_could_not_open_document_viewer());
+              request.onfailure?.("viewer_load");
+            } else {
+              toast.error(m.ui_gallery_could_not_open_viewer());
+              reportImageGalleryOutcome(analytics, {
+                event: "image_gallery_failed",
+                properties: { source: request.source, reason: "viewer_load" },
+              });
+            }
             onclose();
           },
         }),
@@ -255,6 +260,7 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
       viewer = undefined;
       activeViewer?.off("destroy", handleDestroy);
       activeViewer?.destroy();
+      session.domSlides?.dispose();
     };
   });
 
@@ -277,12 +283,43 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
       activeKey = targetImage.key;
       thumbnailKey = targetImage.key;
     }
-    pswp.options.dataSource = next.map(gallerySlide);
-    pswp.goTo(target);
+    const slides = next.map(gallerySlide);
+    pswp.options.dataSource = slides;
+    if (target !== pswp.currIndex) pswp.goTo(target);
     changed.forEach((index) => {
-      pswp.refreshSlideContent(index);
+      const previous = known[index];
+      const before = previous && gallerySlide(previous);
+      const after = slides[index];
+      if (before && after && sameSlideView(before, after)) return;
+      if (before && after && revealsPlaceholder(before, after)) {
+        revealWhenDecoded({
+          pswp,
+          index,
+          data: after,
+          current: () => viewer === pswp && sessionImages[index]?.src === after.src,
+        });
+        return;
+      }
+
+      session.domSlides?.refresh(index);
     });
   };
+
+  const applyPrepared = (loaded: GalleryItem) => {
+    if (loaded.failed && loaded.key === activeKey) reportImageFailure(loaded.key);
+    if (!(viewer && ready)) return;
+
+    updateImages(
+      sessionImages.map((item) =>
+        item.key === loaded.key && item.src === loaded.src ? loaded : item,
+      ),
+    );
+  };
+
+  const prepare = (image: GalleryItem) =>
+    prepareGalleryImage(image).pipe(
+      Effect.tap((loaded) => Effect.sync(() => applyPrepared(loaded))),
+    );
 
   $effect(() => {
     const currentImages = sourceImages;
@@ -299,26 +336,14 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
     const currentActiveIndex = currentSourceImages.findIndex(
       (image) => image.key === currentActiveKey,
     );
-    const pending = galleryImageLoadWindow(currentSourceImages, currentActiveIndex).filter(
-      (image) => !hasImageDimensions(image),
+    const unprepared = galleryImageLoadWindow(currentSourceImages, currentActiveIndex).filter(
+      needsPreparation,
     );
-    if (pending.length === 0) return;
+    if (unprepared.length === 0) return;
 
-    const prepare = (image: GalleryItem) =>
-      prepareGalleryImage(image).pipe(
-        Effect.tap((loaded) =>
-          Effect.sync(() => {
-            updateImages(
-              sessionImages.map((item) =>
-                item.key === loaded.key && item.src === loaded.src ? loaded : item,
-              ),
-            );
-            if (loaded.failed && loaded.key === activeKey) reportImageFailure(loaded.key);
-          }),
-        ),
-      );
-
-    return Effect.runCallback(Effect.forEach(pending, prepare, { concurrency: 3, discard: true }));
+    return untrack(() =>
+      Effect.runCallback(Effect.forEach(unprepared, prepare, { concurrency: 3, discard: true })),
+    );
   });
 
   return {
@@ -333,6 +358,12 @@ export const createGalleryViewer = (options: UseGalleryViewerOptions) => {
     },
     get ready() {
       return ready;
+    },
+    get uiVisible() {
+      return uiVisible;
+    },
+    get pending() {
+      return pending;
     },
     get zoomed() {
       return zoomed;

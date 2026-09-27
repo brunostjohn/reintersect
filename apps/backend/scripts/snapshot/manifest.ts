@@ -115,8 +115,10 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "MemberAgentConversationCodingCommandEnvironment",
   "MemberAgentConversationCodingCommandOutputChunk",
   "FileUploadDerivative",
+  "fileUploadParts",
   "WebPage",
   "WebPageContent",
+  "webPageContentParts",
   "WebFavicon",
   "VideoAssetTranscriptCue",
 ]);

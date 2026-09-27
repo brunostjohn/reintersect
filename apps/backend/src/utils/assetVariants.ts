@@ -1,17 +1,20 @@
 import type { FileUpload } from "@reintersect/database";
 import { NotFoundError } from "@reintersect/effect/errors";
 import {
+  attachmentPageVariantKey,
   attachmentVariantKey,
   entityVariantKey,
   IMAGE_VARIANT_FORMATS,
   type ImageVariantFormat,
-  isRasterImageMimeType,
+  isTransformableFile,
+  isTransformableMimeType,
   LADDER_REVISION,
   type PlannedVariant,
+  planPageVariants,
   planVariants,
   selectVariant,
 } from "@reintersect/effect/imageVariants";
-import { Effect, Either, Match, Option, pipe, Schema } from "effect";
+import { Array, Effect, Either, Match, Option, pipe, Schema } from "effect";
 
 const VARIANT_BUCKET = "aphrodite";
 
@@ -24,6 +27,9 @@ export const VariantSelectorSchema = Schema.Struct({
   format: Schema.propertySignature(Schema.Literal(...IMAGE_VARIANT_FORMATS)).pipe(
     Schema.fromKey("f"),
   ),
+  page: Schema.optional(Schema.NumberFromString.pipe(Schema.int(), Schema.nonNegative())).pipe(
+    Schema.fromKey("p"),
+  ),
 });
 
 export type VariantSelector = typeof VariantSelectorSchema.Type;
@@ -32,9 +38,15 @@ export const requestedVariantSelector = Effect.fn("asset.requestedVariantSelecto
   query: string | undefined,
 ) {
   const params = new URLSearchParams(query);
-  const requested = { w: params.get("w"), f: params.get("f") };
+  const page = params.get("p");
+  const requested = {
+    w: params.get("w"),
+    f: params.get("f"),
+    ...(page === null ? {} : { p: page }),
+  };
 
-  if (requested.w === null && requested.f === null) return Option.none<VariantSelector>();
+  if (requested.w === null && requested.f === null && page === null)
+    return Option.none<VariantSelector>();
 
   const selector = yield* Schema.decodeUnknown(VariantSelectorSchema)(requested).pipe(
     Effect.catchTag("ParseError", () =>
@@ -51,7 +63,9 @@ interface ResolveAttachmentVariantOptions {
     | "id"
     | "bucket"
     | "objectUrl"
+    | "fileName"
     | "mimeType"
+    | "renderedPageCount"
     | "width"
     | "imageAnimated"
     | "transformStatus"
@@ -106,18 +120,46 @@ export const resolveAttachmentVariant = ({
     );
   }
 
+  const ladder = (requested: VariantSelector) =>
+    Match.value(fileUpload).pipe(
+      Match.when({ transformStatus: "Completed", transformRevision: LADDER_REVISION }, () =>
+        Option.getOrElse(ladderRung(requested), () => original(false)),
+      ),
+      Match.when({ transformStatus: "Skipped" }, () => original(false)),
+      Match.orElse(() => original(true)),
+    );
+
+  const renderedPage = (requested: VariantSelector, page: number) => {
+    const plan = planPageVariants();
+    const { width, format } = pipe(
+      selectVariant({ plan, width: requested.width, format: requested.format }),
+      Option.orElse(() => Array.findLast(plan, (variant) => variant.width <= requested.width)),
+      Option.getOrElse(() => Array.headNonEmpty(plan)),
+    );
+
+    return {
+      key: attachmentPageVariantKey({ orgId, fileUploadId: fileUpload.id, page, width, format }),
+      bucket: VARIANT_BUCKET,
+      original: false,
+      pending: false,
+    };
+  };
+
   return pipe(
     selector,
-    Option.filter(() => isRasterImageMimeType(fileUpload.mimeType)),
+    Option.filter(
+      () => isTransformableMimeType(fileUpload.mimeType) || isTransformableFile(fileUpload),
+    ),
     Option.match({
       onNone: () => original(false),
       onSome: (requested) =>
-        Match.value(fileUpload).pipe(
-          Match.when({ transformStatus: "Completed", transformRevision: LADDER_REVISION }, () =>
-            Option.getOrElse(ladderRung(requested), () => original(false)),
+        Match.value(requested.page ?? 0).pipe(
+          Match.when(0, () => ladder(requested)),
+          Match.when(
+            (page) => page >= fileUpload.renderedPageCount,
+            () => original(true),
           ),
-          Match.when({ transformStatus: "Skipped" }, () => original(false)),
-          Match.orElse(() => original(true)),
+          Match.orElse((page) => renderedPage(requested, page)),
         ),
     }),
     Either.right,
