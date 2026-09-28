@@ -13,6 +13,7 @@ export interface AgentThreadPlaceholderOptions {
 export class AgentThreadPlaceholder {
   readonly #agentThread;
   readonly #placeholder;
+  #editorPlaceholder: string;
 
   constructor({ targetId, targetReply, controller }: AgentThreadPlaceholderOptions) {
     const reintersect = provideReintersectMention({ surface: "reply" });
@@ -28,15 +29,16 @@ export class AgentThreadPlaceholder {
       if (this.#agentThread) return m.circles_reply_placeholder_agent_thread_no_model();
       return m.circles_reply_placeholder();
     });
+    this.#editorPlaceholder = this.#placeholder;
 
     $effect(() => {
-      void this.#placeholder;
+      this.#editorPlaceholder = this.#placeholder;
       controller().refreshDecorations();
     });
   }
 
   get placeholder() {
-    return this.#placeholder;
+    return this.#editorPlaceholder;
   }
 
   get hint() {

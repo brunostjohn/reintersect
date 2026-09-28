@@ -57,6 +57,35 @@ beforeEach(() => {
 });
 
 describe("AgentThreadPlaceholder", () => {
+  it("does not read an invalidated target from an editor callback during teardown", () => {
+    const target = $state({ revision: 0 });
+    const source = { available: true };
+    const holder: { value?: AgentThreadPlaceholder } = {};
+    const cleanup = $effect.root(() => {
+      holder.value = new AgentThreadPlaceholder({
+        targetId: () => "thread-1",
+        targetReply: () => {
+          void target.revision;
+          if (!source.available) throw new Error("Post is no longer available");
+
+          return rootReply("agent");
+        },
+        controller: () => ({ refreshDecorations: vi.fn() }),
+      });
+    });
+    onTestFinished(cleanup);
+    flushSync();
+
+    target.revision += 1;
+    source.available = false;
+
+    try {
+      expect(holder.value?.placeholder).toBe(m.circles_reply_placeholder_agent_thread());
+    } finally {
+      cleanup();
+    }
+  });
+
   it("provides the Reintersect mention for the reply surface", () => {
     createPlaceholder({ id: "thread-1", reply: rootReply("agent") });
 
