@@ -190,7 +190,12 @@
             <Form.Label class="data-[fs-error]:text-destructive"
               >{m.onboarding_you_first_name_label()}</Form.Label
             >
-            <Input {...props} bind:value={$formData.firstName} disabled={$submitting} />
+            <Input
+              {...props}
+              autocomplete="given-name"
+              bind:value={$formData.firstName}
+              disabled={$submitting}
+            />
           {/snippet}
         </Form.Control>
         <Form.FieldErrors />
@@ -202,7 +207,12 @@
             <Form.Label class="data-[fs-error]:text-destructive"
               >{m.onboarding_you_last_name_label()}</Form.Label
             >
-            <Input {...props} bind:value={$formData.lastName} disabled={$submitting} />
+            <Input
+              {...props}
+              autocomplete="family-name"
+              bind:value={$formData.lastName}
+              disabled={$submitting}
+            />
           {/snippet}
         </Form.Control>
         <Form.FieldErrors />
