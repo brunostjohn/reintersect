@@ -64,23 +64,27 @@
   const ProviderIcon = $derived(providerIconFor(run.modelProvider));
 
   // Svelte parses a brace inside a plain attribute value as an expression, so the arbitrary
-  // hover variants have to reach the markup as a JavaScript string.
+  // hover variants have to reach the markup as a JavaScript string. The tint is an inset
+  // shadow rather than a background colour so it layers over the row's opaque fill: a
+  // translucent background would let the beam glow behind the row bleed through on hover.
   const HOVER_UNLESS_MENU =
-    "[@media(hover:hover){&:hover:not(:has([data-run-menu]:hover))}]:bg-muted/40";
+    "[@media(hover:hover){&:hover:not(:has([data-run-menu]:hover))}]:shadow-[inset_0_0_0_100vmax_hsl(var(--muted)/0.4)]";
 
   const POST_ROW_STATE = {
     active: "bg-card",
     idle: "group-data-[runs-active]/runs:bg-card/60 group-data-[runs-active]/runs:backdrop-blur-md",
   };
 
-  const REPLY_ROW_STATE = "";
+  // The beam's glow paints behind the row, so the row must be opaque or the light shows
+  // through it. Replies sit on the thread surface, so fill with exactly that colour.
+  const REPLY_ROW_STATE = "bg-[var(--thread-surface,hsl(var(--background)))]";
 
   const postRowState = $derived(activity.turnActive ? POST_ROW_STATE.active : POST_ROW_STATE.idle);
   const rowState = $derived(surface === "reply" ? REPLY_ROW_STATE : postRowState);
 
   const rowClass = $derived(
     cn(
-      "relative flex items-center gap-2 rounded-lg border border-border px-2.5 py-2 transition-colors",
+      "relative flex items-center gap-2 rounded-lg border border-border px-2.5 py-2 transition-[color,background-color,border-color,box-shadow]",
       HOVER_UNLESS_MENU,
       rowState,
     ),

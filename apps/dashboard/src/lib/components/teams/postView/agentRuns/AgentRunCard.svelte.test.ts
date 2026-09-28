@@ -366,6 +366,18 @@ describe("AgentRunCard", () => {
     expect(document.querySelector("[data-run-row]")?.classList.contains("bg-card")).toBe(true);
   });
 
+  it("fills the reply row with the opaque thread surface so the beam glow cannot bleed in", () => {
+    render(AgentRunCardTestHost, {
+      run: run({ ongoingStreamId: "stream-1" }),
+      surface: "reply",
+    });
+
+    const row = document.querySelector("[data-run-row]");
+
+    expect(row?.classList.contains("bg-[var(--thread-surface,hsl(var(--background)))]")).toBe(true);
+    expect(row?.className).not.toMatch(/(^|\s|:)bg-muted\/40/);
+  });
+
   it("keeps the menu button visible without hovering", () => {
     render(AgentRunCardTestHost, { run: run() });
 

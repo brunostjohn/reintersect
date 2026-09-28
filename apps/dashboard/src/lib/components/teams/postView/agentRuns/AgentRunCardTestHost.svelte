@@ -8,9 +8,10 @@
   interface Props {
     run: ExecuteRun;
     onDelete?: (conversationId: string) => void;
+    surface?: "post" | "reply";
   }
 
-  const { run, onDelete = () => undefined }: Props = $props();
+  const { run, onDelete = () => undefined, surface }: Props = $props();
 
   setContext(ZERO_CONTEXT_KEY, {
     current: {
@@ -20,5 +21,5 @@
 </script>
 
 <Tooltip.Provider>
-  <AgentRunCard {run} postId="post-1" teamId="team-1" {onDelete} />
+  <AgentRunCard {run} postId="post-1" teamId="team-1" {onDelete} {surface} />
 </Tooltip.Provider>
