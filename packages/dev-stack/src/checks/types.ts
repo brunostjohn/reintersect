@@ -1,0 +1,30 @@
+import { Schema } from "effect";
+
+export const Workspace = Schema.Struct({ name: Schema.String, path: Schema.String });
+
+export const Manifest = Schema.Struct({
+  scripts: Schema.optionalWith(Schema.Record({ key: Schema.String, value: Schema.String }), {
+    default: () => ({}),
+  }),
+});
+
+export interface CheckWorkspace extends Schema.Schema.Type<typeof Workspace> {
+  readonly directory: string;
+  readonly scripts: Schema.Schema.Type<typeof Manifest>["scripts"];
+}
+
+export interface CheckSelection {
+  readonly base: string;
+  readonly changed: readonly string[];
+  readonly related: readonly string[];
+  readonly full: readonly string[];
+  readonly projects: readonly CheckWorkspace[];
+  readonly reasons: readonly string[];
+}
+
+export interface SelectChecksOptions {
+  readonly cwd: string;
+  readonly base: string;
+  readonly full: boolean;
+  readonly tests: boolean;
+}

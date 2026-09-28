@@ -14,7 +14,9 @@
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit",
     "test": "vitest run --config vitest.config.ts",
-    "test:ci": "vitest run --retry 2 --config vitest.config.ts"
+    "test:changed": "vitest related --run --config vitest.config.ts --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --config vitest.config.ts",
+    "test:changed:ci": "vitest related --run --retry 2 --config vitest.config.ts --passWithNoTests"
   },
   "exports": {
     "./messages": "./src/paraglide/messages.js",

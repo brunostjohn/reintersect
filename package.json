@@ -96,6 +96,7 @@
     "e2e:ci:sharded": "STACK_E2E_SCRIPT=e2e:ci:sharded pnpm stack e2e",
     "e2e:ui": "STACK_E2E_SCRIPT=e2e:ui pnpm stack e2e",
     "typecheck": "turbo run typecheck --continue=dependencies-successful",
+    "typecheck:changed": "bun packages/dev-stack/src/checks-cli.ts typecheck",
     "typecheck:ci": "turbo run typecheck:ci --continue=dependencies-successful",
     "codegen": "turbo run codegen db:generate",
     "sandbox:build": "bash sandbox/scripts/build.sh",
@@ -107,12 +108,14 @@
     "security:socket": "pnpm dlx @socketsecurity/cli@latest ci",
     "socket": "pnpm dlx @socketsecurity/cli@latest",
     "stack": "bun packages/dev-stack/src/index.ts",
-    "test": "pnpm test:analytics-contracts && turbo run test --continue=dependencies-successful",
+    "test": "pnpm test:contracts && turbo run test --continue=dependencies-successful",
+    "test:changed": "bun packages/dev-stack/src/checks-cli.ts test",
     "test:analytics-contracts": "node --experimental-strip-types --test scripts/analytics-contracts.test.ts",
-    "test:ci": "pnpm test:analytics-contracts && turbo run test:ci --concurrency=1 --continue=dependencies-successful",
+    "test:ci": "pnpm test:contracts && turbo run test:ci --concurrency=1 --continue=dependencies-successful",
     "checkly:login": "checkly login",
     "checkly:deploy": "checkly deploy",
-    "checkly:test": "checkly test"
+    "checkly:test": "checkly test",
+    "test:contracts": "pnpm test:analytics-contracts && node --test scripts/e2e-projects.test.mjs"
   },
   "config": {
     "commitizen": {

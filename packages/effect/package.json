@@ -151,7 +151,9 @@
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit",
     "test": "vitest run --passWithNoTests",
-    "test:ci": "vitest run --retry 2 --passWithNoTests"
+    "test:changed": "vitest related --run --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --passWithNoTests",
+    "test:changed:ci": "vitest related --run --retry 2 --passWithNoTests"
   },
   "devDependencies": {
     "@abcx3/prisma-bun-adapter": "catalog:",

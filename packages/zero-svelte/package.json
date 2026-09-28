@@ -21,7 +21,9 @@
     "typecheck": "svelte-check --tsgo --tsconfig ./tsconfig.json",
     "typecheck:ci": "svelte-check --tsgo --tsconfig ./tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "test:ci": "vitest run --retry 2 --passWithNoTests"
+    "test:changed": "vitest related --run --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --passWithNoTests",
+    "test:changed:ci": "vitest related --run --retry 2 --passWithNoTests"
   },
   "dependencies": {
     "@reintersect/database": "workspace:*",

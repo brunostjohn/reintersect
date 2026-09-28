@@ -18,7 +18,9 @@
     "format": "biome format --write .",
     "lint": "biome lint --write .",
     "test": "vitest run --passWithNoTests",
+    "test:changed": "vitest related --run --passWithNoTests",
     "test:ci": "vitest run --retry 2 --passWithNoTests",
+    "test:changed:ci": "vitest related --run --retry 2 --passWithNoTests",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit"
   },

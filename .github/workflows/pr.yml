@@ -492,6 +492,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
+        with:
+          fetch-depth: 0
       - name: Install Node 🌍
         uses: actions/setup-node@v6
         with:
@@ -520,8 +522,12 @@ jobs:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
       - name: Run tests 🧪
-        run: pnpm test:ci
+        run: |
+          args=(--ci --base origin/dev)
+          if [ "$PR_BASE" = "main" ]; then args+=(--full); fi
+          pnpm test:changed "${args[@]}"
         env:
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
           GITHUB_ACTIONS: 1
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INFISICAL_TOKEN: ${{ env.INFISICAL_TOKEN }}
@@ -583,14 +589,8 @@ jobs:
       - name: Set e2e shards 🔢
         id: set-shards
         run: |
-          if [ "${{ github.event.pull_request.base.ref }}" = "main" ]; then
-            SHARD_TOTAL=6
-          else
-            SHARD_TOTAL=4
-          fi
-          echo "shardTotal=$SHARD_TOTAL" >> $GITHUB_OUTPUT
-          SHARD_INDEXES=$(seq -s ',' 1 $SHARD_TOTAL)
-          echo "shardIndexes=[$SHARD_INDEXES]" >> $GITHUB_OUTPUT
+          echo 'shardTotal=8' >> "$GITHUB_OUTPUT"
+          echo 'shardIndexes=[1,2,3,4,5,6,7,8]' >> "$GITHUB_OUTPUT"
   run-e2e-tests:
     name: Run e2e tests 🧪 (${{ matrix.shardIndex }}/${{ needs.setup-e2e-shards.outputs.shardTotal }})
     timeout-minutes: 50
@@ -609,7 +609,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
-      # Org-scoped and needs no key reservation, so the four shards stop racing each
+      # Org-scoped and needs no key reservation, so the shards stop racing each
       # other to save the same key -- which is why this cache never warmed before.
       # Non-fatal because stickydisk is beta: a failed mount leaves an empty dir and
       # the install step below refills it, degrading to a cold start, not red CI.
@@ -673,29 +673,37 @@ jobs:
         run: pnpm codegen
         env:
           TURBO_TELEMETRY_DISABLED: 1
-      - name: Run e2e tests 🧪
+      - name: Run standard e2e tests 🧪
+        id: standard-e2e
         run: |
-          if [ "${{ github.event.pull_request.base.ref }}" = "main" ]; then
-            pnpm stack e2e \
-              --project=chromium \
-              --project=firefox \
-              --project=webkit \
-              --project='authenticated chromium' \
-              --project='virtual chromium' \
-              --project='authenticated firefox' \
-              --project='authenticated webkit' \
-              --project='public API' \
-              --project='public API browser' \
-              --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}
-          else
-            pnpm stack e2e \
-              --project=chromium \
-              --project='authenticated chromium' \
-              --project='virtual chromium' \
-              --project='public API' \
-              --project='public API browser' \
-              --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}
-          fi
+          release=()
+          if [ "$PR_BASE" = "main" ]; then release+=(--release); fi
+          node scripts/e2e-projects.mjs standard "${release[@]}" > e2e-projects.txt
+          args=()
+          while IFS= read -r project; do args+=("--project=$project"); done < e2e-projects.txt
+          pnpm stack e2e "${args[@]}" --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
+          GITHUB_ACTIONS: 1
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INFISICAL_TOKEN: ${{ env.INFISICAL_TOKEN }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          PLAYWRIGHT_SHARD_INDEX: ${{ matrix.shardIndex }}
+          PLAYWRIGHT_SHARD_TOTAL: ${{ needs.setup-e2e-shards.outputs.shardTotal }}
+          STACK_E2E_SCRIPT: e2e:ci
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: blob-report/standard
+          TURBO_TELEMETRY_DISABLED: 1
+      - name: Upload standard blob report 📦
+        if: ${{ !cancelled() && steps.standard-e2e.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: blob-report-standard-${{ matrix.shardIndex }}
+          path: apps/dashboard/blob-report/standard
+          retention-days: 1
+      - name: Run virtual e2e tests 🧪
+        id: virtual-e2e
+        if: ${{ !cancelled() && steps.standard-e2e.outcome != 'skipped' }}
+        run: pnpm stack e2e --project='virtual chromium' --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}
         env:
           GITHUB_ACTIONS: 1
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -704,13 +712,14 @@ jobs:
           PLAYWRIGHT_SHARD_INDEX: ${{ matrix.shardIndex }}
           PLAYWRIGHT_SHARD_TOTAL: ${{ needs.setup-e2e-shards.outputs.shardTotal }}
           STACK_E2E_SCRIPT: e2e:ci
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: blob-report/virtual
           TURBO_TELEMETRY_DISABLED: 1
-      - name: Upload blob report to GitHub Actions Artifacts 📦
-        if: ${{ !cancelled() }}
+      - name: Upload virtual blob report 📦
+        if: ${{ !cancelled() && steps.virtual-e2e.outcome != 'skipped' }}
         uses: actions/upload-artifact@v7
         with:
-          name: blob-report-${{ matrix.shardIndex }}
-          path: apps/dashboard/blob-report
+          name: blob-report-virtual-${{ matrix.shardIndex }}
+          path: apps/dashboard/blob-report/virtual
           retention-days: 1
 
   merge-e2e-reports:
@@ -1018,6 +1027,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
+        with:
+          fetch-depth: 0
       - name: Install Node 🌍
         uses: actions/setup-node@v6
         with:
@@ -1048,12 +1059,23 @@ jobs:
         working-directory: packages/ui
       - name: Detect Svelte and TypeScript projects 🔍
         id: detect
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
         run: |
+          args=(--paths --base origin/dev)
+          if [ "$PR_BASE" = "main" ]; then args+=(--full); fi
+          affected_projects="$RUNNER_TEMP/affected-projects.txt"
+          pnpm --silent typecheck:changed "${args[@]}" > "$affected_projects"
+          cat "$affected_projects"
           # --- Svelte projects ---
           # Every directory with svelte.config.js
           svelte_dirs=""
           for cfg in $(find apps packages -maxdepth 2 -name 'svelte.config.js' | sort); do
-            dir="./$(dirname "$cfg")"
+            dir="$(dirname "$cfg")"
+            if ! grep -Fxq '*' "$affected_projects" && ! grep -Fxq "$dir" "$affected_projects"; then
+              continue
+            fi
+            dir="./$dir"
             svelte_dirs="${svelte_dirs}${dir}"$'\n'
           done
           # Trim trailing newline and output
@@ -1074,6 +1096,10 @@ jobs:
           : > ts-projects.txt
           for tsconfig in $(find apps packages -maxdepth 3 -name 'tsconfig.json' -not -path '*/.svelte-kit/*' -not -path '*/node_modules/*' | sort); do
             dir="$(dirname "$tsconfig")"
+            owner="$(echo "$dir" | cut -d/ -f1-2)"
+            if ! grep -Fxq '*' "$affected_projects" && ! grep -Fxq "$owner" "$affected_projects"; then
+              continue
+            fi
             # Skip excluded directories
             if [ "$dir" = "packages/database" ]; then
               continue
@@ -1088,6 +1114,7 @@ jobs:
           cat ts-projects.txt
       - name: Typecheck Svelte projects 📝
         id: svelte-typechecks
+        if: ${{ steps.detect.outputs.svelte_paths != '' }}
         uses: reintersect/svelte-check-action@main
         continue-on-error: true
         with:
@@ -1165,6 +1192,9 @@ jobs:
       - name: Fail if typechecks failed 📝
         if: always()
         run: |
-          if [ "${{ steps.svelte-typechecks.outcome }}" != "success" ] || [ "${{ steps.typescript-typechecks.outputs.failed }}" != "0" ]; then
+          if [ "${{ steps.detect.outcome }}" != "success" ] || [ "${{ steps.typescript-typechecks.outputs.failed }}" != "0" ]; then
+            exit 1
+          fi
+          if [ -n "${{ steps.detect.outputs.svelte_paths }}" ] && [ "${{ steps.svelte-typechecks.outcome }}" != "success" ]; then
             exit 1
           fi

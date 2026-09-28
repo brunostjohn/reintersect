@@ -14,7 +14,9 @@
     "prepare": "svelte-kit sync || echo ''",
     "preview": "vite preview",
     "test": "vitest run --passWithNoTests",
-    "test:ci": "vitest run --retry 2 --passWithNoTests"
+    "test:changed": "vitest related --run --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --passWithNoTests",
+    "test:changed:ci": "vitest related --run --retry 2 --passWithNoTests"
   },
   "files": [
     "dist",

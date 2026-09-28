@@ -13,7 +13,9 @@
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit",
     "test": "vitest run",
-    "test:ci": "vitest run"
+    "test:changed": "vitest related --run --passWithNoTests",
+    "test:ci": "vitest run",
+    "test:changed:ci": "vitest related --run --passWithNoTests"
   },
   "dependencies": {
     "@effect/platform": "catalog:effect",

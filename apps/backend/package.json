@@ -25,7 +25,9 @@
     "snapshot:export": "infisical run --env=prod ${INFISICAL_PROJECT_ID:+--projectId=\"$INFISICAL_PROJECT_ID\"} -- bun run scripts/snapshot/export.ts",
     "snapshot:restore": "APP_STAGE=local-dev infisical run --env=dev ${INFISICAL_PROJECT_ID:+--projectId=\"$INFISICAL_PROJECT_ID\"} -- sh -c 'env DATABASE_URL=\"${STACK_DATABASE_URL:-$DATABASE_URL}\" REDIS_URL=\"${STACK_REDIS_URL:-$REDIS_URL}\" bun run scripts/snapshot/restore.ts \"$@\"' sh",
     "test": "MEILISEARCH_URL=http://localhost:7700 VITEST=1 infisical run --env=dev -- vitest",
+    "test:changed": "MEILISEARCH_URL=http://localhost:7700 VITEST=1 infisical run --env=dev -- vitest related --run --passWithNoTests",
     "test:ci": "MEILISEARCH_URL=http://localhost:7700 VITEST=1 infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- vitest --retry 2",
+    "test:changed:ci": "MEILISEARCH_URL=http://localhost:7700 VITEST=1 infisical run --env=dev --token=$INFISICAL_TOKEN --projectId=$INFISICAL_PROJECT_ID -- vitest related --run --retry 2 --passWithNoTests",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit",
     "test:previews": "vitest run --config vitest.preview.config.ts"

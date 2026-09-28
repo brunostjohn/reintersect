@@ -250,3 +250,11 @@ lease fields and profile order. Operations validate the selected worktree's prof
 local controller's supported list before execution; an unsupported selected profile requires a
 checkout that implements it. This does not enable another worktree's applications or change its
 lease.
+
+## Affected check entrypoints
+
+Root `pnpm test:changed` and `pnpm typecheck:changed` invoke `src/checks-cli.ts`, reusing this
+package's Effect process and filesystem adapters. They select workspace dependents before invoking
+the existing Turbo tasks. Selection itself starts no services; service-backed tests require
+`pnpm stack exec -- pnpm test:changed`. See [affected checks](/engineering/workflows#affected-checks)
+for comparison bases, full-run fallbacks, and CI behavior.

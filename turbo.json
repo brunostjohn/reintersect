@@ -300,6 +300,37 @@
       ],
       "cache": false,
       "persistent": true
+    },
+    "test:changed": {
+      "dependsOn": [
+        "transit",
+        "codegen",
+        "@reintersect/database#db:generate",
+        "@reintersect/ui#codegen",
+        "@reintersect/copy#codegen"
+      ],
+      "cache": false,
+      "env": ["STACK_REGISTRY_PROCESS_STATE", "STACK_REGISTRY_PROCESS_WORKTREE"],
+      "passThroughEnv": ["GITHUB_TOKEN", "GITHUB_ACTIONS", "CI_USE_COVERAGE", "VITEST_POOL_ID"]
+    },
+    "test:changed:ci": {
+      "dependsOn": [
+        "transit",
+        "codegen",
+        "@reintersect/database#db:generate",
+        "@reintersect/ui#codegen",
+        "@reintersect/copy#codegen"
+      ],
+      "cache": false,
+      "env": ["STACK_REGISTRY_PROCESS_STATE", "STACK_REGISTRY_PROCESS_WORKTREE"],
+      "passThroughEnv": [
+        "GITHUB_TOKEN",
+        "GITHUB_ACTIONS",
+        "CI_USE_COVERAGE",
+        "INFISICAL_TOKEN",
+        "INFISICAL_PROJECT_ID",
+        "VITEST_POOL_ID"
+      ]
     }
   }
 }

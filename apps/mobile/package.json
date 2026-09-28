@@ -12,7 +12,9 @@
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit",
     "test": "jest --passWithNoTests",
-    "test:ci": "jest --passWithNoTests"
+    "test:changed": "jest --passWithNoTests --findRelatedTests",
+    "test:ci": "jest --passWithNoTests",
+    "test:changed:ci": "jest --passWithNoTests --findRelatedTests"
   },
   "cross-os": {
     "postinstall": {

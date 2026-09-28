@@ -13,6 +13,92 @@ description: "Build, codegen, deploy, package, and Git workflows used across the
 - deploy tasks pass through Infisical and provider credentials.
 - desktop make/package/publish tasks depend on the dashboard build.
 
+## Affected checks
+
+```sh
+pnpm test:changed --list
+pnpm typecheck:changed --list
+pnpm test:changed --base origin/dev --ci
+pnpm typecheck:changed --base origin/dev
+```
+
+The default base is the merge-base with `origin/dev`. Selection includes committed changes since
+that base, staged and unstaged edits, and untracked files. Fetch `origin/dev` before using a stale
+local checkout. `--list` prints the package selection, runner inputs, and broad-run reasons without
+running checks; `--paths` prints only selected package directories. Use `--full` to bypass selection.
+The original `pnpm test`, `pnpm test:ci`, `pnpm typecheck`, and `pnpm typecheck:ci` remain full runs.
+Service-backed unit suites still run through `pnpm stack exec -- pnpm test:changed` locally.
+
+The selector uses pnpm's workspace dependent graph, then Vitest's `related --run` import graph.
+Changing source selects tests that import it directly or transitively, including workspace source
+imports and changed test files. Existing package scripts keep their setup, Infisical, retries, and
+reporters; Turbo still prepares generated artifacts. CI executes packages sequentially.
+
+Jest uses `--findRelatedTests` for local package changes and runs the affected package fully for
+cross-package changes. API, JSX, and SDK keep their full affected-package commands because their
+manifest changes are SDK release inputs. Tiptap keeps its combined Vitest/Jest command. SDK Playground runs fully
+when affected because its imports cross the built SDK bundle boundary. Tiptap Svelte runs fully
+for cross-package changes because its global video mock imports computed source paths.
+Tests that directly read source files are included on every code change; import graphs cannot
+see those reads. The root analytics and CI project-cohort contract tests always run through `pnpm test:contracts`.
+
+Configuration and setup inputs, non-code assets, and generated-input changes run full tests in
+their package and its consumers. UI source remains eligible for related selection: its codegen
+reads emoji JSON, and JSON or generator changes already trigger full affected runs. Deleted or
+renamed files, shared root inputs, missing Git history, and selector failures run all checks.
+Documentation under `docs/`, agent instructions, and `.impeccable` metadata do not select checks.
+Keep non-imported test setup under a path containing `setup`; when adding computed local imports
+or source-reading test helpers, extend the conservative rules in `packages/dev-stack/src/checks`.
+
+Typechecking selects whole packages and their dependents. It does not suppress diagnostics in
+unchanged files: a changed exported type can break an unchanged caller. PR CI keeps the existing
+Svelte action with `filterChanges: false`, parallel tsgo programs, reviewdog annotations, and compiler
+exit-status gates. Empty Svelte selections skip the action explicitly. PRs to `main` always run all
+unit tests and typechecks; stacked PRs compare their cumulative change against `dev`.
+
+## E2E sharding
+
+Regular and release PR CI use eight isolated shards. Each shard runs standard projects
+and `virtual chromium` separately, uploading each cohort from its own blob-report directory. The merge job collects both cohorts. The virtual project retains one worker and an
+isolated database per shard. Auth setup runs for each cohort that needs it; Firefox and WebKit stay
+in the release cohort. Performance and PWA jobs are independent.
+
+This fixes the observed contiguous-project imbalance: in
+[run 36381146740](https://github.com/reintersect/reintersect/actions/runs/36381146740), all 84 virtual
+tests landed on shard four and consumed about 22 minutes of test execution. Unit tests took
+19m48s; typechecking took about 4m46s. The initial four-shard PR inventory preserved every test exactly once per browser project, excluding repeated auth
+setup: standard shards contained 148/142/146/144 tests and virtual shards contained 21 each. The six-shard release
+inventory contained 285/285/288/282/285/283 standard tests and 21/7/14/14/14/14 virtual tests
+because Playwright keeps some groups together. The first four-shard CI run after separating cohorts
+took up to 18m14s per shard; the six-shard trial took up to 14m32s and the eight-shard trial 11m25s.
+The ten-shard trial took 11m14s, using 88m36s of combined runner time versus 73m56s with eight.
+These runs included failures and retries, and `dev` advanced before ten. Eight shards retain most
+of the observed speedup with less runner time.
+
+Component-aware E2E skipping remains disabled. Playwright's `--only-changed` tracks test imports,
+not the separately built Svelte application. Browser coverage can prototype that relationship,
+but absent coverage must never be interpreted as proof that a test is unaffected.
+
+Run the isolated, opt-in browser-coverage probe with:
+
+```sh
+pnpm stack e2e --config playwright.coverage.config.ts
+```
+
+Its two Chromium journeys cover home and preferences after navigation, using existing authenticated
+fixtures. It starts native JS/CSS coverage before the first page navigation and attaches a candidate
+source report to `apps/dashboard/test-results/coverage-probe.json`. Ordinary CI never discovers
+`.probe.ts` files. Each used asset contributes all sources from its map, so shared bundles deliberately
+over-select. Missing maps are explicit gaps; other actor pages, popups, dynamic styles without source
+URLs, backend execution, and newly introduced code are not proven by this page-local experiment.
+Do not use these candidate lists to skip tests. Range-level mapping and complete browser-context
+capture would need validation before enabling component-aware E2E selection.
+
+The local probe passed both journeys: home produced 5,408 candidate sources and preferences produced
+5,480, with 5,408 shared and 72 additional preferences sources. Both include the shared UI button.
+There were 22 and 30 mapping gaps respectively. This confirms that built-app source mapping is
+possible, but asset-level candidates are too broad and incomplete to enable safe per-component skips.
+
 ## Codegen
 
 Run codegen when database schema, package exports, generated package files, or Zero artifacts change.
