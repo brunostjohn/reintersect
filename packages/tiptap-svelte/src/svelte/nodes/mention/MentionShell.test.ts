@@ -1,21 +1,32 @@
 // @vitest-environment jsdom
 
+import { projectAnchorText } from "@reintersect/tiptap/isomorphic";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildAnchorTextIndex } from "#svelte/staticRenderer/anchorTextWalker.ts";
 import MentionShellHarness from "./MentionShellHarness.test.svelte";
+
+const phoneState = vi.hoisted(() => ({ current: false }));
 
 vi.mock("@reintersect/ui", async () => {
   const { default: HoverCardPrimitive } = await import("./HoverCardPrimitive.test.svelte");
+  const Portal = () => undefined;
 
   return {
     cn: (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(" "),
+    Drawer: {
+      Content: Portal,
+      Root: HoverCardPrimitive,
+      Trigger: HoverCardPrimitive,
+      Title: Portal,
+    },
     HoverCard: {
       Content: HoverCardPrimitive,
       Root: HoverCardPrimitive,
       Trigger: HoverCardPrimitive,
     },
     mergeProps: (...props: Array<Record<string, unknown>>) => Object.assign({}, ...props),
-    useIsPhone: () => ({ current: false }),
+    useIsPhone: () => phoneState,
   };
 });
 
@@ -25,9 +36,45 @@ afterEach(async () => {
   vi.useRealTimers();
   await Promise.all(mounted.splice(0).map((component) => unmount(component)));
   document.body.replaceChildren();
+  phoneState.current = false;
 });
 
 describe("MentionShell", () => {
+  it.each([
+    { surface: "desktop", isPhone: false },
+    { surface: "mobile", isPhone: true },
+  ])("renders mention text without changing its document projection on $surface", ({ isPhone }) => {
+    phoneState.current = isPhone;
+    const component = mount(MentionShellHarness, {
+      target: document.body,
+    });
+    mounted.push(component);
+    flushSync();
+
+    const paragraph = document.querySelector<HTMLElement>("p");
+
+    if (!paragraph) throw new Error("Expected a paragraph");
+
+    expect(buildAnchorTextIndex(paragraph).text).toBe(
+      projectAnchorText({
+        type: "doc",
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              { type: "text", text: "before " },
+              {
+                type: "mention",
+                attrs: { id: "post-1", text: "Post title", itemType: "post" },
+              },
+              { type: "text", text: " after" },
+            ],
+          },
+        ],
+      }),
+    );
+  });
+
   it("keeps the hover card open for modified clicks and closes it for primary activation", () => {
     const component = mount(MentionShellHarness, {
       target: document.body,

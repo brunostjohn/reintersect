@@ -147,30 +147,14 @@
       <CircleHelp class="size-3" aria-hidden="true" />
     </span>
   {/if}
-{/snippet}
-
-{#if isPhone.current}
-  <Drawer.Root bind:open={() => open, setOpen} fixed repositionInputs={false}>
-    <Drawer.Trigger>
-      {#snippet child(_trigger)}
-        {@render mentionTrigger(_trigger.props)}
-      {/snippet}
-    </Drawer.Trigger>
-
+  {#if isPhone.current}
     <Drawer.Content class="max-h-[85dvh] overflow-hidden">
       <Drawer.Title class="sr-only">
         {m.mentions_shell_details_label({ label: accessibleLabel })}
       </Drawer.Title>
       <div class="min-h-0 overflow-y-auto pb-6 pt-2">{@render details()}</div>
     </Drawer.Content>
-  </Drawer.Root>
-{:else}
-  <HoverCard.Root bind:open={() => open, setOpen} openDelay={700} closeDelay={120}>
-    <HoverCard.Trigger>
-      {#snippet child(_trigger)}
-        {@render mentionTrigger(_trigger.props)}
-      {/snippet}
-    </HoverCard.Trigger>
+  {:else}
     <HoverCard.Content
       class={cn(
         "max-w-[calc(100vw-2rem)] rounded-xl border-card-foreground/15 bg-primary-foreground bg-opacity-100 p-0 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75",
@@ -186,6 +170,24 @@
     >
       {@render details()}
     </HoverCard.Content>
+  {/if}
+{/snippet}
+
+{#if isPhone.current}
+  <Drawer.Root bind:open={() => open, setOpen} fixed repositionInputs={false}>
+    <Drawer.Trigger>
+      {#snippet child(_trigger)}
+        {@render mentionTrigger(_trigger.props)}
+      {/snippet}
+    </Drawer.Trigger>
+  </Drawer.Root>
+{:else}
+  <HoverCard.Root bind:open={() => open, setOpen} openDelay={700} closeDelay={120}>
+    <HoverCard.Trigger>
+      {#snippet child(_trigger)}
+        {@render mentionTrigger(_trigger.props)}
+      {/snippet}
+    </HoverCard.Trigger>
   </HoverCard.Root>
 {/if}
 

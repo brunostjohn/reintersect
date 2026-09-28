@@ -14,21 +14,27 @@
   export const getDetailsActive = () => detailsActive;
 </script>
 
-<MentionShell
-  id="post-1"
-  label="Post title"
-  serializedType="post"
-  typeLabel="Post"
-  {status}
-  unavailableTitle="This post isn't available"
-  href="#mention-target"
-  onActivate={() => (activationCount += 1)}
-  onDetailsActiveChange={(active) => (detailsActive = active)}
->
-  {#snippet chip()}
-    Post title
-  {/snippet}
-  {#snippet details()}
-    Post details
-  {/snippet}
-</MentionShell>
+<p>
+  before
+  <span data-node-view-wrapper="" style="white-space: normal;">
+    <MentionShell
+      id="post-1"
+      label="Post title"
+      serializedType="post"
+      typeLabel="Post"
+      {status}
+      unavailableTitle="This post isn't available"
+      href="#mention-target"
+      onActivate={() => (activationCount += 1)}
+      onDetailsActiveChange={(active) => (detailsActive = active)}
+    >
+      {#snippet chip()}
+        Post title
+      {/snippet}
+      {#snippet details()}
+        <span data-anchor-skip>Post details</span>
+      {/snippet}
+    </MentionShell>
+  </span>
+  after
+</p>

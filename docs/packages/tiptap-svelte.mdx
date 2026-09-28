@@ -835,7 +835,11 @@ returns an `AnchorTextIndex`: the projected `text`, `rangeFromOffsets(start, end
 `offsetsFromRange(range)`. `anchorFromRange({ container, range })` turns a user selection into a
 `TextAnchor` (or `null` for a collapsed or foreign range), and `rangeFromAnchor({ container,
 anchor })` resolves an anchor back to a DOM `Range`. The walker text must equal
-`projectAnchorText` of the same document:
+`projectAnchorText` of the same document. Preserve spaces from the document around inline nodes;
+interactive mention triggers and their portalled detail components must add no whitespace to the
+inline content, on desktop or mobile. Declare the detail portal inside the mention token so template
+formatting cannot add sibling text. The node wrapper's `white-space: normal` controls visual spacing
+but does not remove text nodes from anchor projection:
 
 | DOM | Walker text |
 | --- | --- |
