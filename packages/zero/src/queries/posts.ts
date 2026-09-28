@@ -125,6 +125,7 @@ export const postQueries = {
   myUnreadActivity: defineQuery(Schema.Undefined, ({ ctx }) =>
     builder.teamMessageBoardPostSubscriber
       .where("hasUnreadActivity", "=", true)
+      .where("notificationPreference", "!=", "muted")
       .whereExists("teamMember", isActiveTeamMemberBySession(ctx))
       .whereExists("post", inAccessibleTeamBySession(ctx), { flip: false })
       .related("teamMember", (q) => q.where("memberId", "=", ctx.memberId).one()),

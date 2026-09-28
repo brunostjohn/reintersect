@@ -109,7 +109,7 @@ describe("posts.recent", () => {
 
 describe("posts.myUnreadActivity", () => {
   it.effect(
-    "returns unread posts only for the active session membership",
+    "returns unmuted unread posts only for the active session membership",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -129,10 +129,10 @@ describe("posts.myUnreadActivity", () => {
             id: createId(),
             postId,
             teamMemberId: teamMember.id,
-            notificationPreference: "muted",
+            notificationPreference: "default",
             hasUnreadActivity: true,
           },
-          update: { hasUnreadActivity: true },
+          update: { hasUnreadActivity: true, notificationPreference: "default" },
         });
 
         const unread = yield* runZQL(postQueries.myUnreadActivity.fn({ args: undefined, ctx }));
@@ -143,6 +143,24 @@ describe("posts.myUnreadActivity", () => {
             hasUnreadActivity: true,
             teamMember: expect.objectContaining({ id: teamMember.id }),
           }),
+        ]);
+
+        yield* db.teamMessageBoardPostSubscriber.update({
+          where: { postId_teamMemberId: { postId, teamMemberId: teamMember.id } },
+          data: { notificationPreference: "muted" },
+        });
+
+        expect(yield* runZQL(postQueries.myUnreadActivity.fn({ args: undefined, ctx }))).toEqual(
+          [],
+        );
+
+        yield* db.teamMessageBoardPostSubscriber.update({
+          where: { postId_teamMemberId: { postId, teamMemberId: teamMember.id } },
+          data: { notificationPreference: "following" },
+        });
+
+        expect(yield* runZQL(postQueries.myUnreadActivity.fn({ args: undefined, ctx }))).toEqual([
+          expect.objectContaining({ postId, hasUnreadActivity: true }),
         ]);
 
         yield* db.teamMember.update({
@@ -176,7 +194,7 @@ describe("posts.myUnreadActivity", () => {
             id: createId(),
             postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
             teamMemberId: teamMember.id,
-            notificationPreference: "muted",
+            notificationPreference: "following",
             hasUnreadActivity: true,
           },
         });

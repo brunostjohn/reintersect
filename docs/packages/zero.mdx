@@ -86,6 +86,10 @@ their changes. The badge's completeness follows the shared people query.
 
 ### Notification badges
 
+`posts.myUnreadActivity()` excludes subscribers whose `notificationPreference` is `muted`,
+so muted conversations do not contribute to circle sidebar counts or app unread badges.
+Muting preserves unread history; unmuting can restore outstanding activity to those counts.
+
 The sidebar and Unread filter share `notifications.badge({ isArchived: false })`. It filters
 unread, unarchived, non-snoozed rows in Zero and returns at most 100 rows for a `99+` label.
 The Archived filter uses `notifications.badge({ isArchived: true })` and includes both read
