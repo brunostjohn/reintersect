@@ -171,7 +171,7 @@ describe("PostResourcesBlock", () => {
   it("opens a short ledger on sight", async () => {
     await renderBlock({
       postId: "post-short",
-      linked: Array.from({ length: 8 }, (_, index) =>
+      linked: Array.from({ length: 3 }, (_, index) =>
         linkedRow({ ...PULL_REQUEST, externalRef: `github:pr:reintersect/dashboard#${index}` }),
       ),
       related: [],
@@ -183,7 +183,7 @@ describe("PostResourcesBlock", () => {
   it("folds a long ledger away until someone asks", async () => {
     await renderBlock({
       postId: "post-long",
-      linked: Array.from({ length: 9 }, (_, index) =>
+      linked: Array.from({ length: 4 }, (_, index) =>
         linkedRow({ ...PULL_REQUEST, externalRef: `github:pr:reintersect/dashboard#${index}` }),
       ),
       related: [],

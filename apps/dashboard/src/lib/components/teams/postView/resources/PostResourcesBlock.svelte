@@ -10,7 +10,7 @@
   import { connectorRecordOfRow } from "@reintersect/tiptap-svelte";
   import { Option, Schema } from "effect";
 
-  const OPEN_ROW_LIMIT = 8;
+  const OPEN_ROW_LIMIT = 3;
   const capturedPosts = new Set<string>();
   const CHIP_STATES: Record<LinkedResource["boundBy"], ResourceChipState> = {
     dismissed: "linked",
