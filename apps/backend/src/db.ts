@@ -1,4 +1,3 @@
-import { RedisClient as BunRedisClient } from "bun";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { type DefaultArgs, type GlobalOmitConfig, PrismaClient } from "@reintersect/database";
 import { type Logger, relations } from "@reintersect/database/drizzle";
@@ -13,8 +12,6 @@ export const getRedisClient = (options?: RedisOptions | string | ClusterOptions)
 
 export const createRedis = () => getRedisClient(env.REDIS_URL);
 export const redis = createRedis();
-
-export const bunRedis = new BunRedisClient(env.REDIS_URL);
 
 export const prisma: PrismaClient<never, GlobalOmitConfig, DefaultArgs> = new PrismaClient({
   adapter: new PrismaPg({

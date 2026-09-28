@@ -53,7 +53,7 @@ import { ensureMemberActor } from "#auth/memberActor";
 import { secondaryStorage } from "#auth/redisStorage";
 import { resolveSignInMethod } from "#auth/signInMethod";
 import { canCreateUserWithEmail, waitlistPlugin } from "#auth/waitlist";
-import { bunRedis, drizzle, prisma } from "#db";
+import { drizzle, prisma, redis } from "#db";
 import { ReintersectRuntime } from "#effects";
 import { env } from "#env";
 import { getFile } from "#fs/index";
@@ -109,11 +109,11 @@ const preparedOrganization = drizzle.query.Member.findFirst({
 
 const invalidateSubsCache = (referenceId: string) =>
   Effect.gen(function* () {
-    const redis = yield* RedisClientService;
-    yield* redis.delete(
+    const redisService = yield* RedisClientService;
+    yield* redisService.delete(
       `${buildScopedKey("reintersect::{sessionData}::subsCached")}::${referenceId}`,
     );
-    yield* redis.delete(`reintersect::{paid}::${referenceId}`);
+    yield* redisService.delete(`reintersect::{paid}::${referenceId}`);
   }).pipe(
     Effect.catchAll((e) =>
       Effect.logError("Failed to delete subscription cache keys", { error: e, referenceId }),
@@ -401,7 +401,7 @@ export const auth = betterAuth({
             span.setAttribute("referenceId", referenceId);
             span.setAttribute("action", action);
 
-            const cachedOrg = await bunRedis.get(
+            const cachedOrg = await redis.get(
               `reintersect::{better-auth}::organization::${user.id}::${referenceId}`,
             );
             const cachedOrgParsed = cachedOrg
@@ -440,7 +440,7 @@ export const auth = betterAuth({
               return false;
             }
 
-            await bunRedis.set(
+            await redis.set(
               `reintersect::{better-auth}::organization::${user.id}::${referenceId}`,
               stringify({ id: org?.id, role: org?.role }),
               "EX",
@@ -653,7 +653,7 @@ export const auth = betterAuth({
             span.setAttribute("session.userId", session.userId);
 
             const loginMethod = Option.getOrUndefined(resolveSignInMethod(ctx));
-            const lastOrg = await bunRedis.get(
+            const lastOrg = await redis.get(
               `reintersect::{better-auth}::lastOrg::${session.userId}`,
             );
 
@@ -744,7 +744,7 @@ export const auth = betterAuth({
 
             if (!user?.id) return;
 
-            await bunRedis.set(`reintersect::{better-auth}::lastOrg::${user.id}`, organizationId);
+            await redis.set(`reintersect::{better-auth}::lastOrg::${user.id}`, organizationId);
 
             return ctx.context.returned;
           } catch (error) {

@@ -18,7 +18,6 @@ import { MemberRPC } from "#rpc";
 import { BetterAuth } from "#services/index";
 
 vi.mock("#db", () => ({
-  bunRedis: {},
   createRedis: () => ({}),
   drizzle: {},
   getRedisClient: () => ({}),

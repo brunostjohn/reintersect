@@ -18,7 +18,6 @@ import { AgentAttachments } from "#services/agentAttachments";
 import { BetterAuth } from "#services/betterAuth";
 
 vi.mock("#db", () => ({
-  bunRedis: {},
   createRedis: () => ({}),
   drizzle: {},
   getRedisClient: () => ({}),

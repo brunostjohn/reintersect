@@ -7,7 +7,6 @@ import { CurrentOrgAndMember } from "#middleware/org/definition";
 import { GetMeilisearchJWT } from "#routes/member";
 
 vi.mock("#db", () => ({
-  bunRedis: {},
   createRedis: () => ({}),
   drizzle: {},
   getRedisClient: () => ({}),

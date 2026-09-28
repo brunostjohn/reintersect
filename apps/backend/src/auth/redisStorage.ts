@@ -1,5 +1,5 @@
 import { startSpan } from "@sentry/bun";
-import { bunRedis as redis } from "#db";
+import { redis } from "#db";
 
 export const secondaryStorage = {
   get: async (key: string) =>
