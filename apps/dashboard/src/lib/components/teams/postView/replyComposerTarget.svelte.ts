@@ -113,7 +113,7 @@ class ReplyComposerTarget {
 
     const inserted = controller.editor
       .chain()
-      .focus("end")
+      .focus()
       .insertContent([node, { type: "text", text: " " }])
       .run();
     if (!inserted) return false;

@@ -1,8 +1,8 @@
 import type { JSONContent } from "@tiptap/core";
 import type { ResourceRow } from "./types";
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PostResourceRowTest from "./PostResourceRow.test.svelte";
 
 const capture = vi.hoisted(() => vi.fn());
@@ -77,7 +77,9 @@ const renderRow = async (props: { row?: ResourceRow; composer?: boolean } = {}) 
 };
 
 const openMenu = async (row: ResourceRow) => {
-  await fireEvent.click(screen.getByRole("button", { name: `${row.title} actions` }));
+  const trigger = screen.getByRole("button", { name: `${row.title} actions` });
+  vi.spyOn(trigger, "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+  await fireEvent.click(trigger);
 
   return screen.findByRole("menu");
 };
@@ -85,7 +87,24 @@ const openMenu = async (row: ResourceRow) => {
 const replyNodes = (content: JSONContent): readonly JSONContent[] =>
   content.content?.[0]?.content ?? [];
 
-afterEach(cleanup);
+beforeEach(() => {
+  Object.defineProperty(Range.prototype, "getClientRects", {
+    configurable: true,
+    value: () => [],
+  });
+  Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+    configurable: true,
+    value: () => new DOMRect(),
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(Range.prototype, "getClientRects");
+  Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+});
 
 describe("PostResourceRow GitHub file", () => {
   it("shows a short commit, the path with its file name set apart, and the repository", async () => {
@@ -137,31 +156,53 @@ describe("PostResourceRow insert into reply", () => {
     expect(menu.textContent).not.toContain("Insert into reply");
   });
 
-  it("writes the reference into the reply under the name the conversation saved", async () => {
-    const harness = await renderRow({ row: { ...ISSUE, savedTitle: "Replica reset runbook" } });
+  it.each(["dropdown", "context", "mobile"])(
+    "writes the reference into the reply under the name the conversation saved via %s",
+    async (mode) => {
+      if (mode === "mobile") {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+          matches: query.includes("767"),
+          media: query,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }));
+      }
+      const harness = await renderRow({ row: { ...ISSUE, savedTitle: "Replica reset runbook" } });
 
-    await openMenu(ISSUE);
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Insert into reply" }));
-    await tick();
+      const trigger = screen.getByRole("button", { name: `${ISSUE.title} actions` });
+      vi.spyOn(trigger, "getClientRects").mockReturnValue([
+        new DOMRect(),
+      ] as unknown as DOMRectList);
+      if (mode === "context") await fireEvent.contextMenu(trigger);
+      else await fireEvent.click(trigger);
+      const actionRole = mode === "mobile" ? "button" : "menuitem";
+      await fireEvent.click(await screen.findByRole(actionRole, { name: "Insert into reply" }));
+      await waitFor(() => expect(replyNodes(harness.replyContent())).toHaveLength(2));
+      await tick();
 
-    expect(replyNodes(harness.replyContent())).toEqual([
-      {
-        type: "externalReference",
-        attrs: {
-          provider: "linear",
-          identifier: "PLT-418",
-          url: ISSUE.url,
-          title: "Replica reset runbook",
+      expect(replyNodes(harness.replyContent())).toEqual([
+        {
+          type: "externalReference",
+          attrs: {
+            provider: "linear",
+            identifier: "PLT-418",
+            url: ISSUE.url,
+            title: "Replica reset runbook",
+          },
         },
-      },
-      { type: "text", text: " " },
-    ]);
-    expect(capture).toHaveBeenCalledWith("external_reference_inserted", {
-      provider: "linear",
-      source: "resource_ledger",
-      display: "chip",
-    });
-  });
+        { type: "text", text: " " },
+      ]);
+      await waitFor(() => {
+        expect(screen.queryByRole(mode === "mobile" ? "dialog" : "menu")).toBeNull();
+        expect(document.activeElement).toBe(document.querySelector(".tiptap[contenteditable]"));
+      });
+      expect(capture).toHaveBeenCalledWith("external_reference_inserted", {
+        provider: "linear",
+        source: "resource_ledger",
+        display: "chip",
+      });
+    },
+  );
 
   it("falls back to the record's title when the saved name is blank", async () => {
     const harness = await renderRow({ row: { ...ISSUE, savedTitle: "  " } });

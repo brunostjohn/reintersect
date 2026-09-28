@@ -2,7 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { PostLinkRowData } from "./PostLinkResourceRow.svelte";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PostLinkResourceRowTest from "./PostLinkResourceRow.test.svelte";
 import PostLinkResourceRowPlayground from "./PostLinkResourceRowPlayground.svelte";
 
@@ -65,7 +65,24 @@ const renderRows = async (rows: readonly PostLinkRowData[], canManage = false) =
   await tick();
 };
 
-afterEach(cleanup);
+beforeEach(() => {
+  Object.defineProperty(Range.prototype, "getClientRects", {
+    configurable: true,
+    value: () => [],
+  });
+  Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+    configurable: true,
+    value: () => new DOMRect(),
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(Range.prototype, "getClientRects");
+  Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+});
 
 describe("PostLinkResourceRow", () => {
   it("shows the circle, the title and the direction on the chip", async () => {
@@ -159,7 +176,9 @@ const renderRow = async (props: { row?: PostLinkRowData; composer?: boolean } = 
 };
 
 const openMenu = async (row: PostLinkRowData) => {
-  await fireEvent.click(screen.getByRole("button", { name: `${row.title} actions` }));
+  const trigger = screen.getByRole("button", { name: `${row.title} actions` });
+  vi.spyOn(trigger, "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+  await fireEvent.click(trigger);
 
   return screen.findByRole("menu");
 };
@@ -189,31 +208,53 @@ describe("PostLinkResourceRow insert into reply and copy link", () => {
     expect(menu.textContent).not.toContain("Insert into reply");
   });
 
-  it("writes the linked conversation into the reply as a mention", async () => {
-    const harness = await renderRow();
+  it.each(["dropdown", "context", "mobile"])(
+    "writes the linked conversation into the reply as a mention via %s",
+    async (mode) => {
+      if (mode === "mobile") {
+        vi.stubGlobal("matchMedia", (query: string) => ({
+          matches: query.includes("767"),
+          media: query,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        }));
+      }
+      const harness = await renderRow();
 
-    await openMenu(MENTIONS);
-    await fireEvent.click(screen.getByRole("menuitem", { name: "Insert into reply" }));
-    await tick();
+      const trigger = screen.getByRole("button", { name: `${MENTIONS.title} actions` });
+      vi.spyOn(trigger, "getClientRects").mockReturnValue([
+        new DOMRect(),
+      ] as unknown as DOMRectList);
+      if (mode === "context") await fireEvent.contextMenu(trigger);
+      else await fireEvent.click(trigger);
+      const actionRole = mode === "mobile" ? "button" : "menuitem";
+      await fireEvent.click(await screen.findByRole(actionRole, { name: "Insert into reply" }));
+      await waitFor(() => expect(replyNodes(harness.replyContent())).toHaveLength(2));
+      await tick();
 
-    expect(replyNodes(harness.replyContent())).toEqual([
-      {
-        type: "mention",
-        attrs: {
-          itemType: "post",
-          id: MENTIONS.postId,
-          text: MENTIONS.title,
-          emoji: MENTIONS.circleEmoji,
-          contextLabel: MENTIONS.circleName,
+      expect(replyNodes(harness.replyContent())).toEqual([
+        {
+          type: "mention",
+          attrs: {
+            itemType: "post",
+            id: MENTIONS.postId,
+            text: MENTIONS.title,
+            emoji: MENTIONS.circleEmoji,
+            contextLabel: MENTIONS.circleName,
+          },
         },
-      },
-      { type: "text", text: " " },
-    ]);
-    expect(capture).toHaveBeenCalledWith("post_link_inserted", {
-      kind: "post",
-      source: "resource_ledger",
-    });
-  });
+        { type: "text", text: " " },
+      ]);
+      await waitFor(() => {
+        expect(screen.queryByRole(mode === "mobile" ? "dialog" : "menu")).toBeNull();
+        expect(document.activeElement).toBe(document.querySelector(".tiptap[contenteditable]"));
+      });
+      expect(capture).toHaveBeenCalledWith("post_link_inserted", {
+        kind: "post",
+        source: "resource_ledger",
+      });
+    },
+  );
 
   it("writes an agent conversation into the reply as its own mention", async () => {
     const harness = await renderRow();

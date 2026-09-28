@@ -59,6 +59,45 @@ describe("replyComposerTarget", () => {
     expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   });
 
+  it.each(["reference", "mention"])("inserts a %s at the saved cursor", (kind) => {
+    const harness = mountHarness();
+    harness.appendText("Before after");
+    harness.selectText(8);
+
+    const inserted =
+      kind === "reference"
+        ? harness.composerTarget().insertExternalReference(ISSUE, { title: null })
+        : harness.composerTarget().insertMention({
+            itemType: "post",
+            id: "post-runbook",
+            text: "Runbook",
+            emoji: null,
+            contextLabel: null,
+          });
+
+    expect(inserted).toBe(true);
+    expect(paragraph(harness.replyContent())).toEqual([
+      { type: "text", text: "Before " },
+      expect.objectContaining({ type: kind === "reference" ? "externalReference" : "mention" }),
+      { type: "text", text: " after" },
+    ]);
+    expect(harness.cursorPosition()).toBe(10);
+  });
+
+  it("replaces selected text without removing the surrounding draft", () => {
+    const harness = mountHarness();
+    harness.appendText("Before replace after");
+    harness.selectText({ from: 8, to: 16 });
+
+    expect(harness.composerTarget().insertExternalReference(ISSUE, { title: null })).toBe(true);
+    expect(paragraph(harness.replyContent())).toEqual([
+      { type: "text", text: "Before " },
+      expect.objectContaining({ type: "externalReference" }),
+      { type: "text", text: " after" },
+    ]);
+    expect(harness.cursorPosition()).toBe(10);
+  });
+
   it("carries a reference without a title", () => {
     const harness = mountHarness();
 

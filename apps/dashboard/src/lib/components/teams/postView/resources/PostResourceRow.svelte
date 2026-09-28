@@ -74,6 +74,7 @@
 
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
+  let insertedIntoReply = $state(false);
   let leadLink = $state<HTMLAnchorElement | null>(null);
   let previewHost = $state<ReturnType<typeof LinkPreviewHost>>();
 
@@ -167,6 +168,8 @@
 
     if (replyComposer === undefined || target === undefined) return;
     if (!replyComposer.insertExternalReference(target, { title: referenceTitle })) return;
+
+    insertedIntoReply = true;
 
     analytics.capture("external_reference_inserted", {
       provider: target.provider,
@@ -297,14 +300,22 @@
     <DropdownContextMenu.Area class="block"> {@render shell()} </DropdownContextMenu.Area>
 
     {#if hasActions && (dropdownOpen || contextMenuOpen)}
-      <DropdownContextMenu.Content mobileAccessibleLabel={m.circles_resource_actions()}>
+      <DropdownContextMenu.Content
+        mobileAccessibleLabel={m.circles_resource_actions()}
+        onOpenAutoFocus={() => { insertedIntoReply = false; }}
+        onCloseAutoFocus={(event) => { if (insertedIntoReply) event.preventDefault(); }}
+      >
         {#if href !== null}
           <DropdownContextMenu.Item closeOnSelect onSelect={openResource}>
             <ArrowUpRight class="mr-2 size-4" />
             {openLabel}
           </DropdownContextMenu.Item>
           {#if canInsertIntoReply}
-            <DropdownContextMenu.Item closeOnSelect onSelect={insertIntoReply}>
+            <DropdownContextMenu.Item
+              closeOnSelect
+              deferSelectUntilClosed
+              onSelect={insertIntoReply}
+            >
               <Reply class="mr-2 size-4" />
               {m.circles_insert_into_reply()}
             </DropdownContextMenu.Item>

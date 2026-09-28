@@ -53,6 +53,7 @@
 
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
+  let insertedIntoReply = $state(false);
 
   const meta = $derived(row.direction === "related" ? row.reason : null);
   const canInsertIntoReply = $derived(replyComposer?.available === true);
@@ -66,6 +67,8 @@
       contextLabel: row.circleName,
     });
     if (inserted !== true) return;
+
+    insertedIntoReply = true;
 
     analytics.capture("post_link_inserted", { kind: "post", source: "resource_ledger" });
   };
@@ -143,6 +146,8 @@
     {#if dropdownOpen || contextMenuOpen}
       <DropdownContextMenu.Content
         mobileAccessibleLabel={m.circles_resource_linked_conversation_actions()}
+        onOpenAutoFocus={() => { insertedIntoReply = false; }}
+        onCloseAutoFocus={(event) => { if (insertedIntoReply) event.preventDefault(); }}
       >
         <DropdownContextMenu.Item closeOnSelect onSelect={() => onopen(row)}>
           <ArrowUpRight class="mr-2 size-4" />
@@ -150,7 +155,7 @@
         </DropdownContextMenu.Item>
 
         {#if canInsertIntoReply}
-          <DropdownContextMenu.Item closeOnSelect onSelect={insertIntoReply}>
+          <DropdownContextMenu.Item closeOnSelect deferSelectUntilClosed onSelect={insertIntoReply}>
             <Reply class="mr-2 size-4" />
             {m.circles_insert_into_reply()}
           </DropdownContextMenu.Item>

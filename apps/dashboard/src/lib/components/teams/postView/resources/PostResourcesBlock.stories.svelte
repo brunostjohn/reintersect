@@ -497,6 +497,7 @@
     );
     await userEvent.click(await surface.findByRole("menuitem", { name: "Insert into reply" }));
     await expect(await canvas.findByRole("button", { name: /Linear issue: PLT-418/ })).toBeVisible();
+    await expect(canvasElement.querySelector(".tiptap[contenteditable]")).toHaveFocus();
   }}
 >
   <PostResourcesPlayground
@@ -520,6 +521,7 @@
     await expect(
       await canvas.findByText(/Write the manual replica reset runbook/),
     ).toBeVisible();
+    await expect(canvasElement.querySelector(".tiptap[contenteditable]")).toHaveFocus();
   }}
 >
   <PostResourcesPlayground

@@ -183,7 +183,7 @@
     quoteComposer?.registerTopLevel((nodes) => {
       tiptap.editor
         .chain()
-        .focus("end")
+        .focus()
         .insertContent([...nodes])
         .run();
       ref?.scrollIntoView({ block: "nearest", behavior: "smooth" });
