@@ -423,6 +423,7 @@ export class ModelRPC extends RpcGroup.make(
     error: Schema.Union(DbError, GenericError, RedisError, ModelError),
   }),
   Rpc.make("GetAvailableModels", {
+    payload: Schema.UndefinedOr(Schema.Struct({ refresh: Schema.optional(Schema.Boolean) })),
     success: Schema.Struct({
       models: Schema.Array(ModelDetails),
       availableVendors: Schema.Record({ key: ModelProviderSchema, value: Schema.Boolean }),

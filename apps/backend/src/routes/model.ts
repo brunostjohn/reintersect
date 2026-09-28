@@ -1,4 +1,3 @@
-import { ModelProvider } from "@reintersect/database";
 import { type ModelDetails, parseAuthorizationGrant } from "@reintersect/effect/schema";
 import {
   AnalyticsService,
@@ -9,9 +8,9 @@ import {
 } from "@reintersect/effect/services";
 import { Array, Effect, Layer, Option } from "effect";
 import {
-  invalidateAvailableModels,
+  listAndCacheModels,
   readAvailableModels,
-  writeAvailableModels,
+  refreshAvailableModels,
 } from "#availableModelsCache";
 import { CurrentPaid } from "#client";
 import { scheduleActivation } from "#marketing/scheduling";
@@ -24,46 +23,6 @@ const summarizeVendors = (models: readonly ModelDetails[]) => ({
     OpenAICodex: models.some((model) => model.provider === "OpenAICodex"),
     AnthropicClaudeCode: models.some((model) => model.provider === "AnthropicClaudeCode"),
   },
-});
-
-const NO_MODELS: readonly ModelDetails[] = [];
-
-const providerModels = Effect.fn("model.providerModels")(function* <MP extends ModelProvider>(
-  userId: string,
-  provider: MP,
-) {
-  const umc = yield* UserModelCredentials.UserModelCredentialsProvider;
-  const skipProvider = (error: unknown) =>
-    Effect.logWarning("Skipping a model provider whose credentials failed", {
-      provider,
-      error,
-    }).pipe(Effect.as(NO_MODELS));
-
-  return yield* umc.getCredentials({ credentialsType: provider, userId }).pipe(
-    Effect.flatten,
-    Effect.andThen((credentials) => umc.listModels(provider, credentials)),
-    Effect.catchTags({
-      NoSuchElementException: () => Effect.succeed(NO_MODELS),
-      UserModelCredentialsAdapterError: skipProvider,
-      UserModelCredentialsProviderError: skipProvider,
-      LocalModelCredentialsStaleError: skipProvider,
-      LocalModelCredentialsUnreadableError: skipProvider,
-    }),
-  );
-});
-
-const listAndCacheModels = Effect.fn("model.listAndCacheModels")(function* (userId: string) {
-  const models: ModelDetails[] = yield* Effect.all([
-    providerModels(userId, ModelProvider.AnthropicClaudeCode),
-    providerModels(userId, ModelProvider.OpenAICodex),
-  ]).pipe(Effect.andThen(Array.flatten));
-
-  yield* writeAvailableModels(userId, models).pipe(
-    Effect.tapError((error) => Effect.logError("Failed to set cached models", error)),
-    Effect.mapError(() => new GenericError({ message: "Failed to set cached models" })),
-  );
-
-  return models;
 });
 
 const readToolMeta = Effect.fn("model.readToolMeta")(
@@ -99,13 +58,17 @@ export const ModelRPCLive = ModelRPC.toLayer(
 
         return Array.getSomes(results);
       }),
-      GetAvailableModels: Effect.fn("model.getAvailableModels")(function* () {
+      GetAvailableModels: Effect.fn("model.getAvailableModels")(function* ({ refresh } = {}) {
         const { user } = yield* CurrentPaid;
 
-        const cachedModels = yield* readAvailableModels(user.id).pipe(
-          Effect.tapError((error) => Effect.logError("Failed to get cached models", error)),
-          Effect.mapError(() => new GenericError({ message: "Failed to get cached models" })),
-        );
+        const cachedModels = yield* Effect.if(refresh === true, {
+          onTrue: () => Effect.succeed(Option.none<readonly ModelDetails[]>()),
+          onFalse: () =>
+            readAvailableModels(user.id).pipe(
+              Effect.tapError((error) => Effect.logError("Failed to get cached models", error)),
+              Effect.mapError(() => new GenericError({ message: "Failed to get cached models" })),
+            ),
+        });
 
         const models =
           Option.isSome(cachedModels) && cachedModels.value.length > 0
@@ -163,7 +126,7 @@ export const ModelRPCLive = ModelRPC.toLayer(
           );
 
         if (progress._tag === "Authorized") {
-          yield* invalidateAvailableModels(user.id);
+          yield* refreshAvailableModels(user.id);
 
           yield* session.capture("model_provider_connected", {
             model_provider: provider,
@@ -198,7 +161,7 @@ export const ModelRPCLive = ModelRPC.toLayer(
             ),
           );
 
-        yield* invalidateAvailableModels(user.id);
+        yield* refreshAvailableModels(user.id);
 
         yield* session.capture("model_provider_connected", {
           model_provider: provider,

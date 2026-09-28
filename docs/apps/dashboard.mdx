@@ -2013,6 +2013,10 @@ inserts a line break.
 
 ### Last agent model
 
+The model RPC accepts no-argument calls and optional `{ refresh: true }` requests that bypass
+server cache. Provider changes warm the cache after persistence. Model discovery failures surface
+without caching partial results; post-auth warming remains best effort so sign-in stays committed.
+
 `src/lib/preferences/agentModel.svelte.ts` remembers the model and reasoning effort a user last
 picked in the agent composer, under `reintersect::preferences::agent-model::<userId>`. It seeds
 **new** chats only. An existing conversation reads `modelProvider`, `modelId`, and

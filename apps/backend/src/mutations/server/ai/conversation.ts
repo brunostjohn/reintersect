@@ -4,7 +4,7 @@ import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { aiClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
-import { invalidateAvailableModels } from "#availableModelsCache";
+import { refreshAvailableModels } from "#availableModelsCache";
 import {
   scheduleAgentConversationMessagesSync,
   scheduleConversationAssetsSync,
@@ -25,7 +25,7 @@ export const aiConversationServerMutators = {
       yield* aiClientMutators.disconnectProvider.effect({ args, ctx });
 
       yield* defer(
-        invalidateAvailableModels(ctx.userId),
+        refreshAvailableModels(ctx.userId),
         session.capture("model_provider_disconnected", { model_provider: args.provider }),
       );
     }),
