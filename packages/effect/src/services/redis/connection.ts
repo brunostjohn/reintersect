@@ -5,6 +5,8 @@ import Redis from "ioredis";
 import { isBunRuntime } from "#utils/isBunRuntime";
 import { redisConnectionError } from "./errors";
 
+export const RUNTIME_REDIS_MAX_RETRIES = 100;
+
 const makeIoRedis = Effect.fn("RedisClientService.makeIoRedis")(function* (url: string) {
   return yield* Effect.try({
     try: () =>
@@ -23,7 +25,7 @@ const makeBunRedis = Effect.fn("RedisClientService.makeBunRedis")(function* (url
   });
 
   return yield* Effect.try({
-    try: () => new RedisClient(url),
+    try: () => new RedisClient(url, { maxRetries: RUNTIME_REDIS_MAX_RETRIES }),
     catch: (error) => redisConnectionError("Failed to create the Bun Redis connection.", error),
   });
 });
@@ -62,6 +64,7 @@ export const makeRedisConnections = Effect.fn("RedisClientService.makeConnection
   url: string,
 ) {
   const io = yield* Effect.acquireRelease(makeIoRedis(url), closeIoRedis);
+
   const bun = yield* Effect.if(isBunRuntime(), {
     onFalse: () => Effect.succeed(Option.none()),
     onTrue: () =>

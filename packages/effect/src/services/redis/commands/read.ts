@@ -1,16 +1,17 @@
 import type { RedisConnections } from "#services/redis/types";
 import { Effect, Option } from "effect";
+import { withRuntimeFallback } from "#services/redis/commands/runtimeFallback";
 import { redisGetError, redisHasError } from "#services/redis/errors";
 
 export const makeRedisReadCommands = ({ bun, io }: RedisConnections) => {
   const has = Effect.fn("RedisClientService.has")(function* (key: string) {
-    return yield* Option.match(bun, {
-      onNone: () =>
-        Effect.tryPromise({
-          try: () => io.exists(key),
-          catch: (error) => redisHasError("Failed to check whether a Redis key exists.", error),
-        }).pipe(Effect.map((value) => value > 0)),
-      onSome: (redis) =>
+    return yield* withRuntimeFallback({
+      bun,
+      io: Effect.tryPromise({
+        try: () => io.exists(key),
+        catch: (error) => redisHasError("Failed to check whether a Redis key exists.", error),
+      }).pipe(Effect.map((value) => value > 0)),
+      runtime: (redis) =>
         Effect.tryPromise({
           try: () => redis.exists(key),
           catch: (error) => redisHasError("Failed to check whether a Redis key exists.", error),
@@ -19,13 +20,13 @@ export const makeRedisReadCommands = ({ bun, io }: RedisConnections) => {
   });
 
   const get = Effect.fn("RedisClientService.get")(function* (key: string) {
-    return yield* Option.match(bun, {
-      onNone: () =>
-        Effect.tryPromise({
-          try: () => io.get(key),
-          catch: (error) => redisGetError("Failed to get a Redis value.", error),
-        }),
-      onSome: (redis) =>
+    return yield* withRuntimeFallback({
+      bun,
+      io: Effect.tryPromise({
+        try: () => io.get(key),
+        catch: (error) => redisGetError("Failed to get a Redis value.", error),
+      }),
+      runtime: (redis) =>
         Effect.tryPromise({
           try: () => redis.get(key),
           catch: (error) => redisGetError("Failed to get a Redis value.", error),

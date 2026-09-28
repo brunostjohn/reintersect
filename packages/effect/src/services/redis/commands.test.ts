@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Array, Duration, Effect, Option, pipe, Schema, Stream } from "effect";
 import { afterEach, beforeEach } from "vitest";
-import { getRedis, redisTest, resetRedisTest, restoreRedisTest } from "./testHarness";
+import { getBunRedis, getRedis, redisTest, resetRedisTest, restoreRedisTest } from "./testHarness";
 
 describe("RedisClientService commands", () => {
   beforeEach(resetRedisTest);
@@ -177,6 +177,51 @@ describe("RedisClientService commands", () => {
       }),
     ),
   );
+
+  it.effect("reads through the runtime client while it is healthy", () => {
+    Object.defineProperty(process.versions, "bun", { configurable: true, value: "1.3.12" });
+
+    return redisTest(
+      Effect.fn("redis.test.runtimeRead")(function* (redis) {
+        const value = yield* redis.get("cache::key");
+
+        expect(value).toBe("cached-value");
+        expect(getBunRedis()?.get).toHaveBeenCalledExactlyOnceWith("cache::key");
+        expect(getRedis()?.get).not.toHaveBeenCalled();
+      }),
+    );
+  });
+
+  it.effect("falls back to ioredis when the runtime client cannot read", () => {
+    Object.defineProperty(process.versions, "bun", { configurable: true, value: "1.3.12" });
+
+    return redisTest(
+      Effect.fn("redis.test.runtimeReadFallback")(function* (redis) {
+        getBunRedis()?.get.mockRejectedValueOnce(new Error("max number of clients reached"));
+
+        const value = yield* redis.get("cache::key");
+
+        expect(value).toBe("cached-value");
+        expect(getBunRedis()?.get).toHaveBeenCalledTimes(1);
+        expect(getRedis()?.get).toHaveBeenCalledExactlyOnceWith("cache::key");
+      }),
+    );
+  });
+
+  it.effect("falls back to ioredis when the runtime client cannot write", () => {
+    Object.defineProperty(process.versions, "bun", { configurable: true, value: "1.3.12" });
+
+    return redisTest(
+      Effect.fn("redis.test.runtimeWriteFallback")(function* (redis) {
+        getBunRedis()?.set.mockRejectedValueOnce(new Error("connection closed"));
+
+        yield* redis.set("cache::key", "value", { expire: Duration.seconds(30) });
+
+        expect(getBunRedis()?.set).toHaveBeenCalledTimes(1);
+        expect(getRedis()?.set).toHaveBeenCalledExactlyOnceWith("cache::key", "value", "EX", 30);
+      }),
+    );
+  });
 
   it.effect("pings both Redis clients with Effect.all", () =>
     redisTest(

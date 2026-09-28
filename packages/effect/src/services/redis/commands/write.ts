@@ -1,6 +1,7 @@
 import type { RedisError } from "#errors/index";
 import type { RedisConnections, RedisSetOptions } from "#services/redis/types";
 import { Duration, Effect, Match, Option, Predicate } from "effect";
+import { withRuntimeFallback } from "#services/redis/commands/runtimeFallback";
 import { redisDeleteError, redisSetError } from "#services/redis/errors";
 
 const serializeRedisValue = Effect.fn("RedisClientService.serializeValue")(function* (
@@ -42,17 +43,17 @@ export const makeRedisWriteCommands = (
     const resolvedValue = yield* resolveRedisValue(value);
     const expiration = Option.fromNullable(expire);
 
-    yield* Option.match(bun, {
-      onNone: () =>
-        Effect.tryPromise({
-          try: () =>
-            Option.match(expiration, {
-              onNone: () => io.set(key, resolvedValue),
-              onSome: (duration) => io.set(key, resolvedValue, "EX", Duration.toSeconds(duration)),
-            }),
-          catch: (error) => redisSetError("Failed to set a Redis value.", error),
-        }),
-      onSome: (redis) =>
+    yield* withRuntimeFallback({
+      bun,
+      io: Effect.tryPromise({
+        try: () =>
+          Option.match(expiration, {
+            onNone: () => io.set(key, resolvedValue),
+            onSome: (duration) => io.set(key, resolvedValue, "EX", Duration.toSeconds(duration)),
+          }),
+        catch: (error) => redisSetError("Failed to set a Redis value.", error),
+      }),
+      runtime: (redis) =>
         Effect.tryPromise({
           try: () =>
             Option.match(expiration, {
@@ -78,13 +79,13 @@ export const makeRedisWriteCommands = (
     const resolvedValue = yield* resolveRedisValue(value);
     const seconds = Math.ceil(Duration.toSeconds(ttl));
 
-    const outcome = yield* Option.match(bun, {
-      onNone: () =>
-        Effect.tryPromise({
-          try: () => io.set(key, resolvedValue, "EX", seconds, "NX"),
-          catch: (error) => redisSetError("Failed to set a Redis value if absent.", error),
-        }),
-      onSome: (redis) =>
+    const outcome = yield* withRuntimeFallback({
+      bun,
+      io: Effect.tryPromise({
+        try: () => io.set(key, resolvedValue, "EX", seconds, "NX"),
+        catch: (error) => redisSetError("Failed to set a Redis value if absent.", error),
+      }),
+      runtime: (redis) =>
         Effect.tryPromise({
           try: () => redis.set(key, resolvedValue, "EX", String(seconds), "NX"),
           catch: (error) => redisSetError("Failed to set a Redis value if absent.", error),
@@ -105,13 +106,13 @@ export const makeRedisWriteCommands = (
   });
 
   const deleteValue = Effect.fn("RedisClientService.delete")(function* (key: string) {
-    return yield* Option.match(bun, {
-      onNone: () =>
-        Effect.tryPromise({
-          try: () => io.del(key),
-          catch: (error) => redisDeleteError("Failed to delete a Redis value.", error),
-        }),
-      onSome: (redis) =>
+    return yield* withRuntimeFallback({
+      bun,
+      io: Effect.tryPromise({
+        try: () => io.del(key),
+        catch: (error) => redisDeleteError("Failed to delete a Redis value.", error),
+      }),
+      runtime: (redis) =>
         Effect.tryPromise({
           try: () => redis.del(key),
           catch: (error) => redisDeleteError("Failed to delete a Redis value.", error),
@@ -125,13 +126,13 @@ export const makeRedisWriteCommands = (
   ) {
     const seconds = Math.ceil(Duration.toSeconds(Duration.decode(duration)));
 
-    return yield* Option.match(bun, {
-      onNone: () =>
-        Effect.tryPromise({
-          try: () => io.expire(key, seconds),
-          catch: (error) => redisSetError("Failed to expire a Redis value.", error),
-        }),
-      onSome: (redis) =>
+    return yield* withRuntimeFallback({
+      bun,
+      io: Effect.tryPromise({
+        try: () => io.expire(key, seconds),
+        catch: (error) => redisSetError("Failed to expire a Redis value.", error),
+      }),
+      runtime: (redis) =>
         Effect.tryPromise({
           try: () => redis.expire(key, seconds),
           catch: (error) => redisSetError("Failed to expire a Redis value.", error),
