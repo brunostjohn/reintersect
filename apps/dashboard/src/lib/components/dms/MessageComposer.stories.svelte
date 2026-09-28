@@ -11,6 +11,7 @@
 
 <Story name="Empty" />
 <Story name="Populated" args={{ state: "populated" }} />
+<Story name="Typing with reserved space" args={{ state: "typing" }} />
 <Story name="Loading typing profiles" args={{ state: "loading" }} />
 <Story name="Typing profile error preserves draft" args={{ state: "error" }} />
 

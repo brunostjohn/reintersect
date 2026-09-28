@@ -63,6 +63,42 @@ const initialPageKey = (limit = 10) => pageKey("page", { dir: "forward", limit, 
 const singleKey = (id: string) => pageKey("single", { dir: "single", limit: 1, start: { id } });
 
 describe("ZeroVirtualList DOM contract", () => {
+  test("includes composer clearance in the list extent and navigation inset", async () => {
+    serveFrom(sourceOf(4));
+    const scroller = createScroller(120);
+    const rendered = render(Harness, { scroller: scroller.element, endInset: 64 });
+    await settle();
+    const sizer = rendered.container.querySelector<HTMLElement>("[data-virtual-sizer]");
+    expect(Number.parseFloat(sizer?.style.height ?? "")).toBe(4 * ROW_HEIGHT + 64);
+    expect(rendered.component.handle()?.viewportInsets.bottom).toBe(64);
+    rendered.unmount();
+  });
+
+  test.each([false, true])(
+    "follows from a reactive effect with reduced motion %s",
+    async (matches) => {
+      vi.useFakeTimers();
+      vi.stubGlobal("matchMedia", () => ({ matches }));
+      serveFrom(sourceOf(40));
+      const scroller = createScroller(120);
+      scroller.setScrollHeight(40 * ROW_HEIGHT);
+      const rendered = render(Harness, {
+        scroller: scroller.element,
+        pageSize: 40,
+        listDir: "forward",
+        viewportInsetBottom: 24,
+        followKey: "r20",
+      });
+      await settle();
+      await vi.advanceTimersByTimeAsync(350);
+      expect(rendered.component.handle()?.followingKey).toBe("r20");
+      expect(scroller.element.scrollTop).toBeCloseTo(21 * ROW_HEIGHT - 120 + 24, 0);
+      rendered.unmount();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    },
+  );
+
   test("glides to a loaded follow target, then tracks live changes immediately and yields to gestures", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("matchMedia", () => ({ matches: false }));

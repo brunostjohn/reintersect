@@ -26,17 +26,19 @@
 </script>
 
 <div
-  class="relative z-10 -mt-6 w-full shrink-0 px-1.5 pb-[max(0.75rem,var(--viewport-safe-bottom,0px))] sm:px-4 [[data-keyboard=open]_&]:pb-2"
+  class="pointer-events-none relative z-10 -mt-[4.25rem] w-full shrink-0 px-1.5 pb-[max(0.75rem,var(--viewport-safe-bottom,0px))] sm:px-4 [[data-keyboard=open]_&]:pb-2"
   {@attach editLastMessageHotkey}
 >
-  <TypersWrapper
-    {typers}
-    containerClass="mx-6 rounded-t-2xl border border-b-0 border-muted-foreground/10 bg-muted/30 p-2"
-  />
+  <div class="flex h-11 flex-col justify-end">
+    <TypersWrapper
+      {typers}
+      containerClass="pointer-events-auto mx-6 rounded-t-2xl border border-b-0 border-muted-foreground/10 bg-[color-mix(in_srgb,hsl(var(--muted))_35%,hsl(var(--background)))] p-2"
+    />
+  </div>
   <fieldset
     aria-label={m.common_a11y_message_composer()}
     class={cn(
-      "min-w-0 w-full rounded-3xl border border-muted-foreground/15 bg-[color-mix(in_srgb,hsl(var(--muted))_35%,hsl(var(--background)))] p-1 transition-colors",
+      "pointer-events-auto min-w-0 w-full rounded-3xl border border-muted-foreground/15 bg-[color-mix(in_srgb,hsl(var(--muted))_35%,hsl(var(--background)))] p-1 transition-colors",
       { "sm:border-muted-foreground/30": tiptap.isFocused },
     )}
   >

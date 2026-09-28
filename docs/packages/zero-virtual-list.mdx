@@ -144,13 +144,13 @@ streaming. `ZeroVirtualListTailed` renders those as real virtual items so they m
 pin exactly like loaded rows.
 
 It is a sibling shell, not a prop on `ZeroVirtualList`: both wrap the same `ZeroVirtualListInner` in
-the same `{#key contextHash}`, and `ZeroVirtualListProps` gains nothing, so the feed, post view,
+the same `{#key contextHash}`, and `tailRows` stays exclusive to the tailed shell, so the feed, post view,
 notifications and DM surfaces cannot opt into a tail even by accident.
 
 | Extra prop | Notes |
 | --- | --- |
 | `tailRows` | Rows appended after the run. Must sort after every run row. |
-| `endInset` | Pixels of the scroller occluded by floating bottom chrome (a composer). |
+| `endInset` | Shared with `ZeroVirtualList`: pixels of the scroller occluded by floating bottom chrome (a composer). |
 
 The `tailRows` contract:
 
@@ -419,7 +419,9 @@ uses zero overscan and remains gated on row interactivity.
 Use `controller.ensureVisible(rowKey, cursor?)` after a local send to reveal a reply without a navigation highlight. It loads an absent destination through the existing target query flow, leaves visible replies in place, and otherwise moves only enough to reveal them between the configured viewport insets. Tall replies already spanning the visible area remain in place; offscreen tall replies reveal their start. Ordinary `navigateToKey` behavior remains centered and highlighted.
 
 Use `controller.followKey(rowKey, cursor?)` to keep a selected interior row's bottom above the
-bottom viewport inset. Starting or resuming following glides to an already loaded row with the
+bottom viewport inset. It can run from a reactive effect: landing must not synchronously flush
+Svelte's active update batch; the row-follow effect reconciles pending measurements. Starting or
+resuming following glides to an already loaded row with the
 existing 280 ms scroll animation, without another query. Reduced motion keeps that move instant;
 user gestures interrupt it and release following. An unloaded target
 uses the same bounded, complete destination window as ordinary navigation. Following has no

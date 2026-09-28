@@ -111,6 +111,7 @@ export interface ZeroVirtualListProps<TRow, TStartRow> {
   overscan?: number;
   viewportInsetTop?: number;
   viewportInsetBottom?: number;
+  endInset?: number;
 
   permalinkID?: string | null;
   historyKey?: string;

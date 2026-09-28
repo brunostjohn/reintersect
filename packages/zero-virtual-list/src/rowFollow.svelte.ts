@@ -80,9 +80,7 @@ export class RowFollow {
           if (outcome === "preempted") this.#options.target.recordInteraction();
         },
       });
-      flushSync();
     } else {
-      flushSync();
       this.sync();
     }
     return true;

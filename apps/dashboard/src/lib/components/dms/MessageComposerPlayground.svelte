@@ -7,7 +7,7 @@
   import MessageComposerView from "./MessageComposerView.svelte";
 
   interface Props {
-    state?: "empty" | "populated" | "long" | "loading" | "error";
+    state?: "empty" | "populated" | "long" | "loading" | "error" | "typing";
   }
 
   const { state = "empty" }: Props = $props();
@@ -16,6 +16,11 @@
   setStoryZero(() => {
     if (state === "loading") return { current: [], details: UNKNOWN };
     if (state === "error") return { current: [], details: ERRORED };
+    if (state === "typing")
+      return {
+        current: [{ id: "member-story", user: { firstName: "Alex", lastName: "Morgan" } }],
+        details: COMPLETE,
+      };
 
     return { current: [], details: COMPLETE };
   });
@@ -51,7 +56,9 @@
   <div class="flex min-h-80 w-full flex-col justify-end bg-background text-foreground">
     <MessageComposerView
       {tiptap}
-      typers={state === "loading" || state === "error" ? ["member-story"] : []}
+      typers={state === "loading" || state === "error" || state === "typing"
+        ? ["member-story"]
+        : []}
       readyToSend={readyToSend.current}
       onSendMessage={() => tiptap.clear()}
     />

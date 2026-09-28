@@ -18,10 +18,12 @@
     itemSize?: number;
     viewportInsetTop?: number;
     viewportInsetBottom?: number;
+    endInset?: number;
     listDir?: ListDir;
     permalinkID?: string | null;
     listContextParams?: unknown;
     onPageQuery?: (page: PageQueryOptions<StartRow>) => void;
+    followKey?: string;
   }
 
   const {
@@ -30,13 +32,21 @@
     itemSize = 24,
     viewportInsetTop,
     viewportInsetBottom,
+    endInset,
     listDir,
     permalinkID = null,
     listContextParams = { list: "harness" },
     onPageQuery,
+    followKey,
   }: Props = $props();
 
   let controller = $state.raw<ZeroVirtualListController<Row>>();
+
+  $effect(() => {
+    if (!(followKey && controller?.loadedRows.length)) return;
+    if (controller.followingKey === followKey) return;
+    controller.followKey(followKey);
+  });
 
   export const handle = () => controller;
 </script>
@@ -61,6 +71,7 @@
   {itemSize}
   {viewportInsetTop}
   {viewportInsetBottom}
+  {endInset}
   {permalinkID}
   class="harness-tiles"
 >

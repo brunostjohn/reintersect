@@ -12,6 +12,7 @@
     queries,
   } from "@reintersect/zero";
   import { useDebounce, watch } from "runed";
+  import { untrack } from "svelte";
   import MessageGroup from "$lib/components/dms/MessageGroup.svelte";
   import MessageGroupSkeleton from "$lib/components/dms/MessageGroupSkeleton.svelte";
   import {
@@ -128,14 +129,14 @@
     if (row === undefined || row.fromMemberId !== id) return;
 
     firstUnreadId = row.id;
-    controller?.scrollToIndex(index, { align: "center" });
+    untrack(() => controller?.ensureVisible(row.id));
   });
 </script>
 
 <ScrollArea.PrimitiveRoot type="auto" class="relative h-full w-full min-w-0 overflow-hidden">
   <ScrollArea.Viewport
     data-testid="dm-message-scroll"
-    class="h-full w-full overscroll-contain pb-6 [&>[data-scroll-area-content]]:flex [&>[data-scroll-area-content]]:flex-col"
+    class="h-full w-full scroll-pb-16 overscroll-contain [mask-image:linear-gradient(to_bottom,black_calc(100%_-_1.5rem),transparent)] [&>[data-scroll-area-content]]:flex [&>[data-scroll-area-content]]:flex-col"
     bind:ref={containerRef}
     onscroll={handleScroll}
   >
@@ -143,6 +144,7 @@
     <ZeroVirtualList
       bind:controller
       getScrollElement={() => containerRef ?? null}
+      endInset={64}
       listDir="forward"
       listContextParams={{ personId: id }}
       getSingleQuery={({ id: messageId }) => ({
