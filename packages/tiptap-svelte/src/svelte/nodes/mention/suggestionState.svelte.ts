@@ -83,9 +83,15 @@ export class MentionSuggestionState {
     });
   }
 
-  cycleType(types: (Mentionable | null)[]) {
+  cycleType(types: (Mentionable | null)[], direction: 1 | -1 = 1) {
+    if (types.length === 0) return;
     const index = types.indexOf(this.typeFilter);
-    this.typeFilter = types[(index + 1) % types.length];
+    // An unknown filter steps onto the first tab going forward and the last going back.
+    if (index < 0) {
+      this.typeFilter = direction > 0 ? types[0] : types[types.length - 1];
+      return;
+    }
+    this.typeFilter = types[(index + direction + types.length) % types.length];
   }
 
   setActiveItem(item: MentionSuggestionItem) {
@@ -206,7 +212,7 @@ export class MentionSuggestionState {
   ) {
     if (event.key === "ArrowDown") this.moveBy(1);
     else if (event.key === "ArrowUp") this.moveBy(-1);
-    else if (event.key === "Tab") this.cycleType(types);
+    else if (event.key === "Tab") this.cycleType(types, event.shiftKey ? -1 : 1);
     else if (event.key === "Enter") {
       const item = this.items[this.activeIndex];
       if (item) {

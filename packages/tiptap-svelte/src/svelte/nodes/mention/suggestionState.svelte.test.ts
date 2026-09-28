@@ -48,6 +48,44 @@ describe("MentionSuggestionState", () => {
     expect(state.handleKeyDown({ key: "Escape" } as KeyboardEvent, [null], select)).toBe(false);
   });
 
+  it("cycles the type tabs forward with Tab and backward with Shift+Tab", () => {
+    const state = new MentionSuggestionState();
+    const select = vi.fn();
+    const types = [null, "person", "circle", "post"] as const;
+    const tab = (shiftKey = false) => {
+      const event = {
+        key: "Tab",
+        shiftKey,
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+      } as unknown as KeyboardEvent;
+
+      expect(state.handleKeyDown(event, [...types], select)).toBe(true);
+      expect(event.preventDefault).toHaveBeenCalledOnce();
+      return state.typeFilter;
+    };
+
+    expect(tab()).toBe("person");
+    expect(tab()).toBe("circle");
+    expect(tab(true)).toBe("person");
+    expect(tab(true)).toBeNull();
+    expect(tab(true)).toBe("post");
+    expect(tab()).toBeNull();
+    expect(select).not.toHaveBeenCalled();
+  });
+
+  it("steps onto the first or last tab when the current filter is no longer offered", () => {
+    const state = new MentionSuggestionState();
+
+    state.typeFilter = "agentConversation";
+    state.cycleType([null, "person", "circle"], 1);
+    expect(state.typeFilter).toBeNull();
+
+    state.typeFilter = "agentConversation";
+    state.cycleType([null, "person", "circle"], -1);
+    expect(state.typeFilter).toBe("circle");
+  });
+
   it("keeps the highlighted item when refreshed results still contain it", () => {
     const state = new MentionSuggestionState();
     const people = Array.from({ length: 4 }, (_, index) => ({

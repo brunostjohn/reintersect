@@ -26,7 +26,7 @@
   const suggestionState = useSuggestionState();
   const pinned = useOptionalMentionPinnedItems();
 
-  // null = "All". Tab cycles through these in order; the tabs are also clickable.
+  // null = "All". Tab cycles forward through these, Shift+Tab backward; the tabs are also clickable.
   const BASE_TABS: { label: string; value: Mentionable | null }[] = [
     { label: m.common_labels_all(), value: null },
     { label: m.common_labels_people(), value: "person" },
