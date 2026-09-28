@@ -1,5 +1,7 @@
+import { cleanup, render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import NotificationTargetPrefetch from "./NotificationTargetPrefetch.svelte";
 import { useNotificationTargetPrefetch } from "./useNotificationTargetPrefetch.svelte";
 
 const mocks = vi.hoisted(() => ({
@@ -36,6 +38,8 @@ const mocks = vi.hoisted(() => ({
   nextCircleRow: undefined as unknown,
   nextPostRow: undefined as unknown,
   nextSingleRow: undefined as unknown,
+  getPostRow: undefined as ((postId: string | undefined) => unknown) | undefined,
+  getSingleRow: undefined as (() => unknown) | undefined,
   pageQuery: vi.fn((args: { postId: string; teamId: string }) => ({ kind: "page", ...args })),
   personQuery: vi.fn((args: { memberId: string }) => ({ kind: "person", ...args })),
   postQuery: vi.fn((args: { postId: string }) => ({ kind: "post", ...args })),
@@ -72,15 +76,18 @@ vi.mock("@reintersect/zero-svelte", () => ({
 }));
 
 vi.mock("$lib/components/zero", () => ({
-  useZeroQuery: (getQuery: () => { kind?: string } | undefined, options: unknown) => {
+  useZeroQuery: (
+    getQuery: () => { kind?: string; postId?: string } | undefined,
+    options: unknown,
+  ) => {
     mocks.materializeOptions(typeof options === "function" ? options() : options);
     return {
       get current() {
         const query = getQuery();
         if (query === undefined) return undefined;
-        if (query.kind === "eventByRowKey") return mocks.nextSingleRow;
+        if (query.kind === "eventByRowKey") return mocks.getSingleRow?.() ?? mocks.nextSingleRow;
         if (query.kind === "thisCircle") return mocks.nextCircleRow;
-        return mocks.nextPostRow;
+        return mocks.getPostRow?.(query.postId) ?? mocks.nextPostRow;
       },
     };
   },
@@ -103,6 +110,61 @@ beforeEach(() => {
   mocks.nextCircleRow = undefined;
   mocks.nextPostRow = undefined;
   mocks.nextSingleRow = undefined;
+  mocks.getPostRow = undefined;
+  mocks.getSingleRow = undefined;
+});
+
+afterEach(cleanup);
+
+test("an earlier target finishes its dependent reply preloads after another target mounts", () => {
+  const loaded = $state({ post: false, reply: false });
+  mocks.getPostRow = (postId) =>
+    postId === "post-1" && loaded.post ? { teamId: "team-1" } : undefined;
+  mocks.getSingleRow = () => (loaded.reply ? { id: "reply-1", sortPath: "sort-1" } : undefined);
+
+  render(NotificationTargetPrefetch, {
+    redirectUrl: "/circles/general/conversation/post-1#reply-reply-1",
+    onExpire: vi.fn(),
+  });
+  flushSync();
+  render(NotificationTargetPrefetch, {
+    redirectUrl: "/circles/general/conversation/post-2",
+    onExpire: vi.fn(),
+  });
+  flushSync();
+
+  expect([...activePrefetches()]).not.toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ queries: expect.objectContaining({ kind: "page" }) }),
+    ]),
+  );
+
+  loaded.post = true;
+  flushSync();
+  expect([...activePrefetches()]).toContainEqual({
+    queries: { kind: "eventByRowKey", postId: "post-1", teamId: "team-1", rowKey: "reply-1" },
+    ttl: "1m",
+  });
+
+  loaded.reply = true;
+  flushSync();
+  for (const dir of ["backward", "forward"]) {
+    expect([...activePrefetches()]).toContainEqual({
+      queries: {
+        kind: "page",
+        postId: "post-1",
+        teamId: "team-1",
+        start: { id: "reply-1", sortPath: "sort-1" },
+        dir,
+        limit: 25,
+      },
+      ttl: "1m",
+    });
+  }
+  expect([...activePrefetches()]).toContainEqual({
+    queries: { kind: "post", postId: "post-2" },
+    ttl: "1m",
+  });
 });
 
 test("prefetches post details before the reply target's team is known", () => {

@@ -2,16 +2,19 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import { type NotificationDelivery, normalizeNotificationType } from "@reintersect/effect/schema";
   import { mutators, type queries } from "@reintersect/zero";
+  import { captureException } from "@sentry/sveltekit";
   import { app, nativeWindow, platform } from "@todesktop/client-core";
-  import { Effect } from "effect";
-  import { getAllContexts } from "svelte";
+  import { Effect, Option, Schema } from "effect";
+  import { getAllContexts, onMount } from "svelte";
   import { toast } from "svelte-sonner";
-  import { goto } from "$app/navigation";
+  import { goto, preloadCode } from "$app/navigation";
   import { analytics } from "$lib/analytics";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import GlobalNotificationDisplay from "$lib/components/notifications/GlobalNotificationDisplay.svelte";
+  import NotificationTargetPrefetch from "$lib/components/notifications/NotificationTargetPrefetch.svelte";
   import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
   import { useNotificationSubscription } from "$lib/components/notifications/useNotificationSubscription.svelte";
-  import { toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
+  import { toAppPath, toNotificationOpenPath } from "$lib/components/ui/notificationNavigation";
   import { shouldPresentNotificationToast } from "$lib/components/ui/notificationToast";
   import { useZero } from "$lib/components/zero";
   import { PushRPCClient, ReintersectClientRuntime } from "$lib/effect";
@@ -25,13 +28,61 @@
   } from "$lib/pushNotifications";
 
   const isDesktop = useIsDesktop();
+  const authContext = useAuthContext();
   const focus = useWindowFocus();
   const notificationReadContext = useNotificationReadContext();
   const pushNotifications = usePushNotifications();
   const z = useZero();
   const contexts = getAllContexts();
 
+  const prefetchMessageSchema = Schema.Struct({
+    type: Schema.Literal("prefetchNotification"),
+    organizationId: Schema.String,
+    redirectUrl: Schema.String,
+  });
+
+  let prefetchDeliveries = $state<Pick<NotificationDelivery, "organizationId" | "redirectUrl">[]>(
+    [],
+  );
+
+  const prefetchNotification = (
+    delivery: Pick<NotificationDelivery, "organizationId" | "redirectUrl">,
+  ) => {
+    if (!delivery.redirectUrl || delivery.organizationId !== authContext.orgId) return;
+
+    const redirectUrl = toAppPath(delivery.redirectUrl, window.location.origin);
+    if (
+      prefetchDeliveries.some(
+        (target) =>
+          target.organizationId === delivery.organizationId && target.redirectUrl === redirectUrl,
+      )
+    )
+      return;
+
+    prefetchDeliveries = [
+      ...prefetchDeliveries,
+      { organizationId: delivery.organizationId, redirectUrl },
+    ];
+    void Promise.all([preloadCode("/open-notification"), preloadCode(redirectUrl)]).catch(
+      captureException,
+    );
+  };
+
+  onMount(() => {
+    const { serviceWorker } = navigator;
+    if (!serviceWorker) return;
+
+    const onMessage = (event: MessageEvent) => {
+      const delivery = Schema.decodeUnknownOption(prefetchMessageSchema)(event.data);
+      if (Option.isSome(delivery)) prefetchNotification(delivery.value);
+    };
+
+    serviceWorker.addEventListener("message", onMessage);
+    return () => serviceWorker.removeEventListener("message", onMessage);
+  });
+
   const sendLocalNotification = (delivery: NotificationDelivery) => {
+    prefetchNotification(delivery);
     toast.custom(GlobalNotificationDisplay, {
       componentProps: {
         organizationId: delivery.organizationId,
@@ -61,6 +112,7 @@
 
     const [title, options] = toBrowserNotificationArgs(delivery);
     const browserNotification = new Notification(title, options);
+    prefetchNotification(delivery);
 
     browserNotification.onclick = () => {
       if (isDesktop.current) {
@@ -69,11 +121,6 @@
         window.focus();
       }
 
-      browserNotification.close();
-      if (!isEphemeralNotificationData(delivery.data)) {
-        z.tryMutate(mutators.notifications.changeReadStatus({ id: delivery.id, isRead: true }));
-      }
-      void closeBrowserNotificationsByIds([delivery.id]);
       void goto(
         toNotificationOpenPath({
           notificationId: delivery.id,
@@ -84,6 +131,12 @@
           redirectUrl: delivery.redirectUrl,
         }),
       );
+
+      browserNotification.close();
+      if (!isEphemeralNotificationData(delivery.data)) {
+        z.tryMutate(mutators.notifications.changeReadStatus({ id: delivery.id, isRead: true }));
+      }
+      void closeBrowserNotificationsByIds([delivery.id]);
     };
   };
 
@@ -111,7 +164,10 @@
       return;
     }
 
-    if (pushNotifications.isSubscribed) return;
+    if (pushNotifications.isSubscribed) {
+      prefetchNotification(delivery);
+      return;
+    }
 
     sendSystemNotification(delivery);
     requestAttention();
@@ -144,3 +200,12 @@
 
   useNotificationSubscription(handleNotification);
 </script>
+
+{#each prefetchDeliveries as delivery (delivery)}
+  <NotificationTargetPrefetch
+    redirectUrl={delivery.organizationId === authContext.orgId ? delivery.redirectUrl : undefined}
+    onExpire={() => {
+      prefetchDeliveries = prefetchDeliveries.filter((target) => target !== delivery);
+    }}
+  />
+{/each}

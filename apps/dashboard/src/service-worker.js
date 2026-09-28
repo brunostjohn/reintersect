@@ -121,6 +121,14 @@ const handlePush = async (event) => {
           }),
       self.registration.showNotification(title, options),
     ]);
+
+    for (const client of await windowClients) {
+      client.postMessage({
+        type: "prefetchNotification",
+        organizationId: payload.data.organizationId,
+        redirectUrl: payload.data.redirectUrl,
+      });
+    }
   } finally {
     for (const client of await windowClients) {
       client.postMessage({ type: "wakeUpZero" });

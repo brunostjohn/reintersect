@@ -1,11 +1,12 @@
 import type { NotificationSubscriptionOptions } from "$lib/components/notifications/types";
 import { cleanup, render } from "@testing-library/svelte";
-import { tick } from "svelte";
+import { onDestroy, tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FallbackNotificationStream from "$lib/components/ui/FallbackNotificationStream.svelte";
 
 const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
+  captureException: vi.fn(),
   closeBrowserNotificationsByIds: vi.fn(),
   closeNotification: vi.fn(),
   dockBounce: vi.fn(),
@@ -13,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   focus: false,
   getBrowserNotificationIds: vi.fn<() => Promise<string[]>>(),
   goto: vi.fn(),
+  prefetchTargets: new Set<() => string | null | undefined>(),
+  preloadCode: vi.fn(),
   isDesktop: false,
   isReading: false,
   lastBrowserNotification: undefined as { onclick: (() => void) | null } | undefined,
@@ -61,7 +64,17 @@ vi.mock("@todesktop/client-core", () => ({
 }));
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
-vi.mock("$app/navigation", () => ({ goto: mocks.goto }));
+vi.mock("@sentry/sveltekit", () => ({ captureException: mocks.captureException }));
+vi.mock("$app/navigation", () => ({ goto: mocks.goto, preloadCode: mocks.preloadCode }));
+vi.mock("$lib/components/authGuard/context", () => ({
+  useAuthContext: () => ({ orgId: "organization-1" }),
+}));
+vi.mock("$lib/components/notifications/useNotificationTargetPrefetch.svelte", () => ({
+  useNotificationTargetPrefetch: (getTarget: () => string | null | undefined) => {
+    mocks.prefetchTargets.add(getTarget);
+    onDestroy(() => mocks.prefetchTargets.delete(getTarget));
+  },
+}));
 vi.mock("$lib/components/notifications/GlobalNotificationDisplay.svelte", () => ({
   default: {},
 }));
@@ -135,12 +148,19 @@ const notification = {
 };
 const delivery = { ...notification, organizationId: "organization-1" };
 
+const activePrefetchTargets = () =>
+  Array.from(mocks.prefetchTargets, (getTarget) => getTarget()).filter(Boolean);
+
 const emitStreamEvent = (value: unknown) => {
   mocks.callbacks?.onEvent(value as Parameters<NotificationSubscriptionOptions["onEvent"]>[0]);
 };
 
 describe("FallbackNotificationStream", () => {
   beforeEach(() => {
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: new EventTarget(),
+    });
     mocks.focus = false;
     mocks.isDesktop = false;
     mocks.isReading = false;
@@ -148,6 +168,8 @@ describe("FallbackNotificationStream", () => {
     mocks.order.length = 0;
     mocks.pushSubscribed = false;
     mocks.callbacks = undefined;
+    mocks.prefetchTargets.clear();
+    mocks.preloadCode.mockResolvedValue(undefined);
     mocks.startSubscription.mockImplementation(
       (callbacks: NotificationSubscriptionOptions | symbol) => {
         if (typeof callbacks !== "symbol") mocks.callbacks = callbacks;
@@ -171,6 +193,126 @@ describe("FallbackNotificationStream", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+    Reflect.deleteProperty(navigator, "serviceWorker");
+  });
+
+  it("preloads a service-worker Push without receiving a realtime stream event", async () => {
+    const { unmount } = render(FallbackNotificationStream);
+    await tick();
+    const message = new MessageEvent("message", {
+      data: {
+        type: "prefetchNotification",
+        organizationId: delivery.organizationId,
+        redirectUrl: delivery.redirectUrl,
+      },
+    });
+
+    navigator.serviceWorker.dispatchEvent(message);
+
+    await tick();
+    expect(activePrefetchTargets()).toEqual([delivery.redirectUrl]);
+    expect(mocks.preloadCode.mock.calls).toEqual([["/open-notification"], [delivery.redirectUrl]]);
+    expect(mocks.notification).not.toHaveBeenCalled();
+    expect(mocks.goto).not.toHaveBeenCalled();
+    expect(mocks.mutate).not.toHaveBeenCalled();
+
+    unmount();
+    mocks.preloadCode.mockClear();
+    navigator.serviceWorker.dispatchEvent(message);
+    expect(mocks.preloadCode).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { type: "wakeUpZero" },
+    { type: "prefetchNotification", organizationId: "organization-1", redirectUrl: 123 },
+    { type: "prefetchNotification", organizationId: "organization-2", redirectUrl: "/people/a" },
+  ])("ignores unrelated, invalid, or foreign-workspace Push preload messages: %j", async (data) => {
+    render(FallbackNotificationStream);
+    await tick();
+    navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data }));
+
+    expect(activePrefetchTargets()).toEqual([]);
+    expect(mocks.preloadCode).not.toHaveBeenCalled();
+  });
+
+  it.each(["toast", "desktop", "browser", "web_push"])(
+    "preloads a presented %s destination",
+    async (channel) => {
+      mocks.focus = channel === "toast";
+      mocks.isDesktop = channel === "desktop";
+      mocks.pushSubscribed = channel === "web_push";
+      render(FallbackNotificationStream);
+      await tick();
+
+      expect(activePrefetchTargets()).toEqual([]);
+      emitStreamEvent(delivery);
+
+      await tick();
+      expect(activePrefetchTargets()).toEqual([delivery.redirectUrl]);
+      expect(mocks.preloadCode.mock.calls).toEqual([
+        ["/open-notification"],
+        [delivery.redirectUrl],
+      ]);
+      expect(mocks.goto).not.toHaveBeenCalled();
+      expect(mocks.mutate).not.toHaveBeenCalled();
+    },
+  );
+
+  it("releases notification prefetches after one minute", async () => {
+    vi.useFakeTimers();
+    render(FallbackNotificationStream);
+    await tick();
+    emitStreamEvent(delivery);
+    await tick();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(activePrefetchTargets()).toEqual([]);
+  });
+
+  it("retains concurrent destinations, deduplicates them, and expires them independently", async () => {
+    vi.useFakeTimers();
+    render(FallbackNotificationStream);
+    await tick();
+    emitStreamEvent(delivery);
+    await tick();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    emitStreamEvent({ ...delivery, id: "notification-2", redirectUrl: "/people/member-2" });
+    emitStreamEvent({
+      ...delivery,
+      redirectUrl: new URL(delivery.redirectUrl, location.origin).href,
+    });
+    await tick();
+
+    expect(activePrefetchTargets()).toEqual([delivery.redirectUrl, "/people/member-2"]);
+    expect(mocks.preloadCode).toHaveBeenCalledTimes(4);
+
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(activePrefetchTargets()).toEqual(["/people/member-2"]);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(activePrefetchTargets()).toEqual([]);
+  });
+
+  it("does not prefetch another workspace through the active Zero context", async () => {
+    render(FallbackNotificationStream);
+    await tick();
+    emitStreamEvent({ ...delivery, organizationId: "organization-2" });
+
+    expect(activePrefetchTargets()).toEqual([]);
+    expect(mocks.preloadCode).not.toHaveBeenCalled();
+    expect(mocks.notification).toHaveBeenCalledOnce();
+  });
+
+  it("still presents notifications when route preloading rejects", async () => {
+    const error = new Error("Route preload failed");
+    mocks.preloadCode.mockRejectedValueOnce(error);
+    render(FallbackNotificationStream);
+    await tick();
+    emitStreamEvent(delivery);
+    await tick();
+
+    expect(mocks.notification).toHaveBeenCalledOnce();
+    expect(mocks.captureException).toHaveBeenCalledWith(error);
   });
 
   it("advertises focus delivery only while the notification stream is live", async () => {
@@ -402,6 +544,26 @@ describe("FallbackNotificationStream", () => {
       "/open-notification?notificationId=notification-1&notificationType=new-direct-message&notificationChannel=desktop&notificationOrganization=organization-1&notificationTarget=%2Fnotifications%2Fnotification-1",
     );
   });
+
+  it.each(["closeNotification", "mutate"] as const)(
+    "opens a desktop notification even when %s throws",
+    async (operation) => {
+      mocks.isDesktop = true;
+      render(FallbackNotificationStream);
+      await tick();
+
+      emitStreamEvent(delivery);
+      const error = new Error("Notification cleanup failed");
+      mocks[operation].mockImplementationOnce(() => {
+        throw error;
+      });
+
+      expect(() => mocks.lastBrowserNotification?.onclick?.()).toThrow(error);
+      expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
+        "/open-notification?notificationId=notification-1&notificationType=new-direct-message&notificationChannel=desktop&notificationOrganization=organization-1&notificationTarget=%2Fnotifications%2Fnotification-1",
+      );
+    },
+  );
 
   it("does not mutate a durable row when a transient DM system notification is clicked", async () => {
     render(FallbackNotificationStream);

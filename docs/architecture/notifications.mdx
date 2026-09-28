@@ -116,9 +116,19 @@ different workspace membership does not suppress delivery.
 
 Every valid Push that reaches the Service Worker produces the real application notification. The
 worker first closes visible notifications whose IDs were piggybacked on the payload, then calls
-`showNotification` unconditionally. Same-origin client lookup is used only to wake Zero. This avoids
+`showNotification` unconditionally. Same-origin client lookup wakes Zero and sends the notification
+destination to runnable pages for preloading. This avoids
 Chrome synthesizing its generic background-update notification for a `userVisibleOnly` Push that
 finishes without a visible result.
+
+After display, the worker sends `prefetchNotification` with `organizationId` and `redirectUrl`.
+`FallbackNotificationStream` also owns this page-side listener, independently of its realtime
+subscription. It validates the message and warms route code plus the existing notification-target
+Zero queries only for the active workspace. Toasts and page-created system notifications use the
+same preloader. Each distinct workspace and destination gets an independent one-minute lifetime;
+duplicate relative and absolute URLs share that lifecycle. Expiration releases the prefetch
+subscriptions under their existing Zero TTL without interrupting other targets. Preloading neither navigates nor marks
+notifications read, and it cannot run when no page is available.
 
 Read, read-key, archive, push-click, and delete-key operations queue exact notification IDs only
 after their durable transaction commits. The `queue-push-notification-dismissals` job accumulates
