@@ -53,7 +53,7 @@ export const threadFollow = (options: () => ThreadFollowOptions) => {
   });
   const tail = useZeroQuery(
     () =>
-      active && targetId && !loadedTail
+      active && targetId
         ? queries.events.threadReplyTail({
             postId: options().postId,
             teamId: options().teamId,
@@ -86,8 +86,11 @@ export const threadFollow = (options: () => ThreadFollowOptions) => {
   });
   $effect(() => {
     if (!(active && controller && request)) return;
+    const queriedTail = !tail.stale && tail.complete && !tail.error ? tail.current : undefined;
     const destination =
-      loadedTail ?? (!tail.stale && tail.complete && !tail.error ? tail.current : undefined);
+      queriedTail && (!loadedTail || queriedTail.sortPath >= loadedTail.sortPath)
+        ? queriedTail
+        : loadedTail;
     const key = destination?.replyId;
     if (!key || controller.followingKey === key) return;
     untrack(() => {
@@ -99,7 +102,7 @@ export const threadFollow = (options: () => ThreadFollowOptions) => {
     });
   });
   $effect(() => {
-    if (!active || loadedTail) return;
+    if (!active) return;
     const fail = () => {
       controller?.stopFollowing();
       request = undefined;

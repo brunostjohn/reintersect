@@ -64,10 +64,11 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 
 `events.threadReplyTail({ postId, teamId, rootReplyId })` returns at most one authorized,
 live reply event: the selected thread's latest subreply, or its root when it has no subreplies.
-The dashboard uses this only when its contiguous loaded run cannot prove the thread's end.
-A following event outside the thread, or a proven collection end, supplies an immediate loaded
-destination without a tail query. An unloaded destination hydrates through the virtual list's
-bounded navigation window rather than loading the entire thread.
+The dashboard keeps this subscription active while following a thread. A loaded thread boundary
+supplies an immediate destination but does not prove continued live-query coverage: pagination can
+leave that boundary outside its subscribed windows. A newer tail result takes precedence over the
+loaded snapshot. An unloaded destination hydrates through the virtual list's bounded navigation
+window rather than loading the entire thread.
 
 Explicit Reply and target-pill actions start following; restored drafts preserve the reading
 position. User navigation stops following without clearing the draft or target. New replies and

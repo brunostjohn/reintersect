@@ -109,11 +109,16 @@ export class Pagers<TRow, TStartRow> {
     $effect(() => {
       if (this.#pendingStructuralWindow === null || !this.#atHead()) return;
 
+      const scheduled = { cancelled: false };
       queueMicrotask(() => {
+        if (scheduled.cancelled) return;
         if (this.#pendingStructuralWindow === null || !this.#atHead()) return;
 
         this.applyPendingStructuralChanges();
       });
+      return () => {
+        scheduled.cancelled = true;
+      };
     });
 
     $effect(() => () => {
@@ -193,7 +198,13 @@ export class Pagers<TRow, TStartRow> {
       void this.#options.targetPending();
 
       const { limit } = args;
-      queueMicrotask(() => this.#applyLive(window, limit));
+      const scheduled = { cancelled: false };
+      queueMicrotask(() => {
+        if (!scheduled.cancelled) this.#applyLive(window, limit);
+      });
+      return () => {
+        scheduled.cancelled = true;
+      };
     });
   }
 
@@ -389,13 +400,19 @@ export class Pagers<TRow, TStartRow> {
       untrack(() => {
         pending.applies += 1;
       });
+      const scheduled = { cancelled: false };
       queueMicrotask(() => {
         try {
+          if (scheduled.cancelled) return;
+
           this.#applyEdge({ role, edge, args: active, window, rawLength, lingers });
         } finally {
           pending.applies -= 1;
         }
       });
+      return () => {
+        scheduled.cancelled = true;
+      };
     });
   }
 

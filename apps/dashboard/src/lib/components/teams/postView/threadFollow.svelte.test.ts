@@ -115,7 +115,7 @@ afterEach(() => {
 });
 
 describe("thread following", () => {
-  it("uses a loaded thread boundary immediately without a tail query", () => {
+  it("uses a loaded thread boundary immediately while subscribing to its tail", () => {
     const { composer, controller } = mount([row("root", null), row("last"), row("next", null)]);
     composer.open("root");
     flushSync();
@@ -123,11 +123,31 @@ describe("thread following", () => {
       id: row("last").id,
       sortPath: row("last").sortPath,
     });
-    expect(mocks.queries[0]?.()).toBeUndefined();
+    expect(mocks.queries[0]?.()).toEqual({ postId: "post", teamId: "team", rootReplyId: "root" });
     expect(mocks.capture).toHaveBeenCalledWith("post_thread_follow_requested", {
       post_id: "post",
       source: "reply",
     });
+  });
+
+  it("keeps following remote and own replies beyond a loaded thread boundary", () => {
+    const { composer, controller, query, follow } = mount([
+      row("root", null),
+      row("last"),
+      row("next", null),
+    ]);
+    composer.open("root");
+    flushSync();
+    expect(mocks.queries[0]?.()).toEqual({ postId: "post", teamId: "team", rootReplyId: "root" });
+    query.complete = true;
+    query.current = { id: "remote-event", sortPath: `${rootEventId}Z1`, replyId: "remote" };
+    flushSync();
+    expect(controller.followKey).toHaveBeenLastCalledWith("remote", expect.anything());
+    follow.created("own", "root");
+    query.current = { id: "own-event", sortPath: `${rootEventId}Z2`, replyId: "own" };
+    flushSync();
+    expect(controller.followKey).toHaveBeenLastCalledWith("own", expect.anything());
+    expect(controller.refresh).toHaveBeenCalledWith("own", { allowInsert: true });
   });
 
   it("recognizes an event after the thread even when its root is no longer loaded", () => {
@@ -141,7 +161,7 @@ describe("thread following", () => {
     composer.open("root");
     flushSync();
     expect(controller.followKey).toHaveBeenCalledWith("last", expect.anything());
-    expect(mocks.queries[0]?.()).toBeUndefined();
+    expect(mocks.queries[0]?.()).toEqual({ postId: "post", teamId: "team", rootReplyId: "root" });
   });
 
   it("uses a proven collection end for a root without subreplies", () => {
@@ -149,7 +169,7 @@ describe("thread following", () => {
     composer.open("root");
     flushSync();
     expect(controller.followKey).toHaveBeenCalledWith("root", expect.anything());
-    expect(mocks.queries[0]?.()).toBeUndefined();
+    expect(mocks.queries[0]?.()).toEqual({ postId: "post", teamId: "team", rootReplyId: "root" });
   });
 
   it("does not mistake an unproven loaded edge for the latest reply", () => {

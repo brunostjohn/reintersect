@@ -259,6 +259,54 @@ test.describe("selected thread following", () => {
     expect(failures).toEqual([]);
   });
 
+  test("keeps own and remote replies live at a page boundary before another thread", async ({
+    adminPage,
+    post,
+    workspaceActors,
+  }) => {
+    const thread = await createCommentThread({
+      post,
+      authorMemberId: workspaceActors.admin.memberId,
+      rootContent: "Page boundary thread",
+    });
+    const replies = await createThreadReplies({
+      post,
+      authorMemberId: workspaceActors.admin.memberId,
+      rootReplyId: thread.rootReply.id,
+      contents: Array.from({ length: 48 }, (_, index) => `Boundary reply ${index + 1}`),
+    });
+    await createCommentThread({
+      post,
+      authorMemberId: workspaceActors.user.memberId,
+      rootContent: "Thread below the selected thread",
+    });
+    const tail = replies.at(-1);
+    if (!tail) throw new Error("Missing boundary reply");
+    await adminPage.goto(post.url);
+    await selectThread(replyRow(adminPage, thread.rootReply.id));
+    await expectAtComposer(replyRow(adminPage, tail.id), adminPage);
+    await createThreadReplies({
+      post,
+      authorMemberId: workspaceActors.user.memberId,
+      rootReplyId: thread.rootReply.id,
+      contents: ["Remote reply beyond the original live page"],
+    });
+    await expectAtComposer(
+      adminPage
+        .locator("[data-vrow-key]")
+        .filter({ hasText: "Remote reply beyond the original live page" }),
+      adminPage,
+    );
+    await sendReply(adminPage, "Own reply beyond the original live page");
+    await expectAtComposer(
+      adminPage
+        .locator("[data-vrow-key]")
+        .filter({ hasText: "Own reply beyond the original live page" }),
+      adminPage,
+    );
+    await awaitServerMutations(adminPage);
+  });
+
   test("jumps to an unloaded tail without loading every reply in a very long thread", async ({
     adminPage,
     post,

@@ -322,9 +322,13 @@ fresh. Two composing layers close that gap:
   snippet, and park announces `virt:park` — never `virt:page` — so paging-discipline assertions
   stay unpolluted.
 
-Together: self-actions are correct immediately and everywhere via row sync, and whatever a parked
-reader is looking at converges via the park window even when the originating views are long dead —
-including after a permalink landing, where the live pager is gated until the entry edge proves.
+Row sync refreshes self-actions within the loaded run, while the park window keeps the visible
+slice live after its original query has been released. A loaded boundary alone does not prove
+continued subscription coverage beyond that slice. Consumers following a moving thread tail must
+keep their tail subscription active, even when its previous destination is already loaded.
+
+Deferred live and edge pager updates are cancelled when their owning effect reruns or is destroyed.
+They must not read derived state or mutate the run after a query changes or a list context remounts.
 
 ## Edge arming and the chain cap
 
