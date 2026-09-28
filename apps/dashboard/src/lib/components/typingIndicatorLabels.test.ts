@@ -3,6 +3,9 @@ import { fitTypingLabel, typingLabels } from "./typingIndicatorLabels";
 
 const bruno = { firstName: "Bruno", lastName: "Silva", fullName: "Bruno Silva" };
 const fabia = { firstName: "Fabia", lastName: "Chen", fullName: "Fabia Chen" };
+const maya = { firstName: "Maya", lastName: "Okafor", fullName: "Maya Okafor" };
+const theo = { firstName: "Theo", lastName: "Grant", fullName: "Theo Grant" };
+const agent = { firstName: "Reintersect", lastName: "", fullName: "Reintersect" };
 
 describe("typingLabels", () => {
   it("shows first names for multiple members and preserves their full accessible label", () => {
@@ -71,6 +74,27 @@ describe("typingLabels", () => {
     expect(typingLabels(members)).toEqual({
       accessibleLabel: "Bruno Silva, Fabia Chen, Ari Lee and Jo Wu are typing…",
       visibleLabels: ["Bruno, Fabia, Ari and Jo are typing…", "4 typing…", "4 typing"],
+    });
+  });
+
+  it("names the agent alone without a stray last name", () => {
+    expect(typingLabels([agent])).toEqual({
+      accessibleLabel: "Reintersect is typing…",
+      visibleLabels: ["Reintersect is typing…", "Reintersect is typing…", "1 typing…", "1 typing"],
+    });
+  });
+
+  it("lists the agent after one member", () => {
+    expect(typingLabels([maya, agent])).toEqual({
+      accessibleLabel: "Maya Okafor and Reintersect are typing…",
+      visibleLabels: ["Maya and Reintersect are typing…", "2 typing…", "2 typing"],
+    });
+  });
+
+  it("lists the agent after two members", () => {
+    expect(typingLabels([maya, theo, agent])).toEqual({
+      accessibleLabel: "Maya Okafor, Theo Grant and Reintersect are typing…",
+      visibleLabels: ["Maya, Theo and Reintersect are typing…", "3 typing…", "3 typing"],
     });
   });
 });

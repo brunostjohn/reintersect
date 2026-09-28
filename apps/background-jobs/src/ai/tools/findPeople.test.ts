@@ -2,12 +2,13 @@ import type { MemoryScope, RetrievedMemory } from "@reintersect/agent-memory";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Effect, Layer, Ref } from "effect";
+import { Effect, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
 import {
   AgentConversationContext,
   EMPTY_AGENT_TURN_MEMORY_RECORD,
 } from "#ai/tools/conversationContext";
+import { Audience, ToolAudience } from "./audience";
 import { FindPeopleLive } from "./findPeople";
 
 const USER = { memberId: "member-1", orgId: "org-1", userId: "user-1" };
@@ -144,6 +145,72 @@ describe("FindPeople", () => {
       const result = yield* FindPeopleLive({ topic: TOPIC }).pipe(Effect.provide(layer));
 
       expect(result.people[0]?.facts[0]?.text).toContain("[Redacted]");
+    }),
+  );
+});
+
+const CIRCLE_SCOPE: MemoryScope = {
+  kind: "circle",
+  organizationId: USER.orgId,
+  teamId: "circle-1",
+};
+const OTHER_CIRCLE_SCOPE: MemoryScope = { ...CIRCLE_SCOPE, teamId: "circle-2" };
+const MEMBER_SCOPE: MemoryScope = {
+  kind: "member",
+  organizationId: USER.orgId,
+  memberId: USER.memberId,
+};
+
+describe("FindPeople under a circle audience", () => {
+  it.effect("searches only the circle and the workspace and hands back no sources", () =>
+    Effect.gen(function* () {
+      const { findPeople, layer } = yield* makeStubs({
+        fact: {
+          ...FACT,
+          sources: [{ kind: "conversation", label: "Bruno's notes", permalink: "https://app/c/1" }],
+        },
+        scopes: [WORKSPACE_SCOPE, CIRCLE_SCOPE, OTHER_CIRCLE_SCOPE, MEMBER_SCOPE],
+      });
+
+      const result = yield* FindPeopleLive({ topic: TOPIC }).pipe(
+        Effect.provideService(
+          ToolAudience,
+          Audience.Circle({
+            allowedCircleIds: ["circle-1"],
+            circleId: "circle-1",
+            sourcePostId: "post-1",
+            sourceReplyId: Option.none(),
+          }),
+        ),
+        Effect.provide(layer),
+      );
+
+      expect(findPeople).toHaveBeenCalledWith({
+        scopes: [WORKSPACE_SCOPE, CIRCLE_SCOPE],
+        subject: USER,
+        topic: TOPIC,
+      });
+      expect(result.people[0]?.facts[0]?.learnedIn).toBeUndefined();
+      expect(result.people[0]?.facts[0]?.url).toBeUndefined();
+      expect(JSON.stringify(result)).not.toContain("Bruno's notes");
+    }),
+  );
+
+  it.effect("still hands back where a fact was learned to the caller", () =>
+    Effect.gen(function* () {
+      const { layer } = yield* makeStubs({
+        fact: {
+          ...FACT,
+          sources: [{ kind: "conversation", label: "Bruno's notes", permalink: "https://app/c/1" }],
+        },
+      });
+
+      const result = yield* FindPeopleLive({ topic: TOPIC }).pipe(Effect.provide(layer));
+
+      expect(result.people[0]?.facts[0]).toMatchObject({
+        learnedIn: "Bruno's notes",
+        url: "https://app/c/1",
+      });
     }),
   );
 });

@@ -12,6 +12,7 @@ import {
 } from "#svelte/editor/suggestions/floatingPosition.ts";
 import Suggestion from "#svelte/nodes/mention/Suggestion.svelte";
 import MentionComponent from "./Component.svelte";
+import { reintersectMentionInputRule } from "./reintersectInputRule.ts";
 
 export const Mention = createSvelteNode(MentionBase)({
   component: MentionComponent,
@@ -105,5 +106,12 @@ export const Mention = createSvelteNode(MentionBase)({
         };
       },
     };
+  },
+}).extend({
+  addInputRules() {
+    return [
+      ...(this.parent?.() ?? []),
+      reintersectMentionInputRule(this.options.contexts ?? new Map()),
+    ];
   },
 });

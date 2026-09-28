@@ -1,5 +1,6 @@
 <script module lang="ts">
-  export interface TypingIndicatorMember {
+  export interface TypingIndicatorPerson {
+    kind: "member";
     firstName: string;
     fullName: string;
     id: string;
@@ -7,10 +8,20 @@
     imageSrcset: string | undefined;
     lastName: string;
   }
+
+  export interface TypingIndicatorAgent {
+    kind: "agent";
+    firstName: string;
+    fullName: string;
+    id: string;
+    lastName: "";
+  }
+
+  export type TypingIndicatorMember = TypingIndicatorPerson | TypingIndicatorAgent;
 </script>
 
 <script lang="ts">
-  import { cn, FacehashAvatar, syncShimmerPhase } from "@reintersect/ui";
+  import { cn, FacehashAvatar, ReintersectMarkAvatar, syncShimmerPhase } from "@reintersect/ui";
   import { untrack } from "svelte";
   import { flip } from "svelte/animate";
   import { cubicInOut, cubicOut } from "svelte/easing";
@@ -192,15 +203,19 @@
           {@attach item.kind === "text" ? syncShimmerPhase : undefined}
         >
           {#if item.kind === "avatar"}
-            <FacehashAvatar
-              id={item.member.id}
-              name={item.member.fullName}
-              imageUrl={item.member.image}
-              srcset={item.member.imageSrcset}
-              sizes="24px"
-              class="size-6 overflow-hidden bg-transparent"
-              placeholderClass="text-[0.6rem]"
-            />
+            {#if item.member.kind === "agent"}
+              <ReintersectMarkAvatar class="size-6 ring-1 ring-black/10 dark:ring-white/15" />
+            {:else}
+              <FacehashAvatar
+                id={item.member.id}
+                name={item.member.fullName}
+                imageUrl={item.member.image}
+                srcset={item.member.imageSrcset}
+                sizes="24px"
+                class="size-6 overflow-hidden bg-transparent"
+                placeholderClass="text-[0.6rem]"
+              />
+            {/if}
           {:else}
             {labels.visibleLabels[fit.labelIndex] ?? labels.visibleLabels.at(-1)}
           {/if}

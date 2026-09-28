@@ -5,6 +5,7 @@ import { MeilisearchService } from "@reintersect/effect/services";
 import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test";
 import { appUrl } from "@reintersect/effect/utils";
 import {
+  ALL_HANDS_TEAM_ID,
   AUSTIN_MEMBER_ID,
   AUSTIN_USER_ID,
   at,
@@ -16,7 +17,8 @@ import {
   REINTERSECT_ORG_ID,
   seedConversation,
 } from "@reintersect/zero/test";
-import { Array, Effect, Layer } from "effect";
+import { Array, Effect, Layer, Option } from "effect";
+import { Audience, ToolAudience } from "#ai/tools/audience";
 import { buildAssetDocument } from "#assets/assetDocument";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 import {
@@ -178,6 +180,17 @@ const searchAs = Effect.fn("test.searchAs")(function* (
   return yield* makeSearchResultHydrator(db)({ circles, hits, subject });
 });
 
+const inCircleAudience = (allowedCircleIds: ReadonlyArray<string>) =>
+  Effect.provideService(
+    ToolAudience,
+    Audience.Circle({
+      allowedCircleIds,
+      circleId: CIRCLE.id,
+      sourcePostId: POST_ID,
+      sourceReplyId: Option.none(),
+    }),
+  );
+
 describe("file search hydration", () => {
   it.effect(
     "shows circle and agent chat files only to members who can open their source",
@@ -299,6 +312,25 @@ describe("file search hydration", () => {
           part: { kind: "segment", label: "1:15", number: 2, startMs: 75_400 },
           url: `${appUrl}/circles/file-search/conversation/${POST_ID}?video=${POST_FILE_ID}&t=75`,
         });
+      }).pipe(Effect.provide(testLayer)),
+    60_000,
+  );
+
+  it.effect(
+    "drops hydrated files outside the circle audience even when the member can open them",
+    () =>
+      Effect.gen(function* () {
+        yield* seedFiles;
+
+        const asCaller = yield* searchAs(brunoContext).pipe(
+          Effect.provideService(ToolAudience, Audience.Caller()),
+        );
+        const inCircle = yield* searchAs(brunoContext).pipe(inCircleAudience([CIRCLE.id]));
+        const elsewhere = yield* searchAs(brunoContext).pipe(inCircleAudience([ALL_HANDS_TEAM_ID]));
+
+        expect(Array.map(asCaller, ({ id }) => id)).toEqual([POST_FILE_ID, AGENT_FILE_ID]);
+        expect(Array.map(inCircle, ({ id }) => id)).toEqual([POST_FILE_ID]);
+        expect(elsewhere).toEqual([]);
       }).pipe(Effect.provide(testLayer)),
     60_000,
   );

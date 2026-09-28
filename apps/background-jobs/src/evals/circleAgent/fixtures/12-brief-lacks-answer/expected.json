@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "The brief lacks the owner, so one search finds it in another conversation.",
+  "minReads": 1,
+  "pair": {
+    "id": "p06-brief",
+    "kind": "brief-has-vs-lacks-answer",
+    "differsIn": ["brief"]
+  }
+}

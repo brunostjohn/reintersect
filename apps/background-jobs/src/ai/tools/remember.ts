@@ -1,4 +1,4 @@
-import type { MemoryKind, MemoryScope } from "@reintersect/agent-memory";
+import type { MemoryKind, MemoryProvenanceInput, MemoryScope } from "@reintersect/agent-memory";
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
 import { createId } from "@paralleldrive/cuid2";
@@ -12,7 +12,8 @@ import { MemoryDateSchema } from "@reintersect/agent-memory/extraction";
 import { PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
-import { Array, Clock, Effect, Option, Ref, Schema } from "effect";
+import { Array, Clock, type Data, Effect, Option, Ref, Schema } from "effect";
+import { Audience, ToolAudience } from "#ai/tools/audience";
 import { RepositoryId } from "#ai/tools/coding/schemas";
 import { AgentConversationContext, appendMemoryIds } from "#ai/tools/conversationContext";
 import {
@@ -168,6 +169,48 @@ const helpedMemberSubject = Effect.fn("ai.RememberLive.helpedMemberSubject")(fun
   });
 });
 
+interface CircleTargetOptions {
+  readonly audience: Audience;
+  readonly circleId: string | undefined;
+  readonly scope: typeof MemoryScopeArgument.Type;
+}
+
+const circleTargetId = ({ audience, circleId, scope }: CircleTargetOptions) =>
+  Audience.$match(audience, {
+    Caller: () => Effect.succeed(circleId),
+    Circle: (circle) =>
+      Effect.if(scope === "circle" && (circleId === undefined || circleId === circle.circleId), {
+        onTrue: () => Effect.succeed<string | undefined>(circle.circleId),
+        onFalse: () =>
+          Effect.fail(memoryPolicyFailure(MEMORY_POLICY_GUIDANCE.rememberOutsideCircle)),
+      }),
+  });
+
+interface CircleRequestProvenanceOptions {
+  readonly authorMemberId: string;
+  readonly circle: Data.TaggedEnum.Value<Audience, "Circle">;
+  readonly recordedAt: Date;
+}
+
+const circleRequestProvenance = ({
+  authorMemberId,
+  circle,
+  recordedAt,
+}: CircleRequestProvenanceOptions) =>
+  ({
+    source: Option.match(circle.sourceReplyId, {
+      onNone: () => ({ sourceKind: "post" as const, postId: circle.sourcePostId }),
+      onSome: (replyId) => ({
+        sourceKind: "reply" as const,
+        postId: circle.sourcePostId,
+        replyId,
+      }),
+    }),
+    authorMemberId,
+    observedAt: recordedAt,
+    quote: null,
+  }) satisfies MemoryProvenanceInput;
+
 export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
   text,
   kind,
@@ -184,10 +227,16 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
   const analytics = yield* AnalyticsService;
   const searchSync = yield* SearchSyncScheduler;
   const { conversationId, memory } = yield* AgentConversationContext;
+  const audience = yield* ToolAudience;
 
   yield* requireNoSentinel(text);
   yield* requireNoSensitiveValues(text, memory.sensitiveValues);
 
+  const targetCircleId = yield* circleTargetId({
+    audience,
+    circleId: presentArgument(circleId),
+    scope,
+  });
   const requestedScope = keptPrivate({
     privateConversation: memory.privateConversation,
     scope,
@@ -198,7 +247,7 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
   const resolvedRepositoryId = yield* resolveRepositoryArgument({ repository, repositoryId });
   const target = yield* resolveScope({
     scope: requestedScope,
-    circleId: presentArgument(circleId),
+    circleId: targetCircleId,
     repositoryId: resolvedRepositoryId,
     context: memory,
     verify: "authoritative",
@@ -229,6 +278,17 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
   const recordedAt = new Date(yield* Clock.currentTimeMillis);
   const authorMemberId = (yield* Ref.get(memory.attributionMemberId)) ?? user.memberId;
   const assistantMessageId = yield* Ref.get(memory.assistantMessageId);
+  const manualProvenance = {
+    source: {
+      sourceKind: "manual" as const,
+      conversationId,
+      memberId: authorMemberId,
+      nonce: createId(),
+    },
+    authorMemberId,
+    observedAt: recordedAt,
+    quote: null,
+  } satisfies MemoryProvenanceInput;
   const conversationProvenance =
     conversationId === undefined
       ? []
@@ -266,20 +326,10 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
             relations: [],
             extractionVersion: null,
             recordedAt,
-            provenance: [
-              {
-                source: {
-                  sourceKind: "manual",
-                  conversationId,
-                  memberId: authorMemberId,
-                  nonce: createId(),
-                },
-                authorMemberId,
-                observedAt: recordedAt,
-                quote: null,
-              },
-              ...conversationProvenance,
-            ],
+            provenance: Audience.$match(audience, {
+              Caller: () => [manualProvenance, ...conversationProvenance],
+              Circle: (circle) => [circleRequestProvenance({ authorMemberId, circle, recordedAt })],
+            }),
           },
         },
       ],
@@ -306,6 +356,7 @@ export const RememberLive = Effect.fn("ai.RememberLive")(function* ({
     has_subject_member: subjectMemberId !== null,
     target_circle_id: target.kind === "circle" ? target.teamId : undefined,
     repository_id: target.kind === "repository" ? target.repositoryId : undefined,
+    remember_surface: Audience.$is("Circle")(audience) ? "circle_agent" : undefined,
   });
 
   const offerable =

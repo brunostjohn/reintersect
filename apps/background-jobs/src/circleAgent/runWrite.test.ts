@@ -1,0 +1,349 @@
+import { KeyValueStore } from "@effect/platform";
+import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
+import {
+  ALL_HANDS_LAUNCH_RETRO_POST_ID,
+  ALL_HANDS_TEAM_ID,
+  FABIA_MEMBER_ID,
+  FABIA_USER_ID,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/database";
+import { RedisClientService, UserModelCredentialsProvider } from "@reintersect/effect/services";
+import { PosthogTest } from "@reintersect/effect/test";
+import { at, createAllDbsLayer, seedConversation } from "@reintersect/zero/test";
+import { Array, ConfigProvider, Effect, Exit, Layer, Option, Ref } from "effect";
+import { startCircleRun } from "#circleAgent/runWrite";
+import { CircleAgentScheduling } from "#circleAgent/scheduling";
+import { AgentRunModelUnavailableError, type AgentWriteTurn } from "#circleAgent/writeTypes";
+import { AddJobError } from "#exports/errors/index";
+
+const fabia = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
+
+const FIXTURE_MODEL_ID = "fixture:echo";
+
+const BRIEF = "Draft the incident timeline.\n\nFile it in Linear.";
+
+interface MutexCall {
+  readonly operation: "lock" | "passLock" | "unlock";
+  readonly conversationId: string;
+  readonly unlockId?: string;
+}
+
+interface GenerationCall {
+  readonly chatId: string;
+  readonly unlockId: string;
+}
+
+interface RunTestRefs {
+  readonly mutex: Ref.Ref<ReadonlyArray<MutexCall>>;
+  readonly generations: Ref.Ref<ReadonlyArray<GenerationCall>>;
+}
+
+interface RunTestLayerOptions {
+  readonly refs: RunTestRefs;
+  readonly failGeneration?: boolean;
+}
+
+const runTestLayer = ({ refs, failGeneration = false }: RunTestLayerOptions) => {
+  const recordMutex = (call: MutexCall) => Ref.update(refs.mutex, Array.append(call));
+  const generationFailure = new AddJobError({
+    jobId: "run-generation",
+    originalError: Option.none(),
+  });
+
+  return Layer.mergeAll(
+    Layer.succeed(RedisClientService, {
+      get: () => Effect.succeed(null),
+      set: () => Effect.succeed(true),
+      synchronizedMutex: (conversationId: string, options?: { readonly unlockId?: string }) => ({
+        unsafeLock: recordMutex({ operation: "lock", conversationId }),
+        passLock: (unlockId: string) =>
+          recordMutex({ operation: "passLock", conversationId, unlockId }),
+        unlock: recordMutex({ operation: "unlock", conversationId, unlockId: options?.unlockId }),
+      }),
+    } as never),
+    Layer.succeed(UserModelCredentialsProvider, {
+      getCredentials: () => Effect.succeed(Option.none()),
+      listModels: () => Effect.succeed([]),
+    } as never),
+    KeyValueStore.layerMemory,
+    Layer.succeed(CircleAgentScheduling, {
+      scheduleRunGeneration: ({ chatId, unlockId }) =>
+        Ref.update(refs.generations, Array.append({ chatId, unlockId })).pipe(
+          Effect.andThen(Effect.when(Effect.fail(generationFailure), () => failGeneration)),
+          Effect.asVoid,
+        ),
+      scheduleDecisionGathering: () => Effect.die("decision gathering is not expected"),
+      scheduleReplyFollowUps: () => Effect.die("reply follow-ups are not expected"),
+      scheduleBindPostResources: () => Effect.die("resource binding is not expected"),
+    }),
+  );
+};
+
+const withFixtureModels = Effect.withConfigProvider(
+  ConfigProvider.fromMap(
+    new Map([
+      ["AGENT_FIXTURE_MODELS", "true"],
+      ["IN_PLAYWRIGHT", "true"],
+    ]),
+  ).pipe(ConfigProvider.orElse(() => ConfigProvider.fromEnv())),
+);
+
+const makeRefs = Effect.gen(function* () {
+  const mutex = yield* Ref.make<ReadonlyArray<MutexCall>>([]);
+  const generations = yield* Ref.make<ReadonlyArray<GenerationCall>>([]);
+
+  return { mutex, generations } satisfies RunTestRefs;
+});
+
+const seedFixtureModel = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const conversationId = yield* seedConversation({
+    memberId: FABIA_MEMBER_ID,
+    lastMessageAt: at(0),
+  });
+
+  yield* db.memberAgentConversation.update({
+    where: { id: conversationId },
+    data: { modelId: FIXTURE_MODEL_ID, modelProvider: "AnthropicClaudeCode" },
+  });
+});
+
+const turnFor = (): AgentWriteTurn => ({
+  agentReplyId: createId(),
+  decisionRunId: createId(),
+  postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+  resultDecisionId: createId(),
+  runConversationId: createId(),
+  sourceReplyId: null,
+  threadRootId: null,
+});
+
+const executeStartedEvents = Effect.gen(function* () {
+  const posthog = yield* PosthogTest;
+
+  return Array.filter(
+    yield* posthog.getCapturedEvents,
+    ({ event }) => event === "agent_execute_started",
+  );
+});
+
+const TestDbLayer = createAllDbsLayer({ seed: true });
+
+describe("startCircleRun", () => {
+  it.effect(
+    "starts an execute run owned by the member with its timeline row",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const refs = yield* makeRefs;
+        const turn = turnFor();
+
+        yield* seedFixtureModel;
+        yield* startCircleRun({ turn, member: fabia, brief: BRIEF }).pipe(
+          Effect.provide(runTestLayer({ refs })),
+        );
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: turn.runConversationId },
+        });
+        const timelineRow = yield* db.teamMessageBoardPostEvent.findFirst({
+          where: { agentConversationId: turn.runConversationId, kind: "agentExecutionStarted" },
+        });
+        const systemEvent = yield* db.memberAgentConversationSystemEvent.findFirstOrThrow({
+          where: { conversationId: turn.runConversationId },
+        });
+        const generations = yield* Ref.get(refs.generations);
+        const locks = Array.filter(yield* Ref.get(refs.mutex), (call) => call.operation === "lock");
+
+        expect(conversation).toMatchObject({
+          purpose: "execute",
+          memberId: FABIA_MEMBER_ID,
+          initiatedFromPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+          modelId: FIXTURE_MODEL_ID,
+          hasError: false,
+        });
+        expect(timelineRow?.actorMemberId).toBe(FABIA_MEMBER_ID);
+        expect(systemEvent.data).toMatchObject({
+          note: {
+            type: "doc",
+            content: [
+              {
+                type: "paragraph",
+                content: [
+                  {
+                    type: "text",
+                    text: "Requested by mentioning Reintersect in this conversation.",
+                  },
+                ],
+              },
+              {
+                type: "paragraph",
+                content: [{ type: "text", text: "Draft the incident timeline." }],
+              },
+              { type: "paragraph", content: [{ type: "text", text: "File it in Linear." }] },
+            ],
+          },
+        });
+        expect(Array.map(generations, ({ chatId }) => chatId)).toStrictEqual([
+          turn.runConversationId,
+        ]);
+        expect(locks).toStrictEqual([
+          { operation: "lock", conversationId: turn.runConversationId },
+        ]);
+      }).pipe(withFixtureModels, Effect.provide(TestDbLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "captures the start once with the circle agent origin",
+    () =>
+      Effect.gen(function* () {
+        const refs = yield* makeRefs;
+        const turn = turnFor();
+
+        yield* seedFixtureModel;
+        yield* startCircleRun({ turn, member: fabia, brief: BRIEF }).pipe(
+          Effect.provide(runTestLayer({ refs })),
+        );
+
+        const events = yield* executeStartedEvents;
+
+        expect(events).toHaveLength(1);
+        expect(events[0]?.distinctId).toBe(FABIA_USER_ID);
+        expect(events[0]?.properties).toMatchObject({
+          conversation_id: turn.runConversationId,
+          post_id: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+          target_circle_id: ALL_HANDS_TEAM_ID,
+          origin: "circle_agent",
+        });
+      }).pipe(withFixtureModels, Effect.provide(TestDbLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "does nothing when a previous attempt already created the run",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const refs = yield* makeRefs;
+        const turn = turnFor();
+        const start = startCircleRun({ turn, member: fabia, brief: BRIEF }).pipe(
+          Effect.provide(runTestLayer({ refs })),
+        );
+
+        yield* seedFixtureModel;
+        yield* start;
+        yield* start;
+
+        const timelineRows = yield* db.teamMessageBoardPostEvent.findMany({
+          where: { agentConversationId: turn.runConversationId },
+        });
+
+        expect(yield* Ref.get(refs.generations)).toHaveLength(1);
+        expect(timelineRows).toHaveLength(1);
+        expect(yield* executeStartedEvents).toHaveLength(1);
+      }).pipe(withFixtureModels, Effect.provide(TestDbLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "fails with model unavailable when the member has no model",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const refs = yield* makeRefs;
+        const turn = turnFor();
+
+        yield* db.memberAgentConversation.updateMany({
+          where: { memberId: FABIA_MEMBER_ID },
+          data: { modelId: null, modelProvider: null },
+        });
+
+        const result = yield* startCircleRun({ turn, member: fabia, brief: BRIEF }).pipe(
+          Effect.provide(runTestLayer({ refs })),
+          Effect.exit,
+        );
+        const conversation = yield* db.memberAgentConversation.findUnique({
+          where: { id: turn.runConversationId },
+        });
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new AgentRunModelUnavailableError({ memberId: FABIA_MEMBER_ID, reason: "no_model" }),
+          ),
+        );
+        expect(conversation).toBeNull();
+        expect(yield* Ref.get(refs.mutex)).toStrictEqual([]);
+        expect(yield* Ref.get(refs.generations)).toStrictEqual([]);
+      }).pipe(withFixtureModels, Effect.provide(TestDbLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "marks the run and releases the lock when generation cannot be scheduled",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const refs = yield* makeRefs;
+        const turn = turnFor();
+
+        yield* seedFixtureModel;
+        yield* startCircleRun({ turn, member: fabia, brief: BRIEF }).pipe(
+          Effect.provide(runTestLayer({ refs, failGeneration: true })),
+        );
+
+        const conversation = yield* db.memberAgentConversation.findUniqueOrThrow({
+          where: { id: turn.runConversationId },
+          select: { generationRequestedAt: true, hasError: true },
+        });
+        const [generation] = yield* Ref.get(refs.generations);
+        const unlocks = Array.filter(
+          yield* Ref.get(refs.mutex),
+          (call) => call.operation === "unlock",
+        );
+
+        expect(conversation).toStrictEqual({ generationRequestedAt: null, hasError: true });
+        expect(unlocks).toStrictEqual([
+          {
+            operation: "unlock",
+            conversationId: turn.runConversationId,
+            unlockId: generation?.unlockId,
+          },
+        ]);
+      }).pipe(withFixtureModels, Effect.provide(TestDbLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "starts the run when analytics capture fails",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const refs = yield* makeRefs;
+        const turn = turnFor();
+
+        yield* seedFixtureModel;
+        yield* posthog.failCaptures;
+        yield* startCircleRun({ turn, member: fabia, brief: BRIEF }).pipe(
+          Effect.provide(runTestLayer({ refs })),
+        );
+
+        const conversation = yield* db.memberAgentConversation.findUnique({
+          where: { id: turn.runConversationId },
+        });
+
+        expect(conversation?.hasError).toBe(false);
+        expect(yield* Ref.get(refs.generations)).toHaveLength(1);
+      }).pipe(withFixtureModels, Effect.provide(TestDbLayer)),
+    { timeout: 30_000 },
+  );
+});

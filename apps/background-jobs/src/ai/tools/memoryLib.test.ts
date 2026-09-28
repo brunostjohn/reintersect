@@ -5,10 +5,11 @@ import { MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
 import { SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
-import { Effect, Layer, Ref } from "effect";
+import { Effect, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
 import { GithubCoding } from "#services/githubCoding";
+import { Audience, ToolAudience } from "./audience";
 import {
   MEMORY_POLICY_GUIDANCE,
   requireConfidentialityRule,
@@ -366,8 +367,8 @@ describe("memory write policy", () => {
   );
 
   it("keeps a sensitive value the conversation title carries out of the tool output", () => {
-    const output = toMemoryFactOutput(
-      {
+    const output = toMemoryFactOutput({
+      fact: {
         id: "memory-1",
         text: "The staging token rotates weekly.",
         kind: "knowledge",
@@ -383,8 +384,9 @@ describe("memory write policy", () => {
         hop: 0,
         sources: [{ kind: "conversation", label: "Rotating hunter2", permalink: null }],
       },
-      ["hunter2"],
-    );
+      sensitiveValues: ["hunter2"],
+      sources: "include",
+    });
 
     expect(output.learnedIn).toBe("Rotating [Redacted]");
   });
@@ -408,4 +410,96 @@ describe("memory write policy", () => {
       expect(subject).toBeNull();
     }),
   );
+});
+
+const IN_CIRCLE = Effect.provideService(
+  ToolAudience,
+  Audience.Circle({
+    allowedCircleIds: ["circle-1"],
+    circleId: "circle-1",
+    sourcePostId: "post-1",
+    sourceReplyId: Option.none(),
+  }),
+);
+
+describe("memory scopes under a circle audience", () => {
+  it.effect("refuses personal and repository memory, whatever the model asks for", () =>
+    Effect.gen(function* () {
+      const context = yield* makeContext({
+        allowedScopes: yield* Ref.make<ReadonlyArray<MemoryScope>>([
+          WORKSPACE_SCOPE,
+          CIRCLE_SCOPE,
+          MEMBER_SCOPE,
+        ]),
+      });
+      const accessRepository = vi.fn(() =>
+        Effect.succeed({ repository: { fullName: "reintersect/reintersect" } }),
+      );
+      const refusal = (scope: "personal" | "repository") =>
+        resolveScope({ scope, repositoryId: "904812", context, verify: "authoritative" }).pipe(
+          Effect.flip,
+          IN_CIRCLE,
+          Effect.provide(stubLayer({ accessible: ["904812"], accessRepository })),
+        );
+
+      expect((yield* refusal("personal")).guidance).toBe(MEMORY_POLICY_GUIDANCE.personalInCircle);
+      expect((yield* refusal("repository")).guidance).toBe(
+        MEMORY_POLICY_GUIDANCE.repositoryInCircle,
+      );
+      expect(accessRepository).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("resolves only the audience's circle and the workspace", () =>
+    Effect.gen(function* () {
+      const context = yield* makeContext({
+        allowedScopes: yield* Ref.make<ReadonlyArray<MemoryScope>>([
+          WORKSPACE_SCOPE,
+          CIRCLE_SCOPE,
+          { ...CIRCLE_SCOPE, teamId: "circle-2" },
+        ]),
+      });
+      const resolve = (circleId: string | undefined, scope: "circle" | "workspace") =>
+        resolveScope({ scope, circleId, context, verify: "cached" }).pipe(
+          IN_CIRCLE,
+          Effect.provide(stubLayer()),
+        );
+
+      const otherCircle = yield* Effect.flip(resolve("circle-2", "circle"));
+
+      expect(yield* resolve("circle-1", "circle")).toStrictEqual(CIRCLE_SCOPE);
+      expect(yield* resolve(undefined, "workspace")).toStrictEqual(WORKSPACE_SCOPE);
+      expect(otherCircle.guidance).toBe(MEMORY_POLICY_GUIDANCE.circleOutsideConversation);
+    }),
+  );
+
+  it("leaves out where a fact was learned when sources are omitted", () => {
+    const output = toMemoryFactOutput({
+      fact: {
+        id: "memory-1",
+        text: "The deploy runs from dev.",
+        kind: "knowledge",
+        salience: "useful",
+        entities: [],
+        scope: CIRCLE_SCOPE,
+        aboutMemberId: null,
+        createdAt: new Date("2026-09-01T10:00:00Z"),
+        validUntil: null,
+        dueAt: null,
+        tag: null,
+        score: 1,
+        hop: 0,
+        sources: [
+          { kind: "conversation", label: "Bruno's private chat", permalink: "https://app/c/1" },
+        ],
+      },
+      sensitiveValues: [],
+      sources: "omit",
+    });
+
+    expect(output.learnedIn).toBeUndefined();
+    expect(output.url).toBeUndefined();
+    expect(JSON.stringify(output)).not.toContain("private chat");
+    expect(output.memoryId).toBe("memory-1");
+  });
 });

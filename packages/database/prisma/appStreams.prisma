@@ -2,6 +2,7 @@ enum ActorKind {
   imported
   member
   app
+  agent
 }
 
 enum AppStreamDelivery {
@@ -22,19 +23,19 @@ enum AppStreamFailureReason {
 }
 
 model Actor {
-  id          String                        @id @default(cuid())
-  kind        ActorKind
-  memberId    String?                       @unique
-  member      Member?                       @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  appStreamId String?
-  appStream   AppStream?                    @relation(fields: [appStreamId], references: [id], onDelete: Cascade)
-  personaKey  String?
-  displayName String?
-  avatarUrl   String?
-  createdAt   DateTime                      @default(now())
-  posts       TeamMessageBoardPost[]
-  comments    TeamMessageBoardPostComment[]
-  activity    TeamMessageBoardActivity[]
+  id                String                        @id @default(cuid())
+  kind              ActorKind
+  memberId          String?                       @unique
+  member            Member?                       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  appStreamId       String?
+  appStream         AppStream?                    @relation(fields: [appStreamId], references: [id], onDelete: Cascade)
+  personaKey        String?
+  displayName       String?
+  avatarUrl         String?
+  createdAt         DateTime                      @default(now())
+  posts             TeamMessageBoardPost[]
+  comments          TeamMessageBoardPostComment[]
+  activity          TeamMessageBoardActivity[]
   slackImportPerson SlackImportPerson?
 
   @@unique([appStreamId, personaKey])

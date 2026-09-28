@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
@@ -11,8 +12,18 @@ import {
   testPostId,
 } from "@reintersect/database";
 import { createUlid, decodeUlidTime } from "@reintersect/database/ulid";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { PosthogTest, RecentActivityTest } from "@reintersect/effect/test";
+import {
+  documentNode,
+  makeAgentBlockNode,
+  paragraphNode,
+  reintersectMentionNode,
+  textNode,
+  textParagraphNode,
+} from "@reintersect/tiptap/isomorphic";
 import { builder } from "@reintersect/zero";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit, Option } from "effect";
 import {
   createContentWithPersonMention,
@@ -1086,6 +1097,265 @@ describe("[zero.server] comment.create — analytics", () => {
           post_id: testPostId(0),
           video_moment_count: 2,
         });
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+});
+
+const memberCtx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+
+const mentionQuestion = documentNode([
+  paragraphNode([reintersectMentionNode(), textNode(" how long is the digest window?")]),
+]);
+
+interface CreateAgentTestReplyOptions {
+  readonly content: JSONContent;
+  readonly offsetMs: number;
+  readonly repliesToId?: string;
+}
+
+const createAgentTestReply = Effect.fn("test.createAgentTestReply")(function* ({
+  content,
+  offsetMs,
+  repliesToId,
+}: CreateAgentTestReplyOptions) {
+  const id = createId();
+  const createdAt = EVENT_TEST_TIME + offsetMs;
+
+  yield* runMutator(commentServerMutators.create, {
+    args: {
+      id,
+      postId: testPostId(0),
+      content,
+      repliesToId,
+      createdAt,
+      eventId: createUlid(createdAt),
+      threadSubscriberId: createId(),
+      postSubscriberId: createId(),
+    },
+    ctx: memberCtx,
+  });
+
+  return id;
+});
+
+const seedAgentRootReply = Effect.gen(function* () {
+  const db = yield* PrismaService;
+  const id = createId();
+  const writtenAt = new Date(EVENT_TEST_TIME - 1000);
+
+  yield* db.actor.upsert({
+    where: { id: CIRCLE_AGENT_ACTOR_ID },
+    create: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
+    update: {},
+  });
+  yield* db.teamMessageBoardPostComment.create({
+    data: {
+      id,
+      postId: testPostId(0),
+      authorId: CIRCLE_AGENT_ACTOR_ID,
+      triggeredByMemberId: FABIA_MEMBER_ID,
+      content: documentNode([textParagraphNode("The digest window is fifteen minutes.")]),
+      createdAt: writtenAt,
+      updatedAt: writtenAt,
+    },
+  });
+
+  return id;
+});
+
+const assistanceEffects = Effect.gen(function* () {
+  const bgJobs = yield* BackgroundJobsTest;
+  const posthog = yield* PosthogTest;
+
+  const scheduled = yield* bgJobs.getScheduledJobs;
+  const captured = yield* posthog.getCapturedEvents;
+
+  return {
+    turns: scheduled.filter((job) => job.jobId === "circle-agent-turn"),
+    hints: scheduled.filter((job) => job.jobId === "answer-reply-question"),
+    created: captured
+      .filter(({ event }) => event === "message_board_post_comment_created")
+      .map(({ properties }) => properties),
+  };
+});
+
+describe("[zero.server] comment.create — circle agent", () => {
+  it.effect(
+    "schedules an explicit turn under a top-level reply that mentions it, and no hint",
+    Effect.fn(
+      function* () {
+        const id = yield* createAgentTestReply({ content: mentionQuestion, offsetMs: 0 });
+
+        const { turns, hints, created } = yield* assistanceEffects;
+
+        expect(turns).toStrictEqual([
+          {
+            jobId: "circle-agent-turn",
+            payload: {
+              postId: testPostId(0),
+              sourceReplyId: id,
+              triggeredByMemberId: BRUNO_MEMBER_ID,
+              mode: "explicit",
+              repliesToId: id,
+            },
+            idempotencyKey: `circle-agent-reply-${id}`,
+            options: { attempts: 2, backoff: { type: "exponential", delay: 5000 } },
+          },
+        ]);
+        expect(hints).toEqual([]);
+        expect(created).toMatchObject([{ comment_id: id, circle_agent_trigger: "explicit" }]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "schedules the hint and no turn for a question without a mention",
+    Effect.fn(
+      function* () {
+        const id = yield* createAgentTestReply({ content: questionContent, offsetMs: 0 });
+
+        const { turns, hints, created } = yield* assistanceEffects;
+
+        expect(turns).toEqual([]);
+        expect(hints).toMatchObject([{ payload: { replyId: id } }]);
+        expect(created).toHaveLength(1);
+        expect(created[0]).not.toHaveProperty("circle_agent_trigger");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "schedules an implicit turn for a follow-up in a thread it wrote",
+    Effect.fn(
+      function* () {
+        const rootId = yield* seedAgentRootReply;
+        const id = yield* createAgentTestReply({
+          content: questionContent,
+          offsetMs: 0,
+          repliesToId: rootId,
+        });
+
+        const { turns, hints, created } = yield* assistanceEffects;
+
+        expect(turns).toMatchObject([
+          {
+            payload: {
+              postId: testPostId(0),
+              sourceReplyId: id,
+              triggeredByMemberId: BRUNO_MEMBER_ID,
+              mode: "implicit",
+              repliesToId: rootId,
+            },
+            idempotencyKey: `circle-agent-reply-${id}`,
+          },
+        ]);
+        expect(hints).toEqual([]);
+        expect(created).toMatchObject([{ comment_id: id, circle_agent_trigger: "implicit" }]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "schedules an explicit turn under the thread root for a mention in someone else's thread",
+    Effect.fn(
+      function* () {
+        const rootId = yield* createAgentTestReply({ content: validParagraphContent, offsetMs: 0 });
+        const id = yield* createAgentTestReply({
+          content: mentionQuestion,
+          offsetMs: 1,
+          repliesToId: rootId,
+        });
+
+        const { turns, hints } = yield* assistanceEffects;
+
+        expect(turns).toMatchObject([
+          { payload: { sourceReplyId: id, mode: "explicit", repliesToId: rootId } },
+        ]);
+        expect(hints).toEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "schedules nothing for a follow-up without a mention in a thread it does not own",
+    Effect.fn(
+      function* () {
+        const rootId = yield* createAgentTestReply({ content: validParagraphContent, offsetMs: 0 });
+        const id = yield* createAgentTestReply({
+          content: validParagraphContent,
+          offsetMs: 1,
+          repliesToId: rootId,
+        });
+
+        const { turns, hints, created } = yield* assistanceEffects;
+
+        expect(turns).toEqual([]);
+        expect(hints).toEqual([]);
+        expect(created.map((properties) => properties?.comment_id)).toEqual([rootId, id]);
+        expect(created.map((properties) => properties?.circle_agent_trigger)).toEqual([
+          undefined,
+          undefined,
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "rejects an agent block before writing the reply",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const id = createId();
+
+        const result = yield* runMutator(commentServerMutators.create, {
+          args: {
+            id,
+            postId: testPostId(0),
+            content: documentNode([
+              textParagraphNode("Started a run"),
+              makeAgentBlockNode({ kind: "run", id: createId() }),
+            ]),
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            threadSubscriberId: createId(),
+            postSubscriberId: createId(),
+          },
+          ctx: memberCtx,
+        }).pipe(Effect.exit);
+        const stored = yield* db.teamMessageBoardPostComment.findUnique({ where: { id } });
+        const { turns, hints, created } = yield* assistanceEffects;
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new InvalidArgumentException({
+              argumentName: "content",
+              message: "Only Reintersect can add a run or decision block",
+            }),
+          ),
+        );
+        expect(stored).toBeNull();
+        expect(turns).toEqual([]);
+        expect(hints).toEqual([]);
+        expect(created).toEqual([]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

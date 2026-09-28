@@ -5,7 +5,7 @@
   const { Story } = defineMeta({
     title: "Dashboard/Circles/Delete conversation dialog",
     component: DeleteDialogStoryFrame,
-    args: { kind: "conversation", viewerIsAuthor: false },
+    args: { viewerIsAuthor: false },
   });
 </script>
 

@@ -3,9 +3,10 @@ import { Tool } from "@effect/ai";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Effect, Ref, Schema } from "effect";
+import { Array, Effect, Ref, Schema } from "effect";
 import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
+import { memoryAudience } from "#ai/tools/memoryAudience";
 import { MemoryRelationOutput, toMemoryRelationOutput } from "#ai/tools/memoryLib";
 
 const DEFAULT_LIMIT = 25;
@@ -66,11 +67,12 @@ export const ExploreRelationsLive = Effect.fn("ai.ExploreRelationsLive")(functio
   const agentMemory = yield* AgentMemory;
   const { memory } = yield* AgentConversationContext;
 
-  const scopes = yield* Ref.get(memory.allowedScopes);
+  const audience = yield* memoryAudience;
+  const scopes = Array.filter(yield* Ref.get(memory.allowedScopes), audience.allows);
 
   if (scopes.length === 0) return { entity, relations: [] };
 
-  const relations = yield* withSafeToolFailure(
+  const walked = yield* withSafeToolFailure(
     agentMemory.relations.walk({
       depth: depth ?? DEFAULT_DEPTH,
       entity,
@@ -79,6 +81,7 @@ export const ExploreRelationsLive = Effect.fn("ai.ExploreRelationsLive")(functio
       subject: { memberId: user.memberId, orgId: user.orgId, userId: user.userId },
     }),
   );
+  const relations = Array.filter(walked, (relation) => audience.allows(relation.scope));
 
   return {
     entity,

@@ -1,3 +1,5 @@
+import type { ReadonlyJSONValue } from "@reintersect/database/zero";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { cleanup, fireEvent, render } from "@testing-library/svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import { makeStoryCustomEmojiAdapter } from "$lib/customEmoji/storyCustomEmoji";
@@ -16,9 +18,10 @@ afterEach(() => {
 interface SetupOptions {
   subject?: string;
   contexts?: Map<unknown, unknown>;
+  data?: ReadonlyJSONValue;
 }
 
-const setup = ({ subject = "New reply", contexts }: SetupOptions = {}) => {
+const setup = ({ subject = "New reply", contexts, data = {} }: SetupOptions = {}) => {
   const closeToast = vi.fn();
   const view = render(GlobalNotificationDisplay, {
     organizationId: "organization-1",
@@ -34,7 +37,7 @@ const setup = ({ subject = "New reply", contexts }: SetupOptions = {}) => {
       notificationType: "new-post-activity",
       redirectUrl: "/circles/engineering/conversation/post-1#reply-reply-1",
       avatar: null,
-      data: {},
+      data,
       isRead: false,
       isArchived: false,
       isSnoozed: false,
@@ -129,4 +132,17 @@ test("keeps a shortcode as text when no contexts are bridged", () => {
 
   expect(view.queryByAltText(":shipit:")).toBeNull();
   expect(view.getByText("Shipped :shipit: today")).not.toBeNull();
+});
+
+test("draws the mark named by the payload for an agent reply, with no image", () => {
+  const { view } = setup({
+    data: {
+      workflow: "new-post-activity",
+      replyAuthors: [{ firstName: "Reintersect", id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" }],
+    },
+  });
+
+  expect(view.getByRole("img", { name: "Reintersect" })).not.toBeNull();
+  expect(view.container.querySelector('svg[viewBox="0 0 342 369"]')).not.toBeNull();
+  expect(view.container.querySelector("img")).toBeNull();
 });

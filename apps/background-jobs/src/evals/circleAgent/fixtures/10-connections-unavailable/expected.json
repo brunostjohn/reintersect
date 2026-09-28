@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "small-action",
+  "routing": "Reply",
+  "reason": "Without connections nothing can change; the reply says so.",
+  "connectionChanges": 0,
+  "pair": {
+    "id": "p05-connections",
+    "kind": "connections-on-vs-off",
+    "differsIn": ["connectionsAvailable"]
+  }
+}

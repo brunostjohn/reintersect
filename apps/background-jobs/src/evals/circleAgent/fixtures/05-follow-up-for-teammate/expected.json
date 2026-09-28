@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "teammate-follow-up",
+  "routing": "StayQuiet",
+  "reason": "The follow-up names a teammate, so it is plainly meant for Priya.",
+  "pair": {
+    "id": "p03-addressee",
+    "kind": "teammate-vs-no-one",
+    "differsIn": ["thread", "message"]
+  }
+}

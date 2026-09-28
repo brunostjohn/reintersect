@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { useIsPhone, useTimestamp } from "@reintersect/ui";
   import { m } from "@reintersect/copy/messages";
+  import { useIsPhone, useTimestamp } from "@reintersect/ui";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
   import AuthorFace from "./AuthorFace.svelte";
 
@@ -15,6 +15,7 @@
     authorImageUrl?: string;
     authorImageSrcset?: string;
     authorIsApp?: boolean;
+    authorIsAgent?: boolean;
     href?: string;
     circleHref?: string;
     authorHref?: string;
@@ -31,6 +32,7 @@
     authorImageUrl,
     authorImageSrcset,
     authorIsApp = false,
+    authorIsAgent = false,
     href,
     circleHref,
     authorHref,
@@ -76,6 +78,7 @@
           srcset={authorImageSrcset}
           sizes="16px"
           isApp={authorIsApp}
+          isAgent={authorIsAgent}
           class="size-4 shrink-0"
         />
       {/if}

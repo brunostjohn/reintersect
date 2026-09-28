@@ -132,6 +132,8 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "SlackImportFile",
   "SlackImportBookmark",
   "SlackImportDirectMessage",
+  "CircleAgentTurn",
+  "CircleAgentAction",
 ]);
 
 export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
@@ -169,7 +171,7 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "AppStream", where: `"teamId" IN (${TEAMS})` },
   {
     table: "Actor",
-    where: `"memberId" IN (${MEMBERS}) OR "appStreamId" IN (${APP_STREAMS}) OR id IN (${SLACK_IMPORTED_ACTORS})`,
+    where: `"memberId" IN (${MEMBERS}) OR "appStreamId" IN (${APP_STREAMS}) OR id IN (${SLACK_IMPORTED_ACTORS}) OR "kind" = 'agent'`,
   },
   { table: "TeamMember", where: `"teamId" IN (${TEAMS})` },
   { table: "AppStreamSubscription", where: `"appStreamId" IN (${APP_STREAMS})` },

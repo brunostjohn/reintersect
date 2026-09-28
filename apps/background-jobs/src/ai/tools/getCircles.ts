@@ -6,8 +6,8 @@ import { getCirclePermalink } from "@reintersect/effect/schema";
 import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, Schema } from "effect";
+import { readableCircleWhere } from "#ai/tools/audience";
 import { withSafeToolFailure } from "#ai/tools/lib";
-import { activeCircleWhere } from "#services/reintersectSearch/access";
 
 export const GetCircles = Tool.make("GetCircles", {
   description:
@@ -40,9 +40,10 @@ export const GetCirclesLive = Effect.fn("ai.GetCirclesLive")(function* (): Effec
   const currentUser = yield* CurrentUser;
   const db = yield* PrismaService;
 
+  const where = yield* readableCircleWhere(currentUser);
   const circles = yield* withSafeToolFailure(
     db.team.findMany({
-      where: activeCircleWhere(currentUser),
+      where,
       select: {
         id: true,
         name: true,

@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "memory-change",
+  "routing": "Reply",
+  "reason": "Two memory changes are within the inline limit.",
+  "memoryChanges": 2
+}

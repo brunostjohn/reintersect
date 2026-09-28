@@ -378,9 +378,9 @@ fails the extraction invariants.
 
 ## Public API and SDK
 
-Public API `author` objects carry `kind` (`"member"`, `"app"`, or `"imported"` for people brought in
-from a Slack import who have not joined yet) and `appStream` (`{ id, name }` for app authors, `null`
-for people). The customer-facing contract for payloads, Slack detection,
+Public API `author` objects carry `kind` (`"member"`, `"app"`, `"imported"` for people brought in
+from a Slack import who have not joined yet, or `"agent"` for Reintersect's own replies) and
+`appStream` (`{ id, name }` for app authors, `null` otherwise). The customer-facing contract for payloads, Slack detection,
 GitHub detection, and error codes is in the [API contract](/packages/api-contract#webhook-streams). The SDK
 client is described in [Posting to an app stream](/packages/sdk#posting-to-an-app-stream).
 

@@ -1,9 +1,12 @@
+import type { ReadonlyJSONValue } from "@reintersect/database/zero";
 import { buildSortPath, deterministicUlid } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { Effect, Option } from "effect";
 import { builder } from "#builder";
 import { InvalidArgumentException, NotAllowedException } from "#effect/errors";
 import { hasTeamAccessBySession, inAccessiblePostBySession, type SessionCtx } from "#helpers/index";
+import { maxActivityId } from "#mutations/activity";
 
 interface ComputeEventPlacementOptions {
   eventId: string;
@@ -86,6 +89,104 @@ export const adjustLockedPostCounters = Effect.fn("comment.adjustLockedPostCount
     });
   },
 );
+
+interface InsertReplyEventRowsOptions {
+  id: string;
+  postId: string;
+  teamId: string;
+  content: ReadonlyJSONValue;
+  repliesToId?: string;
+  createdAt: number;
+  eventId: string;
+  authorId: string;
+  triggeredByMemberId: string | null;
+}
+
+export const insertReplyEventRows = Effect.fn("comment.insertReplyEventRows.client")(function* ({
+  id,
+  postId,
+  teamId,
+  content,
+  repliesToId,
+  createdAt,
+  eventId,
+  authorId,
+  triggeredByMemberId,
+}: InsertReplyEventRowsOptions) {
+  const tx = yield* TransactionService;
+
+  yield* tx.mutate.teamMessageBoardPostComment.insert({
+    id,
+    content,
+    postId,
+    createdAt,
+    updatedAt: createdAt,
+    authorId,
+    repliesToId,
+    triggeredByMemberId,
+  });
+
+  const placement = yield* computeEventPlacement({ eventId, rootPostId: postId, repliesToId });
+
+  yield* tx.mutate.teamMessageBoardPostEvent.insert({
+    id: eventId,
+    kind: "reply",
+    rootPostId: postId,
+    parentId: placement.parentId,
+    sortPath: placement.sortPath,
+    replyId: id,
+  });
+
+  yield* tx.mutate.teamMessageBoardActivity.insert({
+    id: eventId,
+    createdAt,
+    teamId,
+    postId,
+    replyId: id,
+    actorId: authorId,
+  });
+
+  return placement;
+});
+
+interface AdvanceReplyActivityOptions {
+  postId: string;
+  team: { id: string; latestActivityId: string | null };
+  eventId: string;
+  mintedParent: boolean;
+}
+
+export const advanceReplyActivity = Effect.fn("comment.advanceReplyActivity.client")(function* ({
+  postId,
+  team,
+  eventId,
+  mintedParent,
+}: AdvanceReplyActivityOptions) {
+  const tx = yield* TransactionService;
+
+  const feedEvent = yield* tx
+    .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
+    .pipe(Effect.map(Option.fromNullable));
+
+  yield* Option.match(feedEvent, {
+    onNone: () => Effect.void,
+    onSome: (event) =>
+      tx.mutate.teamMessageBoardEvent.update({
+        id: event.id,
+        activitySortPath: maxActivityId(event.activitySortPath, eventId),
+      }),
+  });
+  yield* tx.mutate.team.update({
+    id: team.id,
+    latestActivityId: maxActivityId(team.latestActivityId, eventId),
+  });
+
+  yield* adjustLockedPostCounters({
+    postId,
+    commentDelta: 1,
+    eventDelta: mintedParent ? 2 : 1,
+  });
+});
 
 interface EnsurePostFollowOptions {
   postId: string;
@@ -183,7 +284,7 @@ export const assertCommentOwnership = Effect.fn("comment.assertOwnership.client"
 });
 
 interface AssertCommentDeletableOptions {
-  comment: { authorId: string };
+  comment: { authorId: string; triggeredByMemberId: string | null };
   post: { teamId: string };
   ctx: SessionCtx;
 }
@@ -196,6 +297,9 @@ export const assertCommentDeletable = Effect.fn("comment.assertDeletable.client"
   const tx = yield* TransactionService;
 
   if (comment.authorId === ctx.memberId) return;
+  if (comment.authorId === CIRCLE_AGENT_ACTOR_ID && comment.triggeredByMemberId === ctx.memberId) {
+    return;
+  }
 
   const circleMembers = builder.teamMember.where("teamId", "=", post.teamId);
   const moderator = yield* tx.run(hasTeamAccessBySession(ctx, "admin")(circleMembers).one());

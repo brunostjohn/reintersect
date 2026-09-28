@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "One page read answers it.",
+  "minReads": 1
+}

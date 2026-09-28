@@ -4,6 +4,7 @@
   import { normalizeMentionType } from "./mentionType";
   import PersonMention from "./PersonMention.svelte";
   import PostMention from "./PostMention.svelte";
+  import StaticMention from "./StaticMention.svelte";
   import { useMentionAdapter } from "./searchContext";
   import UnknownMention from "./UnknownMention.svelte";
 
@@ -17,6 +18,7 @@
   }
 
   const { id, text, itemType, emoji, contextLabel, class: className }: Props = $props();
+
   const type = $derived(normalizeMentionType(itemType));
   const resolvedId = $derived(id ?? "");
   const label = $derived(text ?? id ?? "");
@@ -62,6 +64,8 @@
     {contextLabel}
     class={className}
   />
+{:else if type === "reintersect"}
+  <StaticMention id={resolvedId} text={label} {itemType} class={className} />
 {:else}
   <UnknownMention
     id={resolvedId}

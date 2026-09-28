@@ -27,17 +27,23 @@
     content: [paragraph(text)],
   });
 
-  const sourceRow = (text: string) => ({
+  const MEMBER_AUTHOR = {
+    id: "member-ada",
+    kind: "member" as const,
+    member: { id: "member-ada", user: { name: "Ada Lovelace", image: null } },
+  };
+  const AGENT_AUTHOR = { id: "reintersect", kind: "agent" as const, member: null };
+
+  const sourceRow = (
+    text: string,
+    author: typeof MEMBER_AUTHOR | typeof AGENT_AUTHOR = MEMBER_AUTHOR,
+  ) => ({
     id: "post-1",
     teamId: "circle-1",
     comments: {
       id: "reply",
-      authorId: "member-ada",
-      author: {
-        id: "member-ada",
-        kind: "member" as const,
-        member: { id: "member-ada", user: { name: "Ada Lovelace", image: null } },
-      },
+      authorId: author.id,
+      author,
       content: sourceContent(text),
       createdAt: 1_758_000_000_000,
       editedAt: null,
@@ -52,6 +58,10 @@
     },
     "reply-edited": {
       current: sourceRow("We moved the composer launch to next week."),
+      details: COMPLETE,
+    },
+    "reply-agent": {
+      current: sourceRow(`${QUOTED_TEXT} once QA signs off.`, AGENT_AUTHOR),
       details: COMPLETE,
     },
     "reply-missing": { current: undefined, details: COMPLETE },
@@ -189,6 +199,10 @@
   <div class="tiptapEditor max-w-xl p-6 text-base">{@render reply("reply-loaded")}</div>
 </Story>
 
+<Story name="Agent author">
+  <div class="tiptapEditor max-w-xl p-6 text-base">{@render reply("reply-agent")}</div>
+</Story>
+
 <Story name="Edited since quoted">
   <div class="tiptapEditor max-w-xl p-6 text-base">{@render reply("reply-edited")}</div>
 </Story>
@@ -221,6 +235,7 @@
   <div class="tiptapEditor max-w-xl bg-background p-6 text-base text-foreground">
     <QuoteStatic children={quotedBody} />
     {@render reply("reply-loaded")}
+    {@render reply("reply-agent")}
     {@render reply("reply-edited")}
     <QuoteVideo source={VIDEO_SOURCE} interactive children={videoBody} />
   </div>

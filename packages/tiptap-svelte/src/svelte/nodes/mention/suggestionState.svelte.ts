@@ -3,8 +3,10 @@ import type {
   MentionNodeAttrs,
   MentionSuggestionItem,
 } from "@reintersect/tiptap/isomorphic";
+import type { MentionPinnedItems } from "./pinnedItems";
 import type { MentionDefaultItems, MentionInstantFn, MentionSearchFn } from "./searchContext";
 import { untrack } from "svelte";
+import { matchPinnedItems } from "./pinnedItems";
 
 const SEARCH_DEBOUNCE_MS = 100;
 
@@ -36,6 +38,20 @@ export const highlightSubsequence = (text: string, query: string): HighlightedCh
   return characters.map((character, index) => ({ character, matched: mask[index] }));
 };
 
+const itemKey = (item: MentionSuggestionItem) => `${item.type}:${item.id}`;
+
+const withPinned = (
+  pinned: readonly MentionSuggestionItem[],
+  items: readonly MentionSuggestionItem[],
+) => {
+  const pinnedKeys = new Set(pinned.map(itemKey));
+  return [...pinned, ...items.filter((item) => !pinnedKeys.has(itemKey(item)))];
+};
+
+export interface MentionSuggestionStateOptions {
+  readonly pinned?: MentionPinnedItems;
+}
+
 export class MentionSuggestionState {
   items = $state<MentionSuggestionItem[]>([]);
   loading = $state(false);
@@ -45,12 +61,15 @@ export class MentionSuggestionState {
   listElement = $state<HTMLElement | null>(null);
   #lastSource: "defaults" | "search" = "defaults";
   #lastTypeFilter: Mentionable | null = null;
+  readonly #pinned: MentionPinnedItems | undefined;
 
   selectedValue = $derived(
-    this.items[this.activeIndex]
-      ? `${this.items[this.activeIndex].type}:${this.items[this.activeIndex].id}`
-      : "",
+    this.items[this.activeIndex] ? itemKey(this.items[this.activeIndex]) : "",
   );
+
+  constructor(options: MentionSuggestionStateOptions = {}) {
+    this.#pinned = options.pinned;
+  }
 
   moveBy(offset: number) {
     if (this.items.length === 0) {
@@ -86,6 +105,15 @@ export class MentionSuggestionState {
     this.activeIndex = preserved < 0 ? 0 : preserved;
   }
 
+  #pinnedMatches(query: string, typeFilter: Mentionable | null) {
+    if (typeFilter || !this.#pinned) return [];
+    return matchPinnedItems(this.#pinned.items, query);
+  }
+
+  #isPinned(item: MentionSuggestionItem) {
+    return this.#pinned?.items.some((pinned) => itemKey(pinned) === itemKey(item)) ?? false;
+  }
+
   resetResults(items: MentionSuggestionItem[]) {
     this.#showItems(items);
     this.loading = false;
@@ -106,6 +134,7 @@ export class MentionSuggestionState {
     const { typeFilter } = this;
     const typeChanged = typeFilter !== this.#lastTypeFilter;
     const types = typeFilter ? [typeFilter] : undefined;
+    const pinned = this.#pinnedMatches(normalizedQuery, typeFilter);
 
     this.#lastTypeFilter = typeFilter;
     if (!search) {
@@ -123,40 +152,42 @@ export class MentionSuggestionState {
       const defaults = getDefaultItems();
       this.#lastSource = "defaults";
       if (defaults.loading) {
-        this.items = [];
+        this.#showItems(pinned);
         this.loading = true;
         return;
       }
 
-      this.resetResults(defaults.items.filter((item) => !types || types.includes(item.type)));
+      this.resetResults(
+        withPinned(
+          pinned,
+          defaults.items.filter((item) => !types || types.includes(item.type)),
+        ),
+      );
       return;
     }
 
-    if (this.#lastSource === "defaults" || typeChanged) this.items = [];
+    const stale = this.#lastSource === "defaults" || typeChanged;
+    const previous = stale ? [] : untrack(() => this.items).filter((item) => !this.#isPinned(item));
+
     this.#lastSource = "search";
     this.loading = true;
     this.failed = false;
 
     const instantItems = instant?.(normalizedQuery, { types }) ?? [];
+    const instantKeys = new Set(instantItems.map(itemKey));
+    const kept = previous.filter((item) => !instantKeys.has(itemKey(item)));
 
-    if (instantItems.length > 0) {
-      const instantKeys = new Set(instantItems.map((item) => `${item.type}:${item.id}`));
-      const kept = untrack(() => this.items).filter(
-        (item) => !instantKeys.has(`${item.type}:${item.id}`),
-      );
-
-      this.#showItems([...instantItems, ...kept]);
-    }
+    this.#showItems(withPinned(pinned, [...instantItems, ...kept]));
 
     const controller = new AbortController();
     const timer = setTimeout(() => {
       search(normalizedQuery, { types, signal: controller.signal })
         .then((results) => {
-          if (!controller.signal.aborted) this.resetResults(results);
+          if (!controller.signal.aborted) this.resetResults(withPinned(pinned, results));
         })
         .catch(() => {
           if (controller.signal.aborted) return;
-          this.items = [];
+          this.#showItems(pinned);
           this.failed = true;
           this.loading = false;
         });

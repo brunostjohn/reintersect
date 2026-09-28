@@ -17,6 +17,10 @@
   import { usePostComposerSession } from "$lib/components/composer/usePostComposerSession.svelte";
   import { MentionShareGate, useMentionShareGate } from "$lib/components/mentionShareGate";
   import { useMemoryExtrasFeature } from "$lib/hooks";
+  import {
+    provideReintersectMention,
+    sealMentionPinnedItems,
+  } from "$lib/mentions/reintersectMention.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -42,12 +46,14 @@
     onEscapeStart: () => frameRef?.focusCircleSelector(),
     onEscapeEnd: () => contentEditor.focus("start"),
   });
+  provideReintersectMention({ surface: "conversation" });
   const contentEditor = createTiptap({
     type: "posts",
     placeholder: "/ for commands",
     ...(seed ? { content: seed.content } : {}),
     onEscapeStart: () => titleEditor.focus("end"),
   });
+  sealMentionPinnedItems();
   // svelte-ignore state_referenced_locally
   const persistence = createComposerPersistence({
     source,

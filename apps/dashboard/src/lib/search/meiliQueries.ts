@@ -6,7 +6,7 @@ import type {
   MeiliIndexName,
   SlackMessagesIndexDocument,
 } from "@reintersect/effect/types";
-import type { Mentionable } from "@reintersect/tiptap-svelte";
+import type { SearchableMentionable } from "@reintersect/tiptap/isomorphic";
 import type { MultiSearchQueryWithFederation } from "meilisearch";
 import type { PaletteIndex, SearchCategory, SearchMode } from "./types";
 import { EMBEDDER_NAME_BY_INDEX } from "@reintersect/effect/types";
@@ -25,7 +25,7 @@ export interface BuildPaletteQueriesOptions {
 
 export interface BuildMentionQueriesOptions {
   query: string;
-  types: readonly Mentionable[];
+  types: readonly SearchableMentionable[];
 }
 
 type PaletteIndexOptions = Omit<MultiSearchQueryWithFederation, "indexUid" | "q">;
@@ -77,7 +77,7 @@ const SLACK_MESSAGE_FEDERATION_WEIGHT = 0.8;
 const PERSON_MENTION_FEDERATION_WEIGHT = 2;
 const HYBRID_SEMANTIC_RATIO = 0.5;
 const SNIPPET_CROP_LENGTH = 40;
-const ALL_MENTION_TYPES: readonly Mentionable[] = ["person", "circle", "post"];
+const ALL_MENTION_TYPES: readonly SearchableMentionable[] = ["person", "circle", "post"];
 
 const RETRIEVED_ASSET_FIELDS: Record.ReadonlyRecord<
   Exclude<keyof AssetsIndexDocument, HiddenAssetField>,
@@ -229,14 +229,14 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
   },
 };
 
-const MENTION_INDEX_FOR_TYPE: Record.ReadonlyRecord<Mentionable, MeiliIndexName> = {
+const MENTION_INDEX_FOR_TYPE: Record.ReadonlyRecord<SearchableMentionable, MeiliIndexName> = {
   person: "members",
   circle: "circles",
   post: "posts",
   agentConversation: "agentConversations",
 };
 
-const MENTION_SEARCHABLE_ATTRIBUTES: Record.ReadonlyRecord<Mentionable, string[]> = {
+const MENTION_SEARCHABLE_ATTRIBUTES: Record.ReadonlyRecord<SearchableMentionable, string[]> = {
   person: ["name", "firstName", "lastName", "subtitle"],
   circle: ["name", "slug"],
   post: ["titleWithoutMarkdown", "authorName", "betterTitle", "summaryWithoutMarkdown"],

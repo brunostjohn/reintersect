@@ -1,3 +1,4 @@
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { describe, expect, it } from "vitest";
 import { getNotificationVisual, showsAppIcon } from "./notificationVisual";
 
@@ -164,6 +165,87 @@ describe("getNotificationVisual", () => {
     ).toEqual([{ id: "app-1", name: "GitHub", kind: "app", avatar: undefined }]);
   });
 
+  it("decodes an agent reply author exactly as the worker sends it", () => {
+    expect(
+      getNotificationVisual({
+        avatar: null,
+        data: {
+          workflow: "new-post-activity",
+          workflowVariant: "single",
+          replyAuthors: [{ firstName: "Reintersect", id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" }],
+        },
+      }),
+    ).toEqual({
+      notificationAvatar: undefined,
+      replyAuthors: [
+        { id: CIRCLE_AGENT_ACTOR_ID, name: "Reintersect", kind: "agent", avatar: undefined },
+      ],
+      workflow: "new-post-activity",
+      workflowVariant: "single",
+    });
+  });
+
+  it("decodes a Slack-imported reply author", () => {
+    expect(
+      getNotificationVisual({
+        avatar: null,
+        data: {
+          workflow: "new-post-activity",
+          workflowVariant: "single",
+          replyAuthors: [
+            {
+              id: "imported-1",
+              kind: "imported",
+              firstName: "Ada",
+              avatar: "https://avatars.example/ada.png",
+            },
+          ],
+        },
+      }).replyAuthors,
+    ).toEqual([
+      {
+        id: "imported-1",
+        name: "Ada",
+        kind: "imported",
+        avatar: "https://avatars.example/ada.png",
+      },
+    ]);
+  });
+
+  it("keeps the agent in a stack of reply authors", () => {
+    expect(
+      getNotificationVisual({
+        avatar: null,
+        data: {
+          workflow: "new-post-activity",
+          workflowVariant: "multiple",
+          replyAuthors: [
+            { firstName: "Reintersect", id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
+            { id: "member-1", kind: "member", firstName: "Ada", avatar: null },
+            { id: "member-2", kind: "member", firstName: "Grace", avatar: null },
+          ],
+        },
+      }).replyAuthors.map(({ kind }) => kind),
+    ).toEqual(["agent", "member", "member"]);
+  });
+
+  it("still rejects a reply author with an unknown kind", () => {
+    expect(
+      getNotificationVisual({
+        avatar: null,
+        data: {
+          workflow: "new-post-activity",
+          replyAuthors: [{ id: "bot-1", kind: "bot", firstName: "Bot" }],
+        },
+      }),
+    ).toEqual({
+      notificationAvatar: undefined,
+      replyAuthors: [],
+      workflow: undefined,
+      workflowVariant: undefined,
+    });
+  });
+
   it("decodes a single app stream episode with its avatar", () => {
     expect(
       getNotificationVisual({
@@ -255,6 +337,15 @@ describe("showsAppIcon", () => {
       "a member reply author without an avatar",
       null,
       { workflow: "new-post-activity", replyAuthors: [{ id: "member-1", firstName: "Ada" }] },
+      false,
+    ],
+    [
+      "an agent reply author",
+      null,
+      {
+        workflow: "new-post-activity",
+        replyAuthors: [{ firstName: "Reintersect", id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" }],
+      },
       false,
     ],
     ["another workflow without an avatar", null, { workflow: "new-circle-post" }, false],

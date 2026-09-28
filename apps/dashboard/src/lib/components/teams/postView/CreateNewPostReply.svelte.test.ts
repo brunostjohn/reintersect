@@ -2,9 +2,16 @@
 
 import type { ZeroMutationFailure, ZeroMutationServerOutcome } from "@reintersect/zero-svelte";
 import type { JSONContent } from "@tiptap/core";
+import { m } from "@reintersect/copy/messages";
+import {
+  documentNode,
+  paragraphNode,
+  reintersectMentionNode,
+  textNode,
+} from "@reintersect/tiptap/isomorphic";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 import CreateNewPostReply from "./CreateNewPostReply.svelte";
 
 interface FakeDocument {
@@ -24,9 +31,14 @@ interface MutationArgs {
   repliesToId?: string;
 }
 
+interface TargetReply {
+  author: { kind?: "member" | "agent"; user: { firstName: string; name: string } };
+  content?: JSONContent;
+}
+
 interface TargetRow {
   id: string;
-  reply: { author: { user: { firstName: string; name: string } } };
+  reply: TargetReply;
   replyId: string;
   sortPath: string;
 }
@@ -63,7 +75,7 @@ const mocks = vi.hoisted(() => ({
   composer: undefined as
     | {
         clearFloatingTarget: ReturnType<typeof vi.fn>;
-        open: ReturnType<typeof vi.fn>;
+        open: Mock<(id: string) => void>;
         replyToPost: ReturnType<typeof vi.fn>;
         restoreTarget: ReturnType<typeof vi.fn>;
         floatingTargetId: string | null;
@@ -79,6 +91,8 @@ const mocks = vi.hoisted(() => ({
     | undefined,
   mutationOptions: undefined as (() => MutationOptions) | undefined,
   mutate: vi.fn(),
+  placeholder: undefined as string | (() => string) | undefined,
+  reintersect: { enabled: false, modelReady: false },
   shareGate: { guard: vi.fn<(content: JSONContent, send: () => void) => void>() },
   restoredTargetId: undefined as string | null | undefined,
   targetQuery: undefined as TargetQueryState | undefined,
@@ -141,6 +155,7 @@ const createFakeTiptap = (initiallyFocused = true) => {
       return state.attached;
     },
     getJSON: vi.fn(() => state.document.json),
+    refreshDecorations: vi.fn(),
     scrollTarget: () => {},
     setContent: vi.fn((content: JSONContent) => {
       state.document = makeDocument("draft", content.content?.[0]?.content?.[0]?.text ?? "");
@@ -160,7 +175,11 @@ const createFakeTiptap = (initiallyFocused = true) => {
 
 vi.mock("@reintersect/tiptap-svelte", () => ({
   Tiptap: () => undefined,
-  createTiptap: (config: { onContentChangeSync?: () => void }) => {
+  createTiptap: (config: {
+    onContentChangeSync?: () => void;
+    placeholder?: string | (() => string);
+  }) => {
+    mocks.placeholder = config.placeholder;
     mocks.tiptap?.controller.setOnContentChangeSync(config.onContentChangeSync);
     return mocks.tiptap?.controller;
   },
@@ -221,6 +240,10 @@ vi.mock("$lib/hooks", () => ({
   },
   useTyping: () => mocks.typing,
 }));
+vi.mock("$lib/mentions/reintersectMention.svelte", () => ({
+  provideReintersectMention: () => mocks.reintersect,
+  sealMentionPinnedItems: () => undefined,
+}));
 vi.mock("$lib/preferences", () => ({
   useSendKeyPreferences: () => ({ repliesSendOnEnter: false }),
 }));
@@ -248,9 +271,14 @@ interface RenderComposerOptions {
   loadedTarget?: TargetRow;
 }
 
-const threadRow = (replyId: string) => ({
+const MAYA = { firstName: "Maya", name: "Maya Example" };
+
+const threadRow = (
+  replyId: string,
+  reply: TargetReply = { author: { user: MAYA } },
+): TargetRow => ({
   id: "event-1",
-  reply: { author: { user: { firstName: "Maya", name: "Maya Example" } } },
+  reply,
   replyId,
   sortPath: "sort-1",
 });
@@ -270,7 +298,9 @@ const renderComposer = ({
     get floatingTargetId() {
       return composerState.targetId;
     },
-    open: vi.fn((id: string) => (composerState.targetId = id)),
+    open: vi.fn((id: string) => {
+      composerState.targetId = id;
+    }),
     replyToPost: vi.fn(() => (composerState.targetId = null)),
     restoreTarget: vi.fn((id: string | null) => (composerState.targetId = id)),
   };
@@ -318,6 +348,8 @@ beforeEach(() => {
   mocks.shareGate.guard.mockReset().mockImplementation((_content, send) => send());
   mocks.restoredTargetId = undefined;
   mocks.targetQuery = undefined;
+  mocks.placeholder = undefined;
+  mocks.reintersect = { enabled: false, modelReady: false };
 });
 
 afterEach(() => cleanup());
@@ -632,5 +664,140 @@ describe("CreateNewPostReply optimistic send", () => {
       { mode: "reply_and_resolve", replyId: "reply-1" },
       "reply_and_resolve",
     );
+  });
+});
+
+describe("CreateNewPostReply agent thread hint", () => {
+  const AGENT_HINT = m.circles_reply_placeholder_agent_thread();
+  const NO_MODEL_HINT = m.circles_reply_placeholder_agent_thread_no_model();
+  const ORDINARY = m.circles_reply_placeholder();
+
+  const agentRoot: TargetReply = {
+    author: { kind: "agent", user: { firstName: "", name: "Reintersect" } },
+    content: documentNode([paragraphNode([textNode("Here is the plan.")])]),
+  };
+  const mentionRoot: TargetReply = {
+    author: { kind: "member", user: MAYA },
+    content: documentNode([paragraphNode([reintersectMentionNode(), textNode(" draft it")])]),
+  };
+  const plainRoot: TargetReply = {
+    author: { kind: "member", user: MAYA },
+    content: documentNode([paragraphNode([textNode("Looks good to me")])]),
+  };
+
+  const placeholderText = () =>
+    typeof mocks.placeholder === "function" ? mocks.placeholder() : mocks.placeholder;
+  const statusText = () => screen.getByTestId("test-status").textContent;
+  const elementOutline = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll("*"), (element) => element.tagName).join(",");
+
+  const renderThread = (reply: TargetReply) =>
+    renderComposer({
+      targetId: "thread-1",
+      targetQuery: { current: threadRow("thread-1", reply) },
+    });
+
+  const enableAgent = (modelReady = true) => {
+    mocks.reintersect = { enabled: true, modelReady };
+  };
+
+  it("shows the agent hint in a thread the agent wrote", () => {
+    enableAgent();
+    renderThread(agentRoot);
+
+    expect(placeholderText()).toBe(AGENT_HINT);
+    expect(statusText()).toBe(AGENT_HINT);
+  });
+
+  it("shows the agent hint in a thread whose root reply mentions the agent", () => {
+    enableAgent();
+    renderThread(mentionRoot);
+
+    expect(placeholderText()).toBe(AGENT_HINT);
+  });
+
+  it("shows the no-model hint when the member's model is not ready", () => {
+    enableAgent(false);
+    renderThread(agentRoot);
+
+    expect(placeholderText()).toBe(NO_MODEL_HINT);
+    expect(statusText()).toBe(NO_MODEL_HINT);
+  });
+
+  it("keeps the ordinary placeholder in a normal thread", () => {
+    enableAgent();
+    renderThread(plainRoot);
+
+    expect(placeholderText()).toBe(ORDINARY);
+    expect(statusText()).toBe("");
+  });
+
+  it("keeps the ordinary placeholder at the top level of the conversation", () => {
+    enableAgent();
+    renderComposer({ targetId: null });
+
+    expect(placeholderText()).toBe(ORDINARY);
+    expect(statusText()).toBe("");
+  });
+
+  it("keeps the ordinary placeholder with the feature switched off", () => {
+    renderThread(agentRoot);
+
+    expect(placeholderText()).toBe(ORDINARY);
+    expect(statusText()).toBe("");
+  });
+
+  it("shows the ordinary placeholder while the target loads, then the hint", () => {
+    enableAgent();
+    renderComposer({
+      targetId: "thread-1",
+      targetQuery: { complete: false, current: undefined },
+    });
+
+    expect(placeholderText()).toBe(ORDINARY);
+    const refreshes = mocks.tiptap?.controller.refreshDecorations.mock.calls.length ?? 0;
+
+    flushSync(() => {
+      if (mocks.targetQuery) mocks.targetQuery.current = threadRow("thread-1", agentRoot);
+    });
+
+    expect(placeholderText()).toBe(AGENT_HINT);
+    expect(mocks.tiptap?.controller.refreshDecorations.mock.calls.length).toBe(refreshes + 1);
+  });
+
+  it("follows the target from an agent thread to a normal thread", () => {
+    enableAgent();
+    renderThread(agentRoot);
+    expect(placeholderText()).toBe(AGENT_HINT);
+    const refreshes = mocks.tiptap?.controller.refreshDecorations.mock.calls.length ?? 0;
+
+    flushSync(() => {
+      mocks.composer?.open("thread-2");
+      if (mocks.targetQuery) mocks.targetQuery.current = threadRow("thread-2", plainRoot);
+    });
+
+    expect(placeholderText()).toBe(ORDINARY);
+    expect(statusText()).toBe("");
+    expect(mocks.tiptap?.controller.refreshDecorations.mock.calls.length).toBe(refreshes + 1);
+  });
+
+  it("adds no element and leaves the draft untouched when the hint appears", () => {
+    enableAgent();
+    const { container } = renderComposer({
+      targetId: "thread-1",
+      targetQuery: { complete: false, current: undefined },
+    });
+    const outlineBefore = elementOutline(container);
+    const draftBefore = mocks.tiptap?.getCurrentDocument();
+
+    flushSync(() => {
+      if (mocks.targetQuery) mocks.targetQuery.current = threadRow("thread-1", agentRoot);
+    });
+
+    expect(placeholderText()).toBe(AGENT_HINT);
+    expect(elementOutline(container)).toBe(outlineBefore);
+    expect(mocks.tiptap?.getCurrentDocument()).toBe(draftBefore);
+    expect(mocks.tiptap?.controller.setContent).not.toHaveBeenCalled();
+    expect(mocks.tiptap?.controller.clear).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
-import { TiptapContentTypeSchema } from "@reintersect/tiptap/isomorphic";
+import { getBaseExtensions, TiptapContentTypeSchema } from "@reintersect/tiptap/isomorphic";
+import { getSchema } from "@tiptap/core";
 import { describe, expect, it, vi } from "vitest";
 import { getPresetExtensions } from "./presets";
 
@@ -30,4 +31,20 @@ describe("editor presets", () => {
       expect(collapseSelectionExtension?.options.onEmptyEscape).toBe(onEmptyEscape);
     },
   );
+
+  it.each(TiptapContentTypeSchema.literals)(
+    "matches the base schema's agent block registration in the %s preset",
+    (type) => {
+      const preset = getSchema(getPresetExtensions(type, new Map(), {}));
+      const base = getSchema(getBaseExtensions({ type }));
+
+      expect(preset.nodes.agentBlock !== undefined).toBe(base.nodes.agentBlock !== undefined);
+    },
+  );
+
+  it("registers the agent block in the comments preset without uploads", () => {
+    const schema = getSchema(getPresetExtensions("comments", new Map(), { allowUploads: false }));
+
+    expect(schema.nodes.agentBlock).toBeDefined();
+  });
 });

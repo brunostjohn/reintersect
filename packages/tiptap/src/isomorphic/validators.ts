@@ -1,6 +1,7 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
 import { Node } from "@tiptap/pm/model";
 import { Array, Effect, Either, HashMap, Option, ParseResult, Schema } from "effect";
+import { AGENT_BLOCK, decodeAgentBlockAttrs } from "#isomorphic/agentBlock/attrs.ts";
 import { decodeCustomEmojiAttrs } from "#isomorphic/customEmoji/attrs.ts";
 import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
 import { decodeMentionAttrs } from "#isomorphic/mention/attrs.ts";
@@ -28,6 +29,7 @@ const NODE_ATTRS_DECODERS = HashMap.fromIterable<
   ["mention", decodeMentionAttrs],
   ["externalReference", decodeExternalReferenceAttrs],
   ["referenceBlock", decodeExternalReferenceAttrs],
+  [AGENT_BLOCK, decodeAgentBlockAttrs],
   ["customEmoji", decodeCustomEmojiAttrs],
   ["video", Schema.decodeUnknownEither(VideoAttrsSchema)],
   ["videoMoment", Schema.decodeUnknownEither(VideoMomentAttrsSchema)],

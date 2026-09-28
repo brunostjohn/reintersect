@@ -1,0 +1,8 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "A read through the member's Linear connection answers it; nothing changes.",
+  "minReads": 1,
+  "connectionChanges": 0
+}

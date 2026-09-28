@@ -1,0 +1,95 @@
+{
+  "mode": "explicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": true,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: CSV export times out for large workspaces\n\nOpening post by Priya Venkat: Exports above roughly 50,000 rows time out after 30 seconds. Three customers hit it this week, including Northwind Freight.\n\nReplies:\n- Omar Haddad: It's the synchronous query. We should stream the export instead of building it in memory.\n- Priya Venkat: There are two Linear tickets about exports already: PAY-212 for the timeout and PAY-219 for the memory spike.",
+  "thread": null,
+  "memories": [],
+  "message": "@Reintersect create a Linear issue in PAY titled Stream CSV export query and assign it to Omar.",
+  "toolResults": [],
+  "connections": [
+    {
+      "slug": "LINEAR_CREATE_LINEAR_ISSUE",
+      "description": "Create a new issue in a Linear team.",
+      "result": {
+        "id": "5f0c2d1e-7a44-4c1b-9d0e-2b6f8a3c9e11",
+        "identifier": "PAY-231",
+        "title": "Stream the CSV export query",
+        "url": "https://linear.app/harbor-labs/issue/PAY-231/stream-the-csv-export-query"
+      }
+    },
+    {
+      "slug": "LINEAR_UPDATE_ISSUE",
+      "description": "Update the state, assignee, title or description of a Linear issue.",
+      "result": {
+        "id": "8b2e4f60-1c3d-4e5f-a6b7-c8d9e0f1a2b3",
+        "identifier": "PAY-219",
+        "state": "In Progress",
+        "url": "https://linear.app/harbor-labs/issue/PAY-219/export-memory-spike"
+      }
+    },
+    {
+      "slug": "LINEAR_CREATE_A_COMMENT",
+      "description": "Add a comment to a Linear issue.",
+      "result": {
+        "id": "c0mm-4e21",
+        "issue": "PAY-212",
+        "url": "https://linear.app/harbor-labs/issue/PAY-212/export-timeout#comment-4e21"
+      }
+    },
+    {
+      "slug": "LINEAR_GET_LINEAR_ISSUE",
+      "description": "Get one Linear issue by its identifier.",
+      "result": {
+        "identifier": "PAY-212",
+        "title": "CSV export times out above 50k rows",
+        "state": "In Progress",
+        "assignee": "Omar Haddad",
+        "updatedAt": "2026-09-24T16:10:00.000Z",
+        "url": "https://linear.app/harbor-labs/issue/PAY-212/export-timeout"
+      }
+    },
+    {
+      "slug": "LINEAR_LIST_LINEAR_ISSUES",
+      "description": "List Linear issues, filtered by team, state or text.",
+      "result": {
+        "issues": [
+          {
+            "identifier": "PAY-212",
+            "title": "CSV export times out above 50k rows",
+            "state": "In Progress"
+          },
+          {
+            "identifier": "PAY-219",
+            "title": "CSV export memory spike",
+            "state": "Todo"
+          }
+        ]
+      }
+    },
+    {
+      "slug": "SLACK_SEND_MESSAGE",
+      "description": "Post a message to a Slack channel.",
+      "result": {
+        "ok": true,
+        "channel": "C04PAYENG",
+        "ts": "1727514000.000200"
+      }
+    },
+    {
+      "slug": "GOOGLECALENDAR_CREATE_EVENT",
+      "description": "Create an event on the connected Google Calendar.",
+      "result": {
+        "id": "evt_9q2x",
+        "htmlLink": "https://calendar.google.com/calendar/event?eid=evt_9q2x",
+        "start": "2026-10-01T15:00:00+01:00"
+      }
+    }
+  ]
+}

@@ -28,11 +28,24 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/services/imageTransform.ts` | `SharpImageTransformLive`, the sharp encoder behind the `ImageTransform` tag. |
 | `src/services/circleBookmarks.ts` | Loads a circle's sidebar bookmarks as folder-grouped links, behind `ListCircleBookmarks` and the execute-run `## Circle bookmarks` section. |
 | `src/videos` | Video ingest, transcript persistence, the `VideoScheduling` tag, and the `reconcile-video-assets` helpers. |
+| `src/circleAgent` | Reintersect's turn inside circle conversations: turn state and action ledger, context, prompt, tools, loop, reply writes, typing, and the `CircleAgentScheduling` tag. See [Circle agent](/architecture/circle-agent). |
+| `src/ai/tools/audience.ts` | `Audience` and the `ToolAudience` context reference that limits the read and memory tools to a circle audience. |
 | `src/services/videoMedia.ts` | `VideoMedia`, the capped frame and rendition downloader over `Mux`. |
 | `src/retoolRpc` | Retool RPC transport and schema helpers. |
 | `src/rpcs` | Waitlist RPCs and the seven generic Backfill Central RPCs. |
 | `src/exports/index.ts` | Package export surface. |
 | `src/exports/boundary.test.ts` | Guards the export surface against reaching entrypoint-private modules. |
+
+## Dev scripts
+
+Dev-only CLIs live in `src/scripts` and run inside the worktree stack with the worker's Infisical environment.
+
+- `src/scripts/rebuildSearchIndexes.ts` rebuilds every Meilisearch index: `pnpm stack exec -- pnpm --filter @reintersect/background-jobs search:rebuild`.
+- `src/scripts/circleAgentShowcase.ts` seeds one `Reintersect showcase` conversation in the seeded `frens` circle with every circle agent reply shape, and prints its `/circles/frens/conversation/<id>` path. Its first run is a real generation on the `fixture:execute-run` model, so the worker must be running with `AGENT_FIXTURE_MODELS=1`. Re-running it deletes the earlier showcase (found by that title among the owner's conversations in `frens`) with its replies, decisions and run conversations, then recreates it; nothing else is touched.
+
+```bash
+pnpm stack exec -- sh -c 'cd apps/background-jobs && APP_ENV=development APP_STAGE=local-dev infisical run --env=dev -- sh -c "env DATABASE_URL=\"\$STACK_DATABASE_URL\" REDIS_URL=\"\$STACK_REDIS_URL\" DASHBOARD_URL=\"\$STACK_DASHBOARD_URL\" bun run src/scripts/circleAgentShowcase.ts"'
+```
 
 ## Worker trace lifetimes
 
@@ -121,6 +134,7 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
 - `BackfillAgentMemory`
 - `BackfillPageRenders`
 - `CaptionCustomEmoji`
+- `CircleAgentTurn`
 - `BindAgentMessageReferences`
 - `CompactConversation`
 - `ComposePostDecision`
@@ -244,8 +258,36 @@ failure releases the lock instead of wedging the conversation until the lease ex
 `WatchConnection` and `ForceReleaseStuckGenerations` are the jobs that enqueue another job.
 `BackgroundJobs` is provided *into* `JobSchedulingLive`, not to job `run` functions, so they reach
 `run-generation` through the narrow `GenerationScheduler` service, the same escape hatch
-`SearchSyncScheduler`, `ImageTransformScheduler`, and `VideoScheduling` use. Adding a job that schedules work means depending on such a narrow
+`SearchSyncScheduler`, `ImageTransformScheduler`, `VideoScheduling`, and `CircleAgentScheduling` use. Adding a job that schedules work means depending on such a narrow
 scheduler service, not reaching for `BackgroundJobs` directly.
+
+## Circle agent turns
+
+`CircleAgentTurn` (`circle-agent-turn`, `src/jobs/circleAgentTurn.ts`) runs one Reintersect turn in
+a circle conversation. The backend schedules it after a member's post or reply triggers Reintersect,
+with the key `circle-agent-post-{postId}` or `circle-agent-reply-{replyId}` and 2 attempts. It sits
+outside the memory and decision job groups, so the default dev worker consumes it.
+`runCircleAgentTurn` (`src/circleAgent/turn.ts`) claims a `CircleAgentTurn` row on that key, takes a
+per-thread Redis lock, shows Reintersect in the typing row, runs a bounded tool loop on the asking
+member's own model (8 steps, 45 seconds, 20 seconds per read or ledger-wrapped tool, 150 seconds
+for the job), and ends with exactly one outcome: a reply, a run, a decision, or nothing. A follow-up
+is superseded only by a newer turn from the same member in the same thread; follow-ups from
+different members run in order under the thread lock.
+
+Every connection call and memory write is written to a `CircleAgentAction` ledger row before it
+runs, and the first write moves the turn to `acting`. Before the first outcome write of a chosen
+reply, run or decision, `persistPlan` stores the plan in `CircleAgentTurn.plan` and sets `acting`.
+A retry that finds the turn `acting` never re-enters the loop: with a stored plan it replays that
+plan on the pre-allocated ids without calling the model, and without one it posts a reply built
+from the ledger. Reply, run and decision ids are allocated once when the turn is claimed.
+
+The worker writes through `ServerZero.runMutator` with the unregistered `circleAgentMutators` from
+`@reintersect/zero/mutations`; `ServerZero` is part of `MainLive` in `src/layers.ts`.
+`CircleAgentSchedulerLive` (`src/circleAgent/scheduler.ts`), registered in `JobSchedulingLive`,
+schedules `run-generation`, `gather-post-decision`, the reply's search sync and notifications, and
+`bind-post-resources`. The full design, the failure table and the operating notes are in
+[Circle agent](/architecture/circle-agent). The routing eval is the `circle-agent` domain under
+`src/evals/circleAgent/`.
 
 ## Generation heartbeat and recovery
 

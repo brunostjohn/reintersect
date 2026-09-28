@@ -21,18 +21,17 @@ Use the explicit domain prefix in documentation and repeatable workflows. The CL
 an unprefixed command across all registered domains, but rejects it once multiple domains define
 that command.
 
-Four domains are registered: `decisions`, `memory` (see `memory-commands-and-fixtures.md`),
-`documents` (file summary model bake-off; see `apps/background-jobs/src/evals/documents/README.md`)
-and `links` (see `links-commands-and-fixtures.md`). Because they share command names such as
-`validate`, `run`, `extract`, `replay` and `record-baseline`, always prefix the domain
+Six domains are registered: `decisions`, `memory` (see `memory-commands-and-fixtures.md`),
+`documents` (file summary model bake-off; see `apps/background-jobs/src/evals/documents/README.md`),
+`links` (see `links-commands-and-fixtures.md`), `slack` (the Slack import circle proposal:
+`validate <fixtures dir>` checks the fixtures and reports their input integrity without a model,
+`run <fixtures dir> [--runs=n]` calls the proposal model, `score <run.json> <fixtures dir>` rescores
+a run) and `circle-agent` (routing of the agent that answers in circle conversations; see
+`circle-agent-commands-and-fixtures.md`). Because they share command names such as `validate`,
+`run`, `extract`, `replay` and `record-baseline`, always prefix the domain
 (`pnpm evals decisions validate …`, `pnpm evals memory validate …`,
-`pnpm evals documents validate …`, `pnpm evals links validate …`); an unprefixed collision fails.
-Three domains are registered: `decisions`, `memory` (see `memory-commands-and-fixtures.md`), and
-`slack` (the Slack import circle proposal: `validate <fixtures dir>` checks the fixtures and reports
-their input integrity without a model, `run <fixtures dir> [--runs=n]` calls the proposal model, `score <run.json>
-<fixtures dir>` rescores a run). Because they share command names such as `validate`, always prefix
-the domain (`pnpm evals decisions validate …`, `pnpm evals slack validate …`); an unprefixed collision
-fails.
+`pnpm evals documents validate …`, `pnpm evals links validate …`, `pnpm evals slack validate …`,
+`pnpm evals circle-agent validate …`); an unprefixed collision fails.
 Do not claim a notification or other domain exists until its registry entry, commands, fixtures,
 and tests exist.
 

@@ -1,6 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
 import { filePreviewKind } from "@reintersect/effect/types/filePreviewKind";
-import { Match, Option, Predicate } from "effect";
+import { Either, Match, Option, Predicate } from "effect";
+import {
+  AGENT_BLOCK,
+  type AgentBlockKind,
+  decodeAgentBlockAttrs,
+} from "#isomorphic/agentBlock/attrs.ts";
 import { CODE_BLOCK_COLLAPSE_LINES } from "#isomorphic/codeBlock/languages.ts";
 import {
   parseAspectRatio,
@@ -49,6 +54,11 @@ const AUDIO_CARD_HEIGHT = 104;
 const FONT_CARD_HEIGHT = 192;
 const IMAGE_FILE_CARD_HEIGHT = 320;
 export const REFERENCE_BLOCK_HEIGHT = 132;
+export const AGENT_BLOCK_BODY_HEIGHT = {
+  run: 72,
+  decision: 168,
+} satisfies Record<AgentBlockKind, number>;
+export const AGENT_BLOCK_GAP = 12;
 const BASE_FONT_SIZE = 16;
 
 export const DESKTOP_REGIME: ContentHeightRegime = {
@@ -118,6 +128,12 @@ const fileHeight = (node: JSONContent) =>
     Match.orElse(() => FILE_CARD_HEIGHT),
   );
 
+const agentBlockBodyHeight = (node: JSONContent) =>
+  Either.match(decodeAgentBlockAttrs(node.attrs), {
+    onLeft: () => AGENT_BLOCK_BODY_HEIGHT.run,
+    onRight: ({ kind }) => AGENT_BLOCK_BODY_HEIGHT[kind],
+  });
+
 const listHeight = (node: JSONContent, regime: ContentHeightRegime): number => {
   const items = node.content ?? [];
   const itemsHeight = items.reduce(
@@ -173,6 +189,8 @@ export const estimateBlockHeight = (
       return FILE_CARD_HEIGHT;
     case "referenceBlock":
       return REFERENCE_BLOCK_HEIGHT;
+    case AGENT_BLOCK:
+      return agentBlockBodyHeight(node) + (first ? 0 : AGENT_BLOCK_GAP);
     case "image":
     case "imagePlaceholder": {
       const width = Math.round(Number(node.attrs?.width)) || MIN_IMAGE_WIDTH;

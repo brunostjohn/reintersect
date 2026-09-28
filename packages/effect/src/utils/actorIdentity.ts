@@ -1,4 +1,5 @@
 import { Data, Match, Option, pipe, String } from "effect";
+import { CIRCLE_AGENT_DISPLAY_NAME } from "#schema/circleAgent";
 import { profileName, UNKNOWN_MEMBER_NAME, userDisplayName } from "#utils/userDisplayName";
 
 export type ActorAvatar = Data.TaggedEnum<{
@@ -33,7 +34,7 @@ interface ActorAppStreamSource extends AppStreamAvatarSource {
   readonly name: string;
 }
 
-export type ActorIdentityKind = "member" | "app" | "imported";
+export type ActorIdentityKind = "member" | "app" | "imported" | "agent";
 
 export interface ActorIdentitySource {
   readonly id: string;
@@ -142,6 +143,23 @@ export const actorIdentity = (actor: ActorIdentitySource): ActorIdentity =>
         appStream: Option.none(),
       };
     }),
+    Match.when("agent", () => {
+      const name = pipe(
+        trimmedNonEmpty(actor.displayName),
+        Option.getOrElse(() => CIRCLE_AGENT_DISPLAY_NAME),
+      );
+
+      return {
+        id: actor.id,
+        kind: actor.kind,
+        memberId: Option.none(),
+        userId: Option.none(),
+        name,
+        firstName: name,
+        avatar: Option.none(),
+        appStream: Option.none(),
+      };
+    }),
     Match.exhaustive,
   );
 
@@ -150,6 +168,7 @@ export const hasActorIdentitySource = (actor: ActorIdentitySource) =>
     Match.when("member", () => actor.member !== null && actor.member !== undefined),
     Match.when("app", () => actor.appStream !== null && actor.appStream !== undefined),
     Match.when("imported", () => true),
+    Match.when("agent", () => true),
     Match.exhaustive,
   );
 

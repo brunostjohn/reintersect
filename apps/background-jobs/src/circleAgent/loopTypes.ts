@@ -1,0 +1,40 @@
+import type { ModelProvider } from "@reintersect/database";
+import type { ToolSet } from "ai";
+import type { MemorySubscriptionRoute } from "#memory/subscriptionExtraction";
+import { ModelProviderSchema } from "@reintersect/effect/schema";
+import { Schema } from "effect";
+
+export const CircleAgentModelUnavailableReason = Schema.Literal("none", "stale");
+
+export type CircleAgentModelUnavailableReason = typeof CircleAgentModelUnavailableReason.Type;
+
+export class CircleAgentModelUnavailableError extends Schema.TaggedError<CircleAgentModelUnavailableError>()(
+  "CircleAgentModelUnavailableError",
+  { reason: CircleAgentModelUnavailableReason },
+) {}
+
+export const CircleAgentModelFailedReason = Schema.Literal("model_failed", "model_timeout");
+
+export type CircleAgentModelFailedReason = typeof CircleAgentModelFailedReason.Type;
+
+export class CircleAgentModelFailedError extends Schema.TaggedError<CircleAgentModelFailedError>()(
+  "CircleAgentModelFailedError",
+  { reason: CircleAgentModelFailedReason, provider: ModelProviderSchema, toolCalls: Schema.Number },
+) {}
+
+export type CircleAgentModelRoute = MemorySubscriptionRoute;
+
+export interface RunCircleAgentLoopOptions {
+  readonly route: CircleAgentModelRoute;
+  readonly instructions: string;
+  readonly message: string;
+  readonly tools: ToolSet;
+  readonly stopToolNames: ReadonlyArray<string>;
+}
+
+export interface CircleAgentLoopResult {
+  readonly steps: number;
+  readonly toolCalls: number;
+  readonly exhausted: boolean;
+  readonly modelProvider: ModelProvider;
+}

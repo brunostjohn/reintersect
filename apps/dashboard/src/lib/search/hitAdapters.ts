@@ -52,7 +52,7 @@ const MeiliAuthorFields = {
     Schema.Struct({ name: Schema.String, avatar: Schema.optional(Schema.String) }),
   ),
   authorName: Schema.optional(Schema.String),
-  authorKind: Schema.optionalWith(Schema.Literal("member", "app", "imported"), {
+  authorKind: Schema.optionalWith(Schema.Literal("member", "app", "imported", "agent"), {
     default: () => "member" as const,
   }),
   authorAvatarUrl: Schema.optional(Schema.String),
@@ -179,7 +179,8 @@ const searchAuthorOf = (hit: MeiliAuthorHit) =>
       (name): SearchAuthor => ({
         kind: hit.authorKind,
         name,
-        avatarUrl: hit.author?.avatar ?? hit.authorAvatarUrl ?? null,
+        avatarUrl:
+          hit.authorKind === "agent" ? null : (hit.author?.avatar ?? hit.authorAvatarUrl ?? null),
       }),
     ),
     Option.getOrNull,

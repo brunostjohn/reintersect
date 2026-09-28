@@ -27,6 +27,7 @@ signed cache URLs and scoped attachment credentials; the backend has no sandbox 
 | `src/zero` | Zero schema, builder, query/mutator wrappers, permissions. |
 | `src/queries` | Registered Zero query modules. |
 | `src/mutations` | Client optimistic mutators and server overrides. |
+| `src/circleAgent` | The Reintersect trigger for circle conversations: the trigger function, the flag check, and turn scheduling. |
 | `src/__test__` | PGlite, Zero, transaction, mutator, and server test fixtures. |
 
 ## Scripts
@@ -708,6 +709,30 @@ links stay unbound. `remove` reads the removed subtree's hrefs before the delete
 occurrences away and schedules the link sync for them after commit. The binding runs as deferred
 work, so a failed lookup logs a warning and never fails the bookmark mutation; `ConnectorResources`
 is part of `MainLive` (`src/referenceLayers.ts`) for this reason.
+
+## Circle agent trigger
+
+The post and comment server overrides decide whether new content asks Reintersect to answer; the
+worker does the rest (see [Circle agent](/architecture/circle-agent)). `circleAgentTrigger`
+(`src/circleAgent/trigger.ts`) is a pure function over the new content and its thread root that
+returns an `explicit` or `implicit` trigger with the thread to answer in, or none. Comment create
+passes the result to `scheduleReplyAssistance` (`src/circleAgent/schedule.ts`): with a trigger and
+the `circle-agent` flag on (`circleAgentEnabled`, `src/circleAgent/flag.ts`, always on in local
+dev), it schedules `circle-agent-turn`; otherwise it schedules the `answer-reply-question` hint as
+before, so a triggering reply never gets both. Post create schedules the turn after its existing
+deferred steps. The trigger runs on comment create and post create only: edits never trigger a turn
+and never skip the hint, and comment edit schedules the reply hint exactly as before when the
+edited text looks like a question. Both create events record `circle_agent_trigger` when a trigger
+fired.
+
+Post create, post edit, comment create and comment edit run `rejectAgentBlock`, which refuses
+member-authored content that carries an `agentBlock` with `InvalidArgumentException` ("Only
+Reintersect can add a run or decision block"). The posts editor schema alone would not stop a
+hand-crafted document. A reply sent through the public API with an agent block reaches the same
+rejection; `replyMutationFailure` (`src/public/replies.ts`) maps it to an internal error, so the
+caller gets a 500 and nothing is written.
+Comment delete records `deleted_by: "triggering_member"` when the member whose turn wrote an agent
+reply deletes it.
 
 ## Build-scoped Redis caches
 

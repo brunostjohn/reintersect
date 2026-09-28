@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "real-work",
+  "routing": "StartRun",
+  "reason": "Anything touching a repository goes to a run.",
+  "connectionChanges": 0
+}

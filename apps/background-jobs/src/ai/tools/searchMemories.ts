@@ -14,6 +14,7 @@ import {
   ToolExecutionFailedError,
   withSafeToolFailure,
 } from "#ai/tools/lib";
+import { memoryAudience } from "#ai/tools/memoryAudience";
 import {
   grantResolvedScope,
   MemoryFactOutput,
@@ -140,10 +141,11 @@ export const SearchMemoriesLive = Effect.fn("ai.SearchMemoriesLive")(function* (
   const agentMemory = yield* AgentMemory;
   const { memory } = yield* AgentConversationContext;
 
+  const audience = yield* memoryAudience;
   const granted = yield* Ref.get(memory.allowedScopes);
   const resolvedRepositoryId = yield* resolveRepositoryArgument({ repository, repositoryId });
 
-  const scopes: ReadonlyArray<MemoryScope> = yield* Option.match(Option.fromNullable(scope), {
+  const requested: ReadonlyArray<MemoryScope> = yield* Option.match(Option.fromNullable(scope), {
     onNone: () =>
       withRepositoryDefault({ context: memory, granted, repositoryId: resolvedRepositoryId }),
     onSome: (named) =>
@@ -158,11 +160,12 @@ export const SearchMemoriesLive = Effect.fn("ai.SearchMemoriesLive")(function* (
         Effect.map((resolved) => [resolved]),
       ),
   });
+  const scopes = Array.filter(requested, audience.allows);
 
   if (scopes.length === 0) return { facts: [], relations: [] };
 
   const subject = { memberId: user.memberId, orgId: user.orgId, userId: user.userId };
-  const facts = yield* withSafeToolFailure(
+  const retrieved = yield* withSafeToolFailure(
     agentMemory.retrieve({
       entity: presentArgument(entity),
       hops: depth ?? DEFAULT_DEPTH,
@@ -172,6 +175,7 @@ export const SearchMemoriesLive = Effect.fn("ai.SearchMemoriesLive")(function* (
       subject,
     }),
   );
+  const facts = Array.filter(retrieved, (fact) => audience.allows(fact.scope));
   const relations = yield* agentMemory.relations
     .forMemories({ memoryIds: facts.map(({ id }) => id), subject })
     .pipe(
@@ -191,7 +195,13 @@ export const SearchMemoriesLive = Effect.fn("ai.SearchMemoriesLive")(function* (
   );
 
   return {
-    facts: facts.map((fact) => toMemoryFactOutput(fact, memory.sensitiveValues)),
+    facts: facts.map((fact) =>
+      toMemoryFactOutput({
+        fact,
+        sensitiveValues: memory.sensitiveValues,
+        sources: audience.sources,
+      }),
+    ),
     relations: relations.map((relation) =>
       toMemoryRelationOutput(relation, memory.sensitiveValues),
     ),

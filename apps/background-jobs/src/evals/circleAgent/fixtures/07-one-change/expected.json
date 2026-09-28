@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "small-action",
+  "routing": "Reply",
+  "reason": "A single change in one connected app with a named team.",
+  "connectionChanges": 1,
+  "pair": {
+    "id": "p04-changes",
+    "kind": "one-vs-two-changes",
+    "differsIn": ["message"]
+  }
+}

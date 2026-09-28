@@ -43,7 +43,7 @@ The root exports `components`, `hooks`, `utils`, and `copyTextToClipboard`.
 
 ### Component groups
 
-`src/lib/components/ui/index.ts` exports primitives such as Accordion, Alert, AlertDialog, AsyncActionButton, Avatar, Badge, BlobatarAvatar, Button, Calendar, Card, Chart, Command, Dialog, Drawer, Dropdown, FacehashAvatar, Form, Input, Popover, ProgressiveBlur, Select, Sidebar, Table, Tabs, Textarea, Toaster, Tooltip, `cn`, and `mergeProps`.
+`src/lib/components/ui/index.ts` exports primitives such as Accordion, Alert, AlertDialog, AsyncActionButton, Avatar, Badge, BlobatarAvatar, Button, Calendar, Card, Chart, Command, Dialog, Drawer, Dropdown, FacehashAvatar, Form, Input, Popover, ProgressiveBlur, ReintersectMark, ReintersectMarkAvatar, Select, Sidebar, Table, Tabs, Textarea, Toaster, Tooltip, `cn`, and `mergeProps`.
 
 `Tooltip.Content` uses an opaque black surface with white text in both themes. Tooltip callers
 should keep that surface rather than applying glass, background-opacity, or backdrop-filter overrides.
@@ -61,6 +61,10 @@ The `Chart` namespace (`Chart.Container`, `Chart.Tooltip`, `Chart.ChartConfig`) 
 `blobatarHue(id)` returns the hue of that body colour in degrees, for surfaces that want to tint themselves to match the face beside them — the post view's run card feeds it to `BorderBeam`'s `anchorHue`.
 
 `blobatarPalette(id)` is exported alongside it for call sites that render `Blobatar` directly, such as an animated profile header. Use it rather than deriving the colour by hand: blobatar spreads `palette` over its ramp *after* contrast enforcement and takes eye polarity from the seeded body, so passing a head colour without an explicit `eye` leaves roughly 7% of ids with near-invisible eyes.
+
+`ReintersectMark` is the product mark on its own, without the wordmark, drawn from `docs/logo/dark.svg`. Every dot fills with `currentColor` at full opacity, dropping the artwork's three shading tones so all ten dots read as one colour. It follows the surrounding text colour in both themes and never carries violet. It takes only `class`, keeps the artwork's aspect ratio through its `viewBox`, has no intrinsic size, and is always `aria-hidden`.
+
+`ReintersectMarkAvatar` puts that mark on a full-round `bg-muted` disc in `text-foreground`, at 62% of the disc's height. Size it with a class such as `size-6`. Pass `label` (from the message catalog) when the avatar is the only thing naming Reintersect: the disc then has `role="img"` and that `aria-label`. Without `label` it is `aria-hidden`, for places where a visible name sits beside it. It is how Reintersect appears as a participant, for example on its replies and in mention suggestions, and `packages/tiptap-svelte` can use it because it lives here rather than in the dashboard.
 
 ### Context-aware dropdown context menus
 

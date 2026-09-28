@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
@@ -8,6 +9,12 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import {
+  documentNode,
+  makeAgentBlockNode,
+  textParagraphNode,
+} from "@reintersect/tiptap/isomorphic";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit, Option } from "effect";
 import {
   createContentWithFile,
@@ -182,6 +189,47 @@ describe("[zero.server] post.edit", () => {
         }).pipe(Effect.exit);
 
         expect(Exit.isFailure(result)).toBe(true);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects an agent block and leaves the conversation unchanged",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const before = yield* db.teamMessageBoardPost
+          .findFirst({ where: { id: testPostId(0) } })
+          .pipe(Effect.andThen(Option.fromNullable));
+        const result = yield* runMutator(postServerMutators.edit, {
+          args: {
+            id: testPostId(0),
+            title: updatedTitleContent,
+            content: documentNode([
+              textParagraphNode("Started a run"),
+              makeAgentBlockNode({ kind: "run", id: createId() }),
+            ]),
+          },
+          ctx,
+        }).pipe(Effect.exit);
+        const after = yield* db.teamMessageBoardPost
+          .findFirst({ where: { id: testPostId(0) } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new InvalidArgumentException({
+              argumentName: "content",
+              message: "Only Reintersect can add a run or decision block",
+            }),
+          ),
+        );
+        expect(after.title).toEqual(before.title);
+        expect(after.content).toEqual(before.content);
+        expect(after.editedAt).toEqual(before.editedAt);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

@@ -1,0 +1,949 @@
+import type { CircleAgentModelRoute } from "./loopTypes";
+import type {
+  CircleAgentLoadedContext,
+  CircleAgentModelRun,
+  CircleAgentTurnPayload,
+  CircleAgentWorkspace,
+  RunCircleAgentModelOptions,
+} from "./turnRunTypes";
+import { describe, expect, it } from "@effect/vitest";
+import {
+  AUSTIN_MEMBER_ID,
+  BRUNO_MEMBER_ID,
+  ModelProvider,
+  PrismaService,
+  REINTERSECT_ORG_ID,
+  testPostId,
+} from "@reintersect/database";
+import { MutexLockAlreadyHeldError } from "@reintersect/effect/errors";
+import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
+import { createAllDbsLayer } from "@reintersect/zero/test";
+import {
+  Array,
+  Cause,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  HashSet,
+  Layer,
+  Option,
+  Queue,
+  Ref,
+  TestClock,
+} from "effect";
+import { Audience } from "#ai/tools/audience";
+import { CircleAgentAccessLostError } from "./context";
+import { FAILED_REPLY, PAUSED_REPLY } from "./copy";
+import { CircleAgentModelFailedError, CircleAgentModelUnavailableError } from "./loopTypes";
+import { CircleAgentChoice } from "./outcomeTools";
+import { runCircleAgentTurn } from "./turn";
+import { CircleAgentWrites } from "./turnOutcomeTypes";
+import { CircleAgentTurnSteps } from "./turnRunTypes";
+import {
+  circleAgentSourceKey,
+  claimTurn,
+  completeTurn,
+  recordActionFinished,
+  recordActionStarted,
+} from "./turnState";
+
+const TEST_TIMEOUT = { timeout: 30_000 };
+
+const testLayer = createAllDbsLayer({ seed: true });
+
+const CIRCLE_ID = "circle-1";
+const USER_ID = "user-1";
+const REQUEST = "What did we agree about the billing migration?";
+const ANSWER = "Theo owns the rollback plan.";
+
+const ROUTE = {
+  kind: "subscription",
+  modelProvider: ModelProvider.OpenAICodex,
+  userId: USER_ID,
+} as unknown as CircleAgentModelRoute;
+
+const REPLY_RUN: CircleAgentModelRun = {
+  loop: { steps: 3, toolCalls: 2, exhausted: false, modelProvider: ModelProvider.OpenAICodex },
+  choice: Option.some(CircleAgentChoice.Reply({ message: ANSWER })),
+};
+
+const CONTEXT: CircleAgentLoadedContext = {
+  member: { memberId: BRUNO_MEMBER_ID, userId: USER_ID, orgId: REINTERSECT_ORG_ID, name: "Bruno" },
+  conversation: {
+    postId: testPostId(0),
+    title: "Billing migration",
+    circle: { id: CIRCLE_ID, name: "Billing", slug: "billing" },
+  },
+  source: { replyId: Option.some("reply-1"), text: REQUEST },
+  brief: "The team is planning the billing migration.",
+  thread: Option.none(),
+  memories: [],
+  audience: Audience.Circle({
+    circleId: CIRCLE_ID,
+    allowedCircleIds: [CIRCLE_ID],
+    sourcePostId: testPostId(0),
+    sourceReplyId: Option.some("reply-1"),
+  }),
+  toolConversation: {} as CircleAgentLoadedContext["toolConversation"],
+  capabilities: { memory: true, memoryExtras: false, decisions: true },
+};
+
+type StepName = "findWorkspace" | "loadContext" | "resolveModel" | "loadConnections" | "runModel";
+
+type ModelFailure = CircleAgentModelFailedError | CircleAgentModelUnavailableError;
+
+interface HarnessOptions {
+  readonly workspace?: Option.Option<CircleAgentWorkspace>;
+  readonly paused?: boolean;
+  readonly accessLost?: boolean;
+  readonly resolveModel?: Effect.Effect<CircleAgentModelRoute, CircleAgentModelUnavailableError>;
+  readonly runModel?: (
+    options: RunCircleAgentModelOptions,
+  ) => Effect.Effect<CircleAgentModelRun, ModelFailure>;
+  readonly analyticsFails?: boolean;
+  readonly failOnce?: WriteCall["method"];
+}
+
+interface WriteCall {
+  readonly method: "postReply" | "startRun" | "startDecision";
+  readonly text: string;
+  readonly replyId: string;
+}
+
+interface Capture {
+  readonly event: string;
+  readonly properties: Record<string, unknown>;
+}
+
+const fakeRedis = (held: Ref.Ref<HashSet.HashSet<string>>, contended: Queue.Queue<string>) => {
+  const pipeline = {
+    zadd: () => pipeline,
+    expire: () => pipeline,
+    publish: () => pipeline,
+    zrem: () => pipeline,
+    exec: () => Promise.resolve([]),
+  };
+
+  return Layer.succeed(RedisClientService, {
+    getConnection: { multi: () => pipeline },
+    synchronizedMutex: (id: string) => ({
+      lock: Effect.acquireRelease(
+        Ref.modify(held, (keys) =>
+          HashSet.has(keys, id)
+            ? ([false, keys] as const)
+            : ([true, HashSet.add(keys, id)] as const),
+        ).pipe(
+          Effect.flatMap((acquired) =>
+            Effect.unless(
+              Queue.offer(contended, id).pipe(
+                Effect.andThen(Effect.fail(new MutexLockAlreadyHeldError({ id, message: "held" }))),
+              ),
+              () => acquired,
+            ),
+          ),
+        ),
+        () => Ref.update(held, HashSet.remove(id)),
+      ),
+    }),
+  } as never);
+};
+
+const harness = (options: HarnessOptions = {}) =>
+  Effect.gen(function* () {
+    const steps = yield* Ref.make<ReadonlyArray<StepName>>([]);
+    const writes = yield* Ref.make<ReadonlyArray<WriteCall>>([]);
+    const captures = yield* Ref.make<ReadonlyArray<Capture>>([]);
+    const held = yield* Ref.make(HashSet.empty<string>());
+    const contended = yield* Queue.unbounded<string>();
+    const failed = yield* Ref.make(false);
+
+    const record = (step: StepName) => Ref.update(steps, Array.append(step));
+    const failFirstWrite = (method: WriteCall["method"]) =>
+      Effect.when(
+        Ref.getAndSet(failed, true).pipe(
+          Effect.flatMap((already) =>
+            already ? Effect.void : Effect.die(new Error("transient write failure")),
+          ),
+        ),
+        () => method === options.failOnce,
+      );
+    const recordWrite = (method: WriteCall["method"], value: unknown, replyId: string) =>
+      Ref.update(
+        writes,
+        Array.append<WriteCall>({ method, text: JSON.stringify(value), replyId }),
+      ).pipe(Effect.andThen(failFirstWrite(method)), Effect.asVoid);
+
+    const stepsLayer = Layer.succeed(CircleAgentTurnSteps, {
+      findWorkspace: () =>
+        record("findWorkspace").pipe(
+          Effect.as(
+            options.workspace ??
+              Option.some({ organizationId: REINTERSECT_ORG_ID, circleId: CIRCLE_ID }),
+          ),
+        ),
+      agentsPaused: Effect.succeed(options.paused ?? false),
+      loadContext: () =>
+        record("loadContext").pipe(
+          Effect.andThen(
+            options.accessLost
+              ? Effect.fail(
+                  new CircleAgentAccessLostError({
+                    postId: testPostId(0),
+                    memberId: BRUNO_MEMBER_ID,
+                    reason: "member-inactive",
+                  }),
+                )
+              : Effect.succeed(CONTEXT),
+          ),
+        ),
+      resolveModel: () =>
+        record("resolveModel").pipe(Effect.andThen(options.resolveModel ?? Effect.succeed(ROUTE))),
+      loadConnections: () => record("loadConnections").pipe(Effect.as(Option.some({}))),
+      runModel: (runOptions) =>
+        record("runModel").pipe(
+          Effect.andThen(options.runModel?.(runOptions) ?? Effect.succeed(REPLY_RUN)),
+        ),
+    });
+    const writesLayer = Layer.succeed(CircleAgentWrites, {
+      postReply: ({ turn, content }) => recordWrite("postReply", content, turn.agentReplyId),
+      startRun: ({ turn, brief }) => recordWrite("startRun", brief, turn.agentReplyId),
+      startDecision: ({ turn }) =>
+        recordWrite("startDecision", null, turn.agentReplyId).pipe(Effect.as(turn.decisionRunId)),
+    });
+    const analyticsLayer = Layer.succeed(AnalyticsService, {
+      forSubject: () => ({
+        capture: (event: string, properties: Record<string, unknown>) =>
+          options.analyticsFails
+            ? Effect.die(new Error("PostHog is unreachable"))
+            : Ref.update(captures, Array.append<Capture>({ event, properties })),
+      }),
+    } as never);
+    const layer = Layer.mergeAll(
+      stepsLayer,
+      writesLayer,
+      analyticsLayer,
+      fakeRedis(held, contended),
+    );
+
+    return {
+      run: (payload: CircleAgentTurnPayload) =>
+        runCircleAgentTurn(payload).pipe(Effect.provide(layer)),
+      steps: Ref.get(steps),
+      writes: Ref.get(writes),
+      captures: Ref.get(captures),
+      held: Ref.get(held),
+      contended,
+    };
+  });
+
+const payloadFor = (overrides: Partial<CircleAgentTurnPayload> = {}): CircleAgentTurnPayload => ({
+  postId: testPostId(0),
+  sourceReplyId: "reply-1",
+  triggeredByMemberId: BRUNO_MEMBER_ID,
+  mode: "explicit",
+  repliesToId: null,
+  ...overrides,
+});
+
+const sourceKeyFor = ({ postId, sourceReplyId }: CircleAgentTurnPayload) =>
+  circleAgentSourceKey(
+    sourceReplyId === null ? { kind: "post", postId } : { kind: "reply", replyId: sourceReplyId },
+  );
+
+const claimFor = (payload: CircleAgentTurnPayload) =>
+  claimTurn({
+    sourceKey: sourceKeyFor(payload),
+    organizationId: REINTERSECT_ORG_ID,
+    postId: payload.postId,
+    sourceReplyId: payload.sourceReplyId,
+    threadRootId: payload.repliesToId,
+    triggeredByMemberId: payload.triggeredByMemberId,
+    trigger: payload.mode,
+  });
+
+const turnRow = Effect.fn("test.turnRow")(function* (payload: CircleAgentTurnPayload) {
+  const db = yield* PrismaService;
+
+  return yield* db.circleAgentTurn.findUniqueOrThrow({
+    where: { sourceKey: sourceKeyFor(payload) },
+  });
+});
+
+const methodsOf = (writes: ReadonlyArray<WriteCall>) => Array.map(writes, ({ method }) => method);
+
+const countOf = (steps: ReadonlyArray<StepName>, step: StepName) =>
+  Array.length(Array.filter(steps, (current) => current === step));
+
+describe("runCircleAgentTurn endings", () => {
+  it.effect(
+    "posts the chosen answer and completes the turn as answered",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness();
+        const payload = payloadFor();
+
+        yield* h.run(payload);
+
+        const turn = yield* turnRow(payload);
+        const writes = yield* h.writes;
+
+        expect(turn).toMatchObject({ status: "completed", outcome: "answer" });
+        expect(methodsOf(writes)).toEqual(["postReply"]);
+        expect(writes[0]?.text).toContain(ANSWER);
+        expect(yield* h.steps).toEqual([
+          "findWorkspace",
+          "loadContext",
+          "resolveModel",
+          "loadConnections",
+          "runModel",
+        ]);
+        expect(HashSet.size(yield* h.held)).toBe(0);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "hands a direct mention that ran out of steps to a run",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          runModel: () =>
+            Effect.succeed({
+              loop: { ...REPLY_RUN.loop, exhausted: true },
+              choice: Option.none(),
+            }),
+        });
+        const payload = payloadFor();
+
+        yield* h.run(payload);
+
+        expect(yield* turnRow(payload)).toMatchObject({ outcome: "handoff" });
+        expect(methodsOf(yield* h.writes)).toEqual(["startRun", "postReply"]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "stays quiet on a follow-up that ended without a choice",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          runModel: () => Effect.succeed({ loop: REPLY_RUN.loop, choice: Option.none() }),
+        });
+        const payload = payloadFor({ mode: "implicit", repliesToId: "root-1" });
+
+        yield* h.run(payload);
+
+        expect(yield* turnRow(payload)).toMatchObject({ status: "completed", outcome: "quiet" });
+        expect(yield* h.writes).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "posts the failure reply when the model fails on a direct mention",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          runModel: () =>
+            Effect.fail(
+              new CircleAgentModelFailedError({
+                reason: "model_failed",
+                provider: ModelProvider.OpenAICodex,
+                toolCalls: 1,
+              }),
+            ),
+        });
+        const payload = payloadFor();
+
+        yield* h.run(payload);
+
+        const writes = yield* h.writes;
+
+        expect(yield* turnRow(payload)).toMatchObject({ outcome: "failed" });
+        expect(methodsOf(writes)).toEqual(["postReply"]);
+        expect(writes[0]?.text).toContain(FAILED_REPLY);
+        expect((yield* h.captures)[0]?.properties).toMatchObject({
+          failure_reason: "model_failed",
+          model_provider: ModelProvider.OpenAICodex,
+          tool_call_count: 1,
+        });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "asks a direct mention without a model to connect one and never runs the loop",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          resolveModel: Effect.fail(new CircleAgentModelUnavailableError({ reason: "none" })),
+        });
+        const payload = payloadFor();
+
+        yield* h.run(payload);
+
+        expect(yield* turnRow(payload)).toMatchObject({ outcome: "no_model" });
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
+        expect(countOf(yield* h.steps, "runModel")).toBe(0);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "posts nothing for a follow-up whose model credentials were rejected by the loop",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          runModel: () => Effect.fail(new CircleAgentModelUnavailableError({ reason: "stale" })),
+        });
+        const payload = payloadFor({ mode: "implicit", repliesToId: "root-1" });
+
+        yield* h.run(payload);
+
+        expect(yield* turnRow(payload)).toMatchObject({ outcome: "no_model" });
+        expect(yield* h.writes).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "replies with the paused copy on a direct mention without running the model",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({ paused: true });
+        const payload = payloadFor();
+
+        yield* h.run(payload);
+
+        const writes = yield* h.writes;
+
+        expect(yield* turnRow(payload)).toMatchObject({ outcome: "failed" });
+        expect(writes[0]?.text).toContain(PAUSED_REPLY);
+        expect(countOf(yield* h.steps, "runModel")).toBe(0);
+        expect((yield* h.captures)[0]?.properties).toMatchObject({
+          failure_reason: "agents_paused",
+        });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "completes as failed with access_lost and posts nothing when the member lost access",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({ accessLost: true });
+        const payload = payloadFor();
+
+        yield* h.run(payload);
+
+        expect(yield* turnRow(payload)).toMatchObject({ status: "completed", outcome: "failed" });
+        expect(yield* h.writes).toEqual([]);
+        expect(countOf(yield* h.steps, "runModel")).toBe(0);
+        expect((yield* h.captures)[0]?.properties).toMatchObject({
+          outcome: "failed",
+          failure_reason: "access_lost",
+        });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "does nothing when the conversation no longer exists",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const h = yield* harness({ workspace: Option.none() });
+
+        yield* h.run(payloadFor());
+
+        expect(yield* db.circleAgentTurn.count({})).toBe(0);
+        expect(yield* h.steps).toEqual(["findWorkspace"]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+describe("runCircleAgentTurn repeat safety", () => {
+  it.effect(
+    "reports from the ledger without running the model when a change was recorded",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness();
+        const payload = payloadFor();
+        const claimed = yield* claimFor(payload);
+        const actionId = yield* recordActionStarted({
+          turnId: claimed.id,
+          kind: "connection",
+          effect: "write",
+          toolkit: "linear",
+          toolName: "LINEAR_CREATE_ISSUE",
+        });
+
+        yield* recordActionFinished({
+          actionId,
+          status: "succeeded",
+          targetUrl: Option.some("https://linear.app/acme/issue/ENG-1"),
+          targetRef: Option.some("ENG-1"),
+          failureCategory: Option.none(),
+        });
+        yield* h.run(payload);
+
+        const captures = yield* h.captures;
+
+        expect(yield* turnRow(payload)).toMatchObject({ status: "completed", outcome: "report" });
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
+        expect(countOf(yield* h.steps, "runModel")).toBe(0);
+        expect(countOf(yield* h.steps, "resolveModel")).toBe(0);
+        expect(captures.map(({ event }) => event)).toEqual([
+          "circle_agent_turn_completed",
+          "circle_agent_action_taken",
+        ]);
+        expect(captures[0]?.properties).toMatchObject({ connection_action_count: 1 });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "does nothing at all for a turn that is already completed",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness();
+        const payload = payloadFor();
+        const claimed = yield* claimFor(payload);
+
+        yield* completeTurn({ turnId: claimed.id, outcome: "answer" });
+        yield* h.run(payload);
+
+        expect(yield* h.steps).toEqual(["findWorkspace"]);
+        expect(yield* h.writes).toEqual([]);
+        expect(yield* h.captures).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "posts one reply when the same payload is delivered twice",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness();
+        const payload = payloadFor();
+
+        yield* h.run(payload);
+        yield* h.run(payload);
+
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
+        expect(countOf(yield* h.steps, "runModel")).toBe(1);
+        expect((yield* turnRow(payload)).attempts).toBe(1);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "supersedes a follow-up with a newer turn in the same thread and posts nothing",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness();
+        const payload = payloadFor({ mode: "implicit", repliesToId: "root-1" });
+
+        yield* claimFor(payload);
+        yield* TestClock.adjust("1 second");
+        yield* claimFor(
+          payloadFor({ sourceReplyId: "reply-2", mode: "implicit", repliesToId: "root-1" }),
+        );
+        yield* h.run(payload);
+
+        expect(yield* turnRow(payload)).toMatchObject({
+          status: "completed",
+          outcome: "superseded",
+        });
+        expect(yield* h.writes).toEqual([]);
+        expect(countOf(yield* h.steps, "loadContext")).toBe(0);
+        expect((yield* h.captures)[0]?.properties).toMatchObject({ outcome: "superseded" });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "never supersedes a direct mention",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness();
+        const payload = payloadFor({ repliesToId: "root-1" });
+
+        yield* claimFor(payload);
+        yield* TestClock.adjust("1 second");
+        yield* claimFor(
+          payloadFor({ sourceReplyId: "reply-2", mode: "implicit", repliesToId: "root-1" }),
+        );
+        yield* h.run(payload);
+
+        expect(yield* turnRow(payload)).toMatchObject({ outcome: "answer" });
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "lets an unexpected failure escape, leaves the turn open and releases the lock",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({ runModel: () => Effect.die(new Error("unexpected")) });
+        const payload = payloadFor();
+
+        const exit = yield* h.run(payload).pipe(Effect.exit);
+
+        expect(Exit.isFailure(exit)).toBe(true);
+        expect((yield* turnRow(payload)).status).toBe("pending");
+        expect(yield* h.writes).toEqual([]);
+        expect(HashSet.size(yield* h.held)).toBe(0);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+const choosing = (choice: CircleAgentChoice) => () =>
+  Effect.succeed<CircleAgentModelRun>({ loop: REPLY_RUN.loop, choice: Option.some(choice) });
+
+describe("runCircleAgentTurn replays a persisted plan", () => {
+  it.effect(
+    "posts the run reply with its block on retry after the run committed, without the model",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          failOnce: "postReply",
+          runModel: choosing(
+            CircleAgentChoice.StartRun({
+              acknowledgement: "Starting a run to draft the timeline.",
+              brief: "Draft the incident timeline from this thread.",
+            }),
+          ),
+        });
+        const payload = payloadFor();
+
+        const first = yield* h.run(payload).pipe(Effect.exit);
+        const afterFirst = yield* turnRow(payload);
+
+        expect(Exit.isFailure(first)).toBe(true);
+        expect(afterFirst.status).toBe("acting");
+        expect(afterFirst.plan).toEqual({
+          kind: "run",
+          acknowledgement: "Starting a run to draft the timeline.",
+          brief: "Draft the incident timeline from this thread.",
+        });
+
+        yield* h.run(payload);
+
+        const turn = yield* turnRow(payload);
+        const writes = yield* h.writes;
+
+        expect(turn).toMatchObject({ status: "completed", outcome: "run" });
+        expect(countOf(yield* h.steps, "runModel")).toBe(1);
+        expect(methodsOf(writes)).toEqual(["startRun", "postReply", "startRun", "postReply"]);
+        expect(writes[3]?.text).toContain("agentBlock");
+        expect(writes[3]?.text).toContain(turn.runConversationId);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "posts the decision reply on retry after the decision started, without the model",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          failOnce: "postReply",
+          runModel: choosing(CircleAgentChoice.StartDecision()),
+        });
+        const payload = payloadFor();
+
+        const first = yield* h.run(payload).pipe(Effect.exit);
+
+        expect(Exit.isFailure(first)).toBe(true);
+        expect((yield* turnRow(payload)).plan).toEqual({ kind: "decision" });
+
+        yield* h.run(payload);
+
+        const turn = yield* turnRow(payload);
+        const writes = yield* h.writes;
+
+        expect(turn).toMatchObject({ status: "completed", outcome: "decision" });
+        expect(countOf(yield* h.steps, "runModel")).toBe(1);
+        expect(methodsOf(writes)).toEqual([
+          "startDecision",
+          "postReply",
+          "startDecision",
+          "postReply",
+        ]);
+        expect(writes[3]?.text).toContain(turn.decisionRunId);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "completes with the same reply on retry after the reply committed and a follow-up failed",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({ failOnce: "postReply" });
+        const payload = payloadFor();
+
+        const first = yield* h.run(payload).pipe(Effect.exit);
+
+        expect(Exit.isFailure(first)).toBe(true);
+        expect((yield* turnRow(payload)).plan).toEqual({ kind: "answer", message: ANSWER });
+
+        yield* h.run(payload);
+
+        const turn = yield* turnRow(payload);
+        const writes = yield* h.writes;
+
+        expect(turn).toMatchObject({ status: "completed", outcome: "answer" });
+        expect(countOf(yield* h.steps, "runModel")).toBe(1);
+        expect(methodsOf(writes)).toEqual(["postReply", "postReply"]);
+        expect(writes.map(({ replyId }) => replyId)).toEqual([
+          turn.agentReplyId,
+          turn.agentReplyId,
+        ]);
+        expect(writes[1]?.text).toBe(writes[0]?.text);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "stores no plan when a follow-up stays quiet",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({ runModel: choosing(CircleAgentChoice.StayQuiet()) });
+        const payload = payloadFor({ mode: "implicit", repliesToId: "root-1" });
+
+        yield* h.run(payload);
+
+        expect(yield* turnRow(payload)).toMatchObject({
+          status: "completed",
+          outcome: "quiet",
+          plan: null,
+        });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+describe("runCircleAgentTurn follow-ups from different members", () => {
+  it.effect(
+    "answers both members in order instead of superseding the earlier one",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness();
+        const first = payloadFor({ mode: "implicit", repliesToId: "root-1" });
+        const second = payloadFor({
+          sourceReplyId: "reply-2",
+          mode: "implicit",
+          repliesToId: "root-1",
+          triggeredByMemberId: AUSTIN_MEMBER_ID,
+        });
+
+        yield* claimFor(first);
+        yield* TestClock.adjust("2 seconds");
+        yield* claimFor(second);
+        yield* h.run(first);
+        yield* h.run(second);
+
+        const firstTurn = yield* turnRow(first);
+        const secondTurn = yield* turnRow(second);
+
+        expect(firstTurn).toMatchObject({ status: "completed", outcome: "answer" });
+        expect(secondTurn).toMatchObject({ status: "completed", outcome: "answer" });
+        expect((yield* h.writes).map(({ replyId }) => replyId)).toEqual([
+          firstTurn.agentReplyId,
+          secondTurn.agentReplyId,
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+interface BlockedModel {
+  readonly started: Deferred.Deferred<void>;
+  readonly release: Deferred.Deferred<void>;
+  readonly runModel: HarnessOptions["runModel"];
+}
+
+const blockFirstModelCall = Effect.gen(function* () {
+  const started = yield* Deferred.make<void>();
+  const release = yield* Deferred.make<void>();
+  const calls = yield* Ref.make(0);
+
+  return {
+    started,
+    release,
+    runModel: () =>
+      Ref.getAndUpdate(calls, (count) => count + 1).pipe(
+        Effect.flatMap((count) =>
+          count === 0
+            ? Deferred.succeed(started, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.as(REPLY_RUN),
+              )
+            : Effect.succeed(REPLY_RUN),
+        ),
+      ),
+  } satisfies BlockedModel;
+});
+
+describe("runCircleAgentTurn thread lock", () => {
+  it.effect(
+    "makes a second turn in the same thread wait for the first",
+    () =>
+      Effect.gen(function* () {
+        const blocked = yield* blockFirstModelCall;
+        const h = yield* harness({ runModel: blocked.runModel });
+
+        const first = yield* h.run(payloadFor({ repliesToId: "root-1" })).pipe(Effect.fork);
+        yield* Deferred.await(blocked.started);
+        const second = yield* h
+          .run(payloadFor({ sourceReplyId: "reply-2", repliesToId: "root-1" }))
+          .pipe(Effect.fork);
+        yield* Queue.take(h.contended);
+
+        expect(countOf(yield* h.steps, "runModel")).toBe(1);
+
+        yield* Deferred.succeed(blocked.release, undefined);
+        yield* Fiber.join(first);
+        yield* TestClock.adjust("2 seconds");
+        yield* Fiber.join(second);
+
+        expect(countOf(yield* h.steps, "runModel")).toBe(2);
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply", "postReply"]);
+        expect(HashSet.size(yield* h.held)).toBe(0);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "lets turns in different threads of one conversation run at once",
+    () =>
+      Effect.gen(function* () {
+        const blocked = yield* blockFirstModelCall;
+        const h = yield* harness({ runModel: blocked.runModel });
+
+        const first = yield* h.run(payloadFor({ repliesToId: "root-1" })).pipe(Effect.fork);
+        yield* Deferred.await(blocked.started);
+        yield* h.run(payloadFor({ sourceReplyId: "reply-2", repliesToId: "root-2" }));
+
+        expect(yield* Queue.size(h.contended)).toBe(0);
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
+
+        yield* Deferred.succeed(blocked.release, undefined);
+        yield* Fiber.join(first);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "releases the lock and leaves the turn open when the turn is interrupted",
+    () =>
+      Effect.gen(function* () {
+        const blocked = yield* blockFirstModelCall;
+        const h = yield* harness({ runModel: blocked.runModel });
+        const payload = payloadFor();
+
+        const fiber = yield* h.run(payload).pipe(Effect.fork);
+        yield* Deferred.await(blocked.started);
+
+        expect(HashSet.size(yield* h.held)).toBe(1);
+
+        yield* Fiber.interrupt(fiber);
+
+        expect(HashSet.size(yield* h.held)).toBe(0);
+        expect((yield* turnRow(payload)).status).toBe("pending");
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "fails the turn at the job limit when the model hangs, and releases the lock",
+    () =>
+      Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const h = yield* harness({
+          runModel: () => Deferred.succeed(started, undefined).pipe(Effect.andThen(Effect.never)),
+        });
+        const payload = payloadFor();
+
+        const fiber = yield* h.run(payload).pipe(Effect.exit, Effect.fork);
+        yield* Deferred.await(started);
+        yield* TestClock.adjust("149 seconds");
+
+        expect(Option.isNone(yield* Fiber.poll(fiber))).toBe(true);
+
+        yield* TestClock.adjust("1 second");
+        const exit = yield* Fiber.join(fiber);
+
+        expect(
+          Exit.match(exit, {
+            onFailure: (cause) => Cause.isTimeoutException(Cause.squash(cause)),
+            onSuccess: () => false,
+          }),
+        ).toBe(true);
+        expect(HashSet.size(yield* h.held)).toBe(0);
+        expect((yield* turnRow(payload)).status).toBe("pending");
+        expect(yield* h.writes).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+describe("runCircleAgentTurn analytics", () => {
+  it.effect(
+    "captures the completed turn with ids, counts and closed values only",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness();
+        const payload = payloadFor();
+
+        yield* h.run(payload);
+
+        const turn = yield* turnRow(payload);
+        const captures = yield* h.captures;
+        const completed = captures[0]?.properties ?? {};
+
+        expect(captures.map(({ event }) => event)).toEqual(["circle_agent_turn_completed"]);
+        expect(completed).toEqual({
+          turn_id: turn.id,
+          post_id: payload.postId,
+          source: "reply",
+          trigger: "explicit",
+          outcome: "answer",
+          failure_reason: undefined,
+          model_provider: ModelProvider.OpenAICodex,
+          step_count: 3,
+          tool_call_count: 2,
+          connection_action_count: 0,
+          memory_write_count: 0,
+          duration_ms: expect.any(Number),
+          connections_available: true,
+          $insert_id: `circle-agent-turn-${turn.id}`,
+        });
+        expect(JSON.stringify(completed)).not.toContain(ANSWER);
+        expect(JSON.stringify(completed)).not.toContain(REQUEST);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "leaves the turn completed when analytics capture fails",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({ analyticsFails: true });
+        const payload = payloadFor();
+
+        const exit = yield* h.run(payload).pipe(Effect.exit);
+
+        expect(Exit.isSuccess(exit)).toBe(true);
+        expect(yield* turnRow(payload)).toMatchObject({ status: "completed", outcome: "answer" });
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});

@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { ALL_HANDS_LAUNCH_RETRO_POST_ID, DECISION_DEMO_POST_ID } from "@reintersect/database";
 import { ALL_HANDS_MENTION_VISUAL_COMMENT_ID } from "@reintersect/database/seedIds";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { BRUNO_MEMBER_ID, createAllDbsLayer, FABIA_MEMBER_ID } from "@reintersect/zero/test";
 import { Effect, Option } from "effect";
 import { postEntry, replyEntry } from "#memory/postEntries";
@@ -83,6 +84,34 @@ describe("post entries with quotes", () => {
         expect(Option.getOrThrow(entry).text).toContain(
           `> Quoting Fabia Becaus's post "${RETRO_TITLE}":`,
         );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+describe("post entries from the agent", () => {
+  it.effect(
+    "never turns an agent reply into a memory entry",
+    () =>
+      Effect.gen(function* () {
+        const entry = yield* replyEntry({
+          attachments: [],
+          links: [],
+          event: {
+            id: "post-entries-agent-event",
+            sortPath: "0002",
+            reply: {
+              id: "post-entries-agent-reply",
+              authorId: CIRCLE_AGENT_ACTOR_ID,
+              content: { type: "doc", content: [paragraph("The launch moved to Friday.")] },
+              createdAt: WRITTEN_AT,
+              author: { kind: "agent", displayName: null },
+            },
+          },
+          postId: DECISION_DEMO_POST_ID,
+        });
+
+        expect(Option.isNone(entry)).toBe(true);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

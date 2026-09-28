@@ -1,7 +1,7 @@
 <script lang="ts">
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import { m } from "@reintersect/copy/messages";
-  import { BlobatarAvatar, cn } from "@reintersect/ui";
+  import { BlobatarAvatar, cn, ReintersectMark } from "@reintersect/ui";
   import { useZero } from "@reintersect/zero-svelte";
   import { normalizeMentionType } from "./mentionType";
   import PostMentionChip from "./PostMentionChip.svelte";
@@ -61,6 +61,8 @@
     <PostMentionChip emoji={glyph} title={label} accessibleLabel={accessibleLabel ?? label} />
   {:else if type === "agentConversation"}
     <BlobatarAvatar id={id ?? ""} class="size-3.5 shrink-0" />
+  {:else if type === "reintersect"}
+    <ReintersectMark class="size-3.5 shrink-0" />
   {:else}
     <span
       class="flex size-3.5 shrink-0 select-none items-center justify-center bg-transparent text-[0.9em] leading-none"

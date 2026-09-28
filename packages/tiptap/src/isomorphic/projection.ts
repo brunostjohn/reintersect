@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import { Array, HashSet, Match, Option, pipe, Schema } from "effect";
+import { AGENT_BLOCK } from "#isomorphic/agentBlock/attrs.ts";
 import { customEmojiAttrsOption, customEmojiShortcode } from "#isomorphic/customEmoji/attrs.ts";
 import { standardEmojiCharacter } from "#isomorphic/emoji.ts";
 import { externalReferenceText } from "#isomorphic/externalReference/attrs.ts";
@@ -105,6 +106,7 @@ const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
       ]),
     ),
     Match.when("referenceBlock", () => [textSegment(`${externalReferenceText(node.attrs)}\n`)]),
+    Match.when(AGENT_BLOCK, (): readonly ProjectedSegment[] => []),
     Match.when("videoMoment", () =>
       pipe(videoMomentLabel(node), Option.map(textSegment), Array.fromOption),
     ),
@@ -188,6 +190,7 @@ const projectPreviewNode = (node: JSONContent, bold: boolean): readonly PreviewS
     Match.when("hardBreak", () => [previewText("\n")]),
     Match.when("externalReference", () => [previewText(externalReferenceText(node.attrs))]),
     Match.when("referenceBlock", () => [previewText(`${externalReferenceText(node.attrs)}\n`)]),
+    Match.when(AGENT_BLOCK, (): readonly PreviewSegment[] => []),
     Match.when("videoMoment", () =>
       pipe(
         videoMomentLabel(node),

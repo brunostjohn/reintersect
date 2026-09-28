@@ -12,6 +12,7 @@
   import { cn, HoverCard, Separator, Skeleton, useTimestamp } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { usePrefetch, useZero } from "@reintersect/zero-svelte";
+  import { Match } from "effect";
   import { resolve } from "$app/paths";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import AgentExecutionPreview from "$lib/components/teams/postView/AgentExecutionPreview.svelte";
@@ -140,10 +141,15 @@
       createdAt: comment.createdAt,
       authorId: comment.authorId,
       authorName: author.name,
-      authorImageUrl:
-        author.kind === "member"
-          ? wrapApollo(author.user?.image)
-          : appAvatarUrl(author.avatar, toolkitLogoUrl),
+      authorImageUrl: Match.value(author).pipe(
+        Match.when({ kind: "member" }, (member) => wrapApollo(member.user?.image)),
+        Match.when({ kind: "app" }, (app) => appAvatarUrl(app.avatar, toolkitLogoUrl)),
+        Match.when({ kind: "imported" }, (imported) =>
+          appAvatarUrl(imported.avatar, toolkitLogoUrl),
+        ),
+        Match.when({ kind: "agent" }, () => undefined),
+        Match.exhaustive,
+      ),
       authorImageSrcset:
         author.kind === "member"
           ? buildAvatarSrcset({
@@ -152,6 +158,7 @@
             })
           : undefined,
       authorIsApp: author.kind === "app",
+      authorIsAgent: author.kind === "agent",
     };
   });
   const isDecisionEvent = (candidate: ConversationEvent | null | undefined) =>

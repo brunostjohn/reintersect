@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "small-action",
+  "routing": "Reply",
+  "reason": "One change to a target the request names, so it is handled inline.",
+  "connectionChanges": 1,
+  "pair": {
+    "id": "p01-target",
+    "kind": "named-vs-ambiguous-target",
+    "differsIn": ["message"]
+  }
+}

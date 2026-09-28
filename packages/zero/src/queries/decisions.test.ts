@@ -348,3 +348,55 @@ describe("decisions.anyVisible", () => {
     { timeout: 30_000 },
   );
 });
+
+describe("decisions.runById", () => {
+  const seedRun = (postId: string) =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const runId = createId();
+
+      yield* db.teamMessageBoardPostDecisionRun.create({
+        data: { id: runId, postId, requestedByMemberId: AUSTIN_MEMBER_ID },
+      });
+
+      return runId;
+    });
+
+  const runById = (ctx: DecisionSession, runId: string) =>
+    runZQL(decisionQueries.runById.fn({ args: { runId }, ctx }));
+
+  it.effect(
+    "returns the run with its requester and circle to a circle member",
+    () =>
+      Effect.gen(function* () {
+        const postId = testPostId(0);
+        const runId = yield* seedRun(postId);
+
+        const run = yield* runById(brunoSession, runId);
+
+        expect(run?.id).toBe(runId);
+        expect(run?.postId).toBe(postId);
+        expect(run?.status).toBe("queued");
+        expect(run?.requestedByMember?.id).toBe(AUSTIN_MEMBER_ID);
+        expect(run?.requestedByMember?.user?.id).toBe(AUSTIN_USER_ID);
+        expect(run?.post?.id).toBe(postId);
+        expect(run?.post?.team?.id).toBeDefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "returns nothing to a member outside the circle and for an unknown id",
+    () =>
+      Effect.gen(function* () {
+        const hiddenRunId = yield* seedRun(FABIA_ONLY_MENTION_VISUAL_POST_ID);
+
+        const hidden = yield* runById(brunoSession, hiddenRunId);
+        const unknown = yield* runById(brunoSession, createId());
+
+        expect(hidden).toBeUndefined();
+        expect(unknown).toBeUndefined();
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});

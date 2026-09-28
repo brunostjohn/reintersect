@@ -9,6 +9,9 @@ import ReplyMentionCard from "./ReplyMentionCard.svelte";
 
 vi.mock("@reintersect/ui", async () => {
   const { default: FacehashAvatar } = await import("./FacehashAvatarStub.test.svelte");
+  const { default: ReintersectMarkAvatar } = await import(
+    "./ReintersectMarkAvatarStub.test.svelte"
+  );
 
   return {
     cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
@@ -16,6 +19,7 @@ vi.mock("@reintersect/ui", async () => {
     useIsPhone: () => ({ current: false }),
     useTimestamp: () => ({ time: "1m" }),
     FacehashAvatar,
+    ReintersectMarkAvatar,
   };
 });
 
@@ -89,6 +93,24 @@ describe("mention card avatars", () => {
     expect(stamped?.getAttribute("sizes")).toBe("16px");
     expect(legacy?.hasAttribute("srcset")).toBe(false);
     expect(legacy?.getAttribute("src")).toBe(IMAGE_URL);
+  });
+
+  it("draws the mark with no image and no author link for an agent post author", () => {
+    const target = render(PostMentionCard, {
+      authorId: "reintersect",
+      authorName: "Reintersect",
+      authorImageUrl: IMAGE_URL,
+      authorIsAgent: true,
+      postTitle: "Launch",
+      href: "/circles/launch/conversation/post-1",
+    });
+
+    const mark = target.querySelector('[data-testid="reintersect-mark-avatar"]');
+
+    expect(mark).not.toBeNull();
+    expect(target.querySelector("img")).toBeNull();
+    expect(mark?.closest("a")?.hasAttribute("href")).toBe(false);
+    expect(mark?.closest("a")?.textContent).toContain("Reintersect");
   });
 
   it("puts the reply author rung on the rendered image", () => {

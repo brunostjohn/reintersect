@@ -82,6 +82,7 @@
       ? mentions?.imageSrcsetResolver?.(post.author.member.user)
       : undefined}
     authorIsApp={post.author?.kind === "app"}
+    authorIsAgent={post.author?.kind === "agent"}
     circleName={post.team?.name}
     circleEmoji={post.team?.emoji}
     createdAt={post.createdAt}

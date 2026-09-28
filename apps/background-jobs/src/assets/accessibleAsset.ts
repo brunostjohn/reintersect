@@ -1,6 +1,11 @@
 import { PrismaService } from "@reintersect/database";
-import { CurrentUser, hasAccessToFile } from "@reintersect/effect/services";
+import {
+  assertFileLocationAccess,
+  CurrentUser,
+  type FileLocationAccessPolicy,
+} from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
+import { Audience, ToolAudience } from "#ai/tools/audience";
 import { withSafeToolFailure } from "#ai/tools/lib";
 
 export const ASSET_ID_DESCRIPTION =
@@ -12,6 +17,7 @@ export class AssetNotFoundError extends Schema.TaggedError<AssetNotFoundError>()
 ) {}
 
 export const loadAccessibleAsset = Effect.fn("ai.loadAccessibleAsset")(function* (assetId: string) {
+  const audience = yield* ToolAudience;
   const currentUser = yield* CurrentUser;
   const db = yield* PrismaService;
 
@@ -21,20 +27,21 @@ export const loadAccessibleAsset = Effect.fn("ai.loadAccessibleAsset")(function*
     return new AssetNotFoundError({ assetId, guidance, message: guidance });
   };
 
-  yield* hasAccessToFile({ fileId: assetId, memberId: currentUser.memberId }).pipe(
-    Effect.catchTags({
-      NotFoundError: () => Effect.fail(notFound()),
-      NotAllowedError: () => Effect.fail(notFound()),
-      GenericError: (error) => withSafeToolFailure(Effect.fail(error)),
+  const policy = Audience.$match(audience, {
+    Caller: (): FileLocationAccessPolicy => ({ kind: "member", memberId: currentUser.memberId }),
+    Circle: ({ allowedCircleIds }): FileLocationAccessPolicy => ({
+      kind: "circles",
+      circleIds: allowedCircleIds,
     }),
-  );
+  });
 
-  return yield* withSafeToolFailure(
+  const asset = yield* withSafeToolFailure(
     db.fileUpload.findUnique({
       where: { id: assetId, status: "Uploaded" },
       select: {
         id: true,
         fileName: true,
+        memberId: true,
         mimeType: true,
         fileSize: true,
         width: true,
@@ -62,6 +69,21 @@ export const loadAccessibleAsset = Effect.fn("ai.loadAccessibleAsset")(function*
     Effect.andThen(Option.fromNullable),
     Effect.catchTag("NoSuchElementException", () => Effect.fail(notFound())),
   );
+
+  yield* Effect.annotateCurrentSpan({
+    "file.id": asset.id,
+    "file.upload_location": asset.uploadLocation ?? "unassociated",
+  });
+
+  yield* assertFileLocationAccess({ file: asset, policy }).pipe(
+    Effect.catchTags({
+      NotFoundError: () => Effect.fail(notFound()),
+      NotAllowedError: () => Effect.fail(notFound()),
+      GenericError: (error) => withSafeToolFailure(Effect.fail(error)),
+    }),
+  );
+
+  return asset;
 });
 
 export type AccessibleAsset = Effect.Effect.Success<ReturnType<typeof loadAccessibleAsset>>;

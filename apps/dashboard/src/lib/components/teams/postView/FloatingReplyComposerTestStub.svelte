@@ -9,6 +9,7 @@
     navigation?: Snippet;
     onClearTarget?: () => void;
     onTargetPressStart?: (event: MouseEvent) => void;
+    targetHint?: string;
     typing: Snippet;
   }
 
@@ -19,11 +20,13 @@
     navigation,
     onClearTarget,
     onTargetPressStart,
+    targetHint,
     typing,
   }: Props = $props();
 </script>
 
 <div>
+  <span data-testid="test-status">{targetHint ?? ""}</span>
   {#if hasTarget}
     <button
       type="button"

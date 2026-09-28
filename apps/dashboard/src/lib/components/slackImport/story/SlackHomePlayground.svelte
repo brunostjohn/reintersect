@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import HomeSetupWithSlackImport from "$lib/components/slackImport/home/HomeSetupWithSlackImport.svelte";
   import { useSlackImportHome } from "$lib/components/slackImport/home/slackImportHome.svelte";
   import { StorySetupChecklist } from "$lib/story/flows/storySetupChecklist.svelte";
@@ -10,7 +11,7 @@
   const { workspaceName }: Props = $props();
 
   const home = useSlackImportHome();
-  const checklist = new StorySetupChecklist(workspaceName);
+  const checklist = untrack(() => new StorySetupChecklist(workspaceName));
 </script>
 
 <div class="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10">

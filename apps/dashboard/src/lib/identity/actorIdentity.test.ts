@@ -1,3 +1,4 @@
+import { m } from "@reintersect/copy/messages";
 import { describe, expect, it, vi } from "vitest";
 import { actorIdentity, appAvatarUrl, isOwnedBy } from "./actorIdentity";
 
@@ -196,6 +197,30 @@ describe("actorIdentity for apps", () => {
     },
   ])("resolves the $label", ({ actor, avatar }) => {
     expect(actorIdentity(actor, { fallbackId: "f" })).toMatchObject({ kind: "app", avatar });
+  });
+});
+
+describe("actorIdentity for the agent", () => {
+  it("resolves to the agent identity named by the catalog, without a link or subtitle", () => {
+    expect(
+      actorIdentity(
+        { id: "reintersect", kind: "agent", member: null, appStream: null },
+        { fallbackId: "fallback-1", teamSlug: "design" },
+      ),
+    ).toEqual({
+      kind: "agent",
+      id: "reintersect",
+      name: m.common_labels_reintersect(),
+      subtitle: null,
+      avatarId: "reintersect",
+      href: undefined,
+    });
+  });
+
+  it("does not treat an agent without a member or app stream as an unknown member", () => {
+    expect(
+      actorIdentity({ id: "reintersect", kind: "agent" }, { fallbackId: "fallback-1" }),
+    ).toMatchObject({ kind: "agent", id: "reintersect" });
   });
 });
 

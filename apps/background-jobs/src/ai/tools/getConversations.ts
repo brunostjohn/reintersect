@@ -8,8 +8,8 @@ import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Effect, Option, pipe, Schema } from "effect";
+import { readableCircleWhere } from "#ai/tools/audience";
 import { EntityId, formatActorName, withSafeToolFailure } from "#ai/tools/lib";
-import { activeCircleWhere } from "#services/reintersectSearch/access";
 
 const PAGE_SIZE = 20;
 
@@ -117,11 +117,12 @@ export const GetConversationsLive = Effect.fn("ai.GetConversationsLive")(functio
   const currentUser = yield* CurrentUser;
   const db = yield* PrismaService;
 
+  const circleWhere = yield* readableCircleWhere(currentUser);
   const pageSize = limit ?? PAGE_SIZE;
   const selectedCircleIds = circleIds?.length ? Array.from(circleIds) : undefined;
   const where = {
     team: {
-      ...activeCircleWhere(currentUser),
+      ...circleWhere,
       ...(selectedCircleIds && { id: { in: selectedCircleIds } }),
     },
   };

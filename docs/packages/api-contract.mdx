@@ -36,11 +36,16 @@ the SDK instead of depending on this package directly.
   slug. Slugs are resolved inside the authenticated workspace and replaced with canonical IDs;
   resolved responses never contain the temporary slug reference. Person and conversation mentions
   remain ID-only.
-- Conversation and reply `author` objects carry `kind` (`"member"`, `"app"`, or `"imported"` for a
-  person brought in from a Slack import who has not joined yet) and `appStream` (`{ id, name }` for
-  app authors, `null` for people). `author.id` is the actor ID, which equals
+- Conversation and reply `author` objects carry `kind` (`"member"`, `"app"`, `"imported"` for a
+  person brought in from a Slack import who has not joined yet, or `"agent"`) and `appStream`
+  (`{ id, name }` for app authors, `null` otherwise). `author.id` is the actor ID, which equals
   the workspace member ID for people. App authors show the stream name, or the sender's name
-  override, as `displayName`.
+  override, as `displayName`. An `"agent"` author is Reintersect replying in a conversation: its
+  `displayName` is `"Reintersect"` and its `avatarUrl` and `appStream` are `null`. The `agent` kind
+  shipped in SDK 0.3.1; earlier SDKs reject it as an unknown closed literal.
+- Stored conversation and reply documents are returned as stored, including Reintersect mentions
+  (`itemType: "reintersect"`) and `agentBlock` nodes. Submitted documents still accept only person,
+  circle, and conversation mentions.
 - Every modeled failure is a direct tagged error with `message`, `requestId`, and `path`. Category
   schemas group errors without changing their top-level tag.
 - Authentication middleware exposes only API-key, user, member, workspace, and access identifiers.

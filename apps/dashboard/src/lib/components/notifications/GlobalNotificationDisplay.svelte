@@ -3,7 +3,7 @@
   import type { queries } from "@reintersect/zero";
   import Bell from "@lucide/svelte/icons/bell";
   import Blocks from "@lucide/svelte/icons/blocks";
-  import { FacehashAvatar } from "@reintersect/ui";
+  import { FacehashAvatar, ReintersectMarkAvatar } from "@reintersect/ui";
   import { cn } from "@reintersect/ui/utils";
   import { setContext, untrack } from "svelte";
   import { AppStreamAvatar } from "$lib/components/identity";
@@ -62,6 +62,8 @@
         <AppStreamAvatar avatar={notificationVisual.appStream.avatar} class="size-12" />
       {:else if notificationVisual.replyAuthors.length > 1}
         <ReplyAuthorAvatars authors={notificationVisual.replyAuthors} class="size-12" />
+      {:else if primaryReplyAuthor?.kind === "agent"}
+        <ReintersectMarkAvatar label={primaryReplyAuthor.name} class="size-12 min-h-12 min-w-12" />
       {:else if primaryReplyAuthor?.kind === "app"}
         <AppStreamAvatar
           avatar={toAppAvatar(notificationVisual.notificationAvatar ?? primaryReplyAuthor.avatar)}

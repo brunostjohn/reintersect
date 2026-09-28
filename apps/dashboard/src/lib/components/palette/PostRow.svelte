@@ -3,8 +3,8 @@
   import type { PostSearchResult, SearchResult } from "$lib/search/types";
   import CheckCheck from "@lucide/svelte/icons/check-check";
   import { m } from "@reintersect/copy/messages";
-  import { Badge } from "@reintersect/ui";
-  import { AppChip, AppStreamAvatar } from "$lib/components/identity";
+  import { Badge, ReintersectMarkAvatar } from "@reintersect/ui";
+  import { AgentChip, AppChip, AppStreamAvatar } from "$lib/components/identity";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { usePostPrefetchIntent } from "$lib/prefetches/usePostPrefetch.svelte";
   import PaletteRow from "./PaletteRow.svelte";
@@ -26,7 +26,9 @@
 
 <PaletteRow {result} {onSelect} framed={false} {@attach prefetch.intent}>
   {#snippet leading()}
-    {#if result.author?.kind === "app"}
+    {#if result.author?.kind === "agent"}
+      <ReintersectMarkAvatar class="size-8" />
+    {:else if result.author?.kind === "app"}
       <AppStreamAvatar avatar={appAvatar} class="size-8" />
     {:else}
       <AvatarWrapper
@@ -47,6 +49,8 @@
       {result.author.name}
       {#if result.author.kind === "app"}
         <AppChip class="align-middle" />
+      {:else if result.author.kind === "agent"}
+        <AgentChip class="align-middle" />
       {/if}
       {m.palette_row_post_byline_suffix({ circle })}
     {:else}

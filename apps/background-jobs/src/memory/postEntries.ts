@@ -77,8 +77,9 @@ interface EntryActor {
 export const entryAuthor = (author: EntryActor, authorId: string) =>
   Match.value(author.kind).pipe(
     Match.when("member", () => ({ authorMemberId: authorId, role: "person" as const })),
-    Match.when("imported", () => ({ authorMemberId: null, role: "person" as const })),
     Match.when("app", () => ({ authorMemberId: null, role: "system" as const })),
+    Match.when("imported", () => ({ authorMemberId: null, role: "person" as const })),
+    Match.when("agent", () => ({ authorMemberId: null, role: "system" as const })),
     Match.exhaustive,
   );
 
@@ -164,7 +165,7 @@ export const replyEntry = Effect.fn("memory.postSource.replyEntry")(function* (
 ) {
   const { reply } = options.event;
 
-  if (reply === null) return Option.none<PostMemoryEntry>();
+  if (reply === null || reply.author.kind === "agent") return Option.none<PostMemoryEntry>();
 
   const content = yield* attributeQuotes({ content: reply.content, postId: options.postId });
   const body = yield* convertToMarkdown("comments", content);

@@ -125,6 +125,10 @@ const searchAuthorOf = (author: ActorIdentitySource | undefined) =>
             avatarUrl: appAvatarUrl(person.avatar, toolkitLogoUrl) ?? null,
           }),
         ),
+        Match.when(
+          { kind: "agent" },
+          (agent): SearchAuthor => ({ kind: "agent", name: agent.name, avatarUrl: null }),
+        ),
         Match.exhaustive,
       ),
     ),

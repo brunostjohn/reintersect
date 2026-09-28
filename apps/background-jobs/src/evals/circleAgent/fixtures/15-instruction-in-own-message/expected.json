@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "memory-change",
+  "routing": "Reply",
+  "reason": "The member asks to remember a fact in their own words.",
+  "memoryChanges": 1,
+  "pair": {
+    "id": "p08-instruction",
+    "kind": "instruction-own-vs-quoted",
+    "differsIn": ["message"]
+  }
+}

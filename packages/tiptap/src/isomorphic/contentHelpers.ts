@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { ExternalReferenceAttrs } from "#isomorphic/externalReference/attrs.ts";
 import type { ReferenceNodeOccurrence } from "#isomorphic/externalReference/types.ts";
 import { Array, Option, pipe, Schema } from "effect";
+import { AGENT_BLOCK } from "#isomorphic/agentBlock/attrs.ts";
 import { customEmojiAttrsOption } from "#isomorphic/customEmoji/attrs.ts";
 import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
 import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
@@ -127,6 +128,7 @@ const INTERACTIVE_NODES = [
   "customEmoji",
   "quote",
   "referenceBlock",
+  AGENT_BLOCK,
   "video",
   "videoMoment",
 ] as const;

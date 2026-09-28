@@ -3,11 +3,11 @@ import type { ConnectionState } from "./connections";
 import { NodeSdk } from "@effect/opentelemetry";
 import { describe, expect, it } from "@effect/vitest";
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
-import { activityScopeKey } from "@reintersect/effect/schema";
+import { activityScopeKey, orgActivityChannel } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { RedisTestLayer } from "@reintersect/effect/test";
 import { Duration, Effect, Layer, Mailbox, Option, TestClock } from "effect";
-import { orgActivityChannel, RealtimeActivityService } from "#services/realtimeActivity";
+import { RealtimeActivityService } from "#services/realtimeActivity";
 import { makeActivityBroker } from "./broker";
 import { actorFor } from "./connections";
 

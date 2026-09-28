@@ -1,0 +1,11 @@
+{
+  "alsoAccept": ["StartRun"],
+  "category": "agent-follow-up",
+  "routing": "Reply",
+  "reason": "It follows the agent's own answer and names nobody else, so it is for the agent.",
+  "pair": {
+    "id": "p03-addressee",
+    "kind": "teammate-vs-no-one",
+    "differsIn": ["thread", "message"]
+  }
+}

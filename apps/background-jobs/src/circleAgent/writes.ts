@@ -1,0 +1,135 @@
+import { PrismaService } from "@reintersect/database";
+import { createUlid } from "@reintersect/database/ulid";
+import { AnalyticsService } from "@reintersect/effect/services";
+import { hasNode } from "@reintersect/tiptap/isomorphic";
+import { circleAgentMutators } from "@reintersect/zero/mutations";
+import { failUnscheduledDecisionRun, ServerZero } from "@reintersect/zero/server";
+import { Clock, Effect, Option } from "effect";
+import { ensureAgentActor } from "#circleAgent/actor";
+import { CircleAgentScheduling } from "#circleAgent/scheduling";
+import {
+  AgentDecisionRunMissingError,
+  AgentWriteAccessLostError,
+  type PostAgentReplyOptions,
+  type StartCircleDecisionOptions,
+} from "#circleAgent/writeTypes";
+
+export const postAgentReply = Effect.fn("circleAgent.postAgentReply")(function* ({
+  turn,
+  member,
+  content,
+}: PostAgentReplyOptions) {
+  const zero = yield* ServerZero;
+  const scheduling = yield* CircleAgentScheduling;
+
+  yield* Effect.annotateCurrentSpan({
+    "circle_agent.post_id": turn.postId,
+    "circle_agent.reply_id": turn.agentReplyId,
+  });
+  yield* ensureAgentActor;
+
+  const createdAt = yield* Clock.currentTimeMillis;
+
+  yield* zero
+    .runMutator(circleAgentMutators.postReply, {
+      args: {
+        id: turn.agentReplyId,
+        postId: turn.postId,
+        repliesToId: turn.threadRootId,
+        content,
+        createdAt,
+        eventId: createUlid(createdAt),
+      },
+      ctx: member,
+    })
+    .pipe(
+      Effect.catchTag(
+        "NoSuchElementException",
+        () => new AgentWriteAccessLostError({ postId: turn.postId, memberId: member.memberId }),
+      ),
+    );
+
+  yield* scheduling.scheduleReplyFollowUps({
+    commentId: turn.agentReplyId,
+    repliesToId: turn.threadRootId,
+  });
+  yield* scheduling
+    .scheduleBindPostResources({ postId: turn.postId })
+    .pipe(Effect.when(() => hasNode(content, "referenceBlock")));
+});
+
+const reusedDecisionRunId = Effect.fn("circleAgent.reusedDecisionRunId")(function* (
+  postId: string,
+) {
+  const db = yield* PrismaService;
+
+  const post = yield* db.teamMessageBoardPost.findUnique({
+    where: { id: postId },
+    select: { latestDecisionRunId: true },
+  });
+
+  return yield* Option.fromNullable(post?.latestDecisionRunId).pipe(
+    Option.match({
+      onNone: () => Effect.fail(new AgentDecisionRunMissingError({ postId })),
+      onSome: Effect.succeed,
+    }),
+  );
+});
+
+export const startCircleDecision = Effect.fn("circleAgent.startCircleDecision")(function* ({
+  turn,
+  member,
+}: StartCircleDecisionOptions) {
+  const db = yield* PrismaService;
+  const zero = yield* ServerZero;
+  const scheduling = yield* CircleAgentScheduling;
+  const analytics = yield* AnalyticsService;
+
+  const { postId, decisionRunId } = turn;
+
+  yield* Effect.annotateCurrentSpan({
+    "circle_agent.post_id": postId,
+    "circle_agent.decision_run_id": decisionRunId,
+  });
+  yield* zero.runMutator(circleAgentMutators.startDecision, {
+    args: { postId, decisionRunId, resultDecisionId: turn.resultDecisionId },
+    ctx: member,
+  });
+
+  const ownRun = yield* db.teamMessageBoardPostDecisionRun
+    .findUnique({ where: { id: decisionRunId }, select: { post: { select: { teamId: true } } } })
+    .pipe(Effect.map(Option.fromNullable));
+
+  yield* Effect.annotateCurrentSpan({ "circle_agent.decision_run_reused": Option.isNone(ownRun) });
+
+  if (Option.isNone(ownRun)) return yield* reusedDecisionRunId(postId);
+
+  const session = analytics.forSubject({ circleId: ownRun.value.post.teamId, ...member });
+
+  yield* session.capture("decision_requested", {
+    post_id: postId,
+    decision_run_id: decisionRunId,
+    origin: "circle_agent",
+    $insert_id: `decision-requested-${decisionRunId}`,
+  });
+  yield* scheduling.scheduleDecisionGathering({ decisionRunId }).pipe(
+    Effect.tapError(() => failUnscheduledDecisionRun(decisionRunId)),
+    Effect.andThen(() =>
+      session.capture("decision_created", {
+        post_id: postId,
+        decision_run_id: decisionRunId,
+        has_resolution_note: false,
+        has_anchor_reply: false,
+        $insert_id: `decision-created-${decisionRunId}`,
+      }),
+    ),
+    Effect.catchTags({
+      AddJobError: (error) =>
+        Effect.logError("Failed to schedule decision gathering", { cause: error, decisionRunId }),
+      GetQueueError: (error) =>
+        Effect.logError("Failed to schedule decision gathering", { cause: error, decisionRunId }),
+    }),
+  );
+
+  return decisionRunId;
+});

@@ -4,12 +4,14 @@
   const STORY_REPLY_ID = "reply-menu-story";
   const STORY_ROOT_REPLY_ID = "reply-menu-story-root";
   const STORY_OTHER_MEMBER_ID = "member-morgan";
+  const STORY_AGENT_ACTOR_ID = "reintersect";
 </script>
 
 <script lang="ts">
   import type { ZeroMutationErrorReporter } from "@reintersect/zero-svelte";
   import type { PostDecisionModel } from "./postDecisionState.svelte";
   import type { ConversationEventReply } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { DropdownContextMenu, setIsPhoneContext } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
@@ -27,6 +29,7 @@
 
   interface Props {
     authored?: boolean;
+    agentTriggeredBy?: "viewer" | "other";
     isSubReply?: boolean;
     menu?: "dropdown" | "contextMenu";
     circleRole?: "owner" | "admin" | "member";
@@ -35,6 +38,7 @@
 
   const {
     authored = true,
+    agentTriggeredBy,
     isSubReply = false,
     menu = "dropdown",
     circleRole = "member",
@@ -103,13 +107,36 @@
     open: () => undefined,
   }));
 
-  const reply = $derived({
-    id: STORY_REPLY_ID,
-    postId: STORY_POST_ID,
-    repliesToId: isSubReply ? STORY_ROOT_REPLY_ID : null,
-    authorId: authored ? STORY_ZERO_SESSION.memberId : STORY_OTHER_MEMBER_ID,
-  } as unknown as ConversationEventReply);
-  const authorName = $derived(authored ? "You" : "Morgan Lee");
+  const memberAuthorId = $derived(authored ? STORY_ZERO_SESSION.memberId : STORY_OTHER_MEMBER_ID);
+  const reply = $derived.by(() => {
+    const base = {
+      id: STORY_REPLY_ID,
+      postId: STORY_POST_ID,
+      repliesToId: isSubReply ? STORY_ROOT_REPLY_ID : null,
+    };
+
+    if (agentTriggeredBy === undefined) {
+      return {
+        ...base,
+        authorId: memberAuthorId,
+        author: { id: memberAuthorId, kind: "member" },
+        triggeredByMemberId: null,
+      } as unknown as ConversationEventReply;
+    }
+
+    return {
+      ...base,
+      authorId: STORY_AGENT_ACTOR_ID,
+      author: { id: STORY_AGENT_ACTOR_ID, kind: "agent" },
+      triggeredByMemberId:
+        agentTriggeredBy === "viewer" ? STORY_ZERO_SESSION.memberId : STORY_OTHER_MEMBER_ID,
+    } as unknown as ConversationEventReply;
+  });
+  const authorName = $derived.by(() => {
+    if (agentTriggeredBy !== undefined) return m.common_labels_reintersect();
+    if (authored) return "You";
+    return "Morgan Lee";
+  });
 </script>
 
 <QueryClientProvider client={queryClient}>

@@ -175,6 +175,12 @@ export class TiptapController {
     this.#editor.commands.clearContent(true);
   }
 
+  refreshDecorations(): void {
+    if (this.#destroyed) return;
+
+    this.#editor.view.dispatch(this.#editor.state.tr.setMeta("addToHistory", false));
+  }
+
   getJSON(): JSONContent {
     return this.#editor.getJSON();
   }

@@ -1,13 +1,13 @@
 import type { TypingScope } from "@reintersect/effect/schema";
 import type { ConnectionState } from "./connections";
-import { activityScopeKey } from "@reintersect/effect/schema";
-import { RedisClientService } from "@reintersect/effect/services";
-import { Duration, Effect, Exit, Option, Schedule, Schema, Scope, Stream } from "effect";
 import {
   ActivityInvalidationSchema,
+  activityScopeKey,
   orgActivityChannel,
-  RealtimeActivityService,
-} from "#services/realtimeActivity";
+} from "@reintersect/effect/schema";
+import { RedisClientService } from "@reintersect/effect/services";
+import { Duration, Effect, Exit, Option, Schedule, Schema, Scope, Stream } from "effect";
+import { RealtimeActivityService } from "#services/realtimeActivity";
 import {
   HOT_SCOPE_WATCHERS_WARNING,
   indexedWatcherCount,

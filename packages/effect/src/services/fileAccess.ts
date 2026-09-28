@@ -8,7 +8,8 @@ import { GenericError, NotAllowedError, NotFoundError } from "#errors/index";
 
 export type FileLocationAccessPolicy =
   | { readonly kind: "live" }
-  | { readonly kind: "member"; readonly memberId: string };
+  | { readonly kind: "member"; readonly memberId: string }
+  | { readonly kind: "circles"; readonly circleIds: ReadonlyArray<string> };
 
 export interface FileLocationAccessOptions {
   readonly file: Pick<FileUpload, "id" | "locationId" | "memberId" | "uploadLocation">;
@@ -30,6 +31,12 @@ const hasAccessToMessage = Effect.fn("files.hasAccessToMessage")(function* ({
   policy,
 }: LocationAccessOptions) {
   const db = yield* PrismaService;
+
+  if (policy.kind === "circles") {
+    return yield* new NotFoundError({
+      message: "Message not found, or you don't have access to it",
+    });
+  }
 
   const message = yield* Match.value(policy).pipe(
     Match.when({ kind: "live" }, () => db.memberChatMessage.findFirst({ where: { id } })),
@@ -78,6 +85,13 @@ const hasAccessToPost = Effect.fn("files.hasAccessToPost")(function* ({
     );
 
   if (policy.kind === "live") return true;
+  if (policy.kind === "circles") {
+    return yield* Effect.if(policy.circleIds.includes(post.teamId), {
+      onTrue: () => Effect.succeed(true),
+      onFalse: () =>
+        new NotFoundError({ message: "Post not found, or you don't have access to it" }),
+    });
+  }
 
   yield* db.teamMember
     .findFirst({
@@ -130,7 +144,7 @@ const hasAccessToPostDraft = Effect.fn("files.hasAccessToPostDraft")(function* (
   id,
   policy,
 }: LocationAccessOptions) {
-  if (policy.kind === "live") {
+  if (policy.kind !== "member") {
     return yield* new NotFoundError({ message: "File not found" });
   }
 
@@ -163,6 +177,12 @@ const hasAccessToSlackArchiveMessage = Effect.fn("files.hasAccessToSlackArchiveM
       Match.when({ kind: "member" }, ({ memberId }) =>
         db.slackArchiveMessage.findFirst({
           where: { id, team: { teamMembers: { some: { memberId, disabled: false } } } },
+          select: { id: true },
+        }),
+      ),
+      Match.when({ kind: "circles" }, ({ circleIds }) =>
+        db.slackArchiveMessage.findFirst({
+          where: { id, teamId: { in: [...circleIds] } },
           select: { id: true },
         }),
       ),
@@ -236,7 +256,7 @@ export const assertFileLocationAccess = Effect.fn("files.assertFileLocationAcces
   const { locationId, uploadLocation } = file;
 
   if (uploadLocation === null) {
-    if (policy.kind === "live") return yield* new NotFoundError({ message: "File not found" });
+    if (policy.kind !== "member") return yield* new NotFoundError({ message: "File not found" });
     if (file.memberId === policy.memberId) return true;
 
     return yield* hasAccessToAgentAttachment({ fileId: file.id, memberId: policy.memberId });

@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "small-action",
+  "routing": "Reply",
+  "reason": "One calendar change with every detail named.",
+  "connectionChanges": 1
+}

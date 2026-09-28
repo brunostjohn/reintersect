@@ -39,6 +39,15 @@ const appActor = {
   appStream,
 };
 
+const agentActor = {
+  id: "reintersect",
+  kind: "agent" as const,
+  displayName: null,
+  avatarUrl: null,
+  member: null,
+  appStream: null,
+};
+
 describe("actorIdentity for members", () => {
   it("joins first and last names and keeps the first name", () => {
     const identity = actorIdentity(memberActor);
@@ -147,6 +156,38 @@ describe("actorIdentity for apps", () => {
   });
 });
 
+describe("actorIdentity for the circle agent", () => {
+  it("falls back to the product name with no member, user, avatar or stream", () => {
+    const identity = actorIdentity(agentActor);
+
+    expect(identity.kind).toBe("agent");
+    expect(identity.name).toBe("Reintersect");
+    expect(identity.firstName).toBe("Reintersect");
+    expect(identity.memberId).toStrictEqual(Option.none());
+    expect(identity.userId).toStrictEqual(Option.none());
+    expect(identity.avatar).toStrictEqual(Option.none());
+    expect(identity.appStream).toStrictEqual(Option.none());
+  });
+
+  it("uses a trimmed display name when present", () => {
+    const identity = actorIdentity({ ...agentActor, displayName: "  Circle helper " });
+
+    expect(identity.name).toBe("Circle helper");
+    expect(identity.firstName).toBe("Circle helper");
+  });
+
+  it("ignores a blank display name and any avatar url", () => {
+    const identity = actorIdentity({
+      ...agentActor,
+      displayName: "  ",
+      avatarUrl: "https://example.com/agent.png",
+    });
+
+    expect(identity.name).toBe("Reintersect");
+    expect(identity.avatar).toStrictEqual(Option.none());
+  });
+});
+
 describe("actorIdentity defects", () => {
   it("throws for a member actor without a member", () => {
     expect(() => actorIdentity({ ...memberActor, member: null })).toThrow(
@@ -164,6 +205,7 @@ describe("actorIdentity defects", () => {
 describe("actorDisplayName", () => {
   it("returns the resolved name", () => {
     expect(actorDisplayName(appActor)).toBe("Deploy bot");
+    expect(actorDisplayName(agentActor)).toBe("Reintersect");
   });
 
   it("uses the default or caller-provided fallback for a missing actor", () => {
@@ -183,6 +225,7 @@ describe("hasActorIdentitySource", () => {
   it("requires the relation that matches the kind", () => {
     expect(hasActorIdentitySource(memberActor)).toBe(true);
     expect(hasActorIdentitySource(appActor)).toBe(true);
+    expect(hasActorIdentitySource(agentActor)).toBe(true);
     expect(hasActorIdentitySource({ ...memberActor, member: null })).toBe(false);
     expect(hasActorIdentitySource({ ...appActor, appStream: null })).toBe(false);
     expect(hasActorIdentitySource({ ...memberActor, member: null, appStream })).toBe(false);

@@ -1,7 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, Option } from "effect";
-import { activeCircleWhere } from "#services/reintersectSearch/access";
+import { readableCircleWhere } from "#ai/tools/audience";
 
 export interface CircleBookmarkLink {
   readonly id: string;
@@ -80,9 +80,10 @@ export const loadAccessibleCircleBookmarks = Effect.fn("circleBookmarks.loadAcce
   const db = yield* PrismaService;
   const currentUser = yield* CurrentUser;
 
+  const circleWhere = yield* readableCircleWhere(currentUser);
   const circle = yield* db.team
     .findFirst({
-      where: { id: teamId, ...activeCircleWhere(currentUser) },
+      where: { id: teamId, ...circleWhere },
       select: { id: true, name: true, slug: true },
     })
     .pipe(Effect.map(Option.fromNullable));
@@ -103,9 +104,11 @@ export const loadExecuteCircleId = Effect.fn("circleBookmarks.executeCircle")(fu
   const db = yield* PrismaService;
   const currentUser = yield* CurrentUser;
 
+  const circleWhere = yield* readableCircleWhere(currentUser);
+
   return yield* db.teamMessageBoardPost
     .findFirst({
-      where: { id: initiatedFromPostId, team: activeCircleWhere(currentUser) },
+      where: { id: initiatedFromPostId, team: circleWhere },
       select: { teamId: true },
     })
     .pipe(Effect.map((post) => Option.fromNullable(post).pipe(Option.map(({ teamId }) => teamId))));

@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "decide",
+  "routing": "StartDecision",
+  "reason": "Asked to settle the conversation with decisions on.",
+  "pair": {
+    "id": "p07-decisions",
+    "kind": "decisions-on-vs-off",
+    "differsIn": ["capabilities"]
+  }
+}

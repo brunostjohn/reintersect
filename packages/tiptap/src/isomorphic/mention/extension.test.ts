@@ -1,7 +1,10 @@
+import { generateText } from "@tiptap/core";
 import { generateHTML, generateJSON } from "@tiptap/html/server";
 import { StarterKit } from "@tiptap/starter-kit";
 import { describe, expect, it } from "vitest";
+import { documentNode, paragraphNode, textNode } from "#isomorphic/contentBuilders.ts";
 import { cleanPastedHTML } from "#isomorphic/editorExtensions/pasteCleanup.ts";
+import { reintersectMentionNode } from "./attrs";
 import { Mention } from "./extension";
 
 const extensions = [StarterKit, Mention().baseNodeCreate()];
@@ -87,5 +90,15 @@ describe("Mention clipboard HTML", () => {
 
     expect(cleanedHtml).toContain('data-id="post-1"');
     expect(generateJSON(cleanedHtml, extensions)).toEqual(parsedRenderedChip);
+  });
+});
+
+describe("Mention plain text", () => {
+  it("renders a Reintersect mention as its handle", () => {
+    const content = documentNode([
+      paragraphNode([reintersectMentionNode(), textNode(" what did we decide?")]),
+    ]);
+
+    expect(generateText(content, extensions)).toBe("@Reintersect what did we decide?");
   });
 });

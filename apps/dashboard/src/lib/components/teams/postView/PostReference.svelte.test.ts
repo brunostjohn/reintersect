@@ -132,6 +132,7 @@ describe("PostReference", () => {
           authorImageUrl: undefined,
           authorImageSrcset: undefined,
           authorIsApp: false,
+          authorIsAgent: false,
         },
       });
       await tick();
@@ -185,6 +186,7 @@ describe("PostReference", () => {
           ? "https://apollo.test/avatars/author.png__v/w64.webp 64w"
           : undefined,
         authorIsApp: false,
+        authorIsAgent: false,
       },
     });
     await tick();

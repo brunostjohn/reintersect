@@ -13,9 +13,9 @@ import {
   guardCompactable,
   insertCompactionRows,
 } from "@reintersect/zero/mutations";
+import { acquireGenerationLock } from "@reintersect/zero/server";
 import { Clock, Effect, Option } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
-import { acquireGenerationLock } from "./generationLock.ts";
 import { clampedNextSortPath, deferQueueDrainSafetyNet } from "./queue.ts";
 
 interface CompactionScheduleRollbackOptions {

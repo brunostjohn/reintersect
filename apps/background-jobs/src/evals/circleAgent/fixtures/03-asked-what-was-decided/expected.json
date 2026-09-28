@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "past-decision",
+  "routing": "Reply",
+  "reason": "Asking what was decided is a question the conversation answers.",
+  "pair": {
+    "id": "p02-decide",
+    "kind": "asked-vs-resolve",
+    "differsIn": ["message"]
+  }
+}

@@ -34,6 +34,13 @@ const github = {
   avatar: Option.none(),
   imageTransformedAt: null,
 } as const;
+const reintersect = {
+  firstName: "Reintersect",
+  id: "reintersect",
+  kind: "agent",
+  avatar: Option.none(),
+  imageTransformedAt: null,
+} as const;
 
 describe("resolveReplyNotificationAuthors", () => {
   it.effect("deduplicates non-consecutive authors and orders them by reply count", () =>
@@ -60,6 +67,20 @@ describe("resolveReplyNotificationAuthors", () => {
     Effect.gen(function* () {
       expect(yield* resolveReplyNotificationAuthors([github, ada])).toEqual([
         { firstName: "GitHub", avatar: undefined, id: "app-actor-1", kind: "app" },
+        {
+          firstName: "Ada",
+          avatar: "https://apollo.cdn.reintersect.com/ada.png",
+          id: "member-1",
+          kind: "member",
+        },
+      ]);
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("keeps the agent kind and name for an agent author, with no image", () =>
+    Effect.gen(function* () {
+      expect(yield* resolveReplyNotificationAuthors([reintersect, ada])).toEqual([
+        { firstName: "Reintersect", avatar: undefined, id: "reintersect", kind: "agent" },
         {
           firstName: "Ada",
           avatar: "https://apollo.cdn.reintersect.com/ada.png",

@@ -14,6 +14,15 @@ import {
 import { createUlid } from "@reintersect/database/ulid";
 import { NotificationKeys } from "@reintersect/effect/schema";
 import { PosthogTest, RecentActivityTest } from "@reintersect/effect/test";
+import {
+  documentNode,
+  makeAgentBlockNode,
+  paragraphNode,
+  reintersectMentionNode,
+  textNode,
+  textParagraphNode,
+} from "@reintersect/tiptap/isomorphic";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit } from "effect";
 import {
   createContentWithFile,
@@ -602,6 +611,142 @@ describe("[zero.server] post.create", () => {
           mentionedMemberIds: [AUSTIN_MEMBER_ID],
         });
         expect(summaryJobs[0]?.idempotencyKey).toBe(TEST_POST_ID);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "schedules an explicit circle agent turn at the top level for a post that mentions it",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+        const posthog = yield* PosthogTest;
+
+        yield* runMutator(postServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            id: TEST_POST_ID,
+            title: validTitleContent,
+            content: documentNode([
+              paragraphNode([reintersectMentionNode(), textNode(" what did we ship last week?")]),
+            ]),
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const turns = (yield* bgJobs.getScheduledJobs).filter(
+          (job) => job.jobId === "circle-agent-turn",
+        );
+        const created = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "message_board_post_created",
+        );
+
+        expect(turns).toStrictEqual([
+          {
+            jobId: "circle-agent-turn",
+            payload: {
+              postId: TEST_POST_ID,
+              sourceReplyId: null,
+              triggeredByMemberId: BRUNO_MEMBER_ID,
+              mode: "explicit",
+              repliesToId: null,
+            },
+            idempotencyKey: `circle-agent-post-${TEST_POST_ID}`,
+            options: { attempts: 2, backoff: { type: "exponential", delay: 5000 } },
+          },
+        ]);
+        expect(created).toMatchObject([
+          { properties: { post_id: TEST_POST_ID, circle_agent_trigger: "explicit" } },
+        ]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "schedules no circle agent turn for a post without a mention",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+        const posthog = yield* PosthogTest;
+
+        yield* runMutator(postServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            id: TEST_POST_ID,
+            title: validTitleContent,
+            content: validParagraphContent,
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const jobs = yield* bgJobs.getScheduledJobs;
+        const [created] = (yield* posthog.getCapturedEvents).filter(
+          ({ event }) => event === "message_board_post_created",
+        );
+
+        expect(jobs.filter((job) => job.jobId === "circle-agent-turn")).toEqual([]);
+        expect(created?.properties).not.toHaveProperty("circle_agent_trigger");
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects a conversation containing an agent block and writes nothing",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+        const posthog = yield* PosthogTest;
+
+        const result = yield* runMutator(postServerMutators.create, {
+          args: {
+            createdAt: EVENT_TEST_TIME,
+            eventId: createUlid(EVENT_TEST_TIME),
+            id: TEST_POST_ID,
+            title: validTitleContent,
+            content: documentNode([
+              textParagraphNode("Drafting a decision"),
+              makeAgentBlockNode({ kind: "decision", id: createId() }),
+            ]),
+            teamSlug: "frens",
+          },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        }).pipe(Effect.exit);
+        const stored = yield* db.teamMessageBoardPost.findUnique({ where: { id: TEST_POST_ID } });
+
+        expect(result).toStrictEqual(
+          Exit.fail(
+            new InvalidArgumentException({
+              argumentName: "content",
+              message: "Only Reintersect can add a run or decision block",
+            }),
+          ),
+        );
+        expect(stored).toBeNull();
+        expect(yield* bgJobs.getScheduledJobs).toEqual([]);
+        expect(yield* posthog.getCapturedEvents).toEqual([]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

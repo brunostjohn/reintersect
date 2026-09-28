@@ -14,6 +14,7 @@ import { filePreviewKind } from "@reintersect/effect/types";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, pipe, Tuple } from "effect";
+import { Audience, ToolAudience } from "#ai/tools/audience";
 import { assetSourceOf } from "#assets/assetDocument";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 import {
@@ -72,6 +73,8 @@ export const makeFileResultHydrator = (db: PrismaService) =>
     hits,
     subject,
   }: HydrateSearchResultsOptions) {
+    const audience = yield* ToolAudience;
+
     const fileIds = fileIdsOfHits(hits);
 
     if (!Array.isNonEmptyReadonlyArray(fileIds))
@@ -185,13 +188,21 @@ export const makeFileResultHydrator = (db: PrismaService) =>
         ),
         Match.exhaustive,
       );
+    const admittedByAudience = ({ circle }: FilePlacement) =>
+      Audience.$match(audience, {
+        Caller: () => true,
+        Circle: ({ allowedCircleIds }) =>
+          circle !== undefined && allowedCircleIds.includes(circle.id),
+      });
 
     return HashMap.fromIterable(
       Array.filterMap(locatedUploads, ({ location, upload }) => {
         const hit = Option.getOrUndefined(HashMap.get(hitsById, upload.id));
         const part = HashMap.get(partsById, upload.id);
 
-        return Option.map(placement(location), ({ conversationUrl, reply, ...place }) =>
+        const admitted = Option.filter(placement(location), admittedByAudience);
+
+        return Option.map(admitted, ({ conversationUrl, reply, ...place }) =>
           Tuple.make(upload.id, {
             ...place,
             ...Option.match(part, { onNone: () => ({}), onSome: (match) => ({ part: match }) }),

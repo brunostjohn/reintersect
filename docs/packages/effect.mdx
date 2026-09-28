@@ -506,6 +506,22 @@ bookmarks and folders in one circle.
 | `normalizeBookmarkHref(raw)` | Trims the input and prefixes `https://` when it has no URL scheme. |
 | `bookmarkHostname(href)` | The hostname as an `Option`, `none` when the address does not parse. |
 
+### Circle agent
+
+`schema/circleAgent.ts` holds the identity of Reintersect as a participant in circle conversations
+(see [Circle agent](/architecture/circle-agent)).
+
+| Export | Description |
+| --- | --- |
+| `CIRCLE_AGENT_ACTOR_ID` | `"reintersect"`, the id of the one agent `Actor` and of Reintersect's typing entries. |
+| `CIRCLE_AGENT_DISPLAY_NAME` | `"Reintersect"`, the server-side display name. The dashboard uses `m.common_labels_reintersect()`. |
+| `CIRCLE_AGENT_FLAG` | `"circle-agent"`, the feature flag key, typed in `src/types/featureFlags.ts`. |
+| `CircleAgentTriggerModeSchema`, `CircleAgentTriggerMode` | `"explicit"` (a mention) or `"implicit"` (a follow-up in its own thread). |
+
+`actorIdentity` in `src/utils/actorIdentity.ts` accepts the `agent` kind: the name is the actor's
+trimmed `displayName` or `CIRCLE_AGENT_DISPLAY_NAME`, with no member, user, avatar, or stream, and
+`hasActorIdentitySource` is true for it.
+
 ### Granola
 
 `@reintersect/effect/schema` models three integration providers: `IntegrationProviderSchema` carries
@@ -825,6 +841,14 @@ Realtime activity code uses the same package for the dashboard/backend protocol 
 | `OBSERVED_ACTIVITY_POSTS_CAP` | Caps observed post ids sent by the dashboard. |
 | `WATCHED_ACTIVITY_TYPING_SCOPES_CAP` | Caps watched typing scopes sent by the dashboard. |
 | `activityScopeKey(scope, selfMemberId)` | Builds the Redis/broker key for an activity scope. Message scopes canonicalize the sender and recipient pair so both sides share one key. |
+| `TYPING_TTL` | How long a typing entry stays live without a refresh (10 seconds). |
+| `typingRedisKey(scope, selfMemberId)` | The Redis sorted-set key holding a typing scope's entries. |
+| `presenceInstanceMember({ memberId, connectionId })` | The sorted-set member for one typer on one connection, `{memberId}:{connectionId}`. |
+| `orgActivityChannel(orgId)` | The workspace pub/sub channel that carries scope invalidations. |
+| `ActivityInvalidationSchema` | The `{ scopeKey }` payload published on that channel and decoded by the broker. |
+
+The last five are shared by the backend's realtime activity service and broker and by the worker,
+which writes Reintersect's typing entry directly (see [Circle agent](/architecture/circle-agent)).
 
 Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rpc.ts` and the dashboard realtime store in `apps/dashboard/src/lib/realtimeActivity`. Changes here are cross-app protocol changes.
 
@@ -842,7 +866,9 @@ the worker's `ViewAsset` and `DownloadAsset` tools. `hasAccessToFile({ fileId, m
 `Message`, `Post`, `PostDraft`, or `Comment` the file is attached to. An unassociated file is readable
 by its uploader, or by a member who can open an agent conversation that carries it as an attachment
 (`agentConversationAccessibleBy`). The `live` policy skips the member checks and only requires the
-location to exist.
+location to exist. The `circles` policy (`{ kind: "circles", circleIds }`) serves Reintersect's
+circle audience: a file is readable only when it sits on a post or reply in one of `circleIds`, and
+files in direct messages, drafts, agent conversations, or no location are refused.
 
 `S3Service.readFile({ bucket, key })` reads a whole object from the `apollo` or `aphrodite` bucket as
 a `Uint8Array` and fails with `S3Error`. The worker uses it to derive assets and to serve `ViewAsset`
@@ -1250,6 +1276,17 @@ removed); `custom_emoji_alias_added` and `custom_emoji_alias_removed` carry `cus
 `scope`, optional `target_circle_id`, and the resulting `alias_count`. Circle bookmark events are
 `circle_bookmark_added`, `circle_bookmark_updated`, `circle_bookmark_moved`, and
 `circle_bookmark_removed`, keyed by `target_circle_id` and `bookmark_id`. The onboarding route emits `user_onboarded` (with `has_profile_image` and a `$set_once.first_onboarded_at` person property) once a user completes onboarding.
+
+Reintersect's turns in circle conversations add `circle_agent_turn_completed` (`outcome` is a
+`CircleAgentTurnOutcome`, `failure_reason` a `CircleAgentTurnFailureReason`, plus step, tool,
+change and duration counts) and `circle_agent_action_taken` (`toolkit_slug`, `effect`, `status`),
+both with `trigger` typed as `CircleAgentTrigger`. Existing events gained optional properties:
+`origin` (`"post"` or `"circle_agent"`) on `agent_execute_started` and `decision_requested`,
+`remember_surface` on `agent_memory_remembered_manually`, `"circle_agent"` in
+`AgentMemoryForgetSurface`, `circle_agent_trigger` on `message_board_post_created` and
+`message_board_post_comment_created`, and `"triggering_member"` in `ConversationContentDeletedBy`.
+The `circle-agent` boolean flag is typed in `src/types/featureFlags.ts`. See
+[Circle agent](/architecture/circle-agent#analytics).
 
 ### Model provider credentials
 

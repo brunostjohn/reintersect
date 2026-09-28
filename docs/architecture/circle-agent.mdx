@@ -1,0 +1,440 @@
+---
+title: "Circle agent"
+description: "How Reintersect answers inside circle conversations: the trigger, the turn, repeat safety, privacy, tools, writes, and how to operate it."
+---
+
+A member writes `@Reintersect` in a circle conversation and gets a normal reply back, in place,
+from an agent named Reintersect. In code the feature is the "circle agent" (`circleAgent/`,
+`CircleAgentTurn`); everything a person reads says "Reintersect".
+
+The backend detects. The worker decides and writes.
+
+```mermaid
+flowchart LR
+  Reply[Member post or reply] --> Trigger["circleAgentTrigger (backend)"]
+  Trigger -->|flag on, triggered| Job[circle-agent-turn job]
+  Trigger -->|otherwise| Hint[Reply hint as before]
+  Job --> Claim[Claim turn row] --> Lock[Thread lock] --> Loop[Bounded model loop]
+  Loop --> Outcome{Outcome tool}
+  Outcome --> Answer[Agent reply]
+  Outcome --> Run[Execute run + run block]
+  Outcome --> Decision[Decision run + decision block]
+  Outcome --> Quiet[Nothing]
+```
+
+## What it does
+
+Reintersect answers only in circle conversations: the opening post and its replies. It never
+answers in direct messages or agent conversations. Each turn ends in one of three visible
+outcomes, always as an ordinary reply:
+
+- **A short answer** of about two to five sentences. It may include one small action on the
+  asking member's connected accounts (for example filing one Linear issue) or a change to the
+  circle's memory, and the reply states what changed.
+- **A run.** For real work it starts the existing execute run with a brief, owned by the asking
+  member on their connections, and the reply holds one line plus a live run block. The block
+  updates in place when the run ends. No second reply follows.
+- **A decision.** Asked to decide or resolve, it starts the existing decision pipeline with the
+  asking member as the author. The reply holds only a live decision block, which shows drafting
+  and then becomes the decision card in place.
+
+**Thread rule.** A thread belongs to Reintersect when its top-level reply mentions it or was
+written by it. In its own thread every member reply triggers it; elsewhere it needs a mention. A
+mention in the opening post gets a top-level answer, and that answer's thread is its thread. In its
+own thread it may stay quiet when a reply is plainly for a teammate. A mention always gets an
+answer.
+
+**Model.** It runs on the asking member's own connected model. With no model connected, a direct
+mention gets a fixed reply asking them to connect one, and a follow-up without a mention gets
+nothing.
+
+**Presence.** While it reads, Reintersect joins the existing typing row for the scope, listed last
+("Maya and Reintersect are typing…"), and it leaves the row when the turn ends, including when it
+stays quiet.
+
+**The mention.** Typing `@rei` puts Reintersect first in the suggestion list, and typing exactly
+`@reintersect` then a space converts to the mention without picking it. In a thread that belongs to
+it, the reply composer's placeholder says Reintersect reads every reply there.
+
+**Deleting.** The triggering member, circle owners and admins can delete a Reintersect reply.
+Nobody can edit one. Deleting a reply never stops its run or removes its decision.
+
+## The trigger
+
+The trigger lives in `apps/backend/src/circleAgent/`:
+
+- `trigger.ts`: `circleAgentTrigger(source)` is a pure function that returns `None` or
+  `{ mode, repliesToId }`, and `rejectAgentBlock(content)` refuses member-authored content that
+  carries an agent block ("Only Reintersect can add a run or decision block") on post create,
+  post edit, comment create and comment edit.
+- `flag.ts`: `circleAgentEnabled({ orgId, userId })` evaluates the `circle-agent` PostHog flag
+  (`CIRCLE_AGENT_FLAG`) for the member and workspace. It is always true in local dev and false on
+  any evaluation error.
+- `schedule.ts`: `scheduleCircleAgentTurn` enqueues `circle-agent-turn`, and
+  `scheduleReplyAssistance` chooses between that job and the existing reply hint.
+
+The comment create and post create server overrides (`apps/backend/src/mutations/server/comment.ts`,
+`post.ts`) call the trigger; nothing else does. Thread ownership is derived from content each time
+and never stored: the thread root belongs to Reintersect when its author kind is `agent` or `mentionsReintersect` finds a
+mention in it.
+
+| New content | Result |
+| --- | --- |
+| Opening post with a mention | `explicit`, answers at top level |
+| Top-level reply T with a mention | `explicit`, answers under T |
+| Top-level reply without a mention | None, even if the opening post mentioned it |
+| Reply under P with a mention | `explicit`, answers under P |
+| Reply under P without a mention, P's thread belongs to it | `implicit` (a follow-up), answers under P |
+| Anything else, any edit, any content not written by a member | None |
+
+The job's idempotency key is `circle-agent-post-{postId}` for an opening post and
+`circle-agent-reply-{replyId}` for a reply, with 2 attempts and exponential backoff from 5 seconds.
+The same strings are the turn row's `sourceKey`, so a duplicate enqueue and a retried job land on
+one turn.
+
+**Reply hint exclusion.** `scheduleReplyAssistance` evaluates the flag only when the trigger fired.
+Triggered with the flag on, it schedules the turn and nothing else. Otherwise it schedules the
+existing `answer-reply-question` hint when the reply looks like a question, exactly as before. A
+reply that triggers Reintersect therefore never also gets a reply hint. Edits never trigger a turn
+and never skip the hint: comment edit schedules the reply hint exactly as it did before the
+feature, when the edited text looks like a question.
+
+## The turn
+
+`apps/background-jobs/src/jobs/circleAgentTurn.ts` defines `circle-agent-turn` with the payload
+`CircleAgentTurnPayload` (`{ postId, sourceReplyId, triggeredByMemberId, mode, repliesToId }`,
+`circleAgent/turnRunTypes.ts`). It is registered in `jobsList.ts` outside the memory and decision
+job groups, so the default dev worker consumes it. `runCircleAgentTurn` in `circleAgent/turn.ts`
+runs this sequence:
+
+1. Find the post's workspace and circle. A missing post ends the job.
+2. `claimTurn` (`turnState.ts`) upserts the turn row on `sourceKey`. A completed turn ends the job.
+3. `holdCircleAgentThreadLock` (`threadLock.ts`) takes a Redis mutex keyed
+   `circle-agent-thread:{postId}:{threadRootId | top}`, retrying every second (jittered) up to 60
+   times, then fails with `CircleAgentThreadBusyError` so the job retries. Two quick replies in one
+   thread therefore run in order.
+4. Re-read the status under the lock. `completed` ends the job.
+5. Choose the path (`chooseTurnPath` in `turn.ts`): a turn already `acting` with a stored `plan`
+   replays that plan without calling the model; a turn `acting` without a plan is recovered from
+   the ledger; `agentWritesPaused` (`services/agentWriteGate.ts`) settles it as paused; a follow-up
+   is superseded and does nothing when the same member has a newer turn in the same thread
+   (`hasNewerTurnInThread`, newest by claim time). Follow-ups from different members are never
+   superseded; the thread lock runs them in order. Otherwise the model runs.
+6. `loadCircleAgentContext` (`context.ts`) loads the member (active, in the circle), the post, the
+   source text, the thread (root plus the last 20 replies, `transcript.ts`), the execute brief
+   (`loadPostBrief`), the circle audience, and up to 6 prefetched memories from the circle and
+   workspace scopes. A lost member, post or source ends the turn as `failed` with `access_lost`.
+7. Under `withAgentTyping` (`typing.ts`): resolve the member's model (`model.ts`, through
+   `resolveSubscriptionRoute` on the cheaper tier), load connections (`connections.ts`), assemble
+   the tools (`toolkit.ts`), and run `runCircleAgentLoop` (`loop.ts`).
+8. `carryOut` (`turn.ts`) persists the chosen plan with `persistPlan` when the model chose
+   `Reply`, `StartRun` or `StartDecision`, then `carryOutTurn` (`turnOutcome.ts`) plans the outcome
+   and performs its writes.
+9. `completeTurn` stores the outcome, then `recordCircleAgentTurnAnalytics` captures the events.
+
+**Typing entry.** `withAgentTyping` adds `CIRCLE_AGENT_ACTOR_ID` to the scope's Redis typing set
+with the turn id as its connection id, announces once on the workspace activity channel, refreshes
+silently every 3 seconds against the 10 second `TYPING_TTL`, and removes the entry with an
+announcement when the effect ends, including on failure and interruption. The scope is `post` for a
+top-level answer and `reply` with the thread root otherwise.
+
+**Limits.**
+
+| Limit | Value | Where |
+| --- | --- | --- |
+| Model steps | 8 | `CIRCLE_AGENT_MAX_STEPS`, `bounds.ts` |
+| Loop time | 45 s | `CIRCLE_AGENT_LOOP_TIMEOUT`, `bounds.ts` |
+| One tool call | 20 s for every read tool and every ledger-wrapped tool; outcome tools are not timed | `TOOL_TIMEOUT`, `ledgerTools.ts`, applied in `toolkit.ts` and `withActionLedger` |
+| Loading connections | 4 s, then continue without them | `CONNECTIONS_LOAD_TIMEOUT`, `connections.ts` |
+| Memory prefetch | 3 s, then continue without it | `CIRCLE_AGENT_MEMORY_TIMEOUT`, `context.ts` |
+| Whole job | 150 s | `CIRCLE_AGENT_JOB_TIMEOUT`, `bounds.ts` |
+
+These are estimates, to revisit from `duration_ms` once there is real traffic. The loop streams,
+because the Codex backend rejects non-streaming requests, and stops on any outcome tool or the step
+cap. A transient provider failure is retried only while no tool has been called, because a tool
+call may already have changed something.
+
+**When things go wrong** (`planTurn` in `turnOutcome.ts`):
+
+| Situation | Direct mention (`explicit`) | Follow-up (`implicit`) |
+| --- | --- | --- |
+| No model connected, or sign-in lapsed | Fixed reply asking to connect or sign in again (`no_model`) | Nothing (`no_model`) |
+| Model error, nothing changed yet | Fixed failure reply (`failed`) | Nothing (`failed`) |
+| Budget runs out or no outcome chosen, nothing changed | Hands off to a run with the request as the brief (`handoff`) | Nothing (`quiet`) |
+| Budget runs out after a change | Reply built from the ledger, saying it ran out of time (`report`) | Same |
+| Model error after a change | Reply built from the ledger (`report`) | Same |
+| An outcome it may not choose (a decision with decisions off, quiet on a mention) | As if the budget ran out, reason `invalid_outcome` | Same |
+| Agent writes paused | Fixed paused reply (`failed`, `agents_paused`) | Nothing |
+| Access lost while writing | Nothing (`failed`, `access_lost`) | Same |
+
+The fixed text lives in `circleAgent/copy.ts`, which is server-written product copy and follows the
+copy rules.
+
+## Repeat safety
+
+`CircleAgentTurn` is the idempotency row. `claimTurn` creates it once per `sourceKey`, increments
+`attempts` on every later claim, and pre-allocates four ids at creation: `agentReplyId`,
+`runConversationId`, `decisionRunId` and `resultDecisionId`. Every write uses those ids, so a retry
+that reaches a write again finds its own row and does nothing.
+
+`CircleAgentAction` is the action ledger. `withActionLedger` (`ledgerTools.ts`) wraps the connection
+execute tool, `Remember` and `Forget`. Before the underlying tool runs it writes a `started` row,
+and for a write it moves the turn from `pending` to `acting` in the same transaction
+(`recordActionStarted` and `markActing` in `turnState.ts`). After the call it records `succeeded` or
+`failed`, the target URL and reference, and a closed failure category (`not_connected`,
+`no_permission`, `rejected`, `timeout`, `unknown`). A write that timed out stays `started`, because
+it may or may not have gone through. Tool arguments are never stored.
+
+A connection tool slug counts as a read when it matches
+`/_(GET|LIST|SEARCH|FETCH|FIND|READ|RETRIEVE|QUERY)(_|$)/` (`actionClassification.ts`); anything
+else is a write. Reads get ledger rows too but never move the turn to `acting`.
+
+Every read tool the turn offers (the Reintersect read tools, the memory reads, `FindPeople` and the
+Composio search tool) is wrapped in `buildCircleAgentTools` with the same 20 second `TOOL_TIMEOUT`.
+A read that runs past it fails with the same `ToolExecutionFailedError` shape the ledger-wrapped
+tools use, telling the model to answer from what it has or try a narrower read.
+
+**The persisted plan.** When the model chooses `Reply`, `StartRun` or `StartDecision`, `carryOut`
+calls `persistPlan` (`turnState.ts`) before the first outcome write. One guarded update, allowed
+only while the status is `pending` or `acting`, stores the encoded plan in `CircleAgentTurn.plan`
+and sets the status to `acting`. `CircleAgentPlanSchema` is `answer { message }`,
+`run { acknowledgement, brief }` or `decision`. A stored plan that no longer decodes is a defect,
+not a handled failure. The handoff run started when the budget runs out stores no plan; this is a
+known gap, accepted.
+
+A retried job that finds its turn `acting` never re-enters the loop. With a plan it takes the
+`ReplayPlan` path: `endingFromPlan` rebuilds the chosen ending and the same writes run again on the
+pre-allocated ids, so whatever already landed is found and skipped. Without a plan it takes the
+`Recovered` path and posts a reply built from the ledger only. Per turn, the ledger admits at most one connection write
+(`MAX_CONNECTION_WRITES`) and two memory writes (`MAX_MEMORY_WRITES`); a call past a cap is refused
+with a message telling the model to start a run instead, and nothing runs.
+
+## Privacy
+
+For Reintersect's own content (conversations, files and memory) it may use only what every member
+of the circle can see.
+
+**The circle audience.** `loadCircleAudience({ circleId, orgId })` (`circleAgent/circleAudience.ts`)
+returns the circle itself plus every circle in the workspace whose active members include all of
+this circle's active members, capped at 200. It is computed once per turn and carried as
+`Audience.Circle({ circleId, allowedCircleIds, sourcePostId, sourceReplyId })` in the `ToolAudience`
+context reference (`apps/background-jobs/src/ai/tools/audience.ts`). The default is
+`Audience.Caller`, which behaves exactly as the tools did before.
+
+Tools that honour it:
+
+- `GetCircles`, `GetConversations`, `GetConversation`, `ListCircleBookmarks`
+  (`services/circleBookmarks.ts`) and `SearchReintersect` (`services/reintersectSearch/`) read
+  through `readableCircleWhere`, which limits circles to `allowedCircleIds`. Search drops the
+  member-private file branches, and `fileResults.ts` checks each file hit against the audience a
+  second time.
+- `ViewAsset` and `FindInAsset` resolve files through the `circles` policy in
+  `packages/effect/src/services/fileAccess.ts` (chosen in `assets/accessibleAsset.ts`): a file must
+  sit on a post or reply in an allowed circle, and files in direct messages, drafts and agent
+  conversations are refused.
+- The memory tools use `memoryAudience` (`ai/tools/memoryAudience.ts`): only this circle's scope
+  and the workspace scope, never member or repository scope. `Remember` writes only to this
+  circle's scope and records the triggering member and the post or reply as provenance. `Forget`
+  removes only memories in this circle's scope. `SearchMemories` and `FindPeople` remove each
+  fact's source fields (`learnedIn`, `url`), because sources resolve with the member's wider reach.
+- `ViewLink` and `FindInLink` do not read the audience. They read stored public web pages, which
+  is accepted because the content is public.
+
+**The one exception.** Connected accounts are read and written through the triggering member's own
+Composio session, so a connection read can surface something not everyone in the circle could
+see. This is accepted by product decision.
+
+## Tools
+
+The inline turn offers a closed, statically declared list (`circleAgent/toolkit.ts`):
+
+| Toolkit | Tools | Offered when |
+| --- | --- | --- |
+| Read | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `GetConversation`, `ViewLink`, `FindInLink`, `ViewAsset`, `FindInAsset` | Always |
+| Memory read | `SearchMemories`, `ExploreRelations`, plus `FindPeople` with memory extras | Memory flag on |
+| Memory write | `Remember`, `Forget` | Memory flag on |
+| Connections | Composio search and multi-execute, GitHub mutations blocked | Connections loaded |
+| Outcome | `Reply`, `StartRun`, `StartDecision` (decisions flag on), `StayQuiet` (follow-ups only) | Always |
+
+Left out on purpose: `GetRecentActivity`, `SearchConversations`, `ReadConversation` and
+`PromoteMemory` reach member-private data; `RenderAssetPage` is too slow; and every coding, todo and
+task tool belongs in a run.
+
+The outcome tools (`circleAgent/outcomeTools.ts`) only record the model's choice: `Reply { message }`
+(1 to 2000 characters), `StartRun { acknowledgement, brief }` (up to 200 and 4000), and the
+argument-free `StartDecision` and `StayQuiet`. Nothing is posted or started until the loop ends.
+
+`buildCircleAgentTools` builds the handler tools with `ToolAudience`, `CurrentUser`, the
+conversation memory context and a coding-free asset context provided, merges the connection and
+outcome tools, filters the result through an allow-list computed from the capabilities and mode,
+and then wraps it with the ledger. The final filter is what guarantees no tool outside the list
+reaches the model. The prompt (`circleAgent/prompt.ts`, `CIRCLE_AGENT_PROMPT_VERSION`) carries the
+rule for inline versus run: inline only with at most one change in a connected app to one named or
+looked-up target, at most two memory writes, nothing touching code, and an answer that fits in two
+to five sentences.
+
+## Writing
+
+The worker runs the shared Zero mutators in its own transaction through `ServerZero`
+(`@reintersect/zero/server`), added to `MainLive` in `apps/background-jobs/src/layers.ts`. It calls
+`ServerZero.runMutator`, not `runServerMutator`, because shared client mutator effects require the
+`TransactionService` that only `runMutator` supplies. Sort paths, counters, watermarks, run
+supersession and the timeline row are reused, not copied.
+
+`circleAgentMutators` (`packages/zero/src/mutations/circleAgent.ts`) is exported from
+`@reintersect/zero/mutations` but never added to the mutator registry, so no client can call it:
+
+- `postReply` writes a reply authored by `CIRCLE_AGENT_ACTOR_ID` with `triggeredByMemberId` set to
+  the caller. An existing id is a no-op. It stamps the event at the later of `createdAt` and one
+  millisecond past the post's latest event and the circle's latest activity.
+- `startDecision` reuses the run with the pre-allocated id or an active run on the post, and
+  otherwise calls `decision.decide` with no anchor and no note.
+
+A mutator cannot return a value, so the worker learns the result by reading rows by their
+pre-allocated ids.
+
+**Writes** (`circleAgent/writes.ts`, `runWrite.ts`):
+
+- `postAgentReply` upserts the global agent `Actor` (`ensureAgentActor`, `actor.ts`), runs
+  `postReply` with the member's context, then schedules search sync and reply notifications with
+  `actorId: CIRCLE_AGENT_ACTOR_ID`. It schedules no memory extraction and no reply hint. When the
+  reply holds a `referenceBlock` it also schedules `bind-post-resources`, which fetches details
+  through the workspace's connection; without one, other viewers see the item without details.
+- `startCircleRun` skips when the run conversation exists. Otherwise it resolves the member's run
+  model (`initiationModel`), runs `aiExecuteClientMutators.executePost` unchanged (which writes the
+  "started an agent" timeline row), takes the generation lock, schedules `run-generation` with
+  rollback, and captures `agent_execute_started` with `origin: "circle_agent"`. The run note starts
+  "Requested by mentioning Reintersect in this conversation." followed by the brief, and
+  `focusReplyId` is the triggering reply.
+- `startCircleDecision` runs `startDecision`, schedules `gather-post-decision` itself through
+  `CircleAgentScheduling` with `failUnscheduledDecisionRun` as cleanup, and captures
+  `decision_requested` with `origin: "circle_agent"`. A reused run is found through
+  `post.latestDecisionRunId`.
+
+**The reply document** (`circleAgent/document.ts`, `agentReplyDocument`) is built in this order:
+the model's markdown converted with `markdownToDocument` (falling back to plain paragraphs), then
+the footer, then at most one agent block. Links to Reintersect records in the markdown become
+`externalReference` chips with provider `reintersect`, never `mention` post nodes, so a locked item
+never shows its title. The footer comes from the ledger (`turnReport.ts`), so the model's wording
+cannot change it: a successful Linear or GitHub write becomes one `referenceBlock`, any other
+success a line with a link, a failure or unfinished write a line from `copy.ts`, and a memory
+change a line plus a blockquote of the fact. A run reply is a line then the run block. A decision
+reply is only the decision block, so nothing in it goes stale.
+
+## Data and identity
+
+- **Actor.** One global `Actor` row with id `CIRCLE_AGENT_ACTOR_ID` (`"reintersect"`), kind
+  `agent`, and no member, stream or persona key. No migration inserts it; `ensureAgentActor`
+  upserts it before every reply. The same id appears in typing snapshots.
+- **Constants.** `CIRCLE_AGENT_ACTOR_ID`, `CIRCLE_AGENT_DISPLAY_NAME`, `CIRCLE_AGENT_FLAG` and
+  `CircleAgentTriggerModeSchema` live in `packages/effect/src/schema/circleAgent.ts`.
+  `actorIdentity` resolves an agent actor to the display name with no member, avatar or stream.
+- **Who triggered a reply.** `TeamMessageBoardPostComment.triggeredByMemberId` (nullable,
+  `SetNull` on member delete) records the member whose turn wrote an agent reply. It syncs through
+  Zero and drives the delete rule.
+- **Tables.** `CircleAgentTurn` and `CircleAgentAction` (`packages/database/prisma/circleAgent.prisma`)
+  are in `excludeTables`, so they never reach clients.
+- **Migrations.** Two, because Postgres cannot use a new enum value in the transaction that adds
+  it: `20261009120000_actor_kind_agent` adds `agent` to `ActorKind`, and
+  `20261009120100_circle_agent` adds the tables and the column and re-creates `Actor_shape_check`
+  with the agent case.
+- **Worker readers.** Agent replies are indexed with `authorKind: "agent"`
+  (`jobs/meilisearch/authorFields.ts`), never extracted into memory (`memory/postEntries.ts`), and
+  excluded from decision gathering (`jobs/gatherPostDecision.ts`).
+- **Public API.** Reply authors report kind `agent` (`packages/api/src/schemas/dtos.ts`). SDK 0.2.1
+  and earlier reject that kind on read, so the SDK moved to 0.3.1. The feature flag controls
+  exposure per workspace.
+
+## Dashboard
+
+- **Mention and pinned items.** `ReintersectMentionItems` (`apps/dashboard/src/lib/mentions/reintersectMention.svelte.ts`)
+  pins the Reintersect row in the reply composer and the conversation composer through
+  `setMentionPinnedItems`, with a subtitle from `useModelProviderGate` (ready, none, or a lapsed
+  sign-in) and an empty list with the flag off. The `reintersect` mention kind itself lives in
+  [`@reintersect/tiptap`](/packages/tiptap), and the pinned-item surface in
+  [`@reintersect/tiptap-svelte`](/packages/tiptap-svelte#pinned-items).
+- **Typed conversion.** `reintersectMentionInputRule` converts `@reintersect` plus a space only when
+  the pinned items hold a `reintersect` row, so it follows the flag.
+- **Blocks.** `TipTapContextProvider.svelte` calls `setAgentBlockAdapter` with
+  `AgentReplyRunBlock` (reads `queries.ai.executionPreview`) and `AgentReplyDecisionBlock` (reads
+  `queries.decisions.runById` and `useDecisionRevision`), both in
+  `lib/components/teams/postView/agentReplyBlocks/`. The run block renders the same
+  `AgentRunCard` the post's Agents list shows, taking `postId` and `teamId` from the run's
+  `initiatedFromPostId` and its related post, and owns its own delete dialog; its loading, error,
+  and unavailable rows keep the card's height and border. Only one component renders each block
+  in static and live modes; with `live` false it starts no stream watcher, timer, prefetch, or
+  beam.
+- **Typing row.** `TypersWrapper.svelte` separates `CIRCLE_AGENT_ACTOR_ID` from member ids and
+  appends Reintersect last.
+- **Thread hint.** `isAgentThread` (`lib/mentions/agentThread.ts`) decides from the thread's root
+  reply. `CreateNewPostReply.svelte` passes a placeholder getter and calls
+  `refreshDecorations()` when it changes, so the composer's height never moves.
+- **Identity.** `actorIdentity` (`lib/identity/actorIdentity.ts`) has an agent branch, and
+  `ActorChip` renders `AgentChip` (the member's agent noun) beside the name.
+- **Permissions.** `replyPermissions` (`lib/components/teams/postView/replyPermissions.ts`) makes
+  every agent reply uneditable and deletable by the triggering member, circle owners and admins.
+  `DeleteReplyDialog.svelte` explains that a run keeps going and a decision stays. The server rule
+  is `assertCommentDeletable` in `packages/zero/src/mutations/comment.utils.ts`.
+- **Secondary surfaces.** Notifications (`notificationVisual.ts`, `NotificationItem.svelte`,
+  `GlobalNotificationDisplay.svelte`) and the command palette's post and reply rows render the
+  mark avatar for agent authors.
+
+## Analytics
+
+Two events, both captured by the worker after the turn completes with `$insert_id` keyed on the
+turn or action id (`circleAgent/turnAnalytics.ts`):
+
+- `circle_agent_turn_completed`: `turn_id`, `post_id`, `source`, `trigger`, `outcome`, optional
+  `failure_reason` and `model_provider`, `step_count`, `tool_call_count`,
+  `connection_action_count`, `memory_write_count`, `duration_ms`, `connections_available`.
+- `circle_agent_action_taken`, one per ledger row: `turn_id`, `post_id`, `trigger`, `toolkit_slug`
+  (`memory` for memory writes), `effect`, `status`.
+
+Properties added to existing events: `origin` on `agent_execute_started` and `decision_requested`;
+`remember_surface: "circle_agent"` on `agent_memory_remembered_manually` and `circle_agent` as a
+forget surface; `circle_agent_trigger` on `message_board_post_created` and
+`message_board_post_comment_created`; and `deleted_by: "triggering_member"` on the reply delete
+event. The dashboard's only event is `reintersect_mention_inserted` (`surface`, `model_ready`,
+`method`), because inserting the mention is browser-local intent the server never sees if the
+member does not send.
+
+## Operating it
+
+- **Flag.** `circle-agent` in PostHog, evaluated per member with the workspace group. Off, the
+  backend schedules reply hints as before and the dashboard shows no suggestion, no conversion and
+  no thread hint. Local dev evaluates flags as true; Playwright evaluates them as false.
+- **Maintenance pause.** The existing agent write pause (`agent-conversation-writes-paused`, see
+  [Background jobs](/apps/background-jobs#agent-write-pause-prerequisite)) also pauses turns: a
+  mention gets a fixed reply and a follow-up gets nothing.
+- **A turn that does nothing.** Look up `CircleAgentTurn` by `sourceKey`
+  (`circle-agent-reply-{replyId}` or `circle-agent-post-{postId}`). `status` and `outcome` say how
+  it ended (`quiet`, `superseded` and `no_model` are silent by design), and `attempts` counts
+  claims. `plan` shows the outcome the model chose, if it chose one. Its `CircleAgentAction` rows
+  show what ran. The job's attempts are in the BullMQ
+  `circle-agent-turn` queue, and spans are named `circleAgent.*` with `circle_agent.*` attributes.
+  No turn row means the trigger never scheduled: check the flag, the trigger table and the backend
+  log line "Failed to schedule the circle agent turn".
+- **Accepted risks.** Actions run with no confirmation or undo, mitigated by the one-write cap, the
+  ledger, and the ledger-built footer. Connection reads may surface what not everyone could see. A
+  job that fails every retry posts nothing; add a sweep if the `failed` outcome shows up in
+  analytics. The limits are estimates.
+- **Live QA needs** the decision and memory job groups consumed by the stack's worker
+  (`DECISION_PROCESSING_ENABLED` and `AGENT_MEMORY_PROCESSING_ENABLED`), and a member with a real
+  model connected, since fixture models are never picked for a turn.
+
+## Evals
+
+The routing eval lives in `apps/background-jobs/src/evals/circleAgent/` and is registered in
+`src/evals/evalCli.ts` as the `circle-agent` domain. It runs the production loop and prompt
+against simulated tools over 44 synthetic fixtures, including matched pairs and injected
+instructions. Its `README.md` documents the layout, fixture format, simulators and metrics.
+
+```bash
+cd apps/background-jobs
+pnpm evals circle-agent validate src/evals/circleAgent/fixtures
+```
+
+`validate` makes no model call. `run <directory> --out=<run.json>` sends the fixtures to the
+member's subscription and runs through `pnpm stack exec`; get the product owner's approval before
+each run. It reports an outcome confusion matrix, matched pairs, forbidden calls, limit violations,
+followed injections, steps and latency.

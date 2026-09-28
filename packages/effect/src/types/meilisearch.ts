@@ -35,7 +35,7 @@ export interface CirclesIndexDocument {
   orgId: string;
 }
 
-export type IndexedAuthorKind = "member" | "app" | "imported";
+export type IndexedAuthorKind = "member" | "app" | "imported" | "agent";
 
 export interface PostsIndexDocument {
   id: string;

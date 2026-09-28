@@ -1,6 +1,6 @@
 <script lang="ts">
   import Blocks from "@lucide/svelte/icons/blocks";
-  import { cn, FacehashAvatar } from "@reintersect/ui";
+  import { cn, FacehashAvatar, ReintersectMarkAvatar } from "@reintersect/ui";
 
   interface Props {
     id: string;
@@ -9,10 +9,20 @@
     srcset?: string;
     sizes?: string;
     isApp?: boolean;
+    isAgent?: boolean;
     class?: string;
   }
 
-  const { id, name, imageUrl, srcset, sizes, isApp = false, class: className }: Props = $props();
+  const {
+    id,
+    name,
+    imageUrl,
+    srcset,
+    sizes,
+    isApp = false,
+    isAgent = false,
+    class: className,
+  }: Props = $props();
 
   let failedImageUrl = $state<string | null>(null);
   const appImageUrl = $derived(imageUrl && imageUrl !== failedImageUrl ? imageUrl : null);
@@ -22,7 +32,9 @@
   );
 </script>
 
-{#if isApp}
+{#if isAgent}
+  <ReintersectMarkAvatar class={className} />
+{:else if isApp}
   <span
     class={cn(
       "flex items-center justify-center overflow-hidden rounded-full",

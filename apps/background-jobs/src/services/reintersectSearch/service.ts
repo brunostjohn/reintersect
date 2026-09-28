@@ -6,7 +6,7 @@ import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { MeilisearchService } from "@reintersect/effect/services";
 import { Array, Effect, HashSet, Option, pipe } from "effect";
-import { activeCircleWhere } from "#services/reintersectSearch/access";
+import { Audience, readableCircleWhere, ToolAudience } from "#ai/tools/audience";
 import { buildSearchQueries } from "#services/reintersectSearch/queries";
 import {
   decodeIndexedSearchHits,
@@ -53,6 +53,8 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
           input,
           subject,
         }: SearchReintersectOptions) {
+          const audience = yield* ToolAudience;
+
           const offset = yield* decodeCursor(input.cursor);
           const pageSize = input.limit ?? DEFAULT_SEARCH_LIMIT;
 
@@ -68,8 +70,9 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
 
           if (!activeCaller) return { hasMore: false, results: [] };
 
+          const circleWhere = yield* readableCircleWhere(subject);
           const accessibleCircles = yield* db.team.findMany({
-            where: activeCircleWhere(subject),
+            where: circleWhere,
             select: {
               id: true,
               name: true,
@@ -112,6 +115,7 @@ export class ReintersectSearch extends Effect.Service<ReintersectSearch>()(
             circleIds,
             keywordOnly: dev,
             kinds,
+            memberFiles: Audience.$is("Caller")(audience),
             memberId: subject.memberId,
             orgId: subject.orgId,
             query: input.query,

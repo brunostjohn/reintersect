@@ -88,7 +88,13 @@ export const inlineToParagraphs = (inlines: ReadonlyArray<JSONContent>) => {
   );
 };
 
-const mentionPrefix = { person: "@", circle: "#", post: "", agentConversation: "" };
+const mentionPrefix = {
+  person: "@",
+  circle: "#",
+  post: "",
+  agentConversation: "",
+  reintersect: "@",
+};
 
 const inlinePlainText = (node: JSONContent): string => {
   if (node.type === "text") return node.text ?? "";

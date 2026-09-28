@@ -23,6 +23,12 @@
     text: "Pricing rethink",
   };
 
+  const REINTERSECT: StoryMention = {
+    id: "reintersect",
+    itemType: "reintersect",
+    text: "Reintersect",
+  };
+
   const CONVERSATIONS: readonly StoryMention[] = [
     PRICING,
     {
@@ -49,6 +55,7 @@
       contextLabel: "Design systems",
     },
     PRICING,
+    REINTERSECT,
     { id: "mystery-1", itemType: "wormhole", text: "Something else" },
   ];
 </script>
@@ -82,6 +89,13 @@
   </div>
 {/snippet}
 
+{#snippet ask()}
+  <p class="max-w-[60ch] text-sm leading-7 text-foreground">
+    <StaticMention id={REINTERSECT.id} text={REINTERSECT.text} itemType={REINTERSECT.itemType} />
+    can you pull together what we agreed about the billing migration last week?
+  </p>
+{/snippet}
+
 {#snippet themed(mentions: readonly StoryMention[])}
   <div class="grid grid-cols-1 lg:grid-cols-2">
     <div class="bg-background p-8">{@render prose(mentions)}</div>
@@ -92,3 +106,10 @@
 <Story name="Agent conversations">{@render themed(CONVERSATIONS)}</Story>
 
 <Story name="Every mention type">{@render themed(EVERY_TYPE)}</Story>
+
+<Story name="Reintersect in a sentence">
+  <div class="grid grid-cols-1 lg:grid-cols-2">
+    <div class="bg-background p-8">{@render ask()}</div>
+    <div class="dark bg-background p-8">{@render ask()}</div>
+  </div>
+</Story>

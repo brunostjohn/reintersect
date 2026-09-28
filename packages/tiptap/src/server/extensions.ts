@@ -3,7 +3,10 @@ import type { TiptapContentType } from "#isomorphic/index.ts";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { Either } from "effect";
+import { agentBlockText } from "#isomorphic/agentBlock/attrs.ts";
 import {
+  AGENT_BLOCK,
+  AgentBlock,
   decodeQuoteAttrs,
   Emoji,
   ExternalReference,
@@ -102,6 +105,16 @@ const MarkdownQuote = Quote().baseNodeCreate({
   },
 });
 
+const MarkdownAgentBlock = AgentBlock().baseNodeCreate({
+  renderHTML({ node }) {
+    return [
+      "div",
+      { "data-type": AGENT_BLOCK, "data-kind": node.attrs.kind, "data-id": node.attrs.id },
+      agentBlockText(node.attrs),
+    ];
+  },
+});
+
 const getStarterKit = ({ type }: ServerExtensionOptions) => {
   if (type === "title") {
     return StarterKit.configure({
@@ -163,6 +176,7 @@ export const getServerExtensions = (options: ServerExtensionOptions): Extensions
     ...(options.type === "posts" || options.type === "comments"
       ? [ReferenceBlock().baseNodeCreate()]
       : []),
+    ...(options.type === "comments" ? [MarkdownAgentBlock] : []),
     File,
     Image,
     PlaceholderNode("filePlaceholder"),

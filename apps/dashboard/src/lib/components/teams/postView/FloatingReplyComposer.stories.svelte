@@ -1,6 +1,7 @@
 <script module lang="ts">
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import TypingIndicator, {
     type TypingIndicatorMember,
@@ -18,7 +19,7 @@
 </script>
 
 <script lang="ts">
-  import { setIsPhoneContext } from "@reintersect/ui";
+  import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import WorkspaceEmojiPickerPlayground from "$lib/components/ui/WorkspaceEmojiPickerPlayground.svelte";
 
   setIsPhoneContext();
@@ -37,6 +38,8 @@
     hasTarget: boolean;
     targetPending?: boolean;
     targetError?: boolean;
+    targetHint?: string;
+    placeholder?: string;
     draft?: string;
     editorRows?: number;
     expanded?: boolean;
@@ -52,6 +55,7 @@
 
   const TYPING_MEMBERS: TypingIndicatorMember[] = [
     {
+      kind: "member",
       firstName: "Riley",
       fullName: "Riley Chen",
       id: "riley-chen",
@@ -60,6 +64,7 @@
       lastName: "Chen",
     },
     {
+      kind: "member",
       firstName: "Alex",
       fullName: "Alex Morgan",
       id: "alex-morgan",
@@ -68,6 +73,7 @@
       lastName: "Morgan",
     },
     {
+      kind: "member",
       firstName: "Jordan",
       fullName: "Jordan Lee",
       id: "jordan-lee",
@@ -129,139 +135,144 @@
 
 {#snippet composer(options: ComposerStoryOptions)}
   <div class="contents [&>main]:contents">
-    <WorkspaceEmojiPickerPlayground>
-      <FloatingReplyComposer
-        bounds={options.bounds}
-        targetLabel={options.targetLabel}
-        targetName={options.targetName}
-        hasTarget={options.hasTarget}
-        targetPending={options.targetPending}
-        targetError={options.targetError}
-        expanded={options.expanded ?? options.draft !== undefined}
-        onClearTarget={noop}
-        onNavigateTarget={noop}
-      >
-        {#snippet navigation()}
-          {#if options.showNavigation}
-            {@const unreadDirection = options.unreadDirection ?? "below"}
-            {@const hasUnread = options.unreadDirection !== null}
-            {@const unreadCount = options.unreadCount ?? 3}
-            <div
-              class={`${POST_FLOATING_SURFACE_CLASS} pointer-events-auto flex max-w-full items-center gap-1 p-1 [&>button]:h-6 @md:[&>button]:h-7 [&>button]:text-sm @md:[&>button]:text-xs`}
-            >
-              <button
-                type="button"
-                class={`${navigationButtonClass} hidden @md:inline-flex`}
-                aria-label="Previous thread"
-                title="Previous thread"
+    <Tooltip.Provider>
+      <WorkspaceEmojiPickerPlayground>
+        <FloatingReplyComposer
+          bounds={options.bounds}
+          targetLabel={options.targetLabel}
+          targetName={options.targetName}
+          hasTarget={options.hasTarget}
+          targetPending={options.targetPending}
+          targetError={options.targetError}
+          targetHint={options.targetHint}
+          expanded={options.expanded ?? options.draft !== undefined}
+          onClearTarget={noop}
+          onNavigateTarget={noop}
+        >
+          {#snippet navigation()}
+            {#if options.showNavigation}
+              {@const unreadDirection = options.unreadDirection ?? "below"}
+              {@const hasUnread = options.unreadDirection !== null}
+              {@const unreadCount = options.unreadCount ?? 3}
+              <div
+                class={`${POST_FLOATING_SURFACE_CLASS} pointer-events-auto flex max-w-full items-center gap-1 p-1 [&>button]:h-6 @md:[&>button]:h-7 [&>button]:text-sm @md:[&>button]:text-xs`}
               >
-                <ChevronUp class="size-4" />
-              </button>
-              <button
-                type="button"
-                class={`${navigationButtonClass} ${hasUnread ? "hidden @md:inline-flex" : ""}`}
-                aria-label="Next thread"
-                title="Next thread"
-              >
-                <ChevronDown class="size-4" />
-              </button>
-              {#if hasUnread}
-                <div
-                  class="flex items-center [&>button]:h-6 [&>button]:before:-inset-y-2.5 @md:[&>button]:h-7 @md:[&>button]:before:-inset-y-2"
+                <button
+                  type="button"
+                  class={`${navigationButtonClass} hidden @md:inline-flex`}
+                  aria-label="Previous thread"
+                  title="Previous thread"
                 >
-                  <ActivityPill
-                    inline
-                    direction={unreadDirection}
-                    label={`${unreadCount} unread, jump to first unread reply`}
-                    onclick={noop}
+                  <ChevronUp class="size-4" />
+                </button>
+                <button
+                  type="button"
+                  class={`${navigationButtonClass} ${hasUnread ? "hidden @md:inline-flex" : ""}`}
+                  aria-label="Next thread"
+                  title="Next thread"
+                >
+                  <ChevronDown class="size-4" />
+                </button>
+                {#if hasUnread}
+                  <div
+                    class="flex items-center [&>button]:h-6 [&>button]:before:-inset-y-2.5 @md:[&>button]:h-7 @md:[&>button]:before:-inset-y-2"
                   >
-                    {unreadCount}
-                    <span class="hidden @md:inline">unread</span>
-                  </ActivityPill>
-                </div>
-              {/if}
-            </div>
-          {/if}
-        {/snippet}
+                    <ActivityPill
+                      inline
+                      direction={unreadDirection}
+                      label={`${unreadCount} unread, jump to first unread reply`}
+                      onclick={noop}
+                    >
+                      {unreadCount}
+                      <span class="hidden @md:inline">unread</span>
+                    </ActivityPill>
+                  </div>
+                {/if}
+              </div>
+            {/if}
+          {/snippet}
 
-        {#snippet editor()}
-          <textarea
-            class={`${editorClass} tiptap w-full resize-none bg-transparent`}
-            aria-label="Reply editor"
-            value={options.draft ?? ""}
-            placeholder={editorPlaceholder}
-            rows={options.editorRows ?? (options.draft ? 2 : 1)}
-          ></textarea>
-        {/snippet}
+          {#snippet editor()}
+            <textarea
+              class={`${editorClass} tiptap w-full resize-none bg-transparent`}
+              aria-label="Reply editor"
+              value={options.draft ?? ""}
+              placeholder={options.placeholder ?? editorPlaceholder}
+              rows={options.editorRows ?? (options.draft ? 2 : 1)}
+            ></textarea>
+          {/snippet}
 
-        {#snippet actions()}
-          <CreateNewPostReplyActions
-            onSend={noop}
-            onAttachFile={noop}
-            onInsertEmoji={noop}
-            teamId="team-story-design"
-            readyToSend={options.draft !== undefined}
-            sendsOnEnter={false}
-            expanded={options.expanded ?? options.draft !== undefined}
-            canResolve={options.canResolve}
-          />
-        {/snippet}
-
-        {#snippet typing()}
-          {#if options.showTyping}
-            <TypingIndicator
-              members={TYPING_MEMBERS}
-              containerClass={`${POST_FLOATING_SURFACE_CLASS} w-fit max-w-full px-3 py-1`}
-              class="min-w-0 [&_.typing-item:not(.shimmer)]:shrink-0 [&_.shimmer]:min-w-0 [&_.shimmer]:truncate"
+          {#snippet actions()}
+            <CreateNewPostReplyActions
+              onSend={noop}
+              onAttachFile={noop}
+              onInsertEmoji={noop}
+              teamId="team-story-design"
+              readyToSend={options.draft !== undefined}
+              sendsOnEnter={false}
+              expanded={options.expanded ?? options.draft !== undefined}
+              canResolve={options.canResolve}
             />
-          {/if}
-        {/snippet}
-      </FloatingReplyComposer>
-    </WorkspaceEmojiPickerPlayground>
+          {/snippet}
+
+          {#snippet typing()}
+            {#if options.showTyping}
+              <TypingIndicator
+                members={TYPING_MEMBERS}
+                containerClass={`${POST_FLOATING_SURFACE_CLASS} w-fit max-w-full px-3 py-1`}
+                class="min-w-0 [&_.typing-item:not(.shimmer)]:shrink-0 [&_.shimmer]:min-w-0 [&_.shimmer]:truncate"
+              />
+            {/if}
+          {/snippet}
+        </FloatingReplyComposer>
+      </WorkspaceEmojiPickerPlayground>
+    </Tooltip.Provider>
   </div>
 {/snippet}
 
 {#snippet interactiveComposer()}
   <div class="contents [&>main]:contents">
-    <WorkspaceEmojiPickerPlayground>
-      <FloatingReplyComposer
-        bounds={MOBILE_BOUNDS}
-        targetLabel="Replying to post"
-        hasTarget={false}
-        expanded={interactiveExpanded}
-        onClearTarget={noop}
-        onNavigateTarget={noop}
-      >
-        {#snippet editor()}
-          <textarea
-            class={`${editorClass} tiptap w-full resize-none bg-transparent`}
-            aria-label="Reply editor"
-            bind:value={interactiveDraft}
-            placeholder={editorPlaceholder}
-            rows={interactiveDraft ? 2 : 1}
-            onfocus={() => (interactiveFocused = true)}
-            onblur={() => (interactiveFocused = false)}
-          ></textarea>
-        {/snippet}
-        {#snippet actions()}
-          <CreateNewPostReplyActions
-            onSend={noop}
-            onAttachFile={noop}
-            onInsertEmoji={noop}
-            teamId="team-story-design"
-            readyToSend={interactiveDraft.trim().length > 0}
-            sendsOnEnter={false}
-            expanded={interactiveExpanded}
-            bind:active={interactiveActionActive}
-            bind:resolveOnSend={interactiveResolveOnSend}
-            canResolve
-          />
-        {/snippet}
-        {#snippet typing()}
-          {null}
-        {/snippet}
-      </FloatingReplyComposer>
-    </WorkspaceEmojiPickerPlayground>
+    <Tooltip.Provider>
+      <WorkspaceEmojiPickerPlayground>
+        <FloatingReplyComposer
+          bounds={MOBILE_BOUNDS}
+          targetLabel="Replying to post"
+          hasTarget={false}
+          expanded={interactiveExpanded}
+          onClearTarget={noop}
+          onNavigateTarget={noop}
+        >
+          {#snippet editor()}
+            <textarea
+              class={`${editorClass} tiptap w-full resize-none bg-transparent`}
+              aria-label="Reply editor"
+              bind:value={interactiveDraft}
+              placeholder={editorPlaceholder}
+              rows={interactiveDraft ? 2 : 1}
+              onfocus={() => (interactiveFocused = true)}
+              onblur={() => (interactiveFocused = false)}
+            ></textarea>
+          {/snippet}
+          {#snippet actions()}
+            <CreateNewPostReplyActions
+              onSend={noop}
+              onAttachFile={noop}
+              onInsertEmoji={noop}
+              teamId="team-story-design"
+              readyToSend={interactiveDraft.trim().length > 0}
+              sendsOnEnter={false}
+              expanded={interactiveExpanded}
+              bind:active={interactiveActionActive}
+              bind:resolveOnSend={interactiveResolveOnSend}
+              canResolve
+            />
+          {/snippet}
+          {#snippet typing()}
+            {null}
+          {/snippet}
+        </FloatingReplyComposer>
+      </WorkspaceEmojiPickerPlayground>
+    </Tooltip.Provider>
   </div>
 {/snippet}
 
@@ -548,6 +559,100 @@
   >
     Post navigation
   </div>
+</Story>
+
+<Story asChild name="Agent thread empty">
+  {@render shell(
+    {
+      bounds: DESKTOP_BOUNDS,
+      targetLabel: "Replying to Reintersect’s thread",
+      targetName: "Reintersect",
+      hasTarget: true,
+      showNavigation: true,
+      unreadCount: 3,
+      placeholder: m.circles_reply_placeholder_agent_thread(),
+      targetHint: m.circles_reply_placeholder_agent_thread(),
+    },
+    "The placeholder says Reintersect reads every reply, with no extra row",
+  )}
+</Story>
+
+<Story asChild name="Agent thread without a model">
+  {@render shell(
+    {
+      bounds: DESKTOP_BOUNDS,
+      targetLabel: "Replying to Maya’s thread",
+      targetName: "Maya",
+      hasTarget: true,
+      showNavigation: true,
+      unreadCount: 3,
+      placeholder: m.circles_reply_placeholder_agent_thread_no_model(),
+      targetHint: m.circles_reply_placeholder_agent_thread_no_model(),
+    },
+    "Without a connected model the placeholder says a model is needed first",
+  )}
+</Story>
+
+<Story asChild name="Agent thread with a draft">
+  {@render shell(
+    {
+      bounds: DESKTOP_BOUNDS,
+      targetLabel: "Replying to Reintersect’s thread",
+      targetName: "Reintersect",
+      hasTarget: true,
+      showNavigation: true,
+      unreadCount: 3,
+      placeholder: m.circles_reply_placeholder_agent_thread(),
+      targetHint: m.circles_reply_placeholder_agent_thread(),
+      draft: "Can you also file the follow-up in Linear?",
+    },
+    "A typed draft hides the placeholder hint",
+  )}
+</Story>
+
+<Story asChild name="Agent thread empty (mobile)">
+  {@render shell(
+    {
+      bounds: MOBILE_BOUNDS,
+      targetLabel: "Replying to Reintersect’s thread",
+      targetName: "Reintersect",
+      hasTarget: true,
+      expanded: false,
+      showNavigation: true,
+      unreadCount: 3,
+      placeholder: m.circles_reply_placeholder_agent_thread(),
+      targetHint: m.circles_reply_placeholder_agent_thread(),
+    },
+    "The hint fits the compact mobile composer without changing its height",
+  )}
+</Story>
+
+<Story asChild name="Normal thread empty">
+  {@render shell(
+    {
+      bounds: DESKTOP_BOUNDS,
+      targetLabel: "Replying to Bruno’s thread",
+      targetName: "Bruno",
+      hasTarget: true,
+      showNavigation: true,
+      unreadCount: 3,
+    },
+    "A thread that doesn't belong to Reintersect keeps the ordinary placeholder",
+  )}
+</Story>
+
+<Story asChild name="Agent thread target loading">
+  {@render shell(
+    {
+      bounds: DESKTOP_BOUNDS,
+      targetLabel: "Replying to thread",
+      hasTarget: true,
+      targetPending: true,
+      showNavigation: true,
+      unreadCount: 3,
+    },
+    "While the thread loads the ordinary placeholder shows, and the hint follows once it arrives",
+  )}
 </Story>
 
 <Story asChild name="Bottom fade review (desktop)">

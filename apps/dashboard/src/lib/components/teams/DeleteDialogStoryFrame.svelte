@@ -5,15 +5,13 @@
   import { setContext } from "svelte";
   import { setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
-  import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import DeletePostDialog from "./DeletePostDialog.svelte";
 
   interface Props {
-    kind: "reply" | "conversation";
     viewerIsAuthor?: boolean;
   }
 
-  const { kind, viewerIsAuthor = false }: Props = $props();
+  const { viewerIsAuthor = false }: Props = $props();
 
   const queryClient = new QueryClient();
   const session = { memberId: "member-story", orgId: "org-story", userId: "user-story" };
@@ -28,22 +26,12 @@
 
 <QueryClientProvider client={queryClient}>
   <div class="min-h-72 bg-background p-6 text-foreground">
-    {#if kind === "reply"}
-      <DeleteReplyDialog
-        bind:open
-        replyId="reply-story"
-        {authorId}
-        authorName="Ana Lima"
-        onDeleted={() => undefined}
-      />
-    {:else}
-      <DeletePostDialog
-        bind:open
-        postId="post-story"
-        teamSlug="design"
-        {authorId}
-        authorName="Ana Lima"
-      />
-    {/if}
+    <DeletePostDialog
+      bind:open
+      postId="post-story"
+      teamSlug="design"
+      {authorId}
+      authorName="Ana Lima"
+    />
   </div>
 </QueryClientProvider>

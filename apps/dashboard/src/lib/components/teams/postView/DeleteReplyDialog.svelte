@@ -1,30 +1,47 @@
 <script lang="ts">
+  import type { JSONContent } from "@tiptap/core";
+  import type { ConversationEventReply } from "$lib/components/teams/postView/types";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
+  import { findAgentBlocks } from "@reintersect/tiptap/isomorphic";
   import { AlertDialog } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useRowSync, useZeroMutation } from "$lib/components/zero";
-  import { isOwnedBy } from "$lib/identity/actorIdentity";
+  import { actorIdentity, isOwnedBy } from "$lib/identity/actorIdentity";
+  import { useAgentNoun } from "$lib/preferences";
   import { commentEditKey, editDrafts } from "$lib/stores/editDrafts.svelte";
 
   interface Props {
     open: boolean;
-    replyId: string;
-    authorId: string;
-    authorName: string;
+    reply: ConversationEventReply;
     onDeleted: () => void;
   }
 
-  let { open = $bindable(), replyId, authorId, authorName, onDeleted }: Props = $props();
+  let { open = $bindable(), reply, onDeleted }: Props = $props();
 
   const auth = useAuthContext();
-  const isAuthor = $derived(isOwnedBy(authorId, auth.memberId));
+  const agentNoun = useAgentNoun();
+
+  const isAuthor = $derived(isOwnedBy(reply.authorId, auth.memberId));
+  const author = $derived(actorIdentity(reply.author, { fallbackId: reply.authorId }));
+  const firstBlockKind = $derived(findAgentBlocks(reply.content as JSONContent)[0]?.kind);
+  const description = $derived.by(() => {
+    if (author.kind === "agent" && firstBlockKind === "run") {
+      return m.circles_delete_agent_reply_description_run({ noun: agentNoun.lower });
+    }
+    if (author.kind === "agent" && firstBlockKind === "decision") {
+      return m.circles_delete_agent_reply_description_decision();
+    }
+    if (author.kind === "agent") return m.circles_delete_agent_reply_description();
+    if (isAuthor) return m.circles_delete_reply_description_own();
+    return m.circles_delete_reply_description_other({ authorName: author.name });
+  });
 
   const rowSync = useRowSync();
 
   // svelte-ignore state_referenced_locally -- this prop identifies the row to refresh at initialization
-  rowSync?.refresh(replyId);
+  rowSync?.refresh(reply.id);
 
   const deleteReply = useZeroMutation(() => ({
     mutator: mutators.comment.delete,
@@ -42,9 +59,9 @@
   }));
 
   const handleDelete = () => {
-    if (deleteReply.isPendingFor(replyId)) return;
+    if (deleteReply.isPendingFor(reply.id)) return;
 
-    void deleteReply.mutate({ id: replyId });
+    void deleteReply.mutate({ id: reply.id });
   };
 </script>
 
@@ -52,13 +69,7 @@
   <AlertDialog.Content escapeKeydownBehavior={deleteReply.isPending ? "ignore" : "close"}>
     <AlertDialog.Header>
       <AlertDialog.Title>{m.common_feedback_are_you_absolutely_sure()}</AlertDialog.Title>
-      <AlertDialog.Description>
-        {#if isAuthor}
-          {m.circles_delete_reply_description_own()}
-        {:else}
-          {m.circles_delete_reply_description_other({ authorName })}
-        {/if}
-      </AlertDialog.Description>
+      <AlertDialog.Description>{description}</AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel disabled={deleteReply.isPending}

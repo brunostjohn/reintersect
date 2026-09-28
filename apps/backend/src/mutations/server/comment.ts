@@ -27,6 +27,8 @@ import {
   schedulePostMemoryExtraction,
   scheduleReplyMemoryRetraction,
 } from "#agentMemorySync";
+import { scheduleReplyAssistance } from "#circleAgent/schedule";
+import { circleAgentTrigger, rejectAgentBlock } from "#circleAgent/trigger";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCommentSync, schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
@@ -39,6 +41,18 @@ import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
 const TOP_COMMENTERS_LIMIT = 3;
+
+interface DeletedReply {
+  readonly authorId: string;
+  readonly triggeredByMemberId: string | null;
+}
+
+const replyDeletedBy = (reply: DeletedReply, memberId: string) => {
+  if (reply.authorId === memberId) return "author";
+  if (reply.triggeredByMemberId === memberId) return "triggering_member";
+
+  return "circle_admin";
+};
 
 export const commentServerMutators = {
   markManyAsRead: defineServerEffectMutator(
@@ -131,7 +145,7 @@ export const commentServerMutators = {
         session.capture("message_board_post_comment_deleted", {
           comment_id: id,
           post_id: comment.postId,
-          deleted_by: comment.authorId === ctx.memberId ? "author" : "circle_admin",
+          deleted_by: replyDeletedBy(comment, ctx.memberId),
         }),
       );
       yield* defer(scheduleBindPostResources(comment.postId));
@@ -166,6 +180,8 @@ export const commentServerMutators = {
       const analytics = yield* AnalyticsService;
       const schedule = yield* BackgroundJobs;
       const activity = yield* RecentActivity;
+
+      yield* rejectAgentBlock(content);
 
       yield* lockPostMentionParticipants({
         sourcePostId: postId,
@@ -222,6 +238,33 @@ export const commentServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
+      const threadRoot = yield* Option.match(Option.fromNullable(repliesToId), {
+        onNone: () => Effect.succeedNone,
+        onSome: (rootId) =>
+          tx
+            .run(
+              builder.teamMessageBoardPostComment.where("id", "=", rootId).related("author").one(),
+            )
+            .pipe(
+              Effect.andThen(Option.fromNullable),
+              Effect.andThen((root) =>
+                Option.map(Option.fromNullable(root.author), (author) => ({
+                  id: root.id,
+                  authorKind: author.kind,
+                  content: root.content as JSONContent,
+                })),
+              ),
+              Effect.asSome,
+            ),
+      });
+      const trigger = circleAgentTrigger({
+        kind: "reply",
+        id,
+        authorKind: "member",
+        content,
+        threadRoot,
+      });
+
       const topCommenterCount = yield* tx
         .run(builder.teamMessageBoardPostTopCommenter.where("postId", "=", postId))
         .pipe(Effect.map((rows) => rows.length));
@@ -267,6 +310,10 @@ export const commentServerMutators = {
           post_id: postId,
           quote_count: quoteCount,
           video_moment_count: getMatchingNodes(content, "videoMoment").length,
+          ...Option.match(trigger, {
+            onNone: () => ({}),
+            onSome: ({ mode }) => ({ circle_agent_trigger: mode }),
+          }),
           $set_once: { first_comment_at: new Date() },
         }),
         scheduleActivation(activationEvent, userId),
@@ -275,10 +322,14 @@ export const commentServerMutators = {
       yield* schedulePostMemoryExtraction(postId).pipe(defer);
       yield* scheduleBindPostResources(postId).pipe(defer);
       yield* scheduleBindPostLinks({ postId, trigger: "reply" }).pipe(defer);
-      yield* scheduleAnswerReplyQuestion({ replyId: id, updatedAt: createdAt }).pipe(
-        defer,
-        Effect.when(() => looksLikeQuestion(plainText)),
-      );
+      yield* scheduleReplyAssistance({
+        trigger,
+        member: { memberId, orgId, userId },
+        postId,
+        replyId: id,
+        plainText,
+        updatedAt: createdAt,
+      }).pipe(defer);
       yield* defer(
         activity.record(memberId, {
           kind: "replyCreated",
@@ -325,6 +376,8 @@ export const commentServerMutators = {
       ctx: { memberId, ...restCtx },
     }) {
       const activity = yield* RecentActivity;
+
+      yield* rejectAgentBlock(content);
 
       const { comment } = yield* findLockedCommentPost({
         commentId: id,

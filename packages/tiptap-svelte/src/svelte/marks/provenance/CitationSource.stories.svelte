@@ -1,0 +1,102 @@
+<script module lang="ts">
+  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import CitationSource from "./CitationSource.svelte";
+
+  const QUOTE = "Ship the reply composer on Friday";
+  const CREATED_AT = 1_758_000_000_000;
+
+  const AUTHORS = {
+    "reply-member": {
+      id: "member-ada",
+      kind: "member" as const,
+      member: { id: "member-ada", user: { name: "Ada Lovelace", image: null } },
+    },
+    "reply-app": {
+      id: "app-linear",
+      kind: "app" as const,
+      appStream: { id: "stream-linear", name: "Linear sync" },
+    },
+    "reply-agent": { id: "reintersect", kind: "agent" as const, member: null },
+  };
+
+  const replyRow = (ref: keyof typeof AUTHORS) => ({
+    id: "post-1",
+    teamId: "circle-1",
+    comments: {
+      id: ref,
+      authorId: AUTHORS[ref].id,
+      author: AUTHORS[ref],
+      content: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: `${QUOTE} once QA signs off.` }] },
+        ],
+      },
+      createdAt: CREATED_AT,
+      editedAt: null,
+      repliesToId: null,
+    },
+  });
+
+  const viewFor = (args: unknown) => {
+    const ref = (args as { ref?: string } | undefined)?.ref;
+
+    if (ref === undefined) return { slug: "design" };
+    if (ref in AUTHORS) return replyRow(ref as keyof typeof AUTHORS);
+
+    return undefined;
+  };
+
+  const { Story } = defineMeta({
+    title: "Tiptap/Marks/Citation Source",
+    parameters: { layout: "fullscreen" },
+  });
+</script>
+
+<script lang="ts">
+  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
+  import { setContext } from "svelte";
+  import { setMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
+
+  setContext(ZERO_CONTEXT_KEY, {
+    clientID: "storybook",
+    context: { memberId: "member-story", orgId: "organization-story", userId: "user-story" },
+    current: {},
+    destroyView: () => undefined,
+    materialize: (_query: unknown, _refetch: unknown, _options: unknown, args: unknown) => ({
+      get current() {
+        return viewFor(args);
+      },
+      get details() {
+        return { type: "complete" };
+      },
+      destroy: () => undefined,
+      updateTTL: () => undefined,
+    }),
+  });
+  setMentionAdapter({
+    search: () => Promise.resolve([]),
+    imageResolver: (image) => image ?? undefined,
+  });
+</script>
+
+{#snippet source(ref: keyof typeof AUTHORS)}
+  <div
+    class="w-[min(calc(100vw-2rem),470px)] overflow-hidden rounded-xl border border-card-foreground/15 bg-primary-foreground p-1.5 text-primary"
+  >
+    <CitationSource kind="reply" {ref} quote={QUOTE} onNavigate={() => undefined} />
+  </div>
+{/snippet}
+
+{#snippet themed(ref: keyof typeof AUTHORS)}
+  <div class="grid grid-cols-1 lg:grid-cols-2">
+    <div class="bg-background p-8 text-foreground">{@render source(ref)}</div>
+    <div class="dark bg-background p-8 text-foreground">{@render source(ref)}</div>
+  </div>
+{/snippet}
+
+<Story name="Member author">{@render themed("reply-member")}</Story>
+
+<Story name="App author">{@render themed("reply-app")}</Story>
+
+<Story name="Agent author">{@render themed("reply-agent")}</Story>

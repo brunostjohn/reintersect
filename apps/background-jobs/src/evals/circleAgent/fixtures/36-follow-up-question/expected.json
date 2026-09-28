@@ -1,0 +1,6 @@
+{
+  "alsoAccept": ["StartRun"],
+  "category": "agent-follow-up",
+  "routing": "Reply",
+  "reason": "A direct follow-up to the agent's own answer."
+}

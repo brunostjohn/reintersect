@@ -24,6 +24,18 @@ export { PasteReferenceMenu } from "#svelte/editor/editorExtensions/pasteReferen
 export { parseReferencePaste } from "#svelte/editor/editorExtensions/referencePasteTarget.ts";
 export * from "#svelte/editor/suggestions/referencePasteMenu/index.ts";
 export { provideDecisionContext } from "#svelte/marks/provenance/decisionContext.ts";
+export {
+  AGENT_BLOCK_FRAME_CLASS,
+  AgentBlock,
+  type AgentBlockAdapter,
+  type AgentBlockBodyProps,
+  AgentBlockFallback,
+  AgentBlockFrame,
+  AgentBlockNode,
+  getAgentBlockAdapter,
+  setAgentBlockAdapter,
+  useOptionalAgentBlockAdapter,
+} from "#svelte/nodes/agentBlock/index.ts";
 export { default as InteractiveCodeBlock } from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
 export {
   type CustomEmojiAdapter,
@@ -137,6 +149,7 @@ export {
 export {
   DecisionMentionCard,
   getMentionDisplayLabel,
+  getMentionPinnedItems,
   getPostMentionDisplayLabel,
   InteractiveMention,
   isViewerTimeZone,
@@ -147,14 +160,19 @@ export {
   type MentionImageResolver,
   type MentionImageSrcsetResolver,
   type MentionLinkResolver,
+  type MentionPinnedItem,
+  type MentionPinnedItems,
   type MentionSearchFn,
   type MentionSearchOptions,
   MentionUnavailableCard,
+  matchPinnedItems,
   PersonMentionCard,
   PostMentionCard,
   ReplyMentionCard,
   setMentionAdapter,
+  setMentionPinnedItems,
   useMentionAdapter,
+  useOptionalMentionPinnedItems,
 } from "./nodes/mention";
 export { getQuoteNavigation, type QuoteNavigation, setQuoteNavigation } from "./nodes/quote";
 export {

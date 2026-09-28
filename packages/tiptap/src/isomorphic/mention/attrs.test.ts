@@ -6,6 +6,9 @@ import {
   makeMentionNode,
   mentionAttrsOption,
   personMentionNode,
+  REINTERSECT_MENTION_ID,
+  REINTERSECT_MENTION_TEXT,
+  reintersectMentionNode,
 } from "#isomorphic/mention/attrs.ts";
 
 describe("mention attr schemas", () => {
@@ -94,6 +97,54 @@ describe("mention attr schemas", () => {
       text: "Pricing rethink",
       emoji: null,
       contextLabel: "Shared with Growth",
+    });
+    expect(Option.isSome(mentionAttrsOption(node.attrs))).toBe(true);
+  });
+
+  it("decodes a Reintersect mention", () => {
+    const decoded = decodeMentionAttrs({
+      itemType: "reintersect",
+      id: REINTERSECT_MENTION_ID,
+      text: REINTERSECT_MENTION_TEXT,
+    });
+
+    expect(Either.isRight(decoded)).toBe(true);
+    if (Either.isRight(decoded)) {
+      expect(decoded.right).toEqual({
+        itemType: "reintersect",
+        id: "reintersect",
+        text: "Reintersect",
+        emoji: null,
+        contextLabel: null,
+      });
+    }
+  });
+
+  it("rejects a Reintersect mention with any other id", () => {
+    const rows = [
+      { itemType: "reintersect", id: "member-1", text: "Reintersect" },
+      { itemType: "reintersect", id: "Reintersect", text: "Reintersect" },
+      { itemType: "reintersect", id: "", text: "Reintersect" },
+      { itemType: "reintersect", text: "Reintersect" },
+    ];
+
+    for (const row of rows) {
+      expect(Either.isLeft(decodeMentionAttrs(row))).toBe(true);
+    }
+  });
+
+  it("builds the Reintersect mention node", () => {
+    const node = reintersectMentionNode();
+
+    expect(node).toEqual({
+      type: "mention",
+      attrs: {
+        itemType: "reintersect",
+        id: "reintersect",
+        text: "Reintersect",
+        emoji: null,
+        contextLabel: null,
+      },
     });
     expect(Option.isSome(mentionAttrsOption(node.attrs))).toBe(true);
   });

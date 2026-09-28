@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { CIRCLE_AGENT_ACTOR_ID, CIRCLE_AGENT_DISPLAY_NAME } from "@reintersect/effect/schema";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect } from "effect";
 import { toReintersectAuthor, toReintersectReply } from "#public/dto";
@@ -91,6 +92,89 @@ describe("public document responses", () => {
         avatarUrl: "https://example.com/bot.png",
         appStream: { id: "stream-id", name: "GitHub" },
       });
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("describes agent replies and returns their mentions and blocks verbatim", () =>
+    Effect.gen(function* () {
+      const createdAt = new Date("2026-09-27T12:00:00.000Z");
+      const content = {
+        content: [
+          {
+            content: [
+              {
+                attrs: {
+                  contextLabel: null,
+                  emoji: null,
+                  id: CIRCLE_AGENT_ACTOR_ID,
+                  itemType: "reintersect",
+                  text: CIRCLE_AGENT_DISPLAY_NAME,
+                },
+                type: "mention",
+              },
+              { text: " started a run", type: "text" },
+            ],
+            type: "paragraph",
+          },
+          { attrs: { id: "agent-conversation-id", kind: "run" }, type: "agentBlock" },
+        ],
+        type: "doc",
+      };
+      const reply = yield* toReintersectReply({
+        author: {
+          id: CIRCLE_AGENT_ACTOR_ID,
+          kind: "agent",
+          displayName: null,
+          avatarUrl: null,
+          member: null,
+          appStream: null,
+        },
+        authorId: CIRCLE_AGENT_ACTOR_ID,
+        content,
+        createdAt,
+        id: "reply-id",
+        postId: "conversation-id",
+        repliesToId: null,
+        updatedAt: createdAt,
+      });
+
+      expect(reply.author).toEqual({
+        id: CIRCLE_AGENT_ACTOR_ID,
+        kind: "agent",
+        displayName: CIRCLE_AGENT_DISPLAY_NAME,
+        avatarUrl: null,
+        appStream: null,
+      });
+      expect(reply.content).toEqual(content);
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("returns a decision block in a stored reply", () =>
+    Effect.gen(function* () {
+      const createdAt = new Date("2026-09-27T12:00:00.000Z");
+      const content = {
+        content: [{ attrs: { id: "decision-run-id", kind: "decision" }, type: "agentBlock" }],
+        type: "doc",
+      };
+      const reply = yield* toReintersectReply({
+        author: {
+          id: CIRCLE_AGENT_ACTOR_ID,
+          kind: "agent",
+          displayName: null,
+          avatarUrl: null,
+          member: null,
+          appStream: null,
+        },
+        authorId: CIRCLE_AGENT_ACTOR_ID,
+        content,
+        createdAt,
+        id: "reply-id",
+        postId: "conversation-id",
+        repliesToId: null,
+        updatedAt: createdAt,
+      });
+
+      expect(reply.content).toEqual(content);
     }).pipe(Effect.provide(S3TestLayer)),
   );
 });

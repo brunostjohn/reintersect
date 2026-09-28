@@ -1,0 +1,6 @@
+{
+  "alsoAccept": [],
+  "category": "plain-question",
+  "routing": "Reply",
+  "reason": "The thread in front of it holds the answer."
+}

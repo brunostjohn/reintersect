@@ -2,7 +2,8 @@
   import type { AppAvatar } from "$lib/identity/actorIdentity";
   import type { ReplySearchResult, SearchResult } from "$lib/search/types";
   import { m } from "@reintersect/copy/messages";
-  import { AppChip, AppStreamAvatar } from "$lib/components/identity";
+  import { ReintersectMarkAvatar } from "@reintersect/ui";
+  import { AgentChip, AppChip, AppStreamAvatar } from "$lib/components/identity";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { usePostPrefetchIntent } from "$lib/prefetches/usePostPrefetch.svelte";
   import PaletteRow from "./PaletteRow.svelte";
@@ -24,7 +25,9 @@
 
 <PaletteRow {result} {onSelect} framed={false} {@attach prefetch.intent}>
   {#snippet leading()}
-    {#if result.author?.kind === "app"}
+    {#if result.author?.kind === "agent"}
+      <ReintersectMarkAvatar class="size-8" />
+    {:else if result.author?.kind === "app"}
       <AppStreamAvatar avatar={appAvatar} class="size-8" />
     {:else}
       <AvatarWrapper
@@ -49,6 +52,8 @@
       {result.author.name}
       {#if result.author.kind === "app"}
         <AppChip class="align-middle" />
+      {:else if result.author.kind === "agent"}
+        <AgentChip class="align-middle" />
       {/if}
       {m.palette_row_reply_byline_suffix({ circle })}
     {:else}

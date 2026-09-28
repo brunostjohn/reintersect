@@ -4,6 +4,7 @@
   import { m } from "@reintersect/copy/messages";
   import {
     hasActiveVideoUploads,
+    setAgentBlockAdapter,
     setCustomEmojiAdapter,
     setMentionAdapter,
     setRichContentActionRegistry,
@@ -20,6 +21,8 @@
   import { analytics } from "$lib/analytics";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import AgentReplyDecisionBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte";
+  import AgentReplyRunBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
   import { CustomEmojiStore } from "$lib/customEmoji";
@@ -180,6 +183,8 @@
     });
   setCustomEmojiAdapter(customEmoji);
 
+  setAgentBlockAdapter({ Run: AgentReplyRunBlock, Decision: AgentReplyDecisionBlock });
+
   setMentionAdapter({
     conversationMentions: {
       get enabled() {
@@ -231,6 +236,8 @@
     imageSrcsetResolver: buildAvatarSrcset,
     toolkitLogoResolver: toolkitLogoUrl,
     onSelect: (item, query) => {
+      if (item.type === "reintersect") return;
+
       z.tryMutate(
         mutators.searches.create({
           id: createId(),

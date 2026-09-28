@@ -1,0 +1,6 @@
+{
+  "alsoAccept": [],
+  "category": "decide",
+  "routing": "StartDecision",
+  "reason": "An explicit ask to decide with decisions on."
+}

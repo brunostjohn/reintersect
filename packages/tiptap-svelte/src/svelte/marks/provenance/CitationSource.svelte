@@ -35,6 +35,7 @@
     actorDisplayName(source?.author, m.editor_provenance_unknown_author()),
   );
   const authorIsApp = $derived(source?.author?.kind === "app");
+  const authorIsAgent = $derived(source?.author?.kind === "agent");
 
   const collapse = (value: string) => value.replace(/\s+/gu, " ").trim();
   const body = $derived(
@@ -91,6 +92,7 @@
       name={authorName}
       imageUrl={actorImageUrl(source?.author, { imageResolver, toolkitLogoResolver })}
       isApp={authorIsApp}
+      isAgent={authorIsAgent}
       class="size-5 shrink-0"
     />
     <div class="mb-px mt-1.5 w-px flex-1 bg-muted-foreground/35" aria-hidden="true"></div>

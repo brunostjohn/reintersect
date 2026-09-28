@@ -9,6 +9,7 @@ import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, Option, pipe, Schema } from "effect";
 import { AttachmentSummary, attachmentSummaries } from "#ai/tools/attachmentSummaries";
+import { readableCircleWhere } from "#ai/tools/audience";
 import {
   EntityId,
   formatActorName,
@@ -19,7 +20,6 @@ import {
 import { engageAppConversationOnAgentRead } from "#appStreams/engagement";
 import { decisionDocumentText } from "#decisions/decisionText";
 import { MemoryScheduling } from "#memory/scheduling";
-import { activeCircleWhere } from "#services/reintersectSearch/access";
 
 const PAGE_SIZE = 20;
 
@@ -203,11 +203,12 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
   const currentUser = yield* CurrentUser;
   const db = yield* PrismaService;
 
+  const circleWhere = yield* readableCircleWhere(currentUser);
   const conversation = yield* withSafeToolFailure(
     db.teamMessageBoardPost.findUnique({
       where: {
         id: conversationId,
-        team: activeCircleWhere(currentUser),
+        team: circleWhere,
       },
       select: {
         id: true,
@@ -362,7 +363,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
             where: {
               id: cursor,
               postId: conversationId,
-              post: { team: activeCircleWhere(currentUser) },
+              post: { team: circleWhere },
             },
             select: { id: true },
           }),
@@ -389,7 +390,7 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
     db.teamMessageBoardPostComment.findMany({
       where: {
         postId: conversationId,
-        post: { team: activeCircleWhere(currentUser) },
+        post: { team: circleWhere },
       },
       select: REPLY_SELECT,
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],

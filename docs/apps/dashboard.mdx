@@ -1721,6 +1721,12 @@ trip. `zero-mutations` lists destructive confirms as a case for `settlement: "au
 `DeleteCircleModal` already deletes a whole Circle this way, including its `goto`, so the house
 pattern covers it. The same dialog serves the agents list and the sidebar, whose `onDeleted` navigates
 away when the open conversation is the one deleted.
+
+A Reintersect reply's run block (`agentReplyBlocks/AgentReplyRunBlock.svelte`) renders this same
+card from `queries.ai.executionPreview`, so the reply and the Agents list never drift. It hosts its
+own `DeleteConversationDialog` for the card's Delete item and passes the card's optional `live`
+prop from the rich-content adapter. With `live` false the card starts no stream watcher, ticking
+timer, prefetch intent, or beam; `AgentRunsBlock` leaves it at its default of `true`.
 The card sits inside the post's own context-menu area, so it wraps its `Root` in a `contents` div
 that stops `contextmenu` propagating. See [`@reintersect/ui`](/packages/ui) for why the outer menu
 otherwise wins. Stop reuses `useGenerationControl`, whose `chat` input is optional so a queued run

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { documentNode, textParagraphNode } from "#isomorphic/contentBuilders.ts";
 import {
+  AGENT_BLOCK_BODY_HEIGHT,
+  AGENT_BLOCK_GAP,
   DESKTOP_REGIME,
   estimateBlockHeight,
   PHONE_REGIME,
@@ -14,6 +16,28 @@ describe("estimateBlockHeight", () => {
 
     expect(estimateBlockHeight(block, DESKTOP_REGIME)).toBe(REFERENCE_BLOCK_HEIGHT);
     expect(estimateBlockHeight(block, PHONE_REGIME)).toBe(REFERENCE_BLOCK_HEIGHT);
+  });
+
+  it.each(["run", "decision"] as const)(
+    "sizes a %s agent block by kind and adds the gap only after another block",
+    (kind) => {
+      const block = { type: "agentBlock", attrs: { kind, id: "target-1" } };
+
+      expect(estimateBlockHeight(block, DESKTOP_REGIME, { first: true })).toBe(
+        AGENT_BLOCK_BODY_HEIGHT[kind],
+      );
+      expect(estimateBlockHeight(block, PHONE_REGIME)).toBe(
+        AGENT_BLOCK_BODY_HEIGHT[kind] + AGENT_BLOCK_GAP,
+      );
+    },
+  );
+
+  it("falls back to the run height for an agent block whose attrs do not decode", () => {
+    const block = { type: "agentBlock", attrs: { kind: "memo", id: "" } };
+
+    expect(estimateBlockHeight(block, DESKTOP_REGIME, { first: true })).toBe(
+      AGENT_BLOCK_BODY_HEIGHT.run,
+    );
   });
 
   it("grows a paragraph by whole lines as text exceeds the column width", () => {

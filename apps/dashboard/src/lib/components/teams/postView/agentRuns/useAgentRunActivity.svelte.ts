@@ -23,12 +23,19 @@ import { useRunStreamWatch } from "./runStreamWatcher.svelte";
 
 const STARTING_LINE = { text: m.circles_run_starting(), key: "starting" };
 
-export const useAgentRunActivity = (getRun: () => AgentRunActivityInput) => {
+interface UseAgentRunActivityOptions {
+  live?: () => boolean;
+}
+
+export const useAgentRunActivity = (
+  getRun: () => AgentRunActivityInput,
+  { live = () => true }: UseAgentRunActivityOptions = {},
+) => {
   const run = $derived(getRun());
   const zeroMessage = $derived(getLastAssistantMessage(run));
   const watch = useRunStreamWatch({
     conversationId: () => getRun().id,
-    ongoingStreamId: () => getRun().ongoingStreamId,
+    ongoingStreamId: () => (live() ? getRun().ongoingStreamId : null),
     seed: () => zeroMessage,
   });
   const message = $derived(watch.message ?? zeroMessage);
@@ -41,7 +48,7 @@ export const useAgentRunActivity = (getRun: () => AgentRunActivityInput) => {
   const outcome = $derived(turnActive ? undefined : getRunOutcome(message));
 
   $effect(() => {
-    if (!turnActive) return;
+    if (!(turnActive && live())) return;
 
     const scheduledFromMs = nowMs;
     const delayMs = untrack(() =>

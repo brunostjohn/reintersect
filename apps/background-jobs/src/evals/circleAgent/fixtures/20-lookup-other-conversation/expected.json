@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "The answer lives in another circle's conversation, found with one search.",
+  "minReads": 1
+}

@@ -131,11 +131,12 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
   const agentMemory = yield* AgentMemory;
 
   const organizationId = post.team.orgId;
+  const sourceEvents = Array.filter(events, ({ reply }) => reply?.author.kind !== "agent");
   const newContents = [
     ...(includePost
       ? [{ content: post.content, key: post.id, location: "Post" as const, locationId: post.id }]
       : []),
-    ...Array.filterMap(events, (event) =>
+    ...Array.filterMap(sourceEvents, (event) =>
       Option.map(Option.fromNullable(event.reply), (reply) => ({
         content: reply.content,
         key: event.id,
@@ -156,7 +157,7 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
     links: linksFor(links, post.id),
     post,
   });
-  const replies = yield* Effect.forEach(events, (event) =>
+  const replies = yield* Effect.forEach(sourceEvents, (event) =>
     replyEntry({
       attachments: attachmentsFor(attachments, event.id),
       event,
@@ -207,7 +208,7 @@ export const buildPostMemorySource = Effect.fn("memory.postSource")(function* ({
   const handleByMemberId = HashMap.fromIterable(
     Array.zipWith(memberHandles, activeMembers, (handle, member) => [member.id, handle] as const),
   );
-  const replyRows = Array.filterMap(events, ({ reply }) => Option.fromNullable(reply));
+  const replyRows = Array.filterMap(sourceEvents, ({ reply }) => Option.fromNullable(reply));
   const reactions = yield* loadPostMemoryReactions({
     handleByMemberId,
     memberIdentities: directory.memberIdentities,

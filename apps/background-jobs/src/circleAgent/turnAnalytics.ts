@@ -1,0 +1,125 @@
+import type { CircleAgentTurn } from "@reintersect/database/generatedClient";
+import type { CircleAgentTurnSummary } from "./turnRunTypes";
+import type { CircleAgentActionRecord } from "./turnTypes";
+import { PrismaService } from "@reintersect/database";
+import { AnalyticsService } from "@reintersect/effect/services";
+import { Array, Clock, Effect, Option } from "effect";
+import { listActions } from "./turnState";
+
+const MEMORY_TOOLKIT_SLUG = "memory";
+
+const UNKNOWN_TOOLKIT_SLUG = "unknown";
+
+export type CircleAgentAnalyticsTurn = Pick<
+  CircleAgentTurn,
+  "id" | "organizationId" | "postId" | "sourceReplyId" | "trigger" | "triggeredByMemberId"
+>;
+
+export interface CaptureCircleAgentTurnOptions {
+  readonly turn: CircleAgentAnalyticsTurn;
+  readonly circleId: string;
+  readonly summary: CircleAgentTurnSummary;
+  readonly startedAt: number;
+}
+
+const countWrites = (
+  actions: ReadonlyArray<CircleAgentActionRecord>,
+  kinds: ReadonlyArray<CircleAgentActionRecord["kind"]>,
+) =>
+  Array.length(
+    Array.filter(
+      actions,
+      (action) => action.effect === "write" && Array.contains(kinds, action.kind),
+    ),
+  );
+
+const toolkitSlug = (action: CircleAgentActionRecord) =>
+  action.kind === "connection"
+    ? Option.getOrElse(action.toolkit, () => UNKNOWN_TOOLKIT_SLUG)
+    : MEMORY_TOOLKIT_SLUG;
+
+const actionStatus = (status: CircleAgentActionRecord["status"]) =>
+  status === "started" ? "unknown" : status;
+
+interface CaptureTurnEventsOptions extends CaptureCircleAgentTurnOptions {
+  readonly userId: string;
+}
+
+const captureTurnEvents = Effect.fn("circleAgent.analytics.events")(function* ({
+  turn,
+  circleId,
+  summary,
+  startedAt,
+  userId,
+}: CaptureTurnEventsOptions) {
+  const analytics = yield* AnalyticsService;
+
+  const [actions, now] = yield* Effect.all([listActions(turn.id), Clock.currentTimeMillis]);
+  const session = analytics.forSubject({
+    circleId,
+    memberId: turn.triggeredByMemberId,
+    orgId: turn.organizationId,
+    userId,
+  });
+
+  yield* session.capture("circle_agent_turn_completed", {
+    turn_id: turn.id,
+    post_id: turn.postId,
+    source: turn.sourceReplyId === null ? "post" : "reply",
+    trigger: turn.trigger,
+    outcome: summary.outcome,
+    failure_reason: Option.getOrUndefined(summary.failureReason),
+    model_provider: Option.getOrUndefined(Option.map(summary.model, ({ provider }) => provider)),
+    step_count: Option.match(summary.model, { onNone: () => 0, onSome: ({ steps }) => steps }),
+    tool_call_count: Option.match(summary.model, {
+      onNone: () => 0,
+      onSome: ({ toolCalls }) => toolCalls,
+    }),
+    connection_action_count: countWrites(actions, ["connection"]),
+    memory_write_count: countWrites(actions, ["remember", "forget"]),
+    duration_ms: Math.max(0, now - startedAt),
+    connections_available: summary.connectionsAvailable,
+    $insert_id: `circle-agent-turn-${turn.id}`,
+  });
+
+  yield* Effect.forEach(
+    actions,
+    (action) =>
+      session.capture("circle_agent_action_taken", {
+        turn_id: turn.id,
+        post_id: turn.postId,
+        trigger: turn.trigger,
+        toolkit_slug: toolkitSlug(action),
+        effect: action.effect,
+        status: actionStatus(action.status),
+        $insert_id: `circle-agent-action-${action.id}`,
+      }),
+    { discard: true },
+  );
+});
+
+const captureCircleAgentTurn = Effect.fn("circleAgent.analytics.capture")(function* (
+  options: CaptureCircleAgentTurnOptions,
+) {
+  const db = yield* PrismaService;
+
+  const member = yield* db.member.findUnique({
+    where: { id: options.turn.triggeredByMemberId },
+    select: { userId: true },
+  });
+
+  yield* Option.match(Option.fromNullable(member), {
+    onNone: () => Effect.logWarning("Skipped circle agent analytics for a missing member"),
+    onSome: ({ userId }) => captureTurnEvents({ ...options, userId }),
+  });
+});
+
+export const recordCircleAgentTurnAnalytics = (options: CaptureCircleAgentTurnOptions) =>
+  captureCircleAgentTurn(options).pipe(
+    Effect.catchAllCause((cause) =>
+      Effect.logWarning("Could not capture circle agent turn analytics", {
+        cause,
+        turnId: options.turn.id,
+      }),
+    ),
+  );

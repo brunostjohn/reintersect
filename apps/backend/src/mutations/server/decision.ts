@@ -1,7 +1,6 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
-import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { defer, logAndIgnoreFailure } from "@reintersect/effect/utils";
+import { defer } from "@reintersect/effect/utils";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import {
   DecideArgsSchema,
@@ -9,7 +8,8 @@ import {
   decisionClientMutators,
   RemoveDecisionArgsSchema,
 } from "@reintersect/zero/mutations";
-import { Clock, Effect, Option } from "effect";
+import { failUnscheduledDecisionRun } from "@reintersect/zero/server";
+import { Effect, Option } from "effect";
 import { schedulePostDecisionSync, schedulePostSync } from "#meilisearchSync";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
@@ -21,7 +21,6 @@ export const decisionServerMutators = {
       ctx,
     }) {
       const schedule = yield* BackgroundJobs;
-      const db = yield* PrismaService;
       const analytics = yield* AnalyticsService;
 
       const validatedResolutionNote = yield* Option.fromNullable(resolutionNote).pipe(
@@ -48,39 +47,7 @@ export const decisionServerMutators = {
         idempotencyKey: `${decisionRunId}-gather`,
         attempts: 3,
         backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
-      }).pipe(
-        Effect.tapError(() =>
-          Effect.gen(function* () {
-            const failedAt = yield* Clock.currentTimeMillis;
-            const failed = yield* db.teamMessageBoardPostDecisionRun.updateMany({
-              where: {
-                id: decisionRunId,
-                status: "queued",
-                post: { latestDecisionRunId: decisionRunId },
-              },
-              data: {
-                status: "failed",
-                failureReason: "We couldn't start this decision. Try again in a moment.",
-                completedAt: new Date(failedAt),
-              },
-            });
-
-            if (failed.count > 0) {
-              return;
-            }
-
-            yield* db.teamMessageBoardPostDecisionRun.updateMany({
-              where: { id: decisionRunId, status: "queued" },
-              data: { status: "superseded", completedAt: new Date(failedAt) },
-            });
-          }).pipe(
-            logAndIgnoreFailure({
-              label: "decision.decide.scheduleCleanup",
-              context: { decisionRunId },
-            }),
-          ),
-        ),
-      );
+      }).pipe(Effect.tapError(() => failUnscheduledDecisionRun(decisionRunId)));
 
       yield* defer(
         session.capture("decision_requested", {

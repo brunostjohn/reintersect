@@ -34,14 +34,20 @@
     postId: string;
     teamId: string;
     onDelete: (conversationId: string) => void;
+    live?: boolean;
+    surface?: "post" | "reply";
   }
 
-  const { run, postId, teamId, onDelete }: Props = $props();
+  const { run, postId, teamId, onDelete, live = true, surface = "post" }: Props = $props();
 
   const agentNoun = useAgentNoun();
 
-  const prefetch = useAgentConversationPrefetchIntent(() => ({ id: run.id, originPostId: postId }));
-  const activity = useAgentRunActivity(() => run);
+  const prefetch = useAgentConversationPrefetchIntent(() => ({
+    id: run.id,
+    originPostId: postId,
+    enabled: live,
+  }));
+  const activity = useAgentRunActivity(() => run, { live: () => live });
   const generation = useGenerationControl(() => ({
     chat: activity.watch.chat,
     stopLocal: activity.watch.stopReading,
@@ -62,13 +68,21 @@
   const HOVER_UNLESS_MENU =
     "[@media(hover:hover){&:hover:not(:has([data-run-menu]:hover))}]:bg-muted/40";
 
+  const POST_ROW_STATE = {
+    active: "bg-card",
+    idle: "group-data-[runs-active]/runs:bg-card/60 group-data-[runs-active]/runs:backdrop-blur-md",
+  };
+
+  const REPLY_ROW_STATE = "";
+
+  const postRowState = $derived(activity.turnActive ? POST_ROW_STATE.active : POST_ROW_STATE.idle);
+  const rowState = $derived(surface === "reply" ? REPLY_ROW_STATE : postRowState);
+
   const rowClass = $derived(
     cn(
       "relative flex items-center gap-2 rounded-lg border border-border px-2.5 py-2 transition-colors",
       HOVER_UNLESS_MENU,
-      activity.turnActive
-        ? "bg-card"
-        : "group-data-[runs-active]/runs:bg-card/60 group-data-[runs-active]/runs:backdrop-blur-md",
+      rowState,
     ),
   );
 </script>
@@ -81,7 +95,7 @@
       data-run-phase={activity.phase}
       data-run-outcome={activity.outcome?.kind}
       title={[ownerName, modelName].filter(Boolean).join(" · ")}
-      {@attach prefetch.intent}
+      {@attach live ? prefetch.intent : undefined}
       {...testIdProps("agentRunCard")}
     >
       <AgentAvatar
@@ -103,6 +117,7 @@
         labelKey={activity.line.key}
         elapsed={activity.elapsed}
         outcome={activity.outcome}
+        {surface}
         class="flex-1 mr-auto w-full"
       />
 
@@ -155,7 +170,7 @@
         size="pulse-outside"
         colorVariant="ocean"
         theme="auto"
-        active={activity.turnActive}
+        active={activity.turnActive && live}
         anchorHue={blobatarHue(run.id)}
         hueRange={BEAM_HUE_RANGE_DEGREES}
         strength={0.85}

@@ -386,15 +386,15 @@ model SlackImportFile {
 }
 
 model SlackImportBookmark {
-  id              String      @id @default(cuid())
+  id              String        @id @default(cuid())
   importId        String
-  import          SlackImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  import          SlackImport   @relation(fields: [importId], references: [id], onDelete: Cascade)
   slackChannelId  String
   slackBookmarkId String
   teamBookmarkId  String?       @unique
   teamBookmark    TeamBookmark? @relation(fields: [teamBookmarkId], references: [id], onDelete: SetNull)
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   @@unique([importId, slackBookmarkId])
 }

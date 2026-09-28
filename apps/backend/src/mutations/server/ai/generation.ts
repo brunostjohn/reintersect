@@ -21,6 +21,7 @@ import {
   StartGenerationArgsSchema,
   stampSharedReply,
 } from "@reintersect/zero/mutations";
+import { acquireGenerationLock, withScheduleRollback } from "@reintersect/zero/server";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { commitMessageAttachments } from "./attachments.ts";
@@ -29,8 +30,6 @@ import {
   AttachableUserContentSchema,
   requiresContentOrAttachments,
 } from "./contentSchemas.ts";
-import { acquireGenerationLock } from "./generationLock.ts";
-import { withScheduleRollback } from "./scheduleGeneration.ts";
 
 const validateSelectableModel = (options: Parameters<typeof validateModelSelection>[0]) =>
   validateModelSelection(options).pipe(

@@ -12,6 +12,7 @@
   import { useSuggestionState } from "#svelte/editor/editorExtensions/suggestionState.svelte.ts";
   import SuggestionScrollArea from "#svelte/editor/suggestions/SuggestionScrollArea.svelte";
   import MentionVisual from "./MentionVisual.svelte";
+  import { useOptionalMentionPinnedItems } from "./pinnedItems";
   import { useMentionAdapter } from "./searchContext";
   import { highlightSubsequence, MentionSuggestionState } from "./suggestionState.svelte";
 
@@ -23,6 +24,7 @@
   const { conversationMentions, getDefaultItems, instant, onMentionInserted, onSelect, search } =
     useMentionAdapter();
   const suggestionState = useSuggestionState();
+  const pinned = useOptionalMentionPinnedItems();
 
   // null = "All". Tab cycles through these in order; the tabs are also clickable.
   const BASE_TABS: { label: string; value: Mentionable | null }[] = [
@@ -38,7 +40,7 @@
 
   const TABS = $derived(conversationMentions?.enabled ? [...BASE_TABS, AGENT_TAB] : BASE_TABS);
   const TYPE_CYCLE: (Mentionable | null)[] = $derived(TABS.map((tab) => tab.value));
-  const state = new MentionSuggestionState();
+  const state = new MentionSuggestionState({ pinned });
 
   // Flag the popup as open so the composer doesn't submit on Enter while open.
   $effect(() => {
@@ -61,6 +63,12 @@
     });
     onMentionInserted?.(item.type);
     onSelect?.(item, selectedQuery);
+
+    const pinnedItem = pinned?.items.find(
+      (candidate) => candidate.type === item.type && candidate.id === item.id,
+    );
+
+    if (pinnedItem) pinned?.onInserted?.(pinnedItem, "picked");
   };
 
   const selectActive = () => {
@@ -128,13 +136,8 @@
               </div>
             {/each}
           </div>
-        {:else if state.failed}
-          <div class="px-4 py-6 text-center">
-            <p class="text-sm font-medium">{m.common_feedback_search_unavailable()}</p>
-            <p class="text-muted-foreground mt-1 text-xs">
-              {m.common_feedback_keep_typing_or_try_again()}
-            </p>
-          </div>
+        {:else if state.failed && state.items.length === 0}
+          {@render searchUnavailable("px-4 py-6")}
         {:else}
           {#if state.items.length === 0}
             <Command.Empty class="px-4 py-7 text-center">
@@ -187,8 +190,20 @@
               </div>
             </Command.Item>
           {/each}
+          {#if state.failed}
+            {@render searchUnavailable("border-t border-border/60 mt-1 px-4 py-3")}
+          {/if}
         {/if}
       </Command.List>
     </SuggestionScrollArea>
   </Command.Root>
 </div>
+
+{#snippet searchUnavailable(className: string)}
+  <div class={cn("text-center", className)}>
+    <p class="text-sm font-medium">{m.common_feedback_search_unavailable()}</p>
+    <p class="text-muted-foreground mt-1 text-xs">
+      {m.common_feedback_keep_typing_or_try_again()}
+    </p>
+  </div>
+{/snippet}

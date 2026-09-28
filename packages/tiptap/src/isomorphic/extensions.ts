@@ -1,6 +1,7 @@
 import type { Extensions } from "@tiptap/core";
 import type { TiptapContentType } from "./contentTypes";
 import { StarterKit } from "@tiptap/starter-kit";
+import { AgentBlock } from "./agentBlock";
 import { CustomEmoji } from "./customEmoji";
 import { getDecisionDetailsExtensions } from "./decisionDetails";
 import { Emoji } from "./emoji";
@@ -88,11 +89,13 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
     options.type === "posts" || options.type === "comments"
       ? [ReferenceBlock().baseNodeCreate()]
       : [];
+  const agentBlockExtensions = options.type === "comments" ? [AgentBlock().baseNodeCreate()] : [];
   const textExtensions = [
     starterKit,
     Mention().baseNodeCreate(),
     ExternalReference().baseNodeCreate(),
     ...referenceBlockExtensions,
+    ...agentBlockExtensions,
     Emoji.configure(),
     CustomEmoji().baseNodeCreate(),
   ];

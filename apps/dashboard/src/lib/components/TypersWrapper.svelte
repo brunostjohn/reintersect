@@ -1,6 +1,8 @@
 <script lang="ts">
-  import type { TypingIndicatorMember } from "./TypingIndicator.svelte";
+  import type { TypingIndicatorAgent, TypingIndicatorMember } from "./TypingIndicator.svelte";
+  import { m } from "@reintersect/copy/messages";
   import { profileName } from "@reintersect/effect/clientUtils";
+  import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
   import { queries } from "@reintersect/zero";
   import { watch } from "runed";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
@@ -21,9 +23,19 @@
     dev && typers.length === 0 ? typingIndicatorDevTools.forcedMemberIds : typers,
   );
 
+  const memberTyperIds = $derived(activeTyperIds.filter((id) => id !== CIRCLE_AGENT_ACTOR_ID));
+  const agentTyping = $derived(activeTyperIds.includes(CIRCLE_AGENT_ACTOR_ID));
+  const agent = $derived<TypingIndicatorAgent>({
+    kind: "agent",
+    id: CIRCLE_AGENT_ACTOR_ID,
+    firstName: m.common_labels_reintersect(),
+    fullName: m.common_labels_reintersect(),
+    lastName: "",
+  });
+
   const membersQuery = useZeroQuery(() =>
-    activeTyperIds.length > 0
-      ? queries.people.typersMembers({ typers: activeTyperIds })
+    memberTyperIds.length > 0
+      ? queries.people.typersMembers({ typers: memberTyperIds })
       : undefined,
   );
 
@@ -34,6 +46,7 @@
       const { firstName, image, imageTransformedAt, lastName } = user;
       return [
         {
+          kind: "member" as const,
           fullName: profileName({ firstName, lastName }),
           firstName: firstName ?? "",
           id,
@@ -47,7 +60,7 @@
 
   watch.pre(
     [
-      () => activeTyperIds,
+      () => memberTyperIds,
       () => loadedMembers,
       () => membersQuery.complete,
       () => membersQuery.stale,
@@ -62,6 +75,8 @@
       });
     },
   );
+
+  const typingMembers = $derived(agentTyping ? [...members, agent] : members);
 </script>
 
-<TypingIndicator {members} class={className} {containerClass} />
+<TypingIndicator members={typingMembers} class={className} {containerClass} />

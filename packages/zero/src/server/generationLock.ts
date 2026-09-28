@@ -1,7 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { RedisClientService } from "@reintersect/effect/services";
-import { GenerationInProgressException } from "@reintersect/zero/effect/errors";
 import { Effect, Schedule } from "effect";
+import { GenerationInProgressException } from "#effect/errors";
 
 export const GENERATION_LOCK_RETRY_SCHEDULE = Schedule.spaced("250 millis").pipe(
   Schedule.jittered,

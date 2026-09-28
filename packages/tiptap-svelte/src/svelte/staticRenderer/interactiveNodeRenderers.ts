@@ -1,6 +1,7 @@
 import type { ComponentRenderConfig } from "@humanspeak/svelte-render";
 import type { Node } from "@tiptap/pm/model";
 import { createRender } from "@humanspeak/svelte-render";
+import AgentBlockNode from "#svelte/nodes/agentBlock/AgentBlockNode.svelte";
 import InteractiveCodeBlock from "#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte";
 import CustomEmojiNode from "#svelte/nodes/customEmoji/CustomEmojiNode.svelte";
 import ExternalReferenceNode from "#svelte/nodes/externalReference/ExternalReferenceNode.svelte";
@@ -38,6 +39,9 @@ export const interactiveNodeRenderers: Record<
   ),
   referenceBlock: createNodeViewRenderer(({ node }) =>
     createRender(ReferenceBlockNode, { ...node.attrs }),
+  ),
+  agentBlock: createNodeViewRenderer(({ node }) =>
+    createRender(AgentBlockNode, { kind: node.attrs.kind, id: node.attrs.id }),
   ),
   image: createNodeViewRenderer(({ node }) => createRender(ImageNode, { ...node.attrs })),
   codeBlock: createNodeViewRenderer(({ node }) =>

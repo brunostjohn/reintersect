@@ -21,6 +21,13 @@ describe("serializeAgentMention", () => {
     ).toBeUndefined();
   });
 
+  it("leaves a Reintersect mention to its plain label", () => {
+    expect(
+      serializeAgentMention({ itemType: "reintersect", id: "reintersect", label: "Reintersect" }),
+    ).toBeUndefined();
+    expect(toMentionable("reintersect")).toBeUndefined();
+  });
+
   it("does not accept an agent conversation coming back from the agent", () => {
     expect(toMentionable("agentConversation")).toBeUndefined();
     expect(toMentionable("conversation")).toBe("post");

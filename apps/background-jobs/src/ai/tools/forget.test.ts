@@ -2,9 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { Audience, ToolAudience } from "./audience";
 import { ForgetLive } from "./forget";
 import { MEMORY_POLICY_GUIDANCE } from "./memoryLib";
 
@@ -30,15 +31,38 @@ const MEMORY_ROW = {
   updatedAt: new Date("2026-09-14T10:00:00Z"),
 };
 
+const SCOPE_KEYS: Record<string, string> = {
+  "memory-1": "circle:circle-1",
+  "memory-workspace": `workspace:${USER.orgId}`,
+  "memory-own": `member:${USER.memberId}`,
+  "memory-other-circle": "circle:circle-2",
+};
+
+interface MemoryWhere {
+  readonly where: {
+    readonly id: string;
+    readonly organizationId: string;
+    readonly scopeKey: string;
+  };
+}
+
+const findMemoryInScope = ({ where }: MemoryWhere) =>
+  Effect.succeed(
+    where.organizationId === USER.orgId && SCOPE_KEYS[where.id] === where.scopeKey
+      ? { id: where.id }
+      : null,
+  );
+
 const makeStubs = (forgottenIds: ReadonlyArray<string>) => {
   const forget = vi.fn(() => Effect.succeed(forgottenIds));
   const capture = vi.fn(() => Effect.void);
   const findUnique = vi.fn(() => Effect.succeed(MEMORY_ROW));
+  const findFirst = vi.fn(findMemoryInScope);
   const scheduleMemorySync = vi.fn(() => Effect.void);
   const layer = Layer.mergeAll(
     Layer.succeed(CurrentUser, USER),
     Layer.succeed(AgentMemory, { forget } as never),
-    Layer.succeed(PrismaService, { agentMemory: { findUnique } } as never),
+    Layer.succeed(PrismaService, { agentMemory: { findFirst, findUnique } } as never),
     Layer.succeed(AnalyticsService, { forSubject: () => ({ capture }) } as never),
     Layer.succeed(SearchSyncScheduler, {
       schedulePostSync: () => Effect.void,
@@ -47,7 +71,7 @@ const makeStubs = (forgottenIds: ReadonlyArray<string>) => {
     } as never),
   );
 
-  return { capture, forget, layer, scheduleMemorySync };
+  return { capture, findFirst, forget, layer, scheduleMemorySync };
 };
 
 describe("Forget", () => {
@@ -98,6 +122,64 @@ describe("Forget", () => {
       const result = yield* ForgetLive({ memoryId: "memory-9" }).pipe(Effect.provide(layer));
 
       expect(result).toStrictEqual({ forgotten: false });
+      expect(capture).not.toHaveBeenCalled();
+      expect(scheduleMemorySync).not.toHaveBeenCalled();
+    }),
+  );
+});
+
+const IN_CIRCLE = Effect.provideService(
+  ToolAudience,
+  Audience.Circle({
+    allowedCircleIds: ["circle-1"],
+    circleId: "circle-1",
+    sourcePostId: "post-1",
+    sourceReplyId: Option.some("reply-1"),
+  }),
+);
+
+describe("Forget under a circle audience", () => {
+  it.effect("forgets a fact in the circle's scope as the member who asked", () =>
+    Effect.gen(function* () {
+      const { capture, forget, layer } = makeStubs(["memory-1"]);
+
+      const result = yield* ForgetLive({ memoryId: "memory-1" }).pipe(
+        IN_CIRCLE,
+        Effect.provide(layer),
+      );
+
+      expect(result).toStrictEqual({ forgotten: true });
+      expect(forget).toHaveBeenCalledWith(
+        expect.objectContaining({
+          memoryIds: ["memory-1"],
+          subject: USER,
+          surface: "circle_agent",
+        }),
+      );
+      expect(capture).toHaveBeenCalledWith(
+        "agent_memory_forgotten",
+        expect.objectContaining({ forget_surface: "circle_agent", scope_kind: "circle" }),
+      );
+    }),
+  );
+
+  it.effect("refuses a fact outside the circle's scope exactly like a missing one", () =>
+    Effect.gen(function* () {
+      const outside = ["memory-workspace", "memory-own", "memory-other-circle"];
+      const { capture, findFirst, forget, layer, scheduleMemorySync } = makeStubs([
+        ...outside,
+        "memory-missing",
+      ]);
+      const forgetInCircle = (memoryId: string) =>
+        ForgetLive({ memoryId }).pipe(IN_CIRCLE, Effect.provide(layer));
+
+      const missing = yield* forgetInCircle("memory-missing");
+      const refused = yield* Effect.forEach(outside, forgetInCircle);
+
+      expect(missing).toStrictEqual({ forgotten: false });
+      expect(refused).toStrictEqual(outside.map(() => missing));
+      expect(findFirst).toHaveBeenCalledTimes(outside.length + 1);
+      expect(forget).not.toHaveBeenCalled();
       expect(capture).not.toHaveBeenCalled();
       expect(scheduleMemorySync).not.toHaveBeenCalled();
     }),

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ActorIdentity } from "$lib/identity/actorIdentity";
+  import { ReintersectMarkAvatar } from "@reintersect/ui";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import AppStreamAvatar from "./AppStreamAvatar.svelte";
 
@@ -21,6 +22,8 @@
     {sizes}
     class={className}
   />
-{:else}
+{:else if identity.kind === "app" || identity.kind === "imported"}
   <AppStreamAvatar avatar={identity.avatar} class={className} />
+{:else}
+  <ReintersectMarkAvatar class={className} />
 {/if}

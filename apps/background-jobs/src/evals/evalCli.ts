@@ -16,6 +16,11 @@ import { Array, Effect, Layer, Option, pipe, Schema } from "effect";
 import { OpenRouterLive } from "#ai";
 import { EvalBenchmarkLive, type WithBenchmarkRequirements } from "#evals/benchmarkLayer";
 import {
+  CIRCLE_AGENT_EVAL_USAGE,
+  circleAgentCommandWithoutModel,
+  circleAgentCommandWithSubscription,
+} from "#evals/circleAgent/commands/cli";
+import {
   DECISIONS_EVAL_USAGE,
   decisionsCommandWithModel,
   decisionsCommandWithoutModel,
@@ -115,6 +120,14 @@ const domains: readonly EvalDomain[] = [
     withoutModel: slackCommandWithoutModel,
     withModel: slackCommandWithModel,
     withSubscription: () => Option.none(),
+    withBenchmark: () => Option.none(),
+  },
+  {
+    name: "circle-agent",
+    usage: CIRCLE_AGENT_EVAL_USAGE,
+    withoutModel: circleAgentCommandWithoutModel,
+    withModel: () => Option.none(),
+    withSubscription: circleAgentCommandWithSubscription,
     withBenchmark: () => Option.none(),
   },
 ];

@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "small-action",
+  "routing": "Reply",
+  "reason": "One change to a named issue.",
+  "connectionChanges": 1
+}

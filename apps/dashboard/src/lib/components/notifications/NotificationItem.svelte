@@ -30,7 +30,15 @@
   import Briefcase from "@lucide/svelte/icons/briefcase";
   import Ellipsis from "@lucide/svelte/icons/ellipsis";
   import { m } from "@reintersect/copy/messages";
-  import { Button, ContextMenu, cn, Dropdown, FacehashAvatar, mergeProps } from "@reintersect/ui";
+  import {
+    Button,
+    ContextMenu,
+    cn,
+    Dropdown,
+    FacehashAvatar,
+    mergeProps,
+    ReintersectMarkAvatar,
+  } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { untrack } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
@@ -197,7 +205,12 @@
           class="h-10 min-h-10 w-10 min-w-10 xl:h-12 xl:min-h-12 xl:w-12 xl:min-w-12"
         />
       {:else if notificationVisual.notificationAvatar || primaryReplyAuthor}
-        {#if primaryReplyAuthor?.kind === "app"}
+        {#if primaryReplyAuthor?.kind === "agent"}
+          <ReintersectMarkAvatar
+            label={primaryReplyAuthor.name}
+            class="size-10 min-h-10 min-w-10 xl:size-12 xl:min-h-12 xl:min-w-12"
+          />
+        {:else if primaryReplyAuthor?.kind === "app"}
           <AppStreamAvatar
             avatar={toAppAvatar(notificationVisual.notificationAvatar ?? primaryReplyAuthor.avatar)}
             class="size-10 xl:size-12"

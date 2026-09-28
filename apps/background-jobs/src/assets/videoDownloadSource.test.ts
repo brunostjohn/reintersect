@@ -31,6 +31,7 @@ const PENDING_VIDEO: NonNullable<AccessibleAsset["videoAsset"]> = {
 const videoUpload = (overrides: Partial<AccessibleAsset>): AccessibleAsset => ({
   id: "asset-1",
   fileName: "Demo take.mov",
+  memberId: "member-1",
   mimeType: "video/quicktime",
   fileSize: 3,
   width: null,

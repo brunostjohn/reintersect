@@ -32,6 +32,18 @@
   <ReplyDropdownContentsPlayground authored={false} circleRole="owner" />
 </Story>
 
+<Story name="Agent reply as the triggering member">
+  <ReplyDropdownContentsPlayground agentTriggeredBy="viewer" />
+</Story>
+
+<Story name="Agent reply as a circle admin">
+  <ReplyDropdownContentsPlayground agentTriggeredBy="other" circleRole="admin" />
+</Story>
+
+<Story name="Agent reply as another member">
+  <ReplyDropdownContentsPlayground agentTriggeredBy="other" />
+</Story>
+
 <Story name="Loading">
   <ReplyDropdownContentsPlayground authored={false} circleRole="admin" state="loading" />
 </Story>

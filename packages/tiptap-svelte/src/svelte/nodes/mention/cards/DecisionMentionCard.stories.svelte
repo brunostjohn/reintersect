@@ -45,7 +45,58 @@
   };
   const openDecision = () => undefined;
   const openCurrent = () => undefined;
+
+  const THREAD_SURFACE =
+    "bg-muted/50 p-6 text-foreground [--thread-edge:color-mix(in_srgb,theme(colors.card.foreground)_15%,transparent)] [--thread-surface:color-mix(in_srgb,theme(colors.muted.DEFAULT)_50%,theme(colors.background))]";
+  const INLINE_FRAME =
+    "w-[440px] max-w-full overflow-hidden rounded-xl border border-[color:var(--thread-edge,hsl(var(--border)/0.7))] bg-[var(--thread-surface,hsl(var(--background)))]";
+  const INLINE_CONTRIBUTORS = [
+    { id: "austin", name: "Austin Powers" },
+    { id: "jane", name: "Jane Doe" },
+    { id: "sam", name: "Sam Rivera" },
+  ];
 </script>
+
+{#snippet inlineCard(status: "current" | "superseded" | "removed")}
+  <div class={INLINE_FRAME}>
+    <DecisionMentionCard
+      variant="inline"
+      {status}
+      title="Ship the migration behind a flag on Friday"
+      content={decisionContent}
+      {createdAt}
+      supersededAt={status === "superseded" ? supersededAt : null}
+      replyCount={14}
+      contributors={INLINE_CONTRIBUTORS}
+      currentResolverName="Austin"
+      onopen={openDecision}
+      oncurrent={openCurrent}
+    />
+  </div>
+{/snippet}
+
+{#snippet onThread(status: "current" | "superseded" | "removed")}
+  <div class="grid grid-cols-1 lg:grid-cols-2">
+    <div class="bg-background">
+      <div class={THREAD_SURFACE}>{@render inlineCard(status)}</div>
+    </div>
+    <div class="dark bg-background">
+      <div class={THREAD_SURFACE}>{@render inlineCard(status)}</div>
+    </div>
+  </div>
+{/snippet}
+
+<Story name="Inline current" parameters={{ layout: "fullscreen" }}>
+  {@render onThread("current")}
+</Story>
+
+<Story name="Inline superseded" parameters={{ layout: "fullscreen" }}>
+  {@render onThread("superseded")}
+</Story>
+
+<Story name="Inline removed" parameters={{ layout: "fullscreen" }}>
+  {@render onThread("removed")}
+</Story>
 
 <Story name="Current">
   <div

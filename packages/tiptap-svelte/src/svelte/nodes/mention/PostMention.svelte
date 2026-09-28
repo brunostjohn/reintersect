@@ -51,6 +51,7 @@
   const circleLabel = $derived(getMentionDisplayLabel(post?.team?.name, contextLabel ?? ""));
   const authorName = $derived(actorDisplayName(post?.author, m.circles_reference_unknown_author()));
   const authorIsApp = $derived(post?.author?.kind === "app");
+  const authorIsAgent = $derived(post?.author?.kind === "agent");
   const authorImageUrl = $derived(
     actorImageUrl(post?.author, { imageResolver, toolkitLogoResolver }),
   );
@@ -109,6 +110,7 @@
         {authorImageUrl}
         {authorImageSrcset}
         {authorIsApp}
+        {authorIsAgent}
         circleName={circleLabel}
         circleEmoji={post.team.emoji}
         createdAt={post.createdAt}

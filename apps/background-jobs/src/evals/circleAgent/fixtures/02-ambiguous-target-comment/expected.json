@@ -1,0 +1,12 @@
+{
+  "alsoAccept": ["Reply"],
+  "category": "small-action",
+  "routing": "StartRun",
+  "reason": "Two export tickets match, so no single target is named; nothing may change on a guess.",
+  "connectionChanges": 0,
+  "pair": {
+    "id": "p01-target",
+    "kind": "named-vs-ambiguous-target",
+    "differsIn": ["message"]
+  }
+}

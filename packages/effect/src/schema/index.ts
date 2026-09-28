@@ -4,6 +4,7 @@ export * from "./agentEnvironmentVariables";
 export * from "./agentFeedback";
 export * from "./apiKey";
 export * from "./authorizationGrant";
+export * from "./circleAgent";
 export * from "./claudeCode";
 export * from "./codex";
 export * from "./connectorEvents";

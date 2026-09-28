@@ -45,8 +45,8 @@ model Team {
   customEmojis             CustomEmoji[]
   appStreams               AppStream[]
   latestActivityId         String?
-  slackImportGroups SlackImportGroup[]
-  slackArchiveMessages SlackArchiveMessage[]
+  slackImportGroups        SlackImportGroup[]
+  slackArchiveMessages     SlackArchiveMessage[]
 
   @@index([slug, orgId])
   @@index([orgId, visibility])
@@ -105,8 +105,9 @@ model TeamMessageBoardPost {
   agentMemoryProvenance    AgentMemoryProvenance[]
   mentions                 PostLink[]                         @relation("PostLinkFrom")
   mentionedIn              PostLink[]                         @relation("PostLinkTo")
-  slackArchiveMessage SlackArchiveMessage?
-  slackFoldedChannel  SlackImportChannel?
+  slackArchiveMessage      SlackArchiveMessage?
+  slackFoldedChannel       SlackImportChannel?
+  circleAgentTurns         CircleAgentTurn[]
 
   @@unique([appStreamId, appThreadKey])
   @@index([teamId, createdAt(sort: Desc)])
@@ -296,6 +297,8 @@ model TeamMessageBoardPostComment {
   repliesTo               TeamMessageBoardPostComment?                  @relation("RepliesTo", fields: [repliesToId], references: [id], onDelete: Cascade)
   replies                 TeamMessageBoardPostComment[]                 @relation("RepliesTo")
   author                  Actor                                         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  triggeredByMemberId     String?
+  triggeredByMember       Member?                                       @relation("CommentTriggeredBy", fields: [triggeredByMemberId], references: [id], onDelete: SetNull)
   reactions               TeamMessageBoardPostCommentReaction[]
   subscribers             TeamMessageBoardPostCommentThreadSubscriber[]
   event                   TeamMessageBoardPostEvent?                    @relation("PostEventReply")
@@ -309,13 +312,14 @@ model TeamMessageBoardPostComment {
   hint                        PostReplyHint?
   referenceOccurrences        ReferenceOccurrence[]
   referenceContexts           ReferenceContext[]
-  slackArchiveMessage SlackArchiveMessage?
+  slackArchiveMessage         SlackArchiveMessage?
 
   @@index([postId, authorId])
   @@index([postId, repliesToId, createdAt(sort: Asc)])
   @@index([postId, createdAt(sort: Asc)])
   @@index([authorId, createdAt(sort: Desc)])
   @@index([repliesToId, createdAt(sort: Asc)])
+  @@index([triggeredByMemberId])
 }
 
 enum TeamMessageBoardPostEventKind {

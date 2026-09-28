@@ -4,6 +4,7 @@ import type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.t
 
 export type ExtensionType = TiptapContentType;
 export type TiptapFocusPosition = "start" | "end" | "all" | number | boolean;
+export type PlaceholderOption = string | (() => string);
 
 export interface TiptapConfig {
   /** Create-time only: changing the type requires recreating the controller. */
@@ -16,7 +17,7 @@ export interface TiptapConfig {
    */
   autofocus?: boolean | "start" | "end" | "all" | number;
   /** Create-time only. */
-  placeholder?: string;
+  placeholder?: PlaceholderOption;
   /** Create-time only. Classes for the editable element itself. */
   editorClass?: string;
   editorLabel?: string;

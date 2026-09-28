@@ -1,6 +1,9 @@
 <script module lang="ts">
+  import type { ReplySearchResult } from "$lib/search/types";
+  import { m } from "@reintersect/copy/messages";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { fn } from "storybook/test";
+  import { resultKey } from "$lib/search/types";
   import PaletteResultRow from "./PaletteResultRow.svelte";
   import PaletteRowStoryFrame from "./PaletteRowStoryFrame.svelte";
   import {
@@ -37,6 +40,15 @@
   });
 
   const onSelect = fn();
+
+  const STORY_AGENT_REPLY: ReplySearchResult = {
+    ...STORY_REPLY,
+    key: resultKey("reply", "reply-agent"),
+    id: "reply-agent",
+    title: "The deploy gate moved to Thursday, so the checklist needs one more owner.",
+    author: { kind: "agent", name: m.common_labels_reintersect(), avatarUrl: null },
+    snippet: undefined,
+  };
 </script>
 
 <Story asChild name="Conversation">
@@ -60,6 +72,12 @@
 <Story asChild name="App reply">
   <PaletteRowStoryFrame>
     <PaletteResultRow result={STORY_APP_REPLY} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Agent reply">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_AGENT_REPLY} {onSelect} />
   </PaletteRowStoryFrame>
 </Story>
 

@@ -1,5 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import type { PlaceholderOption } from "#svelte/editor/types.ts";
 import { m } from "@reintersect/copy/messages";
 import { EditorIdExtension, PasteCleanup } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -14,6 +15,7 @@ import { PasteImageLinks } from "#svelte/editor/editorExtensions/pasteImageLinks
 import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
 import { PasteReferenceMenu } from "#svelte/editor/editorExtensions/pasteReferenceMenu.ts";
 import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
+import { AgentBlock } from "#svelte/nodes/agentBlock/extension.ts";
 import { createCodeBlock } from "#svelte/nodes/codeBlock/extension.ts";
 import { CustomEmoji } from "#svelte/nodes/customEmoji/index.ts";
 import {
@@ -38,7 +40,7 @@ import { VideoMoment } from "#svelte/nodes/videoMoment/index.ts";
 import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
 
 export interface CommentsPresetConfig {
-  placeholder?: string;
+  placeholder?: PlaceholderOption;
   editorId?: string;
   onSend?: () => void;
   onEmptyEscape?: () => boolean;
@@ -70,7 +72,7 @@ export const getResolutionNotePreset = (
     }),
     SlashCommandExtension.configure({ contexts }),
     Placeholder.configure({
-      placeholder: () => placeholder,
+      placeholder: () => (typeof placeholder === "function" ? placeholder() : placeholder),
     }),
     richTextStarterKit(),
     PasteMarkdown,
@@ -111,6 +113,7 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
     PasteImageLinks.configure({ adapter: getImageLinkAdapter(contexts) }),
     Image.configure({ contexts }),
     VideoMoment.configure({ contexts }),
+    AgentBlock.configure({ contexts }),
     ...(allowUploads
       ? [
           FileNode.configure({ contexts }),

@@ -4,10 +4,11 @@ import { AgentMemory } from "@reintersect/agent-memory";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
-import { Effect, Ref, Schema } from "effect";
+import { Array, Effect, Ref, Schema } from "effect";
 import { promptMemoryText } from "#ai/prompts/index";
 import { AgentConversationContext, appendMemoryIds } from "#ai/tools/conversationContext";
 import { ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
+import { memoryAudience } from "#ai/tools/memoryAudience";
 import {
   MemoryFactOutput,
   MemoryRelationOutput,
@@ -59,7 +60,8 @@ export const FindPeopleLive = Effect.fn("ai.FindPeopleLive")(function* ({
   const agentMemory = yield* AgentMemory;
   const { memory } = yield* AgentConversationContext;
 
-  const scopes = yield* Ref.get(memory.allowedScopes);
+  const audience = yield* memoryAudience;
+  const scopes = Array.filter(yield* Ref.get(memory.allowedScopes), audience.allows);
 
   if (scopes.length === 0) return { people: [] };
 
@@ -84,7 +86,13 @@ export const FindPeopleLive = Effect.fn("ai.FindPeopleLive")(function* ({
       name: promptMemoryText(redactSecrets(name, memory.sensitiveValues)),
       memberId: memberId ?? undefined,
       member,
-      facts: facts.map((fact) => toMemoryFactOutput(fact, memory.sensitiveValues)),
+      facts: facts.map((fact) =>
+        toMemoryFactOutput({
+          fact,
+          sensitiveValues: memory.sensitiveValues,
+          sources: audience.sources,
+        }),
+      ),
       relations: relations.map((relation) =>
         toMemoryRelationOutput(relation, memory.sensitiveValues),
       ),

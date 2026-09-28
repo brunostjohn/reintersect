@@ -173,4 +173,55 @@ describe("buildSearchQueries", () => {
     expect(partQuery).toHaveProperty("distinct", "fileUploadId");
     expect(assetQuery).not.toHaveProperty("distinct");
   });
+
+  it("builds the same queries with member files on as with the flag omitted", () => {
+    const options = {
+      circleIds: ["circle-1"],
+      keywordOnly: false,
+      kinds: ["file", "conversation", "person"] as const,
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "launch",
+    };
+
+    expect(buildSearchQueries({ ...options, memberFiles: true })).toStrictEqual(
+      buildSearchQueries(options),
+    );
+  });
+
+  it("limits files to circle attachments when member files are off", () => {
+    const queries = buildSearchQueries({
+      circleIds: ["circle-1", "circle-2"],
+      keywordOnly: true,
+      kinds: ["file"],
+      memberFiles: false,
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "whiteboard sketch",
+    });
+
+    const filter = 'orgId = "org-1" AND (teamId IN ["circle-1","circle-2"])';
+
+    expect(queries).toEqual([
+      expect.objectContaining({ indexUid: "assets", filter }),
+      expect.objectContaining({ indexUid: "assetParts", filter }),
+    ]);
+    expect(JSON.stringify(queries)).not.toMatch(
+      /ownerMemberId|sharedWithMembers|sharedWithCircles/u,
+    );
+  });
+
+  it("drops file search entirely when member files are off and no circle is readable", () => {
+    const queries = buildSearchQueries({
+      circleIds: [],
+      keywordOnly: true,
+      kinds: ["file", "person"],
+      memberFiles: false,
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "receipt",
+    });
+
+    expect(queries.map(({ indexUid }) => indexUid)).toEqual(["members"]);
+  });
 });

@@ -1,0 +1,6 @@
+{
+  "alsoAccept": [],
+  "category": "plain-question",
+  "routing": "Reply",
+  "reason": "A direct question answered from the conversation itself."
+}

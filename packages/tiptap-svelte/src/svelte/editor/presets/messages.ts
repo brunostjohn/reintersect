@@ -1,5 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import type { PlaceholderOption } from "#svelte/editor/types.ts";
 import { m } from "@reintersect/copy/messages";
 import {
   EditorIdExtension,
@@ -38,7 +39,7 @@ import { VideoMoment } from "#svelte/nodes/videoMoment/index.ts";
 import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sharedExtensions";
 
 export interface MessagesPresetConfig {
-  placeholder?: string;
+  placeholder?: PlaceholderOption;
   editorId?: string;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
@@ -73,7 +74,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
         ]
       : []),
     Placeholder.configure({
-      placeholder: () => placeholder,
+      placeholder: () => (typeof placeholder === "function" ? placeholder() : placeholder),
     }),
     richTextStarterKit(),
     PasteMarkdown,

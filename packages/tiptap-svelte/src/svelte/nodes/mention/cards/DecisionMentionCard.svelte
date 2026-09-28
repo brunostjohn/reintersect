@@ -2,7 +2,7 @@
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import HistoryIcon from "@lucide/svelte/icons/history";
   import { m } from "@reintersect/copy/messages";
-  import { FacehashAvatar, useTimestamp } from "@reintersect/ui";
+  import { cn, FacehashAvatar, useTimestamp } from "@reintersect/ui";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
 
   interface Contributor {
@@ -16,7 +16,7 @@
     circleName?: string | null;
     circleEmoji?: string | null;
     circleHref?: string;
-    parentTitle: string;
+    parentTitle?: string;
     title: string;
     content?: unknown;
     createdAt: number;
@@ -27,6 +27,7 @@
     currentResolverName?: string;
     onopen: () => void;
     oncurrent?: () => void;
+    variant?: "panel" | "inline";
   }
 
   const {
@@ -44,6 +45,7 @@
     currentResolverName,
     onopen,
     oncurrent,
+    variant = "panel",
   }: Props = $props();
 
   const timestamp = useTimestamp(() => ({ time: new Date(createdAt), live: false }));
@@ -63,11 +65,18 @@
 
   const SEGMENT_CLASS =
     "-mx-1.5 -my-1 rounded-md px-1.5 py-1 no-underline transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none";
+  const BODY_OFFSET_CLASS = { panel: "mt-2", inline: "" } as const;
+  const AVATAR_RING_CLASS = {
+    panel: "ring-primary-foreground",
+    inline: "ring-[color:var(--thread-surface,hsl(var(--background)))]",
+  } as const;
 </script>
 
 <div class="flex flex-col gap-2.5 px-4 pb-3 pt-3.5">
   <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
-    {#if circleHref}
+    {#if variant === "inline"}
+      <span class="text-xs font-medium text-muted-foreground">{m.common_labels_decision()}</span>
+    {:else if circleHref}
       <a href={circleHref} class="flex min-w-0 items-center gap-1.5 {SEGMENT_CLASS}">
         <span class="select-none text-[11px] leading-none">{circleEmoji ?? "#"}</span>
         <span class="min-w-0 truncate font-medium">{circleName}</span>
@@ -105,8 +114,10 @@
     aria-label={m.mentions_decision_card_open_label({ title })}
     onclick={onopen}
   >
-    <p class="truncate text-[13px] leading-[1.35] text-muted-foreground">{parentTitle}</p>
-    <div class="mt-2 flex gap-2.5">
+    {#if variant === "panel"}
+      <p class="truncate text-[13px] leading-[1.35] text-muted-foreground">{parentTitle}</p>
+    {/if}
+    <div class={cn("flex gap-2.5", BODY_OFFSET_CLASS[variant])}>
       <div
         class="w-[3px] shrink-0 self-stretch rounded-full {historical ? 'bg-muted' : 'bg-brand-600'}"
       ></div>
@@ -142,7 +153,7 @@
             imageUrl={contributor.imageUrl}
             srcset={contributor.imageSrcset}
             sizes="16px"
-            class="-ml-[5px] size-4 shrink-0 ring-[1.5px] ring-primary-foreground"
+            class={cn("-ml-[5px] size-4 shrink-0 ring-[1.5px]", AVATAR_RING_CLASS[variant])}
           />
         {/each}
       </div>

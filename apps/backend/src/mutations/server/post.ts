@@ -36,6 +36,9 @@ import {
   scheduleBindPostResources,
   scheduleResourceWriteBack,
 } from "#agentMemorySync";
+import { circleAgentEnabled } from "#circleAgent/flag";
+import { scheduleCircleAgentTurn } from "#circleAgent/schedule";
+import { circleAgentTrigger, rejectAgentBlock } from "#circleAgent/trigger";
 import { scheduleActivation } from "#marketing/scheduling";
 import { schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
@@ -159,6 +162,8 @@ export const postServerMutators = {
       const schedule = yield* BackgroundJobs;
       const activity = yield* RecentActivity;
 
+      yield* rejectAgentBlock(content);
+
       const postTitle = yield* slugifyPostTitle(title);
 
       yield* assertPostIdValid(id, postTitle);
@@ -232,12 +237,17 @@ export const postServerMutators = {
       const session = analytics.sessionFromCtx({ memberId, userId, orgId }, { circleId: team.id });
       const mentionedMemberIds = getMentionNotificationRecipientIds(content);
       const firstPostAt = yield* Clock.currentTimeMillis;
+      const trigger = circleAgentTrigger({ kind: "post", authorKind: "member", content });
 
       yield* defer(
         session.capture("message_board_post_created", {
           post_id: id,
           from_draft: Option.isSome(consumedDraft),
           quote_count: quoteCount,
+          ...Option.match(trigger, {
+            onNone: () => ({}),
+            onSome: ({ mode }) => ({ circle_agent_trigger: mode }),
+          }),
           $set_once: { first_post_at: new Date(firstPostAt) },
         }),
       );
@@ -262,6 +272,17 @@ export const postServerMutators = {
       yield* defer(scheduleBindPostLinks({ postId: id, trigger: "post" }));
       yield* defer(scheduleActivation("posted", userId));
       yield* defer(activity.record(memberId, { kind: "postCreated", postId: id }));
+      yield* Option.match(trigger, {
+        onNone: () => Effect.void,
+        onSome: ({ mode, repliesToId }) =>
+          scheduleCircleAgentTurn({
+            postId: id,
+            sourceReplyId: null,
+            triggeredByMemberId: memberId,
+            mode,
+            repliesToId,
+          }).pipe(Effect.whenEffect(circleAgentEnabled({ orgId, userId })), defer),
+      });
     }),
   ),
   delete: defineServerEffectMutator(
@@ -329,6 +350,8 @@ export const postServerMutators = {
       ctx: { memberId, ...restCtx },
     }) {
       const activity = yield* RecentActivity;
+
+      yield* rejectAgentBlock(content);
 
       yield* lockPostMentionParticipants({
         sourcePostId: id,

@@ -6,6 +6,7 @@ import { createRender } from "@humanspeak/svelte-render";
 import { Schema } from "@tiptap/pm/model";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import AgentBlockNode from "#svelte/nodes/agentBlock/AgentBlockNode.svelte";
 import CustomEmojiNode from "#svelte/nodes/customEmoji/CustomEmojiNode.svelte";
 import ExternalReferenceNode from "#svelte/nodes/externalReference/ExternalReferenceNode.svelte";
 import MentionNode from "#svelte/nodes/mention/MentionNode.svelte";
@@ -16,6 +17,7 @@ import VideoMomentNode from "#svelte/nodes/videoMoment/VideoMomentNode.svelte";
 import { RawHtml, StaticNodeViewWrapper } from "./components";
 import { interactiveNodeRenderers } from "./interactiveNodeRenderers";
 
+vi.mock("#svelte/nodes/agentBlock/AgentBlockNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/file/components/FileNodeChooser.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/image/components/ImageNode.svelte", () => ({ default: vi.fn() }));
@@ -67,6 +69,11 @@ const schema = new Schema({
         url: { default: "https://github.com/acme/api/pull/12" },
         title: { default: "Retry uploads" },
       },
+    },
+    agentBlock: {
+      atom: true,
+      group: "block",
+      attrs: { kind: { default: "run" }, id: { default: "abc" } },
     },
     image: { atom: true, group: "block" },
     file: { atom: true, group: "block" },
@@ -123,6 +130,7 @@ describe("interactiveNodeRenderers", () => {
     ["customEmoji", "span"],
     ["externalReference", "span"],
     ["referenceBlock", "div"],
+    ["agentBlock", "div"],
     ["image", "div"],
     ["file", "div"],
     ["video", "div"],
@@ -190,6 +198,19 @@ describe("interactiveNodeRenderers", () => {
       props: node.attrs,
     });
   });
+
+  it.each(["run", "decision"] as const)(
+    "passes %s block attributes to the agent-block component",
+    (kind) => {
+      const node = schema.node("agentBlock", { kind, id: "abc" });
+      const config = interactiveNodeRenderers.agentBlock({ node });
+
+      expect(config.children[0]).toMatchObject({
+        component: AgentBlockNode,
+        props: { kind, id: "abc" },
+      });
+    },
+  );
 
   it("passes video attributes to the video component", () => {
     const config = interactiveNodeRenderers.video({ node: schema.node("video") });

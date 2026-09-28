@@ -231,6 +231,7 @@ Important domains:
 - `waitlist.prisma`: waitlist entries.
 - `agentMemory.prisma`: agent memory facts, their provenance, and the scope profiles.
 - `appStreams.prisma`: actors, app streams, their signing nonces, and per-member stream subscriptions.
+- `circleAgent.prisma`: Reintersect's turns in circle conversations and their action ledger.
 - `web.prisma`: the global web page crawl cache, page bodies, and favicons.
 
 ## Agent memory models
@@ -303,7 +304,8 @@ derived binders only ever replace rows whose `dismissedAt` is null.
 
 Every post, reply, and activity row is authored by an `Actor` from `prisma/appStreams.prisma`:
 `TeamMessageBoardPost.authorId`, `TeamMessageBoardPostComment.authorId`, and
-`TeamMessageBoardActivity.actorId` all reference `Actor`. `ActorKind` is `member` or `app`.
+`TeamMessageBoardActivity.actorId` all reference `Actor`. `ActorKind` is `member`, `app`, or
+`agent`.
 
 A member actor shares its member's id (`Actor.id = Actor.memberId = Member.id`), so ownership
 checks that compare `authorId` with a member id stay valid, and an app actor's id never matches
@@ -317,7 +319,12 @@ one the reader falls back to the stream's name and avatar.
 
 The migration appends `Actor_shape_check`, which Prisma cannot express: a `member` actor has
 `memberId = id` and no stream or persona key, and an `app` actor has no `memberId` and both
-`appStreamId` and `personaKey`.
+`appStreamId` and `personaKey`. `20261009120100_circle_agent` re-creates the check with a third
+case: an `agent` actor has no `memberId`, `appStreamId`, or `personaKey`. The only agent actor is
+Reintersect (`CIRCLE_AGENT_ACTOR_ID`, `"reintersect"`); no migration inserts it, and the worker
+upserts it before each reply it writes. Adding `agent` to `ActorKind` is its own migration
+(`20261009120000_actor_kind_agent`), because Postgres cannot use a new enum value in the
+transaction that adds it.
 
 `AppStream` belongs to one circle (`teamId`) and owns the identity (`name`, and one of `avatarKey`,
 `avatarUrl`, or `avatarToolkitSlug`), the `delivery` mode (`digest` or `instant`), the `remember`
@@ -339,6 +346,30 @@ app conversations; the event materializer and verifier must apply the same rule.
 the first member engagement with an unpromoted app conversation (a reaction, a 15 second visible
 dwell, a copied link, or a full agent read). It makes the conversation eligible for memory
 extraction without promoting it, so it adds no feed event or activity row.
+
+## Circle agent models
+
+`prisma/circleAgent.prisma` holds the state behind Reintersect's turns in circle conversations (see
+[Circle agent](/architecture/circle-agent)). Both tables are in `excludeTables`, so they never reach
+Zero.
+
+- `CircleAgentTurn` is one turn's idempotency row, unique on `sourceKey`
+  (`circle-agent-post-{postId}` or `circle-agent-reply-{replyId}`). It records the post, the source
+  reply, the thread root, the triggering member, `trigger` (`explicit` or `implicit`), `status`
+  (`pending`, `acting`, `completed`), `outcome`, `attempts`, and the four ids allocated once per
+  turn: `agentReplyId`, `runConversationId`, `decisionRunId`, and `resultDecisionId`. `plan`
+  (`Json?`) holds the chosen outcome, encoded with `CircleAgentPlanSchema` from the worker's
+  `circleAgent/turnState.ts`, written before the first outcome write so a retry can replay it
+  without calling the model.
+- `CircleAgentAction` is the action ledger, one row per connection call or memory write, written
+  before the call runs: `kind` (`connection`, `remember`, `forget`), `effect` (`read` or `write`),
+  `toolkit`, `toolName`, `status` (`started`, `succeeded`, `failed`), `targetUrl`, `targetRef`, and
+  `failureCategory`. Tool arguments are never stored.
+
+`TeamMessageBoardPostComment.triggeredByMemberId` (nullable, relation `CommentTriggeredBy`,
+`SetNull` on member delete) records which member's turn wrote an agent reply. It syncs through Zero
+and lets that member delete the reply. `20261009120100_circle_agent` adds both tables and the
+column.
 
 ## Web pages and reference models
 

@@ -30,7 +30,7 @@ model User {
   thirdPartyModelAuths     ThirdPartyModelAuth[]
   userWebPushSubscriptions UserWebPushSubscription[]
   domainJoinDismissals     WorkspaceDomainJoinDismissal[]
-  slackImportMatches SlackImportPerson[]
+  slackImportMatches       SlackImportPerson[]
 
   @@unique([email])
   @@unique([normalizedEmail])
@@ -123,8 +123,9 @@ model Organization {
   referenceContexts         ReferenceContext[]
   videoAssets               VideoAsset[]
   videoMomentReactions      VideoMomentReaction[]
-  slackImports SlackImport[]
-  slackArchiveMessages SlackArchiveMessage[]
+  slackImports              SlackImport[]
+  slackArchiveMessages      SlackArchiveMessage[]
+  circleAgentTurns          CircleAgentTurn[]
 
   @@unique([slug])
   @@map("organization")
@@ -230,9 +231,11 @@ model Member {
   promotedAppConversations                      TeamMessageBoardPost[]                    @relation("AppConversationPromotedBy")
   authoredReferenceOccurrences                  ReferenceOccurrence[]
   videoMomentReactions                          VideoMomentReaction[]
-  createdSlackImports SlackImport[] @relation("SlackImportCreatedBy")
-  slackImportPeople SlackImportPerson[] @relation("SlackImportPersonMember")
-  uploadedSlackExportParts SlackImportExportPart[] @relation("SlackExportPartUploader")
+  createdSlackImports                           SlackImport[]                             @relation("SlackImportCreatedBy")
+  slackImportPeople                             SlackImportPerson[]                       @relation("SlackImportPersonMember")
+  uploadedSlackExportParts                      SlackImportExportPart[]                   @relation("SlackExportPartUploader")
+  triggeredReplies                              TeamMessageBoardPostComment[]             @relation("CommentTriggeredBy")
+  triggeredCircleAgentTurns                     CircleAgentTurn[]
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

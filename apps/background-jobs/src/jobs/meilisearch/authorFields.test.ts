@@ -1,0 +1,46 @@
+import { describe, expect, it } from "@effect/vitest";
+import { CIRCLE_AGENT_ACTOR_ID, CIRCLE_AGENT_DISPLAY_NAME } from "@reintersect/effect/schema";
+import { S3TestLayer } from "@reintersect/effect/test";
+import { Effect } from "effect";
+import { appActorRow } from "#testFixtures/actors";
+import { searchAuthorFields } from "./authorFields";
+
+describe("searchAuthorFields", () => {
+  it.effect("indexes an agent reply under the agent name with no author or image", () =>
+    Effect.gen(function* () {
+      const fields = yield* searchAuthorFields({
+        author: {
+          id: CIRCLE_AGENT_ACTOR_ID,
+          kind: "agent",
+          displayName: null,
+          avatarUrl: null,
+          member: null,
+          appStream: null,
+        },
+        appStream: null,
+      });
+
+      expect(fields).toStrictEqual({
+        authorName: CIRCLE_AGENT_DISPLAY_NAME,
+        authorKind: "agent",
+      });
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+
+  it.effect("keeps the app identity and image for an app reply", () =>
+    Effect.gen(function* () {
+      const fields = yield* searchAuthorFields({
+        author: appActorRow({ id: "actor-app-1", avatarUrl: "https://example.com/github.png" }),
+        appStream: { id: "stream-1", name: "GitHub" },
+      });
+
+      expect(fields).toStrictEqual({
+        appStreamId: "stream-1",
+        appStreamName: "GitHub",
+        authorAvatarUrl: "https://example.com/github.png",
+        authorName: "GitHub",
+        authorKind: "app",
+      });
+    }).pipe(Effect.provide(S3TestLayer)),
+  );
+});

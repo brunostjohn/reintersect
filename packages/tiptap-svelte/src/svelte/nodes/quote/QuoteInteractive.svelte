@@ -30,6 +30,7 @@
   const quoted = $derived(citation.source);
   const author = $derived(quoted?.author ?? null);
   const authorIsApp = $derived(author?.kind === "app");
+  const authorIsAgent = $derived(author?.kind === "agent");
   const authorName = $derived(
     quoted ? actorDisplayName(author, m.editor_provenance_unknown_author()) : undefined,
   );
@@ -70,6 +71,7 @@
       name={authorName}
       imageUrl={actorImageUrl(author, { imageResolver, toolkitLogoResolver })}
       isApp={authorIsApp}
+      isAgent={authorIsAgent}
       class="relative size-full animate-in fade-in-0 duration-150 motion-reduce:animate-none"
     />
   {/if}

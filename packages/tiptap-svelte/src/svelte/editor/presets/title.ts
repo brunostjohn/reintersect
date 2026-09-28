@@ -1,5 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import type { PlaceholderOption } from "#svelte/editor/types.ts";
 import { m } from "@reintersect/copy/messages";
 import {
   EditorIdExtension,
@@ -12,7 +13,7 @@ import { CustomEmoji } from "#svelte/nodes/customEmoji/index.ts";
 import { sharedEmoji, titleStarterKit, typography } from "./sharedExtensions";
 
 export interface TitlePresetConfig {
-  placeholder?: string;
+  placeholder?: PlaceholderOption;
   editorId?: string;
   onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;
@@ -37,7 +38,7 @@ export const getTitlePreset = (config: TitlePresetConfig): Extensions => {
       editorId,
     }),
     Placeholder.configure({
-      placeholder: () => placeholder,
+      placeholder: () => (typeof placeholder === "function" ? placeholder() : placeholder),
     }),
     titleStarterKit(),
     typography(),

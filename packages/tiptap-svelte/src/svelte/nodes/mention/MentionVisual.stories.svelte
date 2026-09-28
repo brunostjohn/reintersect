@@ -29,6 +29,14 @@
     subtitle: "Work out what the new tiers should cost before the board call.",
   };
 
+  const REINTERSECT_ROW: StoryRow = {
+    id: "reintersect",
+    itemType: "reintersect",
+    text: "Reintersect",
+    subtitle: "Ask a question, start a run or draft a decision",
+    selected: true,
+  };
+
   const AGENT_ROWS: readonly StoryRow[] = [
     { ...PRICING_ROW, selected: true },
     {
@@ -45,6 +53,7 @@
   ];
 
   const MIXED_ROWS: readonly StoryRow[] = [
+    REINTERSECT_ROW,
     { id: "member-ada", itemType: "person", text: "Ada Lovelace", subtitle: "Design systems" },
     { id: "team-design", itemType: "circle", text: "Design systems", emoji: "🎨" },
     {
@@ -92,5 +101,7 @@
 {/snippet}
 
 <Story name="Agents tab">{@render themed(AGENT_ROWS)}</Story>
+
+<Story name="Reintersect at list size">{@render themed([REINTERSECT_ROW])}</Story>
 
 <Story name="All types">{@render themed(MIXED_ROWS)}</Story>

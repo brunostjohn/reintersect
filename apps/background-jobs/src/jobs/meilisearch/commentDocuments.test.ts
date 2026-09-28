@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
+import { CIRCLE_AGENT_ACTOR_ID, CIRCLE_AGENT_DISPLAY_NAME } from "@reintersect/effect/schema";
 import { S3TestLayer } from "@reintersect/effect/test";
 import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
@@ -83,6 +84,37 @@ describe("loadCommentDocument", () => {
               avatarUrl: "https://example.com/github.png",
             }),
             { id: "stream-1", name: "GitHub" },
+          ),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("carries the agent name and kind with no author key or image for an agent reply", () =>
+    Effect.gen(function* () {
+      const document = yield* loadCommentDocument("comment-1").pipe(Effect.map(Option.getOrThrow));
+
+      expect(document).toMatchObject({
+        authorName: CIRCLE_AGENT_DISPLAY_NAME,
+        authorKind: "agent",
+        contentWithoutMarkdown: "Build passed",
+      });
+      expect(document).not.toHaveProperty("author");
+      expect(document).not.toHaveProperty("authorAvatarUrl");
+      expect(document).not.toHaveProperty("appStreamId");
+    }).pipe(
+      Effect.provide(
+        commentLayer(
+          makeComment(
+            {
+              id: CIRCLE_AGENT_ACTOR_ID,
+              kind: "agent",
+              displayName: null,
+              avatarUrl: null,
+              member: null,
+              appStream: null,
+            },
+            null,
           ),
         ),
       ),

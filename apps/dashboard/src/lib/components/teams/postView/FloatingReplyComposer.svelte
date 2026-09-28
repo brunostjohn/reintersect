@@ -14,6 +14,7 @@
     bounds: ReturnType<typeof floatingReplyPane>["bounds"];
     targetLabel: string;
     targetName?: string;
+    targetHint?: string;
     hasTarget: boolean;
     targetPending?: boolean;
     targetError?: boolean;
@@ -34,6 +35,7 @@
     bounds,
     targetLabel,
     targetName,
+    targetHint,
     hasTarget,
     targetPending = false,
     targetError = false,
@@ -55,6 +57,9 @@
   const availableHeight = $derived(Math.max(0, (bounds?.bottom ?? 0) - (bounds?.top ?? 0)));
   const editorMaxHeight = $derived(Math.max(48, availableHeight - 224));
   const mobileEditorMaxHeight = $derived(Math.max(0, availableHeight - chromeHeight));
+  const status = $derived(
+    [hasTarget ? targetLabel : m.circles_reply_target_post(), targetHint].filter(Boolean).join(" "),
+  );
 
   const measure = (element: HTMLElement) => {
     const scrollArea = editorScrollArea;
@@ -149,7 +154,7 @@
         class="composer-bottom-fade pointer-events-none absolute inset-x-2 bg-background sm:inset-x-6 lg:inset-x-8"
       ></div>
       <span class="sr-only" role="status" aria-atomic="true">
-        {hasTarget ? targetLabel : m.circles_reply_target_post()}
+        {status}
       </span>
       <div
         class="composer-context relative grid min-w-0 items-center gap-x-2 gap-y-2.5 @md:gap-y-2"

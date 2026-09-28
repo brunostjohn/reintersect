@@ -3,13 +3,14 @@ import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory, MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import { GenericError } from "@reintersect/effect/errors";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Effect, Layer, Ref } from "effect";
+import { Effect, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
 import {
   AgentConversationContext,
   EMPTY_AGENT_TURN_MEMORY_RECORD,
 } from "#ai/tools/conversationContext";
 import { GithubCoding } from "#services/githubCoding";
+import { Audience, ToolAudience } from "./audience";
 import { MEMORY_POLICY_GUIDANCE } from "./memoryLib";
 import { SearchMemoriesLive } from "./searchMemories";
 
@@ -51,18 +52,19 @@ const RELATION: MemoryRelation = {
 const makeStubs = ({
   fact = FACT,
   forMemories = vi.fn(() => Effect.succeed([RELATION])),
+  retrieved = [fact],
+  scopes = [WORKSPACE_SCOPE, CIRCLE_SCOPE],
   sensitiveValues = [],
 }: {
   fact?: RetrievedMemory;
   forMemories?: ReturnType<typeof vi.fn>;
+  retrieved?: ReadonlyArray<RetrievedMemory>;
+  scopes?: ReadonlyArray<MemoryScope>;
   sensitiveValues?: ReadonlyArray<string>;
 } = {}) =>
   Effect.gen(function* () {
-    const retrieve = vi.fn(() => Effect.succeed([fact]));
-    const allowedScopes = yield* Ref.make<ReadonlyArray<MemoryScope>>([
-      WORKSPACE_SCOPE,
-      CIRCLE_SCOPE,
-    ]);
+    const retrieve = vi.fn(() => Effect.succeed(retrieved));
+    const allowedScopes = yield* Ref.make(scopes);
     const record = yield* Ref.make(EMPTY_AGENT_TURN_MEMORY_RECORD);
     const assistantMessageId = yield* Ref.make("assistant-1");
     const attributionMemberId = yield* Ref.make<string | undefined>(undefined);
@@ -235,6 +237,118 @@ describe("SearchMemories", () => {
       );
 
       expect(result.facts[0]?.text).toBe("The deploy runs with [Redacted] in the environment.");
+    }),
+  );
+});
+
+const MEMBER_SCOPE: MemoryScope = {
+  kind: "member",
+  organizationId: USER.orgId,
+  memberId: USER.memberId,
+};
+const REPOSITORY_SCOPE: MemoryScope = {
+  kind: "repository",
+  organizationId: USER.orgId,
+  repositoryId: "904812",
+  repositoryFullName: "reintersect/reintersect",
+};
+const OTHER_CIRCLE_SCOPE: MemoryScope = { ...CIRCLE_SCOPE, teamId: "circle-2" };
+
+const IN_CIRCLE = Effect.provideService(
+  ToolAudience,
+  Audience.Circle({
+    allowedCircleIds: ["circle-1"],
+    circleId: "circle-1",
+    sourcePostId: "post-1",
+    sourceReplyId: Option.none(),
+  }),
+);
+
+const EVERY_SCOPE = [
+  WORKSPACE_SCOPE,
+  CIRCLE_SCOPE,
+  OTHER_CIRCLE_SCOPE,
+  MEMBER_SCOPE,
+  REPOSITORY_SCOPE,
+];
+
+const factIn = (id: string, scope: MemoryScope) => ({ ...FACT, id, scope });
+
+describe("SearchMemories under a circle audience", () => {
+  it.effect("searches only the circle and the workspace and hands back no sources", () =>
+    Effect.gen(function* () {
+      const { layer, record, retrieve } = yield* makeStubs({
+        retrieved: [
+          factIn("memory-circle", CIRCLE_SCOPE),
+          factIn("memory-workspace", WORKSPACE_SCOPE),
+          factIn("memory-own", MEMBER_SCOPE),
+          factIn("memory-other-circle", OTHER_CIRCLE_SCOPE),
+          factIn("memory-repository", REPOSITORY_SCOPE),
+        ],
+        scopes: EVERY_SCOPE,
+      });
+
+      const result = yield* SearchMemoriesLive({ query: "how do deploys work" }).pipe(
+        IN_CIRCLE,
+        Effect.provide(layer),
+      );
+
+      expect(retrieve).toHaveBeenCalledWith(
+        expect.objectContaining({ scopes: [WORKSPACE_SCOPE, CIRCLE_SCOPE] }),
+      );
+      expect(result.facts.map(({ memoryId }) => memoryId)).toStrictEqual([
+        "memory-circle",
+        "memory-workspace",
+      ]);
+      expect(result.facts.map(({ learnedIn, url }) => ({ learnedIn, url }))).toStrictEqual([
+        { learnedIn: undefined, url: undefined },
+        { learnedIn: undefined, url: undefined },
+      ]);
+      expect(JSON.stringify(result)).not.toContain("Deploy runbook");
+      expect((yield* Ref.get(record)).searchedIds).toStrictEqual([
+        "memory-circle",
+        "memory-workspace",
+      ]);
+    }),
+  );
+
+  it.effect("refuses personal, repository and another circle's memory without searching", () =>
+    Effect.gen(function* () {
+      const { layer, retrieve } = yield* makeStubs({ scopes: EVERY_SCOPE });
+      const refusal = (args: Parameters<typeof SearchMemoriesLive>[0]) =>
+        SearchMemoriesLive(args).pipe(Effect.flip, IN_CIRCLE, Effect.provide(layer));
+
+      const personal = yield* refusal({ query: "what do I like", scope: "personal" });
+      const repository = yield* refusal({
+        query: "how is it built",
+        scope: "repository",
+        repositoryId: "904812",
+      });
+      const otherCircle = yield* refusal({
+        query: "what did they settle",
+        scope: "circle",
+        circleId: "circle-2",
+      });
+
+      expect(personal.guidance).toBe(MEMORY_POLICY_GUIDANCE.personalInCircle);
+      expect(repository.guidance).toBe(MEMORY_POLICY_GUIDANCE.repositoryInCircle);
+      expect(otherCircle.guidance).toBe(MEMORY_POLICY_GUIDANCE.circleOutsideConversation);
+      expect(retrieve).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("ignores a repository the model names without a scope", () =>
+    Effect.gen(function* () {
+      const { layer, retrieve } = yield* makeStubs({ scopes: EVERY_SCOPE });
+
+      yield* SearchMemoriesLive({ query: "how is it built", repositoryId: "904812" }).pipe(
+        IN_CIRCLE,
+        Effect.provide(layer),
+      );
+
+      expect(retrieve).toHaveBeenCalledWith(
+        expect.objectContaining({ scopes: [WORKSPACE_SCOPE, CIRCLE_SCOPE] }),
+      );
     }),
   );
 });

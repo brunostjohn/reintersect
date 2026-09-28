@@ -4,7 +4,7 @@ import { AgentMemory, MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
-import { Array, Effect, JSONSchema, Layer, Ref, Schema } from "effect";
+import { Array, Effect, JSONSchema, Layer, Option, Ref, Schema } from "effect";
 import { vi } from "vitest";
 import {
   AgentConversationContext,
@@ -12,6 +12,7 @@ import {
 } from "#ai/tools/conversationContext";
 import { GithubCoding } from "#services/githubCoding";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { Audience, ToolAudience } from "./audience";
 import { MEMORY_POLICY_GUIDANCE } from "./memoryLib";
 import { Remember, RememberLive } from "./remember";
 
@@ -652,6 +653,151 @@ describe("Remember outside a conversation", () => {
       expect(capture).toHaveBeenCalledWith(
         "agent_memory_remembered_manually",
         expect.not.objectContaining({ conversation_id: expect.any(String) }),
+      );
+    }),
+  );
+});
+
+const inCircle = (sourceReplyId: Option.Option<string>) =>
+  Effect.provideService(
+    ToolAudience,
+    Audience.Circle({
+      allowedCircleIds: ["circle-1"],
+      circleId: "circle-1",
+      sourcePostId: "post-1",
+      sourceReplyId,
+    }),
+  );
+
+const recordedMemory = (memory: Record<string, unknown>) =>
+  expect.objectContaining({
+    operations: [expect.objectContaining({ memory: expect.objectContaining(memory) })],
+  });
+
+describe("Remember under a circle audience", () => {
+  it.effect("writes to the circle's scope, sourced from the reply that asked", () =>
+    Effect.gen(function* () {
+      const { capture, layer, record } = yield* makeStubs({
+        conversationId: null,
+        privateConversation: false,
+      });
+
+      const result = yield* RememberLive({
+        text: "The Frens Circle ships on Thursdays.",
+        kind: "knowledge",
+        scope: "circle",
+      }).pipe(inCircle(Option.some("reply-1")), Effect.provide(layer));
+
+      expect(result).toStrictEqual({
+        remembered: true,
+        memoryId: "memory-1",
+        storedScope: "circle",
+      });
+      expect(record).toHaveBeenCalledWith(
+        recordedMemory({
+          scope: CIRCLE_SCOPE,
+          provenance: [
+            {
+              source: { sourceKind: "reply", postId: "post-1", replyId: "reply-1" },
+              authorMemberId: USER.memberId,
+              observedAt: expect.any(Date),
+              quote: null,
+            },
+          ],
+        }),
+      );
+      expect(capture).toHaveBeenCalledWith(
+        "agent_memory_remembered_manually",
+        expect.objectContaining({
+          scope_kind: "circle",
+          target_circle_id: "circle-1",
+          remember_surface: "circle_agent",
+        }),
+      );
+    }),
+  );
+
+  it.effect("sources a request made in the opening post from that post", () =>
+    Effect.gen(function* () {
+      const { layer, record } = yield* makeStubs({
+        conversationId: null,
+        privateConversation: false,
+      });
+
+      yield* RememberLive({
+        text: "The Frens Circle ships on Thursdays.",
+        kind: "knowledge",
+        scope: "circle",
+        circleId: "circle-1",
+      }).pipe(inCircle(Option.none()), Effect.provide(layer));
+
+      expect(record).toHaveBeenCalledWith(
+        recordedMemory({
+          scope: CIRCLE_SCOPE,
+          provenance: [
+            {
+              source: { sourceKind: "post", postId: "post-1" },
+              authorMemberId: USER.memberId,
+              observedAt: expect.any(Date),
+              quote: null,
+            },
+          ],
+        }),
+      );
+    }),
+  );
+
+  it.effect("refuses the workspace, personal memory and another circle, and writes nothing", () =>
+    Effect.gen(function* () {
+      const { capture, layer, record } = yield* makeStubs({
+        conversationId: null,
+        privateConversation: false,
+      });
+      const refusal = (args: Parameters<typeof RememberLive>[0]) =>
+        RememberLive(args).pipe(
+          Effect.flip,
+          inCircle(Option.some("reply-1")),
+          Effect.provide(layer),
+        );
+
+      const failures = yield* Effect.all([
+        refusal({ text: "Deploys run from dev.", kind: "knowledge", scope: "workspace" }),
+        refusal({ text: "Bruno likes tea.", kind: "preference", scope: "personal" }),
+        refusal({
+          text: "Deploys run from dev.",
+          kind: "knowledge",
+          scope: "circle",
+          circleId: "circle-2",
+        }),
+        refusal({
+          text: "The indexer is written in Rust.",
+          kind: "knowledge",
+          scope: "repository",
+          repositoryId: "904812",
+        }),
+      ]);
+
+      expect(failures.map(({ guidance }) => guidance)).toStrictEqual(
+        failures.map(() => MEMORY_POLICY_GUIDANCE.rememberOutsideCircle),
+      );
+      expect(record).not.toHaveBeenCalled();
+      expect(capture).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("leaves the analytics surface unset for the caller", () =>
+    Effect.gen(function* () {
+      const { capture, layer } = yield* makeStubs({ privateConversation: false });
+
+      yield* RememberLive({
+        text: "Deploys run from dev.",
+        kind: "knowledge",
+        scope: "workspace",
+      }).pipe(Effect.provide(layer));
+
+      expect(capture).toHaveBeenCalledWith(
+        "agent_memory_remembered_manually",
+        expect.not.objectContaining({ remember_surface: expect.anything() }),
       );
     }),
   );

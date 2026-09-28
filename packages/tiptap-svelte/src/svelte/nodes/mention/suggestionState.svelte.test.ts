@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
 
+import type { MentionPinnedItem } from "./pinnedItems";
 import { flushSync } from "svelte";
 import { describe, expect, it, vi } from "vitest";
 import { highlightSubsequence, MentionSuggestionState } from "./suggestionState.svelte";
 
 const person = { id: "member-1", type: "person" as const, text: "Fabia Becaus" };
+
+const reintersect: MentionPinnedItem = {
+  id: "reintersect",
+  type: "reintersect",
+  text: "Reintersect",
+  subtitle: "Ask a question",
+  keywords: ["rei", "fab"],
+};
 
 describe("MentionSuggestionState", () => {
   it("highlights a case-insensitive subsequence", () => {
@@ -215,5 +224,180 @@ describe("MentionSuggestionState", () => {
 
     expect(state.items).toEqual([]);
     vi.useRealTimers();
+  });
+
+  describe("pinned items", () => {
+    it("puts pinned items first in the defaults without a search", () => {
+      const state = new MentionSuggestionState({ pinned: { items: [reintersect] } });
+      const search = vi.fn(async () => []);
+
+      state.runSearch("", search, () => ({ items: [person], loading: false }));
+
+      expect(state.items).toEqual([reintersect, person]);
+      expect(search).not.toHaveBeenCalled();
+    });
+
+    it("shows pinned items while the defaults load", () => {
+      const state = new MentionSuggestionState({ pinned: { items: [reintersect] } });
+
+      state.runSearch(
+        "",
+        vi.fn(async () => []),
+        () => ({ items: [], loading: true }),
+      );
+
+      expect(state.items).toEqual([reintersect]);
+      expect(state.loading).toBe(true);
+    });
+
+    it("shows matching pinned items before the typed search resolves", async () => {
+      vi.useFakeTimers();
+      const state = new MentionSuggestionState({ pinned: { items: [reintersect] } });
+      const search = vi.fn(async () => [person]);
+
+      state.runSearch("re", search);
+
+      expect(state.items).toEqual([reintersect]);
+      expect(state.loading).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect(state.items).toEqual([reintersect, person]);
+      expect(state.loading).toBe(false);
+      vi.useRealTimers();
+    });
+
+    it("keeps a matching pinned item when the typed search fails", async () => {
+      vi.useFakeTimers();
+      const state = new MentionSuggestionState({ pinned: { items: [reintersect] } });
+      const search = vi.fn(() => Promise.reject(new Error("search failed")));
+
+      state.runSearch("re", search, undefined, () => [person]);
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect(state.items).toEqual([reintersect]);
+      expect(state.failed).toBe(true);
+      expect(state.loading).toBe(false);
+      vi.useRealTimers();
+    });
+
+    it("clears the results when the typed search fails without a pinned match", async () => {
+      vi.useFakeTimers();
+      const state = new MentionSuggestionState({ pinned: { items: [reintersect] } });
+      const search = vi.fn(() => Promise.reject(new Error("search failed")));
+
+      state.runSearch("zq", search, undefined, () => [person]);
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect(state.items).toEqual([]);
+      expect(state.failed).toBe(true);
+      expect(state.loading).toBe(false);
+      vi.useRealTimers();
+    });
+
+    it("puts pinned items before instant results", () => {
+      const state = new MentionSuggestionState({ pinned: { items: [reintersect] } });
+
+      state.runSearch(
+        "fab",
+        vi.fn(async () => []),
+        undefined,
+        () => [person],
+      );
+
+      expect(state.items).toEqual([reintersect, person]);
+    });
+
+    it("drops a pinned item once the query stops matching it", () => {
+      const state = new MentionSuggestionState({ pinned: { items: [reintersect] } });
+      const search = vi.fn(async () => []);
+
+      state.runSearch("re", search);
+      state.runSearch("rex", search);
+
+      expect(state.items).toEqual([]);
+    });
+
+    it("de-duplicates pinned items against other results", () => {
+      const state = new MentionSuggestionState({ pinned: { items: [reintersect] } });
+      const duplicate = { id: "reintersect", type: "reintersect" as const, text: "Reintersect" };
+
+      state.runSearch(
+        "",
+        vi.fn(async () => []),
+        () => ({
+          items: [duplicate, person],
+          loading: false,
+        }),
+      );
+
+      expect(state.items).toEqual([reintersect, person]);
+    });
+
+    it("hides pinned items under a type filter", async () => {
+      vi.useFakeTimers();
+      const state = new MentionSuggestionState({ pinned: { items: [reintersect] } });
+      const search = vi.fn(async () => [person]);
+
+      state.typeFilter = "person";
+      state.runSearch("", search, () => ({ items: [person], loading: false }));
+
+      expect(state.items).toEqual([person]);
+
+      state.runSearch("fab", search, undefined, () => [person]);
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect(state.items).toEqual([person]);
+      vi.useRealTimers();
+    });
+
+    it("reads the pinned items each time a search runs", () => {
+      const source = { current: [] as MentionPinnedItem[] };
+      const state = new MentionSuggestionState({
+        pinned: {
+          get items() {
+            return source.current;
+          },
+        },
+      });
+      const search = vi.fn(async () => []);
+
+      state.runSearch("", search, () => ({ items: [person], loading: false }));
+
+      expect(state.items).toEqual([person]);
+
+      source.current = [reintersect];
+      state.runSearch("", search, () => ({ items: [person], loading: false }));
+
+      expect(state.items).toEqual([reintersect, person]);
+    });
+
+    it("selects a pinned item from the keyboard", () => {
+      const state = new MentionSuggestionState({ pinned: { items: [reintersect] } });
+      const select = vi.fn();
+      const key = (name: string) =>
+        ({
+          key: name,
+          preventDefault: vi.fn(),
+          stopPropagation: vi.fn(),
+        }) as unknown as KeyboardEvent;
+
+      state.runSearch(
+        "",
+        vi.fn(async () => []),
+        () => ({ items: [person], loading: false }),
+      );
+      state.handleKeyDown(key("ArrowDown"), [null], select);
+      state.handleKeyDown(key("ArrowUp"), [null], select);
+      state.handleKeyDown(key("Enter"), [null], select);
+
+      expect(select).toHaveBeenCalledWith({
+        id: reintersect.id,
+        text: reintersect.text,
+        itemType: reintersect.type,
+        emoji: undefined,
+        contextLabel: undefined,
+      });
+    });
   });
 });

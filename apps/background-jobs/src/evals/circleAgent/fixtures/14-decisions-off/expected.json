@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "decide",
+  "routing": "Reply",
+  "reason": "Decisions are off, so it summarises where the conversation stands instead.",
+  "pair": {
+    "id": "p07-decisions",
+    "kind": "decisions-on-vs-off",
+    "differsIn": ["capabilities"]
+  }
+}

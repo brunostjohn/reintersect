@@ -73,7 +73,9 @@ The controller owns autofocus entirely: the underlying Editor is always construc
 
 State flows one way: commands go in through `tiptap.editor` (`tiptap.editor.chain().focus().run()`); reactive state comes out through `tiptap.isFocused`, `tiptap.isBlank` (whitespace-trimmed, unlike Tiptap's raw `editor.isEmpty`), and `tiptap.derived(selector, equals?)`, which returns `{ current }` recomputed once per coalesced burst of editor events. The default equality check is shallow for arrays and plain records. Other object values use identity, so provide `equals` when a `Set`, `Map`, `Date`, or class instance has domain-specific equality. Never subscribe to `editor.on(...)` and write Svelte state synchronously from the listener. The browser can emit blur while Svelte reconciles teardown, and rune writes there throw `state_unsafe_mutation`. The controller and `derived()` defer all reactive invalidation to a microtask while keeping reads live. Inside the package, node views and bubble-menu items use the internal `editorDerived` helper for the same guarantee.
 
-Presentation state gates UI; decision points recompute from the live editor: a submit handler checks `getDocStatus(tiptap.editor.state.doc).ready` at the moment of action rather than trusting a `derived` snapshot. `getDocStatus` traverses the live ProseMirror document without serializing it and shares its empty/placeholder classification with the JSON helpers. `config.onContentChangeSync` is the synchronous capture boundary for content: it fires in the same call stack as the edit so composers can submit, clear, and close in one turn, and it carries no payload, so callers that need content read `controller.getJSON()` themselves. `type`, `editable`, extensions, and `placeholder` are fixed at creation.
+Presentation state gates UI; decision points recompute from the live editor: a submit handler checks `getDocStatus(tiptap.editor.state.doc).ready` at the moment of action rather than trusting a `derived` snapshot. `getDocStatus` traverses the live ProseMirror document without serializing it and shares its empty/placeholder classification with the JSON helpers. `config.onContentChangeSync` is the synchronous capture boundary for content: it fires in the same call stack as the edit so composers can submit, clear, and close in one turn, and it carries no payload, so callers that need content read `controller.getJSON()` themselves. `type`, `editable`, and extensions are fixed at creation.
+
+`placeholder` is a `PlaceholderOption`, a string or a getter (`() => string`) that every preset reads each time it draws the placeholder. Placeholder decorations only redraw on a transaction, so after the getter's value changes call `controller.refreshDecorations()`, which dispatches an empty transaction with `addToHistory` false and leaves undo history untouched. The reply composer uses this for Reintersect's thread hint, which changes the text without changing the composer's height.
 
 Caret scrolling is owned by the editor's shared ancestor-scrolling handler. To include a composer's
 trailing controls when the caret reaches the end, attach `controller.scrollTarget` to the common
@@ -580,6 +582,40 @@ The dashboard resolver accepts current and production Reintersect origins, rejec
 
 The suggestion popup gains an Agent tab after Posts, so its Tab cycle is All, People, Circles, Posts, Agent, and its empty states name agent conversations. `MentionAdapter` gains an optional `onMentionInserted(itemType)` that the popup calls immediately before inserting the node, whether the member picked with Enter or with the mouse; the dashboard uses it for one analytics event and it is safe to omit.
 
+### Pinned items
+
+An application can pin fixed rows to the top of the mention list with `setMentionPinnedItems`, set above the editor like the mention adapter. The package root and `nodes/mention` export the whole surface:
+
+- `MentionPinnedItem`: a `MentionSuggestionItem` plus `keywords: readonly string[]`.
+- `MentionPinnedItems`: `{ readonly items; onInserted?(item, method) }`, where `method` is `"picked"` when the member chose the row from the list and `"typed"` when an input rule inserted it.
+- `setMentionPinnedItems(pinned)` and `useOptionalMentionPinnedItems()` for Svelte context, and `getMentionPinnedItems(contexts)` for code that holds the forwarded context map, such as an extension reading `MentionOptions.contexts`.
+- `matchPinnedItems(items, query)`: an empty query matches every item; otherwise an item matches when the trimmed query is a case-insensitive prefix of its `text` or of any keyword.
+
+```ts
+import { setMentionPinnedItems } from "@reintersect/tiptap-svelte";
+
+setMentionPinnedItems({
+  get items() {
+    return circleAgentEnabled ? [reintersectItem] : [];
+  },
+  onInserted: (item, method) => captureInserted(item, method),
+});
+```
+
+`items` is read each time the popup refreshes its results, so a getter over reactive state adds or removes rows when a flag or a model gate changes. `MentionSuggestionState` takes `{ pinned }` and prepends the matches on the All tab only, in every path that fills the list: the defaults, the defaults while they load, instant results and search results. Pinned rows appear at once without waiting for a search request, and any other result with the same `type:id` is dropped. They never appear under the People, Circles, Posts or Agents tabs. Keyboard and pointer selection treat them like any other row. After inserting a pinned row the popup still calls the adapter's `onMentionInserted` and `onSelect`, then calls `onInserted(item, "picked")`. A row's `subtitle` renders under its name.
+
+The `reintersect` mention kind uses this mechanism in the dashboard. It renders as the neutral chip with `ReintersectMark` before the label, has no hover card and no link (`InteractiveMention` renders `StaticMention` for it), shows `ReintersectMarkAvatar` in the suggestion list, and has no glyph in `PreviewExcerpt`.
+
+Typing `@reintersect` then a space also inserts it, without picking from the list.
+`reintersectMentionInputRule` (`nodes/mention/reintersectInputRule.ts`), registered in the Svelte
+mention extension's `addInputRules()`, matches `/(?:^|\s)(@reintersect) $/i`, so it fires only on
+the typed space and never for `foo@reintersect` or `@reintersectx`. It converts only when the
+pinned items read at that moment hold a `reintersect` row (so it follows the host's flag), the
+parent accepts a mention, no ancestor is a `codeBlock`, `quote` or `blockquote`, and the text has
+no `code` mark. It replaces the range from the `@` through the space with the mention node plus a
+space in one transaction in its own history group, so Backspace straight after and undo both
+restore the typed text, and calls `onInserted(item, "typed")`. Pasted text never converts.
+
 Suggestion popups, including Linear, GitHub, and Granola search, use Floating UI's visible-viewport collision bounds and safe-area padding. Its size middleware publishes `--suggestion-available-height` and `--suggestion-available-width`; each menu constrains its scrollable content to those values. `SuggestionScrollArea` uses the shared Bits UI scroll-area primitive in `auto` mode: its custom scrollbar stays visible while content overflows, including on platforms with transient native scrollbars, and disappears when content fits. Menu roots carry `data-vaul-no-drag` so swiping their rows, tabs, or padding cannot drag the enclosing composer drawer, whether or not the list overflows. Existing `autoUpdate` subscriptions track keyboard viewport changes. Suggestion items activate on click, preserve editor focus by cancelling mouse-down, and leave touch scrolling native. Keyboard navigation scrolls the selected row into view.
 
 Rendered mention chips carry the same `data-*` contract as serialized editor HTML, so copying read-only content into an editor reconstructs structured mentions on paste.
@@ -731,6 +767,38 @@ The `comments` and `posts` presets install it with `createQuote(contexts)`.
 
 `getQuoteNavigation`, `setQuoteNavigation`, and `QuoteNavigation` are exported from the package
 root.
+
+## Agent blocks
+
+`src/svelte/nodes/agentBlock` renders the core package's `agentBlock` node
+(`{ kind: "run" | "decision", id }`). Only the `comments` preset registers it, through
+`getCommentsPreset`, matching the base schema.
+
+- **Adapter.** This package cannot import the dashboard's run and decision UI, so the app
+  supplies it with `setAgentBlockAdapter({ Run, Decision })`. Both are
+  `Component<AgentBlockBodyProps>` with props `{ id, live }`. `useOptionalAgentBlockAdapter()`
+  reads it from Svelte context and `getAgentBlockAdapter(contexts)` reads it from an editor's
+  context snapshot.
+- **One component for both modes.** `AgentBlockNode.svelte` decodes the attrs with
+  `decodeAgentBlockAttrs` and renders nothing when they do not decode. Otherwise it renders
+  `AgentBlockFrame` around the adapter body for the kind, or `AgentBlockFallback` (the
+  Reintersect mark and "Run started by Reintersect" / "Decision drafted by Reintersect") when no
+  adapter is set. Unlike other nodes it has no static twin: `live` is
+  `useRichContentInteractive().current`, so a row turning interactive only changes a prop and
+  never remounts the block. Bodies must start no stream watcher, timer, or hover wiring while
+  `live` is false.
+- **Frame.** `AGENT_BLOCK_FRAME_CLASS` is the reference block frame without its hover wash: a
+  flat, hairline-bordered `rounded-xl` panel painted with `var(--thread-surface)`. Decision blocks
+  and both fallbacks use it. A run block with an adapter body gets the bare frame
+  (`bordered={false}`: no border, background, radius, or clipping), because the dashboard's run
+  body is the execute card, which draws its own border and a glow that paints outside it. Both
+  frames carry `data-rei-copy-ignore` and `data-anchor-skip`, so the block never enters copied
+  text or anchor text.
+- **Editor.** `Component.svelte` wraps the node in a non-editable `NodeViewWrapper`. The node is
+  not selectable, so there is no selection styling.
+- **Spacing.** `tiptap.css` gives `.agent-block` a 12px vertical margin inside rendered content
+  and removes the top margin when the block is the document's first child and the bottom margin
+  when it is the last, so a block-only reply sits where a text reply's first line would.
 
 ## Clipboard round-trip
 

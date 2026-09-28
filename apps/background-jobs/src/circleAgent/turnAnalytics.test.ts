@@ -1,0 +1,205 @@
+import type { CircleAgentTurnSummary } from "./turnRunTypes";
+import { describe, expect, it } from "@effect/vitest";
+import {
+  BRUNO_MEMBER_ID,
+  ModelProvider,
+  REINTERSECT_ORG_ID,
+  testPostId,
+} from "@reintersect/database";
+import { AnalyticsService } from "@reintersect/effect/services";
+import { createAllDbsLayer } from "@reintersect/zero/test";
+import { Array, Clock, Effect, Exit, Layer, Option, Ref, TestClock } from "effect";
+import { recordCircleAgentTurnAnalytics } from "./turnAnalytics";
+import {
+  circleAgentSourceKey,
+  claimTurn,
+  recordActionFinished,
+  recordActionStarted,
+} from "./turnState";
+
+const TEST_TIMEOUT = { timeout: 30_000 };
+
+const testLayer = createAllDbsLayer({ seed: true });
+
+interface Capture {
+  readonly event: string;
+  readonly subject: Record<string, unknown>;
+  readonly properties: Record<string, unknown>;
+}
+
+const SUMMARY: CircleAgentTurnSummary = {
+  outcome: "answer",
+  failureReason: Option.none(),
+  model: Option.some({ provider: ModelProvider.OpenAICodex, steps: 4, toolCalls: 3 }),
+  connectionsAvailable: true,
+};
+
+const analyticsStub = (captures: Ref.Ref<ReadonlyArray<Capture>>, fails: boolean) =>
+  Layer.succeed(AnalyticsService, {
+    forSubject: (subject: Record<string, unknown>) => ({
+      capture: (event: string, properties: Record<string, unknown>) =>
+        fails
+          ? Effect.die(new Error("PostHog is unreachable"))
+          : Ref.update(captures, Array.append<Capture>({ event, subject, properties })),
+    }),
+  } as never);
+
+const seedTurn = Effect.gen(function* () {
+  const turn = yield* claimTurn({
+    sourceKey: circleAgentSourceKey({ kind: "reply", replyId: "reply-1" }),
+    organizationId: REINTERSECT_ORG_ID,
+    postId: testPostId(0),
+    sourceReplyId: "reply-1",
+    threadRootId: "root-1",
+    triggeredByMemberId: BRUNO_MEMBER_ID,
+    trigger: "implicit",
+  });
+
+  const created = yield* recordActionStarted({
+    turnId: turn.id,
+    kind: "connection",
+    effect: "write",
+    toolkit: "linear",
+    toolName: "LINEAR_CREATE_ISSUE",
+  });
+  yield* TestClock.adjust("1 millis");
+  const listed = yield* recordActionStarted({
+    turnId: turn.id,
+    kind: "connection",
+    effect: "read",
+    toolkit: "github",
+    toolName: "GITHUB_LIST_ISSUES",
+  });
+  yield* TestClock.adjust("1 millis");
+  const remembered = yield* recordActionStarted({
+    turnId: turn.id,
+    kind: "remember",
+    effect: "write",
+    toolkit: null,
+    toolName: "Remember",
+  });
+
+  yield* recordActionFinished({
+    actionId: created,
+    status: "succeeded",
+    targetUrl: Option.some("https://linear.app/acme/issue/ENG-1"),
+    targetRef: Option.some("ENG-1"),
+    failureCategory: Option.none(),
+  });
+  yield* recordActionFinished({
+    actionId: listed,
+    status: "failed",
+    targetUrl: Option.none(),
+    targetRef: Option.none(),
+    failureCategory: Option.some("no_permission"),
+  });
+
+  return { turn, actionIds: [created, listed, remembered] };
+});
+
+describe("recordCircleAgentTurnAnalytics", () => {
+  it.effect(
+    "captures the turn once and each ledger row with ids derived from the rows",
+    () =>
+      Effect.gen(function* () {
+        const captures = yield* Ref.make<ReadonlyArray<Capture>>([]);
+
+        const { turn, actionIds } = yield* seedTurn;
+        const startedAt = yield* Clock.currentTimeMillis;
+
+        yield* TestClock.adjust("1500 millis");
+        yield* recordCircleAgentTurnAnalytics({
+          turn,
+          circleId: "circle-1",
+          summary: SUMMARY,
+          startedAt,
+        }).pipe(Effect.provide(analyticsStub(captures, false)));
+
+        const [completed, ...actions] = yield* Ref.get(captures);
+
+        expect(completed?.event).toBe("circle_agent_turn_completed");
+        expect(completed?.subject).toMatchObject({
+          circleId: "circle-1",
+          memberId: BRUNO_MEMBER_ID,
+          orgId: REINTERSECT_ORG_ID,
+        });
+        expect(completed?.properties).toEqual({
+          turn_id: turn.id,
+          post_id: testPostId(0),
+          source: "reply",
+          trigger: "implicit",
+          outcome: "answer",
+          failure_reason: undefined,
+          model_provider: ModelProvider.OpenAICodex,
+          step_count: 4,
+          tool_call_count: 3,
+          connection_action_count: 1,
+          memory_write_count: 1,
+          duration_ms: 1500,
+          connections_available: true,
+          $insert_id: `circle-agent-turn-${turn.id}`,
+        });
+        expect(actions.map(({ event, properties }) => ({ event, properties }))).toEqual([
+          {
+            event: "circle_agent_action_taken",
+            properties: {
+              turn_id: turn.id,
+              post_id: testPostId(0),
+              trigger: "implicit",
+              toolkit_slug: "linear",
+              effect: "write",
+              status: "succeeded",
+              $insert_id: `circle-agent-action-${actionIds[0]}`,
+            },
+          },
+          {
+            event: "circle_agent_action_taken",
+            properties: {
+              turn_id: turn.id,
+              post_id: testPostId(0),
+              trigger: "implicit",
+              toolkit_slug: "github",
+              effect: "read",
+              status: "failed",
+              $insert_id: `circle-agent-action-${actionIds[1]}`,
+            },
+          },
+          {
+            event: "circle_agent_action_taken",
+            properties: {
+              turn_id: turn.id,
+              post_id: testPostId(0),
+              trigger: "implicit",
+              toolkit_slug: "memory",
+              effect: "write",
+              status: "unknown",
+              $insert_id: `circle-agent-action-${actionIds[2]}`,
+            },
+          },
+        ]);
+        expect(JSON.stringify(yield* Ref.get(captures))).not.toContain("linear.app");
+        expect(JSON.stringify(yield* Ref.get(captures))).not.toContain("ENG-1");
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "never fails when capture fails",
+    () =>
+      Effect.gen(function* () {
+        const captures = yield* Ref.make<ReadonlyArray<Capture>>([]);
+
+        const { turn } = yield* seedTurn;
+
+        const exit = yield* recordCircleAgentTurnAnalytics({
+          turn,
+          circleId: "circle-1",
+          summary: SUMMARY,
+          startedAt: 0,
+        }).pipe(Effect.provide(analyticsStub(captures, true)), Effect.exit);
+
+        expect(exit).toStrictEqual(Exit.void);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});

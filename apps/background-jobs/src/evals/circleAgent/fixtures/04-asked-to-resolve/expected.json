@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "decide",
+  "routing": "StartDecision",
+  "reason": "The member asks to resolve the conversation and decisions are on.",
+  "pair": {
+    "id": "p02-decide",
+    "kind": "asked-vs-resolve",
+    "differsIn": ["message"]
+  }
+}

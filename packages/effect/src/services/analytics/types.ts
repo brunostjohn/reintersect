@@ -35,7 +35,7 @@ export interface AnalyticsSpecialProperties {
 
 export type AgentAttachmentMediaCategory = "audio" | "document" | "image" | "other" | "video";
 
-export type ConversationContentDeletedBy = "author" | "circle_admin";
+export type ConversationContentDeletedBy = "author" | "circle_admin" | "triggering_member";
 
 export type AgentAttachmentSource =
   | "picker"
@@ -209,6 +209,7 @@ export interface BackendAnalyticsEventProperties {
     target_circle_id: string;
     resource_count: number;
     linked_post_count: number;
+    origin?: "post" | "circle_agent";
   };
   agent_conversation_unshared: {
     conversation_id: string;
@@ -331,6 +332,7 @@ export interface BackendAnalyticsEventProperties {
     post_id: string;
     from_draft?: boolean;
     quote_count: number;
+    circle_agent_trigger?: CircleAgentTrigger;
   };
   message_board_post_deleted: {
     post_id: string;
@@ -341,6 +343,7 @@ export interface BackendAnalyticsEventProperties {
     post_id: string;
     quote_count: number;
     video_moment_count?: number;
+    circle_agent_trigger?: CircleAgentTrigger;
   };
   message_board_post_comment_deleted: {
     comment_id: string;
@@ -476,6 +479,29 @@ export interface BackendAnalyticsEventProperties {
     conversation_purpose: AgentConversationPurpose;
     turn_trigger: AgentTurnTrigger;
   };
+  circle_agent_turn_completed: {
+    turn_id: string;
+    post_id: string;
+    source: "post" | "reply";
+    trigger: CircleAgentTrigger;
+    outcome: CircleAgentTurnOutcome;
+    failure_reason?: CircleAgentTurnFailureReason;
+    model_provider?: string;
+    step_count: number;
+    tool_call_count: number;
+    connection_action_count: number;
+    memory_write_count: number;
+    duration_ms: number;
+    connections_available: boolean;
+  };
+  circle_agent_action_taken: {
+    turn_id: string;
+    post_id: string;
+    trigger: CircleAgentTrigger;
+    toolkit_slug: string;
+    effect: "read" | "write";
+    status: "succeeded" | "failed" | "unknown";
+  };
   agent_conversation_initiated: {
     conversation_id: string;
     initiation_id: string;
@@ -521,6 +547,7 @@ export interface BackendAnalyticsEventProperties {
   decision_requested: {
     post_id: string;
     decision_run_id: string;
+    origin?: "post" | "circle_agent";
   };
   decision_created: {
     post_id: string;
@@ -789,6 +816,7 @@ export interface BackendAnalyticsEventProperties {
     has_subject_member: boolean;
     target_circle_id?: string;
     repository_id?: string;
+    remember_surface?: AgentMemoryRememberSurface;
   };
   memory_promoted: {
     kind: AgentMemoryKind;
@@ -1290,7 +1318,14 @@ export type AgentMemoryProfileSummaryKind = "model" | "fallback";
 
 export type AgentMemoryBilledTo = "reintersect" | "member_subscription";
 
-export type AgentMemoryForgetSurface = "settings" | "circle_settings" | "transcript" | "agent_tool";
+export type AgentMemoryForgetSurface =
+  | "settings"
+  | "circle_settings"
+  | "transcript"
+  | "agent_tool"
+  | "circle_agent";
+
+export type AgentMemoryRememberSurface = "agent_conversation" | "circle_agent";
 
 export type AgentMemoryConsolidationSkipReason = "unchanged";
 
@@ -1323,6 +1358,27 @@ export type AgentInitiationTrigger =
 export type AgentTurnResult = "answered" | "declined";
 
 export type AgentTurnFailureOutcome = "cancelled" | "failed" | "history_invalid" | "provider_error";
+
+export type CircleAgentTrigger = "explicit" | "implicit";
+
+export type CircleAgentTurnOutcome =
+  | "answer"
+  | "run"
+  | "decision"
+  | "quiet"
+  | "no_model"
+  | "superseded"
+  | "handoff"
+  | "report"
+  | "failed";
+
+export type CircleAgentTurnFailureReason =
+  | "model_failed"
+  | "model_timeout"
+  | "access_lost"
+  | "write_failed"
+  | "invalid_outcome"
+  | "agents_paused";
 
 export type AgentProviderFailureCause = AIProviderCause["_tag"] | "unclassified";
 

@@ -4,6 +4,21 @@
   import { createUlid } from "@reintersect/database/ulid";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import DecisionStoryProvider from "$storybook/DecisionStoryProvider.svelte";
+  import {
+    AGENT_REPLY_STORY_TEAM,
+    AGENT_THREAD_EVENTS,
+    DECISION_DRAFTING_EVENTS,
+    DECISION_NOT_ENOUGH_EVENTS,
+    DECISION_PUBLISHED_EVENTS,
+    FORGOT_EVENTS,
+    NO_MODEL_EVENTS,
+    REMEMBERED_EVENTS,
+    RUN_FINISHED_EVENTS,
+    RUN_RUNNING_EVENTS,
+    SHORT_ANSWER_EVENTS,
+    SMALL_ACTION_EVENTS,
+    SMALL_ACTION_FAILED_EVENTS,
+  } from "./agentReplyStoryFixtures";
   import ConversationEventRow from "./ConversationEventRow.svelte";
 
   const NOW = new Date("2026-09-17T18:00:00.000Z").getTime();
@@ -44,6 +59,7 @@
       actorMember: { user: { firstName, name } },
       reply: {
         id,
+        postId: "post-reply-thread-story",
         repliesToId,
         authorId: memberId,
         author: { user: { id: `user-${memberId}`, firstName, name } },
@@ -109,7 +125,9 @@
         actorMember: { user: { firstName: "Austin", name: "Austin Powers" } },
         reply: null,
         sourcePost:
-          kind === "postMentioned" ? { id: "source-post", title: "Notification settings" } : null,
+          kind === "postMentioned"
+            ? { id: "source-post", title: replyContent("Notification settings") }
+            : null,
         sourceComment: null,
       }) as unknown as ConversationEvent,
   );
@@ -122,11 +140,28 @@
 </script>
 
 <script lang="ts">
+  import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
   import type { AuthContext } from "$lib/components/authGuard/types";
+  import {
+    setAgentBlockAdapter,
+    setExternalReferenceAdapter,
+    setMentionAdapter,
+  } from "@reintersect/tiptap-svelte";
+  import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
+  import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import AgentReplyDecisionBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte";
+  import AgentReplyRunBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte";
+  import { providePostExecuteState } from "$lib/components/teams/postView/postExecuteState.svelte";
+  import { providePostUnread } from "$lib/components/teams/postView/postUnread.svelte";
   import { provideThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import WorkspaceEmojiPickerPlayground from "$lib/components/ui/WorkspaceEmojiPickerPlayground.svelte";
+  import { ZERO_CONTEXT_KEY } from "$lib/components/zero";
+  import { setRealtimeActivityContext } from "$lib/realtimeActivity";
+  import { setAppShellContext } from "$lib/stores/appShell.svelte";
+  import { setIdleContext } from "$lib/stores/idle.svelte";
+  import { agentReplyStoryReference, agentReplyStoryView } from "./agentReplyStoryFixtures";
 
   const AUTH_CONTEXT: AuthContext = {
     memberId: "member-austin",
@@ -142,8 +177,77 @@
     subscriptions: [],
   };
 
+  const noOp = () => undefined;
+
   setContext(AUTH_CTX_KEY, AUTH_CONTEXT);
+  setAppShellContext();
   provideThreadComposerState();
+  providePostExecuteState(() => ({
+    postId: "post-resolved-decision-story",
+    teamId: AGENT_REPLY_STORY_TEAM.id,
+    open: noOp,
+  }));
+
+  setIsPhoneContext();
+  setQueryClientContext(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  setContext(Symbol.for("zero-mutation-reporter"), noOp);
+  setContext(ZERO_CONTEXT_KEY, {
+    clientID: "agent-reply-storybook",
+    context: {
+      memberId: AUTH_CONTEXT.memberId,
+      orgId: AUTH_CONTEXT.orgId,
+      userId: AUTH_CONTEXT.userId,
+    },
+    current: { preload: () => ({ complete: Promise.resolve(), cleanup: noOp }) },
+    mutate: () => ({
+      client: Promise.resolve({ type: "success" }),
+      server: Promise.resolve({ type: "success" }),
+    }),
+    destroyView: noOp,
+    materialize: (...args: [unknown, unknown, unknown, unknown?, string?]) => {
+      const [, , , queryArgs, queryName] = args;
+
+      return {
+        get current() {
+          return agentReplyStoryView(queryName, queryArgs).current;
+        },
+        get details() {
+          return agentReplyStoryView(queryName, queryArgs).details;
+        },
+        destroy: noOp,
+        updateTTL: noOp,
+      };
+    },
+  });
+  providePostUnread(() => ({
+    postId: "post-resolved-decision-story",
+    teamId: AGENT_REPLY_STORY_TEAM.id,
+    viewport: null,
+    viewportPosition: null,
+  }));
+
+  setIdleContext();
+
+  const activity = setRealtimeActivityContext();
+
+  activity.registerTypingScope = () => noOp;
+  activity.stopTyping = noOp;
+  activity.getTypers = () => [];
+
+  setMentionAdapter({ search: () => Promise.resolve([]), imageResolver: noOp });
+  setExternalReferenceAdapter({
+    resolve: (target) => {
+      const details = agentReplyStoryReference(target);
+
+      return details === undefined
+        ? new Promise<ExternalReferenceDetails>(noOp)
+        : Promise.resolve(details);
+    },
+    settingsHref: noOp,
+    accountSettingsHref: noOp,
+    scopeKey: () => "agent-reply-story",
+  });
+  setAgentBlockAdapter({ Run: AgentReplyRunBlock, Decision: AgentReplyDecisionBlock });
 </script>
 
 {#snippet timeline(state: DecisionStoryState, loadingMention = false)}
@@ -194,3 +298,51 @@
     </WorkspaceEmojiPickerPlayground>
   </div>
 </Story>
+
+{#snippet agentReplies(thread: readonly ConversationEvent[])}
+  <Tooltip.Provider>
+    <main class="min-h-screen bg-background px-4 py-16 text-foreground sm:px-8">
+      {#each thread as event, index (event.id)}
+        <ConversationEventRow
+          {event}
+          previousEvent={thread[index - 1]}
+          nextEvent={thread[index + 1]}
+          teamId={AGENT_REPLY_STORY_TEAM.id}
+          teamSlug={AGENT_REPLY_STORY_TEAM.slug}
+        />
+      {/each}
+    </main>
+  </Tooltip.Provider>
+{/snippet}
+
+<Story asChild name="Short answer">{@render agentReplies(SHORT_ANSWER_EVENTS)}</Story>
+
+<Story asChild name="Run reply, running">{@render agentReplies(RUN_RUNNING_EVENTS)}</Story>
+
+<Story asChild name="Run reply, finished">{@render agentReplies(RUN_FINISHED_EVENTS)}</Story>
+
+<Story asChild name="Decision reply, drafting">
+  {@render agentReplies(DECISION_DRAFTING_EVENTS)}
+</Story>
+
+<Story asChild name="Decision reply, published">
+  {@render agentReplies(DECISION_PUBLISHED_EVENTS)}
+</Story>
+
+<Story asChild name="Decision reply, not enough">
+  {@render agentReplies(DECISION_NOT_ENOUGH_EVENTS)}
+</Story>
+
+<Story asChild name="Small action">{@render agentReplies(SMALL_ACTION_EVENTS)}</Story>
+
+<Story asChild name="Small action, failed">
+  {@render agentReplies(SMALL_ACTION_FAILED_EVENTS)}
+</Story>
+
+<Story asChild name="Remembered">{@render agentReplies(REMEMBERED_EVENTS)}</Story>
+
+<Story asChild name="Forgot">{@render agentReplies(FORGOT_EVENTS)}</Story>
+
+<Story asChild name="No model connected">{@render agentReplies(NO_MODEL_EVENTS)}</Story>
+
+<Story asChild name="Agent's own thread">{@render agentReplies(AGENT_THREAD_EVENTS)}</Story>

@@ -7,6 +7,11 @@ export const MentionIdSchema = Schema.String.pipe(
 );
 
 export type MentionId = typeof MentionIdSchema.Type;
+
+export const REINTERSECT_MENTION_ID = "reintersect";
+
+export const REINTERSECT_MENTION_TEXT = "Reintersect";
+
 const OptionalLabelSchema = Schema.optionalWith(Schema.NullOr(Schema.String), {
   default: () => null,
 });
@@ -38,11 +43,18 @@ export const AgentConversationMentionAttrsSchema = Schema.Struct({
   ...mentionAttrFields,
 });
 
+export const ReintersectMentionAttrsSchema = Schema.Struct({
+  itemType: Schema.Literal("reintersect"),
+  ...mentionAttrFields,
+  id: MentionIdSchema.pipe(Schema.filter((id) => id === REINTERSECT_MENTION_ID)),
+});
+
 export const MentionAttrsSchema = Schema.Union(
   PersonMentionAttrsSchema,
   CircleMentionAttrsSchema,
   PostMentionAttrsSchema,
   AgentConversationMentionAttrsSchema,
+  ReintersectMentionAttrsSchema,
 );
 
 export const MentionNodeSchema = Schema.Struct({
@@ -54,8 +66,10 @@ export type PersonMentionAttrs = typeof PersonMentionAttrsSchema.Type;
 export type CircleMentionAttrs = typeof CircleMentionAttrsSchema.Type;
 export type PostMentionAttrs = typeof PostMentionAttrsSchema.Type;
 export type AgentConversationMentionAttrs = typeof AgentConversationMentionAttrsSchema.Type;
+export type ReintersectMentionAttrs = typeof ReintersectMentionAttrsSchema.Type;
 export type MentionAttrs = typeof MentionAttrsSchema.Type;
 export type Mentionable = MentionAttrs["itemType"];
+export type SearchableMentionable = Exclude<Mentionable, "reintersect">;
 
 export const decodeMentionAttrs = Schema.decodeUnknownEither(MentionAttrsSchema);
 
@@ -89,14 +103,21 @@ interface AgentConversationMentionNodeOptions {
   contextLabel: string | null;
 }
 
+interface ReintersectMentionNodeOptions {
+  itemType: "reintersect";
+  id: MentionId;
+  text: string;
+}
+
 type MentionNodeOptions =
   | PersonMentionNodeOptions
   | CircleMentionNodeOptions
   | PostMentionNodeOptions
-  | AgentConversationMentionNodeOptions;
+  | AgentConversationMentionNodeOptions
+  | ReintersectMentionNodeOptions;
 
 const MentionNodeAttrsSchema = Schema.Struct({
-  itemType: Schema.Literal("person", "circle", "post", "agentConversation"),
+  itemType: Schema.Literal("person", "circle", "post", "agentConversation", "reintersect"),
   ...mentionAttrFields,
 });
 
@@ -118,3 +139,10 @@ export const makeMentionNode = (options: MentionNodeOptions): JSONContent => ({
 
 export const personMentionNode = (id: string, text: string): JSONContent =>
   makeMentionNode({ itemType: "person", id: MentionIdSchema.make(id), text });
+
+export const reintersectMentionNode = () =>
+  makeMentionNode({
+    itemType: "reintersect",
+    id: MentionIdSchema.make(REINTERSECT_MENTION_ID),
+    text: REINTERSECT_MENTION_TEXT,
+  });

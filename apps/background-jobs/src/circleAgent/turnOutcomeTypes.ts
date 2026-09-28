@@ -1,0 +1,116 @@
+import type { CircleAgentOutcome, CircleAgentTurn } from "@reintersect/database/generatedClient";
+import type { CircleAgentTurnFailureReason } from "@reintersect/effect/services";
+import type { Option, Record } from "effect";
+import type { CircleAgentCircle, CircleAgentContext, CircleAgentMember } from "./contextTypes";
+import type { CircleAgentChoice } from "./outcomeTools";
+import type { CircleAgentActionRecord } from "./turnTypes";
+import type {
+  AgentWriteTurn,
+  PostAgentReplyOptions,
+  StartCircleDecisionOptions,
+  StartCircleRunOptions,
+} from "./writeTypes";
+import { Context, Data, Effect, Layer } from "effect";
+import { startCircleRun } from "./runWrite";
+import { postAgentReply, startCircleDecision } from "./writes";
+
+export type CircleAgentTurnEnding = Data.TaggedEnum<{
+  Chose: { readonly choice: CircleAgentChoice };
+  Exhausted: Record.ReadonlyRecord<never, never>;
+  Silent: Record.ReadonlyRecord<never, never>;
+  ModelFailed: { readonly reason: "model_failed" | "model_timeout" };
+  ModelUnavailable: { readonly reason: "none" | "stale" };
+  Paused: Record.ReadonlyRecord<never, never>;
+  Recovered: Record.ReadonlyRecord<never, never>;
+}>;
+
+export const CircleAgentTurnEnding = Data.taggedEnum<CircleAgentTurnEnding>();
+
+export type CircleAgentOutcomeTurn = AgentWriteTurn & Pick<CircleAgentTurn, "trigger">;
+
+export type CircleAgentOutcomeContext = Pick<
+  CircleAgentContext,
+  "member" | "conversation" | "source" | "capabilities"
+>;
+
+export interface CarryOutTurnOptions {
+  readonly turn: CircleAgentOutcomeTurn;
+  readonly context: CircleAgentOutcomeContext;
+  readonly ending: CircleAgentTurnEnding;
+  readonly actions: ReadonlyArray<CircleAgentActionRecord>;
+}
+
+export interface CircleAgentTurnResult {
+  readonly outcome: CircleAgentOutcome;
+  readonly failureReason: Option.Option<CircleAgentTurnFailureReason>;
+}
+
+export type ReplyLead = Data.TaggedEnum<{
+  Markdown: { readonly text: string };
+  Line: { readonly text: string };
+  Empty: Record.ReadonlyRecord<never, never>;
+}>;
+
+export const ReplyLead = Data.taggedEnum<ReplyLead>();
+
+export type TurnStep = Data.TaggedEnum<{
+  PostNothing: Record.ReadonlyRecord<never, never>;
+  PostReply: { readonly lead: ReplyLead; readonly report: boolean };
+  PostNoModel: { readonly reason: "none" | "stale"; readonly report: boolean };
+  StartRun: { readonly lead: ReplyLead; readonly brief: string; readonly report: boolean };
+  StartDecision: { readonly report: boolean };
+}>;
+
+export const TurnStep = Data.taggedEnum<TurnStep>();
+
+export interface TurnPlan extends CircleAgentTurnResult {
+  readonly step: TurnStep;
+}
+
+export interface TurnFacts {
+  readonly trigger: CircleAgentTurn["trigger"];
+  readonly changed: boolean;
+  readonly decisions: boolean;
+  readonly request: string;
+}
+
+export interface LoadTurnReportOptions {
+  readonly actions: ReadonlyArray<CircleAgentActionRecord>;
+  readonly member: CircleAgentMember;
+  readonly circle: CircleAgentCircle;
+  readonly organizationId: string;
+}
+
+type PostAgentReplyEffect = ReturnType<typeof postAgentReply>;
+type StartCircleRunEffect = ReturnType<typeof startCircleRun>;
+type StartCircleDecisionEffect = ReturnType<typeof startCircleDecision>;
+
+export interface CircleAgentWritesService {
+  readonly postReply: (
+    options: PostAgentReplyOptions,
+  ) => Effect.Effect<void, Effect.Effect.Error<PostAgentReplyEffect>>;
+  readonly startRun: (
+    options: StartCircleRunOptions,
+  ) => Effect.Effect<void, Effect.Effect.Error<StartCircleRunEffect>>;
+  readonly startDecision: (
+    options: StartCircleDecisionOptions,
+  ) => Effect.Effect<string, Effect.Effect.Error<StartCircleDecisionEffect>>;
+}
+
+export class CircleAgentWrites extends Context.Tag(
+  "@reintersect/background-jobs/CircleAgentWrites",
+)<CircleAgentWrites, CircleAgentWritesService>() {}
+
+type CircleAgentWritesRequirements =
+  | Effect.Effect.Context<PostAgentReplyEffect>
+  | Effect.Effect.Context<StartCircleRunEffect>
+  | Effect.Effect.Context<StartCircleDecisionEffect>;
+
+export const CircleAgentWritesLive = Layer.effect(
+  CircleAgentWrites,
+  Effect.map(Effect.context<CircleAgentWritesRequirements>(), (services) => ({
+    postReply: (options) => Effect.provide(postAgentReply(options), services),
+    startRun: (options) => Effect.provide(startCircleRun(options), services),
+    startDecision: (options) => Effect.provide(startCircleDecision(options), services),
+  })),
+);

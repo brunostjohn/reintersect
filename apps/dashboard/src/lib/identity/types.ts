@@ -14,7 +14,7 @@ export interface ActorUser {
 
 export interface ActorSource {
   readonly id: string;
-  readonly kind: "member" | "app" | "imported";
+  readonly kind: "member" | "app" | "imported" | "agent";
   readonly displayName?: string | null;
   readonly avatarUrl?: string | null;
   readonly member?: {
@@ -66,7 +66,16 @@ export interface ImportedIdentity {
   readonly href: undefined;
 }
 
-export type ActorIdentity = MemberIdentity | AppIdentity | ImportedIdentity;
+export interface AgentIdentity {
+  readonly kind: "agent";
+  readonly id: string;
+  readonly name: string;
+  readonly subtitle: null;
+  readonly avatarId: string;
+  readonly href: undefined;
+}
+
+export type ActorIdentity = MemberIdentity | AppIdentity | ImportedIdentity | AgentIdentity;
 
 export interface ActorIdentityOptions {
   readonly fallbackId: string;

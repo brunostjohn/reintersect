@@ -29,6 +29,7 @@
     authorImageUrl: string | undefined;
     authorImageSrcset: string | undefined;
     authorIsApp: boolean;
+    authorIsAgent: boolean;
   }
 
   interface Props {
@@ -61,11 +62,12 @@
       : null,
   );
   const authorName = $derived(author?.name ?? m.circles_reference_unknown_author());
-  const authorImageUrl = $derived(
-    author === null || author.kind === "member"
-      ? wrapApollo(author?.user?.image)
-      : appAvatarUrl(author.avatar, toolkitLogoUrl),
-  );
+  const authorImageUrl = $derived.by(() => {
+    if (author?.kind === "member") return wrapApollo(author.user?.image);
+    if (author?.kind === "app") return appAvatarUrl(author.avatar, toolkitLogoUrl);
+    if (author?.kind === "imported") return appAvatarUrl(author.avatar, toolkitLogoUrl);
+    return undefined;
+  });
   const authorImageSrcset = $derived(
     author?.kind === "member"
       ? buildAvatarSrcset({
@@ -181,9 +183,10 @@
       authorImageUrl={sourceComment.authorImageUrl}
       authorImageSrcset={sourceComment.authorImageSrcset}
       authorIsApp={sourceComment.authorIsApp}
+      authorIsAgent={sourceComment.authorIsAgent}
       {href}
       {circleHref}
-      authorHref={sourceComment.authorIsApp
+      authorHref={sourceComment.authorIsApp || sourceComment.authorIsAgent
         ? undefined
         : personPath({ personId: sourceComment.authorId })}
     />

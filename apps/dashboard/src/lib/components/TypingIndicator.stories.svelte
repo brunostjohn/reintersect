@@ -11,6 +11,7 @@
 
 <script lang="ts">
   const member = (firstName: string, lastName: string): TypingIndicatorMember => ({
+    kind: "member",
     firstName,
     lastName,
     fullName: `${firstName} ${lastName}`.trim(),
@@ -19,6 +20,13 @@
     imageSrcset: undefined,
   });
   const MEMBERS = [member("Bruno", "Silva"), member("Fabia", "Chen"), member("Riley", "Patel")];
+  const AGENT: TypingIndicatorMember = {
+    kind: "agent",
+    id: "reintersect",
+    firstName: "Reintersect",
+    fullName: "Reintersect",
+    lastName: "",
+  };
 </script>
 
 {#snippet indicator(members: TypingIndicatorMember[], width = 640)}
@@ -66,6 +74,16 @@
 
 <Story asChild name="Partial names">
   {@render indicator([member("Cher", ""), member("", "Chen")], 300)}
+</Story>
+
+<Story asChild name="Agent alone">{@render indicator([AGENT])}</Story>
+
+<Story asChild name="Agent with one member">{@render indicator([MEMBERS[0], AGENT])}</Story>
+
+<Story asChild name="Agent with three members">{@render indicator([...MEMBERS, AGENT])}</Story>
+
+<Story asChild name="Agent with a member in a tight slot">
+  {@render indicator([MEMBERS[0], AGENT], 150)}
 </Story>
 
 <Story asChild name="Inline thread layout">

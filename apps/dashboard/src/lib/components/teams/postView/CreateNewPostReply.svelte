@@ -27,6 +27,8 @@
   import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
   import { insertPickedEmoji } from "$lib/customEmoji";
   import { useLocalEditorDraft, useTyping } from "$lib/hooks";
+  import { AgentThreadPlaceholder } from "$lib/mentions/agentThreadPlaceholder.svelte";
+  import { sealMentionPinnedItems } from "$lib/mentions/reintersectMention.svelte";
   import { useSendKeyPreferences } from "$lib/preferences";
   import FloatingReplyComposer from "./FloatingReplyComposer.svelte";
   import { POST_FLOATING_SURFACE_CLASS } from "./postFloatingSurface";
@@ -95,9 +97,14 @@
   let resolutionReplyId = $state<string | null>(null);
   let actionActive = $state(false);
 
+  const threadPlaceholder = new AgentThreadPlaceholder({
+    targetId: () => targetId,
+    targetReply: () => targetRow?.reply,
+    controller: () => tiptap,
+  });
   const tiptap = createTiptap({
     type: "comments",
-    placeholder: m.circles_reply_placeholder(),
+    placeholder: () => threadPlaceholder.placeholder,
     editorLabel: m.circles_reply_editor_label(),
     editorClass: "px-5",
     onSend: () => handleSend(),
@@ -112,6 +119,7 @@
       else typingState.startTyping();
     },
   });
+  sealMentionPinnedItems();
   useLocalEditorDraft({
     scope: "reply",
     id: () => post.id,
@@ -337,6 +345,7 @@
   bounds={pane.bounds}
   {targetLabel}
   {targetName}
+  targetHint={threadPlaceholder.hint}
   hasTarget={targetId !== null}
   {targetPending}
   {targetError}

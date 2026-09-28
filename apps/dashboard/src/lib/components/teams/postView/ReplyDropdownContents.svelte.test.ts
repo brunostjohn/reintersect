@@ -6,6 +6,7 @@ import ReplyDropdownContentsTest from "./ReplyDropdownContents.test.svelte";
 
 const VIEWER = "member-me";
 const OTHER = "member-other";
+const AGENT = "reintersect";
 
 const state = vi.hoisted(() => ({ circleRole: undefined as string | undefined }));
 
@@ -52,10 +53,18 @@ const AUTH_CONTEXT = new Map([
 const onEdit = vi.fn();
 const onReplySelect = vi.fn();
 
-const reply = (authorId: string, repliesToId: string | null) =>
+interface ReplyOptions {
+  authorId: string;
+  repliesToId: string | null;
+  triggeredByMemberId: string | null;
+}
+
+const reply = ({ authorId, repliesToId, triggeredByMemberId }: ReplyOptions) =>
   ({
     id: "reply-1",
     authorId,
+    author: { id: authorId, kind: authorId === AGENT ? "agent" : "member" },
+    triggeredByMemberId,
     postId: "post-1",
     repliesToId,
   }) as unknown as ConversationEventReply;
@@ -63,6 +72,7 @@ const reply = (authorId: string, repliesToId: string | null) =>
 interface MenuOptions {
   menu?: "dropdown" | "contextMenu";
   authorId?: string;
+  triggeredByMemberId?: string | null;
   isSubReply?: boolean;
   withComposer?: boolean;
 }
@@ -70,6 +80,7 @@ interface MenuOptions {
 const renderMenu = ({
   menu = "dropdown",
   authorId = VIEWER,
+  triggeredByMemberId = null,
   isSubReply = false,
   withComposer = true,
 }: MenuOptions = {}) =>
@@ -79,7 +90,11 @@ const renderMenu = ({
       isSubReply,
       onEdit,
       onReplySelect: withComposer ? onReplySelect : undefined,
-      reply: reply(authorId, isSubReply ? "reply-root" : null),
+      reply: reply({
+        authorId,
+        repliesToId: isSubReply ? "reply-root" : null,
+        triggeredByMemberId,
+      }),
     },
     context: AUTH_CONTEXT,
   });
@@ -172,4 +187,31 @@ describe("ReplyDropdownContents", () => {
       expect(menuItem("Edit reply")).toBeNull();
     },
   );
+
+  it("offers Delete but not Edit to the member who triggered an agent reply", async () => {
+    renderMenu({ authorId: AGENT, triggeredByMemberId: VIEWER, menu: "contextMenu" });
+
+    expect(await screen.findByRole("menuitem", { name: "Delete reply" })).toBeTruthy();
+    expect(menuItem("Edit reply")).toBeNull();
+  });
+
+  it.each(["owner", "admin"])(
+    "offers Delete but not Edit to a circle %s on an agent reply",
+    async (role) => {
+      state.circleRole = role;
+
+      renderMenu({ authorId: AGENT, triggeredByMemberId: OTHER, menu: "contextMenu" });
+
+      expect(await screen.findByRole("menuitem", { name: "Delete reply" })).toBeTruthy();
+      expect(menuItem("Edit reply")).toBeNull();
+    },
+  );
+
+  it("withholds Edit and Delete on an agent reply somebody else triggered", async () => {
+    renderMenu({ authorId: AGENT, triggeredByMemberId: OTHER, menu: "contextMenu" });
+
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeTruthy();
+    expect(menuItem("Delete reply")).toBeNull();
+    expect(menuItem("Edit reply")).toBeNull();
+  });
 });

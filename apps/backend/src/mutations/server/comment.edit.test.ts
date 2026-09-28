@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
+import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
@@ -7,6 +8,15 @@ import {
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import {
+  documentNode,
+  makeAgentBlockNode,
+  paragraphNode,
+  reintersectMentionNode,
+  textNode,
+  textParagraphNode,
+} from "@reintersect/tiptap/isomorphic";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit, Option } from "effect";
 import {
   createContentWithFile,
@@ -274,6 +284,74 @@ describe("[zero.server] comment.edit — file uploads", () => {
         // New image should be associated
         expect(updatedNew?.uploadLocation).toBe("Comment");
         expect(updatedNew?.locationId).toBe(id);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+const AGENT_BLOCK_REJECTED = Exit.fail(
+  new InvalidArgumentException({
+    argumentName: "content",
+    message: "Only Reintersect can add a run or decision block",
+  }),
+);
+
+describe("[zero.server] comment.edit — circle agent", () => {
+  it.effect(
+    "never schedules a turn, even when the edit adds a mention",
+    Effect.fn(
+      function* () {
+        const bgJobs = yield* BackgroundJobsTest;
+        const id = yield* createComment();
+
+        const result = yield* runMutator(commentServerMutators.edit, {
+          args: {
+            id,
+            content: documentNode([
+              paragraphNode([reintersectMentionNode(), textNode(" how long is the window?")]),
+            ]),
+          },
+          ctx,
+        }).pipe(Effect.exit);
+        const scheduled = yield* bgJobs.getScheduledJobs;
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+        expect(scheduled.filter((job) => job.jobId === "circle-agent-turn")).toEqual([]);
+        expect(scheduled.filter((job) => job.jobId === "answer-reply-question")).toHaveLength(1);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "rejects an agent block and leaves the reply unchanged",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const bgJobs = yield* BackgroundJobsTest;
+
+        const id = yield* createComment();
+        const result = yield* runMutator(commentServerMutators.edit, {
+          args: {
+            id,
+            content: documentNode([
+              textParagraphNode("Started a run"),
+              makeAgentBlockNode({ kind: "run", id: createId() }),
+            ]),
+          },
+          ctx,
+        }).pipe(Effect.exit);
+        const stored = yield* db.teamMessageBoardPostComment
+          .findFirst({ where: { id } })
+          .pipe(Effect.andThen(Option.fromNullable));
+
+        expect(result).toStrictEqual(AGENT_BLOCK_REJECTED);
+        expect(stored.content).toEqual(validParagraphContent);
+        expect(stored.editedAt).toBeNull();
+        expect(yield* bgJobs.getScheduledJobs).toEqual([]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

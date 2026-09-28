@@ -11,7 +11,7 @@
   import { Badge, cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { REPLY_IMAGE_COLUMN } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
-  import { ActorAvatar, AppChip } from "$lib/components/identity";
+  import { ActorAvatar, ActorChip } from "$lib/components/identity";
   import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import { ReplyHint } from "$lib/components/teams/postView/hints";
@@ -22,6 +22,7 @@
   import ReplyDropdownContents from "$lib/components/teams/postView/ReplyDropdownContents.svelte";
   import ReplyReactionList from "$lib/components/teams/postView/ReplyReactionList.svelte";
   import ReplySubscriptionIndicator from "$lib/components/teams/postView/ReplySubscriptionIndicator.svelte";
+  import { replyPermissions } from "$lib/components/teams/postView/replyPermissions";
   import { useThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import ReplyTextReactions from "$lib/components/textReactions/ReplyTextReactions.svelte";
   import TextReactionMarkers from "$lib/components/textReactions/TextReactionMarkers.svelte";
@@ -80,6 +81,9 @@
   const editKey = $derived(commentEditKey(reply.id));
   const isEditing = $derived(editDrafts.has(editKey));
   const isOwnComment = $derived(isOwnedBy(reply.authorId, auth.memberId));
+  const canEdit = $derived(
+    replyPermissions({ reply, memberId: auth.memberId, isCircleAdmin: false }).canEdit,
+  );
   const author = $derived(actorIdentity(reply.author, { fallbackId: reply.authorId, teamSlug }));
 
   const handleEdit = () => {
@@ -94,13 +98,7 @@
   {@attach seen.attachment}
 >
   {#if deleteDialogOpen}
-    <DeleteReplyDialog
-      bind:open={deleteDialogOpen}
-      replyId={reply.id}
-      authorId={reply.authorId}
-      authorName={author.name}
-      {onDeleted}
-    />
+    <DeleteReplyDialog bind:open={deleteDialogOpen} {reply} {onDeleted} />
   {/if}
 
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
@@ -117,9 +115,7 @@
               <p class="text-sm font-medium leading-none">
                 {author.name}
               </p>
-              {#if author.kind === "app"}
-                <AppChip />
-              {/if}
+              <ActorChip identity={author} />
               <Timestamp time={reply.createdAt} live={interactive.ready} />
               {#if reply.editedAt}
                 <EditedTimestamp editedAt={reply.editedAt} live={interactive.ready} />
@@ -144,7 +140,7 @@
               hovering={hover.current}
               onReplyClick={handleReplyClick}
               {dropdownOpen}
-              {isOwnComment}
+              {canEdit}
               onEdit={handleEdit}
               live={interactive.ready}
               onEmojiPickerOpenChange={(open) => {

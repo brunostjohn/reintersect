@@ -1,15 +1,32 @@
-import type { ConversationEvent } from "./types";
+import type { JSONContent } from "@tiptap/core";
+import type { ConversationEvent, ConversationEventReply } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { createUlid } from "@reintersect/database/ulid";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
+import { makeAgentBlockNode } from "@reintersect/tiptap/isomorphic";
 import { fireEvent, screen } from "@testing-library/svelte";
 import { flushSync, mount, unmount } from "svelte";
 import { expect, test, vi } from "vitest";
+import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+import AgentReplyDecisionBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte";
+import AgentReplyRunBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte";
 import ConversationEventRow from "./ConversationEventRow.svelte";
 
 const prefetch = vi.hoisted(() => vi.fn());
 
+const blockStub = vi.hoisted(
+  () => (testId: string) => (anchor: ChildNode, props: { id: string }) => {
+    const element = document.createElement("div");
+    element.dataset.testid = testId;
+    element.dataset.id = props.id;
+    anchor.before(element);
+  },
+);
+
 vi.mock("@reintersect/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@reintersect/ui")>()),
   useIsPhone: () => ({ current: false }),
+  Timestamp: () => undefined,
 }));
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
 vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
@@ -25,6 +42,8 @@ vi.mock("$lib/components/zero", async (importOriginal) => ({
 vi.mock("$lib/hooks", async (importOriginal) => ({
   ...(await importOriginal<typeof import("$lib/hooks")>()),
   useRowInteractive: () => ({ ready: false }),
+  useHover: () => ({ attachment: () => undefined, current: false }),
+  useCommentReadObserver: () => ({ attachment: () => undefined, loaded: false, seen: false }),
 }));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 vi.mock("$lib/preferences", () => ({
@@ -37,6 +56,45 @@ vi.mock("./threadComposerState.svelte", () => ({ useThreadComposerState: () => u
 vi.mock("./Reply.svelte", () => ({ default: () => undefined }));
 vi.mock("./Subreply.svelte", () => ({ default: () => undefined }));
 vi.mock("./ThreadFooter.svelte", () => ({ default: () => undefined }));
+vi.mock("./ReplySubscriptionIndicator.svelte", () => ({ default: () => undefined }));
+vi.mock("./ReplyReactionList.svelte", () => ({ default: () => undefined }));
+vi.mock("./ReplyDropdownContents.svelte", () => ({ default: () => undefined }));
+vi.mock("./DeleteReplyDialog.svelte", () => ({ default: () => undefined }));
+vi.mock("./EditCommentEditor.svelte", () => ({ default: () => undefined }));
+vi.mock("$lib/components/ui/RowAvatar.svelte", () => ({ default: () => undefined }));
+vi.mock("$lib/components/textReactions/ReplyTextReactions.svelte", () => ({
+  default: () => undefined,
+}));
+vi.mock("$lib/components/textReactions/TextReactionMarkers.svelte", () => ({
+  default: () => undefined,
+}));
+vi.mock("$lib/components/textReactions/useReplyTextReactions.svelte", () => ({
+  useReplyTextReactions: () => ({
+    anchors: { attachment: () => undefined },
+    target: { kind: "reply", id: "reply" },
+    bodyAttributes: { "data-anchor-kind": "reply" },
+  }),
+}));
+vi.mock("./hints", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./hints")>()),
+  ReplyHint: () => undefined,
+}));
+vi.mock("./postReferenceHost.svelte", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./postReferenceHost.svelte")>()),
+  provideReplyReferenceHost: () => undefined,
+}));
+vi.mock("./postVideoMoments.svelte", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./postVideoMoments.svelte")>()),
+  usePostVideoMoments: () => undefined,
+}));
+vi.mock("$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte", () => ({
+  default: blockStub("agent-reply-run-block"),
+}));
+vi.mock("$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte", () => ({
+  default: blockStub("agent-reply-decision-block"),
+}));
+
+const AGENT_BLOCK_ADAPTER_KEY = Symbol.for("@reintersect/tiptap/agent-block-adapter");
 
 const eventOfKind = (kind: string) => {
   const id = createUlid(1000);
@@ -220,3 +278,125 @@ test.each([
     }
   },
 );
+
+const MEMBER_ID = "member-maya";
+
+interface ReplyOptions {
+  author: "agent" | "member";
+  content: JSONContent;
+}
+
+const replyOf = ({ author, content }: ReplyOptions) =>
+  ({
+    id: "reply-agent",
+    postId: "post",
+    repliesToId: null,
+    authorId: author === "agent" ? CIRCLE_AGENT_ACTOR_ID : MEMBER_ID,
+    author:
+      author === "agent"
+        ? {
+            id: CIRCLE_AGENT_ACTOR_ID,
+            kind: "agent",
+            displayName: "Reintersect",
+            avatarUrl: null,
+            member: null,
+            appStream: null,
+          }
+        : {
+            id: MEMBER_ID,
+            kind: "member",
+            member: { id: MEMBER_ID, user: { id: "user-maya", name: "Maya Okafor" } },
+            appStream: null,
+          },
+    triggeredByMemberId: author === "agent" ? MEMBER_ID : null,
+    content,
+    createdAt: 1000,
+    updatedAt: 1000,
+    editedAt: null,
+    reactions: [],
+    subscribers: [],
+  }) as unknown as ConversationEventReply;
+
+const renderReply = async (reply: ConversationEventReply) => {
+  const { default: Reply } =
+    await vi.importActual<typeof import("./Reply.svelte")>("./Reply.svelte");
+  const target = document.createElement("div");
+  document.body.append(target);
+  const component = mount(Reply, {
+    target,
+    props: { reply, teamId: "circle", teamSlug: "circle", onDeleted: () => undefined },
+    context: new Map<unknown, unknown>([
+      [AUTH_CTX_KEY, { memberId: MEMBER_ID, orgId: "organization" }],
+      [AGENT_BLOCK_ADAPTER_KEY, { Run: AgentReplyRunBlock, Decision: AgentReplyDecisionBlock }],
+    ]),
+  });
+  flushSync();
+
+  const dispose = async () => {
+    await unmount(component);
+    target.remove();
+  };
+
+  return { target, dispose };
+};
+
+const paragraphContent = {
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "The flag ships Friday." }] }],
+};
+
+const editAction = (target: HTMLElement) =>
+  target.querySelector(`[aria-label="${m.common_actions_edit()}"]`);
+
+test("an agent reply shows the mark avatar and the agent chip and offers no edit action", async () => {
+  const { target, dispose } = await renderReply(
+    replyOf({ author: "agent", content: paragraphContent }),
+  );
+
+  try {
+    expect(target.querySelector('svg[viewBox="0 0 342 369"]')).not.toBeNull();
+    expect(target.textContent).toContain(m.common_labels_reintersect());
+    expect(target.textContent).toContain("Clanker");
+    expect(editAction(target)).toBeNull();
+  } finally {
+    await dispose();
+  }
+});
+
+test("the member who wrote a reply is offered the edit action", async () => {
+  const { target, dispose } = await renderReply(
+    replyOf({ author: "member", content: paragraphContent }),
+  );
+
+  try {
+    expect(target.querySelector('svg[viewBox="0 0 342 369"]')).toBeNull();
+    expect(editAction(target)).not.toBeNull();
+  } finally {
+    await dispose();
+  }
+});
+
+test("a reply that is only a decision block has no empty paragraph before the block", async () => {
+  const { target, dispose } = await renderReply(
+    replyOf({
+      author: "agent",
+      content: {
+        type: "doc",
+        content: [makeAgentBlockNode({ kind: "decision", id: "decision-run" })],
+      },
+    }),
+  );
+
+  try {
+    const body = target.querySelector<HTMLElement>('[data-anchor-kind="reply"]');
+    const frame = body?.querySelector<HTMLElement>('[data-type="agentBlock"]');
+    const block = frame?.querySelector<HTMLElement>('[data-testid="agent-reply-decision-block"]');
+
+    expect(frame?.dataset.kind).toBe("decision");
+    expect(block?.dataset.id).toBe("decision-run");
+    expect(body?.querySelectorAll("p")).toHaveLength(0);
+    expect(body?.textContent?.trim()).toBe("");
+  } finally {
+    await dispose();
+  }
+});

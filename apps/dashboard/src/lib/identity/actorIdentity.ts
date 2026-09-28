@@ -2,11 +2,13 @@ import type {
   ActorIdentity,
   ActorIdentityOptions,
   ActorSource,
+  AgentIdentity,
   AppAvatar,
   AppIdentity,
   ImportedIdentity,
   MemberIdentity,
 } from "./types";
+import { m } from "@reintersect/copy/messages";
 import {
   ActorAvatar,
   actorIdentity as resolveActorIdentity,
@@ -22,6 +24,7 @@ export type {
   ActorIdentityOptions,
   ActorSource,
   ActorUser,
+  AgentIdentity,
   AppAvatar,
   AppIdentity,
   ImportedIdentity,
@@ -118,6 +121,15 @@ const importedIdentity = (source: ActorSource): ImportedIdentity => {
   };
 };
 
+const agentIdentity = (source: ActorSource): AgentIdentity => ({
+  kind: "agent",
+  id: source.id,
+  name: m.common_labels_reintersect(),
+  subtitle: null,
+  avatarId: source.id,
+  href: undefined,
+});
+
 export const actorIdentity = (
   actor: ActorSource | null | undefined,
   { fallbackId, teamSlug }: ActorIdentityOptions,
@@ -128,7 +140,8 @@ export const actorIdentity = (
       (source) =>
         (source.kind === "member" && source.member != null) ||
         (source.kind === "app" && source.appStream != null) ||
-        source.kind === "imported",
+        source.kind === "imported" ||
+        source.kind === "agent",
     ),
     Option.match({
       onNone: () => unknownMember(fallbackId),
@@ -137,6 +150,7 @@ export const actorIdentity = (
           Match.when("member", (): ActorIdentity => memberIdentity(source)),
           Match.when("app", (): ActorIdentity => appIdentity(source, teamSlug)),
           Match.when("imported", (): ActorIdentity => importedIdentity(source)),
+          Match.when("agent", (): ActorIdentity => agentIdentity(source)),
           Match.exhaustive,
         ),
     }),

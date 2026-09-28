@@ -44,9 +44,19 @@ in `@reintersect/decisions`.
 Use these helpers instead of repeating raw Tiptap object literals outside the package. Mention
 nodes are built with `makeMentionNode` (optional labels default to null) or the `personMentionNode`
 shorthand, which the decisions renderer uses for its person mentions. `MentionAttrsSchema` is a
-closed union of four variants, `person`, `circle`, `post`, and `agentConversation`, and
-`makeMentionNode` nulls the attrs a variant does not carry: `emoji` survives only on `circle` and
-`post`, `contextLabel` only on `post` and `agentConversation`.
+closed union of five variants, `person`, `circle`, `post`, `agentConversation`, and `reintersect`,
+and `makeMentionNode` nulls the attrs a variant does not carry: `emoji` survives only on `circle`
+and `post`, `contextLabel` only on `post` and `agentConversation`.
+
+The `reintersect` variant is the mention of Reintersect itself in a circle conversation. Its `id`
+must equal `REINTERSECT_MENTION_ID` (`"reintersect"`) and its `text` is `REINTERSECT_MENTION_TEXT`
+(`"Reintersect"`), so build it with `reintersectMentionNode()` rather than by hand. The node is
+`{ itemType: "reintersect", id: "reintersect", text: "Reintersect", emoji: null, contextLabel: null }`,
+its text renders as `@Reintersect`, and `serializeAgentMention` returns `undefined` for it.
+`mentionsReintersect(content)` reports whether a document mentions Reintersect. It walks
+`getAuthoredNodes`, so a mention inside a quote never counts. Search code takes
+`SearchableMentionable`, which is `Mentionable` without `reintersect`, because Reintersect is never
+a search result.
 
 `getMentionedPostIds(...contents)` extracts and deduplicates referenced post ids from one or more
 documents. Mutation boundaries use it to record historical mention events without treating later
@@ -107,6 +117,7 @@ interface TextAnchor { exact: string; prefix: string; suffix: string; start: num
 | `emoji` | The emoji character for its `name` shortcode, or nothing for an unknown shortcode. |
 | `hardBreak` | `\n`. |
 | `quote` | Nothing, including its snapshot content. |
+| `agentBlock` | Nothing. |
 | `paragraph`, `heading`, `listItem`, `blockquote`, `codeBlock` | Their children followed by `\n`. |
 | Anything else | Its children, with no separator. |
 
@@ -271,6 +282,37 @@ absent titles, and preserves the canonical URL, including anchors. The issue key
 issue data and answer with ordinary Markdown issue links, which the dashboard renders using the
 shared inline reference and preview. This adds no issue snapshots, comment fetching, or access
 grants; general document and clipboard text conversion stays unchanged.
+
+## Agent blocks
+
+`agentBlock` is the block Reintersect puts in its own replies to show what it started. Its attrs are
+`{ kind: "run" | "decision", id: string }`: a `run` block holds the agent conversation id and a
+`decision` block holds the decision run id. `AgentBlockAttrsSchema` is a union of one struct per kind
+with a non-empty trimmed `id`, so the kinds can diverge later. `isomorphic` exports:
+
+| Export | Purpose |
+| --- | --- |
+| `AGENT_BLOCK` | The node name, `"agentBlock"`. |
+| `AgentBlockKindSchema`, `AgentBlockKind` | `"run"` or `"decision"`. |
+| `AgentBlockAttrsSchema`, `AgentBlockAttrs`, `decodeAgentBlockAttrs` | The attrs and their `Either` decoder, which document validation uses. |
+| `makeAgentBlockNode({ kind, id })` | Builds a validated node and throws on bad attrs. |
+| `findAgentBlocks(content)` | Every top-level block whose attrs decode, as attrs, in document order. |
+| `containsAgentBlock(content)` | Whether a block appears at any depth, quotes included. Server code uses it to reject member-authored content that carries one. |
+| `AgentBlock`, `AgentBlockOptions` | The node extension, for the Svelte node view to extend. |
+
+The node is an atom in the block group that is neither selectable nor draggable. It is registered
+for `comments` only, in both `getBaseExtensions` and `getServerExtensions`, so it validates as the
+only child of a reply or after a paragraph, and fails validation in every other content type. A
+decision reply is `doc > agentBlock` and a run reply is `doc > paragraph, agentBlock`.
+
+`renderHTML` writes an empty `div` carrying `data-type`, `data-kind`, and `data-id`, and the parse
+rule for that `div` ignores it, so a block copied out of a reply vanishes when pasted into a
+composer. Plain text and Markdown write a fixed label, "Started a run" for `run` and "Drafting a
+decision" for `decision`, so notification previews and search are never empty. The server
+extension puts the label inside the `div` because `convertToMarkdown` reads server HTML. Both
+text projections and `projectAnchorText` add nothing for it, `hasInteractiveNode` counts it, and
+`estimateBlockHeight` reserves `AGENT_BLOCK_BODY_HEIGHT` (72 for a run, 168 for a decision, and
+the run height when attrs do not decode) plus `AGENT_BLOCK_GAP` (12) unless the block comes first.
 
 ## Custom emoji
 

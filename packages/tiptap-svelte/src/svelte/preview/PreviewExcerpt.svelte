@@ -44,6 +44,9 @@
       marks.code &&
         "rounded-[3px] bg-muted font-mono text-[0.9em] text-foreground/90 ring-2 ring-muted",
     );
+
+  const showsMentionGlyph = (itemType: string) =>
+    itemType !== "person" && itemType !== "reintersect";
 </script>
 
 <div class={cn("relative", className)}>
@@ -58,7 +61,7 @@
     {#each segments as segment, index (index)}{#if segment.type === "mention"}<span
         class="rounded-[3px] bg-muted text-foreground/80 ring-2 ring-muted"
         data-mention-id={segment.attrs.id}
-        >{#if segment.attrs.itemType !== "person"}<span class="mr-[3px] select-none"
+        >{#if showsMentionGlyph(segment.attrs.itemType)}<span class="mr-[3px] select-none"
             >{segment.attrs.emoji ?? "#"}</span
           >{/if}{segment.attrs.text}</span
       >{:else}<span class={textClass(segment.marks)}>{segment.text}</span>{/if}{/each}

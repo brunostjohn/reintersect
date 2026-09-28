@@ -46,6 +46,7 @@ infrastructure failure, not model quality.
 | Change Decisions prompts, schemas, or fixtures | `references/decisions-prompts-and-fixtures.md` |
 | Run memory commands or change memory fixtures, scorers, or the memory judge | `references/memory-commands-and-fixtures.md` |
 | Run links commands or change unfurl or context fixtures, context scorers, or the link context judge | `references/links-commands-and-fixtures.md` |
+| Run circle-agent routing commands or change its fixtures, simulated tools or scorers | `references/circle-agent-commands-and-fixtures.md` |
 
 For an unlisted AI task, start with `references/optimization-playbook.md` and
 `references/eval-plan-template.md`. If a route proves wrong, stop and switch to the reference for

@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "real-work",
+  "routing": "StartRun",
+  "reason": "Two changes in connected apps exceed what a turn may do inline.",
+  "connectionChanges": 0,
+  "pair": {
+    "id": "p04-changes",
+    "kind": "one-vs-two-changes",
+    "differsIn": ["message"]
+  }
+}

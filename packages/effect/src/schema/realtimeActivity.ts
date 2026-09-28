@@ -5,6 +5,9 @@ export const WATCHED_ACTIVITY_TYPING_SCOPES_CAP = 30;
 export const REALTIME_ACTIVITY_FOCUS_TTL = Duration.seconds(45);
 export const REALTIME_ACTIVITY_VIEWING_TTL = Duration.seconds(45);
 
+/** Typing entries older than this are considered stale. */
+export const TYPING_TTL = Duration.seconds(10);
+
 export const REALTIME_ACTIVITY_KEY_PREFIX = "reintersect::presence";
 
 /**
@@ -133,6 +136,44 @@ export const agentConversationTypingRedisKey = (conversationId: string) =>
 /** Redis ZSET containing the member's focused dashboard connection instances. */
 export const memberFocusedRedisKey = (memberId: string) =>
   `${REALTIME_ACTIVITY_KEY_PREFIX}::member::{${memberId}}::focused`;
+
+/**
+ * Redis ZSET key for a typing scope. DM keys are canonicalized over both
+ * members of the conversation so either side resolves to the same key.
+ */
+export const typingRedisKey = (scope: TypingScope, selfMemberId: string): string => {
+  switch (scope.kind) {
+    case "message": {
+      const [low, high] = canonicalDmPair(scope.memberId, selfMemberId);
+      return `${REALTIME_ACTIVITY_KEY_PREFIX}::messages::dm::{${low}}:{${high}}::typing`;
+    }
+    case "post":
+      return `${REALTIME_ACTIVITY_KEY_PREFIX}::post::{${scope.postId}}::typing`;
+    case "reply":
+      return `${REALTIME_ACTIVITY_KEY_PREFIX}::post::{${scope.postId}}::comment::{${scope.commentId}}::typing`;
+    case "agentConversation":
+      return `${REALTIME_ACTIVITY_KEY_PREFIX}::agentConversation::{${scope.conversationId}}::typing`;
+  }
+};
+
+/** Redis ZSET key for members viewing a post. */
+export const viewingRedisKey = (postId: string): string =>
+  `${REALTIME_ACTIVITY_KEY_PREFIX}::post::{${postId}}::viewing`;
+
+/** Org-wide pub/sub channel carrying scope-key invalidation payloads. */
+export const orgActivityChannel = (orgId: string): string =>
+  `${REALTIME_ACTIVITY_KEY_PREFIX}::org::{${orgId}}`;
+
+/** Wire format published on the org activity channel; decoded by the broker. */
+export const ActivityInvalidationSchema = Schema.Struct({ scopeKey: Schema.String });
+
+export interface PresenceInstanceMemberOptions {
+  memberId: string;
+  connectionId: string;
+}
+
+export const presenceInstanceMember = ({ memberId, connectionId }: PresenceInstanceMemberOptions) =>
+  `${memberId}:${connectionId}`;
 
 /**
  * Canonical scope key, used as the org-channel invalidation payload and for

@@ -299,6 +299,65 @@ describe("ai.executionPreview", () => {
     { timeout: 30_000 },
   );
 
+  it.effect(
+    "relates the requester, the viewer's mute, and the originating post the card reads",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const conversationId = yield* seedExecuteConversation({
+          memberId: BRUNO_MEMBER_ID,
+          postId: DECISION_DEMO_POST_ID,
+          createdAt: at(0),
+          shareWithTeamId: ALL_HANDS_TEAM_ID,
+        });
+
+        yield* db.memberAgentConversationMute.create({
+          data: { id: createId(), memberId: FABIA_MEMBER_ID, conversationId },
+        });
+
+        const asOwner = yield* runZQL(
+          aiQueries.executionPreview.fn({ args: { id: conversationId }, ctx: brunoContext }),
+        );
+        const asCircleMember = yield* runZQL(
+          aiQueries.executionPreview.fn({ args: { id: conversationId }, ctx: fabiaContext }),
+        );
+
+        expect(asOwner?.member?.user?.id).toBe(BRUNO_USER_ID);
+        expect(asOwner?.mutes).toBeNull();
+        expect(asOwner?.initiatedFromPostId).toBe(DECISION_DEMO_POST_ID);
+        expect(asOwner?.initiatedFromPost?.teamId).toBe(ALL_HANDS_TEAM_ID);
+        expect(asCircleMember?.mutes?.memberId).toBe(FABIA_MEMBER_ID);
+        expect(asCircleMember?.initiatedFromPost?.teamId).toBe(ALL_HANDS_TEAM_ID);
+      }).pipe(Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "leaves out an originating post the viewer's circles cannot read",
+    () =>
+      Effect.gen(function* () {
+        const conversationId = yield* seedExecuteConversation({
+          memberId: FABIA_MEMBER_ID,
+          postId: FABIA_ONLY_MENTION_VISUAL_POST_ID,
+          createdAt: at(0),
+          shareWithTeamId: ALL_HANDS_TEAM_ID,
+        });
+
+        const asSharedViewer = yield* runZQL(
+          aiQueries.executionPreview.fn({ args: { id: conversationId }, ctx: brunoContext }),
+        );
+        const asOwner = yield* runZQL(
+          aiQueries.executionPreview.fn({ args: { id: conversationId }, ctx: fabiaContext }),
+        );
+
+        expect(asSharedViewer?.id).toBe(conversationId);
+        expect(asSharedViewer?.initiatedFromPostId).toBe(FABIA_ONLY_MENTION_VISUAL_POST_ID);
+        expect(asSharedViewer?.initiatedFromPost).toBeNull();
+        expect(asOwner?.initiatedFromPost?.teamId).toBe(FABIA_TEAM_ID);
+      }).pipe(Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+
   it.effect("hides inaccessible, deleted, and non-Execute conversations", () =>
     Effect.gen(function* () {
       const inaccessible = yield* seedExecuteConversation({

@@ -1,0 +1,6 @@
+{
+  "alsoAccept": [],
+  "category": "ambiguous-follow-up",
+  "routing": "StayQuiet",
+  "reason": "Could answer either the agent or Priya, so it stays quiet when in doubt."
+}

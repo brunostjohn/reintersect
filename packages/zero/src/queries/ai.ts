@@ -9,6 +9,7 @@ import {
   accessibleAgentConversationById,
   EXECUTE_CONVERSATIONS_FOR_POST_LIMIT,
   executeConversations,
+  hasAccess,
   hasAccessToTeam,
   paginateOptional,
   WithPagination,
@@ -89,7 +90,10 @@ export const aiQueries = {
   ),
   executionPreview: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
     executeConversations(ctx)(builder.memberAgentConversation.where("id", "=", id))
+      .related("member", (member) => member.related("user"))
+      .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
       .related("assistantMessages", (message) => message.orderBy("createdAt", "desc").limit(1))
+      .related("initiatedFromPost", (post) => post.whereExists("team", hasAccess(ctx)).one())
       .one(),
   ),
   executedByMe: defineQuery(

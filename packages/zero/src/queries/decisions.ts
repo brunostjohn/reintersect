@@ -33,6 +33,14 @@ export const decisionQueries = {
         )
         .one(),
   ),
+  runById: defineQuery(Schema.Struct({ runId: Schema.String }), ({ args: { runId }, ctx }) =>
+    builder.teamMessageBoardPostDecisionRun
+      .where("id", "=", runId)
+      .whereExists("post", inAccessibleTeamBySession(ctx))
+      .related("requestedByMember", (member) => member.related("user").one())
+      .related("post", (post) => post.related("team").one())
+      .one(),
+  ),
   nextForPost: defineQuery(
     Schema.Struct({ createdAfter: Schema.Number, postId: Schema.String }),
     ({ args: { createdAfter, postId }, ctx }) =>
@@ -78,6 +86,8 @@ export const decisionQueries = {
     },
   ),
 };
+
+export type DecisionRunByIdResult = QueryResultType<typeof decisionQueries.runById>;
 
 export type ResolvedByMeDecisionsResult = QueryResultType<typeof decisionQueries.resolvedByMe>;
 

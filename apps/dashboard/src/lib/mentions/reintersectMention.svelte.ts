@@ -1,0 +1,101 @@
+import type { MentionPinnedItem } from "@reintersect/tiptap-svelte";
+import { m } from "@reintersect/copy/messages";
+import { CIRCLE_AGENT_FLAG } from "@reintersect/effect/schema";
+import { REINTERSECT_MENTION_ID, REINTERSECT_MENTION_TEXT } from "@reintersect/tiptap/isomorphic";
+import { setMentionPinnedItems } from "@reintersect/tiptap-svelte";
+import { Effect } from "effect";
+import { analytics } from "$lib/analytics";
+import { useModelProviderGate } from "$lib/components/agents/hooks";
+import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
+import { useAgentNoun } from "$lib/preferences";
+
+export type ReintersectMentionSurface = "conversation" | "reply";
+
+export interface ReintersectMentionOptions {
+  readonly surface: ReintersectMentionSurface;
+}
+
+export class ReintersectMentionItems {
+  readonly #surface: ReintersectMentionSurface;
+  readonly #flag;
+  readonly #gate;
+  readonly #subtitle;
+  readonly #keywords;
+  readonly #items;
+
+  constructor({ surface }: ReintersectMentionOptions) {
+    const noun = useAgentNoun();
+
+    this.#surface = surface;
+    this.#flag = useFeatureFlag(
+      () => CIRCLE_AGENT_FLAG,
+      () => ({ inDevValue: true, fallbackValue: false }),
+    );
+    this.#gate = useModelProviderGate();
+    this.#subtitle = $derived.by(() => {
+      if (this.#gate.blockedBy === "none") return m.mentions_reintersect_subtitle_no_model();
+      if (this.#gate.blockedBy === "stale") return m.mentions_reintersect_subtitle_stale();
+      return m.mentions_reintersect_subtitle();
+    });
+    this.#keywords = $derived([noun.lower, noun.lowerPlural]);
+    this.#items = $derived.by((): readonly MentionPinnedItem[] => {
+      if (!this.enabled) return [];
+
+      return [
+        {
+          id: REINTERSECT_MENTION_ID,
+          type: "reintersect",
+          text: REINTERSECT_MENTION_TEXT,
+          subtitle: this.#subtitle,
+          keywords: this.#keywords,
+        },
+      ];
+    });
+  }
+
+  get enabled() {
+    return this.#flag.flagValue;
+  }
+
+  get modelReady() {
+    return this.#gate.blockedBy === undefined;
+  }
+
+  get subtitle() {
+    return this.#subtitle;
+  }
+
+  get keywords() {
+    return this.#keywords;
+  }
+
+  get items() {
+    return this.#items;
+  }
+
+  readonly onInserted = (_item: MentionPinnedItem, method: "picked" | "typed") => {
+    const properties = { mention_surface: this.#surface, model_ready: this.modelReady, method };
+
+    Effect.try(() => analytics.capture("reintersect_mention_inserted", properties)).pipe(
+      Effect.ignore,
+      Effect.runSync,
+    );
+  };
+}
+
+export const provideReintersectMention = (options: ReintersectMentionOptions) => {
+  const reintersect = new ReintersectMentionItems(options);
+
+  setMentionPinnedItems({
+    get items() {
+      return reintersect.items;
+    },
+    onInserted: reintersect.onInserted,
+  });
+
+  return reintersect;
+};
+
+export const sealMentionPinnedItems = () => {
+  setMentionPinnedItems({ items: [] });
+};

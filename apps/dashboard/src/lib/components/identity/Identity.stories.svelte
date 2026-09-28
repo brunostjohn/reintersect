@@ -1,7 +1,10 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import { actorIdentity } from "$lib/identity/actorIdentity";
+  import { type AgentNoun, DEFAULT_AGENT_NOUN, useAgentNoun } from "$lib/preferences";
   import ActorAvatar from "./ActorAvatar.svelte";
+  import ActorChip from "./ActorChip.svelte";
+  import AgentChip from "./AgentChip.svelte";
   import AppChip from "./AppChip.svelte";
   import AppStreamAvatar from "./AppStreamAvatar.svelte";
 
@@ -102,6 +105,16 @@
     OPTIONS,
   );
 
+  const AGENT = actorIdentity({ id: "reintersect", kind: "agent" }, OPTIONS);
+
+  const withAgentNoun = (noun: AgentNoun) => () => {
+    const store = useAgentNoun();
+    store.bindUser("storybook-identity");
+    store.set(noun);
+
+    return () => store.set(DEFAULT_AGENT_NOUN);
+  };
+
   const ROWS = [
     { label: "Member with image", identity: MEMBER_WITH_IMAGE },
     { label: "Member without image", identity: MEMBER_FACEHASH },
@@ -112,6 +125,7 @@
     { label: "App without avatar", identity: APP_GLYPH },
     { label: "App with broken image", identity: APP_BROKEN },
     { label: "Revoked app", identity: APP_REVOKED },
+    { label: "Reintersect", identity: AGENT },
   ];
 </script>
 
@@ -121,9 +135,7 @@
       <div class="flex items-center gap-2 text-sm">
         <ActorAvatar identity={row.identity} class="size-8" />
         <span class="font-medium">{row.identity.name}</span>
-        {#if row.identity.kind === "app"}
-          <AppChip />
-        {/if}
+        <ActorChip identity={row.identity} />
         {#if row.identity.subtitle}
           <span class="text-muted-foreground">{row.identity.subtitle}</span>
         {/if}
@@ -158,7 +170,7 @@
 
 <Story name="Sizes">
   <div class="flex flex-col gap-4 p-6">
-    {#each [MEMBER_WITH_IMAGE, MEMBER_FACEHASH, APP_TOOLKIT, APP_IMAGE, APP_GLYPH] as identity (identity.id)}
+    {#each [MEMBER_WITH_IMAGE, MEMBER_FACEHASH, APP_TOOLKIT, APP_IMAGE, APP_GLYPH, AGENT] as identity (identity.id)}
       <div class="flex items-center gap-3">
         {#each SIZES as size (size)}
           <ActorAvatar {identity} class={size} />
@@ -206,5 +218,44 @@
         </div>
       </div>
     {/each}
+  </div>
+</Story>
+
+<Story name="Reintersect author in a reply">
+  <div class="flex flex-col gap-4 p-6">
+    <div class="flex items-center gap-2 text-sm">
+      <ActorAvatar identity={AGENT} sizes="24px" class="size-6" />
+      <span class="font-medium leading-none">{AGENT.name}</span>
+      <ActorChip identity={AGENT} />
+    </div>
+    <div class="flex items-center gap-2 text-sm">
+      <ActorAvatar identity={APP_IMAGE} sizes="24px" class="size-6" />
+      <span class="font-medium leading-none">{APP_IMAGE.name}</span>
+      <ActorChip identity={APP_IMAGE} />
+    </div>
+  </div>
+</Story>
+
+<Story name="Agent chip (agent)" beforeEach={withAgentNoun("agent")}>
+  <div class="flex items-center gap-2 p-6 text-sm">
+    <ActorAvatar identity={AGENT} sizes="24px" class="size-6" />
+    <span class="font-medium leading-none">{AGENT.name}</span>
+    <AgentChip />
+  </div>
+</Story>
+
+<Story name="Agent chip (clanker)" beforeEach={withAgentNoun("clanker")}>
+  <div class="flex items-center gap-2 p-6 text-sm">
+    <ActorAvatar identity={AGENT} sizes="24px" class="size-6" />
+    <span class="font-medium leading-none">{AGENT.name}</span>
+    <AgentChip />
+  </div>
+</Story>
+
+<Story name="Agent chip (meeseeks)" beforeEach={withAgentNoun("meeseeks")}>
+  <div class="flex items-center gap-2 p-6 text-sm">
+    <ActorAvatar identity={AGENT} sizes="24px" class="size-6" />
+    <span class="font-medium leading-none">{AGENT.name}</span>
+    <AgentChip />
   </div>
 </Story>

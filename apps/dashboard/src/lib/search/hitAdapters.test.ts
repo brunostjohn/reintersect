@@ -360,6 +360,45 @@ describe("hitsToResults per index", () => {
     });
   });
 
+  it("adapts an agent reply exactly as the worker indexes it, with no avatar", () => {
+    const agentReplyHit: Hit = {
+      id: "reply-agent",
+      postId: "post-1",
+      contentWithoutMarkdown: "The deploy gate moved to Thursday.",
+      authorKind: "agent",
+      authorName: "Reintersect",
+      circle: { id: "circle-1", name: "Launch", slug: "launch", emoji: "🚀" },
+      post: { id: "post-1", titleWithoutMarkdown: "Launch plan" },
+      _rankingScore: 0.6,
+    };
+
+    expect(adapt(agentReplyHit, "comments")).toMatchObject({
+      kind: "reply",
+      id: "reply-agent",
+      author: { kind: "agent", name: "Reintersect", avatarUrl: null },
+    });
+    expect(
+      adapt({ ...agentReplyHit, authorAvatarUrl: "https://cdn.example.com/stray.png" }, "comments"),
+    ).toMatchObject({ author: { kind: "agent", name: "Reintersect", avatarUrl: null } });
+  });
+
+  it("still drops a reply whose author kind is unknown", () => {
+    expect(
+      adapt(
+        {
+          id: "reply-bot",
+          postId: "post-1",
+          contentWithoutMarkdown: "Beep.",
+          authorKind: "bot",
+          authorName: "Bot",
+          circle: { id: "circle-1", name: "Launch", slug: "launch", emoji: "🚀" },
+          post: { id: "post-1", titleWithoutMarkdown: "Launch plan" },
+        },
+        "comments",
+      ),
+    ).toBeNull();
+  });
+
   it("links a reply asset to the reply, including a sub-reply hash", () => {
     const replyHit = {
       ...assetHit,

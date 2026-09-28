@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { deterministicUlid } from "@reintersect/database/ulid";
+import { CIRCLE_AGENT_ACTOR_ID, CIRCLE_AGENT_DISPLAY_NAME } from "@reintersect/effect/schema";
 import { AiObservabilityTestLayer, S3TestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, vi } from "vitest";
@@ -60,6 +61,14 @@ const replies = [
     author: appActorRow({ id: "app-actor-1", streamName: "GitHub" }),
   },
 ];
+const agentAuthor = {
+  id: CIRCLE_AGENT_ACTOR_ID,
+  kind: "agent",
+  displayName: null,
+  avatarUrl: null,
+  member: null,
+  appStream: null,
+} as const;
 const activityIds = [
   deterministicUlid(1000, "activity-1"),
   deterministicUlid(2000, "activity-2"),
@@ -502,5 +511,38 @@ describe("PostActivityNotification", () => {
         }),
       ).toBeUndefined();
     }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("shows the agent as the author of an agent reply, with no image", () =>
+    Effect.gen(function* () {
+      const notification = (yield* postActivityDefinition.createFirst(basePayload)) as {
+        avatar: string | undefined;
+        data: { replyAuthors: unknown };
+        subject: string;
+      };
+
+      expect(notification.subject).toBe(`${CIRCLE_AGENT_DISPLAY_NAME} replied to "Post title".`);
+      expect(notification.avatar).toBeUndefined();
+      expect(notification.data.replyAuthors).toEqual([
+        {
+          firstName: CIRCLE_AGENT_DISPLAY_NAME,
+          avatar: undefined,
+          id: CIRCLE_AGENT_ACTOR_ID,
+          kind: "agent",
+        },
+      ]);
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.succeed(PrismaService, {
+            teamMessageBoardPostComment: {
+              findFirstOrThrow: () => Effect.succeed({ ...replies[0], author: agentAuthor, post }),
+            },
+          } as never),
+          S3TestLayer,
+          AiObservabilityTestLayer,
+        ),
+      ),
+    ),
   );
 });

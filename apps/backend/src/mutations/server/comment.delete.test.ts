@@ -15,7 +15,9 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test";
+import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { Effect, Exit } from "effect";
 import {
@@ -197,6 +199,66 @@ describe("[zero.server] comment.delete moderation", () => {
         expect(exit).toStrictEqual(NOT_ALLOWED);
         expect(comment).not.toBeNull();
         expect(deleted).toEqual([]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+const seedAgentReply = Effect.gen(function* () {
+  const db = yield* PrismaService;
+  const id = createId();
+
+  yield* db.actor.upsert({
+    where: { id: CIRCLE_AGENT_ACTOR_ID },
+    create: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
+    update: {},
+  });
+  yield* db.teamMessageBoardPostComment.create({
+    data: {
+      id,
+      postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      authorId: CIRCLE_AGENT_ACTOR_ID,
+      triggeredByMemberId: FABIA_MEMBER_ID,
+      content: textDocument("The retro is on Thursday."),
+    },
+  });
+
+  return id;
+});
+
+describe("[zero.server] comment.delete agent replies", () => {
+  it.effect(
+    "records the triggering member deleting the agent's reply",
+    Effect.fn(
+      function* () {
+        const replyId = yield* seedAgentReply;
+
+        const exit = yield* deleteReply(replyId, fabiaCtx);
+        const { comment, deleted } = yield* deletionEffects(replyId);
+
+        expect(Exit.isSuccess(exit)).toBe(true);
+        expect(comment).toBeNull();
+        expect(deleted).toMatchObject([{ comment_id: replyId, deleted_by: "triggering_member" }]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "records a circle admin deleting the agent's reply as a circle admin",
+    Effect.fn(
+      function* () {
+        const replyId = yield* seedAgentReply;
+
+        const exit = yield* deleteReply(replyId, austinCtx);
+        const { comment, deleted } = yield* deletionEffects(replyId);
+
+        expect(Exit.isSuccess(exit)).toBe(true);
+        expect(comment).toBeNull();
+        expect(deleted).toMatchObject([{ comment_id: replyId, deleted_by: "circle_admin" }]);
       },
       Effect.provide(createServerTestLayer({ seed: true })),
       Effect.withConfigProvider(MockConfigProvider),

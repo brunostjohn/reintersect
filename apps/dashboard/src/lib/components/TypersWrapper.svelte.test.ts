@@ -1,3 +1,4 @@
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { typingIndicatorDevTools } from "$lib/devtools/typingIndicatorDevTools.svelte";
@@ -122,5 +123,74 @@ describe("typing member continuity", () => {
     expect(alex?.getAttribute("sizes")).toBe("24px");
     expect(jordan?.getAttribute("src")).toBe("https://apollo.test/avatars/jordan.png");
     expect(jordan?.hasAttribute("srcset")).toBe(false);
+  });
+});
+
+describe("agent typing", () => {
+  it("never sends the agent id to the members query", () => {
+    const onMembersQuery = vi.fn();
+    render(TypersWrapperPlayground, {
+      typers: ["alex", CIRCLE_AGENT_ACTOR_ID, "jordan"],
+      profiles: [ALEX, JORDAN],
+      onMembersQuery,
+    });
+
+    expect(onMembersQuery).toHaveBeenCalledWith(["alex", "jordan"]);
+    for (const [typers] of onMembersQuery.mock.calls) {
+      expect(typers).not.toContain(CIRCLE_AGENT_ACTOR_ID);
+    }
+  });
+
+  it("shows the agent alone without querying members", () => {
+    const onMembersQuery = vi.fn();
+    const view = render(TypersWrapperPlayground, {
+      typers: [CIRCLE_AGENT_ACTOR_ID],
+      onMembersQuery,
+    });
+
+    expect(onMembersQuery).not.toHaveBeenCalled();
+    expect(view.container.textContent).toContain("Reintersect is typing…");
+    expect(view.container.querySelectorAll("[data-typing-avatar]")).toHaveLength(1);
+  });
+
+  it("orders people first and the agent last", () => {
+    const view = render(TypersWrapperPlayground, {
+      typers: [CIRCLE_AGENT_ACTOR_ID, "alex", "jordan"],
+      profiles: [ALEX, JORDAN],
+    });
+
+    expect(view.container.textContent).toContain(
+      "Alex Morgan, Jordan Lee and Reintersect are typing…",
+    );
+    expect(view.container.querySelectorAll("[data-typing-avatar]")).toHaveLength(3);
+  });
+
+  it("keeps the agent present while the members query loads", async () => {
+    const view = render(TypersWrapperPlayground, {
+      typers: ["alex", CIRCLE_AGENT_ACTOR_ID],
+      state: "loading",
+    });
+    expect(view.container.textContent).toContain("Reintersect is typing…");
+
+    await view.rerender({ profiles: [ALEX] });
+    expect(view.container.textContent).toContain("Alex Morgan and Reintersect are typing…");
+
+    await view.rerender({ typers: ["alex", "jordan", CIRCLE_AGENT_ACTOR_ID], profiles: [] });
+    expect(view.container.textContent).toContain("Alex Morgan and Reintersect are typing…");
+  });
+
+  it("still resolves forced devtools typers through the members query", () => {
+    typingIndicatorDevTools.setWorkspaceMembers("workspace", [{ id: "alex", name: "Alex" }]);
+    typingIndicatorDevTools.selectedMemberCount = 1;
+    const onMembersQuery = vi.fn();
+    const view = render(TypersWrapperPlayground, {
+      typers: [],
+      profiles: [ALEX],
+      onMembersQuery,
+    });
+
+    expect(onMembersQuery).toHaveBeenCalledWith(["alex"]);
+    expect(view.container.textContent).toContain("Alex Morgan is typing…");
+    expect(view.container.textContent).not.toContain("Reintersect");
   });
 });

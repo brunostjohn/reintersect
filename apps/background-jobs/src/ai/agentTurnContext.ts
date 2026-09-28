@@ -45,7 +45,7 @@ import { loadMemberFavourites } from "#services/memberFavourites";
 import { EMPTY_MEMORY_CONTEXT, loadMemoryContext } from "#services/memoryContext";
 import { CODING_GITHUB_ACCESS_PROMPT } from "./codingPrompt";
 
-type TurnUser = Context.Tag.Service<typeof CurrentUser>;
+export type TurnUser = Context.Tag.Service<typeof CurrentUser>;
 
 interface EnvironmentPolicy {
   readonly codingEnabled: boolean;
@@ -81,7 +81,7 @@ const freshnessDigest = <F>(
     Array.join("|"),
   );
 
-const refreshIntegrations = Effect.fn("ai.agentTurnContext.refreshIntegrations")(function* (
+export const refreshIntegrations = Effect.fn("ai.agentTurnContext.refreshIntegrations")(function* (
   user: TurnUser,
 ) {
   const integrations = yield* Integrations;
@@ -257,14 +257,14 @@ const githubAccessContext = Effect.fn("ai.agentTurnContext.githubAccessContext")
   );
 });
 
-interface ComposioToolsOptions<R> {
+export interface ComposioToolsOptions<R> {
   readonly blockGithubMutations: boolean;
   readonly connectionFingerprint: string;
   readonly runtime: Runtime.Runtime<R>;
   readonly user: TurnUser;
 }
 
-const openComposioTools = Effect.fn("ai.agentTurnContext.composioTools")(function* <R>({
+export const openComposioTools = Effect.fn("ai.agentTurnContext.composioTools")(function* <R>({
   blockGithubMutations,
   connectionFingerprint,
   runtime,

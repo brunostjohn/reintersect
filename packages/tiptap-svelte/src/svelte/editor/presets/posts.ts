@@ -1,5 +1,6 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
+import type { PlaceholderOption } from "#svelte/editor/types.ts";
 import { m } from "@reintersect/copy/messages";
 import {
   EditorIdExtension,
@@ -44,7 +45,7 @@ import { richTextLink, richTextStarterKit, sharedEmoji, typography } from "./sha
 
 export interface PostsPresetConfig {
   editable?: boolean;
-  placeholder?: string;
+  placeholder?: PlaceholderOption;
   editorId?: string;
   onEscapeStart?: () => void;
   onEscapeEnd?: () => void;
@@ -78,7 +79,7 @@ export const getPostsPreset = (
     }),
     SlashCommandExtension.configure({ contexts }),
     Placeholder.configure({
-      placeholder: () => placeholder,
+      placeholder: () => (typeof placeholder === "function" ? placeholder() : placeholder),
     }),
     richTextStarterKit(),
     PasteMarkdown,

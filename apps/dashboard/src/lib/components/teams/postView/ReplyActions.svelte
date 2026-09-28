@@ -20,7 +20,7 @@
     hovering: boolean;
     onReplyClick?: () => void;
     onEdit?: () => void;
-    isOwnComment?: boolean;
+    canEdit?: boolean;
     dropdownOpen: boolean;
     emojiPickerOpen?: boolean;
     onEmojiPickerOpenChange: (open: boolean) => void;
@@ -33,7 +33,7 @@
     hovering,
     onReplyClick,
     onEdit,
-    isOwnComment = false,
+    canEdit = false,
     dropdownOpen,
     emojiPickerOpen = $bindable(false),
     onEmojiPickerOpenChange = () => {},
@@ -75,7 +75,7 @@
   )}
 >
   <div class="hidden items-center gap-1 lg:flex">
-    {#if isOwnComment && onEdit}
+    {#if canEdit && onEdit}
       <ReplyActionButtonWithTooltip
         icon={Pencil}
         tooltip={m.common_actions_edit()}

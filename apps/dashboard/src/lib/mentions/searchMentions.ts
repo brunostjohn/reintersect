@@ -5,6 +5,7 @@ import type {
   MembersIndexDocument,
   PostsSearchDocument,
 } from "@reintersect/backend/meilisearch";
+import type { SearchableMentionable } from "@reintersect/tiptap/isomorphic";
 import type {
   Mentionable,
   MentionImageResolver,
@@ -37,18 +38,32 @@ export interface MentionSearchOptions {
   agentConversationsEnabled: () => boolean;
 }
 
-const ALL_TYPES: Mentionable[] = ["person", "circle", "post"];
-const ALL_TYPES_WITH_AGENT_CONVERSATIONS: Mentionable[] = [...ALL_TYPES, "agentConversation"];
+interface SearchableMentionItem extends MentionSuggestionItem {
+  type: SearchableMentionable;
+}
+
+const ALL_TYPES: SearchableMentionable[] = ["person", "circle", "post"];
+const ALL_TYPES_WITH_AGENT_CONVERSATIONS: SearchableMentionable[] = [
+  ...ALL_TYPES,
+  "agentConversation",
+];
+
+const isSearchableMentionItem = (item: MentionSuggestionItem): item is SearchableMentionItem =>
+  item.type !== "reintersect";
 
 const allowedTypes = (
   options: MentionSearchOptions,
   requested: readonly Mentionable[] | undefined,
-): Mentionable[] => {
+): SearchableMentionable[] => {
   const allowed = options.agentConversationsEnabled()
     ? ALL_TYPES_WITH_AGENT_CONVERSATIONS
     : ALL_TYPES;
 
-  return requested?.length ? requested.filter((type) => allowed.includes(type)) : allowed;
+  return requested?.length
+    ? requested.filter((type): type is SearchableMentionable =>
+        allowed.some((candidate) => candidate === type),
+      )
+    : allowed;
 };
 
 interface PostMentionHit extends Omit<PostsSearchDocument, "author"> {
@@ -59,7 +74,15 @@ interface PostMentionHit extends Omit<PostsSearchDocument, "author"> {
 const hasHydratedPostRelations = (hit: Hit): hit is Hit<PostMentionHit> =>
   typeof hit.circle === "object" && hit.circle !== null;
 
-const toMentionItem = (hit: Hit): Option.Option<MentionSuggestionItem> => {
+const postSubtitle = (post: Hit<PostMentionHit>) => {
+  const author = (post.author?.name ?? post.authorName ?? "").trim();
+
+  return [author && m.sidebar_chrome_mention_post_by_author({ author }), post.circle.name]
+    .filter(Boolean)
+    .join(" · ");
+};
+
+const toMentionItem = (hit: Hit): Option.Option<SearchableMentionItem> => {
   const index = hit._federation?.indexUid as MeiliIndexName | undefined;
 
   if (index === "members") {
@@ -100,13 +123,7 @@ const toMentionItem = (hit: Hit): Option.Option<MentionSuggestionItem> => {
     if (!hasHydratedPostRelations(hit)) return Option.none();
 
     const post = hit;
-    const author = (post.author?.name ?? post.authorName ?? "").trim();
-    const subtitle = [
-      author && m.sidebar_chrome_mention_post_by_author({ author }),
-      post.circle.name,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    const subtitle = postSubtitle(post);
     return Option.some({
       id: post.id,
       type: "post",
@@ -121,7 +138,7 @@ const toMentionItem = (hit: Hit): Option.Option<MentionSuggestionItem> => {
   return Option.none();
 };
 
-const matchPriority = (item: MentionSuggestionItem, query: string) => {
+const matchPriority = (item: SearchableMentionItem, query: string) => {
   const normalizedText = item.text.trim().toLocaleLowerCase();
   const normalizedQuery = query.trim().toLocaleLowerCase();
 
@@ -130,11 +147,11 @@ const matchPriority = (item: MentionSuggestionItem, query: string) => {
   return 2;
 };
 
-const frecencyKeyOf = (item: MentionSuggestionItem) =>
+const frecencyKeyOf = (item: SearchableMentionItem) =>
   resultKey(item.type === "person" ? "member" : item.type, item.id);
 
 interface RankMentionsOptions {
-  items: MentionSuggestionItem[];
+  items: SearchableMentionItem[];
   query: string;
   frecency: Pick<FrecencyAdapter, "scoreFor">;
 }
@@ -153,7 +170,7 @@ interface SearchIndexesOptions {
   query: string;
   signal: AbortSignal | undefined;
   token: string;
-  types: Mentionable[];
+  types: SearchableMentionable[];
   userId: string;
 }
 
@@ -171,7 +188,7 @@ const searchIndexes = async ({ query, signal, token, types, userId }: SearchInde
 
 interface LocalMentionsOptions {
   query: string;
-  types: readonly Mentionable[];
+  types: readonly SearchableMentionable[];
   options: MentionSearchOptions;
 }
 
@@ -180,7 +197,9 @@ const localMentions = ({ query, types, options }: LocalMentionsOptions) => {
     people: types.includes("person") ? options.people() : [],
     circles: types.includes("circle") ? options.circles() : [],
     imageResolver: options.imageResolver,
-  }).filter((item) => !(item.type === "person" && item.id === options.auth.memberId));
+  })
+    .filter(isSearchableMentionItem)
+    .filter((item) => !(item.type === "person" && item.id === options.auth.memberId));
 
   return createMatchIndex(candidates, (item) => ({
     title: item.text,

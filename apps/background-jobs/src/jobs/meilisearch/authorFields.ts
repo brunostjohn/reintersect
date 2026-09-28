@@ -27,6 +27,10 @@ export const searchAuthorFields = Effect.fn("meilisearch.searchAuthorFields")(fu
     };
   }
 
+  if (identity.kind === "agent") {
+    return { ...streamFields, authorName: identity.name, authorKind: "agent" as const };
+  }
+
   const avatarUrl = yield* resolveActorAvatarUrl({ avatar: identity.avatar, cdn: "apollo" });
 
   return {

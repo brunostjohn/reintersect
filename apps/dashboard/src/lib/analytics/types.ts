@@ -385,6 +385,11 @@ export interface FrontendAnalyticsEventProperties {
     decision: "shared" | "posted_without_sharing";
     share_surface: MentionShareSurface;
   };
+  reintersect_mention_inserted: {
+    mention_surface: "conversation" | "reply";
+    model_ready: boolean;
+    method: "picked" | "typed";
+  };
   error_boundary_shown: {
     failure_category: "render";
   };

@@ -26,13 +26,12 @@ import {
   SteerGenerationArgsSchema,
   upsertParticipant,
 } from "@reintersect/zero/mutations";
+import { acquireGenerationLock, withScheduleRollback } from "@reintersect/zero/server";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { commitMessageAttachments, finalizedAttachments } from "./attachments.ts";
 import { AttachableUserContentSchema, requiresContentOrAttachments } from "./contentSchemas.ts";
 import { aiGenerationServerMutators } from "./generation.ts";
-import { acquireGenerationLock } from "./generationLock.ts";
-import { withScheduleRollback } from "./scheduleGeneration.ts";
 
 const QUEUE_DRAIN_SAFETY_DELAY = Duration.seconds(5);
 

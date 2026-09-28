@@ -1,49 +1,21 @@
 import type { TypingScope } from "@reintersect/effect/schema";
 import { RedisError, RedisGenericCause } from "@reintersect/effect/errors";
 import {
+  ActivityInvalidationSchema,
   activityScopeKey,
   agentConversationViewingRedisKey,
-  canonicalDmPair,
-  REALTIME_ACTIVITY_KEY_PREFIX as KEY_PREFIX,
   memberFocusedRedisKey,
   messageViewingRedisKey,
+  orgActivityChannel,
+  presenceInstanceMember,
   REALTIME_ACTIVITY_FOCUS_TTL,
   REALTIME_ACTIVITY_VIEWING_TTL,
+  TYPING_TTL,
+  typingRedisKey,
+  viewingRedisKey,
 } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Clock, Duration, Effect, Option, Schema } from "effect";
-
-/** Typing entries older than this are considered stale. */
-export const TYPING_TTL = Duration.seconds(10);
-
-/**
- * Redis ZSET key for a typing scope. DM keys are canonicalized over both
- * members of the conversation so either side resolves to the same key.
- */
-export const typingRedisKey = (scope: TypingScope, selfMemberId: string): string => {
-  switch (scope.kind) {
-    case "message": {
-      const [low, high] = canonicalDmPair(scope.memberId, selfMemberId);
-      return `${KEY_PREFIX}::messages::dm::{${low}}:{${high}}::typing`;
-    }
-    case "post":
-      return `${KEY_PREFIX}::post::{${scope.postId}}::typing`;
-    case "reply":
-      return `${KEY_PREFIX}::post::{${scope.postId}}::comment::{${scope.commentId}}::typing`;
-    case "agentConversation":
-      return `${KEY_PREFIX}::agentConversation::{${scope.conversationId}}::typing`;
-  }
-};
-
-/** Redis ZSET key for members viewing a post. */
-export const viewingRedisKey = (postId: string): string =>
-  `${KEY_PREFIX}::post::{${postId}}::viewing`;
-
-/** Org-wide pub/sub channel carrying scope-key invalidation payloads. */
-export const orgActivityChannel = (orgId: string): string => `${KEY_PREFIX}::org::{${orgId}}`;
-
-/** Wire format published on the org activity channel; decoded by the broker. */
-export const ActivityInvalidationSchema = Schema.Struct({ scopeKey: Schema.String });
 
 interface ActivityActor {
   memberId: string;
@@ -106,8 +78,6 @@ interface RemoveSignalOptions {
   scopeKey: string;
 }
 
-const instanceMember = ({ memberId, connectionId }: ActivityActor) => `${memberId}:${connectionId}`;
-
 /** `memberId:connectionId` instance members → distinct member ids. */
 const distinctMemberIds = (instances: readonly string[]): string[] =>
   [...new Set(instances.map((instance) => instance.split(":", 1)[0]))].filter(Boolean);
@@ -143,7 +113,7 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
         yield* tryRedis("write signal", async () => {
           await connection
             .multi()
-            .zadd(key, now, instanceMember(actor))
+            .zadd(key, now, presenceInstanceMember(actor))
             .expire(key, coarseExpiry)
             .exec();
         });
@@ -162,7 +132,7 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
         yield* tryRedis("write signal and publish invalidation", async () => {
           await connection
             .multi()
-            .zadd(key, now, instanceMember(actor))
+            .zadd(key, now, presenceInstanceMember(actor))
             .expire(key, coarseExpiry)
             .publish(orgActivityChannel(orgId), invalidation)
             .exec();
@@ -175,7 +145,7 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
           yield* tryRedis("remove signal and publish invalidation", async () => {
             await connection
               .multi()
-              .zrem(key, instanceMember(actor))
+              .zrem(key, presenceInstanceMember(actor))
               .publish(orgActivityChannel(orgId), invalidation)
               .exec();
           });
@@ -187,7 +157,7 @@ export class RealtimeActivityService extends Effect.Service<RealtimeActivityServ
         actor,
       }: Pick<RemoveSignalOptions, "actor" | "key">) {
         yield* tryRedis("remove signal", async () => {
-          await connection.zrem(key, instanceMember(actor));
+          await connection.zrem(key, presenceInstanceMember(actor));
         });
       });
 

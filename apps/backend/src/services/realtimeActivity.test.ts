@@ -1,17 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
-import { memberFocusedRedisKey, messageViewingRedisKey } from "@reintersect/effect/schema";
+import {
+  memberFocusedRedisKey,
+  messageViewingRedisKey,
+  orgActivityChannel,
+  typingRedisKey,
+  viewingRedisKey,
+} from "@reintersect/effect/schema";
 import {
   observeRedisPublications,
   RedisTestLayer,
   runRedisCommand,
 } from "@reintersect/effect/test";
 import { Effect, Layer, TestClock } from "effect";
-import {
-  orgActivityChannel,
-  RealtimeActivityService,
-  typingRedisKey,
-  viewingRedisKey,
-} from "./realtimeActivity";
+import { RealtimeActivityService } from "./realtimeActivity";
 
 const ORG_ID = "realtime-activity-service-org";
 const POST_ID = "post1";

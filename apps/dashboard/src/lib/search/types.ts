@@ -46,7 +46,7 @@ export interface SearchResultBase<Kind extends SearchKind> {
 }
 
 export interface SearchAuthor {
-  kind: "member" | "app" | "imported";
+  kind: "member" | "app" | "imported" | "agent";
   name: string;
   avatarUrl: string | null;
 }

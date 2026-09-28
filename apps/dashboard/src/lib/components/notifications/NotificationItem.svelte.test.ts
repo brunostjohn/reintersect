@@ -1,3 +1,4 @@
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { cleanup, render, screen } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeStoryCustomEmojiAdapter } from "$lib/customEmoji/storyCustomEmoji";
@@ -28,6 +29,7 @@ const CREATED_AT = Date.parse("2026-09-16T09:00:00.000Z");
 interface NotificationOverrides {
   plainBody?: string;
   richBody?: unknown;
+  data?: unknown;
 }
 
 const notification = (
@@ -36,6 +38,7 @@ const notification = (
   {
     plainBody = "Fabia wants the settings rewrite to land before the mobile shell",
     richBody = null,
+    data = {},
   }: NotificationOverrides = {},
 ) =>
   ({
@@ -48,7 +51,7 @@ const notification = (
     notificationType: "new-circle-post",
     redirectUrl: null,
     avatar: null,
-    data: {},
+    data,
     relevance,
     isRead,
     isArchived: false,
@@ -189,5 +192,37 @@ describe("NotificationItem text", () => {
     const image = screen.getByAltText(":shipit:");
 
     expect(image.closest(".notification-rich-text")?.className).toContain("line-clamp-2");
+  });
+});
+
+describe("NotificationItem agent reply author", () => {
+  const agentAuthor = { firstName: "Reintersect", id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" };
+  const replyNotification = (replyAuthors: readonly unknown[]) =>
+    notification(null, false, { data: { workflow: "new-post-activity", replyAuthors } });
+  const markOf = (container: HTMLElement) => container.querySelector('svg[viewBox="0 0 342 369"]');
+
+  it("draws the mark named by the payload instead of an image for the agent alone", () => {
+    const { container } = render(NotificationItem, {
+      notification: replyNotification([agentAuthor]),
+    });
+
+    expect(screen.getByRole("img", { name: "Reintersect" })).not.toBeNull();
+    expect(markOf(container)).not.toBeNull();
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector('a[href*="people"]')).toBeNull();
+  });
+
+  it("keeps the agent in the stack beside two people", () => {
+    const { container } = render(NotificationItem, {
+      notification: replyNotification([
+        agentAuthor,
+        { id: "member-1", kind: "member", firstName: "Ada" },
+        { id: "member-2", kind: "member", firstName: "Grace" },
+      ]),
+    });
+    const stack = container.querySelector('[role="img"][aria-label]');
+
+    expect(stack?.contains(markOf(container))).toBe(true);
+    expect(stack?.children.length).toBe(4);
   });
 });

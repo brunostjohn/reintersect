@@ -20,6 +20,7 @@ action aliases and nullable-preference resolver exports have been removed.
 | `@reintersect/zero` | `schema`, `builder`, `permissions`, `mutators` (client), `queries`, shared post-reply page query helpers, types `Schema`, `Mutators`, `ClientMutatorsUntouched`, `SessionContext` |
 | `@reintersect/zero/helpers` | ZQL helper combinators (`hasAccess`, `isMember`, `bySlug`, pagination helpers, ...) |
 | `@reintersect/zero/mutations` | `clientMutators`, individual client mutator groups (`postClientMutators`, ...), and the locked entity lookups needed by backend server mutators before snapshotting related rows. Low-level row locks and mutation `*.utils` modules are internal-only. Also re-exports the root `Schema` / `SessionContext` types |
+| `@reintersect/zero/server` | Server-only helpers: `ServerZero` (`runMutator` and `runServerMutator` over a Prisma transaction), `acquireGenerationLock` and `GENERATION_LOCK_RETRY_SCHEDULE`, `withScheduleRollback`, and `failUnscheduledDecisionRun`. Shared by backend server mutators and the worker. |
 | `@reintersect/zero/effect/client` | `defineEffectMutator` and client mutator types |
 | `@reintersect/zero/effect/query` | `defineQuery` |
 | `@reintersect/zero/effect/errors` | `InvalidArgumentException`, `AlreadyExistsException`, `NotAllowedException`, `NoActionsOnYourselfException`, `InternalServerError` |
@@ -50,7 +51,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 - `apps/dashboard` imports `mutators`, `queries`, `schema`, and types from `@reintersect/zero`; the reactive Svelte client comes from `@reintersect/zero-svelte` re-exported through `$lib/components/zero`.
 - `apps/mobile` imports `mutators`, `schema`, and `queries` from `@reintersect/zero`.
 - `apps/backend` imports `queries`/`schema` (`src/services/zero.ts`), client mutator groups from `@reintersect/zero/mutations`, and helpers/errors for its server mutators. Backend tests re-export `@reintersect/zero/test` from `apps/backend/src/__test__/index.ts` so server-mutator tests and backend-only helper tests use the same PGlite/Prisma harness and TipTap content fixtures as `packages/zero`.
-- `apps/background-jobs` takes `@reintersect/zero` as a dev dependency only: its agent-tool authorization tests use the seeded PGlite/Prisma harness from `@reintersect/zero/test`, and its vitest config runs `packages/zero/src/__test__/dbSetup.ts` as a global setup alongside the Redis fixture.
+- `apps/background-jobs` declares `@reintersect/zero` as a dev dependency. Its agent-tool authorization tests use the seeded PGlite/Prisma harness from `@reintersect/zero/test`, and its vitest config runs `packages/zero/src/__test__/dbSetup.ts` as a global setup alongside the Redis fixture. Reintersect's circle turns import `ServerZero` from `@reintersect/zero/server` and run `circleAgentMutators` and `aiExecuteClientMutators.executePost` from `@reintersect/zero/mutations` in the worker (see [Circle agent mutators](#circle-agent-mutators)).
 - `@reintersect/tiptap-svelte` consumes `@reintersect/zero` (queries) and `@reintersect/zero-svelte` for editor-owned interactive UI (see the tiptap-svelte package page). `@reintersect/tiptap` itself never imports Zero.
 
 ### Selected thread navigation
@@ -170,7 +171,11 @@ access keep their historical activity row without exposing the conversation or a
 server-owned `agent_execute_started` analytics event covers this committed outcome.
 
 `ai.executionPreview({ id })` loads one accessible Execute conversation with its latest
-assistant message for an on-demand status preview. The timeline prefetches this same query and
+assistant message for an on-demand status preview. It relates the same requester (`member.user`)
+and viewer mute as `ai.conversationsForPost`, so its row renders an `AgentRunCard`, plus
+`initiatedFromPost` for the card's circle. The related post is returned only when the viewer can
+read its circle (`whereExists("team", hasAccess(ctx))`, the same rule `inAccessibleTeam` applies)
+and comes back `null` otherwise, while the bare `initiatedFromPostId` is still present. The timeline prefetches this same query and
 argument shape on hover or focus intent with a one-minute TTL. Opening the card subscribes to the
 query and live run activity; closing it releases those subscriptions. It returns no row for deleted,
 non-Execute, or inaccessible conversations. The preview adds no new analytics outcome; execution
@@ -185,6 +190,10 @@ The related post includes its circle and current decision resolver for the menti
 `decisions.nextForPost({ postId, createdAfter })` uses the same access boundary and returns only
 the earliest later decision. The timeline uses its creation time for the superseded notice,
 rather than the latest decision's time when several replacements exist.
+`decisions.runById({ runId })` loads one decision run behind the same post access filter, with
+`requestedByMember.user` and `post.team` related, and returns nothing to a member outside the
+circle. `DecisionRunByIdResult` is its result type. Reintersect's decision block reads it to show
+drafting and then the decision (see [Circle agent](/architecture/circle-agent)).
 
 Activity queries exclude the viewer's own actions and retain actions by deactivated members.
 Historical decisions without a resolver remain visible in the timeline without creating unread activity.
@@ -696,9 +705,31 @@ The backend overrides add the search sync, memory extraction, analytics, and the
 
 `post.delete` and `comment.delete` allow the author or a circle owner or admin.
 `findLockedDeletablePostByTeamSlug` locks the post and runs `assertPostDeletable`;
-`assertCommentDeletable` applies the same rule to replies. Both are exported from
+`assertCommentDeletable` applies the same rule to replies, plus one case: a reply authored by
+`CIRCLE_AGENT_ACTOR_ID` may also be deleted by its `triggeredByMemberId`. Both are exported from
 `@reintersect/zero/mutations` so backend overrides use the same predicate. Editing stays
 author-only through `assertPostOwnership` and `assertCommentOwnership`.
+
+### Circle agent mutators
+
+`circleAgentMutators` (`src/mutations/circleAgent.ts`) is exported from
+`@reintersect/zero/mutations` and deliberately left out of the `mutators` registry, so no client
+can call it. Only the worker runs it, through `ServerZero.runMutator` with the triggering member's
+context; `runServerMutator` would not supply the `TransactionService` that shared client mutator
+effects need. A mutator cannot return a value to its caller, so the worker reads the resulting rows
+by the ids it passed in.
+
+- `postReply({ id, postId, repliesToId, content, createdAt, eventId })` writes a reply authored by
+  `CIRCLE_AGENT_ACTOR_ID` with `triggeredByMemberId` set to the caller, through the same
+  `insertReplyEventRows` and `advanceReplyActivity` helpers `comment.create` uses
+  (`src/mutations/comment.utils.ts`). An existing `id` is a no-op. The event time is the later of
+  `createdAt` and one millisecond past the post's latest event and the circle's latest activity,
+  and `eventId` is re-stamped to match, so read the event by the reply id.
+- `startDecision({ postId, decisionRunId, resultDecisionId })` does nothing when that run exists or
+  the post's latest run is still active; otherwise it runs `decision.decide` with no anchor and no
+  note. It writes the run row only, so the worker schedules gathering itself.
+
+See [Circle agent](/architecture/circle-agent#writing).
 
 ### Anchored reactions
 

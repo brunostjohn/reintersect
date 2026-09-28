@@ -15,9 +15,10 @@
     typers: string[];
     profiles?: Profile[];
     state?: "loading" | "complete" | "error";
+    onMembersQuery?: (typers: readonly string[]) => void;
   }
 
-  const { typers, profiles = [], state = "complete" }: Props = $props();
+  const { typers, profiles = [], state = "complete", onMembersQuery }: Props = $props();
 
   setContext(ZERO_CONTEXT_KEY, {
     clientID: "typing-story",
@@ -29,25 +30,29 @@
       _refetch: unknown,
       _options: unknown,
       args: { typers: string[] },
-    ) => ({
-      get current() {
-        return profiles
-          .filter(({ id }) => args.typers.includes(id))
-          .map(({ id, firstName, lastName, image = null, imageTransformedAt = null }) => ({
-            id,
-            user: { firstName, lastName, image, imageTransformedAt },
-          }));
-      },
-      get details() {
-        if (state === "loading") return { type: "unknown" };
-        if (state === "error") {
-          return { type: "error", error: { name: "QueryError", message: "Unavailable" } };
-        }
-        return { type: "complete" };
-      },
-      destroy: () => undefined,
-      updateTTL: () => undefined,
-    }),
+    ) => {
+      onMembersQuery?.(args.typers);
+
+      return {
+        get current() {
+          return profiles
+            .filter(({ id }) => args.typers.includes(id))
+            .map(({ id, firstName, lastName, image = null, imageTransformedAt = null }) => ({
+              id,
+              user: { firstName, lastName, image, imageTransformedAt },
+            }));
+        },
+        get details() {
+          if (state === "loading") return { type: "unknown" };
+          if (state === "error") {
+            return { type: "error", error: { name: "QueryError", message: "Unavailable" } };
+          }
+          return { type: "complete" };
+        },
+        destroy: () => undefined,
+        updateTTL: () => undefined,
+      };
+    },
   });
 </script>
 

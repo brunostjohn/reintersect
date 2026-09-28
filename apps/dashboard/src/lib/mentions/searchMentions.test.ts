@@ -318,6 +318,11 @@ describe("createMentionSearch", () => {
     ).resolves.toEqual([]);
     expect(multiSearch).not.toHaveBeenCalled();
   });
+
+  it("never searches for Reintersect", async () => {
+    await expect(searchWith()("Rei", { types: ["reintersect"] })).resolves.toEqual([]);
+    expect(multiSearch).not.toHaveBeenCalled();
+  });
 });
 
 describe("createMentionInstant", () => {

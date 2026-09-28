@@ -10,6 +10,7 @@ interface BuildSearchQueriesOptions {
   readonly circleIds: ReadonlyArray<string>;
   readonly keywordOnly: boolean;
   readonly kinds: ReadonlyArray<ReintersectSearchKind>;
+  readonly memberFiles?: boolean;
   readonly memberId: string;
   readonly orgId: string;
   readonly query: string;
@@ -31,44 +32,42 @@ const contentFilter = (orgId: string, circleIds: ReadonlyArray<string>) =>
 const circleFilter = (orgId: string, circleIds: ReadonlyArray<string>) =>
   `orgId = ${JSON.stringify(orgId)} AND id IN ${JSON.stringify(circleIds)}`;
 
-interface FileFilterOptions {
-  readonly circleIds: ReadonlyArray<string>;
-  readonly memberId: string;
-  readonly orgId: string;
-}
+type FileFilterOptions = Pick<
+  BuildSearchQueriesOptions,
+  "circleIds" | "memberFiles" | "memberId" | "orgId"
+>;
 
-const fileFilter = ({ circleIds, memberId, orgId }: FileFilterOptions) => {
+const fileFilter = ({ circleIds, memberFiles = true, memberId, orgId }: FileFilterOptions) => {
+  const circles = JSON.stringify(circleIds);
   const member = JSON.stringify(memberId);
-  const memberArms = [`ownerMemberId = ${member}`, `sharedWithMembers = ${member}`];
-  const circleArms = Array.isNonEmptyReadonlyArray(circleIds)
-    ? [
-        `teamId IN ${JSON.stringify(circleIds)}`,
-        `sharedWithCircles IN ${JSON.stringify(circleIds)}`,
-      ]
+  const hasCircles = Array.isNonEmptyReadonlyArray(circleIds);
+  const circleArms = hasCircles ? [`teamId IN ${circles}`] : [];
+  const sharedCircleArms = hasCircles && memberFiles ? [`sharedWithCircles IN ${circles}`] : [];
+  const memberArms = memberFiles
+    ? [`ownerMemberId = ${member}`, `sharedWithMembers = ${member}`]
     : [];
 
-  return `orgId = ${JSON.stringify(orgId)} AND (${[...circleArms, ...memberArms].join(" OR ")})`;
+  return pipe(
+    [...circleArms, ...sharedCircleArms, ...memberArms],
+    Option.liftPredicate(Array.isNonEmptyReadonlyArray),
+    Option.map((arms) => `orgId = ${JSON.stringify(orgId)} AND (${arms.join(" OR ")})`),
+  );
 };
 
 const peopleFilter = (orgId: string) => `orgId = ${JSON.stringify(orgId)} AND deactivated = false`;
 
-const partSearchQuery = ({
-  circleIds,
-  keywordOnly,
-  memberId,
-  orgId,
-  query,
-}: BuildSearchQueriesOptions) => ({
-  indexUid: "assetParts",
-  q: query,
-  filter: fileFilter({ circleIds, memberId, orgId }),
-  distinct: "fileUploadId",
-  rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
-  attributesToCrop: ["text"],
-  cropLength: PART_EXCERPT_WORDS,
-  attributesToRetrieve: ["fileUploadId", "id", "kind", "label", "number", "startMs"],
-  ...hybrid(EMBEDDER_NAME_BY_INDEX.assetParts, keywordOnly),
-});
+const partSearchQuery = ({ keywordOnly, query, ...options }: BuildSearchQueriesOptions) =>
+  Option.map(fileFilter(options), (filter) => ({
+    indexUid: "assetParts",
+    q: query,
+    filter,
+    distinct: "fileUploadId",
+    rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
+    attributesToCrop: ["text"],
+    cropLength: PART_EXCERPT_WORDS,
+    attributesToRetrieve: ["fileUploadId", "id", "kind", "label", "number", "startMs"],
+    ...hybrid(EMBEDDER_NAME_BY_INDEX.assetParts, keywordOnly),
+  }));
 
 const slackMessageSearchQuery = ({
   circleIds,
@@ -97,6 +96,7 @@ const indexSearchQueries = ({
   circleIds,
   keywordOnly,
   kinds,
+  memberFiles,
   memberId,
   orgId,
   query,
@@ -117,10 +117,10 @@ const indexSearchQueries = ({
       }
 
       if (kind === "file")
-        return Option.some({
+        return Option.map(fileFilter({ circleIds, memberFiles, memberId, orgId }), (filter) => ({
           indexUid: "assets",
           q: query,
-          filter: fileFilter({ circleIds, memberId, orgId }),
+          filter,
           rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
           attributesToCrop: ["caption", "ocrText", "extractedText"],
           cropLength: 80,
@@ -138,7 +138,7 @@ const indexSearchQueries = ({
             "teamId",
           ],
           ...hybrid(EMBEDDER_NAME_BY_INDEX.assets, keywordOnly),
-        });
+        }));
 
       if (circleIds.length === 0) return Option.none();
 
@@ -221,7 +221,7 @@ export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
 
   return [
     ...indexSearchQueries(options),
-    ...(searchesFiles ? [partSearchQuery(options)] : []),
+    ...(searchesFiles ? Option.toArray(partSearchQuery(options)) : []),
     ...(searchesSlack ? [slackMessageSearchQuery(options)] : []),
   ];
 };

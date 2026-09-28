@@ -51,6 +51,7 @@
               "architecture/marketing",
               "architecture/ai",
               "architecture/agent-collaboration",
+              "architecture/circle-agent",
               "architecture/zero",
               "architecture/frontend",
               "architecture/local-editor-drafts",

@@ -49,6 +49,23 @@ describe("Reintersect DTO schemas", () => {
     ).toThrow();
   });
 
+  it("decodes agent authors and rejects unknown author kinds", () => {
+    const agentAuthor = {
+      id: "reintersect",
+      kind: "agent",
+      displayName: "Reintersect",
+      avatarUrl: null,
+      appStream: null,
+    };
+
+    expect(Schema.decodeUnknownSync(ReintersectPublicAuthorSchema)(agentAuthor)).toEqual(
+      agentAuthor,
+    );
+    expect(() =>
+      Schema.decodeUnknownSync(ReintersectPublicAuthorSchema)({ ...agentAuthor, kind: "robot" }),
+    ).toThrow();
+  });
+
   it("drops additive top-level response fields", () => {
     expect(
       Schema.decodeUnknownSync(ReintersectIdentitySchema)({

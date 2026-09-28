@@ -1,4 +1,5 @@
 <script module lang="ts">
+  import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import {
     REINTERSECT_AGENT_CHAT_DETAILS,
@@ -33,6 +34,10 @@
     },
     team,
   };
+  const agentConversationRow = {
+    ...conversationRow,
+    author: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent", member: null, appStream: null },
+  };
   const decisionRow = {
     id: "decision_1",
     postId: "post_1",
@@ -58,6 +63,10 @@
 <Story
   name="Conversation"
   args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, row: conversationRow }}
+/>
+<Story
+  name="Conversation by the agent"
+  args={{ reintersect: REINTERSECT_CONVERSATION_DETAILS, row: agentConversationRow }}
 />
 <Story name="Decision" args={{ reintersect: REINTERSECT_DECISION_DETAILS, row: decisionRow }} />
 <Story name="Agent chat" args={{ reintersect: REINTERSECT_AGENT_CHAT_DETAILS, row: agentRow }} />

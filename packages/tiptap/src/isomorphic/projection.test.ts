@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
+import { makeAgentBlockNode } from "#isomorphic/agentBlock/extension.ts";
+import { textParagraphNode } from "#isomorphic/contentBuilders.ts";
 import { makeReferenceBlockNode } from "#isomorphic/externalReference/referenceBlock.ts";
 import { projectDocumentSegments, projectPreviewSegments } from "#isomorphic/projection.ts";
 
@@ -173,6 +175,33 @@ describe("projectDocumentSegments", () => {
       {
         type: "text",
         text: `acme/repo#123 (${url})\n`,
+        marks: { bold: false, italic: false, strike: false, code: false },
+      },
+    ]);
+  });
+
+  it("projects nothing for an agent block in either projection", () => {
+    const content = {
+      type: "doc",
+      content: [
+        textParagraphNode("Starting a run."),
+        makeAgentBlockNode({ kind: "run", id: "conversation-1" }),
+      ],
+    };
+
+    expect(projectDocumentSegments(content)).toEqual([
+      { type: "text", text: "Starting a run." },
+      { type: "text", text: "\n" },
+    ]);
+    expect(projectPreviewSegments(content)).toEqual([
+      {
+        type: "text",
+        text: "Starting a run.",
+        marks: { bold: false, italic: false, strike: false, code: false },
+      },
+      {
+        type: "text",
+        text: "\n",
         marks: { bold: false, italic: false, strike: false, code: false },
       },
     ]);

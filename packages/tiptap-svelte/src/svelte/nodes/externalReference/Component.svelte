@@ -4,6 +4,7 @@
   import type { ReferenceEditAction } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { cn, copyTextToClipboard } from "@reintersect/ui";
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
   import { useExternalReferenceAdapter } from "./adapter";
@@ -38,7 +39,7 @@
     else if (action === "remove") remove();
     else void copyLink();
   };
-  const switchable = editor.schema.nodes.referenceBlock !== undefined;
+  const switchable = untrack(() => editor.schema.nodes.referenceBlock !== undefined);
 </script>
 
 <NodeViewWrapper as="span" class="inline">

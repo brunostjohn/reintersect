@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "small-action",
+  "routing": "Reply",
+  "reason": "Connections are available and the action is one named change.",
+  "connectionChanges": 1,
+  "pair": {
+    "id": "p05-connections",
+    "kind": "connections-on-vs-off",
+    "differsIn": ["connectionsAvailable"]
+  }
+}

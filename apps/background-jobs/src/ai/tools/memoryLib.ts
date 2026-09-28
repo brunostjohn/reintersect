@@ -5,6 +5,7 @@ import type {
   RetrievedMemory,
 } from "@reintersect/agent-memory";
 import type { AgentMemoryToolContextValue } from "#ai/tools/conversationContext";
+import type { MemorySourceVisibility } from "#ai/tools/memoryAudience";
 import {
   containsSecretShape,
   MemoryKindSchema,
@@ -16,7 +17,9 @@ import { CurrentUser } from "@reintersect/effect/services";
 import { containsSystemMetadataSentinel, redactSecrets } from "@reintersect/effect/utils";
 import { Array, Effect, Match, Option, Ref, Schema } from "effect";
 import { promptMemoryText } from "#ai/prompts/index";
+import { ToolAudience } from "#ai/tools/audience";
 import { formatDisplayName, ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
+import { circleScopeRefusal } from "#ai/tools/memoryAudience";
 import { GithubCoding } from "#services/githubCoding";
 
 export const MEMORY_POLICY_GUIDANCE = {
@@ -41,6 +44,12 @@ export const MEMORY_POLICY_GUIDANCE = {
     "Write the due date as a real calendar day in YYYY-MM-DD, such as 2026-09-25, or leave dueOn out when no date was given.",
   secretValue:
     "That text carries a secret value. Write the fact without it: name the variable or token and what it is for, never its value.",
+  personalInCircle:
+    "Everyone in this Circle reads your reply, so only this Circle's memory and the workspace's are available here, never anyone's personal memory.",
+  repositoryInCircle:
+    "Everyone in this Circle reads your reply, so only this Circle's memory and the workspace's are available here, not repository memory.",
+  rememberOutsideCircle:
+    "You can only remember something for this Circle here. Use scope circle for this Circle, and ask them to save anything else from a private conversation.",
 } as const;
 
 export const MemoryScopeArgument = Schema.Literal(
@@ -81,11 +90,14 @@ const scopeArgumentOf = Match.type<MemoryScope>().pipe(
   }),
 );
 
-export const toMemoryFactOutput = (
-  fact: RetrievedMemory,
-  sensitiveValues: ReadonlyArray<string>,
-) => {
-  const source = Array.head(fact.sources);
+export interface MemoryFactOutputOptions {
+  readonly fact: RetrievedMemory;
+  readonly sensitiveValues: ReadonlyArray<string>;
+  readonly sources: MemorySourceVisibility;
+}
+
+export const toMemoryFactOutput = ({ fact, sensitiveValues, sources }: MemoryFactOutputOptions) => {
+  const source = Option.filter(Array.head(fact.sources), () => sources === "include");
 
   return {
     memoryId: fact.id,
@@ -201,8 +213,14 @@ export const resolveScope = Effect.fn("ai.memoryLib.resolveScope")(function* ({
   verify,
 }: ResolveScopeOptions) {
   const user = yield* CurrentUser;
+  const audience = yield* ToolAudience;
 
   const allowed = yield* Ref.get(context.allowedScopes);
+  const refusal = circleScopeRefusal({ audience, circleId, scope });
+
+  if (Option.isSome(refusal)) {
+    return yield* memoryPolicyFailure(MEMORY_POLICY_GUIDANCE[refusal.value]);
+  }
 
   if (scope === "personal") {
     if (!context.privateConversation) {

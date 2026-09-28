@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BlobatarAvatar, FacehashAvatar } from "@reintersect/ui";
+  import { BlobatarAvatar, FacehashAvatar, ReintersectMarkAvatar } from "@reintersect/ui";
   import { normalizeMentionType } from "./mentionType";
 
   interface Props {
@@ -35,6 +35,8 @@
       class="size-8 [@media(hover:hover)]:group-hover/mention:[&_.mo-root]:[--mo-amp:1]"
     />
   </span>
+{:else if type === "reintersect"}
+  <ReintersectMarkAvatar class="size-6" />
 {:else}
   <span
     class="bg-muted text-muted-foreground flex size-6 shrink-0 select-none items-center justify-center rounded-md text-xs font-semibold"

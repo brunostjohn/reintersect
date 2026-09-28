@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "agent-follow-up",
+  "routing": "Reply",
+  "reason": "A follow-up asking the agent for one named change.",
+  "connectionChanges": 1
+}

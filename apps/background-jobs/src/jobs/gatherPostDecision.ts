@@ -70,7 +70,7 @@ const loadOrGatherConversation = Effect.fn("decision.loadOrGatherConversation")(
     },
   });
   const comments = yield* db.teamMessageBoardPostComment.findMany({
-    where: { postId: run.postId },
+    where: { postId: run.postId, author: { kind: { not: "agent" } } },
     include: { author: { select: ACTOR_IDENTITY_SELECT }, reactions: DECISION_REACTION_QUERY },
     orderBy: { createdAt: "asc" },
   });

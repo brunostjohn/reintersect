@@ -1,6 +1,7 @@
 import type { Extensions } from "@tiptap/core";
 import type { Contexts } from "#lib/svelte/index.ts";
 import type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.ts";
+import type { PlaceholderOption } from "#svelte/editor/types.ts";
 import { m } from "@reintersect/copy/messages";
 import { agentShiftEnter, EditorIdExtension, PasteCleanup } from "@reintersect/tiptap/isomorphic";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -20,7 +21,7 @@ import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
 import { agentPromptStarterKit, sharedEmoji } from "./sharedExtensions";
 
 export interface AgentPromptPresetConfig {
-  placeholder?: string;
+  placeholder?: PlaceholderOption;
   editorId?: string;
   onSend?: () => void;
   onModSend?: () => boolean;
@@ -45,7 +46,7 @@ export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extension
       editorId,
     }),
     Placeholder.configure({
-      placeholder: () => placeholder,
+      placeholder: () => (typeof placeholder === "function" ? placeholder() : placeholder),
     }),
     agentPromptStarterKit(),
     Mention.configure({ contexts }),

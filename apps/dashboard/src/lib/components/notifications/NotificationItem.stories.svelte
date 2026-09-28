@@ -105,6 +105,8 @@
 
 <script lang="ts">
   import type { ComponentProps } from "svelte";
+  import { m } from "@reintersect/copy/messages";
+  import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 
   type StoryNotification = ComponentProps<typeof NotificationItem>["notification"];
 
@@ -196,6 +198,42 @@
       replyAuthors: [{ id: "app-github", kind: "app", firstName: "GitHub", avatar: null }],
     },
   } as unknown as StoryNotification;
+
+  const AGENT_AUTHOR = {
+    id: CIRCLE_AGENT_ACTOR_ID,
+    kind: "agent",
+    firstName: m.common_labels_reintersect(),
+  };
+
+  const AGENT_REPLY = {
+    ...BASE,
+    id: "notification-agent-reply",
+    notificationType: "new-post-reply",
+    subject: `${m.common_labels_reintersect()} replied to "Launch checklist".`,
+    body: "The deploy gate moved to Thursday, so the checklist needs one more owner.",
+    avatar: null,
+    redirectUrl: "/circles/engineering/conversation/post-1",
+    data: {
+      workflow: "new-post-activity",
+      workflowVariant: "single",
+      replyAuthors: [AGENT_AUTHOR],
+    },
+  } as unknown as StoryNotification;
+
+  const AGENT_STACKED_REPLY = {
+    ...AGENT_REPLY,
+    id: "notification-agent-stacked-reply",
+    subject: `${m.common_labels_reintersect()}, Ada and Grace replied to "Launch checklist".`,
+    data: {
+      workflow: "new-post-activity",
+      workflowVariant: "multiple",
+      replyAuthors: [
+        AGENT_AUTHOR,
+        { id: "member-ada", kind: "member", firstName: "Ada", avatar: null },
+        { id: "member-grace", kind: "member", firstName: "Grace", avatar: null },
+      ],
+    },
+  } as unknown as StoryNotification;
 </script>
 
 <Story asChild name="Loading">
@@ -232,6 +270,18 @@
 <Story asChild name="App reply author without avatar">
   <NotificationItemStoryFrame>
     <NotificationItem notification={APP_REPLY} />
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Agent reply author">
+  <NotificationItemStoryFrame>
+    <NotificationItem notification={AGENT_REPLY} />
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Agent stacked with two people">
+  <NotificationItemStoryFrame>
+    <NotificationItem notification={AGENT_STACKED_REPLY} />
   </NotificationItemStoryFrame>
 </Story>
 

@@ -16,10 +16,10 @@
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
   import { usePostExecuteState } from "$lib/components/teams/postView/postExecuteState.svelte";
+  import { replyPermissions } from "$lib/components/teams/postView/replyPermissions";
   import SharePermalinkMenuItem from "$lib/components/teams/SharePermalinkMenuItem.svelte";
   import TextAnchorMenuItems from "$lib/components/textReactions/TextAnchorMenuItems.svelte";
   import { useCirclePermissions, useThreadNotificationMute } from "$lib/hooks";
-  import { isOwnedBy } from "$lib/identity/actorIdentity";
   import { getReplyShareData } from "$lib/sharing";
 
   const phone = new IsPhone();
@@ -52,8 +52,13 @@
     altHeld = event.altKey;
   };
 
-  const isAuthor = $derived(isOwnedBy(reply.authorId, auth.memberId));
-  const canDelete = $derived(isAuthor || circlePermissions.hasRole(["owner", "admin"]));
+  const permissions = $derived(
+    replyPermissions({
+      reply,
+      memberId: auth.memberId,
+      isCircleAdmin: circlePermissions.hasRole(["owner", "admin"]),
+    }),
+  );
 
   const rootReplyId = $derived(isSubReply && reply.repliesToId ? reply.repliesToId : reply.id);
 
@@ -85,7 +90,7 @@
   <RichContentContextMenuItems />
   <TextAnchorMenuItems />
 
-  {#if isAuthor}
+  {#if permissions.canEdit}
     <DropdownContextMenu.Item closeOnSelect onSelect={onEdit} contextMenuClass="lg:hidden">
       <Pencil class="mr-2 size-4" />
       {m.circles_reply_edit()}
@@ -170,7 +175,7 @@
     {/if}
   </DropdownContextMenu.Item>
 
-  {#if canDelete}
+  {#if permissions.canDelete}
     <DropdownContextMenu.Separator />
     <DropdownContextMenu.Item closeOnSelect destructive onSelect={onDelete}>
       <Trash class="mr-2 size-4" />

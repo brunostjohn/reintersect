@@ -6,15 +6,15 @@ import { Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { isActiveTeamMemberBySession } from "#helpers/index";
-import { maxActivityId } from "#mutations/activity";
 import { promoteLockedAppConversation } from "#mutations/appConversation";
 import {
   adjustLockedPostCounters,
+  advanceReplyActivity,
   assertCommentDeletable,
   assertCommentOwnership,
-  computeEventPlacement,
   ensurePostFollow,
   ensureThreadWatermarkRow,
+  insertReplyEventRows,
 } from "#mutations/comment.utils";
 import { findLockedAccessiblePostWithTeam, findLockedCommentPost } from "#mutations/lockedEntities";
 import { remapReactionAnchors } from "#mutations/reactionAnchors";
@@ -48,34 +48,16 @@ export const commentCoreClientMutators = {
 
       const { post, team } = yield* findLockedAccessiblePostWithTeam({ postId, ctx });
 
-      yield* tx.mutate.teamMessageBoardPostComment.insert({
+      const placement = yield* insertReplyEventRows({
         id,
-        content,
         postId,
-        createdAt,
-        updatedAt: createdAt,
-        authorId: ctx.memberId,
-        repliesToId,
-      });
-
-      const placement = yield* computeEventPlacement({ eventId, rootPostId: postId, repliesToId });
-
-      yield* tx.mutate.teamMessageBoardPostEvent.insert({
-        id: eventId,
-        kind: "reply",
-        rootPostId: postId,
-        parentId: placement.parentId,
-        sortPath: placement.sortPath,
-        replyId: id,
-      });
-
-      yield* tx.mutate.teamMessageBoardActivity.insert({
-        id: eventId,
-        createdAt,
         teamId: team.id,
-        postId,
-        replyId: id,
-        actorId: ctx.memberId,
+        content,
+        repliesToId,
+        createdAt,
+        eventId,
+        authorId: ctx.memberId,
+        triggeredByMemberId: null,
       });
 
       yield* promoteLockedAppConversation({
@@ -86,27 +68,11 @@ export const commentCoreClientMutators = {
         promotedByMemberId: ctx.memberId,
       }).pipe(Effect.when(() => post.appStreamId !== null && post.promotedAt === null));
 
-      const feedEvent = yield* tx
-        .run(builder.teamMessageBoardEvent.where("postId", "=", postId).one())
-        .pipe(Effect.map(Option.fromNullable));
-
-      yield* Option.match(feedEvent, {
-        onNone: () => Effect.void,
-        onSome: (event) =>
-          tx.mutate.teamMessageBoardEvent.update({
-            id: event.id,
-            activitySortPath: maxActivityId(event.activitySortPath, eventId),
-          }),
-      });
-      yield* tx.mutate.team.update({
-        id: team.id,
-        latestActivityId: maxActivityId(team.latestActivityId, eventId),
-      });
-
-      yield* adjustLockedPostCounters({
+      yield* advanceReplyActivity({
         postId,
-        commentDelta: 1,
-        eventDelta: placement.mintedParent ? 2 : 1,
+        team,
+        eventId,
+        mintedParent: placement.mintedParent,
       });
 
       const teamMember = yield* tx

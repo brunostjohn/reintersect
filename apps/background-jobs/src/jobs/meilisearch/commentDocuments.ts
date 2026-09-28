@@ -30,7 +30,9 @@ export const buildCommentDocument = Effect.fn("meilisearch.buildCommentDocument"
   });
 
   return {
-    ...(authorFields.authorKind === "app" ? authorFields : Struct.omit(authorFields, "authorName")),
+    ...(authorFields.authorKind === "member"
+      ? Struct.omit(authorFields, "authorName")
+      : authorFields),
     id: comment.id,
     orgId: comment.post.team.orgId,
     teamId: comment.post.team.id,

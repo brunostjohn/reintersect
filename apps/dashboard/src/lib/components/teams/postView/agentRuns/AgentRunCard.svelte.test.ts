@@ -351,6 +351,21 @@ describe("AgentRunCard", () => {
     expect(shimmering()).toStrictEqual([]);
   });
 
+  it("keeps the post surface fill on the state line by default", () => {
+    render(AgentRunCardTestHost, { run: run() });
+
+    const stateLine = screen.getByRole("status");
+
+    expect(stateLine.classList.contains("bg-muted/50")).toBe(true);
+    expect(stateLine.classList.contains("bg-muted")).toBe(false);
+  });
+
+  it("paints the active row with the card fill by default", () => {
+    render(AgentRunCardTestHost, { run: run({ ongoingStreamId: "stream-1" }) });
+
+    expect(document.querySelector("[data-run-row]")?.classList.contains("bg-card")).toBe(true);
+  });
+
   it("keeps the menu button visible without hovering", () => {
     render(AgentRunCardTestHost, { run: run() });
 

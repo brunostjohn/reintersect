@@ -62,6 +62,7 @@ import {
   AppStreamNameSchema,
   appStreamClientMutators,
 } from "#mutations/appStream";
+import { circleAgentMutators } from "#mutations/circleAgent";
 import { commentCoreClientMutators } from "#mutations/comment";
 import { commentSubscriptionClientMutators } from "#mutations/comment.subscription";
 import { assertCommentDeletable } from "#mutations/comment.utils";
@@ -257,6 +258,7 @@ export {
   ContinueGenerationArgsSchema,
   CopyConversationArgsSchema,
   CreateVideoMomentReactionArgsSchema,
+  circleAgentMutators,
   commentReactionClientMutators,
   compactCommandContent,
   consumeBankedCompaction,

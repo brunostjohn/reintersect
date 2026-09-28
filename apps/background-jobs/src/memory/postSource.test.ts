@@ -9,7 +9,7 @@ import {
   SANDBOX_ORG_ID,
 } from "@reintersect/database/seedIds";
 import { normalizeLinkUrl } from "@reintersect/effect/links";
-import { webRef } from "@reintersect/effect/schema";
+import { CIRCLE_AGENT_ACTOR_ID, webRef } from "@reintersect/effect/schema";
 import { WebPages } from "@reintersect/effect/services";
 import { MeilisearchTestLayer } from "@reintersect/effect/test";
 import {
@@ -44,6 +44,7 @@ const SHIP_IT_EMOJI_ID = "memory-post-source-ship-it";
 const OTHER_ORG_USER_ID = "memory-post-source-other-org-user";
 const OTHER_ORG_MEMBER_ID = "memory-post-source-other-org-member";
 const APP_POST_ID = "memory-post-source-app";
+const AGENT_REPLY_POST_ID = "memory-post-source-agent-reply";
 const CURRENT_DATE = "2026-09-14";
 const WRITTEN_AT = new Date("2026-09-13T09:00:00.000Z");
 const EXTRACTED_AT = new Date("2026-09-14T09:00:00.000Z");
@@ -525,6 +526,59 @@ describe("buildPostMemorySource", () => {
         expect(built.advanceTo).toEqual({
           eventId: `${SECOND_RUN_POST_ID}-event-a2`,
           sortPath: "a2",
+        });
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+describe("buildPostMemorySource agent replies", () => {
+  it.effect(
+    "never offers an agent reply as a memory source but still advances past it",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.actor.upsert({
+          where: { id: CIRCLE_AGENT_ACTOR_ID },
+          create: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
+          update: {},
+        });
+        const post = yield* seedPost({
+          postId: AGENT_REPLY_POST_ID,
+          replies: [
+            { authorId: FABIA_MEMBER_ID, sortPath: "a1", text: "QA needs two days before that." },
+            {
+              authorId: CIRCLE_AGENT_ACTOR_ID,
+              sortPath: "a2",
+              text: "The search rewrite ships on the first Friday of October.",
+            },
+            {
+              authorId: BRUNO_MEMBER_ID,
+              sortPath: "a3",
+              text: "Then we cut the branch on Monday.",
+            },
+          ],
+        });
+        const window = yield* loadPostMemoryWindow(AGENT_REPLY_POST_ID);
+        const built = yield* buildPostMemorySource({
+          currentDate: CURRENT_DATE,
+          events: window.events,
+          includePost: window.includePost,
+          post,
+        });
+
+        expect(built.source.newMessages.map(({ text }) => text).join("\n")).not.toContain(
+          "first Friday of October",
+        );
+        expect(
+          built.source.identities.messageIds.flatMap((identity) =>
+            identity.kind === "reply" ? [identity.replyId] : [],
+          ),
+        ).toEqual([`${AGENT_REPLY_POST_ID}-comment-a1`, `${AGENT_REPLY_POST_ID}-comment-a3`]);
+        expect(built.advanceTo).toEqual({
+          eventId: `${AGENT_REPLY_POST_ID}-event-a3`,
+          sortPath: "a3",
         });
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
