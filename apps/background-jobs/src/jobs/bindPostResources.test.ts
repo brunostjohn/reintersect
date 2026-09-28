@@ -4,7 +4,10 @@ import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { normalizeLinkUrl } from "@reintersect/effect/links";
-import { ExternalReferenceDisconnected } from "@reintersect/effect/schema";
+import {
+  ExternalReferenceDisconnected,
+  getConversationPermalink,
+} from "@reintersect/effect/schema";
 import {
   ConnectorResources,
   GranolaClient,
@@ -864,6 +867,42 @@ describe("BindPostResources reference nodes", () => {
 
         expect(yield* savedTitles()).toEqual([
           { boundBy: "post", externalRef: PULL_REQUEST_REF, nodeTitle: null },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+});
+
+describe("BindPostResources self references", () => {
+  it.effect(
+    "leaves a conversation out of its own ledger",
+    () =>
+      Effect.gen(function* () {
+        flags.extras = true;
+
+        const permalink = getConversationPermalink({
+          origin: appUrl,
+          postId: POST_ID,
+          teamSlug: "all-hands",
+        });
+
+        yield* seedPost(paragraph(linked(PULL_REQUEST_URL)));
+        yield* seedReply(
+          "bind-resources-reply-self",
+          paragraph(
+            referenceNode({
+              provider: "reintersect",
+              identifier: `post:${POST_ID}`,
+              url: permalink,
+              title: "Conversation",
+            }),
+          ),
+        );
+
+        yield* bind;
+
+        expect(yield* boundResources()).toEqual([
+          { boundBy: "post", externalRef: PULL_REQUEST_REF, provider: "Github" },
         ]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },

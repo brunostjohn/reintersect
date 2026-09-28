@@ -10,6 +10,7 @@ import {
   integrationToolkitSlug,
   isIntegrationProvider,
   isWriteBackProvider,
+  reintersectPostRef,
 } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe, Schema } from "effect";
@@ -105,9 +106,11 @@ const syncPostResources = Effect.fn("jobs.bindPostResources.postResources")(func
 }: SyncPostResourcesOptions) {
   const db = yield* PrismaService;
 
+  const selfRef = reintersectPostRef(postId);
   const ledgered = pipe(
     Array.flatMap(messages, ({ references }) => references),
     Array.filter(({ form, link }) => form !== "link" || isIntegrationProvider(link.provider)),
+    Array.filter(({ link }) => link.externalRef !== selfRef),
   );
   const carried = Array.filter(ledgered, ({ form }) => form !== "link");
   const bound = pipe(
