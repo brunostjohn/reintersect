@@ -524,6 +524,9 @@ whole subtree, which loses the fade and resets any state the child holds.
 
 `Toaster` wraps `svelte-sonner`, which renders one `<ol data-sonner-toaster>` per distinct toast
 position and tracks every toast's measured height in a single global `toastState.heights` array.
+Its default mobile top offset adds the device safe-area inset to the normal 16px gap, keeping
+update actions below the status bar inside the transformed body viewport frame. Callers can
+override this through Sonner's `mobileOffset` prop.
 The dashboard uses two positions at once: `UpdatePlease` and `DesktopUpdater` post to `top-right`,
 and `FallbackNotificationStream` posts notification banners to `top-left`.
 

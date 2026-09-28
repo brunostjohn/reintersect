@@ -70,6 +70,45 @@ const loadFixture = async (page: Page, order: LoadOrder) => {
   await page.goto(`/__toast-layout-test?order=${order}`);
 };
 
+test("keeps mobile update actions inside the safe viewport frame", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "Safe-area inset emulation requires Chromium CDP");
+  await page.setViewportSize({ width: 393, height: 852 });
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setSafeAreaInsetsOverride", {
+    insets: { top: 59, bottom: 34, left: 0, right: 0 },
+  });
+  await loadFixture(page, "toaster-first");
+  await page.getByTestId("show-update").click();
+  const updateToast = page.locator("[data-sonner-toast]").filter({ hasText: "Update available" });
+
+  for (const frame of [
+    { height: 852, top: 0 },
+    { height: 400, top: 80 },
+  ]) {
+    await page.evaluate(({ height, top }) => {
+      document.documentElement.style.setProperty("--viewport-height", `${height}px`);
+      document.documentElement.style.setProperty("--viewport-offset-top", `${top}px`);
+      document.body.style.margin = "0";
+      document.body.style.overflow = "hidden";
+    }, frame);
+    await expect(async () => {
+      const box = await updateToast.boundingBox();
+      if (!box) throw new Error("The update toast is missing its layout box");
+
+      expect(box.y).toBeGreaterThanOrEqual(frame.top + 59);
+      expect(box.y + box.height).toBeLessThanOrEqual(frame.top + frame.height);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(393);
+    }).toPass({ timeout: 5000 });
+  }
+
+  await updateToast.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByTestId("refresh-count")).toHaveText("1");
+});
+
 for (const order of LOAD_ORDERS) {
   test(`keeps update toast anchored on hover with ${order} styles`, async ({ page }) => {
     await loadFixture(page, order);

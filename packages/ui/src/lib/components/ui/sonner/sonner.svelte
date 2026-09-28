@@ -9,6 +9,7 @@
 <Toaster
   theme={mode.current}
   class="toaster group"
+  mobileOffset={{ top: "calc(env(safe-area-inset-top, 0px) + 16px)" }}
   toastOptions={{
     classes: {
       toast:
