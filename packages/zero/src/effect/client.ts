@@ -17,6 +17,7 @@ import type { ServerZeroMutatorRuntime } from "#server/types";
 import { createTransactionLayer } from "@reintersect/effect/clientServices";
 import { CurrentProduct, mutationProduct } from "@reintersect/effect/product";
 import { Effect, Schema as EffectSchema } from "effect";
+import { mutationError } from "./errors";
 
 type LiveSchema = typeof schema;
 
@@ -105,7 +106,7 @@ export const defineEffectMutator = <
 
     const result = await Effect.runPromiseExit(runnable as Effect.Effect<Success, Errors, never>);
     if (result._op === "Failure") {
-      throw new Error("Effect Error", { cause: result });
+      throw mutationError(result);
     }
   };
 

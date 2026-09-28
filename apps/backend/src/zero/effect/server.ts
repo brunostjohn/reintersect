@@ -19,6 +19,7 @@ import {
   type TransactionService,
 } from "@reintersect/effect/clientServices";
 import { CurrentProduct, mutationProduct } from "@reintersect/effect/product";
+import { mutationError } from "@reintersect/zero/effect/errors";
 import { Effect, Schema as EffectSchema, Layer } from "effect";
 import { type LayersProvidedByMainLive, ReintersectRuntime } from "#effects";
 
@@ -169,7 +170,7 @@ export const defineServerEffectMutator = <
     );
 
     if (result._op === "Failure") {
-      throw new Error("Effect Error", { cause: result });
+      throw mutationError(result);
     }
   };
 

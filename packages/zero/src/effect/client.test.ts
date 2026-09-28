@@ -1,6 +1,7 @@
 import { Cause, Effect, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { defineEffectMutator } from "./client";
+import { InvalidArgumentException } from "./errors";
 
 type TransactionReason = "optimistic" | "rebase" | "authoritative";
 
@@ -13,10 +14,7 @@ const inaccessibleRowMutator = defineEffectMutator(Schema.Struct({}), () =>
   Effect.fail(new InaccessibleRow()),
 );
 
-const run = (
-  mutator: typeof missingRowMutator | typeof inaccessibleRowMutator,
-  reason: TransactionReason,
-) =>
+const run = (mutator: Pick<typeof missingRowMutator, "fn">, reason: TransactionReason) =>
   mutator.fn({
     args: {},
     ctx: { memberId: "member", orgId: "org", userId: "user" } as never,
@@ -30,6 +28,22 @@ const run = (
   });
 
 describe("defineEffectMutator", () => {
+  it.each(["optimistic", "authoritative"] as const)(
+    "preserves validation failures on the %s run",
+    async (reason) => {
+      const error = new InvalidArgumentException({
+        argumentName: "content",
+        message: "The quoted text has changed. Select it again.",
+      });
+      const mutator = defineEffectMutator(Schema.Struct({}), () => Effect.fail(error));
+
+      await expect(run(mutator, reason)).rejects.toMatchObject({
+        message: error.message,
+        details: { _tag: error._tag, argumentName: "content", message: error.message },
+      });
+    },
+  );
+
   it("drops a missing-row precondition while the client rebases", async () => {
     await expect(run(missingRowMutator, "rebase")).resolves.toBeUndefined();
   });

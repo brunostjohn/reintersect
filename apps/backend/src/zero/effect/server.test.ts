@@ -1,11 +1,42 @@
+import type { ServerZeroMutatorRunner } from "@reintersect/zero/server";
 import { describe, expect, it } from "@effect/vitest";
 import { BRUNO_MEMBER_ID, BRUNO_USER_ID, REINTERSECT_ORG_ID } from "@reintersect/database";
 import { defer } from "@reintersect/effect/utils";
-import { Deferred, Effect, Fiber, Option, Schema } from "effect";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { ConfigProvider, Context, Deferred, Effect, Fiber, Option, Schema } from "effect";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import { defineServerEffectMutator } from "./server";
 
 describe("ServerZero", () => {
+  it("preserves a quote rejection through the server adapter", async () => {
+    const error = new InvalidArgumentException({
+      argumentName: "content",
+      message: "The quoted text has changed. Select it again.",
+    });
+    const mutator = defineServerEffectMutator(Schema.Struct({}), () => Effect.fail(error));
+    const run = mutator.fn as ServerZeroMutatorRunner<Record<string, never>, unknown, never>;
+
+    await expect(
+      run(
+        {
+          args: {},
+          ctx: {},
+          tx: {
+            location: "server",
+            clientID: "client",
+            mutationID: 1,
+            reason: "authoritative",
+            mutate: {},
+          } as never,
+        },
+        { context: Context.empty(), configProvider: ConfigProvider.fromMap(new Map()) },
+      ),
+    ).rejects.toMatchObject({
+      message: error.message,
+      details: { _tag: error._tag, argumentName: "content", message: error.message },
+    });
+  });
+
   it.effect("waits only for the current test mutation's deferred effects", () =>
     Effect.gen(function* () {
       const firstStarted = yield* Deferred.make<void>();

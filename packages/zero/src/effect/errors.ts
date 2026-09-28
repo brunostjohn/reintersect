@@ -1,4 +1,5 @@
-import { Schema } from "effect";
+import { ApplicationError } from "@reintersect/database/zero";
+import { Cause, type Exit, Schema } from "effect";
 
 export class InvalidArgumentException extends Schema.TaggedError<InvalidArgumentException>()(
   "InvalidArgumentException",
@@ -44,3 +45,21 @@ export class InternalServerError extends Schema.TaggedError<InternalServerError>
     cause: Schema.optional(Schema.Unknown),
   },
 ) {}
+
+export const MutationRejection = Schema.Union(
+  InvalidArgumentException,
+  AlreadyExistsException,
+  NotAllowedException,
+  NoActionsOnYourselfException,
+  GenerationInProgressException,
+);
+
+export const mutationError = (exit: Exit.Failure<unknown, unknown>) => {
+  if (Cause.isFailType(exit.cause) && Schema.is(MutationRejection)(exit.cause.error)) {
+    const details = Schema.encodeSync(MutationRejection)(exit.cause.error);
+
+    return new ApplicationError(details.message, { details, cause: exit });
+  }
+
+  return new Error("Effect Error", { cause: exit });
+};

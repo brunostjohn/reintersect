@@ -23,11 +23,17 @@ action aliases and nullable-preference resolver exports have been removed.
 | `@reintersect/zero/server` | Server-only helpers: `ServerZero` (`runMutator` and `runServerMutator` over a `zeroDrizzle` transaction), the `ServerZeroDatabase` tag with `makeServerZeroDatabase` and `ServerZeroDatabaseLive` (see [Server transactions](#server-transactions)), `acquireGenerationLock` and `GENERATION_LOCK_RETRY_SCHEDULE`, `withScheduleRollback`, and `failUnscheduledDecisionRun`. Shared by backend server mutators and the worker. |
 | `@reintersect/zero/effect/client` | `defineEffectMutator` and client mutator types |
 | `@reintersect/zero/effect/query` | `defineQuery` |
-| `@reintersect/zero/effect/errors` | `InvalidArgumentException`, `AlreadyExistsException`, `NotAllowedException`, `NoActionsOnYourselfException`, `InternalServerError` |
+| `@reintersect/zero/effect/errors` | Domain error classes, the `MutationRejection` schema, and `mutationError` for the Effect-to-Zero boundary |
 | `@reintersect/zero/test` | Test-only PGlite/Prisma/Zero harness, mutator/query runners, shared TipTap content and `seedDecision` fixtures, and a re-export of the root `Schema` / `SessionContext` types |
 | `@reintersect/zero/test/dbSetup` | Vitest global setup for the shared PGlite snapshot |
 
 `defineEffectMutator`, `defineQuery`, and the error classes are exposed only through the `./effect/*` subpaths. The root entrypoint does not re-export them.
+
+Both mutation adapters preserve recognized domain rejections as Zero `ApplicationError` values.
+Their `details` contain only the encoded `MutationRejection` fields; internal failures and defects
+remain generic. The original Effect exit stays in the private error cause for server-side callers.
+The dashboard displays recognized rejection messages even in production, while retaining generic
+retry guidance for unrecognized errors.
 
 The root entrypoint also carries the `declare module "@reintersect/database/zero"` augmentation that registers `Schema` and `SessionContext` (`{ memberId, orgId, userId }`) as the Zero default types. Importing anything from `@reintersect/zero` activates it.
 
