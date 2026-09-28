@@ -1,1 +1,1 @@
-export { zeroDrizzle } from "@rocicorp/zero/server/adapters/drizzle";
+export { type DrizzleDatabase, zeroDrizzle } from "@rocicorp/zero/server/adapters/drizzle";

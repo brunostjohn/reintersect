@@ -1,9 +1,10 @@
 import type { AnalyticsService, PosthogService } from "@reintersect/effect/services";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { PrismaClient, PrismaClientService, PrismaService } from "@reintersect/database";
+import { drizzlePglite } from "@reintersect/database/drizzle/pglite";
 import { schema } from "@reintersect/database/zero";
 import { AnalyticsTestLayer, type PosthogTest } from "@reintersect/effect/test";
-import { ServerZero } from "@reintersect/zero/server";
+import { makeServerZeroDatabase, ServerZero, ServerZeroDatabase } from "@reintersect/zero/server";
 import { Context, Effect, Layer } from "effect";
 import { PrismaPGlite } from "pglite-prisma-adapter";
 import { inject } from "vitest";
@@ -112,6 +113,15 @@ export const ZeroPgLiteTestLayer = Layer.effect(
 export const createDbProvider = (pglite: PGlite) =>
   zeroPglite({ ...schema, enableLegacyQueries: false, enableLegacyMutators: false }, pglite);
 
+const ServerZeroDatabaseTestLayer = Layer.effect(
+  ServerZeroDatabase,
+  Effect.gen(function* () {
+    const { pglite } = yield* PgliteTestService;
+
+    return makeServerZeroDatabase(drizzlePglite({ client: pglite }));
+  }),
+);
+
 interface CreateAllDbsLayerProps {
   seed: boolean;
 }
@@ -127,7 +137,10 @@ export const createAllDbsLayer = ({ seed }: CreateAllDbsLayerProps) => {
   const pgliteLayer = createTestPgliteLayer(seed);
   const prismaLayer = createTestPrismaLayerUsingPglite().pipe(Layer.provideMerge(pgliteLayer));
   const pgliteTestLayer = ZeroPgLiteTestLayer.pipe(Layer.provideMerge(pgliteLayer));
-  const serverZeroLayer = ServerZero.Default.pipe(Layer.provideMerge(prismaLayer));
+  const serverZeroLayer = ServerZero.Default.pipe(
+    Layer.provide(ServerZeroDatabaseTestLayer),
+    Layer.provide(pgliteLayer),
+  );
   const prismaQueryLayer = Layer.provide(PrismaService.Default, prismaLayer);
 
   return Layer.mergeAll(

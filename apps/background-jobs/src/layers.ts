@@ -52,7 +52,7 @@ import {
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { effectDevTools } from "@reintersect/effect/utils";
 import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
-import { ServerZero } from "@reintersect/zero/server";
+import { ServerZero, ServerZeroDatabaseLive } from "@reintersect/zero/server";
 import { type ConfigError, Layer } from "effect";
 import { OpenRouterLive } from "#ai";
 import { env } from "#env";
@@ -198,7 +198,7 @@ export const MainLive = Layer.mergeAll(
     : Layer.empty,
   getLoggerLayer(log),
   PrismaLayer,
-  ServerZero.Default.pipe(Layer.provide(LivePrismaLayer)),
+  ServerZero.Default.pipe(Layer.provide(ServerZeroDatabaseLive)),
   MeilisearchLayer,
   ReintersectSearchLayer,
   PosthogService.Default,

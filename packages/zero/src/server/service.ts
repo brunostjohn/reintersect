@@ -9,8 +9,6 @@ import type {
   ServerZeroMutatorRunner,
   ServerZeroMutatorRuntime,
 } from "./types";
-import { PrismaClientService } from "@reintersect/database";
-import { zeroPrisma } from "@reintersect/database/zero/server";
 import { CurrentProduct } from "@reintersect/effect/product";
 import { deferredJobStore, drainDeferredFibers } from "@reintersect/effect/utils";
 import {
@@ -22,20 +20,15 @@ import {
   FiberSet,
   Option,
 } from "effect";
-import { schema } from "#schema";
+import { ServerZeroDatabase } from "./database";
 import { mutationDefect, mutationFailure } from "./failure";
 
 export class ServerZero extends Effect.Service<ServerZero>()("@reintersect/zero/ServerZero", {
   scoped: Effect.gen(function* () {
-    const prisma = yield* PrismaClientService;
+    const database = yield* ServerZeroDatabase;
     const deferredFibers = yield* FiberSet.make<void, never>();
 
     yield* Effect.addFinalizer(() => drainDeferredFibers(deferredFibers));
-
-    const database = zeroPrisma(
-      { ...schema, enableLegacyQueries: false, enableLegacyMutators: false },
-      prisma,
-    );
 
     const executeMutator = <
       Context = DefaultContext,

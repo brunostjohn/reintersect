@@ -3935,7 +3935,7 @@ importers:
         version: 7.0.107(patch_hash=4d87298047f95ff0b37673df0aeb8ccb1911b86427398a7976548259025874ab)(zod@4.4.3)
       drizzle-orm:
         specifier: 'catalog:'
-        version: 1.0.0-beta.15-859cf75(81234f1156195825729bef096d2d7c08)
+        version: 1.0.0-beta.15-859cf75(30e5027e3b966df2d359352431ea5b53)
       effect:
         specifier: 3.22.1
         version: 3.22.1
@@ -3943,6 +3943,9 @@ importers:
         specifier: 'catalog:'
         version: 19.2.0
     devDependencies:
+      '@electric-sql/pglite':
+        specifier: 'catalog:'
+        version: 0.3.14
       '@prisma/client':
         specifier: 'catalog:'
         version: 7.9.1(@typescript/typescript6@6.0.2)(prisma@7.9.1(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(magicast@0.5.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0))
@@ -3954,7 +3957,7 @@ importers:
         version: link:../../config/typescript-config
       '@rocicorp/zero':
         specifier: 'catalog:'
-        version: 1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(drizzle-orm@1.0.0-beta.15-859cf75(81234f1156195825729bef096d2d7c08))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2))(react@19.2.0))(kysely@0.28.17)(pg@8.18.0)(react@19.2.0)(supports-color@10.2.2)
+        version: 1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(drizzle-orm@1.0.0-beta.15-859cf75(30e5027e3b966df2d359352431ea5b53))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2))(react@19.2.0))(kysely@0.28.17)(pg@8.18.0)(react@19.2.0)(supports-color@10.2.2)
       '@types/bun':
         specifier: 1.3.12
         version: 1.3.12
@@ -47227,7 +47230,7 @@ snapshots:
       bindings: 1.5.0
       prebuild-install: 7.1.3
 
-  '@rocicorp/zero@1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(drizzle-orm@1.0.0-beta.15-859cf75(81234f1156195825729bef096d2d7c08))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2))(react@19.2.0))(kysely@0.28.17)(pg@8.18.0)(react@19.2.0)(supports-color@10.2.2)':
+  '@rocicorp/zero@1.8.0(patch_hash=5ccd26e52cae56e1e390864662c91aff31cd41bcf6f2d6fe98e7aaeff94c3741)(@opentelemetry/core@2.9.0(@opentelemetry/api@1.9.1))(drizzle-orm@1.0.0-beta.15-859cf75(30e5027e3b966df2d359352431ea5b53))(expo-sqlite@55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2))(react@19.2.0))(kysely@0.28.17)(pg@8.18.0)(react@19.2.0)(supports-color@10.2.2)':
     dependencies:
       '@badrap/valita': 0.3.11
       '@databases/escape-identifier': 1.0.3
@@ -47279,7 +47282,7 @@ snapshots:
       urlpattern-polyfill: 10.1.0
       ws: 8.21.1
     optionalDependencies:
-      drizzle-orm: 1.0.0-beta.15-859cf75(81234f1156195825729bef096d2d7c08)
+      drizzle-orm: 1.0.0-beta.15-859cf75(30e5027e3b966df2d359352431ea5b53)
       expo-sqlite: 55.0.10(expo@55.0.5)(react-native@0.83.2(@babel/core@7.29.0(supports-color@10.2.2))(@react-native/metro-config@0.83.1(@babel/core@7.29.0(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.0)(supports-color@10.2.2))(react@19.2.0)
       kysely: 0.28.17
       pg: 8.18.0
@@ -55103,7 +55106,7 @@ snapshots:
       '@dprint/linux-x64-musl': 0.45.1
       '@dprint/win32-x64': 0.45.1
 
-  drizzle-orm@1.0.0-beta.15-859cf75(81234f1156195825729bef096d2d7c08):
+  drizzle-orm@1.0.0-beta.15-859cf75(30e5027e3b966df2d359352431ea5b53):
     dependencies:
       '@types/mssql': 9.1.9(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2)
       mssql: 11.0.1(@azure/core-client@1.10.1(supports-color@10.2.2))(supports-color@10.2.2)
@@ -55111,7 +55114,7 @@ snapshots:
       '@cloudflare/workers-types': 4.20251121.0
       '@effect/sql': 0.52.1(@effect/experimental@0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@10.2.2)))(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)
       '@effect/sql-pg': 0.53.0(@effect/experimental@0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@10.2.2)))(@effect/platform@0.97.1(effect@3.22.1))(@effect/sql@0.52.1(@effect/experimental@0.61.1(patch_hash=564173c821ff2da6485e9372feaed73ec940671af0444c2d6f6042b08561da1c)(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1)(ioredis@5.8.2(supports-color@10.2.2)))(@effect/platform@0.97.1(effect@3.22.1))(effect@3.22.1))(effect@3.22.1)
-      '@electric-sql/pglite': 0.4.3
+      '@electric-sql/pglite': 0.3.14
       '@opentelemetry/api': 1.9.1
       '@planetscale/database': 1.19.0
       '@prisma/client': 7.9.1(@typescript/typescript6@6.0.2)(prisma@7.9.1(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@12.6.2)(magicast@0.5.2)(react-dom@19.2.3(react@19.2.0))(react@19.2.0))

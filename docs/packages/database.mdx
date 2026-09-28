@@ -21,11 +21,15 @@ Package exports include:
 - `@reintersect/database/zero`
 - `@reintersect/database/zero/server`
 - `@reintersect/database/zero/internals`
-- `@reintersect/database/zero/drizzle`
+- `@reintersect/database/zero/drizzle`: `zeroDrizzle` and the `DrizzleDatabase` type it accepts
 - `@reintersect/database/zero/react`
 - `@reintersect/database/drizzle`
 - `@reintersect/database/drizzle/bun`
 - `@reintersect/database/drizzle/pg`
+- `@reintersect/database/drizzle/pglite`: `drizzlePglite`, for test harnesses that run drizzle over
+  a PGlite instance. The package lists `@electric-sql/pglite` as a dev dependency so drizzle's
+  optional PGlite peer resolves to the catalog version the harnesses construct; with another
+  version, PGlite's private fields make the two `PGlite` types incompatible
 - `@reintersect/database/effect`
 - `@reintersect/database/locking`
 - `@reintersect/database/seedIds`: seeded organization, member, circle, and post ids as a

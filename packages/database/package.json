@@ -54,6 +54,10 @@
       "types": "./src/drizzle/pg.ts",
       "default": "./src/drizzle/pg.ts"
     },
+    "./drizzle/pglite": {
+      "types": "./src/drizzle/pglite.ts",
+      "default": "./src/drizzle/pglite.ts"
+    },
     "./effect": {
       "types": "./generatedEffect/index.ts",
       "default": "./generatedEffect/index.ts"
@@ -127,6 +131,7 @@
     "test:changed:ci": "vitest related --run --retry 2 --passWithNoTests"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "catalog:",
     "@prisma/client": "catalog:",
     "@reintersect/drizzle-prisma-generator": "workspace:*",
     "@reintersect/typescript-config": "workspace:*",

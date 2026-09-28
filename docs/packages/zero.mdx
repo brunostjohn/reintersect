@@ -20,7 +20,7 @@ action aliases and nullable-preference resolver exports have been removed.
 | `@reintersect/zero` | `schema`, `builder`, `permissions`, `mutators` (client), `queries`, shared post-reply page query helpers, types `Schema`, `Mutators`, `ClientMutatorsUntouched`, `SessionContext` |
 | `@reintersect/zero/helpers` | ZQL helper combinators (`hasAccess`, `isMember`, `bySlug`, pagination helpers, ...) |
 | `@reintersect/zero/mutations` | `clientMutators`, individual client mutator groups (`postClientMutators`, ...), and the locked entity lookups needed by backend server mutators before snapshotting related rows. Low-level row locks and mutation `*.utils` modules are internal-only. Also re-exports the root `Schema` / `SessionContext` types |
-| `@reintersect/zero/server` | Server-only helpers: `ServerZero` (`runMutator` and `runServerMutator` over a Prisma transaction), `acquireGenerationLock` and `GENERATION_LOCK_RETRY_SCHEDULE`, `withScheduleRollback`, and `failUnscheduledDecisionRun`. Shared by backend server mutators and the worker. |
+| `@reintersect/zero/server` | Server-only helpers: `ServerZero` (`runMutator` and `runServerMutator` over a `zeroDrizzle` transaction), the `ServerZeroDatabase` tag with `makeServerZeroDatabase` and `ServerZeroDatabaseLive` (see [Server transactions](#server-transactions)), `acquireGenerationLock` and `GENERATION_LOCK_RETRY_SCHEDULE`, `withScheduleRollback`, and `failUnscheduledDecisionRun`. Shared by backend server mutators and the worker. |
 | `@reintersect/zero/effect/client` | `defineEffectMutator` and client mutator types |
 | `@reintersect/zero/effect/query` | `defineQuery` |
 | `@reintersect/zero/effect/errors` | `InvalidArgumentException`, `AlreadyExistsException`, `NotAllowedException`, `NoActionsOnYourselfException`, `InternalServerError` |
@@ -756,6 +756,31 @@ the projections are equal, remaps each decodable anchor with `remapTextAnchor`, 
 rows whose anchor changed. The server overrides replay the same client effect, so the remap
 commits in the server transaction without separate backend code. An anchor whose text was
 deleted keeps its old value and no longer resolves; the dashboard treats it as orphaned.
+
+## Server transactions
+
+`ServerZero` runs each mutator in a transaction on `ServerZeroDatabase`, a Zero `ZQLDatabase` built
+by `zeroDrizzle`. `makeServerZeroDatabase(drizzle)` (`src/server/database.ts`) builds it from any
+drizzle client and turns the legacy query and mutator flags off, so every caller runs with the same
+schema options.
+
+| Caller | `ServerZeroDatabase` layer |
+| --- | --- |
+| Worker: `apps/background-jobs/src/layers.ts` and `src/scripts/circleAgentShowcase.ts`; backend `ReintersectRuntime`: `apps/backend/src/effects.ts` | `ServerZeroDatabaseLive` reads `DATABASE_URL` through `Config.redacted`, lets drizzle's node-postgres driver own a `pg` pool, and ends that pool when the layer scope closes. `effects.ts` uses it so that module never imports `#db`, whose import opens a Redis client in every test that loads `effects.ts`; the pool connects only when a query runs. |
+| Backend HTTP server: `apps/backend/src/index.ts` | `Layer.sync` over the `drizzle` client from `#db`, the pool the backend Zero push path already uses, so the server opens no second pool. The public replies route runs `ServerZero` here. |
+| Tests: `createAllDbsLayer` in `@reintersect/zero/test` | A PGlite drizzle client from `@reintersect/database/drizzle/pglite` over the harness's PGlite instance, so tests run the production adapter. The harness keeps its Prisma layers for other services. |
+
+`ServerZeroDatabaseLive` attaches an `error` listener to its pool and to every client the pool
+connects, logging a warning with only the error name and code, so a dropped connection cannot
+crash the process, and bounds the pool with a 10 s connection timeout and a 30 s client-side query
+timeout (no `statement_timeout` startup parameter, which pgbouncer rejects).
+
+`ServerZero` does not run on Prisma. Zero's Prisma adapter opens each transaction with
+`prisma.$transaction`, which carries Prisma's 5 s interactive-transaction timeout. The first
+transaction in a process also runs Zero's server schema fetch, which takes about 6 s on production,
+and Zero caches the schema only after a fetch succeeds. The worker's circle-agent writes failed
+with P2028 (expired transaction), and every retry failed the same way. The drizzle adapter sets no
+transaction timeout.
 
 ## Build and typecheck
 

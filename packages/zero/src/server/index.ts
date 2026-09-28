@@ -1,4 +1,5 @@
 export type * from "./types";
+export * from "./database";
 export * from "./decisionScheduling";
 export * from "./generationLock";
 export * from "./scheduleRollback";

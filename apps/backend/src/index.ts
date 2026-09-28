@@ -35,12 +35,13 @@ import {
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { dev, effectDevTools } from "@reintersect/effect/utils";
-import { ServerZero } from "@reintersect/zero/server";
+import { makeServerZeroDatabase, ServerZero, ServerZeroDatabase } from "@reintersect/zero/server";
 import { captureException } from "@sentry/bun";
 import { Effect, Layer, Logger, LogLevel } from "effect";
 import { Api } from "#api";
 import { AppStreamIngest } from "#appStreams/ingest";
 import { CorsMiddleware } from "#cors";
+import { drizzle } from "#db";
 import { DevCronsApi, DevPostsApi, DevQueuesApi } from "#devApi";
 import { LoggerLayer } from "#log";
 import { McpRoutes } from "#mcp/routes";
@@ -292,7 +293,9 @@ const LayersLive = Layer.mergeAll(
     : Layer.empty,
   LoggerLayer,
   PrismaLayer,
-  ServerZero.Default.pipe(Layer.provide(LivePrismaLayer)),
+  ServerZero.Default.pipe(
+    Layer.provide(Layer.sync(ServerZeroDatabase, () => makeServerZeroDatabase(drizzle))),
+  ),
   MeilisearchService.Default,
   S3Service.Default,
   Mux.Default,

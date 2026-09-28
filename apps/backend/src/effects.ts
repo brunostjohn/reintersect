@@ -27,7 +27,7 @@ import {
 } from "@reintersect/effect/services";
 import { LoopsTestServiceLayer } from "@reintersect/effect/test";
 import { effectDevTools } from "@reintersect/effect/utils";
-import { ServerZero } from "@reintersect/zero/server";
+import { ServerZero, ServerZeroDatabaseLive } from "@reintersect/zero/server";
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
 import { Cause, Channel, type Effect, Layer, ManagedRuntime, Sink, Stream } from "effect";
 // biome-ignore lint/correctness/noUnusedImports: used by ts to not freak the fuck out
@@ -56,7 +56,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
     : Layer.empty,
   LoggerLayer,
   PrismaLayer,
-  ServerZero.Default.pipe(Layer.provide(LivePrismaLayer)),
+  ServerZero.Default.pipe(Layer.provide(ServerZeroDatabaseLive)),
   MeilisearchService.Default,
   S3Service.Default,
   Stripe.Default,

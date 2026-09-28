@@ -9,7 +9,7 @@ import { textDocument } from "@reintersect/tiptap/isomorphic";
 import { proseText } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { postClientMutators } from "@reintersect/zero/mutations";
-import { ServerZero } from "@reintersect/zero/server";
+import { ServerZero, ServerZeroDatabaseLive } from "@reintersect/zero/server";
 import { Array, Clock, Console, Duration, Effect, Layer, Option, Schema } from "effect";
 import { ensureAgentActor } from "#circleAgent/actor";
 import { CircleAgentSchedulerLive } from "#circleAgent/scheduler";
@@ -195,7 +195,7 @@ const PrismaLive = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
 
 const ShowcaseLive = Layer.mergeAll(
   PrismaLive,
-  ServerZero.Default.pipe(Layer.provide(LivePrismaLayer)),
+  ServerZero.Default.pipe(Layer.provide(ServerZeroDatabaseLive)),
   RedisClientService.Default,
   CircleAgentSchedulerLive.pipe(
     Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)),
