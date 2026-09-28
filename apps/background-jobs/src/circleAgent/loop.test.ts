@@ -252,6 +252,29 @@ describe("runCircleAgentLoop", () => {
     }).pipe(Effect.provide(loopLayer())),
   );
 
+  it.effect("requires a tool call on every step for Codex and Claude", () =>
+    Effect.gen(function* () {
+      const toolChoices = yield* Effect.forEach(
+        [CODEX_ROUTE, { model: CLAUDE_MODEL, modelProvider: ModelProvider.AnthropicClaudeCode }],
+        (route) =>
+          Effect.gen(function* () {
+            const calls: LanguageModelV4CallOptions[] = [];
+
+            yield* useModel({ calls, script: [toolCallStep("Lookup"), toolCallStep("Reply")] });
+
+            yield* runLoop(route);
+
+            return calls.map(({ toolChoice }) => toolChoice);
+          }),
+      );
+
+      expect(toolChoices).toStrictEqual([
+        [{ type: "required" }, { type: "required" }],
+        [{ type: "required" }, { type: "required" }],
+      ]);
+    }).pipe(Effect.provide(loopLayer())),
+  );
+
   it.effect("stops a model that never calls a stop tool at the step limit", () =>
     Effect.gen(function* () {
       const calls: LanguageModelV4CallOptions[] = [];

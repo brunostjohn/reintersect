@@ -151,7 +151,9 @@ top-level answer and `reply` with the thread root otherwise.
 
 These are estimates, to revisit from `duration_ms` once there is real traffic. The loop streams,
 because the Codex backend rejects non-streaming requests, and stops on any outcome tool or the step
-cap. A transient provider failure is retried only while no tool has been called, because a tool
+cap. Every step of the loop requires a tool call (`toolChoice: "required"`), so a model cannot end
+a turn with a plain text answer; the turn ends only through an outcome tool or the step and time
+bounds. A transient provider failure is retried only while no tool has been called, because a tool
 call may already have changed something.
 
 **When things go wrong** (`planTurn` in `turnOutcome.ts`):

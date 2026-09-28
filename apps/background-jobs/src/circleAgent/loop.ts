@@ -85,6 +85,7 @@ const streamLoop = Effect.fn("circleAgent.loop.stream")(function* ({
         ? { ...settings.providerOptions, ...CODEX_LOOP_PROVIDER_OPTIONS }
         : settings.providerOptions,
     tools,
+    toolChoice: "required",
     toolOrder: [],
     stopWhen: [hasToolCall(...stopToolNames), isStepCount(CIRCLE_AGENT_MAX_STEPS)],
     telemetry: {
