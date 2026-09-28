@@ -5,6 +5,7 @@
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { queries } from "@reintersect/zero";
+  import { IdentityName } from "$lib/components/identity";
   import SlackArchiveHeaderEntry from "$lib/components/slackArchive/SlackArchiveHeaderEntry.svelte";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
   import CircleBookmarks from "$lib/components/teams/bookmarks/CircleBookmarks.svelte";
@@ -43,7 +44,7 @@
           class="size-6"
         />
         <p class="min-w-0 truncate text-sm">
-          {userDisplayName(meMemberQuery.current.user)}
+          <IdentityName name={userDisplayName(meMemberQuery.current.user, "") || undefined} />
         </p>
       </li>
     {/if}
@@ -56,7 +57,7 @@
           class="size-6"
         />
         <p class="min-w-0 truncate text-sm">
-          {userDisplayName(member.member?.user)}
+          <IdentityName name={userDisplayName(member.member?.user, "") || undefined} />
         </p>
       </li>
     {/each}

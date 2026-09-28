@@ -8,6 +8,7 @@ import PostMentionCard from "./PostMentionCard.svelte";
 import ReplyMentionCard from "./ReplyMentionCard.svelte";
 
 vi.mock("@reintersect/ui", async () => {
+  const { default: Skeleton } = await import("./SkeletonStub.test.svelte");
   const { default: FacehashAvatar } = await import("./FacehashAvatarStub.test.svelte");
   const { default: ReintersectMarkAvatar } = await import(
     "./ReintersectMarkAvatarStub.test.svelte"
@@ -20,6 +21,7 @@ vi.mock("@reintersect/ui", async () => {
     useTimestamp: () => ({ time: "1m" }),
     FacehashAvatar,
     ReintersectMarkAvatar,
+    Skeleton,
   };
 });
 
@@ -64,6 +66,17 @@ afterEach(async () => {
 });
 
 describe("mention card avatars", () => {
+  it("shows a name skeleton and passes avatar loading while a reply author is unloaded", () => {
+    const target = render(ReplyMentionCard, {
+      authorId: "ada",
+      parentTitle: "Launch",
+    });
+
+    expect(target.querySelector('[data-testid="skeleton"]')).not.toBeNull();
+    expect(target.querySelector("[data-avatar-loading]")).not.toBeNull();
+    expect(target.textContent).not.toContain("Unknown member");
+  });
+
   it.each([
     [SRCSET, SRCSET],
     [undefined, null],

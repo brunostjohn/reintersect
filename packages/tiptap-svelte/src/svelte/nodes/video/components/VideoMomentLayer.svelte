@@ -67,7 +67,7 @@
         id: row.id,
         emoji: row.emoji,
         timeMs: row.timeMs,
-        actorName: userDisplayName(row.member?.user),
+        actorName: userDisplayName(row.member?.user, "") || undefined,
         actorImage: adapter?.imageResolver(row.member?.user?.image) ?? null,
         own: row.memberId === memberId,
       }),

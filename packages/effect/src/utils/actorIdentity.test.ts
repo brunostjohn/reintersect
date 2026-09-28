@@ -218,6 +218,8 @@ describe("actorDisplayName", () => {
     expect(actorDisplayName({ ...appActor, appStream: undefined }, "Former member")).toBe(
       "Former member",
     );
+    expect(actorDisplayName({ ...memberActor, member: { id: "member-1" } }, "")).toBe("");
+    expect(actorDisplayName({ id: "imported", kind: "imported" }, "")).toBe("");
   });
 });
 

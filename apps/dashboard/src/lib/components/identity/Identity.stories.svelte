@@ -7,6 +7,7 @@
   import AgentChip from "./AgentChip.svelte";
   import AppChip from "./AppChip.svelte";
   import AppStreamAvatar from "./AppStreamAvatar.svelte";
+  import IdentityName from "./IdentityName.svelte";
 
   const { Story } = defineMeta({
     title: "Dashboard/Identity/Actor avatar",
@@ -49,7 +50,7 @@
     OPTIONS,
   );
 
-  const UNKNOWN_ACTOR = actorIdentity(null, OPTIONS);
+  const UNLOADED_ACTOR = actorIdentity(null, OPTIONS);
 
   const APP_TOOLKIT = actorIdentity(
     {
@@ -118,7 +119,7 @@
   const ROWS = [
     { label: "Member with image", identity: MEMBER_WITH_IMAGE },
     { label: "Member without image", identity: MEMBER_FACEHASH },
-    { label: "Unknown member", identity: UNKNOWN_ACTOR },
+    { label: "Unloaded identity", identity: UNLOADED_ACTOR },
     { label: "App with toolkit logo", identity: APP_TOOLKIT },
     { label: "App with image", identity: APP_IMAGE },
     { label: "App persona on a stream", identity: APP_PERSONA },
@@ -134,7 +135,7 @@
     {#each ROWS as row (row.label)}
       <div class="flex items-center gap-2 text-sm">
         <ActorAvatar identity={row.identity} class="size-8" />
-        <span class="font-medium">{row.identity.name}</span>
+        <span class="font-medium"><IdentityName name={row.identity.name} /></span>
         <ActorChip identity={row.identity} />
         {#if row.identity.subtitle}
           <span class="text-muted-foreground">{row.identity.subtitle}</span>
@@ -147,8 +148,8 @@
 
 <Story name="Empty">
   <div class="flex items-center gap-2 p-6 text-sm">
-    <ActorAvatar identity={UNKNOWN_ACTOR} class="size-8" />
-    <span class="font-medium">{UNKNOWN_ACTOR.name}</span>
+    <ActorAvatar identity={UNLOADED_ACTOR} class="size-8" />
+    <span class="font-medium"><IdentityName name={UNLOADED_ACTOR.name} /></span>
   </div>
 </Story>
 
@@ -162,9 +163,8 @@
 
 <Story name="Loading">
   <div class="flex items-center gap-2 p-6 text-sm">
-    <AppStreamAvatar avatar={{ kind: "glyph" }} class="size-8" />
-    <span class="font-medium">{APP_GLYPH.name}</span>
-    <AppChip />
+    <ActorAvatar identity={UNLOADED_ACTOR} class="size-8" />
+    <span class="font-medium"><IdentityName name={UNLOADED_ACTOR.name} /></span>
   </div>
 </Story>
 

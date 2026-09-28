@@ -1,5 +1,6 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
+  import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { personPath } from "@reintersect/effect/schema";
   import {
     MentionCardSkeleton,
@@ -7,7 +8,7 @@
     MentionUnavailableCard,
     PersonMentionCard,
   } from "@reintersect/tiptap-svelte";
-  import { cn, Drawer, HoverCard, mergeProps, useIsPhone } from "@reintersect/ui";
+  import { cn, Drawer, HoverCard, mergeProps, Skeleton, useIsPhone } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { uniqueMemoryTexts } from "@reintersect/zero/helpers";
   import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
@@ -21,7 +22,7 @@
 
   interface Props {
     memberId: string;
-    name: string;
+    name?: string;
     user: { firstName?: string | null; lastName?: string | null; image?: string | null } | null;
     class?: string;
   }
@@ -32,6 +33,9 @@
   const isPhone = useIsPhone();
   const personQuery = useZeroQuery(() => queries.people.person({ memberId }));
   const person = $derived(personQuery.current);
+  const detailsLabel = $derived(
+    name ? m.circles_reference_details({ name }) : m.common_status_loading(),
+  );
   let open = $state(false);
   let detailsActive = $state(false);
   let closeTimer: number | undefined;
@@ -103,7 +107,7 @@
       {/snippet}
     </Drawer.Trigger>
     <Drawer.Content class="max-h-[85dvh] overflow-clip">
-      <Drawer.Title class="sr-only">{m.circles_reference_details({ name })}</Drawer.Title>
+      <Drawer.Title class="sr-only">{detailsLabel}</Drawer.Title>
       <div class="min-h-0 overflow-y-auto pb-6 pt-2">{@render details()}</div>
     </Drawer.Content>
   </Drawer.Root>
@@ -120,7 +124,7 @@
       align="start"
       sideOffset={6}
       role="dialog"
-      aria-label={m.circles_reference_details({ name })}
+      aria-label={detailsLabel}
       onpointerenter={beginDetails}
       onfocusin={focusDetails}
       onfocusout={scheduleDetailsClose}
@@ -152,14 +156,19 @@
       {...mergedTriggerProps}
       type="button"
       class={triggerClass}
-      aria-label={m.circles_reference_details({ name })}
+      aria-label={detailsLabel}
       aria-haspopup="dialog"
       aria-expanded={open}
     >
       {@render referenceLabel()}
     </button>
   {:else}
-    <a {...mergedTriggerProps} {href} class={triggerClass} aria-label={name}>
+    <a
+      {...mergedTriggerProps}
+      {href}
+      class={triggerClass}
+      aria-label={name ?? m.common_status_loading()}
+    >
       {@render referenceLabel()}
     </a>
   {/if}
@@ -169,17 +178,21 @@
   <!-- biome-ignore format: the avatar and name must stay adjacent with no whitespace text node between them -->
   <RowAvatar sizes="16px" {memberId} {user} class="mr-1.5 inline-block size-4 align-[-3px]" /><span
     class="transition-colors duration-150 group-hover/person:text-foreground"
-    >{name}</span
+    >{#if name}
+      {name}
+    {:else}
+      <Skeleton tag="span" class="inline-block h-[1em] w-24 align-middle" aria-hidden="true" />
+    {/if}</span
   >
 {/snippet}
 
 {#snippet details()}
   {#if personQuery.error}
     <MentionErrorCard />
-  {:else if person}
+  {:else if person?.user}
     <PersonMentionCard
       id={memberId}
-      name={person.user?.name ?? name}
+      name={userDisplayName(person.user, "")}
       role={person.role}
       subtitle={person.subtitle}
       timeZone={memoryExtras.current ? person.timeZone : null}

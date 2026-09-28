@@ -18,7 +18,7 @@
   import { queries } from "@reintersect/zero";
   import { useResizeObserver } from "runed";
   import { FEED_CARD_IMAGE_COLUMN } from "$lib/attachments/imageSources";
-  import { ActorAvatar, AppChip } from "$lib/components/identity";
+  import { ActorAvatar, AppChip, IdentityName } from "$lib/components/identity";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
   import MessageBoardPostActions from "$lib/components/teams/MessageBoardPostActions.svelte";
@@ -122,7 +122,7 @@
               {#if identity.kind === "app"}
                 <span class="inline-flex items-center gap-1.5">{identity.name}<AppChip /></span>
               {:else}
-                {identity.name}
+                <IdentityName name={identity.name} />
               {/if}
             </p>
             {#if identity.subtitle}

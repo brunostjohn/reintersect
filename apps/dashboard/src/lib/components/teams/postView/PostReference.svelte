@@ -25,7 +25,7 @@
     content: unknown;
     createdAt: number;
     authorId: string;
-    authorName: string;
+    authorName?: string;
     authorImageUrl: string | undefined;
     authorImageSrcset: string | undefined;
     authorIsApp: boolean;
@@ -61,7 +61,7 @@
       ? actorIdentity(post.author, { fallbackId: post.authorId, teamSlug: post.team?.slug })
       : null,
   );
-  const authorName = $derived(author?.name ?? m.circles_reference_unknown_author());
+  const authorName = $derived(author?.name);
   const authorImageUrl = $derived.by(() => {
     if (author?.kind === "member") return wrapApollo(author.user?.image);
     if (author?.kind === "app") return appAvatarUrl(author.avatar, toolkitLogoUrl);

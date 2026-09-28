@@ -11,7 +11,7 @@
   import { Badge, cn, DropdownContextMenu, Timestamp } from "@reintersect/ui";
   import { REPLY_IMAGE_COLUMN } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
-  import { ActorAvatar, ActorChip } from "$lib/components/identity";
+  import { ActorAvatar, ActorChip, IdentityName } from "$lib/components/identity";
   import DeleteReplyDialog from "$lib/components/teams/postView/DeleteReplyDialog.svelte";
   import EditCommentEditor from "$lib/components/teams/postView/EditCommentEditor.svelte";
   import { ReplyHint } from "$lib/components/teams/postView/hints";
@@ -113,7 +113,7 @@
           <div class="flex min-w-0 flex-col gap-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <p class="text-sm font-medium leading-none">
-                {author.name}
+                <IdentityName name={author.name} />
               </p>
               <ActorChip identity={author} />
               <Timestamp time={reply.createdAt} live={interactive.ready} />

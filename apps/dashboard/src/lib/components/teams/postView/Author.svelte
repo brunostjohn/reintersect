@@ -2,7 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import type { HTMLAttributes } from "svelte/elements";
-  import { cn } from "@reintersect/ui";
+  import { cn, Skeleton } from "@reintersect/ui";
   import { ActorAvatar, AppChip } from "$lib/components/identity";
   import { actorIdentity } from "$lib/identity/actorIdentity";
 
@@ -20,7 +20,11 @@
   <ActorAvatar identity={author} sizes="32px" class="size-8" />
   <div class="flex flex-col gap-1">
     <p class="flex items-center gap-1.5 text-sm font-medium leading-none tracking-tighter">
-      {author.name}
+      {#if author.name}
+        {author.name}
+      {:else}
+        <Skeleton tag="span" class="inline-block h-[1em] w-24" aria-hidden="true" />
+      {/if}
       {#if author.kind === "app"}
         <AppChip />
       {/if}

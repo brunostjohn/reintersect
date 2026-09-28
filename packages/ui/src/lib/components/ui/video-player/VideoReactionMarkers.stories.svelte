@@ -70,6 +70,7 @@
     ),
   ];
   const withOwn = [marker(0, 12_000), marker(1, 42_000, true), marker(2, 105_000)];
+  const loadingIdentity = [{ ...marker(0, 12_000), actorName: undefined }];
 </script>
 
 <script lang="ts">
@@ -119,6 +120,21 @@
 <Story name="Merged period" asChild>{@render track([...sparse, ...merged], null, false)}</Story>
 
 <Story name="Own highlighted" asChild>{@render track(withOwn, null, false)}</Story>
+
+<Story
+  name="Loading actor identity"
+  asChild
+  play={async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.hover(canvas.getByRole("button"));
+    const page = within(canvasElement.ownerDocument.body);
+    await expect(await page.findByRole("button", { pressed: false })).toBeInTheDocument();
+    await expect(canvas.queryByText("Unknown member")).not.toBeInTheDocument();
+    await expect(canvasElement.querySelectorAll(".shimmer-block")).toHaveLength(2);
+  }}
+>
+  {@render track(loadingIdentity, null, false)}
+</Story>
 
 <Story name="Scrub near marker" asChild>{@render track(sparse, 42_600, false)}</Story>
 

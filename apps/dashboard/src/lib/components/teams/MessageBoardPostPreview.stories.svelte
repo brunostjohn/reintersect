@@ -124,3 +124,7 @@
 >
   {@render preview(POST_EVENT_ID, TWO_VIDEO_POST)}
 </Story>
+
+<Story name="Unloaded author">
+  {@render preview(POST_EVENT_ID, { ...POST, author: undefined })}
+</Story>

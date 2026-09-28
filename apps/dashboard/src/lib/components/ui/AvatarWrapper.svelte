@@ -35,7 +35,6 @@
   );
   const resolvedUser = $derived(user === undefined ? personQuery.current?.user : user);
   const name = $derived(userDisplayName(resolvedUser, ""));
-  const loading = $derived(user === undefined && personQuery.current === undefined);
 </script>
 
 <FacehashAvatar
@@ -47,7 +46,7 @@
     imageTransformedAt: resolvedUser?.imageTransformedAt,
   })}
   {sizes}
-  {loading}
+  loading={!resolvedUser}
   class={className}
   {imageClass}
   {placeholderClass}

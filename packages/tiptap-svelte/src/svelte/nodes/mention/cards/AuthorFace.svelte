@@ -4,7 +4,7 @@
 
   interface Props {
     id: string;
-    name: string;
+    name?: string;
     imageUrl?: string | null;
     srcset?: string;
     sizes?: string;
@@ -54,5 +54,13 @@
     {/if}
   </span>
 {:else}
-  <FacehashAvatar {id} {name} imageUrl={imageUrl ?? undefined} {srcset} {sizes} class={className} />
+  <FacehashAvatar
+    loading={!name}
+    {id}
+    name={name ?? ""}
+    imageUrl={imageUrl ?? undefined}
+    {srcset}
+    {sizes}
+    class={className}
+  />
 {/if}

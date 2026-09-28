@@ -1,8 +1,10 @@
 <script module lang="ts">
   import type { DecisionStoryState } from "$storybook/decisionFixtures.ts";
   import type { ConversationEvent } from "./types";
+  import { m } from "@reintersect/copy/messages";
   import { createUlid } from "@reintersect/database/ulid";
   import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { expect, within } from "storybook/test";
   import DecisionStoryProvider from "$storybook/DecisionStoryProvider.svelte";
   import {
     AGENT_REPLY_STORY_TEAM,
@@ -62,7 +64,11 @@
         postId: "post-reply-thread-story",
         repliesToId,
         authorId: memberId,
-        author: { user: { id: `user-${memberId}`, firstName, name } },
+        author: {
+          id: memberId,
+          kind: "member",
+          member: { id: memberId, user: { id: `user-${memberId}`, firstName, name } },
+        },
         content: replyContent(text),
         createdAt: new Date(createdAt),
         updatedAt: new Date(createdAt),
@@ -272,6 +278,24 @@
 
 <Story asChild name="Loading"> {@render timeline("loading", true)} </Story>
 
+<Story
+  asChild
+  name="Former activity members"
+  play={async ({ canvasElement }) => {
+    await expect(within(canvasElement).getAllByText(m.circles_former_member_sentence_start())).toHaveLength(2);
+  }}
+>
+  <DecisionStoryProvider state="populated">
+    {#each events.slice(0, 2) as event (event.id)}
+      <ConversationEventRow
+        event={{ ...event, actorMemberId: null, actorMember: undefined }}
+        teamId="team-resolved-decision-story"
+        teamSlug="product"
+      />
+    {/each}
+  </DecisionStoryProvider>
+</Story>
+
 <Story asChild name="Error"> {@render timeline("error")} </Story>
 
 <Story asChild name="Decision unavailable"> {@render timeline("unavailable")} </Story>
@@ -280,13 +304,13 @@
   <DecisionStoryProvider state="populated"><div></div></DecisionStoryProvider>
 </Story>
 
-<Story asChild name="Selected reply thread">
+{#snippet replyThread(loaded: boolean)}
   <div class="contents [&>main]:contents">
     <WorkspaceEmojiPickerPlayground>
       <DecisionStoryProvider state="populated">
         {#each replyEvents as event, index (event.id)}
           <ConversationEventRow
-            {event}
+            event={loaded || !event.reply ? event : { ...event, reply: { ...event.reply, author: undefined } }}
             previousEvent={replyEvents[index - 1]}
             nextEvent={replyEvents[index + 1]}
             teamId="team-reply-thread-story"
@@ -297,7 +321,11 @@
       </DecisionStoryProvider>
     </WorkspaceEmojiPickerPlayground>
   </div>
-</Story>
+{/snippet}
+
+<Story asChild name="Selected reply thread">{@render replyThread(true)}</Story>
+
+<Story asChild name="Unloaded reply authors">{@render replyThread(false)}</Story>
 
 {#snippet agentReplies(thread: readonly ConversationEvent[])}
   <Tooltip.Provider>

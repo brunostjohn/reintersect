@@ -13,6 +13,7 @@
   import { Option } from "effect";
   import { prefersReducedMotion } from "svelte/motion";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
+  import { IdentityName } from "$lib/components/identity";
   import DecisionViewer from "$lib/components/teams/postView/DecisionViewer.svelte";
   import {
     decisionDraftStageLabel,
@@ -55,12 +56,14 @@
     if (state.kind !== "loading") return { kind: state.kind } as const;
     return { kind: "drafting" } as const;
   });
-  const askedBy = $derived(
-    run.requestedByMemberId !== null && run.requestedByMemberId === z.context?.memberId
-      ? m.common_labels_you().toLocaleLowerCase()
-      : (run.requestedByMember?.user?.firstName ??
-          userDisplayName(run.requestedByMember?.user, m.circles_member_fallback())),
-  );
+  const askedBy = $derived.by(() => {
+    if (run.requestedByMemberId === null) return m.circles_former_member();
+    if (run.requestedByMemberId === z.context?.memberId) {
+      return m.common_labels_you().toLocaleLowerCase();
+    }
+
+    return userDisplayName(run.requestedByMember?.user, "") || undefined;
+  });
   const stage = $derived(
     Option.getOrElse(decisionDraftStageLabel(run.status), () =>
       m.circles_agent_decision_block_stage_publishing(),
@@ -136,7 +139,8 @@
         <span class="min-w-0 truncate text-muted-foreground">{shownDraft.stage}</span>
       </p>
       <p class="truncate text-xs leading-5 text-muted-foreground">
-        {m.circles_agent_decision_block_asked_by({ name: shownDraft.askedBy })}
+        {m.circles_agent_decision_block_asked_by({ name: "" })}
+        <IdentityName name={shownDraft.askedBy} />
       </p>
     </div>
   {/if}
@@ -213,7 +217,8 @@
     replyCount={decision.sourceRun?.commentCountAtResolve}
     contributors={decision.participants.map((participant) => ({
       id: participant.memberId,
-      name: userDisplayName(participant.member?.user),
+      name: userDisplayName(participant.member?.user, "") || undefined,
+      loading: !participant.member?.user,
       imageUrl: wrapApollo(participant.member?.user?.image),
       imageSrcset: buildAvatarSrcset({
         image: participant.member?.user?.image,

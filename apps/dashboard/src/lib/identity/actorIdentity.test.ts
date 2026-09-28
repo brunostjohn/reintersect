@@ -48,7 +48,7 @@ describe("actorIdentity for a missing actor", () => {
     expect(actorIdentity(actor, { fallbackId: "fallback-1", teamSlug: "design" })).toEqual({
       kind: "member",
       id: "fallback-1",
-      name: "Unknown member",
+      name: undefined,
       subtitle: null,
       avatarId: "fallback-1",
       user: null,
@@ -73,7 +73,7 @@ describe("actorIdentity for a partially synced actor", () => {
     expect(actorIdentity(actor, { fallbackId: "fallback-1", teamSlug: "design" })).toEqual({
       kind: "member",
       id: "fallback-1",
-      name: "Unknown member",
+      name: undefined,
       subtitle: null,
       avatarId: "fallback-1",
       user: null,
@@ -83,6 +83,19 @@ describe("actorIdentity for a partially synced actor", () => {
 });
 
 describe("actorIdentity for members", () => {
+  it.each([
+    {},
+    { name: "", firstName: "", lastName: "" },
+    { name: "  ", firstName: " ", lastName: null },
+  ])("uses the member label for a loaded nameless profile (%j)", (user) => {
+    expect(
+      actorIdentity(
+        { id: "member-2", kind: "member", member: { id: "member-2", user } },
+        { fallbackId: "fallback-1" },
+      ).name,
+    ).toBe(m.common_labels_member());
+  });
+
   it("keeps the member id, subtitle and user", () => {
     expect(actorIdentity(MEMBER_ACTOR, { fallbackId: "fallback-1" })).toEqual({
       kind: "member",
@@ -106,7 +119,7 @@ describe("actorIdentity for members", () => {
       avatarId: "member-2",
       subtitle: null,
       user: null,
-      name: "Unknown member",
+      name: undefined,
     });
   });
 });

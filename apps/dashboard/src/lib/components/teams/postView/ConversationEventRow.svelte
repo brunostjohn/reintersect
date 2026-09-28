@@ -15,6 +15,7 @@
   import { Match } from "effect";
   import { resolve } from "$app/paths";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
+  import { IdentityName } from "$lib/components/identity";
   import AgentExecutionPreview from "$lib/components/teams/postView/AgentExecutionPreview.svelte";
   import PersonReference from "$lib/components/teams/postView/PersonReference.svelte";
   import PostReference from "$lib/components/teams/postView/PostReference.svelte";
@@ -104,11 +105,16 @@
           m.common_labels_untitled_post(),
   );
   const z = useZero();
-  const mentionActorName = $derived(
-    event.actorMemberId !== null && event.actorMemberId === z.context?.memberId
-      ? m.common_labels_you()
-      : (event.actorMember?.user?.firstName ?? userDisplayName(event.actorMember?.user)),
-  );
+  const mentionActorName = $derived.by(() => {
+    if (event.actorMemberId === null) return m.circles_former_member_sentence_start();
+    if (event.actorMemberId === z.context?.memberId) return m.common_labels_you();
+
+    return (
+      event.actorMember?.user?.firstName ||
+      userDisplayName(event.actorMember?.user, "") ||
+      undefined
+    );
+  });
   const mentionTime = $derived(new Date(decodeUlidTime(event.id)));
   const mentionCompactTime = useTimestamp(() => ({
     time: mentionTime,
@@ -182,7 +188,7 @@
       class="shrink-0"
     />
   {:else}
-    <span class="shrink-0">{mentionActorName}</span>
+    <span class="shrink-0"><IdentityName name={mentionActorName} /></span>
   {/if}
 {/snippet}
 

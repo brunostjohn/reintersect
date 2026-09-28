@@ -80,6 +80,18 @@ describe("DecisionMentionCard", () => {
     expect(avatarClass(target)).not.toContain("ring-primary-foreground");
   });
 
+  it("shows a skeleton for contributors whose identity is loading", () => {
+    const target = render({
+      contributors: [
+        { id: "loading", name: undefined, loading: true },
+        { id: "ada", name: "Ada Lovelace" },
+      ],
+    });
+
+    expect(target.querySelector('[data-id="loading"]')?.getAttribute("data-loading")).toBe("true");
+    expect(target.querySelector('[data-id="ada"]')?.getAttribute("data-loading")).toBe("false");
+  });
+
   it("renders inline without a parent title", () => {
     const target = render({ variant: "inline", parentTitle: undefined });
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
-  import { AlertDialog } from "@reintersect/ui";
+  import { AlertDialog, Skeleton } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
@@ -15,7 +15,7 @@
     postId: string;
     teamSlug: string;
     authorId: string;
-    authorName: string;
+    authorName?: string;
     redirectToCircleAfterDelete?: boolean;
   }
 
@@ -67,8 +67,10 @@
       <AlertDialog.Description>
         {#if isAuthor}
           {m.circles_delete_post_description_own()}
-        {:else}
+        {:else if authorName}
           {m.circles_delete_post_description_other({ authorName })}
+        {:else}
+          <Skeleton tag="span" class="inline-block h-4 w-full" aria-hidden="true" />
         {/if}
       </AlertDialog.Description>
     </AlertDialog.Header>

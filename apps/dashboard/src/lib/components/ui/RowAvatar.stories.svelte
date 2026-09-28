@@ -16,7 +16,7 @@
   <RowAvatar sizes="32px" memberId="member-ada" user={{ ...ada, image: null }} class="size-8" />
 </Story>
 
-<Story name="Missing user" asChild>
+<Story name="Loading" asChild>
   <RowAvatar sizes="32px" memberId="member-ada" user={null} class="size-8" />
 </Story>
 

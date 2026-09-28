@@ -551,6 +551,9 @@ link, chip, and block; `onReferencePreviewOpened({ provider, surface: "chip" })`
 chip's preview opening, called by `ExternalReferenceNode`; `appOrigins` and `parseAppUrl(url)` let
 the paste path and the hover recognise the app's own conversation, decision, and agent chat urls.
 
+`PostMentionCard` and `ReplyMentionCard` accept an undefined `authorName` while the author
+relation is unloaded. Their name and avatar render skeletons until that identity arrives.
+
 Known limits: the phone footer of `PostMentionCard` still says "Open post", and
 `DecisionMentionCard` opens through an `onopen` button rather than a link, so both show through in
 a Reintersect card.

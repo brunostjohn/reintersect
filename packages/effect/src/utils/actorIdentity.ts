@@ -179,6 +179,14 @@ export const actorDisplayName = (
   pipe(
     Option.fromNullable(actor),
     Option.filter(hasActorIdentitySource),
-    Option.map((source) => actorIdentity(source).name),
+    Option.map((source) =>
+      Match.value(source.kind).pipe(
+        Match.when("member", () => userDisplayName(source.member?.user, fallback)),
+        Match.when("imported", () =>
+          Option.getOrElse(trimmedNonEmpty(source.displayName), () => fallback),
+        ),
+        Match.orElse(() => actorIdentity(source).name),
+      ),
+    ),
     Option.getOrElse(() => fallback),
   );

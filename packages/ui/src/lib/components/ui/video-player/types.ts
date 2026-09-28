@@ -30,7 +30,7 @@ export interface VideoMarker {
   id: string;
   emoji: string;
   timeMs: number;
-  actorName: string;
+  actorName: string | undefined;
   actorImage: string | null;
   own: boolean;
 }

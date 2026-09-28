@@ -18,6 +18,7 @@
     formatAgentModelName,
     providerIconFor,
   } from "$lib/components/agents/rows/conversationMeta";
+  import { IdentityName } from "$lib/components/identity";
   import RowAvatar from "$lib/components/ui/RowAvatar.svelte";
   import { useAgentNoun } from "$lib/preferences";
   import { useAgentConversationPrefetchIntent } from "$lib/prefetches/useAgentConversationPrefetch.svelte";
@@ -59,7 +60,7 @@
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
 
-  const ownerName = $derived(userDisplayName(run.member?.user));
+  const ownerName = $derived(userDisplayName(run.member?.user, ""));
   const modelName = $derived(formatAgentModelName(run.modelId));
   const ProviderIcon = $derived(providerIconFor(run.modelProvider));
 
@@ -134,7 +135,7 @@
       />
 
       <span class="hidden shrink-0 text-[13px] leading-5 text-muted-foreground @md:inline">
-        {ownerName}
+        <IdentityName name={ownerName} />
       </span>
 
       <Timestamp

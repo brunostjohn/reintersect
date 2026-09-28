@@ -5,6 +5,7 @@
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { Skeleton, SkeletonContext } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { IdentityName } from "$lib/components/identity";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useZeroQuery } from "$lib/components/zero";
 
@@ -26,7 +27,7 @@
       class="size-7 shrink-0"
     />
     <p class="min-w-0 truncate text-sm font-medium">
-      {userDisplayName(personQuery.current.user)}
+      <IdentityName name={userDisplayName(personQuery.current.user, "") || undefined} />
     </p>
     {#if personQuery.current.subtitle}
       <p class="min-w-0 flex-1 truncate text-xs text-muted-foreground">

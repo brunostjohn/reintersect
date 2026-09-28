@@ -49,7 +49,7 @@
   const fallbackTitle = $derived(label.split(" > ").at(-1) ?? label);
   const displayLabel = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
   const circleLabel = $derived(getMentionDisplayLabel(post?.team?.name, contextLabel ?? ""));
-  const authorName = $derived(actorDisplayName(post?.author, m.circles_reference_unknown_author()));
+  const authorName = $derived(actorDisplayName(post?.author, "") || undefined);
   const authorIsApp = $derived(post?.author?.kind === "app");
   const authorIsAgent = $derived(post?.author?.kind === "agent");
   const authorImageUrl = $derived(

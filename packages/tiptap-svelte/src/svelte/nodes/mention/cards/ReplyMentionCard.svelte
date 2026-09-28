@@ -1,6 +1,6 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
-  import { useIsPhone, useTimestamp } from "@reintersect/ui";
+  import { Skeleton, useIsPhone, useTimestamp } from "@reintersect/ui";
   import PreviewExcerpt from "#svelte/preview/PreviewExcerpt.svelte";
   import AuthorFace from "./AuthorFace.svelte";
 
@@ -11,7 +11,7 @@
     parentTitle: string;
     content?: unknown;
     authorId?: string | null;
-    authorName: string;
+    authorName?: string;
     authorImageUrl?: string;
     authorImageSrcset?: string;
     authorIsApp?: boolean;
@@ -82,7 +82,11 @@
           class="size-4 shrink-0"
         />
       {/if}
-      <span class="min-w-0 truncate font-medium text-muted-foreground">{authorName}</span>
+      {#if authorName}
+        <span class="min-w-0 truncate font-medium text-muted-foreground">{authorName}</span>
+      {:else}
+        <Skeleton class="h-3 w-24" aria-hidden="true" />
+      {/if}
     </a>
     <span class="shrink-0 select-none">{m.common_labels_replied()}</span>
   </div>

@@ -25,7 +25,7 @@
   import { queries } from "@reintersect/zero";
   import { useResizeObserver } from "runed";
   import { FEED_CARD_IMAGE_COLUMN } from "$lib/attachments/imageSources";
-  import { ActorAvatar, AppChip } from "$lib/components/identity";
+  import { ActorAvatar, AppChip, IdentityName } from "$lib/components/identity";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
   import DeletePostDialog from "$lib/components/teams/DeletePostDialog.svelte";
@@ -191,7 +191,9 @@
               {#if author.kind === "app"}
                 <span class="inline-flex items-center gap-1.5">{author.name}<AppChip /></span>
               {:else}
-                {m.circles_post_preview_posted({ name: author.name })}
+                <IdentityName
+                  name={author.name ? m.circles_post_preview_posted({ name: author.name }) : undefined}
+                />
               {/if}
             </p>
             {#if author.subtitle}

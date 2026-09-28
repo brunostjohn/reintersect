@@ -8,7 +8,7 @@
   import removeMarkdown from "remove-markdown";
   import { prefersReducedMotion } from "svelte/motion";
   import { fly } from "svelte/transition";
-  import { AppChip } from "$lib/components/identity";
+  import { AppChip, IdentityName } from "$lib/components/identity";
   import PostActionsDropdown from "$lib/components/teams/PostActionsDropdown.svelte";
   import PostPreviewDropdownActions from "$lib/components/teams/PostPreviewDropdownActions.svelte";
   import Actions from "$lib/components/teams/postView/Actions.svelte";
@@ -91,7 +91,7 @@
           >
             <span class="truncate">{post.team?.name ?? m.common_labels_circle()}</span>
             <span aria-hidden="true">·</span>
-            <span class="truncate">{author.name}</span>
+            <span class="truncate"><IdentityName name={author.name} /></span>
             {#if author.kind === "app"}
               <AppChip class="shrink-0" />
             {/if}

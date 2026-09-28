@@ -182,6 +182,17 @@ describe("createZeroInstantSource", () => {
     });
   });
 
+  it("omits an author until its user relation has loaded", () => {
+    expect(
+      postResultOf({
+        id: "p4",
+        aiGeneratedTitle: "Design review",
+        team,
+        author: { id: "m1", kind: "member", member: { id: "m1" } },
+      }).author,
+    ).toBeNull();
+  });
+
   it("narrows to the category and hides agent chats when agents are off", () => {
     const { source, state, dispose } = mount();
 

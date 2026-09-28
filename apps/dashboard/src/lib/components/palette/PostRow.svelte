@@ -34,7 +34,7 @@
       <AvatarWrapper
         sizes="32px"
         memberId={result.author?.name ?? result.id}
-        user={{ name: result.author?.name ?? null, image: result.author?.avatarUrl ?? null }}
+        user={result.author ? { name: result.author.name, image: result.author.avatarUrl } : null}
         class="size-8"
       />
     {/if}

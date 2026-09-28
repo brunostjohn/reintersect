@@ -32,6 +32,19 @@ beforeEach(() => {
 });
 
 describe("DeletePostDialog", () => {
+  it("shows a skeleton until the other author's name has loaded", async () => {
+    render(DeletePostDialog, {
+      props: { open: true, postId: "post-1", teamSlug: "design", authorId: "member-other" },
+      context: AUTH_CONTEXT,
+    });
+
+    const dialog = await screen.findByRole("alertdialog");
+
+    expect(dialog.querySelector(".shimmer-block")?.tagName).toBe("SPAN");
+    expect(dialog.textContent).not.toContain("undefined");
+    expect(dialog.textContent).not.toContain("Unknown member");
+  });
+
   it("keeps the author's own confirmation copy", async () => {
     renderDialog(VIEWER);
 

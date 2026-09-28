@@ -63,6 +63,13 @@
   </PaletteRowStoryFrame>
 </Story>
 
+<Story asChild name="Unloaded conversation and reply authors">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={{ ...STORY_POST, author: null }} {onSelect} />
+    <PaletteResultRow result={{ ...STORY_REPLY, author: null }} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
 <Story asChild name="App conversation">
   <PaletteRowStoryFrame>
     <PaletteResultRow result={STORY_APP_POST} {onSelect} />

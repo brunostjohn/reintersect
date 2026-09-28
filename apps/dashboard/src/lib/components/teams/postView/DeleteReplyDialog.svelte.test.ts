@@ -67,6 +67,16 @@ beforeEach(() => {
 });
 
 describe("DeleteReplyDialog", () => {
+  it("shows a skeleton until the other author's identity has loaded", async () => {
+    renderDialog({ ...memberReply(OTHER), author: undefined });
+
+    const dialog = await screen.findByRole("alertdialog");
+
+    expect(dialog.querySelector(".shimmer-block")?.tagName).toBe("SPAN");
+    expect(dialog.textContent).not.toContain("undefined");
+    expect(dialog.textContent).not.toContain("Unknown member");
+  });
+
   it("says the run keeps going when the agent reply started one", async () => {
     renderDialog(agentReply(["run"]));
 

@@ -74,3 +74,5 @@
 <Story name="App author">{@render themed(APP)}</Story>
 
 <Story name="Agent author">{@render themed(AGENT)}</Story>
+
+<Story name="Unloaded author">{@render themed({ id: "member-ada", name: "" })}</Story>

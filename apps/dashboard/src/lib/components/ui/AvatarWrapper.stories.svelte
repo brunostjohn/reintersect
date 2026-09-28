@@ -19,6 +19,12 @@
   </AvatarDataStoryProvider>
 </Story>
 
+<Story name="Missing profile" asChild>
+  <AvatarDataStoryProvider>
+    <AvatarWrapper sizes="64px" memberId="member-ada" user={null} class="size-16" />
+  </AvatarDataStoryProvider>
+</Story>
+
 <Story name="Empty" asChild>
   <AvatarDataStoryProvider>
     <AvatarWrapper

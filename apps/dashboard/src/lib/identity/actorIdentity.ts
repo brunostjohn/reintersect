@@ -13,7 +13,7 @@ import {
   ActorAvatar,
   actorIdentity as resolveActorIdentity,
   appStreamAvatar as resolveAppStreamAvatar,
-  UNKNOWN_MEMBER_NAME,
+  userDisplayName,
 } from "@reintersect/effect/clientUtils";
 import { appStreamsPath, personPath } from "@reintersect/effect/schema";
 import { Match, Option, pipe, String } from "effect";
@@ -55,10 +55,10 @@ const appAvatar = (avatar: Option.Option<ActorAvatar>) =>
 export const appStreamAvatar = (stream: NonNullable<ActorSource["appStream"]>) =>
   appAvatar(resolveAppStreamAvatar(stream));
 
-const unknownMember = (fallbackId: string): MemberIdentity => ({
+const unloadedMember = (fallbackId: string): MemberIdentity => ({
   kind: "member",
   id: fallbackId,
-  name: UNKNOWN_MEMBER_NAME,
+  name: undefined,
   subtitle: null,
   avatarId: fallbackId,
   user: null,
@@ -72,7 +72,9 @@ const memberIdentity = (source: ActorSource): MemberIdentity => {
   return {
     kind: "member",
     id: source.id,
-    name: resolved.name,
+    name: source.member?.user
+      ? userDisplayName(source.member.user, m.common_labels_member())
+      : undefined,
     subtitle: source.member?.subtitle ?? null,
     avatarId,
     user: source.member?.user ?? null,
@@ -113,7 +115,7 @@ const importedIdentity = (source: ActorSource): ImportedIdentity => {
   return {
     kind: "imported",
     id: source.id,
-    name: resolved.name,
+    name: source.displayName?.trim() || undefined,
     subtitle: null,
     avatarId: source.id,
     avatar: appAvatar(resolved.avatar),
@@ -144,7 +146,7 @@ export const actorIdentity = (
         source.kind === "agent",
     ),
     Option.match({
-      onNone: () => unknownMember(fallbackId),
+      onNone: () => unloadedMember(fallbackId),
       onSome: (source) =>
         Match.value(source.kind).pipe(
           Match.when("member", (): ActorIdentity => memberIdentity(source)),

@@ -41,12 +41,15 @@
     active: !(isPhone.current || open) && (prefetchIntent.active || previewOpen),
   }));
   const revisionState = $derived(preview.state);
-  const actorName = $derived(
-    event.actorMemberId !== null && event.actorMemberId === z.context?.memberId
-      ? m.common_labels_you()
-      : (event.actorMember?.user?.firstName ??
-          userDisplayName(event.actorMember?.user, m.circles_former_member_sentence_start())),
-  );
+  const actorName = $derived.by(() => {
+    if (event.actorMemberId === null) {
+      return userDisplayName(event.actorMember?.user, m.circles_former_member_sentence_start());
+    }
+
+    if (event.actorMemberId === z.context?.memberId) return m.common_labels_you();
+
+    return userDisplayName(event.actorMember?.user, "") || undefined;
+  });
   const eventDate = $derived(new Date(decodeUlidTime(event.id)));
   const compactTime = useTimestamp(() => ({ time: eventDate, live, format: "compact" }));
   const dateTime = useTimestamp(() => ({ time: eventDate, live: false, format: "date" }));
@@ -157,7 +160,8 @@
       replyCount={decision.sourceRun?.commentCountAtResolve}
       contributors={decision.participants.map((participant) => ({
         id: participant.memberId,
-        name: userDisplayName(participant.member?.user),
+        name: userDisplayName(participant.member?.user, "") || undefined,
+        loading: !participant.member?.user,
         imageUrl: wrapApollo(participant.member?.user?.image),
         imageSrcset: buildAvatarSrcset({
           image: participant.member?.user?.image,

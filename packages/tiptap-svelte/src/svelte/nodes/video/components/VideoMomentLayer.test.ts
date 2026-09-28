@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { VideoReactionToggle } from "@reintersect/ui/video-player";
+import type { VideoMarker, VideoReactionToggle } from "@reintersect/ui/video-player";
 import type { Snippet } from "svelte";
 import type { VideoMomentActions } from "#svelte/nodes/video/momentActions.ts";
 import type { VideoPlayerController } from "#svelte/nodes/video/playerController.svelte.ts";
@@ -11,12 +11,16 @@ import VideoMomentLayer from "./VideoMomentLayer.svelte";
 import VideoMomentLayerHarness from "./VideoMomentLayerHarness.test.svelte";
 
 interface MarkersStubProps {
+  markers?: ReadonlyArray<VideoMarker>;
   onToggle?: (toggle: VideoReactionToggle) => void;
 }
 
 const { reactions, markersPanel, bursts } = vi.hoisted(() => ({
   reactions: { current: [] as ReadonlyArray<Record<string, unknown>> },
-  markersPanel: { onToggle: undefined as MarkersStubProps["onToggle"] },
+  markersPanel: {
+    markers: [] as ReadonlyArray<VideoMarker>,
+    onToggle: undefined as MarkersStubProps["onToggle"],
+  },
   bursts: { fire: vi.fn() },
 }));
 
@@ -31,6 +35,7 @@ vi.mock("@reintersect/ui/video-player", async () => ({
   VideoPauseOverlay: (await import("./VideoPauseOverlayStub.test.svelte")).default,
   VideoReactionBursts: () => ({ fire: bursts.fire }),
   VideoReactionMarkers: (_anchor: Node, props: MarkersStubProps) => {
+    markersPanel.markers = props.markers ?? [];
     markersPanel.onToggle = props.onToggle;
   },
 }));
@@ -122,6 +127,7 @@ const renderMarkerPanel = (actions: VideoMomentActions) => {
 };
 
 afterEach(() => {
+  markersPanel.markers = [];
   markersPanel.onToggle = undefined;
   bursts.fire.mockClear();
   mounted.splice(0).forEach((component) => {
@@ -197,6 +203,26 @@ describe("VideoMomentLayer", () => {
       source: "marker_panel",
     });
     expect(actions.react).not.toHaveBeenCalled();
+  });
+
+  it("leaves unloaded actor names undefined for the marker loading state", () => {
+    reactions.current = [
+      {
+        id: "reaction-unknown",
+        memberId: "member-other",
+        emoji: "🔥",
+        timeMs: 12_000,
+        member: null,
+      },
+      ownReaction(13_000),
+    ];
+
+    renderMarkerPanel(createActions());
+
+    expect(markersPanel.markers).toMatchObject([
+      { id: "reaction-unknown", actorName: undefined, actorImage: null },
+      { id: "reaction-1", actorName: "Me", actorImage: null },
+    ]);
   });
 
   it("fires a burst for an added overlay reaction and none for a removed one", () => {

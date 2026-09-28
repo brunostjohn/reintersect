@@ -20,6 +20,7 @@
   import MessageReactionList from "$lib/components/dms/MessageReactionList.svelte";
   import { messagesShareGroup } from "$lib/components/dms/messageGrouping";
   import NewMessageIndicator from "$lib/components/dms/NewMessageIndicator.svelte";
+  import { IdentityName } from "$lib/components/identity";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import { useRowInteractive } from "$lib/hooks";
@@ -173,7 +174,7 @@
       <div class="min-w-0 flex-1 overflow-x-clip">
         <div class="mb-2 flex items-center gap-2">
           <p class="font-semibold leading-none">
-            {userDisplayName(message.fromMember?.user)}
+            <IdentityName name={userDisplayName(message.fromMember?.user, "") || undefined} />
           </p>
           <div class="flex items-center gap-1">
             <Timestamp size="xs" time={message?.createdAt} live={interactive.ready} />

@@ -4,7 +4,7 @@ import type { NudgeSignals } from "./nudgeTriggers";
 import { m } from "@reintersect/copy/messages";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { mutators, queries } from "@reintersect/zero";
-import { Array, Option } from "effect";
+import { Array, Option, String } from "effect";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
 import { analytics } from "$lib/analytics";
@@ -62,7 +62,7 @@ export class ConversationNudgesState {
       Array.filterMap(this.#post().topCommenters, (commenter) =>
         commenter.memberId === this.#auth.memberId
           ? Option.none<string>()
-          : Option.some(userDisplayName(commenter.member?.user)),
+          : Option.liftPredicate(String.isNonEmpty)(userDisplayName(commenter.member?.user, "")),
       ),
     );
     this.#includesMe = $derived(

@@ -36,7 +36,7 @@ export interface ActorSource {
 export interface MemberIdentity {
   readonly kind: "member";
   readonly id: string;
-  readonly name: string;
+  readonly name: string | undefined;
   readonly subtitle: string | null;
   readonly avatarId: string;
   readonly user: ActorUser | null;
@@ -59,7 +59,7 @@ export interface AppIdentity {
 export interface ImportedIdentity {
   readonly kind: "imported";
   readonly id: string;
-  readonly name: string;
+  readonly name: string | undefined;
   readonly subtitle: null;
   readonly avatarId: string;
   readonly avatar: AppAvatar;

@@ -14,6 +14,7 @@
   import { onMount } from "svelte";
   import { toast } from "svelte-sonner";
   import { analytics } from "$lib/analytics";
+  import { IdentityName } from "$lib/components/identity";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import UserFooterWarnings from "$lib/components/ui/sidebar/warnings/UserFooterWarnings.svelte";
   import UserAvatar from "$lib/components/ui/UserAvatar.svelte";
@@ -84,7 +85,7 @@
           <UserAvatar sizes="32px" class="size-8" placeholderClass="text-xs" />
           <div class="flex flex-col items-start justify-start">
             <p class="text-sm font-medium">
-              {userDisplayName(meMemberQuery.current?.user)}
+              <IdentityName name={userDisplayName(meMemberQuery.current?.user, "") || undefined} />
             </p>
             {#if meMemberQuery.current?.subtitle}
               <p class="text-xs text-muted-foreground">{meMemberQuery.current.subtitle}</p>

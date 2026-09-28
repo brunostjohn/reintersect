@@ -5,6 +5,7 @@
   import { MaybeStaticContent, READ_ONLY_RICH_TEXT_CONFIG } from "@reintersect/tiptap-svelte";
   import { FacehashAvatar, useTimestamp } from "@reintersect/ui";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
+  import { IdentityName } from "$lib/components/identity";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
@@ -23,12 +24,14 @@
   const wideOverflowCount = $derived(Math.max(0, participants.length - 3));
   const narrowOverflowCount = $derived(Math.max(0, participants.length - 2));
   const resolverName = $derived(
-    userDisplayName(decision.resolvedBy?.user, m.circles_former_member()),
+    decision.resolvedById === null
+      ? m.circles_former_member()
+      : userDisplayName(decision.resolvedBy?.user, "") || undefined,
   );
   const decisionDate = $derived(new Date(decision.createdAt));
   const decisionTimestamp = useTimestamp(() => ({ time: decisionDate }));
   const participantName = (participant: PublishedDecisionRecord["participants"][number]) =>
-    userDisplayName(participant.member?.user);
+    userDisplayName(participant.member?.user, "");
   const replyLabel = $derived.by(() => {
     if (replyCount === undefined) return null;
     return m.common_counts_replies({ count: replyCount });
@@ -50,6 +53,7 @@
             <FacehashAvatar
               id={participant.memberId}
               name={participantName(participant)}
+              loading={!participant.member?.user}
               imageUrl={wrapApollo(participant.member?.user?.image)}
               srcset={buildAvatarSrcset({
                 image: participant.member?.user?.image,
@@ -93,7 +97,7 @@
       >
         <span class="truncate"
           >{m.circles_decision_footer_resolved_by()}
-          <span class="text-foreground/90">{resolverName}</span></span
+          <span class="text-foreground/90"><IdentityName name={resolverName} /></span></span
         >
         <time
           class="shrink-0"

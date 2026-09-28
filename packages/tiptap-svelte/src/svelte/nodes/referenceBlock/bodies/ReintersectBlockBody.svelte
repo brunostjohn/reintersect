@@ -33,9 +33,7 @@
   );
   const settled = $derived(settledQuery.current?.titleText.trim() || undefined);
 
-  const authorName = $derived(
-    post ? actorDisplayName(post.author, m.circles_reference_unknown_author()) : "",
-  );
+  const authorName = $derived(actorDisplayName(post?.author, "") || undefined);
   const authorImageUrl = $derived(
     post && mentions
       ? actorImageUrl(post.author, {
@@ -95,12 +93,17 @@
         {/if}
         <span class="inline-flex min-w-0 items-center gap-1.5">
           <FacehashAvatar
-            id={post.author?.id ?? authorName}
-            name={authorName}
+            id={post.authorId}
+            name={authorName ?? ""}
+            loading={authorName === undefined}
             imageUrl={authorImageUrl}
             class="size-5 shrink-0 rounded-full text-[9px]"
           />
-          <span class="max-w-[20ch] truncate">{authorName}</span>
+          {#if authorName}
+            <span class="max-w-[20ch] truncate">{authorName}</span>
+          {:else}
+            <Skeleton tag="span" class="inline-block h-3 w-24" aria-hidden="true" />
+          {/if}
         </span>
         <span class="inline-flex shrink-0 items-center gap-1.5 tabular-nums">
           <MessageSquare class="size-3.5 shrink-0" aria-hidden="true" />

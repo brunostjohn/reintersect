@@ -1991,6 +1991,13 @@ user becomes display text so a blank Better Auth `name` does not hide the profil
 mobile callers import these helpers from `@reintersect/effect/clientUtils`; server callers import
 them from `@reintersect/effect/utils`.
 
+`actorDisplayName(actor, fallback)` honors its fallback for missing actors, missing member/user
+relations, and unnamed imported actors. Loading UI passes an empty fallback to these string
+helpers and normalizes it to `undefined` at the presentation boundary; it must not display
+`UNKNOWN_MEMBER_NAME` as a loaded identity. The dashboard actor identity uses
+`name: string | undefined`, and its shared `IdentityName` renders `Skeleton` until the name arrives.
+An absent profile uses avatar loading; a loaded profile without a photo uses its facehash.
+
 `@reintersect/effect/utils/handleRegistry` exports `createHandleRegistry(spec)`, the opaque-handle
 allocator both LLM pipelines use. A registry is declared as a map of kind to prefix (and optional
 `singleton`), and hands out namespaced handles such as `m1`, `c2`, or `s14`. `intern` allocates or

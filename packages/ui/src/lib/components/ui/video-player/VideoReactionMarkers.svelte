@@ -15,6 +15,7 @@
   import * as HoverCard from "#lib/components/ui/hover-card/index.js";
   import { COMPACT_MENU_CONTENT_CLASS } from "#lib/components/ui/menuAppearance.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
+  import { Skeleton } from "#lib/components/ui/skeleton/index.js";
   import { cn } from "#lib/utils.js";
   import { clusterMarkers } from "./clusterMarkers.ts";
   import { FLOATING_SURFACE_CLASS } from "./glass.ts";
@@ -71,7 +72,9 @@
     );
 
   const describePeople = (items: ReadonlyArray<VideoMarker>, limit: number) => {
-    const names = Array.dedupe(Array.map(items, (item) => item.actorName));
+    const names = Array.dedupe(
+      Array.filterMap(items, (item) => Option.fromNullable(item.actorName)),
+    );
     const [first = "", second] = names;
 
     if (names.length > limit) {
@@ -117,7 +120,10 @@
       resolved: emoji,
       toggle: { emoji: row.emoji, timeMs, ownReactionId: row.own?.id ?? null },
       avatars: Array.take(
-        Array.dedupeWith(row.items, (left, right) => left.actorName === right.actorName),
+        Array.dedupeWith(
+          row.items,
+          (left, right) => left.actorName !== undefined && left.actorName === right.actorName,
+        ),
         MAX_ROW_AVATARS,
       ),
       summary: describePeople(row.items, MAX_SUMMARY_PEOPLE),
@@ -255,17 +261,25 @@
           <Avatar.Root
             class={cn("size-[18px] ring-1 ring-primary-foreground", index > 0 && "-ml-1.5")}
           >
-            {#if item.actorImage}
+            {#if item.actorName && item.actorImage}
               <Avatar.Image src={item.actorImage} alt="" />
             {/if}
             <Avatar.Fallback class="text-[8px] font-medium text-muted-foreground">
-              {initialsOf(item.actorName)}
+              {#if item.actorName === undefined}
+                <Skeleton tag="span" class="size-full rounded-full" />
+              {:else}
+                {initialsOf(item.actorName)}
+              {/if}
             </Avatar.Fallback>
           </Avatar.Root>
         {/each}
       </span>
       <span class="min-w-0 truncate text-[13px] leading-5 text-muted-foreground">
-        {row.summary}
+        {#if row.summary}
+          {row.summary}
+        {:else}
+          <Skeleton tag="span" class="inline-block h-4 w-24 rounded-sm align-middle" />
+        {/if}
       </span>
     {/each}
   </div>

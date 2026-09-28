@@ -41,6 +41,19 @@ const markOf = (container: HTMLElement) => container.querySelector('svg[viewBox=
 afterEach(cleanup);
 
 describe("ReplyRow", () => {
+  it("replaces the unloaded author's avatar skeleton when the author arrives", async () => {
+    const { container, rerender } = render(ReplyRowHarness, {
+      result: { ...MEMBER_REPLY, author: null },
+    });
+
+    expect(container.querySelector(".shimmer-block")).not.toBeNull();
+
+    await rerender({ result: MEMBER_REPLY });
+
+    expect(container.querySelector(".shimmer-block")).toBeNull();
+    expect(container.textContent).toContain("Ada Lovelace");
+  });
+
   it("draws the mark, not an image, for an agent author", () => {
     const { container } = render(ReplyRowHarness, { result: AGENT_REPLY });
 

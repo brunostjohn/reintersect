@@ -11,6 +11,7 @@
   import { queries } from "@reintersect/zero";
   import { goto } from "$app/navigation";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
+  import { IdentityName } from "$lib/components/identity";
   import { asPublishedDecisionRecord } from "$lib/components/teams/postView/types";
   import { useDecisionRevision } from "$lib/components/teams/postView/useDecisionRevision.svelte";
   import { useZeroQuery } from "$lib/components/zero";
@@ -33,9 +34,12 @@
   const published = $derived(asPublishedDecisionRecord(postQuery.current?.currentDecision));
   const decision = $derived(published?.id === citation.decisionId ? published : null);
   const resolvedOn = $derived(decision ? new Date(decision.createdAt) : null);
-  const resolverName = $derived(
-    decision ? userDisplayName(decision.resolvedBy?.user, m.circles_former_member()) : null,
-  );
+  const resolverName = $derived.by(() => {
+    if (!decision) return null;
+    if (decision.resolvedById === null) return m.circles_former_member();
+
+    return userDisplayName(decision.resolvedBy?.user, "") || undefined;
+  });
   const resolvedLabel = useTimestamp(() => ({ time: resolvedOn ?? new Date(), format: "date" }));
   const preview = useDecisionRevision(() => ({
     decisionId: citation.decisionId,
@@ -71,9 +75,11 @@
     <span class="min-w-0 flex-1 truncate text-[13px] leading-snug text-foreground">
       {citation.title}
     </span>
-    {#if resolvedOn && resolverName}
+    {#if resolvedOn && resolverName !== null}
       <span class="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
-        <span class="hidden max-w-[8rem] truncate @md:block">{resolverName}</span>
+        <span class="hidden max-w-[8rem] truncate @md:block"
+          ><IdentityName name={resolverName} /></span
+        >
         <span class="hidden @md:block" aria-hidden="true">·</span>
         <time datetime={resolvedOn.toISOString()} title={resolvedOn.toLocaleString()}>
           {resolvedLabel.time}
@@ -103,7 +109,8 @@
     replyCount={revised.sourceRun?.commentCountAtResolve}
     contributors={revised.participants.map((participant) => ({
       id: participant.memberId,
-      name: userDisplayName(participant.member?.user),
+      name: userDisplayName(participant.member?.user, "") || undefined,
+      loading: !participant.member?.user,
       imageUrl: wrapApollo(participant.member?.user?.image),
       imageSrcset: buildAvatarSrcset({
         image: participant.member?.user?.image,

@@ -7,7 +7,8 @@
 
   interface Contributor {
     id: string;
-    name: string;
+    name?: string;
+    loading?: boolean;
     imageUrl?: string;
     imageSrcset?: string;
   }
@@ -149,7 +150,8 @@
         {#each contributors.slice(0, 3) as contributor (contributor.id)}
           <FacehashAvatar
             id={contributor.id}
-            name={contributor.name}
+            name={contributor.name ?? ""}
+            loading={contributor.loading}
             imageUrl={contributor.imageUrl}
             srcset={contributor.imageSrcset}
             sizes="16px"

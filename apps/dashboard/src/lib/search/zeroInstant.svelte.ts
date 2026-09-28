@@ -101,14 +101,15 @@ const searchAuthorOf = (author: ActorIdentitySource | undefined) =>
     Option.filter(hasActorIdentitySource),
     Option.map((source) =>
       Match.value(actorIdentity(source, { fallbackId: source.id })).pipe(
-        Match.when(
-          { kind: "member" },
-          (member): SearchAuthor => ({
+        Match.when({ kind: "member" }, (member): SearchAuthor | null => {
+          if (member.name === undefined) return null;
+
+          return {
             kind: "member",
             name: member.name,
             avatarUrl: member.user?.image ?? null,
-          }),
-        ),
+          };
+        }),
         Match.when(
           { kind: "app" },
           (app): SearchAuthor => ({
@@ -117,14 +118,15 @@ const searchAuthorOf = (author: ActorIdentitySource | undefined) =>
             avatarUrl: appAvatarUrl(app.avatar, toolkitLogoUrl) ?? null,
           }),
         ),
-        Match.when(
-          { kind: "imported" },
-          (person): SearchAuthor => ({
+        Match.when({ kind: "imported" }, (person): SearchAuthor | null => {
+          if (person.name === undefined) return null;
+
+          return {
             kind: "imported",
             name: person.name,
             avatarUrl: appAvatarUrl(person.avatar, toolkitLogoUrl) ?? null,
-          }),
-        ),
+          };
+        }),
         Match.when(
           { kind: "agent" },
           (agent): SearchAuthor => ({ kind: "agent", name: agent.name, avatarUrl: null }),

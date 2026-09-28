@@ -36,6 +36,13 @@
       },
     },
   ] as unknown as TeamMembers;
+  const membersWithUnloadedUser = [
+    {
+      id: "team-member-loading-story",
+      memberId: "member-loading-story",
+      member: { id: "member-loading-story" },
+    },
+  ] as unknown as TeamMembers;
   const bookmarks = [
     ...STORY_BOOKMARK_LINKS,
     STORY_BOOKMARK_FOLDER,
@@ -66,6 +73,21 @@
         canAddMembers={false}
         canManageBookmarks={false}
         members={[]}
+        slug="product"
+        teamId="team-story"
+      />
+    </AvatarDataStoryProvider>
+  </CircleBookmarksPlayground>
+</Story>
+
+<Story asChild name="Member identity loading">
+  <CircleBookmarksPlayground state="empty" admin={false}>
+    <AvatarDataStoryProvider>
+      <TeamSidebar
+        bookmarks={[]}
+        canAddMembers={false}
+        canManageBookmarks={false}
+        members={membersWithUnloadedUser}
         slug="product"
         teamId="team-story"
       />

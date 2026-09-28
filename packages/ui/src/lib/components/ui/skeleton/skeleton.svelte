@@ -10,16 +10,19 @@
     ref = $bindable(null),
     class: className,
     group,
+    tag = "div",
     ...restProps
-  }: WithoutChildren<WithElementRef<HTMLAttributes<HTMLDivElement>>> & {
+  }: WithoutChildren<WithElementRef<HTMLAttributes<HTMLElement>>> & {
     group?: string;
+    tag?: "div" | "span";
   } = $props();
 
   const _group = $derived(group ?? getContext<string | undefined>("skeletonGroup") ?? "default");
   const skeleton = useSkeleton(() => ({ group: _group }));
 </script>
 
-<div
+<svelte:element
+  this={tag}
   bind:this={ref}
   class={cn(
     "rounded-md bg-muted shimmer-block",
@@ -29,4 +32,4 @@
   aria-hidden={!skeleton.showSkeleton}
   {...restProps}
   {@attach syncShimmerPhase}
-></div>
+></svelte:element>

@@ -11,7 +11,7 @@
     REINTERSECT_REFERENCE_LABELS,
   } from "@reintersect/effect/schema";
   import { captureException } from "@sentry/svelte";
-  import { Array, Option } from "effect";
+  import { Array } from "effect";
   import { goto } from "$app/navigation";
   import { actorImageUrl } from "#svelte/nodes/mention/actorImage.ts";
   import {
@@ -47,13 +47,12 @@
       : undefined,
   );
   const contributors = $derived(
-    Array.filterMap(decision?.participants ?? [], ({ member }) =>
-      Option.map(Option.fromNullable(member), (known) => ({
-        id: known.id,
-        name: userDisplayName(known.user, "Someone"),
-        imageUrl: mentions?.imageResolver(known.user?.image),
-      })),
-    ),
+    Array.map(decision?.participants ?? [], (participant) => ({
+      id: participant.memberId,
+      name: userDisplayName(participant.member?.user, "") || undefined,
+      loading: !participant.member?.user,
+      imageUrl: mentions?.imageResolver(participant.member?.user?.image),
+    })),
   );
 
   const openDecision = () => {
@@ -71,7 +70,7 @@
 {:else if post && postSlug}
   <PostMentionCard
     authorId={post.author?.id}
-    authorName={actorDisplayName(post.author, m.circles_reference_unknown_author())}
+    authorName={actorDisplayName(post.author, "") || undefined}
     authorImageUrl={mentions
       ? actorImageUrl(post.author, {
           imageResolver: mentions.imageResolver,

@@ -37,7 +37,7 @@
   imageUrl={wrapApollo(user?.image)}
   srcset={buildAvatarSrcset({ image: user?.image, imageTransformedAt: user?.imageTransformedAt })}
   {sizes}
-  loading={false}
+  loading={!user}
   class={className}
   {imageClass}
   {placeholderClass}

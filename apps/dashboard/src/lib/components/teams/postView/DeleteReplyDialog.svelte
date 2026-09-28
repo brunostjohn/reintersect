@@ -4,7 +4,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { findAgentBlocks } from "@reintersect/tiptap/isomorphic";
-  import { AlertDialog } from "@reintersect/ui";
+  import { AlertDialog, Skeleton } from "@reintersect/ui";
   import { mutators } from "@reintersect/zero";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { useRowSync, useZeroMutation } from "$lib/components/zero";
@@ -35,6 +35,8 @@
     }
     if (author.kind === "agent") return m.circles_delete_agent_reply_description();
     if (isAuthor) return m.circles_delete_reply_description_own();
+    if (!author.name) return undefined;
+
     return m.circles_delete_reply_description_other({ authorName: author.name });
   });
 
@@ -69,7 +71,13 @@
   <AlertDialog.Content escapeKeydownBehavior={deleteReply.isPending ? "ignore" : "close"}>
     <AlertDialog.Header>
       <AlertDialog.Title>{m.common_feedback_are_you_absolutely_sure()}</AlertDialog.Title>
-      <AlertDialog.Description>{description}</AlertDialog.Description>
+      <AlertDialog.Description>
+        {#if description}
+          {description}
+        {:else}
+          <Skeleton tag="span" class="inline-block h-4 w-full" aria-hidden="true" />
+        {/if}
+      </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>
       <AlertDialog.Cancel disabled={deleteReply.isPending}
