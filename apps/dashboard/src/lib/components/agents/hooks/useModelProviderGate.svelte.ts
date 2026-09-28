@@ -52,6 +52,10 @@ export class ModelProviderGateState {
     return undefined;
   });
 
+  get loading() {
+    return !(this.#query.complete || this.#query.error);
+  }
+
   get blockedBy(): ModelProviderBlock | undefined {
     return this.#block;
   }

@@ -104,7 +104,7 @@ export const createTitledConversation = async ({
   prompt,
   titlePrefix,
 }: CreateTitledConversationOptions) => {
-  await page.goto("/agents", { waitUntil: "load" });
+  await openAgentComposer(page);
   await fillEditor({ locator: page.locator("body"), text: prompt });
   await page.getByRole("button", { name: "Send message" }).click();
 

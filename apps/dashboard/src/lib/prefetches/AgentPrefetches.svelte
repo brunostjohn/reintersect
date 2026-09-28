@@ -1,8 +1,8 @@
 <script lang="ts">
   import { getInitialAgentSidebarConversationsPageQuery, queries } from "@reintersect/zero";
-  import { usePrefetch } from "@reintersect/zero-svelte";
+  import { usePrefetch, useZeroQuery } from "@reintersect/zero-svelte";
   import { useQueryClient } from "@tanstack/svelte-query";
-  import { availableModelsQueryOptions } from "$lib/components/agents/composer";
+  import { refreshAvailableModels } from "$lib/components/agents/composer";
   import { useAuthContext } from "$lib/components/authGuard/context";
 
   const auth = useAuthContext();
@@ -12,11 +12,18 @@
     queries: getInitialAgentSidebarConversationsPageQuery(),
   }));
 
-  const _modelProvidersPrefetch = usePrefetch(() => ({
-    queries: queries.ai.modelProviders({}),
-  }));
+  const providers = useZeroQuery(() => queries.ai.modelProviders({}));
+  const providerRevision = $derived(
+    !providers.complete
+      ? undefined
+      : JSON.stringify(
+          (providers.current ?? []).map(({ id, updatedAt }) => [id, updatedAt]).toSorted(),
+        ),
+  );
 
   $effect(() => {
-    void queryClient.prefetchQuery(availableModelsQueryOptions(auth.userId));
+    if (providerRevision === undefined) return;
+
+    void refreshAvailableModels(queryClient, auth.userId).catch(() => undefined);
   });
 </script>

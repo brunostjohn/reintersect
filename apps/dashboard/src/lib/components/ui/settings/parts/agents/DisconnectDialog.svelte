@@ -34,7 +34,9 @@
       return;
     }
 
-    void refreshAvailableModels(queryClient, auth.userId);
+    void refreshAvailableModels(queryClient, auth.userId).catch((error) =>
+      standardErrorHandler(m.agents_model_menu_unavailable(), error),
+    );
   };
 
   const disconnectMutation = createMutation(() => ({

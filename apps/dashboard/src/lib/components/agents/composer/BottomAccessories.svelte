@@ -9,13 +9,17 @@
   import { m } from "@reintersect/copy/messages";
   import { Tiptap } from "@reintersect/tiptap-svelte";
   import { Button } from "@reintersect/ui";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import ClientToolResolver from "$lib/components/agents/clientTools/ClientToolResolver.svelte";
   import { useClientTools, useModelProviderGate } from "$lib/components/agents/hooks";
+  import { useAuthContext } from "$lib/components/authGuard/context";
   import { cmdOrCtrl } from "$lib/hooks/isMac.svelte";
+  import { standardErrorHandler } from "$lib/utils";
   import AttachmentMenu from "./AttachmentMenu.svelte";
   import AttachmentRail from "./AttachmentRail.svelte";
   import { getComposerAction } from "./composerAction";
   import ModelSelector from "./ModelSelector.svelte";
+  import { availableModelsQueryOptions, refreshAvailableModels } from "./modelQueries";
   import NoModelProvider from "./NoModelProvider.svelte";
 
   const SEND_ACTION_LABELS = {
@@ -49,12 +53,20 @@
   const modelVendor = $derived(core.modelVendor);
   const isShared = $derived(core.isGuestConversation);
   const turnStartedByMe = $derived(core.runTriggeredByMe);
+  const canUseExistingConversation = $derived(chatId !== undefined && core.canWrite);
   const onModelChange = $derived(core.session.setModelOverrides);
 
   const clientTools = useClientTools(() => ({
     chat: core.session.chat,
     messagesFromZero: core.uiMessages,
     isGenerating: core.generation.isGenerating,
+  }));
+
+  const auth = useAuthContext();
+  const queryClient = useQueryClient();
+  const availableModels = createQuery(() => ({
+    ...availableModelsQueryOptions(auth.userId),
+    refetchOnMount: "always",
   }));
 
   const modelProviders = useModelProviderGate(() => ({ requiredProvider: modelVendor }));
@@ -123,7 +135,30 @@
   };
 </script>
 
-{#if modelProviders.blockedBy}
+{#if !canUseExistingConversation && (modelProviders.loading || !(availableModels.isFetchedAfterMount || availableModels.isError))}
+  <div
+    class="flex min-h-28 items-center justify-center rounded-3xl border border-input bg-popover"
+    role="status"
+    aria-label={m.common_status_loading()}
+  >
+    <LoaderCircleIcon class="size-5 animate-spin text-muted-foreground" aria-hidden="true" />
+  </div>
+{:else if !canUseExistingConversation && availableModels.isError}
+  <div
+    class="flex min-h-28 items-center justify-center gap-3 rounded-3xl border border-input bg-popover p-4"
+    role="alert"
+  >
+    <p class="text-sm text-muted-foreground">{m.agents_model_menu_unavailable()}</p>
+    <Button
+      variant="outline"
+      size="sm"
+      onclick={() => void refreshAvailableModels(queryClient, auth.userId).catch((error) => standardErrorHandler(m.agents_model_menu_unavailable(), error))}
+      disabled={availableModels.isFetching}
+    >
+      {m.common_actions_try_again()}
+    </Button>
+  </div>
+{:else if modelProviders.blockedBy}
   <NoModelProvider
     reason={modelProviders.blockedBy}
     staleProviders={modelProviders.staleProviders}

@@ -1,4 +1,5 @@
-import { cleanup, render, waitFor } from "@testing-library/svelte";
+import { QueryClient } from "@tanstack/svelte-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ConnectSteps from "$lib/components/ui/settings/parts/agents/connect/ConnectSteps.svelte";
 
@@ -15,6 +16,10 @@ const DEVICE_FLOW = {
 const mocks = vi.hoisted(() => ({
   copyTextToClipboard: vi.fn(),
   invalidateQueries: vi.fn(),
+  cancelQueries: vi.fn().mockResolvedValue(undefined),
+  fetchQuery: vi.fn().mockResolvedValue(undefined),
+  begin: vi.fn(),
+  client: undefined as QueryClient | undefined,
   poll: { data: undefined as unknown, error: null as unknown, isFetching: false },
 }));
 
@@ -31,7 +36,7 @@ vi.mock("$lib/components/authGuard/context", () => ({
 
 vi.mock("$lib/effect", () => ({
   eq: {
-    mutationOptions: (options: unknown) => options,
+    mutationOptions: (options: object) => ({ ...options, mutationFn: mocks.begin }),
     queryOptions: (options: unknown) => options,
   },
   ModelRPCClient: {},
@@ -42,19 +47,27 @@ vi.mock("@tanstack/svelte-query", async (importOriginal) => {
 
   return {
     ...actual,
-    createMutation: () => ({
-      isPending: false,
-      mutate: (_preferredFlow: unknown, options?: { onSuccess?: (data: unknown) => void }) =>
-        options?.onSuccess?.({ flow: DEVICE_FLOW }),
-    }),
+    createMutation: (options: Parameters<typeof actual.createMutation>[0]) =>
+      actual.createMutation(options, () => {
+        if (!mocks.client) throw new Error("Missing test query client");
+
+        return mocks.client;
+      }),
     createQuery: () => mocks.poll,
-    useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }),
+    useQueryClient: () => ({
+      invalidateQueries: mocks.invalidateQueries,
+      cancelQueries: mocks.cancelQueries,
+      fetchQuery: mocks.fetchQuery,
+    }),
   };
 });
 
 beforeEach(() => {
   mocks.copyTextToClipboard.mockReset().mockResolvedValue(undefined);
-  mocks.invalidateQueries.mockReset();
+  mocks.invalidateQueries.mockReset().mockResolvedValue(undefined);
+  mocks.fetchQuery.mockReset().mockResolvedValue(undefined);
+  mocks.begin.mockReset().mockResolvedValue({ flow: DEVICE_FLOW });
+  mocks.client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   mocks.poll.data = { _tag: "Authorized" };
   vi.stubGlobal("open", vi.fn());
 });
@@ -74,8 +87,49 @@ describe("ConnectSteps", () => {
 
     expect(mocks.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ["available-models", USER_ID],
-      refetchType: "all",
+      refetchType: "none",
     });
+  });
+
+  it("waits for the model refresh before returning to the composer", async () => {
+    const refresh = Promise.withResolvers<void>();
+    mocks.fetchQuery.mockReturnValue(refresh.promise);
+    const onConnected = vi.fn();
+
+    render(ConnectSteps, { provider: "OpenAICodex", onConnected });
+
+    await waitFor(() => expect(mocks.invalidateQueries).toHaveBeenCalledOnce());
+    expect(onConnected).not.toHaveBeenCalled();
+
+    refresh.resolve();
+    await waitFor(() => expect(onConnected).toHaveBeenCalledOnce());
+  });
+
+  it("does not close a replacement flow when an old refresh finishes", async () => {
+    const refresh = Promise.withResolvers<void>();
+    mocks.fetchQuery.mockReturnValue(refresh.promise);
+    const onConnected = vi.fn();
+    const view = render(ConnectSteps, { provider: "OpenAICodex", onConnected });
+
+    await waitFor(() => expect(mocks.invalidateQueries).toHaveBeenCalledOnce());
+    view.unmount();
+    refresh.resolve();
+    await waitFor(() => expect(mocks.client?.isMutating()).toBe(0));
+
+    expect(onConnected).not.toHaveBeenCalled();
+  });
+
+  it("keeps auth connected and retries only model loading after a refresh failure", async () => {
+    mocks.fetchQuery.mockRejectedValueOnce(new Error("offline"));
+    const onConnected = vi.fn();
+    render(ConnectSteps, { provider: "OpenAICodex", onConnected });
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Your provider is connected");
+    expect(onConnected).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(onConnected).toHaveBeenCalledOnce());
+    expect(mocks.fetchQuery).toHaveBeenCalledTimes(2);
+    expect(mocks.begin).toHaveBeenCalledOnce();
   });
 
   it("leaves the model list alone while the flow is still pending", async () => {

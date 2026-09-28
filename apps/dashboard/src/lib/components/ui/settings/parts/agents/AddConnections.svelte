@@ -28,12 +28,6 @@
     OpenAICodex: false,
   });
 
-  $effect(() => {
-    for (const provider of providersToExclude) {
-      if (addConnectionDialogsOpen[provider]) addConnectionDialogsOpen[provider] = false;
-    }
-  });
-
   const areAllPossibleProvidersConnected = $derived(
     ALL_POSSIBLE_PROVIDERS.every((provider) => providersToExclude.includes(provider)),
   );

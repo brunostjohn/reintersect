@@ -8,6 +8,7 @@ const USER_ID = "user_1";
 
 const mocks = vi.hoisted(() => ({
   mutate: vi.fn(),
+  queryFn: vi.fn(),
   standardErrorHandler: vi.fn(),
 }));
 
@@ -23,7 +24,7 @@ vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
 vi.mock("@sentry/sveltekit", () => ({ captureException: vi.fn() }));
 
 vi.mock("$lib/effect", () => ({
-  eq: { queryOptions: (options: unknown) => options },
+  eq: { queryOptions: (options: object) => ({ ...options, queryFn: mocks.queryFn }) },
   ModelRPCClient: {},
 }));
 
@@ -48,13 +49,14 @@ const renderDialog = () => {
 
   render(DisconnectDialogHost, { provider: "AnthropicClaudeCode", queryClient });
 
-  return { invalidateQueries, server };
+  return { invalidateQueries, queryClient, server };
 };
 
 const clickDisconnect = () => fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
 
 beforeEach(() => {
   mocks.mutate.mockReset();
+  mocks.queryFn.mockReset().mockResolvedValue({ models: [] });
   mocks.standardErrorHandler.mockReset();
 });
 
@@ -71,16 +73,14 @@ describe("DisconnectDialog", () => {
   });
 
   it("refreshes the model list once the server has committed the delete", async () => {
-    const { invalidateQueries, server } = renderDialog();
+    const { queryClient, server } = renderDialog();
 
     await clickDisconnect();
+    expect(mocks.queryFn).not.toHaveBeenCalled();
     server.resolve({ type: "success" });
 
     await waitFor(() =>
-      expect(invalidateQueries).toHaveBeenCalledWith({
-        queryKey: ["available-models", USER_ID],
-        refetchType: "all",
-      }),
+      expect(queryClient.getQueryData(["available-models", USER_ID])).toEqual({ models: [] }),
     );
   });
 

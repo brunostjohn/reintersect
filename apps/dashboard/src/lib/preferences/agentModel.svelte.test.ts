@@ -46,6 +46,41 @@ beforeEach(() => {
 });
 
 describe("resolveAgentModelSelection", () => {
+  const fixture = { ...CLAUDE, id: "fixture:echo", displayName: "Fixture: Echo" };
+
+  it.each([null, { modelId: fixture.id, provider: fixture.provider, reasoningEffort: "high" }])(
+    "prefers a real model over fixtures regardless of ordering or remembered fixture: %j",
+    (stored) => {
+      expect(resolveAgentModelSelection([fixture, CODEX], stored)).toEqual({
+        modelId: CODEX.id,
+        provider: CODEX.provider,
+        reasoningEffort: "medium",
+      });
+    },
+  );
+
+  it("allows a fixture default when no real model is available", () => {
+    expect(resolveAgentModelSelection([fixture], null)?.modelId).toBe(fixture.id);
+  });
+
+  it("defaults to the newest available Sol instead of Astra, but preserves an explicit Astra pick", () => {
+    const astra = { ...CODEX, id: "gpt-6-astra" };
+    const sol = { ...CODEX, id: "gpt-6-sol" };
+    const models = [astra, { ...CODEX, id: "gpt-5.6-sol" }, sol];
+
+    expect(resolveAgentModelSelection(models, null)?.modelId).toBe(sol.id);
+    expect(
+      resolveAgentModelSelection(models, { modelId: astra.id, provider: astra.provider })?.modelId,
+    ).toBe(astra.id);
+  });
+
+  it("defaults to the newest available Opus instead of another Claude family", () => {
+    const opus = { ...CLAUDE, id: "claude-opus-5-5" };
+    const models = [{ ...CLAUDE, id: "claude-fable-5" }, CLAUDE, opus];
+
+    expect(resolveAgentModelSelection(models, null)?.modelId).toBe(opus.id);
+  });
+
   it("falls back to the first available model when nothing is remembered", () => {
     expect(resolveAgentModelSelection(MODELS, null)).toEqual({
       modelId: CLAUDE.id,

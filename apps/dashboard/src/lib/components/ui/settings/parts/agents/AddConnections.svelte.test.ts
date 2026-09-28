@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AddConnections from "$lib/components/ui/settings/parts/agents/AddConnections.svelte";
 import { setConnectedProviders } from "$lib/components/ui/settings/parts/agents/connectedProviders.test-state.svelte";
@@ -67,7 +68,7 @@ describe("AddConnections", () => {
     expect(screen.queryByText("Add provider")).toBeNull();
   });
 
-  it("does not reopen a connect dialog after a provider is connected then disconnected", async () => {
+  it("keeps the auth flow mounted when credentials sync before its success response", async () => {
     render(AddConnections, { hasAnyProvidersConnected: false });
 
     await openMenu();
@@ -79,6 +80,10 @@ describe("AddConnections", () => {
     await waitFor(() => expect(screen.getByText("Connect Claude Code")).toBeTruthy());
 
     setConnectedProviders([{ provider: "AnthropicClaudeCode" }]);
+    await tick();
+    await waitFor(() => expect(screen.getByText("Connect Claude Code")).toBeTruthy());
+
+    await fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(screen.queryByText("Connect Claude Code")).toBeNull());
 
     setConnectedProviders([]);

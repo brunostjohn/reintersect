@@ -143,6 +143,7 @@
   "settings_agents_connect_dead_page_hint": "Copy the whole address from that tab, error page and all. The code is in there.",
   "settings_agents_connect_code_hint_prefix": "Paste the code shown on the authorization page. The whole thing, including anything after the",
   "settings_agents_connect_reopen_page": "Reopen page",
+  "settings_agents_connect_models_failed": "Your provider is connected, but we couldn’t load its models. Try again without signing in again.",
   "settings_agents_connect_connecting": "Connecting…",
   "settings_agents_connect_failure_invalid_grant": "Couldn't read a code out of that. Copy the whole thing again from the tab you opened.",
   "settings_agents_connect_failure_grant_rejected": "The provider turned that code down. It may already have been used.",

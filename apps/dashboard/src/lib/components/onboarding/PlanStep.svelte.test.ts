@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PlanStep from "$lib/components/onboarding/PlanStep.svelte";
 import { resetConnectedProviders } from "$lib/components/ui/settings/parts/agents/connectedProviders.test-state.svelte";
@@ -117,6 +118,17 @@ describe("PlanStep", () => {
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
     expect(screen.getByRole("button", { name: "Choose a different plan" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Skip for now" })).toBeTruthy();
+  });
+
+  it("keeps the auth flow mounted when credentials sync before its success response", async () => {
+    render(PlanStep);
+
+    await fireEvent.click(screen.getByRole("button", { name: /Claude Code/ }));
+    resetConnectedProviders({ current: CONNECTED });
+    await tick();
+
+    expect(screen.getByRole("button", { name: "Choose a different plan" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
   });
 
   it("moves on instead of asking again once a plan is connected", async () => {

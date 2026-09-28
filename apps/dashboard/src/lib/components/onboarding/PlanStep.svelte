@@ -31,7 +31,7 @@
     ((providersQuery.current ?? []) as ConnectedProviderRecord[]).map(toProviderRow),
   );
   const connected = $derived(rows.some((row) => !row.needsReconnect));
-  const connecting = $derived(!connected && selected !== undefined);
+  const connecting = $derived(selected !== undefined);
   const laterHint = $derived(
     m.onboarding_plan_later_hint({ nounTitlePlural: agentNoun.titlePlural }),
   );
@@ -52,7 +52,7 @@
   title={m.onboarding_plan_title()}
   description={m.onboarding_plan_description({ nounTitlePlural: agentNoun.titlePlural })}
 >
-  {#if connected}
+  {#if connected && !connecting}
     <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
       {#each rows as row, index (row.provider)}
         {#if index > 0}

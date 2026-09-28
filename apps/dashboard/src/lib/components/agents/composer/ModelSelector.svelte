@@ -52,8 +52,8 @@
   const models = $derived(availableModelQuery.data?.models ?? []);
   const status = $derived.by((): ModelMenuStatus => {
     if (availableModelQuery.isLoading) return "loading";
-    if (models.length > 0) return "ready";
     if (availableModelQuery.isError) return "error";
+    if (models.length > 0) return "ready";
 
     return "empty";
   });
@@ -70,24 +70,20 @@
     onModelChange(selection.modelId, selection.provider, selection.reasoningEffort);
   };
 
+  watch([() => chatId, () => onModelChange], () => {
+    modelIdOverride = null;
+    modelVendorOverride = null;
+    modelReasoningEffortOverride = undefined;
+    hasModelReasoningEffortOverride = false;
+  });
+
   watch(
-    () => chatId,
-    (nextChatId) => {
-      modelIdOverride = null;
-      modelVendorOverride = null;
-      modelReasoningEffortOverride = undefined;
-      hasModelReasoningEffortOverride = false;
+    [() => chatId, () => onModelChange, () => availableModelQuery.data],
+    ([nextChatId, , data]) => {
+      if (nextChatId !== undefined || data === undefined) return;
 
-      if (nextChatId !== undefined) return;
-
-      void availableModelQuery.promise.then((data) => {
-        if (chatId !== undefined) return;
-
-        const selection = lastAgentModel.resolve(data.models);
-        if (!selection) return;
-
-        applySelection(selection);
-      });
+      const selection = lastAgentModel.resolve(data.models);
+      if (selection) applySelection(selection);
     },
   );
 

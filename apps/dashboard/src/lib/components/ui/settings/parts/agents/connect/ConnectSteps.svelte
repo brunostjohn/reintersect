@@ -27,12 +27,14 @@
   const auth = useAuthContext();
   const queryClient = useQueryClient();
 
-  const state = new ConnectFlowState();
+  const flowState = new ConnectFlowState();
 
-  const handleConnected = () => {
-    void refreshAvailableModels(queryClient, auth.userId);
-    onConnected();
-  };
+  const modelRefresh = createMutation(() => ({
+    mutationKey: ["available-models", "refresh", auth.userId],
+    mutationFn: () => refreshAvailableModels(queryClient, auth.userId),
+  }));
+
+  const handleConnected = () => modelRefresh.mutate(undefined, { onSuccess: onConnected });
 
   const beginMutation = createMutation(() =>
     eq.mutationOptions({
@@ -46,17 +48,17 @@
   );
 
   const begin = () =>
-    beginMutation.mutate(state.preferredFlow === "Paste" ? "Paste" : undefined, {
-      onSuccess: ({ flow }) => state.begun(flow),
-      onError: (error) => state.fail(error),
+    beginMutation.mutate(flowState.preferredFlow === "Paste" ? "Paste" : undefined, {
+      onSuccess: ({ flow }) => flowState.begun(flow),
+      onError: (error) => flowState.fail(error),
     });
 
   $effect(() => {
-    if (state.flow === null && !beginMutation.isPending && state.failure === null) begin();
+    if (flowState.flow === null && !beginMutation.isPending && flowState.failure === null) begin();
   });
 
   const steps = $derived.by(() => {
-    if (state.kind === "Device") {
+    if (flowState.kind === "Device") {
       return [
         { step: 1, title: m.settings_agents_connect_step_enter_code(), icon: KeyRound },
         { step: 2, title: m.settings_agents_connect_step_approve(), icon: User },
@@ -64,7 +66,7 @@
     }
 
     const pasteTitle =
-      state.flow?._tag === "Paste" && state.flow.callback === "DeadLoopback"
+      flowState.flow?._tag === "Paste" && flowState.flow.callback === "DeadLoopback"
         ? m.settings_agents_connect_step_paste_address()
         : m.settings_agents_connect_step_paste_code();
 
@@ -74,7 +76,7 @@
     ];
   });
 </script>
-<Stepper.Root step={state.step}>
+<Stepper.Root step={flowState.step}>
   <Stepper.Nav orientation="horizontal" class="w-full px-1">
     {#each steps as item (item.step)}
       <Stepper.Item>
@@ -87,7 +89,22 @@
     {/each}
   </Stepper.Nav>
   <div class="mt-6">
-    {#if state.isBlocked && state.failure}
+    {#if modelRefresh.isError}
+      <div class="flex flex-col items-center gap-3 py-2 text-center" role="alert">
+        <p class="text-sm text-muted-foreground">{m.settings_agents_connect_models_failed()}</p>
+        <Button variant="outline" size="sm" onclick={handleConnected}>
+          {m.common_actions_try_again()}
+        </Button>
+      </div>
+    {:else if modelRefresh.isPending}
+      <div
+        class="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground"
+        role="status"
+      >
+        <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
+        {m.agents_model_menu_loading()}
+      </div>
+    {:else if flowState.isBlocked && flowState.failure}
       <div class="flex flex-col items-center gap-3 py-2 text-center">
         <div
           class="flex size-10 items-center justify-center rounded-full bg-destructive/10 text-destructive"
@@ -96,14 +113,14 @@
           <TriangleAlert class="size-5" />
         </div>
         <p class="max-w-[34ch] text-[13px] text-muted-foreground" role="alert">
-          {failureMessage(state.failure)}
+          {failureMessage(flowState.failure)}
         </p>
-        <Button variant="outline" size="sm" onclick={() => state.restart()}>
+        <Button variant="outline" size="sm" onclick={() => flowState.restart()}>
           <RotateCcw class="size-3.5" />
           {m.common_actions_start_again()}
         </Button>
       </div>
-    {:else if state.flow === null}
+    {:else if flowState.flow === null}
       <div
         class="flex items-center justify-center gap-2 py-6 text-[13px] text-muted-foreground"
         aria-live="polite"
@@ -111,27 +128,27 @@
         <LoaderCircle class="size-4 animate-spin" />
         {m.settings_agents_connect_getting_ready()}
       </div>
-    {:else if state.flow._tag === "Device"}
+    {:else if flowState.flow._tag === "Device"}
       <StepDeviceCode
         {provider}
-        flow={state.flow}
-        step={state.step === 2 ? 2 : 1}
-        onOpened={() => state.advance()}
+        flow={flowState.flow}
+        step={flowState.step === 2 ? 2 : 1}
+        onOpened={() => flowState.advance()}
         onConnected={handleConnected}
-        onExpired={() => state.fail({ _tag: "ModelOauthSessionExpired" })}
-        onFailure={(error) => state.fail(error)}
-        onUseLinkInstead={() => state.fallBackToPaste()}
+        onExpired={() => flowState.fail({ _tag: "ModelOauthSessionExpired" })}
+        onFailure={(error) => flowState.fail(error)}
+        onUseLinkInstead={() => flowState.fallBackToPaste()}
       />
-    {:else if state.step === 1}
-      <StepAuthorize {provider} flow={state.flow} onOpened={() => state.advance()} />
+    {:else if flowState.step === 1}
+      <StepAuthorize {provider} flow={flowState.flow} onOpened={() => flowState.advance()} />
     {:else}
       <StepPasteCode
         {provider}
-        flow={state.flow}
-        failure={state.failure}
+        flow={flowState.flow}
+        failure={flowState.failure}
         onConnected={handleConnected}
-        onFailure={(error) => state.fail(error)}
-        onBack={() => state.back()}
+        onFailure={(error) => flowState.fail(error)}
+        onBack={() => flowState.back()}
       />
     {/if}
   </div>

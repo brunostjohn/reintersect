@@ -2013,15 +2013,39 @@ inserts a line break.
 
 ### Last agent model
 
-The model RPC accepts no-argument calls and optional `{ refresh: true }` requests that bypass
-server cache. Provider changes warm the cache after persistence. Model discovery failures surface
-without caching partial results; post-auth warming remains best effort so sign-in stays committed.
+Provider connection UI stays mounted until the auth RPC reports success and the available-models
+refetch settles. Auth completion and post-commit disconnect also rebuild the backend model cache.
+The app observes completed Zero provider revisions to refresh browser models across tabs; refresh
+cancels older in-flight requests and supplies the query function even for cold or hydrated caches.
+Explicit refreshes bypass the server cache so an early Zero update cannot retrieve models from
+before the credential change. Cancellation uses TanStack’s silent replacement and starts the new
+fetch synchronously, so overlapping refresh callers await fresh data rather than reverted cache.
+A failed refresh remains visible with a retry in the connection dialog and new-chat composer;
+auth is not repeated. Background prefetch failures remain in the query state without global
+toasts, including requests interrupted by navigation. Explicit connection and retry actions still
+surface their failures. Background cache refreshes do not emit product analytics events.
+Provider model discovery failures propagate without caching partial results; absent or stale
+credentials still skip that provider. Post-auth cache warming remains best effort.
+`GetAvailableModels` retains its no-argument contract for already-open clients;
+`{ refresh: true }` opts into live discovery.
+The composer waits for complete provider data and a model fetch after mount before attaching its
+editor, so a URL-prefilled prompt cannot flash before the connection gate.
+Existing writable chats retain their controls during catalog loading or failure; provider and
+tool permission checks still apply.
+Zero can publish saved credentials before that RPC returns; settings and onboarding
+must not use those rows to dismiss an in-progress connection flow, or they can skip its cache
+invalidation. Existing provider-connected analytics remain owned by the auth completion boundary.
 
 `src/lib/preferences/agentModel.svelte.ts` remembers the model and reasoning effort a user last
 picked in the agent composer, under `reintersect::preferences::agent-model::<userId>`. It seeds
 **new** chats only. An existing conversation reads `modelProvider`, `modelId`, and
 `reasoningEffort` off its own `memberAgentConversation` row, and `ai.startGeneration` copies the
 seeded values onto the row it inserts on first send.
+
+Automatic defaults exclude fixtures whenever real models are available, including remembered
+fixture selections. Without a remembered real model, the first available provider prefers its
+newest advertised Opus (Claude) or Sol (Codex), falling back to its first model when unavailable.
+Fixtures remain manually selectable, and existing chats retain their own model.
 
 Only an explicit pick in `ModelSelector`'s dropdowns writes. Opening or replying in an older
 conversation never overwrites the remembered pick, so the default stays "the last model you chose"

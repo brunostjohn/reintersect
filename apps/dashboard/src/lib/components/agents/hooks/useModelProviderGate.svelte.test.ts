@@ -33,6 +33,13 @@ describe("useModelProviderGate", () => {
     resetConnectedProviders({ loading: true });
 
     expect(readGate((gate) => gate.blockedBy)).toBeUndefined();
+    expect(readGate((gate) => gate.loading)).toBe(true);
+  });
+
+  it("waits for complete provider data even when cached credentials are present", () => {
+    resetConnectedProviders({ current: [CONNECTED], complete: false, incompleteWithData: true });
+
+    expect(readGate((gate) => gate.loading)).toBe(true);
   });
 
   it("fails open when the query errored, so an unknown never blocks the composer", () => {

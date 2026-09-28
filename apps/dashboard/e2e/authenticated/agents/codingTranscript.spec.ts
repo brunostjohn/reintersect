@@ -1,5 +1,5 @@
 import { expect, type Locator } from "@playwright/test";
-import { shortId } from "$e2e/fixtures";
+import { awaitServerMutations, shortId } from "$e2e/fixtures";
 import {
   CODING_CHAIN_ROW_COUNT,
   CODING_COMMAND_ID,
@@ -58,6 +58,10 @@ test.describe("coding transcript", () => {
 
       await expect(assistantRow.locator(`a[href="${CODING_PULL_REQUEST_URL}"]`)).toBeVisible();
     } finally {
+      await adminPage.getByRole("link", { name: "New Agent", exact: true }).click();
+      await expect(adminPage).toHaveURL(/\/agents$/);
+      await expect(conversationRows(adminPage)).toHaveCount(0);
+      await awaitServerMutations(adminPage);
       await cleanup();
     }
   });
@@ -77,6 +81,10 @@ test.describe("coding transcript", () => {
       await expect(sendMessageButton(adminPage)).toBeVisible();
       await expect(stopGeneratingButton(adminPage)).toBeHidden();
     } finally {
+      await adminPage.getByRole("link", { name: "New Agent", exact: true }).click();
+      await expect(adminPage).toHaveURL(/\/agents$/);
+      await expect(conversationRows(adminPage)).toHaveCount(0);
+      await awaitServerMutations(adminPage);
       await cleanup();
     }
   });
