@@ -23,6 +23,12 @@
   --image-gallery-opening-z: 25;
 }
 
+:is(html.todesktop, body.re-in-desktop-env)
+  :is(button, a[href], input, select, textarea, [role="button"], [contenteditable="true"]) {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
 [data-lightbox-chrome] {
   transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
   will-change: transform;
