@@ -194,17 +194,18 @@
 
 {#snippet activityTimestamp()}
   <span
-    class="shrink-0 whitespace-nowrap tabular-nums"
+    class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums"
     title={mentionTime.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}
   >
-    · {mentionTimeLabel}
+    <span>·</span>
+    <span>{mentionTimeLabel}</span>
   </span>
 {/snippet}
 
 {#if isActivityEvent(event)}
   <div class="mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8" bind:this={blockElement}>
     <div
-      class="relative flex items-center gap-1.5 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4"
+      class="relative flex items-center gap-1 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4"
     >
       {#if linksToNextEvent}
         <span
@@ -222,9 +223,9 @@
 
       {#if event.kind === "postMentioned"}
         {#if mentionSource !== null}
-          <p class="flex min-w-0 items-center">
+          <p class="flex min-w-0 items-center gap-1">
             {@render activityActor()}
-            <span class="shrink-0">{m.circles_event_mentioned_in()}</span>
+            <span class="shrink-0">{m.circles_event_mentioned_in().trim()}</span>
             <PostReference
               postId={mentionSource.id}
               fallbackTitle={mentionSourceTitle}

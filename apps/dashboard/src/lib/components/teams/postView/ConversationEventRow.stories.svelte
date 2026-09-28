@@ -276,6 +276,12 @@
   {@render timeline("populated")}
 </Story>
 
+<Story asChild name="Narrow activity spacing">
+  <div class="w-80 max-w-full">
+    {@render timeline("populated")}
+  </div>
+</Story>
+
 <Story asChild name="Loading"> {@render timeline("loading", true)} </Story>
 
 <Story

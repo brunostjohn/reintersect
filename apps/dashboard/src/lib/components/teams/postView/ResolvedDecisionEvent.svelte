@@ -127,10 +127,12 @@
   {/if}
 </p>
 <span
-  class="shrink-0 whitespace-nowrap tabular-nums"
+  class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums"
   title={eventDate.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" })}
-  >· {eventTimeLabel}</span
 >
+  <span>·</span>
+  <span>{eventTimeLabel}</span>
+</span>
 
 <DecisionViewer
   decisionId={selectedDecisionId ?? decisionId}
