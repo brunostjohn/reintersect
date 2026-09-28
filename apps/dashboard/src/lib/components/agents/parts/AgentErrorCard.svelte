@@ -6,12 +6,12 @@
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
-  import { resolve } from "$app/paths";
   import {
     errorActions,
     formatResetIn,
     retryProgress,
   } from "$lib/components/agents/parts/agentErrorPresentation";
+  import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
 
   interface Props {
     data: AgentErrorData;
@@ -101,7 +101,7 @@
             </Button>
           {/if}
           {#if actions.reconnect}
-            <Button variant="outline" size="sm" href={resolve("/settings/agents")}>
+            <Button variant="outline" size="sm" onclick={() => (providerConnection.open = true)}>
               {m.common_actions_reconnect()}
             </Button>
           {/if}

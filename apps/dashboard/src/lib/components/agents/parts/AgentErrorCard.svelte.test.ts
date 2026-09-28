@@ -2,6 +2,7 @@ import type { AgentErrorData } from "@reintersect/background-jobs/ai";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AgentErrorCard from "$lib/components/agents/parts/AgentErrorCard.svelte";
+import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
 
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
 
@@ -33,7 +34,7 @@ describe("AgentErrorCard", () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
-  it("offers reconnection alongside the retry when the credentials are the problem", () => {
+  it("offers reconnection alongside the retry when the credentials are the problem", async () => {
     render(AgentErrorCard, {
       props: {
         data: error({
@@ -45,9 +46,9 @@ describe("AgentErrorCard", () => {
       },
     });
 
-    expect(screen.getByRole("link", { name: "Reconnect" }).getAttribute("href")).toBe(
-      "/settings/agents",
-    );
+    providerConnection.open = false;
+    await fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
+    expect(providerConnection.open).toBe(true);
     expect(screen.getByRole("button", { name: /Try again/ })).toBeTruthy();
   });
 

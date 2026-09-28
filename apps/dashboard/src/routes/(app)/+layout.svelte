@@ -29,6 +29,8 @@
   } from "$lib/components/teams";
   import NewPostTopbarButton from "$lib/components/teams/NewPostTopbarButton.svelte";
   import { Notifier, TitleGuy } from "$lib/components/ui";
+  import { ConnectProviderDialog } from "$lib/components/ui/settings/parts/agents/connect";
+  import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
   import SettingsMobileHeader from "$lib/components/ui/settings/SettingsMobileHeader.svelte";
   import { useSettingsReturnNavigation } from "$lib/components/ui/settings/useSettingsReturnNavigation";
   import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
@@ -157,6 +159,7 @@
               {#if paletteMounted}
                 <CommandPalette />
               {/if}
+              <ConnectProviderDialog bind:open={providerConnection.open} />
               <CircleAddMembersDialog />
               <CircleBookmarkDialog />
               <DeleteBookmarkFolderDialog />

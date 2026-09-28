@@ -56,6 +56,20 @@ afterEach(() => {
 });
 
 describe("ConnectProviderDialog", () => {
+  it("asks for a provider before starting auth and allows switching choices", async () => {
+    render(ConnectProviderDialog, { open: true });
+
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "OpenAI Codex" }));
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalledOnce());
+    expect(screen.getByRole("heading", { name: "Connect OpenAI Codex" })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Choose a different plan" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Claude Code" }));
+    await waitFor(() => expect(mocks.mutate).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("heading", { name: "Connect Claude Code" })).toBeTruthy();
+  });
+
   it("primes nothing until the dialog is open", async () => {
     const { rerender } = render(ConnectProviderDialog, { provider: "OpenAICodex", open: false });
 

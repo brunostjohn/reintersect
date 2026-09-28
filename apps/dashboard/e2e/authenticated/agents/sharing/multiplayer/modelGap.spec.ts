@@ -44,7 +44,7 @@ test.describe("model gap", () => {
     await expect(
       gate.getByText("Switch it to a model from a provider you've connected to reply."),
     ).toBeVisible();
-    await expect(gate.getByRole("link", { name: "Connect a provider" })).toHaveCount(0);
+    await expect(gate.getByRole("button", { name: "Connect a provider" })).toHaveCount(0);
     await expect(agentComposerInput(userPage)).toHaveCount(0);
 
     await openSharedConversation(adminPage, conversationId);

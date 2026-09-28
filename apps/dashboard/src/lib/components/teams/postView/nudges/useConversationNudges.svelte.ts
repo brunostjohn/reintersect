@@ -5,14 +5,13 @@ import { m } from "@reintersect/copy/messages";
 import { userDisplayName } from "@reintersect/effect/clientUtils";
 import { mutators, queries } from "@reintersect/zero";
 import { Array, Option, String } from "effect";
-import { goto } from "$app/navigation";
-import { resolve } from "$app/paths";
 import { analytics } from "$lib/analytics";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
 import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
 import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
 import { usePostExecuteState } from "$lib/components/teams/postView/postExecuteState.svelte";
+import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
 import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
 import { useOrgPermissions } from "$lib/hooks";
 import { decideNudgeBody, resolveNudge } from "./nudgeTriggers";
@@ -154,7 +153,7 @@ export class ConversationNudgesState {
 
   connectPlan = () => {
     analytics.capture("conversation_nudge_clicked", this.#properties("execute"));
-    void goto(resolve("/settings/agents"));
+    providerConnection.open = true;
   };
 
   dismiss = (nudge: ConversationNudgeKind) => {

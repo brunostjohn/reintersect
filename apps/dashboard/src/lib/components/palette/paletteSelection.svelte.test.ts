@@ -9,6 +9,7 @@ import type {
 } from "$lib/search/types";
 import FileText from "@lucide/svelte/icons/file-text";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
 import { askRow } from "$lib/search/state.svelte";
 import { resultKey } from "$lib/search/types";
 import { destinationOf, selectionRecordOf, useSelectResult } from "./paletteSelection.svelte";
@@ -487,7 +488,8 @@ describe("useSelectResult", () => {
     await selection.select(askRow("hi"), { query: "hi", phase: "idle" });
 
     expect(mocks.start).toHaveBeenCalledWith("hi", "instant");
-    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/base/settings/agents");
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/base/agents?prompt=hi");
+    expect(providerConnection.open).toBe(true);
     dispose();
   });
 

@@ -6,7 +6,7 @@
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
-  import { resolve } from "$app/paths";
+  import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
   import { providerDisplayName } from "$lib/components/ui/settings/parts/agents/providerRow";
   import { useAgentNoun } from "$lib/preferences";
   import ModelSelector from "./ModelSelector.svelte";
@@ -112,7 +112,7 @@
         class="shrink-0 self-start @md:self-center border-card-foreground/15 bg-primary-foreground/30 rounded-lg"
         variant="outline"
         size="sm"
-        href={resolve("/settings/agents")}
+        onclick={() => (providerConnection.open = true)}
       >
         {action}
       </Button>

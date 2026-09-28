@@ -2013,6 +2013,12 @@ inserts a line break.
 
 ### Last agent model
 
+Provider-connection prompts open the shared `ConnectProviderDialog` through
+`providerConnection.open`, mounted in the authenticated layout. The picker offers Codex and Claude
+in place, reuses the settings auth steps, and stays mounted when Zero removes the originating gate.
+Composer, starter, reconnect-error, Execute-nudge, and palette entry points use it; the palette
+keeps its query in the new-chat prompt URL. Settings can still pass a provider to skip the picker.
+
 Provider connection UI stays mounted until the auth RPC reports success and the available-models
 refetch settles. Auth completion and post-commit disconnect also rebuild the backend model cache.
 The app observes completed Zero provider revisions to refresh browser models across tabs; refresh

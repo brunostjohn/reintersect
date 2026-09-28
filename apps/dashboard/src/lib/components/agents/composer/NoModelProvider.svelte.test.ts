@@ -1,20 +1,23 @@
-import { cleanup, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import NoModelProvider from "$lib/components/agents/composer/NoModelProvider.svelte";
+import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
 
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
 vi.mock("$lib/components/agents/composer/ModelSelector.svelte", () => ({ default: () => {} }));
 
-beforeEach(cleanup);
+beforeEach(() => {
+  cleanup();
+  providerConnection.open = false;
+});
 
 describe("NoModelProvider", () => {
-  it("explains that agents run on the member's own plan when nothing is connected", () => {
+  it("explains that agents run on the member's own plan when nothing is connected", async () => {
     render(NoModelProvider, { props: { reason: "none" } });
 
     expect(screen.getByText("No model provider connected")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Connect a provider" }).getAttribute("href")).toBe(
-      "/settings/agents",
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "Connect a provider" }));
+    expect(providerConnection.open).toBe(true);
   });
 
   it("names the single provider whose credentials were rejected", () => {
@@ -24,7 +27,7 @@ describe("NoModelProvider", () => {
 
     expect(screen.getByText("Claude Code needs reconnecting")).toBeTruthy();
     expect(screen.getByText(/Claude Code rejected your saved credentials/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Reconnect" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reconnect" })).toBeTruthy();
   });
 
   it("lists every stale provider rather than naming one of them", () => {

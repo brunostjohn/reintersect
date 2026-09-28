@@ -25,7 +25,7 @@ test.describe("seeded provider gate", () => {
     const gate = page.getByTestId("no-model-provider");
     await expect(gate).toBeVisible({ timeout: 15_000 });
     await expect(gate).toContainText("You can read this shared conversation");
-    await expect(gate.getByRole("link", { name: "Connect a provider" })).toBeVisible();
+    await expect(gate.getByRole("button", { name: "Connect a provider" })).toBeVisible();
 
     await expect(page.getByRole("button", { name: "Send message", exact: true })).toHaveCount(0);
 

@@ -4,10 +4,10 @@
   import { m } from "@reintersect/copy/messages";
   import { Array, Option } from "effect";
   import { untrack } from "svelte";
-  import { resolve } from "$app/paths";
   import { analytics } from "$lib/analytics";
   import { useModelProviderGate } from "$lib/components/agents/hooks";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
   import { useOrgPermissions } from "$lib/hooks";
   import { testIdProps } from "$lib/utils";
   import ContinuitySection from "./ContinuitySection.svelte";
@@ -239,12 +239,13 @@
     <p
       class="px-1 text-[13px] text-muted-foreground motion-reduce:animate-none animate-message-reveal"
     >
-      <a
-        href={resolve("/settings/agents")}
+      <button
+        type="button"
+        onclick={() => (providerConnection.open = true)}
         class="underline underline-offset-4 transition-colors hover:text-foreground"
       >
         {m.agents_new_conversation_provider_hint_link()}
-      </a>
+      </button>
       {m.agents_new_conversation_provider_hint_suffix()}
     </p>
   {/if}

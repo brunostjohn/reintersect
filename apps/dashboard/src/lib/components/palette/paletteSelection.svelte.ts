@@ -15,6 +15,7 @@ import { resolve } from "$app/paths";
 import { analytics } from "$lib/analytics";
 import { useStartAgentConversation } from "$lib/components/agents/hooks/useStartAgentConversation.svelte";
 import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
+import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
 import { useZeroMutation } from "$lib/components/zero";
 import { assetDestination, conversationPath } from "$lib/search/assetDestination";
 import { openUrlInNewContext } from "$lib/utils";
@@ -142,7 +143,10 @@ export const useSelectResult = () => {
 
     const outcome = await agent.start(query, phase === "idle" ? "instant" : phase);
 
-    if (outcome === "no_model") await goto(resolve("/settings/agents"));
+    if (outcome === "no_model") {
+      await goto(`${resolve("/agents")}?${new URLSearchParams({ prompt: query })}`);
+      providerConnection.open = true;
+    }
     if (outcome === "failed") toast.error(m.palette_start_agent_chat_failed());
   };
 
