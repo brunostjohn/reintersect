@@ -5,10 +5,13 @@ import type {
 } from "@reintersect/backend/schema";
 import { ConnectionError } from "@reintersect/backend/client";
 import { m } from "@reintersect/copy/messages";
+import { integrationProviderFromSlug } from "@reintersect/effect/schema";
 import { createMutation, createQuery } from "@tanstack/svelte-query";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { untrack } from "svelte";
 import { useAuthContext } from "$lib/components/authGuard/context";
+import { providerHref } from "$lib/components/ui/settings/parts/organisation/integrations/definitions";
+import { gotoWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
 import { ConnectionsRPCClient, eq } from "$lib/effect";
 import { isSettledStatus } from "./connectionStatus";
 import { CONNECTION_POLL_INTERVAL_MS, connectionPollQueryKey } from "./connectionsQueries";
@@ -170,6 +173,14 @@ export class ConnectionFlow {
     this.#isStarting = true;
 
     try {
+      const workspaceProvider = integrationProviderFromSlug(toolkitSlug);
+
+      if (scope === "workspace" && Option.isSome(workspaceProvider)) {
+        gotoWithinSettings(providerHref(workspaceProvider.value));
+
+        return { ok: true, handedOffToProvider: true };
+      }
+
       const { connectedAccountId, redirectUrl, ownedProvider } =
         await this.#beginMutation.mutateAsync({ toolkitSlug, scope });
 

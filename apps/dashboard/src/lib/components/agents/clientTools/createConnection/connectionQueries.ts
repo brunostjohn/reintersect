@@ -22,6 +22,7 @@ export const toolkitQueryOptions = (toolkitSlug: string) =>
 export const connectionsQueryOptions = (memberId: string) =>
   eq.queryOptions({
     queryKey: connectionsQueryKey(memberId),
+    refetchOnMount: "always",
     queryFn: Effect.fnUntraced(function* () {
       const client = yield* ConnectionsRPCClient;
 

@@ -45,8 +45,8 @@ const OWNER_STEP_DEFINITIONS = [
   { slug: "domain", label: m.onboarding_step_label_domain() },
   { slug: "slack", label: m.onboarding_step_label_slack() },
   { slug: "team", label: m.common_labels_people() },
-  { slug: "tools", label: m.onboarding_step_label_tools() },
   { slug: "plan", label: m.onboarding_step_label_plan() },
+  { slug: "tools", label: m.onboarding_step_label_tools() },
 ] as const satisfies readonly OnboardingStepDefinition[];
 
 export const OWNER_STEPS: readonly OnboardingStep[] = buildSteps(OWNER_STEP_DEFINITIONS);

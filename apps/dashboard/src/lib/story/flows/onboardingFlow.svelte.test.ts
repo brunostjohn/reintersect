@@ -120,10 +120,10 @@ describe("onboarding playthrough", () => {
     await fireEvent.click(
       await screen.findByRole("button", { name: m.onboarding_step_skip() }, STEP_TIMEOUT),
     );
-    await heading(m.onboarding_tools_title());
+    await heading(m.onboarding_plan_title());
     await clickPrimary(m.common_actions_continue());
 
-    await heading(m.onboarding_plan_title());
+    await heading(m.onboarding_tools_title());
     await clickPrimary(m.common_actions_continue());
 
     expect(await heading("You're in")).not.toBeNull();

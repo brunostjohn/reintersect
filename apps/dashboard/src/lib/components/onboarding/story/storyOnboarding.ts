@@ -53,8 +53,8 @@ export const ONBOARDING_SCREENS: Readonly<
     { value: "domain", label: "Domain" },
     { value: "slack", label: "Slack" },
     { value: "team", label: "People" },
-    { value: "tools", label: "Tools" },
     { value: "plan", label: "Plan" },
+    { value: "tools", label: "Tools" },
     { value: "done", label: "You're in" },
   ],
   joiner: [

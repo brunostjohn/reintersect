@@ -30,6 +30,7 @@
   import NewPostTopbarButton from "$lib/components/teams/NewPostTopbarButton.svelte";
   import { Notifier, TitleGuy } from "$lib/components/ui";
   import SettingsMobileHeader from "$lib/components/ui/settings/SettingsMobileHeader.svelte";
+  import { useSettingsReturnNavigation } from "$lib/components/ui/settings/useSettingsReturnNavigation";
   import { AppSidebar, SettingsSidebar } from "$lib/components/ui/sidebar";
   import { ZeroInit } from "$lib/components/zero";
   import DevToolsLoader from "$lib/devtools/DevToolsLoader.svelte";
@@ -54,6 +55,8 @@
 
   const queryClient = useQueryClient();
   const activeCircle = setActiveCircleContext();
+
+  useSettingsReturnNavigation();
 
   createHotkey("Shift+N", () => {
     composerState.openFrom({

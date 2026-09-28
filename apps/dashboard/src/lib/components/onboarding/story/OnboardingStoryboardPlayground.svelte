@@ -14,8 +14,8 @@
     { scenario: "founder", screen: "domain", label: "3. Domain" },
     { scenario: "founder", screen: "slack", label: "4. Slack" },
     { scenario: "founder", screen: "team", label: "5. People" },
-    { scenario: "founder", screen: "tools", label: "6. Tools" },
-    { scenario: "founder", screen: "plan", label: "7. Plan" },
+    { scenario: "founder", screen: "plan", label: "6. Plan" },
+    { scenario: "founder", screen: "tools", label: "7. Tools" },
     { scenario: "founder", screen: "done", label: "8. You're in" },
     { scenario: "joiner", screen: "join-offer", label: "Joiner: join offer" },
   ];

@@ -124,8 +124,8 @@ describe("OnboardingFlowState", () => {
       "workspace",
       "slack",
       "team",
-      "tools",
       "plan",
+      "tools",
     ]);
     expect(state.index).toBe(3);
     expect(Option.getOrNull(state.current)?.slug).toBe("team");
@@ -185,7 +185,7 @@ describe("OnboardingFlowState", () => {
     { pathname: "/onboarding/slack", previous: "/onboarding/domain" },
     { pathname: "/onboarding/team", slackFlag: false, previous: "/onboarding/domain" },
     { pathname: "/onboarding/team", usesPublicEmailDomain: true, previous: "/onboarding/slack" },
-    { pathname: "/onboarding/tools", usesPublicEmailDomain: true, previous: "/onboarding/team" },
+    { pathname: "/onboarding/tools", usesPublicEmailDomain: true, previous: "/onboarding/plan" },
     { pathname: "/onboarding/tools", role: "member", previous: "/onboarding/plan" },
   ])("allows Back between optional steps: %j", ({ previous, ...options }) => {
     const { cleanup, state } = createState(options);
@@ -243,14 +243,14 @@ describe("OnboardingFlowState", () => {
   });
 
   it("leaves onboarding when the last owner step is skipped", () => {
-    const { cleanup, state } = createState({ pathname: "/onboarding/plan" });
+    const { cleanup, state } = createState({ pathname: "/onboarding/tools" });
 
     expect(state.isLast).toBe(true);
 
     state.skip();
 
     expect(mocks.capture).toHaveBeenCalledWith("onboarding_step_skipped", {
-      step: "plan",
+      step: "tools",
       flow: "owner",
       step_index: 6,
     });
@@ -264,7 +264,7 @@ describe("OnboardingFlowState", () => {
   });
 
   it("leaves onboarding on the synced landing circle when the last owner step is skipped", () => {
-    const { cleanup, state } = createState({ pathname: "/onboarding/plan" });
+    const { cleanup, state } = createState({ pathname: "/onboarding/tools" });
 
     state.syncLandingPath("/circles/general");
     flushSync();
@@ -282,7 +282,7 @@ describe("OnboardingFlowState", () => {
 
   it("completes a public email owner flow without counting domain as skipped", () => {
     const { cleanup, state } = createState({
-      pathname: "/onboarding/plan",
+      pathname: "/onboarding/tools",
       usesPublicEmailDomain: true,
     });
 
@@ -304,9 +304,9 @@ describe("OnboardingFlowState", () => {
     const { cleanup, state } = createState({ pathname: "/onboarding/team" });
 
     state.skip();
-    landOn("/onboarding/tools");
-    state.skip();
     landOn("/onboarding/plan");
+    state.skip();
+    landOn("/onboarding/tools");
     state.continue();
 
     expect(mocks.capture).toHaveBeenCalledWith("onboarding_completed", {
@@ -565,7 +565,7 @@ describe("OnboardingFlowState", () => {
 
     state.continue();
 
-    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/tools");
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/plan");
     cleanup();
   });
 
@@ -575,7 +575,7 @@ describe("OnboardingFlowState", () => {
     state.syncSlackImport({ invitedCount: 1 });
     flushSync();
 
-    expect(Option.getOrNull(state.redirectTarget)).toBe("/onboarding/tools");
+    expect(Option.getOrNull(state.redirectTarget)).toBe("/onboarding/plan");
     cleanup();
   });
 

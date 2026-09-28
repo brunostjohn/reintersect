@@ -4,7 +4,6 @@
   import { createQuery } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { watch } from "runed";
-  import { goto } from "$app/navigation";
   import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { eq, IntegrationsRPCClient } from "$lib/effect";
@@ -50,14 +49,6 @@
       analytics.capture("onboarding_github_repositories_shown", { count: repositories.length });
     },
   );
-
-  const setUp = (fullName: string, repositoryId: string) => {
-    const prompt = encodeURIComponent(m.onboarding_github_setup_prompt({ fullName }));
-
-    analytics.capture("onboarding_github_repo_setup_clicked", { repository_id: repositoryId });
-
-    void goto(`/agents?prompt=${prompt}`);
-  };
 </script>
 
 <div class="mt-4 rounded-xl border border-muted-foreground/20 px-4 py-3.5 sm:px-5">
@@ -103,7 +94,10 @@
               fullName: repository.fullName,
               nounPlural: agentNoun.lowerPlural,
             })}
-            onclick={() => setUp(repository.fullName, String(repository.id))}
+            href={`/agents?${new URLSearchParams({ prompt: m.onboarding_github_setup_prompt({ fullName: repository.fullName }) })}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            onclick={() => analytics.capture("onboarding_github_repo_setup_clicked", { repository_id: String(repository.id) })}
           >
             {m.onboarding_github_set_up({ nounPlural: agentNoun.lowerPlural })}
           </Button>

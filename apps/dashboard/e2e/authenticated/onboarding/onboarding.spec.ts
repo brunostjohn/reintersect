@@ -142,7 +142,7 @@ test.describe("onboarding flows", () => {
     await expect(page.getByText(inviteEmail)).toBeVisible();
     await expect(page.getByLabel("Emails")).toHaveValue("");
 
-    await skipOnboardingStep(page, /\/onboarding\/tools/);
+    await skipOnboardingStep(page, /\/onboarding\/plan/);
 
     await context.close();
   });
@@ -157,13 +157,13 @@ test.describe("onboarding flows", () => {
     await page.getByLabel("Emails").fill(inviteEmail);
     await page.getByRole("button", { name: "Send Invite", exact: true }).click();
 
-    await expect(page).toHaveURL(/\/onboarding\/tools/);
+    await expect(page).toHaveURL(/\/onboarding\/plan/);
     await expect(page.getByText("Invite sent")).toBeVisible();
 
     const invite = await getTestInviteByEmail(inviteEmail);
     expect(invite.email).toBe(inviteEmail);
 
-    await skipOnboardingStep(page, /\/onboarding\/plan/);
+    await skipOnboardingStep(page, /\/onboarding\/tools/);
     await skipOnboardingStep(page, "/circles/general");
 
     await context.close();

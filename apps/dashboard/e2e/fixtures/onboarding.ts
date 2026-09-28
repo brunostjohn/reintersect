@@ -157,7 +157,7 @@ interface CompleteWorkspaceSetupInfo {
   finishInviteStep?: boolean;
 }
 /** Fills the /onboarding/workspace form and walks the owner steps: you, workspace, domain,
- *  slack, team, tools and plan, landing in the General circle. The Slack step is skipped.
+ *  slack, team, plan and tools, landing in the General circle. The Slack step is skipped.
  *  Optionally uploads a workspace logo (absolute path to an image file).
  *  With `claimDomain`, the domain step claims the signed-in user's email domain instead of
  *  skipping it. With `finishInviteStep` off, the walk stops on the team step so the caller
@@ -189,8 +189,8 @@ export const completeWorkspaceSetup = async ({
 
   if (!finishInviteStep) return { name };
 
-  await skipOnboardingStep(page, /\/onboarding\/tools/);
   await skipOnboardingStep(page, /\/onboarding\/plan/);
+  await skipOnboardingStep(page, /\/onboarding\/tools/);
   await skipOnboardingStep(page, "/circles/general");
 
   return { name };

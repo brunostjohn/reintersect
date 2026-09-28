@@ -156,9 +156,9 @@ test.describe("Slack import wizard", () => {
       await awaitServerMutations(page);
 
       await page.getByRole("button", { name: "I'll do this later" }).click();
-      await expect(page).toHaveURL(/\/onboarding\/tools/, { timeout: 30_000 });
+      await expect(page).toHaveURL(/\/onboarding\/plan/, { timeout: 30_000 });
       await expectOnboardingStep(page, 5, 6);
-      await skipOnboardingStep(page, /\/onboarding\/plan/);
+      await skipOnboardingStep(page, /\/onboarding\/tools/);
       await expectOnboardingStep(page, 6, 6);
 
       const slackImport = await readSlackImportForUser(email);

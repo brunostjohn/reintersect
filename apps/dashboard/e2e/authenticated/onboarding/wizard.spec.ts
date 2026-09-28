@@ -140,14 +140,14 @@ test.describe("onboarding wizard", () => {
     await skipOnboardingStep(page, /\/onboarding\/team/);
 
     await expectOnboardingStep(page, 5, 7);
-    await expect(page.getByText("Next: Tools")).toBeVisible();
-
-    await skipOnboardingStep(page, /\/onboarding\/tools/);
-
-    await expectOnboardingStep(page, 6, 7);
     await expect(page.getByText("Next: Plan")).toBeVisible();
 
     await skipOnboardingStep(page, /\/onboarding\/plan/);
+
+    await expectOnboardingStep(page, 6, 7);
+    await expect(page.getByText("Next: Tools")).toBeVisible();
+
+    await skipOnboardingStep(page, /\/onboarding\/tools/);
 
     await expectOnboardingStep(page, 7, 7);
     await expect(page.getByText("Last step")).toBeVisible();
@@ -180,6 +180,9 @@ test.describe("onboarding wizard", () => {
 
     await completeProfileSetup({ page, firstName: "Tools", lastName: "Owner" });
     await completeWorkspaceSetup({ page, finishInviteStep: false });
+    await skipOnboardingStep(page, /\/onboarding\/plan/);
+    await expect(page.getByRole("heading", { name: "Your Claude or ChatGPT plan" })).toBeVisible();
+    await expectOnboardingStep(page, 6, 7);
     await skipOnboardingStep(page, /\/onboarding\/tools/);
 
     await expect(page.getByRole("heading", { name: "Connect your tools" })).toBeVisible();
@@ -190,16 +193,14 @@ test.describe("onboarding wizard", () => {
       "/settings/workspace/agents/connectors/add",
     );
 
-    await skipOnboardingStep(page, /\/onboarding\/plan/);
-
-    await expect(page.getByRole("heading", { name: "Your Claude or ChatGPT plan" })).toBeVisible();
+    await expectOnboardingStep(page, 7, 7);
 
     await page.getByRole("button", { name: "Finish setup later" }).click();
 
     await expect(page).toHaveURL("/circles/general", { timeout: 30_000 });
     await waitForCircleSidebar(page);
 
-    await page.goto("/onboarding/plan");
+    await page.goto("/onboarding/tools");
 
     await expectOnboardingStep(page, 7, 7);
     await expect(page.getByText("Last step")).toBeVisible();

@@ -24,6 +24,25 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 | `playwright.config.ts` | E2E services, projects, env, sharding behavior. |
 | `playwright.pwa.config.ts` | Chrome PWA coverage: `offline.pwa.ts` attaches to a running `preview:pwa` (manual-only); `update.pwa.ts` self-provisions two builds, drives the app-update flow (incl. hidden-tab auto-apply), and runs in CI. |
 
+## Settings return navigation
+
+The app shell registers `useSettingsReturnNavigation` once. Entering settings from an app route
+captures its pathname, query, and hash in `page.state.settingsReturnMeToUrl`, including plain links
+from agent chats and emoji pickers. Settings navigation retains that origin; browser history uses
+the origin saved on the history entry.
+
+Tab-scoped session storage restores the origin after a reload or same-tab OAuth callback, including
+failed authorization. Callback URLs and connection success/error messages remain unchanged. Leaving
+settings for an app page clears the stored origin. Return destinations must be same-origin and outside
+settings. With browser storage blocked, page-state navigation still works, but reload recovery does not.
+
+The shared `ConnectionFlow` sends workspace GitHub, Linear, and Granola requests to their workspace
+integration setup pages instead of the generic connection RPC. Agent connection requests remain
+pending during that handoff; they are not recorded as failed or connected by navigation alone.
+On return, the tool refreshes reachable connections on mount so a previously cached empty list
+cannot hide the new workspace account. Completion still requires an active agent-tool connection;
+native OAuth success alone does not prove its tool link succeeded.
+
 ## Floating post reply composer
 
 `PostView` keeps one `CreateNewPostReply` editor mounted at the bottom of the pane. Its
@@ -847,14 +866,17 @@ see
   `$lib/components/onboarding/integrations/useIntegrationConnect.svelte.ts` builds the `returnTo`
   handed to `IntegrationsRPC.BeginWorkspaceIntegration`.
 - `/onboarding/**` the setup wizard. `/onboarding` redirects to `/onboarding/you`. Step routes are
-  `you`, `workspace`, `domain`, `team`, `tools`, and `plan`; `join-workspace` (invite acceptance)
+  `you`, `workspace`, `domain`, `slack`, `team`, `plan`, and `tools`; `join-workspace` (invite acceptance)
   and `join-offer` sit alongside them without being steps. The optional step routes live in the
   `(steps)` route group, whose layout mounts `ZeroInit` and `OnboardingRoleSync`; `you` and
   `workspace` render outside it, so a fresh account never opens a Zero connection before its
   workspace exists and the workspace form is not remounted mid-submit by a member appearing.
 
   `$lib/components/onboarding/steps.ts` is the single registry. Two flows read from it: the owner
-  flow normally runs all six, while `JOINER_STEPS` runs `you`, `plan`, `tools`. When auth data marks
+  flow puts Plan before Tools, as does `JOINER_STEPS` (`you`, `plan`, `tools`). Repository setup
+  opens a prefilled agent chat in a new tab, keeping onboarding open. The agent composer reads
+  the `prompt` query parameter once per new chat after its editor mounts, including after provider
+  connection, and preserves existing draft text. Provider connection remains optional. When auth data marks
   `usesPublicEmailDomain`, the owner flow omits `domain` and rebuilds the remaining five indices, so
   Workspace advances to Team and Team's Back action returns to Workspace. `resolveOnboardingFlow` picks
   `joiner` for a member whose role is not `owner`, and treats an unresolved role as `owner`. Each

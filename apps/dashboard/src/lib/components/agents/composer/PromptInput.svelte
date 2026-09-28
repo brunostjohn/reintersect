@@ -14,6 +14,7 @@
   import { createComposerAttachments } from "./composerAttachments.svelte";
   import { plainTextDoc, plainTextParagraph } from "./plainTextDoc";
   import { createAgentSlashCommands } from "./slashCommands";
+  import { usePromptFromUrl } from "./usePromptFromUrl.svelte";
 
   const LONG_TEXT_ATTACHMENT_MIN_CHARS = 20_000;
 
@@ -63,6 +64,11 @@
     scope: "agentPrompt",
     id: () => conversationId ?? core.session.chat.id,
     controller: tiptap,
+  });
+  usePromptFromUrl({
+    controller: tiptap,
+    sessionId: () => core.session.chat.id,
+    conversationId: () => conversationId,
   });
 
   const fillComposer = (text: string) => {

@@ -19,8 +19,8 @@ describe("step tables", () => {
       [2, "domain", "/onboarding/domain", "Domain"],
       [3, "slack", "/onboarding/slack", "Slack"],
       [4, "team", "/onboarding/team", "People"],
-      [5, "tools", "/onboarding/tools", "Tools"],
-      [6, "plan", "/onboarding/plan", "Plan"],
+      [5, "plan", "/onboarding/plan", "Plan"],
+      [6, "tools", "/onboarding/tools", "Tools"],
     ]);
   });
 
@@ -72,8 +72,8 @@ describe("stepsForFlow", () => {
       [1, "workspace"],
       [2, "slack"],
       [3, "team"],
-      [4, "tools"],
-      [5, "plan"],
+      [4, "plan"],
+      [5, "tools"],
     ]);
   });
 
@@ -88,8 +88,8 @@ describe("stepsForFlow", () => {
       [1, "workspace"],
       [2, "domain"],
       [3, "team"],
-      [4, "tools"],
-      [5, "plan"],
+      [4, "plan"],
+      [5, "tools"],
     ]);
   });
 
@@ -98,7 +98,7 @@ describe("stepsForFlow", () => {
       stepsForFlow("owner", { omitDomain: true, includeSlack: true, omitTeam: true }).map(
         (step) => step.slug,
       ),
-    ).toEqual(["you", "workspace", "slack", "tools", "plan"]);
+    ).toEqual(["you", "workspace", "slack", "plan", "tools"]);
   });
 
   it("keeps the joiner table whatever the owner options say", () => {
@@ -114,8 +114,8 @@ describe("optionalStepPaths", () => {
       "/onboarding/domain",
       "/onboarding/slack",
       "/onboarding/team",
-      "/onboarding/tools",
       "/onboarding/plan",
+      "/onboarding/tools",
     ]);
   });
 
@@ -147,7 +147,7 @@ describe("nextStep", () => {
   });
 
   it("stops at the last step", () => {
-    expect(nextStep(OWNER_STEPS, "plan")).toEqual(Option.none());
+    expect(nextStep(OWNER_STEPS, "tools")).toEqual(Option.none());
     expect(nextStep(JOINER_STEPS, "tools")).toEqual(Option.none());
   });
 
@@ -158,7 +158,7 @@ describe("nextStep", () => {
 
 describe("previousStep", () => {
   it("walks backward through the flow", () => {
-    expect(previousStep(OWNER_STEPS, "plan")).toEqual(Option.some(OWNER_STEPS[5]));
+    expect(previousStep(OWNER_STEPS, "tools")).toEqual(Option.some(OWNER_STEPS[5]));
     expect(previousStep(JOINER_STEPS, "tools")).toEqual(Option.some(JOINER_STEPS[1]));
   });
 
