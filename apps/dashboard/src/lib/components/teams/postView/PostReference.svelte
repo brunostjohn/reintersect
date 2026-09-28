@@ -62,9 +62,9 @@
   );
   const authorName = $derived(author?.name ?? m.circles_reference_unknown_author());
   const authorImageUrl = $derived(
-    author?.kind === "app"
-      ? appAvatarUrl(author.avatar, toolkitLogoUrl)
-      : wrapApollo(author?.user?.image),
+    author === null || author.kind === "member"
+      ? wrapApollo(author?.user?.image)
+      : appAvatarUrl(author.avatar, toolkitLogoUrl),
   );
   const authorImageSrcset = $derived(
     author?.kind === "member"

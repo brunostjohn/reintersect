@@ -1,9 +1,9 @@
 import { Headers as EffectHeaders, HttpClient } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
+import { uploadOrgImageBytes } from "@reintersect/effect/services";
 import { Duration, Effect, Option } from "effect";
 import { scheduleImageTransform } from "#imageTransforms";
-import { uploadOrgImageBytes } from "#utils";
 
 export const DOMAIN_LOGO_TIMEOUT = Duration.seconds(3);
 export const MIN_DOMAIN_LOGO_BYTES = 1024;

@@ -1,5 +1,6 @@
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
+import { UNKNOWN_MEMBER_NAME } from "#utils/userDisplayName";
 import {
   ActorAvatar,
   actorDisplayName,
@@ -212,5 +213,34 @@ describe("appStreamAvatar", () => {
       appStreamAvatar({ avatarKey: "  ", avatarUrl: "", avatarToolkitSlug: " github " }),
     ).toStrictEqual(Option.some(ActorAvatar.Toolkit({ slug: "github" })));
     expect(appStreamAvatar({ avatarKey: null, avatarUrl: undefined })).toStrictEqual(Option.none());
+  });
+});
+
+describe("actorIdentity for imported people", () => {
+  it("uses the display name and the re-hosted picture without a member or a stream", () => {
+    const identity = actorIdentity({
+      id: "actor-imported",
+      kind: "imported",
+      displayName: "  Ada Lovelace ",
+      avatarUrl: "https://cdn.example.test/ada.png",
+    });
+
+    expect(identity).toMatchObject({
+      kind: "imported",
+      name: "Ada Lovelace",
+      firstName: "Ada Lovelace",
+    });
+    expect(identity.memberId).toStrictEqual(Option.none());
+    expect(identity.appStream).toStrictEqual(Option.none());
+    expect(identity.avatar).toStrictEqual(
+      Option.some(ActorAvatar.Url({ url: "https://cdn.example.test/ada.png" })),
+    );
+    expect(hasActorIdentitySource({ id: "actor-imported", kind: "imported" })).toBe(true);
+  });
+
+  it("falls back to the unknown member name without a display name", () => {
+    expect(actorIdentity({ id: "actor-blank", kind: "imported", displayName: "  " }).name).toBe(
+      UNKNOWN_MEMBER_NAME,
+    );
   });
 });

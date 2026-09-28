@@ -48,7 +48,7 @@ describe("post entries with quotes", () => {
               authorId: BRUNO_MEMBER_ID,
               content: quotedDoc("reply", ALL_HANDS_MENTION_VISUAL_COMMENT_ID),
               createdAt: WRITTEN_AT,
-              author: { kind: "member" },
+              author: { kind: "member", displayName: null },
             },
           },
           postId: DECISION_DEMO_POST_ID,
@@ -76,7 +76,7 @@ describe("post entries with quotes", () => {
             content: quotedDoc("post", ALL_HANDS_LAUNCH_RETRO_POST_ID),
             createdAt: WRITTEN_AT,
             title: { type: "doc", content: [paragraph("Copy freeze")] },
-            author: { kind: "member" },
+            author: { kind: "member", displayName: null },
           },
         });
 

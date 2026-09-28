@@ -210,6 +210,37 @@ describe("MemoryScheduling", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("keys each Slack memory seed step by its progress and restart", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* MemoryScheduling;
+      const scheduled = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleSlackImportMemory({ importId: "import-1", unitsDone: 0 });
+      yield* scheduling.scheduleSlackImportMemory({
+        importId: "import-1",
+        restartKey: "sweep-5",
+        startedAtMs: 5,
+        unitsDone: 20,
+      });
+      const jobs = yield* scheduled.getScheduledJobs;
+
+      expect(
+        jobs.map(({ idempotencyKey, jobId, payload }) => ({ idempotencyKey, jobId, payload })),
+      ).toEqual([
+        {
+          idempotencyKey: "slack-import-memory-import-1-0",
+          jobId: "seed-slack-import-memory",
+          payload: { importId: "import-1", startedAtMs: undefined },
+        },
+        {
+          idempotencyKey: "slack-import-memory-import-1-20-sweep-5",
+          jobId: "seed-slack-import-memory",
+          payload: { importId: "import-1", startedAtMs: 5 },
+        },
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("starts a backfill run on the decisions phase", () =>
     Effect.gen(function* () {
       const scheduling = yield* MemoryScheduling;

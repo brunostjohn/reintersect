@@ -48,6 +48,7 @@
     "@better-auth/sso": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@better-fetch/fetch": "catalog:",
+    "@reintersect/slack-export": "workspace:*",
     "better-auth": "catalog:",
     "better-call": "catalog:"
   },

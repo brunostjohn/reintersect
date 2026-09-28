@@ -361,11 +361,14 @@ test.describe("Mobile keyboard typing stability", () => {
           await expect(reply).toBeVisible();
           await expect(page.getByTestId("mobile-app-header")).toHaveCSS("padding-top", "47px");
           await expect(page.locator("#main-content")).toHaveCSS("padding-top", "103px");
-          await page.getByRole("button", { name: "Toggle Sidebar", exact: true }).click();
+          const sidebarTrigger = page.getByRole("button", { name: "Toggle Sidebar", exact: true });
+          await sidebarTrigger.click();
           await expect(
             page.locator('[data-sidebar="sidebar"][data-mobile="true"] > div').last(),
           ).toHaveCSS("padding-top", "47px");
           await page.keyboard.press("Escape");
+          await expect(page.locator('[data-sidebar="sidebar"][data-mobile="true"]')).toHaveCount(0);
+          await expect(sidebarTrigger).toBeFocused();
           await expect(reply.locator("..")).toHaveCSS("padding-bottom", "34px");
           await reply.getByRole("textbox").tap();
           await openKeyboard(page);

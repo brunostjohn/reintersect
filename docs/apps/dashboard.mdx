@@ -1001,6 +1001,13 @@ the host's favicon from the hit's `faviconId` and `faviconKey`, else a globe, th
 picking one opens the page in a new tab through `openUrlInNewContext`, closes the palette, and
 records the pick with `type: "link"`.
 
+Everything also federates `slackMessages` (weight 0.8) with no category of its own. A
+`SlackMessageRow` shows the archive icon, the message as a one-line highlighted title, and
+`#channel · Author · date · circle`, plus `Opened as a conversation` once the thread was promoted.
+Picking one opens `/circles/<slug>/slack#message-<id>` and captures `slack_archive_opened` with
+`source: "search"`; a promoted thread opens its Conversation instead and is recorded as a `post`
+pick. See [Search](/architecture/search) for the index.
+
 File rows show the caption, the cropped extracted-text excerpt, or the file type as their second line,
 followed by the circle name or "Agent chat". An image hit's 32 px thumbnail is the 320 px `webp`
 variant rung (`attachmentThumbUrl`) on the authed asset route; the index's `thumbnailUrl` is only

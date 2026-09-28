@@ -23,6 +23,7 @@ import type {
   MembersIndexDocument,
   MemoriesIndexDocument,
   PostsIndexDocument,
+  SlackMessagesIndexDocument,
 } from "#types/index";
 import {
   Context,
@@ -62,6 +63,7 @@ export class MeilisearchTest extends Context.Tag("@reintersect/effect/testFixtur
       MeilisearchTestIndexDocuments<AgentConversationsIndexDocument>
     >;
     getLinks: Effect.Effect<MeilisearchTestIndexDocuments<LinksIndexDocument>>;
+    getSlackMessages: Effect.Effect<MeilisearchTestIndexDocuments<SlackMessagesIndexDocument>>;
     getWaitedTaskUids: Effect.Effect<number[]>;
     getWaitedTaskTimeouts: Effect.Effect<Array<Duration.DurationInput | undefined>>;
     getDocumentIds: (indexName: MeiliIndexName) => Effect.Effect<ReadonlyArray<string>>;
@@ -115,6 +117,7 @@ const MeilisearchTestStateLive = Layer.effect(
     const agentConversations =
       createMeilisearchTestIndexDocuments<AgentConversationsIndexDocument>();
     const links = createMeilisearchTestIndexDocuments<LinksIndexDocument>();
+    const slackMessages = createMeilisearchTestIndexDocuments<SlackMessagesIndexDocument>();
     const waitedTaskUids: number[] = [];
     const waitedTaskTimeouts: Array<Duration.DurationInput | undefined> = [];
     const documentIds = yield* Ref.make(
@@ -131,6 +134,7 @@ const MeilisearchTestStateLive = Layer.effect(
         emptyDocumentIdsEntry("agentMessages"),
         emptyDocumentIdsEntry("agentConversations"),
         emptyDocumentIdsEntry("links"),
+        emptyDocumentIdsEntry("slackMessages"),
       ),
     );
     const searchRequests = yield* Ref.make<ReadonlyArray<MultiSearchQuery>>([]);
@@ -189,6 +193,7 @@ const MeilisearchTestStateLive = Layer.effect(
       getAgentMessages: Effect.succeed(agentMessages),
       getAgentConversations: Effect.succeed(agentConversations),
       getLinks: Effect.succeed(links),
+      getSlackMessages: Effect.succeed(slackMessages),
       getWaitedTaskUids: Effect.succeed(waitedTaskUids),
       getWaitedTaskTimeouts: Effect.succeed(waitedTaskTimeouts),
       getDocumentIds,
@@ -367,6 +372,11 @@ const MeilisearchTestService = Layer.effect(
       links: createMeilisearchTestIndexEffects({
         getDocs: meili.getLinks,
         indexName: "links",
+        state,
+      }),
+      slackMessages: createMeilisearchTestIndexEffects({
+        getDocs: meili.getSlackMessages,
+        indexName: "slackMessages",
         state,
       }),
     };

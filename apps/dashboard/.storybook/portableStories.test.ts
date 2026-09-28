@@ -22,10 +22,49 @@ import * as shareConversationPopover from "$lib/components/agents/sharing/ShareC
 import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
 import * as identity from "$lib/components/identity/Identity.stories.svelte";
 import * as notificationItem from "$lib/components/notifications/NotificationItem.stories.svelte";
+import * as onboardingFlows from "$lib/components/onboarding/story/OnboardingFlow.stories.svelte";
 import * as commandPalette from "$lib/components/palette/CommandPalette.stories.svelte";
 import * as fileThumb from "$lib/components/palette/FileThumb.stories.svelte";
 import * as paletteRow from "$lib/components/palette/PaletteRow.stories.svelte";
 import * as reactionChip from "$lib/components/reactions/ReactionChip.stories.svelte";
+import * as archiveDaySeparator from "$lib/components/slackArchive/ArchiveDaySeparator.stories.svelte";
+import * as archiveFeed from "$lib/components/slackArchive/ArchiveFeed.stories.svelte";
+import * as archiveFileCard from "$lib/components/slackArchive/ArchiveFileCard.stories.svelte";
+import * as archiveMessageRow from "$lib/components/slackArchive/ArchiveMessageRow.stories.svelte";
+import * as archiveReactions from "$lib/components/slackArchive/ArchiveReactions.stories.svelte";
+import * as archiveRowSkeleton from "$lib/components/slackArchive/ArchiveRowSkeleton.stories.svelte";
+import * as archiveThreadReplies from "$lib/components/slackArchive/ArchiveThreadReplies.stories.svelte";
+import * as archiveToolbar from "$lib/components/slackArchive/ArchiveToolbar.stories.svelte";
+import * as jumpToDate from "$lib/components/slackArchive/JumpToDate.stories.svelte";
+import * as slackArchiveEntry from "$lib/components/slackArchive/SlackArchiveEntry.stories.svelte";
+import * as slackArchiveHeaderEntry from "$lib/components/slackArchive/SlackArchiveHeaderEntry.stories.svelte";
+import * as slackOriginLine from "$lib/components/slackArchive/SlackOriginLine.stories.svelte";
+import * as announcePanel from "$lib/components/slackImport/announce/AnnouncePanel.stories.svelte";
+import * as channelChip from "$lib/components/slackImport/circles/ChannelChip.stories.svelte";
+import * as circlesPanel from "$lib/components/slackImport/circles/CirclesPanel.stories.svelte";
+import * as foldedChannels from "$lib/components/slackImport/circles/FoldedChannels.stories.svelte";
+import * as generalCircleCard from "$lib/components/slackImport/circles/GeneralCircleCard.stories.svelte";
+import * as proposedCircleCard from "$lib/components/slackImport/circles/ProposedCircleCard.stories.svelte";
+import * as skippedChannels from "$lib/components/slackImport/circles/SkippedChannels.stories.svelte";
+import * as connectPanel from "$lib/components/slackImport/connect/ConnectPanel.stories.svelte";
+import * as readScopeList from "$lib/components/slackImport/connect/ReadScopeList.stories.svelte";
+import * as snapshotWorking from "$lib/components/slackImport/connect/SnapshotWorking.stories.svelte";
+import * as cantBringList from "$lib/components/slackImport/extras/CantBringList.stories.svelte";
+import * as extrasPanel from "$lib/components/slackImport/extras/ExtrasPanel.stories.svelte";
+import * as exportInstructions from "$lib/components/slackImport/handoff/ExportInstructions.stories.svelte";
+import * as handoffPanel from "$lib/components/slackImport/handoff/HandoffPanel.stories.svelte";
+import * as homeCardDone from "$lib/components/slackImport/home/HomeCardDone.stories.svelte";
+import * as homeCardFailed from "$lib/components/slackImport/home/HomeCardFailed.stories.svelte";
+import * as homeCardProgress from "$lib/components/slackImport/home/HomeCardProgress.stories.svelte";
+import * as slackImportHomeCard from "$lib/components/slackImport/home/SlackImportHomeCard.stories.svelte";
+import * as peoplePanel from "$lib/components/slackImport/people/PeoplePanel.stories.svelte";
+import * as peopleToolbar from "$lib/components/slackImport/people/PeopleToolbar.stories.svelte";
+import * as personRow from "$lib/components/slackImport/people/PersonRow.stories.svelte";
+import * as slackImportSettingsEntry from "$lib/components/slackImport/settings/SlackImportSettingsEntry.stories.svelte";
+import * as slackImportFlows from "$lib/components/slackImport/story/SlackImportFlow.stories.svelte";
+import * as exportDropZone from "$lib/components/slackImport/upload/ExportDropZone.stories.svelte";
+import * as exportPartRow from "$lib/components/slackImport/upload/ExportPartRow.stories.svelte";
+import * as slackWizardProgress from "$lib/components/slackImport/wizard/SlackWizardProgress.stories.svelte";
 import * as circleDialog from "$lib/components/teams/addMembersDialog/CircleAddMembersDialog.stories.svelte";
 import * as existingMembers from "$lib/components/teams/addMembersDialog/ExistingMembersList.stories.svelte";
 import * as memberSearch from "$lib/components/teams/addMembersDialog/MemberSearchInput.stories.svelte";
@@ -83,6 +122,7 @@ vi.mock("$lib/posthog", () => ({
     _isIdentified: () => false,
     getFeatureFlagResult: () => undefined,
     onFeatureFlags: () => () => undefined,
+    capture: () => undefined,
   },
 }));
 
@@ -176,6 +216,45 @@ const modules = {
   avatarWrapper,
   orgAvatarWrapper,
   rowAvatar,
+  archiveDaySeparator,
+  archiveFeed,
+  archiveFileCard,
+  archiveMessageRow,
+  archiveReactions,
+  archiveRowSkeleton,
+  archiveThreadReplies,
+  archiveToolbar,
+  jumpToDate,
+  slackOriginLine,
+  announcePanel,
+  channelChip,
+  circlesPanel,
+  foldedChannels,
+  generalCircleCard,
+  proposedCircleCard,
+  skippedChannels,
+  connectPanel,
+  readScopeList,
+  snapshotWorking,
+  cantBringList,
+  extrasPanel,
+  exportInstructions,
+  handoffPanel,
+  homeCardDone,
+  homeCardFailed,
+  homeCardProgress,
+  slackImportHomeCard,
+  peoplePanel,
+  peopleToolbar,
+  personRow,
+  slackImportSettingsEntry,
+  exportDropZone,
+  exportPartRow,
+  slackWizardProgress,
+  slackArchiveEntry,
+  slackArchiveHeaderEntry,
+  slackImportFlows,
+  onboardingFlows,
 } as unknown as Record<string, Parameters<typeof composeStories>[0]>;
 
 const composed = Object.fromEntries(

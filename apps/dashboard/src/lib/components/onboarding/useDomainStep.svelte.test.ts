@@ -168,20 +168,6 @@ describe("useDomainStep", () => {
     cleanup();
   });
 
-  it("reports the claim without an automatic join when the toggle is off", () => {
-    const { cleanup, store } = createStep();
-
-    store.autoJoin = false;
-    store.claim();
-    flushSync();
-
-    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("onboarding_domain_claimed", {
-      auto_join: false,
-    });
-
-    cleanup();
-  });
-
   it("reports why a claim was turned down", () => {
     mocks.claimError = {
       _tag: "EffectQueryFailure",

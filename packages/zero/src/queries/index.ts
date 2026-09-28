@@ -24,6 +24,8 @@ import { postDraftQueries } from "#queries/postDrafts";
 import { postQueries } from "#queries/posts";
 import { referenceContextQueries } from "#queries/referenceContexts";
 import { repliesQueries } from "#queries/replies";
+import { slackArchiveQueries } from "#queries/slackArchive";
+import { slackImportQueries } from "#queries/slackImports";
 import { teamBookmarkQueries } from "#queries/teamBookmarks";
 import { videoAssetQueries, videoMomentReactionQueries } from "#queries/videos";
 
@@ -58,7 +60,11 @@ export const queries = defineQueries({
   memories: memoryQueries,
   videoAssets: videoAssetQueries,
   videoMomentReactions: videoMomentReactionQueries,
+  slackArchive: slackArchiveQueries,
+  slackImports: slackImportQueries,
 });
+
+export { SLACK_THREAD_REPLY_LIMIT } from "#queries/slackArchive";
 
 export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 30;
 export const AGENT_CONVERSATIONS_PAGE_SIZE = 50;
@@ -69,6 +75,7 @@ export const CIRCLE_FEED_MOBILE_PAGE_SIZE = 15;
 export const CONVERSATION_EVENTS_PAGE_SIZE = 50;
 export const DM_MESSAGES_PAGE_SIZE = 100;
 export const NOTIFICATIONS_PAGE_SIZE = 100;
+export const SLACK_ARCHIVE_PAGE_SIZE = 50;
 
 type ConversationEventPageQuery = typeof queries.events.conversationEvents;
 type ConversationEventPageQueryOptions = Parameters<ConversationEventPageQuery>[0];
@@ -250,3 +257,12 @@ export const getInitialNotificationsPageQuery = () =>
     limit: NOTIFICATIONS_PAGE_SIZE,
     start: null,
   });
+
+export const getSlackArchivePageQuery = ({
+  circleSlug,
+  slackChannelIds,
+  dir,
+  limit,
+  start,
+}: Parameters<typeof queries.slackArchive.feed>[0]) =>
+  queries.slackArchive.feed({ circleSlug, slackChannelIds, dir, limit, start });

@@ -37,6 +37,7 @@ describe("CATEGORIES", () => {
         "assets",
         "assetParts",
         "links",
+        "slackMessages",
       ],
       conversations: ["posts", "comments"],
       people: ["members"],
@@ -104,6 +105,16 @@ describe("categoryIncludesKind", () => {
     expect(categoryIncludesKind("everything", "askAgent")).toBe(true);
     expect(categoryIncludesKind("everything", "agentConversation")).toBe(true);
     expect(categoryIncludesKind("everything", "link")).toBe(true);
+    expect(categoryIncludesKind("everything", "slackMessage")).toBe(true);
+  });
+
+  it("keeps Slack messages out of every filtered category", () => {
+    const filtered = CATEGORIES.filter((category) => category.id !== "everything");
+
+    expect(filtered.some((category) => category.kinds.includes("slackMessage"))).toBe(false);
+    expect(filtered.some((category) => category.meiliIndexes.includes("slackMessages"))).toBe(
+      false,
+    );
   });
 
   it("scopes single categories to their kind", () => {
@@ -136,6 +147,7 @@ describe("paletteIndexesFor", () => {
       "assets",
       "assetParts",
       "links",
+      "slackMessages",
     ]);
     expect(paletteIndexesFor("everything", { memoryExtras: true })).toEqual(
       paletteIndexesFor("everything", { memoryExtras: false }),

@@ -1,6 +1,6 @@
 <script lang="ts" generics="T extends string">
   import type { Component } from "svelte";
-  import { COMPACT_MENU_CONTENT_CLASS, cn, Select } from "@reintersect/ui";
+  import { Select } from "@reintersect/ui";
 
   interface PreferenceOption {
     value: T;
@@ -17,9 +17,6 @@
   }
 
   const { label, description, value, options, onChange }: Props = $props();
-
-  const ITEM_CLASS =
-    "rounded-lg py-1.5 pl-8 pr-2 text-xs font-normal leading-5 text-primary transition-colors data-[highlighted]:bg-muted/50 data-[highlighted]:text-primary max-md:min-h-10 max-md:py-2.5 max-md:text-base [&_svg]:size-3.5 max-md:[&_svg]:size-5";
 
   const selectedOption = $derived(options.find((option) => option.value === value));
 
@@ -49,9 +46,9 @@
           <span>{selectedOption?.label}</span>
         </div>
       </Select.Trigger>
-      <Select.Content class={cn(COMPACT_MENU_CONTENT_CLASS, "min-w-44 p-0")}>
+      <Select.Content class="min-w-44">
         {#each options as option (option.value)}
-          <Select.Item value={option.value} class={ITEM_CLASS}>
+          <Select.Item value={option.value}>
             <div class="flex items-center gap-2">
               {#if option.icon}
                 <option.icon strokeWidth={1.75} />

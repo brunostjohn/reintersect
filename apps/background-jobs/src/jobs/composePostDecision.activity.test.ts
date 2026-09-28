@@ -102,6 +102,7 @@ const fixtureLayers = Layer.mergeAll(
     scheduleMemoryReinforcement: () => Effect.void,
     scheduleMemoryClarification: () => Effect.void,
     scheduleDerivedPostLinks: () => Effect.void,
+    scheduleSlackImportMemory: () => Effect.void,
   }),
   OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
     Layer.provide(FetchHttpClient.layer),

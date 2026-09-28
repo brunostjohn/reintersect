@@ -5,6 +5,7 @@
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { queries } from "@reintersect/zero";
+  import SlackArchiveHeaderEntry from "$lib/components/slackArchive/SlackArchiveHeaderEntry.svelte";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
   import CircleBookmarks from "$lib/components/teams/bookmarks/CircleBookmarks.svelte";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
@@ -27,6 +28,7 @@
 </script>
 
 <aside class="hidden xl:col-start-2 xl:row-start-1 xl:block">
+  <SlackArchiveHeaderEntry {slug} placement="sidebar" class="-mt-1 mb-5" />
   <CircleBookmarks {teamId} rows={bookmarks} canManage={canManageBookmarks} />
   <p class="mb-3 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
     {m.common_labels_members()}

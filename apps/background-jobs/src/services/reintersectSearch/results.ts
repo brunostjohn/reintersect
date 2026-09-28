@@ -18,6 +18,7 @@ import { activeCircleWhere } from "#services/reintersectSearch/access";
 import { collapseFileHits, fileIdOfHit } from "#services/reintersectSearch/fileHits";
 import { makeFileResultHydrator } from "#services/reintersectSearch/fileResults";
 import { byId, circleContext, excerpt } from "#services/reintersectSearch/format";
+import { makeSlackMessageResultHydrator } from "#services/reintersectSearch/slackMessageResults";
 
 const FormattedHit = Schema.Struct({
   caption: Schema.optional(Schema.String),
@@ -28,6 +29,7 @@ const FormattedHit = Schema.Struct({
   summary: Schema.optional(Schema.String),
   summaryWithoutMarkdown: Schema.optional(Schema.String),
   text: Schema.optional(Schema.String),
+  threadText: Schema.optional(Schema.String),
 });
 
 const IndexedSearchHit = Schema.Struct({
@@ -52,6 +54,8 @@ const IndexedSearchHit = Schema.Struct({
   summary: Schema.optional(Schema.String),
   summaryWithoutMarkdown: Schema.optional(Schema.String),
   teamId: Schema.optional(Schema.String),
+  text: Schema.optional(Schema.String),
+  threadText: Schema.optional(Schema.String),
   title: Schema.optional(Schema.String),
   titleWithoutMarkdown: Schema.optional(Schema.String),
   _federation: Schema.Struct({
@@ -81,67 +85,70 @@ const idsForIndex = (hits: ReadonlyArray<IndexedSearchHit>, indexUid: string) =>
 
 export const makeSearchResultHydrator = (db: PrismaService) => {
   const hydrateFiles = makeFileResultHydrator(db);
+  const hydrateSlackMessages = makeSlackMessageResultHydrator(db);
 
   return Effect.fn("ai.reintersectSearch.hydrate")(function* ({
     circles,
     hits,
     subject,
   }: HydrateSearchResultsOptions) {
-    const [conversations, decisions, people, replies, filesById] = yield* Effect.all([
-      db.teamMessageBoardPost.findMany({
-        where: {
-          id: { in: idsForIndex(hits, "posts") },
-          team: activeCircleWhere(subject),
-        },
-        select: {
-          id: true,
-          createdAt: true,
-          teamId: true,
-          author: { select: ACTOR_IDENTITY_SELECT },
-        },
-      }),
-      db.teamMessageBoardPostDecision.findMany({
-        where: {
-          currentForPost: { isNot: null },
-          id: { in: idsForIndex(hits, "decisions") },
-          post: { team: activeCircleWhere(subject) },
-        },
-        select: {
-          id: true,
-          createdAt: true,
-          postId: true,
-          summaryText: true,
-          titleText: true,
-          post: { select: { teamId: true } },
-        },
-      }),
-      db.member.findMany({
-        where: {
-          id: { in: idsForIndex(hits, "members") },
-          deactivated: false,
-          organizationId: subject.orgId,
-        },
-        select: {
-          id: true,
-          subtitle: true,
-          user: { select: { firstName: true, lastName: true, name: true } },
-        },
-      }),
-      db.teamMessageBoardPostComment.findMany({
-        where: {
-          id: { in: idsForIndex(hits, "comments") },
-          post: { team: activeCircleWhere(subject) },
-        },
-        select: {
-          id: true,
-          createdAt: true,
-          author: { select: ACTOR_IDENTITY_SELECT },
-          post: { select: { id: true, teamId: true, title: true } },
-          repliesToId: true,
-        },
-      }),
-      hydrateFiles({ circles, hits, subject }),
-    ]);
+    const [conversations, decisions, people, replies, filesById, slackMessagesById] =
+      yield* Effect.all([
+        db.teamMessageBoardPost.findMany({
+          where: {
+            id: { in: idsForIndex(hits, "posts") },
+            team: activeCircleWhere(subject),
+          },
+          select: {
+            id: true,
+            createdAt: true,
+            teamId: true,
+            author: { select: ACTOR_IDENTITY_SELECT },
+          },
+        }),
+        db.teamMessageBoardPostDecision.findMany({
+          where: {
+            currentForPost: { isNot: null },
+            id: { in: idsForIndex(hits, "decisions") },
+            post: { team: activeCircleWhere(subject) },
+          },
+          select: {
+            id: true,
+            createdAt: true,
+            postId: true,
+            summaryText: true,
+            titleText: true,
+            post: { select: { teamId: true } },
+          },
+        }),
+        db.member.findMany({
+          where: {
+            id: { in: idsForIndex(hits, "members") },
+            deactivated: false,
+            organizationId: subject.orgId,
+          },
+          select: {
+            id: true,
+            subtitle: true,
+            user: { select: { firstName: true, lastName: true, name: true } },
+          },
+        }),
+        db.teamMessageBoardPostComment.findMany({
+          where: {
+            id: { in: idsForIndex(hits, "comments") },
+            post: { team: activeCircleWhere(subject) },
+          },
+          select: {
+            id: true,
+            createdAt: true,
+            author: { select: ACTOR_IDENTITY_SELECT },
+            post: { select: { id: true, teamId: true, title: true } },
+            repliesToId: true,
+          },
+        }),
+        hydrateFiles({ circles, hits, subject }),
+        hydrateSlackMessages({ circles, hits, subject }),
+      ]);
 
     const resolvedReplies = yield* Effect.forEach(replies, (reply) =>
       convertToPlainText("title", reply.post.title as JSONContent).pipe(
@@ -282,6 +289,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
                 })),
               ),
             ),
+            Match.when("slackMessages", () => HashMap.get(slackMessagesById, hit.id)),
             Match.whenOr("assets", "assetParts", () =>
               Option.flatMap(fileIdOfHit(hit), (id) => HashMap.get(filesById, id)),
             ),

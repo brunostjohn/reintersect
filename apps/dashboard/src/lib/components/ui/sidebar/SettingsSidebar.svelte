@@ -7,6 +7,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { useSlackImportFlag } from "$lib/components/slackImport/useSlackImportFlag.svelte";
   import {
     getSettingsNavigation,
     navigateWithinSettings,
@@ -32,6 +33,8 @@
     () => ({ inDevValue: true, fallbackValue: false }),
   );
 
+  const slackImportFlag = useSlackImportFlag();
+
   const settingsGroups = $derived(
     getSettingsNavigation({
       isAdminOrOwner,
@@ -39,6 +42,7 @@
       memberCircles: memberCircles.current,
       pendingInvitesCount,
       hasAgentsFeatureFlag: agentsFlag.flagValue,
+      hasSlackImportFeatureFlag: slackImportFlag.flagValue,
       agentsLabel: agentNoun.titlePlural,
     }),
   );

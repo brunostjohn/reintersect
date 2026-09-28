@@ -1,9 +1,16 @@
 import { m } from "@reintersect/copy/messages";
-import { Array, Option } from "effect";
+import { Array, Match, Option } from "effect";
 
 export type OnboardingFlow = "owner" | "joiner";
 
-export type OnboardingStepSlug = "you" | "workspace" | "domain" | "team" | "tools" | "plan";
+export type OnboardingStepSlug =
+  | "you"
+  | "workspace"
+  | "domain"
+  | "slack"
+  | "team"
+  | "tools"
+  | "plan";
 
 export type OnboardingStepPath = `/onboarding/${OnboardingStepSlug}`;
 
@@ -36,16 +43,13 @@ const OWNER_STEP_DEFINITIONS = [
   { slug: "you", label: m.onboarding_step_label_you(), required: true },
   { slug: "workspace", label: m.common_labels_workspace(), required: true },
   { slug: "domain", label: m.onboarding_step_label_domain() },
+  { slug: "slack", label: m.onboarding_step_label_slack() },
   { slug: "team", label: m.common_labels_people() },
   { slug: "tools", label: m.onboarding_step_label_tools() },
   { slug: "plan", label: m.onboarding_step_label_plan() },
 ] as const satisfies readonly OnboardingStepDefinition[];
 
 export const OWNER_STEPS: readonly OnboardingStep[] = buildSteps(OWNER_STEP_DEFINITIONS);
-
-const OWNER_STEPS_WITHOUT_DOMAIN: readonly OnboardingStep[] = buildSteps(
-  Array.filter(OWNER_STEP_DEFINITIONS, (step) => step.slug !== "domain"),
-);
 
 export const JOINER_STEPS: readonly OnboardingStep[] = buildSteps([
   { slug: "you", label: m.onboarding_step_label_you(), required: true },
@@ -56,10 +60,30 @@ export const JOINER_STEPS: readonly OnboardingStep[] = buildSteps([
 export const resolveOnboardingFlow = (role: OnboardingMemberRole | undefined): OnboardingFlow =>
   role === undefined || role === "owner" ? "owner" : "joiner";
 
-export const stepsForFlow = (flow: OnboardingFlow, omitDomain = false) => {
+export interface OwnerStepOptions {
+  readonly omitDomain: boolean;
+  readonly includeSlack: boolean;
+  readonly omitTeam: boolean;
+}
+
+const ownerStepIncluded = (slug: OnboardingStepSlug, options: OwnerStepOptions) =>
+  Match.value(slug).pipe(
+    Match.when("slack", () => options.includeSlack),
+    Match.when("domain", () => !options.omitDomain),
+    Match.when("team", () => !options.omitTeam),
+    Match.orElse(() => true),
+  );
+
+export const stepsForFlow = (flow: OnboardingFlow, options: OwnerStepOptions) => {
   if (flow === "joiner") return JOINER_STEPS;
 
-  return omitDomain ? OWNER_STEPS_WITHOUT_DOMAIN : OWNER_STEPS;
+  const definitions = Array.filter(OWNER_STEP_DEFINITIONS, (step) =>
+    ownerStepIncluded(step.slug, options),
+  );
+
+  return definitions.length === OWNER_STEP_DEFINITIONS.length
+    ? OWNER_STEPS
+    : buildSteps(definitions);
 };
 
 export const optionalStepPaths = (steps: readonly OnboardingStep[]) =>

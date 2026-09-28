@@ -35,6 +35,7 @@ const config: StorybookConfig = {
               "$lib/authClient": join(import.meta.dirname, "authClient.ts"),
             },
           },
+          server: { fs: { allow: [join(import.meta.dirname, "..", "..", "..")] } },
         }),
         configResolved: (resolvedConfig) => {
           resolvedConfig.optimizeDeps.entries = [

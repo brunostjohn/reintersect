@@ -1,3 +1,5 @@
+export * from "./indexSlackArchive";
+export * from "./indexSlackImportConversations";
 export * from "./reindexAgentConversationsInMeilisearch";
 export * from "./reindexAgentMessagesInMeilisearch";
 export * from "./reindexAssetsInMeilisearch";
@@ -9,6 +11,7 @@ export * from "./reindexLinksInMeilisearch";
 export * from "./reindexMembersInMeilisearch";
 export * from "./reindexMemoriesInMeilisearch";
 export * from "./reindexPostsInMeilisearch";
+export * from "./reindexSlackMessagesInMeilisearch";
 export * from "./syncAgentConversationMessagesToMeilisearch";
 export * from "./syncAssetToMeilisearch";
 export * from "./syncCircleToMeilisearch";

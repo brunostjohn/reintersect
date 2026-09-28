@@ -88,6 +88,27 @@ const SearchResult = Schema.Union(
     url: Schema.String,
   }),
   Schema.Struct({
+    kind: Schema.Literal("slackMessage"),
+    authorName: Schema.String,
+    channelName: Schema.String.annotations({
+      description: "The Slack channel the message was imported from, without the leading #.",
+    }),
+    circle: CircleContext,
+    conversationId: Schema.optional(Schema.String).annotations({
+      description:
+        "Set when the Slack thread was opened as a Reintersect conversation; read it with GetConversation.",
+    }),
+    createdAt: Schema.Date,
+    excerpt: Schema.String,
+    id: Schema.String,
+    messageKind: Schema.Literal("message", "threadParent", "threadReply", "broadcast").annotations({
+      description:
+        "message is a standalone channel message, threadParent starts a thread (its excerpt may include replies), threadReply and broadcast are replies in a thread.",
+    }),
+    replyCount: Schema.Number,
+    url: Schema.String,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("reply"),
     authorName: Schema.String,
     circle: CircleContext,
@@ -131,14 +152,14 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
       ReintersectSearchKind.pipe(
         Schema.annotations({
           description:
-            "One result kind to include: circle, conversation, decision, file, person, or reply.",
+            "One result kind to include: circle, conversation, decision, file, person, reply, or slackMessage.",
         }),
       ),
     ).pipe(
-      Schema.maxItems(6),
+      Schema.maxItems(7),
       Schema.annotations({
         description:
-          "Optional result kinds. Omit to search conversations, replies, decisions, files, circles, and people together.",
+          "Optional result kinds. Omit to search conversations, replies, decisions, files, circles, people, and imported Slack messages together.",
       }),
       Schema.optional,
     ),
@@ -161,7 +182,7 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
     ),
   },
   description:
-    "Search accessible conversations, replies, decisions, files, circles, and people in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. File results are images, PDFs, documents, text files, and videos attached to conversations, replies, or agent chats, matched by caption, OCR, extracted text, or transcript; read one by passing its id as assetId to ViewAsset. File results may name the page, sheet, slide, section, or video transcript segment that matched in part; ViewAsset with that range reads it (page or slide with its number, sheet or section with its label, a segment with fromSeconds at its start). Use this first when the user describes a topic or name instead of providing an exact ID.",
+    "Search accessible conversations, replies, decisions, files, circles, people, and imported Slack messages in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. File results are images, PDFs, documents, text files, and videos attached to conversations, replies, or agent chats, matched by caption, OCR, extracted text, or transcript; read one by passing its id as assetId to ViewAsset. File results may name the page, sheet, slide, section, or video transcript segment that matched in part; ViewAsset with that range reads it (page or slide with its number, sheet or section with its label, a segment with fromSeconds at its start). Slack message results come from a circle's imported Slack archive: quote the excerpt with its channel, author, and date, and when conversationId is present open that conversation with GetConversation for the full thread. Use this first when the user describes a topic or name instead of providing an exact ID.",
   dependencies: [CurrentUser, ReintersectSearch],
   success: Schema.Struct({
     hasMore: Schema.Boolean,

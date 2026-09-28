@@ -1,0 +1,183 @@
+import { describe, expect, it } from "@effect/vitest";
+import { BackgroundJobsTest, BackgroundJobsTestLayer } from "@reintersect/background-jobs/test";
+import { PrismaService } from "@reintersect/database";
+import {
+  ALL_HANDS_TEAM_ID,
+  FABIA_MEMBER_ID,
+  FABIA_USER_ID,
+  REINTERSECT_ORG_ID,
+  SANDBOX_ORG_ID,
+} from "@reintersect/database/seedIds";
+import { Effect, Layer } from "effect";
+import { createTestPgliteLayer, createTestPrismaLayerUsingPglite } from "#__test__/index";
+import { claimSlackImportPerson } from "./claim";
+
+const testLayer = Layer.mergeAll(
+  PrismaService.Default.pipe(
+    Layer.provide(
+      createTestPrismaLayerUsingPglite().pipe(Layer.provideMerge(createTestPgliteLayer(true))),
+    ),
+  ),
+  BackgroundJobsTestLayer,
+);
+
+const textDocument = (text: string) => ({
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+});
+
+interface SeedImportedPersonOptions {
+  readonly organizationId: string;
+  readonly email: string;
+}
+
+const seedImportedPerson = Effect.fn("test.seedImportedPerson")(function* ({
+  organizationId,
+  email,
+}: SeedImportedPersonOptions) {
+  const db = yield* PrismaService;
+
+  const slackImport = yield* db.slackImport.create({
+    data: { organizationId, source: "export", status: "completed" },
+  });
+  const actor = yield* db.actor.create({
+    data: { kind: "imported", displayName: "Fabia (Slack)" },
+  });
+
+  return yield* db.slackImportPerson.create({
+    data: {
+      importId: slackImport.id,
+      slackUserId: "U_FABIA",
+      displayName: "Fabia",
+      actorId: actor.id,
+      contact: { create: { email } },
+    },
+  });
+});
+
+describe("claimSlackImportPerson", () => {
+  it.effect("hands imported conversations and replies to the joining member", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const jobs = yield* BackgroundJobsTest;
+
+      const person = yield* seedImportedPerson({
+        organizationId: REINTERSECT_ORG_ID,
+        email: "fabia@acme.test",
+      });
+      const elsewhere = yield* seedImportedPerson({
+        organizationId: SANDBOX_ORG_ID,
+        email: "fabia@acme.test",
+      });
+      const actorId = person.actorId ?? "";
+      const post = yield* db.teamMessageBoardPost.create({
+        data: {
+          title: textDocument("Launch plan"),
+          content: textDocument("Kickoff"),
+          teamId: ALL_HANDS_TEAM_ID,
+          authorId: actorId,
+        },
+      });
+      const otherPost = yield* db.teamMessageBoardPost.create({
+        data: {
+          title: textDocument("Retro"),
+          content: textDocument("Notes"),
+          teamId: ALL_HANDS_TEAM_ID,
+          authorId: FABIA_MEMBER_ID,
+        },
+      });
+      const reply = yield* db.teamMessageBoardPostComment.create({
+        data: { content: textDocument("Agreed"), postId: otherPost.id, authorId: actorId },
+      });
+
+      yield* claimSlackImportPerson({
+        memberId: FABIA_MEMBER_ID,
+        userId: FABIA_USER_ID,
+        email: " Fabia@Acme.test",
+      });
+
+      expect(
+        yield* db.slackImportPerson.findUniqueOrThrow({ where: { id: person.id } }),
+      ).toMatchObject({
+        matchedMemberId: FABIA_MEMBER_ID,
+        matchedUserId: FABIA_USER_ID,
+        inviteStatus: "alreadyMember",
+      });
+      expect(
+        yield* db.slackImportPerson.findUniqueOrThrow({ where: { id: elsewhere.id } }),
+      ).toMatchObject({ matchedMemberId: null });
+      expect(
+        (yield* db.teamMessageBoardPost.findUniqueOrThrow({ where: { id: post.id } })).authorId,
+      ).toBe(FABIA_MEMBER_ID);
+      expect(
+        (yield* db.teamMessageBoardPostComment.findUniqueOrThrow({ where: { id: reply.id } }))
+          .authorId,
+      ).toBe(FABIA_MEMBER_ID);
+
+      const scheduled = yield* jobs.getScheduledJobs;
+
+      expect(scheduled).toHaveLength(1);
+      expect(scheduled[0]).toMatchObject({
+        jobId: "index-slack-import-conversations",
+        payload: { postIds: expect.toSatisfy((ids: string[]) => ids.length === 2) },
+      });
+      expect(scheduled[0]?.payload).toMatchObject({
+        postIds: expect.arrayContaining([post.id, otherPost.id]),
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("materialises the joining member's staged Slack direct messages", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const jobs = yield* BackgroundJobsTest;
+
+      const person = yield* seedImportedPerson({
+        organizationId: REINTERSECT_ORG_ID,
+        email: "fabia@acme.test",
+      });
+
+      yield* db.slackImportDirectMessage.create({
+        data: {
+          id: "sdm_claim",
+          importId: person.importId,
+          slackDmId: "D0123456789",
+          fromSlackUserId: "U_OTHER",
+          toSlackUserId: "U_FABIA",
+          ts: "1757462400.000100",
+          plainText: "Hello",
+          reactions: [],
+          createdAt: new Date("2026-09-10T00:00:00.000Z"),
+        },
+      });
+      yield* claimSlackImportPerson({
+        memberId: FABIA_MEMBER_ID,
+        userId: FABIA_USER_ID,
+        email: "fabia@acme.test",
+      });
+
+      const scheduled = yield* jobs.getScheduledJobs;
+
+      expect(scheduled).toEqual([
+        expect.objectContaining({
+          jobId: "slack-import-materialize-dms",
+          payload: { importId: person.importId, slackUserId: "U_FABIA" },
+        }),
+      ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("does nothing when no imported person has the email", () =>
+    Effect.gen(function* () {
+      const jobs = yield* BackgroundJobsTest;
+
+      yield* claimSlackImportPerson({
+        memberId: FABIA_MEMBER_ID,
+        userId: FABIA_USER_ID,
+        email: "nobody@acme.test",
+      });
+
+      expect(yield* jobs.getScheduledJobs).toStrictEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+});

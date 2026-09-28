@@ -17,9 +17,10 @@ describe("step tables", () => {
       [0, "you", "/onboarding/you", "You"],
       [1, "workspace", "/onboarding/workspace", "Workspace"],
       [2, "domain", "/onboarding/domain", "Domain"],
-      [3, "team", "/onboarding/team", "People"],
-      [4, "tools", "/onboarding/tools", "Tools"],
-      [5, "plan", "/onboarding/plan", "Plan"],
+      [3, "slack", "/onboarding/slack", "Slack"],
+      [4, "team", "/onboarding/team", "People"],
+      [5, "tools", "/onboarding/tools", "Tools"],
+      [6, "plan", "/onboarding/plan", "Plan"],
     ]);
   });
 
@@ -52,20 +53,58 @@ describe("resolveOnboardingFlow", () => {
   });
 });
 
+const EVERY_OWNER_STEP = { omitDomain: false, includeSlack: true, omitTeam: false };
+
 describe("stepsForFlow", () => {
   it("returns the table that belongs to the flow", () => {
-    expect(stepsForFlow("owner")).toBe(OWNER_STEPS);
-    expect(stepsForFlow("joiner")).toBe(JOINER_STEPS);
+    expect(stepsForFlow("owner", EVERY_OWNER_STEP)).toBe(OWNER_STEPS);
+    expect(stepsForFlow("joiner", EVERY_OWNER_STEP)).toBe(JOINER_STEPS);
   });
 
   it("omits and reindexes the domain step for a public email owner", () => {
-    expect(stepsForFlow("owner", true).map((step) => [step.index, step.slug])).toEqual([
+    expect(
+      stepsForFlow("owner", { ...EVERY_OWNER_STEP, omitDomain: true }).map((step) => [
+        step.index,
+        step.slug,
+      ]),
+    ).toEqual([
       [0, "you"],
       [1, "workspace"],
-      [2, "team"],
-      [3, "tools"],
-      [4, "plan"],
+      [2, "slack"],
+      [3, "team"],
+      [4, "tools"],
+      [5, "plan"],
     ]);
+  });
+
+  it("omits the Slack step while the import is unavailable", () => {
+    expect(
+      stepsForFlow("owner", { ...EVERY_OWNER_STEP, includeSlack: false }).map((step) => [
+        step.index,
+        step.slug,
+      ]),
+    ).toEqual([
+      [0, "you"],
+      [1, "workspace"],
+      [2, "domain"],
+      [3, "team"],
+      [4, "tools"],
+      [5, "plan"],
+    ]);
+  });
+
+  it("omits the team step once the Slack import invited people", () => {
+    expect(
+      stepsForFlow("owner", { omitDomain: true, includeSlack: true, omitTeam: true }).map(
+        (step) => step.slug,
+      ),
+    ).toEqual(["you", "workspace", "slack", "tools", "plan"]);
+  });
+
+  it("keeps the joiner table whatever the owner options say", () => {
+    expect(stepsForFlow("joiner", { omitDomain: true, includeSlack: false, omitTeam: true })).toBe(
+      JOINER_STEPS,
+    );
   });
 });
 
@@ -73,6 +112,7 @@ describe("optionalStepPaths", () => {
   it("lists every skippable owner step", () => {
     expect(optionalStepPaths(OWNER_STEPS)).toEqual([
       "/onboarding/domain",
+      "/onboarding/slack",
       "/onboarding/team",
       "/onboarding/tools",
       "/onboarding/plan",
@@ -86,7 +126,7 @@ describe("optionalStepPaths", () => {
 
 describe("stepAtPath", () => {
   it("matches an exact pathname", () => {
-    expect(stepAtPath(OWNER_STEPS, "/onboarding/team")).toEqual(Option.some(OWNER_STEPS[3]));
+    expect(stepAtPath(OWNER_STEPS, "/onboarding/team")).toEqual(Option.some(OWNER_STEPS[4]));
   });
 
   it("ignores a trailing slash", () => {
@@ -118,7 +158,7 @@ describe("nextStep", () => {
 
 describe("previousStep", () => {
   it("walks backward through the flow", () => {
-    expect(previousStep(OWNER_STEPS, "plan")).toEqual(Option.some(OWNER_STEPS[4]));
+    expect(previousStep(OWNER_STEPS, "plan")).toEqual(Option.some(OWNER_STEPS[5]));
     expect(previousStep(JOINER_STEPS, "tools")).toEqual(Option.some(JOINER_STEPS[1]));
   });
 

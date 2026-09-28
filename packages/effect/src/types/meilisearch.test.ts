@@ -243,6 +243,32 @@ describe("Meilisearch index definitions", () => {
     expect(agentMessages.settings.foreignKeys).toBeUndefined();
   });
 
+  it("scopes Slack archive messages by circle and embeds channel, author and thread text", () => {
+    const slackMessages = MEILISEARCH_INDEX_DEFINITIONS.find(
+      (definition) => definition.name === "slackMessages",
+    );
+
+    if (!slackMessages) throw new Error("Missing slackMessages index definition");
+
+    expect(slackMessages.settings.filterableAttributes).toEqual(
+      expect.arrayContaining(["orgId", "teamId", "kind", "importId"]),
+    );
+    expect(slackMessages.settings.sortableAttributes).toEqual(["createdAt"]);
+    expect(slackMessages.settings.searchableAttributes).toEqual([
+      "text",
+      "threadText",
+      "authorName",
+      "slackChannelName",
+    ]);
+    expect(slackMessages.settings.foreignKeys).toEqual([
+      { fieldName: "circle", foreignIndexUid: "circles" },
+    ]);
+    expect(textDocumentTemplate("slackMessages")).toMatch(new RegExp(`^${DOCUMENT_PREFIX}`));
+    expect(textDocumentTemplate("slackMessages")).toContain("{{doc.slackChannelName}}");
+    expect(textDocumentTemplate("slackMessages")).toContain("{{doc.authorName}}");
+    expect(textDocumentTemplate("slackMessages")).toContain("doc.threadText");
+  });
+
   it("keeps agent conversation readership filterable but never displayed or embedded", () => {
     const agentConversations = MEILISEARCH_INDEX_DEFINITIONS.find(
       (definition) => definition.name === "agentConversations",

@@ -36,6 +36,6 @@ export const searchAuthorFields = Effect.fn("meilisearch.searchAuthorFields")(fu
       onSome: (url) => ({ authorAvatarUrl: url }),
     }),
     authorName: identity.name,
-    authorKind: "app" as const,
+    authorKind: identity.kind,
   };
 });

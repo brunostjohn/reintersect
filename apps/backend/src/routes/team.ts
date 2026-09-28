@@ -2,14 +2,13 @@ import { FileSystem, HttpApiBuilder } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { GenericError, NotFoundError } from "@reintersect/effect/errors";
-import { AnalyticsService, S3Service } from "@reintersect/effect/services";
+import { AnalyticsService, requireRasterImageType, S3Service } from "@reintersect/effect/services";
 import { Effect, Layer, Option } from "effect";
 import { Api } from "#api";
 import { DbError } from "#errors/index";
 import { scheduleImageTransform } from "#imageTransforms";
 import { scheduleCircleSync } from "#meilisearchSync";
 import { CurrentPaid, PaidMiddlewareLive } from "#middleware/index";
-import { requireRasterImageType } from "#utils";
 
 const teamWithSlugWhereUserIsAdminOrOwner = (
   slug: string,

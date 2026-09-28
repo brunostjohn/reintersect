@@ -13,6 +13,7 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
       "decision",
       "file",
       "link",
+      "slackMessage",
       "agentConversation",
       "action",
       "askAgent",
@@ -26,6 +27,7 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
       "assets",
       "assetParts",
       "links",
+      "slackMessages",
     ],
   },
   {

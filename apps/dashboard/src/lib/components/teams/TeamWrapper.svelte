@@ -9,6 +9,7 @@
   import { circlePath } from "@reintersect/effect/schema";
   import { queries } from "@reintersect/zero";
   import { page } from "$app/state";
+  import SlackArchiveHeaderEntry from "$lib/components/slackArchive/SlackArchiveHeaderEntry.svelte";
   import BookmarkChipsStrip from "$lib/components/teams/bookmarks/BookmarkChipsStrip.svelte";
   import CircleActionsTrigger from "$lib/components/teams/CircleActionsTrigger.svelte";
   import CircleBanner from "$lib/components/teams/CircleBanner.svelte";
@@ -181,6 +182,8 @@
       {#if description}
         <MobileCircleDescription {description} />
       {/if}
+
+      <SlackArchiveHeaderEntry {slug} class="mt-1.5 pl-2 sm:pl-3 xl:hidden" />
 
       <BookmarkChipsStrip
         teamId={thisCircleQuery.current.id}

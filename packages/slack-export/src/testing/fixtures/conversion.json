@@ -1,0 +1,1973 @@
+[
+  {
+    "name": "bold",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "*Ship it* today"
+    },
+    "expected": {
+      "plainText": "Ship it today",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Ship it",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " today"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "italic",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "_quietly_ done"
+    },
+    "expected": {
+      "plainText": "quietly done",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "quietly",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " done"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "strike",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "~old plan~ new plan"
+    },
+    "expected": {
+      "plainText": "old plan new plan",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "old plan",
+                "marks": [
+                  {
+                    "type": "strike"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " new plan"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "inline code",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "run `pnpm test` &amp; wait"
+    },
+    "expected": {
+      "plainText": "run pnpm test & wait",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "run "
+              },
+              {
+                "type": "text",
+                "text": "pnpm test",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " & wait"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "preformatted",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "before\n```const a = 1 &lt; 2;\n```\nafter"
+    },
+    "expected": {
+      "plainText": "before\nconst a = 1 < 2;\nafter",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "before"
+              }
+            ]
+          },
+          {
+            "type": "codeBlock",
+            "attrs": {
+              "language": null
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "const a = 1 < 2;"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "after"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "quote",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "&gt; quoted line\n&gt; second line\nnormal line"
+    },
+    "expected": {
+      "plainText": "quoted line\nsecond line\nnormal line",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "blockquote",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "quoted line"
+                  },
+                  {
+                    "type": "hardBreak"
+                  },
+                  {
+                    "type": "text",
+                    "text": "second line"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "normal line"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "quote rest",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "intro\n&gt;&gt;&gt; everything\nafter this is quoted"
+    },
+    "expected": {
+      "plainText": "intro\neverything\nafter this is quoted",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "intro"
+              }
+            ]
+          },
+          {
+            "type": "blockquote",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "everything"
+                  },
+                  {
+                    "type": "hardBreak"
+                  },
+                  {
+                    "type": "text",
+                    "text": "after this is quoted"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bullet list",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "• one\n• two"
+    },
+    "expected": {
+      "plainText": "one\ntwo",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "one"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "two"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "ordered list",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "1. first\n2. second"
+    },
+    "expected": {
+      "plainText": "first\nsecond",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "first"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "second"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "link with label",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "see <https://example.com/a?b=1&amp;c=2|the docs>"
+    },
+    "expected": {
+      "plainText": "see the docs",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "see "
+              },
+              {
+                "type": "text",
+                "text": "the docs",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "https://example.com/a?b=1&c=2"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "bare link",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "<https://example.com>"
+    },
+    "expected": {
+      "plainText": "https://example.com",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "https://example.com",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "https://example.com"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unsafe link",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "<javascript:alert(1)|click>"
+    },
+    "expected": {
+      "plainText": "click",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "click"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "mailto link",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "<mailto:ada@example.com>"
+    },
+    "expected": {
+      "plainText": "ada@example.com",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "ada@example.com",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "mailto:ada@example.com"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "matched mention",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "hi <@UMATCHED>"
+    },
+    "expected": {
+      "plainText": "hi @Ada",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "hi "
+              },
+              {
+                "type": "mention",
+                "attrs": {
+                  "itemType": "person",
+                  "id": "member_ada",
+                  "text": "Ada",
+                  "emoji": null,
+                  "contextLabel": null
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "known unmatched mention",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "<@UUNMATCHED> said"
+    },
+    "expected": {
+      "plainText": "@Grace said",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "@Grace"
+              },
+              {
+                "type": "text",
+                "text": " said"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unknown mention",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "<@UNKNOWN>"
+    },
+    "expected": {
+      "plainText": "@someone",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "@someone"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "mapped channel",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "<#CMAPPED|eng>"
+    },
+    "expected": {
+      "plainText": "#Engineering",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "mention",
+                "attrs": {
+                  "itemType": "circle",
+                  "id": "team_eng",
+                  "text": "Engineering",
+                  "emoji": "🛠️",
+                  "contextLabel": null
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unmapped channel",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "<#CUNMAPPED|random>"
+    },
+    "expected": {
+      "plainText": "#random",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "#random"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unknown channel",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "<#COTHER|other-team>"
+    },
+    "expected": {
+      "plainText": "#other-team",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "#other-team"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "broadcasts",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "<!here> <!channel> <!everyone>"
+    },
+    "expected": {
+      "plainText": "@here @channel @everyone",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "@here"
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "@channel"
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "@everyone"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "usergroup",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "<!subteam^S123|@eng-team> please review"
+    },
+    "expected": {
+      "plainText": "@eng-team please review",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "@eng-team"
+              },
+              {
+                "type": "text",
+                "text": " please review"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "date",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "<!date^1392734382^{date}|Feb 18, 2014>"
+    },
+    "expected": {
+      "plainText": "Feb 18, 2014",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "Feb 18, 2014"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "emoji and skin tone",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": ":tada: :+1::skin-tone-3: :thumbsup:"
+    },
+    "expected": {
+      "plainText": "🎉 👍🏼 👍",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "🎉"
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "👍🏼"
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "👍"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "custom emoji",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": ":partyparrot: and :thumbsup_alias: in *bold :partyparrot::skin-tone-3:*"
+    },
+    "expected": {
+      "plainText": ":partyparrot: and :thumbsup_alias: in bold :partyparrot:",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "customEmoji",
+                "attrs": {
+                  "id": "cemoji_parrot",
+                  "name": "partyparrot"
+                }
+              },
+              {
+                "type": "text",
+                "text": " and "
+              },
+              {
+                "type": "text",
+                "text": ":thumbsup_alias:"
+              },
+              {
+                "type": "text",
+                "text": " in "
+              },
+              {
+                "type": "text",
+                "text": "bold ",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "customEmoji",
+                "attrs": {
+                  "id": "cemoji_parrot",
+                  "name": "partyparrot"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unknown shortcode",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": ":not_an_emoji:"
+    },
+    "expected": {
+      "plainText": ":not_an_emoji:",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": ":not_an_emoji:"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "unmatched markers",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "a * b and 2*3*4 and _unclosed and snake_case_name"
+    },
+    "expected": {
+      "plainText": "a * b and 2*3*4 and _unclosed and snake_case_name",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "a * b and 2*3*4 and _unclosed and snake_case_name"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "nested emphasis",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "*bold _and italic_*"
+    },
+    "expected": {
+      "plainText": "bold and italic",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "bold ",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "and italic",
+                "marks": [
+                  {
+                    "type": "bold"
+                  },
+                  {
+                    "type": "italic"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "code wins over marks",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "*bold `code` bold*"
+    },
+    "expected": {
+      "plainText": "bold code bold",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "bold ",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "code",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " bold",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "escapes once",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "1 &lt; 2 &amp;&amp; 3 &gt; 2, &amp;lt; stays"
+    },
+    "expected": {
+      "plainText": "1 < 2 && 3 > 2, &lt; stays",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "1 < 2 && 3 > 2, &lt; stays"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "paragraphs",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "line one\nline two\n\nnew paragraph"
+    },
+    "expected": {
+      "plainText": "line one\nline two\nnew paragraph",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "line one"
+              },
+              {
+                "type": "hardBreak"
+              },
+              {
+                "type": "text",
+                "text": "line two"
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "new paragraph"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": ""
+    },
+    "expected": {
+      "plainText": "",
+      "content": null
+    }
+  },
+  {
+    "name": "rich styles",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "fallback",
+      "blocks": [
+        {
+          "type": "rich_text",
+          "block_id": "b1",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "bold",
+                  "style": {
+                    "bold": true
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "text",
+                  "text": "italic",
+                  "style": {
+                    "italic": true
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "text",
+                  "text": "strike",
+                  "style": {
+                    "strike": true
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "text",
+                  "text": "code",
+                  "style": {
+                    "code": true,
+                    "bold": true
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": "\nsecond line"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "plainText": "bold italic strike code\nsecond line",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "bold",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "italic",
+                "marks": [
+                  {
+                    "type": "italic"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "strike",
+                "marks": [
+                  {
+                    "type": "strike"
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "code",
+                "marks": [
+                  {
+                    "type": "code"
+                  }
+                ]
+              },
+              {
+                "type": "hardBreak"
+              },
+              {
+                "type": "text",
+                "text": "second line"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "rich entities",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "hi <!subteam^S123|@eng-team>",
+      "blocks": [
+        {
+          "type": "rich_text",
+          "block_id": "b1",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "hi "
+                },
+                {
+                  "type": "user",
+                  "user_id": "UMATCHED"
+                },
+                {
+                  "type": "text",
+                  "text": " and "
+                },
+                {
+                  "type": "user",
+                  "user_id": "UUNMATCHED"
+                },
+                {
+                  "type": "text",
+                  "text": " in "
+                },
+                {
+                  "type": "channel",
+                  "channel_id": "CMAPPED"
+                },
+                {
+                  "type": "text",
+                  "text": " / "
+                },
+                {
+                  "type": "channel",
+                  "channel_id": "CUNMAPPED"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "broadcast",
+                  "range": "here"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "usergroup",
+                  "usergroup_id": "S123"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "emoji",
+                  "name": "wave",
+                  "skin_tone": 4
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "emoji",
+                  "name": "partyparrot"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "date",
+                  "timestamp": 1392734382,
+                  "fallback": "Feb 18, 2014"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "url": "https://example.com",
+                  "text": "docs",
+                  "style": {
+                    "bold": true
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "link",
+                  "url": "https://example.org"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "plainText": "hi @Ada and @Grace in #Engineering / #random @here @eng-team 👋🏽 :partyparrot: Feb 18, 2014 docs https://example.org",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "hi "
+              },
+              {
+                "type": "mention",
+                "attrs": {
+                  "itemType": "person",
+                  "id": "member_ada",
+                  "text": "Ada",
+                  "emoji": null,
+                  "contextLabel": null
+                }
+              },
+              {
+                "type": "text",
+                "text": " and "
+              },
+              {
+                "type": "text",
+                "text": "@Grace"
+              },
+              {
+                "type": "text",
+                "text": " in "
+              },
+              {
+                "type": "mention",
+                "attrs": {
+                  "itemType": "circle",
+                  "id": "team_eng",
+                  "text": "Engineering",
+                  "emoji": "🛠️",
+                  "contextLabel": null
+                }
+              },
+              {
+                "type": "text",
+                "text": " / "
+              },
+              {
+                "type": "text",
+                "text": "#random"
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "@here"
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "@eng-team"
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "👋🏽"
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "customEmoji",
+                "attrs": {
+                  "id": "cemoji_parrot",
+                  "name": "partyparrot"
+                }
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "Feb 18, 2014"
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "docs",
+                "marks": [
+                  {
+                    "type": "bold"
+                  },
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "https://example.com"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": " "
+              },
+              {
+                "type": "text",
+                "text": "https://example.org",
+                "marks": [
+                  {
+                    "type": "link",
+                    "attrs": {
+                      "href": "https://example.org"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "rich nested lists",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "fallback",
+      "blocks": [
+        {
+          "type": "rich_text",
+          "block_id": "b1",
+          "elements": [
+            {
+              "type": "rich_text_list",
+              "style": "bullet",
+              "indent": 0,
+              "elements": [
+                {
+                  "type": "rich_text_section",
+                  "elements": [
+                    {
+                      "type": "text",
+                      "text": "parent one"
+                    }
+                  ]
+                },
+                {
+                  "type": "rich_text_section",
+                  "elements": [
+                    {
+                      "type": "text",
+                      "text": "parent two"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "rich_text_list",
+              "style": "bullet",
+              "indent": 1,
+              "elements": [
+                {
+                  "type": "rich_text_section",
+                  "elements": [
+                    {
+                      "type": "text",
+                      "text": "child a"
+                    }
+                  ]
+                },
+                {
+                  "type": "rich_text_section",
+                  "elements": [
+                    {
+                      "type": "text",
+                      "text": "child b"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "rich_text_list",
+              "style": "ordered",
+              "indent": 2,
+              "elements": [
+                {
+                  "type": "rich_text_section",
+                  "elements": [
+                    {
+                      "type": "text",
+                      "text": "grandchild"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "rich_text_list",
+              "style": "bullet",
+              "indent": 0,
+              "elements": [
+                {
+                  "type": "rich_text_section",
+                  "elements": [
+                    {
+                      "type": "text",
+                      "text": "parent three"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "after the list"
+                }
+              ]
+            },
+            {
+              "type": "rich_text_list",
+              "style": "ordered",
+              "indent": 0,
+              "elements": [
+                {
+                  "type": "rich_text_section",
+                  "elements": [
+                    {
+                      "type": "text",
+                      "text": "first"
+                    }
+                  ]
+                },
+                {
+                  "type": "rich_text_section",
+                  "elements": [
+                    {
+                      "type": "text",
+                      "text": "second"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "plainText": "parent one\nparent two\nchild a\nchild b\ngrandchild\nparent three\nafter the list\nfirst\nsecond",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "bulletList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "parent one"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "parent two"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "bulletList",
+                    "content": [
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "child a"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "listItem",
+                        "content": [
+                          {
+                            "type": "paragraph",
+                            "content": [
+                              {
+                                "type": "text",
+                                "text": "child b"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "orderedList",
+                            "content": [
+                              {
+                                "type": "listItem",
+                                "content": [
+                                  {
+                                    "type": "paragraph",
+                                    "content": [
+                                      {
+                                        "type": "text",
+                                        "text": "grandchild"
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "parent three"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "after the list"
+              }
+            ]
+          },
+          {
+            "type": "orderedList",
+            "content": [
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "first"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "listItem",
+                "content": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "second"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "rich preformatted and quote",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "fallback",
+      "blocks": [
+        {
+          "type": "rich_text",
+          "block_id": "b1",
+          "elements": [
+            {
+              "type": "rich_text_preformatted",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "const x = 1;\nconst y = "
+                },
+                {
+                  "type": "user",
+                  "user_id": "UMATCHED"
+                }
+              ]
+            },
+            {
+              "type": "rich_text_quote",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "quoted "
+                },
+                {
+                  "type": "text",
+                  "text": "words",
+                  "style": {
+                    "italic": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "plainText": "const x = 1;\nconst y = @Ada\nquoted words",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "codeBlock",
+            "attrs": {
+              "language": null
+            },
+            "content": [
+              {
+                "type": "text",
+                "text": "const x = 1;\nconst y = @Ada"
+              }
+            ]
+          },
+          {
+            "type": "blockquote",
+            "content": [
+              {
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "quoted "
+                  },
+                  {
+                    "type": "text",
+                    "text": "words",
+                    "marks": [
+                      {
+                        "type": "italic"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "rich unknown blocks fall back to mrkdwn",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "*from text*",
+      "blocks": [
+        {
+          "type": "section",
+          "text": {
+            "type": "mrkdwn",
+            "text": "x"
+          }
+        },
+        {
+          "type": "rich_text",
+          "elements": [
+            {
+              "type": "rich_text_mystery",
+              "elements": []
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "plainText": "from text",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "from text",
+                "marks": [
+                  {
+                    "type": "bold"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "rich unknown inline element falls back to mrkdwn",
+    "message": {
+      "type": "message",
+      "user": "UMATCHED",
+      "ts": "1760000000.000100",
+      "text": "fallback",
+      "blocks": [
+        {
+          "type": "rich_text",
+          "elements": [
+            {
+              "type": "rich_text_section",
+              "elements": [
+                {
+                  "type": "text",
+                  "text": "kept "
+                },
+                {
+                  "type": "sparkle",
+                  "value": 1
+                },
+                {
+                  "type": "text",
+                  "text": "text"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "plainText": "fallback",
+      "content": {
+        "type": "doc",
+        "content": [
+          {
+            "type": "paragraph",
+            "content": [
+              {
+                "type": "text",
+                "text": "fallback"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+]

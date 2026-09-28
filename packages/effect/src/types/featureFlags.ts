@@ -5,5 +5,6 @@ export type FeatureFlagsAndTypes = {
   agentsWorkingLineRetarded: { type: boolean; payload: never };
   decisions: { type: boolean; payload: never };
   memoryExtras: { type: boolean; payload: never };
+  "slack-import": { type: boolean; payload: never };
   "vercel-sandbox-coding-agent": { type: boolean; payload: never };
 };

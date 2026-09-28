@@ -1,11 +1,13 @@
 import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
+import { logAndIgnoreFailure } from "@reintersect/effect/utils";
 import { Effect, Option } from "effect";
 import { DbError, InviteError } from "#errors/index";
 import { scheduleInviteAcceptedMarketing } from "#marketing/scheduling";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
+import { claimSlackImportPerson } from "#slackImport/claim";
 
 interface AddMemberToTeamsOptions {
   readonly memberId: string;
@@ -97,6 +99,10 @@ export const completeMemberJoin = Effect.fn("workspaceDomains.completeMemberJoin
   yield* scheduleInviteAcceptedMarketing(userId, organizationId);
 
   yield* addMemberToTeams({ memberId, orgId: organizationId, extraTeamIds: teamIds });
+
+  yield* claimSlackImportPerson({ memberId, userId, email: userEmail }).pipe(
+    logAndIgnoreFailure({ label: "Failed to claim Slack import people", context: { memberId } }),
+  );
 
   yield* invalidateMeilisearchTokens([memberId]);
 

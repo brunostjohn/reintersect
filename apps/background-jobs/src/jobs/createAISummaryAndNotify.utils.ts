@@ -1,6 +1,4 @@
-import type { ACTOR_IDENTITY_SELECT, Prisma } from "@reintersect/database";
 import { withAiTrace } from "@reintersect/effect/services";
-import { actorIdentity } from "@reintersect/effect/utils";
 import { Config, Effect } from "effect";
 import { generateText } from "#ai";
 import { customEmojiLegendForTexts } from "#emoji/legendForTexts";
@@ -12,17 +10,14 @@ import {
 } from "#jobs/createAISummaryAndNotify.prompt";
 
 interface SummarizePostContext {
-  orgId: string;
-  userId: string;
-  teamId: string;
-  post: Prisma.TeamMessageBoardPostGetPayload<{
-    include: {
-      author: { select: typeof ACTOR_IDENTITY_SELECT };
-      team: true;
-    };
-  }>;
-  titleMarkdown: string;
-  contentMarkdown: string;
+  readonly orgId: string;
+  readonly userId: string;
+  readonly teamId: string;
+  readonly postId: string;
+  readonly authorName: string;
+  readonly teamName: string;
+  readonly titleMarkdown: string;
+  readonly contentMarkdown: string;
 }
 
 export const summarizePost = Effect.fn("summarizePost")(
@@ -30,7 +25,9 @@ export const summarizePost = Effect.fn("summarizePost")(
     orgId,
     userId,
     teamId,
-    post,
+    postId,
+    authorName,
+    teamName,
     titleMarkdown,
     contentMarkdown,
   }: SummarizePostContext) {
@@ -49,8 +46,8 @@ export const summarizePost = Effect.fn("summarizePost")(
     const { text: contentSummary } = yield* generateText({
       model,
       prompt: createAISummaryPrompt(contentMarkdown, titleMarkdown, {
-        userName: actorIdentity(post.author).name,
-        teamName: post.team.name,
+        userName: authorName,
+        teamName,
         customEmojiLegend,
       }),
       observability: {
@@ -74,14 +71,14 @@ export const summarizePost = Effect.fn("summarizePost")(
 
     return { contentSummary, betterTitle };
   },
-  (effect, { orgId, userId, teamId, post }) =>
+  (effect, { orgId, userId, teamId, postId }) =>
     effect.pipe(
       withAiTrace({
         name: "post_summary_job",
-        sessionId: post.id,
+        sessionId: postId,
         distinctId: userId,
         groups: { organization: orgId, team: teamId },
-        properties: { feature: "post_summary", post_id: post.id, team_id: teamId },
+        properties: { feature: "post_summary", post_id: postId, team_id: teamId },
       }),
     ),
 );

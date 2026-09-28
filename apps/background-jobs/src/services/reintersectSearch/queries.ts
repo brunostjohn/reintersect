@@ -1,5 +1,5 @@
 import type { ReintersectSearchKind } from "#services/reintersectSearch/types";
-import { EMBEDDER_NAME_BY_INDEX } from "@reintersect/effect/types";
+import { EMBEDDER_NAME_BY_INDEX, SLACK_MESSAGES_SEMANTIC_RATIO } from "@reintersect/effect/types";
 import { Array, Option, pipe } from "effect";
 
 const SEARCH_RANKING_SCORE_THRESHOLD = 0.1;
@@ -70,6 +70,29 @@ const partSearchQuery = ({
   ...hybrid(EMBEDDER_NAME_BY_INDEX.assetParts, keywordOnly),
 });
 
+const slackMessageSearchQuery = ({
+  circleIds,
+  keywordOnly,
+  orgId,
+  query,
+}: BuildSearchQueriesOptions) => ({
+  indexUid: "slackMessages",
+  q: query,
+  filter: contentFilter(orgId, circleIds),
+  rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
+  attributesToCrop: ["text", "threadText"],
+  cropLength: 80,
+  attributesToRetrieve: ["id", "teamId", "text", "threadText"],
+  ...(keywordOnly
+    ? {}
+    : {
+        hybrid: {
+          embedder: EMBEDDER_NAME_BY_INDEX.slackMessages,
+          semanticRatio: SLACK_MESSAGES_SEMANTIC_RATIO,
+        },
+      }),
+});
+
 const indexSearchQueries = ({
   circleIds,
   keywordOnly,
@@ -80,6 +103,7 @@ const indexSearchQueries = ({
 }: BuildSearchQueriesOptions) =>
   pipe(
     kinds,
+    Array.filter((kind) => kind !== "slackMessage"),
     Array.filterMap((kind) => {
       if (kind === "person") {
         return Option.some({
@@ -190,9 +214,14 @@ const indexSearchQueries = ({
   );
 
 export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
-  const queries = indexSearchQueries(options);
+  const searchesFiles = Array.contains(options.kinds, "file");
+  const searchesSlack =
+    Array.contains(options.kinds, "slackMessage") &&
+    Array.isNonEmptyReadonlyArray(options.circleIds);
 
-  return Array.contains(options.kinds, "file")
-    ? Array.append(queries, partSearchQuery(options))
-    : queries;
+  return [
+    ...indexSearchQueries(options),
+    ...(searchesFiles ? [partSearchQuery(options)] : []),
+    ...(searchesSlack ? [slackMessageSearchQuery(options)] : []),
+  ];
 };

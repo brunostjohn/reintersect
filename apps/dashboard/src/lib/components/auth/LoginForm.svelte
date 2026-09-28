@@ -81,7 +81,7 @@
     },
   );
 
-  const { form: formData, delayed, enhance } = form;
+  const { form: formData, submitting, enhance } = form;
   const isDesktop = useIsDesktop();
   const standaloneIos = isStandaloneIos();
   let googlePending = $state(false);
@@ -225,7 +225,7 @@
                     inputmode="email"
                     required
                     bind:value={$formData.email}
-                    disabled={$delayed}
+                    disabled={$submitting}
                     class="desktop:border-foreground/15 desktop:bg-foreground/[0.06] desktop:focus-visible:ring-1 desktop:focus-visible:ring-foreground/40"
                   />
                 {/snippet}
@@ -237,9 +237,9 @@
           <Button
             type="submit"
             class="w-full bg-brand-700 text-white hover:bg-brand-600"
-            disabled={$delayed}
+            disabled={$submitting}
           >
-            {#if $delayed}
+            {#if $submitting}
               <LoaderCircle class="animate-spin" />
               {m.common_status_working_on_it()}
             {:else}
@@ -269,7 +269,7 @@
       type="button"
       variant="outline"
       class="w-full"
-      disabled={googlePending || $delayed}
+      disabled={googlePending || $submitting}
       onclick={signInWithGoogle}
     >
       {#if googlePending}

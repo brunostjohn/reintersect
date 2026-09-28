@@ -6,6 +6,7 @@ import {
   countTestWorkspacesByName,
   createTestInvite,
   createTestUserWithoutWorkspace,
+  expectOnboardingStep,
   loginAsBareUser,
   loginViaOTP,
   shortId,
@@ -120,6 +121,7 @@ test.describe("onboarding redirect guards", () => {
     await expect(page).toHaveURL(/\/onboarding\/domain/);
     await expect(await countTestWorkspacesByName(workspaceName)).toBe(1);
 
+    await skipOnboardingStep(page, /\/onboarding\/slack/);
     await skipOnboardingStep(page, /\/onboarding\/team/);
     await expect(page.getByRole("heading", { name: "Invite people" })).toBeVisible();
 
@@ -143,7 +145,7 @@ test.describe("onboarding redirect guards", () => {
     await page.goto("/onboarding/you");
 
     await expect(page).toHaveURL("/onboarding/domain");
-    await expect(page.getByRole("heading", { name: "Claim your domain" })).toBeVisible();
+    await expectOnboardingStep(page, 3, 7);
 
     await context.close();
   });

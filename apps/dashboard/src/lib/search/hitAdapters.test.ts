@@ -468,6 +468,71 @@ describe("hitsToResults per index", () => {
     expect(adapt({ ...assetHit, kind: "archive" }, "assets")).toBeNull();
   });
 
+  it("adapts an imported Slack message into a one-line row with its Slack time", () => {
+    const slackHit: Hit = {
+      id: "sam_1",
+      teamId: "circle-1",
+      circle,
+      slackChannelName: "eng",
+      authorName: " Kai ",
+      authorKind: "imported",
+      authorAvatarUrl: "https://cdn.example.com/kai.png",
+      kind: "message",
+      text: "Deploy is stuck on the launch migration",
+      replyCount: 0,
+      createdAt: 1_785_578_400,
+      _matchesPosition: { text: [{ start: 23, length: 6 }] },
+      _rankingScore: 0.66,
+    };
+
+    expect(adapt(slackHit, "slackMessages")).toEqual({
+      key: "slackMessage:sam_1",
+      kind: "slackMessage",
+      id: "sam_1",
+      title: "Deploy is stuck on the launch migration",
+      context: "Launch",
+      channelName: "eng",
+      circleSlug: "launch",
+      circleEmoji: "🚀",
+      circleName: "Launch",
+      author: { kind: "imported", name: "Kai", avatarUrl: "https://cdn.example.com/kai.png" },
+      createdAt: 1_785_578_400_000,
+      postId: undefined,
+      meiliScore: 0.66,
+      snippet: [
+        { text: "Deploy is stuck on the ", highlighted: false },
+        { text: "launch", highlighted: true },
+        { text: " migration", highlighted: false },
+      ],
+    });
+  });
+
+  it("carries a promoted Slack thread's conversation and falls back for an empty message", () => {
+    const promotedHit: Hit = {
+      id: "sam_2",
+      circle,
+      slackChannelName: "eng",
+      authorName: "",
+      text: "  ",
+      postId: "post-9",
+      createdAt: 1_785_578_400,
+      _rankingScore: 0.4,
+    };
+
+    expect(adapt(promotedHit, "slackMessages")).toMatchObject({
+      title: "Slack message",
+      author: null,
+      postId: "post-9",
+      snippet: undefined,
+    });
+  });
+
+  it("drops a Slack message without a hydrated circle", () => {
+    expect(
+      adapt({ id: "sam_3", slackChannelName: "eng", text: "hi", createdAt: 1 }, "slackMessages"),
+    ).toBeNull();
+  });
+
   it("drops hits from unknown indexes", () => {
     expect(adapt(circle, "comments")).toBeNull();
   });

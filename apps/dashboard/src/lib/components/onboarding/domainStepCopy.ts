@@ -1,13 +1,10 @@
 import { m } from "@reintersect/copy/messages";
 
 export {
-  autoJoinLabel,
   CLAIM_DOMAIN_LABEL,
-  claimedDomainLine,
   DOMAIN_CLAIM_FAILED_LINE,
   DOMAIN_PREVIEW_FAILED_LINE,
   type DomainPreviewReason,
-  domainClaimedLine,
   domainReasonLine,
   NOT_WORKSPACE_OWNER_LINE,
   TRY_AGAIN_LABEL,

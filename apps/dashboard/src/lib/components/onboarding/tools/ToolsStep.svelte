@@ -14,6 +14,7 @@
   import { ConnectorTile, suggestionsForFlow } from "$lib/components/onboarding/connectors";
   import {
     GithubRepositories,
+    GranolaConnectRow,
     IntegrationConnectRow,
     useIntegrationConnect,
   } from "$lib/components/onboarding/integrations";
@@ -22,6 +23,7 @@
   import { useOnboardingFlow } from "$lib/components/onboarding/useOnboardingFlow.svelte";
   import { useSetupSkip } from "$lib/components/setup";
   import { ConnectionsRPCClient, eq } from "$lib/effect";
+  import { useMemoryExtrasFeature } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
 
   const flow = useOnboardingFlow();
@@ -29,6 +31,7 @@
   const auth = useAuthContext();
   const github = useIntegrationConnect("Github");
   const setupSkip = useSetupSkip();
+  const extras = useMemoryExtrasFeature();
 
   const isOwner = $derived(flow.flow === "owner");
   const scope = $derived(isOwner ? ("workspace" as const) : ("member" as const));
@@ -52,6 +55,11 @@
     isOwner
       ? m.onboarding_tools_owner_description({ nounTitlePlural: agentNoun.titlePlural })
       : m.onboarding_tools_member_description({ nounPlural: agentNoun.lowerPlural }),
+  );
+  const integrationsTagline = $derived(
+    extras.current
+      ? m.onboarding_tools_integrations_tagline_with_notes()
+      : m.onboarding_tools_integrations_tagline(),
   );
   const connectorsTagline = $derived(
     m.onboarding_tools_connectors_tagline({ nounPlural: agentNoun.lowerPlural }),
@@ -85,12 +93,16 @@
     <section class="flex flex-col gap-3">
       <div class="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
         <h2 class="text-sm font-medium">{m.common_labels_integrations()}</h2>
-        <p class="text-[13px] text-muted-foreground">{m.onboarding_tools_integrations_tagline()}</p>
+        <p class="text-[13px] text-muted-foreground">{integrationsTagline}</p>
       </div>
       <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
         <IntegrationConnectRow provider="Github" />
         <div class="border-t border-border/70"></div>
         <IntegrationConnectRow provider="Linear" />
+        {#if extras.current}
+          <div class="border-t border-border/70"></div>
+          <GranolaConnectRow />
+        {/if}
       </div>
       {#if github.connected !== null}
         <GithubRepositories />

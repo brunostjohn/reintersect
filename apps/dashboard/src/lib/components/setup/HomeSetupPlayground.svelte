@@ -4,6 +4,8 @@
 
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { ArchiveCircle } from "$lib/components/slackImport/home/types";
+  import type { SlackImportRow } from "$lib/components/slackImport/types";
   import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
   import { setContext, untrack } from "svelte";
@@ -46,9 +48,16 @@
   interface Props {
     children: Snippet;
     scenario?: HomeSetupScenario;
+    slackImport?: SlackImportRow | null;
+    slackCircles?: ReadonlyArray<ArchiveCircle>;
   }
 
-  const { children, scenario = "incomplete" }: Props = $props();
+  const {
+    children,
+    scenario = "incomplete",
+    slackImport = null,
+    slackCircles = [],
+  }: Props = $props();
 
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -72,7 +81,9 @@
         setupSkippedItems: [],
       };
     if (queryName === "orgs.current") return STORY_ORG;
-    if (queryName === "circles.myCircles") return STORY_CIRCLES;
+    if (queryName === "circles.myCircles")
+      return [...STORY_CIRCLES, ...slackCircles.map((team) => ({ team }))];
+    if (queryName === "slackImports.current") return slackImport;
     if (queryName === "people.myPeople") return STORY_PEOPLE;
     if (queryName === "ai.modelProviders") return STORY_PROVIDERS;
     if (queryName === "integrations.workspaceIntegrations") return doneRows(STORY_INTEGRATIONS);

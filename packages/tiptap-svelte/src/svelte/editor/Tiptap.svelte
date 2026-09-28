@@ -4,7 +4,7 @@
   import type { TiptapController } from "./createTiptap.svelte";
   import { cn, IsPhone, KeyboardInset, VIEWPORT_FRAME_TRANSITION_MS } from "@reintersect/ui";
   import { watch } from "runed";
-  import { tick, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import BubbleMenu from "#svelte/editor/ui/bubbleMenu/BubbleMenu.svelte";
   import BubbleMenuWrapper from "#svelte/editor/ui/bubbleMenu/BubbleMenuWrapper.svelte";
   import LinkBubbleMenu from "#svelte/editor/ui/linkMenu/LinkBubbleMenu.svelte";
@@ -83,9 +83,22 @@
   };
 
   const scrollSelection = () => {
+    if (!editorRoot?.isConnected) return;
     if (isPhone.current && keyboardInset.scrollPadding > 0 && controller.isFocused) {
       controller.editor.commands.scrollIntoView();
     }
+  };
+
+  const pendingScroll: { windowRef: Window | null; frame: number; timer: number } = {
+    windowRef: null,
+    frame: 0,
+    timer: 0,
+  };
+
+  const cancelPendingScroll = () => {
+    pendingScroll.windowRef?.cancelAnimationFrame(pendingScroll.frame);
+    pendingScroll.windowRef?.clearTimeout(pendingScroll.timer);
+    pendingScroll.windowRef = null;
   };
 
   const scrollSelectionIntoView = () => {
@@ -94,10 +107,19 @@
     void tick().then(() => {
       scrollSelection();
       const windowRef = editorRoot?.ownerDocument.defaultView;
-      windowRef?.requestAnimationFrame(scrollSelection);
-      windowRef?.setTimeout(scrollSelection, VIEWPORT_FRAME_TRANSITION_MS + FRAME_SETTLE_SLACK_MS);
+      if (!windowRef) return;
+
+      cancelPendingScroll();
+      pendingScroll.windowRef = windowRef;
+      pendingScroll.frame = windowRef.requestAnimationFrame(scrollSelection);
+      pendingScroll.timer = windowRef.setTimeout(
+        scrollSelection,
+        VIEWPORT_FRAME_TRANSITION_MS + FRAME_SETTLE_SLACK_MS,
+      );
     });
   };
+
+  onDestroy(cancelPendingScroll);
 
   watch(
     () => isPhone.current && keyboardInset.scrollPadding > 0,

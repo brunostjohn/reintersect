@@ -1,12 +1,11 @@
 import { cleanup, render, screen } from "@testing-library/svelte";
-import { flushSync } from "svelte";
+import { createRawSnippet, flushSync } from "svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import HomeSetup from "./HomeSetup.svelte";
 
-const mocks = vi.hoisted(() => ({ capture: vi.fn(), useSetupChecklist: vi.fn() }));
+const mocks = vi.hoisted(() => ({ capture: vi.fn() }));
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
-vi.mock("./useSetupChecklist.svelte", () => ({ useSetupChecklist: mocks.useSetupChecklist }));
 
 const ITEMS = [
   { id: "plan", label: "Connect your plan", hint: "", href: "/onboarding/plan", part: "act" },
@@ -32,13 +31,12 @@ interface ChecklistOptions {
 
 const fakeChecklist = (initial: ChecklistOptions) => {
   const state = $state({ ...initial });
-
-  mocks.useSetupChecklist.mockReturnValue({
+  const checklist = {
     get ready() {
       return state.ready;
     },
-    get dismissed() {
-      return state.dismissed;
+    get settled() {
+      return state.ready || state.dismissed;
     },
     get visible() {
       return state.ready && !state.dismissed && state.open > 0;
@@ -55,19 +53,18 @@ const fakeChecklist = (initial: ChecklistOptions) => {
     get total() {
       return ITEMS.length;
     },
-    get notes() {
-      return [];
-    },
     get workspaceName() {
       return "Reintersect";
     },
     dismiss: vi.fn(),
     select: vi.fn(),
     skip: vi.fn(),
-  });
+  };
 
-  return state;
+  return { state, checklist };
 };
+
+const LEAD = createRawSnippet(() => ({ render: () => "<p>Slack history lead</p>" }));
 
 const card = () => screen.queryByRole("region", { name: /Set up Reintersect/u });
 
@@ -81,8 +78,8 @@ beforeEach(() => {
 afterEach(cleanup);
 
 test("stays off the surface until the checklist data has loaded", () => {
-  fakeChecklist({ ready: false, dismissed: false, open: 4 });
-  render(HomeSetup);
+  const { checklist } = fakeChecklist({ ready: false, dismissed: false, open: 4 });
+  render(HomeSetup, { props: { checklist } });
 
   expect(card()).toBeNull();
   expect(captured("setup_checklist_shown")).toBe(0);
@@ -90,8 +87,8 @@ test("stays off the surface until the checklist data has loaded", () => {
 });
 
 test("stays off the surface when every step is already done", () => {
-  fakeChecklist({ ready: true, dismissed: false, open: 0 });
-  render(HomeSetup);
+  const { checklist } = fakeChecklist({ ready: true, dismissed: false, open: 0 });
+  render(HomeSetup, { props: { checklist } });
 
   expect(card()).toBeNull();
   expect(captured("setup_checklist_shown")).toBe(0);
@@ -99,16 +96,16 @@ test("stays off the surface when every step is already done", () => {
 });
 
 test("stays off the surface once the member has dismissed it", () => {
-  fakeChecklist({ ready: true, dismissed: true, open: 3 });
-  render(HomeSetup);
+  const { checklist } = fakeChecklist({ ready: true, dismissed: true, open: 3 });
+  render(HomeSetup, { props: { checklist } });
 
   expect(card()).toBeNull();
   expect(captured("setup_checklist_shown")).toBe(0);
 });
 
 test("renders open steps and captures one shown event", () => {
-  fakeChecklist({ ready: true, dismissed: false, open: 3 });
-  render(HomeSetup);
+  const { checklist } = fakeChecklist({ ready: true, dismissed: false, open: 3 });
+  render(HomeSetup, { props: { checklist } });
 
   expect(card()).not.toBeNull();
   expect(screen.getByText("1 of 4")).not.toBeNull();
@@ -120,8 +117,8 @@ test("renders open steps and captures one shown event", () => {
 });
 
 test("captures completion once the last open step closes and drops the card", () => {
-  const state = fakeChecklist({ ready: true, dismissed: false, open: 1 });
-  render(HomeSetup);
+  const { state, checklist } = fakeChecklist({ ready: true, dismissed: false, open: 1 });
+  render(HomeSetup, { props: { checklist } });
 
   expect(card()).not.toBeNull();
 
@@ -130,4 +127,15 @@ test("captures completion once the last open step closes and drops the card", ()
 
   expect(card()).toBeNull();
   expect(captured("setup_checklist_completed")).toBe(1);
+});
+
+test("renders the lead section above the steps without changing the progress count", () => {
+  const { checklist } = fakeChecklist({ ready: true, dismissed: false, open: 3 });
+  render(HomeSetup, { props: { checklist, lead: LEAD } });
+
+  const region = card();
+  const lead = screen.getByText("Slack history lead");
+
+  expect(region?.contains(lead)).toBe(true);
+  expect(screen.getByText("1 of 4")).not.toBeNull();
 });

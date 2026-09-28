@@ -9,6 +9,11 @@ import type {
   WorkspaceIntegrationMetadataPayload,
 } from "./integrations";
 import type { ReactionAnchor as ReactionAnchorPayload } from "./reactionAnchor";
+import type {
+  SlackArchiveReactionsPayload,
+  SlackDetectedIntegrationsPayload,
+  SlackEmojiManifestPayload,
+} from "./slackImport";
 
 declare global {
   namespace PrismaJson {
@@ -22,6 +27,9 @@ declare global {
     type WorkspaceIntegrationMetadata = WorkspaceIntegrationMetadataPayload;
     type EmojiColourMap = EmojiColourMapPayload;
     type ReactionAnchor = ReactionAnchorPayload;
+    type SlackArchiveReactions = SlackArchiveReactionsPayload;
+    type SlackEmojiManifest = SlackEmojiManifestPayload;
+    type SlackDetectedIntegrations = SlackDetectedIntegrationsPayload;
   }
 }
 
@@ -110,6 +118,13 @@ export type {
   WorkspaceLinearIntegrationState,
 } from "./integrations";
 export type { ReactionAnchor } from "./reactionAnchor";
+export type {
+  SlackArchiveReaction,
+  SlackArchiveReactionsPayload,
+  SlackDetectedIntegration,
+  SlackDetectedIntegrationsPayload,
+  SlackEmojiManifestPayload,
+} from "./slackImport";
 export {
   AgentCodingCommandMode,
   AgentCodingCommandState,

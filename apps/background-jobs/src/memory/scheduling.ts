@@ -101,6 +101,20 @@ export interface SchedulePostExtractionOptions {
   readonly postId: string;
 }
 
+export interface ScheduleSlackImportMemoryOptions {
+  readonly importId: string;
+  readonly restartKey?: string;
+  readonly startedAtMs?: number;
+  readonly unitsDone: number;
+}
+
+export const slackImportMemoryKey = ({
+  importId,
+  restartKey,
+  unitsDone,
+}: ScheduleSlackImportMemoryOptions) =>
+  `slack-import-memory-${importId}-${unitsDone}${restartKey === undefined ? "" : `-${restartKey}`}`;
+
 export type MemoryBackfillPhase = "decisions" | "conversations" | "posts";
 
 export interface MemoryBackfillCursor {
@@ -166,6 +180,9 @@ export interface MemorySchedulingService {
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleBackfill: (
     options: ScheduleBackfillOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleSlackImportMemory: (
+    options: ScheduleSlackImportMemoryOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleDerivedPostLinks: (
     options: ScheduleDerivedPostLinksOptions,

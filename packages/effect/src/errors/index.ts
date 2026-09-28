@@ -19,6 +19,8 @@ export * from "./redisSynchronization";
 export * from "./resend";
 export * from "./resumableStreams";
 export * from "./s3";
+export * from "./slack";
+export * from "./slackImport";
 export * from "./stripe";
 export * from "./userModelCredentialsAdapter";
 export * from "./userModelCredentialsProvider";

@@ -24,6 +24,8 @@ const portEnvironment = (prefix: string, ports: PortSet) => ({
   [`${prefix}_OTLP_HTTP_PORT`]: String(ports.otlpHttp),
 });
 
+const fakeSlackPort = (ports: PortSet) => ports.mobile + 3;
+
 const SANDBOX_PREVIEW_ROOT = "previews.reintersect.com";
 const SANDBOX_PREVIEW_HOST = /^[a-z0-9]+(?:-[a-z0-9]+)*\.previews\.reintersect\.com$/u;
 
@@ -127,6 +129,7 @@ export const createE2eEnvironment = (
   const dashboardUrl = `http://127.0.0.1:${lease.ports.e2e.dashboard}`;
   const meilisearchUrl = `http://127.0.0.1:${lease.ports.e2e.meilisearch}`;
   const zeroUrl = `http://127.0.0.1:${lease.ports.e2e.zero}`;
+  const fakeSlackUrl = `http://127.0.0.1:${fakeSlackPort(lease.ports.e2e)}`;
 
   return {
     ...createStackEnvironment(lease, inherited),
@@ -160,6 +163,12 @@ export const createE2eEnvironment = (
     AGENT_FIXTURE_MODELS: inherited.AGENT_FIXTURE_MODELS ?? "1",
     AGENT_MEMORY_PROCESSING_ENABLED: "false",
     DECISION_PROCESSING_ENABLED: "false",
+    SLACK_API_BASE_URL: fakeSlackUrl,
+    SLACK_IMPORT_CLIENT_ID: "e2e-slack-client",
+    SLACK_IMPORT_CLIENT_SECRET: "e2e-slack-secret",
+    SLACK_IMPORT_REDIRECT_URI: `${backendUrl}/slack-import/oauth/callback`,
+    AI_SLACK_CIRCLE_PROPOSAL_MODEL: "reintersect-e2e/circle-proposal",
+    AI_BASE_URL: `${fakeSlackUrl}/__openrouter/api/v1`,
     PLAYWRIGHT_HTML_OPEN: inherited.PLAYWRIGHT_HTML_OPEN ?? "never",
   };
 };

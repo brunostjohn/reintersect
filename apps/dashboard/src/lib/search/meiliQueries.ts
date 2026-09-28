@@ -4,6 +4,7 @@ import type {
   AssetsIndexDocument,
   LinksIndexDocument,
   MeiliIndexName,
+  SlackMessagesIndexDocument,
 } from "@reintersect/effect/types";
 import type { Mentionable } from "@reintersect/tiptap-svelte";
 import type { MultiSearchQueryWithFederation } from "meilisearch";
@@ -60,6 +61,8 @@ type HiddenLinkField =
   | "publishedAt"
   | "embeddingText";
 
+type HiddenSlackMessageField = "orgId" | "importId" | "threadText";
+
 export const KEYWORD_DEBOUNCE_MS = 80;
 export const HYBRID_DEBOUNCE_MS = 350;
 export const PALETTE_RANKING_SCORE_THRESHOLD = 0.1;
@@ -70,6 +73,7 @@ export const MENTION_RANKING_SCORE_THRESHOLD = 0.2;
 const ACTIVE_MEMBERS_FILTER = "deactivated = false";
 const MEMBER_FEDERATION_WEIGHT = 1.2;
 const REPLY_FEDERATION_WEIGHT = 0.9;
+const SLACK_MESSAGE_FEDERATION_WEIGHT = 0.8;
 const PERSON_MENTION_FEDERATION_WEIGHT = 2;
 const HYBRID_SEMANTIC_RATIO = 0.5;
 const SNIPPET_CROP_LENGTH = 40;
@@ -156,6 +160,24 @@ const RETRIEVED_LINK_FIELDS: Record.ReadonlyRecord<
   faviconKey: true,
 };
 
+const RETRIEVED_SLACK_MESSAGE_FIELDS: Record.ReadonlyRecord<
+  Exclude<keyof SlackMessagesIndexDocument, HiddenSlackMessageField>,
+  true
+> = {
+  id: true,
+  teamId: true,
+  circle: true,
+  slackChannelName: true,
+  authorName: true,
+  authorKind: true,
+  authorAvatarUrl: true,
+  kind: true,
+  text: true,
+  replyCount: true,
+  postId: true,
+  createdAt: true,
+};
+
 const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOptions> = {
   posts: { showMatchesPosition: true },
   comments: {
@@ -199,6 +221,11 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
     attributesToCrop: ["description", "excerpt"],
     cropLength: SNIPPET_CROP_LENGTH,
     showMatchesPosition: true,
+  },
+  slackMessages: {
+    attributesToRetrieve: Record.keys(RETRIEVED_SLACK_MESSAGE_FIELDS),
+    showMatchesPosition: true,
+    federationOptions: { weight: SLACK_MESSAGE_FEDERATION_WEIGHT },
   },
 };
 

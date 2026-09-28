@@ -2,12 +2,10 @@
   import type { ConnectorHistoryDays } from "@reintersect/effect/schema";
   import { m } from "@reintersect/copy/messages";
   import { importWindowForPlan } from "@reintersect/effect/schema";
-  import { COMPACT_MENU_CONTENT_CLASS, cn, Select } from "@reintersect/ui";
+  import { Select } from "@reintersect/ui";
 
   const HISTORY_OPTIONS = [30, 90, 365] as const;
   const BILLING_HREF = "/settings/workspace/billing";
-  const ITEM_CLASS =
-    "rounded-lg py-1.5 pl-8 pr-2 text-[13px] font-normal leading-5 text-primary transition-colors data-[highlighted]:bg-muted/50 data-[highlighted]:text-primary max-md:min-h-10 max-md:py-2.5 max-md:text-base";
 
   interface Props {
     value: ConnectorHistoryDays;
@@ -39,7 +37,7 @@
   >
     {m.settings_circle_history_select_trigger({ days: value })}
   </Select.Trigger>
-  <Select.Content align="end" class={cn(COMPACT_MENU_CONTENT_CLASS, "min-w-44 p-1")}>
+  <Select.Content align="end" class="min-w-44">
     <Select.Group>
       <Select.GroupHeading
         class="px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
@@ -47,10 +45,10 @@
         {m.common_labels_import_history()}
       </Select.GroupHeading>
       {#each options as option (option.days)}
-        <Select.Item value={String(option.days)} disabled={!option.allowed} class={ITEM_CLASS}>
-          <span class="truncate">{m.common_time_days_plain({ days: option.days })}</span>
+        <Select.Item value={String(option.days)} disabled={!option.allowed}>
+          <span class="flex-1 truncate">{m.common_time_days_plain({ days: option.days })}</span>
           {#if !option.allowed}
-            <span class="ml-auto shrink-0 pl-2 text-[11px] text-muted-foreground"
+            <span class="shrink-0 text-[11px] text-muted-foreground"
               >{m.settings_circle_history_select_paid_plans()}</span
             >
           {/if}

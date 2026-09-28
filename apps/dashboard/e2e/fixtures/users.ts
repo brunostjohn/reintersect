@@ -17,7 +17,6 @@ export const loginAs = async (browser: Browser, email: string): Promise<Page> =>
 
   await page.waitForURL("/auth/otp");
   await page.locator("[data-pin-input-input]").fill("111111");
-  await page.getByRole("button", { name: "Sign in" }).click();
 
   await page.waitForURL("/");
 

@@ -12,8 +12,22 @@ import { test } from "$e2e/fixtures/users";
 
 test.describe("onboarding wizard", () => {
   for (const scenario of [
-    { name: "owner desktop", domain: `${shortId()}.test`, firstStep: "domain", width: 1280 },
-    { name: "public email owner mobile", domain: "gmail.com", firstStep: "team", width: 390 },
+    {
+      name: "owner desktop",
+      domain: `${shortId()}.test`,
+      firstStep: "domain",
+      nextStep: "slack",
+      total: 7,
+      width: 1280,
+    },
+    {
+      name: "public email owner mobile",
+      domain: "gmail.com",
+      firstStep: "slack",
+      nextStep: "team",
+      total: 6,
+      width: 390,
+    },
   ]) {
     test(`${scenario.name} cannot return to completed setup forms`, async ({
       browser,
@@ -38,7 +52,7 @@ test.describe("onboarding wizard", () => {
 
       const firstPath = `/onboarding/${scenario.firstStep}`;
       await expect(page).toHaveURL(firstPath);
-      await expectOnboardingStep(page, 3, scenario.firstStep === "domain" ? 6 : 5);
+      await expectOnboardingStep(page, 3, scenario.total);
       await expect(page.getByRole("button", { name: "Back", exact: true })).toBeHidden();
       await page.screenshot({ path: testInfo.outputPath("onboarding-boundary.png") });
 
@@ -48,7 +62,7 @@ test.describe("onboarding wizard", () => {
       await page.goForward();
       await expect(page).toHaveURL(firstPath);
 
-      const nextPath = scenario.firstStep === "domain" ? "/onboarding/team" : "/onboarding/tools";
+      const nextPath = `/onboarding/${scenario.nextStep}`;
       await skipOnboardingStep(page, nextPath);
       await expect(page.getByRole("button", { name: "Back", exact: true })).toBeVisible();
       await page.goBack();
@@ -89,19 +103,23 @@ test.describe("onboarding wizard", () => {
     await page.getByLabel("Your workspace's name").fill(`E2E Workspace ${shortId()}`);
     await page.getByRole("button", { name: "Continue" }).click();
 
-    await expect(page).toHaveURL("/onboarding/team", { timeout: 30_000 });
-    await expectOnboardingStep(page, 3, 5);
+    await expect(page).toHaveURL("/onboarding/slack", { timeout: 30_000 });
+    await expectOnboardingStep(page, 3, 6);
+    await skipOnboardingStep(page, "/onboarding/team");
+    await expectOnboardingStep(page, 4, 6);
     expect(visitedPaths).not.toContain("/onboarding/domain");
 
     await page.goto("/onboarding/domain");
 
-    await expect(page).toHaveURL("/onboarding/team", { timeout: 30_000 });
-    await expect(page.getByRole("heading", { name: "Invite people" })).toBeVisible();
+    await expect(page).toHaveURL("/onboarding/slack", { timeout: 30_000 });
+    await expect(
+      page.getByRole("heading", { name: "Bring your team over from Slack" }),
+    ).toBeVisible();
 
     await context.close();
   });
 
-  test("the owner rail counts six steps and names the next one", async ({ browser }) => {
+  test("the owner rail counts seven steps and names the next one", async ({ browser }) => {
     const { page, context } = await loginAsBareUser(browser, `owner@${shortId()}.test`);
 
     await completeProfileSetup({ page, firstName: "Rail", lastName: "Owner" });
@@ -111,22 +129,27 @@ test.describe("onboarding wizard", () => {
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page).toHaveURL("/onboarding/domain", { timeout: 30_000 });
 
-    await expectOnboardingStep(page, 3, 6);
+    await expectOnboardingStep(page, 3, 7);
+    await expect(page.getByText("Next: Slack")).toBeVisible();
+
+    await skipOnboardingStep(page, /\/onboarding\/slack/);
+
+    await expectOnboardingStep(page, 4, 7);
     await expect(page.getByText("Next: People")).toBeVisible();
 
     await skipOnboardingStep(page, /\/onboarding\/team/);
 
-    await expectOnboardingStep(page, 4, 6);
+    await expectOnboardingStep(page, 5, 7);
     await expect(page.getByText("Next: Tools")).toBeVisible();
 
     await skipOnboardingStep(page, /\/onboarding\/tools/);
 
-    await expectOnboardingStep(page, 5, 6);
+    await expectOnboardingStep(page, 6, 7);
     await expect(page.getByText("Next: Plan")).toBeVisible();
 
     await skipOnboardingStep(page, /\/onboarding\/plan/);
 
-    await expectOnboardingStep(page, 6, 6);
+    await expectOnboardingStep(page, 7, 7);
     await expect(page.getByText("Last step")).toBeVisible();
 
     await context.close();
@@ -141,9 +164,11 @@ test.describe("onboarding wizard", () => {
 
     await page.getByRole("button", { name: "Back" }).click();
 
-    await expect(page).toHaveURL("/onboarding/domain");
-    await expect(page.getByRole("heading", { name: "Claim your domain" })).toBeVisible();
-    await expectOnboardingStep(page, 3, 6);
+    await expect(page).toHaveURL("/onboarding/slack");
+    await expect(
+      page.getByRole("heading", { name: "Bring your team over from Slack" }),
+    ).toBeVisible();
+    await expectOnboardingStep(page, 4, 7);
 
     await context.close();
   });
@@ -176,7 +201,7 @@ test.describe("onboarding wizard", () => {
 
     await page.goto("/onboarding/plan");
 
-    await expectOnboardingStep(page, 6, 6);
+    await expectOnboardingStep(page, 7, 7);
     await expect(page.getByText("Last step")).toBeVisible();
     await expect(page.getByRole("button", { name: "Finish setup later" })).toBeEnabled();
 

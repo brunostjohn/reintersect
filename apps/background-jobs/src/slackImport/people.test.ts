@@ -1,0 +1,226 @@
+import type { SnapshotPerson } from "@reintersect/slack-export";
+import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
+import {
+  BRUNO_MEMBER_ID,
+  BRUNO_USER_ID,
+  createAllDbsLayer,
+  REINTERSECT_ORG_ID,
+} from "@reintersect/zero/test";
+import { Array, Effect } from "effect";
+import { ensurePlaceholderPeople, upsertSnapshotPeople } from "#slackImport/people";
+
+const IMPORT_ID = "slack-import-people";
+const OUTSIDER_EMAIL = "outsider@slack-import.test";
+const INVITED_EMAIL = "invited@slack-import.test";
+
+const testLayer = createAllDbsLayer({ seed: true });
+
+const person = (
+  fields: Partial<SnapshotPerson> & Pick<SnapshotPerson, "slackUserId">,
+): SnapshotPerson => ({
+  teamId: null,
+  displayName: fields.slackUserId,
+  realName: "",
+  title: "",
+  email: null,
+  avatarUrl: null,
+  isBot: false,
+  isDeleted: false,
+  isGuest: false,
+  isAdmin: false,
+  tz: null,
+  ...fields,
+});
+
+const seed = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const member = yield* db.member.findUniqueOrThrow({
+    where: { id: BRUNO_MEMBER_ID },
+    include: { user: true },
+  });
+  const outsider = yield* db.user.create({
+    data: {
+      id: "slack-import-outsider",
+      name: "Outsider",
+      email: OUTSIDER_EMAIL,
+      emailVerified: true,
+    },
+  });
+  const invitation = yield* db.invitation.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      email: INVITED_EMAIL,
+      status: "pending",
+      expiresAt: new Date(Date.now() + 86_400_000),
+      inviterId: BRUNO_USER_ID,
+    },
+  });
+
+  yield* db.slackImport.create({
+    data: { id: IMPORT_ID, organizationId: REINTERSECT_ORG_ID, source: "oauth" },
+  });
+
+  return { member, outsider, invitation };
+});
+
+const loadPeople = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  const rows = yield* db.slackImportPerson.findMany({
+    where: { importId: IMPORT_ID },
+    include: { contact: true },
+  });
+
+  return new Map(Array.map(rows, (row) => [row.slackUserId, row] as const));
+});
+
+describe("upsertSnapshotPeople", () => {
+  it.effect("classifies people against members, users and invitations", () =>
+    Effect.gen(function* () {
+      const { member, outsider, invitation } = yield* seed;
+
+      const upserted = yield* upsertSnapshotPeople({
+        importId: IMPORT_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        people: [
+          person({ slackUserId: "UMEMBER", email: member.user.email.toUpperCase() }),
+          person({ slackUserId: "UOUTSIDER", email: OUTSIDER_EMAIL }),
+          person({ slackUserId: "UINVITED", email: INVITED_EMAIL }),
+          person({ slackUserId: "UGUEST", email: "guest@slack-import.test", isGuest: true }),
+          person({ slackUserId: "UBOT", email: "bot@slack-import.test", isBot: true }),
+          person({ slackUserId: "UGONE", email: "gone@slack-import.test", isDeleted: true }),
+          person({ slackUserId: "USLACKBOT" }),
+          person({ slackUserId: "UNOEMAIL" }),
+          person({ slackUserId: "UNEW", email: "new@slack-import.test" }),
+          person({ slackUserId: "UNEW", email: "new@slack-import.test" }),
+        ],
+      });
+      const people = yield* loadPeople;
+
+      expect(upserted).toBe(9);
+      expect(people.get("UMEMBER")).toMatchObject({
+        inviteDecision: "existing",
+        inviteStatus: "alreadyMember",
+        matchedMemberId: BRUNO_MEMBER_ID,
+        matchedUserId: member.userId,
+        contact: { email: member.user.email.toLowerCase() },
+      });
+      expect(people.get("UOUTSIDER")).toMatchObject({
+        inviteDecision: "invite",
+        inviteStatus: "notInvited",
+        matchedUserId: outsider.id,
+        matchedMemberId: null,
+      });
+      expect(people.get("UINVITED")).toMatchObject({
+        inviteDecision: "invite",
+        inviteStatus: "invited",
+        invitationId: invitation.id,
+      });
+      expect(people.get("UGUEST")).toMatchObject({ inviteDecision: "skip", isGuest: true });
+      expect(people.get("UBOT")?.inviteDecision).toBe("excluded");
+      expect(people.get("UGONE")?.inviteDecision).toBe("excluded");
+      expect(people.get("USLACKBOT")?.inviteDecision).toBe("excluded");
+      expect(people.get("UNOEMAIL")?.inviteDecision).toBe("skip");
+      expect(people.get("UNEW")).toMatchObject({
+        inviteDecision: "invite",
+        inviteStatus: "notInvited",
+        matchedUserId: null,
+        isPlaceholder: false,
+        contact: { email: "new@slack-import.test" },
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps confirmed invite decisions when the snapshot runs again", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+
+      yield* seed;
+      yield* upsertSnapshotPeople({
+        importId: IMPORT_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        people: [person({ slackUserId: "UNEW", email: "new@slack-import.test" })],
+      });
+      yield* db.slackImportPerson.updateMany({
+        where: { importId: IMPORT_ID, slackUserId: "UNEW" },
+        data: { inviteDecision: "skip" },
+      });
+      yield* db.slackImport.update({
+        where: { id: IMPORT_ID },
+        data: { peopleConfirmedAt: new Date() },
+      });
+      yield* upsertSnapshotPeople({
+        importId: IMPORT_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        people: [
+          person({ slackUserId: "UNEW", displayName: "New Name", email: "new@slack-import.test" }),
+        ],
+      });
+
+      const people = yield* loadPeople;
+
+      expect(people.get("UNEW")).toMatchObject({ displayName: "New Name", inviteDecision: "skip" });
+    }).pipe(Effect.provide(testLayer)),
+  );
+});
+
+describe("ensurePlaceholderPeople", () => {
+  it.effect("creates placeholders once and returns every person id", () =>
+    Effect.gen(function* () {
+      yield* seed;
+      yield* upsertSnapshotPeople({
+        importId: IMPORT_ID,
+        organizationId: REINTERSECT_ORG_ID,
+        people: [person({ slackUserId: "UKNOWN", email: "known@slack-import.test" })],
+      });
+
+      const authors = [
+        {
+          slackUserId: "UKNOWN",
+          displayName: "Known",
+          realName: "",
+          avatarUrl: null,
+          isBot: false,
+        },
+        {
+          slackUserId: "UGHOST",
+          displayName: "",
+          realName: "Ghost Writer",
+          avatarUrl: null,
+          isBot: false,
+        },
+        {
+          slackUserId: "BPAGER",
+          displayName: "PagerDuty",
+          realName: "",
+          avatarUrl: "https://avatars.slack-edge.com/pagerduty.png",
+          isBot: true,
+        },
+      ];
+      const first = yield* ensurePlaceholderPeople({ importId: IMPORT_ID, people: authors });
+      const second = yield* ensurePlaceholderPeople({ importId: IMPORT_ID, people: authors });
+      const empty = yield* ensurePlaceholderPeople({ importId: IMPORT_ID, people: [] });
+      const people = yield* loadPeople;
+
+      expect([...first.keys()].sort()).toEqual(["BPAGER", "UGHOST", "UKNOWN"]);
+      expect(second).toEqual(first);
+      expect(empty.size).toBe(0);
+      expect(people.get("UKNOWN")?.isPlaceholder).toBe(false);
+      expect(people.get("UGHOST")).toMatchObject({
+        isPlaceholder: true,
+        displayName: "Ghost Writer",
+        inviteDecision: "skip",
+        isBot: false,
+      });
+      expect(people.get("BPAGER")).toMatchObject({
+        isPlaceholder: true,
+        isBot: true,
+        displayName: "PagerDuty",
+        avatarUrl: "https://avatars.slack-edge.com/pagerduty.png",
+        inviteDecision: "excluded",
+      });
+    }).pipe(Effect.provide(testLayer)),
+  );
+});

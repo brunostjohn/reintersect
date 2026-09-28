@@ -24,6 +24,7 @@ export type AuthRedirectTarget =
   | "/onboarding/join-offer"
   | "/onboarding/join-workspace"
   | "/onboarding/plan"
+  | "/onboarding/slack"
   | "/onboarding/team"
   | "/onboarding/tools"
   | "/onboarding/workspace"

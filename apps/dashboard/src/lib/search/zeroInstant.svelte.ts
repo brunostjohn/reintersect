@@ -117,6 +117,14 @@ const searchAuthorOf = (author: ActorIdentitySource | undefined) =>
             avatarUrl: appAvatarUrl(app.avatar, toolkitLogoUrl) ?? null,
           }),
         ),
+        Match.when(
+          { kind: "imported" },
+          (person): SearchAuthor => ({
+            kind: "imported",
+            name: person.name,
+            avatarUrl: appAvatarUrl(person.avatar, toolkitLogoUrl) ?? null,
+          }),
+        ),
         Match.exhaustive,
       ),
     ),

@@ -94,6 +94,12 @@ export class IntegrationConnectState {
     return this.#connected;
   }
 
+  openSetup(open: () => void) {
+    analytics.capture("onboarding_tool_connect_clicked", this.#eventProperties);
+
+    open();
+  }
+
   async begin() {
     const tab = window.open("", "_blank");
 

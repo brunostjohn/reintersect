@@ -1,11 +1,11 @@
 import "#instrument";
 
 import { Reactivity } from "@effect/experimental";
-import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
+import { FetchHttpClient, HttpLayerRouter, HttpServerResponse } from "@effect/platform";
 import { BunHttpServer } from "@effect/platform-bun";
 import { PrismaClientService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
-import { LivePrismaLayer, RedisClientService } from "@reintersect/effect/services";
+import { LivePrismaLayer, RedisClientService, Slack } from "@reintersect/effect/services";
 import { Array, Duration, Effect, Layer, Logger, LogLevel, Option } from "effect";
 import { assetRuntimeStatus } from "#assets/runtimeCheck";
 import { BackfillRunnerLive } from "#backfills/central/runtime";
@@ -51,6 +51,7 @@ import { QueuedMessageSchedulerLive } from "#services/queuedMessageScheduler";
 import { SearchSyncSchedulerLive } from "#services/searchSyncScheduler";
 import { WebPageSummarySchedulerLive } from "#services/webPageSummaryScheduler";
 import { runWorkerMain } from "#shutdown";
+import { SlackImportSchedulerLive } from "#slackImport/scheduler";
 import { VideoSchedulerLive } from "#videos/videoScheduler";
 
 const HealthzLive = HttpLayerRouter.add(
@@ -108,6 +109,7 @@ const JobSchedulingLive = Layer.mergeAll(
   WebPageSummarySchedulerLive,
   PageRenderBackfillSchedulerLive,
   VideoSchedulerLive,
+  SlackImportSchedulerLive,
 ).pipe(Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)));
 const PageRenderWorkerLive = PageRenderLive.pipe(
   Layer.provide(Layer.merge(MainLive, SharpImageTransformLive)),
@@ -119,6 +121,7 @@ const WorkerDependenciesLive = Layer.mergeAll(
   NotificationsOnWorker.Default,
   SharpImageTransformLive,
   PageRenderWorkerLive,
+  Slack.Default.pipe(Layer.provide(FetchHttpClient.layer)),
   JobSchedulingLive,
 );
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(

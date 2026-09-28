@@ -1,0 +1,70 @@
+{
+  "name": "@reintersect/slack-export",
+  "version": "0.0.1",
+  "type": "module",
+  "imports": {
+    "#fixtures/*": "./src/testing/fixtures/*",
+    "#*": "./src/*.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "format": "biome format --write .",
+    "lint": "biome lint --write .",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit",
+    "test": "vitest run --config vitest.config.ts --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --config vitest.config.ts --passWithNoTests",
+    "inspect": "bun scripts/inspectExport.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./constants": {
+      "types": "./src/constants.ts",
+      "default": "./src/constants.ts"
+    },
+    "./emoji": {
+      "types": "./src/emojiNames.ts",
+      "default": "./src/emojiNames.ts"
+    },
+    "./integrations": {
+      "types": "./src/integrations.ts",
+      "default": "./src/integrations.ts"
+    },
+    "./proposal": {
+      "types": "./src/proposal/index.ts",
+      "default": "./src/proposal/index.ts"
+    },
+    "./testing": {
+      "types": "./src/testing/index.ts",
+      "default": "./src/testing/index.ts"
+    }
+  },
+  "peerDependencies": {
+    "effect": "catalog:effect"
+  },
+  "dependencies": {
+    "@emoji-mart/data": "catalog:",
+    "@reintersect/tiptap": "workspace:*",
+    "yauzl": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform": "catalog:effect",
+    "@effect/platform-node": "catalog:effect",
+    "@effect/vitest": "catalog:effect",
+    "@reintersect/effect-tsgo": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "@types/yauzl": "catalog:",
+    "@types/yazl": "catalog:",
+    "effect": "catalog:effect",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "yazl": "catalog:"
+  }
+}

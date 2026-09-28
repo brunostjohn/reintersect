@@ -1,6 +1,6 @@
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { Cuid2Schema } from "@reintersect/effect/schema";
-import { Array, Clock, Effect, HashMap, Option, pipe, Schema } from "effect";
+import { Array, Clock, Effect, HashMap, Option, Predicate, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { AlreadyExistsException } from "#effect/errors";
@@ -14,6 +14,41 @@ export const TEAM_DESCRIPTION_MAX_LENGTH = 500;
 export const CircleDescriptionSchema = Schema.NullOr(
   Schema.Trim.pipe(Schema.maxLength(TEAM_DESCRIPTION_MAX_LENGTH)),
 );
+
+const CIRCLE_SLUG_ATTEMPTS = 50;
+
+interface FreeCircleSlugOptions {
+  readonly slug: string;
+  readonly orgId: string;
+}
+
+export const freeCircleSlug = Effect.fn("team.freeCircleSlug")(function* ({
+  slug,
+  orgId,
+}: FreeCircleSlugOptions) {
+  const tx = yield* TransactionService;
+
+  const free = yield* Effect.findFirst(
+    Array.map(Array.range(1, CIRCLE_SLUG_ATTEMPTS), (suffix) =>
+      suffix === 1 ? slug : `${slug}-${suffix}`,
+    ),
+    (candidate) =>
+      tx
+        .run(builder.team.where("slug", "=", candidate).where("orgId", "=", orgId).one())
+        .pipe(Effect.map(Predicate.isNullable)),
+  );
+
+  return yield* Option.match(free, {
+    onNone: () =>
+      Effect.fail(
+        new AlreadyExistsException({
+          message: "Too many Circles share this name. Pick another one.",
+          entityName: "team",
+        }),
+      ),
+    onSome: Effect.succeed,
+  });
+});
 
 interface ProvisionTeamMembersOptions {
   teamId: string;

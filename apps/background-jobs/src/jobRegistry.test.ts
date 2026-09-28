@@ -14,6 +14,17 @@ describe("encodeJobPayload", () => {
     }),
   );
 
+  it.effect("encodes a Slack channel fold payload", () =>
+    Effect.gen(function* () {
+      const payload = yield* encodeJobPayload("slack-import-fold", {
+        importId: "import-1",
+        channelId: "C_INC",
+      });
+
+      expect(payload).toEqual({ importId: "import-1", channelId: "C_INC" });
+    }),
+  );
+
   it.effect("rejects a payload belonging to a different job", () =>
     Effect.gen(function* () {
       const exit = yield* Effect.exit(

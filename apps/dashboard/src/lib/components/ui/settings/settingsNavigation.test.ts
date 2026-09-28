@@ -76,4 +76,48 @@ describe("settings navigation", () => {
       ]),
     );
   });
+
+  it("offers the Imports section to admins while Slack import is on", () => {
+    const navigation = getSettingsNavigation({
+      isAdminOrOwner: true,
+      isDesktop: false,
+      pendingInvitesCount: 0,
+      hasSlackImportFeatureFlag: true,
+      agentsLabel: "Agents",
+    });
+    const workspace = navigation.find(({ id }) => id === "workspace");
+
+    expect(workspace?.subsections).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "workspace-imports",
+          name: "Imports",
+          href: "/settings/workspace/imports",
+        }),
+      ]),
+    );
+  });
+
+  it("hides the Imports section without the flag or admin rights", () => {
+    const withoutFlag = getSettingsNavigation({
+      isAdminOrOwner: true,
+      isDesktop: false,
+      pendingInvitesCount: 0,
+      agentsLabel: "Agents",
+    });
+    const withoutAdmin = getSettingsNavigation({
+      isAdminOrOwner: false,
+      isDesktop: false,
+      pendingInvitesCount: 0,
+      hasSlackImportFeatureFlag: true,
+      agentsLabel: "Agents",
+    });
+    const hasImports = (navigation: typeof withoutFlag) =>
+      navigation
+        .find(({ id }) => id === "workspace")
+        ?.subsections.some(({ id }) => id === "workspace-imports");
+
+    expect(hasImports(withoutFlag)).toBe(false);
+    expect(hasImports(withoutAdmin)).toBe(false);
+  });
 });

@@ -1096,7 +1096,123 @@ export interface BackendAnalyticsEventProperties {
     post_id: string | null;
     moment_seconds: number;
   };
+  slack_import_started: {
+    import_id: string;
+    source: SlackImportAnalyticsSource;
+  };
+  slack_import_circles_confirmed: {
+    import_id: string;
+    kept: number;
+    merged: number;
+    skipped: number;
+    folded: number;
+    circles_created: number;
+  };
+  slack_import_people_invited: {
+    import_id: string;
+    invited: number;
+    matched_existing: number;
+    failed: number;
+  };
+  slack_import_announced: {
+    import_id: string;
+    channels: number;
+    failed_channels: number;
+  };
+  slack_export_uploaded: {
+    import_id: string;
+    parts: number;
+    bytes: number;
+  };
+  slack_export_retention_changed: {
+    import_id: string;
+    keep_export: boolean;
+    parts_deleted: number;
+  };
+  slack_import_messages_completed: {
+    import_id: string;
+    circles: number;
+    messages: number;
+    threads: number;
+    window_days: number;
+    duration_ms: number;
+  };
+  slack_import_threads_promoted: {
+    import_id: string;
+    circles: number;
+    threads: number;
+    replies: number;
+  };
+  slack_import_channel_folded: {
+    import_id: string;
+    replies: number;
+    bot_replies: number;
+    outcome: SlackImportFoldAnalyticsOutcome;
+  };
+  slack_import_files_completed: {
+    import_id: string;
+    files: number;
+    bytes: number;
+    skipped: number;
+    failed: number;
+  };
+  slack_import_emoji_imported: {
+    import_id: string;
+    imported: number;
+    skipped: number;
+  };
+  slack_import_emoji_scoped: {
+    import_id: string;
+    scoped: number;
+    considered: number;
+  };
+  slack_import_dms_imported: {
+    import_id: string;
+    conversations: number;
+    messages: number;
+  };
+  slack_import_memory_completed: {
+    import_id: string;
+    units: number;
+    posts: number;
+    windows: number;
+    memories_added: number;
+    capped: boolean;
+    duration_ms: number;
+  };
+  slack_import_failed: {
+    import_id: string;
+    stage: SlackImportAnalyticsStage;
+    reason: SlackImportAnalyticsFailureReason;
+  };
 }
+
+export type SlackImportAnalyticsSource = "oauth" | "export";
+
+export type SlackImportFoldAnalyticsOutcome = "folded" | "over_cap" | "no_messages" | "still_live";
+
+export type SlackImportAnalyticsStage =
+  | "oauth"
+  | "snapshot"
+  | "proposal"
+  | "export"
+  | "messages"
+  | "extras"
+  | "files"
+  | "finalize";
+
+export type SlackImportAnalyticsFailureReason =
+  | "slack_access_denied"
+  | "slack_auth_revoked"
+  | "slack_scope_missing"
+  | "slack_enterprise_unsupported"
+  | "slack_rate_limited"
+  | "slack_unavailable"
+  | "export_invalid"
+  | "export_workspace_mismatch"
+  | "export_too_large"
+  | "storage_unavailable"
+  | "internal";
 
 interface CodingPullRequestProperties {
   conversation_id: string;

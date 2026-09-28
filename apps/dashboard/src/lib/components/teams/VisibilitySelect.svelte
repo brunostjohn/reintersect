@@ -85,8 +85,8 @@
         />
       </div>
     </Select.Trigger>
-    <Select.Content class="w-72 rounded-[10px] p-0 shadow-lg">
-      <Select.Item value="public" class="rounded-md py-2 pl-8 pr-2.5">
+    <Select.Content class="w-72">
+      <Select.Item value="public">
         <div class="flex flex-col justify-start gap-1 text-left">
           <span class="text-[13px] font-medium text-foreground"
             >{m.circles_visibility_public()}</span
@@ -96,7 +96,7 @@
           </p>
         </div>
       </Select.Item>
-      <Select.Item value="private" class="rounded-md py-2 pl-8 pr-2.5">
+      <Select.Item value="private">
         <div class="flex flex-col justify-start gap-1 text-left">
           <span class="text-[13px] font-medium text-foreground"
             >{m.circles_visibility_private()}</span

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Separator as SeparatorPrimitive } from "bits-ui";
+  import { COMPACT_MENU_SEPARATOR_CLASS } from "#lib/components/ui/menuAppearance.js";
   import { Separator } from "#lib/components/ui/separator/index.js";
   import { cn } from "#lib/utils.js";
 
@@ -10,4 +11,4 @@
   }: SeparatorPrimitive.RootProps = $props();
 </script>
 
-<Separator bind:ref class={cn("-mx-1 my-1 h-px bg-muted", className)} {...restProps} />
+<Separator bind:ref class={cn(COMPACT_MENU_SEPARATOR_CLASS, "w-auto", className)} {...restProps} />

@@ -80,6 +80,21 @@ const LINK_FIELDS = [
   "faviconKey",
 ];
 
+const SLACK_MESSAGE_FIELDS = [
+  "id",
+  "teamId",
+  "circle",
+  "slackChannelName",
+  "authorName",
+  "authorKind",
+  "authorAvatarUrl",
+  "kind",
+  "text",
+  "replyCount",
+  "postId",
+  "createdAt",
+];
+
 const keywordPayloads = {
   posts: { ...base, indexUid: "posts", showMatchesPosition: true },
   comments: {
@@ -138,6 +153,13 @@ const keywordPayloads = {
     cropLength: 40,
     showMatchesPosition: true,
   },
+  slackMessages: {
+    ...base,
+    indexUid: "slackMessages",
+    attributesToRetrieve: SLACK_MESSAGE_FIELDS,
+    showMatchesPosition: true,
+    federationOptions: { weight: 0.8 },
+  },
 };
 
 describe("buildPaletteQueries", () => {
@@ -159,6 +181,7 @@ describe("buildPaletteQueries", () => {
       keywordPayloads.assets,
       keywordPayloads.assetParts,
       keywordPayloads.links,
+      keywordPayloads.slackMessages,
     ]);
     expect(queries.every((query) => !("hybrid" in query))).toBe(true);
   });
@@ -196,6 +219,7 @@ describe("buildPaletteQueries", () => {
       { embedder: "assets-multimodal", semanticRatio: 0.5 },
       { embedder: "assetParts-text", semanticRatio: 0.5 },
       { embedder: "links-multimodal", semanticRatio: 0.5 },
+      { embedder: "slackMessages-text", semanticRatio: 0.5 },
     ]);
   });
 

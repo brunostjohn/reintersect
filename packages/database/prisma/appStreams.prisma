@@ -1,4 +1,5 @@
 enum ActorKind {
+  imported
   member
   app
 }
@@ -34,6 +35,7 @@ model Actor {
   posts       TeamMessageBoardPost[]
   comments    TeamMessageBoardPostComment[]
   activity    TeamMessageBoardActivity[]
+  slackImportPerson SlackImportPerson?
 
   @@unique([appStreamId, personaKey])
 }

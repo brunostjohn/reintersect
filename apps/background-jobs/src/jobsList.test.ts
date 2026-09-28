@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Array } from "effect";
-import { agentMemoryJobs, decisionJobs, jobs, jobsToConsume } from "#jobsList";
+import { agentMemoryJobs, decisionJobs, jobs, jobsToConsume, slackImportJobs } from "#jobsList";
 
 const MEILISEARCH_MEMORY_JOB_IDS = [
   "sync-memory-to-meilisearch",
@@ -36,6 +36,16 @@ describe("jobsToConsume", () => {
     const consumableJobIds = Array.map(jobsToConsume(true, false), ({ id }) => id);
 
     for (const id of MEILISEARCH_MEMORY_JOB_IDS) {
+      expect(consumableJobIds).toContain(id);
+    }
+  });
+
+  it("consumes every Slack import job whatever the processing switches say", () => {
+    const consumableJobIds = Array.map(jobsToConsume(false, false), ({ id }) => id);
+
+    expect(Array.map(slackImportJobs, ({ id }) => id)).toContain("slack-import-fold");
+
+    for (const { id } of slackImportJobs) {
       expect(consumableJobIds).toContain(id);
     }
   });

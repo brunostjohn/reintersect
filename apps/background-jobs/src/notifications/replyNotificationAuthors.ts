@@ -1,4 +1,4 @@
-import type { ActorAvatar } from "@reintersect/effect/utils";
+import type { ActorAvatar, ActorIdentityKind } from "@reintersect/effect/utils";
 import { resolveActorAvatarUrl } from "@reintersect/effect/services";
 import { Array, Effect, Option, Order, pipe, Record } from "effect";
 import { actorNotificationAvatar } from "#notifications/avatarKey";
@@ -6,7 +6,7 @@ import { actorNotificationAvatar } from "#notifications/avatarKey";
 interface ReplyNotificationAuthorSource {
   readonly firstName: string;
   readonly id: string;
-  readonly kind: "member" | "app";
+  readonly kind: ActorIdentityKind;
   readonly avatar: Option.Option<ActorAvatar>;
   readonly imageTransformedAt: Date | null;
 }

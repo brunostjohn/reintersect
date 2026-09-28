@@ -1,0 +1,18 @@
+{
+  "description": "A joke thread from an author who uses emoji. The title stays light and keeps an emoji.",
+  "input": {
+    "authorName": "mo",
+    "channelName": "#random",
+    "firstMessage": "who ate the last slice of cake in the kitchen?? 🍰 i was saving it",
+    "replies": [
+      { "from": "kit", "byAuthor": false, "text": "the office dog has crumbs on its face" },
+      { "from": "mo", "byAuthor": true, "text": "betrayed 😭" }
+    ],
+    "voiceSample": [
+      "lunch at 12? 🍜",
+      "friday drinks moved to thursday 🎉",
+      "who left the fridge open lol"
+    ]
+  },
+  "referenceTitle": "who ate my cake 🍰"
+}

@@ -10,6 +10,7 @@
   import MemberRow from "./MemberRow.svelte";
   import PostRow from "./PostRow.svelte";
   import ReplyRow from "./ReplyRow.svelte";
+  import SlackMessageRow from "./SlackMessageRow.svelte";
 
   interface Props {
     result: SearchResult;
@@ -34,6 +35,8 @@
   <FileRow {result} {onSelect} />
 {:else if result.kind === "link"}
   <LinkRow {result} {onSelect} />
+{:else if result.kind === "slackMessage"}
+  <SlackMessageRow {result} {onSelect} />
 {:else if result.kind === "agentConversation"}
   <AgentChatRow {result} {onSelect} />
 {:else if result.kind === "action"}

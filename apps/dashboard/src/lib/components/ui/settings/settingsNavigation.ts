@@ -4,6 +4,7 @@ import Bell from "@lucide/svelte/icons/bell";
 import Blocks from "@lucide/svelte/icons/blocks";
 import Bot from "@lucide/svelte/icons/bot";
 import CreditCard from "@lucide/svelte/icons/credit-card";
+import Import from "@lucide/svelte/icons/import";
 import Key from "@lucide/svelte/icons/key";
 import Mail from "@lucide/svelte/icons/mail";
 import Plug from "@lucide/svelte/icons/plug";
@@ -41,6 +42,7 @@ interface GetSettingsNavigationOptions {
   memberCircles?: MemberCircleNavigationItem[];
   pendingInvitesCount: number;
   hasAgentsFeatureFlag?: boolean;
+  hasSlackImportFeatureFlag?: boolean;
   agentsLabel: string;
 }
 
@@ -69,6 +71,7 @@ export const getSettingsNavigation = ({
   memberCircles = [],
   pendingInvitesCount,
   hasAgentsFeatureFlag = false,
+  hasSlackImportFeatureFlag = false,
   agentsLabel,
 }: GetSettingsNavigationOptions): SettingsNavigationGroup[] => [
   {
@@ -157,6 +160,16 @@ export const getSettingsNavigation = ({
               icon: Blocks,
               href: "/settings/workspace/integrations",
             },
+            ...(hasSlackImportFeatureFlag
+              ? [
+                  {
+                    id: "workspace-imports",
+                    name: m.settings_user_nav_imports(),
+                    icon: Import,
+                    href: "/settings/workspace/imports",
+                  },
+                ]
+              : []),
             {
               id: "workspace-agents",
               name: agentsLabel,

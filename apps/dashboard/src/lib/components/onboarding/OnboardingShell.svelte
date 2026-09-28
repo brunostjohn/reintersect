@@ -11,16 +11,31 @@
   import { ONBOARDING_STEP_VISUALS } from "./stepVisuals";
   import { useOnboardingFlow } from "./useOnboardingFlow.svelte";
 
+  interface BackControl {
+    readonly available: boolean;
+    readonly go: () => void;
+  }
+
   interface Props {
     title?: string;
     description?: string;
     class?: string;
+    showProgress?: boolean;
+    back?: BackControl;
     children: Snippet;
   }
 
-  const { title, description, class: className, children }: Props = $props();
+  const {
+    title,
+    description,
+    class: className,
+    showProgress = true,
+    back,
+    children,
+  }: Props = $props();
 
   const flow = useOnboardingFlow();
+  const canGoBack = $derived(back?.available ?? flow.canGoBack);
   const currentSlug = $derived(Option.getOrUndefined(flow.current)?.slug);
   const StepIcon = $derived(currentSlug ? ONBOARDING_STEP_VISUALS[currentSlug] : undefined);
 
@@ -41,11 +56,11 @@
   <div class={cn("mx-auto flex w-full max-w-md flex-col", className)}>
     <div class="grid h-8 grid-cols-[1fr_auto_1fr] items-center gap-3">
       <div class="flex justify-start">
-        {#if flow.canGoBack}
+        {#if canGoBack}
           <button
             type="button"
             class="-ml-2 inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onclick={() => flow.back()}
+            onclick={() => (back ? back.go() : flow.back())}
           >
             <ArrowLeft class="size-3.5" aria-hidden="true" />
             {m.common_actions_back()}
@@ -67,18 +82,20 @@
       </div>
     </div>
 
-    <div class="mt-6">
-      {#if flow.awaitingRole}
-        <div class="flex flex-col gap-2" aria-hidden="true">
-          <Skeleton class="h-1 w-full rounded-full" />
-          <Skeleton class="h-4 w-24" />
-        </div>
-      {:else}
-        {#key flow.flow}
-          <OnboardingProgress />
-        {/key}
-      {/if}
-    </div>
+    {#if showProgress}
+      <div class="mt-6">
+        {#if flow.awaitingRole}
+          <div class="flex flex-col gap-2" aria-hidden="true">
+            <Skeleton class="h-1 w-full rounded-full" />
+            <Skeleton class="h-4 w-24" />
+          </div>
+        {:else}
+          {#key flow.flow}
+            <OnboardingProgress />
+          {/key}
+        {/if}
+      </div>
+    {/if}
 
     {#if title}
       <div class="mt-10 flex flex-col gap-2">

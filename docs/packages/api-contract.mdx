@@ -36,8 +36,9 @@ the SDK instead of depending on this package directly.
   slug. Slugs are resolved inside the authenticated workspace and replaced with canonical IDs;
   resolved responses never contain the temporary slug reference. Person and conversation mentions
   remain ID-only.
-- Conversation and reply `author` objects carry `kind` (`"member"` or `"app"`) and `appStream`
-  (`{ id, name }` for app authors, `null` for people). `author.id` is the actor ID, which equals
+- Conversation and reply `author` objects carry `kind` (`"member"`, `"app"`, or `"imported"` for a
+  person brought in from a Slack import who has not joined yet) and `appStream` (`{ id, name }` for
+  app authors, `null` for people). `author.id` is the actor ID, which equals
   the workspace member ID for people. App authors show the stream name, or the sender's name
   override, as `displayName`.
 - Every modeled failure is a direct tagged error with `message`, `requestId`, and `path`. Category

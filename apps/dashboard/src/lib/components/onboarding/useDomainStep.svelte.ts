@@ -68,7 +68,6 @@ export class DomainStepState {
   readonly #workspace = $derived(this.#orgQuery.current?.name ?? WORKSPACE_FALLBACK_NAME);
   readonly #alreadyClaimed = $derived((this.#orgQuery.current?.emailDomain ?? "").length > 0);
 
-  #autoJoin = $state(true);
   #justClaimed = $state(false);
 
   readonly #previewQuery = createQuery(() =>
@@ -130,20 +129,8 @@ export class DomainStepState {
     return this.#reason;
   }
 
-  get autoJoin() {
-    return this.#autoJoin;
-  }
-
-  set autoJoin(value: boolean) {
-    this.#autoJoin = value;
-  }
-
   get alreadyClaimed() {
     return this.#alreadyClaimed;
-  }
-
-  get justClaimed() {
-    return this.#justClaimed;
   }
 
   get claimed() {
@@ -163,13 +150,11 @@ export class DomainStepState {
   };
 
   claim = (onClaimed?: () => void) => {
-    const autoJoin = this.#autoJoin;
-
     this.#claimMutation.mutate(
-      { domain: this.#domain, autoJoin },
+      { domain: this.#domain, autoJoin: true },
       {
         onSuccess: () => {
-          analytics.capture("onboarding_domain_claimed", { auto_join: autoJoin });
+          analytics.capture("onboarding_domain_claimed", { auto_join: true });
           onClaimed?.();
         },
         onError: (error) => {

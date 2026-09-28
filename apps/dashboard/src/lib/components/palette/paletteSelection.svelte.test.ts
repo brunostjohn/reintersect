@@ -5,6 +5,7 @@ import type {
   LinkSearchResult,
   PostSearchResult,
   SearchResult,
+  SlackMessageSearchResult,
 } from "$lib/search/types";
 import FileText from "@lucide/svelte/icons/file-text";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +14,7 @@ import { resultKey } from "$lib/search/types";
 import { destinationOf, selectionRecordOf, useSelectResult } from "./paletteSelection.svelte";
 
 const mocks = vi.hoisted(() => ({
+  capture: vi.fn(),
   close: vi.fn(),
   settle: vi.fn(),
   goto: vi.fn(() => Promise.resolve()),
@@ -23,6 +25,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("svelte-sonner", () => ({ toast: { error: mocks.toastError } }));
+vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
 
 vi.mock("$app/navigation", () => ({ goto: mocks.goto }));
 vi.mock("$app/paths", () => ({ resolve: (path: string) => `/base${path}` }));
@@ -92,6 +95,20 @@ const link: LinkSearchResult = {
   siteName: "Svelte",
   webPageId: "page-1",
   connectorResourceId: "resource-1",
+};
+
+const slackMessage: SlackMessageSearchResult = {
+  key: resultKey("slackMessage", "sam_1"),
+  kind: "slackMessage",
+  id: "sam_1",
+  title: "Deploy is stuck",
+  context: "Engineering",
+  channelName: "eng",
+  circleSlug: "engineering",
+  circleEmoji: null,
+  circleName: "Engineering",
+  author: { kind: "imported", name: "Kai", avatarUrl: null },
+  createdAt: Date.UTC(2026, 7, 1),
 };
 
 const action = (run: () => void): ActionSearchResult => ({
@@ -275,6 +292,12 @@ describe("destinationOf", () => {
     ["file without a destination", file, undefined],
     ["post without a circle", { ...post, circleSlug: "" }, undefined],
     ["link", link, "https://svelte.dev/blog/runes"],
+    ["Slack message", slackMessage, "/base/circles/engineering/slack#message-sam_1"],
+    [
+      "Slack thread opened as a conversation",
+      { ...slackMessage, postId: "post-9" },
+      "/base/circles/engineering/conversation/post-9",
+    ],
   ])("routes a %s", (_name, result, expected) => {
     expect(destinationOf(result)).toBe(expected);
   });
@@ -301,6 +324,14 @@ describe("selectionRecordOf", () => {
 
   it("records a link by its type alone", () => {
     expect(selectionRecordOf(link)).toEqual({ type: "link" });
+  });
+
+  it("records a Slack message only once it opened as a conversation", () => {
+    expect(selectionRecordOf(slackMessage)).toBeNull();
+    expect(selectionRecordOf({ ...slackMessage, postId: "post-9" })).toEqual({
+      type: "post",
+      postId: "post-9",
+    });
   });
 
   it("never records the ask row", () => {
@@ -346,6 +377,39 @@ describe("useSelectResult", () => {
     );
     expect(mocks.openUrl.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.mutate.mock.invocationCallOrder[0] ?? 0,
+    );
+    dispose();
+  });
+
+  it("opens a Slack message in its circle archive and tracks the archive open", async () => {
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(slackMessage, { query: "deploy", phase: "hybrid" });
+
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("slack_archive_opened", {
+      source: "search",
+    });
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
+      "/base/circles/engineering/slack#message-sam_1",
+    );
+    dispose();
+  });
+
+  it("opens a promoted Slack thread as its conversation without an archive event", async () => {
+    const { selection, dispose } = mountSelection();
+
+    await selection.select(
+      { ...slackMessage, postId: "post-9" },
+      { query: "deploy", phase: "hybrid" },
+    );
+
+    expect(mocks.capture).not.toHaveBeenCalled();
+    expect(mocks.mutate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: "post", postId: "post-9" }),
+    );
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith(
+      "/base/circles/engineering/conversation/post-9",
     );
     dispose();
   });

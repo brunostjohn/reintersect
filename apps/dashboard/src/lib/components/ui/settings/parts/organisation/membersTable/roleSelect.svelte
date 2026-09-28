@@ -69,7 +69,7 @@
       />
     </div>
   </Select.Trigger>
-  <Select.Content class="bg-opacity-0 backdrop-blur-xl backdrop-saturate-150">
+  <Select.Content>
     <Select.Item value="admin">
       <div class="flex flex-col justify-start gap-1 text-left">
         <span class="text-primary">{m.common_labels_admin()}</span>

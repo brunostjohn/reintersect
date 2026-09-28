@@ -22,7 +22,7 @@
   const segments = $derived(labelSegments(item));
 </script>
 
-<li class={cn("group/setup-item relative", variant === "chip" && "inline-flex shrink-0")}>
+<li class={cn("relative", variant === "chip" && "inline-flex shrink-0")}>
   <a
     href={item.href}
     class={cn(
@@ -57,7 +57,7 @@
   <button
     type="button"
     class={cn(
-      "absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/setup-item:opacity-100 max-md:opacity-100",
+      "absolute top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground/60 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       variant === "chip" ? "right-1" : "right-7",
     )}
     aria-label={m.sidebar_setup_skip_item({ label: item.label })}

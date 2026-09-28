@@ -183,6 +183,13 @@ const frequentCrons = [
     schedule: everyMinutes({ minutes: 2, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "reconcile-video-assets-frequent",
   },
+  {
+    jobId: "slack-import-sweep",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 5, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "slack-import-sweep-hourly",
+  },
 ] as const satisfies ReadonlyArray<CronJobEntry>;
 
 export const nightlyCrons = [

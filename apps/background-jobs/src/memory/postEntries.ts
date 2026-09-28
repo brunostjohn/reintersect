@@ -2,9 +2,13 @@ import type { Prisma } from "@reintersect/database";
 import type { MemoryAttachment } from "#memory/sourceAttachments";
 import type { MemoryLinkedRecord, MemoryLinkedRecordText } from "#memory/sourceLinks";
 import { scrubSecretShapes } from "@reintersect/agent-memory";
-import { neutralizeSystemMetadataSentinel, redactSecrets } from "@reintersect/effect/utils";
+import {
+  type ActorIdentityKind,
+  neutralizeSystemMetadataSentinel,
+  redactSecrets,
+} from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
-import { Array, Effect, Option, pipe } from "effect";
+import { Array, Effect, Match, Option, pipe } from "effect";
 import { attributeQuotes } from "#memory/quoteAttribution";
 import { withAttachmentBlock } from "#memory/sourceAttachments";
 import { renderLinkBlock, withLinkBlock } from "#memory/sourceLinks";
@@ -18,7 +22,7 @@ type EntryPost = Prisma.TeamMessageBoardPostGetPayload<{
     content: true;
     createdAt: true;
     title: true;
-    author: { select: { kind: true } };
+    author: { select: { kind: true; displayName: true } };
   };
 }>;
 
@@ -31,7 +35,7 @@ export const REPLY_EVENT_SELECT = {
       authorId: true,
       content: true,
       createdAt: true,
-      author: { select: { kind: true } },
+      author: { select: { kind: true, displayName: true } },
     },
   },
 } satisfies Prisma.TeamMessageBoardPostEventSelect;
@@ -65,10 +69,21 @@ interface PostMemoryEntry {
   readonly text: string;
 }
 
-export const entryAuthor = (author: { readonly kind: "member" | "app" }, authorId: string) =>
-  author.kind === "app"
-    ? { authorMemberId: null, role: "system" as const }
-    : { authorMemberId: authorId, role: "person" as const };
+interface EntryActor {
+  readonly kind: ActorIdentityKind;
+  readonly displayName?: string | null;
+}
+
+export const entryAuthor = (author: EntryActor, authorId: string) =>
+  Match.value(author.kind).pipe(
+    Match.when("member", () => ({ authorMemberId: authorId, role: "person" as const })),
+    Match.when("imported", () => ({ authorMemberId: null, role: "person" as const })),
+    Match.when("app", () => ({ authorMemberId: null, role: "system" as const })),
+    Match.exhaustive,
+  );
+
+const attributedBody = (author: EntryActor, body: string) =>
+  author.kind === "imported" && author.displayName ? `${author.displayName.trim()}: ${body}` : body;
 
 const safeText = (text: string) =>
   neutralizeSystemMetadataSentinel(scrubSecretShapes(redactSecrets(text, []))).trim();
@@ -118,7 +133,7 @@ export const postEntry = Effect.fn("memory.postSource.postEntry")(function* ({
   const body = yield* convertToMarkdown("posts", content);
   const { linkedRecords, text } = withSharedContext({
     attachments,
-    body: `${title}\n\n${body}`,
+    body: attributedBody(post.author, `${title}\n\n${body}`),
     links,
   });
   const author = entryAuthor(post.author, post.authorId);
@@ -156,7 +171,7 @@ export const replyEntry = Effect.fn("memory.postSource.replyEntry")(function* (
   const author = entryAuthor(reply.author, reply.authorId);
   const { linkedRecords, text } = withSharedContext({
     attachments: options.attachments,
-    body,
+    body: attributedBody(reply.author, body),
     links: options.links,
   });
 

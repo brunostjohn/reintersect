@@ -799,6 +799,25 @@ export const IntegrationApi = HttpApiGroup.make("Integrations").add(
     .middleware(OrgMiddleware),
 );
 
+export const SlackImportApi = HttpApiGroup.make("SlackImport").add(
+  HttpApiEndpoint.get("slackOAuthCallback", "/slack-import/oauth/callback")
+    .setUrlParams(
+      Schema.Struct({
+        code: Schema.OptionFromUndefinedOr(Schema.String),
+        state: Schema.OptionFromUndefinedOr(Schema.String),
+        error: Schema.OptionFromUndefinedOr(Schema.String),
+      }),
+    )
+    .addSuccess(
+      Schema.Undefined.annotations({
+        jsonSchema: {
+          type: "undefined",
+        },
+      }),
+    )
+    .addError(HttpApiError.HttpApiDecodeError),
+);
+
 const WebhookAccepted = Schema.Struct({ status: Schema.Literal("ok") });
 
 export const IntegrationWebhookApi = HttpApiGroup.make("IntegrationWebhooks")
@@ -900,7 +919,8 @@ export const Api = HttpApi.make("Api")
   .add(IntegrationWebhookApi)
   .add(VideoUploadsApi)
   .add(VideosApi)
-  .add(MuxWebhookApi);
+  .add(MuxWebhookApi)
+  .add(SlackImportApi);
 
 export const ClientApi = HttpApi.make("Api")
   .add(AssetApi)

@@ -62,7 +62,7 @@
     },
   });
 
-  const { form: formData, enhance, delayed, submit } = form;
+  const { form: formData, enhance, submitting, submit } = form;
 
   let otpRoot = $state<HTMLElement | null>(null);
 
@@ -221,9 +221,9 @@
         <Button
           type="submit"
           class="w-full bg-brand-700 text-white hover:bg-brand-600"
-          disabled={$delayed}
+          disabled={$submitting}
         >
-          {#if $delayed}
+          {#if $submitting}
             <LoaderCircle class="animate-spin" />
             {m.common_status_working_on_it()}
           {:else}

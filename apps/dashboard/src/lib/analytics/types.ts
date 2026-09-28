@@ -5,6 +5,7 @@ import type {
 } from "@reintersect/effect/schema";
 import type { FilePreviewKind } from "@reintersect/effect/types";
 import type { AuthGuardRedirectTarget } from "$lib/components/authGuard/types";
+import type { SlackWizardStep } from "$lib/components/slackImport/types";
 import type { SidebarSectionKey } from "$lib/preferences/types";
 import type { SearchMode } from "$lib/search/types";
 import type {
@@ -143,6 +144,25 @@ export interface OnboardingToolEventProperties {
   kind: "integration" | "connector";
   scope: "workspace" | "member";
 }
+
+export type SlackImportEntry = "onboarding" | "settings";
+
+export type SlackExportDeferEntry = "handoff";
+
+export type SlackExportUploadFailureReason =
+  | "not_zip"
+  | "empty"
+  | "too_large"
+  | "reserve"
+  | "upload"
+  | "complete";
+
+export type SlackArchiveOpenSource =
+  | "circle_entry"
+  | "post_marker"
+  | "home_card"
+  | "settings"
+  | "search";
 
 export type ConversationNudgeKind = "decide" | "execute";
 
@@ -667,6 +687,20 @@ export interface FrontendAnalyticsEventProperties {
   sidebar_section_toggled: {
     section: SidebarSectionKey;
     collapsed: boolean;
+  };
+  slack_import_step_viewed: {
+    step: SlackWizardStep;
+    entry: SlackImportEntry;
+  };
+  slack_import_export_deferred: {
+    entry: SlackExportDeferEntry;
+  };
+  slack_import_export_upload_failed: {
+    reason: SlackExportUploadFailureReason;
+    part_count: number;
+  };
+  slack_archive_opened: {
+    source: SlackArchiveOpenSource;
   };
 }
 

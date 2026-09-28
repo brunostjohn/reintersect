@@ -1,5 +1,6 @@
 import type { MemoryExtractionOutcome } from "#memory/conversationExtraction";
 import type { MemoryPost } from "#memory/postSource";
+import type { MemoryModelRoute } from "#memory/types";
 import { AgentMemory, EXTRACTION_PROMPT_VERSION } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Option } from "effect";
@@ -42,12 +43,14 @@ interface ExtractPostWindowOptions {
   readonly post: MemoryPost;
   readonly cutoff?: Date;
   readonly attachmentsWaited?: boolean;
+  readonly route?: MemoryModelRoute;
 }
 
 const extractPostWindow = Effect.fn("memory.extractPostWindow")(function* ({
   post,
   cutoff,
   attachmentsWaited,
+  route,
 }: ExtractPostWindowOptions) {
   const agentMemory = yield* AgentMemory;
   const memoryScheduling = yield* MemoryScheduling;
@@ -108,6 +111,7 @@ const extractPostWindow = Effect.fn("memory.extractPostWindow")(function* ({
     },
     now,
     organizationId: post.team.orgId,
+    route,
     owner: Option.map(memoryOwner(post), ({ memberId, userId }) => ({
       memberId,
       orgId: post.team.orgId,
@@ -148,12 +152,14 @@ export interface ExtractPostMemoriesOptions {
   readonly postId: string;
   readonly cutoff?: Date;
   readonly attachmentsWaited?: boolean;
+  readonly route?: MemoryModelRoute;
 }
 
 export const extractPostMemoriesOnce = Effect.fn("memory.postExtraction.once")(function* ({
   postId,
   cutoff,
   attachmentsWaited,
+  route,
 }: ExtractPostMemoriesOptions) {
   const db = yield* PrismaService;
   const memoryScheduling = yield* MemoryScheduling;
@@ -196,7 +202,7 @@ export const extractPostMemoriesOnce = Effect.fn("memory.postExtraction.once")(f
             eventsRemain: true,
             pending: "lock_busy",
           }),
-    run: extractPostWindow({ post, cutoff, attachmentsWaited }),
+    run: extractPostWindow({ post, cutoff, attachmentsWaited, route }),
   }).pipe(
     Effect.catchTag("MemoryCursorConflictError", (error) =>
       Effect.logInfo("Another run already advanced the post memory cursor", {

@@ -1,4 +1,5 @@
 import type { FullConfig } from "@playwright/test";
+import { startFakeSlack } from "$e2e/fakeSlack/server";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -18,8 +19,19 @@ const waitForZeroStatus = async () => {
   }
 };
 
+const startConfiguredFakeSlack = () => {
+  const baseUrl = process.env.SLACK_API_BASE_URL;
+
+  return baseUrl ? startFakeSlack(Number(new URL(baseUrl).port)) : Promise.resolve(undefined);
+};
+
 async function globalSetup(_config: FullConfig) {
+  const fakeSlack = await startConfiguredFakeSlack();
   await waitForZeroStatus();
+
+  return async () => {
+    await fakeSlack?.close();
+  };
 }
 
 export default globalSetup;

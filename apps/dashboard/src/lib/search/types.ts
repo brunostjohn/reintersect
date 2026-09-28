@@ -10,6 +10,7 @@ export type SearchKind =
   | "file"
   | "agentConversation"
   | "link"
+  | "slackMessage"
   | "action"
   | "askAgent";
 
@@ -45,7 +46,7 @@ export interface SearchResultBase<Kind extends SearchKind> {
 }
 
 export interface SearchAuthor {
-  kind: "member" | "app";
+  kind: "member" | "app" | "imported";
   name: string;
   avatarUrl: string | null;
 }
@@ -121,6 +122,16 @@ export interface LinkSearchResult extends SearchResultBase<"link"> {
   favicon?: { id: string; key: string };
 }
 
+export interface SlackMessageSearchResult extends SearchResultBase<"slackMessage"> {
+  channelName: string;
+  circleSlug: string;
+  circleEmoji: string | null;
+  circleName: string;
+  author: SearchAuthor | null;
+  createdAt: number;
+  postId?: string;
+}
+
 export interface ActionSearchResult extends SearchResultBase<"action"> {
   path: string[];
   icon: Component;
@@ -142,6 +153,7 @@ export type SearchResult =
   | FileSearchResult
   | AgentConversationSearchResult
   | LinkSearchResult
+  | SlackMessageSearchResult
   | ActionSearchResult
   | AskAgentSearchResult;
 
@@ -156,6 +168,7 @@ export type PaletteIndex = Extract<
   | "assetParts"
   | "agentConversations"
   | "links"
+  | "slackMessages"
 >;
 
 export interface RankedResult {

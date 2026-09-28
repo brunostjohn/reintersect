@@ -33,9 +33,11 @@ interface ActorAppStreamSource extends AppStreamAvatarSource {
   readonly name: string;
 }
 
+export type ActorIdentityKind = "member" | "app" | "imported";
+
 export interface ActorIdentitySource {
   readonly id: string;
-  readonly kind: "member" | "app";
+  readonly kind: ActorIdentityKind;
   readonly displayName?: string | null;
   readonly avatarUrl?: string | null;
   readonly member?: ActorMemberSource | null;
@@ -44,7 +46,7 @@ export interface ActorIdentitySource {
 
 export interface ActorIdentity {
   readonly id: string;
-  readonly kind: "member" | "app";
+  readonly kind: ActorIdentityKind;
   readonly memberId: Option.Option<string>;
   readonly userId: Option.Option<string>;
   readonly name: string;
@@ -120,6 +122,26 @@ export const actorIdentity = (actor: ActorIdentitySource): ActorIdentity =>
         appStream: Option.some({ id: appStream.id, name: appStream.name }),
       };
     }),
+    Match.when("imported", () => {
+      const name = pipe(
+        trimmedNonEmpty(actor.displayName),
+        Option.getOrElse(() => UNKNOWN_MEMBER_NAME),
+      );
+
+      return {
+        id: actor.id,
+        kind: actor.kind,
+        memberId: Option.none(),
+        userId: Option.none(),
+        name,
+        firstName: name,
+        avatar: pipe(
+          trimmedNonEmpty(actor.avatarUrl),
+          Option.map((url) => ActorAvatar.Url({ url })),
+        ),
+        appStream: Option.none(),
+      };
+    }),
     Match.exhaustive,
   );
 
@@ -127,6 +149,7 @@ export const hasActorIdentitySource = (actor: ActorIdentitySource) =>
   Match.value(actor.kind).pipe(
     Match.when("member", () => actor.member !== null && actor.member !== undefined),
     Match.when("app", () => actor.appStream !== null && actor.appStream !== undefined),
+    Match.when("imported", () => true),
     Match.exhaustive,
   );
 

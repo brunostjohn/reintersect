@@ -4,10 +4,13 @@ import type {
   CopyAgentAttachmentOptions,
   CreateAgentAttachmentUploadOptions,
   CreatePutObjectCommandOptions,
+  CreateSlackExportUploadOptions,
   DeleteFilesOptions,
   GetFileOptions,
   ListKeysOptions,
   ReadFileOptions,
+  S3ObjectHead,
+  S3ObjectOptions,
   UploadAgentAttachmentOptions,
   UploadFileOptions,
 } from "./types";
@@ -23,7 +26,7 @@ import {
   S3ServiceException,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { Array, Chunk, Config, Effect, Option, Redacted, Stream } from "effect";
+import { Array, Chunk, Config, Effect, Match, Option, Redacted, Stream } from "effect";
 import {
   BufferConvertCause,
   CommandCreateCause,
@@ -475,6 +478,111 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       });
     });
 
+    const createSlackExportUpload = Effect.fn("s3.createSlackExportUpload")(function* ({
+      key,
+      contentLength,
+    }: CreateSlackExportUploadOptions) {
+      const command = new PutObjectCommand({
+        Bucket: agentAttachmentsBucket,
+        Key: key,
+        ContentLength: contentLength,
+        ContentType: "application/zip",
+      });
+
+      return yield* Effect.tryPromise({
+        try: () => getSignedUrl(agentAttachmentsClient, command, { expiresIn: 60 * 60 }),
+        catch: (error) =>
+          new S3Error({ cause: new SignedUrlCause({ originalError: Option.some(error) }) }),
+      });
+    });
+
+    const objectLocation = ({ bucket, key }: S3ObjectOptions) =>
+      Match.value(bucket).pipe(
+        Match.when("agentAttachments", () => ({
+          client: agentAttachmentsClient,
+          input: { Bucket: agentAttachmentsBucket, Key: key },
+        })),
+        Match.when("aphrodite", () => ({
+          client: s3Client,
+          input: { Bucket: aphroditeBucket, Key: key },
+        })),
+        Match.when("apollo", () => ({
+          client: s3Client,
+          input: { Bucket: apolloBucket, Key: key },
+        })),
+        Match.exhaustive,
+      );
+
+    const sendHeadObject = (options: S3ObjectOptions) => {
+      const { client, input } = objectLocation(options);
+
+      return Effect.tryPromise({
+        try: () => client.send(new HeadObjectCommand(input)),
+        catch: (error) =>
+          new S3Error({
+            cause: isMissingObject(error)
+              ? new MissingObjectCause({ message: "The object does not exist" })
+              : new GenericS3ErrorCause({
+                  originalError: Option.some(error),
+                  message: "Failed to inspect an object",
+                  method: "headObject",
+                }),
+          }),
+      });
+    };
+
+    const headObject = Effect.fn("s3.headObject")(function* (options: S3ObjectOptions) {
+      yield* Effect.annotateCurrentSpan({ "s3.bucket": options.bucket, "s3.key": options.key });
+      const response = yield* sendHeadObject(options);
+
+      return {
+        contentLength: response.ContentLength ?? 0,
+        etag: response.ETag?.replaceAll('"', "") ?? "",
+      } satisfies S3ObjectHead;
+    });
+
+    const streamObject = (options: S3ObjectOptions) =>
+      Effect.gen(function* () {
+        const { client, input } = objectLocation(options);
+        const response = yield* Effect.tryPromise({
+          try: () => client.send(new GetObjectCommand(input)),
+          catch: (error) =>
+            new S3Error({
+              cause: isMissingObject(error)
+                ? new MissingObjectCause({ message: "The object does not exist" })
+                : new GenericS3ErrorCause({
+                    originalError: Option.some(error),
+                    message: "Failed to open an object stream",
+                    method: "streamObject",
+                  }),
+            }),
+        });
+        const body = yield* Option.fromNullable(response.Body).pipe(
+          Effect.catchTag("NoSuchElementException", () =>
+            Effect.fail(
+              new S3Error({ cause: new GetFileCause({ message: "Object body is missing" }) }),
+            ),
+          ),
+        );
+
+        return Stream.fromReadableStream({
+          evaluate: () => body.transformToWebStream(),
+          onError: (error) =>
+            new S3Error({
+              cause: new GenericS3ErrorCause({
+                originalError: Option.some(error),
+                message: "Failed to read an object stream",
+                method: "streamObject",
+              }),
+            }),
+        });
+      }).pipe(
+        Effect.withSpan("s3.streamObject", {
+          attributes: { "s3.bucket": options.bucket, "s3.key": options.key },
+        }),
+        Stream.unwrap,
+      );
+
     const uploadAgentAttachment = Effect.fn("s3.uploadAgentAttachment")(function* ({
       key,
       file,
@@ -496,20 +604,7 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
     });
 
     const headAgentAttachment = Effect.fn("s3.headAgentAttachment")(function* (key: string) {
-      const response = yield* Effect.tryPromise({
-        try: () =>
-          agentAttachmentsClient.send(
-            new HeadObjectCommand({ Bucket: agentAttachmentsBucket, Key: key }),
-          ),
-        catch: (error) =>
-          new S3Error({
-            cause: new GenericS3ErrorCause({
-              originalError: Option.some(error),
-              message: "Failed to inspect an agent attachment",
-              method: "headAgentAttachment",
-            }),
-          }),
-      });
+      const response = yield* sendHeadObject({ bucket: "agentAttachments", key });
 
       return {
         contentLength: response.ContentLength ?? 0,
@@ -595,6 +690,9 @@ export class S3Service extends Effect.Service<S3Service>()("@reintersect/backend
       readFile,
       agentAttachmentsBucket,
       createAgentAttachmentUpload,
+      createSlackExportUpload,
+      headObject,
+      streamObject,
       uploadAgentAttachment,
       headAgentAttachment,
       copyAgentAttachment,

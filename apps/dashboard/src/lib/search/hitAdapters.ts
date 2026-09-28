@@ -16,6 +16,7 @@ import { m } from "@reintersect/copy/messages";
 import { FilePreviewKind } from "@reintersect/effect/types";
 import { Array, Match, Option, Schema } from "effect";
 import { mergeFileResults, toAssetPart } from "./assetPartHits";
+import { toSlackMessage } from "./slackMessageHits";
 import { matchTokens, pickMatchedField } from "./snippet";
 import { resultKey } from "./types";
 
@@ -51,7 +52,7 @@ const MeiliAuthorFields = {
     Schema.Struct({ name: Schema.String, avatar: Schema.optional(Schema.String) }),
   ),
   authorName: Schema.optional(Schema.String),
-  authorKind: Schema.optionalWith(Schema.Literal("member", "app"), {
+  authorKind: Schema.optionalWith(Schema.Literal("member", "app", "imported"), {
     default: () => "member" as const,
   }),
   authorAvatarUrl: Schema.optional(Schema.String),
@@ -394,6 +395,7 @@ const resultOf = (hit: Hit, circles: CirclesById | undefined) =>
     Match.when("assetParts", () => toAssetPart(hit, circles)),
     Match.when("agentConversations", () => toAgentConversation(hit)),
     Match.when("links", () => toLink(hit)),
+    Match.when("slackMessages", () => toSlackMessage(hit)),
     Match.orElse(() => Option.none<SearchResult>()),
   );
 

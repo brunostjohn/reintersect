@@ -1,0 +1,18 @@
+{
+  "description": "A sentence case author announces a shipped feature. The first sentence title reads like marketing once rewritten, so the reference stays plain.",
+  "input": {
+    "authorName": "Alex",
+    "channelName": "#product",
+    "firstMessage": "Hey all - we shipped the ability to enable replication slot failover. It is behind the failover flag for now.",
+    "replies": [
+      { "from": "Jo", "byAuthor": false, "text": "Nice! Does it work on the old clusters too?" },
+      { "from": "Alex", "byAuthor": true, "text": "Only on clusters created after March for now." }
+    ],
+    "voiceSample": [
+      "Thanks, that works for me.",
+      "I will look at the billing export tomorrow - it is still flaky.",
+      "Release notes are in the doc, shout if anything is missing."
+    ]
+  },
+  "referenceTitle": "Replication slot failover is shipped behind a flag"
+}

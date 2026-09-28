@@ -5,13 +5,15 @@ import { type Headers as EffectHeaders, FileSystem, HttpServerRequest } from "@e
 import { createId } from "@paralleldrive/cuid2";
 import { type PrismaConnectionError, PrismaService } from "@reintersect/database";
 import {
-  BadRequestError,
   GenericError,
   MeilisearchError,
   MeilisearchGenericCause,
 } from "@reintersect/effect/errors";
-import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
-import { S3Service } from "@reintersect/effect/services";
+import {
+  requireRasterImageType,
+  S3Service,
+  uploadOrgImageBytes,
+} from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 import { Config, Effect, Option, Redacted } from "effect";
 import { generateTenantToken } from "meilisearch/token";
@@ -68,14 +70,6 @@ export const genOrgSlug = (
     return attempts > 0 ? slugAttempts : slugMaybe;
   });
 
-export const requireRasterImageType = (contentType: string) =>
-  Effect.liftPredicate(
-    contentType.toLowerCase(),
-    isRasterImageMimeType,
-    () =>
-      new BadRequestError({ message: "Only JPEG, PNG, WebP, GIF and AVIF images are supported" }),
-  );
-
 export const uploadUserImage = Effect.fn("utils.uploadUserImage")(function* (
   { path, contentType }: Pick<PersistedFile, "contentType" | "path">,
   userId: string,
@@ -92,31 +86,6 @@ export const uploadUserImage = Effect.fn("utils.uploadUserImage")(function* (
   yield* uploadFile({
     key,
     file,
-    contentType: imageType,
-  });
-
-  return key;
-});
-
-interface UploadOrgImageBytesOptions {
-  readonly bytes: Uint8Array;
-  readonly contentType: string;
-  readonly orgId: string;
-}
-
-export const uploadOrgImageBytes = Effect.fn("utils.uploadOrgImageBytes")(function* ({
-  bytes,
-  contentType,
-  orgId,
-}: UploadOrgImageBytesOptions) {
-  const { uploadFile } = yield* S3Service;
-
-  const imageType = yield* requireRasterImageType(contentType);
-  const key = `orgProfiles/${orgId}/${createId()}.${imageType.split("/")[1]}`;
-
-  yield* uploadFile({
-    key,
-    file: bytes,
     contentType: imageType,
   });
 

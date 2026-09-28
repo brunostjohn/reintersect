@@ -1,4 +1,5 @@
 import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
+import { actorIdentity } from "@reintersect/effect/utils";
 import { convertToMarkdown } from "@reintersect/tiptap/server";
 import { Effect, Schema } from "effect";
 import { Notifications } from "#exports/services/notifications";
@@ -69,7 +70,9 @@ export const CreateAISummaryAndNotify = createJob({
       orgId,
       userId,
       teamId,
-      post,
+      postId,
+      authorName: actorIdentity(post.author).name,
+      teamName: post.team.name,
       titleMarkdown,
       contentMarkdown,
     });

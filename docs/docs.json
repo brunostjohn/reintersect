@@ -86,6 +86,7 @@
               "packages/agent-memory",
               "packages/database",
               "packages/decisions",
+              "packages/slack-export",
               "packages/effect",
               "packages/api-contract",
               "packages/zero",

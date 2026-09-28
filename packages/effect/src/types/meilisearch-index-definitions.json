@@ -1021,5 +1021,67 @@
         }
       }
     }
+  },
+  {
+    "name": "slackMessages",
+    "settings": {
+      "foreignKeys": [
+        {
+          "fieldName": "circle",
+          "foreignIndexUid": "circles"
+        }
+      ],
+      "filterableAttributes": ["id", "orgId", "teamId", "importId", "kind", "postId", "createdAt"],
+      "searchableAttributes": ["text", "threadText", "authorName", "slackChannelName"],
+      "sortableAttributes": ["createdAt"],
+      "displayedAttributes": [
+        "authorAvatarUrl",
+        "authorKind",
+        "authorName",
+        "circle",
+        "createdAt",
+        "id",
+        "importId",
+        "kind",
+        "orgId",
+        "postId",
+        "replyCount",
+        "slackChannelName",
+        "teamId",
+        "text",
+        "threadText"
+      ]
+    },
+    "embedder": {
+      "name": "slackMessages-text",
+      "settings": {
+        "source": "rest",
+        "url": "https://api.voyageai.com/v1/embeddings",
+        "request": {
+          "input": ["{{fragment}}", "{{..}}"],
+          "model": "voyage-4-large",
+          "output_dimension": 1024
+        },
+        "response": {
+          "data": [
+            {
+              "embedding": "{{embedding}}"
+            },
+            "{{..}}"
+          ]
+        },
+        "dimensions": 1024,
+        "indexingFragments": {
+          "text": {
+            "value": "Represent the document for retrieval: A Slack message in #{{doc.slackChannelName}} from {{doc.authorName}}: {% if doc.threadText %}{{doc.threadText | truncatewords: 250}}{% else %}{{doc.text | truncatewords: 150}}{% endif %}"
+          }
+        },
+        "searchFragments": {
+          "text": {
+            "value": "Represent the query for retrieving supporting documents: {{q}}"
+          }
+        }
+      }
+    }
   }
 ]

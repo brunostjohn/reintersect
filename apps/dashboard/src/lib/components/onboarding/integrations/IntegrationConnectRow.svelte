@@ -10,9 +10,11 @@
 
   interface Props {
     provider: IntegrationProviderValue;
+    connectedDetail?: string;
+    onsetup?: () => void;
   }
 
-  const { provider }: Props = $props();
+  const { provider, connectedDetail, onsetup }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const connect = useIntegrationConnect(provider);
@@ -22,6 +24,7 @@
   );
   const connectedLabel = $derived(
     Option.fromNullable(connect.connected?.accountLabel).pipe(
+      Option.filter((accountLabel) => accountLabel !== label),
       Option.match({
         onNone: () => m.common_status_connected(),
         onSome: (accountLabel) => m.onboarding_integration_connected_as({ accountLabel }),
@@ -35,11 +38,25 @@
       Match.orElse(() => Option.none<string>()),
     ),
   );
+  const connectedSecondary = $derived(
+    Option.fromNullable(connectedDetail).pipe(Option.filter(() => connect.connected !== null)),
+  );
+
+  const start = (auth: "oauth" | "apiKey") => {
+    if (auth === "oauth") {
+      void connect.begin();
+      return;
+    }
+
+    if (onsetup !== undefined) connect.openSetup(onsetup);
+  };
 </script>
 
 {#if Option.isSome(definition)}
-  {@const { title, description, icon: Icon } = definition.value}
-  {@const secondary = Option.getOrElse(secondaryOverride, () => description)}
+  {@const { title, description, icon: Icon, auth } = definition.value}
+  {@const secondary = Option.orElse(secondaryOverride, () => connectedSecondary).pipe(
+    Option.getOrElse(() => description),
+  )}
   <div class="flex items-center gap-3.5 px-4 py-3.5 sm:px-5">
     <Icon class="size-5 shrink-0" />
     <div class="min-w-0 flex-1">
@@ -82,7 +99,7 @@
           variant="outline"
           size="sm"
           class="h-8 px-3 text-[13px]"
-          onclick={() => void connect.begin()}
+          onclick={() => start(auth)}
         >
           {m.common_actions_connect()}
         </Button>

@@ -6,7 +6,7 @@ import type {
   UploadFileOptions,
 } from "#services/s3/index";
 import type { DeletedS3File, S3TestService, SignedS3File, StoredS3File } from "./types";
-import { Array, Context, Effect, Layer, Option, pipe, Ref } from "effect";
+import { Array, Context, Effect, Layer, Option, pipe, Ref, Stream } from "effect";
 import { GetFileCause, S3Error } from "#errors/s3";
 import { S3Service } from "#services/index";
 
@@ -70,6 +70,9 @@ const S3ServiceTestLayer = Layer.effect(
       agentAttachmentsBucket: "agent-attachments-test",
       createAgentAttachmentUpload: ({ key }) =>
         Effect.succeed(`https://uploads.example.test/${key}`),
+      createSlackExportUpload: ({ key }) => Effect.succeed(`https://uploads.example.test/${key}`),
+      headObject: () => Effect.succeed({ contentLength: 0, etag: "test-etag" }),
+      streamObject: () => Stream.empty,
       uploadAgentAttachment: () => Effect.void,
       headAgentAttachment: () =>
         Effect.succeed({

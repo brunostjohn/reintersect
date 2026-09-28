@@ -3,6 +3,7 @@
   import { m } from "@reintersect/copy/messages";
   import { Badge } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
+  import { useSlackImportFlag } from "$lib/components/slackImport/useSlackImportFlag.svelte";
   import {
     getSettingsNavigation,
     navigateWithinSettings,
@@ -28,6 +29,8 @@
     () => ({ inDevValue: true, fallbackValue: false }),
   );
 
+  const slackImportFlag = useSlackImportFlag();
+
   const settingsGroups = $derived(
     getSettingsNavigation({
       isAdminOrOwner,
@@ -35,6 +38,7 @@
       memberCircles: memberCircles.current,
       pendingInvitesCount,
       hasAgentsFeatureFlag: agentsFlag.flagValue,
+      hasSlackImportFeatureFlag: slackImportFlag.flagValue,
       agentsLabel: agentNoun.titlePlural,
     }),
   );

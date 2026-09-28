@@ -1,0 +1,157 @@
+// i18n-ignore-file: storybook playground
+
+import type { FlowWorld } from "./world.svelte";
+import { SlackImportRPC } from "@reintersect/backend/client";
+import {
+  SlackImportNotFoundError,
+  SlackOAuthHandoffInvalidError,
+} from "@reintersect/effect/errors";
+import { Effect } from "effect";
+import { rpcRoute } from "./rpcFraming";
+import {
+  activeImport,
+  completeExportPart,
+  reserveExportPart,
+  stateError,
+} from "./slackExportParts";
+import { newImportFields } from "./slackRows";
+import {
+  announceInto,
+  confirmOptionsInto,
+  connectTeam,
+  invitePeopleInto,
+} from "./slackTransitions";
+
+export const SLACK_CONSENT_HASH = "#slack-consent";
+export const FAKE_HANDOFF = "storyhandoff";
+export const EXPIRED_HANDOFF = "storyexpired";
+
+const MAX_PROPOSAL_REQUESTS = 3;
+
+const ensureImport = (world: FlowWorld, source: "oauth" | "export") => {
+  const { slack } = world;
+  const { fields } = slack;
+
+  if (fields !== null && fields.status === "active") return fields;
+
+  const created = newImportFields(slack.ids.make("slackimport"), source);
+
+  slack.reset();
+  slack.fields = created;
+
+  return created;
+};
+
+export const slackImportRoute = (world: FlowWorld) =>
+  rpcRoute(SlackImportRPC)({
+    BeginSlackImport: ({ source }) =>
+      Effect.gen(function* () {
+        const fields = ensureImport(world, source);
+        const atConnect = fields.wizardStep === "connect";
+
+        if (source === "oauth" && !atConnect) return yield* stateError("connect");
+        if (atConnect) world.slack.patch({ source });
+
+        return {
+          importId: fields.id,
+          authorizeUrl: source === "oauth" ? SLACK_CONSENT_HASH : null,
+        };
+      }),
+    CompleteSlackOAuth: ({ handoff }) =>
+      Effect.gen(function* () {
+        const { slack } = world;
+        const { fields } = slack;
+
+        if (handoff !== FAKE_HANDOFF) return yield* new SlackOAuthHandoffInvalidError();
+        if (fields === null) return yield* new SlackImportNotFoundError();
+        if (fields.status !== "active" || fields.wizardStep !== "connect") {
+          return yield* stateError("connect");
+        }
+
+        connectTeam(slack);
+        slack.patch({ wizardStep: "circles" });
+        world.worker.startSnapshot();
+
+        return { importId: fields.id };
+      }),
+    ReserveSlackExportPart: (payload) => reserveExportPart(world, payload),
+    CompleteSlackExportPart: ({ partId }) => completeExportPart(world, partId),
+    RetrySlackCircleProposal: ({ importId }) =>
+      Effect.gen(function* () {
+        const { slack } = world;
+
+        const fields = yield* activeImport(world, importId);
+
+        if (fields.status !== "active" || fields.circlesConfirmedAt !== null) {
+          return yield* stateError("circles");
+        }
+        if (slack.proposalRequestCount >= MAX_PROPOSAL_REQUESTS) {
+          return yield* stateError("proposal retries remaining");
+        }
+
+        slack.proposalRequestCount = Math.max(slack.proposalRequestCount, 1) + 1;
+        world.worker.startProposal();
+
+        return { importId };
+      }),
+    InviteSlackPeople: ({ importId, personIds }) =>
+      activeImport(world, importId).pipe(
+        Effect.map(() => invitePeopleInto(world.slack, personIds)),
+      ),
+    AnnounceSlackImport: ({ importId, channelIds }) =>
+      activeImport(world, importId).pipe(
+        Effect.map(() => ({ results: announceInto(world.slack, channelIds) })),
+      ),
+    ConfirmSlackImportOptions: ({ importId, ...options }) =>
+      activeImport(world, importId).pipe(
+        Effect.map((fields) => {
+          if (fields.optionsConfirmedAt !== null) return { importId };
+
+          if (confirmOptionsInto(world.slack, options)) world.worker.startExtras();
+
+          world.worker.startMessages();
+
+          return { importId };
+        }),
+      ),
+    RetrySlackImport: ({ importId }) =>
+      Effect.gen(function* () {
+        const fields = yield* activeImport(world, importId);
+
+        if (fields.status !== "failed") return yield* stateError("failed");
+
+        world.slack.patch({ status: "active", failedStage: null, failureCode: null });
+        world.worker.startMessages();
+
+        return { importId };
+      }),
+    CancelSlackImport: ({ importId }) =>
+      activeImport(world, importId).pipe(
+        Effect.map(() => {
+          world.pace.clear();
+          world.slack.patch({ status: "cancelled", activeOrganizationId: null });
+
+          return { importId };
+        }),
+      ),
+    DismissSlackImport: ({ importId }) =>
+      Effect.gen(function* () {
+        const fields = yield* activeImport(world, importId);
+
+        if (fields.status !== "completed" && fields.status !== "failed") {
+          return yield* stateError("completed");
+        }
+
+        world.slack.patch({ dismissedAt: Date.now() });
+
+        return { importId };
+      }),
+    UpdateSlackImportRetention: ({ importId, keepExport }) =>
+      activeImport(world, importId).pipe(
+        Effect.map(() => {
+          world.slack.patch({ keepExport });
+
+          return { importId };
+        }),
+      ),
+  });

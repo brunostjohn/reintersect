@@ -55,6 +55,16 @@ interface DecryptCommandEnvironmentOptions {
   readonly envelope: string;
 }
 
+interface EncryptSlackImportTokenOptions {
+  readonly importId: string;
+  readonly token: Redacted.Redacted<string>;
+}
+
+interface DecryptSlackImportTokenOptions {
+  readonly importId: string;
+  readonly envelope: string;
+}
+
 const aad = (parts: ReadonlyArray<string>) => Buffer.from(JSON.stringify(parts));
 
 const parseKey = (encoded: string) =>
@@ -194,6 +204,18 @@ export class AgentEnvironmentEncryption extends Effect.Service<AgentEnvironmentE
             ),
             Effect.map(Redacted.make),
           ),
+        encryptSlackImportToken: (options: EncryptSlackImportTokenOptions) =>
+          encryptValue({
+            key,
+            aad: aad(["slack-import-token-v1", options.importId]),
+            value: Redacted.value(options.token),
+          }),
+        decryptSlackImportToken: (options: DecryptSlackImportTokenOptions) =>
+          decryptValue({
+            key,
+            aad: aad(["slack-import-token-v1", options.importId]),
+            envelope: options.envelope,
+          }).pipe(Effect.map(Redacted.make)),
       };
     }),
   },

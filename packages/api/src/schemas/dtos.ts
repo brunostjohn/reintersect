@@ -21,7 +21,7 @@ import {
 } from "./primitives";
 
 /** Schema for the kind of actor that authored a conversation or reply. */
-export const ReintersectPublicAuthorKindSchema = Schema.Literal("member", "app");
+export const ReintersectPublicAuthorKindSchema = Schema.Literal("member", "app", "imported");
 
 /** Schema for public author details embedded in conversations and replies. */
 export const ReintersectPublicAuthorSchema = Schema.Struct({

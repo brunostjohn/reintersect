@@ -151,7 +151,7 @@ const isCompletedRequiredPath = (currentPath: string) =>
 const firstOptionalStepPath = (steps: ReturnType<typeof stepsForFlow>) =>
   Array.findFirst(steps, (step) => !step.required).pipe(
     Option.map((step) => step.path),
-    Option.getOrElse(() => "/onboarding/team" as const),
+    Option.getOrElse(() => "/" as const),
   );
 
 export const getOnboardingRouteDecision = (
@@ -160,7 +160,11 @@ export const getOnboardingRouteDecision = (
   inviteId?: string,
 ): OnboardingRouteDecision => {
   const destination = getAuthRedirectDestination(data, inviteId);
-  const ownerSteps = stepsForFlow("owner", data?.usesPublicEmailDomain === true);
+  const ownerSteps = stepsForFlow("owner", {
+    omitDomain: data?.usesPublicEmailDomain === true,
+    includeSlack: true,
+    omitTeam: false,
+  });
   const normalizedPath = trimTrailingSlash(currentPath);
 
   if (
@@ -168,7 +172,7 @@ export const getOnboardingRouteDecision = (
     data?.usesPublicEmailDomain === true &&
     normalizedPath === "/onboarding/domain"
   ) {
-    return { status: "redirect", inviteId, targetPath: "/onboarding/team" };
+    return { status: "redirect", inviteId, targetPath: firstOptionalStepPath(ownerSteps) };
   }
 
   if (destination.targetPath === "/" && isResumableOnboardingPath(ownerSteps, normalizedPath)) {

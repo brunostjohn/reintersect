@@ -25,6 +25,8 @@ import {
   type ScheduleMemoryReinforcementOptions,
   type SchedulePostExtractionOptions,
   type ScheduleProfileRefreshOptions,
+  type ScheduleSlackImportMemoryOptions,
+  slackImportMemoryKey,
 } from "#memory/scheduling";
 
 const NO_PROGRESS = {
@@ -105,6 +107,15 @@ export const MemorySchedulerLive = Layer.effect(
           ...MEMORY_POST_EXTRACTION_JOB_OPTIONS,
           delay: delayMs,
           deduplication: memoryPostDeduplication(postId, delayMs),
+        });
+      }),
+      scheduleSlackImportMemory: Effect.fn("memory.scheduleSlackImportMemory")(function* (
+        options: ScheduleSlackImportMemoryOptions,
+      ) {
+        yield* schedule("seed-slack-import-memory", {
+          payload: { importId: options.importId, startedAtMs: options.startedAtMs },
+          ...MEMORY_EXTRACTION_JOB_OPTIONS,
+          idempotencyKey: slackImportMemoryKey(options),
         });
       }),
       scheduleDerivedPostLinks: Effect.fn("memory.scheduleDerivedPostLinks")(function* ({

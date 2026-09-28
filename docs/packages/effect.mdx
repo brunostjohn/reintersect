@@ -864,7 +864,6 @@ variant prefix and pass the result to `deleteFiles`.
 `maxRetries: 0` and a fixed request timeout; reads compose `MUX_READ_RETRY` (jittered exponential
 from one second, two retries, `while: isRetryableMuxError`) at call sites, and creates and deletes
 run once.
-
 | Method | Purpose |
 | --- | --- |
 | `createDirectUpload`, `retrieveDirectUpload`, `cancelDirectUpload` | Browser direct uploads, created with `newAssetSettings` and a 24-hour timeout. |
@@ -874,7 +873,6 @@ run once.
 | `signedStaticRenditionUrl` | The signed `highest.mp4` URL. |
 | `fetchTextTrackVtt` | A signed text-track VTT download. |
 | `verifyWebhook` | Reads the raw request body, verifies `mux-signature` with `client.webhooks.unwrap`, and decodes `MuxWebhookEventSchema`. Fails with `WebhookSignatureError` or `WebhookPayloadError` (`provider: "mux"`). |
-
 `MuxError { operation, reason, retryable, message }` classifies failures: 404 is `NotFound`, 429 is
 `RateLimited` and retryable, 5xx is `Upstream` and retryable, other 4xx is `Upstream`, timeouts and
 connection failures are `Network` and retryable, and undecodable responses are `InvalidResponse`.
@@ -885,10 +883,15 @@ generated subtitles in `auto` language). `vtt.ts` exports `parseWebVtt`, a total
 handles CRLF, `NOTE`/`STYLE`/`REGION` blocks, cue ids, both timestamp forms, tags, and entities, and
 drops empty cues. `webhook.ts` defines the known event union plus an open fallback and
 `isKnownMuxEvent`.
-
 `MuxTestLayer` (`src/testFixtures/mux.ts`, part of the merged test layer) serves the service from
 in-memory maps. The `MuxTest` tag records `calls` and seeds state with `setAsset`, `setUpload`,
 `setVtt`, `setWebhookEvent`, and `failNext`.
+`services/s3/profileImage.ts` owns raster image uploads for profiles: `requireRasterImageType`
+rejects anything that is not a raster image, `uploadProfileImageBytes({ bytes, contentType, prefix })`
+stores the bytes under `<prefix>/<cuid>.<ext>` in the `apollo` bucket, and `uploadOrgImageBytes`
+is that with the `orgProfiles/<orgId>` prefix. The backend's user and workspace logo uploads, the
+domain logo fetch, and the Slack import's workspace icon and re-hosted profile pictures all go
+through these helpers, so the key layout lives in one place.
 
 ### Image transform
 
@@ -1021,7 +1024,7 @@ carry tokens, URLs, commands or terminal output.
 Agent environment variables belong on individual command invocations. Do not set sandbox-global
 environment variables or expose provider lifecycle and repository setup as chat activity.
 
-`src/types/meilisearch.ts` owns the eleven stored-document contracts (`MembersIndexDocument`, `CirclesIndexDocument`, `PostsIndexDocument`, `CommentsIndexDocument`, `DecisionsIndexDocument`, `MemoriesIndexDocument`, `EntitiesIndexDocument`, `AssetsIndexDocument`, `AssetPartsIndexDocument`, `AgentMessagesIndexDocument`, and `AgentConversationsIndexDocument`), the hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. Backend setup scripts consume the validated `MEILISEARCH_INDEX_DEFINITIONS` registry so foreign keys, index settings, and embedder settings have one source of truth.
+`src/types/meilisearch.ts` owns the stored-document contracts (`MembersIndexDocument`, `CirclesIndexDocument`, `PostsIndexDocument`, `CommentsIndexDocument`, `DecisionsIndexDocument`, `MemoriesIndexDocument`, `EntitiesIndexDocument`, `AssetsIndexDocument`, `AssetPartsIndexDocument`, `AgentMessagesIndexDocument`, `AgentConversationsIndexDocument`, `LinksIndexDocument`, and `SlackMessagesIndexDocument`), `SLACK_MESSAGES_SEMANTIC_RATIO` for hybrid queries over the imported Slack archive, the hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. Backend setup scripts consume the validated `MEILISEARCH_INDEX_DEFINITIONS` registry so foreign keys, index settings, and embedder settings have one source of truth.
 
 `src/types/meilisearchManifest.ts` holds that schema. Each index declares exactly one Voyage `rest` embedder whose name must start with the index name: the ten text indexes use `<index>-text` on `voyage-4-large`, with Voyage's document and query retrieval prefixes written into `indexingFragments` and `searchFragments`, and `assets` uses `assets-multimodal` on `voyage-multimodal-3.5` with a text fragment and an `image_url` fragment over `thumbnailUrl`. The fragment embedders take no `documentTemplate`, so no `documentTemplateMaxBytes` limit applies to them. `EMBEDDER_NAME_BY_INDEX` maps each index name to its embedder name; search callers in the dashboard and the worker's `ReintersectSearch` read it rather than hard-coding a name. A hybrid query with `semanticRatio: 0` makes no embedder call, which is how keyword-only mode avoids Voyage.
 
@@ -2015,7 +2018,7 @@ recorded deletions, so cleanup tests can upload a ladder, delete it, and assert 
 The Meilisearch fixture covers every index in the registry the same way, `memories`,
 `assetParts`, `agentMessages` and `agentConversations` included: `MeilisearchTest.getMemories`,
 `MeilisearchTest.getAssetParts`, `MeilisearchTest.getAgentMessages` and
-`MeilisearchTest.getAgentConversations` return the documents written to each, `getDocumentIds(indexName)` and `setDocumentIds` drive the
+`MeilisearchTest.getAgentConversations` return the documents written to each (`getLinks` and `getSlackMessages` likewise), `getDocumentIds(indexName)` and `setDocumentIds` drive the
 reindex orphan scan, and the index effects are wired the same way. It also scripts multi-search:
 `setSearchResponses(responses)` queues one hit array per query in position order and
 `getSearchRequests` returns every `MultiSearchQuery` the code under test sent, so retrieval and

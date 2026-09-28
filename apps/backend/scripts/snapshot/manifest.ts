@@ -81,6 +81,8 @@ const SANDBOXES = `SELECT id FROM "MemberAgentConversationCodingSandbox" WHERE "
 const FILE_UPLOADS = `SELECT id FROM "fileUploads" WHERE "memberId" IN (${MEMBERS})`;
 const MEMORIES = 'SELECT id FROM "AgentMemory" WHERE "organizationId" = $1';
 const CODING_SESSIONS = 'SELECT id FROM "AgentCodingSession" WHERE "organizationId" = $1';
+const SLACK_IMPORTS = 'SELECT id FROM "SlackImport" WHERE "organizationId" = $1';
+const SLACK_IMPORTED_ACTORS = `SELECT "actorId" FROM "SlackImportPerson" WHERE "importId" IN (${SLACK_IMPORTS}) AND "actorId" IS NOT NULL`;
 
 export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   MIGRATIONS_TABLE,
@@ -124,6 +126,12 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "webPageContentParts",
   "WebFavicon",
   "VideoAssetTranscriptCue",
+  "SlackImportPrivate",
+  "SlackImportPersonContact",
+  "SlackImportExportPart",
+  "SlackImportFile",
+  "SlackImportBookmark",
+  "SlackImportDirectMessage",
 ]);
 
 export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
@@ -159,7 +167,10 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   },
   { table: "Team", where: '"orgId" = $1' },
   { table: "AppStream", where: `"teamId" IN (${TEAMS})` },
-  { table: "Actor", where: `"memberId" IN (${MEMBERS}) OR "appStreamId" IN (${APP_STREAMS})` },
+  {
+    table: "Actor",
+    where: `"memberId" IN (${MEMBERS}) OR "appStreamId" IN (${APP_STREAMS}) OR id IN (${SLACK_IMPORTED_ACTORS})`,
+  },
   { table: "TeamMember", where: `"teamId" IN (${TEAMS})` },
   { table: "AppStreamSubscription", where: `"appStreamId" IN (${APP_STREAMS})` },
   { table: "TeamBookmark", where: `"teamId" IN (${TEAMS})` },
@@ -320,6 +331,19 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "AgentMemoryProvenance", where: `"memoryId" IN (${MEMORIES})` },
   { table: "AgentMemoryConversationCursor", where: `"conversationId" IN (${CONVERSATIONS})` },
   { table: "AgentMemoryPostCursor", where: `"postId" IN (${POSTS})` },
+  {
+    table: "SlackImport",
+    where: ORGANIZATION_OWNED,
+    overrides: {
+      status: `(CASE WHEN "status"::text = 'active' THEN 'cancelled' ELSE "status"::text END)${ENUM_CAST_TOKEN}`,
+      activeOrganizationId: "NULL",
+    },
+  },
+  { table: "SlackImportGroup", where: `"importId" IN (${SLACK_IMPORTS})` },
+  { table: "SlackImportChannel", where: `"importId" IN (${SLACK_IMPORTS})` },
+  { table: "SlackImportPerson", where: `"importId" IN (${SLACK_IMPORTS})` },
+  { table: "SlackArchiveMessage", where: ORGANIZATION_OWNED },
+  { table: "SlackArchiveMessageFile", where: `"importId" IN (${SLACK_IMPORTS})` },
   { table: "AgentCodingSession", where: ORGANIZATION_OWNED },
   { table: "AgentCodingSessionEvent", where: `"sessionId" IN (${CODING_SESSIONS})` },
   { table: "MemberAgentInitiation", where: ORGANIZATION_OWNED },
@@ -357,6 +381,7 @@ export const ASSET_SOURCES: ReadonlyArray<SnapshotAssetSource> = [
   { table: "organization", column: "logo", bucket: "apollo" },
   { table: "Team", column: "image", bucket: "aphrodite" },
   { table: "CustomEmoji", column: "image", bucket: "apollo" },
+  { table: "SlackImportPerson", column: "avatarKey", bucket: "apollo" },
   {
     table: "fileUploads",
     column: "objectUrl",

@@ -37,6 +37,7 @@ export * from "./reintersectReferences";
 export * from "./resend";
 export * from "./resumableStreams";
 export * from "./s3";
+export * from "./slack";
 export * from "./stripe";
 export * from "./userModelCredentials";
 export * as UserModelCredentials from "./userModelCredentials";

@@ -30,6 +30,7 @@
       "./messages/{locale}/settings-workspace.json",
       "./messages/{locale}/settings-agents.json",
       "./messages/{locale}/settings-circle.json",
+      "./messages/{locale}/settings-imports.json",
       "./messages/{locale}/billing.json",
       "./messages/{locale}/connections.json",
       "./messages/{locale}/errors.json",
@@ -38,7 +39,9 @@
       "./messages/{locale}/editor-references.json",
       "./messages/{locale}/mentions.json",
       "./messages/{locale}/ui.json",
-      "./messages/{locale}/video.json"
+      "./messages/{locale}/video.json",
+      "./messages/{locale}/slack-import.json",
+      "./messages/{locale}/slack-archive.json"
     ]
   }
 }

@@ -176,6 +176,10 @@ export class SetupChecklistState {
     return this.#ready && !this.#dismissed && this.#openItems.length > 0;
   }
 
+  get settled() {
+    return this.#ready || this.#dismissed;
+  }
+
   dismiss() {
     analytics.capture("setup_checklist_dismissed", { open_items: this.#openItems.length });
     void this.#dismissal.mutate({ dismissedAt: Date.now() });

@@ -8,6 +8,7 @@ import { BackgroundJobs, GithubCoding, Notifications } from "@reintersect/backgr
 import { CodingSandboxRuntimeLive } from "@reintersect/background-jobs/services/codingSandboxRuntimeLive";
 import { PrismaService } from "@reintersect/database/effect";
 import {
+  AgentEnvironmentEncryption,
   AnalyticsService,
   AttioService,
   Composio,
@@ -26,6 +27,7 @@ import {
   Resend,
   ResumableStreams,
   S3Service,
+  Slack,
   Stripe,
   UserModelCredentials,
   VercelSandbox,
@@ -120,6 +122,8 @@ import {
 import { LinkAssetsApiLive } from "#routes/linkAssets";
 import { LinkThumbnailRoute } from "#routes/linkThumbnail";
 import { PreviewRoutes } from "#routes/previews";
+import { SlackImportRPCLive } from "#routes/slackImport";
+import { SlackImportApiLive } from "#routes/slackImportCallback";
 import { AllRPCs } from "#rpc";
 import { effectOpenTelemetry } from "#sentry";
 import { AgentAttachments, BetterAuth as BetterAuthService, Zero } from "#services/index";
@@ -151,6 +155,7 @@ const RPCLayer = AllRPCs.pipe(
       WorkspaceDomainRPCLive,
       DomainJoinRPCLive,
       AgentsRPCLive,
+      SlackImportRPCLive,
       AuthRpcMiddlewareLive,
       OrgRpcMiddlewareLive,
       PaidRpcMiddlewareLive,
@@ -183,6 +188,7 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       VideoUploadsApiLive,
       VideosApiLive,
       MuxWebhookApiLive,
+      SlackImportApiLive,
     ),
   ),
 );
@@ -322,6 +328,8 @@ const LayersLive = Layer.mergeAll(
   ),
   ResumableStreams.Default,
   Composio.Default,
+  AgentEnvironmentEncryption.Default,
+  Slack.Default.pipe(Layer.provide(FetchHttpClient.layer)),
   IntegrationsLive.pipe(
     Layer.provide(
       Layer.mergeAll(

@@ -33,6 +33,7 @@ import {
   Config,
   Duration,
   Effect,
+  Either,
   Layer,
   Option,
   pipe,
@@ -369,6 +370,60 @@ const prepareBulkInviteEmails = (emails: readonly string[]) =>
       failures: invalidEmails.map((email) => ({ email, reason: "Invalid email address" })),
     })),
   );
+
+export interface BulkInviteMembersCoreOptions {
+  readonly emails: readonly string[];
+  readonly headers: EffectHeaders.Headers;
+  readonly landingPath?: string;
+  readonly teamId?: string;
+  readonly recreatePendingInvitation: boolean;
+}
+
+export const bulkInviteMembersCore = Effect.fn("member.bulkInviteMembers.core")(function* ({
+  emails,
+  headers,
+  landingPath,
+  teamId,
+  recreatePendingInvitation,
+}: BulkInviteMembersCoreOptions) {
+  const auth = yield* BetterAuth;
+
+  yield* auth.hasPermission(
+    {
+      permissions: { member: ["create"] },
+    },
+    headers,
+  );
+
+  const { emailsToInvite, failures: validationFailures } = yield* prepareBulkInviteEmails(emails);
+
+  const results = yield* Effect.forEach(
+    emailsToInvite,
+    (email) =>
+      inviteMemberCore({
+        email,
+        headers,
+        landingPath,
+        recreatePendingInvitation,
+        role: "member",
+        teamId,
+      }).pipe(
+        Effect.match({
+          onFailure: (error) =>
+            Either.left({
+              email,
+              reason: isInviteConflictError(error) ? error.reason : "Failed to create invitation",
+            }),
+          onSuccess: (invitation) => Either.right({ email, id: invitation.id }),
+        }),
+      ),
+    { concurrency: BULK_INVITE_CONCURRENCY },
+  );
+
+  const [inviteFailures, invitations] = Array.separate(results);
+
+  return { failures: [...validationFailures, ...inviteFailures], invitations };
+});
 
 export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
   handlers
@@ -768,6 +823,9 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
       posts: {
         filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
       },
+      slackMessages: {
+        filter: `orgId = "${org.id}" AND teamId IN ${circleIdsFilter}`,
+      },
     } satisfies TokenSearchRules;
 
     const cachedKeys = yield* Effect.cached(
@@ -880,60 +938,13 @@ export const MemberRPCLive = MemberRPC.toLayer(
       ),
       BulkInviteMembers: Effect.fn("member.bulkInviteMembers")(
         function* ({ emails, landingPath, teamId }, { headers }) {
-          const auth = yield* BetterAuth;
-
-          yield* auth.hasPermission(
-            {
-              permissions: { member: ["create"] },
-            },
+          return yield* bulkInviteMembersCore({
+            emails,
             headers,
-          );
-
-          const { emailsToInvite, failures: validationFailures } =
-            yield* prepareBulkInviteEmails(emails);
-
-          const results = yield* Effect.forEach(
-            emailsToInvite,
-            (email) =>
-              inviteMemberCore({
-                email,
-                headers,
-                landingPath,
-                recreatePendingInvitation: false,
-                role: "member",
-                teamId,
-              }).pipe(
-                Effect.match({
-                  onFailure: (error) => ({
-                    _tag: "Failure" as const,
-                    email,
-                    reason: isInviteConflictError(error)
-                      ? error.reason
-                      : "Failed to create invitation",
-                  }),
-                  onSuccess: (invitation) => ({
-                    _tag: "Created" as const,
-                    email,
-                    id: invitation.id,
-                  }),
-                }),
-              ),
-            { concurrency: BULK_INVITE_CONCURRENCY },
-          );
-
-          const created: { email: string; id: string }[] = [];
-          const failures = [...validationFailures];
-
-          for (const result of results) {
-            if (result._tag === "Created") {
-              created.push({ email: result.email, id: result.id });
-              continue;
-            }
-
-            failures.push({ email: result.email, reason: result.reason });
-          }
-
-          return { failures, invitations: created };
+            landingPath,
+            teamId,
+            recreatePendingInvitation: false,
+          });
         },
         Effect.onError((e) =>
           Effect.logError("Failed to handle member.bulkInviteMembers", { cause: e }),

@@ -137,7 +137,7 @@ describe("GetMeilisearchJWT search rules versioning", () => {
     }),
   );
 
-  it.effect("ignores a token cached before the links and asset parts rules existed", () =>
+  it.effect("ignores a token cached before the Slack messages rule existed", () =>
     Effect.gen(function* () {
       const redisStub = createRedisStub([[PREVIOUS_VERSION_TOKEN_KEY, "stale-token"]]);
 
@@ -157,6 +157,18 @@ describe("GetMeilisearchJWT search rules versioning", () => {
 
       expect(searchRulesOf(token).links).toEqual({
         filter: `orgId = "${ORG_ID}" AND (memberIds = "${MEMBER_ID}" OR circleIds IN ["team_1"])`,
+      });
+    }),
+  );
+
+  it.effect("scopes imported Slack messages to the member's circles", () =>
+    Effect.gen(function* () {
+      const redisStub = createRedisStub();
+
+      const { token } = yield* GetMeilisearchJWT().pipe(Effect.provide(infraStub(redisStub)));
+
+      expect(searchRulesOf(token).slackMessages).toEqual({
+        filter: `orgId = "${ORG_ID}" AND teamId IN ["team_1"]`,
       });
     }),
   );

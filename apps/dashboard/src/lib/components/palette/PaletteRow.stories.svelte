@@ -23,9 +23,11 @@
     STORY_PDF_FILE,
     STORY_PLAIN_LINK,
     STORY_POST,
+    STORY_PROMOTED_SLACK_MESSAGE,
     STORY_REPLY,
     STORY_SETTINGS_ACTION,
     STORY_SHEET_MATCH_FILE,
+    STORY_SLACK_MESSAGE,
   } from "./storyFixtures";
 
   const { Story } = defineMeta({
@@ -64,6 +66,18 @@
 <Story asChild name="Decided conversation">
   <PaletteRowStoryFrame>
     <PaletteResultRow result={STORY_DECIDED_POST} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Slack message">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_SLACK_MESSAGE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Slack thread opened as a conversation">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_PROMOTED_SLACK_MESSAGE} {onSelect} />
   </PaletteRowStoryFrame>
 </Story>
 

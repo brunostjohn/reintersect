@@ -1,3 +1,4 @@
+import type { IntegrationProviderValue } from "@reintersect/backend/schema";
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IntegrationConnectState } from "./useIntegrationConnect.svelte";
@@ -59,10 +60,10 @@ const GITHUB_EVENT_PROPERTIES = {
   scope: "workspace",
 };
 
-const mount = () => {
+const mount = (provider: IntegrationProviderValue = "Github") => {
   const holder: { state?: IntegrationConnectState } = {};
   const cleanup = $effect.root(() => {
-    holder.state = new IntegrationConnectState("Github");
+    holder.state = new IntegrationConnectState(provider);
   });
 
   flushSync();
@@ -80,6 +81,27 @@ beforeEach(() => {
 });
 
 describe("IntegrationConnectState", () => {
+  it("opens an api key setup without an authorization tab and leaves the connection to the server", () => {
+    const setup = vi.fn();
+    const { cleanup, state } = mount("Granola");
+
+    state.openSetup(setup);
+    query.current = [{ provider: "Granola", status: "Active", accountLabel: "Granola" }];
+    flushSync();
+
+    expect(setup).toHaveBeenCalledOnce();
+    expect(mocks.open).not.toHaveBeenCalled();
+    expect(mocks.begin).not.toHaveBeenCalled();
+    expect(state.phase).toBe("idle");
+    expect(state.connected?.provider).toBe("Granola");
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("onboarding_tool_connect_clicked", {
+      tool: "granola",
+      kind: "integration",
+      scope: "workspace",
+    });
+    cleanup();
+  });
+
   it("points the tab it reserved on click at the authorization url", async () => {
     const tab = stubTab();
     mocks.open.mockReturnValue(tab);

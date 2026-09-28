@@ -245,6 +245,7 @@
     "@posthog/ai": "catalog:",
     "@reintersect/database": "workspace:*",
     "@sentry/core": "catalog:",
+    "@slack/web-api": "catalog:",
     "@tiptap/core": "catalog:",
     "@vercel/sandbox": "2.8.0",
     "ai": "catalog:ai",

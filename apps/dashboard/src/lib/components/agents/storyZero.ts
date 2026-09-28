@@ -15,13 +15,40 @@ export interface StoryZeroView {
 
 type StoryZeroViewFor = (queryName: string | undefined, args: unknown) => StoryZeroView;
 
+export interface StoryZeroMutation {
+  readonly mutatorName: string;
+  readonly args: unknown;
+}
+
+type StoryZeroMutate = (mutation: StoryZeroMutation) => Promise<void>;
+
+interface StoryMutateRequest {
+  readonly mutator: { readonly mutatorName: string };
+  readonly args: unknown;
+}
+
+const MUTATION_SUCCESS = { type: "success" as const };
+
+const mutationFailure = (error: unknown) => ({
+  type: "error" as const,
+  error: { type: "app" as const, message: error instanceof Error ? error.message : String(error) },
+});
+
+const storyMutateRaw = (mutate: StoryZeroMutate) => (request: StoryMutateRequest) => ({
+  client: Promise.resolve(MUTATION_SUCCESS),
+  server: mutate({ mutatorName: request.mutator.mutatorName, args: request.args }).then(
+    () => MUTATION_SUCCESS,
+    mutationFailure,
+  ),
+});
+
 const STORY_SESSION = {
   memberId: "member-story",
   orgId: "organization-story",
   userId: "user-story",
 };
 
-export const setStoryZero = (viewFor: StoryZeroViewFor) => {
+export const setStoryZero = (viewFor: StoryZeroViewFor, mutate?: StoryZeroMutate) => {
   // biome-ignore lint/complexity/useMaxParams: needs to match the internals
   const materialize = (
     _query: unknown,
@@ -47,5 +74,6 @@ export const setStoryZero = (viewFor: StoryZeroViewFor) => {
     destroyView: () => undefined,
     materialize,
     mutate: () => undefined,
+    ...(mutate ? { mutateRaw: storyMutateRaw(mutate) } : {}),
   });
 };

@@ -8,6 +8,7 @@ import type {
   MemberSearchResult,
   PostSearchResult,
   ReplySearchResult,
+  SlackMessageSearchResult,
 } from "$lib/search/types";
 import Bell from "@lucide/svelte/icons/bell";
 import House from "@lucide/svelte/icons/house";
@@ -228,6 +229,36 @@ export const STORY_PLAIN_LINK: LinkSearchResult = {
   favicon: { id: "favicon-zero", key: "web/favicons/favicon-zero/0123456789abcdef" },
 };
 
+export const STORY_SLACK_MESSAGE: SlackMessageSearchResult = {
+  key: resultKey("slackMessage", "sam_palette"),
+  kind: "slackMessage",
+  id: "sam_palette",
+  title: "Can we keep the palette open after a search result is copied?",
+  context: PRODUCT_CIRCLE.name,
+  channelName: "product-feedback",
+  circleSlug: PRODUCT_CIRCLE.slug,
+  circleEmoji: PRODUCT_CIRCLE.emoji,
+  circleName: PRODUCT_CIRCLE.name,
+  author: { kind: "imported", name: "Kai Moreno", avatarUrl: null },
+  createdAt: STORY_NOW - 30 * 24 * HOUR_MS,
+  snippet: [
+    { text: "Can we keep the ", highlighted: false },
+    { text: "palette", highlighted: true },
+    { text: " open after a search result is copied?", highlighted: false },
+  ],
+};
+
+export const STORY_PROMOTED_SLACK_MESSAGE: SlackMessageSearchResult = {
+  ...STORY_SLACK_MESSAGE,
+  key: resultKey("slackMessage", "sam_rollout"),
+  id: "sam_rollout",
+  title: "Rollout thread for the palette beta, notes from the design review inside",
+  channelName: "eng",
+  createdAt: Date.UTC(2025, 10, 4, 9),
+  postId: "post-launch",
+  snippet: undefined,
+};
+
 export const STORY_AGENT_CHAT: AgentConversationSearchResult = {
   key: resultKey("agentConversation", "chat-ranking"),
   kind: "agentConversation",
@@ -372,6 +403,20 @@ export const STORY_HITS = [
     description: "",
     excerpt: "Queries read synced rows for the palette and every list.",
     ...federation("links", 0.52),
+  },
+  {
+    id: STORY_SLACK_MESSAGE.id,
+    teamId: PRODUCT_CIRCLE.id,
+    circle: PRODUCT_CIRCLE,
+    slackChannelName: STORY_SLACK_MESSAGE.channelName,
+    authorName: "Kai Moreno",
+    authorKind: "imported",
+    kind: "message",
+    text: STORY_SLACK_MESSAGE.title,
+    replyCount: 0,
+    createdAt: Math.floor(STORY_SLACK_MESSAGE.createdAt / 1000),
+    _matchesPosition: { text: [{ start: 16, length: 7 }] },
+    ...federation("slackMessages", 0.55),
   },
   {
     id: STORY_AGENT_CHAT.id,

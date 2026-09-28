@@ -9,8 +9,11 @@ import {
   openRouterCostUsd,
 } from "#ai/generationObservability";
 
+const OPENROUTER_API_URL = "https://openrouter.ai/api/v1";
+
 export const OpenRouterLive = OpenRouterClient.layerConfig({
   apiKey: Config.redacted("AI_KEY"),
+  apiUrl: Config.string("AI_BASE_URL").pipe(Config.withDefault(OPENROUTER_API_URL)),
 }).pipe(Layer.provide(FetchHttpClient.layer));
 
 export class GenerateTextError extends Schema.TaggedError<GenerateTextError>()(

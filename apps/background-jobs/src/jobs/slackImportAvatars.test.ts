@@ -1,0 +1,165 @@
+import { describe, expect, it } from "@effect/vitest";
+import { PrismaService } from "@reintersect/database";
+import { SlackApiError, SlackPlatformCause } from "@reintersect/effect/errors";
+import { Slack } from "@reintersect/effect/services";
+import { S3Test, S3TestLayer } from "@reintersect/effect/test";
+import { BRUNO_MEMBER_ID, createAllDbsLayer, REINTERSECT_ORG_ID } from "@reintersect/zero/test";
+import { Array, Effect, Layer, Option, Stream } from "effect";
+import { SlackImportAvatars } from "#jobs/slackImportAvatars";
+
+const IMPORT_ID = "slack-import-avatars";
+
+const AVATAR_HOST = "https://avatars.slack-edge.com";
+
+const PNG = { contentType: "image/png", bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) };
+
+interface PersonFields {
+  readonly actorId?: string;
+  readonly isBot?: boolean;
+  readonly isDeleted?: boolean;
+  readonly avatarKey?: string;
+  readonly avatarUrl?: string | null;
+}
+
+const unexpected = () => Effect.dieMessage("Unexpected Slack call");
+
+const slackLayer = Layer.succeed(
+  Slack,
+  Slack.make({
+    authorizeUrl: () => "",
+    exchangeCode: unexpected,
+    revokeToken: unexpected,
+    teamInfo: unexpected,
+    listConversations: () => Stream.dieMessage("Unexpected Slack call"),
+    listConversationMembers: unexpected,
+    listUsers: () => Stream.dieMessage("Unexpected Slack call"),
+    listEmoji: unexpected,
+    listBookmarks: unexpected,
+    listPins: unexpected,
+    postMessage: unexpected,
+    downloadPrivateFile: unexpected,
+    downloadImage: ({ url }) =>
+      url.endsWith("gone.png")
+        ? Effect.fail(
+            new SlackApiError({
+              operation: "imageDownload",
+              cause: new SlackPlatformCause({ code: "file_not_found" }),
+            }),
+          )
+        : Effect.succeed(PNG),
+  }),
+);
+
+const testLayer = Layer.mergeAll(createAllDbsLayer({ seed: true }), S3TestLayer, slackLayer);
+
+const seed = Effect.gen(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.slackImport.create({
+    data: {
+      id: IMPORT_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      activeOrganizationId: REINTERSECT_ORG_ID,
+      createdByMemberId: BRUNO_MEMBER_ID,
+      source: "oauth",
+    },
+  });
+  yield* db.actor.create({
+    data: {
+      id: "actor-ada",
+      kind: "imported",
+      displayName: "Ada",
+      avatarUrl: `${AVATAR_HOST}/ada.png`,
+    },
+  });
+
+  const person = (slackUserId: string, fields: PersonFields = {}) => ({
+    id: `person-${slackUserId}`,
+    importId: IMPORT_ID,
+    slackUserId,
+    displayName: slackUserId,
+    avatarUrl: `${AVATAR_HOST}/${slackUserId}.png`,
+    ...fields,
+  });
+
+  yield* db.slackImportPerson.createMany({
+    data: [
+      person("ada", { actorId: "actor-ada" }),
+      person("grace"),
+      person("bot", { isBot: true }),
+      person("left", { isDeleted: true }),
+      person("done", {
+        avatarKey: "slackImports/done.png",
+        avatarUrl: "https://cdn.test/done.png",
+      }),
+      person("gone"),
+      person("faceless", { avatarUrl: null }),
+    ],
+  });
+});
+
+const run = SlackImportAvatars.run({ importId: IMPORT_ID }, Option.none());
+
+describe("SlackImportAvatars", () => {
+  it.effect("re-hosts profile pictures once and updates imported authors", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const s3 = yield* S3Test;
+
+      yield* seed;
+      yield* run;
+
+      const people = yield* db.slackImportPerson.findMany({
+        where: { importId: IMPORT_ID },
+        select: { slackUserId: true, avatarKey: true, avatarUrl: true },
+        orderBy: { slackUserId: "asc" },
+      });
+      const byId = new Map(Array.map(people, (person) => [person.slackUserId, person] as const));
+      const actor = yield* db.actor.findUniqueOrThrow({ where: { id: "actor-ada" } });
+      const imported = yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } });
+      const uploaded = yield* s3.getUploadedFiles;
+
+      expect(imported.avatarsImported).toBe(2);
+      expect(uploaded).toHaveLength(2);
+      expect(byId.get("ada")?.avatarKey).toMatch(
+        new RegExp(`^slackImports/${IMPORT_ID}/avatars/person-ada/.+\\.png$`),
+      );
+      expect(byId.get("ada")?.avatarUrl).toBe(
+        `https://apollo.cdn.reintersect.com/${byId.get("ada")?.avatarKey}`,
+      );
+      expect(actor.avatarUrl).toBe(byId.get("ada")?.avatarUrl);
+      expect(byId.get("grace")?.avatarKey).not.toBeNull();
+      expect(byId.get("bot")).toMatchObject({
+        avatarKey: null,
+        avatarUrl: `${AVATAR_HOST}/bot.png`,
+      });
+      expect(byId.get("left")?.avatarKey).toBeNull();
+      expect(byId.get("done")?.avatarUrl).toBe("https://cdn.test/done.png");
+      expect(byId.get("gone")).toMatchObject({
+        avatarKey: null,
+        avatarUrl: `${AVATAR_HOST}/gone.png`,
+      });
+      expect(byId.get("faceless")?.avatarKey).toBeNull();
+
+      yield* run;
+
+      expect(yield* s3.getUploadedFiles).toHaveLength(2);
+      expect(
+        (yield* db.slackImport.findUniqueOrThrow({ where: { id: IMPORT_ID } })).avatarsImported,
+      ).toBe(2);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("does nothing for a cancelled import", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const s3 = yield* S3Test;
+
+      yield* seed;
+      yield* db.slackImport.update({ where: { id: IMPORT_ID }, data: { status: "cancelled" } });
+      yield* run;
+
+      expect(yield* s3.getUploadedFiles).toEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+});

@@ -6,7 +6,7 @@ import { Array, Effect, Either, Option, Struct } from "effect";
 import { searchAuthorFields } from "./authorFields";
 import { getNextReindexCursor, getReindexWhere, REINDEX_PAGE_SIZE } from "./reindexPage";
 
-const COMMENT_SEARCH_INCLUDE = {
+export const COMMENT_SEARCH_INCLUDE = {
   author: { select: ACTOR_IDENTITY_SELECT },
   post: {
     include: {
@@ -20,7 +20,7 @@ type SearchComment = Prisma.TeamMessageBoardPostCommentGetPayload<{
   include: typeof COMMENT_SEARCH_INCLUDE;
 }>;
 
-const buildCommentDocument = Effect.fn("meilisearch.buildCommentDocument")(function* (
+export const buildCommentDocument = Effect.fn("meilisearch.buildCommentDocument")(function* (
   comment: SearchComment,
 ) {
   const content = comment.content as JSONContent;

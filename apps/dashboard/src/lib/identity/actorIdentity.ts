@@ -4,6 +4,7 @@ import type {
   ActorSource,
   AppAvatar,
   AppIdentity,
+  ImportedIdentity,
   MemberIdentity,
 } from "./types";
 import {
@@ -23,6 +24,7 @@ export type {
   ActorUser,
   AppAvatar,
   AppIdentity,
+  ImportedIdentity,
   MemberIdentity,
 } from "./types";
 
@@ -102,6 +104,20 @@ const appIdentity = (source: ActorSource, teamSlug: string | undefined): AppIden
   };
 };
 
+const importedIdentity = (source: ActorSource): ImportedIdentity => {
+  const resolved = resolveActorIdentity(source);
+
+  return {
+    kind: "imported",
+    id: source.id,
+    name: resolved.name,
+    subtitle: null,
+    avatarId: source.id,
+    avatar: appAvatar(resolved.avatar),
+    href: undefined,
+  };
+};
+
 export const actorIdentity = (
   actor: ActorSource | null | undefined,
   { fallbackId, teamSlug }: ActorIdentityOptions,
@@ -111,7 +127,8 @@ export const actorIdentity = (
     Option.filter(
       (source) =>
         (source.kind === "member" && source.member != null) ||
-        (source.kind === "app" && source.appStream != null),
+        (source.kind === "app" && source.appStream != null) ||
+        source.kind === "imported",
     ),
     Option.match({
       onNone: () => unknownMember(fallbackId),
@@ -119,6 +136,7 @@ export const actorIdentity = (
         Match.value(source.kind).pipe(
           Match.when("member", (): ActorIdentity => memberIdentity(source)),
           Match.when("app", (): ActorIdentity => appIdentity(source, teamSlug)),
+          Match.when("imported", (): ActorIdentity => importedIdentity(source)),
           Match.exhaustive,
         ),
     }),

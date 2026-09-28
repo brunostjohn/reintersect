@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+  import type { HomeSetupChecklist } from "./types";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { watch } from "runed";
@@ -7,9 +9,15 @@
   import HomeSetupPart from "./HomeSetupPart.svelte";
   import { itemsForPart, type SetupPart } from "./items";
   import { SETUP_PART_DEFINITIONS } from "./parts";
-  import { useSetupChecklist } from "./useSetupChecklist.svelte";
 
-  const checklist = useSetupChecklist();
+  interface Props {
+    checklist: HomeSetupChecklist;
+    lead?: Snippet;
+    hideLabel?: string;
+    onHide?: () => void;
+  }
+
+  const { checklist, lead, hideLabel = m.sidebar_setup_hide(), onHide }: Props = $props();
 
   let shownCaptured = $state(false);
 
@@ -69,14 +77,18 @@
       <button
         type="button"
         class="-mr-1.5 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={m.sidebar_setup_hide()}
-        onclick={() => checklist.dismiss()}
+        aria-label={hideLabel}
+        onclick={() => {
+          checklist.dismiss();
+          onHide?.();
+        }}
       >
         <X class="size-4" aria-hidden="true" />
       </button>
     </header>
 
     <div class="flex flex-col gap-1 sm:gap-3">
+      {@render lead?.()}
       {#each SETUP_PART_DEFINITIONS as definition (definition.id)}
         <HomeSetupPart
           {definition}

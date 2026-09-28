@@ -1,0 +1,23 @@
+{
+  "description": "A terse lowercase author reports a broken deploy. The title stays lowercase and plain.",
+  "input": {
+    "authorName": "sam",
+    "channelName": "#eng",
+    "firstMessage": "deploy is broken again, the migration step hangs forever on staging. anyone touched the lock table?",
+    "replies": [
+      { "from": "robin", "byAuthor": false, "text": "not me, checking the logs" },
+      {
+        "from": "sam",
+        "byAuthor": true,
+        "text": "ok it's the advisory lock, killing the old session"
+      }
+    ],
+    "voiceSample": [
+      "ship it",
+      "db is slow again lol",
+      "can someone review my pr, it's tiny",
+      "staging is back"
+    ]
+  },
+  "referenceTitle": "staging deploy hangs on the migration lock"
+}

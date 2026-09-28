@@ -33,6 +33,22 @@ export interface CreateAgentAttachmentUploadOptions extends AgentAttachmentObjec
   readonly contentType: string;
 }
 
+export interface CreateSlackExportUploadOptions extends AgentAttachmentObjectOptions {
+  readonly contentLength: number;
+}
+
+export type S3ObjectBucket = "apollo" | "aphrodite" | "agentAttachments";
+
+export interface S3ObjectOptions {
+  readonly bucket: S3ObjectBucket;
+  readonly key: string;
+}
+
+export interface S3ObjectHead {
+  readonly contentLength: number;
+  readonly etag: string;
+}
+
 export interface CopyAgentAttachmentOptions {
   readonly destinationKey: string;
   readonly sourceKey: string;

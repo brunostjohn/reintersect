@@ -1562,6 +1562,84 @@ current `knowledge` memory in the same scope with provenance on the same file is
 the store's supersede path. The job schedules `sync-memory-to-meilisearch` for the new and the
 superseded rows and a profile refresh for the touched scope. It emits no product analytics event:
 it is invisible infrastructure, and `agent_memory_extracted` stays with extraction runs.
+## Slack import titles
+
+A Slack thread promoted by an import first gets the first sentence of its parent message as its
+title (`promotedTitleText` in `slackImport/promotionContent.ts`). `summarize-imported-post` then
+rewrites that title in the voice of the parent message's Slack author, before it writes
+`aiGeneratedSummary` and `aiGeneratedTitle` and schedules the post sync.
+
+`loadTitleVoiceInput` (`slackImport/titleVoiceSource.ts`) finds the parent through
+`SlackArchiveMessage.postId` and reads the author from that row's `SlackImportPerson`, never the
+admin who ran the import. It sends the parent text (at most 1,500 characters), the first five human
+replies with their authors (300 characters each) and a voice sample: the author's most recent other
+archive messages in the same circle, whitespace collapsed, deduplicated, each clipped to 280
+characters, at most eight and at most 1,600 characters in total. The sample stays inside the circle
+so a title never draws on messages its readers cannot see.
+
+`createTitleVoicePrompt` (`slackImport/titleVoice.ts`, versioned by
+`SLACK_IMPORT_TITLE_PROMPT_VERSION`) puts the instructions in a system message and the thread as one
+JSON object between `<slack_thread>` markers with `<` escaped, marked as untrusted data. The
+instructions ask for a title the author could have posted in that thread: their casing, slang,
+terseness, language and emoji habits, the thread's register, at most `PROMOTED_TITLE_MAX_LENGTH`
+(80) characters, and a title sized version of the humanizer rules (no dashes, not X but Y
+contrasts, staged colons, triads, stacked hedges, marketing tone or stock AI words).
+
+One `generateObject` call to `AI_SLACK_IMPORT_TITLE_MODEL` (default `openai/gpt-6-luna`, the cheapest
+OpenRouter model in use at $0.10 per million input tokens) at minimal reasoning returns `{ title }`, with a 30 second timeout and a
+jittered retry of transient failures bounded at 30 seconds. `normalizeVoiceTitle`
+(`slackImport/titleVoiceCheck.ts`) keeps the first line, collapses whitespace, strips a `Title:` or
+`Subject:` label and wrapping quotes, and cuts at a word boundary to 80 characters without an
+ellipsis. `titleViolations` then rejects an empty title, a dash form the author never writes (em
+dash, en dash, spaced hyphen, double hyphen), a stock AI word the thread never uses, title case when
+the author never writes it, a leading capital from a lowercase author (unless the word is an
+acronym or the author capitalises it), a trailing period (an ellipsis is fine), wrapping quotes, an
+emoji from an author who never uses emoji, a staged colon from an author who never writes `: `, and
+a not X but Y contrast. A rejected title gets one more call that names the previous title and each
+broken rule; a second rejection, or a model failure (`SlackImportTitleError`, logged as a warning),
+keeps the first sentence title.
+
+The accepted title is written as a validated Tiptap `title` document with an `updateMany` guarded on
+`editedAt: null`, and the step is skipped for a post someone already edited and under
+`IN_PLAYWRIGHT`. The prompt input comes from the archive, not the current title, so a rerun
+regenerates the title from the same input instead of rewriting its own output. The outcome is part
+of `slack_import_threads_promoted`; there is no separate analytics event.
+
+### Folding an ephemeral channel into one conversation
+
+A channel the proposal marked `fold` (incident, sev, outage, war room, postmortem, launch, short
+project or RFC names, plus the model's own judgement; archived ephemeral channels count) comes over
+as one conversation inside its circle instead of threads plus archive. The messages job reads every
+day file of a fold channel with `keepBots` and `ignoreWindow`, keeps only timeline bots
+(`selectBotTimeline`: alerting, monitoring, incident, status, deploy and CI tooling by name, or
+alert-shaped text, capped at `FOLD_BOT_REPLY_CAP` per channel) and writes archive rows as usual.
+`completeMessagesIfDone` then schedules `slack-import-fold { importId, channelId }` per fold channel
+(idempotency `${importId}-fold-${channelId}`) before the per-team promote jobs, and team promotion
+waits while a fold is still pending so memory seeding and finalize see the folded post.
+
+`runSlackChannelFold` (`slackImport/fold.ts`) decides in this order: still live
+(`isChannelStillLive`, not archived and newest message within `FOLD_QUIET_DAYS` of the import's
+`windowEndAt`) sets `foldSkipReason = stillLive`; no human top-level message sets `noMessages`;
+more than `FOLD_TOP_LEVEL_CAP` top-level messages sets `overCap`. Every skip re-schedules promote for
+the team so thread promotion covers the channel as ordinary kept content. Otherwise one transaction
+(`foldWrite.ts`, mirroring `promoteThread`) creates the post from the first human message with
+`foldedTitleText` and `buildFoldedBody` (purpose, kickoff, a "Key updates" list from pinned
+messages), every other kept message as a comment in (createdAt, id) order with thread replies
+nested through `repliesToId`, back-links and `promotedAt` on the archive rows, pending files at
+trickle priority 0, `SlackImportChannel.foldedPostId` and `SlackImport.channelsFolded`. Follow-ups
+are the same as promotion: search indexing, the voice title (fed the channel purpose, the kickoff
+and the first six replies for a folded post) and memory seeding. A fold that fails after its BullMQ
+retries sets the channel back to `keep` and re-schedules promote. Each outcome captures
+`slack_import_channel_folded { import_id, replies, bot_replies, outcome }` once.
+
+The `slack` eval domain checks the prompt without a model: `pnpm evals slack titles-validate
+src/evals/slack/title-fixtures` decodes the synthetic fixtures and confirms each voice sample is
+already bounded and each human reference title passes `titleViolations`. `titles-run` calls
+`generateVoiceTitle` and writes an artifact under `.claude/experiments/slack-title/`; `titles-score
+<run.json> <directory>` reports integrity counts (expected, completed, failed, accepted, retried)
+and per result checks: within length, no trailing period, no quotes, casing matches the author and
+passes the post check.
+
 ## Videos
 
 The worker owns the Mux side of [Video](/architecture/video) that does not run in a request.

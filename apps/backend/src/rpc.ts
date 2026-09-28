@@ -9,6 +9,18 @@ import {
   RedisError,
   ResendError,
   S3Error,
+  SlackAnnouncementTooLongError,
+  SlackApiError,
+  SlackExportPartLimitError,
+  SlackExportPartTooLargeError,
+  SlackExportUploadMissingError,
+  SlackImportDisabledError,
+  SlackImportNotFoundError,
+  SlackImportStateError,
+  SlackImportWorkspaceMismatchError,
+  SlackOAuthHandoffInvalidError,
+  SlackRateLimitedError,
+  SlackTokenInvalidError,
   StripeError,
 } from "@reintersect/effect/errors";
 import {
@@ -23,6 +35,7 @@ import {
   AgentEnvironmentVariableNotFoundError,
   AgentEnvironmentVariableStoreError,
   CompletedOauthSchema,
+  Cuid2Schema,
   DeviceAuthProgressSchema,
   ExternalReferenceDetails,
   ExternalReferenceError,
@@ -772,6 +785,206 @@ export class DomainJoinRPC extends RpcGroup.make(
   }),
 ).middleware(AuthRpcMiddleware) {}
 
+const SlackImportIdSchema = Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64));
+
+export const SlackImportSourceSchema = Schema.Literal("oauth", "export");
+
+export const SlackExportPartStatusSchema = Schema.Literal(
+  "reserved",
+  "uploaded",
+  "inspecting",
+  "inspected",
+  "importing",
+  "imported",
+  "failed",
+);
+
+export const SlackAnnouncementOutcomeSchema = Schema.Literal(
+  "posted",
+  "not_in_channel",
+  "is_archived",
+  "restricted",
+  "failed",
+);
+
+export const BeginSlackImportPayload = Schema.Struct({
+  source: SlackImportSourceSchema,
+  returnTo: Schema.optional(Schema.String.pipe(Schema.maxLength(2048))),
+});
+
+export const BeginSlackImportSuccess = Schema.Struct({
+  importId: Schema.String,
+  authorizeUrl: Schema.NullOr(Schema.String),
+});
+
+export const CompleteSlackOAuthPayload = Schema.Struct({
+  handoff: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(128)),
+});
+
+export const SlackImportIdPayload = Schema.Struct({ importId: SlackImportIdSchema });
+
+export const SlackImportIdSuccess = Schema.Struct({ importId: Schema.String });
+
+export const ReserveSlackExportPartPayload = Schema.Struct({
+  importId: SlackImportIdSchema,
+  fileName: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(255)),
+  sizeBytes: Schema.Number.pipe(Schema.int(), Schema.positive()),
+  partId: Schema.optional(Cuid2Schema),
+});
+
+export const ReserveSlackExportPartSuccess = Schema.Struct({
+  partId: Schema.String,
+  uploadUrl: Schema.String,
+  expiresAt: Schema.Date,
+});
+
+export const CompleteSlackExportPartPayload = Schema.Struct({
+  partId: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(64)),
+});
+
+export const CompleteSlackExportPartSuccess = Schema.Struct({
+  partId: Schema.String,
+  status: SlackExportPartStatusSchema,
+});
+
+export const InviteSlackPeoplePayload = Schema.Struct({
+  importId: SlackImportIdSchema,
+  personIds: Schema.Array(Schema.String).pipe(Schema.maxItems(500)),
+});
+
+export const InviteSlackPeopleSuccess = Schema.Struct({
+  invited: Schema.Number,
+  alreadyMembers: Schema.Number,
+  failures: Schema.Array(Schema.Struct({ personId: Schema.String, reason: Schema.String })),
+});
+
+export const AnnounceSlackImportPayload = Schema.Struct({
+  importId: SlackImportIdSchema,
+  channelIds: Schema.Array(Schema.String).pipe(Schema.maxItems(20)),
+  text: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(4000)),
+});
+
+export const AnnounceSlackImportSuccess = Schema.Struct({
+  results: Schema.Array(
+    Schema.Struct({ channelId: Schema.String, outcome: SlackAnnouncementOutcomeSchema }),
+  ),
+});
+
+export const ConfirmSlackImportOptionsPayload = Schema.Struct({
+  importId: SlackImportIdSchema,
+  windowDays: Schema.Literal(30, 90),
+  includeBookmarks: Schema.Boolean,
+  includePins: Schema.Boolean,
+  includeEmoji: Schema.Boolean,
+  includeMemory: Schema.Boolean,
+});
+
+export const UpdateSlackImportRetentionPayload = Schema.Struct({
+  importId: SlackImportIdSchema,
+  keepExport: Schema.Boolean,
+});
+
+const SLACK_IMPORT_ACCESS_ERRORS = [
+  SlackImportDisabledError,
+  SlackImportNotFoundError,
+  UnauthorizedError,
+  DbError,
+] as const;
+
+export class SlackImportRPC extends RpcGroup.make(
+  Rpc.make("BeginSlackImport", {
+    payload: BeginSlackImportPayload,
+    success: BeginSlackImportSuccess,
+    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError, GenericError),
+  }),
+  Rpc.make("CompleteSlackOAuth", {
+    payload: CompleteSlackOAuthPayload,
+    success: SlackImportIdSuccess,
+    error: Schema.Union(
+      ...SLACK_IMPORT_ACCESS_ERRORS,
+      SlackOAuthHandoffInvalidError,
+      SlackImportWorkspaceMismatchError,
+      SlackImportStateError,
+      GenericError,
+    ),
+  }),
+  Rpc.make("ReserveSlackExportPart", {
+    payload: ReserveSlackExportPartPayload,
+    success: ReserveSlackExportPartSuccess,
+    error: Schema.Union(
+      ...SLACK_IMPORT_ACCESS_ERRORS,
+      SlackImportStateError,
+      SlackExportPartTooLargeError,
+      SlackExportPartLimitError,
+      GenericError,
+    ),
+  }),
+  Rpc.make("CompleteSlackExportPart", {
+    payload: CompleteSlackExportPartPayload,
+    success: CompleteSlackExportPartSuccess,
+    error: Schema.Union(
+      ...SLACK_IMPORT_ACCESS_ERRORS,
+      SlackImportStateError,
+      SlackExportUploadMissingError,
+      GenericError,
+    ),
+  }),
+  Rpc.make("RetrySlackCircleProposal", {
+    payload: SlackImportIdPayload,
+    success: SlackImportIdSuccess,
+    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError, GenericError),
+  }),
+  Rpc.make("InviteSlackPeople", {
+    payload: InviteSlackPeoplePayload,
+    success: InviteSlackPeopleSuccess,
+    error: Schema.Union(
+      ...SLACK_IMPORT_ACCESS_ERRORS,
+      SlackImportStateError,
+      BetterAuthError,
+      GenericError,
+    ),
+  }),
+  Rpc.make("AnnounceSlackImport", {
+    payload: AnnounceSlackImportPayload,
+    success: AnnounceSlackImportSuccess,
+    error: Schema.Union(
+      ...SLACK_IMPORT_ACCESS_ERRORS,
+      SlackImportStateError,
+      SlackAnnouncementTooLongError,
+      SlackApiError,
+      SlackRateLimitedError,
+      SlackTokenInvalidError,
+      AgentEnvironmentDecryptionError,
+      GenericError,
+    ),
+  }),
+  Rpc.make("ConfirmSlackImportOptions", {
+    payload: ConfirmSlackImportOptionsPayload,
+    success: SlackImportIdSuccess,
+    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError, GenericError),
+  }),
+  Rpc.make("RetrySlackImport", {
+    payload: SlackImportIdPayload,
+    success: SlackImportIdSuccess,
+    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError, GenericError),
+  }),
+  Rpc.make("CancelSlackImport", {
+    payload: SlackImportIdPayload,
+    success: SlackImportIdSuccess,
+    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError, GenericError),
+  }),
+  Rpc.make("DismissSlackImport", {
+    payload: SlackImportIdPayload,
+    success: SlackImportIdSuccess,
+    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError, GenericError),
+  }),
+  Rpc.make("UpdateSlackImportRetention", {
+    payload: UpdateSlackImportRetentionPayload,
+    success: SlackImportIdSuccess,
+    error: Schema.Union(...SLACK_IMPORT_ACCESS_ERRORS, SlackImportStateError),
+  }),
+).middleware(PaidRpcMiddleware) {}
+
 const WorkspaceHttpProtocol = RpcServer.layerHttpRouter({
   path: "/rpc/workspace",
   group: WorkspaceRPC,
@@ -866,6 +1079,12 @@ const McpHttpProtocol = RpcServer.layerHttpRouter({
   protocol: "http",
 }).pipe(Layer.provide(RpcSerialization.layerNdjson));
 
+const SlackImportHttpProtocol = RpcServer.layerHttpRouter({
+  path: "/rpc/slack-import",
+  group: SlackImportRPC,
+  protocol: "http",
+}).pipe(Layer.provide(RpcSerialization.layerNdjson));
+
 export const AllRPCs = Layer.mergeAll(
   WorkspaceHttpProtocol,
   InviteHttpProtocol,
@@ -882,4 +1101,5 @@ export const AllRPCs = Layer.mergeAll(
   WorkspaceDomainHttpProtocol,
   DomainJoinHttpProtocol,
   McpHttpProtocol,
+  SlackImportHttpProtocol,
 );

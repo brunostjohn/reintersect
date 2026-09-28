@@ -2,12 +2,17 @@ import type { PalettePhase } from "$lib/search/state.svelte";
 import type { FileSearchResult, SearchResult } from "$lib/search/types";
 import { createId } from "@paralleldrive/cuid2";
 import { m } from "@reintersect/copy/messages";
-import { formatReplyPermalinkHash, videoMomentSearch } from "@reintersect/effect/schema";
+import {
+  formatMessagePermalinkHash,
+  formatReplyPermalinkHash,
+  videoMomentSearch,
+} from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
 import { Match } from "effect";
 import { toast } from "svelte-sonner";
 import { goto } from "$app/navigation";
 import { resolve } from "$app/paths";
+import { analytics } from "$lib/analytics";
 import { useStartAgentConversation } from "$lib/components/agents/hooks/useStartAgentConversation.svelte";
 import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
 import { useZeroMutation } from "$lib/components/zero";
@@ -74,6 +79,10 @@ export const destinationOf = (result: SearchResult) =>
       file: fileDestination,
       agentConversation: ({ id }) => resolve(`/agents/${id}`),
       link: ({ url }) => url,
+      slackMessage: ({ id, postId, circleSlug }) =>
+        postId
+          ? conversationPath(circleSlug, postId)
+          : `${resolve(`/circles/${circleSlug}/slack`)}${formatMessagePermalinkHash(id)}`,
       action: () => undefined,
       askAgent: () => undefined,
     }),
@@ -101,6 +110,7 @@ export const selectionRecordOf = (result: SearchResult) =>
         agentConversationId: id,
       }),
       link: () => ({ type: "link" as const }),
+      slackMessage: ({ postId }) => (postId ? { type: "post" as const, postId } : null),
       action: ({ id }) => ({ type: "action" as const, actionId: id }),
       askAgent: () => null,
     }),
@@ -160,6 +170,10 @@ export const useSelectResult = () => {
     }
 
     const destination = destinationOf(result);
+
+    if (result.kind === "slackMessage" && result.postId === undefined) {
+      analytics.capture("slack_archive_opened", { source: "search" });
+    }
 
     await record(result, options.query);
     paletteState.close();

@@ -141,9 +141,9 @@
       authorId: comment.authorId,
       authorName: author.name,
       authorImageUrl:
-        author.kind === "app"
-          ? appAvatarUrl(author.avatar, toolkitLogoUrl)
-          : wrapApollo(author.user?.image),
+        author.kind === "member"
+          ? wrapApollo(author.user?.image)
+          : appAvatarUrl(author.avatar, toolkitLogoUrl),
       authorImageSrcset:
         author.kind === "member"
           ? buildAvatarSrcset({

@@ -38,6 +38,39 @@ describe("buildSearchQueries", () => {
     );
   });
 
+  it("searches imported Slack messages within the authorized circles with the Slack ratio", () => {
+    const queries = buildSearchQueries({
+      circleIds: ["circle-1"],
+      keywordOnly: false,
+      kinds: ["slackMessage"],
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "deploy stuck",
+    });
+
+    expect(queries).toEqual([
+      expect.objectContaining({
+        indexUid: "slackMessages",
+        filter: 'orgId = "org-1" AND teamId IN ["circle-1"]',
+        attributesToCrop: ["text", "threadText"],
+        hybrid: { embedder: "slackMessages-text", semanticRatio: 0.5 },
+      }),
+    ]);
+  });
+
+  it("skips Slack messages when no circles are accessible", () => {
+    expect(
+      buildSearchQueries({
+        circleIds: [],
+        keywordOnly: true,
+        kinds: ["slackMessage"],
+        memberId: "member-1",
+        orgId: "org-1",
+        query: "deploy",
+      }),
+    ).toEqual([]);
+  });
+
   it("keeps workspace people searchable when no circles are accessible", () => {
     const queries = buildSearchQueries({
       circleIds: [],

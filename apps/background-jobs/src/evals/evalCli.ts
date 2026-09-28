@@ -36,6 +36,11 @@ import {
   memoryCommandWithModel,
   memoryCommandWithoutModel,
 } from "#evals/memory/commands/cli";
+import {
+  SLACK_EVAL_USAGE,
+  slackCommandWithModel,
+  slackCommandWithoutModel,
+} from "#evals/slack/commands/cli";
 import { EvalSubscriptionLive } from "#evals/subscriptionLayer";
 
 type WithoutModelRequirements = FileSystem.FileSystem | Path.Path | HttpClient.HttpClient;
@@ -101,6 +106,14 @@ const domains: readonly EvalDomain[] = [
     usage: LINKS_EVAL_USAGE,
     withoutModel: linksCommandWithoutModel,
     withModel: linksCommandWithModel,
+    withSubscription: () => Option.none(),
+    withBenchmark: () => Option.none(),
+  },
+  {
+    name: "slack",
+    usage: SLACK_EVAL_USAGE,
+    withoutModel: slackCommandWithoutModel,
+    withModel: slackCommandWithModel,
     withSubscription: () => Option.none(),
     withBenchmark: () => Option.none(),
   },

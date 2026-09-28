@@ -424,6 +424,9 @@ catalogs:
     '@sinclair/typebox':
       specifier: 0.34.41
       version: 0.34.41
+    '@slack/web-api':
+      specifier: ^8.1.1
+      version: 8.1.1
     '@standard-schema/spec':
       specifier: 1.0.0
       version: 1.0.0
@@ -580,6 +583,12 @@ catalogs:
     '@types/web-push':
       specifier: 3.6.4
       version: 3.6.4
+    '@types/yauzl':
+      specifier: ^3.4.0
+      version: 3.4.0
+    '@types/yazl':
+      specifier: ^3.3.1
+      version: 3.3.1
     '@typeschema/class-validator':
       specifier: 0.2.0
       version: 0.2.0
@@ -970,6 +979,12 @@ catalogs:
     y-protocols:
       specifier: ^1.0.6
       version: 1.0.6
+    yauzl:
+      specifier: ^3.4.0
+      version: 3.4.0
+    yazl:
+      specifier: ^3.3.1
+      version: 3.3.1
     yjs:
       specifier: ^13.6.23
       version: 13.6.27
@@ -1950,6 +1965,9 @@ importers:
       '@reintersect/sandbox-image':
         specifier: workspace:*
         version: link:../../sandbox
+      '@reintersect/slack-export':
+        specifier: workspace:*
+        version: link:../../packages/slack-export
       '@reintersect/tiptap':
         specifier: workspace:*
         version: link:../../packages/tiptap
@@ -2315,6 +2333,9 @@ importers:
       '@better-fetch/fetch':
         specifier: 'catalog:'
         version: 1.1.21
+      '@reintersect/slack-export':
+        specifier: workspace:*
+        version: link:../../packages/slack-export
       better-auth:
         specifier: 1.6.11
         version: 1.6.11(patch_hash=1e88d8992dca485f5eb880272443015dfa0bd5c5e35c80a53745f7b28fa8584d)(3c3738842e1df1ae906b85ed9f51ce1c)
@@ -4185,6 +4206,9 @@ importers:
       '@sentry/core':
         specifier: 'catalog:'
         version: 10.46.0
+      '@slack/web-api':
+        specifier: 'catalog:'
+        version: 8.1.1
       '@tiptap/core':
         specifier: 'catalog:'
         version: 3.23.1(@tiptap/pm@3.23.1)
@@ -4673,6 +4697,55 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 4.1.0(@opentelemetry/api@1.9.1)(@types/node@25.7.0)(@vitest/browser-playwright@4.1.0)(@vitest/ui@4.1.0)(happy-dom@20.10.6)(jsdom@28.1.0(@noble/hashes@2.2.0)(supports-color@10.2.2))(vite@8.0.10(@types/node@25.7.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+
+  packages/slack-export:
+    dependencies:
+      '@emoji-mart/data':
+        specifier: 'catalog:'
+        version: 1.2.1
+      '@reintersect/tiptap':
+        specifier: workspace:*
+        version: link:../tiptap
+      yauzl:
+        specifier: 'catalog:'
+        version: 3.4.0
+    devDependencies:
+      '@effect/platform':
+        specifier: 0.97.1
+        version: 0.97.1(effect@3.22.1)
+      '@effect/platform-node':
+        specifier: catalog:effect
+        version: 0.108.1(05c2b77db715ebba7a3f52d56ec2e56b)
+      '@effect/vitest':
+        specifier: catalog:effect
+        version: 0.30.0(effect@3.22.1)(vitest@4.1.0)
+      '@reintersect/effect-tsgo':
+        specifier: 'catalog:'
+        version: 0.27.3
+      '@reintersect/typescript-config':
+        specifier: workspace:*
+        version: link:../../config/typescript-config
+      '@types/yauzl':
+        specifier: 'catalog:'
+        version: 3.4.0
+      '@types/yazl':
+        specifier: 'catalog:'
+        version: 3.3.1
+      effect:
+        specifier: 3.22.1
+        version: 3.22.1
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.22.12(@typescript/typescript6@6.0.2)(oxc-resolver@11.24.2)(publint@0.3.15)(tsx@4.21.0)(unrun@0.2.26(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2))
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.0(@opentelemetry/api@1.9.1)(@types/node@25.7.0)(@vitest/browser-playwright@4.1.0)(@vitest/ui@4.1.0)(happy-dom@20.10.6)(jsdom@28.1.0(@noble/hashes@2.2.0)(supports-color@10.2.2))(vite@8.0.10(@types/node@25.7.0)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.47.1)(tsx@4.21.0)(yaml@2.9.0))
+      yazl:
+        specifier: 'catalog:'
+        version: 3.3.1
 
   packages/tiptap:
     dependencies:
@@ -17089,13 +17162,25 @@ packages:
     resolution: {integrity: sha512-6cmdPrV/RYfd2U0mDGiMK8S7OJqpCTm7enMLRR3edccsPX8j7zXTLnaEF4fhxxJJTAIOil6+qZrnUPTuaLvwrQ==}
     engines: {node: '>= 18', npm: '>= 8.6.0'}
 
+  '@slack/logger@5.0.0':
+    resolution: {integrity: sha512-VGXhmmgsAo9shdQYh4tFDndd+7nsgp0Y5h0UPDaUp8K359pBasI6YdkMqFW3mCOxLQkq09qj7o7cq6f3DuXcJQ==}
+    engines: {node: '>= 20', npm: '>=9.6.4'}
+
   '@slack/types@2.20.1':
     resolution: {integrity: sha512-eWX2mdt1ktpn8+40iiMc404uGrih+2fxiky3zBcPjtXKj6HLRdYlmhrPkJi7JTJm8dpXR6BWVWEDBXtaWMKD6A==}
     engines: {node: '>= 12.13.0', npm: '>= 6.12.0'}
 
+  '@slack/types@3.1.0':
+    resolution: {integrity: sha512-bTzqrO3lxJ5iWedo1eJKNAs1koyEhaTwKLJUkD3KETnPeQvD978AAE4jvWstUws8Gbbc4JR6iYE6F7XjE8UGmw==}
+    engines: {node: '>= 20', npm: '>=9.6.4'}
+
   '@slack/web-api@7.15.0':
     resolution: {integrity: sha512-va7zYIt3QHG1x9M/jqXXRPFMoOVlVSSRHC5YH+DzKYsrz5xUKOA3lR4THsu/Zxha9N1jOndbKFKLtr0WOPW1Vw==}
     engines: {node: '>= 18', npm: '>= 8.6.0'}
+
+  '@slack/web-api@8.1.1':
+    resolution: {integrity: sha512-am/z/LLbEC7gNQp6FpaGT0l4XnWqcXetpwdgZHzS7Nbb96q9R9QwWA3lo0ZXGuAHDkct0MvFnouzuc2Y4XNmow==}
+    engines: {node: '>= 20', npm: '>=9.6.4'}
 
   '@smithy/abort-controller@3.1.9':
     resolution: {integrity: sha512-yiW0WI30zj8ZKoSYNx90no7ugVn3khlyH/z5W8qtKBtVE6awRALbhSG+2SAHA1r6bO/6M9utxYKVZ3PCJ1rWxw==}
@@ -18758,6 +18843,9 @@ packages:
   '@types/retry@0.12.2':
     resolution: {integrity: sha512-XISRgDJ2Tc5q4TRqvgJtzsRkFYNJzZrhTdtMoGVBttwzzQJkPnS3WWTFc7kuDRoPtPakl+T+OfdEUjYJj7Jbow==}
 
+  '@types/retry@0.12.5':
+    resolution: {integrity: sha512-3xSjTp3v03X/lSQLkczaN9UIEwJMoMCA1+Nb5HfbJEQWogdeQIyVtTvxPXDQjZ5zws8rFQfVfRdz03ARihPJgw==}
+
   '@types/scheduler@0.26.0':
     resolution: {integrity: sha512-WFHp9YUJQ6CKshqoC37iOlHnQSmxNc795UhB26CyBBttrN9svdIrUjl/NjnNmfcwtncN0h/0PPAFWv9ovP8mLA==}
 
@@ -18838,6 +18926,12 @@ packages:
 
   '@types/yauzl@2.10.3':
     resolution: {integrity: sha512-oJoftv0LSuaDZE3Le4DbKX+KS9G36NzOeSap90UIK0yMA/NhKJhqlSGtNDORNRaIbQfzjXDrQa0ytJ6mNRGz/Q==}
+
+  '@types/yauzl@3.4.0':
+    resolution: {integrity: sha512-NRPn5w6h8dhcnmx3YIRQcqMywY/+nND/uOkJessedcrowO3C0AssHp3tMJpxKAwOhFOo0OV1y9VtsC5hbKKBAw==}
+
+  '@types/yazl@3.3.1':
+    resolution: {integrity: sha512-DIWfCKpsTp6hE5BDBHV3+fIL/bLUF9Bv13iDrWnMlmhQpH67buNvI291ZauQ1xcccxK3FqQ9honnXpq4R8NMuQ==}
 
   '@typeschema/class-validator@0.2.0':
     resolution: {integrity: sha512-zq0qeflVu1Z6D0ttkqAWZMtxJeNEQ70yo/025sV0jujiOOgQx38JXrky77nSWWPp2E1KIMtgkToQbkzkXyW5yg==}
@@ -31038,6 +31132,13 @@ packages:
   yauzl@3.2.0:
     resolution: {integrity: sha512-Ow9nuGZE+qp1u4JIPvg+uCiUr7xGQWdff7JQSk5VGYTAZMDe2q8lxJ10ygv10qmSj031Ty/6FNJpLO4o1Sgc+w==}
     engines: {node: '>=12'}
+
+  yauzl@3.4.0:
+    resolution: {integrity: sha512-jIH9yLR9wqr0wOS0TpBvo/g/2UgZH5qePVbjgRliiF0BYvOZyaBknKsF+x9Iht0O6sqgnB93rCICdOZFecJuDw==}
+    engines: {node: '>=12'}
+
+  yazl@3.3.1:
+    resolution: {integrity: sha512-BbETDVWG+VcMUle37k5Fqp//7SDOK2/1+T7X8TD96M3D9G8jK5VLUdQVdVjGi8im7FGkazX7kk5hkU8X4L5Bng==}
 
   yjs@13.6.27:
     resolution: {integrity: sha512-OIDwaflOaq4wC6YlPBy2L6ceKeKuF7DeTxx+jPzv1FHn9tCZ0ZwSRnUBxD05E3yed46fv/FWJbvR+Ud7x0L7zw==}
@@ -48538,7 +48639,13 @@ snapshots:
     dependencies:
       '@types/node': 20.19.43
 
+  '@slack/logger@5.0.0':
+    dependencies:
+      '@types/node': 20.19.43
+
   '@slack/types@2.20.1': {}
+
+  '@slack/types@3.1.0': {}
 
   '@slack/web-api@7.15.0(debug@4.4.3(supports-color@8.1.1))(supports-color@10.2.2)':
     dependencies:
@@ -48557,6 +48664,17 @@ snapshots:
     transitivePeerDependencies:
       - debug
       - supports-color
+
+  '@slack/web-api@8.1.1':
+    dependencies:
+      '@slack/logger': 5.0.0
+      '@slack/types': 3.1.0
+      '@types/node': 20.19.43
+      '@types/retry': 0.12.5
+      eventemitter3: 5.0.4
+      p-queue: 6.6.2
+      p-retry: 4.6.2
+      retry: 0.13.1
 
   '@smithy/abort-controller@3.1.9':
     dependencies:
@@ -50981,6 +51099,8 @@ snapshots:
 
   '@types/retry@0.12.2': {}
 
+  '@types/retry@0.12.5': {}
+
   '@types/scheduler@0.26.0': {}
 
   '@types/shimmer@1.2.0': {}
@@ -51064,6 +51184,14 @@ snapshots:
     dependencies:
       '@types/node': 20.19.43
     optional: true
+
+  '@types/yauzl@3.4.0':
+    dependencies:
+      '@types/node': 20.19.43
+
+  '@types/yazl@3.3.1':
+    dependencies:
+      '@types/node': 20.19.43
 
   '@typeschema/class-validator@0.2.0(@types/json-schema@7.0.15)(class-validator@0.14.3)':
     dependencies:
@@ -68866,6 +68994,14 @@ snapshots:
     dependencies:
       buffer-crc32: 0.2.13
       pend: 1.2.0
+
+  yauzl@3.4.0:
+    dependencies:
+      pend: 1.2.0
+
+  yazl@3.3.1:
+    dependencies:
+      buffer-crc32: 1.0.0
 
   yjs@13.6.27:
     dependencies:

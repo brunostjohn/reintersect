@@ -136,8 +136,10 @@ import {
 import { postDraftClientMutators } from "#mutations/postDraft";
 import { postReactionClientMutators } from "#mutations/postReaction";
 import { searchesClientMutators } from "#mutations/searches";
+import { ConfirmSlackCirclesArgsSchema, slackImportClientMutators } from "#mutations/slackImport";
 import {
   CircleDescriptionSchema,
+  freeCircleSlug,
   TEAM_DESCRIPTION_MAX_LENGTH,
   teamClientMutators,
 } from "#mutations/team";
@@ -212,6 +214,7 @@ const __clientMutators = {
   postDraft: postDraftClientMutators,
   postReaction: postReactionClientMutators,
   searches: searchesClientMutators,
+  slackImport: slackImportClientMutators,
   team: teamClientMutators,
   teamBookmark: teamBookmarkClientMutators,
   teamMember: teamMemberClientMutators,
@@ -250,6 +253,7 @@ export {
   CircleDescriptionSchema,
   COMPACT_COMMAND_TEXT,
   CompactConversationArgsSchema,
+  ConfirmSlackCirclesArgsSchema,
   ContinueGenerationArgsSchema,
   CopyConversationArgsSchema,
   CreateVideoMomentReactionArgsSchema,
@@ -283,6 +287,7 @@ export {
   findLockedCommentPost,
   findLockedDeletablePostByTeamSlug,
   findLockedOwnedPostByTeamSlug,
+  freeCircleSlug,
   GENERATION_REQUEST_STALE_MS,
   type GenerationLifecycleFields,
   guardCompactable,
@@ -348,6 +353,7 @@ export {
   SteerGenerationArgsSchema,
   searchesClientMutators,
   settledCopiedAssistantMessage,
+  slackImportClientMutators,
   stampSharedReply,
   TEAM_DESCRIPTION_MAX_LENGTH,
   type TeamNotificationMode,

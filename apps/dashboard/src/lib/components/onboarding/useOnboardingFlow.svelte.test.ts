@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   },
   capture: vi.fn(),
   goto: vi.fn(() => Promise.resolve()),
+  slackFlag: { value: true, resolved: true },
 }));
 
 const pageState = $state({ url: new URL("https://app.reintersect.com/onboarding/you") });
@@ -35,6 +36,17 @@ vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
 
 vi.mock("$lib/components/authGuard/context", () => ({ useAuthContext: () => mocks.auth }));
 
+vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({
+  useFeatureFlag: () => ({
+    get flagValue() {
+      return mocks.slackFlag.value;
+    },
+    get flagResolved() {
+      return mocks.slackFlag.resolved;
+    },
+  }),
+}));
+
 const landOn = (pathname: string) => {
   pageState.url = new URL(`https://app.reintersect.com${pathname}`);
   flushSync();
@@ -47,6 +59,8 @@ interface StateOptions {
   role?: string | undefined;
   sync?: boolean;
   usesPublicEmailDomain?: boolean;
+  slackFlag?: boolean;
+  slackFlagResolved?: boolean;
 }
 
 const createState = ({
@@ -56,10 +70,14 @@ const createState = ({
   role = "owner",
   sync = true,
   usesPublicEmailDomain = false,
+  slackFlag = true,
+  slackFlagResolved = true,
 }: StateOptions) => {
   landOn(pathname);
   mocks.auth.memberId = memberId;
   mocks.auth.usesPublicEmailDomain = usesPublicEmailDomain;
+  mocks.slackFlag.value = slackFlag;
+  mocks.slackFlag.resolved = slackFlagResolved;
 
   let state: OnboardingFlowState | undefined;
   const cleanup = $effect.root(() => {
@@ -77,6 +95,7 @@ const createState = ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.useRealTimers();
   sessionStorage.clear();
 });
 
@@ -85,7 +104,7 @@ describe("OnboardingFlowState", () => {
     const { cleanup, state } = createState({ pathname: "/onboarding/domain" });
 
     expect(state.flow).toBe("owner");
-    expect(state.steps).toHaveLength(6);
+    expect(state.steps).toHaveLength(7);
     expect(state.index).toBe(2);
     expect(state.isFirst).toBe(false);
     expect(state.isLast).toBe(false);
@@ -103,19 +122,30 @@ describe("OnboardingFlowState", () => {
     expect(state.steps.map((step) => step.slug)).toEqual([
       "you",
       "workspace",
+      "slack",
       "team",
       "tools",
       "plan",
     ]);
-    expect(state.index).toBe(2);
+    expect(state.index).toBe(3);
     expect(Option.getOrNull(state.current)?.slug).toBe("team");
     cleanup();
   });
 
-  it("moves a public email owner directly from workspace to team", () => {
+  it("moves an owner from workspace onto the domain step", () => {
+    const { cleanup, state } = createState({ pathname: "/onboarding/workspace" });
+
+    state.continue();
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/domain");
+    cleanup();
+  });
+
+  it("moves a public email owner directly from workspace to team without the Slack step", () => {
     const { cleanup, state } = createState({
       pathname: "/onboarding/workspace",
       usesPublicEmailDomain: true,
+      slackFlag: false,
     });
 
     state.continue();
@@ -133,7 +163,9 @@ describe("OnboardingFlowState", () => {
     { pathname: "/onboarding/you" },
     { pathname: "/onboarding/workspace", memberId: "" },
     { pathname: "/onboarding/domain" },
-    { pathname: "/onboarding/team", usesPublicEmailDomain: true },
+    { pathname: "/onboarding/domain", slackFlag: false },
+    { pathname: "/onboarding/slack", usesPublicEmailDomain: true },
+    { pathname: "/onboarding/team", usesPublicEmailDomain: true, slackFlag: false },
     { pathname: "/onboarding/plan", role: "member" },
     { pathname: "/onboarding/plan", sync: false },
     { pathname: "/onboarding/join-offer" },
@@ -149,7 +181,10 @@ describe("OnboardingFlowState", () => {
   });
 
   it.each([
-    { pathname: "/onboarding/team", previous: "/onboarding/domain" },
+    { pathname: "/onboarding/team", previous: "/onboarding/slack" },
+    { pathname: "/onboarding/slack", previous: "/onboarding/domain" },
+    { pathname: "/onboarding/team", slackFlag: false, previous: "/onboarding/domain" },
+    { pathname: "/onboarding/team", usesPublicEmailDomain: true, previous: "/onboarding/slack" },
     { pathname: "/onboarding/tools", usesPublicEmailDomain: true, previous: "/onboarding/team" },
     { pathname: "/onboarding/tools", role: "member", previous: "/onboarding/plan" },
   ])("allows Back between optional steps: %j", ({ previous, ...options }) => {
@@ -168,7 +203,7 @@ describe("OnboardingFlowState", () => {
       usesPublicEmailDomain: true,
     });
 
-    expect(Option.getOrNull(state.redirectTarget)).toBe("/onboarding/team");
+    expect(Option.getOrNull(state.redirectTarget)).toBe("/onboarding/slack");
     expect(Option.isNone(state.current)).toBe(true);
     expect(mocks.capture).not.toHaveBeenCalled();
     cleanup();
@@ -184,7 +219,7 @@ describe("OnboardingFlowState", () => {
       flow: "owner",
       step_index: 2,
     });
-    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/team");
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/slack");
     cleanup();
   });
 
@@ -217,12 +252,12 @@ describe("OnboardingFlowState", () => {
     expect(mocks.capture).toHaveBeenCalledWith("onboarding_step_skipped", {
       step: "plan",
       flow: "owner",
-      step_index: 5,
+      step_index: 6,
     });
     expect(mocks.capture).toHaveBeenCalledWith("onboarding_completed", {
       flow: "owner",
       skipped_steps: 1,
-      total_steps: 6,
+      total_steps: 7,
     });
     expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/");
     cleanup();
@@ -239,7 +274,7 @@ describe("OnboardingFlowState", () => {
     expect(mocks.capture).toHaveBeenCalledWith("onboarding_completed", {
       flow: "owner",
       skipped_steps: 1,
-      total_steps: 6,
+      total_steps: 7,
     });
     expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/circles/general");
     cleanup();
@@ -256,7 +291,7 @@ describe("OnboardingFlowState", () => {
     expect(mocks.capture).toHaveBeenCalledWith("onboarding_completed", {
       flow: "owner",
       skipped_steps: 0,
-      total_steps: 5,
+      total_steps: 6,
     });
     expect(mocks.capture).not.toHaveBeenCalledWith(
       "onboarding_step_skipped",
@@ -277,7 +312,7 @@ describe("OnboardingFlowState", () => {
     expect(mocks.capture).toHaveBeenCalledWith("onboarding_completed", {
       flow: "owner",
       skipped_steps: 2,
-      total_steps: 6,
+      total_steps: 7,
     });
     cleanup();
   });
@@ -290,9 +325,9 @@ describe("OnboardingFlowState", () => {
     expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("onboarding_back_clicked", {
       step: "team",
       flow: "owner",
-      step_index: 3,
+      step_index: 4,
     });
-    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/domain");
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/slack");
     cleanup();
   });
 
@@ -304,7 +339,7 @@ describe("OnboardingFlowState", () => {
     expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("onboarding_finish_later_clicked", {
       step: "team",
       flow: "owner",
-      step_index: 3,
+      step_index: 4,
     });
     expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/");
     cleanup();
@@ -454,6 +489,129 @@ describe("OnboardingFlowState", () => {
     flushSync();
 
     expect(state.finishPath).toBe("/circles/general");
+    cleanup();
+  });
+
+  it("holds redirects and the step actions until the Slack flag resolves", () => {
+    vi.useFakeTimers();
+    const { cleanup, state } = createState({
+      pathname: "/onboarding/slack",
+      slackFlag: false,
+      slackFlagResolved: false,
+    });
+
+    expect(Option.isNone(state.redirectTarget)).toBe(true);
+
+    vi.advanceTimersByTime(1500);
+    flushSync();
+
+    expect(Option.getOrNull(state.redirectTarget)).toBe("/onboarding/team");
+    cleanup();
+  });
+
+  it("keeps the step before Slack closed until the Slack flag wait ends", () => {
+    vi.useFakeTimers();
+    const { cleanup, state } = createState({
+      pathname: "/onboarding/domain",
+      slackFlagResolved: false,
+    });
+
+    expect(state.canAdvance).toBe(false);
+    state.continue();
+    expect(mocks.goto).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1500);
+    flushSync();
+
+    expect(state.canAdvance).toBe(true);
+    state.continue();
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/slack");
+    cleanup();
+  });
+
+  it("moves from workspace to domain without waiting on the Slack flag", () => {
+    vi.useFakeTimers();
+    const { cleanup, state } = createState({
+      pathname: "/onboarding/workspace",
+      slackFlagResolved: false,
+    });
+
+    expect(state.canAdvance).toBe(true);
+    state.continue();
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/domain");
+    cleanup();
+  });
+
+  it("holds a public email owner on workspace until the Slack flag wait ends", () => {
+    vi.useFakeTimers();
+    const { cleanup, state } = createState({
+      pathname: "/onboarding/workspace",
+      usesPublicEmailDomain: true,
+      slackFlagResolved: false,
+    });
+
+    expect(state.canAdvance).toBe(false);
+    cleanup();
+  });
+
+  it("drops the team step once the Slack import invited people", () => {
+    const { cleanup, state } = createState({ pathname: "/onboarding/slack" });
+
+    state.syncSlackImport({ invitedCount: 3 });
+    flushSync();
+
+    expect(state.steps.map((step) => step.slug)).not.toContain("team");
+
+    state.continue();
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/onboarding/tools");
+    cleanup();
+  });
+
+  it("walks an owner off the team step once the Slack import invited people", () => {
+    const { cleanup, state } = createState({ pathname: "/onboarding/team" });
+
+    state.syncSlackImport({ invitedCount: 1 });
+    flushSync();
+
+    expect(Option.getOrNull(state.redirectTarget)).toBe("/onboarding/tools");
+    cleanup();
+  });
+
+  it("keeps the team step when the Slack step is off", () => {
+    const { cleanup, state } = createState({ pathname: "/onboarding/team", slackFlag: false });
+
+    state.syncSlackImport({ invitedCount: 4 });
+    flushSync();
+
+    expect(Option.isNone(state.redirectTarget)).toBe(true);
+    expect(Option.getOrNull(state.current)?.slug).toBe("team");
+    cleanup();
+  });
+
+  it("finishes a Slack step opened from settings back on the workspace settings", () => {
+    const { cleanup, state } = createState({ pathname: "/onboarding/slack?from=settings" });
+
+    expect(state.fromSettings).toBe(true);
+    expect(state.finishPath).toBe("/settings/workspace");
+
+    state.viewed();
+    state.continue();
+
+    expect(mocks.capture).not.toHaveBeenCalled();
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/settings/workspace");
+    cleanup();
+  });
+
+  it("finishes a settings-opened Slack step on the stored path and clears it", () => {
+    sessionStorage.setItem(ONBOARDING_FINISH_PATH_STORAGE_KEY, "/settings/workspace?tab=slack");
+    const { cleanup, state } = createState({ pathname: "/onboarding/slack?from=settings" });
+
+    state.skip();
+
+    expect(mocks.goto).toHaveBeenCalledExactlyOnceWith("/settings/workspace?tab=slack");
+    expect(sessionStorage.getItem(ONBOARDING_FINISH_PATH_STORAGE_KEY)).toBeNull();
     cleanup();
   });
 });

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Select as SelectPrimitive } from "bits-ui";
+  import { COMPACT_MENU_GROUP_HEADING_CLASS } from "#lib/components/ui/menuAppearance.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -11,6 +12,6 @@
 
 <SelectPrimitive.GroupHeading
   bind:ref
-  class={cn("py-1.5 pl-8 pr-2 text-sm font-semibold", className)}
+  class={cn(COMPACT_MENU_GROUP_HEADING_CLASS, className)}
   {...restProps}
 />

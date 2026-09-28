@@ -47,4 +47,66 @@ it("does not accept arbitrary diagnostics as product failure categories", () => 
   expectTypeOf<string>().not.toExtend<
     BackendAnalyticsEventProperties["app_conversation_engaged"]["signal"]
   >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["slack_import_started"]["source"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["slack_import_failed"]["stage"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["slack_import_failed"]["reason"]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    BackendAnalyticsEventProperties["slack_import_channel_folded"]["outcome"]
+  >();
+});
+
+it("keeps the Slack emoji import outcome to identifiers and counts", () => {
+  expectTypeOf<BackendAnalyticsEventProperties["slack_import_emoji_imported"]>().toEqualTypeOf<{
+    import_id: string;
+    imported: number;
+    skipped: number;
+  }>();
+});
+
+it("keeps the Slack emoji scoping and DM import outcomes to identifiers and counts", () => {
+  expectTypeOf<BackendAnalyticsEventProperties["slack_import_emoji_scoped"]>().toEqualTypeOf<{
+    import_id: string;
+    scoped: number;
+    considered: number;
+  }>();
+  expectTypeOf<BackendAnalyticsEventProperties["slack_import_dms_imported"]>().toEqualTypeOf<{
+    import_id: string;
+    conversations: number;
+    messages: number;
+  }>();
+});
+
+it("keeps the Slack memory seeding outcome to identifiers, counts and a boolean", () => {
+  expectTypeOf<BackendAnalyticsEventProperties["slack_import_memory_completed"]>().toEqualTypeOf<{
+    import_id: string;
+    units: number;
+    posts: number;
+    windows: number;
+    memories_added: number;
+    capped: boolean;
+    duration_ms: number;
+  }>();
+});
+
+it("keeps the Slack export retention outcome to identifiers, a boolean and a count", () => {
+  expectTypeOf<BackendAnalyticsEventProperties["slack_export_retention_changed"]>().toEqualTypeOf<{
+    import_id: string;
+    keep_export: boolean;
+    parts_deleted: number;
+  }>();
+});
+
+it("keeps the Slack channel fold outcome to identifiers, counts and a closed outcome", () => {
+  expectTypeOf<BackendAnalyticsEventProperties["slack_import_channel_folded"]>().toEqualTypeOf<{
+    import_id: string;
+    replies: number;
+    bot_replies: number;
+    outcome: "folded" | "over_cap" | "no_messages" | "still_live";
+  }>();
 });

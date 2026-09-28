@@ -93,7 +93,7 @@
     },
   });
 
-  const { form: formData, enhance, delayed } = form;
+  const { form: formData, enhance, submitting } = form;
 
   const handleCropped = (blob: Blob) => {
     $formData.logo = new File([blob], "profile.png", { type: blob.type });
@@ -117,7 +117,7 @@
       {/if}
       <div class="mb-4 flex flex-row items-center justify-start gap-4 align-middle">
         {#key createOrgMutation.isError}
-          <ImageCropper.Root onCropped={handleCropped} maxOutputSize={512} disabled={$delayed}>
+          <ImageCropper.Root onCropped={handleCropped} maxOutputSize={512} disabled={$submitting}>
             <ImageCropper.UploadTrigger> <ImageCropper.Preview /> </ImageCropper.UploadTrigger>
             <ImageCropper.Dialog>
               <ImageCropper.Cropper />
@@ -143,7 +143,7 @@
             <Input
               {..._inputControl.props}
               bind:value={$formData.name}
-              disabled={$delayed || createOrgMutation.isPending}
+              disabled={$submitting || createOrgMutation.isPending}
               autocomplete="off"
             />
           {/snippet}
@@ -153,10 +153,10 @@
 
       <Form.Button
         class="mt-4 w-full bg-brand-600 text-white hover:bg-brand-700"
-        disabled={$delayed || createOrgMutation.isPending || !$formData.name?.trim()}
+        disabled={$submitting || createOrgMutation.isPending || !$formData.name?.trim()}
         type="submit"
       >
-        {#if $delayed || createOrgMutation.isPending}
+        {#if $submitting || createOrgMutation.isPending}
           <LoaderCircle class="size-4 animate-spin" />
           {m.common_status_please_wait()}
         {:else}

@@ -1,0 +1,273 @@
+---
+title: Slack export
+description: Pure parsing, conversion, and circle proposal logic for Slack workspace exports
+---
+
+The `@reintersect/slack-export` package turns a Slack workspace export into data the Slack import
+can persist. It reads zip archives, decodes the export JSON leniently, filters messages to the
+history window, converts Slack text to Tiptap documents, and prepares the circle proposal. It has no
+database, queue, Slack API, or network dependency; the worker and backend own persistence and IO.
+
+## Entry points
+
+| Import | Contents |
+| --- | --- |
+| `@reintersect/slack-export` | Zip reading, manifest, window, message classification, day files, file references, conversion, channel folding, errors, and types |
+| `@reintersect/slack-export/constants` | `SLACK_FILE_PACE` and `SLACK_HISTORY_WINDOW_DAYS`, safe to import from the dashboard |
+| `@reintersect/slack-export/emoji` | `normalizeSlackEmojiName` and `resolveSlackEmojiManifest`, safe to import from the dashboard |
+| `@reintersect/slack-export/integrations` | `SLACK_APP_TOOLKITS` and `detectIntegrations`, safe to import from the dashboard |
+| `@reintersect/slack-export/proposal` | Proposal schema, prompt, deterministic preparation, ephemeral channel hints, empty proposal, and normalization |
+| `@reintersect/slack-export/testing` | `buildExportZip` and `writeExportZip` for synthetic export fixtures |
+
+The root entry imports `yauzl` and `node:crypto`, so browser code imports only the `constants`,
+`emoji`, `integrations`, and `proposal` subpaths.
+
+## Reading an export
+
+`openZipArchive(path)` opens a zip with `yauzl` in lazy mode inside a `Scope` and lists the central
+directory without reading entry bodies. `readEntry(name, { maxBytes })` reads one entry and fails
+with `ZipEntryTooLargeError` before or while streaming past the limit. `yauzl` is used because it
+handles zip64 archives, keeps memory bounded, and reads individual entries without inflating the
+whole archive. `yazl` builds the test fixtures, including zip64 ones.
+
+`readExportManifest(archive)` classifies entries, reads `channels.json`, `groups.json` (private
+channels), and `users.json`, and groups `<folder>/<YYYY-MM-DD>.json` day files by folder in
+`dayFilesByFolder`. Direct message folders (`D…`) are grouped by DM id in `dmDayFilesById` instead;
+group DM folders (`mpdm-…`), canvases, and lists are ignored. The workspace files described below
+are read in the same pass. An export nested one folder deep, as some unzip and re-zip tools produce, is found through
+the location of its manifests. An archive with neither `channels.json` nor `users.json` fails with
+`ExportManifestMissingError`. `slackTeamIds` is ordered by how many people belong to each team, so
+its head is the exporting workspace even when Slack Connect users appear in `users.json`.
+
+Large exports arrive as several zip parts that repeat the top-level JSON. The worker inspects each
+part separately, so the package reads one archive at a time and never merges manifests.
+
+## Direct messages and workspace files
+
+Business+ and Enterprise exports that include all channels and conversations carry extra top-level
+files. Free and Pro exports have none of them, and every reader treats a missing file as empty.
+
+| File | Manifest field | Handling |
+| --- | --- | --- |
+| `dms.json` | `directMessages` | `{ slackDmId, memberSlackIds, createdAt }` for 1:1 DMs with exactly two distinct members; self DMs and malformed entries are dropped |
+| `mpims.json` | `groupDmCount` | Counted only; group DMs are not imported |
+| `huddle_transcripts.json` | `huddleTranscriptCount` | The format is undocumented, so entries are counted and never decoded: a top-level array, or the first array field of an object wrapper |
+| `integration_logs.json` | `integrationLogs` | `{ logs: [...] }` or a bare array, decoded entry by entry into `{ appId, appType, serviceId, serviceType, changeType, date, userName }` |
+
+`dms.json` and `mpims.json` decode like the other manifests and fail with `ExportDecodeError` when
+they are not arrays. An unreadable huddle or integration log file only logs a warning and reads as
+empty, because neither is needed to import messages.
+
+A DM folder holds day files exactly like a channel folder, so `prepareDayFile` drafts DM messages
+with the same noise, bot, and Slackbot filtering when the caller passes the DM id as the channel
+(`{ slackChannelId: dmId, name: dmId }`) and a convert context without circle mappings. The draft's
+`authorSlackUserId` is the sender; the recipient is the other member in `directMessages`.
+`directMessageId({ importId, slackDmId, ts })` is the deterministic DM row id: `sdm_` plus the first
+24 hex characters of the SHA-256 of import, DM, and ts.
+
+## Integration detection
+
+`SLACK_APP_TOOLKITS` maps a normalised Slack app name (lowercase, punctuation as single spaces) to
+the connectable toolkit `{ slug, name }`, such as `google drive` to `googledrive`.
+`detectIntegrations({ botNames, integrationLogs })` matches bot display names and integration log
+app names (`service_type` or `app_type`) against it. A name matches a key exactly, by starting with
+the key followed by a word (`Jira Cloud`), or with every space removed (`Pager Duty`). A logged app
+counts only when its latest entry by date is not `removed` or `disabled`. The result is deduped by
+slug, keeps the bot source when both sources name an app, and is ordered by toolkit name.
+
+## Decoding
+
+Every Slack shape is decoded with a lenient Schema: unknown fields are ignored, nullable fields
+accept `null`, and unknown block or rich text element types decode to `{ type: "unsupported" }`.
+Manifest arrays and day files decode item by item, so one malformed channel, user, or message is
+dropped (`decodeDayFile` reports `invalidCount`) instead of failing the whole file. Decode failures
+report JSON paths only, never message text.
+
+## Window and classification
+
+`computeWindow({ newestDate, fallbackMs, windowDays })` covers `windowDays` whole UTC days ending
+with the newest day file, plus one more day so evening messages from a day file named in a time zone
+west of UTC stay in the window. Without day files the window ends at `fallbackMs`.
+`dayFileMayOverlap` keeps one extra day on each side because day file names follow the exporting
+workspace's time zone.
+
+`classifyMessage(message, options?)` drops `bot_message`, any message with `bot_id` or `app_id`,
+hidden messages, messages without a user or from Slackbot (`USLACKBOT`), and every subtype in
+`NOISE_SUBTYPES`. With `{ keepBots: true }` a bot message (`isBotMessage`: subtype `bot_message`,
+`bot_id`, or `app_id`) that is not hidden and not a noise subtype is kept and classified like a
+human one; Slackbot stays excluded. Kept messages are `broadcast` (`thread_broadcast`),
+`threadReply` (`thread_ts` differs from `ts`), `threadParent` (replies recorded), or `message`.
+`messageAuthorId(message)` is `user`, else `bot_id`, else `app_id`, as an `Option`.
+
+`prepareDayFile` converts the in-window messages of one channel day into archive drafts with
+deterministic ids (`archiveMessageId`: `sam_` plus the SHA-256 of import, channel, and ts), file
+references, reactions, pin state, and placeholder authors from `user_profile` for people missing
+from the convert context. Replies can land in the window while their parent is older.
+`missingThreadParents(drafts, seenTs)` returns those parent timestamps for one channel, and a second
+`prepareDayFile` pass over the older day file with `includeOutsideWindow` drafts them with
+`outsideWindow: true`.
+
+A folded channel passes `keepBots: true` and `ignoreWindow: true`: bot messages come along, every
+message is selected, and none is `outsideWindow`. The draft author is `messageAuthorId`, so a bot
+message is authored by its `bot_id`. Unknown authors carry `isBot`; a bot author takes its
+`displayName` from `bot_profile.name` (then `username`) and its avatar from
+`bot_profile.icons.image_72`.
+
+`extractFileRefs` and `skipReasonFor(ref, { maxBytes })` classify files that can never be
+downloaded: `tombstone`, `hiddenByLimit`, `external`, `tooLarge`, and `notFound` when no private
+URL exists. Runtime reasons such as `forbidden` and `quotaExceeded` belong to the download job.
+
+## Conversion
+
+`convertMessage(message, ctx)` prefers `rich_text` blocks and falls back to the `text` mrkdwn when
+the blocks produce nothing or any rich text element or inline element decodes as `unsupported`, so
+a message never renders as a partial document. The result is validated with
+`validateTiptapDocument({ type: "comments", document })`. An invalid document falls back to
+`textDocument(plainText)`, and an empty message returns `Option.none()`.
+
+- Marks: bold, italic, strike, and code. Code excludes every other mark, matching the editor schema.
+  Unmatched mrkdwn markers stay literal text.
+- Blocks: paragraphs with hard breaks, code blocks, quotes (`>` lines and `>>>`), and lists. Rich
+  text lists nest by `indent`; mrkdwn lists are the `•`, `-`, and `1.` line forms.
+- People: a matched member becomes a person mention; anyone else becomes `@Name` text.
+- Channels: a channel mapped to a circle becomes a circle mention; otherwise `#name` text.
+- Links: only `http`, `https`, and `mailto` URLs become link marks, on the label when one exists.
+- Broadcasts, user groups, and dates become plain text.
+- `&amp;`, `&lt;`, and `&gt;` are unescaped exactly once.
+- Emoji: `shortcodeToUnicode` resolves Slack short names, aliases, and `::skin-tone-N` suffixes
+  through `@emoji-mart/data`, which shares Slack's iamcal source, and standard emoji stay unicode
+  text. Any other short name drops its skin tone suffix, goes through `normalizeSlackEmojiName`, and
+  is looked up in `ctx.customEmoji`, a map from the normalised name to the imported workspace emoji
+  (`{ id, name }`). A hit becomes an inline `customEmoji` node from `makeCustomEmojiNode`, which
+  carries no marks and reads as `:name:` in the plain text and inside code blocks. A miss stays
+  `:name:` text.
+
+`convertReactions` keeps the Slack name, the unicode emoji when the name is a standard emoji, the
+count, and the Slack user ids. Custom reactions keep `unicode: null`; the dashboard resolves them by
+name against the workspace emoji when it renders them.
+
+## Custom emoji names
+
+Slack names allow characters that workspace emoji names do not. `normalizeSlackEmojiName(name)`
+lowercases the name, replaces every character outside `[a-z0-9_-]` with `-`, collapses repeated
+`-`, trims leading and trailing `-`, and cuts the result to 32 characters. A result shorter than two
+characters is `Option.none()`. The worker still refuses standard emoji short names and names that an
+active workspace emoji already uses; those checks need the database and the editor emoji set, so
+they are not part of this function.
+
+`resolveSlackEmojiManifest(manifest)` takes the `emoji.list` manifest (`name` to image URL or
+`alias:target`) and returns `emoji` (`{ slackName, name, url }`) and `skipped`
+(`{ slackName, reason }`), both sorted by Slack name. An alias becomes its own emoji with the image
+URL at the end of its alias chain. Skip reasons are closed: `invalidName` when normalisation fails,
+`aliasOfStandard` when the chain ends at a standard emoji, and `aliasUnresolved` when it ends at a
+missing name or loops. Two Slack names can normalise to the same name. Both stay in `emoji`, so the
+importer treats the later one as a name that is already taken.
+
+## Circle proposal
+
+`prepareProposalInput(channels)` forces the general channel into General, skips archived channels
+(`archived`) and channels with no members or no activity in the window (`empty`). Private channels
+are candidates like public ones. A channel whose name matches `EPHEMERAL_CHANNEL_PATTERN`
+(`incident`, `inc`, `sev`/`sevN`, `outage`, `war-room`/`warroom`, `postmortem`, `launch`, `proj`,
+`project`, or `rfc`, followed by `-` or `_`) is never skipped deterministically, archived or not,
+because its whole history comes in when it folds. `ephemeralHint(channel)` returns the matched
+token in lower case with `inc` read as `incident`, and `foldHints` lists `{ channelId, token }` for
+each hinted candidate. Names that start with `incident-`, `inc-`, `alert-`, `deploy-`, `standup-`,
+`build-`, or `ci-` still form cluster hints once two share a prefix, and any other shared first token
+needs three channels. The model sees at most 400 candidates by member count.
+
+`createCircleProposalPrompt({ workspaceName, channels, clusters, foldHints })` sends each channel's
+`newestMessageAt` (ISO, or `unknown`) and tells the model a channel active in the last week stays a
+circle. It embeds the untrusted
+workspace and channel data as one JSON object between markers, escapes `<` inside it, and clips
+topics and purposes. `CIRCLE_PROPOSAL_PROMPT_VERSION` changes whenever the instructions change.
+`SlackCircleProposalSchema` is the model output contract: `groups`, `folds`, and `skipped`. The
+model may skip a channel only as `botFeed`; `archived`, `empty`, and `private` come from the
+deterministic rules, and there is no `social` skip. Social channels are circles: generic chatter
+channels such as `random`, `watercooler`, `off-topic`, `banter`, and `lounge` merge into one circle
+that the model names, with a reason that lists the merged channels, while topical ones such as
+`cats`, `music`, or `gaming` stay their own circles.
+
+A fold (`SlackCircleProposalFoldSchema`: `{ channelId, into, reason }`) turns an ephemeral channel
+into one conversation inside the circle named by `into`, or `General`, instead of a circle of its
+own.
+
+There is no deterministic fallback. When the model call fails after its retry budget, the worker
+ends the proposal track as `failed` and the person retries from the Circles step. `emptyProposal()`
+is the model-free proposal for a workspace with no candidate channels; `normalizeProposal` still
+adds General, the deterministic skips, and the hinted folds to it.
+
+`normalizeProposal({ proposal, channels })` guarantees every channel id lands exactly once across
+`groups`, `folds`, and `skipped`:
+
+- Unknown ids are dropped and the first assignment wins. General is forced, and archived channels
+  without an ephemeral hint are forced to `archived`.
+- Folds drop unknown ids, any general channel, and forced skips. A fold wins over group membership
+  and model skips: the channel leaves every group, and a group left empty is dropped.
+- `into` matches a normalised group name case-insensitively, and `general` matches the General
+  group. Otherwise the fold targets the non-General group whose channels share the most
+  `memberSlackIds` with the folded channel (ties go to the first group), then General. With no
+  target at all the fold is dropped and the channel follows the unassigned rule.
+- A live channel never folds. The export's newest moment is the latest `newestMessageAtMs` across
+  the input (`exportNewestMessageMs`); a channel is live when `isChannelStillLive` says so against
+  it. A dropped fold's channel keeps the model's group if one named it, else follows the unassigned
+  rule. When every `newestMessageAtMs` is `null`, as on the OAuth path, nothing is live at proposal
+  time and the worker falls back with `foldSkipReason = stillLive` at import time.
+- A hinted channel the model neither placed nor skipped becomes a fold with an empty reason,
+  resolved the same way. Other unassigned channels get their own circle or their deterministic
+  skip.
+- `folds` are `{ channelId, groupIndex, reason }`, where `groupIndex` indexes `groups`.
+- Names are trimmed to 60 characters and deduped case-insensitively by merging, group and fold
+  reasons are trimmed to 200 characters with channel names written as `#name`, and an emoji must be
+  one pictographic grapheme or it becomes 💬.
+
+Property tests cover the invariant.
+
+## Folding a channel
+
+`FOLD_QUIET_DAYS`, `isChannelStillLive`, and `exportNewestMessageMs` live in `src/proposal/liveness.ts`
+and are exported from both the root and the `proposal` subpath. `src/fold` holds the pure rules the worker uses to turn one folded channel into a conversation.
+
+| Export | Behaviour |
+| --- | --- |
+| `FOLD_TOP_LEVEL_CAP` | 500 top-level messages after bot filtering; over it the channel stays ordinary kept content |
+| `FOLD_QUIET_DAYS` | 7 |
+| `FOLD_BOT_REPLY_CAP` | 100 bot replies per folded channel |
+| `isChannelStillLive({ isArchived, newestMessageAtMs, exportNewestMs })` | True when the channel is not archived and its newest message is less than `FOLD_QUIET_DAYS` before the export's newest message; a channel without messages is not live |
+| `foldedTitleText({ name, purpose })` | The channel name with the ephemeral prefix humanised and separators as spaces, keeping hyphens between digits (`incident-2026-03-12-payments` reads `Incident 2026-03-12 payments`); the first purpose line when the name is only a prefix; at most 80 characters |
+| `buildFoldedBody({ purpose, topic, kickoff, keyUpdates })` | A comments document: the purpose (or the topic when the purpose is blank) as paragraphs, the kickoff document's nodes, then a bold `Key updates` paragraph and a bullet list of the non-blank update lines in `createdAtMs` order when there are any |
+| `botTimelineSignal(message)` | `timeline` or `noise` for one bot message |
+| `isStateChangeMessage(message)` | True when the text reads like a state change: triggered, resolved, acknowledged, escalated, firing, recovered, deployed, rolled back, or degraded |
+| `selectBotTimeline(messages, cap = FOLD_BOT_REPLY_CAP)` | The timeline messages in ts order; over the cap, state changes first, then the earliest, still returned in ts order |
+
+A bot is noise when its name (`bot_profile.name`, else `username`) starts a word with a chatty bot
+(Giphy, Polly, Standuply, Geekbot, Donut, birthday, karma, workflow, reminder). It is timeline when
+its name matches an alerting, monitoring, incident, status, deploy, or CI tool (PagerDuty, Opsgenie,
+Datadog, Sentry, Grafana, New Relic, Honeycomb, incident.io, Rootly, FireHydrant, Statuspage, Better
+Stack, Checkly, Cronitor, UptimeRobot, Splunk, Elastic, Alertmanager, CloudWatch, Azure Monitor,
+GitHub, GitLab, Vercel, Railway, Heroku, CircleCI, Buildkite, Jenkins, Argo, LaunchDarkly, Jira,
+Linear), or when its text is a state change or mentions an incident, outage, sev, or status page.
+Everything else is noise.
+
+`buildFoldedBody` returns an empty document when the purpose, topic, kickoff, and key updates are
+all empty, which fails `validateTiptapDocument`; the caller validates before persisting.
+
+## Memory seeding
+
+After promotion, the worker can seed agent memory from the imported history: promoted threads as
+posts, and busy channel days (three or more human messages outside promoted threads) as their own
+extraction windows, newest first, capped at 1,500 units. The admin opts in on the Extras step, the
+window follows the plan (30 days free, up to 90 days paid) and finalize waits for the memory track.
+See "Seeding from a Slack import" in [agent-memory](/packages/agent-memory).
+
+## Testing
+
+```sh
+cd packages/slack-export
+./node_modules/.bin/tsgo --noEmit
+./node_modules/.bin/vitest run
+```
+
+Conversion goldens live in `src/testing/fixtures/conversion.json` and every golden document must
+pass `validateTiptapDocument`. Zip tests write synthetic exports to a scoped temporary directory
+through `@effect/platform-node`.

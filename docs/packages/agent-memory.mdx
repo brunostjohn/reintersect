@@ -306,6 +306,65 @@ previous one stands. What is accepted lands on the workspace profile row in `kno
 `model_id`, `duration_ms` and a `rejected_reason` when one fired. A failed generation only logs, so
 the consolidation pass it rides on stands either way.
 
+### Seeding from a Slack import
+
+A Slack import feeds its history into the ordinary extraction pipeline, so a workspace that moves
+over from Slack starts with memory of what was already said. The admin chooses it on the Extras step
+("Remember what was said", saved as `SlackImport.includeMemory`, on by default). The window is the
+import window: 30 days for a workspace without a paid plan, 30 or 90 days on a paid plan
+(`ConfirmSlackImportOptions` clamps `windowDays` with `clampImportWindow` against
+`BILLABLE_SUBSCRIPTION_STATUSES`; a trial counts as unpaid).
+
+When the last circle of the import finishes promotion, `promote-slack-threads` calls
+`queueSlackImportMemory` (`slackImport/memoryTrack.ts`): `memoryStatus` moves from `idle` to `queued`
+and `MemoryScheduling.scheduleSlackImportMemory` enqueues `seed-slack-import-memory`, or to `skipped`
+when memory was turned off. The job plans its units with `planSlackImportMemory`
+(`slackImport/memoryPlan.ts`):
+
+- every promoted thread, extracted as a post through `extractPostMemories` (`memory/postExtraction.ts`,
+  the same code the `extract-post-memories` job runs, with its cursor, mutex and follow-ups);
+- every (circle, channel, UTC day) with at least `SLACK_MEMORY_MIN_MESSAGES` (3) human messages that
+  are not part of a promoted thread. Bots, messages marked `outsideWindow`, empty messages and replies
+  of promoted threads are left out.
+
+Units run newest first and stop at `SLACK_IMPORT_MEMORY_MAX_UNITS` (1,500). A channel day becomes a
+source through `buildSlackArchiveMemorySource` (`memory/slackArchiveSource.ts`): mode
+`circle_conversation` with personal extraction off, the circle and workspace scopes only, messages
+clipped to `SLACK_MEMORY_MESSAGE_MAX_CHARS` and the window to `MEMORY_WINDOW_MAX_CHARS` with
+`capMemoryWindow`. A Slack author matched to a member gets a member handle; anyone else is named in
+the message text (`Author: <name>`), the way connector sources do it. Times use the member's time zone,
+else the Slack profile's. Provenance is a `connector` identity with `externalRef`
+`slack:<channel>:<day>`, the archive message id as `eventId` and the circle's Slack archive page as
+`externalUrl`. `runMemoryExtraction` runs unchanged, with the importing admin as the analytics owner
+and `trigger: "backfill"`. Both unit kinds use the OpenRouter route from `slackImportMemoryRoute`
+(`AI_SLACK_IMPORT_MEMORY_MODEL`, default `openai/gpt-5.6-luna`) instead of the live extraction model
+(`AI_MEMORY_EXTRACTION_MODEL`, default terra); only the model id changes, the reasoning effort and
+retry schedule stay shared. `extractPostMemories(postId, route)` takes the route as an optional
+second argument, so live post extraction keeps its default. Follow-up windows of a thread longer
+than one window are rescheduled through `extract-post-memories` and use the live model.
+
+A channel day has no cursor, so it is idempotent through its provenance instead: before extracting,
+the unit looks for any `AgentMemoryProvenance` in the organization with its `externalRef`
+(`slack:<channel>:<day>`, indexed) and skips the unit when one exists. A retried batch or a reset
+`memoryUnitsDone` therefore extracts only the channel days that produced nothing before. The ref
+carries no import id on purpose: a later import that covers the same channel day finds the memory
+already there.
+
+Each job run handles `SLACK_IMPORT_MEMORY_UNITS_PER_JOB` (10) units at a concurrency of 2, then
+advances `memoryUnitsDone` and adds the recorded `added` count to `memoriesImported` with a
+compare-and-set on the previous `memoryUnitsDone`, so a duplicate delivery never counts twice. The next
+run is keyed `slack-import-memory-<import>-<unitsDone>`. A unit that fails is logged and skipped. The
+last run sets `memoryStatus` to `completed`, captures `slack_import_memory_completed` (`units`, `posts`,
+`windows`, `memories_added`, `capped`, `duration_ms`) and schedules finalize. Finalize treats a
+`queued` or `running` memory track like the extras track and waits for it. The Slack import sweep
+reschedules a memory chain that has not moved for `SLACK_IMPORT_MEMORY_STALL_GRACE` (30 minutes) and
+marks it `failed` after `SLACK_IMPORT_MEMORY_GIVE_UP_AFTER` (6 hours), which lets the import finish.
+A workspace with the `agent-memory` flag off moves the track to `skipped`.
+
+Cost, measured on a dev import: about 12k input and 1.5k output tokens per unit. A 30-day import of
+a 10 to 20 person Slack is roughly 180 units, about $1 on gpt-5.6-luna and about $9 on
+gpt-5.6-terra. The 1,500 unit cap bounds a large 90-day import at roughly $8 on luna.
+
 ## The `memories` index and retrieval
 
 The sixth Meilisearch index, `memories`, carries every non-hard-deleted row and embeds its own

@@ -74,6 +74,46 @@ describe("AgentEnvironmentEncryption", () => {
     ),
   );
 
+  it.effect("round trips a Slack import token and binds the import id", () =>
+    withEncryption(
+      Effect.gen(function* () {
+        const encryption = yield* AgentEnvironmentEncryption;
+        const envelope = yield* encryption.encryptSlackImportToken({
+          importId: "import-1",
+          token: Redacted.make("xoxp-secret"),
+        });
+        const token = yield* encryption.decryptSlackImportToken({
+          importId: "import-1",
+          envelope,
+        });
+        const wrongImport = yield* encryption
+          .decryptSlackImportToken({ importId: "import-2", envelope })
+          .pipe(Effect.flip);
+
+        expect(Redacted.value(token)).toBe("xoxp-secret");
+        expect(envelope).not.toContain("xoxp-secret");
+        expect(wrongImport._tag).toBe("AgentEnvironmentAuthenticationError");
+      }),
+    ),
+  );
+
+  it.effect("rejects a Slack import token envelope sealed under another purpose", () =>
+    withEncryption(
+      Effect.gen(function* () {
+        const encryption = yield* AgentEnvironmentEncryption;
+        const envelope = yield* encryption.encryptCommandEnvironment({
+          commandId: "import-1",
+          values: { TOKEN: "secret" },
+        });
+        const error = yield* encryption
+          .decryptSlackImportToken({ importId: "import-1", envelope })
+          .pipe(Effect.flip);
+
+        expect(error._tag).toBe("AgentEnvironmentAuthenticationError");
+      }),
+    ),
+  );
+
   it.effect("rejects ciphertext encrypted with another key", () => {
     const otherKey = Buffer.alloc(32, 8).toString("base64");
 

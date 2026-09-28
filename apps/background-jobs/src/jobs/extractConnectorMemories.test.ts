@@ -184,6 +184,7 @@ const StubsLayer = Layer.mergeAll(
     scheduleMemoryReinforcement: () => Effect.void,
     scheduleCodingSessionExtraction: () => Effect.void,
     scheduleDerivedPostLinks: () => Effect.void,
+    scheduleSlackImportMemory: () => Effect.void,
   }),
   MemoryRepositoryAccessAllowAll,
   AiObservabilityDisabled,

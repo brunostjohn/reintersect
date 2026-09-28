@@ -439,7 +439,10 @@ describe("Meilisearch deletion sync", () => {
       expect((yield* meilisearch.getAssetParts).deletedByFilter).toEqual([
         { filter: 'teamId = "circle-1"' },
       ]);
-      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0, 0, 0, 0, 0, 0]);
+      expect((yield* meilisearch.getSlackMessages).deletedByFilter).toEqual([
+        { filter: 'teamId = "circle-1"' },
+      ]);
+      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
     }).pipe(Effect.provide(TestLayer)),
   );
 });

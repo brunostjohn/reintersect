@@ -205,6 +205,7 @@
     "@reintersect/agent-memory": "workspace:*",
     "@reintersect/decisions": "workspace:*",
     "@reintersect/sandbox-image": "workspace:*",
+    "@reintersect/slack-export": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
     "blurhash": "^2.0.5",
     "fflate": "catalog:",

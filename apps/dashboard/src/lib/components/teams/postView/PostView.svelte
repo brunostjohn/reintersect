@@ -23,6 +23,8 @@
   import { POST_IMAGE_COLUMN } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
+  import SlackOriginLine from "$lib/components/slackArchive/SlackOriginLine.svelte";
+  import { useSlackImportFlag } from "$lib/components/slackImport/useSlackImportFlag.svelte";
   import { HereIndicator } from "$lib/components/teams";
   import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
   import { useAppConversationDwell } from "$lib/components/teams/apps/useAppConversationDwell.svelte";
@@ -71,7 +73,11 @@
   import { usePostTextReactions } from "$lib/components/textReactions/usePostTextReactions.svelte";
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
-  import { ZeroVirtualList, type ZeroVirtualListController } from "$lib/components/zero";
+  import {
+    useZeroQuery,
+    ZeroVirtualList,
+    type ZeroVirtualListController,
+  } from "$lib/components/zero";
   import { reactionKeyForPick } from "$lib/customEmoji";
   import { useNotificationRead, usePermalinkHash, usePostPresence } from "$lib/hooks";
   import { useAssetDeepLink } from "$lib/hooks/useAssetDeepLink.svelte";
@@ -93,6 +99,11 @@
   const pane = floatingReplyPane(() => appShell.mainContent);
   const permalink = usePermalinkHash(() => "reply");
   useAssetDeepLink({ source: "read_only" });
+
+  const slackImportFlag = useSlackImportFlag();
+  const slackOriginQuery = useZeroQuery(() =>
+    slackImportFlag.flagValue ? queries.slackArchive.originForPost({ postId: post.id }) : undefined,
+  );
 
   const threadComposer = provideThreadComposerState();
   provideQuoteComposer(threadComposer);
@@ -332,6 +343,13 @@
             />
             <TextReactionMarkers anchors={textReactions.anchors} />
           </div>
+
+          {#if slackOriginQuery.current}
+            <SlackOriginLine
+              channelName={slackOriginQuery.current.slackChannelName}
+              href={`/circles/${teamSlug}/slack#message-${slackOriginQuery.current.id}`}
+            />
+          {/if}
 
           <AgentRunsBlock postId={post.id} teamId={post.teamId} />
           <PostResources postId={post.id} />

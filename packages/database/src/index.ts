@@ -35,6 +35,7 @@ export {
   PrismaValueTooLongError,
 } from "../generatedEffect";
 export * from "../seed/seed";
+export * from "../seed/testFixtures";
 export * from "./accessPolicies";
 export * from "./actors";
 export * from "./browser";

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { OnboardingLandingSync, OnboardingRoleSync } from "$lib/components/onboarding";
+  import OnboardingSlackSync from "$lib/components/onboarding/OnboardingSlackSync.svelte";
   import { ZeroInit } from "$lib/components/zero";
 
   interface Props {
@@ -12,6 +13,7 @@
 
 <ZeroInit>
   <OnboardingRoleSync />
+  <OnboardingSlackSync />
   <OnboardingLandingSync />
   {@render children()}
 </ZeroInit>

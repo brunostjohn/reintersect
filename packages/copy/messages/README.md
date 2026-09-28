@@ -21,10 +21,12 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `common-forms.json` | Field labels and validation copy |
 | `common-a11y.json` | Screen-reader-only and generic aria labels |
 | `common-labels.json` | Section and entity nouns used across areas: Settings, Members, Circles, Untitled post |
-| `auth`, `onboarding`, `sidebar`, `palette`, `home`, `circles`, `circles-apps`, `dms`, `composer`, `text-reactions`, `agents`, `agents-activity`, `notifications`, `settings-user`, `settings-workspace`, `settings-agents`, `settings-circle`, `billing`, `connections`, `errors`, `pwa` | Dashboard feature areas |
+| `auth`, `onboarding`, `sidebar`, `palette`, `home`, `circles`, `circles-apps`, `dms`, `composer`, `text-reactions`, `agents`, `agents-activity`, `notifications`, `settings-user`, `settings-workspace`, `settings-agents`, `settings-circle`, `settings-imports`, `billing`, `connections`, `errors`, `pwa` | Dashboard feature areas |
 | `editor`, `editor-references`, `mentions` | `packages/tiptap-svelte` |
 | `ui` | `packages/ui` |
 | `video` | Video upload, player, transcript and moment copy across the dashboard, `tiptap-svelte` and `ui` |
+| `slack-import` | Slack import wizard, home card, export upload and settings entry |
+| `slack-archive` | Slack archive page, feed, circle entry and imported-post origin line |
 
 Adding a file means adding it to `pathPattern` in `../project.inlang/settings.json` as well. The
 plugin merges every listed file; keys must be unique across the whole catalog because a

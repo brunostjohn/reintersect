@@ -231,3 +231,29 @@ describe("appAvatarUrl", () => {
     expect(appAvatarUrl(avatar, toolkitLogoUrl)).toBe(url);
   });
 });
+
+describe("actorIdentity for imported people", () => {
+  it("keeps the display name and picture without a member, stream or link", () => {
+    const identity = actorIdentity(
+      {
+        id: "actor-imported",
+        kind: "imported",
+        displayName: "Ada Lovelace",
+        avatarUrl: "https://cdn.example.test/ada.png",
+        member: null,
+        appStream: null,
+      },
+      { fallbackId: "actor-imported", teamSlug: "eng" },
+    );
+
+    expect(identity).toStrictEqual({
+      kind: "imported",
+      id: "actor-imported",
+      name: "Ada Lovelace",
+      subtitle: null,
+      avatarId: "actor-imported",
+      avatar: { kind: "image", url: "https://cdn.example.test/ada.png" },
+      href: undefined,
+    });
+  });
+});

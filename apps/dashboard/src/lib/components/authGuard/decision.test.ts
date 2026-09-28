@@ -359,7 +359,7 @@ describe("getOnboardingRouteDecision", () => {
     });
   });
 
-  it("moves users with an active organization off the required steps into the wizard", () => {
+  it("moves users with an active organization off the required steps onto the domain step", () => {
     for (const path of ["/onboarding/you", "/onboarding/workspace", "/onboarding/workspace/"]) {
       expect(getOnboardingRouteDecision(fullAuthData, path)).toEqual({
         status: "redirect",
@@ -369,19 +369,28 @@ describe("getOnboardingRouteDecision", () => {
     }
   });
 
-  it("moves public email owners from required steps directly to team", () => {
+  it("moves public email owners from required steps onto the Slack step", () => {
     const publicEmailOwner = { ...fullAuthData, usesPublicEmailDomain: true };
 
     for (const path of ["/onboarding/you", "/onboarding/workspace"]) {
       expect(getOnboardingRouteDecision(publicEmailOwner, path)).toEqual({
         status: "redirect",
         inviteId: undefined,
-        targetPath: "/onboarding/team",
+        targetPath: "/onboarding/slack",
       });
     }
   });
 
-  it("redirects public email owners away from the domain route", () => {
+  it("keeps fully onboarded users on the Slack step so it can resume", () => {
+    for (const path of ["/onboarding/slack", "/onboarding/slack/"]) {
+      expect(getOnboardingRouteDecision(fullAuthData, path)).toEqual({
+        status: "ready",
+        inviteId: undefined,
+      });
+    }
+  });
+
+  it("redirects public email owners from the domain route onto the Slack step", () => {
     expect(
       getOnboardingRouteDecision(
         { ...fullAuthData, usesPublicEmailDomain: true },
@@ -390,7 +399,7 @@ describe("getOnboardingRouteDecision", () => {
     ).toEqual({
       status: "redirect",
       inviteId: undefined,
-      targetPath: "/onboarding/team",
+      targetPath: "/onboarding/slack",
     });
   });
 
@@ -402,7 +411,12 @@ describe("getOnboardingRouteDecision", () => {
   });
 
   it("keeps fully onboarded users on optional steps but not required ones", () => {
-    for (const path of ["/onboarding/domain", "/onboarding/plan", "/onboarding/tools"]) {
+    for (const path of [
+      "/onboarding/domain",
+      "/onboarding/slack",
+      "/onboarding/plan",
+      "/onboarding/tools",
+    ]) {
       expect(getOnboardingRouteDecision(fullAuthData, path)).toEqual({
         status: "ready",
         inviteId: undefined,

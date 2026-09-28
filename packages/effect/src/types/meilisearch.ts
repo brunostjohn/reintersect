@@ -35,7 +35,7 @@ export interface CirclesIndexDocument {
   orgId: string;
 }
 
-export type IndexedAuthorKind = "member" | "app";
+export type IndexedAuthorKind = "member" | "app" | "imported";
 
 export interface PostsIndexDocument {
   id: string;
@@ -258,6 +258,28 @@ export interface LinksIndexDocument {
   faviconKey?: string;
 }
 
+export type SlackMessageKind = "message" | "threadParent" | "threadReply" | "broadcast";
+
+export interface SlackMessagesIndexDocument {
+  id: string;
+  orgId: string;
+  teamId: string;
+  importId: string;
+  circle: string;
+  slackChannelName: string;
+  authorName: string;
+  authorKind: Extract<IndexedAuthorKind, "imported">;
+  authorAvatarUrl?: string;
+  kind: SlackMessageKind;
+  text: string;
+  threadText?: string;
+  replyCount: number;
+  postId?: string;
+  createdAt: number;
+}
+
+export const SLACK_MESSAGES_SEMANTIC_RATIO = 0.5;
+
 export interface PostsSearchDocument
   extends Omit<PostsIndexDocument, "author" | "authorName" | "circle"> {
   author?: MembersIndexDocument | null;
@@ -283,7 +305,8 @@ export type MeiliIndexDocument =
   | AssetPartsIndexDocument
   | AgentMessagesIndexDocument
   | AgentConversationsIndexDocument
-  | LinksIndexDocument;
+  | LinksIndexDocument
+  | SlackMessagesIndexDocument;
 
 export type MeiliSearchDocument =
   | MembersIndexDocument
@@ -305,6 +328,7 @@ export type MeiliIndexByName = {
   agentMessages: AgentMessagesIndexDocument;
   agentConversations: AgentConversationsIndexDocument;
   links: LinksIndexDocument;
+  slackMessages: SlackMessagesIndexDocument;
 };
 
 export const MEILISEARCH_INDEX_DEFINITIONS = Schema.decodeUnknownSync(
@@ -331,6 +355,7 @@ const [
   agentMessages,
   agentConversations,
   links,
+  slackMessages,
 ] = MEILISEARCH_INDEX_DEFINITIONS;
 
 export const EMBEDDER_NAME_BY_INDEX = {
@@ -346,4 +371,5 @@ export const EMBEDDER_NAME_BY_INDEX = {
   agentMessages: agentMessages.embedder.name,
   agentConversations: agentConversations.embedder.name,
   links: links.embedder.name,
+  slackMessages: slackMessages.embedder.name,
 } satisfies MeiliEmbedderNameByIndex;

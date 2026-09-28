@@ -90,7 +90,7 @@
       />
     </div>
   </Select.Trigger>
-  <Select.Content class="w-64 rounded-[10px] shadow-lg">
+  <Select.Content class="w-64">
     {#if iAmOwner}
       <Select.Item value="owner">
         <div class="flex flex-col justify-start gap-1 text-left">
