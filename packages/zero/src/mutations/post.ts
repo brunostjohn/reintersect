@@ -19,6 +19,7 @@ import {
 import { maxActivityId } from "#mutations/activity";
 import { promoteLockedAppConversation } from "#mutations/appConversation";
 import { ensurePostFollow } from "#mutations/comment.utils";
+import { deletePollRecords, syncDocumentPolls } from "#mutations/documentPolls";
 import {
   findLockedAccessiblePost,
   findLockedAccessiblePostWithTeam,
@@ -327,6 +328,14 @@ export const postClientMutators = {
         seeded: false,
       });
 
+      const publishedContent = yield* syncDocumentPolls({
+        content,
+        postId: id,
+        memberId: ctx.memberId,
+      });
+      if (publishedContent !== content)
+        yield* tx.mutate.teamMessageBoardPost.update({ id, content: publishedContent });
+
       yield* tx.mutate.teamMessageBoardEvent.insert({
         id: eventId,
         teamId: team.id,
@@ -377,6 +386,9 @@ export const postClientMutators = {
         onSome: (feedEvent) => tx.mutate.teamMessageBoardEvent.delete({ id: feedEvent.id }),
       });
 
+      const polls = yield* tx.run(builder.poll.where("postId", "=", postId));
+      yield* Effect.forEach(polls, (poll) => deletePollRecords(poll.id), { discard: true });
+
       yield* tx.mutate.teamMessageBoardPost.delete({
         id: postId,
       });
@@ -393,17 +405,29 @@ export const postClientMutators = {
       id: Schema.String,
       title: Schema.Any,
       content: Schema.Any,
+      confirmedRemovedPollIds: Schema.optional(Schema.Array(Schema.String)),
     }),
-    Effect.fn("post.edit.client")(function* ({ args: { id, title, content }, ctx }) {
-      const post = yield* assertPostOwnership(id, ctx);
-
+    Effect.fn("post.edit.client")(function* ({
+      args: { id, title, content, confirmedRemovedPollIds },
+      ctx,
+    }) {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
+
+      yield* findLockedAccessiblePost({ postId: id, ctx });
+      const post = yield* assertPostOwnership(id, ctx);
+
+      const publishedContent = yield* syncDocumentPolls({
+        content,
+        postId: id,
+        memberId: ctx.memberId,
+        confirmedRemovedPollIds,
+      });
 
       yield* tx.mutate.teamMessageBoardPost.update({
         id,
         title,
-        content,
+        content: publishedContent,
         editedAt: now,
         updatedAt: now,
       });
@@ -414,7 +438,7 @@ export const postClientMutators = {
 
       yield* remapReactionAnchors({
         oldContent: post.content as JSONContent,
-        newContent: content,
+        newContent: publishedContent,
         reactions,
         update: ({ id: reactionId, anchor }) =>
           tx.mutate.teamMessageBoardPostReaction.update({

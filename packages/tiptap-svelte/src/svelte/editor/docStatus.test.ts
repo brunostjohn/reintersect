@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { JSONContent } from "@tiptap/core";
-import { getContentStatus, Quote, quoteNode } from "@reintersect/tiptap/isomorphic";
+import { getContentStatus, Poll, Quote, quoteNode } from "@reintersect/tiptap/isomorphic";
 import { Editor, Node } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { afterAll, describe, expect, it } from "vitest";
@@ -20,6 +20,7 @@ const editor = new Editor({
     ImagePlaceholder,
     MediaPlaceholder,
     Quote().baseNodeCreate(),
+    Poll().baseNodeCreate(),
   ],
 });
 
@@ -37,6 +38,50 @@ const quoted = quoteNode({
 });
 
 const cases: Array<[string, JSONContent | null]> = [
+  [
+    "incomplete poll",
+    {
+      type: "doc",
+      content: [
+        {
+          type: "poll",
+          attrs: {
+            id: "poll",
+            question: "",
+            options: [
+              { id: "a", label: "" },
+              { id: "b", label: "" },
+            ],
+            allowMultiple: false,
+            closesAt: null,
+            published: false,
+          },
+        },
+      ],
+    },
+  ],
+  [
+    "complete poll",
+    {
+      type: "doc",
+      content: [
+        {
+          type: "poll",
+          attrs: {
+            id: "poll",
+            question: "When?",
+            options: [
+              { id: "a", label: "Monday" },
+              { id: "b", label: "Tuesday" },
+            ],
+            allowMultiple: false,
+            closesAt: null,
+            published: false,
+          },
+        },
+      ],
+    },
+  ],
   ["empty document", null],
   ["single empty paragraph", { type: "doc", content: [paragraph()] }],
   ["whitespace-only text", { type: "doc", content: [paragraph(text("   "))] }],

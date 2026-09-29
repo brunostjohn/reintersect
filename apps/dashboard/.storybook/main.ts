@@ -9,7 +9,10 @@ const getAbsolutePath = (value: string) => {
 };
 
 const config: StorybookConfig = {
-  stories: ["../src/**/*.stories.@(js|ts|svelte)"],
+  stories: [
+    "../src/**/*.stories.@(js|ts|svelte)",
+    "../../../packages/tiptap-svelte/src/svelte/nodes/poll/*.stories.svelte",
+  ],
   addons: [
     { name: getAbsolutePath("@storybook/addon-svelte-csf"), options: { legacyTemplate: true } },
     getAbsolutePath("@storybook/addon-docs"),
@@ -41,6 +44,7 @@ const config: StorybookConfig = {
           resolvedConfig.optimizeDeps.entries = [
             ".storybook/preview.ts",
             "src/**/*.stories.{js,ts,svelte}",
+            "../../packages/tiptap-svelte/src/svelte/nodes/poll/*.stories.svelte",
           ];
         },
       },

@@ -87,6 +87,7 @@ model TeamMessageBoardPost {
   decisions                TeamMessageBoardPostDecision[]     @relation("PostDecisionHistory")
   decisionRuns             TeamMessageBoardPostDecisionRun[]  @relation("PostDecisionRunHistory")
   comments                 TeamMessageBoardPostComment[]
+  polls                    Poll[]
   resources                PostResource[]
   replyHints               PostReplyHint[]
   referenceOccurrences     ReferenceOccurrence[]
@@ -300,6 +301,7 @@ model TeamMessageBoardPostComment {
   triggeredByMemberId     String?
   triggeredByMember       Member?                                       @relation("CommentTriggeredBy", fields: [triggeredByMemberId], references: [id], onDelete: SetNull)
   reactions               TeamMessageBoardPostCommentReaction[]
+  polls                   Poll[]
   subscribers             TeamMessageBoardPostCommentThreadSubscriber[]
   event                   TeamMessageBoardPostEvent?                    @relation("PostEventReply")
   sourcedEvents           TeamMessageBoardPostEvent[]                   @relation("PostEventSourceComment")

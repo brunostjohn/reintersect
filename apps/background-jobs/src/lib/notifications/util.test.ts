@@ -98,6 +98,27 @@ const makeCreateNotificationsLayer = () => {
 };
 
 describe("createNotifications", () => {
+  it.effect("deduplicates repeated logical notifications with stable per-recipient IDs", () => {
+    const { createManyAndReturn, layer, publish } = makeCreateNotificationsLayer();
+
+    return Effect.gen(function* () {
+      const content = { ...notificationContent, deduplicationKey: "poll-closed:poll-1:1" };
+      yield* createNotifications(["alerted-member", "muted-member"], content, {
+        deferDelivery: true,
+      });
+      yield* createNotifications(["alerted-member", "muted-member"], content, {
+        deferDelivery: true,
+      });
+
+      const first = createManyAndReturn.mock.calls[0]?.[0];
+      const second = createManyAndReturn.mock.calls[1]?.[0];
+      expect(first).toEqual(second);
+      expect(first).toMatchObject({ skipDuplicates: true });
+      expect(first?.data[0]?.id).not.toEqual(first?.data[1]?.id);
+      expect(publish).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("persists every recipient while alerting only the eligible subset", () => {
     const { createManyAndReturn, layer, publish } = makeCreateNotificationsLayer();
 

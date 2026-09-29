@@ -122,6 +122,7 @@
     "db:pushseed": "bun db:push && bun db:seed",
     "db:seed": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma db seed",
     "db:seed:model-auth": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" bun ./seed/modelAuthCli.ts",
+    "db:seed:polls": "bun ./seed/pollsCli.ts",
     "db:studio": "DATABASE_URL=\"${STACK_DATABASE_URL:-postgres://postgres:postgres@localhost:5432/postgres}\" prisma studio",
     "format": "biome format --write .",
     "lint": "biome lint --write .",

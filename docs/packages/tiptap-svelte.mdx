@@ -19,6 +19,60 @@ those internal measurement props. This keeps the Svelte/native TypeScript bounda
 
 Component chrome rendered inside a `tiptapEditor` container (agent MDX buttons, step lists, stat tiles) opts out per element with the `notiptap` class: every bare-element content rule carries a zero-specificity `:where(:not(.notiptap))` guard, so a marked element escapes the cascade entirely and plain utilities apply without `!important`. The guard is subject-level only: descendants of a `notiptap` element still receive tiptap styling, which is what keeps markdown children inside such components (paragraphs and code blocks in a step body) styled. Mark exactly the clashing chrome element, never a container whose markdown children should keep the tiptap look. A container whose whole subtree is chrome, such as the reference block frame, adds `notiptap-subtree`: the same guards also exclude every descendant of that class, so the block's title anchor, paragraphs and lists render from their own utilities.
 
+## Poll blocks
+
+`/poll` inserts an editable question with two options in posts and replies. Decisions, resolution
+notes, and messages do not expose the command. Questions allow 300 characters, option labels 200,
+and polls have 2–20 options. Incomplete polls keep their enclosing document from publishing.
+Enter advances between fields or appends an option, Escape returns to the surrounding editor,
+and Tab reaches the ordinary controls. Poll fields contain composing keystrokes without cancelling
+native IME handling. Definition changes participate in the enclosing editor's undo history.
+
+The core package owns the `poll` node and `PollAttrs`; `nodes/poll` owns draft authoring,
+Zero-backed responses, and the pure `PollCard` snapshot. Published nodes store definition data;
+votes stay in related Zero rows. Single-choice responses replace a member's selection, while
+multiple-choice responses use a set. Percentages divide by distinct respondents, and every member
+can inspect the named responses. The definition locks while at least one vote exists and unlocks
+when every vote is withdrawn, so authors can change it before the first response or after all
+responses are withdrawn. Authors can also change the deadline, close, or reopen while retaining
+responses. UI deadline timers reschedule long deadlines and close the controls locally before the
+closure worker runs.
+
+`PollNode` follows the rich-content row gate. An inactive row renders its last snapshot without a
+query or timer; activation mounts `LivePoll`. Pending mutations are observed from the existing
+TanStack mutation cache by poll identity, so remounting a row keeps the author's controls disabled
+and the choices untouched while a request is unresolved. Votes are optimistic and show no saving
+label; the card never flashes an in-between state on a fast save. A failed response shows an error, returns the native inputs to the confirmed
+selection once the mutation settles, and allows another attempt. This does not promise durable
+offline response submission.
+
+Draft and published polls share `nodes/poll/visual.ts`: the frame paints `--thread-surface`,
+`--thread-edge`, and `--thread-rule` with page fallbacks, so a poll inside a muted or selected reply
+thread matches reference blocks instead of punching a page-coloured hole. Choices keep native radio
+and checkbox inputs for form semantics and restyle them in place; result bars scale from the left.
+Named responses and the author's deadline and close controls are inline panels below the footer,
+one open at a time, so nothing floats outside the document or needs a portal inside the editor.
+
+Copy emits only canonical question/options HTML; paste generates fresh poll and option IDs and
+clears publication and deadline state. Moving a block retains its identity. The entire poll subtree
+uses `data-anchor-skip` so voting and result changes cannot shift conversation text anchors.
+A `?poll=<id>` link focuses the corresponding block after it mounts.
+
+Post and reply edit saves confirm removal of answered polls. Edit saves
+wait for authoritative mutation success before clearing the draft; errors retain the editor. The
+editor and its actions are disabled during that save to prevent later typing or a reopened draft
+from being discarded by the pending operation. Ordinary edits without polls do not wait for the poll query, while still waiting for server
+acknowledgement before clearing their draft.
+
+Dashboard Storybook includes the poll package stories alongside the post and reply edit stories.
+Run `pnpm stack exec -- pnpm --filter @reintersect/dashboard storybook --ci --no-open` and use
+the available URL printed by Storybook. `Tiptap/Poll` covers authoring, validation, responses
+(including inside a reply thread surface), closed, loading, error, inactive, and narrow
+layouts; `Tiptap/Poll/Author` exercises
+deadline, close/reopen, first-response locks, and rejected responses. `Dashboard/Circles/Edit
+post polls` and `Edit reply polls` cover confirmation, pending saves, and retained drafts after
+rejection. The additive in-context playground is described in [Database](/packages/database).
+
 ## Pasted image links
 
 The comments preset supports remote images even with `allowUploads: false`; that option

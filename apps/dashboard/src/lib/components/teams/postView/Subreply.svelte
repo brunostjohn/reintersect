@@ -143,7 +143,13 @@
             </div>
 
             {#if isEditing}
-              <EditCommentEditor class="mt-1 pl-8" commentId={reply.id} {editKey} />
+              <EditCommentEditor
+                class="mt-1 pl-8"
+                commentId={reply.id}
+                postId={reply.postId}
+                originalContent={reply.content as JSONContent}
+                {editKey}
+              />
             {:else}
               <div class="relative">
                 <MaybeStaticContent

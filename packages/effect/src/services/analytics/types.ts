@@ -63,6 +63,29 @@ export interface PreviewOutcomeProperties {
 export type SignInMethod = "email_otp" | "google";
 
 export interface BackendAnalyticsEventProperties {
+  poll_created: {
+    poll_id: string;
+    conversation_id: string;
+    reply_id?: string;
+    option_count: number;
+    allow_multiple: boolean;
+    has_deadline: boolean;
+  };
+  poll_response_changed: {
+    poll_id: string;
+    conversation_id: string;
+    selected_count: number;
+    previous_selected_count: number;
+  };
+  poll_closed: {
+    poll_id: string;
+    conversation_id: string;
+    reason: "manual" | "deadline";
+    respondent_count: number;
+    closure_version: number;
+  };
+  poll_reopened: { poll_id: string; conversation_id: string; has_deadline: boolean };
+  poll_deadline_changed: { poll_id: string; conversation_id: string; has_deadline: boolean };
   external_reference_request_completed: {
     provider: "linear" | "github" | "granola" | "web" | "reintersect";
     operation: "refresh" | "resolve" | "search";

@@ -59,6 +59,7 @@ export { BlurhashCanvas } from "#lib/components/ui/blurhash/index.js";
 export { Button, type ButtonProps, buttonVariants } from "#lib/components/ui/button/index.js";
 export { Checkbox } from "#lib/components/ui/checkbox/index.js";
 export * from "#lib/components/ui/data-table/index.js";
+export { DateTimePicker } from "#lib/components/ui/date-time-picker/index.js";
 export { default as FacehashAvatar } from "#lib/components/ui/FacehashAvatar.svelte";
 export { getFileFromUrl } from "#lib/components/ui/image-cropper/utils.js";
 export { Input } from "#lib/components/ui/input/index.js";

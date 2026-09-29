@@ -16,6 +16,7 @@ import {
   ensureThreadWatermarkRow,
   insertReplyEventRows,
 } from "#mutations/comment.utils";
+import { deletePollRecords, syncDocumentPolls } from "#mutations/documentPolls";
 import { findLockedAccessiblePostWithTeam, findLockedCommentPost } from "#mutations/lockedEntities";
 import { remapReactionAnchors } from "#mutations/reactionAnchors";
 
@@ -59,6 +60,15 @@ export const commentCoreClientMutators = {
         authorId: ctx.memberId,
         triggeredByMemberId: null,
       });
+
+      const publishedContent = yield* syncDocumentPolls({
+        content,
+        postId,
+        commentId: id,
+        memberId: ctx.memberId,
+      });
+      if (publishedContent !== content)
+        yield* tx.mutate.teamMessageBoardPostComment.update({ id, content: publishedContent });
 
       yield* promoteLockedAppConversation({
         post,
@@ -156,6 +166,14 @@ export const commentCoreClientMutators = {
         }),
       });
 
+      const descendants = yield* tx.run(
+        builder.teamMessageBoardPostComment.where("repliesToId", "=", id),
+      );
+      const polls = yield* tx.run(
+        builder.poll.where("commentId", "IN", [id, ...descendants.map((reply) => reply.id)]),
+      );
+      yield* Effect.forEach(polls, (poll) => deletePollRecords(poll.id), { discard: true });
+
       yield* tx.mutate.teamMessageBoardPostComment.delete({
         id,
       });
@@ -178,16 +196,29 @@ export const commentCoreClientMutators = {
     Schema.Struct({
       id: Cuid2Schema,
       content: Schema.Any,
+      confirmedRemovedPollIds: Schema.optional(Schema.Array(Schema.String)),
     }),
-    Effect.fn("comment.edit.client")(function* ({ args: { id, content }, ctx }) {
-      const comment = yield* assertCommentOwnership(id, ctx);
-
+    Effect.fn("comment.edit.client")(function* ({
+      args: { id, content, confirmedRemovedPollIds },
+      ctx,
+    }) {
       const tx = yield* TransactionService;
       const now = yield* Clock.currentTimeMillis;
 
+      yield* findLockedCommentPost({ commentId: id, ctx });
+      const comment = yield* assertCommentOwnership(id, ctx);
+
+      const publishedContent = yield* syncDocumentPolls({
+        content,
+        postId: comment.postId,
+        commentId: id,
+        memberId: ctx.memberId,
+        confirmedRemovedPollIds,
+      });
+
       yield* tx.mutate.teamMessageBoardPostComment.update({
         id,
-        content,
+        content: publishedContent,
         editedAt: now,
         updatedAt: now,
       });
@@ -198,7 +229,7 @@ export const commentCoreClientMutators = {
 
       yield* remapReactionAnchors({
         oldContent: comment.content as JSONContent,
-        newContent: content,
+        newContent: publishedContent,
         reactions,
         update: ({ id: reactionId, anchor }) =>
           tx.mutate.teamMessageBoardPostCommentReaction.update({

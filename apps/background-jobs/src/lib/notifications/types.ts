@@ -6,6 +6,7 @@ import type { LayersProvidedByMainLive } from "#layers";
 export interface Notification {
   /** Required at runtime when an ordinary definition sets `ephemeral: true`. */
   ephemeralId?: string;
+  deduplicationKey?: string;
   primaryAction?:
     | {
         label: string;
@@ -54,6 +55,7 @@ export type NotificationEpisodeFollowUp<Payload, Dependencies> = (
 ) => Effect.Effect<void, unknown, Dependencies>;
 
 export interface CreateNotificationContext {
+  deferDelivery?: boolean;
   actorId?: string;
 }
 
@@ -65,6 +67,7 @@ export interface CreateNotificationJobOptions<
   Errors,
   Dependencies extends LayersProvidedByMainLive,
   AfterCreateDependencies = never,
+  AlertDependencies extends LayersProvidedByMainLive = never,
 > {
   id: Id;
   payload: Schema.Struct<Fields>;
@@ -88,5 +91,5 @@ export interface CreateNotificationJobOptions<
     memberIds: string[],
     payload: Schema.Schema.Type<Schema.Struct<Fields>>,
     context: CreateNotificationContext,
-  ) => Effect.Effect<string[], unknown, LayersProvidedByMainLive>;
+  ) => Effect.Effect<string[], unknown, AlertDependencies>;
 }

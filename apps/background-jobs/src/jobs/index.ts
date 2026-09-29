@@ -41,6 +41,7 @@ export * from "./onboardUserInMarketing";
 export * from "./openAgentInitiatedConversation";
 export * from "./pendingFileCleanup";
 export * from "./pollGranolaNotes";
+export * from "./processPollClosures";
 export * from "./promoteSlackThreads";
 export * from "./queuePushNotificationDismissals";
 export * from "./recomputeTopCommenters";

@@ -285,6 +285,49 @@ describe("upsertChatAndGetMessages", () => {
     }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored, { shared: true }))));
   });
 
+  it.effect(
+    "rejects poll nodes before agent message persistence, including a forged poll root",
+    () => {
+      const stored = makeStoredAssistantMessage();
+      const poll = {
+        type: "poll",
+        attrs: {
+          id: "poll-1",
+          question: "When?",
+          options: [],
+          allowMultiple: false,
+          closesAt: null,
+          published: false,
+        },
+        content: [{ type: "paragraph", content: [{ type: "text", text: "Hidden root" }] }],
+      };
+
+      return Effect.gen(function* () {
+        for (const data of [poll, { type: "doc", content: [poll] }]) {
+          const exit = yield* upsertChatAndGetMessages({
+            chatId: CHAT_ID,
+            streamId: STREAM_ID,
+            memberId: MEMBER_ID,
+            organizationId: ORGANIZATION_ID,
+            userId: USER_ID,
+            modelProvider: ModelProvider.AnthropicClaudeCode,
+            modelId: "claude-opus-4-5",
+            newUiMessage: {
+              id: "poll-user",
+              role: "user",
+              parts: [{ type: "data-userContent", data }],
+            } as AgentUIMessage,
+          }).pipe(Effect.exit);
+          expect(exit).toStrictEqual(
+            Exit.fail(
+              new InvalidTiptapContentError({ message: "Polls belong in posts or replies" }),
+            ),
+          );
+        }
+      }).pipe(Effect.provide(Layer.merge(NOOP_SERVICES, makePrismaLayer(stored))));
+    },
+  );
+
   it.effect("rejects a user message carrying the system metadata sentinel", () => {
     const stored = makeStoredAssistantMessage();
     const forged = {

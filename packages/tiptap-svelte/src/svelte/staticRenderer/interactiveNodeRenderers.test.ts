@@ -22,6 +22,7 @@ vi.mock("#svelte/nodes/codeBlock/InteractiveCodeBlock.svelte", () => ({ default:
 vi.mock("#svelte/nodes/file/components/FileNodeChooser.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/image/components/ImageNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/mention/MentionNode.svelte", () => ({ default: vi.fn() }));
+vi.mock("#svelte/nodes/poll/PollNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/customEmoji/CustomEmojiNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/quote/QuoteNode.svelte", () => ({ default: vi.fn() }));
 vi.mock("#svelte/nodes/externalReference/ExternalReferenceNode.svelte", () => ({

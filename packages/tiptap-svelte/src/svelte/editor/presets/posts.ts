@@ -37,6 +37,7 @@ import {
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
 import { getImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
 import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
+import { Poll } from "#svelte/nodes/poll/extension.ts";
 import { createQuote } from "#svelte/nodes/quote/extension.ts";
 import { ReferenceBlock } from "#svelte/nodes/referenceBlock/extension.ts";
 import { Video, VideoPlaceholder } from "#svelte/nodes/video/index.ts";
@@ -55,11 +56,12 @@ export interface PostsPresetConfig {
 
 export interface PostsPresetOptions {
   referenceBlocks?: boolean;
+  polls?: boolean;
 }
 
 export const getPostsPreset = (
   config: PostsPresetConfig,
-  { referenceBlocks = true }: PostsPresetOptions = {},
+  { referenceBlocks = true, polls = true }: PostsPresetOptions = {},
 ): Extensions => {
   const {
     editable = true,
@@ -87,6 +89,7 @@ export const getPostsPreset = (
     richTextLink(),
     createCodeBlock(contexts),
     createQuote(contexts),
+    ...(polls ? [Poll.configure({ contexts })] : []),
     typography(),
     FileNode.configure({ contexts }),
     FilePlaceholder.configure({ contexts }),

@@ -20,6 +20,7 @@ import {
 import { engageAppConversationOnAgentRead } from "#appStreams/engagement";
 import { decisionDocumentText } from "#decisions/decisionText";
 import { MemoryScheduling } from "#memory/scheduling";
+import { appendPollResults, loadPollResults } from "#polls/results";
 
 const PAGE_SIZE = 20;
 
@@ -162,6 +163,7 @@ export const GetConversation = Tool.make("GetConversation", {
 
 interface ResolveReplyOptions {
   readonly attachments?: ReadonlyArray<AttachmentSummary>;
+  readonly pollResults?: ReadonlyArray<{ readonly text: string }>;
   readonly postId: string;
   readonly reply: ReplyRow;
   readonly teamSlug: string;
@@ -169,6 +171,7 @@ interface ResolveReplyOptions {
 
 export const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(function* ({
   attachments = [],
+  pollResults = [],
   postId,
   reply,
   teamSlug,
@@ -180,7 +183,7 @@ export const resolveReply = Effect.fn("ai.GetConversation.resolveReply")(functio
   return {
     id: reply.id,
     parentReplyId: reply.repliesToId,
-    content,
+    content: appendPollResults(content, pollResults),
     authorName: formatActorName(reply.author),
     createdAt: reply.createdAt,
     url: getReplyPermalink({
@@ -332,24 +335,39 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
           content: reply.content as JSONContent,
         })),
       ]);
+      const pollResults = yield* loadPollResults({
+        postId: conversation.id,
+        documents: [conversation, ...rows].map(({ id, content: document }) => ({
+          id,
+          content: document as JSONContent,
+        })),
+      });
       const replies = yield* Effect.forEach(rows, (reply, index) =>
         resolveReply({
           attachments: replyAttachments[index] ?? [],
+          pollResults: pollResults.filter(({ messageId }) => messageId === reply.id),
           postId: conversation.id,
           reply,
           teamSlug: conversation.team.slug,
         }),
       );
 
-      return { attachments, replies };
+      return {
+        attachments,
+        replies,
+        content: appendPollResults(
+          result.content,
+          pollResults.filter(({ messageId }) => messageId === conversation.id),
+        ),
+      };
     }).pipe(Effect.withSpan("ai.GetConversation.hydrateAttachments"), withSafeToolFailure);
 
   if (includeReplies === false) {
-    const { attachments } = yield* hydrate([]);
+    const { attachments, content: hydratedContent } = yield* hydrate([]);
 
     yield* engage;
 
-    return { ...result, attachments };
+    return { ...result, attachments, content: hydratedContent };
   }
 
   yield* pipe(
@@ -398,13 +416,18 @@ export const GetConversationLive = Effect.fn("ai.GetConversationLive")(function*
       cursor: replyCursor ? { id: replyCursor } : undefined,
     }),
   );
-  const { attachments, replies } = yield* hydrate(replyRows.slice(0, pageSize));
+  const {
+    attachments,
+    replies,
+    content: hydratedContent,
+  } = yield* hydrate(replyRows.slice(0, pageSize));
   const hasMoreReplies = replyRows.length > pageSize;
 
   yield* engage;
 
   return {
     ...result,
+    content: hydratedContent,
     attachments,
     replies,
     hasMoreReplies,

@@ -17,6 +17,7 @@ import {
   containsSystemMetadataSentinel,
   SYSTEM_METADATA_SENTINEL_REJECTION,
 } from "@reintersect/effect/utils";
+import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { GENERATION_REQUEST_STALE_MS } from "@reintersect/zero/mutations";
 import { Clock, Duration, Effect, Layer, Match, Option, Schedule } from "effect";
 import { Api } from "#api";
@@ -79,7 +80,14 @@ export const ChatApiLive = HttpApiBuilder.group(Api, "Chat", (handlers) =>
           "gen_ai.request.model": modelId,
         });
 
-        if (containsSystemMetadataSentinel(getUserContent(newUiMessage))) {
+        const userContent = getUserContent(newUiMessage);
+        if (userContent && getMatchingNodes(userContent, "poll").length > 0) {
+          return yield* new InvalidTiptapContentError({
+            message: "Polls belong in posts or replies",
+          });
+        }
+
+        if (containsSystemMetadataSentinel(userContent)) {
           return yield* new InvalidTiptapContentError({
             message: SYSTEM_METADATA_SENTINEL_REJECTION,
           });

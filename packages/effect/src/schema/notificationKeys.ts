@@ -43,7 +43,14 @@ const AppStreamNotificationKey = Brand.refined<AppStreamNotificationKey>(
   (s) => Brand.error(`Expected ${s} to be an app stream notification key`),
 );
 
+export type PollNotificationKey = string & Brand.Brand<"PollNotificationKey">;
+const PollNotificationKey = Brand.refined<PollNotificationKey>(
+  (s) => /^poll::[^:]+$/.test(s),
+  (s) => Brand.error(`Expected ${s} to be a poll notification key`),
+);
+
 export type NotificationKey =
+  | PollNotificationKey
   | TeamNotificationKey
   | PostNotificationKey
   | ReplyNotificationKey
@@ -76,7 +83,10 @@ export const AppStreamNotificationKeySchema = Schema.String.pipe(
   Schema.fromBrand(AppStreamNotificationKey),
 );
 
+export const PollNotificationKeySchema = Schema.String.pipe(Schema.fromBrand(PollNotificationKey));
+
 export const NotificationKeySchema = Schema.Union(
+  PollNotificationKeySchema,
   TeamNotificationKeySchema,
   PostNotificationKeySchema,
   ReplyNotificationKeySchema,
@@ -87,6 +97,7 @@ export const NotificationKeySchema = Schema.Union(
 );
 
 export const NotificationKeys = {
+  poll: (pollId: string) => PollNotificationKey(`poll::${pollId}`),
   team: (teamId: string) => TeamNotificationKey(`team::${teamId}`),
   post: (postId: string) => PostNotificationKey(`post::${postId}`),
   reply: (replyId: string) => ReplyNotificationKey(`reply::${replyId}`),

@@ -110,6 +110,13 @@ const frequentCrons = [
     schedulerId: "recover-backfills-frequent",
   },
   {
+    jobId: "process-poll-closures",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "process-poll-closures-minutely",
+  },
+  {
     jobId: "scan-agent-initiations",
     manualRunPayload: { forceAllHours: true },
     opts: NIGHTLY_CRON_OPTIONS,
@@ -328,6 +335,13 @@ export const localDevelopmentCrons = [
     payload: {},
     schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "recover-backfills-frequent",
+  },
+  {
+    jobId: "process-poll-closures",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 1, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "process-poll-closures-minutely",
   },
   {
     jobId: "sweep-stale-queued-messages",

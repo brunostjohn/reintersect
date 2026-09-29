@@ -8,6 +8,7 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { RecentActivityTest } from "@reintersect/effect/test";
+import { documentNode, makePollNode } from "@reintersect/tiptap/isomorphic";
 import { Effect } from "effect";
 import {
   createAllDbsLayer,
@@ -268,3 +269,42 @@ describe("[zero.server] message.create — activation milestones", () => {
     ),
   );
 });
+
+it.effect("rejects poll authoring in direct messages", () =>
+  Effect.gen(function* () {
+    const content = documentNode([
+      makePollNode({
+        id: createId(),
+        question: "When?",
+        options: [
+          { id: createId(), label: "Monday" },
+          { id: createId(), label: "Tuesday" },
+        ],
+        allowMultiple: false,
+        closesAt: null,
+        published: false,
+      }),
+    ]);
+    const ctx = { memberId: BRUNO_MEMBER_ID, userId: BRUNO_USER_ID, orgId: REINTERSECT_ORG_ID };
+    const create = yield* runMutator(messageServerMutators.create, {
+      args: {
+        id: createId(),
+        content,
+        toMemberId: FABIA_MEMBER_ID,
+        createdAt: Date.now(),
+        conversationId: createId(),
+        reverseConversationId: createId(),
+      },
+      ctx,
+    }).pipe(Effect.exit);
+    const edit = yield* runMutator(messageServerMutators.edit, {
+      args: { id: createId(), content },
+      ctx,
+    }).pipe(Effect.exit);
+    expectParseError(create, "Polls belong in posts or replies");
+    expectParseError(edit, "Polls belong in posts or replies");
+  }).pipe(
+    Effect.provide(createServerTestLayer({ seed: true })),
+    Effect.withConfigProvider(MockConfigProvider),
+  ),
+);

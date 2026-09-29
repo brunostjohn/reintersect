@@ -123,6 +123,7 @@ import {
   RenamePanelTabArgsSchema,
   ReorderPanelTabArgsSchema,
 } from "#mutations/panelTab";
+import { pollClientMutators } from "#mutations/poll";
 import {
   isValidPositionKey,
   resolveAppendPosition,
@@ -214,6 +215,7 @@ const __clientMutators = {
   post: postClientMutators,
   postDraft: postDraftClientMutators,
   postReaction: postReactionClientMutators,
+  poll: pollClientMutators,
   searches: searchesClientMutators,
   slackImport: slackImportClientMutators,
   team: teamClientMutators,
@@ -226,8 +228,14 @@ const __clientMutators = {
 export type ClientMutatorsUntouched = typeof __clientMutators;
 
 export const clientMutators = defineMutators(__clientMutators);
-
 export { TimeZoneSchema } from "#mutations/member";
+export {
+  findLockedPoll,
+  PollDeadlineArgsSchema,
+  PollIdArgsSchema,
+  PollResponseArgsSchema,
+  pollClientMutators,
+} from "#mutations/poll";
 export {
   AddFavouriteArgsSchema,
   AddMessageReactionArgsSchema,

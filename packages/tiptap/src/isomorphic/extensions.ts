@@ -8,6 +8,7 @@ import { Emoji } from "./emoji";
 import { ExternalReference, ReferenceBlock } from "./externalReference";
 import { Mention } from "./mention";
 import { File, FilePlaceholder, Image, ImagePlaceholder, MediaPlaceholder } from "./nodes";
+import { Poll } from "./poll";
 import { Provenance } from "./provenance";
 import { QUOTABLE_CONTENT_TYPES, Quote } from "./quote";
 import { Video, VideoMoment, VideoPlaceholder } from "./video";
@@ -87,7 +88,7 @@ export const getBaseExtensions = (options: BaseExtensionOptions): Extensions => 
 
   const referenceBlockExtensions =
     options.type === "posts" || options.type === "comments"
-      ? [ReferenceBlock().baseNodeCreate()]
+      ? [ReferenceBlock().baseNodeCreate(), Poll().baseNodeCreate()]
       : [];
   const agentBlockExtensions = options.type === "comments" ? [AgentBlock().baseNodeCreate()] : [];
   const textExtensions = [

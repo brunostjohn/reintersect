@@ -184,6 +184,8 @@ model Member {
   conversationNudgeDismissals                   MemberConversationNudgeDismissal[]
   messageReactions                              MemberChatMessageReaction[]
   notifications                                 Notification[]
+  polls                                         Poll[]
+  pollVotes                                     PollVote[]
   searches                                      SearchQuery[]
   searchedFor                                   SearchQuery[]                             @relation("searches")
   resolvedPostDecisions                         TeamMessageBoardPostDecision[]

@@ -1728,6 +1728,33 @@ prunes the row; `deleted-file-cleanup` accepts the `"mux"` bucket, deletes the M
 the `VideoAsset` (cascading cues and reactions). A `MuxError` is reported under the failure category
 `video-provider`. `deleteAssetVariants` also removes a video's poster ladder.
 
+## Poll closures and result snapshots
+
+`process-poll-closures` accepts `{ pollId?: string }` and runs every minute in both deployed and
+local development workers. A manual closure also schedules it after the parent transaction commits.
+The worker locks the containing post, closes elapsed deadlines, and persists closure notifications
+and `notifiedClosureVersion` in one transaction. A reopened, deleted, or already-notified closure is
+ignored. Deadline enforcement itself belongs to vote mutations and the UI, so late votes cannot
+succeed while the worker catches up. Automatic closures capture `poll_closed` after commit.
+
+The notification factory supports a stable `deduplicationKey`, which produces one inbox ID per
+logical event and member. `deferDelivery` persists rows without sending alerts; the closure worker
+uses it under the post lock, then sends through the shared realtime and Web Push path after commit.
+A crash after commit can lose a transient alert, but cannot lose or duplicate the inbox row. Reopening
+preserves historical closure notifications and increments the closure version on the next close.
+
+`src/polls/results.ts` loads current poll records only for authored poll nodes in authorized posts
+and replies. `GetConversation`, `ReadConversation`, and Resolve gathering include the question,
+ordered options, named selections, distinct respondent counts, status, and observation time.
+Multi-answer percentages use respondents as their denominator. These results are separate from the
+authored document and text-anchor projections. Resolve stores this evidence in its existing gather
+checkpoint; subsequent votes never rewrite an already gathered Decision. Quotes remain snapshots
+and never acquire live vote data.
+
+Poll authoring remains limited to post and reply mutators. The legacy `/chat` route rejects poll
+content before enqueueing, and `upsertChatAndGetMessages` repeats that check before persisting a
+user turn so queued or internal callers cannot introduce orphaned poll blocks into agent chats.
+
 ## Scheduled cron jobs
 
 `src/cronsList.ts` is the source of truth for recurring jobs. Each entry points to an ordinary registered job and declares a stable scheduler ID, a typed `dailyAt`, `everyHours` or `everyMinutes` schedule, a payload, and optional per-run BullMQ options. The helper constructs the Effect `Cron` value and the five-field pattern BullMQ requires from the same hour, minute, and IANA timezone. An entry may also declare `manualRunPayload`, the payload `enqueueCronRun` sends instead of `payload` when a human runs that cron from the cron devtools panel; the scheduler template keeps `payload`, so the recurring occurrences are untouched.
@@ -1769,7 +1796,7 @@ Nightly reindexes get six total attempts with one-minute exponential backoff and
 
 Each reindex batch waits up to ten minutes for its Meilisearch task. This keeps the workflow bounded while allowing queued Voyage embedding work substantially longer than the one-minute incremental-write default.
 
-Local development replaces the deployed registry with `localDevelopmentCrons`, which keeps only the generation and queue safety nets (`sweep-stale-queued-messages`, `sweep-pending-task-continuations`, `sweep-stale-generations`, and `force-release-stuck-generations`) plus `resolve-connector-resources` and `reconcile-video-assets`, so a local worker never registers the reindex or cleanup crons and local videos still converge without a Mux webhook. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
+Local development replaces the deployed registry with `localDevelopmentCrons`, which keeps only the generation and queue safety nets (`sweep-stale-queued-messages`, `sweep-pending-task-continuations`, `sweep-stale-generations`, and `force-release-stuck-generations`) plus `resolve-connector-resources`, `reconcile-video-assets`, and `process-poll-closures`, so a local worker never registers the reindex or cleanup crons and local videos still converge without a Mux webhook. To exercise scheduling or Sentry Cron Monitors locally, temporarily add a test entry to that array with `monitorInLocalDevelopment: true`, then remove it after the test. Local-only schedulers and check-ins are omitted outside `APP_STAGE=local-dev`; deployed monitor slugs never receive local check-ins.
 
 To run a deployed cron once without waiting for its tick, use the dashboard devtools Crons panel instead of editing the registry. It lists `scheduledCrons` and enqueues a job under the entry's scheduler id with the template's payload and options but without the `cron` check-in block, so the run does the work and leaves the Sentry monitor untouched. See [Crons devtools](/architecture/frontend#crons-devtools).
 

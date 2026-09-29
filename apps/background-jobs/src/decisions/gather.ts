@@ -22,6 +22,7 @@ import {
 } from "#decisions/gatherReactions";
 import { loadDecisionObjectReferences } from "#decisions/gatherReferences";
 import { collectShortcodes, resolveCustomEmojiLegend } from "#emoji/customEmojiLegend";
+import { loadPollResults } from "#polls/results";
 
 const DECISION_CONVERSATION_MAX_LENGTH = 200_000;
 
@@ -192,6 +193,13 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
 }: GatherDecisionConversationOptions) {
   const db = yield* PrismaService;
 
+  const pollResults = yield* loadPollResults({
+    postId: post.id,
+    documents: [post, ...comments].map(({ id, content }) => ({
+      id,
+      content: content as JSONContent,
+    })),
+  });
   const reactions = yield* gatherDecisionReactions({ orgId: post.team.orgId, post, comments });
 
   const authors = [post.author, ...Array.map(comments, (comment) => comment.author)];
@@ -321,6 +329,9 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       createdAt: post.createdAt.toISOString(),
       content: [
         ...memoryBackground,
+        ...pollResults
+          .filter(({ messageId }) => messageId === post.id)
+          .map(({ text }) => ({ type: "text" as const, text: `\n\n${text}\n\n` })),
         ...decisionSegments({
           memberIds,
           references: objectReferences.byKey,
@@ -339,7 +350,12 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       authorMemberId: comment.author.id,
       parentMessageId: comment.repliesToId ?? post.id,
       createdAt: comment.createdAt.toISOString(),
-      content: decisionSegments({ memberIds, references: objectReferences.byKey, segments }),
+      content: [
+        ...decisionSegments({ memberIds, references: objectReferences.byKey, segments }),
+        ...pollResults
+          .filter(({ messageId }) => messageId === comment.id)
+          .map(({ text }) => ({ type: "text" as const, text: `\n\n${text}` })),
+      ],
       ...decisionMessageReactions({
         signals: reactions.signalsByMessageId,
         messageId: comment.id,

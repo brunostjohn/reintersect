@@ -162,6 +162,7 @@ describe("prepareStreamDocument", () => {
     { label: "file", document: withBlock({ type: "file", attrs: { id: "f1" } }) },
     { label: "image", document: withBlock({ type: "image", attrs: { id: "i1" } }) },
     { label: "image placeholder", document: withBlock({ type: "imagePlaceholder" }) },
+    { label: "poll", document: withBlock({ type: "poll" }) },
   ])("rejects a $label node", ({ document }) =>
     Effect.gen(function* () {
       expect(yield* prepareDocument(document)).toEqual(invalid("unsupported-node"));

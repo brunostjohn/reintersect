@@ -48,6 +48,7 @@ const projectNode = (node: JSONContent): string =>
     Match.when("emoji", () => emojiText(node)),
     Match.when("hardBreak", () => "\n"),
     Match.when("quote", () => ""),
+    Match.when("poll", () => ""),
     Match.orElse((type) => {
       const children = pipe(node.content ?? [], Array.map(projectNode), Array.join(""));
       return HashSet.has(ANCHOR_BLOCK_NODE_TYPES, type) ? `${children}\n` : children;

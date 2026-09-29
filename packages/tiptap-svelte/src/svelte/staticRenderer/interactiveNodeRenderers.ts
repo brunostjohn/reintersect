@@ -1,4 +1,5 @@
 import type { ComponentRenderConfig } from "@humanspeak/svelte-render";
+import type { PollAttrs } from "@reintersect/tiptap/isomorphic";
 import type { Node } from "@tiptap/pm/model";
 import { createRender } from "@humanspeak/svelte-render";
 import AgentBlockNode from "#svelte/nodes/agentBlock/AgentBlockNode.svelte";
@@ -8,6 +9,7 @@ import ExternalReferenceNode from "#svelte/nodes/externalReference/ExternalRefer
 import FileNodeChooser from "#svelte/nodes/file/components/FileNodeChooser.svelte";
 import ImageNode from "#svelte/nodes/image/components/ImageNode.svelte";
 import MentionNode from "#svelte/nodes/mention/MentionNode.svelte";
+import PollNode from "#svelte/nodes/poll/PollNode.svelte";
 import QuoteNode from "#svelte/nodes/quote/QuoteNode.svelte";
 import ReferenceBlockNode from "#svelte/nodes/referenceBlock/ReferenceBlockNode.svelte";
 import VideoNode from "#svelte/nodes/video/components/VideoNode.svelte";
@@ -34,6 +36,9 @@ export const interactiveNodeRenderers: Record<
   string,
   (options: NodeOptions) => ComponentRenderConfig
 > = {
+  poll: createNodeViewRenderer(({ node }) =>
+    createRender(PollNode, { attrs: node.attrs as PollAttrs }),
+  ),
   externalReference: createNodeViewRenderer(({ node }) =>
     createRender(ExternalReferenceNode, { ...node.attrs }),
   ),

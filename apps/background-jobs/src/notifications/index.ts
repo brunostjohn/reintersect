@@ -9,5 +9,6 @@ export * from "./newDirectMessage";
 export * from "./newPost";
 export * from "./personMentionedInComment";
 export * from "./personMentionedInPost";
+export * from "./pollClosed";
 export * from "./postActivity";
 export * from "./postDecided";

@@ -41,6 +41,7 @@ import {
   postMessageDocumentId,
   replyMessageDocumentId,
 } from "#jobs/meilisearch/postMessageDocuments";
+import { appendPollResults, loadPollResults } from "#polls/results";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 
 const DEFAULT_LIMIT = 20;
@@ -295,6 +296,13 @@ const postWindow = Effect.fn("ai.ReadConversation.postWindow")(function* ({
       ),
     ),
   );
+  const pollResults = yield* loadPollResults({
+    postId: post.id,
+    documents: [...(start === 0 ? [post] : []), ...replyRows].map(({ id, content }) => ({
+      id,
+      content: content as JSONContent,
+    })),
+  }).pipe(withSafeToolFailure);
   const [title, body, replies] = yield* withSafeToolFailure(
     Effect.all([
       messageTitleText(post.title as JSONContent),
@@ -305,19 +313,29 @@ const postWindow = Effect.fn("ai.ReadConversation.postWindow")(function* ({
               role: "person" as const,
               authorName: formatActorName(post.author),
               createdAt: post.createdAt,
-              text,
+              text: appendPollResults(
+                text,
+                pollResults.filter(({ messageId }) => messageId === post.id),
+              ),
             },
           ])
         : Effect.succeed([]),
       Effect.forEach(replyRows, (reply) =>
         Effect.map(
-          resolveReply({ postId: post.id, reply, teamSlug: post.team.slug }),
+          resolveReply({
+            postId: post.id,
+            reply,
+            teamSlug: post.team.slug,
+          }),
           (resolved) => ({
             messageId: replyMessageDocumentId(resolved.id),
             role: "person" as const,
             authorName: resolved.authorName,
             createdAt: resolved.createdAt,
-            text: safeMessageText(resolved.content),
+            text: appendPollResults(
+              safeMessageText(resolved.content),
+              pollResults.filter(({ messageId }) => messageId === reply.id),
+            ),
           }),
         ),
       ),

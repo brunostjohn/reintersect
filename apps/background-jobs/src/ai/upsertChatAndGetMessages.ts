@@ -15,6 +15,7 @@ import {
   containsSystemMetadataSentinel,
   SYSTEM_METADATA_SENTINEL_REJECTION,
 } from "@reintersect/effect/utils";
+import { getMatchingNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { deleteStalePendingCompactions, latestCompactionCheckpoint } from "#ai/compaction/index";
 import { eventsToModelMessages } from "#ai/eventsToModelMessages";
@@ -103,6 +104,10 @@ export const upsertChatAndGetMessages = Effect.fn("ai.upsertChatAndGetMessages")
   const db = yield* PrismaService;
 
   const userTurn = userTurnOf(newUiMessage);
+
+  if (Option.exists(userTurn, ({ content }) => getMatchingNodes(content, "poll").length > 0)) {
+    return yield* new InvalidTiptapContentError({ message: "Polls belong in posts or replies" });
+  }
 
   if (Option.exists(userTurn, ({ content }) => containsSystemMetadataSentinel(content))) {
     return yield* new InvalidTiptapContentError({ message: SYSTEM_METADATA_SENTINEL_REJECTION });

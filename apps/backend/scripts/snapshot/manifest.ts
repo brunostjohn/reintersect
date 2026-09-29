@@ -72,6 +72,7 @@ const APP_STREAMS = `SELECT id FROM "AppStream" WHERE "teamId" IN (${TEAMS})`;
 const POSTS = `SELECT id FROM "TeamMessageBoardPost" WHERE "teamId" IN (${TEAMS})`;
 const COMMENTS = `SELECT id FROM "TeamMessageBoardPostComment" WHERE "postId" IN (${POSTS})`;
 const DECISIONS = `SELECT id FROM "TeamMessageBoardPostDecision" WHERE "postId" IN (${POSTS})`;
+const POLLS = `SELECT id FROM "Poll" WHERE "postId" IN (${POSTS})`;
 const DECISION_RUNS = `SELECT id FROM "TeamMessageBoardPostDecisionRun" WHERE "postId" IN (${POSTS})`;
 const CHAT_MESSAGES = `SELECT id FROM "MemberChatMessage" WHERE "fromMemberId" IN (${MEMBERS}) AND "toMemberId" IN (${MEMBERS})`;
 const CONVERSATIONS = 'SELECT id FROM "MemberAgentConversation" WHERE "organizationId" = $1';
@@ -188,6 +189,9 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "TeamMessageBoardPostTopCommenter", where: `"postId" IN (${POSTS})` },
   { table: "TeamMessageBoardPostCommentReaction", where: `"commentId" IN (${COMMENTS})` },
   { table: "TeamMessageBoardPostCommentThreadSubscriber", where: `"commentId" IN (${COMMENTS})` },
+  { table: "Poll", where: `"postId" IN (${POSTS})` },
+  { table: "PollOption", where: `"pollId" IN (${POLLS})` },
+  { table: "PollVote", where: `"pollId" IN (${POLLS})` },
   { table: "TeamMessageBoardPostDecision", where: `"postId" IN (${POSTS})` },
   { table: "TeamMessageBoardPostDecisionParticipant", where: `"decisionId" IN (${DECISIONS})` },
   {

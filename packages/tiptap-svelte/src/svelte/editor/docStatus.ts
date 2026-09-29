@@ -1,6 +1,7 @@
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import {
   isPlaceholderContentNode,
+  isPollComplete,
   isPotentiallyEmptyContentNode,
   isQuoteNode,
 } from "@reintersect/tiptap/isomorphic";
@@ -25,6 +26,12 @@ const isQuoteBlockNode = (block: ProseMirrorNode) => isQuoteNode({ type: block.t
 export const isDocEmpty = (doc: ProseMirrorNode): boolean =>
   doc.children.every((block) => isEmptyBlockNode(block) || isQuoteBlockNode(block));
 
+const docPollNodes = (node: ProseMirrorNode): readonly ProseMirrorNode[] => {
+  if (isQuoteBlockNode(node)) return [];
+  if (node.type.name === "poll") return [node];
+  return node.children.flatMap(docPollNodes);
+};
+
 const docHasPlaceholder = (node: ProseMirrorNode): boolean =>
   isPlaceholderContentNode(node.type.name) || node.children.some(docHasPlaceholder);
 
@@ -32,7 +39,11 @@ const docHasPlaceholder = (node: ProseMirrorNode): boolean =>
 export const getDocStatus = (doc: ProseMirrorNode) => {
   const isEmpty = isDocEmpty(doc);
   const hasPlaceholder = docHasPlaceholder(doc);
-  const ready = !(isEmpty || hasPlaceholder);
+  const polls = docPollNodes(doc);
+  const hasIncompletePoll =
+    polls.some((poll) => !isPollComplete(poll.attrs)) ||
+    new Set(polls.map((poll) => poll.attrs.id)).size !== polls.length;
+  const ready = !(isEmpty || hasPlaceholder || hasIncompletePoll);
 
   return { hasPlaceholder, isEmpty, ready };
 };

@@ -2,6 +2,7 @@ import { Notifications } from "@reintersect/background-jobs";
 import { Cuid2Schema } from "@reintersect/effect/schema";
 import { AnalyticsService, RecentActivity } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import { hasNode } from "@reintersect/tiptap/isomorphic";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { messageClientMutators } from "@reintersect/zero/mutations";
 import { Effect, Schema } from "effect";
@@ -10,10 +11,17 @@ import { clampCreatedAt } from "#mutations/server/createdAt";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { associateUploads, deleteAssociatedUploads, reassociateUploads } from "#zero/helpers/files";
 
+const DirectMessageContentSchema = TiptapContentSchema.pipe(
+  Schema.filter(
+    (content) =>
+      (content.type !== "poll" && !hasNode(content, "poll")) || "Polls belong in posts or replies",
+  ),
+);
+
 export const messageServerMutators = {
   create: defineServerEffectMutator(
     Schema.Struct({
-      content: TiptapContentSchema,
+      content: DirectMessageContentSchema,
       toMemberId: Schema.String,
       id: Cuid2Schema,
       createdAt: Schema.Int,
@@ -68,7 +76,7 @@ export const messageServerMutators = {
   edit: defineServerEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,
-      content: TiptapContentSchema,
+      content: DirectMessageContentSchema,
     }),
     Effect.fn("message.edit.server")(function* ({
       args: { id, content },

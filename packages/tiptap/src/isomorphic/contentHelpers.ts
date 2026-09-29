@@ -6,6 +6,7 @@ import { AGENT_BLOCK } from "#isomorphic/agentBlock/attrs.ts";
 import { customEmojiAttrsOption } from "#isomorphic/customEmoji/attrs.ts";
 import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
 import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
+import { hasIncompletePoll } from "#isomorphic/poll/content.ts";
 import { isQuoteNode } from "#isomorphic/quote/attrs.ts";
 import { isPlaceholderContentNode, isPotentiallyEmptyContentNode } from "./contentSemantics.ts";
 
@@ -129,6 +130,7 @@ const INTERACTIVE_NODES = [
   "quote",
   "referenceBlock",
   AGENT_BLOCK,
+  "poll",
   "video",
   "videoMoment",
 ] as const;
@@ -357,7 +359,7 @@ export const getContentStatus = (content: JSONContent | null | undefined) => {
   const isEmpty = isEmptyContent(content);
   const hasPlaceholder = hasPlaceholderNode(content);
   const hasInteractive = hasInteractiveNode(content);
-  const ready = !(isEmpty || hasPlaceholder);
+  const ready = !(isEmpty || hasPlaceholder || hasIncompletePoll(content));
 
   return { isEmpty, hasPlaceholder, hasInteractive, ready };
 };

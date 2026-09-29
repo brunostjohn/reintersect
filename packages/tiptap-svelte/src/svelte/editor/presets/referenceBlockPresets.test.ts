@@ -39,7 +39,9 @@ describe("reference block presets", () => {
 
     expect(decisions).toEqual(
       expect.arrayContaining(
-        posts.filter((name) => name !== "referenceBlock" && name !== "pasteReferenceMenu"),
+        posts.filter(
+          (name) => name !== "referenceBlock" && name !== "pasteReferenceMenu" && name !== "poll",
+        ),
       ),
     );
   });

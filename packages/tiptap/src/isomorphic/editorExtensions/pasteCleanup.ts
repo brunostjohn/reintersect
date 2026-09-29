@@ -26,6 +26,7 @@ const PROTECTED_NODES_SELECTOR = [
   '[data-type="mention"]',
   '[data-type="externalReference"]',
   '[data-type="referenceBlock"]',
+  '[data-type="poll"]',
   '[data-type="emoji"]',
   '[data-type="customEmoji"]',
   "file",

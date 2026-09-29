@@ -33,4 +33,8 @@ Generated inputs are typed `NonNullable<unknown>`; the output is gitignored, and
 
 ## Tests
 
+The audit also collects catalog references from explicitly listed files outside its UI scan roots.
+These include the dashboard Vite configuration and the worker's poll closure notification, so their
+messages count as used without expanding the literal-copy audit to unrelated worker code.
+
 `pnpm --filter @reintersect/copy test` runs `src/messages.test.ts` (compile behaviour: interpolation, plurals, apostrophes, `{count}` formatting) and `scripts/audit.test.ts` (walker and catalog validation fixtures).

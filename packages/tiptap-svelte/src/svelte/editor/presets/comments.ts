@@ -33,6 +33,7 @@ import {
 import { Image, ImagePlaceholder } from "#svelte/nodes/image/index.ts";
 import { getImageLinkAdapter } from "#svelte/nodes/image/pasteLinks.ts";
 import { getMentionAdapter, Mention } from "#svelte/nodes/mention/index.ts";
+import { Poll } from "#svelte/nodes/poll/extension.ts";
 import { createQuote } from "#svelte/nodes/quote/extension.ts";
 import { ReferenceBlock } from "#svelte/nodes/referenceBlock/extension.ts";
 import { Video, VideoPlaceholder } from "#svelte/nodes/video/index.ts";
@@ -110,6 +111,7 @@ export const getCommentsPreset = (config: CommentsPresetConfig): Extensions => {
 
   return [
     ...getResolutionNotePreset(config, { referenceBlocks: true }),
+    Poll.configure({ contexts }),
     PasteImageLinks.configure({ adapter: getImageLinkAdapter(contexts) }),
     Image.configure({ contexts }),
     VideoMoment.configure({ contexts }),

@@ -18,6 +18,7 @@ import {
   referenceSearchFor,
   referenceSlashCommands,
 } from "#svelte/nodes/externalReference/providers/index.ts";
+import { pollSlashItem } from "#svelte/nodes/poll/slashItem.ts";
 import { SvelteRenderer } from "#svelte/SvelteRenderer.svelte.ts";
 import { blocks } from "./blocks";
 import SlashSuggestion from "./SlashSuggestion.svelte";
@@ -55,6 +56,7 @@ export const SlashCommandExtension = Extension.create<SlashCommandOptions>({
           const availability = { adapter, zero: contexts.has(ZERO_CONTEXT_KEY) };
           const availableItems = [
             ...this.options.items,
+            ...(this.editor.schema.nodes.poll ? [pollSlashItem] : []),
             ...referenceSlashCommands
               .filter((command) => command.available(availability))
               .map(({ item }) => item),

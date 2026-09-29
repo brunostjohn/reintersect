@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import type { VideoMomentAttrs } from "#isomorphic/video/attrs.ts";
 import { Array, Option, Schema } from "effect";
 import { textParagraphNode } from "#isomorphic/contentBuilders.ts";
+import { pollText } from "#isomorphic/poll/attrs.ts";
 import {
   isQuoteNode,
   QUOTE_NODE_TYPE,
@@ -35,6 +36,7 @@ const isEmptyParagraph = (node: JSONContent) =>
 const withoutExcludedNodes = (nodes: readonly JSONContent[]): JSONContent[] =>
   Array.filterMap(nodes, (node) => {
     if (isExcludedQuoteNode(node)) return Option.none();
+    if (node.type === "poll") return Option.some(textParagraphNode(pollText(node.attrs)));
     if (!node.content) return Option.some(node);
 
     const content = withoutExcludedNodes(node.content);

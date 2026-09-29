@@ -2,19 +2,22 @@ import {
   containsSystemMetadataSentinel,
   SYSTEM_METADATA_SENTINEL_REJECTION,
 } from "@reintersect/effect/utils";
-import { getContentStatus } from "@reintersect/tiptap/isomorphic/contentHelpers";
+import { getContentStatus, hasNode } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { JsonContentSchema, TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { Schema } from "effect";
 
-const rejectSystemMetadata = (content: typeof JsonContentSchema.Type) =>
-  containsSystemMetadataSentinel(content) ? SYSTEM_METADATA_SENTINEL_REJECTION : true;
+const userContentIssue = (content: typeof JsonContentSchema.Type) => {
+  if (content.type === "poll" || hasNode(content, "poll"))
+    return "Polls belong in posts or replies";
+  return containsSystemMetadataSentinel(content) ? SYSTEM_METADATA_SENTINEL_REJECTION : true;
+};
 
-export const AgentUserContentSchema = TiptapContentSchema.pipe(Schema.filter(rejectSystemMetadata));
+export const AgentUserContentSchema = TiptapContentSchema.pipe(Schema.filter(userContentIssue));
 
 const attachableContentIssue = (content: typeof JsonContentSchema.Type) => {
   const { hasPlaceholder } = getContentStatus(content);
   if (hasPlaceholder) return "Content has placeholder nodes";
-  return rejectSystemMetadata(content);
+  return userContentIssue(content);
 };
 
 export const AttachableUserContentSchema = JsonContentSchema.pipe(

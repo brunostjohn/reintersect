@@ -1959,6 +1959,9 @@ importers:
       '@reintersect/agent-memory':
         specifier: workspace:*
         version: link:../../packages/agent-memory
+      '@reintersect/copy':
+        specifier: workspace:*
+        version: link:../../packages/copy
       '@reintersect/decisions':
         specifier: workspace:*
         version: link:../../packages/decisions

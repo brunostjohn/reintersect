@@ -43,6 +43,7 @@ import { scheduleActivation } from "#marketing/scheduling";
 import { schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
 import { clampEventArgs } from "#mutations/server/createdAt";
+import { scheduleDocumentPollEffects } from "#mutations/server/documentPolls";
 import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
 import {
   recordPostMentionEvents,
@@ -200,6 +201,8 @@ export const postServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
+      yield* scheduleDocumentPollEffects({ content, postId: id, ctx: { memberId, userId, orgId } });
+
       yield* lockPostMentionParticipants({
         sourcePostId: id,
         content,
@@ -344,9 +347,10 @@ export const postServerMutators = {
       id: Schema.String,
       title: TiptapTitleSchema,
       content: TiptapContentSchema,
+      confirmedRemovedPollIds: Schema.optional(Schema.Array(Schema.String)),
     }),
     Effect.fn("post.edit.server")(function* ({
-      args: { id, title, content },
+      args: { id, title, content, confirmedRemovedPollIds },
       ctx: { memberId, ...restCtx },
     }) {
       const activity = yield* RecentActivity;
@@ -368,7 +372,14 @@ export const postServerMutators = {
       });
 
       yield* postClientMutators.edit.effect({
-        args: { id, title, content },
+        args: { id, title, content, confirmedRemovedPollIds },
+        ctx: { memberId, ...restCtx },
+      });
+
+      yield* scheduleDocumentPollEffects({
+        content,
+        storedContent: stored.content as JSONContent,
+        postId: id,
         ctx: { memberId, ...restCtx },
       });
 

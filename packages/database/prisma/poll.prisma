@@ -1,0 +1,53 @@
+model Poll {
+  id                     String                       @id
+  postId                 String
+  post                   TeamMessageBoardPost         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  commentId              String?
+  comment                TeamMessageBoardPostComment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  createdByMemberId      String
+  author                 Member                       @relation(fields: [createdByMemberId], references: [id], onDelete: Cascade)
+  question               String
+  allowMultiple          Boolean                      @default(false)
+  closesAt               DateTime?
+  closedAt               DateTime?
+  closedByMemberId       String?
+  firstVotedAt           DateTime?
+  closureVersion         Int                          @default(0)
+  notifiedClosureVersion Int                          @default(0)
+  createdAt              DateTime                     @default(now())
+  updatedAt              DateTime                     @updatedAt
+  options                PollOption[]
+  votes                  PollVote[]
+
+  @@index([postId, commentId])
+  @@index([commentId])
+  @@index([createdByMemberId])
+  @@index([closedAt, closesAt])
+}
+
+model PollOption {
+  id       String     @id
+  pollId   String
+  poll     Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  label    String
+  position Int
+  votes    PollVote[]
+
+  @@unique([pollId, id])
+  @@index([pollId, position])
+}
+
+model PollVote {
+  id        String     @id
+  pollId    String
+  poll      Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  optionId  String
+  option    PollOption @relation(fields: [pollId, optionId], references: [pollId, id], onDelete: Cascade)
+  memberId  String
+  member    Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+
+  @@unique([pollId, memberId, optionId])
+  @@index([pollId, optionId])
+  @@index([memberId])
+}

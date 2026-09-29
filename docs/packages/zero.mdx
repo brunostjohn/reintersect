@@ -812,3 +812,25 @@ later replays it. Metadata is never used for identity, workspace scoping, or aut
 Server-originated Zero calls carry the current product through `ServerZeroMutatorRuntime`, which
 also preserves MCP attribution across the independent mutator runtime. Post-commit effects retain
 the mutation product through `defer`.
+
+## Conversation polls
+
+`polls.byId` and `polls.byDocument` return accessible polls with ordered options, named votes, and
+author information. Both scope through the parent post's circle access. The dashboard subscribes
+only while its containing document is active.
+
+The `poll` mutators replace the caller's response, change a deadline, close, or reopen. Caller
+identity comes from Zero context. Management is author-only. The parent post row serializes voting,
+definition edits, deletion, and worker closure; deadline checks read the clock after that lock.
+
+Post and reply create/edit mutators reconcile inline poll definitions in the same transaction as
+the document. Draft nodes become published references only after complete validation. Stale
+embedded deadlines never overwrite the live deadline, and definitions cannot change once any
+vote has committed. Removing a previously voted poll requires its ID in
+`confirmedRemovedPollIds`; the backend queues the existing notification cleanup job after commit.
+Copying a poll generates new poll and option IDs and clears its deadline.
+
+Backend overrides own the committed `poll_created`, `poll_response_changed`, `poll_closed`,
+`poll_reopened`, and `poll_deadline_changed` analytics events. Repeated identical responses and
+repeated closes do not capture duplicate outcomes. Poll text and voter identities are not analytics
+properties. Public API, app stream, direct message, and agent-message authoring reject poll nodes.

@@ -1,0 +1,134 @@
+import { describe, expect, it } from "@effect/vitest";
+import { AgentMemory } from "@reintersect/agent-memory";
+import { PrismaService } from "@reintersect/database";
+import { AnalyticsService, CurrentUser, PosthogService } from "@reintersect/effect/services";
+import { Effect, Layer, Option } from "effect";
+import { vi } from "vitest";
+import { GetConversationLive } from "#ai/tools/getConversation";
+import { ReadConversationLive } from "#ai/tools/readConversation";
+import { gatherDecisionConversation } from "#decisions/gather";
+import { memberActorRow } from "#testFixtures/actors";
+import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
+
+const attrs = {
+  id: "poll-1",
+  question: "Which day?",
+  options: [
+    { id: "monday", label: "Monday" },
+    { id: "tuesday", label: "Tuesday" },
+  ],
+  allowMultiple: false,
+  closesAt: null,
+  published: true,
+};
+const author = memberActorRow({
+  id: "member-1",
+  user: { name: "Ada Lovelace", firstName: "Ada", lastName: "Lovelace" },
+});
+const post = {
+  id: "post-1",
+  teamId: "team-1",
+  title: {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "Launch" }] }],
+  },
+  content: { type: "doc", content: [{ type: "poll", attrs }] },
+  author,
+  createdAt: new Date("2026-09-01T12:00:00Z"),
+  reactions: [],
+  team: { id: "team-1", orgId: "org-1", slug: "launch", name: "Launch", emoji: "🚀" },
+  currentDecision: null,
+  commentCount: 1,
+  appStreamId: null,
+  comments: [{ id: "reply-1", createdAt: new Date("2026-09-01T12:01:00Z") }],
+};
+const reply = {
+  id: "reply-1",
+  postId: "post-1",
+  content: { type: "doc", content: [{ type: "poll", attrs: { ...attrs, id: "poll-2" } }] },
+  author,
+  createdAt: new Date("2026-09-01T12:01:00Z"),
+  reactions: [],
+  repliesToId: null,
+};
+const polls = ["poll-1", "poll-2"].map((id) => ({
+  ...attrs,
+  id,
+  postId: "post-1",
+  commentId: id === "poll-2" ? "reply-1" : null,
+  closedAt: null,
+  votes: [
+    {
+      optionId: "monday",
+      memberId: "member-1",
+      member: {
+        id: "member-1",
+        user: { name: "Ada Lovelace", firstName: "Ada", lastName: "Lovelace" },
+      },
+    },
+  ],
+}));
+const fixture = () => {
+  const findPolls = vi.fn(() => Effect.succeed(polls));
+  const layer = Layer.mergeAll(
+    Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
+    MemorySchedulingNoop,
+    Layer.succeed(AnalyticsService, {
+      forSubject: () => ({ capture: () => Effect.void }),
+    } as never),
+    Layer.succeed(PosthogService, { isFeatureEnabled: () => Effect.succeed(false) } as never),
+    Layer.succeed(AgentMemory, {} as never),
+    Layer.succeed(PrismaService, {
+      poll: { findMany: findPolls },
+      member: { findMany: () => Effect.succeed([{ id: "member-1", user: author.member?.user }]) },
+      memberAgentConversation: { findFirst: () => Effect.succeed(null) },
+      teamMessageBoardPost: {
+        findUnique: () => Effect.succeed(post),
+        findFirst: () => Effect.succeed(post),
+      },
+      teamMessageBoardPostComment: { findMany: () => Effect.succeed([reply]) },
+      postLink: { findMany: () => Effect.succeed([]) },
+      postResource: { findMany: () => Effect.succeed([]) },
+    } as never),
+  );
+  return { layer, findPolls };
+};
+
+describe("poll results in conversation consumers", () => {
+  it.effect("hydrates post and reply results in both conversation reading tools", () => {
+    const { layer } = fixture();
+    return Effect.gen(function* () {
+      const conversation = yield* GetConversationLive({ conversationId: "post-1" });
+      expect(conversation.content).toContain("Monday: 1 votes (100% of respondents): Ada Lovelace");
+      expect(conversation.replies?.[0]?.content).toContain("poll poll-2");
+      const window = yield* ReadConversationLive({ conversationId: "post-1" });
+      expect(window.messages[0]?.text).toContain("poll poll-1");
+      expect(window.messages[1]?.text).toContain("poll poll-2");
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect(
+    "freezes the gathered Decision evidence while later reads reflect changed votes",
+    () => {
+      const { layer, findPolls } = fixture();
+      return Effect.gen(function* () {
+        const gathered = yield* gatherDecisionConversation({
+          post: post as never,
+          comments: [reply as never],
+          anchorReplyId: Option.none(),
+          resolutionNote: Option.none(),
+          requestedByMemberId: "member-1",
+          referenceTime: "2026-09-01T13:00:00Z",
+          timezone: "UTC",
+        });
+        const snapshot = JSON.stringify(gathered);
+        expect(snapshot).toContain("Monday: 1 votes");
+        expect(snapshot).toContain("poll poll-2");
+        findPolls.mockReturnValue(Effect.succeed(polls.map((poll) => ({ ...poll, votes: [] }))));
+        const current = yield* GetConversationLive({ conversationId: "post-1" });
+        expect(current.content).toContain("Monday: 0 votes");
+        expect(JSON.stringify(gathered)).toBe(snapshot);
+      }).pipe(Effect.provide(layer));
+    },
+  );
+});

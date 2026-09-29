@@ -712,3 +712,39 @@ Known limits:
   DM send/read/reaction writes a heap tuple, WAL, and a logical-replication update for one of the
   most widely synced rows in the org, and all of one member's conversations serialize on that
   single row. If DM-send latency or CVR-flush storms resurface, this is the first place to look.
+
+## Conversation polls
+
+`poll.prisma` owns `Poll`, `PollOption`, and `PollVote`. A poll belongs to one post and optionally
+one reply; deleting either parent cascades to its poll data. Options retain their author-defined
+`position`. A composite foreign key prevents a vote from referring to an option in another poll,
+and `(pollId, memberId, optionId)` is unique.
+
+`firstVotedAt` locks the question, options, order, and single/multiple-choice setting while the
+poll has at least one vote. `poll.setResponse` sets it when a vote exists and clears it once every
+vote is withdrawn, under the same post row lock that definition edits take, so the author can edit
+the wording again and a concurrent vote cannot slip past a cleared lock. Removing a poll asks for
+confirmation only while `firstVotedAt` is set. `closesAt` is the optional UTC deadline; `closedAt`
+and `closedByMemberId` record closure. `closureVersion` advances on each close and
+`notifiedClosureVersion` tracks the closure whose inbox rows have been committed. Reopening retains
+votes and the wording lock. The additive migration is `20261009130000_interactive_polls`.
+
+### Local poll playground
+
+Run `pnpm stack exec -- pnpm --filter @reintersect/database db:seed:polls` after the ordinary local
+seed. The CLI requires matching `DATABASE_URL` and `STACK_DATABASE_URL` values on a loopback
+Postgres endpoint. It adds a private **Poll playground** circle at `/circles/poll-playground` in
+the seeded Reintersect workspace, with Bruno as owner and Bruno's second account, Fabia, and Austin
+as members.
+
+Twelve numbered posts cover unanswered single and multiple choice, named responses, a sole vote
+whose withdrawal unlocks the wording, manual closure with and without votes, an expired deadline,
+reopening, a future deadline, twenty long options, and two Fabia-owned polls. The first post also
+contains Bruno's reply and nested reply polls. Two Bruno post drafts cover incomplete and complete
+authoring. Loading, failures, pending mutations, and offline interactions belong in Storybook or
+browser tests rather than persisted records.
+
+All fixture IDs start with `pollplay`. Existing post, reply, poll, vote, draft, and membership data
+is preserved; rerunning only adds missing fixture parents and refreshes feed/reply materialization
+and counts. The seed neither resets the database nor invokes normal seeding. Closed examples have
+matching closure and notification versions, so adding them does not send closure notifications.

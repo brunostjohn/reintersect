@@ -53,7 +53,10 @@ export const SCAN_ROOTS: ReadonlyArray<ScanRoot> = [
   ]),
 ];
 
-export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = ["apps/dashboard/vite.config.ts"];
+export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [
+  "apps/dashboard/vite.config.ts",
+  "apps/background-jobs/src/notifications/pollClosed.ts",
+];
 
 export const isScanned = (root: ScanRoot, relative: string) =>
   (relative.endsWith(".svelte") || relative.endsWith(".ts")) &&

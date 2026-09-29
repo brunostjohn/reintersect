@@ -1,29 +1,35 @@
 <script lang="ts">
+  import type { JSONContent } from "@tiptap/core";
   import Paperclip from "@lucide/svelte/icons/paperclip";
   import { m } from "@reintersect/copy/messages";
+  import { getPolls } from "@reintersect/tiptap/isomorphic";
   import {
     createTiptap,
     getContentStatus,
     Tiptap,
     trimJsonContent,
   } from "@reintersect/tiptap-svelte";
-  import { Button, cn } from "@reintersect/ui";
-  import { mutators } from "@reintersect/zero";
+  import { AlertDialog, Button, cn } from "@reintersect/ui";
+  import { mutators, queries } from "@reintersect/zero";
   import { createHotkeysAttachment } from "@tanstack/svelte-hotkeys";
   import { useDebounce } from "runed";
-  import { useRowSync, useZero } from "$lib/components/zero";
+  import { useRowSync, useZeroMutation, useZeroQuery } from "$lib/components/zero";
   import { editDrafts } from "$lib/stores/editDrafts.svelte";
-  import { standardErrorHandlerFactory } from "$lib/utils";
 
   interface Props {
     commentId: string;
+    postId: string;
+    originalContent: JSONContent;
     editKey: string;
     class?: string;
   }
 
-  const { commentId, editKey, class: className }: Props = $props();
+  const { commentId, postId, originalContent, editKey, class: className }: Props = $props();
 
-  const z = useZero();
+  const polls = useZeroQuery(() => queries.polls.byDocument({ postId, commentId }));
+  const originallyHadPolls = $derived(getPolls(originalContent).length > 0);
+  const awaitingPolls = $derived(originallyHadPolls && !polls.complete);
+  let confirmRemoval = $state(false);
   const rowSync = useRowSync();
 
   // svelte-ignore state_referenced_locally -- this prop identifies the row to refresh at initialization
@@ -43,29 +49,38 @@
     tiptap.editor.commands.attachFile();
   };
 
-  const handleConfirm = async () => {
+  const edit = useZeroMutation(() => ({
+    mutator: mutators.comment.edit,
+    settlement: "authoritative",
+    errorMessage: m.circles_edit_comment_failed(),
+    onSuccess: () => {
+      editDrafts.confirm(editKey);
+      rowSync?.refresh(commentId);
+    },
+  }));
+
+  const handleConfirm = (removalConfirmed = false) => {
+    if (edit.isPending || awaitingPolls) return;
     const trimmed = trimJsonContent(tiptap.getJSON());
     if (trimmed.content?.length === 0) return;
 
     const { ready } = getContentStatus(trimmed);
     if (!ready) return;
 
-    const { client, server } = z.mutate(mutators.comment.edit({ id: commentId, content: trimmed }));
-
-    try {
-      await client;
-    } catch (e) {
-      standardErrorHandlerFactory(m.circles_edit_comment_failed())(e);
+    const retainedPolls = new Set(getPolls(trimmed).map((poll) => poll.id));
+    const confirmedRemovedPollIds = (polls.current ?? [])
+      .filter((poll) => !retainedPolls.has(poll.id) && poll.firstVotedAt !== null)
+      .map((poll) => poll.id);
+    if (confirmedRemovedPollIds.length > 0 && !removalConfirmed) {
+      confirmRemoval = true;
       return;
     }
-    void server
-      .then(() => rowSync?.refresh(commentId))
-      .catch(standardErrorHandlerFactory(m.circles_edit_comment_failed()));
-
-    editDrafts.confirm(editKey);
+    confirmRemoval = false;
+    void edit.mutate({ id: commentId, content: trimmed, confirmedRemovedPollIds });
   };
 
   const handleCancel = () => {
+    if (edit.isPending) return;
     editDrafts.cancel(editKey);
   };
 
@@ -85,7 +100,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class={cn("w-full", className)} {@attach editHotkeys} {@attach tiptap.scrollTarget}>
-  <div class="w-full overflow-hidden">
+  <div class="w-full overflow-hidden" inert={edit.isPending}>
     <Tiptap controller={tiptap} fuckYourPadding />
   </div>
   <div class="flex items-center gap-2 pt-1">
@@ -93,6 +108,7 @@
       variant="ghost"
       class="size-8 rounded-full text-muted-foreground hover:text-primary md:size-7"
       size="icon"
+      disabled={edit.isPending}
       onclick={handleAttachFile}
     >
       <Paperclip class="size-4 md:size-4" />
@@ -102,15 +118,34 @@
         variant="outline"
         size="sm"
         class="h-8 bg-transparent text-sm md:h-7"
+        disabled={edit.isPending}
         onclick={handleCancel}
         >{m.common_actions_cancel()}</Button
       >
       <Button
         size="sm"
         class="h-8 border border-brand-500 bg-brand-600 text-sm text-white hover:border-brand-600 hover:bg-brand-700 md:h-7"
+        disabled={edit.isPending || awaitingPolls}
         onclick={() => handleConfirm()}
         >{m.common_actions_save()}</Button
       >
     </div>
   </div>
 </div>
+
+<AlertDialog.Root bind:open={confirmRemoval}>
+  <AlertDialog.Content>
+    <AlertDialog.Header>
+      <AlertDialog.Title>{m.editor_poll_remove_title()}</AlertDialog.Title>
+      <AlertDialog.Description>{m.editor_poll_delete_confirmation()}</AlertDialog.Description>
+    </AlertDialog.Header>
+    <AlertDialog.Footer>
+      <AlertDialog.Cancel>{m.common_actions_cancel()}</AlertDialog.Cancel>
+      <AlertDialog.Action
+        class="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+        onclick={() => void handleConfirm(true)}
+        >{m.editor_poll_remove_save()}</AlertDialog.Action
+      >
+    </AlertDialog.Footer>
+  </AlertDialog.Content>
+</AlertDialog.Root>

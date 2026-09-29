@@ -43,7 +43,7 @@ The root exports `components`, `hooks`, `utils`, and `copyTextToClipboard`.
 
 ### Component groups
 
-`src/lib/components/ui/index.ts` exports primitives such as Accordion, Alert, AlertDialog, AsyncActionButton, Avatar, Badge, BlobatarAvatar, Button, Calendar, Card, Chart, Command, Dialog, Drawer, Dropdown, FacehashAvatar, Form, Input, Popover, ProgressiveBlur, ReintersectMark, ReintersectMarkAvatar, Select, Sidebar, Table, Tabs, Textarea, Toaster, Tooltip, `cn`, and `mergeProps`.
+`src/lib/components/ui/index.ts` exports primitives such as Accordion, Alert, AlertDialog, AsyncActionButton, Avatar, Badge, BlobatarAvatar, Button, Calendar, Card, Chart, Command, DateTimePicker, Dialog, Drawer, Dropdown, FacehashAvatar, Form, Input, Popover, ProgressiveBlur, ReintersectMark, ReintersectMarkAvatar, Select, Sidebar, Table, Tabs, Textarea, Toaster, Tooltip, `cn`, and `mergeProps`.
 
 `Tooltip.Content` uses an opaque black surface with white text in both themes. Tooltip callers
 should keep that surface rather than applying glass, background-opacity, or backdrop-filter overrides.
@@ -68,6 +68,17 @@ paragraphs or labels; both variants share shimmer timing and skeleton-group visi
 `ReintersectMark` is the product mark on its own, without the wordmark, drawn from `docs/logo/dark.svg`. Every dot fills with `currentColor` at full opacity, dropping the artwork's three shading tones so all ten dots read as one colour. It follows the surrounding text colour in both themes and never carries violet. It takes only `class`, keeps the artwork's aspect ratio through its `viewBox`, has no intrinsic size, and is always `aria-hidden`.
 
 `ReintersectMarkAvatar` puts that mark on a full-round `bg-muted` disc in `text-foreground`, at 62% of the disc's height. Size it with a class such as `size-6`. Pass `label` (from the message catalog) when the avatar is the only thing naming Reintersect: the disc then has `role="img"` and that `aria-label`. Without `label` it is `aria-hidden`, for places where a visible name sits beside it. It is how Reintersect appears as a participant, for example on its replies and in mention suggestions, and `packages/tiptap-svelte` can use it because it lives here rather than in the dashboard.
+
+### Date and time picker
+
+`DateTimePicker` pairs a date button, which opens the shared `Calendar` in a compact menu popover
+and closes on pick, with an inline bits-ui `DateField` that renders only its hour, minute, and
+day-period segments. It is controlled: pass `value: Date | null` and `onValueChange`, plus
+`datePlaceholder` and `timeLabel` copy from the caller. `minDate` disables earlier days, and a
+first date pick uses `defaultHour` (17) until a time is chosen. The time field stays disabled
+until a date exists. Clearing belongs to the caller. The popover content carries
+`data-date-time-picker`, so a caller that validates on focus leaving its own subtree can treat
+focus moving into the portaled calendar as staying inside.
 
 ### Context-aware dropdown context menus
 

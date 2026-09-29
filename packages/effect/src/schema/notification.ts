@@ -16,6 +16,7 @@ export const NotificationAnalyticsTypeSchema = Schema.Literal(
   "person-mentioned-in-comment",
   "new-post-activity",
   "post-decided",
+  "poll-closed",
   "new-post-reply",
   "new-post-subreply",
   "unknown",

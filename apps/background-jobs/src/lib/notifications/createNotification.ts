@@ -12,6 +12,7 @@ export const createNotification = <
   Errors,
   Dependencies extends LayersProvidedByMainLive,
   AfterCreateDependencies = never,
+  AlertDependencies extends LayersProvidedByMainLive = never,
 >({
   id,
   payload: payloadSchema,
@@ -27,7 +28,8 @@ export const createNotification = <
   MembersDependencies,
   Errors,
   Dependencies,
-  AfterCreateDependencies
+  AfterCreateDependencies,
+  AlertDependencies
 >) =>
   ({
     id,
@@ -65,7 +67,10 @@ export const createNotification = <
         });
         return;
       }
-      const created = yield* createNotifications(members, notificationWithType, { alertMemberIds });
+      const created = yield* createNotifications(members, notificationWithType, {
+        alertMemberIds,
+        deferDelivery: context.deferDelivery,
+      });
 
       yield* runNotificationFollowUp({
         afterCreate,
@@ -74,6 +79,8 @@ export const createNotification = <
         payload,
         rows: created,
       });
+
+      return created;
     }),
     isJob: (jobId: string) => jobId.startsWith(id),
     parsePayload: (payloadUnknown: unknown) =>

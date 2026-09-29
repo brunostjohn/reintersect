@@ -40,7 +40,7 @@ const inspectNode = Effect.fn("appStreams.document.inspectNode")(function* (
 ) {
   const { type } = occurrence.node;
 
-  if (typeof type === "string" && HashSet.has(UNSUPPORTED_NODE_TYPES, type)) {
+  if (type === "poll" || (typeof type === "string" && HashSet.has(UNSUPPORTED_NODE_TYPES, type))) {
     return yield* new AppStreamInvalidPayloadError({ reason: "unsupported-node" });
   }
 

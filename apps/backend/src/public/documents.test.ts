@@ -59,6 +59,34 @@ const videoDocument = (id: string) =>
 const TestLayer = createServerTestLayer({ seed: true });
 
 describe("public reply document preparation", () => {
+  it.effect("rejects authoring polls through the public API", () =>
+    Effect.gen(function* () {
+      const error = yield* prepareReplyDocument(
+        {
+          type: "doc",
+          content: [
+            {
+              type: "poll",
+              attrs: {
+                id: "poll",
+                question: "Day?",
+                options: [
+                  { id: "a", label: "Monday" },
+                  { id: "b", label: "Tuesday" },
+                ],
+                allowMultiple: false,
+                closesAt: null,
+                published: false,
+              },
+            },
+          ],
+        },
+        { principal },
+      ).pipe(Effect.flip);
+      expect(error).toMatchObject({ reason: "unsupported" });
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
   it.effect("normalizes supported emoji before persistence", () =>
     Effect.gen(function* () {
       const document: ReintersectDocument = {

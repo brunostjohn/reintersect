@@ -46,10 +46,25 @@ Notification definitions are registered in `apps/background-jobs/src/notificatio
 | `NewDirectMessageNotification` | Ephemeral stream/Web Push alert for the other DM participant. |
 | `PersonMentionedInPostNotification` | Person mentioned in a newly created post. |
 | `PersonMentionedInCommentNotification` | Person mentioned in a newly created reply. |
+| `PollClosedNotification` | `poll-closed`: the author and current voters when a poll closes, excluding a manual closer. |
 | `PostActivityNotification` | Top-level and nested replies, grouped by post in durable episodes. |
 | `AgentConversationInitiatedNotification` | The agent opened a conversation for the member. |
 
 The `Notifications` service in `apps/background-jobs/src/exports/services/notifications.ts` enqueues jobs on `background-jobs#{notifications}`. Realtime fanout publishes through Redis channels shaped as `reintersect::notifications::{memberId}`.
+
+## Poll closure notifications
+
+`poll-closed` is an ordinary durable notification keyed by poll, closure version, and recipient.
+Recipients must remain active circle members and respect circle, post, and reply-thread mutes. The
+worker checks current closure state under the same post lock used by voting and poll management,
+then creates inbox rows transactionally before realtime and Web Push delivery. Scheduled closure
+notifies the author; manual closure excludes its actor. Reopening permits a new closure notification
+while keeping earlier delivered notifications as history.
+
+Delete keys include `NotificationKeys.poll(pollId)`, the containing post and circle, and the reply
+when applicable. Removing any owning content cleans those inbox rows. The read key is the post.
+The existing post/reply permalink carries `?poll=<pollId>` before its reply hash so the dashboard
+can focus the matching block. No new transport envelope or Push payload type is required.
 
 ## Agent opened conversations
 

@@ -29,7 +29,7 @@ const inspectNode = Effect.fn("reintersectApi.document.inspectNode")(function* (
 
   if (node.type === "emoji") yield* inspectEmoji(occurrence);
 
-  if (node.type === "customEmoji") {
+  if (node.type === "customEmoji" || node.type === "poll") {
     return yield* invalidDocument(path, "unsupported");
   }
 

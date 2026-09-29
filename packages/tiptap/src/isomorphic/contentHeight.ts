@@ -1,12 +1,13 @@
 import type { JSONContent } from "@tiptap/core";
 import { filePreviewKind } from "@reintersect/effect/types/filePreviewKind";
-import { Either, Match, Option, Predicate } from "effect";
+import { Either, Match, Option, Predicate, Schema } from "effect";
 import {
   AGENT_BLOCK,
   type AgentBlockKind,
   decodeAgentBlockAttrs,
 } from "#isomorphic/agentBlock/attrs.ts";
 import { CODE_BLOCK_COLLAPSE_LINES } from "#isomorphic/codeBlock/languages.ts";
+import { PollAttrsSchema } from "#isomorphic/poll/attrs.ts";
 import {
   parseAspectRatio,
   VIDEO_MAX_HEIGHT,
@@ -191,6 +192,21 @@ export const estimateBlockHeight = (
       return REFERENCE_BLOCK_HEIGHT;
     case AGENT_BLOCK:
       return agentBlockBodyHeight(node) + (first ? 0 : AGENT_BLOCK_GAP);
+    case "poll":
+      return Option.match(Schema.decodeUnknownOption(PollAttrsSchema)(node.attrs), {
+        onNone: () => 180,
+        onSome: ({ question, options }) => {
+          const charsPerLine = Math.max(1, Math.floor((regime.widthPx - 48) / 8));
+          const questionHeight = Math.max(1, Math.ceil(question.length / charsPerLine)) * 24;
+          const optionsHeight = options.reduce(
+            (total, { label }) =>
+              total + Math.max(1, Math.ceil(label.length / charsPerLine)) * 22 + 20,
+            0,
+          );
+
+          return 72 + questionHeight + optionsHeight;
+        },
+      });
     case "image":
     case "imagePlaceholder": {
       const width = Math.round(Number(node.attrs?.width)) || MIN_IMAGE_WIDTH;

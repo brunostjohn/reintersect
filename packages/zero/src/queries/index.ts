@@ -20,6 +20,7 @@ import { notificationQueries } from "#queries/notifications";
 import { orgQueries } from "#queries/orgs";
 import { panelTabQueries } from "#queries/panelTabs";
 import { personQueries } from "#queries/people";
+import { pollQueries } from "#queries/polls";
 import { postDraftQueries } from "#queries/postDrafts";
 import { postQueries } from "#queries/posts";
 import { referenceContextQueries } from "#queries/referenceContexts";
@@ -46,6 +47,7 @@ export const queries = defineQueries({
   people: personQueries,
   postDrafts: postDraftQueries,
   posts: postQueries,
+  polls: pollQueries,
   referenceContexts: referenceContextQueries,
   searches: mySearches,
   searchHistory: mySearchHistory,

@@ -16,6 +16,7 @@ import {
   videoText,
 } from "@reintersect/tiptap/isomorphic";
 import { Option, Schema } from "effect";
+import { canonicalizePolls } from "#svelte/nodes/poll/clipboard.ts";
 import { isElementNode, isTextNode } from "./dom";
 import { quoteProvenanceFromRange } from "./quoteProvenance";
 import { normalizeMentionRange } from "./selectionNormalizer";
@@ -375,6 +376,7 @@ export const buildClipboardPayload = ({
   // icons, and labels. Replace any selected live subtree with the same minimal
   // markup emitted by the editor extension so partial selections cannot leak UI
   // chrome or paste as an image plus unstructured text.
+  const hasPolls = canonicalizePolls(root);
   const hasMentions = canonicalizeMentions(root);
   const hasBlocks = canonicalizeReferenceBlocks(root);
   const hasReferences = canonicalizeExternalReferences(root) || hasBlocks;
@@ -397,7 +399,7 @@ export const buildClipboardPayload = ({
   return {
     html: root.outerHTML,
     text:
-      hasMentions || hasReferences || hasCustomEmoji || hasVideos || hasVideoMoments
+      hasMentions || hasReferences || hasCustomEmoji || hasVideos || hasVideoMoments || hasPolls
         ? serializeCanonicalText(root)
         : plainText || (root.textContent ?? ""),
   };

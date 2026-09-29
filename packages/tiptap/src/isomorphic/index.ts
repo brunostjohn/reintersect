@@ -17,6 +17,7 @@ export * from "./memoExtension";
 export * from "./mention";
 export * from "./nodes";
 export * from "./plainText";
+export * from "./poll";
 export * from "./provenance";
 export * from "./quote";
 export * from "./safeLink";

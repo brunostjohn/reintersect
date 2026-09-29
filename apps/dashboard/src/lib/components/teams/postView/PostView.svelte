@@ -308,7 +308,12 @@
         </div>
 
         {#if isEditing}
-          <EditPostEditor postId={post.id} {titleEditKey} {contentEditKey} />
+          <EditPostEditor
+            originalContent={post.content as JSONContent}
+            postId={post.id}
+            {titleEditKey}
+            {contentEditKey}
+          />
         {:else}
           <div bind:this={titleRef}>
             <MaybeStaticContent

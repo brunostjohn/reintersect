@@ -1,4 +1,5 @@
 import type { CreatedNotificationRow, Notification as NotificationContent } from "./types";
+import { createHash } from "node:crypto";
 import { PrismaService } from "@reintersect/database";
 import {
   type NotificationDeliveryEncoded,
@@ -157,12 +158,13 @@ export const publishNotifications = Effect.fn("notifications.publishNotification
 
 interface CreateNotificationsOptions {
   alertMemberIds?: ReadonlyArray<string>;
+  deferDelivery?: boolean;
 }
 
 export const createNotifications = Effect.fn("notifications.createNotifications")(function* (
   memberIds: string[],
   { notificationType, ...content }: NotificationContent & { notificationType: string },
-  { alertMemberIds = memberIds }: CreateNotificationsOptions = {},
+  { alertMemberIds = memberIds, deferDelivery = false }: CreateNotificationsOptions = {},
 ) {
   const db = yield* PrismaService;
 
@@ -170,26 +172,46 @@ export const createNotifications = Effect.fn("notifications.createNotifications"
     data: pipe(
       memberIds,
       Array.map((memberId) => ({
+        ...(content.deduplicationKey === undefined
+          ? {}
+          : {
+              id: createHash("sha256")
+                .update(JSON.stringify([content.deduplicationKey, memberId]))
+                .digest("hex"),
+            }),
         ...notificationContentFields(content),
         memberId,
         notificationType,
       })),
     ),
+    ...(content.deduplicationKey === undefined ? {} : { skipDuplicates: true }),
   });
-  yield* captureCreatedNotifications(notifications);
 
-  const alertMemberIdSet = HashSet.fromIterable(alertMemberIds);
-  const alertNotifications = pipe(
-    notifications,
-    Array.filter(({ memberId }) => HashSet.has(alertMemberIdSet, memberId)),
+  yield* deliverCreatedNotifications(notifications, alertMemberIds).pipe(
+    Effect.unless(() => deferDelivery),
   );
-
-  if (alertNotifications.length === 0) return notifications;
-
-  const alertDeliveries = yield* createNotificationDeliveries(alertNotifications);
-
-  yield* publishNotifications(alertDeliveries);
-  yield* sendNewNotificationPushes(alertDeliveries);
 
   return notifications;
 });
+
+export const deliverCreatedNotifications = Effect.fn("notifications.deliverCreatedNotifications")(
+  function* (
+    notifications: ReadonlyArray<NotificationEncoded>,
+    alertMemberIds: ReadonlyArray<string>,
+  ) {
+    yield* captureCreatedNotifications(notifications);
+
+    const alertMemberIdSet = HashSet.fromIterable(alertMemberIds);
+    const alertNotifications = pipe(
+      notifications,
+      Array.filter(({ memberId }) => HashSet.has(alertMemberIdSet, memberId)),
+    );
+
+    if (alertNotifications.length === 0) return;
+
+    const alertDeliveries = yield* createNotificationDeliveries(alertNotifications);
+
+    yield* publishNotifications(alertDeliveries);
+    yield* sendNewNotificationPushes(alertDeliveries);
+  },
+);

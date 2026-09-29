@@ -5,6 +5,7 @@ import { AGENT_BLOCK, decodeAgentBlockAttrs } from "#isomorphic/agentBlock/attrs
 import { decodeCustomEmojiAttrs } from "#isomorphic/customEmoji/attrs.ts";
 import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attrs.ts";
 import { decodeMentionAttrs } from "#isomorphic/mention/attrs.ts";
+import { hasIncompletePoll, PublishedPollAttrsSchema } from "#isomorphic/poll/index.ts";
 import { decodeProvenanceAttrs } from "#isomorphic/provenance/attrs.ts";
 import { decodeQuoteAttrs } from "#isomorphic/quote/attrs.ts";
 import { hasQuotedMediaNodes } from "#isomorphic/quote/content.ts";
@@ -30,6 +31,7 @@ const NODE_ATTRS_DECODERS = HashMap.fromIterable<
   ["externalReference", decodeExternalReferenceAttrs],
   ["referenceBlock", decodeExternalReferenceAttrs],
   [AGENT_BLOCK, decodeAgentBlockAttrs],
+  ["poll", Schema.decodeUnknownEither(PublishedPollAttrsSchema)],
   ["customEmoji", decodeCustomEmojiAttrs],
   ["video", Schema.decodeUnknownEither(VideoAttrsSchema)],
   ["videoMoment", Schema.decodeUnknownEither(VideoMomentAttrsSchema)],
@@ -62,6 +64,7 @@ const quoteIssues = (
     ? [
         ...attrsIssues(decodeQuoteAttrs(node.attrs), [...path, "attrs"]),
         ...(hasNode(node, "quote") ? [{ path, message: "Quotes cannot be nested" }] : []),
+        ...(hasNode(node, "poll") ? [{ path, message: "Quotes cannot contain live polls" }] : []),
         ...(hasQuotedMediaNodes(node)
           ? [{ path, message: "Quotes cannot contain files or images" }]
           : []),
@@ -92,6 +95,7 @@ const contentStatusIssue = (content: JSONContent) => {
   const { isEmpty, hasPlaceholder } = getContentStatus(content);
   if (isEmpty) return "Content is empty";
   if (hasPlaceholder) return "Content has placeholder nodes";
+  if (hasIncompletePoll(content)) return "Content has incomplete polls";
   return true;
 };
 
@@ -137,7 +141,8 @@ export const validateTiptapDocument = Effect.fn("tiptap.validateDocument")((inpu
 
 export const TiptapTitleSchema: Schema.Schema<JSONContent> = TiptapContentSchema.pipe(
   Schema.filter((content) =>
-    hasNode(content, ["mention", "externalReference", "referenceBlock"])
+    content.type === "poll" ||
+    hasNode(content, ["mention", "externalReference", "referenceBlock", "poll"])
       ? "Mentions are not allowed in post titles"
       : true,
   ),

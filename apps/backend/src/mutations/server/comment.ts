@@ -34,6 +34,7 @@ import { scheduleCommentSync, schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
 import { scheduleTopCommentersRecomputation } from "#mutations/server/comment.utils";
 import { clampEventArgs } from "#mutations/server/createdAt";
+import { scheduleDocumentPollEffects } from "#mutations/server/documentPolls";
 import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
 import { recordPostMentionEvents } from "#mutations/server/postMentions";
 import { validateQuotes } from "#mutations/server/quoteValidation";
@@ -231,6 +232,13 @@ export const commentServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
+      yield* scheduleDocumentPollEffects({
+        content,
+        postId,
+        commentId: id,
+        ctx: { memberId, userId, orgId },
+      });
+
       yield* recordPostMentionEvents({
         sourcePostId: postId,
         sourceCommentId: id,
@@ -370,9 +378,10 @@ export const commentServerMutators = {
     Schema.Struct({
       id: Cuid2Schema,
       content: TiptapContentSchema,
+      confirmedRemovedPollIds: Schema.optional(Schema.Array(Schema.String)),
     }),
     Effect.fn("comment.edit.server")(function* ({
-      args: { id, content },
+      args: { id, content, confirmedRemovedPollIds },
       ctx: { memberId, ...restCtx },
     }) {
       const activity = yield* RecentActivity;
@@ -397,7 +406,15 @@ export const commentServerMutators = {
       });
 
       yield* commentClientMutators.edit.effect({
-        args: { id, content },
+        args: { id, content, confirmedRemovedPollIds },
+        ctx: { memberId, ...restCtx },
+      });
+
+      yield* scheduleDocumentPollEffects({
+        content,
+        storedContent: comment.content as JSONContent,
+        postId: comment.postId,
+        commentId: id,
         ctx: { memberId, ...restCtx },
       });
 
