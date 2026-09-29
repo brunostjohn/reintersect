@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { MemoryRepositoryAccess } from "@reintersect/agent-memory";
+import { MemoryRepositoryAccess, RepositoryAccessUnavailable } from "@reintersect/agent-memory";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
@@ -36,6 +36,23 @@ describe("resolveRepositoryArgument", () => {
   it.effect("falls back to the explicit id when the name is unknown", () =>
     Effect.gen(function* () {
       const lookup = vi.fn(() => Effect.succeedNone);
+
+      const resolved = yield* resolveRepositoryArgument({
+        repository: "someone/else",
+        repositoryId: "551100",
+      }).pipe(Effect.provide(withAccess(lookup)));
+
+      expect(resolved).toBe("551100");
+    }),
+  );
+
+  it.effect("keeps the explicit id when repository name lookup is unavailable", () =>
+    Effect.gen(function* () {
+      const lookup = vi.fn(() =>
+        Effect.fail(
+          new RepositoryAccessUnavailable({ message: "Repository access is unavailable." }),
+        ),
+      );
 
       const resolved = yield* resolveRepositoryArgument({
         repository: "someone/else",

@@ -11,6 +11,7 @@ import { InvocationStatus } from "@reintersect/effect/ai";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
 import { redactSecrets } from "@reintersect/effect/utils";
 import { Array, Effect, Option, pipe, Schema } from "effect";
+import { CodingSessionScopeChanged } from "#mcp/tools/codingRecall";
 import { BRANCH_MAX_CHARS, CodingAgentHost } from "#mcp/tools/codingSession";
 
 const HOST_SESSION_ID_MAX_CHARS = 128;
@@ -55,6 +56,10 @@ export const IngestCodingSession = Tool.make("IngestCodingSession", {
     branch: Schema.optional(
       Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(BRANCH_MAX_CHARS)),
     ).annotations({ description: "The git branch checked out for this session." }),
+    scopeKey: Schema.optional(Schema.String.pipe(Schema.maxLength(256))).annotations({
+      description:
+        "The authenticated scope key returned by RecallForCodingSession when these events were captured. A mismatch rejects the upload.",
+    }),
     events: Schema.propertySignature(
       Schema.Array(CodingSessionEvent).pipe(Schema.minItems(1), Schema.maxItems(EVENTS_MAX)),
     ).annotations({
@@ -101,12 +106,20 @@ export const IngestCodingSessionLive = Effect.fn("mcp.IngestCodingSessionLive")(
   host,
   hostSessionId,
   repository,
+  scopeKey,
 }: Tool.Parameters<typeof IngestCodingSession>): EffectToolFn<typeof IngestCodingSession> {
   const db = yield* PrismaService;
   const user = yield* CurrentUser;
   const access = yield* MemoryRepositoryAccess;
   const analytics = yield* AnalyticsService;
   const scheduling = yield* MemoryScheduling;
+
+  if (scopeKey !== undefined && scopeKey !== `${user.orgId}:${user.memberId}`) {
+    return yield* new CodingSessionScopeChanged({
+      message:
+        "The workspace or account changed. These captured events remain bound to their original scope.",
+    });
+  }
 
   const repositoryId = yield* Option.match(Option.fromNullable(repository), {
     onNone: () => Effect.succeedNone,

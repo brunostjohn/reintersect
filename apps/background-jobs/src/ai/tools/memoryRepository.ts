@@ -30,7 +30,8 @@ export const resolveRepositoryArgument = Effect.fn("ai.memoryRepository.resolve"
 
   if (fullName === undefined) return explicitId;
 
-  return yield* access
-    .repositoryIdByFullName({ fullName, orgId: user.orgId })
-    .pipe(Effect.map(Option.getOrElse(() => explicitId)));
+  return yield* access.repositoryIdByFullName({ fullName, orgId: user.orgId }).pipe(
+    Effect.map(Option.getOrElse(() => explicitId)),
+    Effect.catchTag("RepositoryAccessUnavailable", () => Effect.succeed(explicitId)),
+  );
 });

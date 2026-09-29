@@ -3,7 +3,7 @@ import { MemoryRepositoryAccess } from "@reintersect/agent-memory";
 import { MemoryScheduling } from "@reintersect/background-jobs/services";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Either, Layer, Option } from "effect";
 import { vi } from "vitest";
 import {
   admittedCodingSessionEvents,
@@ -122,6 +122,30 @@ describe("IngestCodingSessionLive", () => {
 
       expect(result).toStrictEqual({ sessionId: SESSION_ID });
       expect(createMany).toHaveBeenCalled();
+    }),
+  );
+
+  it.effect("rejects a changed authenticated scope before persisting captured events", () =>
+    Effect.gen(function* () {
+      const { capture, createMany, layer, scheduleCodingSessionExtraction, upsert } = makeStubs();
+
+      const result = yield* Effect.either(
+        IngestCodingSessionLive({
+          host: "claudeCode",
+          hostSessionId: "host-1",
+          scopeKey: "old-org:old-member",
+          events: [event(1, "pnpm test fails.")],
+        }).pipe(Effect.provide(layer)),
+      );
+
+      expect(Either.isLeft(result)).toBe(true);
+      if (Either.isLeft(result)) {
+        expect(result.left).toMatchObject({ _tag: "CodingSessionScopeChanged" });
+      }
+      expect(upsert).not.toHaveBeenCalled();
+      expect(createMany).not.toHaveBeenCalled();
+      expect(scheduleCodingSessionExtraction).not.toHaveBeenCalled();
+      expect(capture).not.toHaveBeenCalled();
     }),
   );
 });

@@ -613,17 +613,26 @@ Failures are `Schema.TaggedError` leaves: `InvalidMemoryScopeError`, `MemoryNotF
 
 ### Repository access is a capability, not a dependency
 
-`MemoryRepositoryAccess` is a `Context.Tag` with one method,
-`accessibleRepositoryIds({ orgId, repositoryIds })`, returning `{ verified, degraded }`. The package
-cannot depend on the worker's `GithubCoding` service, so the capability is injected: the worker binds
-it to the ten-minute Redis coding-repositories cache with a `listRepositories` fallback, and tests
-bind `MemoryRepositoryAccessAllowAll` or `MemoryRepositoryAccessDegraded`.
+`MemoryRepositoryAccess` is a `Context.Tag` with two methods. `accessibleRepositoryIds({ orgId,
+repositoryIds })` returns `{ verified, degraded }`; `repositoryIdByFullName({ orgId, fullName })`
+returns `Option<string>` for a successful lookup, including `Option.none()` when GitHub confirms
+that the name is not installed. A failed name lookup returns `RepositoryAccessUnavailable` instead
+of pretending the repository is unknown. The package cannot depend on the worker's `GithubCoding`
+service, so the capability is injected: the worker binds it to the ten-minute Redis
+coding-repositories cache with a `listRepositories` fallback, and tests bind
+`MemoryRepositoryAccessAllowAll` or `MemoryRepositoryAccessDegraded`.
 
 Degraded means the GitHub lookup failed, and it returns `degraded: true` with an empty verified set
 rather than an error. Callers then keep repositories that came from the conversation's own sandbox
 rows, because those rows proved access when they were created, and drop every other id. A GitHub
 outage therefore narrows what memory can be written, it does not fail the turn and it does not open
 a repository the caller never had.
+
+For name resolution, the worker converts expected GitHub lookup failures to
+`RepositoryAccessUnavailable`; unexpected defects still propagate. `SearchMemories` and `Remember`
+keep an explicitly supplied repository id when name resolution is unavailable. Coding-session
+recall reports partial results and skips ID invalidation while repository resolution is degraded,
+so a temporary outage cannot retire memory already present in the session.
 
 ## The extraction contract
 

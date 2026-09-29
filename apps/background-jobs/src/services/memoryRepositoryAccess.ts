@@ -3,7 +3,7 @@ import type {
   RepositoryIdByFullNameOptions,
 } from "@reintersect/agent-memory";
 import { KeyValueStore } from "@effect/platform";
-import { MemoryRepositoryAccess } from "@reintersect/agent-memory";
+import { MemoryRepositoryAccess, RepositoryAccessUnavailable } from "@reintersect/agent-memory";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Array, Effect, Layer, Option } from "effect";
 import { GithubCoding } from "#services/githubCoding";
@@ -59,11 +59,18 @@ export const MemoryRepositoryAccessLive = Layer.effect(
               (repository) => repository.fullName.toLowerCase() === wanted,
             ).pipe(Option.map(({ repositoryId }) => repositoryId)),
           ),
-          Effect.catchAllCause((cause) =>
+          Effect.catchAll(() =>
             Effect.logWarning("Could not resolve a repository name for agent memory", {
-              cause,
               orgId,
-            }).pipe(Effect.as(Option.none<string>())),
+            }).pipe(
+              Effect.andThen(
+                Effect.fail(
+                  new RepositoryAccessUnavailable({
+                    message: "Repository access is unavailable.",
+                  }),
+                ),
+              ),
+            ),
           ),
         );
       },

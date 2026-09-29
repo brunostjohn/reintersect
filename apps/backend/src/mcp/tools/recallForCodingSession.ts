@@ -1,17 +1,26 @@
 import type { MemoryScope } from "@reintersect/agent-memory";
 import type { EffectToolFn } from "@reintersect/effect/ai";
 import { Tool } from "@effect/ai";
-import { AgentMemory, dedupeScopes, MemoryRepositoryAccess } from "@reintersect/agent-memory";
+import {
+  AgentMemory,
+  dedupeScopes,
+  MemoryRepositoryAccess,
+  scopeKey as memoryScopeKey,
+} from "@reintersect/agent-memory";
 import {
   AgentConversationContext,
-  appendMemoryIds,
   REPOSITORY_FULL_NAME_DESCRIPTION,
   RepositoryFullName,
 } from "@reintersect/background-jobs/ai/tools";
-import { MemoryScheduling } from "@reintersect/background-jobs/services";
+import {
+  AGENT_MEMORY_CURRENT_WHERE,
+  agentMemoryAccessibleBy,
+  PrismaService,
+} from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { AnalyticsService, CurrentUser } from "@reintersect/effect/services";
-import { Array, type Cause, Clock, Effect, Option, Ref, Schema } from "effect";
+import { Array, Clock, Effect, Option, Ref, Schema } from "effect";
+import { CodingRecallResult, CodingRecallTrigger } from "#mcp/tools/codingRecall";
 import { BRANCH_MAX_CHARS, CodingAgentHost } from "#mcp/tools/codingSession";
 import { renderRecallBlock } from "#mcp/utils/recallBlock";
 
@@ -21,13 +30,13 @@ const PROMPT_MAX_CHARS = 2000;
 
 export const RecallForCodingSession = Tool.make("RecallForCodingSession", {
   description:
-    "Bring back what Reintersect knows before a local coding session starts or on its first prompt: the repository's profile, the facts relevant to the prompt, and the person's own coding preferences, rendered as one block ready to hand to a coding agent. The Reintersect coding-agent plugin calls this from its hooks; you rarely need it yourself, SearchMemories answers a specific question better.",
+    "Bring back what Reintersect knows throughout a local coding session: the repository's profile, the facts relevant to the prompt, and the person's own coding preferences, rendered as one block ready to hand to a coding agent. The Reintersect coding-agent plugin calls this from its hooks; you rarely need it yourself, SearchMemories answers a specific question better.",
   parameters: {
     prompt: Schema.propertySignature(
       Schema.Trim.pipe(Schema.nonEmptyString(), Schema.maxLength(PROMPT_MAX_CHARS)),
     ).annotations({
       description:
-        "What the session is about: the first prompt, or a sentence such as 'starting a session in owner/name on branch main'.",
+        "What the session is about: the current task and recent relevant activity, or a sentence such as 'starting a session in owner/name on branch main'.",
     }),
     repository: Schema.optional(RepositoryFullName).annotations({
       description: REPOSITORY_FULL_NAME_DESCRIPTION,
@@ -38,14 +47,30 @@ export const RecallForCodingSession = Tool.make("RecallForCodingSession", {
     host: Schema.optional(CodingAgentHost).annotations({
       description: "Which coding agent is asking: claudeCode, cursor, codex, or other.",
     }),
+    trigger: Schema.optional(CodingRecallTrigger).annotations({
+      description:
+        "The lifecycle event requesting memory: startup, prompt, background, compact, resume, or subagent.",
+    }),
+    knownMemoryIds: Schema.optional(
+      Schema.Array(
+        Schema.String.pipe(Schema.maxLength(256)).annotations({
+          description: "An opaque memory identifier previously supplied to this session.",
+        }),
+      ).pipe(Schema.maxItems(256)),
+    ).annotations({
+      description:
+        "Previously supplied memory identifiers to revalidate. Missing or inaccessible IDs are invalidated without disclosing their contents.",
+    }),
+    knownProfileKeys: Schema.optional(
+      Schema.Array(Schema.String.pipe(Schema.maxLength(512))).pipe(Schema.maxItems(32)),
+    ).annotations({
+      description: "Profile keys previously supplied to this session, for revalidation.",
+    }),
     limit: Schema.optional(Schema.Int.pipe(Schema.between(1, MAX_LIMIT))).annotations({
       description: `How many facts at most, 1 to ${MAX_LIMIT}. Defaults to ${DEFAULT_LIMIT}.`,
     }),
   },
-  success: Schema.Struct({
-    context: Schema.String,
-    memoryIds: Schema.Array(Schema.String),
-  }),
+  success: CodingRecallResult,
   failure: Schema.Any,
   dependencies: [
     CurrentUser,
@@ -53,7 +78,7 @@ export const RecallForCodingSession = Tool.make("RecallForCodingSession", {
     AgentConversationContext,
     MemoryRepositoryAccess,
     AnalyticsService,
-    MemoryScheduling,
+    PrismaService,
   ],
 })
   .annotate(Tool.Title, "Recall For Coding Session")
@@ -65,11 +90,6 @@ export const RecallForCodingSession = Tool.make("RecallForCodingSession", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false);
-
-const orEmpty = (message: string) =>
-  Effect.catchAllCause((cause: Cause.Cause<unknown>) =>
-    Effect.logWarning(message, { cause }).pipe(Effect.as([])),
-  );
 
 const repositoryIdFor = Effect.fn("mcp.recall.repositoryId")(function* (
   orgId: string,
@@ -88,15 +108,23 @@ export const RecallForCodingSessionLive = Effect.fn("mcp.RecallForCodingSessionL
   branch,
   host,
   limit,
+  trigger,
+  knownMemoryIds = [],
+  knownProfileKeys = [],
 }: Tool.Parameters<typeof RecallForCodingSession>): EffectToolFn<typeof RecallForCodingSession> {
   const user = yield* CurrentUser;
   const agentMemory = yield* AgentMemory;
   const analytics = yield* AnalyticsService;
-  const memoryScheduling = yield* MemoryScheduling;
+  const db = yield* PrismaService;
   const { memory } = yield* AgentConversationContext;
 
+  const startedAt = yield* Clock.currentTimeMillis;
+  const scopeKey = `${user.orgId}:${user.memberId}`;
   const granted = yield* Ref.get(memory.allowedScopes);
-  const repositoryId = yield* repositoryIdFor(user.orgId, repository);
+  const repositoryResolution = yield* repositoryIdFor(user.orgId, repository).pipe(Effect.either);
+  const repositoryId =
+    repositoryResolution._tag === "Right" ? repositoryResolution.right : Option.none<string>();
+  const degradedRepository = repositoryResolution._tag === "Left";
   const repositoryScope = Option.map(
     repositoryId,
     (id): MemoryScope => ({
@@ -108,47 +136,82 @@ export const RecallForCodingSessionLive = Effect.fn("mcp.RecallForCodingSessionL
   );
   const scopes = dedupeScopes([...granted, ...Option.toArray(repositoryScope)]);
 
-  if (Array.isEmptyReadonlyArray(scopes)) return { context: "", memoryIds: [] };
+  if (Array.isEmptyReadonlyArray(granted))
+    return {
+      context: "",
+      memoryIds: [],
+      items: [],
+      invalidatedMemoryIds: [],
+      invalidatedProfileKeys: [],
+      scopeKey,
+      status: "partial",
+    };
 
   const profileScopes = [
     ...Array.filter(scopes, (scope) => scope.kind === "member"),
     ...Option.toArray(repositoryScope),
   ];
-  const [profiles, facts] = yield* Effect.all(
+  const [profiles, facts, current] = yield* Effect.all(
     [
-      agentMemory.profile
-        .get({ scopes: profileScopes })
-        .pipe(orEmpty("Could not load memory profiles for a coding session")),
+      agentMemory.profile.get({ scopes: profileScopes }).pipe(Effect.option),
       agentMemory
         .retrieve({ hops: 1, limit: limit ?? DEFAULT_LIMIT, query: prompt, scopes, subject: user })
-        .pipe(orEmpty("Could not retrieve memories for a coding session")),
+        .pipe(Effect.option),
+      knownMemoryIds.length === 0
+        ? Effect.succeed(Option.some([]))
+        : db.agentMemory
+            .findMany({
+              where: {
+                ...AGENT_MEMORY_CURRENT_WHERE,
+                id: { in: [...knownMemoryIds] },
+                scopeKey: { in: scopes.map(memoryScopeKey) },
+                AND: [
+                  agentMemoryAccessibleBy(user),
+                  { OR: [{ validUntil: null }, { validUntil: { gt: new Date(startedAt) } }] },
+                ],
+              },
+              select: { id: true },
+            })
+            .pipe(Effect.option),
     ],
-    { concurrency: 2 },
+    { concurrency: 3 },
   );
-  const memoryIds = facts.map(({ id }) => id);
-
-  const usedAtMillis = yield* Clock.currentTimeMillis;
-
-  yield* Ref.update(memory.record, appendMemoryIds("injectedIds", memoryIds));
-  yield* memoryScheduling
-    .scheduleMemoryReinforcement({
-      memoryIds,
-      organizationId: user.orgId,
-      reason: "injected",
-      streamId: "mcp-recall::",
-      usedAtMillis,
-    })
-    .pipe(
-      Effect.when(() => memoryIds.length > 0),
-      orEmpty("Could not schedule reinforcement for a coding session recall"),
-    );
-  yield* analytics.forSubject(user).capture("coding_session_recalled", {
-    host: host ?? "other",
-    memory_count: memoryIds.length,
-    profile_count: profiles.length,
-    repository_id: Option.getOrUndefined(repositoryId),
-    has_branch: branch !== undefined,
+  const rendered = renderRecallBlock({
+    facts: Option.getOrElse(facts, () => []),
+    profiles: Option.getOrElse(profiles, () => []),
   });
+  const invalidatedMemoryIds = Option.match(current, {
+    onNone: () => [],
+    onSome: (rows) =>
+      degradedRepository ? [] : knownMemoryIds.filter((id) => !rows.some((row) => row.id === id)),
+  });
+  const invalidatedProfileKeys =
+    !degradedRepository && Option.isSome(profiles)
+      ? knownProfileKeys.filter(
+          (key) => !rendered.items.some((item) => item.kind === "profile" && item.key === key),
+        )
+      : [];
+  const status =
+    !degradedRepository && Option.isSome(facts) && Option.isSome(profiles) && Option.isSome(current)
+      ? "complete"
+      : "partial";
+  const completedAt = yield* Clock.currentTimeMillis;
 
-  return { context: renderRecallBlock({ facts, profiles }), memoryIds };
+  yield* analytics
+    .forSubject(user)
+    .capture("coding_session_recalled", {
+      host: host ?? "other",
+      memory_count: rendered.memoryIds.length,
+      profile_count: rendered.items.filter((item) => item.kind === "profile").length,
+      repository_id: Option.getOrUndefined(repositoryId),
+      has_branch: branch !== undefined,
+      trigger: trigger ?? "startup",
+      outcome: status,
+      context_chars: rendered.context.length,
+      invalidated_count: invalidatedMemoryIds.length + invalidatedProfileKeys.length,
+      duration_ms: completedAt - startedAt,
+    })
+    .pipe(Effect.ignore);
+
+  return { ...rendered, invalidatedMemoryIds, invalidatedProfileKeys, scopeKey, status };
 });

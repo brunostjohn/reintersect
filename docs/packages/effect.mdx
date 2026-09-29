@@ -2094,3 +2094,10 @@ from another client. Capture failures leave the committed conversation unchanged
 
 Product feedback records only `has_reason`; feedback prose remains in the separately controlled
 survey lane. Product repository correlation uses opaque repository IDs.
+
+## Coding recall analytics
+
+`AnalyticsService` types `coding_session_recalled` with the lifecycle `trigger`, complete/partial
+`outcome`, `context_chars`, `invalidated_count`, and `duration_ms`, alongside host, fact/profile
+counts and repository metadata. The backend owns this retrieval outcome; it does not claim that
+the host received context or that the model used it. See [Coding agents](/architecture/coding-agents).

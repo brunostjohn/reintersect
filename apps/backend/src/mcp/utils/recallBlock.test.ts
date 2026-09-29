@@ -46,7 +46,7 @@ const profile = (overrides: Partial<ScopeProfile> = {}): ScopeProfile => ({
 });
 
 describe("renderRecallBlock", () => {
-  it("renders profiles, shared facts, and personal preferences in that order", () => {
+  it("renders profiles and facts in retrieval order", () => {
     const block = renderRecallBlock({
       facts: [
         fact(),
@@ -61,34 +61,65 @@ describe("renderRecallBlock", () => {
       profiles: [profile()],
     });
 
-    expect(block.startsWith("<reintersect_memory>\n")).toBe(true);
-    expect(block.endsWith("\n</reintersect_memory>")).toBe(true);
-    expect(block).toContain(
+    expect(block.context.startsWith("<reintersect_memory>\n")).toBe(true);
+    expect(block.context.endsWith("\n</reintersect_memory>")).toBe(true);
+    expect(block.context).toContain(
       "Repository reintersect/reintersect: A pnpm monorepo on Bun and Effect.",
     );
-    expect(block).toContain(
+    expect(block.context).toContain(
       '- Tests run through pnpm stack exec so the leased Postgres is used. (knowledge, Repository: reintersect/reintersect, 12 May 2026, learned in "Fixing CI" https://app.example/c/1, id memory_1)',
     );
-    expect(block).toContain(
-      "Your preferences:\n- Bruno prefers pnpm over npm. (preference, personal, 12 May 2026, id memory_2)",
+    expect(block.context).toContain(
+      "Bruno prefers pnpm over npm. (preference, personal, 12 May 2026, id memory_2)",
     );
-    expect(block.indexOf("Facts:")).toBeLessThan(block.indexOf("Your preferences:"));
+    expect(block.memoryIds).toStrictEqual(["memory_1", "memory_2"]);
+    expect(
+      block.items.filter(({ kind }) => kind === "fact").map(({ memoryId }) => memoryId),
+    ).toStrictEqual(block.memoryIds);
+    expect(block.context.indexOf("id memory_1")).toBeLessThan(block.context.indexOf("id memory_2"));
   });
 
   it("returns nothing when there is nothing to say", () => {
-    expect(renderRecallBlock({ facts: [], profiles: [profile({ summary: "   " })] })).toBe("");
+    expect(renderRecallBlock({ facts: [], profiles: [profile({ summary: "   " })] })).toStrictEqual(
+      {
+        context: "",
+        memoryIds: [],
+        items: [],
+      },
+    );
   });
 
-  it("stays under the context cap and clips long facts", () => {
-    const facts = Array.from({ length: 40 }, (_, index) =>
-      fact({ id: `memory_${index}`, text: "x".repeat(900) }),
+  it("returns IDs only for facts that appear in the bounded context", () => {
+    const facts = Array.from({ length: 10 }, (_, index) =>
+      fact({ id: `memory_${index}`, text: "x".repeat(400) }),
     );
 
     const block = renderRecallBlock({ facts, profiles: [] });
+    const emittedIds = block.items.flatMap(({ kind, memoryId }) =>
+      kind === "fact" && memoryId !== undefined ? [memoryId] : [],
+    );
+    const contextIds = facts
+      .filter(({ id }) => block.context.includes(`id ${id})`))
+      .map(({ id }) => id);
 
-    expect(block.length).toBeLessThanOrEqual(RECALL_CONTEXT_CHAR_CAP);
-    expect(block).not.toContain("x".repeat(500));
-    expect(block.endsWith("</reintersect_memory>")).toBe(true);
+    expect(block.context.length).toBeLessThanOrEqual(RECALL_CONTEXT_CHAR_CAP);
+    expect(block.context.endsWith("</reintersect_memory>")).toBe(true);
+    expect(block.memoryIds).toStrictEqual(emittedIds);
+    expect(block.memoryIds).toStrictEqual(contextIds);
+    expect(emittedIds.every((id) => block.context.includes(`id ${id}`))).toBe(true);
+    expect(emittedIds.length).toBeLessThan(facts.length);
+  });
+
+  it("bounds an oversized profile without starving facts", () => {
+    const block = renderRecallBlock({
+      facts: [fact({ id: "memory_1" })],
+      profiles: [profile({ summary: "repository context ".repeat(1000) })],
+    });
+    const profileItem = block.items.find(({ kind }) => kind === "profile");
+
+    expect(profileItem?.text.length).toBeLessThanOrEqual(1000);
+    expect(block.context).toContain("id memory_1");
+    expect(block.memoryIds).toStrictEqual(["memory_1"]);
   });
 
   it("collapses whitespace and neutralises the system metadata sentinel", () => {
@@ -97,7 +128,7 @@ describe("renderRecallBlock", () => {
       profiles: [],
     });
 
-    expect(block).toContain("line one line two");
-    expect(block).not.toContain(SYSTEM_METADATA_SENTINEL);
+    expect(block.context).toContain("line one line two");
+    expect(block.context).not.toContain(SYSTEM_METADATA_SENTINEL);
   });
 });

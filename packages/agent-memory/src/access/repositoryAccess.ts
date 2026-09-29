@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, type Option } from "effect";
+import { Context, Effect, Layer, type Option, Schema } from "effect";
 
 export interface AccessibleRepositoryIdsOptions {
   readonly orgId: string;
@@ -15,6 +15,11 @@ export interface RepositoryIdByFullNameOptions {
   readonly fullName: string;
 }
 
+export class RepositoryAccessUnavailable extends Schema.TaggedError<RepositoryAccessUnavailable>()(
+  "RepositoryAccessUnavailable",
+  { message: Schema.String },
+) {}
+
 export class MemoryRepositoryAccess extends Context.Tag(
   "@reintersect/agent-memory/MemoryRepositoryAccess",
 )<
@@ -25,7 +30,7 @@ export class MemoryRepositoryAccess extends Context.Tag(
     ) => Effect.Effect<AccessibleRepositoryIds>;
     readonly repositoryIdByFullName: (
       options: RepositoryIdByFullNameOptions,
-    ) => Effect.Effect<Option.Option<string>>;
+    ) => Effect.Effect<Option.Option<string>, RepositoryAccessUnavailable>;
   }
 >() {}
 
@@ -37,5 +42,6 @@ export const MemoryRepositoryAccessAllowAll = Layer.succeed(MemoryRepositoryAcce
 
 export const MemoryRepositoryAccessDegraded = Layer.succeed(MemoryRepositoryAccess, {
   accessibleRepositoryIds: () => Effect.succeed({ verified: new Set<string>(), degraded: true }),
-  repositoryIdByFullName: () => Effect.succeedNone,
+  repositoryIdByFullName: () =>
+    Effect.fail(new RepositoryAccessUnavailable({ message: "Repository access is unavailable." })),
 });

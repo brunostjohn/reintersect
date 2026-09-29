@@ -825,6 +825,11 @@ export interface BackendAnalyticsEventProperties {
     source: "agent";
   };
   coding_session_recalled: {
+    trigger: "startup" | "prompt" | "background" | "compact" | "resume" | "subagent";
+    outcome: "complete" | "partial";
+    context_chars: number;
+    invalidated_count: number;
+    duration_ms: number;
     host: AgentCodingSessionHost;
     memory_count: number;
     profile_count: number;
