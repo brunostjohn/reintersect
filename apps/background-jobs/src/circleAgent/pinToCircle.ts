@@ -32,7 +32,7 @@ export const pinToCircleOffered = ({ mode, pin }: PinOfferOptions) => pin && mod
 
 export const PinToCircle = Tool.make("PinToCircle", {
   description:
-    "Pin a link to this circle's bookmarks so everyone in the circle can find it later. Use it only when the person asking wants a link pinned, bookmarked or saved for the circle. It adds the link at the end of the bookmarks. At most one pin per turn.",
+    "Pin a link to this circle's bookmarks so everyone in the circle can find it later. Use it only when the person asking wants a link pinned, bookmarked or saved for the circle. It adds the link at the end of the bookmarks. Your reply must say what you pinned. At most one pin per turn.",
   parameters: {
     name: Schema.propertySignature(TeamBookmarkNameSchema).annotations({
       description:

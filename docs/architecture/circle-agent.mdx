@@ -458,9 +458,10 @@ resolve and nothing becomes a mention. The markdown body goes through these step
 never shows its title. The footer comes from the ledger (`turnReport.ts`), so the model's wording
 cannot change it: a successful Linear or GitHub write becomes one `referenceBlock`, any other
 success a line with a link, a failure or unfinished write a line from `copy.ts`, a memory
-change a line plus a blockquote of the fact, a pin "Pinned {name} to this circle's bookmarks." and
-a check back "Check back set for {time}." in the asker's time zone (lines in `reportCopy.ts`, each
-checked against the voice rules in a unit test). A run reply is a line then the run block. A decision
+change a line plus a blockquote of the fact. A pin or check back that failed or never finished
+gets a line from `reportCopy.ts` (each checked against the voice rules in a unit test). A successful
+one adds nothing, because the model's reply already says it and a second line only repeated it; the
+check back prompt makes the reply name the time. A run reply is a line then the run block. A decision
 reply is only the decision block, so nothing in it goes stale.
 
 ## Voice
