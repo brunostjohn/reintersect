@@ -165,6 +165,42 @@ describe("ScrollWriteLedger", () => {
 });
 
 describe("ledgerScrollIO clamp detection", () => {
+  test("a delayed settle observes the latest correction before the next measurement", () => {
+    const scroller = createClampingScroller({ top: 600, max: 3000 });
+    const ledger = new ScrollWriteLedger();
+    const listener = vi.fn();
+    ledger.subscribe(listener);
+    const observation = {
+      emit: (_offset: number, _isScrolling: boolean) => {},
+      offset: 600,
+    };
+    const io = ledgerScrollIO<Element, Element>({
+      ledger,
+      observeElementOffset: (_instance, callback) => {
+        observation.emit = callback;
+      },
+      scrollToFn,
+    });
+    io.observeElementOffset(scroller.instance, (offset) => {
+      observation.offset = offset;
+    });
+    observation.emit(600, true);
+    listener.mockClear();
+
+    io.scrollToFn(observation.offset, { adjustments: 1097 }, scroller.instance);
+    observation.emit(600, false);
+
+    expect(observation.offset).toBe(1697);
+    expect(listener).not.toHaveBeenCalled();
+
+    observation.emit(1697, true);
+    expect(listener).toHaveBeenCalledExactlyOnceWith("programmatic", 1697);
+
+    io.scrollToFn(observation.offset, { adjustments: -296 }, scroller.instance);
+
+    expect(scroller.state.top).toBe(1401);
+  });
+
   test("reports an adjustment write the browser clamped at the end", () => {
     const scroller = createClampingScroller({ top: 600, max: 600 });
     const { onClamp, write } = createClampingIO(scroller);

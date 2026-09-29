@@ -42,21 +42,6 @@ export class RowFollow {
       observer.observe(list);
       return () => observer.disconnect();
     });
-    $effect(() => {
-      const observed = { offset: options.getScrollElement()?.scrollTop ?? 0 };
-      return options.virtualizer.ledger.subscribe((kind, offset) => {
-        const previous = observed.offset;
-        observed.offset = offset;
-        if (kind !== "user" || offset === previous) return;
-
-        const scroller = options.getScrollElement();
-        if (scroller !== null) {
-          const maxOffset = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-          if (previous > maxOffset && Math.abs(offset - maxOffset) < 1) return;
-        }
-        options.target.recordInteraction();
-      });
-    });
   }
 
   get active() {
@@ -70,11 +55,20 @@ export class RowFollow {
       this.#options.lander.land({
         target: () => this.#offset(),
         smooth: true,
-        shouldPreempt: (event) =>
-          !(
-            event.target instanceof Element &&
-            event.target.closest('[contenteditable="true"], textarea')
-          ),
+        shouldPreempt: (event) => {
+          const target = event.target instanceof Element ? event.target : null;
+          if (event.defaultPrevented || target?.closest('[contenteditable="true"], textarea'))
+            return false;
+          if (event.type === "pointerdown")
+            return event.target === this.#options.getScrollElement();
+          if (target?.closest("button")) {
+            return (
+              event.type !== "touchstart" &&
+              !(event instanceof KeyboardEvent && ["Enter", " "].includes(event.key))
+            );
+          }
+          return true;
+        },
         onStable: () => this.#options.lander.cancel(),
         onDone: (outcome) => {
           if (outcome === "preempted") this.#options.target.recordInteraction();

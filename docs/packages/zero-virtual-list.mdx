@@ -445,7 +445,15 @@ navigation command or user scroll releases it; automatic tail updates do not cou
 interactions.
 
 Wheel, touch-scroll, keyboard scrolling, scrollbar movement, and other navigation release the
-anchor; scrolling an embedded live editor does not. `stopFollowing()` also cancels an unresolved
+anchor through `TargetFlow`'s input handlers; scrolling an embedded live editor does not. A native
+scroll event alone does not release following: layout can clamp the scroll position and grow again
+before delivering that event. `RowFollow` owns alignment without inferring input from those events.
+`targetInput` releases following when a held primary pointer selects reply text, before native
+selection autoscroll can compete with alignment. Editor selections and control presses are excluded,
+and pointer release, cancellation, and teardown end selection tracking.
+During a follow glide, pressing a descendant control preserves the anchor until its click chooses
+the next destination; a scrollbar press still interrupts the glide immediately.
+`stopFollowing()` also cancels an unresolved
 destination, and failure clears `followingKey`. Following never resumes implicitly. Consumers
 should resolve the domain's actual final row, using their contiguous loaded run when a following
 row or proven collection end establishes the boundary, and querying only an unproven tail.

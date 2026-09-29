@@ -168,6 +168,89 @@ describe("ZeroVirtualList DOM contract", () => {
     vi.useRealTimers();
   });
 
+  test.each(["pointerdown", "touchstart", "Enter", " "] as const)(
+    "a navigation button keeps the follow anchor after %s until its click interrupts an active glide",
+    async (input) => {
+      vi.useFakeTimers();
+      vi.stubGlobal("matchMedia", () => ({ matches: false }));
+      serveFrom(sourceOf(40));
+      const scroller = createScroller(120);
+      scroller.setScrollHeight(40 * ROW_HEIGHT);
+      const rendered = render(Harness, {
+        scroller: scroller.element,
+        pageSize: 40,
+        listDir: "forward",
+      });
+      await settle();
+      const controller = rendered.component.handle();
+      const button = document.createElement("button");
+      scroller.element.append(button);
+      button.onclick = () => {
+        const previous = controller?.navigationKey === "r20" ? "r19" : "r0";
+        controller?.navigateToKey(previous);
+      };
+      controller?.followKey("r20");
+      await vi.advanceTimersByTimeAsync(100);
+
+      const events = {
+        pointerdown: new Event("pointerdown", { bubbles: true }),
+        touchstart: new TouchEvent("touchstart", { touches: [], bubbles: true }),
+        Enter: new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        " ": new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+      };
+      button.dispatchEvent(events[input]);
+      await settle();
+      expect(controller?.navigationKey).toBe("r20");
+      button.click();
+      await settle();
+
+      expect(controller?.navigationKey).toBe("r19");
+      expect(controller?.followingKey).toBeNull();
+      rendered.unmount();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    },
+  );
+
+  test("drag-selecting reply text releases following before native autoscroll", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    serveFrom(sourceOf(40));
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(40 * ROW_HEIGHT);
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      pageSize: 40,
+      listDir: "forward",
+    });
+    await settle();
+    const controller = rendered.component.handle();
+    controller?.followKey("r20");
+    await settle();
+
+    const text = document.createElement("span");
+    text.textContent = "selectable reply text";
+    scroller.element.append(text);
+    text.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, buttons: 1 }));
+    const selection = document.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(controller?.followingKey).toBeNull();
+
+    scroller.element.scrollTop = 100;
+    scroller.element.dispatchEvent(new Event("scroll"));
+    await settle();
+    fireResize(scroller.element, 120);
+    await settle();
+    expect(scroller.element.scrollTop).toBe(100);
+    document.dispatchEvent(new Event("pointerup"));
+    selection?.removeAllRanges();
+    rendered.unmount();
+    vi.unstubAllGlobals();
+  });
+
   test("navigation-owned scrolling and its stationary idle callback keep their revision", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
@@ -314,7 +397,7 @@ describe("ZeroVirtualList DOM contract", () => {
     rendered.unmount();
   });
 
-  test.each(["before-resize", "after-resize"])(
+  test.each(["before-resize", "after-resize", "regrowth-before-scroll"])(
     "following survives a native end clamp when its scroll event arrives %s",
     async (eventOrder) => {
       serveFrom(sourceOf(40));
@@ -337,6 +420,10 @@ describe("ZeroVirtualList DOM contract", () => {
 
       scroller.setScrollHeight(40 * ROW_HEIGHT + 24);
       scroller.element.scrollTop = 40 * ROW_HEIGHT + 24 - 120;
+      if (eventOrder === "regrowth-before-scroll") {
+        scroller.setScrollHeight(40 * ROW_HEIGHT + 48);
+        scroller.element.dispatchEvent(new Event("scroll"));
+      }
       if (eventOrder === "before-resize") scroller.element.dispatchEvent(new Event("scroll"));
       await rendered.rerender({ viewportInsetBottom: 24 });
       fireResize(scroller.element, 120);

@@ -348,13 +348,15 @@ test("following an unloaded row retains the run until its complete window arrive
   mounted.dispose();
 });
 
-test.each(["wheel", "touchmove"])(
+test.each(["wheel", "touchmove", "pointerdown", "keydown"])(
   "%s cancels pending following and discards late results",
   async (gesture) => {
     const mounted = mount();
     mounted.navigation.follow("m", { id: "m" });
     await settle();
-    mounted.element.dispatchEvent(new Event(gesture));
+    mounted.element.dispatchEvent(
+      gesture === "keydown" ? new KeyboardEvent(gesture, { key: "PageDown" }) : new Event(gesture),
+    );
     zeroQueryMock.complete(edgeKey("m", "backward"), [row("l")]);
     zeroQueryMock.complete(edgeKey("m", "forward"), [row("m"), row("n")]);
     await settle();
@@ -375,6 +377,18 @@ test("editor scrolling preserves following while ordinary navigation releases it
   editor.dispatchEvent(new Event("wheel", { bubbles: true }));
   expect(mounted.navigation.followingKey).toBe("b");
   mounted.navigation.navigate("a");
+  expect(mounted.navigation.followingKey).toBeNull();
+  mounted.dispose();
+});
+
+test("button activation preserves following while keyboard scrolling releases it", () => {
+  const mounted = mount();
+  const button = document.createElement("button");
+  mounted.element.append(button);
+  mounted.navigation.follow("b");
+  button.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+  expect(mounted.navigation.followingKey).toBe("b");
+  button.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }));
   expect(mounted.navigation.followingKey).toBeNull();
   mounted.dispose();
 });

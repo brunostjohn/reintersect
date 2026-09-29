@@ -402,9 +402,9 @@ test.describe("floating thread composer continuity", () => {
       .filter({ visible: true });
     await expect(targetButton).toBeVisible();
 
-    await virtualPage.locator("#main-content").evaluate((element) => {
-      element.scrollTo({ top: 0, behavior: "instant" });
-    });
+    const scroller = virtualPage.locator("#main-content");
+    await scroller.hover({ position: { x: 8, y: 80 } });
+    await virtualPage.mouse.wheel(0, -(await scroller.evaluate((element) => element.scrollHeight)));
     await expect
       .poll(() => virtualPage.locator("#main-content").evaluate((element) => element.scrollTop))
       .toBe(0);

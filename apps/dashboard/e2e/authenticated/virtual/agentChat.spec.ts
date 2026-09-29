@@ -92,24 +92,6 @@ const growTail = (page: Page, step: number, times: number) =>
     { px: step, count: times },
   );
 
-const onscreenAnchor = (page: Page) =>
-  page.evaluate((selector) => {
-    const scroller = document.querySelector(selector);
-    if (!scroller) throw new Error("agent scroller missing");
-
-    const bounds = scroller.getBoundingClientRect();
-    const visible = [...document.querySelectorAll("[data-vrow-key]")].find((wrapper) => {
-      const rect = wrapper.getBoundingClientRect();
-      return rect.top >= bounds.top && rect.top < bounds.bottom;
-    });
-    if (!visible) throw new Error("no visible row");
-
-    return {
-      key: visible.getAttribute("data-vrow-key") ?? "",
-      top: Math.round(visible.getBoundingClientRect().top),
-    };
-  }, SCROLLER);
-
 const viewportAnchor = (page: Page) =>
   page.evaluate((selector) => {
     const scroller = document.querySelector(selector);
@@ -173,8 +155,6 @@ const rowPitchSample = (page: Page) =>
       .filter(({ key, pitch }) => key !== "" && pitch > 0),
   );
 
-test.describe.configure({ mode: "serial" });
-
 test("boots pinned to the newest message", async ({ virtualPage }) => {
   await virtualPage.goto(LOADTEST_AGENT_URL, { waitUntil: "load" });
   await settleSurface(virtualPage);
@@ -198,7 +178,8 @@ test("does not drag a reader parked in history when the tail grows", async ({ vi
   await settleSurface(virtualPage);
 
   await wheelUp(virtualPage, 6);
-  const anchor = await onscreenAnchor(virtualPage);
+  await waitForStableScroll(virtualPage);
+  const anchor = await viewportAnchor(virtualPage);
 
   await growTail(virtualPage, 400, 5);
 

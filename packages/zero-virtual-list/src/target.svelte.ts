@@ -4,6 +4,7 @@ import type { ListDir, QueryResult } from "./props";
 import type { NavigateTargetOptions, NavigationOptions, RowKey } from "./types";
 import { useZeroQuery } from "@reintersect/zero-svelte";
 import { untrack } from "svelte";
+import { observeTargetInput } from "./targetInput";
 
 export interface TargetFlowOptions<TRow, TStartRow> extends NavigationOptions<TRow, TStartRow> {
   permalinkID: () => string | null | undefined;
@@ -195,32 +196,12 @@ export class TargetFlow<TRow, TStartRow> {
       const timer = setTimeout(() => this.#fail(pending), TARGET_RESOLVE_TIMEOUT_MS);
       return () => clearTimeout(timer);
     });
-    $effect(() => {
-      const element = options.getScrollElement();
-      const cancel = (event: Event) => {
-        if (
-          event.target instanceof Element &&
-          event.target.closest('[contenteditable="true"], textarea')
-        )
-          return;
-        if (
-          event instanceof KeyboardEvent &&
-          (!["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(
-            event.key,
-          ) ||
-            (event.target instanceof Element &&
-              event.target.closest('input, textarea, button, [contenteditable="true"]')))
-        )
-          return;
-        if (event.type === "pointerdown" && event.target !== element) return;
-        this.recordInteraction();
-      };
-      const gestures = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
-      for (const gesture of gestures) element?.addEventListener(gesture, cancel, { passive: true });
-      return () => {
-        for (const gesture of gestures) element?.removeEventListener(gesture, cancel);
-      };
-    });
+    $effect(() =>
+      observeTargetInput({
+        element: options.getScrollElement(),
+        onInteraction: () => this.recordInteraction(),
+      }),
+    );
   }
 
   get restoreID() {

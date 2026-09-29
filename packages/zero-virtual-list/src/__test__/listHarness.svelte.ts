@@ -96,6 +96,7 @@ export const createScroller = (viewportHeight = VIEWPORT_HEIGHT) => {
       state.scrollHeight = height;
     },
     gesture: (top: number) => {
+      element.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown" }));
       state.top = clampTop(top);
       element.dispatchEvent(new Event("scroll"));
       flushSync();
