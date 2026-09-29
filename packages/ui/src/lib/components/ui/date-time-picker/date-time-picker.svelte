@@ -48,6 +48,7 @@
 
   const zone = getLocalTimeZone();
   const { locale } = Intl.DateTimeFormat().resolvedOptions();
+  const { hourCycle } = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions();
   const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
   let open = $state(false);
   const current = $derived(value ? toCalendarDateTime(fromDate(value, zone)) : undefined);
@@ -148,6 +149,7 @@
     value={current}
     placeholder={timePlaceholder}
     granularity="minute"
+    hourCycle={hourCycle === "h11" || hourCycle === "h12" ? 12 : 24}
     {locale}
     disabled={disabled || !current}
     onValueChange={pickTime}
