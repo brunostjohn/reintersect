@@ -96,7 +96,7 @@
   <div data-run-row class={rowClass}>
     <a
       href={resolve(`/agents/${run.id}`)}
-      class="flex min-w-0 flex-1 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      class="flex min-w-0 flex-1 items-center gap-2 rounded-md after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
       data-run-phase={activity.phase}
       data-run-outcome={activity.outcome?.kind}
       title={[ownerName, modelName].filter(Boolean).join(" · ")}
@@ -153,7 +153,7 @@
           size="icon"
           data-run-menu
           aria-label={m.circles_run_actions_menu_label({ nounTitle: agentNoun.title })}
-          class="size-6 shrink-0 rounded-md text-muted-foreground"
+          class="relative z-10 size-6 shrink-0 rounded-md text-muted-foreground"
         >
           <Ellipsis class="size-4" />
         </Button>

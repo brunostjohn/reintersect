@@ -89,7 +89,7 @@
       href={row.href}
       class={cn(
         LEAD_CLASS,
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        "after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring",
       )}
       onclick={() => onopen(row)}
     >
@@ -118,7 +118,9 @@
       </span>
     </a>
 
-    <ResourceChip chipState={row.direction} reason={meta} testId="postLinkChip" />
+    <span class="relative z-10 flex shrink-0">
+      <ResourceChip chipState={row.direction} reason={meta} testId="postLinkChip" />
+    </span>
 
     <DropdownContextMenu.Button>
       {#snippet child({ props })}
@@ -129,7 +131,7 @@
           variant="ghost"
           size="icon"
           aria-label={m.circles_resource_actions_label({ name: row.title })}
-          class="size-6 shrink-0 rounded-md text-muted-foreground"
+          class="relative z-10 size-6 shrink-0 rounded-md text-muted-foreground"
         >
           <Ellipsis class="size-4" />
         </Button>

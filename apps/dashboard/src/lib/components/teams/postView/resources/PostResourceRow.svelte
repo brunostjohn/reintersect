@@ -264,7 +264,7 @@
         rel="noreferrer noopener"
         class={cn(
           LEAD_CLASS,
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring",
         )}
         onclick={() => onopen(row)}
       >
@@ -272,7 +272,14 @@
       </a>
     {/if}
 
-    <ResourceChip chipState={row.chip} reason={row.reason} {savedTitle} testId="postResourceChip" />
+    <span class="relative z-10 flex shrink-0">
+      <ResourceChip
+        chipState={row.chip}
+        reason={row.reason}
+        {savedTitle}
+        testId="postResourceChip"
+      />
+    </span>
 
     {#if hasActions}
       <DropdownContextMenu.Button>
@@ -284,7 +291,7 @@
             variant="ghost"
             size="icon"
             aria-label={m.circles_resource_actions_label({ name: menuLabel })}
-            class="size-6 shrink-0 rounded-md text-muted-foreground"
+            class="relative z-10 size-6 shrink-0 rounded-md text-muted-foreground"
           >
             <Ellipsis class="size-4" />
           </Button>
