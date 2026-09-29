@@ -17,6 +17,7 @@ interface RowOptions {
   readonly title: string;
   readonly savedTitle?: string | null;
   readonly state?: string | null;
+  readonly details?: NonNullable<LinkedResource["resource"]>["details"];
   readonly syncedAt?: number | null;
 }
 
@@ -53,7 +54,7 @@ const linkedRow = (options: RowOptions): LinkedResource => ({
     authorAvatarUrl: null,
     externalCreatedAt: null,
     externalUpdatedAt: null,
-    details: { _tag: "github" },
+    details: options.details ?? { _tag: "github" },
     syncedAt: options.syncedAt === undefined ? 0 : options.syncedAt,
     resolveAttemptedAt: null,
     resolveAttempts: 0,
@@ -81,6 +82,7 @@ const PULL_REQUEST = {
   externalRef: "github:pr:reintersect/dashboard#1612",
   title: "Keep the replica lag alarm under two minutes",
   state: "open",
+  details: { _tag: "github", kind: "pull_request", draft: true },
 };
 
 const ISSUE = {
@@ -95,6 +97,7 @@ const MEETING = {
   externalRef: "granola:meeting:not_789rW52nBkwW6k:2026-09-10",
   title: "Michael Lopp and Fabia",
   state: null,
+  details: { _tag: "granola", folderIds: [] },
 };
 
 const PROJECT = {
@@ -156,6 +159,7 @@ describe("PostResourcesBlock", () => {
     expect(screen.getByText("10 Sept 2026")).toBeTruthy();
     expect(screen.getByText(MEETING.title)).toBeTruthy();
     expect(screen.queryByText(/not_/u)).toBeNull();
+    expect(screen.queryByText("Notes")).toBeNull();
   });
 
   it("counts the linked rows and the related rows together once there are two", async () => {
@@ -239,6 +243,13 @@ describe("PostResourcesBlock", () => {
     expect(screen.getByText("Linked")).toBeTruthy();
     expect(screen.getByText("Links here")).toBeTruthy();
     expect(screen.getByText("Commented")).toBeTruthy();
+  });
+
+  it("uses the canonical GitHub pull request state", async () => {
+    await renderBlock({ linked: [linkedRow(PULL_REQUEST)], related: [] });
+
+    expect(screen.getByText("Draft")).toBeTruthy();
+    expect(screen.queryByText("Open")).toBeNull();
   });
 
   it("names the state of the rows that carry one", async () => {

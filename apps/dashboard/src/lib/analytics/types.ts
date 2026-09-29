@@ -1,4 +1,5 @@
 import type {
+  ConnectorResourceProviderValue,
   NotificationAnalyticsType,
   NotificationChannel,
   ReferenceProviderSlug,
@@ -651,6 +652,24 @@ export interface FrontendAnalyticsEventProperties {
     is_resolver: boolean;
     is_participant: boolean;
     decision_surface: "post" | "timeline";
+  };
+  decision_resource_citations_viewed: {
+    decision_id: string;
+    post_id: string;
+    provider: ConnectorResourceProviderValue;
+    citation_count: number;
+    statement_count: number;
+  };
+  decision_resource_statement_viewed: {
+    decision_id: string;
+    post_id: string;
+    provider: ConnectorResourceProviderValue;
+  };
+  decision_resource_clicked: {
+    decision_id: string;
+    post_id: string;
+    provider: string;
+    cited: boolean;
   };
   agent_shared_conversation_opened: {
     conversation_id: string;

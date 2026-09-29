@@ -174,6 +174,7 @@
     updatedAt: NOW - 2 * 60 * 60 * 1000,
     sourceRun,
     resolvedBy: requester,
+    resources: [],
     participants: [
       {
         id: "participant-fabia",

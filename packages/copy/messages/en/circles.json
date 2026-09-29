@@ -357,5 +357,12 @@
   "circles_bookmarks_save_failed": "Couldn't save bookmark.",
   "circles_bookmarks_move_failed": "Couldn't move bookmark.",
   "circles_bookmarks_remove_failed": "Couldn't remove bookmark.",
-  "circles_resource_private_reintersect": "Private {noun}"
+  "circles_resource_private_reintersect": "Private {noun}",
+  "circles_resource_chip_cited": "Cited",
+  "circles_resource_chip_cited_detail": "The decision quotes it.",
+  "circles_decision_resource_referenced": "Referenced",
+  "circles_decision_resource_statements_count": "{count, plural, one {{count} statement} other {{count} statements}}",
+  "circles_decision_resource_show_statements": "Show supported statements",
+  "circles_decision_resource_statements": "Supported statements",
+  "circles_decision_resource_no_statements": "Supporting statements aren’t available."
 }

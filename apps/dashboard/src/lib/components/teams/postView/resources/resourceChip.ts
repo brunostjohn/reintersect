@@ -1,14 +1,16 @@
 import AtSign from "@lucide/svelte/icons/at-sign";
 import Link from "@lucide/svelte/icons/link";
+import Quote from "@lucide/svelte/icons/quote";
 import Reply from "@lucide/svelte/icons/reply";
 import Waypoints from "@lucide/svelte/icons/waypoints";
 import { m } from "@reintersect/copy/messages";
 
 export type ResourceChipIcon = typeof Link;
 
-export type ResourceChipKind = "commented" | "link" | "mention" | "related";
+export type ResourceChipKind = "cited" | "commented" | "link" | "mention" | "related";
 
 export type ResourceChipState =
+  | "cited"
   | "commented"
   | "linked"
   | "linksHere"
@@ -25,6 +27,10 @@ export interface ResourceChipAppearance {
 }
 
 const CHIP_KINDS: Record<ResourceChipKind, Pick<ResourceChipAppearance, "icon" | "tone">> = {
+  cited: {
+    icon: Quote,
+    tone: "bg-sky-500/15 text-sky-700 dark:bg-sky-400/15 dark:text-sky-300",
+  },
   commented: {
     icon: Reply,
     tone: "bg-fuchsia-500/15 text-fuchsia-700 dark:bg-fuchsia-400/15 dark:text-fuchsia-300",
@@ -44,6 +50,12 @@ const CHIP_KINDS: Record<ResourceChipKind, Pick<ResourceChipAppearance, "icon" |
 };
 
 export const RESOURCE_CHIPS: Record<ResourceChipState, ResourceChipAppearance> = {
+  cited: {
+    ...CHIP_KINDS.cited,
+    detail: m.circles_resource_chip_cited_detail(),
+    kind: "cited",
+    label: m.circles_resource_chip_cited(),
+  },
   commented: {
     ...CHIP_KINDS.commented,
     detail: m.circles_resource_chip_commented_detail(),

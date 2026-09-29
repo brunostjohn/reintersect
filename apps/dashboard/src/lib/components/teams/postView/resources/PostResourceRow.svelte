@@ -22,6 +22,7 @@
 
 <script lang="ts">
   import type { AddressedExternalReferenceTarget } from "@reintersect/effect/schema";
+  import type { Snippet } from "svelte";
   import type { ResourceRow } from "./types";
   import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import CircleDot from "@lucide/svelte/icons/circle-dot";
@@ -63,11 +64,12 @@
   interface Props {
     row: ResourceRow;
     canManage: boolean;
+    trailing?: Snippet;
     onopen: (row: ResourceRow) => void;
     onunlink: (row: ResourceRow) => void;
   }
 
-  const { row, canManage, onopen, onunlink }: Props = $props();
+  const { row, canManage, onopen, onunlink, trailing }: Props = $props();
 
   const replyComposer = useReplyComposerTarget();
   const isPhone = useIsPhone();
@@ -98,9 +100,9 @@
     if (leadUnsynced) return null;
     if (unsynced) return UNSYNCED_LABEL;
 
-    return row.state === null ? null : (STATE_LABELS[row.state] ?? row.state);
+    return row.state === null ? null : (STATE_LABELS[row.state.toLowerCase()] ?? row.state);
   });
-  const quiet = $derived(row.state !== null && QUIET_STATES.includes(row.state));
+  const quiet = $derived(row.state !== null && QUIET_STATES.includes(row.state.toLowerCase()));
   const reintersectDetails = $derived(
     row.details?.provider === "reintersect" ? row.details : undefined,
   );
@@ -273,12 +275,16 @@
     {/if}
 
     <span class="relative z-10 flex shrink-0">
-      <ResourceChip
-        chipState={row.chip}
-        reason={row.reason}
-        {savedTitle}
-        testId="postResourceChip"
-      />
+      {#if trailing}
+        {@render trailing()}
+      {:else}
+        <ResourceChip
+          chipState={row.chip}
+          reason={row.reason}
+          {savedTitle}
+          testId="postResourceChip"
+        />
+      {/if}
     </span>
 
     {#if hasActions}

@@ -2,13 +2,7 @@
   import type { PostLinkRowData } from "./PostLinkResourceRow.svelte";
   import type { ResourceChipState } from "./resourceChip";
   import type { LinkedResource, PostResourceGroup, ResourceRow } from "./types";
-  import {
-    ConnectorResourceLinearDetailsSchema,
-    connectorResourceLabel,
-    referenceDetailsOfRecord,
-  } from "@reintersect/effect/schema";
-  import { connectorRecordOfRow } from "@reintersect/tiptap-svelte";
-  import { Option, Schema } from "effect";
+  import { connectorResourceRow } from "./resourceRows";
 
   const OPEN_ROW_LIMIT = 3;
   const capturedPosts = new Set<string>();
@@ -20,34 +14,16 @@
     write_back: "commented",
   };
 
-  const linearWorkflowState = (details: unknown) =>
-    Option.match(Schema.decodeUnknownOption(ConnectorResourceLinearDetailsSchema)(details), {
-      onNone: () => ({ stateType: null, stateColor: null }),
-      onSome: (linear) =>
-        linear.kind === "issue"
-          ? { stateType: linear.stateType ?? null, stateColor: linear.stateColor ?? null }
-          : { stateType: null, stateColor: null },
+  const resourceRow = (resource: LinkedResource, group: PostResourceGroup): ResourceRow =>
+    connectorResourceRow({
+      provider: resource.provider,
+      externalRef: resource.externalRef,
+      resource: resource.resource,
+      group,
+      chip: CHIP_STATES[resource.boundBy],
+      savedTitle: resource.nodeTitle,
+      reason: resource.reason,
     });
-
-  const referenceDetailsOf = (resource: LinkedResource["resource"]) =>
-    resource
-      ? Option.getOrUndefined(referenceDetailsOfRecord(connectorRecordOfRow(resource)))
-      : undefined;
-
-  const resourceRow = (resource: LinkedResource, group: PostResourceGroup): ResourceRow => ({
-    provider: resource.provider,
-    externalRef: resource.externalRef,
-    url: resource.resource?.url ?? null,
-    title: resource.resource?.title ?? connectorResourceLabel(resource.externalRef),
-    savedTitle: resource.nodeTitle ?? null,
-    state: resource.resource?.state ?? null,
-    ...linearWorkflowState(resource.resource?.details),
-    synced: resource.resource?.syncedAt !== null && resource.resource?.syncedAt !== undefined,
-    details: referenceDetailsOf(resource.resource),
-    group,
-    chip: CHIP_STATES[resource.boundBy],
-    reason: resource.reason,
-  });
 
   type LedgerRow =
     | { readonly key: string; readonly kind: "resource"; readonly row: ResourceRow }

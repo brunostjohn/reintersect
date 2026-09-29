@@ -136,7 +136,7 @@
           scrollbarYClasses="mr-1 w-1.5 border-0 p-0"
         >
           <div
-            class={cn("[container-type:inline-size]", showSuperseded ? "pt-5" : "pt-2", isPhone.current ? "px-[22px]" : "pl-6 pr-10")}
+            class={cn("[container-type:inline-size]", showSuperseded ? "pt-5" : "pt-2", isPhone.current ? "px-[22px]" : "px-6")}
           >
             {@render decisionDocument()}
           </div>

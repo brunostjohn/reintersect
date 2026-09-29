@@ -422,16 +422,16 @@ img.ProseMirror-separator {
 
 .tiptapEditor.decisionContent > .tiptap-details > .tiptap-details-summary,
 .tiptapEditor.decisionContent > div > .tiptap-details > .tiptap-details-summary {
-  @apply gap-2 py-1.5 text-muted-foreground transition-colors hover:text-foreground;
+  @apply w-fit gap-1.5 py-1 text-left text-muted-foreground transition-colors hover:text-foreground;
 }
 
 .tiptapEditor.decisionContent > .tiptap-details > .tiptap-details-summary:focus-visible,
 .tiptapEditor.decisionContent > div > .tiptap-details > .tiptap-details-summary:focus-visible {
-  @apply ring-2 ring-ring ring-offset-2 ring-offset-card;
+  @apply ring-2 ring-ring;
 }
 
 .tiptapEditor.decisionContent .tiptap-details-summary {
-  @apply font-sans text-[11px] font-medium uppercase leading-none tracking-[0.06em] text-muted-foreground;
+  @apply font-sans text-xs font-medium normal-case leading-4 tracking-normal text-muted-foreground;
 }
 
 .tiptapEditor.decisionContent .tiptap-details-content {
@@ -451,7 +451,7 @@ img.ProseMirror-separator {
 }
 
 .tiptapEditor.decisionContent .tiptap-details-content > ul {
-  @apply text-[14.5px] leading-[1.6] text-muted-foreground;
+  @apply list-none pl-0 text-[14.5px] leading-[1.6] text-muted-foreground;
 }
 
 @media (prefers-reduced-motion: reduce) {
