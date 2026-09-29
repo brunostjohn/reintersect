@@ -9,7 +9,7 @@ import { TeamBookmarkHrefSchema, TeamBookmarkNameSchema } from "@reintersect/eff
 import { AnalyticsService, ConnectorResources, CurrentUser } from "@reintersect/effect/services";
 import { teamBookmarkClientMutators } from "@reintersect/zero/mutations";
 import { ServerZero } from "@reintersect/zero/server";
-import { Effect, Either, Option, Schema } from "effect";
+import { Array, Effect, Either, Option, Order, Schema } from "effect";
 import { generateKeyBetween } from "jittered-fractional-indexing";
 import { ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
 import { SearchSyncScheduler } from "#services/searchSync";
@@ -83,11 +83,17 @@ const addPinnedBookmark = Effect.fn("circleAgent.pin.add")(function* ({
   const { circleId } = yield* CircleAgentToolTurn;
 
   const bookmarkId = createId();
-  const last = yield* db.teamBookmark.findFirst({
+  const siblings = yield* db.teamBookmark.findMany({
     where: { teamId: circleId, parentId: null },
-    orderBy: [{ position: "desc" }, { id: "desc" }],
     select: { position: true },
   });
+  const lastPosition = Array.match(
+    Array.map(siblings, ({ position }) => position),
+    {
+      onEmpty: () => null,
+      onNonEmpty: Array.max(Order.string),
+    },
+  );
 
   yield* zero.runMutator(teamBookmarkClientMutators.add, {
     args: {
@@ -98,7 +104,7 @@ const addPinnedBookmark = Effect.fn("circleAgent.pin.add")(function* ({
       name,
       href: url,
       emoji: null,
-      position: generateKeyBetween(last?.position ?? null, null),
+      position: generateKeyBetween(lastPosition, null),
     },
     ctx: member,
   });
