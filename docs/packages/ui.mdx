@@ -782,6 +782,11 @@ uses to count a PDF's pages while it uploads. For text previews it also exports 
 and `TextPreviewFormat` types, `textPreviewFormat(file)`, `textPreviewPrefix(bytes, { delimited })`
 and `storedTextPreview(preview, size)`.
 
+The PDF loader uses `pdfjs-dist/legacy/build/pdf.mjs` and its matching legacy worker. Keep
+these entrypoints together: the modern build requires `Map.prototype.getOrInsertComputed`,
+which is absent in supported browsers including the Chromium version pinned by Playwright.
+The agent attachment E2E covers client rendering without a server thumbnail or native Map upsert.
+
 ### `FilePreview` props
 
 | Prop | Meaning |

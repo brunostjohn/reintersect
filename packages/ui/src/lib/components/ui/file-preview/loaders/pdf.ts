@@ -7,7 +7,10 @@ import {
 
 const importPdfjs = Effect.tryPromise({
   try: () =>
-    Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?worker")]),
+    Promise.all([
+      import("pdfjs-dist/legacy/build/pdf.mjs"),
+      import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker"),
+    ]),
   catch: () => new FilePreviewLibraryLoadError({ library: "pdfjs" }),
 }).pipe(
   Effect.map(([pdfjs, { default: PdfWorker }]) => {

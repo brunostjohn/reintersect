@@ -311,6 +311,11 @@ test.describe("agent composer attachments", () => {
   });
 
   test("a sent PDF attachment renders as a document preview card", async ({ adminPage }) => {
+    await adminPage.addInitScript(() => {
+      Reflect.deleteProperty(Map.prototype, "getOrInsertComputed");
+      Reflect.deleteProperty(WeakMap.prototype, "getOrInsertComputed");
+    });
+    await adminPage.route("**/asset/image/*/sample.pdf?*", (route) => route.abort());
     await openAgentComposer(adminPage);
     await pickAgentModel(adminPage, "Fixture: Echo");
 
