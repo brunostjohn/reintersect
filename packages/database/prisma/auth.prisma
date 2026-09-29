@@ -113,6 +113,7 @@ model Organization {
   integrationWorkspaceLinks WorkspaceIntegrationWorkspaceLink[]
   connectorResources        ConnectorResource[]
   postResources             PostResource[]
+  decisionResources         TeamMessageBoardPostDecisionResource[]
   postLinks                 PostLink[]
   connectorWriteBacks       ConnectorWriteBack[]
   postReplyHints            PostReplyHint[]

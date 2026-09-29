@@ -10,6 +10,7 @@ import {
 } from "@reintersect/effect/services";
 import { Cause, Effect, Layer, Logger, Option, Tracer } from "effect";
 import { vi } from "vitest";
+import { createDecisionResourcesInTransaction } from "#decisions/decisionResources";
 import { gatherDecisionConversation } from "#decisions/gather";
 import { appActorRow, memberActorRow } from "#testFixtures/actors";
 
@@ -970,6 +971,94 @@ describe("decision resource gathering", () => {
           parts: [],
         },
       ]);
+    }),
+  );
+
+  it.effect("gathers and publishes ordinary links before resource binding completes", () =>
+    Effect.gen(function* () {
+      const { conversation } = yield* gatherWithResources({
+        content: document([
+          {
+            type: "text",
+            text: "The supporting issue",
+            marks: [{ type: "link", attrs: { href: `${issueUrl}?view=activity` } }],
+          },
+          { type: "text", text: " also appears here: " },
+          chip(),
+        ]),
+        material: materialFor({
+          linear: {
+            parts: [part("body", "The sync fails on page two.")],
+            omittedKinds: ["comment"],
+          },
+        }),
+      });
+      const prepared = yield* prepareDecisionConversation(conversation);
+      const identities = vi.fn(() => Effect.succeed({ count: 1 }));
+      const resources = vi.fn(() => Effect.succeed({ count: 1 }));
+
+      expect(conversation.references).toHaveLength(1);
+      expect(conversation.messages[0]?.content).toContainEqual({
+        type: "reference",
+        kind: "resource",
+        referenceId: issueRef,
+      });
+      expect(conversation.messages[0]?.content[0]).toEqual({
+        type: "text",
+        text: "The supporting issue ",
+      });
+
+      const count = yield* createDecisionResourcesInTransaction({
+        decisionId: "decision-1",
+        teamId: "team-1",
+        conversation: prepared,
+        document: document([]),
+      }).pipe(
+        Effect.provideService(PrismaService, {
+          team: { findUniqueOrThrow: () => Effect.succeed({ orgId: "organization-1" }) },
+          connectorResource: {
+            createMany: identities,
+            findMany: () => Effect.succeed([{ id: "resource-1", externalRef: issueRef }]),
+          },
+          teamMessageBoardPostDecisionResource: { createMany: resources },
+        } as never),
+      );
+
+      expect(count).toBe(1);
+      expect(identities).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            organizationId: "organization-1",
+            provider: "Linear",
+            externalRef: issueRef,
+            url: issueUrl,
+            description: "",
+            goneAt: null,
+          }),
+        ],
+        skipDuplicates: true,
+      });
+      expect(resources).toHaveBeenCalledWith({
+        data: [
+          {
+            decisionId: "decision-1",
+            organizationId: "organization-1",
+            provider: "Linear",
+            externalRef: issueRef,
+            connectorResourceId: "resource-1",
+            label: resourceAt(conversation, 0).label,
+            url: issueUrl,
+            citationCount: 0,
+            rank: 1,
+            coverage: "partial",
+            unavailableReason: null,
+          },
+        ],
+        skipDuplicates: true,
+      });
+      expect(identities.mock.invocationCallOrder[0]).toBeLessThan(
+        resources.mock.invocationCallOrder[0] ?? 0,
+      );
     }),
   );
 

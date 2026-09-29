@@ -23,6 +23,7 @@ export const decisionQueries = {
         .related("participants", (participants) =>
           participants.orderBy("rank", "asc").related("member", (member) => member.related("user")),
         )
+        .related("resources", (resources) => resources.orderBy("rank", "asc").related("resource"))
         .related("sourceRun")
         .related("post", (post) =>
           post

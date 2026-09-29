@@ -455,6 +455,7 @@ const seedPostResources = Effect.fn("test.seedPostResources")(function* () {
       {
         organizationId: REINTERSECT_ORG_ID,
         provider: "Linear",
+        id: "decision-linked-resource",
         externalRef: LINKED_RESOURCE_REF,
         url: "https://linear.app/reintersect/issue/PLT-418",
         title: "Ledger the resources block",
@@ -465,6 +466,7 @@ const seedPostResources = Effect.fn("test.seedPostResources")(function* () {
       {
         organizationId: REINTERSECT_ORG_ID,
         provider: "Github",
+        id: "decision-dismissed-resource",
         externalRef: DISMISSED_LINKED_REF,
         url: "https://github.com/reintersect/dashboard/pull/1612",
         title: "Resource rows",
@@ -535,6 +537,62 @@ describe("posts.thisPost resources", () => {
           state: "In Progress",
           url: "https://linear.app/reintersect/issue/PLT-418",
         });
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "returns the current decision's resources in rank order with their connector rows",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedPostResources();
+        const decisionId = yield* seedDecision({ postId: testPostId(0), participants: [] });
+        yield* db.teamMessageBoardPostDecisionResource.createMany({
+          data: [
+            {
+              decisionId,
+              organizationId: REINTERSECT_ORG_ID,
+              provider: "Github",
+              externalRef: DISMISSED_LINKED_REF,
+              connectorResourceId: "decision-dismissed-resource",
+              label: "Resource rows",
+              url: "https://github.com/reintersect/dashboard/pull/1612",
+              coverage: "complete",
+              citationCount: 0,
+              rank: 2,
+            },
+            {
+              decisionId,
+              organizationId: REINTERSECT_ORG_ID,
+              provider: "Linear",
+              externalRef: LINKED_RESOURCE_REF,
+              connectorResourceId: "decision-linked-resource",
+              label: "Ledger the resources block",
+              url: "https://linear.app/reintersect/issue/PLT-418",
+              coverage: "complete",
+              citationCount: 3,
+              rank: 1,
+            },
+          ],
+        });
+
+        const post = yield* runZQL(
+          postQueries.thisPost.fn({ args: { postId: testPostId(0) }, ctx: brunoSession }),
+        );
+        const resources = post?.currentDecision?.resources ?? [];
+
+        expect(
+          resources.map(({ externalRef, citationCount }) => [externalRef, citationCount]),
+        ).toStrictEqual([
+          [LINKED_RESOURCE_REF, 3],
+          [DISMISSED_LINKED_REF, 0],
+        ]);
+        expect(resources[0]?.resource?.title).toBe("Ledger the resources block");
+        expect(resources[1]?.resource?.url).toBe(
+          "https://github.com/reintersect/dashboard/pull/1612",
+        );
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

@@ -277,6 +277,10 @@ export const migrateConnectorResourceRef = Effect.fn("connectorResources.canonic
       },
       data: { externalRef: to },
     });
+    yield* db.teamMessageBoardPostDecisionResource.updateMany({
+      where: { organizationId, resource: { organizationId, externalRef: from } },
+      data: { connectorResourceId: occupied.id },
+    });
     yield* db.connectorResource.delete({
       where: { organizationId_externalRef: { organizationId, externalRef: from } },
     });

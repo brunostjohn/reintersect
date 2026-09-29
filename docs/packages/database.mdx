@@ -403,6 +403,16 @@ the connector record tables, so the provider column of `ConnectorResource`, `Pos
 connections, adapters, and settings never see a provider that has no integration behind it.
 `ConnectorResource` gains a nullable `webPageId` (indexed, `SetNull`) for a `Web` record.
 
+`TeamMessageBoardPostDecisionResource` links each immutable decision revision to its gathered
+connector resources, including web pages. Each row snapshots `externalRef`, `label`, and `url`;
+its nullable `connectorResourceId` follows the live resource. Canonicalizing a connector resource
+reparents this relation without rewriting saved citation references. Deleting a live resource
+clears the relation but preserves the decision snapshot.
+
+Its nullable `coverage` and `unavailableReason` describe material available to that revision,
+separately from `citationCount`. Publication creates missing identity rows in the same transaction.
+The table is created by one Prisma-generated migration, `20261009130000_decision_resources`.
+
 | Model | Holds |
 | --- | --- |
 | `WebPage` (`web.prisma`) | The global crawl cache, one row per `normalizedUrl` across every workspace: urls, `status` (`WebPageStatus`: `Pending`, `Ready`, `Failed`), `failure` (`WebPageFailure`: `invalid`, `blocked`, `timeout`, `unreachable`, `upstream_status`, `not_found`, `too_large`, `unsupported`) and `upstreamStatus`, page metadata, the agent's `seedTitle` and `seedPublishedAt`, the stored image key, size, and `imageTransformedAt`, `faviconId`, `contentHash`, `version`, `attempts`, and `fetchedAt`, indexed on `(status, fetchedAt)`. |

@@ -1,4 +1,6 @@
+import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
+import { countResourceCitations } from "@reintersect/decisions";
 import { Clock, Effect } from "effect";
 import {
   captureDecisionRunEvent,
@@ -62,7 +64,12 @@ export const publishCurrentDecisionRun = Effect.fn("decision.publishCurrentRun")
         createdAt: true,
         resultDecisionId: true,
         decision: {
-          select: { participants: { select: { role: true } }, event: { select: { id: true } } },
+          select: {
+            document: true,
+            participants: { select: { role: true } },
+            resources: { select: { citationCount: true, coverage: true, unavailableReason: true } },
+            event: { select: { id: true } },
+          },
         },
         post: { select: { teamId: true } },
         requestedByMember: DECISION_RUN_REQUESTER_SELECT,
@@ -82,6 +89,20 @@ export const publishCurrentDecisionRun = Effect.fn("decision.publishCurrentRun")
           participant_count: run.decision?.participants.length ?? 0,
           action_owner_count:
             run.decision?.participants.filter(({ role }) => role === "action_owner").length ?? 0,
+          resource_count: run.decision?.resources.length ?? 0,
+          resource_cited_count:
+            run.decision?.resources.filter(({ citationCount }) => citationCount > 0).length ?? 0,
+          resource_partial_count:
+            run.decision?.resources.filter(
+              ({ coverage, unavailableReason }) =>
+                coverage === "partial" && unavailableReason === null,
+            ).length ?? 0,
+          resource_unavailable_count:
+            run.decision?.resources.filter(({ unavailableReason }) => unavailableReason !== null)
+              .length ?? 0,
+          resource_citation_count: run.decision
+            ? countResourceCitations(run.decision.document as JSONContent)
+            : 0,
           $insert_id: `decision-published-${decisionRunId}`,
         }),
     });

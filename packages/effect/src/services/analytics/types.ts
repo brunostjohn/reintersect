@@ -935,6 +935,11 @@ export interface BackendAnalyticsEventProperties {
     delivery_incomplete: boolean;
     participant_count: number;
     action_owner_count: number;
+    resource_count: number;
+    resource_cited_count: number;
+    resource_citation_count: number;
+    resource_partial_count: number;
+    resource_unavailable_count: number;
   };
   decision_failed: {
     post_id: string;

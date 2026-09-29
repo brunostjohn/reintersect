@@ -184,6 +184,7 @@ model TeamMessageBoardPostDecision {
   resolvedById          String?
   resolvedBy            Member?                                   @relation(fields: [resolvedById], references: [id], onDelete: SetNull)
   participants          TeamMessageBoardPostDecisionParticipant[]
+  resources             TeamMessageBoardPostDecisionResource[]
   event                 TeamMessageBoardPostEvent?
   agentMemoryProvenance AgentMemoryProvenance[]
   searches              SearchQuery[]                             @relation("searchesDecision")
@@ -206,6 +207,29 @@ model TeamMessageBoardPostDecisionParticipant {
   @@unique([decisionId, memberId])
   @@unique([decisionId, rank])
   @@index([memberId])
+}
+
+model TeamMessageBoardPostDecisionResource {
+  id                    String                        @id @default(cuid())
+  decisionId            String
+  decision              TeamMessageBoardPostDecision  @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  organizationId        String
+  organization          Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider              ConnectorResourceProvider
+  externalRef           String
+  connectorResourceId   String?
+  resource              ConnectorResource?            @relation(fields: [connectorResourceId], references: [id], onDelete: SetNull)
+  label                 String
+  url                   String
+  citationCount         Int                           @default(0)
+  coverage              String?
+  unavailableReason     String?
+  rank                  Int
+
+  @@unique([decisionId, externalRef])
+  @@unique([decisionId, rank])
+  @@index([organizationId, externalRef])
+  @@index([connectorResourceId])
 }
 
 model TeamMessageBoardPostDecisionRun {

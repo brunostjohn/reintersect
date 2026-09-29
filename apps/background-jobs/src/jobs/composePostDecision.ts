@@ -12,6 +12,7 @@ import {
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { Array, Clock, Effect, Option, Schema } from "effect";
 import { loadOrGenerateComposition } from "#decisions/compositionCheckpoint";
+import { createDecisionResourcesInTransaction } from "#decisions/decisionResources";
 import { decisionSummaryText } from "#decisions/decisionText";
 import { captureDecisionRunEvent, withDecisionRunTraceContext } from "#decisions/observability";
 import { deliverPublishedDecision, publishCurrentDecisionRun } from "#decisions/publication";
@@ -162,6 +163,13 @@ export const ComposePostDecision = createJob({
               },
             })
           : Effect.succeed(existing);
+
+        yield* createDecisionResourcesInTransaction({
+          decisionId: decision.id,
+          teamId: run.post.teamId,
+          conversation: preparedConversation,
+          document,
+        }).pipe(Effect.when(() => existing === null));
 
         yield* db.teamMessageBoardPost.update({
           where: { id: run.postId },

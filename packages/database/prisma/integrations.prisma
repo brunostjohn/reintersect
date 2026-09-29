@@ -263,6 +263,7 @@ model ConnectorResource {
   contexts           ReferenceContext[]
   createdAt          DateTime                  @default(now())
   updatedAt          DateTime                  @updatedAt
+  decisionResources  TeamMessageBoardPostDecisionResource[]
 
   @@unique([organizationId, externalRef])
   @@index([syncedAt, resolveAttemptedAt])

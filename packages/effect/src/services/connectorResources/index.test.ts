@@ -170,6 +170,8 @@ interface FixtureOptions {
   readonly onContextMove?: (call: unknown) => void;
   readonly occurrences?: Readonly<Record<string, ReadonlyArray<StoredOccurrence>>>;
   readonly onOccurrenceMove?: (call: unknown) => void;
+  readonly onDecisionResourceMove?: (call: unknown) => void;
+  readonly onDelete?: () => void;
   readonly onResolve?: (options: unknown) => void;
 }
 
@@ -185,7 +187,11 @@ const prisma = (options: FixtureOptions) =>
 
         return Effect.succeed({ id: "row_1" });
       },
-      delete: () => Effect.succeed({ id: "row_1" }),
+      delete: () =>
+        Effect.sync(() => {
+          options.onDelete?.();
+          return { id: "row_1" };
+        }),
       upsert: (call: UpsertCall) => {
         options.onUpsert?.(call);
 
@@ -195,6 +201,13 @@ const prisma = (options: FixtureOptions) =>
     postResource: {
       findMany: () => Effect.succeed([]),
       updateMany: () => Effect.succeed({ count: 0 }),
+    },
+    teamMessageBoardPostDecisionResource: {
+      updateMany: (call: unknown) =>
+        Effect.sync(() => {
+          options.onDecisionResourceMove?.(call);
+          return { count: 1 };
+        }),
     },
     referenceContext: {
       findMany: (call: { readonly where: { readonly externalRef: string } }) =>
@@ -787,5 +800,44 @@ describe("ConnectorResources.writeConnectorResourceSnapshot for crawled and inte
         },
       ]);
     }),
+  );
+  it.effect(
+    "repoints decision resources before deleting a merged alias without rewriting citation refs",
+    () =>
+      Effect.gen(function* () {
+        const moves: unknown[] = [];
+        const expected = {
+          where: {
+            organizationId: "org_1",
+            resource: { organizationId: "org_1", externalRef: `granola:doc:${DOCUMENT_ID}` },
+          },
+          data: { connectorResourceId: "row_1" },
+        };
+
+        yield* withService(
+          (service) =>
+            service.writeConnectorResourceSnapshot({
+              details: NOTE_DETAILS,
+              from: `granola:doc:${DOCUMENT_ID}`,
+              now: NOW,
+              organizationId: "org_1",
+              target: NOTE_TARGET,
+            }),
+          {
+            occupied: true,
+            stored: [
+              {
+                details: { _tag: "granola" },
+                externalRef: `granola:doc:${DOCUMENT_ID}`,
+                state: null,
+              },
+            ],
+            onDecisionResourceMove: (call) => moves.push(call),
+            onDelete: () => expect(moves).toEqual([expected]),
+          },
+        );
+
+        expect(moves).toEqual([expected]);
+      }),
   );
 });
