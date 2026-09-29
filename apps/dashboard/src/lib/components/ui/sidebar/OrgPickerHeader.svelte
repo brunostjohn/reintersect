@@ -2,8 +2,8 @@
   import Check from "@lucide/svelte/icons/check";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import Search from "@lucide/svelte/icons/search";
   import Pencil from "@lucide/svelte/icons/pencil";
+  import Search from "@lucide/svelte/icons/search";
   import { m } from "@reintersect/copy/messages";
   import { Button, Dropdown, IsTabletOrBelow, Sidebar, Skeleton, Tooltip } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -177,7 +177,7 @@
               <Button
                 {...props}
                 variant="ghost"
-                class="size-8 shrink-0 p-0 text-foreground/90 hover:text-foreground desktop:hover:bg-muted-foreground/25 [&_svg]:size-[18px]"
+                class="size-8 shrink-0 rounded-full p-0 text-foreground/90 hover:text-foreground desktop:hover:bg-muted-foreground/25 [&_svg]:size-[18px]"
                 aria-label={m.common_actions_search()}
                 aria-keyshortcuts="Meta+K Control+K"
                 onclick={openPalette}
