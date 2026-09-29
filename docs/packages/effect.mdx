@@ -1424,11 +1424,11 @@ derives from the body and provider options, and retries. The adapter is a custom
 attempt per invocation.
 
 These conventions are **unofficial and reverse-engineered**. They are not documented Anthropic API
-requirements. The pinned profile is Claude Code `2.1.280` with entrypoint `sdk-cli`, audited on
-2026-09-22 against the native `darwin-arm64` binary and its
-[release manifest](https://downloads.claude.ai/claude-code-releases/2.1.280/manifest.json).
-The binary's SHA-256 is `387a5c5dcdbb815085edf0baf79591f9d8894efe922bceaf3d75b1b08055229d`,
-and its embedded source commit is `80abbfe7d7232280011ff01a21ae3338f4c6e372`.
+requirements. The pinned profile is Claude Code `2.1.284` with entrypoint `sdk-cli`, audited on
+2026-09-29 against the installed native `darwin-arm64` binary and its
+[release manifest](https://downloads.claude.ai/claude-code-releases/2.1.284/manifest.json).
+The binary's SHA-256 is `50a14c2f50f56668380fdda490167f1d3630d5cc18fb8aed3073c2c7ea7314fe`,
+and its embedded source commit is `2b8ce618c24de26410e4bdfc4e1d592accd61f61`.
 
 The earlier `2.1.258` baseline comes from
 [`paoloanzn/pi-black`](https://github.com/paoloanzn/pi-black/blob/9a8b98b56551739739c9910bf6e4430f30741523/src/claude-code-protocol.ts)
@@ -1439,11 +1439,11 @@ the native audit did not independently recover its complete implementation. The 
 entrypoint, user agent, system prefix, fingerprint salt, and checksum seed form **one profile** in
 `constants.ts` and are deliberately not configurable.
 
-Opus 5.5 support uses `@ai-sdk/anthropic` `4.0.60`, `ai` `7.0.107`, `@ai-sdk/provider` `4.0.17`,
-and `@ai-sdk/provider-utils` `5.0.45` from the named `ai` catalog. The core and shared type upgrades
-are required because the new Anthropic provider permits readonly JSON values that the previous
-core's model types reject. Core `7.0.107` also shares the provider utilities' nominal schema types
-with the Anthropic provider. Svelte `5.0.107`, harness `1.0.117`, the Claude/Codex harness adapters
+Sonnet 5.5 support uses `@ai-sdk/anthropic` `4.0.68`, with its transitive `@ai-sdk/provider`
+`4.0.19` and `@ai-sdk/provider-utils` `5.0.51`. The existing `ai` `7.0.107`, `@ai-sdk/provider`
+`4.0.17`, and `@ai-sdk/provider-utils` `5.0.45` remain in the named `ai` catalog.
+The core and shared type upgrades made for Opus 5.5 preserve readonly JSON compatibility.
+Svelte `5.0.107`, harness `1.0.117`, the Claude/Codex harness adapters
 `1.0.121`/`1.0.119`, and `@ai-sdk/otel` `1.0.107` align the corresponding exported types.
 `@ai-sdk/openai` `4.0.71` aligns the Codex adapter's JSON provider-option types with that graph.
 The Effect harness wrappers accept the SDK's `ToolApprovalResponse` entries directly for
@@ -1457,7 +1457,7 @@ every `ai` version; their generated-code contexts differ.
 Only `POST https://api.anthropic.com/v1/messages` is rewritten, and the origin is checked before any
 credential is attached, so an OAuth token can never be handed to a proxy or a caller-chosen host.
 The body transform prepends two system blocks ahead of the application's own blocks: a billing
-header `cc_version=2.1.280.<fingerprint>; cc_entrypoint=sdk-cli; cch=<checksum>;` and the Agent
+header `cc_version=2.1.284.<fingerprint>; cc_entrypoint=sdk-cli; cch=<checksum>;` and the Agent
 SDK sentence. The application blocks' order and cache control survive untouched.
 
 Prompt caching is opt-in on Anthropic, so the agent loop sets the breakpoints itself: `runAgent`
@@ -1500,10 +1500,16 @@ execute declarations, and subscription generation. Subscription generation also 
 `structuredOutputMode: "outputFormat"`; the SDK owns model restrictions, forced tool-choice
 handling, and stable structured-output serialization.
 
+Sonnet 5.5 rejects disabled thinking and forced tool choices. The SDK maps `reasoning: "none"`
+to `thinking: { type: "between_tools" }`, and required or named tool choices to `auto`.
+All five advertised effort levels use adaptive thinking through the existing request path.
+The fingerprint salt and checksum seed remain unchanged; the version-specific fixtures cover
+the new fingerprint and normalized-body checksum, with the latter cross-checked using Bun's XXH64.
+
 The model list remains dynamic: the OAuth `/v1/models` response supplies model ids, limits,
 modalities, and supported effort levels. Its per-credential cache lasts one hour, so newly
 available models can take up to an hour to appear. Existing `low` effort defaults remain unchanged;
-there is no local Opus 5.5 allowlist or model-specific limit override.
+there is no local Opus 5.5 or Sonnet 5.5 allowlist or model-specific limit override.
 
 Headers start from the provider's own `Headers` and only the OAuth-owned fields are overwritten, so
 `anthropic-version`, tracing headers, and every SDK-derived beta survive; the two baseline betas

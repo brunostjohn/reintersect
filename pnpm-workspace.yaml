@@ -9,6 +9,7 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
   - '@reintersect/*'
   - '@ai-sdk/anthropic@4.0.60'
+  - '@ai-sdk/anthropic@4.0.68'
   - '@ai-sdk/harness@1.0.117'
   - '@ai-sdk/harness-claude-code@1.0.121'
   - '@ai-sdk/harness-codex@1.0.119'
@@ -16,7 +17,9 @@ minimumReleaseAgeExclude:
   - '@ai-sdk/openai@4.0.71'
   - '@ai-sdk/gateway@4.0.87'
   - '@ai-sdk/provider@4.0.17'
+  - '@ai-sdk/provider@4.0.19'
   - '@ai-sdk/provider-utils@5.0.45'
+  - '@ai-sdk/provider-utils@5.0.51'
   - '@ai-sdk/svelte@5.0.107'
   - 'ai@7.0.107'
   # Pulled in by @reintersect/svelte-language-server. Both are first-party Svelte packages
@@ -396,7 +399,7 @@ catalogs:
     effect-query: 0.2.1
 
   ai:
-    "@ai-sdk/anthropic": 4.0.60
+    "@ai-sdk/anthropic": 4.0.68
     "@ai-sdk/azure": 4.0.8
     "@ai-sdk/devtools": 1.0.10
     "@ai-sdk/harness": 1.0.117

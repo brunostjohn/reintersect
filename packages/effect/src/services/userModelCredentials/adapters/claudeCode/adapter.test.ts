@@ -2,7 +2,7 @@ import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { HttpClient, HttpClientResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { CLAUDE_CODE_USER_AGENT, OAUTH_BETA } from "#ai/adapters/claudeCode/constants";
+import { OAUTH_BETA } from "#ai/adapters/claudeCode/constants";
 import { ClaudeCodeAdapter } from "#services/userModelCredentials/adapters/claudeCode/adapter";
 
 const SPECIFICS: SpecificsWithoutDBAKeys<"AnthropicClaudeCode"> = {
@@ -14,17 +14,20 @@ const SPECIFICS: SpecificsWithoutDBAKeys<"AnthropicClaudeCode"> = {
   deviceId: "f".repeat(64),
 };
 
-describe("ClaudeCodeAdapter.listModels", () => {
-  it.effect("discovers Opus 5.5 and preserves every advertised capability", () =>
+describe.each([
+  { id: "claude-opus-5-5", displayName: "Claude Opus 5.5", createdAt: "2026-09-22T00:00:00Z" },
+  { id: "claude-sonnet-5-5", displayName: "Claude Sonnet 5.5", createdAt: "2026-09-28T00:00:00Z" },
+])("ClaudeCodeAdapter.listModels: $id", ({ id, displayName, createdAt }) => {
+  it.effect("discovers the model and preserves every advertised capability", () =>
     Effect.gen(function* () {
       const models = yield* ClaudeCodeAdapter.listModels(SPECIFICS);
 
       expect(models).toEqual([
         {
           provider: "AnthropicClaudeCode",
-          id: "claude-opus-5-5",
-          displayName: "Claude Opus 5.5",
-          createdAt: "2026-09-22T00:00:00Z",
+          id,
+          displayName,
+          createdAt,
           contextWindow: 1_000_000,
           maxOutputTokens: 128_000,
           inputModalities: ["text", "image", "pdf"],
@@ -40,7 +43,7 @@ describe("ClaudeCodeAdapter.listModels", () => {
             expect(request.headers).toMatchObject({
               authorization: "Bearer access-1",
               "anthropic-beta": OAUTH_BETA,
-              "user-agent": CLAUDE_CODE_USER_AGENT,
+              "user-agent": "claude-cli/2.1.284 (external, sdk-cli)",
             });
 
             return HttpClientResponse.fromWeb(
@@ -49,9 +52,9 @@ describe("ClaudeCodeAdapter.listModels", () => {
                 JSON.stringify({
                   data: [
                     {
-                      id: "claude-opus-5-5",
-                      display_name: "Claude Opus 5.5",
-                      created_at: "2026-09-22T00:00:00Z",
+                      id,
+                      display_name: displayName,
+                      created_at: createdAt,
                       max_input_tokens: 1_000_000,
                       max_tokens: 128_000,
                       capabilities: {

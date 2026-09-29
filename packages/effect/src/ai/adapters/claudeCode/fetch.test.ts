@@ -21,6 +21,7 @@ const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const SESSION_ID = "11111111-2222-4333-8444-555555555555";
 const DEVICE_ID = "f".repeat(64);
 const ACCOUNT_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+const CLAUDE_5_5_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5"];
 const ANTHROPIC_RESPONSE = `{"id":"msg_test","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":1,"output_tokens":1}}`;
 
 const ACCOUNT: ClaudeCodeAccount = {
@@ -164,7 +165,7 @@ describe("createClaudeCodeFetch", () => {
     const sent = await sentBody(seen[0]);
 
     expect(sent.system[0].text).toMatch(
-      /^x-anthropic-billing-header: cc_version=2\.1\.280\.022; cc_entrypoint=sdk-cli; cch=[0-9a-f]{5};$/u,
+      /^x-anthropic-billing-header: cc_version=2\.1\.284\.af4; cc_entrypoint=sdk-cli; cch=[0-9a-f]{5};$/u,
     );
     expect(sent.system[0].text).not.toContain("cch=00000");
     expect(sent.system[1].text).toBe(
@@ -395,13 +396,17 @@ describe("createClaudeCodeFetch", () => {
     expect(patchClaudeCodeCch(unpatched)).toBe(sent);
   });
 
-  it.each(["low", "medium", "high", "xhigh", "max"] as const)(
-    "sends Opus 5.5 at %s effort with adaptive thinking and its full output limit",
-    async (effort) => {
+  it.each(
+    CLAUDE_5_5_MODELS.flatMap((model) =>
+      (["low", "medium", "high", "xhigh", "max"] as const).map((effort) => ({ model, effort })),
+    ),
+  )(
+    "sends $model at $effort effort with adaptive thinking and its full output limit",
+    async ({ model, effort }) => {
       const { claudeFetch, seen } = harness();
 
       await generateText({
-        model: claudeCodeAnthropic(claudeFetch)("claude-opus-5-5"),
+        model: claudeCodeAnthropic(claudeFetch)(model),
         prompt: "Reply with exactly: PROBE_OK",
         maxRetries: 0,
         reasoning: effort === "max" ? undefined : effort,
@@ -410,18 +415,22 @@ describe("createClaudeCodeFetch", () => {
 
       const sent = await sentBody(seen[0]);
 
-      expect(sent.model).toBe("claude-opus-5-5");
+      expect(sent.model).toBe(model);
+      expect(seen[0].headers.get("user-agent")).toBe("claude-cli/2.1.284 (external, sdk-cli)");
+      expect(sent.system[0].text).toMatch(
+        /^x-anthropic-billing-header: cc_version=2\.1\.284\.af4; cc_entrypoint=sdk-cli; cch=[0-9a-f]{5};$/u,
+      );
       expect(sent.max_tokens).toBe(128_000);
       expect(sent.thinking).toEqual({ type: "adaptive", display: "summarized" });
       expect(sent.output_config.effort).toBe(effort);
     },
   );
 
-  it("lets the SDK minimize Opus 5.5 thinking without disabling it", async () => {
+  it.each(CLAUDE_5_5_MODELS)("minimizes %s thinking", async (model) => {
     const { claudeFetch, seen } = harness();
 
     await generateText({
-      model: claudeCodeAnthropic(claudeFetch)("claude-opus-5-5"),
+      model: claudeCodeAnthropic(claudeFetch)(model),
       prompt: "Reply with exactly: PROBE_OK",
       maxRetries: 0,
       reasoning: "none",
@@ -431,11 +440,16 @@ describe("createClaudeCodeFetch", () => {
 
     expect(sent.thinking?.type).not.toBe("disabled");
     expect(sent.thinking?.budget_tokens).toBeUndefined();
-    expect(sent.output_config.effort).toBe("low");
+    if (model === "claude-sonnet-5-5") {
+      expect(sent.thinking).toEqual({ type: "between_tools" });
+    } else {
+      expect(sent.output_config.effort).toBe("low");
+    }
+
     expect(claudeCodeProviderOptions()).toEqual({});
   });
 
-  it("uses native structured output and supported tool choice for Opus 5.5", async () => {
+  it.each(CLAUDE_5_5_MODELS)("serializes %s structured output", async (model) => {
     const { claudeFetch, seen } = harness();
     const schema = {
       type: "object" as const,
@@ -444,7 +458,7 @@ describe("createClaudeCodeFetch", () => {
       additionalProperties: false,
     };
 
-    await claudeCodeAnthropic(claudeFetch)("claude-opus-5-5").doGenerate({
+    await claudeCodeAnthropic(claudeFetch)(model).doGenerate({
       prompt: [{ role: "user", content: [{ type: "text", text: "Declare the outcome." }] }],
       tools: [{ type: "function", name: "TaskComplete", inputSchema: schema }],
       toolChoice: { type: "required" },
@@ -460,7 +474,7 @@ describe("createClaudeCodeFetch", () => {
     expect(seen[0].headers.get("anthropic-beta")).toContain("structured-outputs-2025-11-13");
   });
 
-  it("passes Opus 5.5 reasoning and tool-call streams through the SDK", async () => {
+  it.each(CLAUDE_5_5_MODELS)("streams %s reasoning and tools", async (model) => {
     const events = [
       {
         type: "message_start",
@@ -468,14 +482,18 @@ describe("createClaudeCodeFetch", () => {
           id: "msg_test",
           type: "message",
           role: "assistant",
-          model: "claude-opus-5-5",
+          model,
           content: [],
           stop_reason: null,
           stop_sequence: null,
           usage: { input_tokens: 3, output_tokens: 0 },
         },
       },
-      { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } },
+      {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "thinking", thinking: "" },
+      },
       {
         type: "content_block_delta",
         index: 0,
@@ -508,7 +526,7 @@ describe("createClaudeCodeFetch", () => {
       respond: async () => new Response(sse, { headers: { "content-type": "text/event-stream" } }),
     });
 
-    const { stream } = await claudeCodeAnthropic(claudeFetch)("claude-opus-5-5").doStream({
+    const { stream } = await claudeCodeAnthropic(claudeFetch)(model).doStream({
       prompt: [{ role: "user", content: [{ type: "text", text: "Declare the outcome." }] }],
       reasoning: "low",
     });

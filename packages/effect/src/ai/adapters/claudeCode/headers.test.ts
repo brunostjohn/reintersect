@@ -48,7 +48,7 @@ describe("buildHeaders", () => {
     const outgoing = build();
 
     expect(outgoing.get("user-agent")).toBe(CLAUDE_CODE_USER_AGENT);
-    expect(outgoing.get("user-agent")).toBe("claude-cli/2.1.280 (external, sdk-cli)");
+    expect(outgoing.get("user-agent")).toBe("claude-cli/2.1.284 (external, sdk-cli)");
     expect(outgoing.get("x-app")).toBe("cli");
     expect(outgoing.get("accept")).toBe("application/json");
     expect(outgoing.get("anthropic-dangerous-direct-browser-access")).toBe("true");
