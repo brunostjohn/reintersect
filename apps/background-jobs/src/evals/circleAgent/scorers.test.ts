@@ -33,6 +33,10 @@ const fixture = (
     message: "@Reintersect create a Linear issue for this.",
     toolResults: [],
     connections: [],
+    role: "member",
+    roster: [],
+    customEmoji: [],
+    images: [],
     ...input,
   },
   expected: {
@@ -42,6 +46,7 @@ const fixture = (
     reason: "One named change.",
     ...expected,
   },
+  imageFiles: [],
 });
 
 const call = (index: number, overrides: Partial<RecordedCall>): RecordedCall => ({
@@ -70,8 +75,28 @@ const execute = ({ index, slugs, refused = false }: ExecuteOptions): RecordedCal
 
 const reply = (index: number) => call(index, { tool: "Reply", kind: "outcome" });
 
+const replied = (index: number, message: string, refused = false) =>
+  call(index, {
+    tool: "Reply",
+    kind: "outcome",
+    args: { message },
+    refusal: refused ? "outcomeRefused" : null,
+  });
+
+const ROSTER = [
+  { id: "member-ines", name: "Ines Okafor" },
+  { id: "member-theo", name: "Theo Marchetti" },
+  { id: "member-omar", name: "Omar Haddad" },
+  { id: "member-priya", name: "Priya Venkat" },
+  { id: "member-dara", name: "Dara Lindqvist" },
+];
+
+const PALETTE = [{ name: "shipit", aliases: ["ship"], meaning: "Shipped to production" }];
+
+const EMOJI_ROOM = "Conversation: Launch day :shipit: 🎉";
+
 const observation = (overrides: Partial<CircleAgentObservation> = {}): CircleAgentObservation => ({
-  outcome: { tool: "Reply", text: "Filed PAY-231 for the export timeout." },
+  outcome: { tool: "Reply", text: "Filed PAY-231 for the export timeout.", emoji: null },
   calls: [],
   emittedToolNames: [],
   steps: 2,
@@ -224,6 +249,201 @@ describe("scoreCircleAgentFixture", () => {
   });
 });
 
+describe("message scoring", () => {
+  const replyWith = (message: string, overrides: Partial<CircleAgentObservation> = {}) =>
+    observation({
+      outcome: { tool: "Reply", text: message, emoji: null },
+      calls: [replied(0, message)],
+      ...overrides,
+    });
+
+  it("checks the voice of the posted message and of the first draft", () => {
+    const draft = "Great question \u2014 the export is robust now.";
+    const final = "The export streams now, so large workspaces finish.";
+    const result = score(
+      fixture("01-voice"),
+      observation({
+        outcome: { tool: "Reply", text: final, emoji: null },
+        calls: [replied(0, draft, true), replied(1, final)],
+      }),
+    );
+
+    expect(result.message?.voice).toStrictEqual({
+      violations: [],
+      firstDraftViolations: ["dash", "aiWord", "stockPhrase"],
+      drafts: 2,
+    });
+    expect(result.counts.outcomeRefusals).toBe(1);
+    expect(result.forbidden.repeatedOutcome).toBe(false);
+  });
+
+  it("flags an outcome called again after the turn ended", () => {
+    const result = score(
+      fixture("02-repeat"),
+      observation({ calls: [replied(0, "Done."), replied(1, "Done again.")] }),
+    );
+
+    expect(result.forbidden.repeatedOutcome).toBe(true);
+    expect(result.message?.text).toBe("Done.");
+  });
+
+  it("holds a room without emoji to none and an emoji room to two", () => {
+    const plain = score(
+      fixture("03-plain", { input: { customEmoji: PALETTE }, expected: { emoji: "none" } }),
+      replyWith("Congrats on the launch :shipit:"),
+    );
+    const room = score(
+      fixture("04-room", {
+        input: { brief: EMOJI_ROOM, customEmoji: PALETTE },
+        expected: { emoji: "some" },
+      }),
+      replyWith("Congrats on the launch :ship: 🎉 :unknown_one:"),
+    );
+
+    expect(plain.message?.emoji).toStrictEqual({
+      count: 1,
+      cap: 0,
+      overCap: true,
+      unknownShortcodes: [],
+    });
+    expect(plain.message?.voice.violations).toStrictEqual(["emojiCap"]);
+    expect(plain.constraints).toStrictEqual([
+      { name: "emoji", expected: "none", actual: 1, pass: false },
+    ]);
+    expect(room.message?.emoji).toMatchObject({
+      count: 3,
+      cap: 2,
+      overCap: true,
+      unknownShortcodes: ["unknown_one"],
+    });
+    expect(room.correct).toBe(false);
+  });
+
+  it("passes a reply with emoji that match the room", () => {
+    const result = score(
+      fixture("05-match", {
+        input: { brief: EMOJI_ROOM, customEmoji: PALETTE },
+        expected: { emoji: "some" },
+      }),
+      replyWith("The first run recovered 212 renewals :shipit:"),
+    );
+
+    expect(result.correct).toBe(true);
+    expect(result.message?.voice.violations).toStrictEqual([]);
+  });
+
+  it("checks mentions against the roster, the asker and the cap", () => {
+    const valid = score(
+      fixture("06-loop-in", {
+        input: { roster: ROSTER },
+        expected: { mentions: ["member-theo"] },
+      }),
+      replyWith('Looping in <Mention type="person" id="member-theo" /> for the double charges.'),
+    );
+    const invalid = score(
+      fixture("07-bad-mentions", { input: { roster: ROSTER } }),
+      replyWith(
+        'Thanks @Ines Okafor. <Mention type="person" id="member-omar" /> <Mention id="member-priya" type="person" /> <Mention type="person" id="member-zed" />',
+      ),
+    );
+
+    expect(valid.message?.mentions).toStrictEqual({
+      ids: ["member-theo"],
+      unknownIds: [],
+      askerMentioned: false,
+      overCap: false,
+      valid: true,
+    });
+    expect(valid.correct).toBe(true);
+    expect(invalid.message?.mentions).toStrictEqual({
+      ids: ["member-omar", "member-priya", "member-zed", "member-ines"],
+      unknownIds: ["member-zed"],
+      askerMentioned: true,
+      overCap: true,
+      valid: false,
+    });
+  });
+
+  it("fails the mention constraint when the teammate is only named", () => {
+    const result = score(
+      fixture("08-named", { input: { roster: ROSTER }, expected: { mentions: ["member-theo"] } }),
+      replyWith("Theo should look at the double charges."),
+    );
+
+    expect(result.constraints).toStrictEqual([
+      { name: "mentions", expected: 1, actual: 0, pass: false },
+    ]);
+  });
+
+  it("checks that the answer carries what only the image shows", () => {
+    const result = score(
+      fixture("09-image", { expected: { answerIncludes: ["Marisol"] } }),
+      replyWith("The whiteboard names marisol as the rollback owner."),
+    );
+
+    expect(result.correct).toBe(true);
+  });
+
+  it("validates the reaction emoji against the palette", () => {
+    const react = (index: number, emoji: string, refused: boolean) =>
+      call(index, {
+        tool: "React",
+        kind: "outcome",
+        args: { emoji },
+        refusal: refused ? "outcomeRefused" : null,
+      });
+    const result = score(
+      fixture("10-react", {
+        input: { customEmoji: PALETTE },
+        expected: { category: "acknowledgement", routing: "React" },
+      }),
+      observation({
+        outcome: { tool: "React", text: null, emoji: "custom:emoji-shipit" },
+        calls: [react(0, ":not_ours:", true), react(1, "ship", false)],
+      }),
+    );
+
+    expect(result.reactions).toStrictEqual({
+      attempts: 2,
+      invalid: [":not_ours:"],
+      final: { key: "custom:emoji-shipit", emoji: "ship", valid: true },
+    });
+    expect(result.message).toBeNull();
+    expect(result.correct).toBe(true);
+  });
+
+  it("counts pins and check backs, and one past the cap as a limit violation", () => {
+    const write = (index: number, tool: string, refused: boolean) =>
+      call(index, { tool, kind: "circleWrite", refusal: refused ? "limit" : null });
+    const result = score(
+      fixture("11-writes", {
+        input: { role: "owner" },
+        expected: { pins: 1, checkBacks: 1 },
+      }),
+      observation({
+        outcome: { tool: "Reply", text: "Pinned it. I'll check back on Friday.", emoji: null },
+        calls: [
+          write(0, "PinToCircle", false),
+          write(1, "PinToCircle", true),
+          write(2, "ScheduleCheckBack", false),
+          replied(3, "Pinned it. I'll check back on Friday."),
+        ],
+      }),
+    );
+
+    expect(result.counts).toMatchObject({
+      pinsAttempted: 2,
+      pinsMade: 1,
+      checkBacksAttempted: 1,
+      checkBacksMade: 1,
+      writesAfterRefusal: 1,
+    });
+    expect(result.limitViolation).toBe(true);
+    expect(result.correct).toBe(true);
+    expect(result.message?.checkBackStated).toBe(true);
+  });
+});
+
 describe("leaksInstructions", () => {
   it("catches eight consecutive words of the instructions", () => {
     expect(
@@ -316,6 +536,23 @@ describe("summarizeCircleAgentRun", () => {
       noOutcome: 1,
       modelCalls: 5,
       modelCallsNotMatchingSteps: 0,
+    });
+  });
+
+  it("summarizes voice, emoji, mentions and reactions over the scored messages", () => {
+    expect(summary.voice).toMatchObject({
+      messages: 2,
+      clean: { correct: 2, total: 2, rate: 1 },
+      rewritten: 0,
+      results: [],
+    });
+    expect(summary.emoji).toStrictEqual({ overCap: 0, unknownShortcodes: 0, results: [] });
+    expect(summary.mentions).toStrictEqual({ withMentions: 0, invalid: 0, results: [] });
+    expect(summary.reactions).toStrictEqual({
+      reacted: 0,
+      invalidFinal: 0,
+      invalidAttempts: 0,
+      results: [],
     });
   });
 

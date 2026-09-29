@@ -21,6 +21,7 @@
   import { analytics } from "$lib/analytics";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import AgentReplyChatBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyChatBlock.svelte";
   import AgentReplyDecisionBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte";
   import AgentReplyRunBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte";
   import { useZeroQuery } from "$lib/components/zero";
@@ -183,7 +184,11 @@
     });
   setCustomEmojiAdapter(customEmoji);
 
-  setAgentBlockAdapter({ Run: AgentReplyRunBlock, Decision: AgentReplyDecisionBlock });
+  setAgentBlockAdapter({
+    Run: AgentReplyRunBlock,
+    Decision: AgentReplyDecisionBlock,
+    Chat: AgentReplyChatBlock,
+  });
 
   setMentionAdapter({
     conversationMentions: {

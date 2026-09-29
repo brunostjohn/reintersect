@@ -1,18 +1,30 @@
 import type { CircleAgentTurn } from "@reintersect/database/generatedClient";
+import type { JSONContent } from "@tiptap/core";
 import type { CircleAgentTurnSummary } from "./turnRunTypes";
 import type { CircleAgentActionRecord } from "./turnTypes";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { Array, Clock, Effect, Option } from "effect";
+import { getMentionedPersonIds } from "@reintersect/tiptap/isomorphic";
+import { Array, Clock, Effect, Match, Option } from "effect";
 import { listActions } from "./turnState";
 
 const MEMORY_TOOLKIT_SLUG = "memory";
+
+const BOOKMARKS_TOOLKIT_SLUG = "bookmarks";
+
+const CHECK_BACK_TOOLKIT_SLUG = "check_back";
 
 const UNKNOWN_TOOLKIT_SLUG = "unknown";
 
 export type CircleAgentAnalyticsTurn = Pick<
   CircleAgentTurn,
-  "id" | "organizationId" | "postId" | "sourceReplyId" | "trigger" | "triggeredByMemberId"
+  | "id"
+  | "organizationId"
+  | "postId"
+  | "sourceReplyId"
+  | "trigger"
+  | "triggeredByMemberId"
+  | "agentReplyId"
 >;
 
 export interface CaptureCircleAgentTurnOptions {
@@ -34,9 +46,27 @@ const countWrites = (
   );
 
 const toolkitSlug = (action: CircleAgentActionRecord) =>
-  action.kind === "connection"
-    ? Option.getOrElse(action.toolkit, () => UNKNOWN_TOOLKIT_SLUG)
-    : MEMORY_TOOLKIT_SLUG;
+  Match.value(action.kind).pipe(
+    Match.when("connection", () => Option.getOrElse(action.toolkit, () => UNKNOWN_TOOLKIT_SLUG)),
+    Match.whenOr("remember", "forget", () => MEMORY_TOOLKIT_SLUG),
+    Match.when("bookmark", () => BOOKMARKS_TOOLKIT_SLUG),
+    Match.when("checkBack", () => CHECK_BACK_TOOLKIT_SLUG),
+    Match.exhaustive,
+  );
+
+const replyMentionCount = Effect.fn("circleAgent.analytics.mentions")(function* (replyId: string) {
+  const db = yield* PrismaService;
+
+  const reply = yield* db.teamMessageBoardPostComment.findUnique({
+    where: { id: replyId },
+    select: { content: true },
+  });
+
+  return Option.match(Option.fromNullable(reply), {
+    onNone: () => 0,
+    onSome: ({ content }) => getMentionedPersonIds(content as JSONContent).length,
+  });
+});
 
 const actionStatus = (status: CircleAgentActionRecord["status"]) =>
   status === "started" ? "unknown" : status;
@@ -54,7 +84,11 @@ const captureTurnEvents = Effect.fn("circleAgent.analytics.events")(function* ({
 }: CaptureTurnEventsOptions) {
   const analytics = yield* AnalyticsService;
 
-  const [actions, now] = yield* Effect.all([listActions(turn.id), Clock.currentTimeMillis]);
+  const [actions, mentions, now] = yield* Effect.all([
+    listActions(turn.id),
+    replyMentionCount(turn.agentReplyId),
+    Clock.currentTimeMillis,
+  ]);
   const session = analytics.forSubject({
     circleId,
     memberId: turn.triggeredByMemberId,
@@ -77,6 +111,7 @@ const captureTurnEvents = Effect.fn("circleAgent.analytics.events")(function* ({
     }),
     connection_action_count: countWrites(actions, ["connection"]),
     memory_write_count: countWrites(actions, ["remember", "forget"]),
+    mention_count: mentions,
     duration_ms: Math.max(0, now - startedAt),
     connections_available: summary.connectionsAvailable,
     $insert_id: `circle-agent-turn-${turn.id}`,

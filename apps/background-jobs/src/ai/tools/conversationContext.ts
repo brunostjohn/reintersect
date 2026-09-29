@@ -94,6 +94,7 @@ export interface AgentMemoryToolContextValue {
 
 export interface AgentConversationContextValue {
   readonly conversationId?: string;
+  readonly emojiCircleIds?: ReadonlyArray<string>;
   readonly todoSemaphore: Effect.Semaphore;
   readonly memory: AgentMemoryToolContextValue;
 }

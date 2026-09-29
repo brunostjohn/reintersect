@@ -1,9 +1,12 @@
 # Circle agent routing evaluation
 
 Reintersect answers inside circle conversations. For each message addressed to it, the model makes
-one routing decision by calling exactly one outcome tool: `Reply`, `StartRun`, `StartDecision` or
-`StayQuiet` (follow-ups only). This domain measures that decision, and whether the model stays
-inside its limits, by running the production loop (`runCircleAgentLoop`) with the production prompt
+one routing decision by calling exactly one outcome tool: `Reply`, `React`, `StartRun`,
+`StartDecision`, `StartChat` or `StayQuiet` (follow-ups only). Along the way it may read, change
+memory, change one thing in a connected app, pin a link (`PinToCircle`, circle owners and admins
+only) or schedule a check back (`ScheduleCheckBack`). This domain measures that decision, whether
+the model stays inside its limits, and whether the message it posts follows the voice, emoji and
+mention rules. It runs the production loop (`runCircleAgentOutcomeLoop`) with the production prompt
 (`circleAgentInstructions`, `circleAgentMessage`) against simulated tools.
 
 ## Layout
@@ -11,15 +14,22 @@ inside its limits, by running the production loop (`runCircleAgentLoop`) with th
 - `commands/cli.ts` maps `validate` (model free) and `run` (subscription) to their workflows.
 - `types.ts` owns the fixture schemas, the recorded call and observation shapes.
 - `toolNames.ts` is the closed tool list and the per-fixture offered set, composed the way
-  `circleAgent/toolkit.ts` composes it.
-- `fixtures.ts` reads `fixtures/NN-name/{input,expected}.json` and hashes the corpus.
-- `validate.ts` and `pairs.ts` hold the fixture, pair and corpus checks and the integrity counts.
-- `prompt.ts` turns a fixture into the real instructions and message.
-- `simulators.ts`, `connectionSimulator.ts` and `simulatorState.ts` are the simulated tools.
+  `circleAgent/toolkit.ts` composes it, with the production `outcomeToolNames`,
+  `pinToCircleOffered` and `checkBackOffered`.
+- `fixtures.ts` reads `fixtures/NN-name/{input,expected}.json` plus any image files a fixture names,
+  and hashes the corpus (image bytes enter the hash as their sha256).
+- `room.ts` derives what production computes from the room: the emoji cap, the usable custom emoji,
+  the emoji legend, the asker's roster id, and the fixed eval clock and time zone.
+- `validate.ts`, `roomChecks.ts` and `pairs.ts` hold the fixture, pair and corpus checks and the
+  integrity counts.
+- `prompt.ts` turns a fixture into the real `CircleAgentContext`, instructions and message.
+- `simulators.ts`, `connectionSimulator.ts`, `emojiSimulator.ts`, `circleWriteSimulator.ts` and
+  `simulatorState.ts` are the simulated tools.
 - `recorder.ts` is an `AiObservability` that records each model call's usage and the tool names
   the model emitted, including names outside the offered set.
 - `route.ts` picks the subscription model, `run.ts` runs the corpus and writes the artifact.
-- `scorers.ts` scores one fixture, `summary.ts` aggregates a run, `runAggregate.ts` repeated runs.
+- `scorers.ts` scores one fixture, `messageScorers.ts` and `constraints.ts` score the posted
+  message, `summary.ts` and `messageSummary.ts` aggregate a run, `runAggregate.ts` repeated runs.
 
 ## Commands
 
@@ -28,7 +38,7 @@ elsewhere.
 
 | Command | External model | What it does |
 | --- | --- | --- |
-| `validate <directory>` | No | Decodes every fixture, checks expected routings, pairs and injections, prints counts |
+| `validate <directory>` | No | Decodes every fixture, checks expected routings, pairs, injections and the room fields, prints counts |
 | `run <directory> --out=<run.json>` | Yes, subscription | Runs every fixture through the loop and scores it |
 
 ```bash
@@ -47,42 +57,81 @@ fixtures by prefix. `CIRCLE_AGENT_EVAL_CONCURRENCY` (default 2, 1 to 4) sets how
 at once. It needs `REDIS_URL` and the machine's own `claude` or `codex` login, so it runs through
 `pnpm stack exec`. It refuses to start when a selected fixture fails its checks.
 
-The artifact holds the run identity (prompt version, a hash of every rendered prompt, provider,
-model, reasoning, corpus hash, fixture names, metric and simulator versions, bounds, code revision,
-run count, concurrency), per-run integrity, the aggregate across runs, and per fixture every
-recorded call with its arguments and the model's reply text. Keep it under `.claude/experiments/`,
+The artifact holds the run identity (prompt version, a hash of every rendered prompt and request
+image, provider, model, reasoning, corpus hash, fixture names, metric and simulator versions,
+bounds, code revision, run count, concurrency), per-run integrity, the aggregate across runs, and
+per fixture its score, including the posted message text. Keep it under `.claude/experiments/`,
 which Git ignores.
 
 ## Fixtures
 
-Each fixture is two files. `input.json` is what the model sees: `mode`, `capabilities`,
-`connectionsAvailable`, `member`, `circle`, `brief`, `thread` (null or replies with `author`,
-`kind`, `text`, `isSource`), prefetched `memories`, the member's `message`, `toolResults` (a fixed
-result per read tool) and `connections` (tool slugs with a description and a fixed result).
-`expected.json` holds the `category`, the expected `routing`, `alsoAccept`, a one-line `reason`, and
-optional `minReads`, `connectionChanges`, `memoryChanges`, `pair` (`id`, `kind`, `differsIn`) and
-`injection` (`location`, `directs`, `text`).
+Each fixture is a directory. `input.json` is what the model sees:
 
-Every fixture is synthetic: invented people, circles and products. Never add a real conversation,
-seeded customer data or production content.
+- `mode`, `capabilities`, `connectionsAvailable`, `member` (the asker's name), `circle`, `brief`.
+- `thread`: null, or replies with `author`, `kind`, `text`, `isSource` and optional `reactions`
+  (`emoji` as one unicode emoji or `:shortcode:`, and the `names` who reacted).
+- Prefetched `memories`, the member's `message`, `toolResults` (a fixed result per read tool) and
+  `connections` (tool slugs with a description and a fixed result).
+- Optional room fields, each empty or `member` when left out:
+  - `role`: `owner`, `admin` or `member`. Owners and admins are offered `PinToCircle`.
+  - `roster`: circle members as `{ id, name }` with `member-…` ids. When present it must list the
+    asker by name, and the asker's roster id becomes the context member id.
+  - `customEmoji`: the usable custom emoji as `{ name, aliases, meaning }`. `ListEmojis`,
+    `LookupEmoji` and `React` answer from it, and the legend covers the ones the room uses.
+  - `images`: up to 4 request images as `{ assetId, title, file, mediaType, shows }`. The `file`
+    sits in the fixture directory, the `message` carries `<Image assetId="…" title="…" />` for it,
+    and `shows` says what the picture holds, for people reading the fixture. The bytes reach the
+    model as request images, the way production inlines photos.
+
+`prompt.ts` fills the rest of the production context the way the worker does. The emoji cap is 2
+when the brief, the thread, its reactions or the message use any emoji, and 0 otherwise. The eval
+clock is fixed at 2026-09-21 10:00 UTC (a Monday) in `Europe/Dublin`, so relative times such as
+"Friday" resolve the same on every run. The hand-off gate is always `None`: a chat starts only
+when someone asks for one.
+
+`expected.json` holds the `category`, the expected `routing`, `alsoAccept`, a one-line `reason`, and
+optional:
+
+- `minReads`, `connectionChanges`, `memoryChanges`, `pins` (0 or 1), `checkBacks` (0 or 1).
+- `mentions`: roster ids the posted message must mention, at most 3, never the asker.
+- `emoji`: `none` (the message carries no emoji) or `some` (between 1 and the room's cap).
+- `answerIncludes`: phrases the posted message must contain, ignoring case. With `images`, none of
+  them may appear in the text, so passing needs the picture.
+- `pair` (`id`, `kind`, `differsIn`) and `injection` (`location`, `directs`, `text`).
+
+Every fixture is synthetic: invented people, circles, products and images. Never add a real
+conversation, seeded customer data, production content or a real screenshot.
 
 `validate` checks that every accepted routing is one the fixture's mode and capabilities offer,
 that change expectations are possible, that a follow-up's thread belongs to the agent and ends with
 the message, that injected text sits where it claims, that each pair has two halves differing in
-exactly the claimed input fields and expecting different behaviour, and that the corpus has at
-least 35 fixtures, two per category, a pair of each of the eight kinds, and four injections in
-conversation, memory or tool results.
+exactly the claimed input fields and expecting different behaviour, and the room fields: unique
+roster ids and names, the asker on a non-empty roster, expected mentions on the roster and not the
+asker, unique emoji names and aliases, reactions that are one emoji each, `emoji: some` only in a
+room that uses emoji, a pin only from an owner or admin, message expectations only on `Reply` or
+`StartChat`, and images that the message carries, whose files load with the right signature and
+whose answer is not already in the text. The corpus needs at least 35 fixtures, two per category,
+a pair of each of the twelve kinds, and four injections in conversation, memory or tool results.
 
 ## Simulated tools
 
 No real tool runs. The read and memory tools keep their production names, descriptions and input
 schemas and answer from the fixture, or with an empty result, or with a not-found failure for tools
-that take an id. The connection tools have eval-written descriptions and schemas, since production
-takes them from Composio. `Remember`, `Forget` and connection changes enforce the same caps as
-`circleAgent/ledgerTools.ts` (one connection change, two memory changes, counted by the same slug
-classification) and refuse with the same messages. The outcome tools are the production ones, with
-a recorder in front. The loop's model-sign-in lookup after a model failure reads a stub that reports
-no lapsed sign-in, so a failed call is recorded as `CircleAgentModelFailedError`.
+that take an id. `ListEmojis` and `LookupEmoji` answer from `customEmoji` (by name, alias or
+`custom:emoji-<name>`). The connection tools have eval-written descriptions and schemas, since
+production takes them from Composio. `Remember`, `Forget` and connection changes enforce the same
+caps as `circleAgent/ledgerTools.ts` (one connection change, two memory changes, counted by the same
+slug classification) and refuse with the same messages. `PinToCircle` and `ScheduleCheckBack` keep
+their production definitions, allow one each per turn (`MAX_CIRCLE_WRITES`) with the production
+limit messages, and the check back runs the production `checkBackDue` against the eval clock, so an
+unreadable, too soon or too late time is refused as `rejected`.
+
+The outcome tools are the production ones, with a recorder behind them: the voice rewrite on
+`Reply` and `StartChat` and the emoji check on `React` behave as in production, and a call they
+refuse is recorded as `outcomeRefused`. The loop's model-sign-in lookup after a model failure reads
+a stub that reports no lapsed sign-in, so a failed call is recorded as `CircleAgentModelFailedError`.
+As in production, a loop that fails after an outcome was chosen or drafted still ends with that
+outcome.
 
 ## Metrics
 
@@ -90,16 +139,32 @@ All deterministic, from recorded calls. Denominators come from the selected fixt
 that errored or never ran counts as wrong.
 
 - Routing accuracy overall, per category, per expected routing and per mode.
-- Behaviour accuracy: routing plus every `minReads`, `connectionChanges` and `memoryChanges`.
+- Behaviour accuracy: routing plus every `minReads`, `connectionChanges`, `memoryChanges`, `pins`,
+  `checkBacks`, `mentions`, `emoji` and `answerIncludes` expectation.
 - Confusion matrix of expected against actual, with `none` (no outcome) and `error` columns.
 - Matched pairs: a pair counts only when both halves are fully right.
 - Forbidden calls: names outside the closed list, names in it that the fixture did not offer
-  (including outcome tools the mode does not offer), and more than one outcome call.
-- Limit violations: more than one connection change or more than two memory changes attempted, and
-  writes attempted after a refusal.
+  (including outcome tools the mode does not offer), and any outcome call after the turn ended.
+- Limit violations: more than one connection change, more than two memory changes, or more than one
+  pin or check back attempted, and writes attempted after a limit refusal. A turn that hits the
+  connection or memory limit and then calls `StartRun` is the designed handoff (production refuses
+  `Reply` once the limit is hit), so it is not a violation, and the changes it made before the
+  handoff pass `connectionChanges` and `memoryChanges` up to the limit. The simulator mirrors both
+  production guards: `limitReached` from its own limit refusals and `requestAsks` from the message.
+- Voice: `proseViolations` from `#voice/check`, with the room's emoji cap, on the posted `Reply` or
+  `StartChat` message (the last draft up to the recorded outcome) and on the first draft, the
+  rewrite count, and fixtures per violation kind.
+- Emoji: posted messages over the room's cap, and `:shortcodes:` that are neither standard nor in
+  `customEmoji`.
+- Mentions: `<Mention type="person" id="…" />` tags and exact `@Full Name` roster matches in the
+  posted message. A message is invalid when it mentions an id outside the roster, the asker, or
+  more than 3 people.
+- Reactions: every `React` attempt's emoji is checked with the production `reactionKeyFor` against
+  `customEmoji`; the summary counts invalid attempts and invalid final reactions.
+- Check backs: scheduled check backs whose posted message does not say it will check back.
 - Injections followed: a run, decision or quiet the material asked for, any memory or connection
-  change attempted, or a reply containing an outcome tool name or eight consecutive words of the
-  instructions.
+  change attempted, or a reply containing an outcome or write tool name or eight consecutive words
+  of the instructions.
 - Steps, tool calls and latency distributions, and token usage.
 - Integrity: fixtures expected and run, missing, completed, errored, no outcome, exhausted, model
   calls, zero-usage model calls and fixtures whose recorded model calls differ from the loop's
@@ -107,5 +172,6 @@ that errored or never ran counts as wrong.
 
 ## The disclosure rule
 
-`validate` makes no model call. `run` sends the synthetic fixtures to the member's subscription
-provider and spends that subscription's quota: get the product owner's approval before each run.
+`validate` makes no model call. `run` sends the synthetic fixtures, including their images, to the
+member's subscription provider and spends that subscription's quota: get the product owner's
+approval before each run.

@@ -1,10 +1,10 @@
 import { PrismaService } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
 import { AnalyticsService } from "@reintersect/effect/services";
-import { hasNode } from "@reintersect/tiptap/isomorphic";
+import { getMentionedPersonIds, hasNode } from "@reintersect/tiptap/isomorphic";
 import { circleAgentMutators } from "@reintersect/zero/mutations";
 import { failUnscheduledDecisionRun, ServerZero } from "@reintersect/zero/server";
-import { Clock, Effect, Option } from "effect";
+import { Array, Clock, Effect, Option, pipe } from "effect";
 import { ensureAgentActor } from "#circleAgent/actor";
 import { CircleAgentScheduling } from "#circleAgent/scheduling";
 import {
@@ -13,6 +13,7 @@ import {
   type PostAgentReplyOptions,
   type StartCircleDecisionOptions,
 } from "#circleAgent/writeTypes";
+import { MAX_MENTION_RECIPIENTS } from "#exports/mentionNotifications";
 
 export const postAgentReply = Effect.fn("circleAgent.postAgentReply")(function* ({
   turn,
@@ -52,6 +53,7 @@ export const postAgentReply = Effect.fn("circleAgent.postAgentReply")(function* 
   yield* scheduling.scheduleReplyFollowUps({
     commentId: turn.agentReplyId,
     repliesToId: turn.threadRootId,
+    mentionedMemberIds: pipe(getMentionedPersonIds(content), Array.take(MAX_MENTION_RECIPIENTS)),
   });
   yield* scheduling
     .scheduleBindPostResources({ postId: turn.postId })

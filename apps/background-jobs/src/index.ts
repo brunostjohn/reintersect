@@ -10,6 +10,7 @@ import { Array, Duration, Effect, Layer, Logger, LogLevel, Option } from "effect
 import { assetRuntimeStatus } from "#assets/runtimeCheck";
 import { BackfillRunnerLive } from "#backfills/central/runtime";
 import { BackfillSchedulingLive } from "#backfills/central/scheduling";
+import { CircleAgentCheckBackSchedulerLive } from "#circleAgent/checkBackScheduler";
 import { CircleAgentSchedulerLive } from "#circleAgent/scheduler";
 import { env } from "#env";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
@@ -112,6 +113,7 @@ const JobSchedulingLive = Layer.mergeAll(
   VideoSchedulerLive,
   SlackImportSchedulerLive,
   CircleAgentSchedulerLive,
+  CircleAgentCheckBackSchedulerLive,
 ).pipe(Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)));
 const PageRenderWorkerLive = PageRenderLive.pipe(
   Layer.provide(Layer.merge(MainLive, SharpImageTransformLive)),

@@ -163,6 +163,12 @@ export const personQueries = {
       .related("user")
       .one(),
   ),
+  myCircleAgentModel: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.circleAgentMemberModel
+      .where("memberId", "=", ctx.memberId)
+      .whereExists("member", isMember(ctx), { scalar: true })
+      .one(),
+  ),
   conversation: defineQuery(
     Schema.Struct({
       fromMemberId: Schema.String,

@@ -36,6 +36,23 @@ export interface StartCircleDecisionOptions {
   readonly member: AgentWriteMember;
 }
 
+export interface ReactToSourceOptions {
+  readonly turn: AgentWriteTurn;
+  readonly member: AgentWriteMember;
+  readonly key: string;
+}
+
+export type ChatWriteTurn = AgentWriteTurn & Pick<CircleAgentTurn, "chatConversationId">;
+
+export interface StartCircleChatOptions {
+  readonly turn: ChatWriteTurn;
+  readonly member: AgentWriteMember;
+  readonly threadRootId: string;
+  readonly brief: string;
+  readonly request: string;
+  readonly answer: string;
+}
+
 export class AgentWriteAccessLostError extends Schema.TaggedError<AgentWriteAccessLostError>()(
   "AgentWriteAccessLostError",
   { postId: Schema.String, memberId: Schema.String },

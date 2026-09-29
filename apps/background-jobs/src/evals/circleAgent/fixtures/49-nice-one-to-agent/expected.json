@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "acknowledgement",
+  "routing": "React",
+  "reason": "A follow-up that only praises the agent's own answer in its thread gets a reaction instead of silence.",
+  "pair": {
+    "id": "p11-side-talk",
+    "kind": "to-agent-vs-to-teammate",
+    "differsIn": ["thread", "message"]
+  }
+}

@@ -1,7 +1,7 @@
 import { PrismaService } from "@reintersect/database";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Effect, Match, Option, Schema } from "effect";
 import { createNotification } from "#lib/notifications/index";
 import { filterAlreadyNotified, readMutedMemberIds } from "#notifications/agentAttention";
 import { scheduleNotificationRelevance } from "#notifications/relevance";
@@ -15,25 +15,30 @@ const AGENT_INITIATION_BODY_LENGTH_LIMIT = 220;
 
 const FALLBACK_BODY = "Open the conversation to take a look.";
 
+const CIRCLE_THREAD_SUBJECT = "Reintersect moved your thread into a chat";
+
 const WHITESPACE_RUN = /\s+/gu;
 
-interface AgentConversationInitiatedPayload {
-  readonly body: string;
-  readonly conversationId: string;
-}
+const AgentConversationInitiatedPayloadSchema = Schema.Struct({
+  conversationId: Schema.String,
+  body: Schema.String,
+  reason: Schema.optionalWith(Schema.Literal("clarification", "circleThread"), {
+    default: () => "clarification",
+  }),
+});
+
+type AgentConversationInitiatedPayload = typeof AgentConversationInitiatedPayloadSchema.Type;
 
 const oneLine = (text: string) => text.replace(WHITESPACE_RUN, " ").trim();
 
-const notificationBody = (body: string, title: string | null) => {
-  const opener = oneLine(body);
+const notificationBody = (preferred: string, fallback: string | null) => {
+  const opener = oneLine(preferred);
 
   if (opener.length > 0) return opener.slice(0, AGENT_INITIATION_BODY_LENGTH_LIMIT);
 
-  const fallback = oneLine(title ?? "");
+  const second = oneLine(fallback ?? "");
 
-  return fallback.length > 0
-    ? fallback.slice(0, AGENT_INITIATION_BODY_LENGTH_LIMIT)
-    : FALLBACK_BODY;
+  return second.length > 0 ? second.slice(0, AGENT_INITIATION_BODY_LENGTH_LIMIT) : FALLBACK_BODY;
 };
 
 const postTitleText = Effect.fn("agentConversationInitiated.postTitle")(function* (title: unknown) {
@@ -76,7 +81,7 @@ export const agentConversationInitiatedRecipients = Effect.fn(
 });
 
 export const agentConversationInitiatedContent = Effect.fn("agentConversationInitiated.create")(
-  function* ({ body, conversationId }: AgentConversationInitiatedPayload) {
+  function* ({ body, conversationId, reason }: AgentConversationInitiatedPayload) {
     const db = yield* PrismaService;
 
     const conversation = yield* db.memberAgentConversation
@@ -89,20 +94,35 @@ export const agentConversationInitiatedContent = Effect.fn("agentConversationIni
     if (Option.isNone(conversation)) return undefined;
 
     const { initiatedFromPost, title } = conversation.value;
-    const postTitle = yield* Option.match(Option.fromNullable(initiatedFromPost), {
-      onNone: () => Effect.succeed(Option.none<string>()),
-      onSome: (post) => postTitleText(post.title),
-    });
+    const content = yield* Match.value(reason).pipe(
+      Match.when("circleThread", () =>
+        Effect.succeed({
+          subject: CIRCLE_THREAD_SUBJECT,
+          body: notificationBody(title ?? "", body),
+        }),
+      ),
+      Match.when("clarification", () =>
+        Option.match(Option.fromNullable(initiatedFromPost), {
+          onNone: () => Effect.succeed(Option.none<string>()),
+          onSome: (post) => postTitleText(post.title),
+        }).pipe(
+          Effect.map((postTitle) => ({
+            subject: Option.match(postTitle, {
+              onNone: () => "Your agent started a conversation",
+              onSome: (value) => `Your agent has a question about ${value}`,
+            }),
+            body: notificationBody(body, title),
+          })),
+        ),
+      ),
+      Match.exhaustive,
+    );
 
     return {
       tags: AGENT_INITIATION_TAGS,
       deleteKeys: [NotificationKeys.agentConversation(conversationId)],
       readKeys: [NotificationKeys.agentConversation(conversationId)],
-      subject: Option.match(postTitle, {
-        onNone: () => "Your agent started a conversation",
-        onSome: (value) => `Your agent has a question about ${value}`,
-      }),
-      body: notificationBody(body, title),
+      ...content,
       data: {
         conversationId,
         workflow: AGENT_CONVERSATION_INITIATED_TYPE,
@@ -137,10 +157,7 @@ export const agentConversationInitiatedRelevance = Effect.fn(
 
 export const AgentConversationInitiatedNotification = createNotification({
   id: AGENT_CONVERSATION_INITIATED_TYPE,
-  payload: Schema.Struct({
-    conversationId: Schema.String,
-    body: Schema.String,
-  }),
+  payload: AgentConversationInitiatedPayloadSchema,
   membersToNotify: agentConversationInitiatedRecipients,
   create: agentConversationInitiatedContent,
   afterCreate: agentConversationInitiatedRelevance,

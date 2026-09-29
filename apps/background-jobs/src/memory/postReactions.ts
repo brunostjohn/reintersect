@@ -18,14 +18,18 @@ const REACTION_SELECT = {
 interface ReactionRecord {
   readonly emoji: string;
   readonly createdAt: Date;
-  readonly createdByTeamMember: { readonly memberId: string };
+  readonly createdByTeamMember: { readonly memberId: string } | null;
 }
 
-const reactionRow = ({ emoji, createdAt, createdByTeamMember }: ReactionRecord): ReactionRow => ({
-  key: emoji,
-  memberId: createdByTeamMember.memberId,
-  createdAt,
-});
+const MEMBER_REACTION_WHERE = { createdByTeamMemberId: { not: null } } as const;
+
+const reactionRows = (reactions: ReadonlyArray<ReactionRecord>) =>
+  Array.filterMap(reactions, ({ emoji, createdAt, createdByTeamMember }) =>
+    Option.map(
+      Option.fromNullable(createdByTeamMember),
+      ({ memberId }): ReactionRow => ({ key: emoji, memberId, createdAt }),
+    ),
+  );
 
 export interface MemberHandleIdentity {
   readonly handle: string;
@@ -51,9 +55,12 @@ export const loadPostMemoryReactions = Effect.fn("memory.postReactions")(functio
 
   const [postReactions, commentReactions] = yield* Effect.all(
     [
-      db.teamMessageBoardPostReaction.findMany({ where: { postId }, select: REACTION_SELECT }),
+      db.teamMessageBoardPostReaction.findMany({
+        where: { postId, ...MEMBER_REACTION_WHERE },
+        select: REACTION_SELECT,
+      }),
       db.teamMessageBoardPostCommentReaction.findMany({
-        where: { commentId: { in: [...replyIds] } },
+        where: { commentId: { in: [...replyIds] }, ...MEMBER_REACTION_WHERE },
         select: { ...REACTION_SELECT, commentId: true },
       }),
     ],
@@ -66,13 +73,10 @@ export const loadPostMemoryReactions = Effect.fn("memory.postReactions")(functio
   const emojiFor = (key: string) => reactionKeyToShortcode(key, namesById);
   const commentRowsById = pipe(
     Array.groupBy(commentReactions, ({ commentId }) => commentId),
-    Record.map(Array.map(reactionRow)),
+    Record.map(reactionRows),
   );
   const reactionsByMessage = pipe(
-    [
-      [postId, Array.map(postReactions, reactionRow)] as const,
-      ...Record.toEntries(commentRowsById),
-    ],
+    [[postId, reactionRows(postReactions)] as const, ...Record.toEntries(commentRowsById)],
     Array.map(([messageId, rows]) => [messageId, aggregateReactions(rows, emojiFor)] as const),
     Array.filter(([, signals]) => Array.isNonEmptyReadonlyArray(signals)),
   );

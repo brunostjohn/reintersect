@@ -10,6 +10,7 @@ import { defineEffectMutator } from "#effect/client";
 import { AlreadyExistsException, NotAllowedException } from "#effect/errors";
 import { isActiveTeamMemberBySession } from "#helpers/index";
 import { findLockedAccessiblePost } from "#mutations/lockedEntities";
+import { assertReactionRemovable } from "#mutations/reactionRemoval";
 
 interface SessionTeamMemberOptions {
   readonly teamId: string;
@@ -132,16 +133,15 @@ export const postReactionClientMutators = {
           builder.teamMessageBoardPostReaction
             .where("id", "=", id)
             .where("postId", "=", postId)
-            .where("createdByTeamMemberId", "=", teamMember.id)
+            .where(({ or, cmp }) =>
+              or(cmp("createdByTeamMemberId", "=", teamMember.id), cmp("actorId", "IS NOT", null)),
+            )
             .related("createdByTeamMember", (q) => q.related("member").one())
             .one(),
         )
         .pipe(Effect.andThen(Option.fromNullable));
 
-      if (reaction.createdByTeamMember?.memberId !== ctx.memberId)
-        return yield* new NotAllowedException({
-          message: "You are not allowed to delete this reaction",
-        });
+      yield* assertReactionRemovable({ reaction, teamId: post.teamId, ctx });
 
       yield* tx.mutate.teamMessageBoardPostReaction.delete({ id: reaction.id });
     }),

@@ -47,6 +47,8 @@ model MemberAgentConversation {
   parentOf                MemberAgentConversation[]                 @relation("parent")
   initiatedFromPost       TeamMessageBoardPost?                     @relation(fields: [initiatedFromPostId], references: [id])
   initiatedFromPostId     String?
+  initiatedFromReply      TeamMessageBoardPostComment?              @relation("ConversationInitiatedFromReply", fields: [initiatedFromReplyId], references: [id], onDelete: SetNull)
+  initiatedFromReplyId    String?
   postExecutionEvent      TeamMessageBoardPostEvent?
   summaries               MemberAgentConversationSummary[]
   copiedFromId            String?
@@ -72,6 +74,7 @@ model MemberAgentConversation {
   @@index([lastRespondedById])
   @@index([copiedFromId])
   @@index([initiatedFromPostId, createdAt(sort: Desc)])
+  @@index([initiatedFromReplyId])
 }
 
 enum AgentCodingSandboxState {

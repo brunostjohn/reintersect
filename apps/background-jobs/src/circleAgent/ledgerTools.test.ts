@@ -8,7 +8,7 @@ import {
 } from "@reintersect/database";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { jsonSchema, tool } from "ai";
-import { Deferred, Duration, Effect, Exit, Fiber, Option, Runtime, TestClock } from "effect";
+import { Deferred, Duration, Effect, Exit, Fiber, Option, Ref, Runtime, TestClock } from "effect";
 import { vi } from "vitest";
 import {
   CONNECTION_EXECUTE_TOOL_NAME,
@@ -76,6 +76,7 @@ const connectionTools = Effect.fn("test.connectionTools")(function* (
   const tools = yield* withActionLedger({
     turnId,
     tools: { SearchConnectorTools: search, [CONNECTION_EXECUTE_TOOL_NAME]: stubTool(executeTool) },
+    onLimitReached: Effect.void,
   });
 
   return { search, executeTool, tools, connections: tools[CONNECTION_EXECUTE_TOOL_NAME] };
@@ -335,6 +336,42 @@ describe("withActionLedger connection execution", () => {
 
 describe("withActionLedger memory writes", () => {
   it.effect(
+    "leaves pins and check backs out of the memory budget",
+    () =>
+      Effect.gen(function* () {
+        const turn = yield* claim("reply-a");
+        const remember = vi.fn(async () => ({ remembered: true, memoryId: "memory-1" }));
+
+        yield* recordActionStarted({
+          turnId: turn.id,
+          kind: "bookmark",
+          effect: "write",
+          toolkit: null,
+          toolName: "PinToCircle",
+        });
+        yield* recordActionStarted({
+          turnId: turn.id,
+          kind: "checkBack",
+          effect: "write",
+          toolkit: null,
+          toolName: "ScheduleCheckBack",
+        });
+
+        const tools = yield* withActionLedger({
+          turnId: turn.id,
+          tools: { Remember: stubTool(remember) },
+          onLimitReached: Effect.void,
+        });
+
+        yield* callTool(tools.Remember, { text: "Fact", kind: "knowledge", scope: "circle" });
+        yield* callTool(tools.Remember, { text: "Fact", kind: "knowledge", scope: "circle" });
+
+        expect(remember).toHaveBeenCalledTimes(MAX_MEMORY_WRITES);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
     "records Remember and Forget and refuses the third memory write",
     () =>
       Effect.gen(function* () {
@@ -345,10 +382,12 @@ describe("withActionLedger memory writes", () => {
           storedScope: "circle",
         }));
         const forget = vi.fn(async () => ({ forgotten: true }));
+        const limitHit = yield* Ref.make(false);
 
         const tools = yield* withActionLedger({
           turnId: turn.id,
           tools: { Remember: stubTool(remember), Forget: stubTool(forget) },
+          onLimitReached: Ref.set(limitHit, true),
         });
 
         yield* callTool(tools.Remember, {
@@ -358,11 +397,15 @@ describe("withActionLedger memory writes", () => {
         });
         yield* TestClock.adjust("1 second");
         yield* callTool(tools.Forget, { memoryId: "memory-0" });
+        const beforeLimit = yield* Ref.get(limitHit);
+
         const refused = yield* Effect.flip(
           callTool(tools.Remember, { text: "Another fact", kind: "knowledge", scope: "circle" }),
         );
         const actions = yield* listActions(turn.id);
 
+        expect(beforeLimit).toBe(false);
+        expect(yield* Ref.get(limitHit)).toBe(true);
         expect(MAX_MEMORY_WRITES).toBe(2);
         expect(remember).toHaveBeenCalledTimes(1);
         expect(forget).toHaveBeenCalledTimes(1);
@@ -402,6 +445,7 @@ describe("withActionLedger memory writes", () => {
           tools: {
             Remember: stubTool(() => Promise.reject(refusal)),
           },
+          onLimitReached: Effect.void,
         });
 
         const failure = yield* Effect.flip(callTool(tools.Remember, { text: "Private fact" }));
@@ -424,6 +468,7 @@ describe("withActionLedger memory writes", () => {
         const tools = yield* withActionLedger({
           turnId: turn.id,
           tools: { Forget: stubTool(forget) },
+          onLimitReached: Effect.void,
         });
 
         yield* callTool(tools.Forget, {
@@ -461,6 +506,7 @@ describe("withActionLedger memory writes", () => {
         const tools = yield* withActionLedger({
           turnId: turn.id,
           tools: { Forget: stubTool(() => Promise.reject(refusal)) },
+          onLimitReached: Effect.void,
         });
 
         const failure = yield* Effect.flip(

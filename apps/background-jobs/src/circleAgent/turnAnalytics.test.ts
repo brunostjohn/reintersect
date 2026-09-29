@@ -1,12 +1,20 @@
 import type { CircleAgentTurnSummary } from "./turnRunTypes";
 import { describe, expect, it } from "@effect/vitest";
 import {
+  AUSTIN_MEMBER_ID,
   BRUNO_MEMBER_ID,
   ModelProvider,
+  PrismaService,
   REINTERSECT_ORG_ID,
   testPostId,
 } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
+import {
+  documentNode,
+  paragraphNode,
+  personMentionNode,
+  textNode,
+} from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Clock, Effect, Exit, Layer, Option, Ref, TestClock } from "effect";
 import { recordCircleAgentTurnAnalytics } from "./turnAnalytics";
@@ -135,6 +143,7 @@ describe("recordCircleAgentTurnAnalytics", () => {
           tool_call_count: 3,
           connection_action_count: 1,
           memory_write_count: 1,
+          mention_count: 0,
           duration_ms: 1500,
           connections_available: true,
           $insert_id: `circle-agent-turn-${turn.id}`,
@@ -179,6 +188,93 @@ describe("recordCircleAgentTurnAnalytics", () => {
         ]);
         expect(JSON.stringify(yield* Ref.get(captures))).not.toContain("linear.app");
         expect(JSON.stringify(yield* Ref.get(captures))).not.toContain("ENG-1");
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "counts the people the posted reply mentions",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const captures = yield* Ref.make<ReadonlyArray<Capture>>([]);
+        const { turn } = yield* seedTurn;
+
+        yield* db.teamMessageBoardPostComment.create({
+          data: {
+            id: turn.agentReplyId,
+            postId: testPostId(0),
+            authorId: BRUNO_MEMBER_ID,
+            content: documentNode([
+              paragraphNode([
+                personMentionNode(AUSTIN_MEMBER_ID, "Austin"),
+                textNode(" and "),
+                personMentionNode(BRUNO_MEMBER_ID, "Bruno"),
+                textNode(" own this, "),
+                personMentionNode(AUSTIN_MEMBER_ID, "Austin"),
+              ]),
+            ]),
+          },
+        });
+        yield* recordCircleAgentTurnAnalytics({
+          turn,
+          circleId: "circle-1",
+          summary: SUMMARY,
+          startedAt: 0,
+        }).pipe(Effect.provide(analyticsStub(captures, false)));
+
+        const [completed] = yield* Ref.get(captures);
+
+        expect(completed?.properties).toMatchObject({ mention_count: 2 });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "names pins and check backs by their own slugs",
+    () =>
+      Effect.gen(function* () {
+        const captures = yield* Ref.make<ReadonlyArray<Capture>>([]);
+        const turn = yield* claimTurn({
+          sourceKey: circleAgentSourceKey({ kind: "reply", replyId: "reply-slugs" }),
+          organizationId: REINTERSECT_ORG_ID,
+          postId: testPostId(0),
+          sourceReplyId: "reply-slugs",
+          threadRootId: null,
+          triggeredByMemberId: BRUNO_MEMBER_ID,
+          trigger: "explicit",
+        });
+
+        yield* recordActionStarted({
+          turnId: turn.id,
+          kind: "bookmark",
+          effect: "write",
+          toolkit: null,
+          toolName: "PinToCircle",
+        });
+        yield* TestClock.adjust("1 millis");
+        yield* recordActionStarted({
+          turnId: turn.id,
+          kind: "checkBack",
+          effect: "write",
+          toolkit: null,
+          toolName: "ScheduleCheckBack",
+        });
+        yield* recordCircleAgentTurnAnalytics({
+          turn,
+          circleId: "circle-1",
+          summary: SUMMARY,
+          startedAt: 0,
+        }).pipe(Effect.provide(analyticsStub(captures, false)));
+
+        const [completed, ...actions] = yield* Ref.get(captures);
+
+        expect(completed?.properties).toMatchObject({ memory_write_count: 0 });
+        expect(actions.map(({ properties }) => properties.toolkit_slug)).toEqual([
+          "bookmarks",
+          "check_back",
+        ]);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );

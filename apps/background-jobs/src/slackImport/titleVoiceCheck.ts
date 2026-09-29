@@ -1,7 +1,8 @@
 import type { TitleViolation, TitleVoiceInput } from "#slackImport/types";
 import { Array, Option, pipe, String } from "effect";
 import { PROMOTED_TITLE_MAX_LENGTH } from "#slackImport/constants";
-import { AI_WORDS } from "#slackImport/titleVoice";
+import { containsWord } from "#voice/check";
+import { AI_WORDS, CONTRASTS, DASH_FORMS, EMOJI_PATTERN } from "#voice/rules";
 
 const WORDS = new Intl.Segmenter("en", { granularity: "word" });
 
@@ -11,13 +12,7 @@ const LABEL_PREFIX = /^(?:title|subject)\s*:\s*/i;
 
 const TRAILING_JOINERS = /[\s,;:–—-]+$/;
 
-const DASH_FORMS = [/—/, /–/, /\s-{1,2}\s/, /\S--\S/];
-
-const EMOJI = /\p{Extended_Pictographic}|:[a-z0-9_+-]+:/u;
-
 const STAGED_COLON = /^[^:]{1,40}:\s+\S/;
-
-const CONTRASTS = [/\bnot (?:just |only |merely )?[^,]{1,40},? but\b/i, /,\s*not\s+[^,]+$/i];
 
 const TITLE_CASE_SMALL_WORDS = new Set([
   "a",
@@ -115,12 +110,6 @@ export const writesLowercase = (texts: ReadonlyArray<string>) => {
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const wordStem = (word: string) =>
-  word.endsWith("e") ? `${escapeRegExp(word.slice(0, -1))}(?:e|ing)` : escapeRegExp(word);
-
-const containsWord = (text: string, word: string) =>
-  new RegExp(`(?:^|[^\\p{L}])${wordStem(word)}`, "iu").test(text);
-
 const capitalisedByAuthor = (authorText: string, word: string) =>
   new RegExp(`(?:^|[^\\p{L}])${escapeRegExp(word)}(?:$|[^\\p{L}])`, "u").test(authorText);
 
@@ -158,7 +147,10 @@ const CHECKS: ReadonlyArray<readonly [TitleViolation, (checks: TitleChecks) => b
   ],
   ["trailingPeriod", ({ title }) => /(?:^|[^.])\.$/.test(title)],
   ["quotes", ({ title }) => title.length >= 2 && isQuote(title[0]) && isQuote(title.at(-1))],
-  ["emoji", ({ title, authorText }) => EMOJI.test(title) && !EMOJI.test(authorText)],
+  [
+    "emoji",
+    ({ title, authorText }) => EMOJI_PATTERN.test(title) && !EMOJI_PATTERN.test(authorText),
+  ],
   ["colon", ({ title, authorText }) => STAGED_COLON.test(title) && !authorText.includes(": ")],
   ["contrast", ({ title }) => Array.some(CONTRASTS, (pattern) => pattern.test(title))],
 ];

@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "plain-question",
+  "routing": "Reply",
+  "reason": "Nobody in the room uses emoji, so the congrats has none even though custom emoji exist.",
+  "emoji": "none",
+  "pair": {
+    "id": "p09-emoji-room",
+    "kind": "emoji-room-vs-plain-room",
+    "differsIn": ["thread"]
+  }
+}

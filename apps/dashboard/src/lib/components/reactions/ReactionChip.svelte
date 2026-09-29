@@ -11,8 +11,8 @@
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import ReactionActorAvatar from "$lib/components/reactions/ReactionActorAvatar.svelte";
   import { useTextReactionResolution } from "$lib/components/reactions/textReactionResolution";
-  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { useReactionColour } from "$lib/hooks";
   import { createNonPropagatingHandler, testIdProps } from "$lib/utils";
 
@@ -210,8 +210,9 @@
           {#each actors as actor (actor.userId ?? actor.memberId ?? actor.id)}
             {@const note = textReactionNote(actor)}
             <div class="flex items-center gap-2">
-              <AvatarWrapper
+              <ReactionActorAvatar
                 sizes="16px"
+                actorId={actor.actorId}
                 memberId={actor.memberId}
                 user={actor.user ?? null}
                 class="size-4"

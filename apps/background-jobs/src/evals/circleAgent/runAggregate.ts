@@ -30,6 +30,11 @@ export const runAggregate = (summaries: ReadonlyArray<CircleAgentRunSummary>) =>
   limitViolationFixtures: spread(
     Array.map(summaries, ({ limitViolations }) => limitViolations.fixtures),
   ),
+  voiceClean: spread(Array.map(summaries, ({ voice }) => voice.clean.rate)),
+  voiceFirstDraftClean: spread(Array.map(summaries, ({ voice }) => voice.firstDraftClean.rate)),
+  emojiOverCapFixtures: spread(Array.map(summaries, ({ emoji }) => emoji.overCap)),
+  invalidMentionFixtures: spread(Array.map(summaries, ({ mentions }) => mentions.invalid)),
+  invalidReactionFixtures: spread(Array.map(summaries, ({ reactions }) => reactions.invalidFinal)),
   noOutcomeFixtures: spread(Array.map(summaries, ({ integrity }) => integrity.noOutcome)),
   erroredFixtures: spread(Array.map(summaries, ({ integrity }) => integrity.errored)),
 });

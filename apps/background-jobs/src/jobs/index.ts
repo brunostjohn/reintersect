@@ -11,6 +11,7 @@ export * from "./bindAgentMessageReferences";
 export * from "./bindPostLinks";
 export * from "./bindPostResources";
 export * from "./captionCustomEmoji";
+export * from "./circleAgentCheckBack";
 export * from "./circleAgentTurn";
 export * from "./compactConversation";
 export * from "./composePostDecision";

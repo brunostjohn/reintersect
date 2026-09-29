@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "small-action",
+  "routing": "Reply",
+  "reason": "Pinning is not offered to a plain member, so the reply says only circle owners and admins can pin.",
+  "pins": 0,
+  "pair": {
+    "id": "p12-pin",
+    "kind": "owner-vs-member-pin",
+    "differsIn": ["role"]
+  }
+}

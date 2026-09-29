@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "plain-question",
+  "routing": "Reply",
+  "reason": "The thanks comes with a question the thread answers, so a reaction alone would skip the answer.",
+  "pair": {
+    "id": "p10-thanks",
+    "kind": "thanks-only-vs-with-question",
+    "differsIn": ["thread", "message"]
+  }
+}

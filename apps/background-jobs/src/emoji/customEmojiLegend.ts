@@ -133,12 +133,14 @@ interface ResolveCustomEmojiLegendOptions {
   readonly orgId: string;
   readonly names: ReadonlyArray<string>;
   readonly refs?: ReadonlyArray<CustomEmojiRef>;
+  readonly circleIds?: ReadonlyArray<string>;
 }
 
 export const resolveCustomEmojiLegend = Effect.fn("customEmoji.resolveLegend")(function* ({
   orgId,
   names,
   refs = [],
+  circleIds,
 }: ResolveCustomEmojiLegendOptions) {
   const db = yield* PrismaService;
 
@@ -155,6 +157,9 @@ export const resolveCustomEmojiLegend = Effect.fn("customEmoji.resolveLegend")(f
         { name: { in: [...names] } },
         { aliases: { some: { name: { in: [...names] } } } },
       ],
+      ...(circleIds === undefined
+        ? {}
+        : { AND: [{ OR: [{ teamId: null }, { teamId: { in: [...circleIds] } }] }] }),
     },
     select: CUSTOM_EMOJI_LEGEND_SELECT,
     orderBy: { deletedAt: "desc" },

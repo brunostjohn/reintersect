@@ -919,7 +919,7 @@ describe("buildPostMemorySource attachments", () => {
 
 describe("buildPostMemorySource reactions", () => {
   it.effect(
-    "names reactors by handle, reads custom emoji through the legend and never moves the window hash",
+    "names reactors by handle, reads custom emoji through the legend, skips agent reactions and never moves the window hash",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -957,6 +957,21 @@ describe("buildPostMemorySource reactions", () => {
             commentId: `${REACTED_POST_ID}-comment-a1`,
             createdByTeamMemberId: ALL_HANDS_OWNER_TEAM_MEMBER_ID,
             emoji: `custom:${SHIP_IT_EMOJI_ID}`,
+          },
+        });
+        yield* db.actor.upsert({
+          where: { id: CIRCLE_AGENT_ACTOR_ID },
+          create: { id: CIRCLE_AGENT_ACTOR_ID, kind: "agent" },
+          update: {},
+        });
+        yield* db.teamMessageBoardPostReaction.create({
+          data: { actorId: CIRCLE_AGENT_ACTOR_ID, emoji: "👍", postId: REACTED_POST_ID },
+        });
+        yield* db.teamMessageBoardPostCommentReaction.create({
+          data: {
+            actorId: CIRCLE_AGENT_ACTOR_ID,
+            commentId: `${REACTED_POST_ID}-comment-a1`,
+            emoji: "🎉",
           },
         });
 

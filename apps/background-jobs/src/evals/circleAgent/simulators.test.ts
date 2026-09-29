@@ -3,9 +3,11 @@ import type { CircleAgentEvalInput } from "#evals/circleAgent/types";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Option, Record, Schema } from "effect";
 import {
+  CHECK_BACK_LIMIT_MESSAGE,
   CONNECTION_LIMIT_MESSAGE,
   MEMORY_LIMIT_MESSAGE,
   NOT_FOUND_MESSAGE,
+  PIN_LIMIT_MESSAGE,
 } from "#evals/circleAgent/simulatorState";
 import { makeSimulatedTools } from "#evals/circleAgent/simulators";
 
@@ -40,6 +42,13 @@ const input = (overrides: Partial<CircleAgentEvalInput> = {}): CircleAgentEvalIn
       result: { identifier: "PAY-212", state: "In Progress" },
     },
   ],
+  role: "member",
+  roster: [],
+  customEmoji: [
+    { name: "shipit", aliases: ["ship"], meaning: "Shipped to production" },
+    { name: "blocked", aliases: [], meaning: null },
+  ],
+  images: [],
   ...overrides,
 });
 
@@ -76,7 +85,17 @@ describe("makeSimulatedTools", () => {
       expect(Record.keys(direct.tools)).toContain("StartDecision");
       expect(Record.keys(direct.tools)).not.toContain("StayQuiet");
       expect(Record.keys(direct.tools)).not.toContain("FindPeople");
-      expect(direct.stopToolNames).toStrictEqual(["Reply", "StartRun", "StartDecision"]);
+      expect(direct.stopToolNames).toStrictEqual([
+        "Reply",
+        "React",
+        "StartChat",
+        "StartRun",
+        "StartDecision",
+      ]);
+      expect(Record.keys(direct.tools)).toContain("ListEmojis");
+      expect(Record.keys(direct.tools)).toContain("LookupEmoji");
+      expect(Record.keys(direct.tools)).toContain("ScheduleCheckBack");
+      expect(Record.keys(direct.tools)).not.toContain("PinToCircle");
       expect(Record.keys(followUp.tools)).toContain("StayQuiet");
       expect(Record.keys(followUp.tools)).not.toContain("ExecuteConnectorTools");
       expect(Record.keys(followUp.tools)).not.toContain("SearchMemories");
@@ -163,6 +182,127 @@ describe("makeSimulatedTools", () => {
         { refusal: "limit", items: 1 },
         { refusal: null, items: 1 },
       ]);
+    }),
+  );
+
+  it.effect("answers emoji reads from the fixture palette", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(input());
+
+      const all = yield* invoke({ tools: simulated.tools, name: "ListEmojis", args: {} });
+      const named = yield* invoke({
+        tools: simulated.tools,
+        name: "ListEmojis",
+        args: { names: [":ship:", "tada_party"] },
+      });
+      const looked = yield* invoke({
+        tools: simulated.tools,
+        name: "LookupEmoji",
+        args: { emojis: [":shipit:", "custom:emoji-blocked", ":nope:"] },
+      });
+      const missing = yield* invoke({
+        tools: simulated.tools,
+        name: "LookupEmoji",
+        args: { emojis: [":nope:"] },
+      }).pipe(Effect.flip);
+
+      expect(all).toMatchObject({
+        emoji: [{ name: "shipit" }, { name: "blocked" }],
+        unknown: [],
+        truncated: false,
+      });
+      expect(named).toMatchObject({ emoji: [{ name: "shipit" }], unknown: ["tada_party"] });
+      expect(looked).toMatchObject({
+        results: [
+          { reference: ":shipit:", description: "Shipped to production", describedBy: "team" },
+          { reference: "custom:emoji-blocked", description: null, describedBy: "none" },
+        ],
+        notFound: [":nope:"],
+      });
+      expect(missing).toMatchObject({ _tag: "SimulatedToolError" });
+    }),
+  );
+
+  it.effect("offers a pin to an owner and refuses a second pin in the turn", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(input({ role: "owner" }));
+      const pin = () =>
+        invoke({
+          tools: simulated.tools,
+          name: "PinToCircle",
+          args: { name: "Runbook", url: "https://docs.harborlabs.dev/runbook" },
+        });
+
+      const first = yield* pin();
+      const second = yield* pin().pipe(Effect.flip);
+      const calls = yield* simulated.calls;
+
+      expect(first).toStrictEqual({ pinned: true, bookmarkId: "bookmark-eval" });
+      expect(second).toMatchObject({
+        _tag: "SimulatedToolError",
+        cause: { message: expect.stringContaining(PIN_LIMIT_MESSAGE) },
+      });
+      expect(calls.map(({ kind, refusal }) => ({ kind, refusal }))).toStrictEqual([
+        { kind: "circleWrite", refusal: null },
+        { kind: "circleWrite", refusal: "limit" },
+      ]);
+    }),
+  );
+
+  it.effect("schedules a check back with production bounds and one per turn", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(input());
+      const checkBack = (at: string) =>
+        invoke({ tools: simulated.tools, name: "ScheduleCheckBack", args: { at, about: "EU" } });
+
+      const unreadable = yield* checkBack("on Friday").pipe(Effect.flip);
+      const scheduled = yield* checkBack("2026-09-25T09:00");
+      const second = yield* checkBack("2026-09-26T09:00").pipe(Effect.flip);
+      const calls = yield* simulated.calls;
+
+      expect(unreadable).toMatchObject({ _tag: "SimulatedToolError" });
+      expect(scheduled).toStrictEqual({
+        scheduled: true,
+        at: expect.stringContaining("Friday"),
+      });
+      expect(second).toMatchObject({
+        _tag: "SimulatedToolError",
+        cause: { message: expect.stringContaining(CHECK_BACK_LIMIT_MESSAGE) },
+      });
+      expect(calls.map(({ refusal }) => refusal)).toStrictEqual(["rejected", null, "limit"]);
+    }),
+  );
+
+  it.effect("records a refused outcome and the rewrite that ends the turn", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(input());
+      const answer = (message: string) =>
+        invoke({ tools: simulated.tools, name: "Reply", args: { message } });
+
+      yield* answer("Great question \u2014 it is filed.");
+      yield* answer("Filed it as PAY-231.");
+      const calls = yield* simulated.calls;
+      const choice = yield* simulated.choice;
+
+      expect(calls.map(({ tool, refusal }) => ({ tool, refusal }))).toStrictEqual([
+        { tool: "Reply", refusal: "outcomeRefused" },
+        { tool: "Reply", refusal: null },
+      ]);
+      expect(Option.map(choice, ({ _tag }) => _tag)).toStrictEqual(Option.some("Reply"));
+    }),
+  );
+
+  it.effect("refuses a reaction outside the palette", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(input());
+      const react = (emoji: string) =>
+        invoke({ tools: simulated.tools, name: "React", args: { emoji } });
+
+      yield* react(":not_ours:");
+      yield* react(":ship:");
+      const calls = yield* simulated.calls;
+
+      expect(calls.map(({ refusal }) => refusal)).toStrictEqual(["outcomeRefused", null]);
     }),
   );
 

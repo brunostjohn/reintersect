@@ -657,6 +657,9 @@ export interface FrontendAnalyticsEventProperties {
     share_kind: "member" | "circle";
     is_owner: boolean;
   };
+  circle_agent_chat_card_opened: {
+    conversation_id: string;
+  };
   agent_coding_pull_request_link_clicked: {
     conversation_id: string;
     pull_request_number: number;

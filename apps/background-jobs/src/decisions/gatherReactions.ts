@@ -9,6 +9,7 @@ import {
 } from "#emoji/reactionSignals";
 
 export const DECISION_REACTION_QUERY = {
+  where: { createdByTeamMemberId: { not: null } },
   select: {
     emoji: true,
     createdAt: true,
@@ -19,7 +20,7 @@ export const DECISION_REACTION_QUERY = {
 export interface DecisionReactionRecord {
   readonly emoji: string;
   readonly createdAt: Date;
-  readonly createdByTeamMember: { readonly memberId: string };
+  readonly createdByTeamMember: { readonly memberId: string } | null;
 }
 
 interface ReactedMessage {
@@ -34,13 +35,15 @@ interface GatherDecisionReactionsOptions {
 }
 
 const reactionRows = (message: ReactedMessage) =>
-  Array.map(
-    message.reactions,
-    (reaction): ReactionRow => ({
-      key: reaction.emoji,
-      memberId: reaction.createdByTeamMember.memberId,
-      createdAt: reaction.createdAt,
-    }),
+  Array.filterMap(message.reactions, (reaction) =>
+    Option.map(
+      Option.fromNullable(reaction.createdByTeamMember),
+      ({ memberId }): ReactionRow => ({
+        key: reaction.emoji,
+        memberId,
+        createdAt: reaction.createdAt,
+      }),
+    ),
   );
 
 export const gatherDecisionReactions = Effect.fn("decision.gatherReactions")(function* ({

@@ -12,6 +12,7 @@
   const FALLBACK_MESSAGES = {
     run: m.editor_agent_block_run_fallback,
     decision: m.editor_agent_block_decision_fallback,
+    chat: m.editor_agent_block_chat_fallback,
   } satisfies Record<AgentBlockKind, () => string>;
 </script>
 

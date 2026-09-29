@@ -18,7 +18,7 @@ describe("estimateBlockHeight", () => {
     expect(estimateBlockHeight(block, PHONE_REGIME)).toBe(REFERENCE_BLOCK_HEIGHT);
   });
 
-  it.each(["run", "decision"] as const)(
+  it.each(["run", "decision", "chat"] as const)(
     "sizes a %s agent block by kind and adds the gap only after another block",
     (kind) => {
       const block = { type: "agentBlock", attrs: { kind, id: "target-1" } };

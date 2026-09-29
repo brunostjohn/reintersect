@@ -4,10 +4,9 @@ import { generateText } from "#ai";
 import { customEmojiLegendForTexts } from "#emoji/legendForTexts";
 import {
   createAISummaryPrompt,
-  createAISummaryTitlePrompt,
   POST_SUMMARY_PROMPT_VERSION,
-  POST_TITLE_PROMPT_VERSION,
 } from "#jobs/createAISummaryAndNotify.prompt";
+import { generateSummaryTitle } from "#jobs/createAISummaryAndNotify.title";
 
 interface SummarizePostContext {
   readonly orgId: string;
@@ -58,14 +57,7 @@ export const summarizePost = Effect.fn("summarizePost")(
 
     yield* Effect.annotateCurrentSpan({ contentSummaryLength: contentSummary.length });
 
-    const { text: betterTitle } = yield* generateText({
-      model,
-      prompt: createAISummaryTitlePrompt(titleMarkdown, contentSummary),
-      observability: {
-        spanName: "post_title",
-        prompt: { name: "post-title", version: POST_TITLE_PROMPT_VERSION },
-      },
-    });
+    const betterTitle = yield* generateSummaryTitle({ model, titleMarkdown, contentSummary });
 
     yield* Effect.annotateCurrentSpan({ betterTitleLength: betterTitle.length });
 

@@ -23,7 +23,7 @@ const selectableModel = (models: ReadonlyArray<ModelDetails>, modelId: string) =
     ? Option.none<ModelDetails>()
     : Array.findFirst(models, listedAs(modelId));
 
-const preferredReasoningEffort = (model: ModelDetails) =>
+export const preferredReasoningEffort = (model: ModelDetails) =>
   model.reasoningEfforts?.includes("low") ? "low" : model.defaultReasoningEffort;
 
 export interface ResolveMemorySubscriptionModelOptions {

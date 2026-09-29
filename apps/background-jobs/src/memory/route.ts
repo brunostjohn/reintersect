@@ -104,13 +104,13 @@ const routeSettled = ({ fallbackReason, route }: MemoryRouteResolution) =>
 const providerOutcome = ({ fallbackReason, route }: MemoryRouteResolution) =>
   route.kind === "subscription" ? "selected" : fallbackReason;
 
-interface ProviderRouteOptions {
+export interface ProviderRouteOptions {
   readonly provider: ModelProvider;
   readonly turnModelId: string | undefined;
   readonly userId: string;
 }
 
-const providerRoute = Effect.fn("memory.route.provider")(function* ({
+export const providerRoute = Effect.fn("memory.route.provider")(function* ({
   provider,
   turnModelId,
   userId,

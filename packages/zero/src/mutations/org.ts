@@ -1,4 +1,6 @@
+import type { SessionCtx } from "#helpers/types";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
 import { Array, Clock, Effect, Option, Order, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
@@ -9,6 +11,34 @@ import {
 } from "#effect/errors";
 import { hasName } from "#helpers/user";
 import { lockMemberRow, lockTeamRow } from "#mutations/locking";
+
+export const CircleAgentModelArgsSchema = Schema.Struct({
+  provider: ModelProviderSchema,
+  modelId: Schema.String,
+  reasoningEffort: Schema.NullOr(ReasoningEffort),
+});
+
+export const requireWorkspaceAdmin = Effect.fn("org.requireWorkspaceAdmin.client")(function* ({
+  memberId,
+  orgId,
+}: SessionCtx) {
+  const tx = yield* TransactionService;
+
+  return yield* tx
+    .run(
+      builder.organization
+        .where("id", "=", orgId)
+        .whereExists("members", (q) =>
+          q
+            .where("id", "=", memberId)
+            .where("deactivated", "=", false)
+            .where(({ or, cmp }) => or(cmp("role", "owner"), cmp("role", "admin")))
+            .whereExists("user", hasName),
+        )
+        .one(),
+    )
+    .pipe(Effect.andThen(Option.fromNullable));
+});
 
 export const orgClientMutators = {
   update: defineEffectMutator(
@@ -166,6 +196,60 @@ export const orgClientMutators = {
       yield* tx.mutate.member.update({
         id: updatedMemberId,
         role,
+      });
+    }),
+  ),
+  setCircleAgentModel: defineEffectMutator(
+    CircleAgentModelArgsSchema,
+    Effect.fn("org.setCircleAgentModel.client")(function* ({
+      args: { provider, modelId, reasoningEffort },
+      ctx,
+    }) {
+      const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
+
+      yield* requireWorkspaceAdmin(ctx);
+
+      yield* tx.mutate.circleAgentWorkspaceModel.upsert({
+        organizationId: ctx.orgId,
+        provider,
+        modelId,
+        reasoningEffort,
+        updatedAt: now,
+      });
+    }),
+  ),
+  clearCircleAgentModel: defineEffectMutator(
+    Schema.Struct({ provider: ModelProviderSchema }),
+    Effect.fn("org.clearCircleAgentModel.client")(function* ({ args: { provider }, ctx }) {
+      const tx = yield* TransactionService;
+
+      yield* requireWorkspaceAdmin(ctx);
+
+      const existing = yield* tx.run(
+        builder.circleAgentWorkspaceModel
+          .where("organizationId", "=", ctx.orgId)
+          .where("provider", "=", provider)
+          .one(),
+      );
+
+      if (existing === undefined) return;
+
+      yield* tx.mutate.circleAgentWorkspaceModel.delete({ organizationId: ctx.orgId, provider });
+    }),
+  ),
+  setCircleAgentProvider: defineEffectMutator(
+    Schema.Struct({ provider: Schema.NullOr(ModelProviderSchema) }),
+    Effect.fn("org.setCircleAgentProvider.client")(function* ({ args: { provider }, ctx }) {
+      const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
+
+      yield* requireWorkspaceAdmin(ctx);
+
+      yield* tx.mutate.organization.update({
+        id: ctx.orgId,
+        circleAgentProvider: provider,
+        updatedAt: now,
       });
     }),
   ),

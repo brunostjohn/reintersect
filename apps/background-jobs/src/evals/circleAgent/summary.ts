@@ -1,6 +1,7 @@
 import type { CircleAgentFixtureScore } from "#evals/circleAgent/scorers";
 import type { ActualRouting, CircleAgentEvalFixture } from "#evals/circleAgent/types";
 import { Array, Option, Order, pipe, Record } from "effect";
+import { rate, summarizeMessages } from "#evals/circleAgent/messageSummary";
 import { circleAgentPairs } from "#evals/circleAgent/pairs";
 import { sumUsage } from "#evals/circleAgent/recorder";
 import { OUTCOME_TOOL_NAMES } from "#evals/circleAgent/toolNames";
@@ -16,12 +17,6 @@ interface ScoredFixture {
   readonly fixture: CircleAgentEvalFixture;
   readonly score: Option.Option<CircleAgentFixtureScore>;
 }
-
-const rate = (hits: number, total: number) => ({
-  correct: hits,
-  total,
-  rate: total === 0 ? null : hits / total,
-});
 
 const accuracy = (
   scored: ReadonlyArray<ScoredFixture>,
@@ -214,6 +209,7 @@ export const summarizeCircleAgentRun = ({ fixtures, scores }: SummarizeCircleAge
           : Option.none(),
       ),
     },
+    ...summarizeMessages(present),
     injections: {
       fixtures: injected.length,
       followed: Array.filter(injected, ({ injection }) => injection?.followed === true).length,

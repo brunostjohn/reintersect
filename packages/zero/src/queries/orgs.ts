@@ -91,6 +91,13 @@ export const orgQueries = {
       return filteredQuery;
     },
   ),
+  circleAgentModels: defineQuery(Schema.Undefined, ({ ctx }) =>
+    builder.organization
+      .where("id", "=", ctx.orgId)
+      .whereExists("members", isMember(ctx), { scalar: true })
+      .related("circleAgentModels")
+      .one(),
+  ),
   thisOrg: defineQuery(Schema.Undefined, ({ ctx }) =>
     builder.organization
       .where("id", "=", ctx.orgId)

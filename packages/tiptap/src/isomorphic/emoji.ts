@@ -1,9 +1,9 @@
 import type { EmojiItem, EmojiStorage } from "@tiptap/extension-emoji";
 import { Emoji as BaseEmoji, emojis } from "@tiptap/extension-emoji";
-import { Array, HashMap, HashSet, Option, pipe } from "effect";
+import { Array, HashMap, Option, pipe } from "effect";
 
 const storageByEmojiSet = new WeakMap<readonly EmojiItem[], EmojiStorage>();
-const shortcodesByEmojiSet = new WeakMap<readonly EmojiItem[], HashSet.HashSet<string>>();
+const namesByEmojiSet = new WeakMap<readonly EmojiItem[], HashMap.HashMap<string, string>>();
 const charactersByEmojiSet = new WeakMap<readonly EmojiItem[], HashMap.HashMap<string, string>>();
 
 export const Emoji = BaseEmoji.extend({
@@ -18,16 +18,16 @@ export const Emoji = BaseEmoji.extend({
   },
 });
 
-const standardEmojiShortcodes = () => {
-  const cached = shortcodesByEmojiSet.get(emojis);
+const standardEmojiNames = () => {
+  const cached = namesByEmojiSet.get(emojis);
   if (cached) return cached;
 
-  const built = HashSet.fromIterable(
-    Array.flatMap(emojis, ({ name, shortcodes }) =>
-      Array.map([name, ...shortcodes], (shortcode) => shortcode.toLowerCase()),
-    ),
+  const shortcodeEntries = Array.flatMap(emojis, ({ name, shortcodes }) =>
+    Array.map(shortcodes, (shortcode) => [shortcode.toLowerCase(), name] as const),
   );
-  shortcodesByEmojiSet.set(emojis, built);
+  const nameEntries = Array.map(emojis, ({ name }) => [name.toLowerCase(), name] as const);
+  const built = HashMap.fromIterable([...shortcodeEntries, ...nameEntries]);
+  namesByEmojiSet.set(emojis, built);
   return built;
 };
 
@@ -56,11 +56,16 @@ const shortcodeCandidates = (name: string) => {
   return [lowered, lowered.replaceAll("-", "_"), lowered.replaceAll("_", "-")];
 };
 
-export const isStandardEmojiShortcode = (name: string) => {
-  const shortcodes = standardEmojiShortcodes();
+export const standardEmojiName = (shortcode: string) => {
+  const names = standardEmojiNames();
 
-  return Array.some(shortcodeCandidates(name), (candidate) => HashSet.has(shortcodes, candidate));
+  return pipe(
+    shortcodeCandidates(shortcode),
+    Array.findFirst((candidate) => HashMap.get(names, candidate)),
+  );
 };
+
+export const isStandardEmojiShortcode = (name: string) => Option.isSome(standardEmojiName(name));
 
 export const standardEmojiCharacter = (name: string) => {
   const characters = standardEmojiCharacters();

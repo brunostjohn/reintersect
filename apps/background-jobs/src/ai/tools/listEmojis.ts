@@ -97,14 +97,21 @@ export const ListEmojisLive = Effect.fn("ai.ListEmojisLive")(function* ({
   query,
 }: Tool.Parameters<typeof ListEmojis>): EffectToolFn<typeof ListEmojis> {
   const user = yield* CurrentUser;
-  const conversationId = yield* requireConversationId;
+  const { emojiCircleIds } = yield* AgentConversationContext;
 
   const requested = pipe(
     Option.fromNullable(names),
     Option.map((given) => Array.dedupe(Array.map(given, bareName))),
     Option.filter(Array.isNonEmptyReadonlyArray),
   );
-  const listed = yield* loadUsableCircleIds({ conversationId, orgId: user.orgId }).pipe(
+  const scopeCircleIds = Option.match(Option.fromNullable(emojiCircleIds), {
+    onSome: (circleIds: ReadonlyArray<string>) => Effect.succeed([...circleIds]),
+    onNone: () =>
+      Effect.flatMap(requireConversationId, (conversationId) =>
+        loadUsableCircleIds({ conversationId, orgId: user.orgId }),
+      ),
+  });
+  const listed = yield* scopeCircleIds.pipe(
     Effect.flatMap((circleIds) =>
       resolveUsableCustomEmoji({
         orgId: user.orgId,

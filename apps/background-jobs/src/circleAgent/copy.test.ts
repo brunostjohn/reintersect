@@ -1,4 +1,8 @@
+import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
+import { Array, Option, Predicate } from "effect";
+import { proseViolations } from "#voice/check";
+import * as copy from "./copy.ts";
 import {
   actionFailedLine,
   actionSucceededLine,
@@ -114,5 +118,49 @@ describe("toolkitDisplayName", () => {
     ["asana", "Asana"],
   ])("names %s as %s", (slug, name) => {
     expect(toolkitDisplayName(slug)).toBe(name);
+  });
+});
+
+const inlineText = (nodes: ReadonlyArray<JSONContent>) =>
+  Array.join(
+    Array.map(nodes, (node) => node.text ?? String(node.attrs?.text ?? "")),
+    "",
+  );
+
+const FIXED_LINES = Array.filterMap(Object.entries(copy), ([name, value]) =>
+  Predicate.isString(value) ? Option.some([name, value] as const) : Option.none(),
+);
+
+const RENDERED_LINES = [
+  inlineText(noModelReply(member)),
+  inlineText(staleModelReply(member)),
+  actionSucceededLine("Linear"),
+  actionUnknownLine("Linear"),
+  ...Array.map(
+    ["not_connected", "no_permission", "rejected", "timeout", "unknown"] as const,
+    (category) => inlineText(actionFailedLine({ toolkitName: "Linear", category, member })),
+  ),
+  inlineText(rememberedLine(circle, ".")),
+  inlineText(forgotLine(circle, ".")),
+  memoryChangeFailedLine("remember"),
+  memoryChangeFailedLine("forget"),
+];
+
+describe("voice", () => {
+  it.each(FIXED_LINES)("keeps %s in the house voice", (_, line) => {
+    expect(proseViolations(line, { emojiCap: 0 })).toEqual([]);
+  });
+
+  it.each(RENDERED_LINES)("keeps %s in the house voice", (line) => {
+    expect(proseViolations(line, { emojiCap: 0 })).toEqual([]);
+  });
+
+  it("covers the chat handoff, requested chat and pointer lines", () => {
+    expect(copy.CHAT_HANDOFF_LINE).toBe("This is getting long, so let's keep going here.");
+    expect(copy.CHAT_REQUESTED_LINE).toBe("Let's keep going here.");
+    expect(copy.CHAT_POINTER_LINE).toBe("This thread continues in a chat.");
+    expect(Array.map(FIXED_LINES, ([name]) => name)).toEqual(
+      expect.arrayContaining(["CHAT_HANDOFF_LINE", "CHAT_REQUESTED_LINE", "CHAT_POINTER_LINE"]),
+    );
   });
 });

@@ -73,7 +73,11 @@ describe("CircleAgentScheduling", () => {
       const scheduling = yield* CircleAgentScheduling;
       const backgroundJobs = yield* BackgroundJobsTest;
 
-      yield* scheduling.scheduleReplyFollowUps({ commentId: "comment-1", repliesToId: "parent-1" });
+      yield* scheduling.scheduleReplyFollowUps({
+        commentId: "comment-1",
+        repliesToId: "parent-1",
+        mentionedMemberIds: ["member-theo"],
+      });
 
       expect(yield* backgroundJobs.getScheduledJobs).toEqual([
         {
@@ -92,7 +96,7 @@ describe("CircleAgentScheduling", () => {
           payload: {
             actorId: CIRCLE_AGENT_ACTOR_ID,
             commentId: "comment-1",
-            mentionedMemberIds: [],
+            mentionedMemberIds: ["member-theo"],
             repliesToId: "parent-1",
           },
           idempotencyKey: "comment-1",
@@ -110,7 +114,11 @@ describe("CircleAgentScheduling", () => {
       const scheduling = yield* CircleAgentScheduling;
       const backgroundJobs = yield* BackgroundJobsTest;
 
-      yield* scheduling.scheduleReplyFollowUps({ commentId: "comment-1", repliesToId: null });
+      yield* scheduling.scheduleReplyFollowUps({
+        commentId: "comment-1",
+        repliesToId: null,
+        mentionedMemberIds: [],
+      });
       const jobs = yield* backgroundJobs.getScheduledJobs;
 
       expect(Array.map(jobs, ({ jobId }) => jobId)).toEqual([

@@ -13,8 +13,6 @@ type MentionSourceType = "post" | "comment" | "message";
 
 interface MentionPerson {
   id: string;
-  organizationId: string;
-  userId: string;
   user: {
     firstName: string | null;
     lastName: string | null;
@@ -27,7 +25,9 @@ interface MentionTeam {
 }
 
 interface SummarizePersonMentionOptions {
-  actor: MentionPerson;
+  authorName: string;
+  distinctId: string;
+  organizationId: string;
   recipient: MentionPerson;
   sourceContent: JSONContent;
   sourceType: MentionSourceType;
@@ -119,7 +119,9 @@ ${sourceText}
 </source>${customEmojiLegendBlock(customEmojiLegend)}`;
 
 export const summarizePersonMention = Effect.fn("summarizePersonMention")(function* ({
-  actor,
+  authorName,
+  distinctId,
+  organizationId,
   recipient,
   sourceContent,
   sourceType,
@@ -139,14 +141,13 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
     const location = [postTitle ? `conversation: ${postTitle}` : undefined, team?.name]
       .filter(Boolean)
       .join(" in ");
-    const actorName = profileName(actor.user, "the author");
     const recipientName = profileName(recipient.user, "the recipient");
     const customEmojiLegend = yield* customEmojiLegendForTexts({
-      orgId: actor.organizationId,
+      orgId: organizationId,
       texts: [sourceText],
     });
     const prompt = buildPersonMentionPrompt({
-      actorName,
+      actorName: authorName,
       recipientName,
       sourceText: yield* renderRecipientMentionSource(sourceType, sourceContent, recipient),
       sourceType,
@@ -166,9 +167,9 @@ export const summarizePersonMention = Effect.fn("summarizePersonMention")(functi
     withAiTrace({
       name: "person_mentioned_notification",
       sessionId: postId,
-      distinctId: actor.userId,
+      distinctId,
       groups: {
-        organization: actor.organizationId,
+        organization: organizationId,
         ...(team === undefined ? {} : { team: team.id }),
       },
       properties: {

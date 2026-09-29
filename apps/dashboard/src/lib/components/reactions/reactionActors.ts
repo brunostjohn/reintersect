@@ -1,3 +1,5 @@
+import { m } from "@reintersect/copy/messages";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { decodeTextAnchor, textAnchorKey } from "@reintersect/tiptap/isomorphic";
 import { Array, Either, Option } from "effect";
 
@@ -13,6 +15,7 @@ export interface ReactionActor {
   id: string;
   userId?: string;
   memberId?: string;
+  actorId?: string;
   firstName?: string | null;
   lastName?: string | null;
   user?: ReactionActorUser | null;
@@ -29,6 +32,7 @@ export interface TeamReactionActorSource {
   id: string;
   emoji: string;
   anchor?: unknown;
+  actorId?: string | null;
   createdByTeamMember?: {
     member?: {
       id: string;
@@ -88,7 +92,20 @@ const reactionActor = ({ id, anchor, member }: ReactionActorOptions): ReactionAc
   };
 };
 
-const reactionActorIdentity = (actor: ReactionActor) => actor.memberId ?? actor.userId ?? actor.id;
+const circleAgentReactionActor = ({ id, anchor }: TeamReactionActorSource): ReactionActor => ({
+  id,
+  actorId: CIRCLE_AGENT_ACTOR_ID,
+  firstName: m.common_labels_reintersect(),
+  lastName: null,
+  user: null,
+  ...reactionTarget(anchor),
+});
+
+const reactionActorIdentity = (actor: ReactionActor) =>
+  actor.memberId ?? actor.userId ?? actor.actorId ?? actor.id;
+
+export const isCircleAgentReactionActor = ({ actorId }: Pick<TeamReactionActorSource, "actorId">) =>
+  actorId === CIRCLE_AGENT_ACTOR_ID;
 
 const mergeReactionActor = (actors: readonly ReactionActor[], actor: ReactionActor) =>
   Array.findFirstIndex(
@@ -120,11 +137,13 @@ export const groupReactionActors = <T extends { emoji: string }>(
   }));
 
 export const teamReactionActor = (reaction: TeamReactionActorSource): ReactionActor =>
-  reactionActor({
-    id: reaction.id,
-    anchor: reaction.anchor,
-    member: reaction.createdByTeamMember?.member,
-  });
+  isCircleAgentReactionActor(reaction)
+    ? circleAgentReactionActor(reaction)
+    : reactionActor({
+        id: reaction.id,
+        anchor: reaction.anchor,
+        member: reaction.createdByTeamMember?.member,
+      });
 
 export const memberReactionActor = (reaction: MemberReactionActorSource): ReactionActor =>
   reactionActor({ id: reaction.id, anchor: reaction.anchor, member: reaction.member });

@@ -1,10 +1,12 @@
 import type { CircleAgentActionEffect } from "@reintersect/database/generatedClient";
-import type { Option } from "effect";
+import type { Effect, Option } from "effect";
+import type { listActions, recordActionStarted } from "./turnState";
 import type {
   CircleAgentFailureCategory,
   CircleAgentFinishedActionStatus,
   CommittedStartedActionId,
 } from "./turnTypes";
+import { Context } from "effect";
 
 export interface ActionTarget {
   readonly targetUrl: Option.Option<string>;
@@ -27,3 +29,30 @@ export interface StartedConnectionItem extends ClassifiedConnectionItem {
 }
 
 export type LedgerMemoryKind = "remember" | "forget";
+
+export type LedgerCircleWriteKind = "bookmark" | "checkBack";
+
+export interface AdmitCircleWriteOptions {
+  readonly kind: LedgerCircleWriteKind;
+  readonly toolName: string;
+}
+
+export interface FinishCircleWriteOptions {
+  readonly actionId: CommittedStartedActionId;
+  readonly outcome: FinishedActionOutcome;
+}
+
+type LedgerAdmissionError =
+  | Effect.Effect.Error<ReturnType<typeof listActions>>
+  | Effect.Effect.Error<ReturnType<typeof recordActionStarted>>;
+
+export interface CircleAgentWriteLedgerService {
+  readonly admit: (
+    options: AdmitCircleWriteOptions,
+  ) => Effect.Effect<Option.Option<CommittedStartedActionId>, LedgerAdmissionError>;
+  readonly finish: (options: FinishCircleWriteOptions) => Effect.Effect<void>;
+}
+
+export class CircleAgentWriteLedger extends Context.Tag(
+  "@reintersect/background-jobs/CircleAgentWriteLedger",
+)<CircleAgentWriteLedger, CircleAgentWriteLedgerService>() {}

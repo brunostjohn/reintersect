@@ -7,46 +7,9 @@ import {
   TITLE_VOICE_SAMPLE_MAX_CHARS,
   TITLE_VOICE_SAMPLE_MESSAGE_MAX_CHARS,
 } from "#slackImport/constants";
+import { AI_WORDS } from "#voice/rules";
 
 export const SLACK_IMPORT_TITLE_PROMPT_VERSION = "2026-09-27.1";
-
-export const AI_WORDS = [
-  "actually",
-  "additionally",
-  "align with",
-  "bolstered",
-  "boasts",
-  "breathtaking",
-  "crucial",
-  "deep dive",
-  "delve",
-  "emphasizing",
-  "enduring",
-  "enhance",
-  "foster",
-  "game-changer",
-  "garner",
-  "groundbreaking",
-  "highlight",
-  "interplay",
-  "intricacies",
-  "intricate",
-  "landscape",
-  "leverage",
-  "meticulous",
-  "pivotal",
-  "quietly",
-  "renowned",
-  "robust",
-  "seamless",
-  "showcase",
-  "stunning",
-  "tapestry",
-  "testament",
-  "underscore",
-  "valuable",
-  "vibrant",
-] as const;
 
 export const SLACK_IMPORT_TITLE_INSTRUCTIONS = `You write the title of one conversation that was imported from Slack. The title must read as if the author of the first message wrote it and posted it in that thread themselves.
 

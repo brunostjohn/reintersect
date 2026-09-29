@@ -270,7 +270,8 @@ outside the memory and decision job groups, so the default dev worker consumes i
 `runCircleAgentTurn` (`src/circleAgent/turn.ts`) claims a `CircleAgentTurn` row on that key, takes a
 per-thread Redis lock, shows Reintersect in the typing row, runs a bounded tool loop on the asking
 member's own model (8 steps, 45 seconds, 20 seconds per read or ledger-wrapped tool, 150 seconds
-for the job), and ends with exactly one outcome: a reply, a run, a decision, or nothing. A follow-up
+for the job), and ends with exactly one outcome: a reply, a reaction, a run, a decision, a move
+into a chat, a pointer to that chat, or nothing. A follow-up
 is superseded only by a newer turn from the same member in the same thread; follow-ups from
 different members run in order under the thread lock.
 
@@ -285,7 +286,21 @@ The worker writes through `ServerZero.runMutator` with the unregistered `circleA
 `@reintersect/zero/mutations`; `ServerZero` is part of `MainLive` in `src/layers.ts`.
 `CircleAgentSchedulerLive` (`src/circleAgent/scheduler.ts`), registered in `JobSchedulingLive`,
 schedules `run-generation`, `gather-post-decision`, the reply's search sync and notifications, and
-`bind-post-resources`. The full design, the failure table and the operating notes are in
+`bind-post-resources`.
+
+`CircleAgentCheckBack` (`circle-agent-check-back`, `src/jobs/circleAgentCheckBack.ts`) fires a check
+back Reintersect promised in a thread. `ScheduleCheckBack` writes the `CircleAgentCheckBack` row and
+queues this job with a BullMQ `delay` until `dueAt` (key = the row id,
+`CircleAgentCheckBackSchedulerLive`). On fire, `runCircleAgentCheckBack` (`src/circleAgent/checkBack.ts`)
+skips unless the row is pending and the promise reply still exists, runs a `checkBack` turn on the
+asker's model (reply or stay quiet), and marks the row done.
+
+Two helpers support the chat a long thread moves into: `src/circleAgent/chatRequest.ts` picks the
+request's files the asker can open and projects the request for the chat, and
+`src/memory/seededCursor.ts` (`skipSeededConversationEvents`) starts the chat's memory cursor after
+the seeded answer.
+
+The full design, the failure table and the operating notes are in
 [Circle agent](/architecture/circle-agent). The routing eval is the `circle-agent` domain under
 `src/evals/circleAgent/`.
 
@@ -1625,7 +1640,10 @@ JSON object between `<slack_thread>` markers with `<` escaped, marked as untrust
 instructions ask for a title the author could have posted in that thread: their casing, slang,
 terseness, language and emoji habits, the thread's register, at most `PROMOTED_TITLE_MAX_LENGTH`
 (80) characters, and a title sized version of the humanizer rules (no dashes, not X but Y
-contrasts, staged colons, triads, stacked hedges, marketing tone or stock AI words).
+contrasts, staged colons, triads, stacked hedges, marketing tone or stock AI words). The stock AI
+word list and the dash, contrast and emoji patterns come from the shared voice module
+(`src/voice/`, see [Shared voice module](#shared-voice-module)), which also guards @Reintersect
+replies and the summary title.
 
 One `generateObject` call to `AI_SLACK_IMPORT_TITLE_MODEL` (default `openai/gpt-6-luna`, the cheapest
 OpenRouter model in use at $0.10 per million input tokens) at minimal reasoning returns `{ title }`, with a 30 second timeout and a
@@ -1646,6 +1664,34 @@ The accepted title is written as a validated Tiptap `title` document with an `up
 `IN_PLAYWRIGHT`. The prompt input comes from the archive, not the current title, so a rerun
 regenerates the title from the same input instead of rewriting its own output. The outcome is part
 of `slack_import_threads_promoted`; there is no separate analytics event.
+
+### Shared voice module
+
+`src/voice/` holds the humanizer rules shared by the Slack import title, the summary title and
+@Reintersect replies. `rules.ts` has the stock AI word list (`AI_WORDS`), the dash forms, the
+contrast patterns, the staged opener, the stock openers and sign-offs, the bold label pattern and
+the emoji patterns. `check.ts` has `proseViolations(text, { emojiCap })` for multi-sentence
+markdown. It masks fenced and inline code, link and bare URLs, list markers, headings, horizontal
+rules and table delimiter rows, then reports `dash`, `aiWord`, `contrast`, `stagedColon`,
+`stockPhrase`, `boldLabel` and `emojiCap` (unicode emoji counted per grapheme plus `:shortcode:`
+tokens, above the cap; 0 allows none). Hedges and concessions such as "not sure, but I think" and
+plain verb negation such as "did not check" do not count as contrasts. `proseFeedback` turns
+violations into one plain sentence each for a rewrite request. `prompt.ts` has
+`VOICE_RULES_SECTION`, the paragraph of prose rules a chat reply prompt includes, and `scrub.ts`
+has `scrubDashes`, which turns a spaced em dash, en dash or double hyphen into `, ` and any other
+em or en dash into `-` (through `withoutTypographicDashes`). Title-only checks (title case, casing,
+trailing period, wrapping quotes and the broad title colon rule) live in
+`slackImport/titleVoiceCheck.ts`, which reuses the shared word, dash, contrast and emoji rules.
+
+`summarizePost` (`jobs/createAISummaryAndNotify.utils.ts`, used by `create-ai-summary-and-notify`
+and `summarize-imported-post`) writes `aiGeneratedTitle` through `generateSummaryTitle`
+(`jobs/createAISummaryAndNotify.title.ts`). `createAISummaryTitlePrompt` (versioned by
+`POST_TITLE_PROMPT_VERSION`) asks for one sentence case line under the title sized rules. The
+title is checked with `proseViolations`, which allows one emoji only when the original title has
+one. A broken title gets one more call that names the previous title and each broken rule. A
+second broken title, or a failed correction call (logged as a warning), keeps the latest title it
+has, and every title passes through `scrubDashes` before it is written. A failure of the first
+call fails the job.
 
 ### Folding an ephemeral channel into one conversation
 

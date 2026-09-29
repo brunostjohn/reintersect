@@ -24,6 +24,7 @@ export interface ScheduleCircleAgentDecisionGatheringOptions {
 export interface ScheduleCircleAgentReplyFollowUpsOptions {
   readonly commentId: string;
   readonly repliesToId: string | null;
+  readonly mentionedMemberIds: ReadonlyArray<string>;
 }
 
 export interface ScheduleCircleAgentPostResourceBindingOptions {

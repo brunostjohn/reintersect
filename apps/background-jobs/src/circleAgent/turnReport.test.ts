@@ -2,12 +2,19 @@ import type { CircleAgentActionRecord } from "./turnTypes";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaConnectionError, PrismaService } from "@reintersect/database";
 import { Array, Effect, Fiber, Layer, Option, TestClock } from "effect";
+import { localTimeLabel, memberTimeZone } from "./localTime";
 import { ReplyFooterEntry } from "./replyTypes";
 import { hasRecordedChange, loadTurnReport, MEMORY_TEXT_TIMEOUT } from "./turnReport";
 
 const ORGANIZATION_ID = "org_1";
 
-const member = { memberId: "member_1", userId: "user_1", orgId: ORGANIZATION_ID, name: "Maya" };
+const member = {
+  memberId: "member_1",
+  userId: "user_1",
+  orgId: ORGANIZATION_ID,
+  name: "Maya",
+  timeZone: "Europe/Dublin",
+};
 const circle = { id: "circle_1", name: "Billing", slug: "billing" };
 const replyMember = { id: "member_1", name: "Maya" };
 const replyCircle = { id: "circle_1", name: "Billing" };
@@ -41,8 +48,18 @@ interface FindFirstArgs {
   };
 }
 
+const CHECK_BACK_DUE_AT = new Date("2026-10-02T08:00:00.000Z");
+
+const DUE_LABEL = localTimeLabel(CHECK_BACK_DUE_AT, memberTimeZone("Europe/Dublin"));
+
 const prismaWith = (findFirst: (args: FindFirstArgs) => Effect.Effect<unknown, unknown>) =>
-  Layer.succeed(PrismaService, { agentMemory: { findFirst } } as never);
+  Layer.succeed(PrismaService, {
+    agentMemory: { findFirst },
+    circleAgentCheckBack: {
+      findFirst: ({ where }: FindFirstArgs) =>
+        Effect.succeed(where.id === "check_back_1" ? { dueAt: CHECK_BACK_DUE_AT } : null),
+    },
+  } as never);
 
 const storedPrisma = prismaWith(({ where }) =>
   Effect.succeed(
@@ -107,6 +124,48 @@ describe("hasRecordedChange", () => {
 });
 
 describe("loadTurnReport", () => {
+  it.effect("reports a pin and a check back as fixed lines, unconfirmed when unfinished", () =>
+    report([
+      action({
+        kind: "bookmark",
+        toolkit: Option.none(),
+        toolName: "PinToCircle",
+        targetUrl: Option.some("https://example.com/runbook"),
+        targetRef: Option.some("Rollback runbook"),
+      }),
+      action({ kind: "bookmark", toolkit: Option.none(), status: "failed" }),
+      action({
+        kind: "checkBack",
+        toolkit: Option.none(),
+        toolName: "ScheduleCheckBack",
+        targetRef: Option.some("check_back_1"),
+      }),
+      action({
+        kind: "checkBack",
+        toolkit: Option.none(),
+        targetRef: Option.some("check_back_missing"),
+      }),
+      action({ kind: "checkBack", toolkit: Option.none(), status: "failed" }),
+      action({ kind: "checkBack", toolkit: Option.none(), status: "started" }),
+    ]).pipe(
+      Effect.tap((entries) =>
+        Effect.sync(() =>
+          expect(entries).toEqual([
+            ReplyFooterEntry.line({ text: "Pinned Rollback runbook to this circle's bookmarks." }),
+            ReplyFooterEntry.line({ text: "Couldn't pin that link." }),
+            ReplyFooterEntry.line({ text: `Check back set for ${DUE_LABEL}.` }),
+            ReplyFooterEntry.line({ text: "Check back set." }),
+            ReplyFooterEntry.line({ text: "Couldn't schedule the check back." }),
+            ReplyFooterEntry.line({
+              text: "A check back may not have been set. Mention me again if you still want one.",
+            }),
+          ]),
+        ),
+      ),
+      Effect.provide(storedPrisma),
+    ),
+  );
+
   it.effect("reports connection writes by state and never reports reads", () =>
     report([
       action({ effect: "read", toolName: "LINEAR_LIST_ISSUES" }),

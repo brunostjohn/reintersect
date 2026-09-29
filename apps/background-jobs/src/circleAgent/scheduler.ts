@@ -70,6 +70,7 @@ export const CircleAgentSchedulerLive = Layer.effect(
       scheduleReplyFollowUps: Effect.fn("circleAgent.scheduleReplyFollowUps")(function* ({
         commentId,
         repliesToId,
+        mentionedMemberIds,
       }: ScheduleCircleAgentReplyFollowUpsOptions) {
         yield* schedule("sync-comment-to-meilisearch", {
           payload: { commentId },
@@ -80,7 +81,7 @@ export const CircleAgentSchedulerLive = Layer.effect(
           payload: {
             actorId: CIRCLE_AGENT_ACTOR_ID,
             commentId,
-            mentionedMemberIds: [],
+            mentionedMemberIds,
             repliesToId: repliesToId ?? undefined,
           },
           idempotencyKey: commentId,

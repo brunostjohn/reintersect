@@ -29,6 +29,11 @@ const jsxAttributes = (record: Record<string, string>) =>
 
 const VideoTokenAttrs = Schema.Struct({ id: Schema.NonEmptyTrimmedString });
 
+const TitledAssetTokenAttrs = Schema.Struct({
+  id: Schema.NonEmptyTrimmedString,
+  title: Schema.optional(Schema.NullOr(Schema.Trim)),
+});
+
 const VideoMomentTokenAttrs = Schema.Struct({
   assetId: Schema.NonEmptyTrimmedString,
   timeMs: Schema.NonNegative.pipe(Schema.finite()),
@@ -46,6 +51,20 @@ const videoToken = (value: unknown) =>
   Option.match(Schema.decodeUnknownOption(VideoTokenAttrs)(value), {
     onNone: () => "",
     onSome: ({ id }) => `<Video ${jsxAttributes({ assetId: id })} />`,
+  });
+
+const imageToken = (value: unknown) =>
+  Option.match(Schema.decodeUnknownOption(TitledAssetTokenAttrs)(value), {
+    onNone: () => "",
+    onSome: ({ id, title }) =>
+      `<Image ${jsxAttributes({ assetId: id, ...(title ? { title } : {}) })} />`,
+  });
+
+const fileToken = (value: unknown) =>
+  Option.match(Schema.decodeUnknownOption(TitledAssetTokenAttrs)(value), {
+    onNone: () => "",
+    onSome: ({ id, title }) =>
+      `<FileDownload ${jsxAttributes({ attachmentId: id, ...(title ? { label: title } : {}) })} />`,
   });
 
 const videoMomentToken = (value: unknown) =>
@@ -149,6 +168,8 @@ const blockToMarkdown = (node: JSONContent): string => {
   if (node.type === "paragraph") return (node.content ?? []).map(inlineToMarkdown).join("");
   if (node.type === "referenceBlock") return externalReferenceToken(node.attrs);
   if (node.type === "video") return videoToken(node.attrs);
+  if (node.type === "image") return imageToken(node.attrs);
+  if (node.type === "file") return fileToken(node.attrs);
   if (
     node.type === "text" ||
     node.type === "mention" ||

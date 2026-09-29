@@ -1,12 +1,10 @@
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { getConversationPermalink } from "@reintersect/effect/schema";
-import { S3Service } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Effect, Array as EffectArray } from "effect";
+import { Effect, Array as EffectArray, Option } from "effect";
 import { PersonMentionedInPostPayload } from "#exports/mentionNotifications";
 import { createNotification } from "#lib/notifications/index";
-import { notificationAvatarKey } from "#notifications/avatarKey";
 import {
   ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
   filterCircleNotificationAlertRecipients,
@@ -64,16 +62,20 @@ export const PersonMentionedInPostNotification = createNotification({
     { actorId },
   ) {
     const db = yield* PrismaService;
-    const { getFileIfKey } = yield* S3Service;
 
-    const { actor, recipient } = yield* loadMentionPeople({ actorId, mentionedMemberId });
     const post = yield* db.teamMessageBoardPost.findFirstOrThrow({
       where: { id: postId, authorId: actorId },
-      include: { team: true },
+      include: { team: true, author: { select: ACTOR_IDENTITY_SELECT } },
+    });
+    const { author, recipient } = yield* loadMentionPeople({
+      author: post.author,
+      mentionedMemberId,
     });
     const postTitle = yield* convertToPlainText("title", post.title);
     const body = yield* summarizePersonMention({
-      actor,
+      authorName: author.fullName,
+      distinctId: Option.getOrElse(author.userId, () => recipient.userId),
+      organizationId: post.team.orgId,
       recipient,
       sourceContent: post.content,
       sourceType: "post",
@@ -81,10 +83,7 @@ export const PersonMentionedInPostNotification = createNotification({
       postTitle,
       team: post.team,
     });
-    const subject = yield* personMentionSubject(
-      `${actor.user.firstName} mentioned you in`,
-      post.title,
-    );
+    const subject = yield* personMentionSubject(`${author.firstName} mentioned you in`, post.title);
     const tags = ["circles", "posts", "mentions"];
     return {
       tags,
@@ -93,7 +92,7 @@ export const PersonMentionedInPostNotification = createNotification({
       subject: subject.plain,
       richSubject: subject.rich,
       body,
-      avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(actor.user) }),
+      avatar: author.avatar,
       data: {
         circleId: post.team.id,
         postId: post.id,

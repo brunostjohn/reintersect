@@ -51,6 +51,29 @@ describe("gatherDecisionReactions", () => {
     }).pipe(Effect.provide(prismaLayer(findMany)));
   });
 
+  it.effect("never counts a reaction the agent left as agreement", () => {
+    const findMany = vi.fn(() => Effect.succeed([]));
+    const agentReaction = {
+      emoji: "👍",
+      createdAt: new Date(Date.UTC(2026, 8, 25, 12, 2)),
+      createdByTeamMember: null,
+    };
+
+    return Effect.gen(function* () {
+      const gathered = yield* gatherDecisionReactions({
+        orgId: "org-1",
+        post: { id: "post-1", reactions: [reaction("👍", "member-1", 1), agentReaction] },
+        comments: [{ id: "reply-1", reactions: [agentReaction] }],
+      });
+
+      expect(HashMap.get(gathered.signalsByMessageId, "post-1")).toEqual(
+        Option.some([{ emoji: "👍", count: 1, memberIds: ["member-1"] }]),
+      );
+      expect(HashMap.has(gathered.signalsByMessageId, "reply-1")).toBe(false);
+      expect(gathered.reactorMemberIds).toEqual(["member-1"]);
+    }).pipe(Effect.provide(prismaLayer(findMany)));
+  });
+
   it.effect("skips the custom emoji query when every reaction is unicode", () => {
     const findMany = vi.fn(() => Effect.succeed([]));
 

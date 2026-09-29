@@ -96,6 +96,7 @@ const mocks = vi.hoisted(() => ({
   shareGate: { guard: vi.fn<(content: JSONContent, send: () => void) => void>() },
   restoredTargetId: undefined as string | null | undefined,
   targetQuery: undefined as TargetQueryState | undefined,
+  threadChatQuery: { query: "threadChat" },
   tiptap: undefined as ReturnType<typeof createFakeTiptap> | undefined,
   toast: {
     dismiss: vi.fn(),
@@ -205,6 +206,7 @@ vi.mock("@reintersect/ui", () => ({
 vi.mock("@reintersect/zero", () => ({
   mutators: { comment: { create: vi.fn() } },
   queries: {
+    ai: { threadChat: () => mocks.threadChatQuery },
     events: { conversationEventByRowKey: vi.fn() },
     posts: { thisPost: vi.fn() },
   },
@@ -232,7 +234,14 @@ vi.mock("$lib/components/zero", () => ({
     mocks.mutationOptions = options;
     return { isPending: false, mutate: mocks.mutate };
   },
-  useZeroQuery: () => mocks.targetQuery,
+  useZeroQuery: (query: () => unknown) =>
+    new Proxy(
+      {},
+      {
+        get: (_query, key) =>
+          query() === mocks.threadChatQuery ? undefined : Reflect.get(mocks.targetQuery ?? {}, key),
+      },
+    ),
 }));
 vi.mock("$lib/hooks", () => ({
   useLocalEditorDraft: (options: { onRestoreTarget?: (targetId: string | null) => void }) => {

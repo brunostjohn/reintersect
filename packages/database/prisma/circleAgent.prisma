@@ -1,6 +1,7 @@
 enum CircleAgentTrigger {
   explicit
   implicit
+  checkBack
 }
 
 enum CircleAgentTurnStatus {
@@ -19,12 +20,23 @@ enum CircleAgentOutcome {
   handoff
   report
   failed
+  reaction
+  chat
+  pointer
 }
 
 enum CircleAgentActionKind {
   connection
   remember
   forget
+  bookmark
+  checkBack
+}
+
+enum CircleAgentCheckBackStatus {
+  pending
+  done
+  cancelled
 }
 
 enum CircleAgentActionEffect {
@@ -55,6 +67,7 @@ model CircleAgentTurn {
   plan                Json?
   agentReplyId        String
   runConversationId   String
+  chatConversationId  String
   decisionRunId       String
   resultDecisionId    String
   attempts            Int                   @default(0)
@@ -84,4 +97,45 @@ model CircleAgentAction {
   completedAt     DateTime?
 
   @@index([turnId, createdAt])
+}
+
+model CircleAgentCheckBack {
+  id                  String                     @id @default(cuid())
+  organizationId      String
+  organization        Organization               @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  postId              String
+  post                TeamMessageBoardPost       @relation(fields: [postId], references: [id], onDelete: Cascade)
+  threadRootId        String?
+  requestedByMemberId String
+  requestedByMember   Member                     @relation(fields: [requestedByMemberId], references: [id], onDelete: Cascade)
+  promiseReplyId      String
+  about               String
+  dueAt               DateTime
+  status              CircleAgentCheckBackStatus @default(pending)
+  createdAt           DateTime                   @default(now())
+  firedAt             DateTime?
+
+  @@index([postId, threadRootId, status])
+  @@index([organizationId])
+  @@index([requestedByMemberId])
+}
+
+model CircleAgentWorkspaceModel {
+  organizationId  String
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider        ModelProvider
+  modelId         String
+  reasoningEffort ReasoningEffort?
+  updatedAt       DateTime         @updatedAt
+
+  @@id([organizationId, provider])
+}
+
+model CircleAgentMemberModel {
+  memberId        String           @id
+  member          Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  provider        ModelProvider
+  modelId         String
+  reasoningEffort ReasoningEffort?
+  updatedAt       DateTime         @updatedAt
 }

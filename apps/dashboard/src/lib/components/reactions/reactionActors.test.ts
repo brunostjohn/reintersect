@@ -1,6 +1,10 @@
+import { m } from "@reintersect/copy/messages";
+import { profileName } from "@reintersect/effect/clientUtils";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { describe, expect, it } from "vitest";
 import {
   groupReactionActors,
+  isCircleAgentReactionActor,
   memberReactionActor,
   type TeamReactionActorSource,
   teamReactionActor,
@@ -28,6 +32,23 @@ const teamReaction = ({
   createdByTeamMember: {
     member: { id: memberId, user: { id: `user-${memberId}`, firstName: memberId } },
   },
+});
+
+interface AgentReactionOptions {
+  id: string;
+  emoji: string;
+  anchor?: unknown;
+}
+
+const agentReaction = ({
+  id,
+  emoji,
+  anchor = null,
+}: AgentReactionOptions): TeamReactionActorSource => ({
+  id,
+  emoji,
+  anchor,
+  actorId: CIRCLE_AGENT_ACTOR_ID,
 });
 
 describe("reaction actors", () => {
@@ -74,6 +95,51 @@ describe("reaction actors", () => {
       user: null,
       anchorKeys: [],
       hasWholeReaction: true,
+    });
+  });
+});
+
+describe("circle agent reaction actors", () => {
+  it("names the agent Reintersect instead of falling back to the reaction", () => {
+    const actor = teamReactionActor(agentReaction({ id: "reaction-agent", emoji: "🎉" }));
+
+    expect(actor).toEqual({
+      id: "reaction-agent",
+      actorId: CIRCLE_AGENT_ACTOR_ID,
+      firstName: m.common_labels_reintersect(),
+      lastName: null,
+      user: null,
+      anchorKeys: [],
+      hasWholeReaction: true,
+    });
+    expect(profileName(actor)).toBe("Reintersect");
+    expect(isCircleAgentReactionActor(actor)).toBe(true);
+  });
+
+  it("keeps member reactions as people", () => {
+    const reaction = teamReaction({ id: "reaction-1", memberId: "ada", emoji: "👍" });
+
+    expect(isCircleAgentReactionActor(teamReactionActor(reaction))).toBe(false);
+  });
+
+  it("merges the agent's anchored rows into one actor beside the people", () => {
+    const [group] = groupReactionActors(
+      [
+        agentReaction({ id: "reaction-agent-1", emoji: "👍", anchor: HELLO_ANCHOR }),
+        teamReaction({ id: "reaction-1", memberId: "ada", emoji: "👍" }),
+        agentReaction({ id: "reaction-agent-2", emoji: "👍", anchor: WORLD_ANCHOR }),
+      ],
+      teamReactionActor,
+    );
+
+    expect(group?.actors.map(({ actorId, memberId }) => actorId ?? memberId)).toEqual([
+      CIRCLE_AGENT_ACTOR_ID,
+      "ada",
+    ]);
+    expect(group?.actors[0]).toMatchObject({
+      id: "reaction-agent-1",
+      anchorKeys: ["0:hello", "6:world"],
+      hasWholeReaction: false,
     });
   });
 });

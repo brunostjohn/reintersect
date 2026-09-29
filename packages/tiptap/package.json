@@ -119,7 +119,6 @@
     "@react-navigation/bottom-tabs": "catalog:react-native",
     "@react-navigation/elements": "catalog:react-native",
     "@react-navigation/native": "catalog:react-native",
-    "@reintersect/api": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/jsx": "workspace:*",
@@ -246,10 +245,12 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@reintersect/api": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@tiptap/starter-kit": "catalog:",
     "@tiptap/extension-details": "catalog:",
     "@tiptap/html": "catalog:",
+    "emoji-regex": "catalog:",
     "fast-diff": "catalog:",
     "lowlight": "^3.3.0",
     "remove-markdown": "catalog:",

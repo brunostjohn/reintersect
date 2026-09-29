@@ -21,11 +21,12 @@
   const BODY_KEYS = {
     run: "Run",
     decision: "Decision",
+    chat: "Chat",
   } satisfies Record<AgentBlockKind, keyof AgentBlockAdapter>;
 
   const attrs = $derived(Either.getOrUndefined(decodeAgentBlockAttrs({ kind, id })));
   const Body = $derived(attrs && adapter?.[BODY_KEYS[attrs.kind]]);
-  const bordered = $derived(attrs?.kind === "decision" || !Body);
+  const bordered = $derived(attrs?.kind !== "run" || !Body);
 </script>
 
 {#if attrs}

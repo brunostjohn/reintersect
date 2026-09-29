@@ -5,12 +5,14 @@
   import Variable from "@lucide/svelte/icons/variable";
   import Workflow from "@lucide/svelte/icons/workflow";
   import { m } from "@reintersect/copy/messages";
+  import { CIRCLE_AGENT_FLAG } from "@reintersect/effect/schema";
   import { mutators, queries } from "@reintersect/zero";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useZeroMutation, useZeroQuery } from "$lib/components/zero";
-  import { useAgentMemoryFeature } from "$lib/hooks";
+  import { useAgentMemoryFeature, useFeatureFlag } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
   import AgentInitiationsSetting from "./AgentInitiationsSetting.svelte";
+  import CircleAgentModelSetting from "./CircleAgentModelSetting.svelte";
   import CurrentConnections from "./CurrentConnections.svelte";
 
   const CONNECTIONS_HREF = "/settings/agents/connectors";
@@ -19,6 +21,10 @@
 
   const agentNoun = useAgentNoun();
   const memoryFeature = useAgentMemoryFeature();
+  const circleAgentFlag = useFeatureFlag(
+    () => CIRCLE_AGENT_FLAG,
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
   const setInitiationsEnabled = useZeroMutation(() => ({
     mutator: mutators.member.setAgentInitiationsEnabled,
@@ -113,4 +119,8 @@
     pending={setInitiationsEnabled.isPending}
     onChange={(enabled) => void setInitiationsEnabled.mutate({ enabled })}
   />
+
+  {#if circleAgentFlag.flagValue}
+    <CircleAgentModelSetting />
+  {/if}
 </section>

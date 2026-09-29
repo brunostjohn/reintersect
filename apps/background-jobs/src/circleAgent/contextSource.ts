@@ -1,0 +1,81 @@
+import type { JSONContent } from "@tiptap/core";
+import type { CircleAgentContextTurn, CircleAgentThread } from "./contextTypes";
+import { PrismaService } from "@reintersect/database";
+import { Array, Effect, Option } from "effect";
+import { checkBackIdFromSourceKey } from "./checkBackTypes";
+
+const loadCheckBackPromise = Effect.fn("circleAgent.loadCheckBackPromise")(function* (
+  turn: CircleAgentContextTurn,
+) {
+  const db = yield* PrismaService;
+
+  const checkBackId = Option.filter(
+    checkBackIdFromSourceKey(turn.sourceKey),
+    () => turn.trigger === "checkBack",
+  );
+
+  return yield* Effect.transposeMapOption(checkBackId, (id) =>
+    db.circleAgentCheckBack
+      .findFirst({
+        where: { id, postId: turn.postId },
+        select: {
+          id: true,
+          about: true,
+          createdAt: true,
+          dueAt: true,
+          promiseReplyId: true,
+          threadRootId: true,
+        },
+      })
+      .pipe(Effect.map(Option.fromNullable)),
+  ).pipe(Effect.map(Option.flatten));
+});
+
+interface LoadCircleAgentSourceOptions {
+  readonly turn: CircleAgentContextTurn;
+  readonly postContent: unknown;
+}
+
+export const loadCircleAgentSource = Effect.fn("circleAgent.loadSource")(function* ({
+  turn,
+  postContent,
+}: LoadCircleAgentSourceOptions) {
+  const db = yield* PrismaService;
+
+  const checkBack = yield* loadCheckBackPromise(turn);
+  const threadRootId = Option.match(checkBack, {
+    onNone: () => turn.threadRootId,
+    onSome: (promise) => promise.threadRootId,
+  });
+  const sourceReplyId = Option.orElse(
+    Option.map(checkBack, ({ promiseReplyId }) => promiseReplyId),
+    () => Option.fromNullable(turn.sourceReplyId),
+  );
+  const replyContent = yield* Effect.transposeMapOption(sourceReplyId, (replyId) =>
+    db.teamMessageBoardPostComment
+      .findFirst({ where: { id: replyId, postId: turn.postId }, select: { content: true } })
+      .pipe(Effect.map((row) => Option.fromNullable(row?.content))),
+  );
+  const missing =
+    (turn.trigger === "checkBack" && Option.isNone(checkBack)) ||
+    Option.exists(replyContent, Option.isNone);
+  const document = Option.match(Option.flatten(replyContent), {
+    onNone: () => ({ type: "posts" as const, content: postContent as JSONContent }),
+    onSome: (content) => ({ type: "comments" as const, content: content as JSONContent }),
+  });
+
+  return Option.liftPredicate({ checkBack, threadRootId, sourceReplyId, document }, () => !missing);
+});
+
+export const threadMaterial = (thread: Option.Option<CircleAgentThread>) =>
+  Option.match(thread, {
+    onNone: () => ({ texts: Array.empty<string>(), reactions: Array.empty<string>() }),
+    onSome: ({ replies }) => ({
+      texts: Array.map(replies, ({ text }) => text),
+      reactions: Array.flatMap(replies, ({ reactions }) =>
+        Array.filterMap(reactions, ({ emoji, fromPeople }) =>
+          Option.liftPredicate(emoji, () => fromPeople),
+        ),
+      ),
+    }),
+  });

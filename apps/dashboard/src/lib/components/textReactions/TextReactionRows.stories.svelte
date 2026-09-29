@@ -4,6 +4,7 @@
   import TextReactionRowsStoryHarness from "./TextReactionRowsStoryHarness.svelte";
   import {
     POPULATED_REACTIONS,
+    REINTERSECT_REACTIONS,
     SHIP_ANCHOR,
     STORY_VIEWER,
     storyReaction,
@@ -32,6 +33,8 @@
 <Story name="Without my reaction" args={{ reactions: WITHOUT_MINE }} />
 
 <Story name="Many reactors" args={{ reactions: MANY_REACTORS }} />
+
+<Story name="With a Reintersect reaction" args={{ reactions: REINTERSECT_REACTIONS }} />
 
 <Story name="Static rows" args={{ reactions: POPULATED_REACTIONS, live: false }} />
 

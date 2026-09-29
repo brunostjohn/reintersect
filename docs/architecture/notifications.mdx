@@ -90,6 +90,13 @@ to score and is left alone.
 The recipient is the conversation owner and nobody else. A clarification chat is shared with the
 post's circle, but the question belongs to the author.
 
+The payload also carries `reason`, `clarification` or `circleThread`, and decodes to
+`clarification` when it is missing, so the older openers need no change. The circle agent queues a
+`circleThread` notification when it moves a long thread into a chat. That variant reads
+`Reintersect moved your thread into a chat`, its body is the chat title read at delivery time (the
+payload body is the fallback), and it links to `/agents/<id>`. The circle agent queues it after the
+chat title is generated, so the row shows the real title. The recipient is the member who asked.
+
 ## Realtime endpoint
 
 The backend exposes notification streaming through `NotificationsRPC.ListenNotifications` at `/wsrpc/notifications`. The implementation in `apps/backend/src/routes/notifications.ts` subscribes to Redis, decodes `NotificationDeliveryEnvelopeSchema` with `superjson`, and emits a stream mailbox to connected clients.
@@ -275,6 +282,13 @@ The worker converts the complete source TipTap JSON to mention-aware plain text 
 ProseMirror schema. It generates a recipient-specific summary focused on why that person was
 mentioned and what information or action applies to them. Post and reply subjects also identify the
 conversation and circle.
+
+A reply written by the circle agent can mention people too. The worker loads the comment author as
+an actor (`ACTOR_IDENTITY_SELECT`), so an agent author works the same way as a member author. The
+subject reads `Reintersect mentioned you in "<title>"`, and the body ends with `Asked by <name>.`
+when the reply carries `triggeredByMemberId`. The member who asked is never a recipient of the
+agent's reply to their own request. The circle agent passes its capped `mentionedMemberIds` when it
+schedules the reply's follow-up jobs.
 
 Post and reply mention notifications use their existing team, post, and reply keys.
 For each recipient, a person mention supersedes the generic new-post, reply, or sub-reply

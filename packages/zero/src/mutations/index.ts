@@ -16,6 +16,7 @@ import {
   CompactConversationArgsSchema,
   ContinueGenerationArgsSchema,
   CopyConversationArgsSchema,
+  chatConversationTitle,
   compactCommandContent,
   consumeBankedCompaction,
   EnqueueCompactionArgsSchema,
@@ -113,7 +114,11 @@ import { messageCoreClientMutators } from "#mutations/message";
 import { messageReadStateClientMutators } from "#mutations/message.readState";
 import { messageReactionClientMutators } from "#mutations/messageReaction";
 import { notificationsClientMutators } from "#mutations/notifications";
-import { orgClientMutators } from "#mutations/org";
+import {
+  CircleAgentModelArgsSchema,
+  orgClientMutators,
+  requireWorkspaceAdmin,
+} from "#mutations/org";
 import {
   AddPanelTabArgsSchema,
   PANEL_TAB_LIMIT,
@@ -259,6 +264,7 @@ export {
   assertCommentDeletable,
   assistantPlaceholderMessage,
   bumpSharedParticipants,
+  CircleAgentModelArgsSchema,
   CircleDescriptionSchema,
   COMPACT_COMMAND_TEXT,
   CompactConversationArgsSchema,
@@ -266,6 +272,7 @@ export {
   ContinueGenerationArgsSchema,
   CopyConversationArgsSchema,
   CreateVideoMomentReactionArgsSchema,
+  chatConversationTitle,
   circleAgentMutators,
   commentReactionClientMutators,
   compactCommandContent,
@@ -351,6 +358,7 @@ export {
   ReorderQueuedMessageArgsSchema,
   RestorePostResourceArgsSchema,
   ResumeQueueArgsSchema,
+  requireWorkspaceAdmin,
   resolveAppendPosition,
   resolveBetweenPosition,
   SETUP_ITEM_SLUGS,

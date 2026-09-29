@@ -1,17 +1,22 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
+import { ModelProviderSchema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { NoActionsOnYourselfException } from "@reintersect/zero/effect/errors";
 import { hasName } from "@reintersect/zero/helpers";
-import { orgClientMutators } from "@reintersect/zero/mutations";
+import { CircleAgentModelArgsSchema, orgClientMutators } from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { invalidateBetterAuthOrganizationCache } from "#billing/subscriptions";
 import { DbError } from "#errors/index";
 import { scheduleUserMembersSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
+import {
+  requireWorkspaceModelAdmin,
+  validateCircleAgentModel,
+} from "#mutations/server/circleAgentModel";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const orgServerMutators = {
@@ -134,6 +139,85 @@ export const orgServerMutators = {
         session.capture("workspace_member_role_updated", {
           role,
           target_member_id: memberId,
+        }),
+      );
+    }),
+  ),
+  setCircleAgentModel: defineServerEffectMutator(
+    CircleAgentModelArgsSchema,
+    Effect.fn("org.setCircleAgentModel.server")(function* ({
+      args: { provider, modelId, reasoningEffort },
+      ctx,
+    }) {
+      const analytics = yield* AnalyticsService;
+
+      yield* requireWorkspaceModelAdmin(ctx);
+      yield* validateCircleAgentModel({ provider, modelId, reasoningEffort, userId: ctx.userId });
+      yield* orgClientMutators.setCircleAgentModel.effect({
+        args: { provider, modelId, reasoningEffort },
+        ctx,
+      });
+
+      yield* defer(
+        analytics.sessionFromCtx(ctx).capture("circle_agent_model_setting_changed", {
+          scope: "workspace",
+          setting: "model",
+          provider,
+          model_id: modelId,
+          reasoning_effort: reasoningEffort,
+          cleared: false,
+        }),
+      );
+    }),
+  ),
+  clearCircleAgentModel: defineServerEffectMutator(
+    Schema.Struct({ provider: ModelProviderSchema }),
+    Effect.fn("org.clearCircleAgentModel.server")(function* ({ args: { provider }, ctx }) {
+      const tx = yield* TransactionService;
+      const analytics = yield* AnalyticsService;
+
+      const cleared = yield* tx
+        .run(
+          builder.circleAgentWorkspaceModel
+            .where("organizationId", "=", ctx.orgId)
+            .where("provider", "=", provider)
+            .one(),
+        )
+        .pipe(Effect.map(Option.fromNullable));
+
+      yield* orgClientMutators.clearCircleAgentModel.effect({ args: { provider }, ctx });
+
+      yield* Option.match(cleared, {
+        onNone: () => Effect.void,
+        onSome: ({ modelId }) =>
+          defer(
+            analytics.sessionFromCtx(ctx).capture("circle_agent_model_setting_changed", {
+              scope: "workspace",
+              setting: "model",
+              provider,
+              model_id: modelId,
+              reasoning_effort: null,
+              cleared: true,
+            }),
+          ),
+      });
+    }),
+  ),
+  setCircleAgentProvider: defineServerEffectMutator(
+    Schema.Struct({ provider: Schema.NullOr(ModelProviderSchema) }),
+    Effect.fn("org.setCircleAgentProvider.server")(function* ({ args: { provider }, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      yield* orgClientMutators.setCircleAgentProvider.effect({ args: { provider }, ctx });
+
+      yield* defer(
+        analytics.sessionFromCtx(ctx).capture("circle_agent_model_setting_changed", {
+          scope: "workspace",
+          setting: "provider",
+          provider,
+          model_id: null,
+          reasoning_effort: null,
+          cleared: provider === null,
         }),
       );
     }),

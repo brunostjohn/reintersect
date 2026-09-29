@@ -1,21 +1,30 @@
+import type { ActorIdentityRow } from "@reintersect/database";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
-import { Effect } from "effect";
+import { resolveActorAvatarUrl } from "@reintersect/effect/services";
+import { actorIdentity, profileName } from "@reintersect/effect/utils";
+import { Effect, Option, pipe } from "effect";
 import { inline, notificationText, text } from "#lib/notifications/notificationText";
+import { actorNotificationAvatar } from "#notifications/avatarKey";
 
 interface LoadMentionPeopleOptions {
-  actorId?: string;
-  mentionedMemberId: string;
+  readonly author: ActorIdentityRow;
+  readonly mentionedMemberId: string;
 }
 
 export const loadMentionPeople = Effect.fn("PersonMentioned.loadPeople")(function* ({
-  actorId,
+  author,
   mentionedMemberId,
 }: LoadMentionPeopleOptions) {
   const db = yield* PrismaService;
-  return yield* Effect.all(
+
+  const identity = actorIdentity(author);
+  const { avatar, recipient } = yield* Effect.all(
     {
-      actor: db.member.findUniqueOrThrow({ where: { id: actorId }, include: { user: true } }),
+      avatar: actorNotificationAvatar({
+        avatar: identity.avatar,
+        imageTransformedAt: author.member?.user.imageTransformedAt ?? null,
+      }).pipe(Effect.flatMap((source) => resolveActorAvatarUrl({ avatar: source, cdn: "apollo" }))),
       recipient: db.member.findUniqueOrThrow({
         where: { id: mentionedMemberId },
         include: { user: true },
@@ -23,6 +32,21 @@ export const loadMentionPeople = Effect.fn("PersonMentioned.loadPeople")(functio
     },
     { concurrency: "unbounded" },
   );
+
+  return {
+    author: {
+      avatar: Option.getOrUndefined(avatar),
+      firstName: identity.firstName,
+      kind: identity.kind,
+      fullName: pipe(
+        Option.fromNullable(author.member),
+        Option.map(({ user }) => profileName(user, "the author")),
+        Option.getOrElse(() => identity.name),
+      ),
+      userId: identity.userId,
+    },
+    recipient,
+  };
 });
 
 export const personMentionSubject = (lead: string, postTitle: JSONContent) =>

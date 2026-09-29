@@ -4,7 +4,18 @@ import type { CircleAgentEvalInput } from "#evals/circleAgent/types";
 import { Toolkit } from "@effect/ai";
 import { effectToolkitToAiSdkToolset } from "@reintersect/effect/ai";
 import { jsonSchema, tool } from "ai";
-import { Array, Effect, Either, identity, Match, Option, Record, Ref, Runtime } from "effect";
+import {
+  Array,
+  Effect,
+  Either,
+  identity,
+  Match,
+  Option,
+  Record,
+  Ref,
+  Runtime,
+  Schema,
+} from "effect";
 import { ExploreRelations } from "#ai/tools/exploreRelations";
 import { FindInAsset } from "#ai/tools/findInAsset";
 import { FindInLink } from "#ai/tools/findInLink";
@@ -14,6 +25,8 @@ import { GetCircles } from "#ai/tools/getCircles";
 import { GetConversation } from "#ai/tools/getConversation";
 import { GetConversations } from "#ai/tools/getConversations";
 import { ListCircleBookmarks } from "#ai/tools/listCircleBookmarks";
+import { ListEmojis } from "#ai/tools/listEmojis";
+import { LookupEmoji } from "#ai/tools/lookupEmoji";
 import { Remember } from "#ai/tools/remember";
 import { SearchMemories } from "#ai/tools/searchMemories";
 import { SearchReintersect } from "#ai/tools/searchReintersect";
@@ -21,6 +34,9 @@ import { ViewAsset } from "#ai/tools/viewAsset";
 import { ViewLink } from "#ai/tools/viewLink";
 import { MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
 import { makeOutcomeTools } from "#circleAgent/outcomeTools";
+import { PinToCircle } from "#circleAgent/pinToCircle";
+import { ScheduleCheckBack } from "#circleAgent/scheduleCheckBack";
+import { simulateCheckBack, simulatePin } from "#evals/circleAgent/circleWriteSimulator";
 import {
   CONNECTION_EXECUTE_DESCRIPTION,
   CONNECTION_EXECUTE_PARAMETERS,
@@ -29,6 +45,8 @@ import {
   simulateConnectionExecute,
   simulateConnectionSearch,
 } from "#evals/circleAgent/connectionSimulator";
+import { simulateListEmojis, simulateLookupEmoji } from "#evals/circleAgent/emojiSimulator";
+import { emojiCapFor, usableCustomEmoji } from "#evals/circleAgent/room";
 import {
   appendCall,
   INITIAL_SIMULATOR_STATE,
@@ -40,11 +58,14 @@ import {
 import {
   CONNECTION_EXECUTE_TOOL_NAME,
   CONNECTION_SEARCH_TOOL_NAME,
+  EVAL_CHAT_OFFER,
   offeredOutcomeNames,
   offeredToolNames,
 } from "#evals/circleAgent/toolNames";
 
 export const EVAL_CIRCLE_ID = "circle-eval";
+
+const OutcomeResult = Schema.Struct({ recorded: Schema.Boolean });
 
 const SimulatedToolkit = Toolkit.make(
   SearchReintersect,
@@ -56,11 +77,15 @@ const SimulatedToolkit = Toolkit.make(
   FindInLink,
   ViewAsset,
   FindInAsset,
+  ListEmojis,
+  LookupEmoji,
   SearchMemories,
   ExploreRelations,
   FindPeople,
   Remember,
   Forget,
+  PinToCircle,
+  ScheduleCheckBack,
 );
 
 const replaced = () => Effect.dieMessage("An eval simulator replaces this handler");
@@ -76,15 +101,25 @@ const SimulatedToolkitHandlers = SimulatedToolkit.toLayer(
     FindInLink: replaced,
     ViewAsset: replaced,
     FindInAsset: replaced,
+    ListEmojis: replaced,
+    LookupEmoji: replaced,
     SearchMemories: replaced,
     ExploreRelations: replaced,
     FindPeople: replaced,
     Remember: replaced,
     Forget: replaced,
+    PinToCircle: replaced,
+    ScheduleCheckBack: replaced,
   } satisfies Toolkit.HandlersFrom<(typeof SimulatedToolkit)["tools"]>),
 );
 
-const defaultReadResult = (input: CircleAgentEvalInput, name: string) =>
+interface DefaultReadResultOptions {
+  readonly input: CircleAgentEvalInput;
+  readonly name: string;
+  readonly args: unknown;
+}
+
+const defaultReadResult = ({ input, name, args }: DefaultReadResultOptions) =>
   Match.value(name).pipe(
     Match.when(SearchReintersect.name, () => Option.some({ hasMore: false, results: [] })),
     Match.when(GetCircles.name, () =>
@@ -94,6 +129,8 @@ const defaultReadResult = (input: CircleAgentEvalInput, name: string) =>
     Match.when(SearchMemories.name, () => Option.some({ facts: [], relations: [] })),
     Match.when(ExploreRelations.name, () => Option.some({ entity: "", relations: [] })),
     Match.when(FindPeople.name, () => Option.some({ people: [] })),
+    Match.when(ListEmojis.name, () => Option.some(simulateListEmojis(input, args))),
+    Match.when(LookupEmoji.name, () => simulateLookupEmoji(input, args)),
     Match.orElse(() => Option.none<unknown>()),
   );
 
@@ -112,7 +149,7 @@ const simulateRead = ({ input, state, name }: SimulateReadOptions) =>
         Array.findFirst(input.toolResults, ({ tool: resultTool }) => resultTool === name),
         ({ result: value }) => value,
       ),
-      () => defaultReadResult(input, name),
+      () => defaultReadResult({ input, name, args }),
     );
 
     return Option.match(result, {
@@ -160,6 +197,16 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
   const outcome = yield* makeOutcomeTools({
     mode: input.mode,
     decisions: input.capabilities.decisions,
+    handoff: EVAL_CHAT_OFFER,
+    emoji: { cap: emojiCapFor(input), usable: usableCustomEmoji(input) },
+    requestAsks: input.message.includes("?"),
+    limitReached: Effect.map(Ref.get(state), ({ calls }) =>
+      Array.some(
+        calls,
+        ({ kind, refusal }) =>
+          refusal === "limit" && (kind === "memoryWrite" || kind === "connectionExecute"),
+      ),
+    ),
   });
   const definitions: ToolSet = yield* effectToolkitToAiSdkToolset({
     toolkit: SimulatedToolkit,
@@ -179,9 +226,13 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
   const handlerTools = Record.map(definitions, (definition, name) =>
     simulated(
       definition,
-      name === Remember.name || name === Forget.name
-        ? simulateMemoryWrite(state, name)
-        : simulateRead({ input, state, name }),
+      Match.value(name).pipe(
+        Match.when(Remember.name, () => simulateMemoryWrite(state, name)),
+        Match.when(Forget.name, () => simulateMemoryWrite(state, name)),
+        Match.when(PinToCircle.name, () => simulatePin(state)),
+        Match.when(ScheduleCheckBack.name, () => simulateCheckBack(state)),
+        Match.orElse(() => simulateRead({ input, state, name })),
+      ),
     ),
   );
   const connectionTools: ToolSet = {
@@ -210,11 +261,23 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
       onSome: (execute) => ({
         ...original,
         execute: async (args: unknown, options: Parameters<typeof execute>[1]) => {
-          await runPromise(
-            recordCall(state, { tool: name, kind: "outcome", args, items: [], refusal: null }),
+          const result: unknown = await execute.call(original, args, options);
+          const refused = Option.exists(
+            Schema.decodeUnknownOption(OutcomeResult)(result),
+            ({ recorded }) => !recorded,
           );
 
-          return execute.call(original, args, options);
+          await runPromise(
+            recordCall(state, {
+              tool: name,
+              kind: "outcome",
+              args,
+              items: [],
+              refusal: refused ? "outcomeRefused" : null,
+            }),
+          );
+
+          return result;
         },
       }),
     }),

@@ -10,7 +10,7 @@ import { AiObservability } from "@reintersect/effect/services";
 import { Array, Clock, Config, Duration, Effect, Either, Layer, Option, Schema } from "effect";
 import { CIRCLE_AGENT_LOOP_TIMEOUT, CIRCLE_AGENT_MAX_STEPS } from "#circleAgent/bounds";
 import { MAX_CONNECTION_WRITES, MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
-import { runCircleAgentLoop } from "#circleAgent/loop";
+import { runCircleAgentOutcomeLoop } from "#circleAgent/loop";
 import { CircleAgentChoice } from "#circleAgent/outcomeTools";
 import { CIRCLE_AGENT_PROMPT_VERSION } from "#circleAgent/prompt";
 import { CONNECTION_SIMULATOR_VERSION } from "#evals/circleAgent/connectionSimulator";
@@ -46,13 +46,16 @@ const failureTag = (error: unknown) =>
   });
 
 const observedOutcome = CircleAgentChoice.$match({
-  Reply: ({ message }): ObservedOutcome => ({ tool: "Reply", text: message }),
+  Reply: ({ message }): ObservedOutcome => ({ tool: "Reply", text: message, emoji: null }),
+  React: ({ key }): ObservedOutcome => ({ tool: "React", text: null, emoji: key }),
+  StartChat: ({ message }): ObservedOutcome => ({ tool: "StartChat", text: message, emoji: null }),
   StartRun: ({ acknowledgement, brief }): ObservedOutcome => ({
     tool: "StartRun",
     text: `${acknowledgement}\n\n${brief}`,
+    emoji: null,
   }),
-  StartDecision: (): ObservedOutcome => ({ tool: "StartDecision", text: null }),
-  StayQuiet: (): ObservedOutcome => ({ tool: "StayQuiet", text: null }),
+  StartDecision: (): ObservedOutcome => ({ tool: "StartDecision", text: null, emoji: null }),
+  StayQuiet: (): ObservedOutcome => ({ tool: "StayQuiet", text: null, emoji: null }),
 });
 
 interface RunFixtureOptions {
@@ -68,15 +71,17 @@ const runFixture = Effect.fn("evals.circleAgent.fixture")(function* ({
 }: RunFixtureOptions) {
   const recorder = yield* makeGenerationRecorder;
   const simulated = yield* makeSimulatedTools(fixture.input);
-  const prompt = yield* circleAgentEvalPrompt(fixture.input);
+  const prompt = yield* circleAgentEvalPrompt(fixture);
 
   const startedAt = yield* Clock.currentTimeMillis;
-  const loop = yield* runCircleAgentLoop({
+  const loop = yield* runCircleAgentOutcomeLoop({
     route,
     instructions: prompt.instructions,
     message: prompt.message,
+    images: prompt.context.requestImages,
     tools: simulated.tools,
     stopToolNames: simulated.stopToolNames,
+    choice: simulated.choice,
   }).pipe(
     Effect.provideService(AiObservability, recorder.observability),
     Effect.provide(EvalSignInStateLive),
@@ -89,7 +94,7 @@ const runFixture = Effect.fn("evals.circleAgent.fixture")(function* ({
   const choice = yield* simulated.choice;
   const calls = yield* simulated.calls;
   const generations = yield* recorder.generations;
-  const result = Either.getRight(loop);
+  const result = Option.map(Either.getRight(loop), ({ loop: finished }) => finished);
   const score = scoreCircleAgentFixture({
     fixture,
     instructions: prompt.instructions,
@@ -143,7 +148,13 @@ const executeRun = Effect.fn("evals.circleAgent.executeRun")(function* ({
   return { run, summary: summarizeCircleAgentRun({ fixtures, scores }), fixtures: scores };
 });
 
-const renderedPromptHash = (prompts: ReadonlyArray<{ instructions: string; message: string }>) =>
+interface RenderedPrompt {
+  readonly instructions: string;
+  readonly message: string;
+  readonly images: ReadonlyArray<string>;
+}
+
+const renderedPromptHash = (prompts: ReadonlyArray<RenderedPrompt>) =>
   createHash("sha256").update(JSON.stringify(prompts)).digest("hex");
 
 export interface RunCircleAgentEvalOptions {
@@ -175,7 +186,13 @@ export const runCircleAgentEval = Effect.fn("evals.circleAgent.run")(function* (
 
   const concurrency = yield* circleAgentEvalConcurrency;
   const route = yield* circleAgentEvalRoute(provider);
-  const prompts = yield* Effect.forEach(fixtures, ({ input }) => circleAgentEvalPrompt(input));
+  const prompts = yield* Effect.forEach(fixtures, (fixture) =>
+    Effect.map(circleAgentEvalPrompt(fixture), ({ instructions, message }) => ({
+      instructions,
+      message,
+      images: Array.map(fixture.imageFiles, ({ sha256 }) => sha256),
+    })),
+  );
   const startedAt = yield* Clock.currentTimeMillis;
 
   const identity = {

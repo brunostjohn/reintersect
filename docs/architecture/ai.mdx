@@ -197,6 +197,9 @@ overwritten. The prompt is PostHog `title-generator` in production and `DEV_TITL
 cannot drift silently. The prompt is written in plain prose without markdown so the reply matches
 it, and it tells the model the message is data, never a request.
 
+`createTitle` takes an optional `transform` that runs on the stored title, the fallback included.
+It defaults to identity; the circle agent passes `withoutTypographicDashes` for the chats it opens.
+
 The first user message is never sent as a bare user turn. `titleRequest` wraps it in
 `<message>` tags and closes with `Reply with the title only.`, the delimiter form the OpenAI Model
 Spec treats as having no authority and the Anthropic prompting guide recommends for variable
@@ -339,7 +342,10 @@ A `quote` node renders as one markdown blockquote: the first line is the `quoteC
 (shared with the plain-text projection used by memory and search), and a quoted post appends a
 `<Mention type="conversation">` token for its source so the agent can open it. Replies have no
 agent mention type, so a quoted reply keeps the caption alone, as does a quote whose attrs do not
-decode (`Quoting:`).
+decode (`Quoting:`). An `image` node with an id becomes `<Image assetId title />` and a `file` node
+becomes `<FileDownload attachmentId label />`, the same tags the agent writes, so a photo or file in
+a circle reply is visible to the circle agent and to run briefs, and can be opened by id with
+ViewAsset. Placeholders and nodes without an id are dropped.
 
 ### Agent system prompt assembly
 

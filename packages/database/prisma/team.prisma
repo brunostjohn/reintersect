@@ -109,6 +109,7 @@ model TeamMessageBoardPost {
   slackArchiveMessage      SlackArchiveMessage?
   slackFoldedChannel       SlackImportChannel?
   circleAgentTurns         CircleAgentTurn[]
+  circleAgentCheckBacks    CircleAgentCheckBack[]
 
   @@unique([appStreamId, appThreadKey])
   @@index([teamId, createdAt(sort: Desc)])
@@ -315,6 +316,7 @@ model TeamMessageBoardPostComment {
   referenceOccurrences        ReferenceOccurrence[]
   referenceContexts           ReferenceContext[]
   slackArchiveMessage         SlackArchiveMessage?
+  continuedInConversations    MemberAgentConversation[]                     @relation("ConversationInitiatedFromReply")
 
   @@index([postId, authorId])
   @@index([postId, repliesToId, createdAt(sort: Asc)])

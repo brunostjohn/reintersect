@@ -1,9 +1,14 @@
 import type { JSONContent } from "@tiptap/core";
-import type { CircleAgentThread, CircleAgentThreadReply } from "./contextTypes";
+import type {
+  CircleAgentReaction,
+  CircleAgentThread,
+  CircleAgentThreadReply,
+} from "./contextTypes";
 import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
-import { Array, Effect, Option, pipe, String } from "effect";
+import { Array, Effect, Option, String } from "effect";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 import { actorLabel, briefText } from "#ai/execute/text";
+import { loadThreadReactions } from "./threadReactions";
 
 export const CIRCLE_AGENT_THREAD_REPLY_LIMIT = 20;
 
@@ -30,23 +35,31 @@ const boundedText = (content: ThreadReplyRow["content"]) => {
   };
 };
 
+interface ThreadReplyContext {
+  readonly sourceReplyId: string | null;
+  readonly reactions: ReadonlyMap<string, ReadonlyArray<CircleAgentReaction>>;
+}
+
 const toThreadReply =
-  (sourceReplyId: string | null) =>
+  ({ sourceReplyId, reactions }: ThreadReplyContext) =>
   (row: ThreadReplyRow): CircleAgentThreadReply => ({
     authorName: actorLabel(row.author),
     authorKind: row.author.kind,
     ...boundedText(row.content),
     createdAt: row.createdAt,
     isSource: row.id === sourceReplyId,
+    reactions: reactions.get(row.id) ?? [],
   });
 
 interface LoadCircleAgentThreadOptions {
+  readonly organizationId: string;
   readonly postId: string;
   readonly threadRootId: string;
   readonly sourceReplyId: string | null;
 }
 
 export const loadCircleAgentThread = Effect.fn("circleAgent.loadThread")(function* ({
+  organizationId,
   postId,
   threadRootId,
   sourceReplyId,
@@ -70,19 +83,21 @@ export const loadCircleAgentThread = Effect.fn("circleAgent.loadThread")(functio
     { concurrency: "unbounded" },
   );
 
+  const rows = Option.map(root, (rootRow) => Array.prepend(Array.reverse(recent), rootRow));
+  const reactions = yield* loadThreadReactions({
+    orgId: organizationId,
+    replyIds: Array.map(Option.getOrElse(rows, Array.empty), ({ id }) => id),
+  });
+
   yield* Effect.annotateCurrentSpan({
     "circle_agent.thread_reply_count": recent.length,
     "circle_agent.thread_reply_total": total,
   });
 
   return Option.map(
-    root,
-    (rootRow): CircleAgentThread => ({
-      replies: pipe(
-        Array.reverse(recent),
-        Array.prepend(rootRow),
-        Array.map(toThreadReply(sourceReplyId)),
-      ),
+    rows,
+    (threadRows): CircleAgentThread => ({
+      replies: Array.map(threadRows, toThreadReply({ sourceReplyId, reactions })),
       omittedCount: total - recent.length,
     }),
   );

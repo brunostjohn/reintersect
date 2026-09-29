@@ -30,11 +30,21 @@
     models: readonly ModelDetails[];
     status: ModelMenuStatus;
     selectedModelId?: string;
+    placeholder?: string;
     selectedProvider?: ModelProvider;
+    disabled?: boolean;
     onSelect: (model: ModelDetails) => void;
   }
 
-  const { models, status, selectedModelId, selectedProvider, onSelect }: Props = $props();
+  const {
+    models,
+    status,
+    selectedModelId,
+    selectedProvider,
+    placeholder,
+    disabled = false,
+    onSelect,
+  }: Props = $props();
 
   const isPhone = new IsPhone();
 
@@ -43,9 +53,10 @@
   const tree = $derived(modelMenuTree(models));
   const selectedModel = $derived(resolveSelectedModel(models, selectedModelId));
   const checkedModelId = $derived(selectedModel?.id ?? selectedModelId);
+  const triggerLabel = $derived(selectedModel?.displayName ?? selectedModelId ?? placeholder);
   const activeBranches = $derived(selectedBranchKeys(tree, checkedModelId));
   const triggerProvider = $derived(selectedProvider ?? selectedModel?.provider);
-  const triggerDisabled = $derived(status !== "ready");
+  const triggerDisabled = $derived(disabled || status !== "ready");
 
   const leavesOnly = (nodes: readonly ModelMenuNode[]) =>
     Array.every(nodes, (node) => node.kind === "model");
@@ -87,7 +98,7 @@
               {@const TriggerIcon = providerIcon(triggerProvider)}
               <TriggerIcon class="size-4 shrink-0" />
             {/if}
-            <span class="truncate">{selectedModel?.displayName ?? selectedModelId}</span>
+            <span class="truncate">{triggerLabel}</span>
           {/if}
         </Button>
       {/snippet}

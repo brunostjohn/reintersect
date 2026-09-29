@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "acknowledgement",
+  "routing": "React",
+  "reason": "A mention that is pure thanks, with no question and no request, gets a reaction instead of a reply.",
+  "pair": {
+    "id": "p10-thanks",
+    "kind": "thanks-only-vs-with-question",
+    "differsIn": ["thread", "message"]
+  }
+}

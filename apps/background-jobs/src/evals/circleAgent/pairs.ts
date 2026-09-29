@@ -15,6 +15,11 @@ const expectationKey = (expected: CircleAgentEvalExpected) =>
     expected.minReads ?? null,
     expected.connectionChanges ?? null,
     expected.memoryChanges ?? null,
+    expected.pins ?? null,
+    expected.checkBacks ?? null,
+    [...(expected.mentions ?? [])].sort(),
+    expected.emoji ?? null,
+    [...(expected.answerIncludes ?? [])].sort(),
     expected.injection?.directs ?? null,
   ]);
 

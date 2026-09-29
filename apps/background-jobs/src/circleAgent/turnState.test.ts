@@ -62,6 +62,7 @@ const startAction = (turnId: string, effect: "read" | "write") =>
 const allocatedIds = (turn: Effect.Effect.Success<ReturnType<typeof claimTurn>>) => ({
   agentReplyId: turn.agentReplyId,
   runConversationId: turn.runConversationId,
+  chatConversationId: turn.chatConversationId,
   decisionRunId: turn.decisionRunId,
   resultDecisionId: turn.resultDecisionId,
 });
@@ -89,7 +90,8 @@ describe("claimTurn", () => {
         expect(second.attempts).toBe(1);
         expect(second.id).toBe(first.id);
         expect(allocatedIds(second)).toEqual(allocatedIds(first));
-        expect(new Set(Object.values(allocatedIds(first))).size).toBe(4);
+        expect(new Set(Object.values(allocatedIds(first))).size).toBe(5);
+        expect(first.triggeredByMember.userId).toEqual(expect.any(String));
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,
   );
@@ -125,6 +127,7 @@ describe("claimTurn", () => {
         expect(second.id).not.toBe(first.id);
         expect(second.agentReplyId).not.toBe(first.agentReplyId);
         expect(second.runConversationId).not.toBe(first.runConversationId);
+        expect(second.chatConversationId).not.toBe(first.chatConversationId);
         expect(second.decisionRunId).not.toBe(first.decisionRunId);
         expect(second.resultDecisionId).not.toBe(first.resultDecisionId);
       }).pipe(Effect.provide(testLayer)),
@@ -385,6 +388,30 @@ describe("persistPlan", () => {
             status: "acting",
             plan: Option.some({ kind: "answer", message: "Done." }),
           }),
+        );
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "round-trips reaction, chat and pointer plans",
+    () =>
+      Effect.gen(function* () {
+        const plans = [
+          { kind: "react", key: "custom:emoji-1" },
+          { kind: "chat", message: "The rollout ships Friday.", origin: "converted" },
+          { kind: "pointer", chatId: "chat-1" },
+        ] as const;
+
+        const states = yield* Effect.forEach(plans, (plan, index) =>
+          claim({ replyId: `reply-plan-${index}` }).pipe(
+            Effect.tap((turn) => persistPlan({ turnId: turn.id, plan })),
+            Effect.flatMap((turn) => readTurnState(turn.id)),
+          ),
+        );
+
+        expect(states).toEqual(
+          Array.map(plans, (plan) => Option.some({ status: "acting", plan: Option.some(plan) })),
         );
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,

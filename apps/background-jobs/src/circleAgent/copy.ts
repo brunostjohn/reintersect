@@ -35,6 +35,12 @@ export const HANDOFF_ACKNOWLEDGEMENT =
 
 export const OUT_OF_TIME_LINE = "Ran out of time before finishing. Here's what happened.";
 
+export const CHAT_HANDOFF_LINE = "This is getting long, so let's keep going here.";
+
+export const CHAT_REQUESTED_LINE = "Let's keep going here.";
+
+export const CHAT_POINTER_LINE = "This thread continues in a chat.";
+
 export const toolkitDisplayName = (slug: string) =>
   pipe(
     HashMap.get(TOOLKIT_DISPLAY_NAMES, slug.toLowerCase()),

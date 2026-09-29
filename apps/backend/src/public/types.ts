@@ -2,7 +2,6 @@ import type {
   ReintersectApiPrincipal,
   ReintersectDocument,
   ReintersectFileUpload,
-  ReintersectJsonObject,
   ReintersectMimeType,
 } from "@reintersect/api";
 import type { ActorIdentityRow, PrismaService } from "@reintersect/database";
@@ -103,17 +102,6 @@ export interface ResolvedMention {
 export interface PreparedReplyDocument {
   readonly assetIds: ReadonlyArray<string>;
   readonly document: ReintersectDocument;
-}
-
-export interface DocumentEmojiTextState {
-  readonly cursor: number;
-  readonly nodes: ReadonlyArray<ReintersectJsonObject>;
-}
-
-export interface NormalizedDocumentEmojiMatch {
-  readonly character: string;
-  readonly index: number;
-  readonly name: string;
 }
 
 export interface UploadFileOptions {

@@ -13,9 +13,15 @@ import {
 } from "@reintersect/effect/test";
 import { APICallError, jsonSchema, simulateReadableStream, tool } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { Duration, Effect, Fiber, Layer, TestClock } from "effect";
+import { Array, Duration, Effect, Fiber, Layer, Option, TestClock } from "effect";
 import { vi } from "vitest";
-import { CIRCLE_AGENT_LOOP_TIMEOUT, CIRCLE_AGENT_MAX_STEPS } from "./bounds";
+import {
+  CIRCLE_AGENT_ANSWER_FROM_STEP,
+  CIRCLE_AGENT_LOOP_TIMEOUT,
+  CIRCLE_AGENT_MAX_STEPS,
+} from "./bounds";
+import { CircleAgentChoice, makeOutcomeTools, outcomeToolNames } from "./outcomeTools";
+import { CIRCLE_AGENT_PROMPT_VERSION } from "./prompt";
 
 const stub = vi.hoisted(() => ({
   model: undefined as unknown,
@@ -38,7 +44,7 @@ vi.mock("@reintersect/effect/ai", async (importOriginal) => {
   };
 });
 
-const { runCircleAgentLoop } = await import("./loop");
+const { runCircleAgentLoop, runCircleAgentOutcomeLoop } = await import("./loop");
 
 const USER_ID = "circle-agent-loop-user";
 const INSTRUCTIONS = "You are Reintersect, answering inside a circle conversation.";
@@ -68,10 +74,23 @@ const USAGE = {
 
 const STREAM_START: LanguageModelV4StreamPart = { type: "stream-start", warnings: [] };
 
-const toolCallStep = (toolName: string): ReadonlyArray<LanguageModelV4StreamPart> => [
-  { type: "tool-call", toolCallId: `call-${toolName}`, toolName, input: "{}" },
-  { type: "finish", usage: USAGE, finishReason: { unified: "tool-calls", raw: "tool_calls" } },
-];
+const FINISH_WITH_TOOLS: LanguageModelV4StreamPart = {
+  type: "finish",
+  usage: USAGE,
+  finishReason: { unified: "tool-calls", raw: "tool_calls" },
+};
+
+const toolCall = (toolName: string, input: object = {}): LanguageModelV4StreamPart => ({
+  type: "tool-call",
+  toolCallId: `call-${toolName}-${JSON.stringify(input).length}`,
+  toolName,
+  input: JSON.stringify(input),
+});
+
+const toolCallStep = (
+  toolName: string,
+  input: object = {},
+): ReadonlyArray<LanguageModelV4StreamPart> => [toolCall(toolName, input), FINISH_WITH_TOOLS];
 
 type ScriptedStep = ReadonlyArray<LanguageModelV4StreamPart> | "hang" | Error;
 
@@ -106,19 +125,21 @@ const useModel = (options: ScriptedModelOptions) =>
 
 const executed: string[] = [];
 
-const recordingTool = (name: string) =>
+const recordingTool = (name: string, output: object = { ok: true }) =>
   tool({
     inputSchema: jsonSchema({ type: "object" }),
     execute: () => {
       executed.push(name);
 
-      return Promise.resolve({ ok: true });
+      return Promise.resolve(output);
     },
   });
 
+const LOOKUP = recordingTool("Lookup");
+
 const TOOLS = {
-  Lookup: recordingTool("Lookup"),
-  Reply: recordingTool("Reply"),
+  Lookup: LOOKUP,
+  Reply: recordingTool("Reply", { recorded: true, message: "Recorded." }),
   Explode: tool({
     inputSchema: jsonSchema({ type: "object" }),
     execute: (): Promise<{ readonly ok: boolean }> =>
@@ -138,6 +159,12 @@ interface RouteOptions {
   readonly model: ModelDetails;
   readonly modelProvider: ModelProvider;
 }
+
+const IMAGE = {
+  assetId: "asset-1",
+  image: new Uint8Array([137, 80, 78, 71]),
+  mediaType: "image/png",
+};
 
 const makeRoute = ({ model, modelProvider }: RouteOptions) =>
   Effect.gen(function* () {
@@ -176,6 +203,7 @@ const runLoop = (routeOptions: RouteOptions = CODEX_ROUTE) =>
       route,
       instructions: INSTRUCTIONS,
       message: MESSAGE,
+      images: [IMAGE],
       tools: TOOLS,
       stopToolNames: STOP_TOOL_NAMES,
     });
@@ -290,6 +318,24 @@ describe("runCircleAgentLoop", () => {
         modelProvider: ModelProvider.OpenAICodex,
       });
       expect(calls).toHaveLength(CIRCLE_AGENT_MAX_STEPS);
+    }).pipe(Effect.provide(loopLayer())),
+  );
+
+  it.effect("offers only the outcome tools once the turn has used most of its steps", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [toolCallStep("Lookup")] });
+
+      yield* runLoop();
+
+      const offered = Array.map(calls, (call) =>
+        Array.map(call.tools ?? [], (definition) => definition.name),
+      );
+
+      expect(offered[CIRCLE_AGENT_ANSWER_FROM_STEP - 1]).toContain("Lookup");
+      expect(offered[CIRCLE_AGENT_ANSWER_FROM_STEP]).toStrictEqual(STOP_TOOL_NAMES);
+      expect(offered.at(-1)).toStrictEqual(STOP_TOOL_NAMES);
     }).pipe(Effect.provide(loopLayer())),
   );
 
@@ -474,10 +520,194 @@ describe("runCircleAgentLoop", () => {
         expect.objectContaining({
           properties: expect.objectContaining({
             $ai_prompt_name: "circle-agent",
-            $ai_prompt_version: "1",
+            $ai_prompt_version: CIRCLE_AGENT_PROMPT_VERSION,
           }),
         }),
       );
+    }).pipe(Effect.provide(loopLayer())),
+  );
+});
+
+const imageParts = (call: LanguageModelV4CallOptions | undefined) =>
+  (call?.prompt ?? []).flatMap((message) =>
+    message.role === "user"
+      ? message.content.filter((part) => part.type === "file" && part.mediaType === "image/png")
+      : [],
+  );
+
+describe("runCircleAgentLoop request images", () => {
+  it.effect("sends request images when the model accepts them", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [toolCallStep("Reply")] });
+
+      yield* runLoop({
+        model: { ...CODEX_MODEL, inputModalities: ["text", "image"] },
+        modelProvider: ModelProvider.OpenAICodex,
+      });
+
+      expect(imageParts(calls[0])).toHaveLength(1);
+    }).pipe(Effect.provide(loopLayer())),
+  );
+
+  it.effect("leaves request images out when the model cannot read them", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [toolCallStep("Reply")] });
+
+      yield* runLoop({
+        model: { ...CODEX_MODEL, inputModalities: ["text"] },
+        modelProvider: ModelProvider.OpenAICodex,
+      });
+
+      expect(imageParts(calls[0])).toHaveLength(0);
+    }).pipe(Effect.provide(loopLayer())),
+  );
+});
+
+const DRAFT = "The rollout ships Friday \u2014 after the freeze.";
+
+const REWRITE = "The rollout ships Friday, after the freeze.";
+
+const OUTCOME_OPTIONS = {
+  mode: "explicit",
+  decisions: false,
+  handoff: "none",
+  emoji: { cap: 0, usable: [] },
+  limitReached: Effect.succeed(false),
+  requestAsks: false,
+} as const;
+
+const runOutcomeLoop = Effect.gen(function* () {
+  const route = yield* makeRoute(CODEX_ROUTE);
+  const outcome = yield* makeOutcomeTools(OUTCOME_OPTIONS);
+
+  executed.length = 0;
+
+  return yield* runCircleAgentOutcomeLoop({
+    route,
+    instructions: INSTRUCTIONS,
+    message: MESSAGE,
+    images: [],
+    tools: { Lookup: LOOKUP, ...outcome.tools },
+    stopToolNames: outcomeToolNames(OUTCOME_OPTIONS),
+    choice: outcome.choice,
+  });
+});
+
+const draftChoice = Option.some(CircleAgentChoice.Reply({ message: DRAFT }));
+
+describe("runCircleAgentOutcomeLoop", () => {
+  it.effect("keeps going after a refused reply and posts the rewrite", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({
+        calls,
+        script: [
+          toolCallStep("Reply", { message: DRAFT }),
+          toolCallStep("Reply", { message: REWRITE }),
+        ],
+      });
+
+      const { loop, choice } = yield* runOutcomeLoop;
+
+      expect(loop).toMatchObject({ steps: 2, toolCalls: 2, exhausted: false });
+      expect(choice).toStrictEqual(Option.some(CircleAgentChoice.Reply({ message: REWRITE })));
+      expect(promptText(calls[1])).toContain("call Reply again");
+    }).pipe(Effect.provide(loopLayer())),
+  );
+
+  it.effect("posts the first draft when the step limit follows a refused reply", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({
+        calls,
+        script: [toolCallStep("Reply", { message: DRAFT }), toolCallStep("Lookup")],
+      });
+
+      const { loop, choice } = yield* runOutcomeLoop;
+
+      expect(loop).toMatchObject({ steps: CIRCLE_AGENT_MAX_STEPS, exhausted: true });
+      expect(choice).toStrictEqual(draftChoice);
+    }).pipe(Effect.provide(loopLayer())),
+  );
+
+  it.effect("posts the first draft when the loop times out after a refused reply", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [toolCallStep("Reply", { message: DRAFT }), "hang"] });
+
+      const fiber = yield* Effect.fork(runOutcomeLoop);
+
+      yield* Effect.promise(() => vi.waitFor(() => expect(calls).toHaveLength(2)));
+      yield* TestClock.adjust(CIRCLE_AGENT_LOOP_TIMEOUT);
+
+      const { loop, choice } = yield* Fiber.join(fiber);
+
+      expect(loop).toMatchObject({ steps: 1, exhausted: true });
+      expect(choice).toStrictEqual(draftChoice);
+    }).pipe(Effect.provide(loopLayer())),
+  );
+
+  it.effect("posts the first draft when the provider fails after a refused reply", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({
+        calls,
+        script: [toolCallStep("Reply", { message: DRAFT }), new Error("provider exploded")],
+      });
+
+      const { loop, choice } = yield* runOutcomeLoop;
+
+      expect(loop).toStrictEqual({
+        steps: 1,
+        toolCalls: 1,
+        exhausted: false,
+        modelProvider: ModelProvider.OpenAICodex,
+      });
+      expect(choice).toStrictEqual(draftChoice);
+    }).pipe(Effect.provide(loopLayer([null]))),
+  );
+
+  it.effect("still fails when the provider fails before any outcome", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({ calls, script: [toolCallStep("Lookup"), new Error("provider exploded")] });
+
+      const error = yield* Effect.flip(runOutcomeLoop);
+
+      expect(error).toMatchObject({ _tag: "CircleAgentModelFailedError", steps: 1, toolCalls: 1 });
+    }).pipe(Effect.provide(loopLayer([null]))),
+  );
+
+  it.effect("records only the first of parallel outcome calls and stops", () =>
+    Effect.gen(function* () {
+      const calls: LanguageModelV4CallOptions[] = [];
+
+      yield* useModel({
+        calls,
+        script: [
+          [
+            toolCall("StartRun", { acknowledgement: "Starting a run.", brief: "Draft it." }),
+            toolCall("Reply", { message: REWRITE }),
+            FINISH_WITH_TOOLS,
+          ],
+          toolCallStep("Lookup"),
+        ],
+      });
+
+      const { loop, choice } = yield* runOutcomeLoop;
+
+      expect(loop).toMatchObject({ steps: 1, toolCalls: 2, exhausted: false });
+      expect(calls).toHaveLength(1);
+      expect(Option.isSome(choice)).toBe(true);
     }).pipe(Effect.provide(loopLayer())),
   );
 });

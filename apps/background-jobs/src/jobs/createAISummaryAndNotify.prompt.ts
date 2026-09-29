@@ -1,7 +1,11 @@
+import type { ProseViolation } from "#voice/check";
+import { Array, Option } from "effect";
 import { customEmojiLegendBlock } from "#emoji/legendForTexts";
+import { proseFeedback } from "#voice/check";
+import { AI_WORDS } from "#voice/rules";
 
 export const POST_SUMMARY_PROMPT_VERSION = "2026-08-28.1";
-export const POST_TITLE_PROMPT_VERSION = "2026-08-28.1";
+export const POST_TITLE_PROMPT_VERSION = "2026-09-29.1";
 
 interface CreateAISummaryPromptProps {
   userName: string;
@@ -100,10 +104,34 @@ ${contentMarkdown}
 </content>
 ${customEmojiLegendBlock(customEmojiLegend)}`;
 
-export const createAISummaryTitlePrompt = (
-  titleMarkdown: string,
-  contentSummary: string,
-) => `<context>
+interface SummaryTitleCorrection {
+  readonly previousTitle: string;
+  readonly violations: ReadonlyArray<ProseViolation>;
+}
+
+const titleCorrection = (correction: Option.Option<SummaryTitleCorrection>) =>
+  Option.match(correction, {
+    onNone: () => "",
+    onSome: ({ previousTitle, violations }) => `
+<correction>
+Your previous title was ${JSON.stringify(previousTitle)}. It broke these rules:
+${proseFeedback(violations)}
+Write a new title that follows every rule.
+</correction>
+`,
+  });
+
+interface CreateAISummaryTitlePromptOptions {
+  readonly titleMarkdown: string;
+  readonly contentSummary: string;
+  readonly correction: Option.Option<SummaryTitleCorrection>;
+}
+
+export const createAISummaryTitlePrompt = ({
+  titleMarkdown,
+  contentSummary,
+  correction,
+}: CreateAISummaryTitlePromptOptions) => `<context>
 You are an AI content summariser.
 
 You are given a title and a summary.
@@ -112,8 +140,14 @@ You need to improve the title.
 </context>
 
 <instructions>
-- The title should be a single sentence.
-- Make the title more specific to the content.
+- The title is one short line of plain text that names the actual subject: the system, the bug, the plan or the decision.
+- Make the title more specific to the content, and prefer words the title and the summary already use.
+- Write it in sentence case, the way a teammate would title the conversation.
+- No trailing period, no quotes around the title and no prefix such as "Title:".
+- No em dash, en dash, spaced hyphen or double hyphen used as a dash. Use a comma or reword it.
+- No "not X but Y" or "X, not Y" contrast and no colon that stages a reveal such as "Shipping: the story".
+- No emoji unless the original title has one.
+- No marketing tone, and none of these words: ${Array.join(AI_WORDS, ", ")}.
 - Do not include any other text than the title.
 </instructions>
 
@@ -124,11 +158,11 @@ Emily is reporting an incident with the background workers. They are stuck retry
 </summary>
 
 <title>
-Fire Emoji Incident Report - Job Queue Blocked (Serialization Bug)
+Incident Report Job Queue Blocked (Serialization Bug)
 </title>
 
 <betterTitle>
-Job queue blocked by serialization bug.
+Job queue blocked by a serialization bug
 </betterTitle>
 
 </example>
@@ -144,4 +178,4 @@ ${contentSummary}
 <title>
 ${titleMarkdown}
 </title>
-`;
+${titleCorrection(correction)}`;

@@ -287,14 +287,15 @@ grants; general document and clipboard text conversion stays unchanged.
 ## Agent blocks
 
 `agentBlock` is the block Reintersect puts in its own replies to show what it started. Its attrs are
-`{ kind: "run" | "decision", id: string }`: a `run` block holds the agent conversation id and a
-`decision` block holds the decision run id. `AgentBlockAttrsSchema` is a union of one struct per kind
+`{ kind: "run" | "decision" | "chat", id: string }`: a `run` block holds the agent conversation id, a
+`decision` block holds the decision run id, and a `chat` block holds the id of the chat a long
+circle thread moved into. `AgentBlockAttrsSchema` is a union of one struct per kind
 with a non-empty trimmed `id`, so the kinds can diverge later. `isomorphic` exports:
 
 | Export | Purpose |
 | --- | --- |
 | `AGENT_BLOCK` | The node name, `"agentBlock"`. |
-| `AgentBlockKindSchema`, `AgentBlockKind` | `"run"` or `"decision"`. |
+| `AgentBlockKindSchema`, `AgentBlockKind` | `"run"`, `"decision"`, or `"chat"`. |
 | `AgentBlockAttrsSchema`, `AgentBlockAttrs`, `decodeAgentBlockAttrs` | The attrs and their `Either` decoder, which document validation uses. |
 | `makeAgentBlockNode({ kind, id })` | Builds a validated node and throws on bad attrs. |
 | `findAgentBlocks(content)` | Every top-level block whose attrs decode, as attrs, in document order. |
@@ -308,12 +309,13 @@ decision reply is `doc > agentBlock` and a run reply is `doc > paragraph, agentB
 
 `renderHTML` writes an empty `div` carrying `data-type`, `data-kind`, and `data-id`, and the parse
 rule for that `div` ignores it, so a block copied out of a reply vanishes when pasted into a
-composer. Plain text and Markdown write a fixed label, "Started a run" for `run` and "Drafting a
-decision" for `decision`, so notification previews and search are never empty. The server
+composer. Plain text and Markdown write a fixed label, "Started a run" for `run`, "Drafting a
+decision" for `decision`, and "Chat started by Reintersect" for `chat`, so notification previews and
+search are never empty. The server
 extension puts the label inside the `div` because `convertToMarkdown` reads server HTML. Both
 text projections and `projectAnchorText` add nothing for it, `hasInteractiveNode` counts it, and
-`estimateBlockHeight` reserves `AGENT_BLOCK_BODY_HEIGHT` (72 for a run, 168 for a decision, and
-the run height when attrs do not decode) plus `AGENT_BLOCK_GAP` (12) unless the block comes first.
+`estimateBlockHeight` reserves `AGENT_BLOCK_BODY_HEIGHT` (72 for a run, 168 for a decision, 136 for
+a chat, and the run height when attrs do not decode) plus `AGENT_BLOCK_GAP` (12) unless the block comes first.
 
 ## Custom emoji
 
@@ -321,7 +323,7 @@ Custom emoji are images a workspace or circle uploads. Documents reference one w
 atom `customEmoji`, built by `makeCustomEmojiNode({ id, name })`, whose attrs are
 `{ id: string; name: string }`. `CustomEmojiAttrsSchema` decodes them: `id` is non-empty and `name`
 goes through `CustomEmojiNameSchema` from `@reintersect/effect/schema/customEmoji` (trimmed,
-lowercased, 2 to 32 characters of `a-z`, `0-9`, `_`, or `-`). Document validation reports a bad
+lowercased, 2 to 32 characters of `a-z`, `0-9`, `_`, `-`, `+`, or `.`). Document validation reports a bad
 node at its `attrs` path. Standard emoji keep the upstream `emoji` node.
 
 The node carries no image. `renderHTML` writes a
@@ -339,6 +341,22 @@ compares case-insensitively against every emoji `name` and shortcode and treats 
 the same, so `star-struck` is reserved. The lookup set is built once, on the first call.
 `standardEmojiCharacter(name)` returns the Unicode character for a standard name or shortcode as an
 `Option`, with the same case and `-`/`_` rules, so `+1` and `thumbsup` both give 👍.
+`standardEmojiName(shortcode)` returns the upstream emoji `name` an `emoji` node stores for a standard
+name or shortcode, with the same rules, so `thumbsup` gives `+1` and `party_popper` gives `tada`.
+`isStandardEmojiShortcode` is `standardEmojiName` returning some name.
+
+### Server emoji and text rewriting
+
+`@reintersect/tiptap/server` exports three pure document rewrites. None of them validates the
+result; callers still check it against the target schema.
+
+| Export | Purpose |
+| --- | --- |
+| `normalizeDocumentEmojis(document)` | Turns Unicode emoji characters in a public API `ReintersectDocument` into `emoji` nodes that keep the text marks. It matches with `emoji-regex` against `ReintersectEmojiCharacters` from `@reintersect/api/server`, honors the text presentation selector, and leaves `codeBlock` text verbatim. The backend public API and app streams call it before validation. |
+| `resolveEmojiShortcodes({ document, customEmoji })` | Turns `:name:` text into `customEmoji` nodes when the lowercased name is a key of `customEmoji`, otherwise into `emoji` nodes when `standardEmojiName` knows it, and then turns Unicode emoji characters into `emoji` nodes the same way `normalizeDocumentEmojis` does. Map keys are lowercase names and aliases; each value carries the emoji `id` and canonical `name`. Names follow `CUSTOM_EMOJI_SHORTCODE_PATTERN`, match case-insensitively, and may contain `+` and `.`. A custom emoji wins over a standard shortcode with the same name. Split segments and new emoji nodes keep the text marks. Text with a `code` or `link` mark and everything inside a `codeBlock` stay as they are, so link text is never split. |
+| `mapDocumentText({ document, transform })` | Applies `transform` to every text node except text with a `code` mark and text inside a `codeBlock`. Marks and their attrs, such as link hrefs, are untouched, and a text node the transform empties is dropped. |
+
+The package depends on `@reintersect/api` and `emoji-regex` for the Unicode lookup.
 
 `getCustomEmojiAttrs(...contents)` in `isomorphic/contentHelpers` collects the decoded
 `{ id, name }` attrs of every `customEmoji` node across several documents, once per id, and skips

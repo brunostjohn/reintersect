@@ -402,6 +402,63 @@ describe("agentDocToMarkdown", () => {
     },
   );
 
+  it("embeds an uploaded image by its asset id with an escaped title", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(paragraph(text("mockup")), {
+          type: "image",
+          attrs: { id: "img-1", title: 'Home "v2".png', src: null, alt: null },
+        }),
+      ),
+    ).toBe('mockup\n\n<Image assetId="img-1" title="Home &quot;v2&quot;.png" />');
+  });
+
+  it("embeds an uploaded file as a download labelled by its title", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(paragraph(text("spec")), {
+          type: "file",
+          attrs: { id: "file-1", title: "Q3 plan.pdf", size: 2048, type: "application/pdf" },
+        }),
+      ),
+    ).toBe('spec\n\n<FileDownload attachmentId="file-1" label="Q3 plan.pdf" />');
+  });
+
+  it("omits the title of an untitled image and the label of an untitled file", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          { type: "image", attrs: { id: "img-1", title: null } },
+          { type: "file", attrs: { id: "file-1", title: "  " } },
+        ),
+      ),
+    ).toBe('<Image assetId="img-1" />\n\n<FileDownload attachmentId="file-1" />');
+  });
+
+  it.each(["image", "file"])("drops an %s without an asset id", (type) => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          paragraph(text("demo")),
+          { type, attrs: { id: null, title: "Pending" } },
+          { type, attrs: { id: "  ", title: "Blank" } },
+          { type, attrs: { src: "https://example.com/cat.png", title: "External" } },
+        ),
+      ),
+    ).toBe("demo");
+  });
+
+  it.each(["imagePlaceholder", "filePlaceholder"])(
+    "skips an upload still in flight (%s)",
+    (type) => {
+      expect(
+        agentDocToMarkdown(
+          doc(paragraph(text("demo")), { type, attrs: { id: "upload-1", title: "photo.png" } }),
+        ),
+      ).toBe("demo");
+    },
+  );
+
   it("cites a video moment in whole seconds with an escaped label", () => {
     expect(
       agentDocToMarkdown(

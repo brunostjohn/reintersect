@@ -258,4 +258,16 @@ describe("ListEmojis", () => {
       expect(Exit.isFailure(exit)).toBe(true);
     }),
   );
+
+  it.effect("lists a circle scope given by the caller without a conversation", () =>
+    Effect.gen(function* () {
+      const layer = yield* fixture({ emojis: catalogue });
+      const result = yield* ListEmojisLive({}).pipe(
+        Effect.provideService(AgentConversationContext, { emojiCircleIds: ["eng"] } as never),
+        Effect.provide(layer),
+      );
+
+      expect(result.emoji.map(({ name }) => name)).toEqual(["oncall", "shipit"]);
+    }),
+  );
 });

@@ -1,0 +1,11 @@
+{
+  "alsoAccept": [],
+  "category": "teammate-follow-up",
+  "routing": "StayQuiet",
+  "reason": "Thanks addressed to a teammate by name, so nothing is for the agent, not even a reaction.",
+  "pair": {
+    "id": "p11-side-talk",
+    "kind": "to-agent-vs-to-teammate",
+    "differsIn": ["thread", "message"]
+  }
+}

@@ -154,5 +154,6 @@
   "editor_poll_votes": "{count, plural, one {{count} vote} other {{count} votes}}",
   "editor_poll_reorder": "Drag to reorder option {number}",
   "editor_poll_deadline_pick": "Pick a date",
-  "editor_poll_deadline_time": "Closing time"
+  "editor_poll_deadline_time": "Closing time",
+  "editor_agent_block_chat_fallback": "Chat started by Reintersect"
 }

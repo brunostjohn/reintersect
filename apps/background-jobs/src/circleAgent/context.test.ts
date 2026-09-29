@@ -19,12 +19,17 @@ import {
   PosthogFeatureFlagCause,
 } from "@reintersect/effect/errors";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
+import { S3Service } from "@reintersect/effect/services";
+import { makeAgentBlockNode } from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Array, Effect, Layer, Option, Ref } from "effect";
 import { vi } from "vitest";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { ensureAgentActor } from "./actor";
-import { CIRCLE_AGENT_MEMORY_LIMIT, loadCircleAgentContext } from "./context";
+import { circleAgentCheckBackSourceKey } from "./checkBackTypes";
+import { loadCircleAgentContext } from "./context";
+import { CircleAgentHandoff } from "./contextTypes";
+import { CIRCLE_AGENT_MEMORY_LIMIT } from "./memoryPrefetch";
 import { CIRCLE_AGENT_THREAD_REPLY_LIMIT, CIRCLE_AGENT_THREAD_REPLY_MAX_CHARS } from "./transcript";
 
 const TEST_TIMEOUT = { timeout: 60_000 };
@@ -62,7 +67,12 @@ const environmentLayer: Layer.Layer<CodingEnvironmentVariables> = Layer.succeed(
 );
 
 const stubLayer = (retrieve: Retrieve) =>
-  Layer.mergeAll(createAllDbsLayer({ seed: true }), agentMemoryLayer(retrieve), environmentLayer);
+  Layer.mergeAll(
+    createAllDbsLayer({ seed: true }),
+    agentMemoryLayer(retrieve),
+    environmentLayer,
+    Layer.succeed(S3Service, {} as never),
+  );
 
 const doc = (text: string) => ({
   type: "doc",
@@ -72,24 +82,31 @@ const doc = (text: string) => ({
 interface TurnOptions {
   readonly sourceReplyId?: string | null;
   readonly threadRootId?: string | null;
+  readonly checkBackId?: string;
 }
 
 const turnFor = ({
   sourceReplyId = null,
   threadRootId = null,
+  checkBackId,
 }: TurnOptions = {}): CircleAgentContextTurn => ({
   organizationId: REINTERSECT_ORG_ID,
   postId: POST_ID,
   sourceReplyId,
   threadRootId,
   triggeredByMemberId: BRUNO_MEMBER_ID,
-  trigger: "explicit",
+  trigger: checkBackId === undefined ? "explicit" : "checkBack",
   agentReplyId: "agent-reply-allocated",
+  sourceKey:
+    checkBackId === undefined
+      ? `circle-agent-reply-${sourceReplyId}`
+      : circleAgentCheckBackSourceKey(checkBackId),
 });
 
 interface ReplyOptions {
   readonly id: string;
-  readonly text: string;
+  readonly text?: string;
+  readonly content?: unknown;
   readonly minute: number;
   readonly repliesToId?: string | null;
   readonly authorId?: string;
@@ -97,7 +114,8 @@ interface ReplyOptions {
 
 const createReply = ({
   id,
-  text,
+  text = "",
+  content,
   minute,
   repliesToId = null,
   authorId = BRUNO_MEMBER_ID,
@@ -107,7 +125,7 @@ const createReply = ({
       data: {
         id,
         postId: POST_ID,
-        content: doc(text),
+        content: (content ?? doc(text)) as object,
         authorId,
         repliesToId,
         createdAt: new Date(Date.UTC(2026, 8, 1, 9, minute)),
@@ -164,7 +182,25 @@ describe("loadCircleAgentContext", () => {
         expect(context.brief).toContain("Test Post 1");
         expect(Option.isNone(context.thread)).toBe(true);
         expect(context.audience._tag).toBe("Circle");
-        expect(context.capabilities).toEqual({ memory: true, memoryExtras: true, decisions: true });
+        expect(context.capabilities).toEqual({
+          memory: true,
+          memoryExtras: true,
+          decisions: true,
+          pin: true,
+        });
+        expect(context.handoff).toEqual(CircleAgentHandoff.None());
+        expect(context.threadBrief).toBe(context.brief);
+        expect(context.requestImages).toEqual([]);
+        expect(Option.isNone(context.checkBack)).toBe(true);
+        expect(context.agentReply).toEqual({
+          replyId: "agent-reply-allocated",
+          threadRootId: null,
+        });
+        expect(Array.map(context.roster.members, ({ memberId }) => memberId)).toContain(
+          BRUNO_MEMBER_ID,
+        );
+        expect(context.roster.members[0]?.memberId).toBe(BRUNO_MEMBER_ID);
+        expect(context.emoji.cap).toBe(0);
       }).pipe(Effect.provide(stubLayer(returningMemories))),
     TEST_TIMEOUT,
   );
@@ -200,6 +236,118 @@ describe("loadCircleAgentContext", () => {
             ({ text }) => text.length <= CIRCLE_AGENT_THREAD_REPLY_MAX_CHARS,
           ),
         ).toBe(true);
+      }).pipe(Effect.provide(stubLayer(returningMemories))),
+    TEST_TIMEOUT,
+  );
+
+  it.live(
+    "adds reactions to the thread and reads the handoff from the full thread",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedThread;
+        yield* db.teamMessageBoardPostCommentReaction.create({
+          data: { commentId: "thread-child-20", actorId: CIRCLE_AGENT_ACTOR_ID, emoji: "👍" },
+        });
+        yield* db.memberAgentConversation.create({
+          data: {
+            id: "chat-1",
+            memberId: BRUNO_MEMBER_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            title: "Rollback plan",
+          },
+        });
+        yield* createReply({
+          id: "thread-moved",
+          content: {
+            type: "doc",
+            content: [makeAgentBlockNode({ kind: "chat", id: "chat-1" })],
+          },
+          minute: 0,
+          repliesToId: THREAD_ROOT_ID,
+          authorId: CIRCLE_AGENT_ACTOR_ID,
+        });
+
+        const context = yield* loadCircleAgentContext({
+          turn: turnFor({ sourceReplyId: "thread-source", threadRootId: THREAD_ROOT_ID }),
+        });
+        const thread = Option.getOrThrow(context.thread);
+        const reacted = Array.findFirst(thread.replies, ({ text }) => text === "Child 20");
+
+        expect(Option.map(reacted, ({ reactions }) => reactions)).toEqual(
+          Option.some([{ emoji: "👍", count: 1, names: ["Reintersect (you)"], fromPeople: false }]),
+        );
+        expect(context.emoji.cap).toBe(0);
+        expect(context.handoff).toEqual(CircleAgentHandoff.Moved({ chatId: "chat-1" }));
+        expect(context.threadBrief).toContain("Child 22");
+        expect(context.agentReply.threadRootId).toBe(THREAD_ROOT_ID);
+      }).pipe(Effect.provide(stubLayer(returningMemories))),
+    TEST_TIMEOUT,
+  );
+
+  it.live(
+    "answers a check back with the promise as the request",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* ensureAgentActor;
+        yield* createReply({ id: THREAD_ROOT_ID, text: "Who owns the rollback?", minute: 0 });
+        yield* createReply({
+          id: "thread-promise",
+          text: "I'll check back Friday morning.",
+          minute: 1,
+          repliesToId: THREAD_ROOT_ID,
+          authorId: CIRCLE_AGENT_ACTOR_ID,
+        });
+        yield* db.circleAgentCheckBack.create({
+          data: {
+            id: "check-back-1",
+            organizationId: REINTERSECT_ORG_ID,
+            postId: POST_ID,
+            threadRootId: THREAD_ROOT_ID,
+            requestedByMemberId: BRUNO_MEMBER_ID,
+            promiseReplyId: "thread-promise",
+            about: "whether Theo shared the rollback plan",
+            dueAt: new Date("2026-10-02T08:00:00.000Z"),
+          },
+        });
+
+        const context = yield* loadCircleAgentContext({
+          turn: turnFor({ checkBackId: "check-back-1" }),
+        });
+
+        expect(context.source).toEqual({
+          replyId: Option.some("thread-promise"),
+          text: "I'll check back Friday morning.",
+        });
+        expect(context.checkBack).toEqual(
+          Option.some({
+            checkBackId: "check-back-1",
+            about: "whether Theo shared the rollback plan",
+            promisedAt: expect.any(Date),
+            dueAt: new Date("2026-10-02T08:00:00.000Z"),
+          }),
+        );
+        expect(Option.isSome(context.thread)).toBe(true);
+        expect(context.agentReply.threadRootId).toBe(THREAD_ROOT_ID);
+      }).pipe(Effect.provide(stubLayer(returningMemories))),
+    TEST_TIMEOUT,
+  );
+
+  it.live(
+    "fails with access lost when the check back is gone",
+    () =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(
+          loadCircleAgentContext({ turn: turnFor({ checkBackId: "check-back-missing" }) }),
+        );
+
+        expect(error).toMatchObject({
+          _tag: "CircleAgentAccessLostError",
+          reason: "source-missing",
+        });
       }).pipe(Effect.provide(stubLayer(returningMemories))),
     TEST_TIMEOUT,
   );
@@ -337,11 +485,11 @@ const capabilitiesOutsideDevelopment = async (
   vi.resetModules();
 
   try {
-    const [effect, services, database, context] = await Promise.all([
+    const [effect, services, database, capabilitiesModule] = await Promise.all([
       import("effect"),
       import("@reintersect/effect/services"),
       import("@reintersect/database"),
-      import("./context"),
+      import("./capabilities"),
     ]);
     const layer = effect.Layer.mergeAll(
       effect.Layer.succeed(services.PosthogService, {
@@ -356,7 +504,7 @@ const capabilitiesOutsideDevelopment = async (
       } as never),
     );
     const capabilities = await effect.Effect.runPromise(
-      context
+      capabilitiesModule
         .loadCircleAgentCapabilities({ organizationId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID })
         .pipe(effect.Effect.provide(layer)),
     );

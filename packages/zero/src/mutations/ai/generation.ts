@@ -34,6 +34,19 @@ export const assistantPlaceholderMessage = (assistantMessageId: string, startedA
   metadata: { timing: { startedAt, steps: [] } },
 });
 
+interface AssistantTextMessageOptions {
+  readonly id: string;
+  readonly text: string;
+  readonly at: number;
+}
+
+export const assistantTextMessage = ({ id, text, at }: AssistantTextMessageOptions) => ({
+  id,
+  role: "assistant" as const,
+  parts: [{ type: "text" as const, text, state: "done" as const }],
+  metadata: { timing: { startedAt: at, finishedAt: at, steps: [] } },
+});
+
 interface CompactionCandidate {
   readonly systemEvent?: { readonly kind: string; readonly data: unknown } | null;
 }

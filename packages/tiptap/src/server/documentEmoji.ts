@@ -3,15 +3,15 @@ import type {
   ReintersectJsonObject,
   ReintersectJsonValue,
 } from "@reintersect/api";
-import type { DocumentEmojiTextState, NormalizedDocumentEmojiMatch } from "#public/types";
+import type { TextMatch } from "./types";
 import { ReintersectEmojiCharacters } from "@reintersect/api/server";
 import { Array, HashMap, Option, pipe } from "effect";
 import emojiRegex from "emoji-regex";
+import { splitTextAtMatches } from "./documentText";
 
 const EMOJI_PRESENTATION_SELECTOR = "\uFE0F";
 const TEXT_PRESENTATION_SELECTOR = "\uFE0E";
 const REINTERSECT_EMOJI_REGEX = emojiRegex();
-const INITIAL_DOCUMENT_EMOJI_STATE: DocumentEmojiTextState = { cursor: 0, nodes: [] };
 
 const normalizeCharacter = (character: string) =>
   character.replaceAll(EMOJI_PRESENTATION_SELECTOR, "");
@@ -22,15 +22,13 @@ const emojiByNormalizedCharacter = pipe(
   HashMap.fromIterable,
 );
 
-const normalizedMatch = (text: string, match: RegExpMatchArray) => {
+const emojiCharacterMatch = (text: string, match: RegExpMatchArray) => {
   const [matched] = match;
   const { index } = match;
-  if (index === undefined) return Option.none<NormalizedDocumentEmojiMatch>();
+  if (index === undefined) return Option.none<TextMatch<string>>();
 
   const trailing = text.slice(index + matched.length, index + matched.length + 1);
-  if (trailing === TEXT_PRESENTATION_SELECTOR) {
-    return Option.none<NormalizedDocumentEmojiMatch>();
-  }
+  if (trailing === TEXT_PRESENTATION_SELECTOR) return Option.none<TextMatch<string>>();
 
   const character =
     trailing === EMOJI_PRESENTATION_SELECTOR ? `${matched}${EMOJI_PRESENTATION_SELECTOR}` : matched;
@@ -42,12 +40,19 @@ const normalizedMatch = (text: string, match: RegExpMatchArray) => {
         ? character === canonical
         : normalizeCharacter(character) === canonical,
     ),
-    Option.map(({ name }) => ({ character, index, name })),
+    Option.map(({ name }): TextMatch<string> => ({ index, length: character.length, value: name })),
   );
 };
 
-const textNode = (node: ReintersectJsonObject, text: string) =>
-  text.length === 0 ? [] : [{ ...node, text }];
+export const emojiCharacterSegments = (text: string) =>
+  splitTextAtMatches(
+    text,
+    pipe(
+      text.matchAll(REINTERSECT_EMOJI_REGEX),
+      Array.fromIterable,
+      Array.filterMap((match) => emojiCharacterMatch(text, match)),
+    ),
+  );
 
 const emojiNode = (node: ReintersectJsonObject, name: string): ReintersectJsonObject => ({
   ...(Object.hasOwn(node, "marks") ? { marks: node.marks } : {}),
@@ -55,26 +60,12 @@ const emojiNode = (node: ReintersectJsonObject, name: string): ReintersectJsonOb
   type: "emoji",
 });
 
-const normalizeTextNode = (node: ReintersectJsonObject, text: string) => {
-  const matches = pipe(
-    text.matchAll(REINTERSECT_EMOJI_REGEX),
-    Array.fromIterable,
-    Array.filterMap((match) => normalizedMatch(text, match)),
+const normalizeTextNode = (node: ReintersectJsonObject, text: string) =>
+  Array.map(
+    emojiCharacterSegments(text),
+    (segment): ReintersectJsonObject =>
+      segment.kind === "text" ? { ...node, text: segment.text } : emojiNode(node, segment.value),
   );
-  const state = pipe(
-    matches,
-    Array.reduce(INITIAL_DOCUMENT_EMOJI_STATE, (current, match) => ({
-      cursor: match.index + match.character.length,
-      nodes: pipe(
-        current.nodes,
-        Array.appendAll(textNode(node, text.slice(current.cursor, match.index))),
-        Array.append(emojiNode(node, match.name)),
-      ),
-    })),
-  );
-
-  return pipe(state.nodes, Array.appendAll(textNode(node, text.slice(state.cursor))));
-};
 
 const isJsonObject = (value: ReintersectJsonValue): value is ReintersectJsonObject =>
   typeof value === "object" && value !== null && !globalThis.Array.isArray(value);

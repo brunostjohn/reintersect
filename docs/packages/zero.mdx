@@ -739,6 +739,30 @@ by the ids it passed in.
 - `startDecision({ postId, decisionRunId, resultDecisionId })` does nothing when that run exists or
   the post's latest run is still active; otherwise it runs `decision.decide` with no anchor and no
   note. It writes the run row only, so the worker schedules gathering itself.
+- `react({ id, target, targetId, emoji, createdAt })` (`src/mutations/circleAgent.react.ts`) writes a
+  post or reply reaction with `actorId` set to `CIRCLE_AGENT_ACTOR_ID` and no team member. An
+  existing `id`, or the agent already holding that emoji on the target, is a no-op. The worker
+  validates the reaction key against the circle's usable emoji first, because
+  `requireWorkspaceReactionKey` only runs in the backend's server overrides.
+- `startChat(...)` (`src/mutations/circleAgent.chat.ts`) opens the chat a long thread moves into:
+  `purpose: "chat"`, `initiatedFromPostId`, `initiatedFromReplyId`, a readWrite circle share,
+  participants for the asker and the thread's active members, a hidden `circle_thread` system event
+  holding the thread brief, the asker's request as their user message (with `attachmentIds`
+  attached through `upsertMessageAttachments`), and Reintersect's answer as a
+  finished assistant message (`assistantTextMessage` in `src/mutations/ai/generation.ts`). It
+  schedules no generation. An existing conversation id is a no-op.
+
+Reaction `deleteById` lets a circle owner or admin remove a reaction the agent left
+(`src/mutations/reactionRemoval.ts`); member reactions keep their existing rules.
+
+The @Reintersect model settings are ordinary registered mutators with backend overrides:
+`org.setCircleAgentModel`, `org.clearCircleAgentModel` and `org.setCircleAgentProvider` (owner or
+admin), and `member.setCircleAgentModel` and `member.clearCircleAgentModel` (self only). Only the
+two `setCircleAgentModel` overrides validate the model against the caller's own connected models;
+the org one checks the owner or admin role first, so a member without it fails before any model
+lookup. They are read through `queries.orgs.circleAgentModels()` and
+`queries.people.myCircleAgentModel()`. The chat card in a thread reads
+`queries.ai.chatCard({ id })`.
 
 See [Circle agent](/architecture/circle-agent#writing).
 

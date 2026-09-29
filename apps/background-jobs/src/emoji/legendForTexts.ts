@@ -14,13 +14,14 @@ export const CUSTOM_EMOJI_TEXTS_LEGEND_HEADING =
 interface CustomEmojiForTextsOptions {
   readonly orgId: string;
   readonly texts: ReadonlyArray<string>;
+  readonly circleIds?: ReadonlyArray<string>;
 }
 
 export const customEmojiForTexts = Effect.fn("customEmoji.forTexts")(
-  function* ({ orgId, texts }: CustomEmojiForTextsOptions) {
+  function* ({ orgId, texts, circleIds }: CustomEmojiForTextsOptions) {
     const names = Array.take(collectShortcodes(texts), CUSTOM_EMOJI_LEGEND_RENDER_LIMIT);
 
-    return yield* resolveCustomEmojiLegend({ orgId, names });
+    return yield* resolveCustomEmojiLegend({ orgId, names, circleIds });
   },
   (effect, { orgId }) =>
     effect.pipe(

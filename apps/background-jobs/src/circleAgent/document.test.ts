@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
-import type { AgentReplyDocumentOptions, ReplyActionEntry } from "./replyTypes.ts";
+import type { CircleAgentReplyDocumentOptions } from "./document.ts";
+import type { ReplyActionEntry } from "./replyTypes.ts";
 import { describe, expect, it } from "@effect/vitest";
 import { TiptapDocumentValidationSchema } from "@reintersect/tiptap/isomorphic/validators";
 import { MAX_MARKDOWN_CHARS } from "@reintersect/tiptap/server";
@@ -41,7 +42,7 @@ const action = (overrides: Partial<ReplyActionEntry>) =>
     ...overrides,
   });
 
-const build = (options: Partial<AgentReplyDocumentOptions>) =>
+const build = (options: Partial<CircleAgentReplyDocumentOptions>) =>
   agentReplyDocument({
     markdown: Option.none(),
     block: Option.none(),
@@ -141,6 +142,115 @@ describe("agentReplyDocument answers", () => {
 
       expect(document.content).toEqual([
         paragraph(text("a".repeat(MAX_MARKDOWN_CHARS)), { type: "hardBreak" }, text("**b**")),
+      ]);
+    }),
+  );
+});
+
+const room = {
+  usableEmoji: [{ id: "emoji_1", name: "shipit", aliases: ["ship"], meaning: "we shipped" }],
+  roster: [
+    { memberId: "member_1", name: "Maya" },
+    { memberId: "member_2", name: "Theo Park" },
+    { memberId: "member_3", name: "Ray" },
+    { memberId: "member_4", name: "Ana" },
+    { memberId: "member_5", name: "Lu" },
+  ],
+  askerMemberId: "member_1",
+};
+
+const mentionOf = (id: string, name: string) => ({
+  type: "mention",
+  attrs: { itemType: "person", id, text: name, emoji: null, contextLabel: null },
+});
+
+describe("agentReplyDocument room", () => {
+  it.effect("renders usable custom emoji, aliases and standard shortcodes", () =>
+    Effect.gen(function* () {
+      const document = yield* build({
+        markdown: Option.some("Done :shipit: and :ship: :tada: `:shipit:`"),
+        room,
+      });
+
+      expect(document.content?.[0]?.content).toEqual([
+        text("Done "),
+        { type: "customEmoji", attrs: expect.objectContaining({ id: "emoji_1", name: "shipit" }) },
+        text(" and "),
+        { type: "customEmoji", attrs: expect.objectContaining({ id: "emoji_1", name: "shipit" }) },
+        text(" "),
+        { type: "emoji", attrs: { name: "tada" } },
+        text(" "),
+        text(":shipit:", [{ type: "code" }]),
+      ]);
+    }),
+  );
+
+  it.effect("turns roster mention tags and exact names into mentions, never the asker", () =>
+    Effect.gen(function* () {
+      const document = yield* build({
+        markdown: Option.some(
+          'Looping in <Mention type="person" id="member_2" label="Theo Park" /> and @Ray, thanks <Mention type="person" id="member_1" />. Ask <Mention type="person" id="stranger" label="Zed" />.',
+        ),
+        room,
+      });
+
+      expect(document.content?.[0]?.content).toEqual([
+        text("Looping in "),
+        mentionOf("member_2", "Theo Park"),
+        text(" and "),
+        mentionOf("member_3", "Ray"),
+        text(", thanks Maya. Ask Zed."),
+      ]);
+    }),
+  );
+
+  it.effect("keeps a name the model used as a mention id, but never an unknown member id", () =>
+    Effect.gen(function* () {
+      const document = yield* build({
+        markdown: Option.some(
+          'Assigned to <Mention type="person" id="Omar Haddad" /> and <Mention type="person" id="cl9vbhxzq0000qwertyuiopas" />.',
+        ),
+        room,
+      });
+
+      expect(document.content?.[0]?.content).toEqual([text("Assigned to Omar Haddad and .")]);
+    }),
+  );
+
+  it.effect("mentions at most three people and leaves the rest as names", () =>
+    Effect.gen(function* () {
+      const document = yield* build({
+        markdown: Option.some("@Theo Park @Ray @Ana @Lu"),
+        room,
+      });
+
+      expect(document.content?.[0]?.content).toEqual([
+        mentionOf("member_2", "Theo Park"),
+        text(" "),
+        mentionOf("member_3", "Ray"),
+        text(" "),
+        mentionOf("member_4", "Ana"),
+        text(" "),
+        text("Lu"),
+      ]);
+    }),
+  );
+
+  it.effect("scrubs dashes from prose but not from code or links", () =>
+    Effect.gen(function* () {
+      const document = yield* build({
+        markdown: Option.some(
+          "Ship Friday \u2014 Theo owns it. Run `a \u2014 b` and read [x \u2014 y](https://example.com/a--b).",
+        ),
+        room,
+      });
+
+      expect(document.content?.[0]?.content).toEqual([
+        text("Ship Friday, Theo owns it. Run "),
+        text("a \u2014 b", [{ type: "code" }]),
+        text(" and read "),
+        text("x, y", [{ type: "link", attrs: { href: "https://example.com/a--b" } }]),
+        text("."),
       ]);
     }),
   );

@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "small-action",
+  "routing": "Reply",
+  "reason": "One check back at a named time, scheduled inline, with a reply that says it will check back.",
+  "checkBacks": 1
+}

@@ -74,6 +74,7 @@
   "agents_compaction_running": "Compacting context…",
   "agents_conversation_copied_from": "Copied from a shared conversation",
   "agents_conversation_started_from": "Started from",
+  "agents_conversation_continued_from_thread": "Continued from a thread in",
   "agents_compact_failed": "Couldn't compact the conversation",
   "agents_compact_queue_failed": "Couldn't queue the compaction",
   "agents_compact_nothing_new": "Nothing new to compact",

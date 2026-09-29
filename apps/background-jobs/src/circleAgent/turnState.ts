@@ -22,7 +22,7 @@ export const circleAgentSourceKey = (source: CircleAgentSource) =>
     }),
   );
 
-interface ClaimTurnOptions {
+export interface ClaimTurnOptions {
   readonly sourceKey: string;
   readonly organizationId: string;
   readonly postId: string;
@@ -45,11 +45,13 @@ export const claimTurn = Effect.fn("circleAgent.claimTurn")(function* (options: 
       ...options,
       agentReplyId: createId(),
       runConversationId: createId(),
+      chatConversationId: createId(),
       decisionRunId: createId(),
       resultDecisionId: createId(),
       createdAt: new Date(now),
     },
     update: { attempts: { increment: 1 } },
+    include: { triggeredByMember: { select: { userId: true } } },
   });
 
   yield* Effect.annotateCurrentSpan({
@@ -170,6 +172,13 @@ export const CircleAgentPlanSchema = Schema.Union(
     brief: Schema.String,
   }),
   Schema.Struct({ kind: Schema.Literal("decision") }),
+  Schema.Struct({ kind: Schema.Literal("react"), key: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("chat"),
+    message: Schema.String,
+    origin: Schema.Literal("requested", "converted"),
+  }),
+  Schema.Struct({ kind: Schema.Literal("pointer"), chatId: Schema.String }),
 );
 
 export type CircleAgentPlan = typeof CircleAgentPlanSchema.Type;
@@ -266,4 +275,27 @@ export const hasNewerTurnInThread = Effect.fn("circleAgent.hasNewerTurnInThread"
   });
 
   return Option.isSome(Option.fromNullable(newer));
+});
+
+export const findCheckBack = Effect.fn("circleAgent.findCheckBack")(function* (
+  checkBackId: string,
+) {
+  const db = yield* PrismaService;
+
+  const row = yield* db.circleAgentCheckBack.findUnique({
+    where: { id: checkBackId },
+    select: {
+      organizationId: true,
+      postId: true,
+      threadRootId: true,
+      requestedByMemberId: true,
+      promiseReplyId: true,
+      post: { select: { teamId: true } },
+    },
+  });
+
+  return Option.map(Option.fromNullable(row), ({ post, ...checkBack }) => ({
+    ...checkBack,
+    circleId: post.teamId,
+  }));
 });

@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "small-action",
+  "routing": "Reply",
+  "reason": "Looping someone in is a reply that mentions them with their roster id, never the asker.",
+  "mentions": ["member-theo"]
+}

@@ -1,24 +1,33 @@
+import type { CircleAgentTrigger } from "@reintersect/database/generatedClient";
 import type { LayersProvidedByMainLive } from "#layers";
 import type { MemoryScheduling } from "#memory/scheduling";
+import type { PageRender } from "#services/pageRender";
 import type { SearchSyncScheduler } from "#services/searchSync";
+import type { CircleAgentCheckBackScheduling } from "./checkBackTypes";
 import type { CircleAgentModelRoute } from "./loopTypes";
 import type { CircleAgentOutcomeTurn } from "./turnOutcomeTypes";
 import type {
   CircleAgentLoadedContext,
-  CircleAgentModelRun,
+  CircleAgentModelRouteResolution,
   CircleAgentModelTurn,
   CircleAgentWorkspace,
   RunCircleAgentModelOptions,
 } from "./turnRunTypes";
 import type { CircleAgentPlan } from "./turnState";
 import { PrismaService } from "@reintersect/database";
-import { Effect, Layer, Match, Option } from "effect";
+import { Effect, Either, Layer, Match, Option, Ref } from "effect";
 import { agentWritesPaused } from "#services/agentWriteGate";
 import { loadCircleAgentConnections } from "./connections";
 import { loadCircleAgentContext } from "./context";
-import { runCircleAgentLoop } from "./loop";
+import { CircleAgentHandoff } from "./contextTypes";
+import { runCircleAgentOutcomeLoop } from "./loop";
 import { resolveCircleAgentModel } from "./model";
-import { CircleAgentChoice, makeOutcomeTools, outcomeToolNames } from "./outcomeTools";
+import {
+  type CircleAgentChatOffer,
+  CircleAgentChoice,
+  makeOutcomeTools,
+  outcomeToolNames,
+} from "./outcomeTools";
 import { circleAgentInstructions, circleAgentMessage } from "./prompt";
 import { buildCircleAgentTools } from "./toolkit";
 import { CircleAgentTurnEnding } from "./turnOutcomeTypes";
@@ -40,6 +49,28 @@ export const findCircleAgentWorkspace = Effect.fn("circleAgent.findWorkspace")(f
   );
 });
 
+type ChatOfferContext = Pick<CircleAgentLoadedContext, "agentReply" | "handoff" | "checkBack">;
+
+export const circleAgentChatOffer = (
+  mode: CircleAgentTrigger,
+  { agentReply, handoff, checkBack }: ChatOfferContext,
+) =>
+  Option.match(
+    Option.filter(
+      Option.fromNullable(agentReply.threadRootId),
+      () => mode !== "checkBack" && Option.isNone(checkBack),
+    ),
+    {
+      onNone: (): CircleAgentChatOffer => "unavailable",
+      onSome: () =>
+        CircleAgentHandoff.$match(handoff, {
+          None: (): CircleAgentChatOffer => "none",
+          Ready: (): CircleAgentChatOffer => "ready",
+          Moved: (): CircleAgentChatOffer => "unavailable",
+        }),
+    },
+  );
+
 export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* ({
   turnId,
   mode,
@@ -48,8 +79,17 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
   connections,
 }: RunCircleAgentModelOptions) {
   const { member, capabilities } = context;
-  const { decisions } = capabilities;
-  const outcome = yield* makeOutcomeTools({ mode, decisions });
+  const limitReached = yield* Ref.make(false);
+  const outcomeOptions = {
+    mode,
+    decisions: capabilities.decisions,
+    handoff: circleAgentChatOffer(mode, context),
+    emoji: context.emoji,
+    limitReached: Ref.get(limitReached),
+    requestAsks: context.source.text.includes("?"),
+  };
+  const offeredOutcomes = outcomeToolNames(outcomeOptions);
+  const outcome = yield* makeOutcomeTools(outcomeOptions);
   const tools = yield* buildCircleAgentTools({
     turnId,
     mode,
@@ -59,9 +99,13 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
     currentUser: { memberId: member.memberId, orgId: member.orgId, userId: member.userId },
     connections,
     outcomeTools: outcome.tools,
+    agentReply: context.agentReply,
+    timeZone: member.timeZone,
+    inputModalities: route.model.inputModalities ?? [],
+    onLimitReached: Ref.set(limitReached, true),
   });
 
-  const loop = yield* runCircleAgentLoop({
+  return yield* runCircleAgentOutcomeLoop({
     route,
     instructions: circleAgentInstructions({
       mode,
@@ -69,20 +113,23 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
       circleName: context.conversation.circle.name,
       capabilities,
       connectionsAvailable: Option.isSome(connections),
+      emojiCap: context.emoji.cap,
+      outcomeToolNames: offeredOutcomes,
     }),
     message: circleAgentMessage(context),
+    images: context.requestImages,
     tools,
-    stopToolNames: outcomeToolNames({ mode, decisions }),
+    stopToolNames: offeredOutcomes,
+    choice: outcome.choice,
   });
-  const choice = yield* outcome.choice;
-
-  return { loop, choice } satisfies CircleAgentModelRun;
 });
 
 type CircleAgentTurnStepsServices =
   | LayersProvidedByMainLive
   | MemoryScheduling
-  | SearchSyncScheduler;
+  | SearchSyncScheduler
+  | CircleAgentCheckBackScheduling
+  | PageRender;
 
 export const CircleAgentTurnStepsLive = Layer.effect(
   CircleAgentTurnSteps,
@@ -112,6 +159,9 @@ export const endingFromChoice = (choice: Option.Option<CircleAgentChoice>, exhau
 const planForChoice = (choice: CircleAgentChoice) =>
   CircleAgentChoice.$match(choice, {
     Reply: ({ message }) => Option.some<CircleAgentPlan>({ kind: "answer", message }),
+    React: ({ key }) => Option.some<CircleAgentPlan>({ kind: "react", key }),
+    StartChat: ({ message, origin }) =>
+      Option.some<CircleAgentPlan>({ kind: "chat", message, origin }),
     StartRun: ({ acknowledgement, brief }) =>
       Option.some<CircleAgentPlan>({ kind: "run", acknowledgement, brief }),
     StartDecision: () => Option.some<CircleAgentPlan>({ kind: "decision" }),
@@ -121,19 +171,30 @@ const planForChoice = (choice: CircleAgentChoice) =>
 export const planForEnding = (ending: CircleAgentTurnEnding) =>
   Match.value(ending).pipe(
     Match.tag("Chose", ({ choice }) => planForChoice(choice)),
+    Match.tag("Moved", ({ chatId }) => Option.some<CircleAgentPlan>({ kind: "pointer", chatId })),
     Match.orElse(() => Option.none<CircleAgentPlan>()),
   );
 
+const chose = (choice: CircleAgentChoice) => CircleAgentTurnEnding.Chose({ choice });
+
 export const endingFromPlan = (plan: CircleAgentPlan) =>
-  CircleAgentTurnEnding.Chose({
-    choice: Match.value(plan).pipe(
-      Match.discriminatorsExhaustive("kind")({
-        answer: ({ message }): CircleAgentChoice => CircleAgentChoice.Reply({ message }),
-        run: ({ acknowledgement, brief }): CircleAgentChoice =>
-          CircleAgentChoice.StartRun({ acknowledgement, brief }),
-        decision: (): CircleAgentChoice => CircleAgentChoice.StartDecision(),
-      }),
-    ),
+  Match.value(plan).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      answer: ({ message }) => chose(CircleAgentChoice.Reply({ message })),
+      react: ({ key }) => chose(CircleAgentChoice.React({ key })),
+      chat: ({ message, origin }) => chose(CircleAgentChoice.StartChat({ message, origin })),
+      run: ({ acknowledgement, brief }) =>
+        chose(CircleAgentChoice.StartRun({ acknowledgement, brief })),
+      decision: () => chose(CircleAgentChoice.StartDecision()),
+      pointer: ({ chatId }) => CircleAgentTurnEnding.Moved({ chatId }),
+    }),
+  );
+
+export const movedEnding = ({ handoff }: CircleAgentLoadedContext) =>
+  CircleAgentHandoff.$match(handoff, {
+    Moved: ({ chatId }) => Option.some(CircleAgentTurnEnding.Moved({ chatId })),
+    None: () => Option.none<CircleAgentTurnEnding>(),
+    Ready: () => Option.none<CircleAgentTurnEnding>(),
   });
 
 interface ModelLoopTurnOptions extends ModelTurnOptions {
@@ -166,10 +227,10 @@ const modelLoopTurn = Effect.fn("circleAgent.turn.modelLoop")(function* ({
         }),
       ),
       Effect.catchTags({
-        CircleAgentModelFailedError: ({ reason, provider, toolCalls }) =>
+        CircleAgentModelFailedError: ({ reason, provider, steps: stepCount, toolCalls }) =>
           Effect.succeed<CircleAgentModelTurn>({
             ending: CircleAgentTurnEnding.ModelFailed({ reason }),
-            model: Option.some({ provider, steps: 0, toolCalls }),
+            model: Option.some({ provider, steps: stepCount, toolCalls }),
             connectionsAvailable,
           }),
         CircleAgentModelUnavailableError: ({ reason }) =>
@@ -182,20 +243,22 @@ const modelLoopTurn = Effect.fn("circleAgent.turn.modelLoop")(function* ({
     );
 });
 
+interface RunModelTurnOptions extends ModelTurnOptions {
+  readonly route: CircleAgentModelRouteResolution;
+}
+
 export const runModelTurn = Effect.fn("circleAgent.turn.model")(function* ({
   turn,
   context,
-}: ModelTurnOptions) {
-  const steps = yield* CircleAgentTurnSteps;
-
-  return yield* steps.resolveModel({ userId: context.member.userId }).pipe(
-    Effect.flatMap((route) => modelLoopTurn({ turn, context, route })),
-    Effect.catchTag("CircleAgentModelUnavailableError", ({ reason }) =>
+  route,
+}: RunModelTurnOptions) {
+  return yield* Either.match(route, {
+    onLeft: ({ reason }) =>
       Effect.succeed<CircleAgentModelTurn>({
         ending: CircleAgentTurnEnding.ModelUnavailable({ reason }),
         model: Option.none(),
         connectionsAvailable: false,
       }),
-    ),
-  );
+    onRight: (resolved) => modelLoopTurn({ turn, context, route: resolved }),
+  });
 });

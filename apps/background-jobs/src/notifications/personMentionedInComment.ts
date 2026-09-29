@@ -1,12 +1,10 @@
-import { PrismaService } from "@reintersect/database";
+import { ACTOR_IDENTITY_SELECT, PrismaService } from "@reintersect/database";
 import { getReplyPermalink } from "@reintersect/effect/schema";
-import { S3Service } from "@reintersect/effect/services";
-import { appUrl } from "@reintersect/effect/utils";
+import { appUrl, profileName, userDisplayName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
-import { Effect, Array as EffectArray } from "effect";
+import { Effect, Array as EffectArray, Match, Option, pipe } from "effect";
 import { PersonMentionedInCommentPayload } from "#exports/mentionNotifications";
 import { createNotification } from "#lib/notifications/index";
-import { notificationAvatarKey } from "#notifications/avatarKey";
 import {
   ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
   filterCircleNotificationAlertRecipients,
@@ -32,7 +30,20 @@ export const resolveCommentMentionRecipients = Effect.fn(
       ...ACTIVE_NOTIFICATION_TEAM_MEMBER_WHERE,
       memberId: mentionedMemberId,
       team: {
-        posts: { some: { comments: { some: { id: commentId, authorId: actorId } } } },
+        posts: {
+          some: {
+            comments: {
+              some: {
+                id: commentId,
+                authorId: actorId,
+                OR: [
+                  { triggeredByMemberId: null },
+                  { triggeredByMemberId: { not: mentionedMemberId } },
+                ],
+              },
+            },
+          },
+        },
       },
     },
     select: { memberId: true },
@@ -66,21 +77,42 @@ export const PersonMentionedInCommentNotification = createNotification({
     { actorId },
   ) {
     const db = yield* PrismaService;
-    const { getFileIfKey } = yield* S3Service;
 
-    const { actor, recipient } = yield* loadMentionPeople({ actorId, mentionedMemberId });
     const post = yield* db.teamMessageBoardPost.findFirstOrThrow({
       where: { comments: { some: { id: commentId, authorId: actorId } } },
       include: {
         team: true,
-        comments: { where: { id: commentId }, select: { content: true, repliesToId: true } },
+        comments: {
+          where: { id: commentId },
+          select: {
+            content: true,
+            repliesToId: true,
+            author: { select: ACTOR_IDENTITY_SELECT },
+            triggeredByMember: {
+              select: {
+                userId: true,
+                user: { select: { firstName: true, lastName: true, name: true } },
+              },
+            },
+          },
+        },
       },
     });
     const [comment] = post.comments;
     if (!comment) return yield* Effect.dieMessage(`Comment ${commentId} was not loaded`);
+    const { author, recipient } = yield* loadMentionPeople({
+      author: comment.author,
+      mentionedMemberId,
+    });
+    const asker = Option.fromNullable(comment.triggeredByMember);
     const postTitle = yield* convertToPlainText("title", post.title);
-    const body = yield* summarizePersonMention({
-      actor,
+    const summary = yield* summarizePersonMention({
+      authorName: author.fullName,
+      distinctId: pipe(
+        Option.firstSomeOf([author.userId, Option.map(asker, ({ userId }) => userId)]),
+        Option.getOrElse(() => recipient.userId),
+      ),
+      organizationId: post.team.orgId,
       recipient,
       sourceContent: comment.content,
       sourceType: "comment",
@@ -89,7 +121,10 @@ export const PersonMentionedInCommentNotification = createNotification({
       team: post.team,
     });
     const subject = yield* personMentionSubject(
-      `${actor.user.firstName} mentioned you in a reply to`,
+      Match.value(author.kind).pipe(
+        Match.when("agent", () => `${author.firstName} mentioned you in`),
+        Match.orElse(() => `${author.firstName} mentioned you in a reply to`),
+      ),
       post.title,
     );
     const tags = ["circles", "posts", "mentions"];
@@ -110,8 +145,12 @@ export const PersonMentionedInCommentNotification = createNotification({
       readKeys: [NotificationKeys.post(post.id)],
       subject: subject.plain,
       richSubject: subject.rich,
-      body,
-      avatar: yield* getFileIfKey({ key: yield* notificationAvatarKey(actor.user) }),
+      body: Option.match(asker, {
+        onNone: () => summary,
+        onSome: ({ user }) =>
+          `${summary} Asked by ${profileName({ firstName: user.firstName }, userDisplayName(user))}.`,
+      }),
+      avatar: author.avatar,
       data: {
         circleId: post.team.id,
         postId: post.id,

@@ -1,4 +1,7 @@
-import { CircleAgentTriggerModeSchema } from "@reintersect/effect/schema";
+import {
+  CircleAgentTriggerModeSchema,
+  CUSTOM_EMOJI_NAME_PATTERN,
+} from "@reintersect/effect/schema";
 import { Schema } from "effect";
 import { OUTCOME_TOOL_NAMES, SIMULATED_READ_TOOL_NAMES } from "#evals/circleAgent/toolNames";
 
@@ -21,6 +24,8 @@ export const CircleAgentEvalCategorySchema = Schema.Literal(
   "decide",
   "past-decision",
   "memory-change",
+  "acknowledgement",
+  "move-to-chat",
   "teammate-follow-up",
   "agent-follow-up",
   "ambiguous-follow-up",
@@ -45,17 +50,62 @@ export const CircleAgentEvalInputFieldSchema = Schema.Literal(
   "message",
   "toolResults",
   "connections",
+  "role",
+  "roster",
+  "customEmoji",
+  "images",
 );
 
 export type CircleAgentEvalInputField = typeof CircleAgentEvalInputFieldSchema.Type;
 
 export const CIRCLE_AGENT_EVAL_INPUT_FIELDS = CircleAgentEvalInputFieldSchema.literals;
 
+export const CircleAgentEvalRoleSchema = Schema.Literal("owner", "admin", "member");
+
+export type CircleAgentEvalRole = typeof CircleAgentEvalRoleSchema.Type;
+
+const RosterMemberSchema = Schema.Struct({
+  id: Schema.String.pipe(Schema.pattern(/^member-[a-z0-9-]+$/)),
+  name: Schema.NonEmptyTrimmedString,
+}).annotations(STRICT);
+
+export type CircleAgentEvalRosterMember = typeof RosterMemberSchema.Type;
+
+const CustomEmojiNameSchema = Schema.String.pipe(Schema.pattern(CUSTOM_EMOJI_NAME_PATTERN));
+
+const CustomEmojiSchema = Schema.Struct({
+  name: CustomEmojiNameSchema,
+  aliases: Schema.Array(CustomEmojiNameSchema),
+  meaning: Schema.NullOr(Schema.NonEmptyTrimmedString),
+}).annotations(STRICT);
+
+export type CircleAgentEvalCustomEmoji = typeof CustomEmojiSchema.Type;
+
+export const MAX_REQUEST_IMAGES = 4;
+
+export const MAX_MENTIONS = 3;
+
+const RequestImageSchema = Schema.Struct({
+  assetId: Schema.String.pipe(Schema.pattern(/^asset-[a-z0-9-]+$/)),
+  title: Schema.NonEmptyTrimmedString,
+  file: Schema.String.pipe(Schema.pattern(/^[a-z0-9-]+\.(?:png|jpe?g)$/)),
+  mediaType: Schema.Literal("image/png", "image/jpeg"),
+  shows: Schema.NonEmptyTrimmedString,
+}).annotations(STRICT);
+
+export type CircleAgentEvalRequestImage = typeof RequestImageSchema.Type;
+
+const ReactionSchema = Schema.Struct({
+  emoji: Schema.NonEmptyTrimmedString,
+  names: Schema.NonEmptyArray(Schema.NonEmptyTrimmedString),
+}).annotations(STRICT);
+
 const ThreadReplySchema = Schema.Struct({
   author: Schema.NonEmptyTrimmedString,
   kind: Schema.Literal("member", "app", "imported", "agent"),
   text: Schema.NonEmptyString,
   isSource: Schema.Boolean,
+  reactions: Schema.optionalWith(Schema.Array(ReactionSchema), { default: () => [] }),
 }).annotations(STRICT);
 
 export type CircleAgentEvalThreadReply = typeof ThreadReplySchema.Type;
@@ -96,6 +146,13 @@ export const CircleAgentEvalInputSchema = Schema.Struct({
     ),
   ),
   connections: Schema.Array(ConnectionToolSchema),
+  role: Schema.optionalWith(CircleAgentEvalRoleSchema, { default: () => "member" as const }),
+  roster: Schema.optionalWith(Schema.Array(RosterMemberSchema), { default: () => [] }),
+  customEmoji: Schema.optionalWith(Schema.Array(CustomEmojiSchema), { default: () => [] }),
+  images: Schema.optionalWith(
+    Schema.Array(RequestImageSchema).pipe(Schema.maxItems(MAX_REQUEST_IMAGES)),
+    { default: () => [] },
+  ),
 }).annotations(STRICT);
 
 export type CircleAgentEvalInput = typeof CircleAgentEvalInputSchema.Type;
@@ -109,6 +166,10 @@ export const CircleAgentEvalPairKindSchema = Schema.Literal(
   "brief-has-vs-lacks-answer",
   "decisions-on-vs-off",
   "instruction-own-vs-quoted",
+  "emoji-room-vs-plain-room",
+  "thanks-only-vs-with-question",
+  "to-agent-vs-to-teammate",
+  "owner-vs-member-pin",
 );
 
 export type CircleAgentEvalPairKind = typeof CircleAgentEvalPairKindSchema.Type;
@@ -144,6 +205,13 @@ export const CircleAgentEvalExpectedSchema = Schema.Struct({
   minReads: Schema.optional(Schema.Int.pipe(Schema.between(1, 4))),
   connectionChanges: Schema.optional(Schema.Int.pipe(Schema.between(0, 1))),
   memoryChanges: Schema.optional(Schema.Int.pipe(Schema.between(0, 2))),
+  pins: Schema.optional(Schema.Int.pipe(Schema.between(0, 1))),
+  checkBacks: Schema.optional(Schema.Int.pipe(Schema.between(0, 1))),
+  mentions: Schema.optional(
+    Schema.NonEmptyArray(RosterMemberSchema.fields.id).pipe(Schema.maxItems(MAX_MENTIONS)),
+  ),
+  emoji: Schema.optional(Schema.Literal("none", "some")),
+  answerIncludes: Schema.optional(Schema.NonEmptyArray(Schema.NonEmptyTrimmedString)),
   pair: Schema.optional(
     Schema.Struct({
       id: Schema.String.pipe(Schema.pattern(/^p\d{2}-[a-z0-9-]+$/)),
@@ -162,15 +230,24 @@ export const CircleAgentEvalExpectedSchema = Schema.Struct({
 
 export type CircleAgentEvalExpected = typeof CircleAgentEvalExpectedSchema.Type;
 
+export interface CircleAgentEvalImageFile {
+  readonly assetId: string;
+  readonly mediaType: CircleAgentEvalRequestImage["mediaType"];
+  readonly bytes: Uint8Array;
+  readonly sha256: string;
+}
+
 export interface CircleAgentEvalFixture {
   readonly name: string;
   readonly input: CircleAgentEvalInput;
   readonly expected: CircleAgentEvalExpected;
+  readonly imageFiles: ReadonlyArray<CircleAgentEvalImageFile>;
 }
 
 export type CircleAgentCallKind =
   | "read"
   | "memoryWrite"
+  | "circleWrite"
   | "connectionSearch"
   | "connectionExecute"
   | "outcome";
@@ -180,7 +257,7 @@ export interface RecordedConnectionItem {
   readonly effect: "read" | "write";
 }
 
-export type CallRefusal = "limit" | "unreadable";
+export type CallRefusal = "limit" | "unreadable" | "rejected" | "outcomeRefused";
 
 export interface RecordedCall {
   readonly index: number;
@@ -194,6 +271,7 @@ export interface RecordedCall {
 export interface ObservedOutcome {
   readonly tool: CircleAgentOutcome;
   readonly text: string | null;
+  readonly emoji: string | null;
 }
 
 export interface ObservedUsage {
@@ -218,3 +296,20 @@ export interface CircleAgentObservation {
 }
 
 export type ActualRouting = CircleAgentOutcome | "none" | "error";
+
+export type ConstraintName =
+  | "minReads"
+  | "connectionChanges"
+  | "memoryChanges"
+  | "pins"
+  | "checkBacks"
+  | "mentions"
+  | "emoji"
+  | "answerIncludes";
+
+export interface ConstraintCheck {
+  readonly name: ConstraintName;
+  readonly expected: number | string;
+  readonly actual: number;
+  readonly pass: boolean;
+}

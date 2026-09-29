@@ -30,6 +30,8 @@ const ANY_EXECUTE_VISIBLE_DEFAULT_LIMIT = 1;
 
 const SEARCH_CONVERSATIONS_DEFAULT_LIMIT = 8;
 
+const CHAT_CARD_PARTICIPANT_LIMIT = 3;
+
 export const aiQueries = {
   modelProviderByType: defineQuery(
     Schema.Struct({
@@ -94,6 +96,32 @@ export const aiQueries = {
       .related("mutes", (mute) => mute.where("memberId", "=", ctx.memberId).one())
       .related("assistantMessages", (message) => message.orderBy("createdAt", "desc").limit(1))
       .related("initiatedFromPost", (post) => post.whereExists("team", hasAccess(ctx)).one())
+      .one(),
+  ),
+  chatCard: defineQuery(Schema.Struct({ id: Schema.String }), ({ args: { id }, ctx }) =>
+    accessibleAgentConversationById(
+      ctx,
+      id,
+    )(builder.memberAgentConversation)
+      .where("purpose", "=", "chat")
+      .related("member", (member) => member.related("user"))
+      .related("participants", (participant) =>
+        participant
+          .orderBy("lastParticipatedAt", "desc")
+          .limit(CHAT_CARD_PARTICIPANT_LIMIT)
+          .related("member", (member) => member.related("user")),
+      )
+      .related("summaries", (summary) =>
+        summary.where("deletedAt", "IS", null).orderBy("createdAt", "desc").limit(1),
+      )
+      .one(),
+  ),
+  threadChat: defineQuery(Schema.Struct({ replyId: Schema.String }), ({ args: { replyId }, ctx }) =>
+    accessibleAgentConversation(ctx)(builder.memberAgentConversation)
+      .where("initiatedFromReplyId", "=", replyId)
+      .where("purpose", "=", "chat")
+      .where("deletedAt", "IS", null)
+      .orderBy("createdAt", "asc")
       .one(),
   ),
   executedByMe: defineQuery(

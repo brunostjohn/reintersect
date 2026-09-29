@@ -2,11 +2,15 @@ import type { ModelProvider } from "@reintersect/database";
 import type { CircleAgentOutcome, CircleAgentTurn } from "@reintersect/database/generatedClient";
 import type { CircleAgentTurnFailureReason } from "@reintersect/effect/services";
 import type { Tool as AiSdkTool } from "ai";
-import type { Effect, Option, Record } from "effect";
+import type { Effect, Either, Option, Record } from "effect";
 import type { TurnUser } from "#ai/agentTurnContext";
 import type { agentWritesPaused } from "#services/agentWriteGate";
 import type { loadCircleAgentContext } from "./context";
-import type { CircleAgentLoopResult, CircleAgentModelRoute } from "./loopTypes";
+import type {
+  CircleAgentLoopResult,
+  CircleAgentModelRoute,
+  CircleAgentModelUnavailableError,
+} from "./loopTypes";
 import type { resolveCircleAgentModel } from "./model";
 import type { CircleAgentChoice } from "./outcomeTools";
 import type { CircleAgentTurnEnding } from "./turnOutcomeTypes";
@@ -42,6 +46,11 @@ export interface RunCircleAgentModelOptions {
   readonly route: CircleAgentModelRoute;
   readonly connections: CircleAgentConnections;
 }
+
+export type CircleAgentModelRouteResolution = Either.Either<
+  CircleAgentModelRoute,
+  CircleAgentModelUnavailableError
+>;
 
 export interface CircleAgentModelRun {
   readonly loop: CircleAgentLoopResult;

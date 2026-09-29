@@ -7,10 +7,15 @@ import { AgentThreadPlaceholder } from "./agentThreadPlaceholder.svelte";
 
 type RootReply = Pick<ConversationEventReply, "author" | "content">;
 
+type ThreadChatQuery = () => { replyId: string } | undefined;
+
 const mocks = vi.hoisted(() => ({
   reintersect: { enabled: true, modelReady: true },
   provide: vi.fn(),
+  threadChatQuery: vi.fn<ThreadChatQuery>(),
 }));
+
+const threadChats = $state<{ byReplyId: Record<string, { id: string }> }>({ byReplyId: {} });
 
 vi.mock("./reintersectMention.svelte", () => ({
   provideReintersectMention: (options: unknown) => {
@@ -18,6 +23,23 @@ vi.mock("./reintersectMention.svelte", () => ({
     return mocks.reintersect;
   },
 }));
+vi.mock("@reintersect/zero", () => ({
+  queries: { ai: { threadChat: (args: { replyId: string }) => args } },
+}));
+vi.mock("$lib/components/zero", () => ({
+  useZeroQuery: (query: ThreadChatQuery) => {
+    mocks.threadChatQuery.mockImplementation(query);
+
+    return {
+      get current() {
+        const args = query();
+        return args === undefined ? undefined : threadChats.byReplyId[args.replyId];
+      },
+    };
+  },
+}));
+
+const THREAD_CHAT = { id: "chat-1" };
 
 const rootReply = (kind: "member" | "agent") =>
   ({
@@ -54,6 +76,8 @@ beforeEach(() => {
   mocks.reintersect.enabled = true;
   mocks.reintersect.modelReady = true;
   mocks.provide.mockReset();
+  mocks.threadChatQuery.mockReset();
+  threadChats.byReplyId = {};
 });
 
 describe("AgentThreadPlaceholder", () => {
@@ -106,6 +130,63 @@ describe("AgentThreadPlaceholder", () => {
 
     expect(placeholder.placeholder).toBe(m.circles_reply_placeholder_agent_thread_no_model());
     expect(placeholder.hint).toBe(m.circles_reply_placeholder_agent_thread_no_model());
+  });
+
+  it("subscribes to the chat started from the selected thread", () => {
+    createPlaceholder({ id: "thread-1", reply: rootReply("member") });
+
+    expect(mocks.threadChatQuery()).toEqual({ replyId: "thread-1" });
+  });
+
+  it.each([
+    ["at the top level", { id: null, reply: rootReply("agent") }, true],
+    ["with the feature switched off", { id: "thread-1", reply: rootReply("agent") }, false],
+  ] as const)("does not subscribe to a thread chat %s", (_label, target, enabled) => {
+    mocks.reintersect.enabled = enabled;
+
+    createPlaceholder({ ...target });
+
+    expect(mocks.threadChatQuery()).toBeUndefined();
+  });
+
+  it("says the thread continues in a chat once the agent moved it", () => {
+    threadChats.byReplyId = { "thread-1": THREAD_CHAT };
+
+    const { placeholder } = createPlaceholder({ id: "thread-1", reply: rootReply("member") });
+
+    expect(placeholder.placeholder).toBe(m.circles_reply_placeholder_agent_thread_moved());
+    expect(placeholder.hint).toBe(m.circles_reply_placeholder_agent_thread_moved());
+  });
+
+  it("prefers the moved hint over the no-model hint", () => {
+    mocks.reintersect.modelReady = false;
+    threadChats.byReplyId = { "thread-1": THREAD_CHAT };
+
+    const { placeholder } = createPlaceholder({ id: "thread-1", reply: rootReply("agent") });
+
+    expect(placeholder.placeholder).toBe(m.circles_reply_placeholder_agent_thread_moved());
+  });
+
+  it("switches to the moved hint when the thread's chat appears", () => {
+    const { placeholder } = createPlaceholder({ id: "thread-1", reply: rootReply("agent") });
+
+    expect(placeholder.placeholder).toBe(m.circles_reply_placeholder_agent_thread());
+
+    flushSync(() => {
+      threadChats.byReplyId = { "thread-1": THREAD_CHAT };
+    });
+
+    expect(placeholder.placeholder).toBe(m.circles_reply_placeholder_agent_thread_moved());
+  });
+
+  it("keeps the ordinary placeholder in a moved thread with the feature switched off", () => {
+    mocks.reintersect.enabled = false;
+    threadChats.byReplyId = { "thread-1": THREAD_CHAT };
+
+    const { placeholder } = createPlaceholder({ id: "thread-1", reply: rootReply("member") });
+
+    expect(placeholder.placeholder).toBe(m.circles_reply_placeholder());
+    expect(placeholder.hint).toBeUndefined();
   });
 
   it.each([

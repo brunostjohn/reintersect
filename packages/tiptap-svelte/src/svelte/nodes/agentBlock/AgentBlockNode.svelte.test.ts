@@ -17,7 +17,11 @@ vi.mock("@reintersect/ui", async () => ({
 const AGENT_BLOCK_ADAPTER_KEY = Symbol.for("@reintersect/tiptap/agent-block-adapter");
 const RICH_CONTENT_INTERACTIVE_KEY = Symbol.for("@reintersect/tiptap/rich-content-interactive");
 
-const STUB_ADAPTER: AgentBlockAdapter = { Run: AgentBlockBodyStub, Decision: AgentBlockBodyStub };
+const STUB_ADAPTER: AgentBlockAdapter = {
+  Run: AgentBlockBodyStub,
+  Decision: AgentBlockBodyStub,
+  Chat: AgentBlockBodyStub,
+};
 
 const tiptapCss = readFileSync(join(process.cwd(), "src/svelte/staticRenderer/tiptap.css"), "utf8");
 
@@ -83,6 +87,7 @@ describe("AgentBlockNode", () => {
   it.each([
     ["run", m.editor_agent_block_run_fallback()],
     ["decision", m.editor_agent_block_decision_fallback()],
+    ["chat", m.editor_agent_block_chat_fallback()],
   ] as const)("renders the %s fallback without an adapter", (kind, message) => {
     render({ target: document.body, props: { kind, id: "target-1" } });
     const frame = document.querySelector<HTMLElement>('[data-type="agentBlock"]');
@@ -94,18 +99,22 @@ describe("AgentBlockNode", () => {
     expect(frame?.textContent?.trim()).toBe(message);
   });
 
-  it("renders the adapter body for the block kind", () => {
-    render({ target: document.body, props: { kind: "run", id: "run-1" }, adapter: STUB_ADAPTER });
+  it.each([
+    ["run", m.editor_agent_block_run_fallback()],
+    ["chat", m.editor_agent_block_chat_fallback()],
+  ] as const)("renders the adapter body for a %s block", (kind, fallback) => {
+    render({ target: document.body, props: { kind, id: "block-1" }, adapter: STUB_ADAPTER });
     const body = document.querySelector<HTMLElement>('[data-testid="agent-block-body"]');
 
-    expect(body?.dataset.bodyId).toBe("run-1");
+    expect(body?.dataset.bodyId).toBe("block-1");
     expect(body?.dataset.live).toBe("true");
-    expect(document.body.textContent).not.toContain(m.editor_agent_block_run_fallback());
+    expect(document.body.textContent).not.toContain(fallback);
   });
 
   it.each([
     { kind: "run", adapter: STUB_ADAPTER, bordered: false },
     { kind: "decision", adapter: STUB_ADAPTER, bordered: true },
+    { kind: "chat", adapter: STUB_ADAPTER, bordered: true },
     { kind: "run", adapter: undefined, bordered: true },
   ])("frames a $kind block bordered: $bordered", ({ kind, adapter, bordered }) => {
     render({ target: document.body, props: { kind, id: "target-1" }, adapter });

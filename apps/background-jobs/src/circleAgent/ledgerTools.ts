@@ -36,6 +36,8 @@ export const MAX_CONNECTION_WRITES = 1;
 
 export const MAX_MEMORY_WRITES = 2;
 
+const MEMORY_KINDS: ReadonlyArray<string> = ["remember", "forget"];
+
 export const TOOL_TIMEOUT = Duration.seconds(20);
 
 export const CONNECTION_EXECUTE_TOOL_NAME = CONNECTOR_TOOL_NAMES.COMPOSIO_MULTI_EXECUTE_TOOL;
@@ -80,6 +82,7 @@ type LedgerCall = (
 export interface WithActionLedgerOptions<T extends ToolSet> {
   readonly turnId: string;
   readonly tools: T;
+  readonly onLimitReached: Effect.Effect<void>;
 }
 
 const connectionRejection = (message: string) => ({
@@ -157,7 +160,7 @@ const finishAction = (
 
 export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(function* <
   T extends ToolSet,
->({ turnId, tools }: WithActionLedgerOptions<T>) {
+>({ turnId, tools, onLimitReached }: WithActionLedgerOptions<T>) {
   const runtime = yield* Effect.runtime<PrismaService>();
 
   const admission = yield* Effect.makeSemaphore(1);
@@ -198,7 +201,9 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
     admission.withPermits(1)(
       Effect.gen(function* () {
         const actions = yield* listActions(turnId);
-        const takenWrites = Array.filter(actions, (action) => action.kind !== "connection").length;
+        const takenWrites = Array.filter(actions, (action) =>
+          Array.contains(MEMORY_KINDS, action.kind),
+        ).length;
 
         if (takenWrites + 1 > MAX_MEMORY_WRITES) return Option.none();
 
@@ -233,6 +238,8 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
     });
 
     if (Option.isNone(admitted)) {
+      yield* onLimitReached;
+
       return Either.right<unknown>(connectionRejection(CONNECTION_LIMIT_MESSAGE));
     }
 
@@ -269,7 +276,11 @@ export const withActionLedger = Effect.fn("circleAgent.withActionLedger")(functi
       "circle_agent.admitted": Option.isSome(admitted),
     });
 
-    if (Option.isNone(admitted)) return Either.left(toolExecutionFailure(MEMORY_LIMIT_MESSAGE));
+    if (Option.isNone(admitted)) {
+      yield* onLimitReached;
+
+      return Either.left(toolExecutionFailure(MEMORY_LIMIT_MESSAGE));
+    }
 
     const outcome = yield* runTool(call);
     const forgottenId = forgottenMemoryId(kind, call.params);

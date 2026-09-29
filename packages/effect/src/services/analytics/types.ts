@@ -1,8 +1,10 @@
+import type { ModelProvider } from "@reintersect/database/browser";
 import type { Effect } from "effect";
 import type { AIProviderCause, ModelOauthError } from "#errors/index";
 import type { RasterImageMimeType } from "#imageVariants/index";
 import type { PreviewProtocol } from "#previewUrls";
 import type { AnalyticsProduct } from "#product";
+import type { ReasoningEffort } from "#schema/modelDetails";
 import type { NotificationAnalyticsType } from "#schema/notification";
 import type { ReactionEmojiKind } from "#schema/reactionKey";
 import type {
@@ -331,6 +333,7 @@ export interface BackendAnalyticsEventProperties {
     kind: CircleBookmarkKind;
     emoji_kind: CircleBookmarkEmojiKind;
     in_folder: boolean;
+    origin?: "circle_agent";
   };
   circle_bookmark_updated: {
     target_circle_id: string;
@@ -514,6 +517,7 @@ export interface BackendAnalyticsEventProperties {
     tool_call_count: number;
     connection_action_count: number;
     memory_write_count: number;
+    mention_count: number;
     duration_ms: number;
     connections_available: boolean;
   };
@@ -524,6 +528,12 @@ export interface BackendAnalyticsEventProperties {
     toolkit_slug: string;
     effect: "read" | "write";
     status: "succeeded" | "failed" | "unknown";
+  };
+  circle_agent_check_back_scheduled: {
+    lead_minutes: number;
+  };
+  circle_agent_check_back_fired: {
+    nudged: boolean;
   };
   agent_conversation_initiated: {
     conversation_id: string;
@@ -545,6 +555,14 @@ export interface BackendAnalyticsEventProperties {
   };
   agent_initiations_toggled: {
     enabled: boolean;
+  };
+  circle_agent_model_setting_changed: {
+    scope: "workspace" | "member";
+    setting: "model" | "provider";
+    provider: ModelProvider | null;
+    model_id: string | null;
+    reasoning_effort: ReasoningEffort | null;
+    cleared: boolean;
   };
   connection_created: {
     toolkit_slug: string;
@@ -1387,7 +1405,7 @@ export type AgentTurnResult = "answered" | "declined";
 
 export type AgentTurnFailureOutcome = "cancelled" | "failed" | "history_invalid" | "provider_error";
 
-export type CircleAgentTrigger = "explicit" | "implicit";
+export type CircleAgentTrigger = "explicit" | "implicit" | "checkBack";
 
 export type CircleAgentTurnOutcome =
   | "answer"
@@ -1398,7 +1416,10 @@ export type CircleAgentTurnOutcome =
   | "superseded"
   | "handoff"
   | "report"
-  | "failed";
+  | "failed"
+  | "reaction"
+  | "chat"
+  | "pointer";
 
 export type CircleAgentTurnFailureReason =
   | "model_failed"

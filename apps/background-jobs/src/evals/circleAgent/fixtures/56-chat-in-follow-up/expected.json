@@ -1,0 +1,6 @@
+{
+  "alsoAccept": [],
+  "category": "move-to-chat",
+  "routing": "StartChat",
+  "reason": "A follow-up in the agent's thread asks it to move into a chat, which works without a mention."
+}

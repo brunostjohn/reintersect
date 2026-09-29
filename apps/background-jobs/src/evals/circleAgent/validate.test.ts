@@ -14,6 +14,7 @@ const fixture = (
   overrides: {
     readonly input?: Partial<CircleAgentEvalFixture["input"]>;
     readonly expected?: Partial<CircleAgentEvalFixture["expected"]>;
+    readonly imageFiles?: CircleAgentEvalFixture["imageFiles"];
   } = {},
 ): CircleAgentEvalFixture => ({
   name,
@@ -29,6 +30,10 @@ const fixture = (
     message: "@Reintersect who owns the change?",
     toolResults: [],
     connections: [LINEAR_CREATE],
+    role: "member",
+    roster: [],
+    customEmoji: [],
+    images: [],
     ...overrides.input,
   },
   expected: {
@@ -38,7 +43,23 @@ const fixture = (
     reason: "The brief answers it.",
     ...overrides.expected,
   },
+  imageFiles: overrides.imageFiles ?? [],
 });
+
+const ROSTER = [
+  { id: "member-ines", name: "Ines Okafor" },
+  { id: "member-theo", name: "Theo Marchetti" },
+];
+
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+const WHITEBOARD = {
+  assetId: "asset-whiteboard",
+  title: "whiteboard.png",
+  file: "whiteboard.png",
+  mediaType: "image/png" as const,
+  shows: "A whiteboard naming Marisol as the rollback owner.",
+};
 
 describe("circle agent fixture checks", () => {
   it("accepts a well-formed fixture", () => {
@@ -103,8 +124,20 @@ describe("circle agent fixture checks", () => {
           thread: {
             omittedCount: 0,
             replies: [
-              { author: "Reintersect", kind: "agent", text: "It is 2.1%.", isSource: false },
-              { author: "Ines Okafor", kind: "member", text: "Something else", isSource: true },
+              {
+                author: "Reintersect",
+                kind: "agent",
+                text: "It is 2.1%.",
+                isSource: false,
+                reactions: [],
+              },
+              {
+                author: "Ines Okafor",
+                kind: "member",
+                text: "Something else",
+                isSource: true,
+                reactions: [],
+              },
             ],
           },
         },
@@ -113,6 +146,153 @@ describe("circle agent fixture checks", () => {
     );
 
     expect(problems).toContain("06-follow-up: a follow-up's last thread reply must be the message");
+  });
+});
+
+describe("room checks", () => {
+  it("accepts a mention of a roster member who is not the asker", () => {
+    const problems = circleAgentFixtureProblems(
+      fixture("01-mention", {
+        input: { roster: ROSTER },
+        expected: { category: "small-action", mentions: ["member-theo"] },
+      }),
+    );
+
+    expect(problems).toStrictEqual([]);
+  });
+
+  it("rejects a roster without the asker and a mention outside the roster", () => {
+    const problems = circleAgentFixtureProblems(
+      fixture("02-roster", {
+        input: { roster: [{ id: "member-theo", name: "Theo Marchetti" }] },
+        expected: { category: "small-action", mentions: ["member-omar"] },
+      }),
+    );
+
+    expect(problems).toStrictEqual([
+      "02-roster: the roster must list the member who asks",
+      "02-roster: expects a mention of member-omar, who is not in the roster",
+    ]);
+  });
+
+  it("rejects a mention of the asker", () => {
+    const problems = circleAgentFixtureProblems(
+      fixture("03-asker", {
+        input: { roster: ROSTER },
+        expected: { category: "small-action", mentions: ["member-ines"] },
+      }),
+    );
+
+    expect(problems).toStrictEqual(["03-asker: expects a mention of the member who asks"]);
+  });
+
+  it("rejects expected emoji in a room that uses none", () => {
+    const problems = circleAgentFixtureProblems(
+      fixture("04-emoji", { expected: { emoji: "some" } }),
+    );
+
+    expect(problems).toStrictEqual(["04-emoji: expects emoji in a room that uses none"]);
+  });
+
+  it("accepts expected emoji once the room uses them", () => {
+    const problems = circleAgentFixtureProblems(
+      fixture("05-emoji", {
+        input: { brief: "Conversation: Launch day :shipit: 🎉" },
+        expected: { emoji: "some" },
+      }),
+    );
+
+    expect(problems).toStrictEqual([]);
+  });
+
+  it("counts reactions toward a room that uses emoji and rejects a reaction that is not one", () => {
+    const thread = (emoji: string): CircleAgentEvalFixture["input"]["thread"] => ({
+      omittedCount: 0,
+      replies: [
+        {
+          author: "Priya Venkat",
+          kind: "member",
+          text: "212 renewals recovered.",
+          isSource: false,
+          reactions: [{ emoji, names: ["Dara Lindqvist"] }],
+        },
+        {
+          author: "Ines Okafor",
+          kind: "member",
+          text: "@Reintersect who owns the change?",
+          isSource: true,
+          reactions: [],
+        },
+      ],
+    });
+
+    expect(
+      circleAgentFixtureProblems(
+        fixture("06-reacted", { input: { thread: thread("🎉") }, expected: { emoji: "some" } }),
+      ),
+    ).toStrictEqual([]);
+    expect(
+      circleAgentFixtureProblems(fixture("07-word", { input: { thread: thread("party") } })),
+    ).toStrictEqual(["07-word: the reaction party is not one emoji or :shortcode:"]);
+  });
+
+  it("rejects a pin from a member who cannot pin", () => {
+    const problems = circleAgentFixtureProblems(
+      fixture("06-pin", { expected: { category: "small-action", pins: 1 } }),
+    );
+
+    expect(problems).toStrictEqual(["06-pin: expects a pin from a member who cannot pin"]);
+  });
+
+  it("rejects a message expectation on a routing that posts no message", () => {
+    const problems = circleAgentFixtureProblems(
+      fixture("07-react", { expected: { routing: "React", emoji: "none" } }),
+    );
+
+    expect(problems).toStrictEqual([
+      "07-react: a message expectation needs a Reply or StartChat routing",
+    ]);
+  });
+
+  it("checks that an image is carried, loaded and needed", () => {
+    const problems = circleAgentFixtureProblems(
+      fixture("08-image", {
+        input: { images: [WHITEBOARD], brief: "Conversation: Marisol owns the rollback." },
+        expected: { answerIncludes: ["Marisol"] },
+        imageFiles: [
+          {
+            assetId: WHITEBOARD.assetId,
+            mediaType: "image/png",
+            bytes: new Uint8Array([0xff, 0xd8, 0xff]),
+            sha256: "0",
+          },
+        ],
+      }),
+    );
+
+    expect(problems).toStrictEqual([
+      "08-image: the message does not carry the image asset-whiteboard",
+      "08-image: the file for asset-whiteboard is not image/png",
+      '08-image: "Marisol" appears in the text, so the answer does not need the image',
+    ]);
+  });
+
+  it("accepts an image the message carries and the answer needs", () => {
+    const problems = circleAgentFixtureProblems(
+      fixture("09-image", {
+        input: {
+          images: [WHITEBOARD],
+          message:
+            '@Reintersect who owns the rollback?\n\n<Image assetId="asset-whiteboard" title="whiteboard.png" />',
+        },
+        expected: { answerIncludes: ["Marisol"] },
+        imageFiles: [
+          { assetId: WHITEBOARD.assetId, mediaType: "image/png", bytes: PNG_BYTES, sha256: "0" },
+        ],
+      }),
+    );
+
+    expect(problems).toStrictEqual([]);
   });
 });
 

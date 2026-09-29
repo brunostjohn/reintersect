@@ -13,10 +13,10 @@ import {
   getServerExtensions,
   MAX_MARKDOWN_CHARS,
   markdownToDocument,
+  normalizeDocumentEmojis,
 } from "@reintersect/tiptap/server";
 import { getSchema } from "@tiptap/core";
 import { Array, Effect, HashSet, pipe, Schema, String } from "effect";
-import { normalizeDocumentEmojis } from "#public/documentEmoji";
 import { inspectEmoji, inspectNodeLinks } from "#public/documentInspection";
 import { collectDocumentNodes } from "#public/documentTraversal";
 import { AppStreamInvalidPayloadError } from "./errors";

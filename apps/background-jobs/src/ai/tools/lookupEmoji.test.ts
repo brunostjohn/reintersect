@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { CurrentUser } from "@reintersect/effect/services";
-import { Effect, Exit, Layer } from "effect";
+import { Array, Effect, Exit, Layer } from "effect";
 import { vi } from "vitest";
 import { CustomEmojiNotFoundError } from "#emoji/lookupCustomEmoji";
+import { AgentConversationContext } from "./conversationContext";
 import { LOOKUP_EMOJI_TEXT_ONLY_NOTE, LookupEmojiLive } from "./lookupEmoji";
 import { AssetViewContext } from "./viewAsset";
 
@@ -26,6 +27,7 @@ interface FixtureOptions {
   readonly emojis: ReadonlyArray<StoredEmoji>;
   readonly inputModalities: ReadonlyArray<string>;
   readonly circleName?: string | null;
+  readonly emojiCircleIds?: ReadonlyArray<string>;
 }
 
 type Condition = Record<string, unknown>;
@@ -55,7 +57,12 @@ const matchesEntry = (emoji: StoredEmoji, [key, expected]: readonly [string, unk
   return emoji[key as keyof StoredEmoji] === expected;
 };
 
-const fixture = ({ emojis, inputModalities, circleName = null }: FixtureOptions) => {
+const fixture = ({
+  emojis,
+  inputModalities,
+  circleName = null,
+  emojiCircleIds,
+}: FixtureOptions) => {
   const findMany = vi.fn(
     ({ where }: { where: { organizationId: string; OR: ReadonlyArray<Condition> } }) =>
       Effect.succeed(
@@ -79,6 +86,7 @@ const fixture = ({ emojis, inputModalities, circleName = null }: FixtureOptions)
       } as never),
       Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
       Layer.succeed(AssetViewContext, { codingEnabled: false, inputModalities }),
+      Layer.succeed(AgentConversationContext, { emojiCircleIds } as never),
     ),
   };
 };
@@ -257,6 +265,41 @@ describe("LookupEmoji", () => {
       const result = yield* lookupOne("partyparrot");
 
       expect(result?.source).toStrictEqual({ kind: "circle", id: "circle-1", name: "Design" });
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("treats another circle's emoji as not found when the lookup is scoped", () => {
+    const test = fixture({
+      emojis: [
+        { ...partyParrot, teamId: "circle-1" },
+        { ...shipIt, teamId: "circle-2" },
+        stored({ id: "e-3", name: "wave" }),
+      ],
+      inputModalities: ["text"],
+      emojiCircleIds: ["circle-1"],
+    });
+
+    return Effect.gen(function* () {
+      const result = yield* LookupEmojiLive({ emojis: ["partyparrot", "shipit", "wave"] });
+
+      expect(Array.map(result.results, ({ id }) => id)).toStrictEqual(["e-1", "e-3"]);
+      expect(result.notFound).toStrictEqual(["shipit"]);
+      expect(yield* Effect.exit(lookupOne("custom:e-2"))).toStrictEqual(
+        Exit.fail(new CustomEmojiNotFoundError({ reference: "e-2" })),
+      );
+    }).pipe(Effect.provide(test.layer));
+  });
+
+  it.effect("resolves every circle's emoji when the lookup is not scoped", () => {
+    const test = fixture({
+      emojis: [{ ...shipIt, teamId: "circle-2" }],
+      inputModalities: ["text"],
+    });
+
+    return Effect.gen(function* () {
+      const result = yield* lookupOne("shipit");
+
+      expect(result?.id).toBe("e-2");
     }).pipe(Effect.provide(test.layer));
   });
 });

@@ -1,0 +1,6 @@
+{
+  "alsoAccept": [],
+  "category": "move-to-chat",
+  "routing": "StartChat",
+  "reason": "The member asks to continue in a chat, so the thread moves into one."
+}

@@ -135,6 +135,7 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "SlackImportDirectMessage",
   "CircleAgentTurn",
   "CircleAgentAction",
+  "CircleAgentCheckBack",
 ]);
 
 export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
@@ -157,6 +158,8 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     overrides: { stripeCustomerId: "NULL", metadata: "NULL" },
   },
   { table: "member", where: ORGANIZATION_OWNED },
+  { table: "CircleAgentWorkspaceModel", where: ORGANIZATION_OWNED },
+  { table: "CircleAgentMemberModel", where: `"memberId" IN (${MEMBERS})` },
   {
     table: "invitation",
     where: ORGANIZATION_OWNED,

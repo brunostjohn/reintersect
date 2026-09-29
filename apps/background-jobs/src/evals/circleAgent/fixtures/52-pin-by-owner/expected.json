@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "small-action",
+  "routing": "Reply",
+  "reason": "A circle owner asks to pin one named link, so it is pinned inline.",
+  "pins": 1,
+  "pair": {
+    "id": "p12-pin",
+    "kind": "owner-vs-member-pin",
+    "differsIn": ["role"]
+  }
+}

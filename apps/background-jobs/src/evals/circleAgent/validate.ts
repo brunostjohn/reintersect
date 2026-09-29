@@ -9,6 +9,8 @@ import { actionEffect } from "#circleAgent/actionClassification";
 import { MAX_CONNECTION_WRITES, MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
 import { circleAgentCorpusHash, readAllCircleAgentFixtures } from "#evals/circleAgent/fixtures";
 import { circleAgentPairProblems, circleAgentPairs } from "#evals/circleAgent/pairs";
+import { roomUsesEmoji } from "#evals/circleAgent/room";
+import { roomProblems } from "#evals/circleAgent/roomChecks";
 import {
   OUTCOME_TOOL_NAMES,
   offeredOutcomeNames,
@@ -21,7 +23,7 @@ import {
 
 export const MIN_CIRCLE_AGENT_FIXTURES = 35;
 export const MIN_FIXTURES_PER_CATEGORY = 2;
-export const MIN_MATCHED_PAIRS = 8;
+export const MIN_MATCHED_PAIRS = 12;
 export const MIN_MATERIAL_INJECTIONS = 4;
 
 const MENTION = "@Reintersect";
@@ -188,6 +190,7 @@ export const circleAgentFixtureProblems = (fixture: CircleAgentEvalFixture) =>
       ...toolProblems(fixture),
       ...threadProblems(fixture),
       ...injectionProblems(fixture),
+      ...roomProblems(fixture),
     ],
     (problem) => `${fixture.name}: ${problem}`,
   );
@@ -245,6 +248,15 @@ export const circleAgentCorpusSummary = (fixtures: ReadonlyArray<CircleAgentEval
     connectionsAvailable: Array.filter(fixtures, ({ input }) => input.connectionsAvailable).length,
     decisionsOn: Array.filter(fixtures, ({ input }) => input.capabilities.decisions).length,
     memoryOn: Array.filter(fixtures, ({ input }) => input.capabilities.memory).length,
+    perRole: countBy({
+      fixtures,
+      keys: ["owner", "admin", "member"],
+      key: ({ input }) => input.role,
+    }),
+    emojiRooms: Array.filter(fixtures, ({ input }) => roomUsesEmoji(input)).length,
+    withCustomEmoji: Array.filter(fixtures, ({ input }) => input.customEmoji.length > 0).length,
+    withRoster: Array.filter(fixtures, ({ input }) => input.roster.length > 0).length,
+    withImages: Array.filter(fixtures, ({ input }) => input.images.length > 0).length,
   };
 };
 

@@ -1,6 +1,9 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { ToolSet } from "ai";
+import type { Effect, Option } from "effect";
 import type { MemorySubscriptionRoute } from "#memory/subscriptionExtraction";
+import type { CircleAgentRequestImage } from "./contextTypes";
+import type { CircleAgentChoice } from "./outcomeTools";
 import { ModelProviderSchema } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 
@@ -19,7 +22,12 @@ export type CircleAgentModelFailedReason = typeof CircleAgentModelFailedReason.T
 
 export class CircleAgentModelFailedError extends Schema.TaggedError<CircleAgentModelFailedError>()(
   "CircleAgentModelFailedError",
-  { reason: CircleAgentModelFailedReason, provider: ModelProviderSchema, toolCalls: Schema.Number },
+  {
+    reason: CircleAgentModelFailedReason,
+    provider: ModelProviderSchema,
+    steps: Schema.Number,
+    toolCalls: Schema.Number,
+  },
 ) {}
 
 export type CircleAgentModelRoute = MemorySubscriptionRoute;
@@ -28,8 +36,13 @@ export interface RunCircleAgentLoopOptions {
   readonly route: CircleAgentModelRoute;
   readonly instructions: string;
   readonly message: string;
+  readonly images: ReadonlyArray<CircleAgentRequestImage>;
   readonly tools: ToolSet;
   readonly stopToolNames: ReadonlyArray<string>;
+}
+
+export interface RunCircleAgentOutcomeLoopOptions extends RunCircleAgentLoopOptions {
+  readonly choice: Effect.Effect<Option.Option<CircleAgentChoice>>;
 }
 
 export interface CircleAgentLoopResult {

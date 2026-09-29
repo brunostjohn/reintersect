@@ -6,10 +6,9 @@ import type {
   PrepareReplyDocumentOptions,
 } from "./types";
 import { TiptapContentSchema } from "@reintersect/tiptap/isomorphic/validators";
-import { getServerExtensions } from "@reintersect/tiptap/server";
+import { getServerExtensions, normalizeDocumentEmojis } from "@reintersect/tiptap/server";
 import { getSchema } from "@tiptap/core";
 import { Array, Effect, HashSet, Option, pipe, Schema } from "effect";
-import { normalizeDocumentEmojis } from "#public/documentEmoji";
 import { inspectDocumentAsset } from "./documentAssetOccurrences";
 import { canonicalizeDocumentAssets } from "./documentAssets";
 import { inspectEmoji, inspectNodeLinks } from "./documentInspection";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsTestLayer } from "@reintersect/effect/test";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { vi } from "vitest";
 import { NotificationRelevanceScheduling } from "#notifications/relevance";
 
@@ -18,6 +18,7 @@ vi.mock("#memory/extrasFlag", async () => {
 });
 
 const {
+  AgentConversationInitiatedNotification,
   agentConversationInitiatedContent,
   agentConversationInitiatedRecipients,
   agentConversationInitiatedRelevance,
@@ -29,7 +30,11 @@ const OWNER_ID = "member-owner";
 
 const POST_ID = "post-1";
 
-const payload = { conversationId: CONVERSATION_ID, body: "a commitment you recorded is due today" };
+const payload = {
+  conversationId: CONVERSATION_ID,
+  body: "a commitment you recorded is due today",
+  reason: "clarification",
+} as const;
 
 const titleDocument = (text: string) => ({
   type: "doc",
@@ -128,6 +133,7 @@ describe("agent-conversation-initiated content", () => {
       const notification = yield* agentConversationInitiatedContent({
         conversationId: CONVERSATION_ID,
         body: "Who hands billing over?",
+        reason: "clarification",
       });
 
       expect(notification).toMatchObject({
@@ -149,12 +155,71 @@ describe("agent-conversation-initiated content", () => {
       const notification = yield* agentConversationInitiatedContent({
         conversationId: CONVERSATION_ID,
         body: "   ",
+        reason: "clarification",
       });
 
       expect(notification).toMatchObject({ body: "From your agent: two work facts disagree" });
     }).pipe(
       Effect.provide(
         prismaLayer({ title: "From your agent: two work facts disagree", initiatedFromPost: null }),
+      ),
+    ),
+  );
+
+  it("treats a payload without a reason as a clarification", () => {
+    expect(
+      Schema.decodeUnknownSync(AgentConversationInitiatedNotification.payload)({
+        conversationId: CONVERSATION_ID,
+        body: "Who hands billing over?",
+      }),
+    ).toEqual({
+      conversationId: CONVERSATION_ID,
+      body: "Who hands billing over?",
+      reason: "clarification",
+    });
+  });
+
+  it.effect("says Reintersect moved the thread and names the chat", () =>
+    Effect.gen(function* () {
+      const notification = yield* agentConversationInitiatedContent({
+        conversationId: CONVERSATION_ID,
+        body: "The rollout plan in three steps",
+        reason: "circleThread",
+      });
+
+      expect(notification).toMatchObject({
+        subject: "Reintersect moved your thread into a chat",
+        body: "Rollout plan for the billing handover",
+        redirectUrl: expect.stringContaining(`/agents/${CONVERSATION_ID}`),
+        tags: ["agents"],
+        data: { conversationId: CONVERSATION_ID, workflow: "agent-conversation-initiated" },
+      });
+      expect(notification?.readKeys).toEqual([`agentConversation::${CONVERSATION_ID}`]);
+    }).pipe(
+      Effect.provide(
+        prismaLayer({
+          title: "Rollout plan for the billing handover",
+          initiatedFromPost: { title: titleDocument("Billing handover") },
+        }),
+      ),
+    ),
+  );
+
+  it.effect("falls back to the payload body for a moved thread whose chat has no title", () =>
+    Effect.gen(function* () {
+      const notification = yield* agentConversationInitiatedContent({
+        conversationId: CONVERSATION_ID,
+        body: "The rollout plan in three steps",
+        reason: "circleThread",
+      });
+
+      expect(notification).toMatchObject({
+        subject: "Reintersect moved your thread into a chat",
+        body: "The rollout plan in three steps",
+      });
+    }).pipe(
+      Effect.provide(
+        prismaLayer({ title: null, initiatedFromPost: { title: titleDocument("Billing") } }),
       ),
     ),
   );

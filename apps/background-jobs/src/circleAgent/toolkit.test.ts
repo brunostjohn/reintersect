@@ -1,5 +1,5 @@
 import type { MemoryScope, RetrievedMemory } from "@reintersect/agent-memory";
-import type { CircleAgentTriggerMode } from "@reintersect/effect/schema";
+import type { CircleAgentTrigger } from "@reintersect/database/generatedClient";
 import type { Tool } from "ai";
 import type { CircleAgentToolCapabilities, CircleAudience } from "./toolkitTypes";
 import { describe, expect, it } from "@effect/vitest";
@@ -16,10 +16,12 @@ import {
 } from "@reintersect/database";
 import {
   AnalyticsService,
+  ConnectorResources,
   MeilisearchService,
   S3Service,
   WebReferences,
 } from "@reintersect/effect/services";
+import { ServerZero } from "@reintersect/zero/server";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { jsonSchema, tool } from "ai";
 import {
@@ -40,11 +42,13 @@ import { Audience } from "#ai/tools/audience";
 import { CodingToolkit } from "#ai/tools/coding/tools";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
 import { GithubCoding } from "#services/githubCoding";
+import { PageRender } from "#services/pageRender";
 import { ReintersectSearch } from "#services/reintersectSearch/service";
 import { SearchSyncScheduler } from "#services/searchSync";
+import { VideoMedia } from "#services/videoMedia";
 import { MemorySchedulingNoop } from "#testFixtures/memoryScheduling";
+import { CircleAgentCheckBackScheduling } from "./checkBackTypes";
 import { TOOL_TIMEOUT } from "./ledgerTools";
-import { makeOutcomeTools } from "./outcomeTools";
 import { buildCircleAgentTools } from "./toolkit";
 
 const TEST_TIMEOUT = { timeout: 30_000 };
@@ -63,6 +67,8 @@ const READ_TOOLS = [
   "FindInLink",
   "ViewAsset",
   "FindInAsset",
+  "ListEmojis",
+  "LookupEmoji",
 ];
 
 const MEMORY_READ_TOOLS = ["SearchMemories", "ExploreRelations"];
@@ -89,8 +95,6 @@ const NEVER_INCLUDED = [
   "MarkTodoDone",
   "UpdateTodoStatus",
   "GetComponentDetails",
-  "LookupEmoji",
-  "ListEmojis",
   ...Object.keys(CodingToolkit.tools),
 ];
 
@@ -118,9 +122,11 @@ const circleAudience = (circleId: string, sourcePostId: string) =>
 
 const ALL_HANDS_AUDIENCE = circleAudience(ALL_HANDS_TEAM_ID, ALL_HANDS_DISCUSSION_POST_ID);
 
-const ALL_CAPABILITIES = { memory: true, memoryExtras: true, decisions: true };
+const ALL_CAPABILITIES = { memory: true, memoryExtras: true, decisions: true, pin: true };
 
-const NO_CAPABILITIES = { memory: false, memoryExtras: false, decisions: false };
+const NO_CAPABILITIES = { memory: false, memoryExtras: false, decisions: false, pin: false };
+
+const AGENT_REPLY = { replyId: "agent-reply", threadRootId: null };
 
 const memoryFact = (id: string, scope: MemoryScope): RetrievedMemory => ({
   id,
@@ -165,6 +171,11 @@ const toolServices = (agentMemory: unknown) =>
     }),
     Layer.succeed(GithubCoding, {} as never),
     Layer.succeed(SearchSyncScheduler, {} as never),
+    Layer.succeed(ServerZero, {} as never),
+    Layer.succeed(ConnectorResources, {} as never),
+    Layer.succeed(CircleAgentCheckBackScheduling, {} as never),
+    Layer.succeed(PageRender, {} as never),
+    Layer.succeed(VideoMedia, {} as never),
   );
 
 const withoutDatabase = (agentMemory: unknown) =>
@@ -194,8 +205,21 @@ const memoryPermissions = Effect.fn("test.memoryPermissions")(function* (
   };
 });
 
+const outcomeToolsFor = (mode: CircleAgentTrigger, decisions: boolean) =>
+  Object.fromEntries(
+    Array.map(
+      Array.flatten<ReadonlyArray<ReadonlyArray<string>>>([
+        ["Reply"],
+        mode === "checkBack" ? [] : ["StartRun"],
+        decisions && mode !== "checkBack" ? ["StartDecision"] : [],
+        mode === "explicit" ? [] : ["StayQuiet"],
+      ]),
+      (name) => [name, stubTool()] as const,
+    ),
+  );
+
 interface BuildToolsOptions {
-  readonly mode: CircleAgentTriggerMode;
+  readonly mode: CircleAgentTrigger;
   readonly capabilities: CircleAgentToolCapabilities;
   readonly connections: Option.Option<Record<string, Tool>>;
   readonly audience?: CircleAudience;
@@ -209,8 +233,6 @@ const buildTools = Effect.fn("test.buildTools")(function* ({
   audience = ALL_HANDS_AUDIENCE,
   scopes = [WORKSPACE_SCOPE, CIRCLE_SCOPE],
 }: BuildToolsOptions) {
-  const outcome = yield* makeOutcomeTools({ mode, decisions: capabilities.decisions });
-
   return yield* buildCircleAgentTools({
     turnId: "turn-1",
     mode,
@@ -219,7 +241,11 @@ const buildTools = Effect.fn("test.buildTools")(function* ({
     memoryPermissions: yield* memoryPermissions(scopes),
     currentUser: BRUNO,
     connections,
-    outcomeTools: outcome.tools,
+    outcomeTools: outcomeToolsFor(mode, capabilities.decisions),
+    agentReply: AGENT_REPLY,
+    timeZone: null,
+    inputModalities: ["text"],
+    onLimitReached: Effect.void,
   });
 });
 
@@ -232,42 +258,47 @@ const callTool = (target: Tool | undefined, input: unknown) =>
   });
 
 interface Combination {
-  readonly mode: CircleAgentTriggerMode;
+  readonly mode: CircleAgentTrigger;
   readonly capabilities: CircleAgentToolCapabilities;
   readonly withConnections: boolean;
 }
 
-const COMBINATIONS = Array.flatMap(["explicit", "implicit"] as const, (mode) =>
+const COMBINATIONS = Array.flatMap(["explicit", "implicit", "checkBack"] as const, (mode) =>
   Array.flatMap([false, true], (memory) =>
     Array.flatMap([false, true], (memoryExtras) =>
       Array.flatMap([false, true], (decisions) =>
-        Array.map(
-          [false, true],
-          (withConnections): Combination => ({
-            mode,
-            capabilities: { memory, memoryExtras, decisions },
-            withConnections,
-          }),
+        Array.flatMap([false, true], (pin) =>
+          Array.map(
+            [false, true],
+            (withConnections): Combination => ({
+              mode,
+              capabilities: { memory, memoryExtras, decisions, pin },
+              withConnections,
+            }),
+          ),
         ),
       ),
     ),
   ),
 );
 
-const expectedNames = ({ mode, capabilities, withConnections }: Combination) =>
-  Array.sort(
+const expectedNames = ({ mode, capabilities, withConnections }: Combination) => {
+  const checkBack = mode === "checkBack";
+
+  return Array.sort(
     Array.flatten<ReadonlyArray<ReadonlyArray<string>>>([
       READ_TOOLS,
       capabilities.memory ? MEMORY_READ_TOOLS : [],
       capabilities.memory && capabilities.memoryExtras ? MEMORY_EXTRAS_TOOLS : [],
-      capabilities.memory ? MEMORY_WRITE_TOOLS : [],
-      withConnections ? CONNECTION_TOOLS : [],
-      ["Reply", "StartRun"],
-      capabilities.decisions ? ["StartDecision"] : [],
-      mode === "implicit" ? ["StayQuiet"] : [],
+      capabilities.memory && !checkBack ? MEMORY_WRITE_TOOLS : [],
+      withConnections && !checkBack ? CONNECTION_TOOLS : [],
+      capabilities.pin && !checkBack ? ["PinToCircle"] : [],
+      checkBack ? [] : ["ScheduleCheckBack"],
+      Object.keys(outcomeToolsFor(mode, capabilities.decisions)),
     ]),
     Order.string,
   );
+};
 
 const buildCombination = ({ mode, capabilities, withConnections }: Combination) =>
   buildTools({
@@ -292,7 +323,10 @@ describe("buildCircleAgentTools tool names", () => {
         "GetConversation",
         "GetConversations",
         "ListCircleBookmarks",
+        "ListEmojis",
+        "LookupEmoji",
         "Reply",
+        "ScheduleCheckBack",
         "SearchReintersect",
         "StartRun",
         "ViewAsset",
@@ -320,8 +354,12 @@ describe("buildCircleAgentTools tool names", () => {
         "GetConversation",
         "GetConversations",
         "ListCircleBookmarks",
+        "ListEmojis",
+        "LookupEmoji",
+        "PinToCircle",
         "Remember",
         "Reply",
+        "ScheduleCheckBack",
         "SearchConnectorTools",
         "SearchMemories",
         "SearchReintersect",
@@ -336,7 +374,7 @@ describe("buildCircleAgentTools tool names", () => {
 
   it.effect("offers exactly the expected tools for every mode and capability combination", () =>
     Effect.gen(function* () {
-      expect(COMBINATIONS).toHaveLength(32);
+      expect(COMBINATIONS).toHaveLength(96);
 
       yield* Effect.forEach(COMBINATIONS, (combination) =>
         Effect.map(buildCombination(combination), (tools) =>
@@ -360,10 +398,8 @@ describe("buildCircleAgentTools tool names", () => {
     ).pipe(Effect.provide(withoutDatabase({}))),
   );
 
-  it.effect("drops any tool that is not on the closed list", () =>
+  it.effect("drops any connection tool that is not on the closed list", () =>
     Effect.gen(function* () {
-      const outcome = yield* makeOutcomeTools({ mode: "explicit", decisions: false });
-
       const tools = yield* buildCircleAgentTools({
         turnId: "turn-1",
         mode: "explicit",
@@ -377,16 +413,18 @@ describe("buildCircleAgentTools tool names", () => {
           GetConnectorToolSchemas: stubTool(),
           InjectedConnectionTool: stubTool(),
         }),
-        outcomeTools: {
-          ...outcome.tools,
-          TaskComplete: stubTool(),
-          PromoteMemory: stubTool(),
-          StayQuiet: stubTool(),
-        },
+        outcomeTools: outcomeToolsFor("explicit", false),
+        agentReply: AGENT_REPLY,
+        timeZone: null,
+        inputModalities: [],
+        onLimitReached: Effect.void,
       });
 
       expect(sortedNames(tools)).toStrictEqual(
-        Array.sort([...READ_TOOLS, ...CONNECTION_TOOLS, "Reply", "StartRun"], Order.string),
+        Array.sort(
+          [...READ_TOOLS, ...CONNECTION_TOOLS, "Reply", "ScheduleCheckBack", "StartRun"],
+          Order.string,
+        ),
       );
     }).pipe(Effect.provide(withoutDatabase({}))),
   );
@@ -459,6 +497,38 @@ describe("buildCircleAgentTools execution context", () => {
       expect(JSON.stringify(result)).not.toContain("memory-member");
     }).pipe(Effect.provide(withoutDatabase({ retrieve, relations: { forMemories } })));
   });
+});
+
+describe("buildCircleAgentTools emoji and assets", () => {
+  it.effect(
+    "lists emoji in the circle's own scope without a conversation",
+    () =>
+      Effect.gen(function* () {
+        const tools = yield* buildTools({
+          mode: "explicit",
+          capabilities: NO_CAPABILITIES,
+          connections: Option.none(),
+        });
+
+        const result = yield* callTool(tools.ListEmojis, {});
+
+        expect(result).toMatchObject({ unknown: [], truncated: false });
+      }).pipe(Effect.provide(withSeededDatabase)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect("delivers viewed assets and looked up emoji to the model natively", () =>
+    Effect.gen(function* () {
+      const tools = yield* buildTools({
+        mode: "explicit",
+        capabilities: NO_CAPABILITIES,
+        connections: Option.none(),
+      });
+
+      expect(typeof tools.ViewAsset?.toModelOutput).toBe("function");
+      expect(typeof tools.LookupEmoji?.toModelOutput).toBe("function");
+    }).pipe(Effect.provide(withoutDatabase({}))),
+  );
 });
 
 describe("buildCircleAgentTools tool timeout", () => {
@@ -543,7 +613,7 @@ describe("buildCircleAgentTools tool timeout", () => {
 
   it.effect("leaves the outcome tools unwrapped", () =>
     Effect.gen(function* () {
-      const outcome = yield* makeOutcomeTools({ mode: "implicit", decisions: true });
+      const outcomeTools = outcomeToolsFor("implicit", true);
 
       const tools = yield* buildCircleAgentTools({
         turnId: "turn-1",
@@ -553,13 +623,17 @@ describe("buildCircleAgentTools tool timeout", () => {
         memoryPermissions: yield* memoryPermissions([WORKSPACE_SCOPE, CIRCLE_SCOPE]),
         currentUser: BRUNO,
         connections: Option.none(),
-        outcomeTools: outcome.tools,
+        outcomeTools,
+        agentReply: AGENT_REPLY,
+        timeZone: null,
+        inputModalities: [],
+        onLimitReached: Effect.void,
       });
 
-      expect(tools.Reply).toBe(outcome.tools.Reply);
-      expect(tools.StartRun).toBe(outcome.tools.StartRun);
-      expect(tools.StartDecision).toBe(outcome.tools.StartDecision);
-      expect(tools.StayQuiet).toBe(outcome.tools.StayQuiet);
+      expect(tools.Reply).toBe(outcomeTools.Reply);
+      expect(tools.StartRun).toBe(outcomeTools.StartRun);
+      expect(tools.StartDecision).toBe(outcomeTools.StartDecision);
+      expect(tools.StayQuiet).toBe(outcomeTools.StayQuiet);
     }).pipe(Effect.provide(withoutDatabase({}))),
   );
 });

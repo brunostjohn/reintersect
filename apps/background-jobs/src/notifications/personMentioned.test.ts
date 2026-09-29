@@ -2,6 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { NotificationsTest, NotificationsTestLayer } from "@reintersect/background-jobs/test";
 import { PrismaService } from "@reintersect/database";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { AiObservabilityTestLayer, S3TestLayer } from "@reintersect/effect/test";
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, vi } from "vitest";
@@ -18,6 +19,7 @@ import {
   NotificationRelevanceScheduling,
   type ScheduleNotificationRelevanceOptions,
 } from "#notifications/relevance";
+import { memberActorRow } from "#testFixtures/actors";
 
 const extras = vi.hoisted(() => ({ enabled: true }));
 
@@ -87,7 +89,18 @@ describe("mention notification recipients", () => {
           memberId: "member-2",
           team: {
             posts: {
-              some: { comments: { some: { id: "comment-1", authorId: "member-1" } } },
+              some: {
+                comments: {
+                  some: {
+                    id: "comment-1",
+                    authorId: "member-1",
+                    OR: [
+                      { triggeredByMemberId: null },
+                      { triggeredByMemberId: { not: "member-2" } },
+                    ],
+                  },
+                },
+              },
             },
           },
         },
@@ -109,6 +122,8 @@ interface MentionDefinitionForTest {
 }
 
 interface MentionNotificationForTest {
+  avatar?: string;
+  body: string;
   richSubject?: JSONContent;
   subject: string;
 }
@@ -142,28 +157,54 @@ const mentionPerson = (id: string, firstName: string) => ({
   user: { firstName, image: null, imageTransformedAt: null },
 });
 
-const RichTitlePrismaLayer = Layer.succeed(PrismaService, {
-  member: {
-    findUniqueOrThrow: ({ where }: { where: { id: string } }) =>
-      Effect.succeed(
-        where.id === "member-1"
-          ? mentionPerson("member-1", "Ada")
-          : mentionPerson("member-2", "Fabia"),
-      ),
-  },
-  teamMessageBoardPost: {
-    findFirstOrThrow: () =>
-      Effect.succeed({
-        id: "post-1",
-        title: paragraph([{ type: "text", text: "Launch " }, CUSTOM_EMOJI]),
-        content: paragraph([{ type: "text", text: "Post body" }]),
-        team: { id: "team-1", name: "Circle", slug: "circle" },
-        comments: [
-          { content: paragraph([{ type: "text", text: "Reply body" }]), repliesToId: null },
-        ],
-      }),
-  },
-} as never);
+const ADA = memberActorRow({ id: "member-1", user: { firstName: "Ada", lastName: "Byron" } });
+
+const AGENT_AUTHOR = {
+  id: CIRCLE_AGENT_ACTOR_ID,
+  kind: "agent",
+  displayName: null,
+  avatarUrl: null,
+  member: null,
+  appStream: null,
+} as const;
+
+const MAYA_ASKER = {
+  userId: "user-maya",
+  user: { firstName: "Maya", lastName: "Ortiz", name: "Maya Ortiz" },
+};
+
+interface MentionSourceOptions {
+  readonly commentAuthor?: typeof ADA | typeof AGENT_AUTHOR;
+  readonly triggeredByMember?: typeof MAYA_ASKER | null;
+}
+
+const mentionSourceLayer = ({
+  commentAuthor = ADA,
+  triggeredByMember = null,
+}: MentionSourceOptions = {}) =>
+  Layer.succeed(PrismaService, {
+    member: {
+      findUniqueOrThrow: () => Effect.succeed(mentionPerson("member-2", "Fabia")),
+    },
+    teamMessageBoardPost: {
+      findFirstOrThrow: () =>
+        Effect.succeed({
+          id: "post-1",
+          title: paragraph([{ type: "text", text: "Launch " }, CUSTOM_EMOJI]),
+          content: paragraph([{ type: "text", text: "Post body" }]),
+          author: ADA,
+          team: { id: "team-1", name: "Circle", slug: "circle", orgId: "org-1" },
+          comments: [
+            {
+              content: paragraph([{ type: "text", text: "Reply body" }]),
+              repliesToId: null,
+              author: commentAuthor,
+              triggeredByMember,
+            },
+          ],
+        }),
+    },
+  } as never);
 
 const makeRelevanceScheduling = () => {
   const scheduled: Array<ScheduleNotificationRelevanceOptions> = [];
@@ -292,8 +333,49 @@ describe("mention notification subjects", () => {
       );
       expect(inComment.subject).toBe("Ada mentioned you in a reply to “Launch :party:”");
       expect(inComment.richSubject?.content?.[0]?.content).toContainEqual(CUSTOM_EMOJI);
+      expect(inComment.body).toBe("Reply body");
     }).pipe(
-      Effect.provide(Layer.mergeAll(RichTitlePrismaLayer, S3TestLayer, AiObservabilityTestLayer)),
+      Effect.provide(Layer.mergeAll(mentionSourceLayer(), S3TestLayer, AiObservabilityTestLayer)),
+    ),
+  );
+
+  it.effect("names Reintersect and the asker for a mention in an agent reply", () =>
+    Effect.gen(function* () {
+      const inComment = yield* commentMention.create(mentionPayload, {
+        actorId: CIRCLE_AGENT_ACTOR_ID,
+      });
+
+      expect(inComment.subject).toBe("Reintersect mentioned you in “Launch :party:”");
+      expect(inComment.richSubject?.content?.[0]?.content).toContainEqual(CUSTOM_EMOJI);
+      expect(inComment.body).toBe("Reply body Asked by Maya.");
+      expect(inComment.avatar).toBeUndefined();
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          mentionSourceLayer({ commentAuthor: AGENT_AUTHOR, triggeredByMember: MAYA_ASKER }),
+          S3TestLayer,
+          AiObservabilityTestLayer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("leaves out the asker line when an agent reply has no asker", () =>
+    Effect.gen(function* () {
+      const inComment = yield* commentMention.create(mentionPayload, {
+        actorId: CIRCLE_AGENT_ACTOR_ID,
+      });
+
+      expect(inComment.subject).toBe("Reintersect mentioned you in “Launch :party:”");
+      expect(inComment.body).toBe("Reply body");
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          mentionSourceLayer({ commentAuthor: AGENT_AUTHOR }),
+          S3TestLayer,
+          AiObservabilityTestLayer,
+        ),
+      ),
     ),
   );
 });

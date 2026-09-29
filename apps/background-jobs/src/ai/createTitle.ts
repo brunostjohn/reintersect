@@ -6,7 +6,7 @@ import { ModelProvider, PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
 import { createClaudeCode, createCodex, streamText } from "@reintersect/effect/ai";
 import { PosthogService, withAiSpan } from "@reintersect/effect/services";
-import { Effect, Match } from "effect";
+import { Effect, identity, Match } from "effect";
 import { agentTelemetryIntegrations } from "./agentTelemetry";
 import { firstMessageText, generateValidatedTitle } from "./conversationTitle";
 import { DEV_TITLE_PROMPT, titleRequest } from "./prompts";
@@ -21,6 +21,7 @@ export interface CreateTitleOptions {
   userId: string;
   chatId: string;
   uiMessages: UIMessage[];
+  transform?: (title: string) => string;
 }
 
 export const createTitle = Effect.fn("ai.createTitle")(function* ({
@@ -29,6 +30,7 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
   uiMessages,
   userId,
   chatId,
+  transform = identity,
 }: CreateTitleOptions) {
   const posthog = yield* PosthogService;
   const db = yield* PrismaService;
@@ -115,7 +117,7 @@ export const createTitle = Effect.fn("ai.createTitle")(function* ({
       id: chatId,
     },
     data: {
-      title,
+      title: transform(title),
     },
   });
 });

@@ -6,7 +6,7 @@ import type {
 import { ReintersectEmojiCharacters } from "@reintersect/api/server";
 import { Array, Option, pipe } from "effect";
 import { describe, expect, it } from "vitest";
-import { normalizeDocumentEmojis } from "#public/documentEmoji";
+import { normalizeDocumentEmojis } from "./documentEmoji";
 
 const isJsonArray = (value: ReintersectJsonValue): value is ReadonlyArray<ReintersectJsonValue> =>
   globalThis.Array.isArray(value);
@@ -60,7 +60,7 @@ describe("public document emoji normalization", () => {
           content: [
             {
               marks: [{ type: "bold" }],
-              text: "Hello 😂 ❤️ 🇮🇪 👨‍👩‍👧‍👦 1️⃣",
+              text: "Hello 😂 ❤\uFE0F 🇮🇪 👨\u200D👩\u200D👧\u200D👦 1\uFE0F\u20E3",
               type: "text",
             },
           ],
@@ -97,7 +97,7 @@ describe("public document emoji normalization", () => {
   });
 
   it("preserves plain symbols, text presentation, and unsupported sequences", () => {
-    const text = "❤ © ™ ✈ ☕\uFE0E 👍🏽 👩🏽‍💻";
+    const text = "❤ © ™ ✈ ☕\uFE0E 👍🏽 👩🏽\u200D💻";
     const document = {
       content: [{ content: [{ text, type: "text" }], type: "paragraph" }],
       type: "doc",

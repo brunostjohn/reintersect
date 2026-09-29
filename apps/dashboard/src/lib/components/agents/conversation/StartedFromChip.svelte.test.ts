@@ -42,6 +42,18 @@ describe("StartedFromChip", () => {
     );
   });
 
+  it("links a chat continued from a thread back to that thread's root reply", () => {
+    zero.rows = [post("Billing migration rollout")];
+    render(StartedFromChipTestHost, { postId: "post-1", replyId: "reply-root" });
+
+    const chip = screen.getByTestId("startedFromChip");
+    expect(chip.tagName).toBe("A");
+    expect(chip.getAttribute("href")).toBe("/circles/product/conversation/post-1#reply-reply-root");
+    expect(chip.textContent?.replace(/\s+/gu, " ").trim()).toBe(
+      "Continued from a thread in Billing migration rollout",
+    );
+  });
+
   it("offers the link as a way back", () => {
     zero.rows = [post("Rename the mobile Boards tab")];
     render(StartedFromChipTestHost, { postId: "post-1" });

@@ -12,6 +12,9 @@ import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Exit, Layer, Option, Ref } from "effect";
 import { AddJobError } from "#exports/errors/index";
 import {
+  CHAT_HANDOFF_LINE,
+  CHAT_POINTER_LINE,
+  CHAT_REQUESTED_LINE,
   FAILED_REPLY,
   HANDOFF_ACKNOWLEDGEMENT,
   OUT_OF_TIME_LINE,
@@ -28,6 +31,10 @@ import {
 } from "./writeTypes";
 
 const RUN_CONVERSATION_ID = "run_conversation_1";
+const CHAT_CONVERSATION_ID = "chat_conversation_1";
+const MOVED_CHAT_ID = "chat_conversation_0";
+const THREAD_ROOT_ID = "thread_root_1";
+const THREAD_BRIEF = "Maya and Theo are picking the EU freeze window.";
 const DECISION_RUN_ID = "decision_run_1";
 const REQUEST = "Draft the incident timeline from this thread";
 const ANSWER = "Theo owns the rollback plan.";
@@ -42,7 +49,15 @@ type Trigger = CircleAgentOutcomeTurn["trigger"];
 type WriteCall =
   | { readonly method: "postReply"; readonly content: JSONContent }
   | { readonly method: "startRun"; readonly brief: string }
-  | { readonly method: "startDecision" };
+  | { readonly method: "startDecision" }
+  | { readonly method: "react"; readonly key: string }
+  | {
+      readonly method: "startChat";
+      readonly threadRootId: string;
+      readonly brief: string;
+      readonly request: string;
+      readonly answer: string;
+    };
 
 type WriteError<K extends keyof CircleAgentWritesService> = Effect.Effect.Error<
   ReturnType<CircleAgentWritesService[K]>
@@ -52,6 +67,8 @@ interface WriteFailures {
   readonly postReply?: WriteError<"postReply">;
   readonly startRun?: WriteError<"startRun">;
   readonly startDecision?: WriteError<"startDecision">;
+  readonly react?: WriteError<"react">;
+  readonly startChat?: WriteError<"startChat">;
 }
 
 const failWith = <E>(error: E | undefined) =>
@@ -75,32 +92,45 @@ const writesStub = (calls: Ref.Ref<ReadonlyArray<WriteCall>>, failures: WriteFai
         Effect.andThen(failWith(failures.startDecision)),
         Effect.as(DECISION_RUN_ID),
       ),
+    react: ({ key }) =>
+      Ref.update(calls, Array.append<WriteCall>({ method: "react", key })).pipe(
+        Effect.andThen(failWith(failures.react)),
+      ),
+    startChat: ({ threadRootId, brief, request, answer }) =>
+      Ref.update(
+        calls,
+        Array.append<WriteCall>({ method: "startChat", threadRootId, brief, request, answer }),
+      ).pipe(Effect.andThen(failWith(failures.startChat))),
   });
 
 const prismaStub = Layer.succeed(PrismaService, {
   agentMemory: { findFirst: () => Effect.succeed(null) },
 } as never);
 
-const turnFor = (trigger: Trigger): CircleAgentOutcomeTurn => ({
+const turnFor = (trigger: Trigger, threadRootId: string | null): CircleAgentOutcomeTurn => ({
   agentReplyId: "agent_reply_1",
   decisionRunId: "own_decision_run_1",
   postId: "post_1",
   resultDecisionId: "decision_1",
   runConversationId: RUN_CONVERSATION_ID,
+  chatConversationId: CHAT_CONVERSATION_ID,
   sourceReplyId: "reply_1",
-  threadRootId: null,
+  threadRootId,
   trigger,
 });
 
 const contextFor = (decisions: boolean): CircleAgentOutcomeContext => ({
-  member: { memberId: "member_1", userId: "user_1", orgId: "org_1", name: "Maya" },
+  member: { memberId: "member_1", userId: "user_1", orgId: "org_1", name: "Maya", timeZone: null },
   conversation: {
     postId: "post_1",
     title: "Billing migration",
     circle: { id: "circle_1", name: "Billing", slug: "billing" },
   },
   source: { replyId: Option.some("reply_1"), text: REQUEST },
-  capabilities: { memory: true, memoryExtras: false, decisions },
+  capabilities: { memory: true, memoryExtras: false, decisions, pin: false },
+  threadBrief: THREAD_BRIEF,
+  emoji: { cap: 2, usable: [], legend: "" },
+  roster: { members: [{ memberId: "member_theo", name: "Theo" }], overflow: 0 },
 });
 
 const changeAction: CircleAgentActionRecord = {
@@ -122,6 +152,7 @@ const readAction: CircleAgentActionRecord = { ...changeAction, id: "action_0", e
 interface RunOptions {
   readonly ending: CircleAgentTurnEnding;
   readonly trigger?: Trigger;
+  readonly threadRootId?: string | null;
   readonly changed?: boolean;
   readonly decisions?: boolean;
   readonly failures?: WriteFailures;
@@ -146,6 +177,7 @@ const summarize = (content: JSONContent) => ({
 const carryOut = ({
   ending,
   trigger = "explicit",
+  threadRootId = THREAD_ROOT_ID,
   changed = false,
   decisions = true,
   failures = {},
@@ -154,7 +186,7 @@ const carryOut = ({
     const calls = yield* Ref.make<ReadonlyArray<WriteCall>>([]);
 
     const exit = yield* carryOutTurn({
-      turn: turnFor(trigger),
+      turn: turnFor(trigger, threadRootId),
       context: contextFor(decisions),
       ending,
       actions: changed ? [readAction, changeAction] : [readAction],
@@ -170,6 +202,7 @@ const carryOut = ({
       briefs: Array.filterMap(recorded, (call) =>
         call.method === "startRun" ? Option.some(call.brief) : Option.none(),
       ),
+      calls: recorded,
       posted: Option.map(posted, summarize),
       content: posted,
     };
@@ -712,5 +745,191 @@ describe("carryOutTurn when a write fails", () => {
       expect(run.exit).toEqual(Exit.fail(error));
       expect(run.methods).toEqual(["startDecision"]);
     }),
+  );
+});
+
+const chatBlock = { kind: "chat", id: CHAT_CONVERSATION_ID };
+const pointerBlock = { kind: "chat", id: MOVED_CHAT_ID };
+const LONG_ANSWER = "The window opens Monday. Theo owns the rollback. Maya checks the EU list.";
+
+describe("carryOutTurn reply room", () => {
+  it.effect("turns a roster mention tag into a mention of that member", () =>
+    Effect.gen(function* () {
+      const run = yield* carryOut({
+        ending: reply(
+          CircleAgentChoice.Reply({
+            message: 'Ask <Mention type="person" id="member_theo" /> about the rollback.',
+          }),
+        ),
+      });
+
+      expect(JSON.stringify(Option.getOrNull(run.content))).toContain('"id":"member_theo"');
+      expect(JSON.stringify(Option.getOrNull(run.content))).toContain('"type":"mention"');
+    }),
+  );
+});
+
+describe("carryOutTurn reactions", () => {
+  it.effect("React reacts to the request and posts nothing", () =>
+    Effect.gen(function* () {
+      const run = yield* carryOut({ ending: reply(CircleAgentChoice.React({ key: "👍" })) });
+
+      expect(run.exit).toEqual(Exit.succeed({ outcome: "reaction", failureReason: Option.none() }));
+      expect(run.calls).toEqual([{ method: "react", key: "👍" }]);
+    }),
+  );
+
+  it.effect("React after a change reacts and then posts the report", () =>
+    expectTurn(
+      { ending: reply(CircleAgentChoice.React({ key: "👍" })), changed: true },
+      {
+        outcome: "reaction",
+        methods: ["react", "postReply"],
+        posted: { texts: [REPORT_LINE], block: null },
+      },
+    ),
+  );
+
+  it.effect("React records lost access when the member lost the circle", () =>
+    expectTurn(
+      {
+        ending: reply(CircleAgentChoice.React({ key: "👍" })),
+        failures: {
+          react: new AgentWriteAccessLostError({ postId: "post_1", memberId: "member_1" }),
+        },
+      },
+      { outcome: "failed", failureReason: Option.some("access_lost"), methods: ["react"] },
+    ),
+  );
+});
+
+describe("carryOutTurn chats", () => {
+  it.effect("StartChat moves the answer into the chat and posts the line with the card", () =>
+    Effect.gen(function* () {
+      const run = yield* carryOut({
+        ending: reply(CircleAgentChoice.StartChat({ message: LONG_ANSWER, origin: "converted" })),
+      });
+
+      expect(run.exit).toEqual(Exit.succeed({ outcome: "chat", failureReason: Option.none() }));
+      expect(run.calls[0]).toEqual({
+        method: "startChat",
+        threadRootId: THREAD_ROOT_ID,
+        brief: THREAD_BRIEF,
+        request: REQUEST,
+        answer: LONG_ANSWER,
+      });
+      expect(run.methods).toEqual(["startChat", "postReply"]);
+      expect(Option.getOrNull(run.posted)).toEqual({
+        texts: [CHAT_HANDOFF_LINE],
+        block: chatBlock,
+      });
+    }),
+  );
+
+  it.effect("an asked-for chat posts the plain line instead of the long-thread one", () =>
+    expectTurn(
+      {
+        ending: reply(CircleAgentChoice.StartChat({ message: LONG_ANSWER, origin: "requested" })),
+      },
+      {
+        outcome: "chat",
+        methods: ["startChat", "postReply"],
+        posted: { texts: [CHAT_REQUESTED_LINE], block: chatBlock },
+      },
+    ),
+  );
+
+  it.effect("StartChat after a change keeps the report above the card", () =>
+    expectTurn(
+      {
+        ending: reply(CircleAgentChoice.StartChat({ message: LONG_ANSWER, origin: "converted" })),
+        changed: true,
+      },
+      {
+        outcome: "chat",
+        methods: ["startChat", "postReply"],
+        posted: { texts: [CHAT_HANDOFF_LINE, REPORT_LINE], block: chatBlock },
+      },
+    ),
+  );
+
+  it.effect("StartChat on a check back nudges in place instead of seeding a chat", () =>
+    expectTurn(
+      {
+        ending: reply(CircleAgentChoice.StartChat({ message: LONG_ANSWER, origin: "converted" })),
+        trigger: "checkBack",
+      },
+      { outcome: "answer", methods: ["postReply"], posted: { texts: [LONG_ANSWER], block: null } },
+    ),
+  );
+
+  it.effect("StartChat outside a thread answers in place", () =>
+    expectTurn(
+      {
+        ending: reply(CircleAgentChoice.StartChat({ message: ANSWER, origin: "requested" })),
+        threadRootId: null,
+      },
+      { outcome: "answer", methods: ["postReply"], posted: { texts: [ANSWER], block: null } },
+    ),
+  );
+
+  it.effect("StartChat without a usable chat model answers in the thread", () =>
+    expectTurn(
+      {
+        ending: reply(CircleAgentChoice.StartChat({ message: ANSWER, origin: "requested" })),
+        failures: {
+          startChat: new AgentRunModelUnavailableError({
+            memberId: "member_1",
+            reason: "model_not_available",
+          }),
+        },
+      },
+      {
+        outcome: "answer",
+        methods: ["startChat", "postReply"],
+        posted: { texts: [ANSWER], block: null },
+      },
+    ),
+  );
+
+  it.effect("a moved thread answers a mention with the pointer and the same card", () =>
+    expectTurn(
+      { ending: CircleAgentTurnEnding.Moved({ chatId: MOVED_CHAT_ID }) },
+      {
+        outcome: "pointer",
+        methods: ["postReply"],
+        posted: { texts: [CHAT_POINTER_LINE], block: pointerBlock },
+      },
+    ),
+  );
+
+  it.effect("a moved thread stays quiet on a follow-up", () =>
+    expectTurn(
+      { ending: CircleAgentTurnEnding.Moved({ chatId: MOVED_CHAT_ID }), trigger: "implicit" },
+      { outcome: "quiet", methods: [] },
+    ),
+  );
+});
+
+describe("carryOutTurn check backs", () => {
+  it.effect("Reply posts the nudge", () =>
+    expectTurn(
+      { ending: reply(CircleAgentChoice.Reply({ message: ANSWER })), trigger: "checkBack" },
+      { outcome: "answer", methods: ["postReply"], posted: { texts: [ANSWER], block: null } },
+    ),
+  );
+
+  it.effect("StayQuiet posts nothing", () =>
+    expectTurn(
+      { ending: reply(CircleAgentChoice.StayQuiet()), trigger: "checkBack" },
+      { outcome: "quiet", methods: [] },
+    ),
+  );
+
+  it.effect("running out of steps stays quiet instead of starting a run", () =>
+    expectTurn(
+      { ending: CircleAgentTurnEnding.Exhausted(), trigger: "checkBack" },
+      { outcome: "quiet", methods: [] },
+    ),
   );
 });

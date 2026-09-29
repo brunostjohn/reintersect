@@ -2,8 +2,10 @@ model TeamMessageBoardPostReaction {
   id                    String               @id @default(cuid())
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
-  createdByTeamMemberId String
-  createdByTeamMember   TeamMember           @relation(fields: [createdByTeamMemberId], references: [id], onDelete: Cascade)
+  createdByTeamMemberId String?
+  createdByTeamMember   TeamMember?          @relation(fields: [createdByTeamMemberId], references: [id], onDelete: Cascade)
+  actorId               String?
+  actor                 Actor?               @relation(fields: [actorId], references: [id], onDelete: Cascade)
   postId                String
   post                  TeamMessageBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
   emoji                 String
@@ -12,14 +14,17 @@ model TeamMessageBoardPostReaction {
 
   @@index([postId])
   @@index([createdByTeamMemberId, postId])
+  @@index([actorId, postId])
 }
 
 model TeamMessageBoardPostCommentReaction {
   id                    String                      @id @default(cuid())
   createdAt             DateTime                    @default(now())
   updatedAt             DateTime                    @updatedAt
-  createdByTeamMemberId String
-  createdByTeamMember   TeamMember                  @relation(fields: [createdByTeamMemberId], references: [id], onDelete: Cascade)
+  createdByTeamMemberId String?
+  createdByTeamMember   TeamMember?                 @relation(fields: [createdByTeamMemberId], references: [id], onDelete: Cascade)
+  actorId               String?
+  actor                 Actor?                      @relation(fields: [actorId], references: [id], onDelete: Cascade)
   commentId             String
   comment               TeamMessageBoardPostComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
   emoji                 String
@@ -28,4 +33,5 @@ model TeamMessageBoardPostCommentReaction {
 
   @@index([commentId])
   @@index([createdByTeamMemberId, commentId])
+  @@index([actorId, commentId])
 }

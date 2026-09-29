@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { appUrl } from "@reintersect/effect/utils";
@@ -13,7 +14,7 @@ const OWNER_ID = "member-owner";
 const ACTOR_ID = "member-actor";
 const OWNER = { memberId: OWNER_ID, orgId: "org-1" };
 
-const doc = (text: string) => ({
+const doc = (text: string): JSONContent => ({
   type: "doc",
   content: [{ type: "paragraph", content: [{ type: "text", text }] }],
 });
@@ -41,11 +42,13 @@ const replies = [
 interface LayerOptions {
   readonly accessiblePost?: typeof post | null;
   readonly owner?: { userId: string } | null;
+  readonly replies?: ReadonlyArray<(typeof replies)[number]>;
 }
 
 const makeLayer = (options: LayerOptions = {}) => {
   const commentFindFirst = vi.fn(() => Effect.succeed(replies[0]));
   const owner = options.owner === undefined ? { userId: "user-owner" } : options.owner;
+  const replyRows = options.replies ?? replies;
   const layer = Layer.succeed(PrismaService, {
     member: {
       findUnique: ({ where }: { where: { id: string } }) =>
@@ -59,8 +62,8 @@ const makeLayer = (options: LayerOptions = {}) => {
       findUnique: () => Effect.succeed({ id: post.id }),
     },
     teamMessageBoardPostComment: {
-      findMany: () => Effect.succeed(replies),
-      count: () => Effect.succeed(replies.length),
+      findMany: () => Effect.succeed(replyRows),
+      count: () => Effect.succeed(replyRows.length),
       findFirst: commentFindFirst,
     },
     teamMessageBoardPostDecision: {
@@ -119,6 +122,40 @@ describe("loadPostBrief", () => {
           expect(brief).not.toContain("## Focus");
           expect(brief).not.toContain("## Note from");
           expect(prisma.commentFindFirst).not.toHaveBeenCalled();
+        }),
+      ),
+      Effect.provide(prisma.layer),
+    );
+  });
+
+  it.effect("cites uploaded images and files in a reply by their ids", () => {
+    const prisma = makeLayer({
+      replies: [
+        {
+          ...replies[0],
+          content: {
+            type: "doc",
+            content: [
+              { type: "paragraph", content: [{ type: "text", text: "Mockups attached" }] },
+              { type: "image", attrs: { id: "asset-home", title: "home.png" } },
+              { type: "file", attrs: { id: "asset-spec", title: "spec.pdf" } },
+            ],
+          },
+        },
+      ],
+    });
+
+    return loadPostBrief({
+      owner: OWNER,
+      postId: post.id,
+      asOf: AS_OF,
+      requesterMemberId: ACTOR_ID,
+    }).pipe(
+      Effect.tap((brief) =>
+        Effect.sync(() => {
+          expect(brief).toContain(
+            'Mockups attached\n\n<Image assetId="asset-home" title="home.png" />\n\n<FileDownload attachmentId="asset-spec" label="spec.pdf" />',
+          );
         }),
       ),
       Effect.provide(prisma.layer),

@@ -9,15 +9,22 @@ import { hasInteractiveNode } from "#isomorphic/contentHelpers.ts";
 import { getBaseExtensions } from "#isomorphic/extensions.ts";
 import { TiptapDocumentValidationSchema } from "#isomorphic/validators.ts";
 import { convertToMarkdown, convertToPlainText } from "#server/index.ts";
-import { AGENT_BLOCK_DECISION_TEXT, AGENT_BLOCK_RUN_TEXT, decodeAgentBlockAttrs } from "./attrs.ts";
+import {
+  AGENT_BLOCK_CHAT_TEXT,
+  AGENT_BLOCK_DECISION_TEXT,
+  AGENT_BLOCK_RUN_TEXT,
+  decodeAgentBlockAttrs,
+} from "./attrs.ts";
 import { makeAgentBlockNode } from "./extension.ts";
 import { containsAgentBlock, findAgentBlocks } from "./find.ts";
 
 const runBlock = makeAgentBlockNode({ kind: "run", id: "conversation-1" });
 const decisionBlock = makeAgentBlockNode({ kind: "decision", id: "decision-run-1" });
+const chatBlock = makeAgentBlockNode({ kind: "chat", id: "conversation-2" });
 
 const runReply = documentNode([textParagraphNode("Starting a run."), runBlock]);
 const decisionReply = documentNode([decisionBlock]);
+const chatReply = documentNode([textParagraphNode("Let's keep going in a chat."), chatBlock]);
 
 const decodeDocument = Schema.decodeUnknownEither(TiptapDocumentValidationSchema);
 
@@ -25,7 +32,7 @@ const isValid = (type: string, document: JSONContent) =>
   Either.isRight(decodeDocument({ type, document }));
 
 describe("agentBlock attrs", () => {
-  it("decodes both kinds", () => {
+  it("decodes every kind", () => {
     expect(Either.getOrThrow(decodeAgentBlockAttrs({ kind: "run", id: "a" }))).toEqual({
       kind: "run",
       id: "a",
@@ -34,12 +41,17 @@ describe("agentBlock attrs", () => {
       kind: "decision",
       id: "b",
     });
+    expect(Either.getOrThrow(decodeAgentBlockAttrs({ kind: "chat", id: "c" }))).toEqual({
+      kind: "chat",
+      id: "c",
+    });
   });
 
   it.each([
     { kind: "memo", id: "a" },
     { kind: "run", id: "" },
     { kind: "decision", id: "   " },
+    { kind: "chat", id: "" },
     { kind: "run", id: null },
     { kind: null, id: "a" },
   ])("rejects %o", (attrs) => {
@@ -59,6 +71,10 @@ describe("agentBlock validation", () => {
 
   it("accepts a block as the only child of a comments document", () => {
     expect(isValid("comments", decisionReply)).toBe(true);
+  });
+
+  it("accepts a chat block after a paragraph in a comments document", () => {
+    expect(isValid("comments", chatReply)).toBe(true);
   });
 
   it.each(["posts", "messages", "decisions", "resolutionNote", "agentPrompt", "title"])(
@@ -94,10 +110,12 @@ describe("agentBlock serialization", () => {
     Effect.gen(function* () {
       const run = yield* convertToPlainText("comments", runReply);
       const decision = yield* convertToPlainText("comments", decisionReply);
+      const chat = yield* convertToPlainText("comments", chatReply);
 
       expect(run).toContain("Starting a run.");
       expect(run).toContain(AGENT_BLOCK_RUN_TEXT);
       expect(decision).toBe(AGENT_BLOCK_DECISION_TEXT);
+      expect(chat).toContain(AGENT_BLOCK_CHAT_TEXT);
     }),
   );
 
@@ -105,9 +123,11 @@ describe("agentBlock serialization", () => {
     Effect.gen(function* () {
       const run = yield* convertToMarkdown("comments", runReply);
       const decision = yield* convertToMarkdown("comments", decisionReply);
+      const chat = yield* convertToMarkdown("comments", chatReply);
 
       expect(run).toContain(AGENT_BLOCK_RUN_TEXT);
       expect(decision).toContain(AGENT_BLOCK_DECISION_TEXT);
+      expect(chat).toContain(AGENT_BLOCK_CHAT_TEXT);
     }),
   );
 

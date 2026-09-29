@@ -8,8 +8,8 @@ import {
 } from "@reintersect/api";
 import { resolveActorAvatarUrl, S3Service } from "@reintersect/effect/services";
 import { actorIdentity } from "@reintersect/effect/utils";
+import { normalizeDocumentEmojis } from "@reintersect/tiptap/server";
 import { Effect, Option, Schema } from "effect";
-import { normalizeDocumentEmojis } from "#public/documentEmoji";
 import { internalError } from "./errors";
 
 const validateResponse = <A, I>(schema: Schema.Schema<A, I>, value: I) =>

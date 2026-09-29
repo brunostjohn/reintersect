@@ -1,4 +1,5 @@
 import type { TeamReactionRow } from "./types.ts";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { textAnchorKey } from "@reintersect/tiptap/isomorphic";
 import { describe, expect, it } from "vitest";
 import {
@@ -69,6 +70,26 @@ describe("groupTextReactions", () => {
       { emoji: "🎉", people: ["member-grace"], myReactionId: null },
     ]);
     expect(groups[1]?.rows).toMatchObject([{ emoji: "🔥", myReactionId: "r1" }]);
+  });
+
+  it("names the agent's row Reintersect and never counts it as the viewer's", () => {
+    const [group] = groupTextReactions({
+      reactions: [
+        { id: "r1", emoji: "👀", anchor: SHIP_ANCHOR, actorId: CIRCLE_AGENT_ACTOR_ID },
+        reaction({ id: "r2", person: "ada", emoji: "👀", anchor: SHIP_ANCHOR }),
+      ],
+      viewerUserId: "user-ada",
+    });
+    const [row] = group?.rows ?? [];
+
+    expect(row?.actors.map(({ actorId, memberId }) => actorId ?? memberId)).toEqual([
+      CIRCLE_AGENT_ACTOR_ID,
+      "member-ada",
+    ]);
+    expect(row?.myReactionId).toBe("r2");
+    expect(summarizeReactors({ actors: row?.actors ?? [], viewerUserId: "user-ada" })).toBe(
+      "Reintersect and You",
+    );
   });
 
   it("never marks a reaction as mine without a viewer", () => {

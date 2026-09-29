@@ -5,6 +5,8 @@ import { CIRCLE_AGENT_ACTOR_ID, Cuid2Schema, UlidSchema } from "@reintersect/eff
 import { Array, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
+import { circleAgentChatMutators } from "#mutations/circleAgent.chat";
+import { circleAgentReactMutators } from "#mutations/circleAgent.react";
 import { advanceReplyActivity, insertReplyEventRows } from "#mutations/comment.utils";
 import { DecisionPostNotFoundError, decisionClientMutators } from "#mutations/decision";
 import {
@@ -19,6 +21,8 @@ const millisecondAfterUlid = (id: string | null | undefined) =>
   );
 
 export const circleAgentMutators = {
+  ...circleAgentReactMutators,
+  ...circleAgentChatMutators,
   postReply: defineEffectMutator(
     Schema.Struct({
       id: Cuid2Schema,

@@ -1,10 +1,11 @@
 import type { SessionCtx } from "#helpers/types";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { profileName } from "@reintersect/effect/clientUtils";
-import { Array, Effect, Option, Schema } from "effect";
+import { Array, Clock, Effect, Option, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException } from "#effect/errors";
+import { CircleAgentModelArgsSchema } from "#mutations/org";
 
 export const SETUP_ITEM_SLUGS = [
   "plan",
@@ -55,6 +56,42 @@ export const memberClientMutators = {
       yield* requireSelfMember(ctx);
 
       yield* tx.mutate.member.update({ id: ctx.memberId, agentInitiationsEnabled: enabled });
+    }),
+  ),
+  setCircleAgentModel: defineEffectMutator(
+    CircleAgentModelArgsSchema,
+    Effect.fn("member.setCircleAgentModel.client")(function* ({
+      args: { provider, modelId, reasoningEffort },
+      ctx,
+    }) {
+      const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
+
+      yield* requireSelfMember(ctx);
+
+      yield* tx.mutate.circleAgentMemberModel.upsert({
+        memberId: ctx.memberId,
+        provider,
+        modelId,
+        reasoningEffort,
+        updatedAt: now,
+      });
+    }),
+  ),
+  clearCircleAgentModel: defineEffectMutator(
+    Schema.Struct({}),
+    Effect.fn("member.clearCircleAgentModel.client")(function* ({ ctx }) {
+      const tx = yield* TransactionService;
+
+      yield* requireSelfMember(ctx);
+
+      const existing = yield* tx.run(
+        builder.circleAgentMemberModel.where("memberId", "=", ctx.memberId).one(),
+      );
+
+      if (existing === undefined) return;
+
+      yield* tx.mutate.circleAgentMemberModel.delete({ memberId: ctx.memberId });
     }),
   ),
   updateProfile: defineEffectMutator(

@@ -18,7 +18,11 @@
 
   setRichContentInteractive(() => live);
   if (untrack(() => adapter)) {
-    setAgentBlockAdapter({ Run: AgentBlockStoryBody, Decision: AgentBlockStoryBody });
+    setAgentBlockAdapter({
+      Run: AgentBlockStoryBody,
+      Decision: AgentBlockStoryBody,
+      Chat: AgentBlockStoryBody,
+    });
   }
   setContext(ZERO_CONTEXT_KEY, {
     clientID: "storybook",

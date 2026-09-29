@@ -9,6 +9,7 @@ export interface AgentBlockBodyProps {
 export interface AgentBlockAdapter {
   Run: Component<AgentBlockBodyProps>;
   Decision: Component<AgentBlockBodyProps>;
+  Chat: Component<AgentBlockBodyProps>;
 }
 
 const AGENT_BLOCK_ADAPTER_KEY: unique symbol = Symbol.for(

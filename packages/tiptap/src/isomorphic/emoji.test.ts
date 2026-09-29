@@ -2,7 +2,12 @@
 import { generateHTML } from "@tiptap/html";
 import { Option } from "effect";
 import { describe, expect, it } from "vitest";
-import { Emoji, isStandardEmojiShortcode, standardEmojiCharacter } from "./emoji";
+import {
+  Emoji,
+  isStandardEmojiShortcode,
+  standardEmojiCharacter,
+  standardEmojiName,
+} from "./emoji";
 import { getBaseExtensions } from "./extensions";
 
 const emojiDoc = {
@@ -59,6 +64,22 @@ describe("isStandardEmojiShortcode", () => {
 
   it.each(["partyparrot", "shipit"])("leaves %s free for custom emoji", (name) => {
     expect(isStandardEmojiShortcode(name)).toBe(false);
+  });
+});
+
+describe("standardEmojiName", () => {
+  it.each([
+    ["tada", "tada"],
+    ["party_popper", "tada"],
+    ["THUMBSUP", "+1"],
+    ["+1", "+1"],
+    ["star-struck", "star_struck"],
+  ])("resolves %s to the node name %s", (shortcode, name) => {
+    expect(standardEmojiName(shortcode)).toEqual(Option.some(name));
+  });
+
+  it.each(["partyparrot", "shipit"])("has no node name for %s", (shortcode) => {
+    expect(standardEmojiName(shortcode)).toEqual(Option.none());
   });
 });
 

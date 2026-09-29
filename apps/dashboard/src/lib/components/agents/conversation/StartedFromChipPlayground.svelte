@@ -6,9 +6,10 @@
   interface Props {
     state?: "populated" | "loading" | "error" | "empty";
     title?: string;
+    replyId?: string;
   }
 
-  const { state = "populated", title = "Review the launch plan" }: Props = $props();
+  const { state = "populated", title = "Review the launch plan", replyId }: Props = $props();
 
   const posts = () => {
     if (state !== "populated") return [];
@@ -38,6 +39,6 @@
 
 <div class="bg-background text-foreground p-4">
   <Tooltip.Provider>
-    <StartedFromChip postId="post-story" />
+    <StartedFromChip postId="post-story" {replyId} />
   </Tooltip.Provider>
 </div>

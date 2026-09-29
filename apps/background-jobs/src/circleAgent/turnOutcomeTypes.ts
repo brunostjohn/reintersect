@@ -2,15 +2,19 @@ import type { CircleAgentOutcome, CircleAgentTurn } from "@reintersect/database/
 import type { CircleAgentTurnFailureReason } from "@reintersect/effect/services";
 import type { Option, Record } from "effect";
 import type { CircleAgentCircle, CircleAgentContext, CircleAgentMember } from "./contextTypes";
-import type { CircleAgentChoice } from "./outcomeTools";
+import type { CircleAgentChatOrigin, CircleAgentChoice } from "./outcomeTools";
 import type { CircleAgentActionRecord } from "./turnTypes";
 import type {
-  AgentWriteTurn,
+  ChatWriteTurn,
   PostAgentReplyOptions,
+  ReactToSourceOptions,
+  StartCircleChatOptions,
   StartCircleDecisionOptions,
   StartCircleRunOptions,
 } from "./writeTypes";
 import { Context, Data, Effect, Layer } from "effect";
+import { startCircleChat } from "./chatWrite";
+import { reactToSource } from "./reactionWrite";
 import { startCircleRun } from "./runWrite";
 import { postAgentReply, startCircleDecision } from "./writes";
 
@@ -22,15 +26,16 @@ export type CircleAgentTurnEnding = Data.TaggedEnum<{
   ModelUnavailable: { readonly reason: "none" | "stale" };
   Paused: Record.ReadonlyRecord<never, never>;
   Recovered: Record.ReadonlyRecord<never, never>;
+  Moved: { readonly chatId: string };
 }>;
 
 export const CircleAgentTurnEnding = Data.taggedEnum<CircleAgentTurnEnding>();
 
-export type CircleAgentOutcomeTurn = AgentWriteTurn & Pick<CircleAgentTurn, "trigger">;
+export type CircleAgentOutcomeTurn = ChatWriteTurn & Pick<CircleAgentTurn, "trigger">;
 
 export type CircleAgentOutcomeContext = Pick<
   CircleAgentContext,
-  "member" | "conversation" | "source" | "capabilities"
+  "member" | "conversation" | "source" | "capabilities" | "threadBrief" | "emoji" | "roster"
 >;
 
 export interface CarryOutTurnOptions {
@@ -59,6 +64,14 @@ export type TurnStep = Data.TaggedEnum<{
   PostNoModel: { readonly reason: "none" | "stale"; readonly report: boolean };
   StartRun: { readonly lead: ReplyLead; readonly brief: string; readonly report: boolean };
   StartDecision: { readonly report: boolean };
+  React: { readonly key: string; readonly report: boolean };
+  StartChat: {
+    readonly message: string;
+    readonly origin: CircleAgentChatOrigin;
+    readonly threadRootId: string;
+    readonly report: boolean;
+  };
+  PostPointer: { readonly chatId: string };
 }>;
 
 export const TurnStep = Data.taggedEnum<TurnStep>();
@@ -72,6 +85,7 @@ export interface TurnFacts {
   readonly changed: boolean;
   readonly decisions: boolean;
   readonly request: string;
+  readonly threadRootId: string | null;
 }
 
 export interface LoadTurnReportOptions {
@@ -84,6 +98,8 @@ export interface LoadTurnReportOptions {
 type PostAgentReplyEffect = ReturnType<typeof postAgentReply>;
 type StartCircleRunEffect = ReturnType<typeof startCircleRun>;
 type StartCircleDecisionEffect = ReturnType<typeof startCircleDecision>;
+type ReactToSourceEffect = ReturnType<typeof reactToSource>;
+type StartCircleChatEffect = ReturnType<typeof startCircleChat>;
 
 export interface CircleAgentWritesService {
   readonly postReply: (
@@ -95,6 +111,12 @@ export interface CircleAgentWritesService {
   readonly startDecision: (
     options: StartCircleDecisionOptions,
   ) => Effect.Effect<string, Effect.Effect.Error<StartCircleDecisionEffect>>;
+  readonly react: (
+    options: ReactToSourceOptions,
+  ) => Effect.Effect<void, Effect.Effect.Error<ReactToSourceEffect>>;
+  readonly startChat: (
+    options: StartCircleChatOptions,
+  ) => Effect.Effect<void, Effect.Effect.Error<StartCircleChatEffect>>;
 }
 
 export class CircleAgentWrites extends Context.Tag(
@@ -104,7 +126,9 @@ export class CircleAgentWrites extends Context.Tag(
 type CircleAgentWritesRequirements =
   | Effect.Effect.Context<PostAgentReplyEffect>
   | Effect.Effect.Context<StartCircleRunEffect>
-  | Effect.Effect.Context<StartCircleDecisionEffect>;
+  | Effect.Effect.Context<StartCircleDecisionEffect>
+  | Effect.Effect.Context<ReactToSourceEffect>
+  | Effect.Effect.Context<StartCircleChatEffect>;
 
 export const CircleAgentWritesLive = Layer.effect(
   CircleAgentWrites,
@@ -112,5 +136,7 @@ export const CircleAgentWritesLive = Layer.effect(
     postReply: (options) => Effect.provide(postAgentReply(options), services),
     startRun: (options) => Effect.provide(startCircleRun(options), services),
     startDecision: (options) => Effect.provide(startCircleDecision(options), services),
+    react: (options) => Effect.provide(reactToSource(options), services),
+    startChat: (options) => Effect.provide(startCircleChat(options), services),
   })),
 );

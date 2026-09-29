@@ -126,6 +126,9 @@ model Organization {
   slackImports              SlackImport[]
   slackArchiveMessages      SlackArchiveMessage[]
   circleAgentTurns          CircleAgentTurn[]
+  circleAgentCheckBacks     CircleAgentCheckBack[]
+  circleAgentModels         CircleAgentWorkspaceModel[]
+  circleAgentProvider       ModelProvider?
 
   @@unique([slug])
   @@map("organization")
@@ -238,6 +241,8 @@ model Member {
   uploadedSlackExportParts                      SlackImportExportPart[]                   @relation("SlackExportPartUploader")
   triggeredReplies                              TeamMessageBoardPostComment[]             @relation("CommentTriggeredBy")
   triggeredCircleAgentTurns                     CircleAgentTurn[]
+  requestedCircleAgentCheckBacks                CircleAgentCheckBack[]
+  circleAgentModel                              CircleAgentMemberModel?
 
   @@unique([organizationId, userId])
   @@index([organizationId, deactivated, createdAt(sort: Desc)])

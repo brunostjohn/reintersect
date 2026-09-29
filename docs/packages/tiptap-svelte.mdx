@@ -828,25 +828,26 @@ root.
 ## Agent blocks
 
 `src/svelte/nodes/agentBlock` renders the core package's `agentBlock` node
-(`{ kind: "run" | "decision", id }`). Only the `comments` preset registers it, through
+(`{ kind: "run" | "decision" | "chat", id }`). Only the `comments` preset registers it, through
 `getCommentsPreset`, matching the base schema.
 
 - **Adapter.** This package cannot import the dashboard's run and decision UI, so the app
-  supplies it with `setAgentBlockAdapter({ Run, Decision })`. Both are
+  supplies it with `setAgentBlockAdapter({ Run, Decision, Chat })`. All three are
   `Component<AgentBlockBodyProps>` with props `{ id, live }`. `useOptionalAgentBlockAdapter()`
   reads it from Svelte context and `getAgentBlockAdapter(contexts)` reads it from an editor's
   context snapshot.
 - **One component for both modes.** `AgentBlockNode.svelte` decodes the attrs with
   `decodeAgentBlockAttrs` and renders nothing when they do not decode. Otherwise it renders
   `AgentBlockFrame` around the adapter body for the kind, or `AgentBlockFallback` (the
-  Reintersect mark and "Run started by Reintersect" / "Decision drafted by Reintersect") when no
+  Reintersect mark and "Run started by Reintersect" / "Decision drafted by Reintersect" / "Chat
+  started by Reintersect") when no
   adapter is set. Unlike other nodes it has no static twin: `live` is
   `useRichContentInteractive().current`, so a row turning interactive only changes a prop and
   never remounts the block. Bodies must start no stream watcher, timer, or hover wiring while
   `live` is false.
 - **Frame.** `AGENT_BLOCK_FRAME_CLASS` is the reference block frame without its hover wash: a
-  flat, hairline-bordered `rounded-xl` panel painted with `var(--thread-surface)`. Decision blocks
-  and both fallbacks use it. A run block with an adapter body gets the bare frame
+  flat, hairline-bordered `rounded-xl` panel painted with `var(--thread-surface)`. Decision and chat
+  blocks and every fallback use it. A run block with an adapter body gets the bare frame
   (`bordered={false}`: no border, background, radius, or clipping), because the dashboard's run
   body is the execute card, which draws its own border and a glow that paints outside it. Both
   frames carry `data-rei-copy-ignore` and `data-anchor-skip`, so the block never enters copied

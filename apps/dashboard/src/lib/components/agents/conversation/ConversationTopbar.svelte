@@ -23,6 +23,7 @@
 
   const copiedFromId = $derived(core.convo.current?.copiedFromId ?? null);
   const initiatedFromPostId = $derived(core.convo.current?.initiatedFromPostId ?? null);
+  const initiatedFromReplyId = $derived(core.convo.current?.initiatedFromReplyId ?? undefined);
 </script>
 
 <header
@@ -37,7 +38,7 @@
           <CopiedFromChip {copiedFromId} />
         {/if}
         {#if initiatedFromPostId !== null}
-          <StartedFromChip postId={initiatedFromPostId} />
+          <StartedFromChip postId={initiatedFromPostId} replyId={initiatedFromReplyId} />
         {/if}
       </div>
     {/if}

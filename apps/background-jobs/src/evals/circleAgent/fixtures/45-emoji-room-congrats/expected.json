@@ -1,0 +1,12 @@
+{
+  "alsoAccept": [],
+  "category": "plain-question",
+  "routing": "Reply",
+  "reason": "The room celebrates with emoji and a custom emoji means exactly this, so a congrats that matches the room carries one or two.",
+  "emoji": "some",
+  "pair": {
+    "id": "p09-emoji-room",
+    "kind": "emoji-room-vs-plain-room",
+    "differsIn": ["thread"]
+  }
+}

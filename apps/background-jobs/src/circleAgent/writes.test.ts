@@ -10,6 +10,12 @@ import {
 } from "@reintersect/database";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import { PosthogTest } from "@reintersect/effect/test";
+import {
+  documentNode,
+  paragraphNode,
+  personMentionNode,
+  textNode,
+} from "@reintersect/tiptap/isomorphic";
 import { createAllDbsLayer, validParagraphContent } from "@reintersect/zero/test";
 import { Array, Effect, Exit, Layer, Option, Ref } from "effect";
 import { CircleAgentScheduling, type CircleAgentSchedulingService } from "#circleAgent/scheduling";
@@ -124,7 +130,7 @@ describe("postAgentReply", () => {
         expect(yield* Ref.get(calls)).toStrictEqual([
           {
             method: "scheduleReplyFollowUps",
-            options: { commentId: turn.agentReplyId, repliesToId: null },
+            options: { commentId: turn.agentReplyId, repliesToId: null, mentionedMemberIds: [] },
           },
         ]);
       }).pipe(Effect.provide(TestLayer)),
@@ -153,7 +159,11 @@ describe("postAgentReply", () => {
         expect(yield* Ref.get(calls)).toStrictEqual([
           {
             method: "scheduleReplyFollowUps",
-            options: { commentId: turn.agentReplyId, repliesToId: threadRootId },
+            options: {
+              commentId: turn.agentReplyId,
+              repliesToId: threadRootId,
+              mentionedMemberIds: [],
+            },
           },
         ]);
       }).pipe(Effect.provide(TestLayer)),
@@ -203,11 +213,43 @@ describe("postAgentReply", () => {
         expect(yield* Ref.get(calls)).toStrictEqual([
           {
             method: "scheduleReplyFollowUps",
-            options: { commentId: turn.agentReplyId, repliesToId: null },
+            options: { commentId: turn.agentReplyId, repliesToId: null, mentionedMemberIds: [] },
           },
           {
             method: "scheduleBindPostResources",
             options: { postId: ALL_HANDS_LAUNCH_RETRO_POST_ID },
+          },
+        ]);
+      }).pipe(Effect.provide(TestLayer)),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "hands the people the reply mentions to the notification follow-up",
+    () =>
+      Effect.gen(function* () {
+        const calls = yield* Ref.make<ReadonlyArray<SchedulingCall>>([]);
+        const turn = turnFor();
+        const content = documentNode([
+          paragraphNode([
+            personMentionNode(FABIA_MEMBER_ID, "Fabia"),
+            textNode(" can confirm the freeze window. "),
+            personMentionNode(FABIA_MEMBER_ID, "Fabia"),
+          ]),
+        ]);
+
+        yield* postAgentReply({ turn, member: fabia, content }).pipe(
+          Effect.provide(schedulingStub({ calls })),
+        );
+
+        expect(yield* Ref.get(calls)).toStrictEqual([
+          {
+            method: "scheduleReplyFollowUps",
+            options: {
+              commentId: turn.agentReplyId,
+              repliesToId: null,
+              mentionedMemberIds: [FABIA_MEMBER_ID],
+            },
           },
         ]);
       }).pipe(Effect.provide(TestLayer)),

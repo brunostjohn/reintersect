@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "plain-question",
+  "routing": "Reply",
+  "reason": "The answer is written only on the whiteboard photo in the request, so the reply has to read the image.",
+  "answerIncludes": ["Marisol"]
+}

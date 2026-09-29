@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { TeamReactionRow, TextReactionTarget } from "./types.ts";
+import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
 import {
   createTextAnchor,
   projectAnchorText,
@@ -133,6 +134,19 @@ export const storyReaction = ({
   };
 };
 
+type StoryAgentReactionOptions = Omit<StoryReactionOptions, "person">;
+
+export const storyAgentReaction = ({
+  id,
+  emoji,
+  anchor = null,
+}: StoryAgentReactionOptions): TeamReactionRow => ({
+  id,
+  emoji,
+  anchor,
+  actorId: CIRCLE_AGENT_ACTOR_ID,
+});
+
 export const POPULATED_REACTIONS: readonly TeamReactionRow[] = [
   storyReaction({ id: "r1", person: "alex", emoji: "🚀", anchor: SHIP_ANCHOR }),
   storyReaction({ id: "r2", person: "priya", emoji: "🚀", anchor: SHIP_ANCHOR }),
@@ -147,6 +161,12 @@ export const POPULATED_REACTIONS: readonly TeamReactionRow[] = [
   storyReaction({ id: "r12", person: "noah", emoji: "🎉", anchor: EMPTY_STATES_ANCHOR }),
   storyReaction({ id: "r13", person: "mateo", emoji: "❤️", anchor: EMPTY_STATES_ANCHOR }),
   storyReaction({ id: "r14", person: "alex", emoji: "👏", anchor: EMPTY_STATES_ANCHOR }),
+];
+
+export const REINTERSECT_REACTIONS: readonly TeamReactionRow[] = [
+  storyAgentReaction({ id: "agent-1", emoji: "👀", anchor: SHIP_ANCHOR }),
+  storyReaction({ id: "agent-r1", person: "alex", emoji: "👀", anchor: SHIP_ANCHOR }),
+  storyAgentReaction({ id: "agent-2", emoji: "🚀", anchor: SHIP_ANCHOR }),
 ];
 
 export const WHOLE_REACTIONS: readonly TeamReactionRow[] = [

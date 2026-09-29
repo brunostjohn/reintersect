@@ -1,4 +1,4 @@
-import type { ModelDetails } from "@reintersect/effect/schema";
+import type { ModelDetails, ReasoningEffort } from "@reintersect/effect/schema";
 import { KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider, PrismaService } from "@reintersect/database";
@@ -8,6 +8,8 @@ import { Array, ConfigProvider, Effect, Layer, Option } from "effect";
 import { resolveCircleAgentModel } from "./model";
 
 const USER_ID = "circle-agent-model-user";
+const MEMBER_ID = "circle-agent-model-member";
+const ORGANIZATION_ID = "circle-agent-model-org";
 const FAILED_AT = new Date("2026-09-20T09:00:00.000Z");
 
 const CLAUDE_MODEL: ModelDetails = {
@@ -24,6 +26,35 @@ const CODEX_MODEL: ModelDetails = {
   reasoningEfforts: ["low", "medium", "high"],
 };
 
+const CLAUDE_OPUS: ModelDetails = {
+  provider: "AnthropicClaudeCode",
+  id: "claude-opus-5",
+  displayName: "Claude Opus 5",
+  reasoningEfforts: ["low", "medium", "high", "xhigh"],
+};
+
+const CODEX_MAX: ModelDetails = {
+  provider: "OpenAICodex",
+  id: "gpt-5.6",
+  displayName: "GPT-5.6",
+  reasoningEfforts: ["medium", "high"],
+  defaultReasoningEffort: "medium",
+};
+
+const ALL_MODELS = [CLAUDE_MODEL, CODEX_MODEL, CLAUDE_OPUS, CODEX_MAX];
+
+interface ModelSetting {
+  readonly provider: ModelProvider;
+  readonly modelId: string;
+  readonly reasoningEffort: ReasoningEffort | null;
+}
+
+interface Settings {
+  readonly member?: ModelSetting;
+  readonly workspace?: ReadonlyArray<ModelSetting>;
+  readonly winning?: ModelProvider;
+}
+
 interface CredentialRow {
   readonly refreshFailedAt: Date | null;
 }
@@ -33,11 +64,12 @@ interface ModelLayerOptions {
   readonly models?: ReadonlyArray<ModelDetails>;
   readonly stale?: ReadonlyArray<ModelProvider>;
   readonly rows?: ReadonlyArray<CredentialRow>;
+  readonly settings?: Settings;
 }
 
 const credentialLookups: unknown[] = [];
 
-const modelLayer = ({ connected, models, stale, rows }: ModelLayerOptions) =>
+const modelLayer = ({ connected, models, stale, rows, settings = {} }: ModelLayerOptions) =>
   Layer.mergeAll(
     Layer.succeed(PrismaService, {
       thirdPartyModelAuth: {
@@ -47,6 +79,11 @@ const modelLayer = ({ connected, models, stale, rows }: ModelLayerOptions) =>
 
             return rows ?? [];
           }),
+      },
+      circleAgentMemberModel: { findUnique: () => Effect.succeed(settings.member ?? null) },
+      circleAgentWorkspaceModel: { findMany: () => Effect.succeed(settings.workspace ?? []) },
+      organization: {
+        findUnique: () => Effect.succeed({ circleAgentProvider: settings.winning ?? null }),
       },
     } as never),
     Layer.succeed(RedisClientService, {
@@ -82,7 +119,13 @@ const resetLookups = Effect.sync(() => {
   credentialLookups.length = 0;
 });
 
-const resolveFailure = resolveCircleAgentModel({ userId: USER_ID }).pipe(
+const resolve = resolveCircleAgentModel({
+  userId: USER_ID,
+  memberId: MEMBER_ID,
+  organizationId: ORGANIZATION_ID,
+});
+
+const resolveFailure = resolve.pipe(
   Effect.catchTag("PrismaConnectionError", Effect.die),
   Effect.flip,
 );
@@ -92,7 +135,7 @@ describe("resolveCircleAgentModel", () => {
     Effect.gen(function* () {
       yield* resetLookups;
 
-      const route = yield* resolveCircleAgentModel({ userId: USER_ID });
+      const route = yield* resolve;
 
       expect(route.kind).toBe("subscription");
       expect(route).toMatchObject({
@@ -114,7 +157,7 @@ describe("resolveCircleAgentModel", () => {
 
   it.effect("runs on Codex when that is the only model the member connected", () =>
     Effect.gen(function* () {
-      const route = yield* resolveCircleAgentModel({ userId: USER_ID });
+      const route = yield* resolve;
 
       expect(route).toMatchObject({ model: CODEX_MODEL, modelProvider: ModelProvider.OpenAICodex });
     }).pipe(
@@ -157,7 +200,7 @@ describe("resolveCircleAgentModel", () => {
 
   it.effect("uses a healthy model when only another one needs a new sign-in", () =>
     Effect.gen(function* () {
-      const route = yield* resolveCircleAgentModel({ userId: USER_ID });
+      const route = yield* resolve;
 
       expect(route).toMatchObject({ modelProvider: ModelProvider.OpenAICodex });
     }).pipe(
@@ -187,5 +230,160 @@ describe("resolveCircleAgentModel", () => {
         }),
       ),
     ),
+  );
+});
+
+const BOTH = [ModelProvider.AnthropicClaudeCode, ModelProvider.OpenAICodex];
+
+const withSettings = (settings: Settings, connected: ReadonlyArray<ModelProvider> = BOTH) =>
+  Effect.provide(modelLayer({ connected, models: ALL_MODELS, settings }));
+
+describe("resolveCircleAgentModel settings", () => {
+  it.effect("prefers the member's own model and effort", () =>
+    Effect.gen(function* () {
+      const route = yield* resolve;
+
+      expect(route).toMatchObject({
+        model: CODEX_MAX,
+        modelProvider: ModelProvider.OpenAICodex,
+        reasoningEffort: "high",
+      });
+    }).pipe(
+      withEmptyConfig,
+      withSettings({
+        member: {
+          provider: ModelProvider.OpenAICodex,
+          modelId: "gpt-5.6",
+          reasoningEffort: "high",
+        },
+        workspace: [
+          {
+            provider: ModelProvider.AnthropicClaudeCode,
+            modelId: "claude-opus-5",
+            reasoningEffort: "medium",
+          },
+        ],
+      }),
+    ),
+  );
+
+  it.effect("falls through a member model that is no longer listed to the workspace default", () =>
+    Effect.gen(function* () {
+      const route = yield* resolve;
+
+      expect(route).toMatchObject({ model: CLAUDE_OPUS, reasoningEffort: "medium" });
+    }).pipe(
+      withEmptyConfig,
+      withSettings({
+        member: {
+          provider: ModelProvider.AnthropicClaudeCode,
+          modelId: "claude-retired-4",
+          reasoningEffort: null,
+        },
+        workspace: [
+          {
+            provider: ModelProvider.AnthropicClaudeCode,
+            modelId: "claude-opus-5",
+            reasoningEffort: "medium",
+          },
+        ],
+      }),
+    ),
+  );
+
+  it.effect("tries the winning provider's workspace default before the other one", () =>
+    Effect.gen(function* () {
+      const route = yield* resolve;
+
+      expect(route).toMatchObject({ model: CODEX_MAX, modelProvider: ModelProvider.OpenAICodex });
+    }).pipe(
+      withEmptyConfig,
+      withSettings({
+        winning: ModelProvider.OpenAICodex,
+        workspace: [
+          {
+            provider: ModelProvider.AnthropicClaudeCode,
+            modelId: "claude-opus-5",
+            reasoningEffort: null,
+          },
+          { provider: ModelProvider.OpenAICodex, modelId: "gpt-5.6", reasoningEffort: null },
+        ],
+      }),
+    ),
+  );
+
+  it.effect("uses the other provider's default when the member has not connected the winner", () =>
+    Effect.gen(function* () {
+      const route = yield* resolve;
+
+      expect(route).toMatchObject({ model: CLAUDE_OPUS });
+    }).pipe(
+      withEmptyConfig,
+      withSettings(
+        {
+          winning: ModelProvider.OpenAICodex,
+          workspace: [
+            {
+              provider: ModelProvider.AnthropicClaudeCode,
+              modelId: "claude-opus-5",
+              reasoningEffort: null,
+            },
+            { provider: ModelProvider.OpenAICodex, modelId: "gpt-5.6", reasoningEffort: null },
+          ],
+        },
+        [ModelProvider.AnthropicClaudeCode],
+      ),
+    ),
+  );
+
+  it.effect("falls back to the preferred effort when the stored one is unsupported", () =>
+    Effect.gen(function* () {
+      const claude = yield* resolve.pipe(
+        withSettings({
+          member: {
+            provider: ModelProvider.AnthropicClaudeCode,
+            modelId: "claude-sonnet-5",
+            reasoningEffort: "xhigh",
+          },
+        }),
+      );
+      const codex = yield* resolve.pipe(
+        withSettings({
+          member: {
+            provider: ModelProvider.OpenAICodex,
+            modelId: "gpt-5.6",
+            reasoningEffort: "low",
+          },
+        }),
+      );
+
+      expect(claude).toMatchObject({ model: CLAUDE_MODEL, reasoningEffort: "low" });
+      expect(codex).toMatchObject({ model: CODEX_MAX, reasoningEffort: "medium" });
+    }).pipe(withEmptyConfig),
+  );
+
+  it.effect("skips fixture model ids", () =>
+    Effect.gen(function* () {
+      const route = yield* resolve;
+
+      expect(route).toMatchObject({ model: CLAUDE_MODEL });
+    }).pipe(
+      withEmptyConfig,
+      withSettings({
+        member: {
+          provider: ModelProvider.AnthropicClaudeCode,
+          modelId: "fixture:echo",
+          reasoningEffort: null,
+        },
+      }),
+    ),
+  );
+
+  it.effect("orders the default fallback by the winning provider", () =>
+    Effect.gen(function* () {
+      const route = yield* resolve;
+
+      expect(route).toMatchObject({ model: CODEX_MODEL, modelProvider: ModelProvider.OpenAICodex });
+    }).pipe(withEmptyConfig, withSettings({ winning: ModelProvider.OpenAICodex })),
   );
 });

@@ -58,6 +58,7 @@ export const REFERENCE_BLOCK_HEIGHT = 132;
 export const AGENT_BLOCK_BODY_HEIGHT = {
   run: 72,
   decision: 168,
+  chat: 136,
 } satisfies Record<AgentBlockKind, number>;
 export const AGENT_BLOCK_GAP = 12;
 const BASE_FONT_SIZE = 16;

@@ -33,11 +33,13 @@ import {
   TestClock,
 } from "effect";
 import { Audience } from "#ai/tools/audience";
+import { circleAgentCheckBackSourceKey } from "./checkBackTypes";
 import { CircleAgentAccessLostError } from "./context";
-import { FAILED_REPLY, PAUSED_REPLY } from "./copy";
+import { CircleAgentHandoff } from "./contextTypes";
+import { CHAT_POINTER_LINE, CHAT_REQUESTED_LINE, FAILED_REPLY, PAUSED_REPLY } from "./copy";
 import { CircleAgentModelFailedError, CircleAgentModelUnavailableError } from "./loopTypes";
 import { CircleAgentChoice } from "./outcomeTools";
-import { runCircleAgentTurn } from "./turn";
+import { runCircleAgentCheckBackTurn, runCircleAgentTurn } from "./turn";
 import { CircleAgentWrites } from "./turnOutcomeTypes";
 import { CircleAgentTurnSteps } from "./turnRunTypes";
 import {
@@ -60,6 +62,7 @@ const ANSWER = "Theo owns the rollback plan.";
 const ROUTE = {
   kind: "subscription",
   modelProvider: ModelProvider.OpenAICodex,
+  model: { id: "gpt-5.6-luna", inputModalities: ["text"] },
   userId: USER_ID,
 } as unknown as CircleAgentModelRoute;
 
@@ -69,7 +72,13 @@ const REPLY_RUN: CircleAgentModelRun = {
 };
 
 const CONTEXT: CircleAgentLoadedContext = {
-  member: { memberId: BRUNO_MEMBER_ID, userId: USER_ID, orgId: REINTERSECT_ORG_ID, name: "Bruno" },
+  member: {
+    memberId: BRUNO_MEMBER_ID,
+    userId: USER_ID,
+    orgId: REINTERSECT_ORG_ID,
+    name: "Bruno",
+    timeZone: null,
+  },
   conversation: {
     postId: testPostId(0),
     title: "Billing migration",
@@ -86,7 +95,15 @@ const CONTEXT: CircleAgentLoadedContext = {
     sourceReplyId: Option.some("reply-1"),
   }),
   toolConversation: {} as CircleAgentLoadedContext["toolConversation"],
-  capabilities: { memory: true, memoryExtras: false, decisions: true },
+  capabilities: { memory: true, memoryExtras: false, decisions: true, pin: false },
+  emoji: { cap: 0, usable: [], legend: "" },
+  roster: { members: [], overflow: 0 },
+  handoff: CircleAgentHandoff.None(),
+  threadBrief: "The team is choosing the billing migration window.",
+  requestImages: [],
+  checkBack: Option.none(),
+  agentReply: { replyId: "agent-reply-1", threadRootId: null },
+  asOf: new Date(0),
 };
 
 type StepName = "findWorkspace" | "loadContext" | "resolveModel" | "loadConnections" | "runModel";
@@ -95,6 +112,7 @@ type ModelFailure = CircleAgentModelFailedError | CircleAgentModelUnavailableErr
 
 interface HarnessOptions {
   readonly workspace?: Option.Option<CircleAgentWorkspace>;
+  readonly context?: Partial<CircleAgentLoadedContext>;
   readonly paused?: boolean;
   readonly accessLost?: boolean;
   readonly resolveModel?: Effect.Effect<CircleAgentModelRoute, CircleAgentModelUnavailableError>;
@@ -106,7 +124,7 @@ interface HarnessOptions {
 }
 
 interface WriteCall {
-  readonly method: "postReply" | "startRun" | "startDecision";
+  readonly method: "postReply" | "startRun" | "startDecision" | "react" | "startChat";
   readonly text: string;
   readonly replyId: string;
 }
@@ -116,12 +134,26 @@ interface Capture {
   readonly properties: Record<string, unknown>;
 }
 
-const fakeRedis = (held: Ref.Ref<HashSet.HashSet<string>>, contended: Queue.Queue<string>) => {
+interface FakeRedisOptions {
+  readonly held: Ref.Ref<HashSet.HashSet<string>>;
+  readonly contended: Queue.Queue<string>;
+  readonly typing: string[];
+}
+
+const fakeRedis = ({ held, contended, typing }: FakeRedisOptions) => {
   const pipeline = {
-    zadd: () => pipeline,
+    zadd: () => {
+      typing.push("show");
+
+      return pipeline;
+    },
     expire: () => pipeline,
     publish: () => pipeline,
-    zrem: () => pipeline,
+    zrem: () => {
+      typing.push("clear");
+
+      return pipeline;
+    },
     exec: () => Promise.resolve([]),
   };
 
@@ -157,7 +189,9 @@ const harness = (options: HarnessOptions = {}) =>
     const held = yield* Ref.make(HashSet.empty<string>());
     const contended = yield* Queue.unbounded<string>();
     const failed = yield* Ref.make(false);
+    const routeRequests = yield* Ref.make<ReadonlyArray<unknown>>([]);
 
+    const typing: string[] = [];
     const record = (step: StepName) => Ref.update(steps, Array.append(step));
     const failFirstWrite = (method: WriteCall["method"]) =>
       Effect.when(
@@ -194,11 +228,14 @@ const harness = (options: HarnessOptions = {}) =>
                     reason: "member-inactive",
                   }),
                 )
-              : Effect.succeed(CONTEXT),
+              : Effect.succeed({ ...CONTEXT, ...options.context }),
           ),
         ),
-      resolveModel: () =>
-        record("resolveModel").pipe(Effect.andThen(options.resolveModel ?? Effect.succeed(ROUTE))),
+      resolveModel: (request) =>
+        record("resolveModel").pipe(
+          Effect.andThen(Ref.update(routeRequests, Array.append<unknown>(request))),
+          Effect.andThen(options.resolveModel ?? Effect.succeed(ROUTE)),
+        ),
       loadConnections: () => record("loadConnections").pipe(Effect.as(Option.some({}))),
       runModel: (runOptions) =>
         record("runModel").pipe(
@@ -210,6 +247,8 @@ const harness = (options: HarnessOptions = {}) =>
       startRun: ({ turn, brief }) => recordWrite("startRun", brief, turn.agentReplyId),
       startDecision: ({ turn }) =>
         recordWrite("startDecision", null, turn.agentReplyId).pipe(Effect.as(turn.decisionRunId)),
+      react: ({ turn, key }) => recordWrite("react", key, turn.agentReplyId),
+      startChat: ({ turn, answer }) => recordWrite("startChat", answer, turn.agentReplyId),
     });
     const analyticsLayer = Layer.succeed(AnalyticsService, {
       forSubject: () => ({
@@ -223,12 +262,16 @@ const harness = (options: HarnessOptions = {}) =>
       stepsLayer,
       writesLayer,
       analyticsLayer,
-      fakeRedis(held, contended),
+      fakeRedis({ held, contended, typing }),
     );
 
     return {
       run: (payload: CircleAgentTurnPayload) =>
         runCircleAgentTurn(payload).pipe(Effect.provide(layer)),
+      runCheckBack: (checkBackId: string) =>
+        runCircleAgentCheckBackTurn({ checkBackId }).pipe(Effect.provide(layer)),
+      routeRequests: Ref.get(routeRequests),
+      typing: Effect.sync(() => Array.fromIterable(typing)),
       steps: Ref.get(steps),
       writes: Ref.get(writes),
       captures: Ref.get(captures),
@@ -293,8 +336,8 @@ describe("runCircleAgentTurn endings", () => {
         expect(writes[0]?.text).toContain(ANSWER);
         expect(yield* h.steps).toEqual([
           "findWorkspace",
-          "loadContext",
           "resolveModel",
+          "loadContext",
           "loadConnections",
           "runModel",
         ]);
@@ -351,6 +394,7 @@ describe("runCircleAgentTurn endings", () => {
               new CircleAgentModelFailedError({
                 reason: "model_failed",
                 provider: ModelProvider.OpenAICodex,
+                steps: 2,
                 toolCalls: 1,
               }),
             ),
@@ -367,6 +411,7 @@ describe("runCircleAgentTurn endings", () => {
         expect((yield* h.captures)[0]?.properties).toMatchObject({
           failure_reason: "model_failed",
           model_provider: ModelProvider.OpenAICodex,
+          step_count: 2,
           tool_call_count: 1,
         });
       }).pipe(Effect.provide(testLayer)),
@@ -921,6 +966,7 @@ describe("runCircleAgentTurn analytics", () => {
           tool_call_count: 2,
           connection_action_count: 0,
           memory_write_count: 0,
+          mention_count: 0,
           duration_ms: expect.any(Number),
           connections_available: true,
           $insert_id: `circle-agent-turn-${turn.id}`,
@@ -942,6 +988,219 @@ describe("runCircleAgentTurn analytics", () => {
 
         expect(Exit.isSuccess(exit)).toBe(true);
         expect(yield* turnRow(payload)).toMatchObject({ status: "completed", outcome: "answer" });
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+const seedCheckBack = Effect.fn("test.seedCheckBack")(function* (threadRootId: string | null) {
+  const db = yield* PrismaService;
+
+  return yield* db.circleAgentCheckBack.create({
+    data: {
+      organizationId: REINTERSECT_ORG_ID,
+      postId: testPostId(0),
+      threadRootId,
+      requestedByMemberId: BRUNO_MEMBER_ID,
+      promiseReplyId: "promise-reply-1",
+      about: "Whether Theo picked the EU freeze window",
+      dueAt: new Date(0),
+    },
+  });
+});
+
+describe("runCircleAgentTurn model selection", () => {
+  it.effect(
+    "resolves the model for the asker's member and workspace",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const h = yield* harness();
+        const member = yield* db.member.findUniqueOrThrow({
+          where: { id: BRUNO_MEMBER_ID },
+          select: { userId: true },
+        });
+
+        yield* h.run(payloadFor());
+
+        expect(yield* h.routeRequests).toEqual([
+          { userId: member.userId, memberId: BRUNO_MEMBER_ID, organizationId: REINTERSECT_ORG_ID },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+describe("runCircleAgentTurn reactions and chats", () => {
+  it.effect(
+    "reacts and clears the typing indicator without posting a reply",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({ runModel: choosing(CircleAgentChoice.React({ key: "👍" })) });
+        const payload = payloadFor();
+
+        yield* h.run(payload);
+
+        const typing = yield* h.typing;
+
+        expect(yield* turnRow(payload)).toMatchObject({
+          outcome: "reaction",
+          plan: { kind: "react", key: "👍" },
+        });
+        expect(methodsOf(yield* h.writes)).toEqual(["react"]);
+        expect(typing[0]).toBe("show");
+        expect(Array.last(typing)).toEqual(Option.some("clear"));
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "replays a chat that committed before its reply, without the model",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          failOnce: "postReply",
+          runModel: choosing(CircleAgentChoice.StartChat({ message: ANSWER, origin: "requested" })),
+          context: { agentReply: { replyId: "agent-reply-1", threadRootId: "root-1" } },
+        });
+        const payload = payloadFor({ repliesToId: "root-1" });
+
+        const first = yield* h.run(payload).pipe(Effect.exit);
+
+        expect(Exit.isFailure(first)).toBe(true);
+        expect((yield* turnRow(payload)).plan).toEqual({
+          kind: "chat",
+          message: ANSWER,
+          origin: "requested",
+        });
+
+        yield* h.run(payload);
+
+        const turn = yield* turnRow(payload);
+        const writes = yield* h.writes;
+
+        expect(turn).toMatchObject({ status: "completed", outcome: "chat" });
+        expect(countOf(yield* h.steps, "runModel")).toBe(1);
+        expect(methodsOf(writes)).toEqual(["startChat", "postReply", "startChat", "postReply"]);
+        expect(writes[1]?.text).toContain(CHAT_REQUESTED_LINE);
+        expect(writes[3]?.text).toContain(CHAT_REQUESTED_LINE);
+        expect(writes[3]?.text).toContain(turn.chatConversationId);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "points a mention in a moved thread at the chat without the model or typing",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          context: { handoff: CircleAgentHandoff.Moved({ chatId: "chat-moved-1" }) },
+        });
+        const payload = payloadFor({ repliesToId: "root-1" });
+
+        yield* h.run(payload);
+
+        const writes = yield* h.writes;
+
+        expect(yield* turnRow(payload)).toMatchObject({
+          outcome: "pointer",
+          plan: { kind: "pointer", chatId: "chat-moved-1" },
+        });
+        expect(methodsOf(writes)).toEqual(["postReply"]);
+        expect(writes[0]?.text).toContain(CHAT_POINTER_LINE);
+        expect(writes[0]?.text).toContain("chat-moved-1");
+        expect(countOf(yield* h.steps, "runModel")).toBe(0);
+        expect(countOf(yield* h.steps, "loadConnections")).toBe(0);
+        expect(yield* h.typing).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "stays quiet on a follow-up in a moved thread",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness({
+          context: { handoff: CircleAgentHandoff.Moved({ chatId: "chat-moved-1" }) },
+        });
+        const payload = payloadFor({ mode: "implicit", repliesToId: "root-1" });
+
+        yield* h.run(payload);
+
+        expect(yield* turnRow(payload)).toMatchObject({ outcome: "quiet" });
+        expect(yield* h.writes).toEqual([]);
+        expect(countOf(yield* h.steps, "runModel")).toBe(0);
+        expect(yield* h.typing).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+});
+
+describe("runCircleAgentCheckBackTurn", () => {
+  it.effect(
+    "runs a check-back turn for the requester on the promise",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const modes = yield* Ref.make<ReadonlyArray<string>>([]);
+        const h = yield* harness({
+          runModel: ({ mode }) =>
+            Ref.update(modes, Array.append<string>(mode)).pipe(Effect.as(REPLY_RUN)),
+        });
+        const checkBack = yield* seedCheckBack("root-1");
+
+        yield* h.runCheckBack(checkBack.id);
+
+        const turn = yield* db.circleAgentTurn.findUniqueOrThrow({
+          where: { sourceKey: circleAgentCheckBackSourceKey(checkBack.id) },
+        });
+
+        expect(turn).toMatchObject({
+          trigger: "checkBack",
+          status: "completed",
+          outcome: "answer",
+          postId: testPostId(0),
+          sourceReplyId: "promise-reply-1",
+          threadRootId: "root-1",
+          triggeredByMemberId: BRUNO_MEMBER_ID,
+        });
+        expect(yield* Ref.get(modes)).toEqual(["checkBack"]);
+        expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
+        expect((yield* h.captures)[0]?.properties).toMatchObject({ trigger: "checkBack" });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "does nothing for a check back that no longer exists",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        const h = yield* harness();
+
+        yield* h.runCheckBack("missing-check-back");
+
+        expect(yield* db.circleAgentTurn.count({})).toBe(0);
+        expect(yield* h.steps).toEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
+    "runs a delivered check back only once",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* harness();
+        const checkBack = yield* seedCheckBack(null);
+
+        yield* h.runCheckBack(checkBack.id);
+        yield* h.runCheckBack(checkBack.id);
+
+        expect(countOf(yield* h.steps, "runModel")).toBe(1);
         expect(methodsOf(yield* h.writes)).toEqual(["postReply"]);
       }).pipe(Effect.provide(testLayer)),
     TEST_TIMEOUT,

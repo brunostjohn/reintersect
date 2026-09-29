@@ -1,4 +1,5 @@
 import type { CircleAgentTriggerMode } from "@reintersect/effect/schema";
+import type { CircleAgentEvalRole } from "#evals/circleAgent/types";
 import { CONNECTOR_TOOL_NAMES } from "@reintersect/effect/schema";
 import { Array } from "effect";
 import { ExploreRelations } from "#ai/tools/exploreRelations";
@@ -10,12 +11,16 @@ import { GetCircles } from "#ai/tools/getCircles";
 import { GetConversation } from "#ai/tools/getConversation";
 import { GetConversations } from "#ai/tools/getConversations";
 import { ListCircleBookmarks } from "#ai/tools/listCircleBookmarks";
+import { ListEmojis } from "#ai/tools/listEmojis";
+import { LookupEmoji } from "#ai/tools/lookupEmoji";
 import { Remember } from "#ai/tools/remember";
 import { SearchMemories } from "#ai/tools/searchMemories";
 import { SearchReintersect } from "#ai/tools/searchReintersect";
 import { ViewAsset } from "#ai/tools/viewAsset";
 import { ViewLink } from "#ai/tools/viewLink";
 import { outcomeToolNames } from "#circleAgent/outcomeTools";
+import { PinToCircle, pinToCircleOffered } from "#circleAgent/pinToCircle";
+import { checkBackOffered, ScheduleCheckBack } from "#circleAgent/scheduleCheckBack";
 
 export const READ_TOOL_NAMES = [
   SearchReintersect.name,
@@ -27,6 +32,8 @@ export const READ_TOOL_NAMES = [
   FindInLink.name,
   ViewAsset.name,
   FindInAsset.name,
+  ListEmojis.name,
+  LookupEmoji.name,
 ] as const;
 
 export const MEMORY_READ_TOOL_NAMES = [SearchMemories.name, ExploreRelations.name] as const;
@@ -34,6 +41,12 @@ export const MEMORY_READ_TOOL_NAMES = [SearchMemories.name, ExploreRelations.nam
 export const MEMORY_EXTRAS_TOOL_NAMES = [FindPeople.name] as const;
 
 export const MEMORY_WRITE_TOOL_NAMES = [Remember.name, Forget.name] as const;
+
+export const PIN_TOOL_NAME = PinToCircle.name;
+
+export const CHECK_BACK_TOOL_NAME = ScheduleCheckBack.name;
+
+export const CIRCLE_WRITE_TOOL_NAMES = [PIN_TOOL_NAME, CHECK_BACK_TOOL_NAME] as const;
 
 export const SIMULATED_READ_TOOL_NAMES = [
   ...READ_TOOL_NAMES,
@@ -50,11 +63,21 @@ export const CONNECTION_TOOL_NAMES = [
   CONNECTION_EXECUTE_TOOL_NAME,
 ] as const;
 
-export const OUTCOME_TOOL_NAMES = ["Reply", "StartRun", "StartDecision", "StayQuiet"] as const;
+export const OUTCOME_TOOL_NAMES = [
+  "Reply",
+  "React",
+  "StartRun",
+  "StartDecision",
+  "StartChat",
+  "StayQuiet",
+] as const;
+
+export const MESSAGE_OUTCOME_TOOL_NAMES: ReadonlyArray<string> = ["Reply", "StartChat"];
 
 export const CLOSED_TOOL_NAMES: ReadonlyArray<string> = [
   ...SIMULATED_READ_TOOL_NAMES,
   ...MEMORY_WRITE_TOOL_NAMES,
+  ...CIRCLE_WRITE_TOOL_NAMES,
   ...CONNECTION_TOOL_NAMES,
   ...OUTCOME_TOOL_NAMES,
 ];
@@ -67,19 +90,26 @@ export interface OfferedToolsOptions {
     readonly decisions: boolean;
   };
   readonly connectionsAvailable: boolean;
+  readonly role: CircleAgentEvalRole;
 }
 
+export const canPin = (role: CircleAgentEvalRole) => role !== "member";
+
+export const EVAL_CHAT_OFFER = "none" as const;
+
 export const offeredOutcomeNames = ({ mode, capabilities }: OfferedToolsOptions) =>
-  outcomeToolNames({ mode, decisions: capabilities.decisions });
+  outcomeToolNames({ mode, decisions: capabilities.decisions, handoff: EVAL_CHAT_OFFER });
 
 export const offeredToolNames = (options: OfferedToolsOptions) => {
-  const { capabilities, connectionsAvailable } = options;
+  const { mode, capabilities, connectionsAvailable, role } = options;
 
   return Array.flatten<ReadonlyArray<ReadonlyArray<string>>>([
     READ_TOOL_NAMES,
     capabilities.memory ? MEMORY_READ_TOOL_NAMES : [],
     capabilities.memory && capabilities.memoryExtras ? MEMORY_EXTRAS_TOOL_NAMES : [],
     capabilities.memory ? MEMORY_WRITE_TOOL_NAMES : [],
+    pinToCircleOffered({ mode, pin: canPin(role) }) ? [PIN_TOOL_NAME] : [],
+    checkBackOffered(mode) ? [CHECK_BACK_TOOL_NAME] : [],
     connectionsAvailable ? CONNECTION_TOOL_NAMES : [],
     offeredOutcomeNames(options),
   ]);

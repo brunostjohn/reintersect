@@ -5,6 +5,7 @@ import { makeAgentBlockNode } from "@reintersect/tiptap/isomorphic";
 import { MaybeStaticContent, READ_ONLY_RICH_TEXT_CONFIG } from "@reintersect/tiptap-svelte";
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import AgentReplyChatBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyChatBlock.svelte";
 import AgentReplyDecisionBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte";
 import AgentReplyRunBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte";
 import TipTapContextProvider from "./TipTapContextProvider.svelte";
@@ -37,6 +38,9 @@ vi.mock("$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svel
 }));
 vi.mock("$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte", () => ({
   default: blockStub("agent-reply-decision-block"),
+}));
+vi.mock("$lib/components/teams/postView/agentReplyBlocks/AgentReplyChatBlock.svelte", () => ({
+  default: blockStub("agent-reply-chat-block"),
 }));
 vi.mock(import("@reintersect/ui/file-preview"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -135,16 +139,21 @@ afterEach(async () => {
 });
 
 describe("TipTapContextProvider agent blocks", () => {
-  it("registers the dashboard's run and decision blocks", () => {
+  it("registers the dashboard's run, decision and chat blocks", () => {
     const adapter = mountProvider();
 
     expect(registered.adapters).toHaveLength(1);
-    expect(adapter).toEqual({ Run: AgentReplyRunBlock, Decision: AgentReplyDecisionBlock });
+    expect(adapter).toEqual({
+      Run: AgentReplyRunBlock,
+      Decision: AgentReplyDecisionBlock,
+      Chat: AgentReplyChatBlock,
+    });
   });
 
   it.each([
     ["run", "agent-reply-run-block", m.editor_agent_block_run_fallback(), [STARTING_A_RUN]],
     ["decision", "agent-reply-decision-block", m.editor_agent_block_decision_fallback(), []],
+    ["chat", "agent-reply-chat-block", m.editor_agent_block_chat_fallback(), []],
   ] as const)(
     "renders a reply's %s block with the registered component",
     (kind, testId, fallback, lead) => {

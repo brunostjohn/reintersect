@@ -6,9 +6,11 @@
   import Variable from "@lucide/svelte/icons/variable";
   import Workflow from "@lucide/svelte/icons/workflow";
   import { m } from "@reintersect/copy/messages";
+  import { CIRCLE_AGENT_FLAG } from "@reintersect/effect/schema";
   import { navigateWithinSettings } from "$lib/components/ui/settings/settingsNavigation";
   import { useFeatureFlag, useMemoryExtrasFeature } from "$lib/hooks";
   import { useAgentNoun } from "$lib/preferences";
+  import WorkspaceCircleAgentModels from "./WorkspaceCircleAgentModels.svelte";
 
   const CONNECTORS_HREF = "/settings/workspace/agents/connectors";
   const MEMORY_HREF = "/settings/workspace/agents/memory";
@@ -19,6 +21,10 @@
   const extras = useMemoryExtrasFeature();
   const agentsFlag = useFeatureFlag(
     () => "agents",
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
+  const circleAgentFlag = useFeatureFlag(
+    () => CIRCLE_AGENT_FLAG,
     () => ({ inDevValue: true, fallbackValue: false }),
   );
 </script>
@@ -119,4 +125,8 @@
       </a>
     {/if}
   </nav>
+
+  {#if circleAgentFlag.flagValue}
+    <WorkspaceCircleAgentModels />
+  {/if}
 </section>

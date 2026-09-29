@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { ReactionActorUser } from "$lib/components/reactions/reactionActors";
   import { cn } from "@reintersect/ui";
-  import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
+  import ReactionActorAvatar from "$lib/components/reactions/ReactionActorAvatar.svelte";
 
   interface AvatarStackEntry {
     id: string;
+    actorId?: string;
     memberId?: string;
     user?: ReactionActorUser | null;
   }
@@ -33,8 +34,9 @@
         size === "xs" ? "-ml-1" : "-ml-1.5",
       )}
     >
-      <AvatarWrapper
+      <ReactionActorAvatar
         sizes={AVATAR_SIZES[size]}
+        actorId={entry.actorId}
         memberId={entry.memberId}
         user={entry.user}
         class={size === "xs" ? "size-4" : "size-5"}

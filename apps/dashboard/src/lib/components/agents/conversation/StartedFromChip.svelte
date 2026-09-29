@@ -3,7 +3,7 @@
   import Bot from "@lucide/svelte/icons/bot";
   import CornerUpLeft from "@lucide/svelte/icons/corner-up-left";
   import { m } from "@reintersect/copy/messages";
-  import { conversationPath } from "@reintersect/effect/schema";
+  import { conversationPath, replyPath } from "@reintersect/effect/schema";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { Tooltip } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
@@ -14,9 +14,10 @@
 
   interface Props {
     postId: string;
+    replyId?: string;
   }
 
-  const { postId }: Props = $props();
+  const { postId, replyId }: Props = $props();
 
   const postQuery = useZeroQuery(() => queries.posts.recent({ postIds: [postId] }));
   const post = $derived(postQuery.current?.[0]);
@@ -32,10 +33,19 @@
   });
 
   const label = $derived(title || m.common_labels_untitled_conversation());
-  const teamSlug = $derived(post?.team?.slug);
-  const href = $derived(
-    teamSlug === undefined ? undefined : `${base}${conversationPath({ postId, teamSlug })}`,
+  const prefix = $derived(
+    replyId === undefined
+      ? m.agents_conversation_started_from()
+      : m.agents_conversation_continued_from_thread(),
   );
+  const teamSlug = $derived(post?.team?.slug);
+  const path = $derived.by(() => {
+    if (teamSlug === undefined) return undefined;
+    if (replyId === undefined) return conversationPath({ postId, teamSlug });
+
+    return replyPath({ postId, teamSlug, replyId, parentReplyId: null });
+  });
+  const href = $derived(path === undefined ? undefined : `${base}${path}`);
 
   const truncation = useIsTruncated();
 
@@ -44,7 +54,7 @@
 </script>
 
 {#snippet body()}
-  <span class="shrink-0">{m.agents_conversation_started_from()}</span>
+  <span class="shrink-0">{prefix}</span>
   <span class="min-w-0 max-w-[220px] truncate" {@attach truncation.watch(label)}>
     {label}
   </span>

@@ -157,6 +157,7 @@
   import { QueryClient, setQueryClientContext } from "@tanstack/svelte-query";
   import { setContext } from "svelte";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
+  import AgentReplyChatBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyChatBlock.svelte";
   import AgentReplyDecisionBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte";
   import AgentReplyRunBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte";
   import { providePostExecuteState } from "$lib/components/teams/postView/postExecuteState.svelte";
@@ -253,7 +254,11 @@
     accountSettingsHref: noOp,
     scopeKey: () => "agent-reply-story",
   });
-  setAgentBlockAdapter({ Run: AgentReplyRunBlock, Decision: AgentReplyDecisionBlock });
+  setAgentBlockAdapter({
+    Run: AgentReplyRunBlock,
+    Decision: AgentReplyDecisionBlock,
+    Chat: AgentReplyChatBlock,
+  });
 </script>
 
 {#snippet timeline(state: DecisionStoryState, loadingMention = false)}

@@ -4,11 +4,12 @@
 
   interface Props {
     postId: string;
+    replyId?: string;
   }
 
-  const { postId }: Props = $props();
+  const { postId, replyId }: Props = $props();
 </script>
 
 <Tooltip.Provider>
-  <StartedFromChip {postId} />
+  <StartedFromChip {postId} {replyId} />
 </Tooltip.Provider>

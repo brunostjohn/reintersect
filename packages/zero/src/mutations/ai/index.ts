@@ -46,6 +46,7 @@ export { aiConversationClientMutators } from "./conversation.ts";
 export { aiCopyClientMutators } from "./copy.ts";
 export { aiExecuteClientMutators, ExecutePostNotFoundError } from "./execute.ts";
 export {
+  chatConversationTitle,
   EXECUTE_TITLE_MAX_LENGTH,
   EXECUTE_TITLE_PREFIX,
   executeConversationTitle,

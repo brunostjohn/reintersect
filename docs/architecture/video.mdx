@@ -316,7 +316,7 @@ empty paragraph for the cursor. DMs, editors, and agent chat render the player w
   older `<VideoMoment assetId time label? />` tag stays in `AGENT_SUPERSEDED_MDX_TAGS` so stored
   messages still render through `MdxVideoMoment`, but the model is no longer taught it.
   `agentDocToMarkdown` writes tiptap `video` nodes as `<Video>` and `videoMoment` nodes as
-  `<AssetRef time>`.
+  `<AssetRef time>`. Images and files follow the same rule as `<Image>` and `<FileDownload>`.
 - **Plain-text markers.** `convertToPlainText(..., { assetMarkers: true })` writes
   `[video "title" (m:ss) asset:ID]` and `[moment m:ss "label" asset:ID]`.
 - **Memory.** `memory/sourceAttachments.ts` renders a video attachment as a `transcript:` block of

@@ -28,12 +28,9 @@ const TestLayer = Layer.mergeAll(
   Layer.succeed(PrismaService, {} as never),
 );
 
-const person = (id: string, firstName: string) => ({
-  id,
-  organizationId: "org-1",
-  userId: `user-${id}`,
-  user: { firstName, lastName: null },
-});
+const person = (id: string, firstName: string) => ({ id, user: { firstName, lastName: null } });
+
+const AUTHOR = { authorName: "Austin", distinctId: "user-actor", organizationId: "org-1" };
 
 describe("buildPersonMentionPrompt", () => {
   const input = {
@@ -109,7 +106,7 @@ describe("summarizePersonMention", () => {
       const posthog = yield* PosthogTest;
 
       const summary = yield* summarizePersonMention({
-        actor: person("actor", "Austin"),
+        ...AUTHOR,
         recipient: person("recipient", "Bruno"),
         sourceContent: {
           type: "doc",
@@ -151,7 +148,7 @@ describe("summarizePersonMention", () => {
       const posthog = yield* PosthogTest;
 
       const summary = yield* summarizePersonMention({
-        actor: person("actor", "Austin"),
+        ...AUTHOR,
         recipient: person("recipient", "Bruno"),
         sourceContent: {
           type: "doc",

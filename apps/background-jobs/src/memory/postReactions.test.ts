@@ -6,16 +6,28 @@ import { loadPostMemoryReactions, memoryReactionFields } from "#memory/postReact
 
 const at = (minute: number) => new Date(Date.UTC(2026, 8, 25, 12, minute));
 
+interface ReactionFixture {
+  readonly emoji: string;
+  readonly createdAt: Date;
+  readonly createdByTeamMember: { readonly memberId: string } | null;
+}
+
 const reaction = (emoji: string, memberId: string, minute: number) => ({
   emoji,
   createdAt: at(minute),
   createdByTeamMember: { memberId },
 });
 
+const agentReaction = (emoji: string, minute: number) => ({
+  emoji,
+  createdAt: at(minute),
+  createdByTeamMember: null,
+});
+
 interface PrismaStubOptions {
-  readonly commentReactions: ReadonlyArray<ReturnType<typeof reaction> & { commentId: string }>;
+  readonly commentReactions: ReadonlyArray<ReactionFixture & { commentId: string }>;
   readonly customEmoji: ReadonlyArray<{ id: string; name: string }>;
-  readonly postReactions: ReadonlyArray<ReturnType<typeof reaction>>;
+  readonly postReactions: ReadonlyArray<ReactionFixture>;
 }
 
 const prismaStub = ({ commentReactions, customEmoji, postReactions }: PrismaStubOptions) => {
@@ -69,11 +81,40 @@ describe("loadPostMemoryReactions", () => {
       });
       expect(loaded.customEmojiRefs).toEqual([{ id: "emoji-1", name: "ship_it" }]);
       expect(stub.findPostReactions).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { postId: "post-1" } }),
+        expect.objectContaining({
+          where: { postId: "post-1", createdByTeamMemberId: { not: null } },
+        }),
       );
       expect(stub.findCommentReactions).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { commentId: { in: ["reply-1", "reply-2"] } } }),
+        expect.objectContaining({
+          where: {
+            commentId: { in: ["reply-1", "reply-2"] },
+            createdByTeamMemberId: { not: null },
+          },
+        }),
       );
+    }).pipe(Effect.provide(stub.layer));
+  });
+
+  it.effect("never counts a reaction the agent left as agreement", () => {
+    const stub = prismaStub({
+      postReactions: [reaction("👍", "member-a", 1), agentReaction("👍", 2)],
+      commentReactions: [{ ...agentReaction("🎉", 3), commentId: "reply-1" }],
+      customEmoji: [],
+    });
+
+    return Effect.gen(function* () {
+      const loaded = yield* loadPostMemoryReactions({
+        handleByMemberId: HashMap.empty(),
+        memberIdentities: [],
+        organizationId: "org-1",
+        postId: "post-1",
+        replyIds: ["reply-1"],
+      });
+
+      expect(Object.fromEntries(loaded.reactionsByMessage)).toEqual({
+        "post-1": [{ emoji: "👍", count: 1, memberIds: ["member-a"] }],
+      });
     }).pipe(Effect.provide(stub.layer));
   });
 

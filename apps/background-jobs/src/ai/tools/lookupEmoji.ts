@@ -4,9 +4,15 @@ import { PrismaService } from "@reintersect/database";
 import { InvocationStatus } from "@reintersect/effect/ai";
 import { CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, Either, Schema } from "effect";
+import { AgentConversationContext } from "#ai/tools/conversationContext";
 import { ToolExecutionFailedError, withSafeToolFailure } from "#ai/tools/lib";
 import { AssetViewContext } from "#ai/tools/viewAsset";
-import { CustomEmojiNotFoundError, resolveCustomEmojiReference } from "#emoji/lookupCustomEmoji";
+import {
+  CustomEmojiNotFoundError,
+  normaliseCustomEmojiReference,
+  type ResolvedCustomEmoji,
+  resolveCustomEmojiReference,
+} from "#emoji/lookupCustomEmoji";
 
 export const LOOKUP_EMOJI_MAX_REFERENCES = 10;
 
@@ -66,7 +72,7 @@ export const LookupEmoji = Tool.make("LookupEmoji", {
   },
   description:
     "Look up what custom emoji mean in this workspace, several at once: pass every emoji you need in one call instead of calling it once per emoji. Standard emoji shortcodes such as :tada: are ordinary unicode emoji and need no lookup. Custom emoji are specific to this workspace and their meaning may be defined by the team, so look them up when a :name: shortcode or custom:<id> reaction matters to the answer and its meaning is unclear. Returns a description per emoji and, when this model can view images, each image itself, visible only in the turn that looked it up. References that match nothing are listed in notFound.",
-  dependencies: [CurrentUser, PrismaService, AssetViewContext],
+  dependencies: [CurrentUser, PrismaService, AssetViewContext, AgentConversationContext],
   success: Schema.Struct({
     results: Schema.Array(LookupEmojiResult),
     notFound: Schema.Array(Schema.String).annotations({
@@ -90,10 +96,15 @@ export const LookupEmojiLive = Effect.fn("ai.LookupEmojiLive")(function* ({
 }: Tool.Parameters<typeof LookupEmoji>): EffectToolFn<typeof LookupEmoji> {
   const user = yield* CurrentUser;
   const { inputModalities } = yield* AssetViewContext;
+  const { emojiCircleIds } = yield* AgentConversationContext;
 
   const delivery = inputModalities.includes("image")
     ? { delivery: "native" as const }
     : { delivery: "text" as const, note: LOOKUP_EMOJI_TEXT_ONLY_NOTE };
+  const inScope = (emoji: ResolvedCustomEmoji) =>
+    emoji.source.kind === "workspace" ||
+    emojiCircleIds === undefined ||
+    Array.contains(emojiCircleIds, emoji.source.id);
   const [missing, resolved] = yield* Effect.forEach(
     Array.dedupe(emojis),
     (reference) =>
@@ -102,6 +113,13 @@ export const LookupEmojiLive = Effect.fn("ai.LookupEmojiLive")(function* ({
         reference,
         subject: { memberId: user.memberId, orgId: user.orgId, userId: user.userId },
       }).pipe(
+        Effect.filterOrFail(
+          inScope,
+          () =>
+            new CustomEmojiNotFoundError({
+              reference: normaliseCustomEmojiReference(reference).value,
+            }),
+        ),
         Effect.map((emoji) => Either.right({ reference, emoji })),
         Effect.catchTags({
           CustomEmojiNotFoundError: (error) => Effect.succeed(Either.left({ reference, error })),
