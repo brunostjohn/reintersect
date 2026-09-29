@@ -45,6 +45,11 @@ on every notification.
 - `observeElementOffset` and `scrollToFn` are always wrapped by `ledgerScrollIO`, so a consumer
   cannot accidentally bypass write classification by supplying its own.
 
+Idle offset notifications read the current DOM position. The core's debounced callback can carry
+an offset captured before a synchronous size correction; forwarding that stale value would let
+the next measurement overwrite the correction before its native scroll event arrives. A stale
+idle notification updates the core without consuming the ledger intent reserved for that event.
+
 ## Compensation writes that outrun the sizer
 
 When a row above the viewport measures larger than its estimate, the core compensates by writing

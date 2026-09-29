@@ -75,16 +75,16 @@ for (const surface of MIGRATED_SURFACES) {
               if (wrappers.length > 0 && starved(wrappers)) starvedFrames++;
             };
 
-            const tick = () => {
+            const tick = (previousTime: number) => {
+              const now = performance.now();
               sample();
-              main.scrollTop += 14;
+              main.scrollTop += Math.min((now - previousTime) * 0.84, main.clientHeight / 10);
               const running =
-                performance.now() - start < 30_000 &&
-                main.scrollTop < main.scrollHeight - innerHeight - 10;
-              if (running) requestAnimationFrame(tick);
+                now - start < 30_000 && main.scrollTop < main.scrollHeight - innerHeight - 10;
+              if (running) requestAnimationFrame(() => tick(now));
               else resolve({ sampledFrames, starvedFrames, placeholderFrames });
             };
-            requestAnimationFrame(tick);
+            requestAnimationFrame(() => tick(start));
           },
         ),
     );

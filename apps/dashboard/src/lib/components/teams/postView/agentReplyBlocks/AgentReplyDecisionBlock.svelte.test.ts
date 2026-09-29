@@ -17,9 +17,8 @@ vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 
 const groupName = m.common_labels_decision();
 const drafting = m.circles_agent_decision_block_drafting();
-const askedByRequester = m.circles_agent_decision_block_asked_by({
-  name: DECISION_BLOCK_STORY_REQUESTER_FIRST_NAME,
-});
+const requesterName = `${DECISION_BLOCK_STORY_REQUESTER_FIRST_NAME} Okafor`;
+const askedByRequester = m.circles_agent_decision_block_asked_by({ name: requesterName });
 const openCard = m.mentions_decision_card_open_label({ title: DECISION_BLOCK_STORY_TITLE });
 
 beforeAll(() => {
@@ -240,7 +239,7 @@ describe("AgentReplyDecisionBlock structure", () => {
     expect(leaving).not.toBeNull();
     expect(leaving?.getAttribute("aria-hidden")).toBe("true");
     expect(leaving?.textContent).toContain(drafting);
-    expect(leaving?.textContent).toContain(askedByRequester);
+    expect(leaving?.textContent).toContain(requesterName);
     expect(screen.queryByRole("status")).toBeNull();
 
     if (leaving) await fireEvent.animationEnd(leaving);

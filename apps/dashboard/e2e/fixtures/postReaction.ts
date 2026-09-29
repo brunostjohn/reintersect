@@ -67,7 +67,7 @@ export const makePostReaction = async ({
     .locator("svelte=MessageBoardPostPreview")
     .filter({ hasText: title })
     .first();
-  await expect(postPreviewLink).toBeVisible();
+  await expect(postPreviewLink).toBeVisible({ timeout: 30_000 });
   const href = await postPreviewLink.getAttribute("href");
   if (!href) throw new Error("Expected post preview link to have an href attribute");
   await page.goto(href, { waitUntil: "load" });

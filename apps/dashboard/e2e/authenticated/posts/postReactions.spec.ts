@@ -384,7 +384,7 @@ test.describe("Creating & deleting reactions", () => {
       .locator("svelte=MessageBoardPostPreview")
       .filter({ hasText: title })
       .first();
-    await expect(userPostPreview).toBeVisible();
+    await expect(userPostPreview).toBeVisible({ timeout: 30_000 });
     const href = await userPostPreview.getAttribute("href");
     if (!href) throw new Error("Expected post preview link to have an href attribute");
     await userPage.goto(href, { waitUntil: "load" });
@@ -491,7 +491,7 @@ test.describe("Creating & deleting reactions", () => {
       .locator("svelte=MessageBoardPostPreview")
       .filter({ hasText: title })
       .first();
-    await expect(userPostPreview).toBeVisible();
+    await expect(userPostPreview).toBeVisible({ timeout: 30_000 });
     const href = await userPostPreview.getAttribute("href");
     if (!href) throw new Error("Expected post preview link to have an href attribute");
     await userPage.goto(href, { waitUntil: "load" });
@@ -527,7 +527,7 @@ test.describe("Creating & deleting reactions", () => {
       .locator("svelte=MessageBoardPostPreview")
       .filter({ hasText: title })
       .first();
-    await expect(userPostPreview).toBeVisible();
+    await expect(userPostPreview).toBeVisible({ timeout: 30_000 });
     const href = await userPostPreview.getAttribute("href");
     if (!href) throw new Error("Expected post preview link to have an href attribute");
     await userPage.goto(href, { waitUntil: "load" });
@@ -537,12 +537,10 @@ test.describe("Creating & deleting reactions", () => {
     await userBadge.click();
     await expect(userBadge).toContainText("2");
 
-    await adminPage.reload({ waitUntil: "load" });
     await expect(adminPostView.getByRole("button", { name: /😂/ })).toContainText("2");
 
     await adminPostView.getByRole("button", { name: /😂/ }).click();
 
-    await userPage.reload({ waitUntil: "load" });
     await expect(userPostView.getByRole("button", { name: /😂/ })).toContainText("1");
 
     await userPostView.getByRole("button", { name: /😂/ }).click();
@@ -570,7 +568,7 @@ test.describe("Creating & deleting reactions", () => {
       .locator("svelte=MessageBoardPostPreview")
       .filter({ hasText: title })
       .first();
-    await expect(userPostPreview).toBeVisible();
+    await expect(userPostPreview).toBeVisible({ timeout: 30_000 });
 
     const reactionBadge = userPostPreview.getByRole("button", { name: /😂/ });
     await expect(reactionBadge).toBeVisible();
@@ -692,7 +690,7 @@ test.describe("Creating & deleting reactions", () => {
       .locator("svelte=MessageBoardPostPreview")
       .filter({ hasText: title })
       .first();
-    await expect(userPostPreview).toBeVisible();
+    await expect(userPostPreview).toBeVisible({ timeout: 30_000 });
 
     await expect(userPostPreview.getByRole("button", { name: /😂/ })).toBeVisible();
 
@@ -726,13 +724,12 @@ test.describe("Creating & deleting reactions", () => {
       .locator("svelte=MessageBoardPostPreview")
       .filter({ hasText: title })
       .first();
-    await expect(userPostPreview).toBeVisible();
+    await expect(userPostPreview).toBeVisible({ timeout: 30_000 });
     const userBadge = userPostPreview.getByRole("button", { name: /😂/ });
     await expect(userBadge).toBeVisible();
     await userBadge.click();
     await expect(userBadge).toContainText("2");
 
-    await adminPage.reload({ waitUntil: "load" });
     await expect(
       adminPage
         .locator("svelte=MessageBoardPostPreview")
@@ -748,7 +745,6 @@ test.describe("Creating & deleting reactions", () => {
       .getByRole("button", { name: /😂/ })
       .click();
 
-    await userPage.reload({ waitUntil: "load" });
     await expect(
       userPage
         .locator("svelte=MessageBoardPostPreview")

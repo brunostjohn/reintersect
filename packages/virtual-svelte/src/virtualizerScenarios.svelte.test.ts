@@ -73,6 +73,41 @@ describe("RunesVirtualizer", () => {
     mounted.dispose();
   });
 
+  test("a stale idle notification cannot erase an above-fold size correction", () => {
+    const dom = createDom();
+    const idle = { emit: () => {} };
+    const mounted = mountAdapter(dom, () => ({
+      ...baseOptions(dom),
+      initialOffset: 600,
+      stationaryReader: true,
+      observeElementOffset: (instance, callback) => {
+        idle.emit = () => callback(500, false);
+        return dom.observeElementOffset(instance, callback);
+      },
+    }));
+    dom.userScroll(500);
+    flushSync();
+
+    const grown = createRow(dom, 10, 60);
+    const shrunk = createRow(dom, 11, 10);
+    mounted.adapter.measureElement(grown.node);
+    mounted.adapter.measureElement(shrunk.node);
+    fireResize(grown.node, 60);
+    const observe = vi.fn();
+    mounted.adapter.ledger.subscribe(observe);
+    idle.emit();
+
+    expect(observe).not.toHaveBeenCalled();
+
+    fireResize(shrunk.node, 10);
+    dom.deliverScroll(true);
+
+    expect(dom.element.scrollTop).toBe(530);
+    expect(mounted.adapter.scrollOffset).toBe(530);
+    expect(observe).toHaveBeenLastCalledWith("programmatic", 530);
+    mounted.dispose();
+  });
+
   test("scrollToIndex issued alongside a count change lands on the new layout", async () => {
     const dom = createDom();
     let count = $state(50);

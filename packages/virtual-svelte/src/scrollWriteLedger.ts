@@ -159,8 +159,17 @@ export const ledgerScrollIO = <TScrollElement extends Element, TItemElement exte
 > => ({
   observeElementOffset: (instance, cb) =>
     observeElementOffset(instance, (offset, isScrolling) => {
-      const kind = ledger.classify(offset);
-      cb(offset + shift(), isScrolling && (kind === "user" || instance.isScrolling));
+      const observed =
+        !isScrolling && instance.scrollElement !== null
+          ? readAxisOffset(instance.scrollElement, instance.options)
+          : offset;
+      if (observed !== offset) {
+        cb(observed + shift(), false);
+        return;
+      }
+
+      const kind = ledger.classify(observed);
+      cb(observed + shift(), isScrolling && (kind === "user" || instance.isScrolling));
     }),
   scrollToFn: (offset, options, instance) => {
     const element = instance.scrollElement;

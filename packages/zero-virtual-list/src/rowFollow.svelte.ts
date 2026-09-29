@@ -50,7 +50,7 @@ export class RowFollow {
         if (kind !== "user" || offset === previous) return;
 
         const scroller = options.getScrollElement();
-        if (this.active && scroller !== null) {
+        if (scroller !== null) {
           const maxOffset = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
           if (previous > maxOffset && Math.abs(offset - maxOffset) < 1) return;
         }

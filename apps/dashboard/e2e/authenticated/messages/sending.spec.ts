@@ -1,6 +1,12 @@
 import type { WorkspaceActors } from "$e2e/fixtures/workspaceActors";
 import { type Browser, expect, type Page } from "@playwright/test";
-import { conversationWith, isolatedTest, sendMessage, shortId } from "$e2e/fixtures";
+import {
+  conversationWith,
+  isolatedTest,
+  sendMessage,
+  settlePendingServerMutations,
+  shortId,
+} from "$e2e/fixtures";
 
 const test = isolatedTest;
 
@@ -22,6 +28,7 @@ const withMobileDmPage = async (
     await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
     await run(page);
   } finally {
+    await settlePendingServerMutations(page);
     await context.close();
   }
 };

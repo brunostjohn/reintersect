@@ -76,6 +76,8 @@ unavailable. `viewportInsets` and the row-visibility context expose the same eff
 controller navigation commands. Domain controls can cancel stale neighbor resolution without
 installing their own scroll listeners. Scroll writes owned by the active navigation do not advance
 the revision, so repeated navigation can retain its requested position until another interaction.
+Native end clamps caused by shrinking the loaded run also preserve the active landing; they are
+layout corrections rather than reader input.
 `navigationKey` exposes the intended row during a navigation glide, allowing other controls to
 continue from that destination before the viewport arrives. External scrolling clears it.
 `scrollToStart()` returns to the top of the scroll container through a tracked landing, including

@@ -209,6 +209,33 @@ describe("ZeroVirtualList DOM contract", () => {
     vi.useRealTimers();
   });
 
+  test("native end clamps preserve navigation without an active row follow", async () => {
+    serveFrom(sourceOf(40));
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(40 * ROW_HEIGHT);
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      pageSize: 40,
+      listDir: "forward",
+    });
+    await settle();
+    const controller = rendered.component.handle();
+    scroller.gesture(800);
+    await settle();
+    const revision = controller?.navigationInteraction ?? 0;
+
+    scroller.setScrollHeight(600);
+    scroller.element.scrollTop = 480;
+    scroller.element.dispatchEvent(new Event("scroll"));
+    await settle();
+    expect(controller?.navigationInteraction).toBe(revision);
+
+    scroller.gesture(460);
+    await settle();
+    expect(controller?.navigationInteraction).toBe(revision + 1);
+    rendered.unmount();
+  });
+
   test("following aligns an interior row above the composer and tracks inset changes until scrolling", async () => {
     serveFrom(sourceOf(40));
     const scroller = createScroller(120);
