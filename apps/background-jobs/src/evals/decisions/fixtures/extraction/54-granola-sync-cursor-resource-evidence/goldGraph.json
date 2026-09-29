@@ -1,0 +1,77 @@
+{
+  "decision": {
+    "statement": "Request a fresh cursor before every page of the Granola import instead of reusing one, keeping full paging rather than importing only the newest fifty notes.",
+    "sourceMessageIds": ["sync-cursor-theo", "sync-cursor-june", "sync-cursor-close"],
+    "contributorMemberIds": ["member-theo", "member-june", "member-maya"],
+    "evidenceKeys": ["causal-cursor-expires", "incident-second-page-401"],
+    "goalKeys": ["goal-keep-note-history"]
+  },
+  "goals": [
+    {
+      "key": "goal-keep-note-history",
+      "statement": "Keep the full note history importable because search depends on older notes.",
+      "sourceMessageIds": ["sync-cursor-theo", "sync-cursor-june"],
+      "contributorMemberIds": ["member-theo", "member-june"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "causal-cursor-expires",
+      "statement": "The page cursor token expires ninety seconds after it is issued, so a long import requests the second page with a dead cursor.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "kind": "causal_claim",
+      "resourceSources": [
+        {
+          "referenceId": "linear:issue:REI-482",
+          "partId": "comment:c-1"
+        }
+      ]
+    },
+    {
+      "key": "incident-second-page-401",
+      "statement": "The whole-workspace Granola import stops after the first page with a 401 on workspaces with more than fifty notes.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "kind": "incident",
+      "resourceSources": [
+        {
+          "referenceId": "linear:issue:REI-482",
+          "partId": "body"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-fresh-cursor-per-page",
+      "statement": "Request a fresh cursor before every page of the import.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["sync-cursor-theo", "sync-cursor-june", "sync-cursor-close"],
+      "contributorMemberIds": ["member-theo", "member-june", "member-maya"],
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-newest-fifty-only",
+      "statement": "Drop paging and import only the newest fifty notes.",
+      "disposition": "rejected",
+      "sourceMessageIds": ["sync-cursor-post", "sync-cursor-theo", "sync-cursor-june"],
+      "contributorMemberIds": ["member-maya", "member-theo", "member-june"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-maya-fix",
+      "statement": "implement the fresh-cursor-per-page fix for the Granola import",
+      "ownerMemberId": "member-maya",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["sync-cursor-close"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

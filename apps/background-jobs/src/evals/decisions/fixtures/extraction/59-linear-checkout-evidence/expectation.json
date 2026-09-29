@@ -1,0 +1,44 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["precompute", ["tax", "quote"]],
+  "requiredEvidenceIncludes": [
+    ["1.9s", "1.9"],
+    ["tax", "quote"],
+    ["700ms", "700 ms", "700 milliseconds", "0.7s", "0.7 seconds"]
+  ],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-tomas",
+      "statementIncludes": ["cart update", "cart change", "precompute"],
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": ["400ms"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": ["400ms"],
+  "expectedReviewTriggerCount": 1,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "precompute"
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["response cache", "http cache"],
+      "dispositionReasonIncludes": ["key space", "per-cart", "hit rate"]
+    }
+  ],
+  "requiredResourceEvidence": [
+    {
+      "statementIncludes": ["1.9s", "1.9 s", "1.9 seconds", "1900"],
+      "referenceId": "linear:issue:PAY-386",
+      "partId": "body"
+    },
+    {
+      "statementIncludes": ["700ms", "700 ms", "700 milliseconds", "0.7s", "0.7 seconds"],
+      "referenceId": "linear:issue:PAY-386",
+      "partId": "comment:83a702f0-6c0f-4e49-88c3-34749a9112f2"
+    }
+  ]
+}

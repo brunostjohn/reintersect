@@ -92,6 +92,62 @@ const emptyExpectation = {
 } satisfies DecisionEvalExpectation;
 
 describe("decision extraction eval assertions", () => {
+  it("requires the expected resource part on matching evidence and keeps every denominator fixed", () => {
+    const required = {
+      ...emptyExpectation,
+      requiredResourceEvidence: [
+        {
+          statementIncludes: ["customer", "customer reported"],
+          referenceId: "web:https://example.com/incident",
+          partId: "body:v1",
+        },
+      ],
+    };
+    const source = {
+      referenceId: "web:https://example.com/incident",
+      partId: "body:v1",
+      quote: "outage",
+    };
+    const correct = { ...extraction, evidence: [{ ...extraction.evidence[0], sources: [source] }] };
+    const wrong = [
+      extraction,
+      { ...correct, evidence: [] },
+      {
+        ...correct,
+        evidence: [
+          {
+            ...correct.evidence[0],
+            sources: [{ ...source, referenceId: "web:https://example.com/other" }],
+          },
+        ],
+      },
+      {
+        ...correct,
+        evidence: [{ ...correct.evidence[0], sources: [{ ...source, partId: "summary" }] }],
+      },
+      { ...correct, evidence: [{ ...correct.evidence[0], statement: "Unrelated evidence" }] },
+      { schemaVersion: "1", outcome: "insufficient", reason: "No decision" } as const,
+    ];
+    const passed = scoreDecisionExtraction(correct, required);
+
+    expect(passed).toMatchObject({
+      total: 2,
+      passed: 2,
+      criticalTotal: 2,
+      criticalPassed: 2,
+      fixturePassed: true,
+    });
+    expect(countDecisionEvalAssertions(required)).toBe(2);
+    expect(countCriticalDecisionEvalAssertions(required)).toBe(2);
+
+    for (const predicted of wrong) {
+      const scored = scoreDecisionExtraction(predicted, required);
+
+      expect(scored).toMatchObject({ total: 2, criticalTotal: 2, fixturePassed: false });
+      expect(scored.assertions[1]).toMatchObject({ passed: false, critical: true });
+    }
+  });
+
   it("always verifies the outcome, so a fixture can never score without being checked", () => {
     const evaluation = scoreDecisionExtraction(extraction, emptyExpectation);
 

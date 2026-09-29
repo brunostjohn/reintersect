@@ -1,0 +1,35 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["queued", "CSV", "24"],
+  "requiredEvidenceIncludes": [["six of eight", "6 of 8", "six out of eight", "6 out of 8"]],
+  "requiredResourceEvidence": [
+    {
+      "statementIncludes": ["six of eight", "6 of 8", "six out of eight", "6 out of 8"],
+      "referenceId": "granola:note:not_9f3a72d8",
+      "partId": "summary"
+    }
+  ],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-dev",
+      "statementIncludes": ["queued CSV", "CSV generation"]
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["streaming", "progress indicator"],
+      "dispositionReasonIncludes": ["session", "browser"]
+    },
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["queue", "queued"]
+    }
+  ]
+}

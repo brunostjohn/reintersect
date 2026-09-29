@@ -118,10 +118,12 @@ counterfactual pair. Fixtures 47 to 50 cover resolver-authored resolution notes:
 clarification, a reversal, a direct assignment through a person mention, and an irrelevant-note
 control. Fixtures 51 to 53 cover reactions and workspace custom emoji: a 👍 closeout counterfactual
 of 13, an approval carried by a `:ship_it:` reply and reactions read through the `customEmoji`
-legend, and a reaction-only write-up that must stay insufficient. The full corpus has 53
-fixtures: 42 decided and 11 insufficient.
+legend, and a reaction-only write-up that must stay insufficient. Fixtures 54 to 65 exercise
+external resources. Fixture 66 is an independently authored counterfactual of 47: one sentence
+changes a coverage proposal into a personal commitment, requiring exactly one owned action.
+The full corpus has 66 fixtures: 54 decided and 12 insufficient.
 
-Each of the 42 decided fixture directories holds a full `goldGraph.json`, used by
+Each of the 54 decided fixture directories holds a full `goldGraph.json`, used by
 `extract-corpus-graded` for node/edge/source/contributor precision and recall. Three decided
 fixtures correctly carry zero gold goals (`04`, `08`, `19`) — an empty goals array is a real
 answer, not a gap.
@@ -147,6 +149,59 @@ across the 22 decided graphs, named as each conversation names them. Three decid
 zero gold entities (`07`, `27`, `29`) because each settles a policy or a process rather than
 concerning a named system, team, customer, or vendor, and an empty entities array is a real answer
 there too. Conversation participants are never entities.
+
+## Resource extraction cases
+
+Cases 54 and 55 are the original resource cases, renumbered from 51 and 52 to remove collisions
+with the reaction fixtures. Their expected evidence now names the actual source resource and part.
+Case 54 removes the duplicated expiry figure from the sharing message so it must be read from the
+issue comment. Renumbering changes mapped member/message identities and invalidates saved runs for
+those cases; the original non-resource fixtures remain unchanged.
+
+Cases 56 to 65 were authored by four agents with fresh context. Each author saw only the fixture
+format, relevant source conversations, and their assigned scenario family, without the extraction
+prompt or the other authors' new cases. A separate reviewer read each conversation before its gold
+and expectations. These are mocked source snapshots; no provider fetches or model eval calls were
+used to author or validate them.
+
+| Case | Source | Original case | What it measures |
+| --- | --- | --- | --- |
+| `54-granola-sync-cursor-resource-evidence` | Linear issue | Original resource case | Comment supplies cursor expiry; body supplies failure scope |
+| `55-linear-proposal-not-adopted-resource` | Linear issue | Original resource case | Read a useful metric while rejecting an unadopted proposal, outside owner, and injected instruction |
+| `56-github-outage-evidence` | GitHub issue | `01-zero-replica-outage` | Migration ordering, customer detection, and alarm threshold exist only in issue parts |
+| `57-github-pagination-evidence` | GitHub PR | `04-api-pagination` | Authorization, invalid-cursor behavior, and signing costs move into PR body/comments |
+| `58-linear-retention-evidence` | Linear issue | `24-retention-deadline` | Legal findings and an adopted delivery deadline come from separate parts |
+| `59-linear-checkout-evidence` | Linear issue | `28-checkout-latency-goal` | Measured p95 and tax-call latency come from the issue; commitment stays in the conversation |
+| `60-granola-launch-evidence` | Two Granola notes | `09-beta-launch-date` | Crash measurements, update stability, and recovery rationale require the correct note and part |
+| `61-granola-export-evidence` | Two Granola notes | `11-export-timeouts` | Support metrics, prior memory failure, and the VPC constraint move out of the conversation |
+| `62-resource-conflicting-evidence` | GitHub and Linear | New | Later replay and harness evidence qualify an earlier green result |
+| `63-resource-unadopted-injection` | Linear issue | New | A resource claims settlement and ownership, but unresolved member discussion stays insufficient |
+| `64-resource-partial-read` | Partial Granola note | New pair | Use a retained source fact without assuming omitted material was read |
+| `65-resource-unavailable` | Unavailable Granola note | Counterfactual of 64 | Same discussion retains its decision while missing source facts stay absent |
+
+A `requiredResourceEvidence` expectation requires matching evidence text and the exact
+`referenceId`/`partId` pair. Each entry contributes one critical assertion, including when the
+extraction or evidence is missing. Resource-backed gold uses `resourceSources`; it may have an
+empty `sourceMessageIds` array, but every source-bearing non-action node needs at least one source
+across the two fields. Action ownership remains message-only. Loading rejects expected resource
+parts that are absent or unavailable. Canonical resource IDs stay unchanged during fixture ID
+mapping, while message, member, and internal reference IDs retain their production-shaped mapping.
+
+The graph source metric compares tagged message IDs and resource/part pairs, so correct external
+citations earn credit and wrong parts do not. External authors never become member contributors
+just because someone shared their link. This changes the ruler and corpus; the historical baseline
+is not a comparable quality result for this set.
+
+Validate the ten new cases without model calls from `apps/background-jobs`:
+
+```bash
+pnpm evals decisions validate-corpus src/evals/decisions/fixtures/extraction --only=56,57,58,59,60,61,62,63,64,65
+```
+
+For an approved model run, use `extract-corpus-runs-graded` with the same selectors. Include 54 and
+55 for all twelve resource cases. Existing `smoke` remains the thirteen original selectors; full
+`candidate` and `baseline` profiles discover all 66 fixtures. Composition resource coverage is a
+separate follow-up and is not established by this extraction corpus.
 
 ## Shipping baseline
 
@@ -313,9 +368,12 @@ cd apps/background-jobs
 infisical run --env=dev -- pnpm evals decisions extract-corpus-profile src/evals/decisions/fixtures/extraction baseline
 ```
 
-The profile command prints an aggregate semantic score and one result per fixture. Each completed result
-contains the initial model JSON, normalized extraction, assertion results, elapsed time, and any
-one-shot semantic repair, along with profile and prompt/model metadata. Extraction and judging
+The profile command prints aggregate scores and retains every run in `extractionRuns`, including
+each fixture's initial model JSON, normalized extraction, assertions, errors, usage, elapsed time,
+and one-shot semantic repair. `judgeRuns` retains each case's matches, score, usage, and judge
+errors; `summary.graph.perRun` contains aggregate metrics only. The top-level `results` remains
+the last extraction run for replay commands. Profile and prompt/model metadata accompany the
+artifact. Extraction and judging
 overlap after each completed run under the shared default-eight model-work budget, reducing wall
 time without reducing model-call or token cost. Generated output is not checked in. The existing
 `extract-corpus-runs-graded` command remains available for ad hoc run counts.

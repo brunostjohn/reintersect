@@ -1,0 +1,137 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-github-outage-evidence",
+  "referenceTime": "2026-08-13T18:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Zero replica outage follow-up"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-austin",
+      "displayName": "Austin"
+    },
+    {
+      "memberId": "member-fabia",
+      "displayName": "Fabia"
+    },
+    {
+      "memberId": "member-bruno",
+      "displayName": "Bruno"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "message-post",
+      "kind": "post",
+      "authorMemberId": "member-austin",
+      "parentMessageId": null,
+      "createdAt": "2026-08-13T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The replica follow-up is linked here. We need a way to catch replica staleness ourselves and a repeatable reset path. "
+        },
+        {
+          "type": "reference",
+          "kind": "resource",
+          "referenceId": "github:issue:fixture-lab/replica-service#318"
+        }
+      ]
+    },
+    {
+      "messageId": "message-fabia",
+      "kind": "reply",
+      "authorMemberId": "member-fabia",
+      "parentMessageId": "message-post",
+      "createdAt": "2026-08-13T16:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We can measure how stale each replica is. I'll add a replica lag alarm using the paging threshold in the linked issue so we catch staleness ourselves."
+        }
+      ]
+    },
+    {
+      "messageId": "message-bruno",
+      "kind": "reply",
+      "authorMemberId": "member-bruno",
+      "parentMessageId": "message-post",
+      "createdAt": "2026-08-13T16:19:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Yep. I'll write down the replica reset process while it's still fresh. Maybe we should build a canary workspace later too."
+        }
+      ]
+    },
+    {
+      "messageId": "message-austin",
+      "kind": "reply",
+      "authorMemberId": "member-austin",
+      "parentMessageId": "message-bruno",
+      "createdAt": "2026-08-13T16:24:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Alarm plus runbook is the fix. The canary can wait and shouldn't block either of those."
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "github:issue:fixture-lab/replica-service#318",
+      "kind": "resource",
+      "label": "Replica follow-up",
+      "emoji": null,
+      "provider": "github",
+      "identifier": "fixture-lab/replica-service#318",
+      "url": "https://github.com/fixture-lab/replica-service/issues/318",
+      "contextLabel": "fixture-lab/replica-service",
+      "objectKind": "issue",
+      "state": "open",
+      "linkedToPost": true,
+      "parts": [
+        {
+          "partId": "body",
+          "kind": "body",
+          "author": "fixture-oncall",
+          "bot": false,
+          "url": "https://github.com/fixture-lab/replica-service/issues/318",
+          "text": "Incident report\n\nThe replica served stale data after the schema deploy ran before its migration finished. The deploy and migration timestamps establish the ordering; the replica was still serving the previous data view after the deploy.",
+          "truncated": false,
+          "createdAt": "2026-08-13T15:20:00.000Z"
+        },
+        {
+          "partId": "comment:901",
+          "kind": "comment",
+          "author": "fixture-support",
+          "bot": false,
+          "url": "https://github.com/fixture-lab/replica-service/issues/318#issuecomment-901",
+          "text": "Detection timeline: a customer reported the stale replica data before anyone on the team noticed it. The customer report was our first indication of the incident.",
+          "truncated": false,
+          "createdAt": "2026-08-13T15:31:00.000Z"
+        },
+        {
+          "partId": "comment:902",
+          "kind": "comment",
+          "author": "fixture-oncall",
+          "bot": false,
+          "url": "https://github.com/fixture-lab/replica-service/issues/318#issuecomment-902",
+          "text": "Monitoring recommendation: page when replica lag stays over two minutes. We can measure the staleness of each replica, so that threshold can drive the proposed lag alarm.",
+          "truncated": false,
+          "createdAt": "2026-08-13T15:42:00.000Z"
+        }
+      ],
+      "coverage": "complete",
+      "omittedKinds": [],
+      "capturedAt": "2026-08-13T18:00:00.000Z",
+      "unavailableReason": null
+    }
+  ]
+}

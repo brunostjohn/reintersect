@@ -1,0 +1,26 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["Pacific", ["first five business days", "five business days"]],
+  "requiredEvidenceIncludes": ["Tuesday"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-theo",
+      "statementIncludes": ["weekday support", "staff support"]
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": ["queue"],
+  "expectedReviewTriggerCount": 1,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["8 to 6", "8-6"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": "weekend"
+    }
+  ]
+}

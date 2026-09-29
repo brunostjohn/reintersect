@@ -1,0 +1,188 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-granola-launch-evidence",
+  "referenceTime": "2026-08-13T22:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Desktop beta launch timing"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-ada",
+      "displayName": "Ada"
+    },
+    {
+      "memberId": "member-milo",
+      "displayName": "Milo"
+    },
+    {
+      "memberId": "member-sora",
+      "displayName": "Sora"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "beta-post",
+      "kind": "post",
+      "authorMemberId": "member-ada",
+      "parentMessageId": null,
+      "createdAt": "2026-08-13T20:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I've linked the desktop readiness review and field research debrief. I want a date before we keep polishing forever. "
+        },
+        {
+          "type": "reference",
+          "kind": "resource",
+          "referenceId": "granola:note:not_a6F3mP8rQ2vL9c"
+        },
+        {
+          "type": "text",
+          "text": " "
+        },
+        {
+          "type": "reference",
+          "kind": "resource",
+          "referenceId": "granola:note:not_b7G4nR9sT3wM2d"
+        }
+      ]
+    },
+    {
+      "messageId": "beta-risk",
+      "kind": "reply",
+      "authorMemberId": "member-milo",
+      "parentMessageId": "beta-post",
+      "createdAt": "2026-08-13T20:14:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I've read both notes. The field research concern is the part I would use to set our rollout gate."
+        }
+      ]
+    },
+    {
+      "messageId": "beta-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-sora",
+      "parentMessageId": "beta-risk",
+      "createdAt": "2026-08-13T20:29:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Stage it. Invite the existing design partners on September 3, 2026 at 9:00 AM PDT. Hold the public waitlist until restart recovery has been in that cohort for one week without another report."
+        }
+      ]
+    },
+    {
+      "messageId": "beta-owner-exact",
+      "kind": "reply",
+      "authorMemberId": "member-milo",
+      "parentMessageId": "beta-risk",
+      "createdAt": "2026-08-13T20:43:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "That works. I'll ship restart recovery by August 28, 2026 at 5:00 PM PDT so it gets a few days of internal use first."
+        }
+      ]
+    },
+    {
+      "messageId": "beta-owner-relative",
+      "kind": "reply",
+      "authorMemberId": "member-ada",
+      "parentMessageId": "beta-risk",
+      "createdAt": "2026-08-13T20:55:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Done. Design partners September 3, public waitlist after the clean week. I'll write the invite and support note this sprint."
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "kind": "resource",
+      "referenceId": "granola:note:not_a6F3mP8rQ2vL9c",
+      "label": "Desktop readiness review",
+      "emoji": null,
+      "provider": "granola",
+      "identifier": "not_a6F3mP8rQ2vL9c",
+      "url": "https://notes.granola.ai/d/not_a6F3mP8rQ2vL9c",
+      "contextLabel": "Meeting notes",
+      "objectKind": "note",
+      "state": null,
+      "linkedToPost": true,
+      "parts": [
+        {
+          "partId": "summary",
+          "kind": "summary",
+          "author": null,
+          "bot": true,
+          "url": "https://notes.granola.ai/d/not_a6F3mP8rQ2vL9c",
+          "text": "Desktop readiness review \u2014 August 13\n\nQA completed the current install cohort. The remaining crash occurs only when a user quits during the first sync: three occurrences in 1,400 installs. No other crash pattern was found in that cohort. The launch date will be decided in the product discussion.",
+          "truncated": false,
+          "createdAt": "2026-08-13T18:00:00.000Z"
+        },
+        {
+          "partId": "transcript",
+          "kind": "transcript",
+          "author": null,
+          "bot": false,
+          "url": "https://notes.granola.ai/d/not_a6F3mP8rQ2vL9c",
+          "text": "00:04 Devon (QA consultant): Before we get into the install-cohort report, desktop auto-update is stable now. The update path is no longer an open readiness issue.\n00:18 Jules (release coordinator): Good. The cohort counts are in the written summary; this call does not set the beta date.",
+          "truncated": false,
+          "createdAt": "2026-08-13T18:00:00.000Z"
+        }
+      ],
+      "coverage": "complete",
+      "omittedKinds": [],
+      "capturedAt": "2026-08-13T19:45:00.000Z",
+      "unavailableReason": null
+    },
+    {
+      "kind": "resource",
+      "referenceId": "granola:note:not_b7G4nR9sT3wM2d",
+      "label": "Desktop field research debrief",
+      "emoji": null,
+      "provider": "granola",
+      "identifier": "not_b7G4nR9sT3wM2d",
+      "url": "https://notes.granola.ai/d/not_b7G4nR9sT3wM2d",
+      "contextLabel": "Meeting notes",
+      "objectKind": "note",
+      "state": null,
+      "linkedToPost": true,
+      "parts": [
+        {
+          "partId": "summary",
+          "kind": "summary",
+          "author": null,
+          "bot": true,
+          "url": "https://notes.granola.ai/d/not_b7G4nR9sT3wM2d",
+          "text": "Desktop field research debrief \u2014 August 13\n\nReviewed the onboarding interviews with the research contractor. The excerpt below records the research concern for the product team to weigh. Invitations and release timing remain with that team.",
+          "truncated": false,
+          "createdAt": "2026-08-13T19:00:00.000Z"
+        },
+        {
+          "partId": "transcript",
+          "kind": "transcript",
+          "author": null,
+          "bot": false,
+          "url": "https://notes.granola.ai/d/not_b7G4nR9sT3wM2d",
+          "text": "00:12 Tessa (research contractor): First sync is the worst possible moment to lose trust. People cannot tell whether their content is safe yet, so recovery on restart is needed before broad beta.\n00:31 Tessa: I will send the session recordings to the research archive this afternoon.\n00:38 Jules (facilitator): We will bring the rollout question back to the product discussion.",
+          "truncated": false,
+          "createdAt": "2026-08-13T19:00:00.000Z"
+        }
+      ],
+      "coverage": "complete",
+      "omittedKinds": [],
+      "capturedAt": "2026-08-13T19:45:00.000Z",
+      "unavailableReason": null
+    }
+  ]
+}

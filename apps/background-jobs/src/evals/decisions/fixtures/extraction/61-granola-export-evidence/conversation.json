@@ -1,0 +1,210 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-granola-export-evidence",
+  "referenceTime": "2026-08-14T18:00:00.000Z",
+  "timezone": "UTC",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Export timeouts on large workspaces"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-priya",
+      "displayName": "Priya"
+    },
+    {
+      "memberId": "member-jonas",
+      "displayName": "Jonas"
+    },
+    {
+      "memberId": "member-mel",
+      "displayName": "Mel"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "export-post",
+      "kind": "post",
+      "authorMemberId": "member-priya",
+      "parentMessageId": null,
+      "createdAt": "2026-08-14T15:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The support triage has the latest export failures. We need to settle how large exports should work so they finish on large workspaces. "
+        },
+        {
+          "type": "reference",
+          "kind": "resource",
+          "referenceId": "granola:note:not_c8H5pS2tV4xN3e"
+        }
+      ]
+    },
+    {
+      "messageId": "export-vendor-aside",
+      "kind": "reply",
+      "authorMemberId": "member-jonas",
+      "parentMessageId": "export-post",
+      "createdAt": "2026-08-14T15:10:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I've linked the technical review with the implementation history and our data-handling boundary. The platform team's hosted service is background, not a proposal for us. "
+        },
+        {
+          "type": "reference",
+          "kind": "resource",
+          "referenceId": "granola:note:not_d9J6qT3vW5yP4f"
+        }
+      ]
+    },
+    {
+      "messageId": "export-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "export-post",
+      "createdAt": "2026-08-14T15:25:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Proposal: stream large exports as chunked CSV instead of building the whole file up front. Each chunk stays small, and the client just keeps appending."
+        }
+      ]
+    },
+    {
+      "messageId": "export-agreement",
+      "kind": "reply",
+      "authorMemberId": "member-mel",
+      "parentMessageId": "export-proposal",
+      "createdAt": "2026-08-14T15:40:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Chunked streaming works for me. I read the technical review; given that history, let's reject building the whole file in memory and use the streaming proposal."
+        }
+      ]
+    },
+    {
+      "messageId": "export-commitment",
+      "kind": "reply",
+      "authorMemberId": "member-jonas",
+      "parentMessageId": "export-proposal",
+      "createdAt": "2026-08-14T15:55:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sounds settled then. I'll prototype the chunked streaming path this week and post numbers from the biggest workspace."
+        }
+      ]
+    },
+    {
+      "messageId": "export-comms-request",
+      "kind": "reply",
+      "authorMemberId": "member-priya",
+      "parentMessageId": "export-post",
+      "createdAt": "2026-08-14T16:10:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Great. Mel, could you own the support comms once this ships?"
+        }
+      ]
+    },
+    {
+      "messageId": "export-dangling",
+      "kind": "reply",
+      "authorMemberId": "member-mel",
+      "parentMessageId": "export-post",
+      "createdAt": "2026-08-14T16:25:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "One more thing while we're in here: someone should eventually delete the old export cron, it's been dead code since March."
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "kind": "resource",
+      "referenceId": "granola:note:not_c8H5pS2tV4xN3e",
+      "label": "Export support triage",
+      "emoji": null,
+      "provider": "granola",
+      "identifier": "not_c8H5pS2tV4xN3e",
+      "url": "https://notes.granola.ai/d/not_c8H5pS2tV4xN3e",
+      "contextLabel": "Meeting notes",
+      "objectKind": "note",
+      "state": null,
+      "linkedToPost": true,
+      "parts": [
+        {
+          "partId": "summary",
+          "kind": "summary",
+          "author": null,
+          "bot": true,
+          "url": "https://notes.granola.ai/d/not_c8H5pS2tV4xN3e",
+          "text": "Export support triage \u2014 August 14\n\nThis is the third support ticket this week about exports dying on big workspaces. Anything over about 50,000 rows never finishes. The support team collected the affected workspace examples for the engineering discussion.",
+          "truncated": false,
+          "createdAt": "2026-08-14T13:00:00.000Z"
+        },
+        {
+          "partId": "transcript",
+          "kind": "transcript",
+          "author": null,
+          "bot": false,
+          "url": "https://notes.granola.ai/d/not_c8H5pS2tV4xN3e",
+          "text": "00:08 Nadia (support contractor): The ticket count and row sizes are in the summary. I have checked the examples with support.\n00:22 Nadia: Please ask Mel about support comms in the product thread; these notes do not record an acceptance from Mel.",
+          "truncated": false,
+          "createdAt": "2026-08-14T13:00:00.000Z"
+        }
+      ],
+      "coverage": "complete",
+      "omittedKinds": [],
+      "capturedAt": "2026-08-14T14:45:00.000Z",
+      "unavailableReason": null
+    },
+    {
+      "kind": "resource",
+      "referenceId": "granola:note:not_d9J6qT3vW5yP4f",
+      "label": "Export technical review",
+      "emoji": null,
+      "provider": "granola",
+      "identifier": "not_d9J6qT3vW5yP4f",
+      "url": "https://notes.granola.ai/d/not_d9J6qT3vW5yP4f",
+      "contextLabel": "Meeting notes",
+      "objectKind": "note",
+      "state": null,
+      "linkedToPost": true,
+      "parts": [
+        {
+          "partId": "summary",
+          "kind": "summary",
+          "author": null,
+          "bot": true,
+          "url": "https://notes.granola.ai/d/not_d9J6qT3vW5yP4f",
+          "text": "Export technical review \u2014 August 14\n\nWorkspace data cannot leave the VPC. A hosted export service is therefore outside the allowed solution space for this product. The platform team bought such a service last quarter under different data-handling rules; that history is background, not a proposed option here. The transcript records what the earlier internal implementation did.",
+          "truncated": false,
+          "createdAt": "2026-08-14T14:00:00.000Z"
+        },
+        {
+          "partId": "transcript",
+          "kind": "transcript",
+          "author": null,
+          "bot": false,
+          "url": "https://notes.granola.ai/d/not_d9J6qT3vW5yP4f",
+          "text": "00:16 Rafi (infrastructure consultant): Building the whole export file in memory was what we tried originally. It fell over on exactly the large workspaces in this support batch.\n00:33 Morgan (meeting facilitator): That is the implementation history we needed for the product team.\n00:40 Rafi: I will add the heap traces to the debrief appendix after this call.",
+          "truncated": false,
+          "createdAt": "2026-08-14T14:00:00.000Z"
+        }
+      ],
+      "coverage": "complete",
+      "omittedKinds": [],
+      "capturedAt": "2026-08-14T14:45:00.000Z",
+      "unavailableReason": null
+    }
+  ]
+}

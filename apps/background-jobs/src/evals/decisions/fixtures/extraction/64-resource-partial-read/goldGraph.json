@@ -1,0 +1,69 @@
+{
+  "decision": {
+    "statement": "Use queued audit exports with downloadable CSV files available for 24 hours, replacing the streaming-response plan.",
+    "sourceMessageIds": ["export-queue", "export-choice"],
+    "contributorMemberIds": ["member-dev", "member-nora"],
+    "evidenceKeys": ["consideration-browser-session", "claim-expired-export-sessions"],
+    "goalKeys": ["goal-export-without-open-tab"]
+  },
+  "goals": [
+    {
+      "key": "goal-export-without-open-tab",
+      "statement": "Let administrators collect an audit export without keeping a browser tab open.",
+      "sourceMessageIds": ["export-post"],
+      "contributorMemberIds": ["member-nora"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "consideration-browser-session",
+      "statement": "Adding a progress indicator to a streaming response still makes the export depend on leaving the browser session running.",
+      "sourceMessageIds": ["export-queue", "export-choice"],
+      "contributorMemberIds": ["member-dev", "member-nora"]
+    },
+    {
+      "key": "claim-expired-export-sessions",
+      "statement": "At Westhaven, six of eight administrators retried large audit exports after browser sessions expired, with each retry creating a duplicate export request; they normally collect finished files the following morning.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "resourceSources": [
+        {
+          "referenceId": "granola:note:not_9f3a72d8",
+          "partId": "summary"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-streaming-progress",
+      "statement": "Keep the streaming export response and add a progress indicator.",
+      "sourceMessageIds": ["export-stream", "export-choice"],
+      "contributorMemberIds": ["member-maya", "member-nora"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["consideration-browser-session"]
+    },
+    {
+      "key": "option-queued-csv",
+      "statement": "Queue audit export generation and make a downloadable CSV available for 24 hours.",
+      "sourceMessageIds": ["export-queue", "export-choice"],
+      "contributorMemberIds": ["member-dev", "member-nora"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-queued-export",
+      "statement": "Implement queued CSV generation and the 24-hour download link.",
+      "ownerMemberId": "member-dev",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["export-owner"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

@@ -1,0 +1,38 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["queued", "CSV", "24"],
+  "requiredEvidenceIncludes": [],
+  "requiredResourceEvidence": [],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-dev",
+      "statementIncludes": ["queued CSV", "CSV generation"]
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": [
+    "Westhaven",
+    "six of eight",
+    "6 of 8",
+    "six out of eight",
+    "6 out of 8",
+    "duplicate export",
+    "following morning",
+    "75%"
+  ],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["streaming", "progress indicator"],
+      "dispositionReasonIncludes": ["session", "browser"]
+    },
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["queue", "queued"]
+    }
+  ]
+}

@@ -1,0 +1,135 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-granola-sync-cursor-resource-evidence",
+  "referenceTime": "2026-09-24T19:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "resolution": {
+    "resolverMemberId": "member-maya",
+    "mode": "resolve"
+  },
+  "title": [
+    {
+      "type": "text",
+      "text": "Granola sync fails on the second page"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-maya",
+      "displayName": "Maya"
+    },
+    {
+      "memberId": "member-theo",
+      "displayName": "Theo"
+    },
+    {
+      "memberId": "member-june",
+      "displayName": "June"
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "linear:issue:REI-482",
+      "kind": "resource",
+      "label": "REI-482 · Granola sync fails on the second page",
+      "emoji": null,
+      "provider": "linear",
+      "identifier": "REI-482",
+      "url": "https://linear.app/reintersect/issue/REI-482/granola-sync-fails-on-the-second-page",
+      "contextLabel": "Linear issue",
+      "objectKind": "issue",
+      "state": "In Progress",
+      "linkedToPost": true,
+      "parts": [
+        {
+          "partId": "body",
+          "kind": "body",
+          "author": "Morgan Lee",
+          "url": "https://linear.app/reintersect/issue/REI-482/granola-sync-fails-on-the-second-page",
+          "text": "The whole-workspace Granola import stops after the first page of notes. The second page request returns a 401 even though the key is valid. Only workspaces with more than fifty notes are affected.",
+          "truncated": false,
+          "createdAt": "2026-09-22T15:00:00.000Z",
+          "bot": false
+        },
+        {
+          "partId": "comment:c-1",
+          "kind": "comment",
+          "author": "Dana Whitfield",
+          "url": "https://linear.app/reintersect/issue/REI-482/granola-sync-fails-on-the-second-page#comment-c-1",
+          "text": "Root cause: the page cursor token expires ninety seconds after it is issued, and our import takes longer than that on big workspaces, so the second page is requested with a dead cursor and Granola answers 401.",
+          "truncated": false,
+          "createdAt": "2026-09-23T09:10:00.000Z",
+          "bot": false
+        }
+      ],
+      "coverage": "complete",
+      "omittedKinds": [],
+      "capturedAt": "2026-09-24T19:00:00.000Z",
+      "unavailableReason": null
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "sync-cursor-post",
+      "kind": "post",
+      "authorMemberId": "member-maya",
+      "parentMessageId": null,
+      "createdAt": "2026-09-24T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The Granola import keeps dying on big workspaces, tracked in "
+        },
+        {
+          "type": "reference",
+          "kind": "resource",
+          "referenceId": "linear:issue:REI-482"
+        },
+        {
+          "type": "text",
+          "text": ". Do we retry each page with a fresh cursor, or drop paging and only import the newest fifty notes?"
+        }
+      ]
+    },
+    {
+      "messageId": "sync-cursor-theo",
+      "kind": "reply",
+      "authorMemberId": "member-theo",
+      "parentMessageId": "sync-cursor-post",
+      "createdAt": "2026-09-24T16:20:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Dana's comment on the issue explains the timing. We should request a fresh cursor before every page instead of reusing one. Dropping paging would silently lose older notes."
+        }
+      ]
+    },
+    {
+      "messageId": "sync-cursor-june",
+      "kind": "reply",
+      "authorMemberId": "member-june",
+      "parentMessageId": "sync-cursor-theo",
+      "createdAt": "2026-09-24T16:35:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed, fresh cursor per page. Only importing the newest fifty is a no for me because search needs the history."
+        }
+      ]
+    },
+    {
+      "messageId": "sync-cursor-close",
+      "kind": "reply",
+      "authorMemberId": "member-maya",
+      "parentMessageId": "sync-cursor-theo",
+      "createdAt": "2026-09-24T16:50:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sounds good. Fresh cursor per page it is; I'll take the fix."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,130 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-resource-partial-read",
+  "referenceTime": "2026-09-24T18:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "October audit export workflow"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-nora",
+      "displayName": "Nora Ellis"
+    },
+    {
+      "memberId": "member-dev",
+      "displayName": "Dev Shah"
+    },
+    {
+      "memberId": "member-maya",
+      "displayName": "Maya Chen"
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "granola:note:not_9f3a72d8",
+      "kind": "resource",
+      "label": "Operations workflow session",
+      "emoji": null,
+      "provider": "granola",
+      "identifier": "not_9f3a72d8",
+      "url": "https://notes.granola.ai/t/9f3a72d8",
+      "contextLabel": null,
+      "objectKind": "note",
+      "state": null,
+      "linkedToPost": true,
+      "parts": [
+        {
+          "partId": "summary",
+          "kind": "summary",
+          "author": "Camila Soto",
+          "bot": false,
+          "url": "https://notes.granola.ai/t/9f3a72d8",
+          "text": "Westhaven operations workflow session: six of eight administrators retried large audit exports after their browser sessions expired. Every retry created a duplicate export request. They normally collect the finished files the following morning. Detailed interview turns were recorded separately.",
+          "truncated": false,
+          "createdAt": "2026-09-21T19:00:00.000Z"
+        }
+      ],
+      "coverage": "partial",
+      "omittedKinds": ["transcript"],
+      "capturedAt": "2026-09-24T18:00:00.000Z",
+      "unavailableReason": null
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "export-post",
+      "kind": "post",
+      "authorMemberId": "member-nora",
+      "parentMessageId": null,
+      "createdAt": "2026-09-24T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We need to settle audit exports for October. I attached the operations workflow session for context. Admins should be able to collect an export without keeping a browser tab open."
+        },
+        {
+          "type": "reference",
+          "kind": "resource",
+          "referenceId": "granola:note:not_9f3a72d8"
+        }
+      ]
+    },
+    {
+      "messageId": "export-stream",
+      "kind": "reply",
+      "authorMemberId": "member-maya",
+      "parentMessageId": "export-post",
+      "createdAt": "2026-09-24T16:09:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We could keep the streaming response and add a progress indicator. That is the smallest change to the current endpoint."
+        }
+      ]
+    },
+    {
+      "messageId": "export-queue",
+      "kind": "reply",
+      "authorMemberId": "member-dev",
+      "parentMessageId": "export-post",
+      "createdAt": "2026-09-24T16:20:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I would queue the audit export and make a downloadable CSV available for 24 hours. A progress indicator still makes the browser session own the work. Let the job finish independently."
+        }
+      ]
+    },
+    {
+      "messageId": "export-choice",
+      "kind": "reply",
+      "authorMemberId": "member-nora",
+      "parentMessageId": "export-queue",
+      "createdAt": "2026-09-24T16:33:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed, choose queued audit exports with downloadable CSVs retained for 24 hours. Drop the streaming-response change; it still depends on leaving the session running."
+        }
+      ]
+    },
+    {
+      "messageId": "export-owner",
+      "kind": "reply",
+      "authorMemberId": "member-dev",
+      "parentMessageId": "export-queue",
+      "createdAt": "2026-09-24T16:39:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I will implement queued CSV generation and the 24-hour download link."
+        }
+      ]
+    }
+  ]
+}

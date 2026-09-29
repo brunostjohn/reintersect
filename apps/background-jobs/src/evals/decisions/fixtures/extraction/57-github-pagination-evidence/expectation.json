@@ -1,0 +1,59 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [
+    "raw",
+    ["final-row id", "last-row id", "final row id", "last row id"],
+    "authorized"
+  ],
+  "requiredEvidenceIncludes": ["authorized"],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-nadia",
+      "statementIncludes": "contract",
+      "dueText": null
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "raw"
+    },
+    {
+      "disposition": ["rejected", "superseded"],
+      "statementIncludes": "envelope",
+      "dispositionReasonIncludes": ["key rotation", "versioning", "already scopes", "authorized"]
+    }
+  ],
+  "requiredResourceEvidence": [
+    {
+      "statementIncludes": "authorized",
+      "referenceId": "github:pr:fixture-lab/public-api#42",
+      "partId": "body"
+    },
+    {
+      "statementIncludes": ["invalid-cursor", "invalid cursor"],
+      "referenceId": "github:pr:fixture-lab/public-api#42",
+      "partId": "comment:411"
+    },
+    {
+      "statementIncludes": ["guessable", "guessed"],
+      "referenceId": "github:pr:fixture-lab/public-api#42",
+      "partId": "comment:411"
+    },
+    {
+      "statementIncludes": "key rotation",
+      "referenceId": "github:pr:fixture-lab/public-api#42",
+      "partId": "comment:412"
+    },
+    {
+      "statementIncludes": "versioning",
+      "referenceId": "github:pr:fixture-lab/public-api#42",
+      "partId": "comment:412"
+    }
+  ]
+}

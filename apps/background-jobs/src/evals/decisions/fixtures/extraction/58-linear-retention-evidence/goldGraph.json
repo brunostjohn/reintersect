@@ -1,0 +1,104 @@
+{
+  "decision": {
+    "statement": "Hard-delete soft-deleted posts after 90 days using a nightly retention job.",
+    "sourceMessageIds": ["retention-post", "retention-backup", "retention-approve"],
+    "contributorMemberIds": ["member-dana", "member-owen", "member-mia"],
+    "evidenceKeys": ["claim-backup-window", "claim-gdpr-erasure"],
+    "goalKeys": ["goal-end-manual-erasure-surgery"]
+  },
+  "goals": [
+    {
+      "key": "goal-end-manual-erasure-surgery",
+      "statement": "Stop handling GDPR erasure requests through manual database surgery caused by keeping soft-deleted posts forever.",
+      "sourceMessageIds": ["retention-post"],
+      "contributorMemberIds": ["member-dana"],
+      "successCriteria": null,
+      "resourceSources": [
+        {
+          "referenceId": "linear:issue:OPS-214",
+          "partId": "body"
+        }
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-retention-job",
+      "name": "nightly retention job",
+      "kind": "system",
+      "sourceMessageIds": ["retention-post", "retention-backup"]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-kept-forever",
+      "statement": "Legal flagged that soft-deleted posts are kept forever.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "resourceSources": [
+        {
+          "referenceId": "linear:issue:OPS-214",
+          "partId": "body"
+        }
+      ]
+    },
+    {
+      "key": "claim-gdpr-erasure",
+      "statement": "Every GDPR erasure request turns into manual DB surgery, and four have been done this quarter.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "resourceSources": [
+        {
+          "referenceId": "linear:issue:OPS-214",
+          "partId": "body"
+        }
+      ]
+    },
+    {
+      "key": "claim-backup-window",
+      "statement": "90 days lines up with the backup retention window, so a hard delete cannot outlive the backups.",
+      "sourceMessageIds": ["retention-backup"],
+      "contributorMemberIds": ["member-owen"]
+    },
+    {
+      "key": "claim-restore-depth",
+      "statement": "The longest restore ever done reached 12 days back.",
+      "sourceMessageIds": ["retention-backup"],
+      "contributorMemberIds": ["member-owen"]
+    },
+    {
+      "key": "requirement-retention-delivery-date",
+      "statement": "The retention issue requests that the retention job ship by March 3, 2026.",
+      "sourceMessageIds": [],
+      "resourceSources": [
+        {
+          "referenceId": "linear:issue:OPS-214",
+          "partId": "comment:791c0903-07c6-4c8e-92cf-93762673599a"
+        }
+      ],
+      "contributorMemberIds": []
+    }
+  ],
+  "options": [
+    {
+      "key": "option-90-day-hard-delete",
+      "statement": "Hard-delete soft-deleted posts after 90 days with a nightly retention job.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["retention-post", "retention-approve"],
+      "contributorMemberIds": ["member-dana", "member-mia"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-retention-job",
+      "statement": "build the nightly retention job that hard-deletes soft-deleted posts after 90 days",
+      "ownerMemberId": "member-owen",
+      "ownershipKind": "self_committed",
+      "dueText": "by March 3",
+      "ownershipSourceMessageIds": ["retention-backup"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

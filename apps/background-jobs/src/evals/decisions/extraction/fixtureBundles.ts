@@ -79,6 +79,60 @@ const readDecisionEvalFixture = Effect.fn("evals.decisions.extraction.readFixtur
     onFalse: () => Effect.succeed(null),
     onTrue: () => readJsonFixture(goldGraphPath, GoldDecisionGraphSchema),
   });
+  const goldNodes =
+    goldGraph === null
+      ? []
+      : [
+          goldGraph.decision,
+          ...goldGraph.goals,
+          ...goldGraph.entities,
+          ...goldGraph.evidence,
+          ...goldGraph.options,
+          ...goldGraph.reviewTriggers,
+          ...goldGraph.unresolvedQuestions,
+        ];
+  const resourceSources = [
+    ...(expectation.requiredResourceEvidence ?? []),
+    ...Array.flatMap(goldNodes, (node) => node.resourceSources ?? []),
+  ];
+
+  if (
+    Array.some(
+      resourceSources,
+      (source) =>
+        !Array.some(
+          conversation.references ?? [],
+          (reference) =>
+            reference.kind === "resource" &&
+            reference.referenceId === source.referenceId &&
+            Array.some(
+              reference.parts,
+              (part) => part.partId === source.partId && part.text.trim().length > 0,
+            ),
+        ),
+    )
+  ) {
+    return yield* new EvalCorpusError({
+      message: `${name}: resource source does not resolve captured material`,
+    });
+  }
+
+  const messageSources = [
+    ...Array.flatMap(goldNodes, (node) => node.sourceMessageIds),
+    ...Array.flatMap(goldGraph?.actionItems ?? [], (node) => node.ownershipSourceMessageIds),
+  ];
+
+  if (
+    Array.some(
+      messageSources,
+      (messageId) =>
+        !Array.some(conversation.messages, (message) => message.messageId === messageId),
+    )
+  ) {
+    return yield* new EvalCorpusError({
+      message: `${name}: gold message source does not resolve a conversation message`,
+    });
+  }
 
   return {
     name,

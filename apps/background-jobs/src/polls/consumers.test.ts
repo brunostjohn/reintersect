@@ -1,7 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { AnalyticsService, CurrentUser, PosthogService } from "@reintersect/effect/services";
+import {
+  AnalyticsService,
+  CurrentUser,
+  DecisionSourceMaterial,
+  PosthogService,
+} from "@reintersect/effect/services";
 import { Effect, Layer, Option } from "effect";
 import { vi } from "vitest";
 import { GetConversationLive } from "#ai/tools/getConversation";
@@ -73,6 +78,10 @@ const fixture = () => {
   const layer = Layer.mergeAll(
     Layer.succeed(CurrentUser, { memberId: "member-1", orgId: "org-1", userId: "user-1" }),
     MemorySchedulingNoop,
+    Layer.succeed(
+      DecisionSourceMaterial,
+      DecisionSourceMaterial.make({ read: () => Effect.die("Unexpected material read") }),
+    ),
     Layer.succeed(AnalyticsService, {
       forSubject: () => ({ capture: () => Effect.void }),
     } as never),

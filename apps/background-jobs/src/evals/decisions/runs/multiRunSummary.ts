@@ -110,7 +110,15 @@ export const summarizeGradedRuns = (gradedRuns: readonly JudgedRun[]) =>
             return [key, Math.max(...values) - Math.min(...values)];
           }),
         ),
-        perRun: gradedRuns,
+        perRun: Array.map(gradedRuns, (run) => ({
+          run: run.run,
+          ...Object.fromEntries(Array.map(numericMetricKeys(run), (key) => [key, run[key]])),
+          judgeModel: run.judgeModel,
+          judgePromptVersion: run.judgePromptVersion,
+          judgeReasoningEffort: run.judgeReasoningEffort,
+          judgeUsage: run.judgeUsage,
+          integrity: run.integrity,
+        })),
       };
     }),
     Option.getOrNull,
@@ -202,6 +210,7 @@ export const summarizeExtractionCorpusRuns = (
     },
     runSummaries,
     fixtures,
+    extractionRuns: corpusRuns,
     results: pipe(
       Array.last(corpusRuns),
       Option.map((corpus) => corpus.results),

@@ -1,11 +1,11 @@
 {
   "expectedOutcome": "decided",
-  "decisionIncludes": ["precompute", ["tax", "quote"]],
+  "decisionIncludes": [["precompute", "precomputation"], ["tax", "quote"]],
   "requiredEvidenceIncludes": [["1.9s", "1.9"], ["tax", "quote"]],
   "requiredActionItems": [
     {
       "ownerMemberId": "member-tomas",
-      "statementIncludes": ["cart update", "cart change", "precompute"],
+      "statementIncludes": ["cart update", "cart change", "precompute", "precomputation"],
       "dueText": null
     }
   ],
@@ -17,7 +17,7 @@
   "requiredOptions": [
     {
       "disposition": "chosen",
-      "statementIncludes": "precompute"
+      "statementIncludes": ["precompute", "precomputation"]
     },
     {
       "disposition": "rejected",

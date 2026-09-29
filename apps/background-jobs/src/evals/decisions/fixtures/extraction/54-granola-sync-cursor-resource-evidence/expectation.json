@@ -1,0 +1,39 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["cursor"],
+  "requiredEvidenceIncludes": [["ninety seconds", "90 seconds"]],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-maya",
+      "ownershipKind": "self_committed",
+      "statementIncludes": ["fix"]
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["fresh cursor"]
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["fifty", "50"]
+    }
+  ],
+  "requiredResourceEvidence": [
+    {
+      "statementIncludes": ["ninety seconds", "90 seconds"],
+      "referenceId": "linear:issue:REI-482",
+      "partId": "comment:c-1"
+    },
+    {
+      "statementIncludes": "401",
+      "referenceId": "linear:issue:REI-482",
+      "partId": "body"
+    }
+  ]
+}

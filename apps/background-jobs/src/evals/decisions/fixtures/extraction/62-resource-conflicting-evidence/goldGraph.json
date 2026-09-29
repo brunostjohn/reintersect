@@ -1,0 +1,83 @@
+{
+  "decision": {
+    "statement": "Serialize callback application through a per-account queue in the worker while keeping concurrency across accounts.",
+    "sourceMessageIds": ["relay-proposal", "relay-acceptance", "relay-verification"],
+    "contributorMemberIds": ["member-ian", "member-lena", "member-rhea"],
+    "evidenceKeys": ["claim-field-replay", "claim-checklist-harness"],
+    "goalKeys": ["goal-consistent-account-history"]
+  },
+  "goals": [
+    {
+      "key": "goal-consistent-account-history",
+      "statement": "Keep account history consistent without making unrelated accounts wait for each other.",
+      "sourceMessageIds": ["relay-post"],
+      "contributorMemberIds": ["member-ian"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "claim-checklist-harness",
+      "statement": "The green GitHub checklist used a serialized mock transport that awaited each handler before delivering another callback, so its 40 passing batches did not test overlapping handlers or establish stock-transport write ordering.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "resourceSources": [
+        {
+          "referenceId": "github:issue:harbor-demo/relay#314",
+          "partId": "comment:8821"
+        }
+      ]
+    },
+    {
+      "key": "claim-field-replay",
+      "statement": "The later relay 3.8 field replay completed update writes before create writes in 27 of 500 batches inside the parallel worker, although the create callback arrived first in every batch.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "resourceSources": [
+        {
+          "referenceId": "linear:issue:PLAT-482",
+          "partId": "comment:742"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-provider-ordering",
+      "statement": "Keep the parallel callback workers and rely on the provider to preserve account order.",
+      "sourceMessageIds": ["relay-first-plan", "relay-reading", "relay-acceptance"],
+      "contributorMemberIds": ["member-lena", "member-rhea"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["claim-checklist-harness", "claim-field-replay"]
+    },
+    {
+      "key": "option-account-queue",
+      "statement": "Serialize callback application per account and keep concurrency across accounts.",
+      "sourceMessageIds": ["relay-proposal", "relay-acceptance", "relay-verification"],
+      "contributorMemberIds": ["member-ian", "member-lena", "member-rhea"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-account-queue",
+      "statement": "Implement the per-account queue in the callback worker.",
+      "ownerMemberId": "member-lena",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["relay-acceptance"]
+    },
+    {
+      "key": "action-replay",
+      "statement": "Rerun the Linear reproduction against the queued worker.",
+      "ownerMemberId": "member-rhea",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["relay-verification"]
+    }
+  ],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

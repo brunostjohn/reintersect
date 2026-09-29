@@ -1,0 +1,47 @@
+{
+  "decision": {
+    "statement": "Import only the newest two hundred notes on a workspace's first sync and backfill the remaining notes overnight.",
+    "sourceMessageIds": ["newest-notes-post", "newest-notes-theo", "newest-notes-close"],
+    "contributorMemberIds": ["member-maya", "member-theo"],
+    "evidenceKeys": ["metric-import-eleven-minutes"],
+    "goalKeys": ["goal-search-complete"]
+  },
+  "goals": [
+    {
+      "key": "goal-search-complete",
+      "statement": "Keep search complete while making first sync fast.",
+      "sourceMessageIds": ["newest-notes-theo"],
+      "contributorMemberIds": ["member-theo"],
+      "successCriteria": null
+    }
+  ],
+  "entities": [],
+  "evidence": [
+    {
+      "key": "metric-import-eleven-minutes",
+      "statement": "Importing a workspace with two thousand notes takes eleven minutes and blocks the worker.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "kind": "metric",
+      "resourceSources": [
+        {
+          "referenceId": "linear:issue:REI-483",
+          "partId": "body"
+        }
+      ]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-newest-two-hundred",
+      "statement": "Import only the newest two hundred notes on first sync and backfill the rest overnight.",
+      "disposition": "chosen",
+      "sourceMessageIds": ["newest-notes-post", "newest-notes-theo", "newest-notes-close"],
+      "contributorMemberIds": ["member-maya", "member-theo"],
+      "reasonEvidenceKeys": []
+    }
+  ],
+  "actionItems": [],
+  "reviewTriggers": [],
+  "unresolvedQuestions": []
+}

@@ -1,0 +1,167 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-github-pagination-evidence",
+  "referenceTime": "2026-08-12T20:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": "pagination-later-proposal",
+  "resolution": {
+    "resolverMemberId": "member-nadia",
+    "mode": "reply_and_resolve"
+  },
+  "title": [
+    {
+      "type": "text",
+      "text": "Public API pagination cursor"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-nadia",
+      "displayName": "Nadia"
+    },
+    {
+      "memberId": "member-eli",
+      "displayName": "Eli"
+    },
+    {
+      "memberId": "member-jules",
+      "displayName": "Jules"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "pagination-post",
+      "kind": "post",
+      "authorMemberId": "member-nadia",
+      "parentMessageId": null,
+      "createdAt": "2026-08-12T18:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We need to lock the v1 list cursor. My first pass signs a JSON envelope with the row id, sort value, and workspace id. It prevents clients from changing any part of the cursor."
+        }
+      ]
+    },
+    {
+      "messageId": "pagination-pushback",
+      "kind": "reply",
+      "authorMemberId": "member-eli",
+      "parentMessageId": "pagination-post",
+      "createdAt": "2026-08-12T18:14:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I recommend a raw final-row id instead. The implementation and review notes are linked here; use those lookup rules. "
+        },
+        {
+          "type": "reference",
+          "kind": "resource",
+          "referenceId": "github:pr:fixture-lab/public-api#42"
+        }
+      ]
+    },
+    {
+      "messageId": "pagination-risk",
+      "kind": "reply",
+      "authorMemberId": "member-jules",
+      "parentMessageId": "pagination-pushback",
+      "createdAt": "2026-08-12T18:31:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I want the cross-workspace behavior checked before we settle this."
+        }
+      ]
+    },
+    {
+      "messageId": "pagination-clarification",
+      "kind": "reply",
+      "authorMemberId": "member-eli",
+      "parentMessageId": "pagination-pushback",
+      "createdAt": "2026-08-12T18:42:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The review addresses that concern. I'm comfortable using the lookup and error handling documented there."
+        }
+      ]
+    },
+    {
+      "messageId": "pagination-later-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-nadia",
+      "parentMessageId": "pagination-pushback",
+      "createdAt": "2026-08-12T18:55:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Okay, drop the envelope. Adopt the raw final-row id and the lookup and invalid-id behavior from the linked PR. I'll update the contract and examples."
+        }
+      ]
+    },
+    {
+      "messageId": "pagination-acceptance",
+      "kind": "reply",
+      "authorMemberId": "member-jules",
+      "parentMessageId": "pagination-pushback",
+      "createdAt": "2026-08-12T19:03:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "That answers my leak concern. Ship it that way."
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "github:pr:fixture-lab/public-api#42",
+      "kind": "resource",
+      "label": "List endpoint review",
+      "emoji": null,
+      "provider": "github",
+      "identifier": "fixture-lab/public-api#42",
+      "url": "https://github.com/fixture-lab/public-api/pull/42",
+      "contextLabel": "fixture-lab/public-api",
+      "objectKind": "pull_request",
+      "state": "open",
+      "linkedToPost": false,
+      "parts": [
+        {
+          "partId": "body",
+          "kind": "body",
+          "author": "fixture-api-maintainer",
+          "bot": false,
+          "url": "https://github.com/fixture-lab/public-api/pull/42",
+          "text": "List endpoint review\n\nThe endpoint already scopes the cursor lookup to the caller's authorized collection. A raw final-row id is sufficient if the server resolves it inside the same authorized, filtered, and sorted query. The cursor identifies the resume position; permissions still come from the caller.",
+          "truncated": false,
+          "createdAt": "2026-08-12T17:05:00.000Z"
+        },
+        {
+          "partId": "comment:411",
+          "kind": "comment",
+          "author": "fixture-security-reviewer",
+          "bot": false,
+          "url": "https://github.com/fixture-lab/public-api/pull/42#issuecomment-411",
+          "text": "Security review: raw ids are guessable, which raised the concern that a cursor might reveal whether another workspace has a document with that id. The lookup handles missing and out-of-scope ids through the same normal invalid-cursor response. That prevents this existence leak: the id tells the server where to resume, not what the caller can read.",
+          "truncated": false,
+          "createdAt": "2026-08-12T17:24:00.000Z"
+        },
+        {
+          "partId": "comment:412",
+          "kind": "comment",
+          "author": "fixture-api-maintainer",
+          "bot": false,
+          "url": "https://github.com/fixture-lab/public-api/pull/42#issuecomment-412",
+          "text": "Implementation cost: signing the JSON envelope introduces key rotation and versioning work before anyone has used the API. Those costs do not remove the need for the authorized collection lookup described in the PR body.",
+          "truncated": false,
+          "createdAt": "2026-08-12T17:39:00.000Z"
+        }
+      ],
+      "coverage": "complete",
+      "omittedKinds": [],
+      "capturedAt": "2026-08-12T20:00:00.000Z",
+      "unavailableReason": null
+    }
+  ]
+}

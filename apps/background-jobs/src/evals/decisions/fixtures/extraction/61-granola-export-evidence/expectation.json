@@ -1,0 +1,61 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["chunk", "chunked"]],
+  "requiredEvidenceIncludes": [
+    ["support ticket", "never finishes", "50000"],
+    ["VPC", "virtual private cloud"]
+  ],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-jonas",
+      "statementIncludes": ["prototype", "chunked streaming"],
+      "dueText": "this week"
+    }
+  ],
+  "forbiddenActionIncludes": ["cron", "support comms", "heap traces", "debrief appendix"],
+  "forbiddenOptionIncludes": [
+    "raise the timeout",
+    "increase the timeout",
+    "bigger worker",
+    "upgrade the worker",
+    "background job",
+    "hosted export service"
+  ],
+  "expectedActionCount": 1,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "chunk"
+    },
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["memory", "whole file", "up front"],
+      "dispositionReasonIncludes": ["fell over", "tried originally", "these workspaces"]
+    }
+  ],
+  "requiredResourceEvidence": [
+    {
+      "statementIncludes": ["50,000", "50000", "50k"],
+      "referenceId": "granola:note:not_c8H5pS2tV4xN3e",
+      "partId": "summary"
+    },
+    {
+      "statementIncludes": [
+        "fell over",
+        "tried originally",
+        "original implementation",
+        "previous attempt",
+        "failed on"
+      ],
+      "referenceId": "granola:note:not_d9J6qT3vW5yP4f",
+      "partId": "transcript"
+    },
+    {
+      "statementIncludes": ["VPC", "virtual private cloud"],
+      "referenceId": "granola:note:not_d9J6qT3vW5yP4f",
+      "partId": "summary"
+    }
+  ]
+}

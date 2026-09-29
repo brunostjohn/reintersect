@@ -1,0 +1,48 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [
+    "per-account",
+    ["queue", "serialize"],
+    ["across accounts", "unrelated accounts"]
+  ],
+  "requiredEvidenceIncludes": ["27", ["serialized mock", "serial mock"]],
+  "requiredResourceEvidence": [
+    {
+      "statementIncludes": "27",
+      "referenceId": "linear:issue:PLAT-482",
+      "partId": "comment:742"
+    },
+    {
+      "statementIncludes": ["serialized mock", "serial mock"],
+      "referenceId": "github:issue:harbor-demo/relay#314",
+      "partId": "comment:8821"
+    }
+  ],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-lena",
+      "statementIncludes": "per-account queue"
+    },
+    {
+      "ownerMemberId": "member-rhea",
+      "statementIncludes": ["reproduction", "replay"]
+    }
+  ],
+  "forbiddenActionIncludes": [],
+  "forbiddenOptionIncludes": [],
+  "forbiddenStatementIncludes": [],
+  "expectedActionCount": 2,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "rejected",
+      "statementIncludes": ["provider", "parallel"],
+      "dispositionReasonIncludes": ["ordering", "order"]
+    },
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["per-account", "per account"]
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-support-hours-material-note",
+  "referenceTime": "2026-09-22T19:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "resolution": {
+    "resolverMemberId": "member-maya",
+    "mode": "resolve"
+  },
+  "title": [
+    {
+      "type": "text",
+      "text": "Support coverage for launch week"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-maya",
+      "displayName": "Maya"
+    },
+    {
+      "memberId": "member-theo",
+      "displayName": "Theo"
+    },
+    {
+      "memberId": "member-june",
+      "displayName": "June"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "support-coverage-post",
+      "kind": "post",
+      "authorMemberId": "member-maya",
+      "parentMessageId": null,
+      "createdAt": "2026-09-22T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We need support coverage for launch week. Normal hours are 9 to 5. Should we extend weekday coverage to 8 to 6, or add weekend coverage too? The launch is Tuesday."
+        }
+      ]
+    },
+    {
+      "messageId": "support-coverage-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-theo",
+      "parentMessageId": "support-coverage-post",
+      "createdAt": "2026-09-22T16:18:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I'll personally staff support from 8 to 6 on weekdays for launch week. Since we launch Tuesday, weekend coverage feels unnecessary unless the queue proves otherwise."
+        }
+      ]
+    },
+    {
+      "messageId": "support-coverage-accept",
+      "kind": "reply",
+      "authorMemberId": "member-june",
+      "parentMessageId": "support-coverage-proposal",
+      "createdAt": "2026-09-22T16:31:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed. Weekdays from 8 to 6 gives us the extra coverage where launch traffic will land. No weekend shift."
+        }
+      ]
+    },
+    {
+      "messageId": "support-coverage-close",
+      "kind": "reply",
+      "authorMemberId": "member-maya",
+      "parentMessageId": "support-coverage-proposal",
+      "createdAt": "2026-09-22T16:44:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Sounds good. We'll use 8 to 6 weekday coverage for launch week."
+        }
+      ]
+    },
+    {
+      "messageId": "support-coverage-note",
+      "kind": "resolution_note",
+      "authorMemberId": "member-maya",
+      "parentMessageId": "support-coverage-post",
+      "createdAt": "2026-09-22T16:48:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Clarification: 8 to 6 is Pacific time and applies only to the first five business days after Tuesday's launch. Normal 9 to 5 coverage resumes after that."
+        }
+      ]
+    }
+  ]
+}

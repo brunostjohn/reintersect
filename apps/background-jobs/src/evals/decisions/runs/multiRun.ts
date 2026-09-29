@@ -60,6 +60,7 @@ export const evaluateDecisionExtractionFixtureRuns = Effect.fn(
             Effect.map((judged) => ({
               run,
               ...judged.summary,
+              results: judged.results,
               unscoredFixtures: judged.unscored,
               failedJudgeFixtures: Array.filterMap(judged.results, (result) => {
                 if (result.status !== "judgeFailed") {

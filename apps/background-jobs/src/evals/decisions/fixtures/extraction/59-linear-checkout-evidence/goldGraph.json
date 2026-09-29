@@ -1,0 +1,124 @@
+{
+  "decision": {
+    "statement": "Precompute the tax quote whenever the cart line items or shipping address change and read the stored quote at checkout instead of calling the vendor on submit.",
+    "sourceMessageIds": ["checkout-precompute", "checkout-http-cache", "checkout-go"],
+    "contributorMemberIds": ["member-tomas", "member-priya"],
+    "evidenceKeys": [
+      "claim-checkout-p95",
+      "claim-quote-share",
+      "claim-quote-stability",
+      "consideration-per-cart-key-space"
+    ],
+    "goalKeys": ["goal-checkout-fast-enough"]
+  },
+  "goals": [
+    {
+      "key": "goal-checkout-fast-enough",
+      "statement": "Make checkout fast enough that shoppers stop abandoning carts while waiting on us.",
+      "sourceMessageIds": ["checkout-post", "checkout-target"],
+      "contributorMemberIds": ["member-priya"],
+      "successCriteria": "p95 checkout stays under 400ms for a full week in production."
+    }
+  ],
+  "entities": [
+    {
+      "key": "entity-checkout",
+      "name": "checkout",
+      "kind": "system",
+      "sourceMessageIds": ["checkout-post", "checkout-precompute", "checkout-target"]
+    },
+    {
+      "key": "entity-tax-vendor",
+      "name": "the vendor",
+      "kind": "vendor",
+      "sourceMessageIds": ["checkout-http-cache"],
+      "resourceSources": [
+        {
+          "referenceId": "linear:issue:PAY-386",
+          "partId": "comment:83a702f0-6c0f-4e49-88c3-34749a9112f2"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "key": "claim-checkout-p95",
+      "statement": "Checkout p95 is 1.9s.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "resourceSources": [
+        {
+          "referenceId": "linear:issue:PAY-386",
+          "partId": "body"
+        }
+      ]
+    },
+    {
+      "key": "claim-quote-share",
+      "statement": "About 700ms of checkout latency is the synchronous tax quote made to the vendor on submit.",
+      "sourceMessageIds": [],
+      "contributorMemberIds": [],
+      "resourceSources": [
+        {
+          "referenceId": "linear:issue:PAY-386",
+          "partId": "comment:83a702f0-6c0f-4e49-88c3-34749a9112f2"
+        }
+      ]
+    },
+    {
+      "key": "claim-spinner-complaints",
+      "statement": "Support logged three complaints about the checkout spinner this week.",
+      "sourceMessageIds": ["checkout-post"],
+      "contributorMemberIds": ["member-priya"]
+    },
+    {
+      "key": "claim-quote-stability",
+      "statement": "Tax quotes are stable for 24 hours per address, so almost every checkout would hit a warm quote.",
+      "sourceMessageIds": ["checkout-precompute"],
+      "contributorMemberIds": ["member-tomas"]
+    },
+    {
+      "key": "consideration-per-cart-key-space",
+      "statement": "The vendor varies responses by shipping address and cart total, so an HTTP response cache would have roughly one key per cart and a near-zero hit rate.",
+      "sourceMessageIds": ["checkout-http-cache"],
+      "contributorMemberIds": ["member-jules"]
+    }
+  ],
+  "options": [
+    {
+      "key": "option-precompute-on-cart-change",
+      "statement": "Precompute the tax quote on cart change, store it on the cart, and have checkout read it.",
+      "sourceMessageIds": ["checkout-precompute", "checkout-go"],
+      "contributorMemberIds": ["member-tomas", "member-priya"],
+      "disposition": "chosen",
+      "reasonEvidenceKeys": []
+    },
+    {
+      "key": "option-http-response-cache",
+      "statement": "Put an HTTP response cache in front of the tax vendor.",
+      "sourceMessageIds": ["checkout-http-cache", "checkout-go"],
+      "contributorMemberIds": ["member-jules", "member-priya"],
+      "disposition": "rejected",
+      "reasonEvidenceKeys": ["consideration-per-cart-key-space"]
+    }
+  ],
+  "actionItems": [
+    {
+      "key": "action-move-quote-to-cart-handler",
+      "statement": "move the tax quote call into the cart update handler behind a flag",
+      "ownerMemberId": "member-tomas",
+      "ownershipKind": "self_committed",
+      "dueText": null,
+      "ownershipSourceMessageIds": ["checkout-owner"]
+    }
+  ],
+  "reviewTriggers": [
+    {
+      "key": "review-checkout-still-above-target",
+      "statement": "Revisit the approach if p95 checkout is still above 400ms after precompute is in production.",
+      "kind": "condition",
+      "sourceMessageIds": ["checkout-target"]
+    }
+  ],
+  "unresolvedQuestions": []
+}

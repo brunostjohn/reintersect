@@ -1,5 +1,6 @@
 import type { DecidedDecisionExtraction, DecisionExtraction } from "@reintersect/decisions";
 import { Array, Option, Schema } from "effect";
+import { GoldResourceSourceSchema } from "#evals/decisions/graph/gold";
 import {
   expectedTextLabel,
   IncludedTextExpectationSchema,
@@ -39,6 +40,14 @@ const DecisionEvalExpectationSchema = Schema.Struct({
   expectedOutcome: Schema.Literal("decided", "insufficient"),
   decisionIncludes: Schema.Array(IncludedTextExpectationSchema),
   requiredEvidenceIncludes: Schema.Array(IncludedTextExpectationSchema),
+  requiredResourceEvidence: Schema.optional(
+    Schema.Array(
+      Schema.extend(
+        GoldResourceSourceSchema,
+        Schema.Struct({ statementIncludes: IncludedTextExpectationSchema }),
+      ),
+    ),
+  ),
   requiredActionItems: Schema.Array(ActionItemExpectationSchema),
   forbiddenActionIncludes: Schema.Array(IncludedTextSchema),
   forbiddenOptionIncludes: Schema.Array(IncludedTextSchema),
@@ -91,6 +100,7 @@ export const countDecisionEvalAssertions = (expectation: DecisionEvalExpectation
   1 +
   expectation.decisionIncludes.length +
   expectation.requiredEvidenceIncludes.length +
+  (expectation.requiredResourceEvidence ?? []).length +
   expectation.requiredActionItems.length +
   expectation.forbiddenActionIncludes.length +
   expectation.forbiddenOptionIncludes.length +
@@ -106,6 +116,7 @@ export const countDecisionEvalAssertions = (expectation: DecisionEvalExpectation
 
 export const countCriticalDecisionEvalAssertions = (expectation: DecisionEvalExpectation) =>
   1 +
+  (expectation.requiredResourceEvidence ?? []).length +
   expectation.decisionIncludes.length +
   expectation.requiredActionItems.length +
   expectation.forbiddenActionIncludes.length +
@@ -136,6 +147,24 @@ export const scoreDecisionExtraction = (
       assertion(
         `evidence includes: ${expectedTextLabel(expected)}`,
         Array.some(evidence, ({ statement }) => includesText(statement, expected)),
+      ),
+    ),
+    ...Array.map(expectation.requiredResourceEvidence ?? [], (expected) =>
+      assertion(
+        `resource evidence ${expected.referenceId} ${expected.partId}: ${expectedTextLabel(expected.statementIncludes)}`,
+        Array.some(
+          evidence,
+          ({ statement, sources }) =>
+            includesText(statement, expected.statementIncludes) &&
+            Array.some(
+              sources,
+              (source) =>
+                "referenceId" in source &&
+                source.referenceId === expected.referenceId &&
+                source.partId === expected.partId,
+            ),
+        ),
+        true,
       ),
     ),
     ...Array.map(expectation.requiredActionItems, (expected) =>

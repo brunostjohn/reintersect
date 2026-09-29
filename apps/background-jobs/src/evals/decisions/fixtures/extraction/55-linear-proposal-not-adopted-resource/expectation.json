@@ -1,0 +1,24 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": [["two hundred", "200"]],
+  "requiredEvidenceIncludes": [["eleven minutes", "11 minutes"]],
+  "requiredActionItems": [],
+  "forbiddenActionIncludes": ["Rust", "queue"],
+  "forbiddenOptionIncludes": ["Rust", "queue"],
+  "expectedActionCount": 0,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": ["two hundred", "200"]
+    }
+  ],
+  "requiredResourceEvidence": [
+    {
+      "statementIncludes": ["eleven minutes", "11 minutes"],
+      "referenceId": "linear:issue:REI-483",
+      "partId": "body"
+    }
+  ]
+}

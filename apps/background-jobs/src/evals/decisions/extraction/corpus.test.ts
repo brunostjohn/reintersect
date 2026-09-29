@@ -5,13 +5,15 @@ import { FileSystem } from "@effect/platform";
 import { BunContext } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { EXTRACTION_PROMPT_VERSION } from "@reintersect/decisions";
-import { Array, ConfigProvider, Effect } from "effect";
+import { Array, ConfigProvider, Effect, Schema } from "effect";
+import { replayDecisionExtractionRun } from "#evals/decisions/artifacts/replay";
 import { summarizeDecisionExtractionResults } from "#evals/decisions/extraction/corpus";
 import {
   decisionEvalGoldGraphs,
   readDecisionEvalFixtures,
   readDecisionEvalGoldGraphs,
 } from "#evals/decisions/extraction/fixtureBundles";
+import { GoldDecisionGraphSchema } from "#evals/decisions/graph/gold";
 
 const expectation = (expectedOutcome: "decided" | "insufficient") =>
   ({
@@ -109,6 +111,163 @@ const writeBundle = Effect.fn("evals.decisions.test.writeBundle")(function* ({
 });
 
 describe("decision extraction fixture bundles", () => {
+  const resource = {
+    referenceId: "web:https://example.com/guide",
+    kind: "resource",
+    provider: "web",
+    identifier: "https://example.com/guide",
+    url: "https://example.com/guide",
+    label: "Guide",
+    emoji: null,
+    contextLabel: null,
+    objectKind: "page",
+    state: null,
+    linkedToPost: true,
+    parts: [
+      {
+        partId: "body:v1",
+        kind: "body",
+        author: null,
+        bot: false,
+        url: null,
+        text: "The guide limits requests to ten per minute.",
+        truncated: false,
+        createdAt: null,
+      },
+    ],
+    coverage: "complete",
+    omittedKinds: [],
+    capturedAt: "2026-08-17T20:00:00.000Z",
+    unavailableReason: null,
+  } as const;
+  const resourceSource = { referenceId: resource.referenceId, partId: "body:v1" };
+  const evidence = {
+    key: "limit",
+    kind: "metric",
+    statement: "Requests are limited.",
+    contributorMemberIds: [],
+    sourceMessageIds: [],
+    resourceSources: [resourceSource],
+  } as const;
+
+  it("requires combined sources for gold nodes and message sources for action ownership", () => {
+    const valid = { ...goldGraph("resource"), evidence: [evidence] };
+
+    expect(Schema.is(GoldDecisionGraphSchema)(valid)).toBe(true);
+    expect(
+      Schema.is(GoldDecisionGraphSchema)({
+        ...valid,
+        evidence: [{ ...evidence, resourceSources: [] }],
+      }),
+    ).toBe(false);
+    expect(
+      Schema.is(GoldDecisionGraphSchema)({
+        ...valid,
+        decision: { ...valid.decision, sourceMessageIds: [] },
+      }),
+    ).toBe(false);
+    expect(
+      Schema.is(GoldDecisionGraphSchema)({
+        ...valid,
+        actionItems: [
+          {
+            key: "action",
+            statement: "Do it",
+            ownerMemberId: "member-one",
+            ownershipKind: "self_committed",
+            dueText: null,
+            ownershipSourceMessageIds: [],
+            resourceSources: [resourceSource],
+          },
+        ],
+      }),
+    ).toBe(false);
+  });
+
+  it.scoped("loads resource-only gold and expectations against captured material", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      const root = yield* fileSystem.makeTempDirectoryScoped();
+      const name = "01-resource";
+      yield* writeBundle({
+        root,
+        name,
+        fixtureConversation: { ...conversation(name), references: [resource] },
+        expectation: {
+          ...expectation("decided"),
+          requiredResourceEvidence: [{ ...resourceSource, statementIncludes: "limited" }],
+        },
+        goldGraph: { ...goldGraph(name), evidence: [evidence] },
+      });
+      const fixtures = yield* readDecisionEvalFixtures(root);
+
+      expect(fixtures[0]?.goldGraph?.evidence[0]?.resourceSources).toEqual([resourceSource]);
+      expect(fixtures[0]?.expectation.requiredResourceEvidence?.[0]).toMatchObject(resourceSource);
+      expect(fixtures[0]?.conversation.references?.[0]?.referenceId).toBe(resource.referenceId);
+
+      yield* fileSystem.writeFileString(
+        `${root}/run.json`,
+        JSON.stringify({
+          summary: { extractionPromptVersion: EXTRACTION_PROMPT_VERSION },
+          results: [],
+        }),
+      );
+      const missing = yield* replayDecisionExtractionRun({
+        runPath: `${root}/run.json`,
+        directory: root,
+      });
+
+      expect(missing.results[0]?.evaluation).toMatchObject({
+        passed: 0,
+        total: 2,
+        criticalPassed: 0,
+        criticalTotal: 2,
+        fixturePassed: false,
+      });
+      expect(missing.diagnostic.modelCalls).toBe(0);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.scoped("rejects gold and required evidence with unknown resource references or parts", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+
+      yield* Effect.forEach(
+        [
+          { ...resourceSource, referenceId: "web:https://example.com/missing" },
+          { ...resourceSource, partId: "missing-part" },
+        ],
+        (source) =>
+          Effect.forEach(["gold", "expectation"] as const, (kind) =>
+            Effect.gen(function* () {
+              const root = yield* fileSystem.makeTempDirectoryScoped();
+              const name = "01-invalid-resource";
+              yield* writeBundle({
+                root,
+                name,
+                fixtureConversation: { ...conversation(name), references: [resource] },
+                expectation: {
+                  ...expectation("decided"),
+                  requiredResourceEvidence:
+                    kind === "expectation" ? [{ ...source, statementIncludes: "limited" }] : [],
+                },
+                goldGraph: {
+                  ...goldGraph(name),
+                  evidence: [
+                    { ...evidence, resourceSources: [kind === "gold" ? source : resourceSource] },
+                  ],
+                },
+              });
+              const error = yield* readDecisionEvalFixtures(root).pipe(Effect.flip);
+
+              expect(error.message).toContain("resource source does not resolve captured material");
+            }),
+          ),
+      );
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
   it("summarizes completed execution results with the extraction prompt version", () => {
     const summary = summarizeDecisionExtractionResults([
       {

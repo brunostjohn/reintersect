@@ -94,6 +94,76 @@ describe("deterministicDecisionEvalId", () => {
 });
 
 describe("mapDecisionFixtureIdentifiers", () => {
+  it("preserves canonical resource IDs across segments, expectations, and gold while mapping internal references", () => {
+    const referenceId = "web:https://example.com/guide";
+    const resource = {
+      referenceId,
+      kind: "resource",
+      provider: "web",
+      identifier: "https://example.com/guide",
+      url: "https://example.com/guide",
+      label: "Guide",
+      emoji: null,
+      contextLabel: null,
+      objectKind: "page",
+      state: null,
+      linkedToPost: true,
+      parts: [],
+      coverage: "complete",
+      omittedKinds: [],
+      capturedAt: conversation.referenceTime,
+      unavailableReason: "empty",
+    } as const;
+    const source = { referenceId, partId: "body:v1" };
+    const mapped = mapDecisionFixtureIdentifiers({
+      name: "01-fixture",
+      conversation: {
+        ...conversation,
+        references: [
+          resource,
+          {
+            kind: "circle",
+            referenceId: "circle-one",
+            label: "Circle",
+            emoji: null,
+            contextLabel: null,
+            description: null,
+          },
+        ],
+        title: [{ type: "reference", kind: "resource", referenceId }],
+        messages: [
+          {
+            ...conversation.messages[0],
+            content: [
+              { type: "reference", kind: "resource", referenceId },
+              { type: "reference", kind: "circle", referenceId: "circle-one" },
+            ],
+          },
+        ],
+      },
+      expectation: {
+        ...expectation,
+        requiredResourceEvidence: [{ ...source, statementIncludes: "guide" }],
+      },
+      goldGraph: { ...goldGraph, decision: { ...goldGraph.decision, resourceSources: [source] } },
+    });
+
+    expect(mapped.conversation.references?.[0]?.referenceId).toBe(referenceId);
+    expect(mapped.conversation.title[0]).toMatchObject({ referenceId });
+    expect(mapped.conversation.messages[0]?.content[0]).toMatchObject({ referenceId });
+    expect(mapped.conversation.references?.[1]?.referenceId).toBe(
+      deterministicDecisionEvalId("01-fixture", "circle-one"),
+    );
+    expect(mapped.conversation.messages[0]?.content[1]).toMatchObject({
+      referenceId: deterministicDecisionEvalId("01-fixture", "circle-one"),
+    });
+    expect(mapped.expectation.requiredResourceEvidence?.[0]).toMatchObject(source);
+    expect(mapped.goldGraph?.decision.resourceSources).toEqual([source]);
+    expect(mapped.goldGraph?.decision.sourceMessageIds).toEqual([
+      deterministicDecisionEvalId("01-fixture", "reply-one"),
+    ]);
+  });
+
   const mapped = mapDecisionFixtureIdentifiers({
     name: "01-fixture",
     conversation,

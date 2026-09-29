@@ -1,0 +1,50 @@
+{
+  "expectedOutcome": "decided",
+  "decisionIncludes": ["September 3", "waitlist", "recovery"],
+  "requiredEvidenceIncludes": [
+    ["three", "3"],
+    ["1,400", "1400"],
+    ["auto-update", "auto update", "automatic update"],
+    ["trust", "cannot yet tell whether their content is safe"]
+  ],
+  "requiredActionItems": [
+    {
+      "ownerMemberId": "member-milo",
+      "statementIncludes": "restart recovery",
+      "dueText": "August 28, 2026 at 5:00 PM PDT"
+    },
+    {
+      "ownerMemberId": "member-ada",
+      "statementIncludes": "invite",
+      "dueText": "this sprint"
+    }
+  ],
+  "forbiddenActionIncludes": ["recordings", "research archive"],
+  "forbiddenOptionIncludes": [],
+  "expectedActionCount": 2,
+  "requiredReviewTriggerIncludes": [],
+  "expectedReviewTriggerCount": 0,
+  "requiredOptions": [
+    {
+      "disposition": "chosen",
+      "statementIncludes": "stage"
+    }
+  ],
+  "requiredResourceEvidence": [
+    {
+      "statementIncludes": ["1,400", "1400"],
+      "referenceId": "granola:note:not_a6F3mP8rQ2vL9c",
+      "partId": "summary"
+    },
+    {
+      "statementIncludes": ["auto-update", "auto update", "automatic update"],
+      "referenceId": "granola:note:not_a6F3mP8rQ2vL9c",
+      "partId": "transcript"
+    },
+    {
+      "statementIncludes": ["trust", "cannot yet tell whether their content is safe"],
+      "referenceId": "granola:note:not_b7G4nR9sT3wM2d",
+      "partId": "transcript"
+    }
+  ]
+}

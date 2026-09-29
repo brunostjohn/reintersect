@@ -1,4 +1,4 @@
-import type { PrismaClient } from "../generatedClient/client";
+import type { Prisma, PrismaClient } from "../generatedClient/client";
 import { Array } from "effect";
 
 export const textDocument = (paragraphs: string | ReadonlyArray<string>) => ({
@@ -9,11 +9,71 @@ export const textDocument = (paragraphs: string | ReadonlyArray<string>) => ({
   })),
 });
 
+interface SeedExternalReference {
+  readonly provider: "linear" | "github";
+  readonly identifier: string;
+  readonly url: string;
+  readonly title: string;
+}
+
+export const ZERO_REPLICA_RESET_ISSUE: SeedExternalReference = {
+  provider: "linear",
+  identifier: "REI-969",
+  url: "https://linear.app/reintersect/issue/REI-969/zero-replica-auto-reset-never-fires-when-the-schema-deploy-lands",
+  title:
+    "Zero replica auto-reset never fires when the schema deploy lands before replica migration",
+};
+
+export const NOTIFICATION_DEFAULTS_EXPERIMENT_ISSUE: SeedExternalReference = {
+  provider: "linear",
+  identifier: "REI-970",
+  url: "https://linear.app/reintersect/issue/REI-970/notification-defaults-experiment-digest-by-default-for-circles-over-10",
+  title: "Notification defaults experiment: digest-by-default for circles over 10 members",
+};
+
+export const PLAYWRIGHT_MERGE_QUEUE_PULL_REQUEST: SeedExternalReference = {
+  provider: "github",
+  identifier: "reintersect/reintersect#1725",
+  url: "https://github.com/reintersect/reintersect/pull/1725",
+  title: "ci: run the full Playwright suite in the merge queue and a smoke subset on push",
+};
+
+export const NOTIFICATION_DEFAULTS_GITHUB_ISSUE: SeedExternalReference = {
+  provider: "github",
+  identifier: "reintersect/reintersect#1724",
+  url: "https://github.com/reintersect/reintersect/issues/1724",
+  title: "Notification defaults deliver every kind instantly, including reactions",
+};
+
+const externalReferenceNode = ({ provider, identifier, url, title }: SeedExternalReference) => ({
+  type: "externalReference",
+  attrs: { provider, identifier, url, title },
+});
+
+export const paragraphWithReference = (
+  before: string,
+  reference: SeedExternalReference,
+  after: string,
+) => ({
+  type: "doc",
+  content: [
+    {
+      type: "paragraph",
+      content: [
+        { type: "text", text: before },
+        externalReferenceNode(reference),
+        { type: "text", text: after },
+      ],
+    },
+  ],
+});
+
 const REPLY_GAP_MINUTES = 20;
 
 interface SeedReply {
   readonly author: string;
   readonly text: string | string[];
+  readonly document?: Prisma.InputJsonObject;
   readonly threadOf?: number;
   readonly minutesAfterPrevious?: number;
 }
@@ -49,7 +109,7 @@ export const seedReplies = async ({
         postId,
         authorId: reply.author,
         repliesToId: reply.threadOf === undefined ? null : replyIds[reply.threadOf],
-        content: textDocument(reply.text),
+        content: reply.document ?? textDocument(reply.text),
         createdAt,
         updatedAt: createdAt,
       };
@@ -264,7 +324,12 @@ export const seedConversationFixtures = async ({
       },
       {
         author: fabia,
-        text: "Both fair. Current full-suite runtime is eight minutes with three workers, so we have headroom, and auth plus sync are already tagged @smoke.",
+        text: "Both fair. I put the numbers in the PR: reintersect/reintersect#1725. We have room on both.",
+        document: paragraphWithReference(
+          "Both fair. I put the numbers in the PR: ",
+          PLAYWRIGHT_MERGE_QUEUE_PULL_REQUEST,
+          ". We have room on both.",
+        ),
         threadOf: 0,
       },
       {
@@ -300,7 +365,12 @@ export const seedConversationFixtures = async ({
       },
       {
         author: bruno,
-        text: "Root cause first though: the schema deploy ran before the migration finished on the replica. The auto-reset assumed a condition our deploy order violated.",
+        text: "Root cause first though: the schema deploy ran before the migration finished on the replica. The auto-reset assumed a condition our deploy order violated. Full write-up with the timeline is in REI-969.",
+        document: paragraphWithReference(
+          "Root cause first though: the schema deploy ran before the migration finished on the replica. The auto-reset assumed a condition our deploy order violated. Full write-up with the timeline is in ",
+          ZERO_REPLICA_RESET_ISSUE,
+          ".",
+        ),
       },
       {
         author: austin,
@@ -435,7 +505,12 @@ export const seedConversationFixtures = async ({
       },
       {
         author: bruno,
-        text: "Volume breakdown so we stop guessing: 58% of notifications are new-post, 22% replies on subscribed posts, 11% reactions, 6% mentions, 3% DMs. Reactions are a tenth of the noise and carry almost no information.",
+        text: "Volume breakdown so we stop guessing is in reintersect/reintersect#1724, with where the defaults actually live. Reactions are a tenth of the noise and carry almost no information.",
+        document: paragraphWithReference(
+          "Volume breakdown so we stop guessing is in ",
+          NOTIFICATION_DEFAULTS_GITHUB_ISSUE,
+          ", with where the defaults actually live. Reactions are a tenth of the noise and carry almost no information.",
+        ),
         threadOf: 7,
       },
       {
@@ -572,11 +647,12 @@ export const seedConversationFixtures = async ({
       {
         author: bruno,
         minutesAfterPrevious: 10_080,
-        text: [
-          "Final numbers after three weeks.",
-          "Digest arm: mute rate -34%, opens +14%, median time-to-first-reply 69 minutes versus 47 in control, DAU flat, pulse 'notifications feel right' at 61% versus 38% control.",
-          "Activity arm: opens +17%, reply time flat at 49 minutes, but unique readers -37%, post volume -11% by week three, pulse at 44%.",
-        ],
+        text: "Final numbers after three weeks are in REI-970. Short version: the digest arm wins on every metric except reply time, and the activity arm bleeds authors.",
+        document: paragraphWithReference(
+          "Final numbers after three weeks are in ",
+          NOTIFICATION_DEFAULTS_EXPERIMENT_ISSUE,
+          ". Short version: the digest arm wins on every metric except reply time, and the activity arm bleeds authors.",
+        ),
       },
       {
         author: austin,
@@ -590,7 +666,7 @@ export const seedConversationFixtures = async ({
       },
       {
         author: bruno,
-        text: "One more cut worth seeing: the digest arm's reply-time cost concentrates in circles of 10 or fewer — small circles behave like group DMs. Above 10 members, reply time only moved 6 minutes.",
+        text: "One more cut worth seeing is in the ticket too: the digest arm's reply-time cost concentrates in small circles, which behave like group DMs.",
         threadOf: 38,
       },
       {

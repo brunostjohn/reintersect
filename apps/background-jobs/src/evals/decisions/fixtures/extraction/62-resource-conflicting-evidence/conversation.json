@@ -1,0 +1,197 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-resource-conflicting-evidence",
+  "referenceTime": "2026-09-24T18:00:00.000Z",
+  "timezone": "America/Los_Angeles",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Callback application for the next relay rollout"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-ian",
+      "displayName": "Ian Brooks"
+    },
+    {
+      "memberId": "member-rhea",
+      "displayName": "Rhea Patel"
+    },
+    {
+      "memberId": "member-lena",
+      "displayName": "Lena Ortiz"
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "github:issue:harbor-demo/relay#314",
+      "kind": "resource",
+      "label": "Callback order checks",
+      "emoji": null,
+      "provider": "github",
+      "identifier": "harbor-demo/relay#314",
+      "url": "https://github.com/harbor-demo/relay/issues/314",
+      "contextLabel": null,
+      "objectKind": "issue",
+      "state": null,
+      "linkedToPost": true,
+      "parts": [
+        {
+          "partId": "body",
+          "kind": "body",
+          "author": "Owen Park",
+          "bot": false,
+          "url": "https://github.com/harbor-demo/relay/issues/314",
+          "text": "Release checklist for relay 3.8: all 40 reconnect batches left account rows in event order. The ordering check is green; ordered callback delivery from the provider appears sufficient to keep parallel worker writes in order.",
+          "truncated": false,
+          "createdAt": "2026-09-17T10:00:00.000Z"
+        },
+        {
+          "partId": "comment:8821",
+          "kind": "comment",
+          "author": "Owen Park",
+          "bot": false,
+          "url": "https://github.com/harbor-demo/relay/issues/314#issuecomment-8821",
+          "text": "I checked the harness after the field report. The checklist above used a serialized mock transport: it awaited each callback handler response before sending the next callback, even with the parallel-workers flag enabled. It never exercised overlapping handlers. Those 40 passing batches cannot establish write ordering for the stock transport.",
+          "truncated": false,
+          "createdAt": "2026-09-22T15:20:00.000Z"
+        }
+      ],
+      "coverage": "complete",
+      "omittedKinds": [],
+      "capturedAt": "2026-09-24T18:00:00.000Z",
+      "unavailableReason": null
+    },
+    {
+      "referenceId": "linear:issue:PLAT-482",
+      "kind": "resource",
+      "label": "PLAT-482 Callback replay",
+      "emoji": null,
+      "provider": "linear",
+      "identifier": "PLAT-482",
+      "url": "https://linear.app/harbor-demo/issue/PLAT-482/callback-replay",
+      "contextLabel": null,
+      "objectKind": "issue",
+      "state": null,
+      "linkedToPost": true,
+      "parts": [
+        {
+          "partId": "body",
+          "kind": "body",
+          "author": "Sanjay Mehta",
+          "bot": false,
+          "url": "https://linear.app/harbor-demo/issue/PLAT-482/callback-replay",
+          "text": "Investigating reports that the account timeline briefly shows updates before creation. The first customer bundle was incomplete, so there is no confirmed reproduction yet.",
+          "truncated": false,
+          "createdAt": "2026-09-20T09:10:00.000Z"
+        },
+        {
+          "partId": "comment:742",
+          "kind": "comment",
+          "author": "Sanjay Mehta",
+          "bot": false,
+          "url": "https://linear.app/harbor-demo/issue/PLAT-482/callback-replay#comment-742",
+          "text": "Reproduction confirmed with relay 3.8, stock transport, and the parallel callback worker used by the upcoming rollout. In 500 replayed reconnect batches, 27 completed the update write before the corresponding create write for the same account. Packet traces show the create callback arrived first in all 500 batches; the ordering inversion occurred inside the parallel worker, not at the provider.",
+          "truncated": false,
+          "createdAt": "2026-09-22T16:05:00.000Z"
+        }
+      ],
+      "coverage": "complete",
+      "omittedKinds": [],
+      "capturedAt": "2026-09-24T18:00:00.000Z",
+      "unavailableReason": null
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "relay-post",
+      "kind": "post",
+      "authorMemberId": "member-ian",
+      "parentMessageId": null,
+      "createdAt": "2026-09-23T16:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "We need to settle how we apply incoming callbacks before the rollout. The order checks and the field replay are linked here. The goal is to keep account history consistent without making unrelated accounts wait for each other."
+        },
+        {
+          "type": "reference",
+          "kind": "resource",
+          "referenceId": "github:issue:harbor-demo/relay#314"
+        },
+        {
+          "type": "reference",
+          "kind": "resource",
+          "referenceId": "linear:issue:PLAT-482"
+        }
+      ]
+    },
+    {
+      "messageId": "relay-first-plan",
+      "kind": "reply",
+      "authorMemberId": "member-lena",
+      "parentMessageId": "relay-post",
+      "createdAt": "2026-09-23T16:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "I had pencilled in keeping the parallel callback workers and relying on the provider to preserve account order. That was based on the green checklist in the GitHub issue."
+        }
+      ]
+    },
+    {
+      "messageId": "relay-reading",
+      "kind": "reply",
+      "authorMemberId": "member-rhea",
+      "parentMessageId": "relay-first-plan",
+      "createdAt": "2026-09-23T16:26:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The green checklist is from before the field replay. Read the GitHub follow-up alongside the later Linear comment: the follow-up explains what that checklist exercised, and the Linear repro is the one for our rollout configuration. The checklist is not grounds for relying on ordering here."
+        }
+      ]
+    },
+    {
+      "messageId": "relay-proposal",
+      "kind": "reply",
+      "authorMemberId": "member-ian",
+      "parentMessageId": "relay-post",
+      "createdAt": "2026-09-23T16:39:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Then serialize callback application per account in our worker. Keep concurrency across accounts. That lets us defend the history at our own boundary."
+        }
+      ]
+    },
+    {
+      "messageId": "relay-acceptance",
+      "kind": "reply",
+      "authorMemberId": "member-lena",
+      "parentMessageId": "relay-proposal",
+      "createdAt": "2026-09-23T16:48:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Agreed. Drop my parallel-with-provider-ordering plan; use the per-account queue. I will implement the per-account queue in the callback worker."
+        }
+      ]
+    },
+    {
+      "messageId": "relay-verification",
+      "kind": "reply",
+      "authorMemberId": "member-rhea",
+      "parentMessageId": "relay-proposal",
+      "createdAt": "2026-09-23T16:56:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Yes, that is the rollout plan. I will rerun the Linear reproduction against the queued worker."
+        }
+      ]
+    }
+  ]
+}

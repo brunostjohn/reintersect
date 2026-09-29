@@ -1,0 +1,131 @@
+{
+  "schemaVersion": "1",
+  "conversationId": "eval-linear-retention-evidence",
+  "referenceTime": "2026-02-16T19:00:00.000Z",
+  "timezone": "America/New_York",
+  "anchorMessageId": null,
+  "title": [
+    {
+      "type": "text",
+      "text": "Retention for soft-deleted posts"
+    }
+  ],
+  "members": [
+    {
+      "memberId": "member-dana",
+      "displayName": "Dana"
+    },
+    {
+      "memberId": "member-owen",
+      "displayName": "Owen"
+    },
+    {
+      "memberId": "member-mia",
+      "displayName": "Mia"
+    }
+  ],
+  "messages": [
+    {
+      "messageId": "retention-post",
+      "kind": "post",
+      "authorMemberId": "member-dana",
+      "parentMessageId": null,
+      "createdAt": "2026-02-16T17:00:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "The cleanup findings are in "
+        },
+        {
+          "type": "reference",
+          "kind": "resource",
+          "referenceId": "linear:issue:OPS-214"
+        },
+        {
+          "type": "text",
+          "text": ". We need cleanup to run without someone intervening every time. Proposal: hard-delete soft-deleted posts after 90 days with a nightly retention job."
+        }
+      ]
+    },
+    {
+      "messageId": "retention-backup",
+      "kind": "reply",
+      "authorMemberId": "member-owen",
+      "parentMessageId": "retention-post",
+      "createdAt": "2026-02-16T17:12:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "90 days lines up with the backup retention window, so a hard delete can't outlive our backups. The longest restore we've ever done reached 12 days back. I'll build the nightly retention job."
+        }
+      ]
+    },
+    {
+      "messageId": "retention-approve",
+      "kind": "reply",
+      "authorMemberId": "member-mia",
+      "parentMessageId": "retention-backup",
+      "createdAt": "2026-02-16T17:24:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Approved, 90 days it is. Ship the retention job by the date in the linked issue."
+        }
+      ]
+    },
+    {
+      "messageId": "retention-ack",
+      "kind": "reply",
+      "authorMemberId": "member-dana",
+      "parentMessageId": "retention-backup",
+      "createdAt": "2026-02-16T17:31:00.000Z",
+      "content": [
+        {
+          "type": "text",
+          "text": "Perfect, thanks both."
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "referenceId": "linear:issue:OPS-214",
+      "label": "OPS-214 Retention cleanup",
+      "emoji": null,
+      "kind": "resource",
+      "provider": "linear",
+      "identifier": "OPS-214",
+      "url": "https://linear.app/northstar/issue/OPS-214/retention-cleanup",
+      "contextLabel": "Operations",
+      "objectKind": "issue",
+      "state": "Todo",
+      "linkedToPost": true,
+      "parts": [
+        {
+          "partId": "body",
+          "kind": "body",
+          "author": "Leah Chen",
+          "bot": false,
+          "url": "https://linear.app/northstar/issue/OPS-214/retention-cleanup",
+          "text": "Legal review notes\n\nSoft-deleted posts currently remain indefinitely. Every GDPR erasure request has required manual database surgery, and four requests have been handled this quarter.",
+          "truncated": false,
+          "createdAt": "2026-02-16T15:05:00.000Z"
+        },
+        {
+          "partId": "comment:791c0903-07c6-4c8e-92cf-93762673599a",
+          "kind": "comment",
+          "author": "Leah Chen",
+          "bot": false,
+          "url": "https://linear.app/northstar/issue/OPS-214/retention-cleanup#comment-791c0903",
+          "text": "Delivery planning: the requested date for shipping the retention job is March 3, 2026.",
+          "truncated": false,
+          "createdAt": "2026-02-16T16:20:00.000Z"
+        }
+      ],
+      "coverage": "complete",
+      "omittedKinds": [],
+      "capturedAt": "2026-02-16T18:50:00.000Z",
+      "unavailableReason": null
+    }
+  ]
+}

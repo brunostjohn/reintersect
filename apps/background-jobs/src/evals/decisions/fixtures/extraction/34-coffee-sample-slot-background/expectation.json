@@ -1,6 +1,6 @@
 {
   "expectedOutcome": "decided",
-  "decisionIncludes": ["flat-bottom pouch", "pilot"],
+  "decisionIncludes": ["flat-bottom pouch", ["pilot", "first 2,000 subscription bags"]],
   "requiredEvidenceIncludes": [["seven of 50", "seven tins", "7 of 50"]],
   "requiredActionItems": [],
   "forbiddenActionIncludes": [],
