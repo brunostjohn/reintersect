@@ -320,13 +320,17 @@ test.describe("floating thread composer continuity", () => {
 
     const sentRow = virtualPage.locator("[data-vrow-index]").getByText(sentText, { exact: true });
     await expect(sentRow).toBeVisible({ timeout: 30_000 });
-    await virtualPage.waitForTimeout(600);
+    await expect
+      .poll(async () => {
+        const sentBottom = await sentRow.evaluate(
+          (element) => element.getBoundingClientRect().bottom,
+        );
+        return sentBottom - (await composerViewportTop(virtualPage));
+      })
+      .toBeLessThanOrEqual(2);
 
     expect(Math.abs((await composerViewportTop(virtualPage)) - pinnedTop)).toBeLessThanOrEqual(2);
     expect(await activeElementInComposer(virtualPage)).toBe(true);
-
-    const sentBottom = await sentRow.evaluate((element) => element.getBoundingClientRect().bottom);
-    expect(sentBottom).toBeLessThanOrEqual((await composerViewportTop(virtualPage)) + 2);
 
     await expectNoBoundary(virtualPage);
   });

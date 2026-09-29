@@ -4,12 +4,12 @@ import { PrismaClient } from "@reintersect/database";
 import {
   awaitServerMutations,
   connectFixtureModelAuth,
-  fillEditor,
   isolatedTest,
   seededTest,
   setConversationTitle,
   waitForGenerationSettled,
 } from "$e2e/fixtures";
+import { openAgentComposer, pickAgentModel, sendAgentPrompt } from "./helpers";
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL, max: 1 });
 const prisma = new PrismaClient({ adapter });
@@ -38,9 +38,9 @@ const waitForConversationRead = (conversationId: string) =>
     .toBe(true);
 
 const createEchoConversation = async (page: Page, prompt: string) => {
-  await page.goto("/agents", { waitUntil: "load" });
-  await fillEditor({ locator: page.locator("body"), text: prompt });
-  await page.getByRole("button", { name: "Send message" }).click();
+  await openAgentComposer(page);
+  await pickAgentModel(page, "Fixture: Echo");
+  await sendAgentPrompt(page, prompt);
 
   await page.waitForURL(/\/agents\/[a-z0-9]{20,}$/);
   await expect(page.getByText("You said:")).toBeVisible({ timeout: 30_000 });

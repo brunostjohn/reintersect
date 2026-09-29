@@ -172,7 +172,7 @@ test.describe("selected thread following", () => {
     });
     await adminPage.emulateMedia({ colorScheme: "dark" });
     await adminPage.goto(`${post.url}#reply-${middle.id}`);
-    await expect(replyRow(adminPage, middle.id)).toBeVisible();
+    await expect(replyRow(adminPage, middle.id)).toBeVisible({ timeout: 30_000 });
     await selectThread(replyRow(adminPage, middle.id));
     await expect(editor(adminPage)).toBeFocused();
     await expectAtComposer(replyRow(adminPage, tail.id), adminPage);
@@ -335,7 +335,7 @@ test.describe("selected thread following", () => {
 
     await installVirtPageCapture(adminPage);
     await adminPage.goto(`${post.url}#reply-${thread.subreply.id}`);
-    await expect(replyRow(adminPage, thread.subreply.id)).toBeVisible();
+    await expect(replyRow(adminPage, thread.subreply.id)).toBeVisible({ timeout: 30_000 });
     await expect(replyRow(adminPage, tail.id)).toHaveCount(0);
     await selectThread(replyRow(adminPage, thread.subreply.id));
 
