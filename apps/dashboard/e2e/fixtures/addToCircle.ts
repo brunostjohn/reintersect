@@ -1,5 +1,7 @@
 import type { TeamRole } from "@reintersect/database";
+import type { TestCircle } from "./db";
 import { expect, type Page } from "@playwright/test";
+import { awaitServerMutations } from "./serverMutations";
 
 interface RemoveMemberFromCircleOptions {
   page: Page;
@@ -94,22 +96,20 @@ export const addMemberToCircle = async ({
 
 interface SetCircleMemberRoleOptions {
   page: Page;
-  circleSlug: string;
+  circle: TestCircle;
   role: TeamRole;
   memberEmail?: string;
 }
 
 export const setCircleMemberRole = async ({
   page,
-  circleSlug,
+  circle,
   role,
   memberEmail = "fabia@reintersect.com",
 }: SetCircleMemberRoleOptions) => {
   const displayRole = role.charAt(0).toUpperCase() + role.slice(1);
 
-  await page.goto(`/settings/circle/${circleSlug}/members`, {
-    waitUntil: "load",
-  });
+  await circle.navigateToSettings({ page, section: "members" });
 
   const row = page.getByRole("row").filter({ hasText: memberEmail });
   await expect(row).toBeVisible({ timeout: 30_000 });
@@ -126,4 +126,5 @@ export const setCircleMemberRole = async ({
   }
 
   await expect(roleCell.locator("button").first()).toContainText(displayRole);
+  await awaitServerMutations(page);
 };

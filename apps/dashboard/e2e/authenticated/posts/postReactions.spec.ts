@@ -730,42 +730,16 @@ test.describe("Creating & deleting reactions", () => {
     await userBadge.click();
     await expect(userBadge).toContainText("2");
 
-    await expect(
-      adminPage
-        .locator("svelte=MessageBoardPostPreview")
-        .filter({ hasText: title })
-        .first()
-        .getByRole("button", { name: /😂/ }),
-    ).toContainText("2");
+    await expect(adminBadge).toContainText("2");
+    await expect(adminBadge).toHaveAttribute("aria-pressed", "true");
+    await adminBadge.click();
+    await expect(adminBadge).toHaveAttribute("aria-pressed", "false");
+    await expect(adminBadge).toContainText("1");
+    await expect(userBadge).toContainText("1");
 
-    await adminPage
-      .locator("svelte=MessageBoardPostPreview")
-      .filter({ hasText: title })
-      .first()
-      .getByRole("button", { name: /😂/ })
-      .click();
-
-    await expect(
-      userPage
-        .locator("svelte=MessageBoardPostPreview")
-        .filter({ hasText: title })
-        .first()
-        .getByRole("button", { name: /😂/ }),
-    ).toContainText("1");
-
-    await userPage
-      .locator("svelte=MessageBoardPostPreview")
-      .filter({ hasText: title })
-      .first()
-      .getByRole("button", { name: /😂/ })
-      .click();
-    await expect(
-      userPage
-        .locator("svelte=MessageBoardPostPreview")
-        .filter({ hasText: title })
-        .first()
-        .getByRole("button", { name: /😂/ }),
-    ).not.toBeVisible();
+    await userBadge.click();
+    await expect(userBadge).not.toBeVisible();
+    await expect(adminBadge).not.toBeVisible();
 
     await post.deletePost();
   });

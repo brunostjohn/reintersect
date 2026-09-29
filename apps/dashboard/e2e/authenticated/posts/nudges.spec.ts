@@ -8,7 +8,6 @@ import {
   createPost,
   createTestPostDecision,
   createTestTopCommenters,
-  disconnectFixtureModelAuth,
   isolatedTest,
   makeComment,
   setTestMemberCreatedAt,
@@ -157,32 +156,34 @@ test.describe("conversation nudges", () => {
   });
 
   test("a decided conversation asks for the work to be handed over", async ({
-    adminPage,
+    circle,
     post,
+    testUser,
+    testUserPage: page,
     workspaceActors,
   }) => {
-    await disconnectFixtureModelAuth({ userId: workspaceActors.admin.userId });
+    await createCircleMembership({ circle, memberId: testUser.memberId });
     await createTestPostDecision({
       post,
       resolvedByMemberId: workspaceActors.user.memberId,
     });
 
-    await post.navigateTo({ page: adminPage });
+    await post.navigateTo({ page });
 
-    await expect(adminPage.getByTestId("decisionBlock")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("decisionBlock")).toBeVisible({ timeout: 30_000 });
 
-    const nudge = executeNudge(adminPage);
+    const nudge = executeNudge(page);
     await expect(nudge).toBeVisible({ timeout: 30_000 });
     await expect(nudge).toContainText("Decided.");
     await expect(nudge.getByRole("button", { name: "Connect plan" })).toBeVisible();
 
     await nudge.getByRole("button", { name: "Hide this suggestion" }).click();
     await expect(nudge).toBeHidden();
-    await awaitServerMutations(adminPage);
+    await awaitServerMutations(page);
 
-    await adminPage.reload({ waitUntil: "load" });
-    await expect(adminPage.getByTestId("decisionBlock")).toBeVisible({ timeout: 30_000 });
-    await expect(executeNudge(adminPage)).toBeHidden();
+    await page.reload({ waitUntil: "load" });
+    await expect(page.getByTestId("decisionBlock")).toBeVisible({ timeout: 30_000 });
+    await expect(executeNudge(page)).toBeHidden();
   });
 
   test("an established member in a workspace that already decides stays quiet", async ({

@@ -54,6 +54,7 @@ test.describe("Circle ambient activity", () => {
           { timeout: 30_000 },
         )
         .toBe(true);
+      await awaitServerMutations(userPage);
       await userPage.goto("/", { waitUntil: "load" });
       await waitForCircleSidebarItem(userPage, circle.name);
       await expect(circleButton).not.toHaveAccessibleName(/New activity/);
@@ -74,6 +75,7 @@ test.describe("Circle ambient activity", () => {
       await expect(circleButton).toHaveAccessibleName(/New activity/);
       await expect(sidebarBadge).toBeVisible();
 
+      await awaitServerMutations(userPage);
       await circle.navigateTo({ page: userPage });
       await awaitServerMutations(userPage);
 

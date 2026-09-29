@@ -53,7 +53,7 @@ test.describe("Circle roles", () => {
     });
     await setCircleMemberRole({
       page: adminPage,
-      circleSlug: circle.slug,
+      circle,
       role: "admin",
       memberEmail: testUser.email,
     });
@@ -91,7 +91,7 @@ test.describe("Circle roles", () => {
     });
     await setCircleMemberRole({
       page: adminPage,
-      circleSlug: circle.slug,
+      circle,
       role: "admin",
       memberEmail: testUser.email,
     });
@@ -132,7 +132,7 @@ test.describe("Circle roles", () => {
     });
     await setCircleMemberRole({
       page: adminPage,
-      circleSlug: circle.slug,
+      circle,
       role: "admin",
       memberEmail: testUser.email,
     });
@@ -143,7 +143,7 @@ test.describe("Circle roles", () => {
 
     await setCircleMemberRole({
       page: adminPage,
-      circleSlug: circle.slug,
+      circle,
       role: "member",
       memberEmail: testUser.email,
     });
@@ -181,7 +181,7 @@ test.describe("Circle roles", () => {
 
     await setCircleMemberRole({
       page: adminPage,
-      circleSlug: circle.slug,
+      circle,
       role: "owner",
       memberEmail: testUser.email,
     });
@@ -246,7 +246,7 @@ test.describe("Circle roles", () => {
     });
     await setCircleMemberRole({
       page: adminPage,
-      circleSlug: circle.slug,
+      circle,
       role: "admin",
       memberEmail: testUser.email,
     });

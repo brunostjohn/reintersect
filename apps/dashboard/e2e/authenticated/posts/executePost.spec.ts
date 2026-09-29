@@ -239,6 +239,7 @@ test.describe("execute a conversation", () => {
     workspaceActors,
   }) => {
     await connectFixtureModelAuth({ userId: workspaceActors.admin.userId });
+    await disconnectFixtureModelAuth({ userId: workspaceActors.user.userId });
     await post.navigateTo({ page: adminPage });
 
     await executeButton(adminPage).click();

@@ -768,6 +768,9 @@ test.describe("Mobile keyboard typing stability", () => {
           await openKeyboard(page);
 
           const keyboardTop = VIEWPORT.height - KEYBOARD_INSET;
+          await expect
+            .poll(() => page.locator("body").evaluate((element) => element.clientHeight))
+            .toBe(keyboardTop);
           await expect.poll(() => caretBottom(content)).toBeLessThanOrEqual(keyboardTop - 14);
           expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
@@ -832,9 +835,12 @@ test.describe("Mobile keyboard typing stability", () => {
   }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await conversationWith({ memberId: workspaceActors.user.memberId }).navigateTo({ page });
-    await sendMessage({ page, content: `${WRAPPING_TEXT.repeat(40)} ${shortId()}` });
-
     const composer = page.getByRole("group", { name: "Message composer", exact: true });
+    const content = `${WRAPPING_TEXT.repeat(40)} ${shortId()}`;
+    await composer.getByRole("textbox").fill(content);
+    await page.getByTestId("sendMessageButton").click();
+    await expect(page.getByText(content, { exact: true })).toBeVisible({ timeout: 15_000 });
+
     await expect(composer).toHaveCSS("border-top-left-radius", "24px");
     await expect(composer).toHaveCSS("border-bottom-left-radius", "24px");
     const viewport = page.getByTestId("dm-message-scroll");

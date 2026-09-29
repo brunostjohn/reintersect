@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
-import { test } from "$e2e/fixtures";
+import { disconnectFixtureModelAuth, test } from "$e2e/fixtures";
 
 type PasteCallback = "ProviderPage" | "DeadLoopback";
 
@@ -43,6 +43,10 @@ const openConnectDialog = async (page: Page, provider: string) => {
 };
 
 test.describe("Settings — Connect a model provider", () => {
+  test.beforeEach(async ({ workspaceActors }) => {
+    await disconnectFixtureModelAuth({ userId: workspaceActors.admin.userId });
+  });
+
   test("keeps the body on screen while the dialog closes", async ({ adminPage: page }) => {
     await stubBeginOauth(page, "ProviderPage");
 
