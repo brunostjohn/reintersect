@@ -44,6 +44,11 @@ export interface ResolveLinearIssueOptions {
   readonly target: LinearReferenceTarget;
 }
 
+export interface ReadLinearIssueMaterialOptions {
+  readonly orgId: string;
+  readonly identifier: string;
+}
+
 export interface ReadLinearIssueDetailsOptions {
   readonly response: typeof LinearIssueResponse.Type;
   readonly accountExternalId: string;

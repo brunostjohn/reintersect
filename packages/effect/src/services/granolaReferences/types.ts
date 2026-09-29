@@ -14,3 +14,14 @@ export interface ResolvedGranolaReference {
   readonly details: GranolaReferenceDetails;
   readonly target: GranolaReferenceTarget;
 }
+
+export interface ReadGranolaMaterialOptions {
+  readonly orgId: string;
+  readonly target: GranolaReferenceTarget;
+}
+
+export interface LoadGranolaNoteOptions {
+  readonly orgId: string;
+  readonly target: GranolaReferenceTarget;
+  readonly withTranscript: boolean;
+}

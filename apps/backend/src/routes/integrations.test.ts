@@ -231,6 +231,7 @@ const dependencies = ({
       GithubReferences,
       GithubReferences.make({
         resolve: resolveGithub ?? (() => Effect.die("Unexpected GitHub lookup")),
+        readMaterial: () => Effect.die("Unexpected GitHub material read"),
         search: searchGithub ?? (() => Effect.die("Unexpected GitHub search")),
       }),
     ),
@@ -238,6 +239,7 @@ const dependencies = ({
       GranolaReferences,
       GranolaReferences.make({
         resolve: resolveGranola ?? (() => Effect.die("Unexpected Granola lookup")),
+        readNoteMaterial: () => Effect.die("Unexpected Granola material read"),
       }),
     ),
     Layer.succeed(
@@ -247,6 +249,7 @@ const dependencies = ({
         search: searchLinear ?? (() => Effect.die("Unexpected Linear search")),
         resolveProject: () => Effect.die("Unexpected Linear project lookup"),
         resolveCycle: () => Effect.die("Unexpected Linear cycle lookup"),
+        readIssueMaterial: () => Effect.die("Unexpected Linear material read"),
       }),
     ),
     Layer.succeed(

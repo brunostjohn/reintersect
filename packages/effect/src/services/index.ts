@@ -10,6 +10,7 @@ export * from "./composio";
 export * from "./connectorResources";
 export * from "./connectors";
 export * from "./currentUser";
+export * from "./decisionSourceMaterial";
 export * from "./drizzle";
 export * from "./expo";
 export * from "./fileAccess";

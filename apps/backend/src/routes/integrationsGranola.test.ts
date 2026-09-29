@@ -233,6 +233,7 @@ const runGranola =
         GithubReferences,
         GithubReferences.make({
           resolve: () => Effect.die("Unexpected GitHub lookup"),
+          readMaterial: () => Effect.die("Unexpected GitHub material read"),
           search: () => Effect.die("Unexpected GitHub search"),
         }),
       ),
@@ -243,6 +244,7 @@ const runGranola =
           search: () => Effect.die("Unexpected Linear search"),
           resolveProject: () => Effect.die("Unexpected Linear project lookup"),
           resolveCycle: () => Effect.die("Unexpected Linear cycle lookup"),
+          readIssueMaterial: () => Effect.die("Unexpected Linear material read"),
         }),
       ),
       Effect.provideService(

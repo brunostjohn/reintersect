@@ -226,6 +226,7 @@ const fixture = (options: FixtureOptions = {}) =>
       GithubReferences,
       GithubReferences.make({
         resolve: () => Effect.succeed(PULL_REQUEST),
+        readMaterial: () => Effect.die("Unexpected GitHub material read"),
         search: () => Effect.die("Unexpected GitHub search"),
       }),
     ),
@@ -235,6 +236,7 @@ const fixture = (options: FixtureOptions = {}) =>
         resolve: () => Effect.succeed(ISSUE),
         resolveProject: () => Effect.die("Unexpected project lookup"),
         resolveCycle: () => Effect.die("Unexpected cycle lookup"),
+        readIssueMaterial: () => Effect.die("Unexpected issue material read"),
         search: () => Effect.die("Unexpected search"),
       }),
     ),
@@ -242,6 +244,7 @@ const fixture = (options: FixtureOptions = {}) =>
       GranolaReferences,
       GranolaReferences.make({
         resolve: () => Effect.succeed({ details: NOTE_DETAILS, target: NOTE_TARGET }),
+        readNoteMaterial: () => Effect.die("Unexpected note material read"),
       }),
     ),
     Layer.succeed(

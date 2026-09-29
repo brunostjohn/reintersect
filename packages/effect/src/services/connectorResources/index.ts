@@ -15,7 +15,7 @@ import { GranolaReferences } from "#services/granolaReferences/index";
 import { LinearIssues } from "#services/linearIssues/index";
 import { ReintersectReferences } from "#services/reintersectReferences/index";
 import { WebReferences } from "#services/webReferences/index";
-import { canonicalResolvedRef, knownGranolaTarget, migrateConnectorResourceRef } from "./canonical";
+import { canonicalResolvedRef, migrateConnectorResourceRef } from "./canonical";
 import { withCarriedAuthors, withCarriedIdentifiers } from "./details";
 import { referenceContextRevision } from "./revision";
 
@@ -107,18 +107,11 @@ export class ConnectorResources extends Effect.Service<ConnectorResources>()("Co
                     ),
                   ),
               granola: (granolaTarget) =>
-                knownGranolaTarget({ organizationId: orgId, target: granolaTarget }).pipe(
-                  Effect.provideService(PrismaService, db),
-                  Effect.orElseSucceed(() => granolaTarget),
-                  Effect.flatMap((known) =>
-                    granola.resolve({
-                      orgId,
-                      target: known,
-                      ...(budget === undefined ? {} : { budget }),
-                    }),
-                  ),
-                  Effect.map((resolved): ResolvedExternalReference => resolved),
-                ),
+                granola.resolve({
+                  orgId,
+                  target: granolaTarget,
+                  ...(budget === undefined ? {} : { budget }),
+                }),
               web: (webTarget) =>
                 web
                   .resolve({

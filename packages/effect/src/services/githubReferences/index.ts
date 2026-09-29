@@ -1,4 +1,8 @@
-import type { ResolveGithubReferenceOptions, SearchGithubOptions } from "./types";
+import type {
+  ReadGithubMaterialOptions,
+  ResolveGithubReferenceOptions,
+  SearchGithubOptions,
+} from "./types";
 import { HttpClient, HttpClientRequest } from "@effect/platform";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Option, Schema } from "effect";
@@ -20,6 +24,7 @@ import {
   readGithubPersonalCredential,
 } from "./credentials";
 import { readGithubReferenceResponse } from "./http";
+import { readGithubMaterial } from "./material";
 import { githubReferenceEndpoint, readGithubReferenceDetails } from "./response";
 import {
   githubRepositoryMatches,
@@ -31,6 +36,8 @@ import {
 } from "./search";
 
 const EMPTY_SEARCH_LEAF = { items: [], truncated: false };
+
+const MATERIAL_BUDGET = "30 seconds";
 
 const githubReadErrors = {
   RequestError: () =>
@@ -83,6 +90,26 @@ export class GithubReferences extends Effect.Service<GithubReferences>()("Github
           );
         },
         Effect.timeout("10 seconds"),
+        Effect.catchTags(githubReadErrors),
+      ),
+      readMaterial: Effect.fn("GithubReferences.readMaterial")(
+        function* ({ orgId, target }: ReadGithubMaterialOptions) {
+          const validated = yield* Schema.decodeUnknown(GithubReferenceTarget)(target).pipe(
+            Effect.catchTag("ParseError", () =>
+              Effect.fail(
+                new ExternalReferenceInvalidTarget({ message: "Invalid GitHub reference" }),
+              ),
+            ),
+          );
+
+          const { accessToken } = yield* readCredential(orgId);
+          const client = githubReferenceClient(http, accessToken);
+
+          return yield* readGithubMaterial({ client, target: validated }).pipe(
+            provideGithubReferenceClient(client),
+          );
+        },
+        Effect.timeout(MATERIAL_BUDGET),
         Effect.catchTags(githubReadErrors),
       ),
       search: Effect.fn("GithubReferences.search")(

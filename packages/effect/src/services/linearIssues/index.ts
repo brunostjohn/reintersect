@@ -1,4 +1,5 @@
 import type {
+  ReadLinearIssueMaterialOptions,
   ResolveLinearCycleOptions,
   ResolveLinearIssueOptions,
   ResolveLinearProjectOptions,
@@ -37,6 +38,7 @@ import {
   readLinearTeamCycleDetails,
 } from "./entities";
 import { readLinearHttpResponse } from "./http";
+import { LINEAR_MATERIAL_QUERY, LinearMaterialResponse, readLinearIssueMaterial } from "./material";
 import { LinearIssueResponse, parseLinearIssueUrl, readLinearIssueDetails } from "./response";
 import {
   LinearSearchResponse,
@@ -72,6 +74,8 @@ const SEARCH_QUERY = `query ExternalReferenceSearch($filter: IssueFilter!, $afte
     }
   }
 }`;
+
+const MATERIAL_BUDGET = "30 seconds";
 
 const linearReadErrors = {
   RequestError: () =>
@@ -239,10 +243,34 @@ export class LinearIssues extends Effect.Service<LinearIssues>()("LinearIssues",
       Effect.catchTags(linearReadErrors),
     );
 
+    const readIssueMaterial = Effect.fn("LinearIssues.readIssueMaterial")(
+      function* ({ orgId, identifier }: ReadLinearIssueMaterialOptions) {
+        const { token, accountExternalId } = yield* readConnection(orgId);
+        const send = (variables: { readonly id: string }) =>
+          client
+            .execute(
+              HttpClientRequest.post(LINEAR_GRAPHQL_URL).pipe(
+                HttpClientRequest.bearerToken(token),
+                HttpClientRequest.bodyUnsafeJson({ query: LINEAR_MATERIAL_QUERY, variables }),
+              ),
+            )
+            .pipe(Effect.andThen(HttpClientResponse.schemaBodyJson(LinearMaterialResponse)));
+
+        return yield* readLinearIssueMaterial({
+          send,
+          accountExternalId,
+          identifier: identifier.toUpperCase(),
+        });
+      },
+      Effect.timeout(MATERIAL_BUDGET),
+      Effect.catchTags(linearReadErrors),
+    );
+
     return {
       resolve,
       resolveProject,
       resolveCycle,
+      readIssueMaterial,
       search: Effect.fn("LinearIssues.search")(
         function* ({ orgId, query, filter, memberId, cursor }: SearchLinearIssuesOptions) {
           const term = yield* Schema.decodeUnknown(LinearIssueSearchQuery)(query);

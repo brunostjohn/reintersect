@@ -1604,7 +1604,7 @@ takes none, because the page it reads is public and must never see the key.
 | Call | Endpoint |
 | --- | --- |
 | `listNotes` | `GET /v1/notes`, paged with `cursor`, filtered by folder and the created or updated window. |
-| `getNote` | `GET /v1/notes/{note_id}?include=transcript`, falling back to the note alone plus `getTranscript` when Granola answers 413. |
+| `getNote` | `GET /v1/notes/{note_id}?include=transcript` by default, falling back to the note alone plus `getTranscript` when Granola answers 413. Pass `withTranscript: false` to fetch only note metadata without requesting or paging the transcript. |
 | `getTranscript` | `GET /v1/notes/{note_id}/transcript`, walked to at most 20 pages of 100. |
 | `listFolders` | `GET /v1/folders`, walked to at most 20 pages of 30. |
 | `verifyApiKey` | One `listNotes` of page size 1. |
@@ -1646,7 +1646,7 @@ schedule from one second; a write executes once.
 `LinearIssues`, and it answers `{ details, target }` rather than details alone. It refreshes the
 workspace Granola connection, rereads it, and refuses a missing, inactive or revoked one as
 disconnected; Granola workspace keys do not expire, so there is no refreshing leaf. A note target
-whose identifier is a note id reads that note (with its transcript) in one call; a note target that
+whose identifier is a note id reads its metadata without requesting the transcript; a note target that
 carries a document UUID, and a share target once `granolaShare` has followed its redirect to that
 UUID, walk the note pages to find the note whose `web_url` names the document. Every answer carries
 the canonical note target, so a caller replaces the share or document reference it asked
@@ -1672,14 +1672,42 @@ These services back [Web and Reintersect references](/architecture/references).
 `utils/linkThumbnailToken.ts` signs the `/link/thumb/:webPageId/:token` url with
 `AssetThumbnailSigningSecret` under the `link-v1` prefix.
 
+### Decision source material
+
+`DecisionSourceMaterial.read({ orgId, target })` is the fourth read, and the only one that returns
+the material behind a reference rather than a preview of it. The three fetchers keep a bounded
+description on the connector row (1,200 characters for Linear, 256 for GitHub, 2,000 for Granola,
+never comments), which is right for a chip and wrong for a citation. The material read routes by
+provider to a method on the owning fetcher so credentials and error mapping stay in one place:
+`LinearIssues.readIssueMaterial` runs a single-issue GraphQL query that reads both ends of the
+comment list (`first: 100` and `last: 101`, so the windows overlap exactly when nothing is omitted,
+whichever direction Linear sorts), sorts them by creation time, and checks the workspace id;
+`GithubReferences.readMaterial` reads an issue or pull request body, its issue comments, and for a
+pull request its review comments and review bodies (one hundred per page), keeping the first page
+and the newest page from the `rel="last"` link when a list runs past two pages, and sorts the
+discussion by creation time; `GranolaReferences.readNoteMaterial` loads the note with its
+transcript and keeps the summary and a speaker-labelled transcript as two parts. Linear projects
+and cycles, and GitHub repositories, files, workflows, runs and jobs fail with
+`SourceMaterialUnsupported` because they have no quotable body.
+
+The answer is a `SourceMaterial`: an ordered list of parts, each with a stable `partId`
+(`body`, `comment:<id>`, `review-comment:<id>`, `review:<id>`, `summary`, `transcript`), its
+kind, external author, permalink, text, creation time and optional `truncated` flag. The material
+also records `omittedKinds` when pagination leaves content unread. Decision gathering derives the
+saved coverage from these markers and its own resource budget. Blank bodies and comments are
+dropped rather than emitted as empty parts. The material reads share the fetchers' credential
+leaves and carry a thirty second deadline instead of the interactive ten seconds, because a
+Decision run is not waiting on a hover card.
+
 ### Connector resources
 
 `ConnectorResources` is the one service that turns a reference into a row.
 `resolveExternalReference({ orgId, target, requestedBy?, trigger? })` is exhaustive over the five
 resolvers (GitHub, Linear, Granola, `WebReferences`, and `ReintersectReferences`) and returns
-`{ details, target }`, with the Granola target replaced by the note it names. Before a Granola
-document target reaches the provider it is upgraded to the note target a stored record already
-names, so a workspace that has read the meeting once never walks the note pages again.
+`{ details, target }`, with the Granola target replaced by the note it names.
+`GranolaReferences` owns stored-note normalization in its shared read boundary: both metadata and
+Decision material reads upgrade a document URL to its locally known API note ID before calling
+the provider. This avoids walking note pages again when the canonical note is already stored.
 
 `writeConnectorResourceSnapshot({ organizationId, target, details, now, from })` is the one upsert
 path for a resolved reference. It derives the link through `connectorLinkOfTarget`, the row through

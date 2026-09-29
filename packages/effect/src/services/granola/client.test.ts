@@ -150,6 +150,36 @@ describe("GranolaClient", () => {
     }).pipe(Effect.provide(clientLayer({ reply: () => json(NOTE), sent: [] }))),
   );
 
+  it.effect("reads note metadata without requesting a transcript", () =>
+    Effect.gen(function* () {
+      const sent: Array<SentRequest> = [];
+      const result = yield* Effect.gen(function* () {
+        const granola = yield* GranolaClient;
+
+        return yield* granola.getNote({
+          apiKey: API_KEY,
+          noteId: NOTE_ID,
+          withTranscript: false,
+        });
+      }).pipe(
+        Effect.provide(
+          clientLayer({
+            sent,
+            reply: (request) =>
+              request.params.include === "transcript"
+                ? json({}, 413)
+                : json({ ...NOTE, transcript: null }),
+          }),
+        ),
+      );
+
+      expect(result.note.title).toBe(NOTE.title);
+      expect(result.transcript).toEqual([]);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]?.params.include).toBeUndefined();
+    }),
+  );
+
   it.effect("pages the transcript when it is too large to return inline", () =>
     Effect.gen(function* () {
       const granola = yield* GranolaClient;

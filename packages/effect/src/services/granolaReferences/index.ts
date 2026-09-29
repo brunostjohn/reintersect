@@ -1,5 +1,10 @@
 import type { GranolaError, GranolaNote } from "#services/granola/index";
-import type { ResolvedGranolaReference, ResolveGranolaReferenceOptions } from "./types";
+import type {
+  LoadGranolaNoteOptions,
+  ReadGranolaMaterialOptions,
+  ResolvedGranolaReference,
+  ResolveGranolaReferenceOptions,
+} from "./types";
 import { PrismaService } from "@reintersect/database";
 import { Clock, type Duration, Effect, Match, Option, Redacted, Schema } from "effect";
 import {
@@ -14,13 +19,17 @@ import {
   ExternalReferenceRateLimited,
   ExternalReferenceUnavailable,
 } from "#schema/externalReferences/index";
+import { knownGranolaTarget } from "#services/connectorResources/canonical";
 import { GranolaClient } from "#services/granola/index";
 import { granolaNoteReferenceDetails } from "#services/workspaceIntegrations/adapters/granola/note";
 import { WorkspaceIntegrations } from "#services/workspaceIntegrations/context";
+import { granolaNoteMaterial } from "./material";
 
 const RATE_LIMIT_FALLBACK_MS = 30_000;
 
 const INTERACTIVE_BUDGET: Duration.DurationInput = "10 seconds";
+
+const MATERIAL_BUDGET: Duration.DurationInput = "30 seconds";
 
 const NOTE_MISSING = "This Granola note is no longer available";
 
@@ -67,10 +76,11 @@ export class GranolaReferences extends Effect.Service<GranolaReferences>()("Gran
     const granola = yield* GranolaClient;
     const integrations = yield* WorkspaceIntegrations;
 
-    const resolveWithin = Effect.fn("GranolaReferences.resolveWithin")(function* ({
+    const loadNoteWithin = Effect.fn("GranolaReferences.loadNoteWithin")(function* ({
       orgId,
       target,
-    }: ResolveGranolaReferenceOptions) {
+      withTranscript,
+    }: LoadGranolaNoteOptions) {
       const validated = yield* Schema.decodeUnknown(GranolaReferenceTarget)(target).pipe(
         Effect.catchTag("ParseError", () =>
           Effect.fail(new ExternalReferenceInvalidTarget({ message: "Invalid Granola reference" })),
@@ -108,22 +118,24 @@ export class GranolaReferences extends Effect.Service<GranolaReferences>()("Gran
           message: "Reconnect Granola to this workspace",
         });
 
+      const known = yield* knownGranolaTarget({ organizationId: orgId, target: validated }).pipe(
+        Effect.provideService(PrismaService, db),
+        Effect.orElseSucceed(() => validated),
+      );
       const apiKey = Redacted.make(auth.accessToken);
       const failure = (error: GranolaError) => granolaReferenceFailure(error, now);
       const documentId =
-        validated.kind === "share"
-          ? yield* granola.resolveShareToken(validated.identifier).pipe(Effect.mapError(failure))
-          : Option.some(validated.identifier);
+        known.kind === "share"
+          ? yield* granola.resolveShareToken(known.identifier).pipe(Effect.mapError(failure))
+          : Option.some(known.identifier);
 
       if (Option.isNone(documentId))
         return yield* new ExternalReferenceNotFound({ message: NOTE_MISSING });
 
-      if (validated.kind === "note" && isGranolaNoteIdentifier(documentId.value)) {
-        const read = yield* granola
-          .getNote({ apiKey, noteId: documentId.value })
+      if (known.kind === "note" && isGranolaNoteIdentifier(documentId.value)) {
+        return yield* granola
+          .getNote({ apiKey, noteId: documentId.value, withTranscript })
           .pipe(Effect.mapError(failure));
-
-        return noteReference({ ...read.note, transcript: read.transcript });
       }
 
       const found = yield* granola
@@ -132,20 +144,41 @@ export class GranolaReferences extends Effect.Service<GranolaReferences>()("Gran
 
       if (Option.isNone(found))
         return yield* new ExternalReferenceNotFound({ message: NOTE_MISSING });
+      if (!withTranscript) {
+        return { note: found.value, transcript: found.value.transcript ?? [] };
+      }
 
-      return noteReference(found.value);
+      return yield* granola
+        .getNote({ apiKey, noteId: found.value.id })
+        .pipe(Effect.mapError(failure));
     });
+
+    const timedOut = () =>
+      Effect.fail(new ExternalReferenceUnavailable({ message: "Granola request timed out" }));
 
     return {
       resolve: Effect.fn("GranolaReferences.resolve")(function* (
         options: ResolveGranolaReferenceOptions,
       ) {
-        return yield* resolveWithin(options).pipe(
+        const { note, transcript } = yield* loadNoteWithin({
+          ...options,
+          withTranscript: false,
+        }).pipe(
           Effect.timeout(options.budget ?? INTERACTIVE_BUDGET),
-          Effect.catchTag("TimeoutException", () =>
-            Effect.fail(new ExternalReferenceUnavailable({ message: "Granola request timed out" })),
-          ),
+          Effect.catchTag("TimeoutException", timedOut),
         );
+
+        return noteReference({ ...note, transcript });
+      }),
+      readNoteMaterial: Effect.fn("GranolaReferences.readNoteMaterial")(function* (
+        options: ReadGranolaMaterialOptions,
+      ) {
+        const loaded = yield* loadNoteWithin({ ...options, withTranscript: true }).pipe(
+          Effect.timeout(MATERIAL_BUDGET),
+          Effect.catchTag("TimeoutException", timedOut),
+        );
+
+        return granolaNoteMaterial(loaded);
       }),
     };
   }),

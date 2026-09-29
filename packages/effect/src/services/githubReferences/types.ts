@@ -2,6 +2,11 @@ import type { GithubReferenceTarget, GithubSearchFilter } from "#schema/external
 import type { CodingRepositorySummary } from "#types/codingRepositories";
 import type { GithubReviewsResponse } from "./reviews";
 
+export interface ReadGithubMaterialOptions {
+  readonly orgId: string;
+  readonly target: GithubReferenceTarget;
+}
+
 export interface ResolveGithubReferenceOptions {
   readonly orgId: string;
   readonly target: GithubReferenceTarget;

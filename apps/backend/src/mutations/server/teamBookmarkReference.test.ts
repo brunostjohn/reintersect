@@ -31,9 +31,19 @@ const unexpected = (provider: string) => () => Effect.die(`Unexpected ${provider
 const ProviderStubsLayer = Layer.mergeAll(
   Layer.succeed(
     GithubReferences,
-    GithubReferences.make({ resolve: unexpected("GitHub"), search: unexpected("GitHub") }),
+    GithubReferences.make({
+      resolve: unexpected("GitHub"),
+      search: unexpected("GitHub"),
+      readMaterial: unexpected("GitHub"),
+    }),
   ),
-  Layer.succeed(GranolaReferences, GranolaReferences.make({ resolve: unexpected("Granola") })),
+  Layer.succeed(
+    GranolaReferences,
+    GranolaReferences.make({
+      resolve: unexpected("Granola"),
+      readNoteMaterial: unexpected("Granola"),
+    }),
+  ),
   Layer.succeed(
     LinearIssues,
     LinearIssues.make({
@@ -41,6 +51,7 @@ const ProviderStubsLayer = Layer.mergeAll(
       search: unexpected("Linear"),
       resolveProject: unexpected("Linear"),
       resolveCycle: unexpected("Linear"),
+      readIssueMaterial: unexpected("Linear"),
     }),
   ),
   Layer.succeed(

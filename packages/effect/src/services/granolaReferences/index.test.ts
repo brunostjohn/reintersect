@@ -1,7 +1,7 @@
 import type { GranolaReferenceTarget } from "#schema/externalReferences/granola";
 import { HttpClient, type HttpClientRequest, HttpClientResponse } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
-import { PrismaService } from "@reintersect/database";
+import { type Prisma, PrismaService } from "@reintersect/database";
 import { Cause, Effect, Exit, Fiber, Layer, Option, TestClock } from "effect";
 import { GranolaClient, type GranolaNote } from "#services/granola/index";
 import { WorkspaceIntegrations } from "#services/workspaceIntegrations/context";
@@ -84,6 +84,7 @@ const share = (location: string | null) =>
 
 interface FixtureOptions {
   readonly connection?: "missing" | "inactive" | "revoked";
+  readonly knownNote?: boolean;
   readonly onRequest?: (url: string) => void;
   readonly reply?: (request: HttpClientRequest.HttpClientRequest) => Response;
   readonly stall?: boolean;
@@ -118,6 +119,17 @@ const fixture = (options: FixtureOptions) => {
 
   return Layer.mergeAll(
     Layer.succeed(PrismaService, {
+      connectorResource: {
+        findFirst: ({ where }: Prisma.ConnectorResourceFindFirstArgs) => {
+          expect(where?.organizationId).toBe("org_1");
+
+          return Effect.succeed(
+            options.knownNote && where?.url === DOCUMENT_URL
+              ? { externalRef: `granola:note:${NOTE_ID}`, details: { noteId: NOTE_ID } }
+              : null,
+          );
+        },
+      },
       workspaceIntegration: {
         findUnique: (args: unknown) => {
           expect(args).toEqual({
@@ -187,6 +199,45 @@ describe("Granola reference resolution", () => {
       });
       expect(urls).toStrictEqual([`https://public-api.granola.ai/v1/notes/${NOTE_ID}`]);
     }),
+  );
+
+  it.effect.each(["resolve", "readNoteMaterial"] as const)(
+    "%s reads a stored document by its known API note ID without scanning notes",
+    (operation) =>
+      Effect.gen(function* () {
+        const urls: string[] = [];
+
+        yield* Effect.gen(function* () {
+          const service = yield* GranolaReferences;
+
+          yield* service[operation]({
+            orgId: "org_1",
+            target: { ...NOTE_TARGET, identifier: DOCUMENT_ID, url: DOCUMENT_URL },
+          });
+        }).pipe(
+          Effect.provide(
+            GranolaReferences.Default.pipe(
+              Layer.provide(
+                fixture({
+                  knownNote: true,
+                  onRequest: (url) => urls.push(url),
+                  reply: (request) => {
+                    expect(Object.fromEntries(request.urlParams).include).toBe(
+                      operation === "readNoteMaterial" ? "transcript" : undefined,
+                    );
+
+                    return request.url.endsWith(`/v1/notes/${NOTE_ID}`)
+                      ? json(NOTE)
+                      : json({ message: "Unexpected note scan" }, 404);
+                  },
+                }),
+              ),
+            ),
+          ),
+        );
+
+        expect(urls).toStrictEqual([`https://public-api.granola.ai/v1/notes/${NOTE_ID}`]);
+      }),
   );
 
   it.effect("answers a share token with the note it names", () =>

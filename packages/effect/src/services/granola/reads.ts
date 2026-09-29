@@ -27,6 +27,7 @@ const NOTE_ENDPOINT = "GET /v1/notes/{note_id}";
 export interface GranolaNoteOptions {
   readonly apiKey: Redacted.Redacted<string>;
   readonly noteId: string;
+  readonly withTranscript?: boolean;
 }
 
 export interface FindGranolaNoteByDocumentOptions {
@@ -138,7 +139,14 @@ export const granolaReads = ({ decode, execute, json }: GranolaRequests) => {
   const getNote = Effect.fn("granola.client.getNote")(function* ({
     apiKey,
     noteId,
+    withTranscript = true,
   }: GranolaNoteOptions) {
+    if (!withTranscript) {
+      const note = yield* readNote({ apiKey, noteId });
+
+      return { note, transcript: note.transcript ?? Array.empty<GranolaTranscriptItem>() };
+    }
+
     const inline = yield* execute({
       apiKey,
       endpoint: NOTE_ENDPOINT,
