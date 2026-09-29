@@ -7,6 +7,7 @@ import type { ProvenanceResolver } from "./types";
 import { provenanceMark, quoteExcerpt } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Option, pipe } from "effect";
 import { decisionEvidenceRefKey } from "#composition/evidenceReference";
+import { decisionGraphNodeSourceGroups } from "#composition/graph";
 import { decisionObjectReferenceKey } from "#conversation/types";
 import { isMessageSource } from "#extraction/sources";
 import { DecisionReferenceError } from "#shared/referenceValidation";
@@ -150,7 +151,11 @@ export const createProductionProvenanceResolver = ({
                 }),
               ),
             onSome: (node) =>
-              Effect.succeed(locateSources(node.value.sources, [...path, index, "sources"])),
+              Effect.succeed(
+                Array.flatMap(decisionGraphNodeSourceGroups(node.value), (group) =>
+                  locateSources(group.sources, [...path, index, group.field]),
+                ),
+              ),
           }),
         ),
       );

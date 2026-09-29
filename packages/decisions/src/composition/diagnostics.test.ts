@@ -69,6 +69,39 @@ describe("countMissingRequiredNodes", () => {
 });
 
 describe("analyzeDecisionCompositionProvenance", () => {
+  it("counts supplementary goal sources without double-counting the same message", () => {
+    const prepared = prepareDecisionComposition({
+      ...extraction,
+      goals: [
+        {
+          ...extraction.goals[0],
+          successCriteria: "Keep delivery latency below ten minutes.",
+          successCriteriaSources: [
+            { messageId: "message-1", quote: null },
+            { messageId: "message-3", quote: null },
+            { referenceId: "github:pull_request:1", partId: "body", quote: "ten minutes" },
+          ],
+        },
+      ],
+    });
+    const composition = {
+      title: "Route deliveries through the west bay",
+      summary: [
+        {
+          type: "text" as const,
+          text: "Keep latency below ten minutes.",
+          evidence: [{ type: "goal" as const, id: "goal-record" }],
+        },
+      ],
+      context: [],
+    };
+
+    expect(
+      analyzeDecisionCompositionProvenance({ composition, graph: prepared.graph })
+        .maxSourceMessagesPerProvenanceMark,
+    ).toBe(2);
+  });
+
   it("measures attribution and citation density without scoring it", () => {
     const prepared = prepareDecisionComposition(extraction);
     const text = "The west bay is clear and supports the chosen route.";

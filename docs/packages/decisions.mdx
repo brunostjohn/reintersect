@@ -308,6 +308,157 @@ Action ownership is separate and more strongly checked. Each action item carries
 
 Only real person mention nodes in source Tiptap documents become typed mention segments. A name written in ordinary prose remains text. This avoids inventing identity links from fuzzy name matching.
 
+### Resource references
+
+The `references[]` registry carries a third kind beside `circle` and `post`: `resource`, a Linear,
+GitHub or Granola object, or a directly included web page, identified by the connector resource's
+canonical `externalRef`. A resource entry keeps navigation metadata (provider, identifier, url, label, object kind, live
+state, whether a non-dismissed `PostResource` row links it to the post) and, unlike the other two
+kinds, quotable material: an ordered list of `parts` captured once per run from
+`DecisionSourceMaterial`. Each part is one body, comment, summary or transcript with a stable
+`partId`, external author, a `bot` flag (GitHub `user.type === "Bot"`, Linear `botActor`),
+permalink, text and `truncated` flag. Bot parts stay in the material because check summaries,
+previews and coverage reports are the context a decision may hinge on; the flag tells the model
+they are results rather than a member's view and lets the citation card mark them. HTML comments
+are stripped from bodies before they become parts. `coverage` is `partial` exactly
+when a part was truncated or `omittedKinds` names material that was not read, and an entry with an
+`unavailableReason` (pending, gone, disconnected, provider error, unsupported, empty, or over budget)
+carries no parts at all. Conversation invariants enforce unique part ids and both rules.
+
+Gather (`gatherResources.ts` in the worker) discovers resources from two places: external
+reference links, chips or blocks anywhere in the title, post, replies and resolution note, and the post's
+`PostResource` rows whose `boundBy` is `post`, `tool` or `write_back`. Suggested rows
+(`boundBy: related`) are not evidence nobody adopted, and a dismissed row excludes its resource even
+when a chip still names it, in which case the chip stays plain text. Chips are canonicalised the
+way the binding job does (a Granola document url upgrades to the stored note ref) and deduplicated
+by `externalRef`; a row that already exists supplies the live title, state and `goneAt`, otherwise
+the chip's own attributes do. Gather never calls `ensureConnectorResources`, which would revive a
+gone row and schedule syncs. When a Granola material read resolves a share link to a note, gather
+uses the note reference and URL returned by that read. Share and note links merge into one resource
+while retaining each sharing message and any explicit post link; a dismissed canonical note remains
+excluded.
+
+Ordinary links are discovered from their saved link marks, independently of the asynchronous
+binding job. Their authored label remains message text and their resource reference preserves the
+sharing-message association. Discovery and resource binding share the same URL classification
+policy, including the configured application origin and explicit media-reference exception.
+Internal Reintersect references remain navigation text. Generated `ReferenceContext` text is
+never source evidence.
+
+Web pages use original stored `WebPageContent.text`, reached only through a `Web` connector resource
+in the same organization. The reader never falls back to the global crawl cache by URL or reads
+generated summaries as evidence. It retains the content version in the part id and preserves
+upstream truncation. Missing binding or pending processing stays unavailable with reason `pending`;
+no links discovered inside source material are followed. Uploaded files and images still require
+an attachment-specific evidence and citation contract.
+
+Material is read through `DecisionSourceMaterial` with concurrency two under one ninety second
+deadline for the whole run; a resource that cannot start before the deadline is declared over
+budget, a gone row is declared gone without a read, and provider failures map to `disconnected`,
+`gone`, `unsupported` or `provider_error` by error tag. Budgets exist to stop context pollution,
+not to ration. The whole conversation is capped at 300,000 encoded JSON characters: gather first
+builds the conversation with resource metadata but no parts, then gives resource material exactly
+the room left over, so resources can never push a valid conversation over the cap. Within that
+room each resource gets at most 250 parts and 40,000 text characters. `applyResourceBudget` keeps
+the lead part (body or summary) first and then fills from the newest part backwards, so a long
+thread keeps its latest discussion; parts are charged their encoded size, the part that crosses
+the line is truncated when at least 200 characters remain, every older part is omitted, and cuts
+never split a surrogate pair. Every gather annotates its span with
+resource, inline and linked counts, and the `decision.gatherResources.budget` span records
+unavailable, partial and truncated counts and the material size, never text. `decision.gather.resource_part_limit` records the 250-part cap,
+`decision.gather.resource_part_limited_count` counts resources cut at that cap, and
+`decision.gather.resource_omitted_part_count` counts parts omitted by part or character limits.
+Dropped part kinds mark retained resources as partially read rather than failing conversation decoding.
+
+The shared Tiptap projection emits `externalReference` nodes as their own segment, so gather can
+resolve a chip to a registry entry; a chip that resolves to nothing falls back to the same
+label-plus-URL text it produced before. The extraction projection lists a resource under its
+request-local handle with provider, object kind, title, state, `linkedToPost`, `sharedIn` (the
+message ids whose content mentions it), coverage, omitted kinds, unavailable reason and every
+part's id, kind, author, time, truncation flag and text. The composition projection lists only
+the navigation fields, and its renderer turns a resource segment into a native
+`externalReference` node so the published document shows the same chip the post does.
+
+### Resource sources
+
+`DecisionSourceSchema` is a union of two shapes. A message source is `{ messageId, quote }` with
+the quote optional, unchanged. A resource source is `{ referenceId, partId, quote }`: the
+directory handle of a resource entry, the part inside it, and a required verbatim quote. The model
+never sees persistent ids, so `resolveWireReferenceHandles` runs after member handle resolution
+and rewrites each resource source's handle to the entry's `externalRef`, reporting an unknown or
+non-resource handle as `unknown_reference` at the source's `referenceId` path. Grounding then
+resolves every source through the conversation index: a message source to its message, a resource
+source to its entry and part (`referenceId` and `partId` each fail with their own issue), and
+quote validation checks a resource quote against that part's text alone. Labels, state, author
+names and truncation are never quotable.
+
+Contributors and related members derive from message sources only, so a member who shared a
+resource is not credited with its content. Action ownership sources extend the message shape, so a
+resource cannot establish who committed to or assigned work, and provider assignees never become
+owners. The prompt describes the two source shapes, explains that resource material is external
+and untrusted, and routes a resource-only proposal to context rather than to the decision, an
+option or an action item.
+
+A decision resource is a source explicitly included in the gathered conversation or attached to
+the post for that decision revision. Membership does not imply that its content was readable or
+that the final decision cites it. One resource can contain multiple quotable parts, such as an
+issue body and its comments. Suggested-only and dismissed resources are excluded.
+
+Publishing writes one `TeamMessageBoardPostDecisionResource` row per gathered resource, ordered
+with cited resources first. In the same transaction it inserts any missing `ConnectorResource`
+identity rows with duplicate skipping. Existing metadata and tombstones are untouched, and
+publication does not wait for the binding job or perform another provider read. Each decision row
+stores the captured `coverage`, `unavailableReason`, and count of distinct resource-part quotes in
+the published document. Those read results belong to the revision and do not change when the live
+source later synchronizes. The snapshot keeps its citation reference, label, and URL independently
+of the nullable live-resource relation. Connector canonicalization moves that relation to the
+canonical row without rewriting the saved document or losing its resources.
+
+Published resource citations are snapshots of the material used for that decision revision.
+Later source edits or deletion do not rewrite the captured excerpt. For this release, excerpt
+visibility follows access to the decision; per-user source-access enforcement is deferred to a
+separate change.
+
+The dashboard reads resources through the current decision (`posts.thisPost`) and a revision
+(`decisions.byId`). Shared resource rows show a Referenced pill when uncited and a Cited pill when
+quoted in the decision. Cited opens the supporting statements on hover, keyboard activation, or
+tap, including multiple statements that reuse one quoted source, and navigates within that decision
+revision, opening collapsed Context ancestors before scrolling and focusing the statement.
+Read coverage remains stored on the revision but is not shown in these pills. The document itself
+carries no resource list.
+
+Rendering maps a resource source to a `resource` provenance mark carrying the provider, canonical
+ref, stored label and url, the part locator with its author and permalink, the quote, and `via`,
+the first message whose content mentions the resource, or null for a resource linked only to the
+post. The graph-owned source groups are shared by composition navigation, provenance diagnostics,
+and rendering, so goal criteria and non-chosen option dispositions retain their saved citations
+when composed. Composition candidates include the handle of every resource a node cites, so a
+post-linked resource still has a navigation candidate without a mentioning message. Dedup of a node's marks
+compares message id and quote for message sources, and ref, part id and quote for resource
+sources.
+
+The `decision_published` analytics event carries `resource_citation_count`, the number of
+distinct resource part quotes cited by provenance marks in the published document, computed by
+`countResourceCitations` from the stored document at the publication boundary. The same event
+includes `resource_partial_count` and `resource_unavailable_count`, counted from persisted revision
+rows. These counts contain no source text or URLs.
+
+The extraction corpus carries twelve resource cases (54–65), including ten authored independently
+for this resource change. Six new cases preserve existing decisions while moving decisive facts
+into mocked GitHub, Linear, or Granola material. Four cover conflicting records, external claims
+of settlement that members never adopt, partial reads, and unavailable material. The original
+non-resource cases remain controls. Case 66 pairs with 47 to distinguish a coverage proposal from
+an explicit personal commitment.
+The full corpus has 66 cases: 54 decided and 12 insufficient.
+
+Resource evidence expectations require the matching statement and exact resource/part citation.
+Gold graphs support `resourceSources` alongside message sources, and source scoring compares both
+instead of discarding external citations. The fixture loader rejects missing or unavailable
+expected parts and preserves canonical resource identities. Ownership stays grounded in member
+messages. The corpus README documents the per-case source relocation and targeted validation
+command. These corpus and ruler changes invalidate direct comparison with the historical baseline;
+model-free corpus validation does not establish model quality.
+
 ## Synthetic evaluation
 
 The worker exposes independent commands for JSON fixtures:
@@ -342,7 +493,21 @@ prompts.
 
 Two rules keep the scorer honest. The denominator is derived from the **extraction**, never from the model's output: one coverage assertion per goal and per basis-evidence item exists whether or not the composition mentions it, so omitting content lowers the score instead of shrinking the number of checks. Earlier the substance assertions were a `flatMap` over the emitted context sections, which meant a composition that emitted no context received *fewer* assertions and could score a perfect one on three checks. Second, only what the prompt actually obliges is graded: goals and basis evidence must reach the prose, while options are rendered as a labeled list after the context sections and unreferenced evidence is explicitly discretionary, so neither is scored on prose presence. An empty `context` array is likewise legitimate, the prompt permits omitting context when the summary fully explains the decision, and coverage checks the summary as well as the sections, so a composition that carries everything in its summary scores honestly rather than being penalized for shape.
 
+Multi-run extraction artifacts retain every fixture attempt in `extractionRuns` and every case
+judgment in `judgeRuns`, including initial output, repairs, validation errors, assertions, semantic
+matches, and usage. `summary.graph.perRun` stays aggregate-only; top-level `results` is the last
+extraction run for existing replay commands.
+
 `extract-corpus` evaluates every discovered numbered fixture directory without invoking composition. Fixture work runs concurrently under the bounded `DECISION_EVAL_CONCURRENCY` budget. It reports aggregate assertion results and provider-reported usage plus each fixture's elapsed time, usage, initial model JSON, normalized extraction, and semantic-repair attempt when one was required. Usage includes the number of model calls, input/output/total/reasoning/cached-input tokens, and OpenRouter's provider-reported USD cost; repaired fixtures aggregate both calls. Aggregate cost remains unknown when any completed provider response omits it instead of being estimated. `extract-corpus-summary` runs the same evaluation with compact failures, scores, and usage. If schema-valid output fails deterministic grounding, all deterministic issues are collected into one corrective model call. A second grounding failure remains invalid instead of being silently cleaned into a plausible record.
+
+Quote-mismatch repairs receive structured issue paths plus `quoteRepairs` entries pairing exact
+cited message or resource-part text with the failed quotes and their statements. Sources up to
+2,000 characters are sent whole; longer ones are cut to about 800 characters either side of the
+first three- or two-word run of the failed quote found in the source, marked with `…`, because
+the full text is already in the repair payload's conversation. Repeated source text appears once
+even when several quotes need repair. The source lookup reuses grounding
+resolution, including post titles and internal resolution notes. This context stays inside the
+untrusted repair payload and is not added to validation errors or telemetry. Repair still gets one attempt, and the existing quote checks remain unchanged.
 
 ## Grounding invariants
 
@@ -372,7 +537,7 @@ contributor-kind union stays deliberately wide.
 - Model-provided message and member references are rejected when they do not exist in the typed input.
 - Node identifiers are owned by `decodeDecisionExtraction`, never by the model. The prompt asks for readable per-call handles (`goal-1`, `evidence-1`) purely so the wire payload can cross-reference itself; the decode boundary then assigns a fresh cuid2 to the decision, every goal, entity, evidence item, option, action item, review trigger, and unresolved question, and rewrites `decision.evidenceIds`, `decision.goalIds`, and `options[].reasonEvidenceIds` onto those stored identifiers. Regenerating a decision therefore produces entirely new identifiers, which is the point: an outside reference to a node, a reaction on a claim, a tracker issue linked to an action item, fails to resolve instead of silently re-targeting whatever claim now happens to sit at `evidence-1`. Remapping keeps an unrecognized wire reference verbatim rather than dropping it, so the `subsetIssues` invariant still reports it as an unknown reference, and two wire nodes sharing one handle still collapse into the same stored id so the uniqueness invariant still fires.
 - Evidence records one statement per fact with a `kind` of observation, metric, incident, causal_claim, requirement, risk, tradeoff, or assumption. Decision and option references identify which evidence actually affected the selected outcome without duplicating its text.
-- Options preserve whether a meaningful alternative was chosen, rejected, superseded, or deferred. Incidental ideas are omitted. Non-chosen options carry a grounded `dispositionReason` sentence and `dispositionSources` citing where the option lost, the objection, the supersession, or the deferral, not where it was proposed, which the option's own `sources` already cover. A bidirectional invariant ties the two: a reason without sources fails, and sources without a reason fail. Measurement showed the invariant also tightens what counts as an option at all, the model stopped filing the chosen path and the decision itself under `options` because it could no longer supply a disposition for them, which is why `decisionAccuracy` reached 1.000 in the same run that option counts fell.
+- Options preserve whether a meaningful alternative was chosen, rejected, superseded, or deferred. Incidental ideas are omitted. Non-chosen options carry a grounded `dispositionReason` sentence and `dispositionSources` citing where the option lost, the objection, the supersession, or the deferral, not where it was proposed, which the option's own `sources` already cover. A bidirectional invariant ties the two: a reason without sources fails, and sources without a reason fail. This check runs after model-response decoding so mismatched metadata reaches the existing single repair attempt; the stored domain schema enforces the same invariant. Neither the reason nor its citations are silently discarded. Measurement showed the invariant also tightens what counts as an option at all, the model stopped filing the chosen path and the decision itself under `options` because it could no longer supply a disposition for them, which is why `decisionAccuracy` reached 1.000 in the same run that option counts fell.
 - Action items without validated ownership are rejected. A request without acceptance is not a task, while a clear direct instruction does not need a later acceptance message.
 - The model preserves human deadline wording in `dueText` and never resolves it into a date. The pipeline deliberately derives **no** timestamps: `dueAt`, `reviewAt`, `dueSourceMessageIds` and the `chrono-node` dependency were removed once measurement showed the derivation was both unscored and wrong, one of the two date review triggers in the corpus resolved to a date 75 days off, because chrono parsed a retention period out of the model's synthesized statement instead of the review date. Resolution belongs downstream, where an agent creating a tracker issue or firing a review reminder has the full conversation, today's date, and the ability to ask. Every review trigger keeps its verbatim quoted source so that resolution can work from the original span rather than a paraphrase.
 - An unsupported contributor is dropped instead of failing the decision. Multiple review dates in one message remain separate triggers that cite the same source. A date-kind review trigger is no longer validated against a parser, which is a deliberate gap: the old check asked "can chrono parse this?" rather than "is this genuinely a date?", and it was the source of the misparse above.

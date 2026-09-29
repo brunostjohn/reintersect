@@ -1,13 +1,13 @@
 import type { Handle } from "@reintersect/effect/utils/handleRegistry";
 import type { DecisionObjectReference } from "#conversation/schemas";
 import type { PreparedDecisionConversation } from "#conversation/types";
-import type { SourceReference } from "#extraction/types";
 import type { DecidedDecisionExtraction } from "#schemas";
 import { createHandleRegistry } from "@reintersect/effect/utils/handleRegistry";
 import { Array, HashSet, Option, pipe } from "effect";
 import { projectDecisionObjectReference } from "#conversation/referenceProjection";
 import { decisionObjectReferenceKey, memberPromptName } from "#conversation/types";
-import { isMessageSource } from "#extraction/sources";
+import { isMessageSource, isResourceSource } from "#extraction/sources";
+import { decisionGraphNodeSourceGroups } from "./graph";
 import {
   type CompositionHandleRegistry,
   CompositionMemberNotRegisteredError,
@@ -207,17 +207,20 @@ const internReference = (registry: CompositionHandleRegistry, reference: Decisio
 interface ReferenceCandidateFieldsOptions {
   readonly conversation: PreparedDecisionConversation | undefined;
   readonly registry: CompositionHandleRegistry;
-  readonly sources: readonly SourceReference[];
+  readonly node: DecisionGraphNode["value"];
+  readonly always?: readonly Handle[];
 }
 
 const referenceCandidateFields = ({
   conversation,
   registry,
-  sources,
+  node,
+  always = [],
 }: ReferenceCandidateFieldsOptions) => {
   if (conversation === undefined) return {};
 
-  const referenceCandidates = pipe(
+  const sources = Array.flatMap(decisionGraphNodeSourceGroups(node), (group) => group.sources);
+  const citedMessageReferences = pipe(
     sources,
     Array.filter(isMessageSource),
     Array.flatMap((source) =>
@@ -233,8 +236,22 @@ const referenceCandidateFields = ({
         ? registry.handleFor("reference", decisionObjectReferenceKey(segment))
         : Option.none(),
     ),
-    Array.dedupe,
   );
+  const citedResources = pipe(
+    sources,
+    Array.filter(isResourceSource),
+    Array.filterMap((source) =>
+      registry.handleFor(
+        "reference",
+        decisionObjectReferenceKey({ kind: "resource", referenceId: source.referenceId }),
+      ),
+    ),
+  );
+  const referenceCandidates = Array.dedupe([
+    ...citedMessageReferences,
+    ...citedResources,
+    ...always,
+  ]);
 
   return referenceCandidates.length === 0 ? {} : { referenceCandidates };
 };
@@ -265,8 +282,13 @@ const compactProjection = ({ conversation, registry, selected }: CompactProjecti
     kind: value.kind,
     statement: value.statement,
     contributors: compactContributors(registry, value.contributors),
-    ...referenceCandidateFields({ conversation, registry, sources: value.sources }),
+    ...referenceCandidateFields({ conversation, registry, node: value }),
   });
+  const sharedResources = pipe(
+    references,
+    Array.filter((reference) => reference.kind === "resource"),
+    Array.map((reference) => internReference(registry, reference)),
+  );
   const governingDecision = {
     id: internNode(registry, "decision", selected.governingDecision.id),
     statement: selected.governingDecision.statement,
@@ -274,7 +296,8 @@ const compactProjection = ({ conversation, registry, selected }: CompactProjecti
     ...referenceCandidateFields({
       conversation,
       registry,
-      sources: selected.governingDecision.sources,
+      node: selected.governingDecision,
+      always: sharedResources,
     }),
   };
   const goals = Array.map(selected.coreEvidence.goals, (value) => ({
@@ -285,7 +308,7 @@ const compactProjection = ({ conversation, registry, selected }: CompactProjecti
     ...referenceCandidateFields({
       conversation,
       registry,
-      sources: [...value.sources, ...(value.successCriteriaSources ?? [])],
+      node: value,
     }),
   }));
   const evidence = Array.map(selected.coreEvidence.evidence, compactEvidence);
@@ -317,7 +340,7 @@ const compactProjection = ({ conversation, registry, selected }: CompactProjecti
         ...referenceCandidateFields({
           conversation,
           registry,
-          sources: [...option.sources, ...option.dispositionSources],
+          node: option,
         }),
       },
       reasonEvidence: Array.map(reasonEvidence, compactEvidence),
@@ -327,7 +350,7 @@ const compactProjection = ({ conversation, registry, selected }: CompactProjecti
         id: internNode(registry, "unresolved_question", value.id),
         statement: value.statement,
         contributors: compactContributors(registry, value.contributors),
-        ...referenceCandidateFields({ conversation, registry, sources: value.sources }),
+        ...referenceCandidateFields({ conversation, registry, node: value }),
       })),
     },
     optionalContext: Array.map(selected.optionalContext, compactEvidence),

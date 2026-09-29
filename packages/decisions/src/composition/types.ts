@@ -6,6 +6,7 @@ import type {
   DecisionComposition,
   DecisionMember,
   DecisionObjectReference,
+  DecisionSource,
 } from "#schemas";
 import type { DecisionCompositionProjection } from "./projection";
 import { Schema } from "effect";
@@ -48,6 +49,11 @@ export type DecisionGraphNode = {
     readonly value: DecisionGraphNodeValues[Type];
   };
 }[keyof DecisionGraphNodeValues];
+
+export interface DecisionGraphSourceGroup {
+  readonly field: "sources" | "successCriteriaSources" | "dispositionSources";
+  readonly sources: readonly DecisionSource[];
+}
 
 export interface DecisionGraphIndex {
   readonly nodes: EntityLookup<DecisionRefKey, DecisionGraphNode>;

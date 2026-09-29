@@ -226,21 +226,62 @@ describe("decision pipeline contracts", () => {
     expect(decoded.extraction.options[0]).toEqual(extractionWire.options[0]);
   });
 
-  it("rejects a disposition reason without sources", () => {
-    const invalid = {
-      ...extractionWire,
-      options: [
-        {
+  for (const mismatch of [
+    {
+      dispositionReason: "The team rejected it.",
+      dispositionSources: [],
+      path: "dispositionSources",
+    },
+    {
+      dispositionReason: null,
+      dispositionSources: [{ messageId: "message-1", quote: null }],
+      path: "dispositionReason",
+    },
+  ]) {
+    it.effect(`validates inconsistent ${mismatch.path} after decoding the model response`, () =>
+      Effect.gen(function* () {
+        const option = {
           ...extractionWire.options[0],
-          disposition: "rejected",
-          dispositionReason: "The team rejected it.",
-          dispositionSources: [],
-        },
-      ],
-    };
+          disposition: "rejected" as const,
+          reasonEvidenceIds: [],
+          dispositionReason: mismatch.dispositionReason,
+          dispositionSources: mismatch.dispositionSources,
+        };
+        const decoded = yield* Schema.decodeUnknown(DecisionExtractionModelResponseSchema)({
+          extraction: { ...extractionWire, options: [option] },
+        });
+        const error = yield* decodeDecisionExtraction(conversation, decoded.extraction).pipe(
+          Effect.flip,
+        );
 
-    expect(Schema.decodeUnknownEither(DecisionExtractionWireSchema)(invalid)._tag).toBe("Left");
-  });
+        expect(error.issues).toContainEqual(
+          expect.objectContaining({
+            code: "extraction_invariant",
+            path: ["options", 0, mismatch.path],
+          }),
+        );
+        const valid = yield* decodeDecisionExtraction(conversation, extractionWire);
+        if (valid.outcome !== "decided") throw new Error("Expected a decision");
+
+        const invalidDomain = {
+          ...valid,
+          options: [
+            {
+              ...valid.options[0],
+              dispositionReason: mismatch.dispositionReason,
+              dispositionSources: mismatch.dispositionSources,
+              disposition: "rejected",
+              reasonEvidenceIds: [],
+            },
+          ],
+        };
+
+        expect(Schema.decodeUnknownEither(DecisionExtractionSchema)(invalidDomain)._tag).toBe(
+          "Left",
+        );
+      }),
+    );
+  }
 
   it("rejects disposition details on a chosen option", () => {
     const invalid = {

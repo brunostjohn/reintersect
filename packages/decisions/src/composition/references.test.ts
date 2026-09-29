@@ -241,10 +241,115 @@ describe("composition object references", () => {
         invalidSegments: 1,
         plainCircleLabels: 1,
         plainPostLabels: 1,
+        plainResourceLabels: 0,
         postSegments: 1,
+        resourceSegments: 0,
         suppliedCircleReferences: 1,
         suppliedPostReferences: 1,
+        suppliedResourceReferences: 0,
       });
+    }),
+  );
+});
+
+describe("composition resource references", () => {
+  const issueRef = "linear:issue:REI-482";
+  const resourceReference = {
+    referenceId: issueRef,
+    kind: "resource",
+    label: "REI-482 · Retry the sync",
+    emoji: null,
+    provider: "linear",
+    identifier: "REI-482",
+    url: "https://linear.app/acme/issue/REI-482",
+    contextLabel: "Linear issue",
+    objectKind: "issue",
+    state: "In Progress",
+    linkedToPost: true,
+    parts: [
+      {
+        partId: "body",
+        kind: "body",
+        author: "Morgan",
+        bot: false,
+        url: "https://linear.app/acme/issue/REI-482",
+        text: "The cursor expires after ninety seconds.",
+        truncated: false,
+        createdAt: "2026-09-02T10:00:00.000Z",
+      },
+    ],
+    coverage: "complete",
+    omittedKinds: [],
+    capturedAt: "2026-09-03T18:00:00.000Z",
+    unavailableReason: null,
+  } satisfies DecisionObjectReference;
+  const resourceExtraction = {
+    ...extraction,
+    decision: { ...extraction.decision, evidenceIds: ["evidence-record"] },
+    evidence: [
+      {
+        id: "evidence-record",
+        kind: "incident",
+        statement: "The cursor expires after ninety seconds.",
+        contributors: [],
+        sources: [{ referenceId: issueRef, partId: "body", quote: "expires after ninety seconds" }],
+      },
+    ],
+  } satisfies DecidedDecisionExtraction;
+  const prepareWithResource = Effect.gen(function* () {
+    const preparedConversation = yield* prepareDecisionConversation({
+      ...conversation,
+      references: [...references, resourceReference],
+    });
+
+    return prepareDecisionComposition(resourceExtraction, preparedConversation);
+  });
+
+  it.effect("offers a post-linked resource as a candidate of the node that cites it", () =>
+    Effect.gen(function* () {
+      const prepared = yield* prepareWithResource;
+
+      expect(prepared.projection.references[2]).toEqual({
+        referenceId: "r3",
+        kind: "resource",
+        provider: "linear",
+        objectKind: "issue",
+        title: "REI-482 · Retry the sync",
+        state: "In Progress",
+      });
+      expect(prepared.projection.governingDecision.referenceCandidates).toEqual(["r1", "r2", "r3"]);
+      expect(prepared.projection.coreEvidence.evidence[0]?.referenceCandidates).toEqual(["r3"]);
+      expect(JSON.stringify(prepared.projection)).not.toContain('"parts"');
+    }),
+  );
+
+  it.effect("round-trips a resource segment to its stored identity and counts it", () =>
+    Effect.gen(function* () {
+      const prepared = yield* prepareWithResource;
+      const output = {
+        title: "Retry the sync with a fresh cursor",
+        summary: [
+          { type: "text", text: "Retry with a fresh cursor because of ", refs: ["d", "e1"] },
+          { type: "reference", referenceId: "r3" },
+          { type: "text", text: ".", refs: [] },
+        ],
+        context: [],
+      } satisfies DecisionCompositionModelOutput;
+      const composition = yield* decodeGeneratedDecisionComposition(output).pipe(
+        Effect.provideService(DecisionCompositionContext, prepared),
+      );
+
+      expect(composition.summary[1]).toEqual({
+        type: "reference",
+        kind: "resource",
+        referenceId: issueRef,
+      });
+      expect(
+        analyzeDecisionCompositionReferences({
+          composition: output,
+          references: prepared.projection.references,
+        }),
+      ).toMatchObject({ resourceSegments: 1, suppliedResourceReferences: 1, invalidSegments: 0 });
     }),
   );
 });

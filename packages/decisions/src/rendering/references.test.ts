@@ -2,13 +2,16 @@ import type {
   DecidedDecisionExtraction,
   DecisionComposition,
   DecisionConversation,
+  DecisionEvidenceRef,
 } from "#schemas";
 import { describe, expect, it } from "@effect/vitest";
 import { decodeProvenanceAttrs } from "@reintersect/tiptap/isomorphic";
 import { Effect, Either, Schema } from "effect";
+import { prepareDecisionComposition } from "#composition/context";
 import { prepareDecisionConversation } from "#conversation/index";
 import { prepareDecisionExtraction } from "#extraction/context";
 import { DecisionResourceSourceSchema } from "#extraction/nodeSchemas";
+import { countResourceCitations } from "./citations";
 import { renderDecisionDocument } from "./document";
 import { decisionDocumentBlocks } from "./layout";
 import {
@@ -433,4 +436,141 @@ describe("resource segments in composed prose", () => {
       );
     }),
   );
+});
+
+describe("supplementary graph source rendering", () => {
+  const github = {
+    ...resourceReference,
+    provider: "github",
+    referenceId: "github:pull_request:acme/repo:1",
+    identifier: "acme/repo#1",
+    url: "https://github.com/acme/repo/pull/1",
+    objectKind: "pull_request",
+  } as const;
+  const source = {
+    referenceId: github.referenceId,
+    partId: github.parts[0].partId,
+    quote: github.parts[0].text,
+  };
+  const cited = {
+    ...conversation,
+    references: [github],
+    messages: [
+      { ...conversation.messages[0], content: [{ type: "text", text: "Use the rollout plan." }] },
+    ],
+  } satisfies DecisionConversation;
+
+  for (const type of ["goal", "option"] as const) {
+    const field = type === "goal" ? "successCriteriaSources" : "dispositionSources";
+    const evidence = { type, id: "supplementary-record" } satisfies DecisionEvidenceRef;
+    const withSources = (partId: string) => {
+      const sources = [{ ...source, partId }];
+
+      return {
+        ...extraction,
+        decision: {
+          ...extraction.decision,
+          goalIds: type === "goal" ? [evidence.id] : [],
+        },
+        goals:
+          type === "goal"
+            ? [
+                {
+                  id: evidence.id,
+                  statement: "Keep the sync running.",
+                  contributors: [],
+                  sources: extraction.decision.sources,
+                  successCriteria: "Refresh the cursor within ninety seconds.",
+                  successCriteriaSources: sources,
+                },
+              ]
+            : [],
+        options:
+          type === "option"
+            ? [
+                {
+                  id: evidence.id,
+                  statement: "Keep the same cursor.",
+                  contributors: [],
+                  sources: extraction.decision.sources,
+                  disposition: "rejected",
+                  reasonEvidenceIds: [],
+                  dispositionReason: github.parts[0].text,
+                  dispositionSources: sources,
+                },
+              ]
+            : [],
+      } satisfies DecidedDecisionExtraction;
+    };
+    const composed = {
+      ...composition,
+      summary: [
+        {
+          type: "text",
+          text: "Use the rollout plan.",
+          evidence: [{ type: "decision", id: extraction.decision.id }],
+        },
+      ],
+      context: [
+        {
+          title: "Cursor lifetime",
+          content: [{ type: "text", text: github.parts[0].text, evidence: [evidence] }],
+        },
+      ],
+    } satisfies DecisionComposition;
+
+    it.effect(`keeps the resource behind composed ${field}`, () =>
+      Effect.gen(function* () {
+        const extracted = withSources(source.partId);
+        const prepared = prepareDecisionComposition(
+          extracted,
+          yield* prepareDecisionConversation(cited),
+        );
+        const candidates =
+          type === "goal"
+            ? prepared.projection.coreEvidence.goals[0]?.referenceCandidates
+            : prepared.projection.alternatives[0]?.option.referenceCandidates;
+        const document = yield* renderDecisionDocument({
+          extraction: extracted,
+          conversation: cited,
+          composition: composed,
+        });
+        const paragraph = decisionDocumentBlocks(document).context.find(
+          (node) => node.type === "paragraph",
+        );
+        const mark = paragraph?.content?.[0]?.marks?.find((item) => item.type === "provenance");
+        const provenance = Either.getOrThrow(decodeProvenanceAttrs(mark?.attrs));
+
+        expect(candidates).toEqual(["r1"]);
+        expect(provenance.sources).toEqual([
+          { kind: "post", ref: "message-record", quote: null },
+          expect.objectContaining({
+            kind: "resource",
+            provider: "github",
+            ref: github.referenceId,
+            quote: source.quote,
+          }),
+        ]);
+        expect(countResourceCitations(document)).toBe(1);
+      }),
+    );
+
+    it.effect(`preserves the ${field} path for an unresolved resource part`, () =>
+      Effect.gen(function* () {
+        const error = yield* renderDecisionDocument({
+          extraction: withSources("missing"),
+          conversation: cited,
+          composition: composed,
+        }).pipe(Effect.flip);
+
+        expect(error).toMatchObject({
+          _tag: "DecisionReferenceError",
+          issue: {
+            code: "unknown_reference",
+            path: ["context", 0, "content", 0, "evidence", 0, field, 0, "partId"],
+          },
+        });
+      }),
+    );
+  }
 });

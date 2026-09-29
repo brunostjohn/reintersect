@@ -1,6 +1,6 @@
 import type { DecisionCompositionModelOutput, DecisionCompositionModelSegment } from "#schemas";
 import type { DecisionCompositionProjection } from "./projection";
-import { Array, HashMap, Option } from "effect";
+import { Array, HashMap, Match, Option } from "effect";
 
 interface AnalyzeDecisionCompositionReferencesOptions {
   readonly composition: DecisionCompositionModelOutput;
@@ -12,7 +12,9 @@ interface ReferenceDiagnosticState {
   readonly invalidSegments: number;
   readonly plainCircleLabels: number;
   readonly plainPostLabels: number;
+  readonly plainResourceLabels: number;
   readonly postSegments: number;
+  readonly resourceSegments: number;
 }
 
 interface IncrementPlainLabelsOptions {
@@ -27,9 +29,18 @@ const incrementPlainLabels = ({ references, state, text }: IncrementPlainLabelsO
 
     if (!text.includes(label)) return current;
 
-    return reference.kind === "circle"
-      ? { ...current, plainCircleLabels: current.plainCircleLabels + 1 }
-      : { ...current, plainPostLabels: current.plainPostLabels + 1 };
+    return Match.value(reference.kind).pipe(
+      Match.when("circle", () => ({
+        ...current,
+        plainCircleLabels: current.plainCircleLabels + 1,
+      })),
+      Match.when("post", () => ({ ...current, plainPostLabels: current.plainPostLabels + 1 })),
+      Match.when("resource", () => ({
+        ...current,
+        plainResourceLabels: current.plainResourceLabels + 1,
+      })),
+      Match.exhaustive,
+    );
   });
 
 interface AnalyzeSegmentsOptions {
@@ -57,9 +68,15 @@ const analyzeSegments = ({
     return Option.match(HashMap.get(referencesByHandle, segment.referenceId), {
       onNone: () => ({ ...current, invalidSegments: current.invalidSegments + 1 }),
       onSome: (reference) =>
-        reference.kind === "circle"
-          ? { ...current, circleSegments: current.circleSegments + 1 }
-          : { ...current, postSegments: current.postSegments + 1 },
+        Match.value(reference.kind).pipe(
+          Match.when("circle", () => ({ ...current, circleSegments: current.circleSegments + 1 })),
+          Match.when("post", () => ({ ...current, postSegments: current.postSegments + 1 })),
+          Match.when("resource", () => ({
+            ...current,
+            resourceSegments: current.resourceSegments + 1,
+          })),
+          Match.exhaustive,
+        ),
     });
   });
 
@@ -75,7 +92,9 @@ export const analyzeDecisionCompositionReferences = ({
     invalidSegments: 0,
     plainCircleLabels: 0,
     plainPostLabels: 0,
+    plainResourceLabels: 0,
     postSegments: 0,
+    resourceSegments: 0,
   };
   const summary = analyzeSegments({
     references,
@@ -96,5 +115,9 @@ export const analyzeDecisionCompositionReferences = ({
     ...result,
     suppliedCircleReferences: Array.countBy(references, (reference) => reference.kind === "circle"),
     suppliedPostReferences: Array.countBy(references, (reference) => reference.kind === "post"),
+    suppliedResourceReferences: Array.countBy(
+      references,
+      (reference) => reference.kind === "resource",
+    ),
   };
 };

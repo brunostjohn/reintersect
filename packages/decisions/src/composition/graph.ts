@@ -1,8 +1,19 @@
 import type { DecidedDecisionExtraction } from "#schemas";
-import type { DecisionGraphIndex, DecisionGraphNode } from "./types";
+import type { DecisionGraphIndex, DecisionGraphNode, DecisionGraphSourceGroup } from "./types";
 import { Array, HashMap, Option } from "effect";
 import { createEntityLookup } from "#conversation/types";
 import { decisionEvidenceRefKey } from "./evidenceReference";
+
+export const decisionGraphNodeSourceGroups = (node: DecisionGraphNode["value"]) =>
+  [
+    { field: "sources", sources: node.sources },
+    ...("successCriteriaSources" in node
+      ? [{ field: "successCriteriaSources" as const, sources: node.successCriteriaSources ?? [] }]
+      : []),
+    ...("disposition" in node && node.disposition !== "chosen"
+      ? [{ field: "dispositionSources" as const, sources: node.dispositionSources }]
+      : []),
+  ] satisfies readonly DecisionGraphSourceGroup[];
 
 const graphNodes = (extraction: DecidedDecisionExtraction) =>
   Array.flatten([
