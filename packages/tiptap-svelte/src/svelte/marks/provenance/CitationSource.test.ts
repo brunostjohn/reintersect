@@ -65,13 +65,13 @@ afterEach(async () => {
   citation.mockReset();
 });
 
-const render = () => {
+const render = (quote: string | null = QUOTE) => {
   const target = document.createElement("div");
   document.body.append(target);
   mounted.push(
     mount(CitationSource, {
       target,
-      props: { kind: "reply", ref: "reply-1", quote: QUOTE, onNavigate: () => undefined },
+      props: { kind: "reply", ref: "reply-1", quote, onNavigate: () => undefined },
     }),
   );
   flushSync();
@@ -105,5 +105,28 @@ describe("CitationSource with an agent author", () => {
 
     expect(nameElement(target)?.closest("a")).toBeNull();
     expect(hrefs).toEqual([REPLY_HREF]);
+  });
+});
+
+describe("shared citation excerpt", () => {
+  it("highlights the quoted reply and keeps surrounding text dimmed", () => {
+    citation.mockReturnValue({ href: REPLY_HREF, source: agentReply });
+    const target = render("ship the reply composer\non Friday");
+    expect(target.querySelector("mark")?.textContent).toBe(QUOTE);
+    expect(target.querySelector("mark")?.parentElement?.textContent).toBe(`${QUOTE} once QA`);
+  });
+
+  it.each([null, "Missing quote"])("keeps the full reply visible for %s", (quote) => {
+    citation.mockReturnValue({ href: REPLY_HREF, source: agentReply });
+    const target = render(quote);
+    expect(target.querySelector("mark")).toBeNull();
+    expect(target.querySelector("p")?.textContent).toBe(`${QUOTE} once QA`);
+  });
+
+  it("keeps the unavailable state when the source is absent", () => {
+    citation.mockReturnValue({ href: undefined, source: null });
+    const target = render();
+    expect(target.textContent).toContain(m.editor_provenance_message_unavailable());
+    expect(target.querySelector("mark")).toBeNull();
   });
 });

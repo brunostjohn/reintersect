@@ -40,6 +40,89 @@ describe("provenance HTML attributes", () => {
     }
   });
 
+  it("round-trips a resource source beside message sources", () => {
+    const attrs: ProvenanceAttrs = {
+      sources: [
+        { kind: "reply", ref: "reply-9", quote: "we should wait" },
+        {
+          kind: "resource",
+          provider: "linear",
+          ref: "linear:issue:REI-123",
+          label: "REI-123 · Retry the sync",
+          url: "https://linear.app/example/issue/REI-123",
+          part: {
+            partId: "comment:c-1",
+            kind: "comment",
+            url: "https://linear.app/example/issue/REI-123#comment-c-1",
+            author: "Dana",
+            bot: false,
+          },
+          quote: "the sync fails on the second page",
+          via: { kind: "reply", ref: "reply-9" },
+        },
+      ],
+    };
+    const rendered = provenanceAttrsToHtml(attrs);
+    const parsed = provenanceAttrsFromHtml(spanWithSources(rendered["data-provenance-sources"]));
+    const decoded = decodeProvenanceAttrs(parsed);
+
+    expect(Either.isRight(decoded)).toBe(true);
+    if (Either.isRight(decoded)) {
+      expect(decoded.right).toStrictEqual(attrs);
+    }
+  });
+
+  it("rejects a resource source without a quote or with a message-only shape", () => {
+    const resource = {
+      kind: "resource",
+      provider: "github",
+      ref: "github:pull_request:acme/app#12",
+      label: "acme/app#12",
+      url: "https://github.com/acme/app/pull/12",
+      part: { partId: "body", kind: "body", url: null, author: null, bot: false },
+      via: null,
+    };
+
+    expect(Either.isLeft(decodeProvenanceAttrs({ sources: [{ ...resource, quote: null }] }))).toBe(
+      true,
+    );
+    expect(Either.isLeft(decodeProvenanceAttrs({ sources: [{ ...resource, quote: "" }] }))).toBe(
+      true,
+    );
+    expect(
+      Either.isLeft(
+        decodeProvenanceAttrs({ sources: [{ kind: "resource", ref: "x", quote: "quoted" }] }),
+      ),
+    ).toBe(true);
+  });
+
+  it("rejects resource links that are not http or https", () => {
+    const resource = {
+      kind: "resource",
+      provider: "web",
+      ref: "web:https://example.com",
+      label: "Example",
+      url: "https://example.com",
+      part: { partId: "body", kind: "body", url: null, author: null, bot: false },
+      quote: "quoted",
+      via: null,
+    };
+
+    expect(Either.isRight(decodeProvenanceAttrs({ sources: [resource] }))).toBe(true);
+    expect(
+      Either.isLeft(
+        decodeProvenanceAttrs({ sources: [{ ...resource, url: "javascript:alert(1)" }] }),
+      ),
+    ).toBe(true);
+    expect(
+      Either.isLeft(
+        decodeProvenanceAttrs({
+          sources: [{ ...resource, part: { ...resource.part, url: "data:text/html,hi" } }],
+        }),
+      ),
+    ).toBe(true);
+  });
+
   it("parses an absent or malformed attribute to a null source list", () => {
     expect(provenanceAttrsFromHtml(spanWithSources(null))).toStrictEqual({ sources: null });
     expect(provenanceAttrsFromHtml(spanWithSources("{not json"))).toStrictEqual({ sources: null });

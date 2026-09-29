@@ -60,6 +60,16 @@
   "editor_provenance_open_reply": "Open this reply in the thread",
   "editor_provenance_resolution_note": "Resolution note",
   "editor_provenance_open_conversation": "Open the conversation",
+  "editor_provenance_resource_automated_comment": "Automated comment",
+  "editor_provenance_resource_open_label": "Open {resource} in {provider}",
+  "editor_provenance_resource_part_comment": "Comment",
+  "editor_provenance_resource_part_comment_by": "Comment by {author}",
+  "editor_provenance_resource_part_description": "Description",
+  "editor_provenance_resource_part_summary": "Summary",
+  "editor_provenance_resource_shared_by": "Shared by {author}",
+  "editor_provenance_resource_shared_in_post": "in the post",
+  "editor_provenance_resource_shared_in_reply": "in a reply",
+  "editor_provenance_resource_shared_in_resolution_note": "in the resolution note",
   "editor_code_block_copy": "Copy code",
   "editor_code_block_copy_toast": "Copied to clipboard",
   "editor_code_block_copy_contents": "Copy contents",
@@ -155,5 +165,6 @@
   "editor_poll_reorder": "Drag to reorder option {number}",
   "editor_poll_deadline_pick": "Pick a date",
   "editor_poll_deadline_time": "Closing time",
-  "editor_agent_block_chat_fallback": "Chat started by Reintersect"
+  "editor_agent_block_chat_fallback": "Chat started by Reintersect",
+  "editor_provenance_resource_part_page": "Page content"
 }

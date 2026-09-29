@@ -1,15 +1,58 @@
 import type { JSONContent } from "@tiptap/core";
 import { Either, Schema } from "effect";
 
-export const PROVENANCE_SOURCE_KINDS = ["post", "reply", "resolution_note"] as const;
+export const PROVENANCE_MESSAGE_SOURCE_KINDS = ["post", "reply", "resolution_note"] as const;
 
-export const ProvenanceSourceKindSchema = Schema.Literal(...PROVENANCE_SOURCE_KINDS);
+export const PROVENANCE_RESOURCE_PART_KINDS = ["body", "comment", "summary", "transcript"] as const;
 
-export const ProvenanceSourceSchema = Schema.Struct({
-  kind: ProvenanceSourceKindSchema,
-  ref: Schema.String.pipe(Schema.nonEmptyString()),
-  quote: Schema.NullOr(Schema.String.pipe(Schema.nonEmptyString())),
+const NonEmptyText = Schema.String.pipe(Schema.nonEmptyString());
+
+const HttpUrl = Schema.String.pipe(Schema.pattern(/^https?:\/\/[^\s]+$/i));
+
+export const ProvenanceMessageSourceKindSchema = Schema.Literal(...PROVENANCE_MESSAGE_SOURCE_KINDS);
+
+export const ProvenanceResourcePartKindSchema = Schema.Literal(...PROVENANCE_RESOURCE_PART_KINDS);
+
+export const ProvenanceResourceProviderSchema = Schema.Literal(
+  "linear",
+  "github",
+  "granola",
+  "web",
+);
+
+export const ProvenanceMessageSourceSchema = Schema.Struct({
+  kind: ProvenanceMessageSourceKindSchema,
+  ref: NonEmptyText,
+  quote: Schema.NullOr(NonEmptyText),
 });
+
+export const ProvenanceResourceSourceSchema = Schema.Struct({
+  kind: Schema.Literal("resource"),
+  provider: ProvenanceResourceProviderSchema,
+  ref: NonEmptyText,
+  label: NonEmptyText,
+  url: HttpUrl,
+  part: Schema.Struct({
+    partId: NonEmptyText,
+    kind: ProvenanceResourcePartKindSchema,
+    url: Schema.NullOr(HttpUrl),
+    author: Schema.NullOr(NonEmptyText),
+    bot: Schema.Boolean,
+  }),
+  quote: NonEmptyText,
+  excerpt: Schema.optional(NonEmptyText),
+  via: Schema.NullOr(
+    Schema.Struct({
+      kind: ProvenanceMessageSourceKindSchema,
+      ref: NonEmptyText,
+    }),
+  ),
+});
+
+export const ProvenanceSourceSchema = Schema.Union(
+  ProvenanceMessageSourceSchema,
+  ProvenanceResourceSourceSchema,
+);
 
 export const ProvenanceAttrsSchema = Schema.Struct({
   sources: Schema.Array(ProvenanceSourceSchema).pipe(Schema.minItems(1)),
@@ -22,8 +65,12 @@ export const ProvenanceMarkSchema = Schema.Struct({
 
 export const ProvenanceMarksSchema = Schema.mutable(Schema.Array(ProvenanceMarkSchema));
 
-export type ProvenanceSourceKind = typeof ProvenanceSourceKindSchema.Type;
+export type ProvenanceMessageSourceKind = typeof ProvenanceMessageSourceKindSchema.Type;
+export type ProvenanceResourcePartKind = typeof ProvenanceResourcePartKindSchema.Type;
+export type ProvenanceMessageSource = typeof ProvenanceMessageSourceSchema.Type;
+export type ProvenanceResourceSource = typeof ProvenanceResourceSourceSchema.Type;
 export type ProvenanceSource = typeof ProvenanceSourceSchema.Type;
+export type ProvenanceSourceKind = ProvenanceSource["kind"];
 export type ProvenanceAttrs = typeof ProvenanceAttrsSchema.Type;
 export type ProvenanceMark = typeof ProvenanceMarkSchema.Type;
 export type ProvenanceMarks = typeof ProvenanceMarksSchema.Type;

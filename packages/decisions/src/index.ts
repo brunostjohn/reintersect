@@ -23,6 +23,7 @@ export {
 export { decisionObjectReferenceKey } from "#conversation/types";
 export { DecisionExtractionContext, prepareDecisionExtraction } from "#extraction/context";
 export * from "#extraction/decode";
+export * from "#rendering/citations";
 export {
   createProductionDecisionRenderContext,
   DecisionRenderContext,

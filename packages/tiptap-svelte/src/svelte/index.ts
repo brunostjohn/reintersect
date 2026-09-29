@@ -23,6 +23,7 @@ export {
 export { PasteReferenceMenu } from "#svelte/editor/editorExtensions/pasteReferenceMenu.ts";
 export { parseReferencePaste } from "#svelte/editor/editorExtensions/referencePasteTarget.ts";
 export * from "#svelte/editor/suggestions/referencePasteMenu/index.ts";
+export { default as CitationExcerpt } from "#svelte/marks/provenance/CitationExcerpt.svelte";
 export { provideDecisionContext } from "#svelte/marks/provenance/decisionContext.ts";
 export {
   AGENT_BLOCK_FRAME_CLASS,

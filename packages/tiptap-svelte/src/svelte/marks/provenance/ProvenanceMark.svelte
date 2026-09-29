@@ -19,5 +19,5 @@
 {#if interactive.current && citations.length > 0}
   <InteractiveProvenance sources={citations}>{@render children()}</InteractiveProvenance>
 {:else}
-  <StaticProvenance>{@render children()}</StaticProvenance>
+  <StaticProvenance sources={citations}>{@render children()}</StaticProvenance>
 {/if}

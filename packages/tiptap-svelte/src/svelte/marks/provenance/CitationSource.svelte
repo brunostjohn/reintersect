@@ -1,28 +1,27 @@
 <script lang="ts">
-  import type { ProvenanceSourceKind } from "@reintersect/tiptap/isomorphic";
+  import type { ProvenanceMessageSourceKind } from "@reintersect/tiptap/isomorphic";
   import type { JSONContent } from "@tiptap/core";
   import { m } from "@reintersect/copy/messages";
   import { actorDisplayName } from "@reintersect/effect/clientUtils";
+  import { textDocument } from "@reintersect/tiptap/isomorphic";
   import { Timestamp, useIsPhone } from "@reintersect/ui";
-  import { captureException } from "@sentry/svelte";
-  import { goto } from "$app/navigation";
   import { contentToPlainText } from "#svelte/contentToPlainText.ts";
   import { actorImageUrl } from "#svelte/nodes/mention/actorImage.ts";
   import AuthorFace from "#svelte/nodes/mention/cards/AuthorFace.svelte";
   import { useMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
+  import CitationExcerpt from "./CitationExcerpt.svelte";
+  import { citationNavigation } from "./citationNavigation.ts";
   import { useDecisionContext } from "./decisionContext.ts";
   import { useCitationSource } from "./useCitationSource.svelte.ts";
 
   interface Props {
-    kind: ProvenanceSourceKind;
+    kind: ProvenanceMessageSourceKind;
     onNavigate: () => void;
     quote: string | null;
     ref: string;
   }
 
   const { kind, onNavigate, quote, ref }: Props = $props();
-
-  const CONTEXT_WINDOW = 90;
 
   const { imageResolver, toolkitLogoResolver } = useMentionAdapter();
   const isPhone = useIsPhone();
@@ -43,24 +42,6 @@
       ? collapse(contentToPlainText(source.content as JSONContent, citation.contentType))
       : "",
   );
-  const needle = $derived(quote === null ? "" : collapse(quote));
-  const matchIndex = $derived(
-    needle === "" || body === ""
-      ? -1
-      : body.toLocaleLowerCase().indexOf(needle.toLocaleLowerCase()),
-  );
-
-  const before = $derived(matchIndex <= 0 ? "" : body.slice(0, matchIndex));
-  const matched = $derived(
-    matchIndex < 0 ? "" : body.slice(matchIndex, matchIndex + needle.length),
-  );
-  const after = $derived(matchIndex < 0 ? "" : body.slice(matchIndex + needle.length));
-  const leading = $derived(
-    before.length > CONTEXT_WINDOW ? `…${before.slice(-CONTEXT_WINDOW)}` : before,
-  );
-  const trailing = $derived(
-    after.length > CONTEXT_WINDOW ? `${after.slice(0, CONTEXT_WINDOW)}…` : after,
-  );
   const decisionTimestamp = $derived(decisionContext?.().decision?.updatedAt);
   const editedSinceDecision = $derived(
     source?.editedAt != null && decisionTimestamp != null && source.editedAt > decisionTimestamp,
@@ -68,21 +49,7 @@
 
   const createdAt = $derived(source?.createdAt ?? null);
 
-  const navigate = (event: MouseEvent) => {
-    if (
-      citation.href === undefined ||
-      event.button !== 0 ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey
-    ) {
-      return;
-    }
-
-    event.preventDefault();
-    void goto(citation.href).then(onNavigate).catch(captureException);
-  };
+  const navigate = $derived(citationNavigation(citation.href, onNavigate));
 </script>
 
 <div class="relative flex gap-2.5 rounded-[9px] px-2.5 py-2 transition-colors hover:bg-muted/60">
@@ -133,12 +100,8 @@
       <p class="mt-1 text-[13px] leading-[1.5] text-muted-foreground">
         {m.editor_provenance_message_unavailable()}
       </p>
-    {:else if matchIndex < 0}
-      <p class="mt-1 text-[13px] leading-[1.5] text-muted-foreground">{body}</p>
     {:else}
-      <!-- biome-ignore format: whitespace around the highlight is rendered, so these must stay adjacent -->
-      <p class="mt-1 text-[13px] leading-[1.5] text-muted-foreground">{leading}<mark
-          class="bg-transparent font-medium text-foreground">{matched}</mark>{trailing}</p>
+      <p class="mt-1"><CitationExcerpt content={textDocument(body)} quote={quote ?? ""} /></p>
     {/if}
 
     {#if editedSinceDecision}

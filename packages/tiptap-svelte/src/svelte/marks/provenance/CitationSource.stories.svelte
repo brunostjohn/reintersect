@@ -80,11 +80,11 @@
   });
 </script>
 
-{#snippet source(ref: keyof typeof AUTHORS)}
+{#snippet source(ref: keyof typeof AUTHORS, quote: string | null = QUOTE)}
   <div
     class="w-[min(calc(100vw-2rem),470px)] overflow-hidden rounded-xl border border-card-foreground/15 bg-primary-foreground p-1.5 text-primary"
   >
-    <CitationSource kind="reply" {ref} quote={QUOTE} onNavigate={() => undefined} />
+    <CitationSource kind="reply" {ref} {quote} onNavigate={() => undefined} />
   </div>
 {/snippet}
 
@@ -100,3 +100,9 @@
 <Story name="App author">{@render themed("reply-app")}</Story>
 
 <Story name="Agent author">{@render themed("reply-agent")}</Story>
+
+<Story name="No quoted excerpt">{@render source("reply-member", null)}</Story>
+
+<Story name="Quote no longer matches"
+  >{@render source("reply-member", "An earlier version of the reply.")}</Story
+>

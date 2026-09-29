@@ -1,11 +1,11 @@
-import type { ProvenanceSourceKind } from "@reintersect/tiptap/isomorphic";
+import type { ProvenanceMessageSourceKind } from "@reintersect/tiptap/isomorphic";
 import { m } from "@reintersect/copy/messages";
 import { conversationPath, replyPath } from "@reintersect/effect/schema";
 import { queries } from "@reintersect/zero";
 import { useZeroQuery } from "@reintersect/zero-svelte";
 
 interface CitationSourceInput {
-  kind: ProvenanceSourceKind;
+  kind: ProvenanceMessageSourceKind;
   ref: string;
 }
 

@@ -939,6 +939,16 @@ link needs its circle slug, which arrives asynchronously through a second query;
 the control renders without an `href` rather than emitting a URL that would navigate somewhere
 wrong.
 
+`InteractiveProvenance` dispatches each source by kind. Message sources render `CitationSource`,
+which loads the cited message and highlights the quote inside it. Resource sources render
+`ResourceCitationSource`, which renders from the mark alone (provider icon, stored label, part
+label such as "Comment by Dana", the excerpt) and then reads the live connector row through
+`connectorResources.byRef` for the current title, state pill, and removed state. The card opens the
+part's permalink when the provider has one, else the live row's URL, else the URL stored in the
+mark, always in a new tab. A `via` message adds a "Shared by … in a reply" line that navigates in
+app. The full material is not available in the browser, so the card shows the stored excerpt
+without surrounding context and makes no "updated since" claim.
+
 `DecisionMentionCard` is the presentational sibling of the post and reply mention cards. It accepts
 circle metadata, decision title and stored Tiptap document, contributor avatars and counts, and an explicit current,
 superseded, or removed status independent of its optional replacement date. Removed records show

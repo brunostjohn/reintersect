@@ -41,6 +41,29 @@ workers, and other non-UI consumers: `documentNode`, `textNode`, `headingNode`, 
 document layouts and their readers stay in the owning product package; the Decisions layout lives
 in `@reintersect/decisions`.
 
+`ProvenanceSourceSchema` is a closed union of two source shapes. A message source cites a `post`,
+`reply`, or `resolution_note` by ref with an optional quote. A `resource` source cites external
+material behind a Linear, GitHub, or Granola reference: the canonical `ref` (the connector
+resource's `externalRef`), the provider, a stored `label` and `url` so the citation stays
+identifiable when the live record is gone, the `part` the quote came from (`body`, `comment`,
+`summary`, or `transcript`, with the part's own permalink, external author and `bot` flag), a required quote,
+an optional `excerpt` holding the quote with up to `QUOTE_EXCERPT_CONTEXT_LENGTH` (90) characters
+of context either side, and an optional
+`via` message that shared the resource in the conversation. `quoteExcerpt` keeps a containing
+Markdown block whole when it fits that window, so code fences, lists, and emphasis survive, and
+otherwise cuts the window at word boundaries inside the block and marks each cut with `…`, so a
+long transcript or paragraph never lands in the mark; `quoteRange` matches literal quotes with
+case and whitespace normalization. Old persisted marks without an excerpt keep their saved quote.
+The shared Svelte `CitationExcerpt` preview owns the quote match, context window, and highlighting
+for reply citations, external citations, and supporting statements. External previews locate the
+quote in the captured Markdown before conversion and carry a temporary selection through the
+existing parser, including formatting boundaries and multiline container prefixes. That selection
+is preview-only and is not persisted in the decision document. The preview preserves rich formatting
+and dims surrounding context without live external source-text reads. Reply citations keep their
+existing live-message lookup and plain-text projection. External citation cards compare the live
+resource's `externalUpdatedAt` against the decision timestamp to show the same edited notice as
+reply citations. Missing update metadata cannot establish whether the source changed.
+
 Use these helpers instead of repeating raw Tiptap object literals outside the package. Mention
 nodes are built with `makeMentionNode` (optional labels default to null) or the `personMentionNode`
 shorthand, which the decisions renderer uses for its person mentions. `MentionAttrsSchema` is a
@@ -68,7 +91,10 @@ and the id as the fallback. The dashboard's mention share gate reads it before a
 
 `getLinkHrefs(...contents)` walks the text nodes of one or more documents and returns the deduplicated
 `href` of every `link` mark. The worker's `bind-post-resources` job uses it to find every link pasted
-into a post and its replies, provider or web.
+into a post and its replies, provider or web. `projectDocumentSegments` also retains each authored
+link destination as an optional `href` on its text segment, including inside quotes. Decisions uses
+that destination to gather source material without waiting for resource binding; consumers that
+only need text retain the original label.
 
 `getExternalReferenceAttrs(...contents)` is its node counterpart: it decodes every
 `externalReference` and `referenceBlock` node through `ExternalReferenceAttrsSchema`, drops the ones

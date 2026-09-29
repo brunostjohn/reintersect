@@ -1,13 +1,55 @@
 import type { JSONContent } from "@tiptap/core";
-import type { Token, Tokens } from "marked";
-import { htmlToPlainText } from "@reintersect/tiptap/isomorphic";
+import type { Token } from "marked";
+import { htmlToPlainText, quoteRange } from "@reintersect/tiptap/isomorphic";
+import { Array } from "effect";
 import { Lexer } from "marked";
+import { locateMarkdownText, type MarkdownSourceRange } from "./markdownSelection";
 
-const textNode = (text: string, marks: JSONContent["marks"] = []): JSONContent[] =>
-  text ? [{ type: "text", text, marks }] : [];
+interface TextNodeOptions {
+  readonly marks?: JSONContent["marks"];
+  readonly selection?: MarkdownSourceRange;
+}
 
-const tokenNodes = (token: Token, marks: JSONContent["marks"] = []): JSONContent[] => {
-  const children = (tokens: Token[] = []) => tokens.flatMap((child) => tokenNodes(child, marks));
+const textNode = (text: string, { marks = [], selection }: TextNodeOptions = {}): JSONContent[] => {
+  if (text === "") return [];
+  if (selection === undefined) return [{ type: "text", text, marks }];
+
+  const from = Math.max(0, Math.min(text.length, selection.from));
+  const to = Math.max(from, Math.min(text.length, selection.to));
+  return [
+    { type: "text", text: text.slice(0, from), marks },
+    { type: "text", text: text.slice(from, to), marks: [...marks, { type: "citationSelection" }] },
+    { type: "text", text: text.slice(to), marks },
+  ].filter((node) => node.text !== "");
+};
+
+interface TokenNodeOptions {
+  readonly token: Token;
+  readonly marks?: JSONContent["marks"];
+  readonly selection?: MarkdownSourceRange;
+}
+
+const tokenNodes = ({ token, marks = [], selection }: TokenNodeOptions): JSONContent[] => {
+  const children = (tokens: Token[] = [], childMarks = marks) => {
+    const [, nodes] = Array.mapAccum(tokens, 0, (offset, child) => {
+      const located = locateMarkdownText({ raw: token.raw, text: child.raw, offset, selection });
+      return [
+        located.end,
+        tokenNodes({ token: child, marks: childMarks, selection: located.selection }),
+      ];
+    });
+    return nodes.flat();
+  };
+  const leaf = (text: string, leafMarks = marks) => {
+    const raw = token.type === "codespan" ? token.raw.replace(/\n/g, " ") : token.raw;
+    const prefix = token.type === "codespan" ? (/^`+/.exec(raw)?.[0].length ?? 0) : 0;
+    const contentStart =
+      token.type === "code" && /^ {0,3}(?:`{3,}|~{3,})/.test(token.raw)
+        ? token.raw.indexOf("\n") + 1
+        : prefix;
+    const located = locateMarkdownText({ raw, text, offset: contentStart, selection });
+    return textNode(text, { marks: leafMarks, selection: located.selection });
+  };
 
   switch (token.type) {
     case "space":
@@ -23,22 +65,21 @@ const tokenNodes = (token: Token, marks: JSONContent["marks"] = []): JSONContent
       return [
         {
           type: token.ordered ? "orderedList" : "bulletList",
-          content: token.items.map((item: Tokens.ListItem) => ({
-            type: "listItem",
-            content: item.tokens.flatMap((child) => tokenNodes(child, marks)),
-          })),
+          content: children(token.items),
         },
       ];
+    case "list_item":
+      return [{ type: "listItem", content: children(token.tokens) }];
     case "strong":
     case "em":
     case "del": {
       const mark = { strong: "bold", em: "italic", del: "strike" }[token.type];
-      return (token.tokens ?? []).flatMap((child) => tokenNodes(child, [...marks, { type: mark }]));
+      return children(token.tokens, [...marks, { type: mark }]);
     }
     case "codespan":
-      return textNode(token.text, [...marks, { type: "code" }]);
+      return leaf(token.text, [...marks, { type: "code" }]);
     case "code":
-      return [{ type: "codeBlock", content: textNode(token.text) }];
+      return [{ type: "codeBlock", content: leaf(token.text) }];
     case "br":
     case "hr":
       return [{ type: "hardBreak" }];
@@ -58,7 +99,7 @@ const tokenNodes = (token: Token, marks: JSONContent["marks"] = []): JSONContent
           .split(/\n+/)
           .flatMap((line, index) => [
             ...(index > 0 ? [{ type: "hardBreak" }] : []),
-            ...textNode(line, marks),
+            ...textNode(line, { marks }),
           ]);
 
         if (!content.length) return [];
@@ -69,15 +110,29 @@ const tokenNodes = (token: Token, marks: JSONContent["marks"] = []): JSONContent
     }
     case "image":
     case "escape":
-      return textNode(token.text, marks);
+      return leaf(token.text);
     case "text":
-      return token.tokens ? children(token.tokens) : textNode(token.text, marks);
+      return token.tokens ? children(token.tokens) : leaf(token.text);
     default:
-      return textNode(token.raw, marks);
+      return leaf(token.raw);
   }
 };
 
-export const linearDescriptionDocument = (markdown: string): JSONContent => ({
-  type: "doc",
-  content: Lexer.lex(markdown).flatMap((token) => tokenNodes(token)),
-});
+export const linearDescriptionDocument = (markdown: string, quote?: string): JSONContent => {
+  const text = markdown.replace(/\r\n?/g, "\n");
+  const selection = quote === undefined ? undefined : (quoteRange(text, quote) ?? undefined);
+  const [, nodes] = Array.mapAccum(Lexer.lex(text), 0, (offset, token) => [
+    offset + token.raw.length,
+    tokenNodes({
+      token,
+      selection:
+        selection === undefined
+          ? undefined
+          : {
+              from: selection.from - offset,
+              to: selection.to - offset,
+            },
+    }),
+  ]);
+  return { type: "doc", content: nodes.flat() };
+};
