@@ -21,7 +21,7 @@ const conversationInvariant = (path: DecisionValidationPath, message: string) =>
 
 interface DuplicateIdsOptions {
   readonly path: DecisionValidationPath;
-  readonly field: "memberId" | "messageId" | "reference identity";
+  readonly field: "memberId" | "messageId" | "partId" | "reference identity";
   readonly values: readonly string[];
 }
 
@@ -133,6 +133,35 @@ const messageIssues = ({
   }),
 ];
 
+const resourceIssues = (conversation: DecisionConversationFields) =>
+  Array.flatMap(conversation.references ?? [], (reference, index) => {
+    if (reference.kind !== "resource") return [];
+
+    const partIds = Array.map(reference.parts, (part) => part.partId);
+    const truncated = Array.some(reference.parts, (part) => part.truncated);
+    const incomplete = truncated || reference.omittedKinds.length > 0;
+
+    return [
+      ...duplicateIds({ path: ["references", index, "parts"], field: "partId", values: partIds }),
+      ...(reference.unavailableReason !== null && reference.parts.length > 0
+        ? [
+            conversationInvariant(
+              ["references", index, "parts"],
+              "An unavailable resource cannot carry quotable parts",
+            ),
+          ]
+        : []),
+      ...((reference.coverage === "partial") === incomplete
+        ? []
+        : [
+            conversationInvariant(
+              ["references", index, "coverage"],
+              "Coverage must be partial exactly when parts were truncated or omitted",
+            ),
+          ]),
+    ];
+  });
+
 export const conversationInvariants = (
   conversation: DecisionConversationFields,
 ): readonly DecisionValidationIssue[] => {
@@ -203,6 +232,7 @@ export const conversationInvariants = (
                 ]),
           ],
     ),
+    ...resourceIssues(conversation),
     ...mentionIssues({
       basePath: ["title"],
       segments: conversation.title,

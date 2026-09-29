@@ -20,6 +20,7 @@ export {
   type PreparedDecisionConversation,
   prepareDecisionConversation,
 } from "#conversation/index";
+export * from "#conversation/resourceBudget";
 export { decisionObjectReferenceKey } from "#conversation/types";
 export { DecisionExtractionContext, prepareDecisionExtraction } from "#extraction/context";
 export * from "#extraction/decode";

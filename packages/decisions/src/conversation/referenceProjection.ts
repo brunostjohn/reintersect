@@ -24,5 +24,13 @@ export const projectDecisionObjectReference = ({
       circleName: post.contextLabel,
       context: post.context,
     })),
+    Match.when({ kind: "resource" }, (resource) => ({
+      referenceId,
+      kind: resource.kind,
+      provider: resource.provider,
+      objectKind: resource.objectKind,
+      title: resource.label,
+      state: resource.state,
+    })),
     Match.exhaustive,
   );

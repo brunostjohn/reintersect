@@ -146,6 +146,18 @@ describe("extractMessageReferences", () => {
     ]);
   });
 
+  it("classifies a conversation at a configured app origin as internal", () => {
+    const url = `${APP_ORIGIN}/circles/team/conversation/post-2`;
+    const { references } = extract(paragraph(linked(url)));
+
+    expect(references).toMatchObject([
+      {
+        form: "link",
+        link: { provider: "Reintersect", externalRef: "reintersect:post:post-2", url },
+      },
+    ]);
+  });
+
   it("reads the title and the body of a post as one message", () => {
     expect(
       Array.map(

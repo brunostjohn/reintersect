@@ -1,7 +1,11 @@
 import type { JSONContent } from "@tiptap/core";
 import type { DecisionObjectReference } from "#schemas";
 import type { ObjectReferenceResolver } from "./types";
-import { MentionIdSchema, makeMentionNode } from "@reintersect/tiptap/isomorphic";
+import {
+  MentionIdSchema,
+  makeExternalReferenceNode,
+  makeMentionNode,
+} from "@reintersect/tiptap/isomorphic";
 import { Match } from "effect";
 
 const nativeReferenceNode = (reference: DecisionObjectReference): JSONContent =>
@@ -21,6 +25,14 @@ const nativeReferenceNode = (reference: DecisionObjectReference): JSONContent =>
         text: post.label,
         emoji: post.emoji,
         contextLabel: post.contextLabel,
+      }),
+    ),
+    Match.when({ kind: "resource" }, (resource) =>
+      makeExternalReferenceNode({
+        provider: resource.provider,
+        identifier: resource.identifier,
+        url: resource.url,
+        title: resource.label,
       }),
     ),
     Match.exhaustive,

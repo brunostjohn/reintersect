@@ -1,4 +1,4 @@
-import type { DecisionConversationSchema } from "./schemas";
+import type { DecisionConversationSchema, DecisionResourceReference } from "./schemas";
 import { describe, expect, it } from "@effect/vitest";
 import { CUSTOM_EMOJI_CAPTION_MAX_LENGTH } from "@reintersect/effect/schema/customEmoji";
 import { Array, Effect, Option, type Schema } from "effect";
@@ -380,5 +380,91 @@ describe("prepareDecisionConversation", () => {
         prepared.index.members.get("member-plain-id").pipe(Option.map((member) => member.memberId)),
       ).toStrictEqual(Option.some("member-plain-id"));
     }),
+  );
+});
+
+describe("resource references", () => {
+  const part = (partId: string, truncated = false) => ({
+    partId,
+    kind: "comment" as const,
+    author: "Dana",
+    bot: false,
+    url: null,
+    text: `Text of ${partId}`,
+    truncated,
+    createdAt: null,
+  });
+  const resource: DecisionResourceReference = {
+    referenceId: "linear:issue:REI-482",
+    kind: "resource",
+    label: "REI-482 · Retry the sync",
+    emoji: null,
+    provider: "linear",
+    identifier: "REI-482",
+    url: "https://linear.app/acme/issue/REI-482",
+    contextLabel: "Linear issue",
+    objectKind: "issue",
+    state: "In Progress",
+    linkedToPost: false,
+    parts: [part("comment:1"), part("comment:2")],
+    coverage: "complete",
+    omittedKinds: [],
+    capturedAt: "2026-09-24T10:00:00.000Z",
+    unavailableReason: null,
+  };
+  const withResource = (override: Partial<DecisionResourceReference>) => ({
+    ...conversation,
+    references: [{ ...resource, ...override }],
+    messages: [
+      {
+        ...conversation.messages[0],
+        content: [
+          { type: "text" as const, text: "See " },
+          {
+            type: "reference" as const,
+            kind: "resource" as const,
+            referenceId: resource.referenceId,
+          },
+        ],
+      },
+    ],
+  });
+  const issuesOf = (override: Partial<DecisionResourceReference>) =>
+    decodePreparedDecisionConversation(withResource(override)).pipe(
+      Effect.map(() => []),
+      Effect.catchTag("DecisionValidationError", (error) =>
+        Effect.succeed(error.issues.map((issue) => issue.message)),
+      ),
+    );
+
+  it.effect("indexes a resource reference and renders its label into message text", () =>
+    Effect.gen(function* () {
+      const prepared = yield* decodePreparedDecisionConversation(withResource({}));
+
+      expect(prepared.index.references.has("resource:linear:issue:REI-482")).toBe(true);
+      expect(prepared.index.rootMessage.pipe(Option.map((message) => message.text))).toEqual(
+        Option.some("Replica lag for @Fabia\nSee @REI-482 · Retry the sync"),
+      );
+    }),
+  );
+
+  it.effect(
+    "rejects duplicate part ids, unavailable entries with parts, and dishonest coverage",
+    () =>
+      Effect.gen(function* () {
+        expect(yield* issuesOf({ parts: [part("comment:1"), part("comment:1")] })).toEqual([
+          "partId values must be unique",
+        ]);
+        expect(yield* issuesOf({ unavailableReason: "gone" })).toEqual([
+          "An unavailable resource cannot carry quotable parts",
+        ]);
+        expect(yield* issuesOf({ parts: [part("comment:1", true)] })).toEqual([
+          "Coverage must be partial exactly when parts were truncated or omitted",
+        ]);
+        expect(yield* issuesOf({ coverage: "partial" })).toEqual([
+          "Coverage must be partial exactly when parts were truncated or omitted",
+        ]);
+        expect(yield* issuesOf({ coverage: "partial", omittedKinds: ["comment"] })).toEqual([]);
+      }),
   );
 });

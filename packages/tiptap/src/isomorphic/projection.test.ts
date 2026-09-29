@@ -154,7 +154,7 @@ describe("projectDocumentSegments", () => {
     expect(segments).toContainEqual({ type: "text", text: "👍" });
   });
 
-  it("projects a reference block as the chip text on its own line", () => {
+  it("preserves a reference block identity and its trailing newline", () => {
     const url = "https://github.com/acme/repo/pull/123";
     const content = {
       type: "doc",
@@ -169,7 +169,11 @@ describe("projectDocumentSegments", () => {
     };
 
     expect(projectDocumentSegments(content)).toEqual([
-      { type: "text", text: `acme/repo#123 (${url})\n` },
+      {
+        type: "externalReference",
+        attrs: { provider: "github", identifier: "acme/repo#123", url, title: null },
+      },
+      { type: "text", text: "\n" },
     ]);
     expect(projectPreviewSegments(content)).toEqual([
       {
@@ -178,6 +182,22 @@ describe("projectDocumentSegments", () => {
         marks: { bold: false, italic: false, strike: false, code: false },
       },
     ]);
+  });
+
+  it("preserves a resource identity inside quoted content", () => {
+    const attrs = {
+      provider: "github",
+      identifier: "acme/repo#123",
+      url: "https://github.com/acme/repo/pull/123",
+      title: null,
+    };
+    const segments = projectDocumentSegments({
+      type: "quote",
+      content: [{ type: "paragraph", content: [{ type: "externalReference", attrs }] }],
+    });
+
+    expect(segments).toContainEqual({ type: "externalReference", attrs });
+    expect(segments).toContainEqual({ type: "text", text: "> " });
   });
 
   it("projects nothing for an agent block in either projection", () => {
@@ -250,5 +270,38 @@ describe("video projection", () => {
       { type: "text", text: "▶ 1:23 pricing", marks: plain },
       { type: "text", text: "\n", marks: plain },
     ]);
+  });
+});
+
+describe("link projection", () => {
+  it("preserves link destinations and authored text inside quoted content", () => {
+    const content = {
+      type: "doc",
+      content: [
+        {
+          type: "quote",
+          content: [
+            {
+              type: "paragraph",
+              content: [
+                {
+                  type: "text",
+                  text: "Supporting issue",
+                  marks: [
+                    { type: "link", attrs: { href: "https://linear.app/acme/issue/REI-482" } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(projectDocumentSegments(content)).toContainEqual({
+      type: "text",
+      text: "> Supporting issue",
+      href: "https://linear.app/acme/issue/REI-482",
+    });
   });
 });

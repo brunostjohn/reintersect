@@ -1,9 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import { type ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
 import {
-  type DecisionContentSegment,
   DecisionConversationSchema,
-  type DecisionObjectReference,
   decisionObjectReferenceKey,
   prepareDecisionConversation,
 } from "@reintersect/decisions";
@@ -21,10 +19,16 @@ import {
   gatherDecisionReactions,
 } from "#decisions/gatherReactions";
 import { loadDecisionObjectReferences } from "#decisions/gatherReferences";
+import { loadDecisionResourceReferences } from "#decisions/gatherResources";
+import { decisionSegments } from "#decisions/gatherSegments";
+import {
+  annotateDecisionResourceBudget,
+  budgetDecisionResourceReferences,
+} from "#decisions/resourceReferences";
 import { collectShortcodes, resolveCustomEmojiLegend } from "#emoji/customEmojiLegend";
 import { loadPollResults } from "#polls/results";
 
-const DECISION_CONVERSATION_MAX_LENGTH = 200_000;
+const DECISION_CONVERSATION_MAX_LENGTH = 300_000;
 
 class DecisionConversationTooLargeError extends Schema.TaggedError<DecisionConversationTooLargeError>()(
   "DecisionConversationTooLargeError",
@@ -119,68 +123,6 @@ const segmentTexts = (segments: readonly ProjectedSegment[]) =>
 
 const uniqueMembers = (members: readonly MemberReference[]) =>
   Array.dedupeWith(members, (left, right) => left.memberId === right.memberId);
-
-const mergeTextSegments = (segments: readonly DecisionContentSegment[]) =>
-  Array.reduce(segments, [] as readonly DecisionContentSegment[], (merged, segment) => {
-    const previous = Array.last(merged);
-    if (segment.type !== "text" || Option.isNone(previous) || previous.value.type !== "text") {
-      return [...merged, segment];
-    }
-
-    return [
-      ...Array.dropRight(merged, 1),
-      { type: "text" as const, text: `${previous.value.text}${segment.text}` },
-    ];
-  });
-
-interface DecisionSegmentsOptions {
-  readonly memberIds: HashSet.HashSet<string>;
-  readonly references: HashMap.HashMap<string, DecisionObjectReference>;
-  readonly segments: readonly ProjectedSegment[];
-}
-
-const decisionSegments = ({ memberIds, references, segments }: DecisionSegmentsOptions) => {
-  const mapped = pipe(
-    segments,
-    Array.filterMap((segment): Option.Option<DecisionContentSegment> => {
-      if (segment.type === "text") {
-        const text = segment.text.replace(/\n{3,}/g, "\n\n");
-
-        return text.length === 0 ? Option.none() : Option.some({ type: "text", text } as const);
-      }
-
-      if (segment.attrs.itemType === "person") {
-        return HashSet.has(memberIds, segment.attrs.id)
-          ? Option.some({ type: "personMention", memberId: segment.attrs.id } as const)
-          : Option.none();
-      }
-
-      const objectKind = segment.attrs.itemType;
-
-      if (objectKind !== "circle" && objectKind !== "post") {
-        return Option.some({ type: "text" as const, text: `@${segment.attrs.text ?? "mention"}` });
-      }
-
-      const reference = HashMap.get(
-        references,
-        decisionObjectReferenceKey({ kind: objectKind, referenceId: segment.attrs.id }),
-      );
-
-      if (Option.isSome(reference)) {
-        return Option.some({
-          type: "reference",
-          kind: objectKind,
-          referenceId: segment.attrs.id,
-        } as const);
-      }
-
-      return Option.some({ type: "text" as const, text: `@${segment.attrs.text ?? "mention"}` });
-    }),
-    mergeTextSegments,
-  );
-
-  return mapped.length === 0 ? ([{ type: "text", text: "(no written content)" }] as const) : mapped;
-};
 
 export const gatherDecisionConversation = Effect.fn("decision.gatherConversation")(function* ({
   post,
@@ -296,6 +238,25 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       ...reactions.customEmojiRefs,
     ],
   });
+  const resourceRead = yield* loadDecisionResourceReferences({
+    organizationId: post.team.orgId,
+    postId: post.id,
+    projectedSegments,
+  });
+  const resourceMetadata = budgetDecisionResourceReferences({
+    resources: resourceRead.resources,
+    room: 0,
+    capturedAt: referenceTime,
+  });
+  const references = [...objectReferences.references, ...resourceMetadata.references];
+  const referencesByKey = HashMap.fromIterable(
+    Array.map(references, (reference) => [decisionObjectReferenceKey(reference), reference]),
+  );
+  const segmentContext = {
+    memberIds,
+    references: referencesByKey,
+    resourceRefByUrl: resourceRead.refByUrl,
+  };
   const memoryBackground = yield* gatherRelatedMemories({
     organizationId: post.team.orgId,
     projectedSegments,
@@ -311,11 +272,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       authorMemberId: requestedByMemberId,
       parentMessageId: post.id,
       createdAt: note.createdAt,
-      content: decisionSegments({
-        memberIds,
-        references: objectReferences.byKey,
-        segments: note.segments,
-      }),
+      content: decisionSegments({ ...segmentContext, segments: note.segments }),
     })),
     Option.toArray,
   );
@@ -332,11 +289,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
         ...pollResults
           .filter(({ messageId }) => messageId === post.id)
           .map(({ text }) => ({ type: "text" as const, text: `\n\n${text}\n\n` })),
-        ...decisionSegments({
-          memberIds,
-          references: objectReferences.byKey,
-          segments: projectedPost,
-        }),
+        ...decisionSegments({ ...segmentContext, segments: projectedPost }),
       ],
       ...decisionMessageReactions({
         signals: reactions.signalsByMessageId,
@@ -351,7 +304,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       parentMessageId: comment.repliesToId ?? post.id,
       createdAt: comment.createdAt.toISOString(),
       content: [
-        ...decisionSegments({ memberIds, references: objectReferences.byKey, segments }),
+        ...decisionSegments({ ...segmentContext, segments }),
         ...pollResults
           .filter(({ messageId }) => messageId === comment.id)
           .map(({ text }) => ({ type: "text" as const, text: `\n\n${text}` })),
@@ -364,7 +317,7 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
     })),
     ...resolutionNoteMessages,
   ];
-  const unvalidatedConversation = {
+  const baseConversation = {
     schemaVersion: "1",
     conversationId: post.id,
     referenceTime,
@@ -374,13 +327,9 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
       resolverMemberId: requestedByMemberId,
       mode: Option.isSome(anchorReplyId) ? "reply_and_resolve" : "resolve",
     },
-    title: decisionSegments({
-      memberIds,
-      references: objectReferences.byKey,
-      segments: projectedTitle,
-    }),
+    title: decisionSegments({ ...segmentContext, segments: projectedTitle }),
     members,
-    references: objectReferences.references,
+    references,
     messages,
     ...Array.match(customEmoji, {
       onEmpty: () => ({}),
@@ -392,6 +341,16 @@ export const gatherDecisionConversation = Effect.fn("decision.gatherConversation
         })),
       }),
     }),
+  };
+  const resourceBudget = budgetDecisionResourceReferences({
+    resources: resourceRead.resources,
+    room: DECISION_CONVERSATION_MAX_LENGTH - JSON.stringify(baseConversation).length,
+    capturedAt: referenceTime,
+  });
+  yield* annotateDecisionResourceBudget(resourceBudget);
+  const unvalidatedConversation = {
+    ...baseConversation,
+    references: [...objectReferences.references, ...resourceBudget.references],
   };
   const encodedLength = JSON.stringify(unvalidatedConversation).length;
 

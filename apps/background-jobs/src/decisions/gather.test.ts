@@ -2,8 +2,13 @@ import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { PosthogService } from "@reintersect/effect/services";
-import { Cause, Effect, Layer, Logger, Option } from "effect";
+import { type DecisionConversation, prepareDecisionConversation } from "@reintersect/decisions";
+import {
+  DecisionSourceMaterial,
+  PosthogService,
+  SourceMaterialUnavailable,
+} from "@reintersect/effect/services";
+import { Cause, Effect, Layer, Logger, Option, Tracer } from "effect";
 import { vi } from "vitest";
 import { gatherDecisionConversation } from "#decisions/gather";
 import { appActorRow, memberActorRow } from "#testFixtures/actors";
@@ -18,7 +23,13 @@ const memoryLayer = Layer.mergeAll(
     entities: { page: () => Effect.succeed({ entity: "", facts: [] }) },
   } as never),
   Layer.succeed(PosthogService, { isFeatureEnabled: () => Effect.succeed(false) } as never),
+  Layer.succeed(
+    DecisionSourceMaterial,
+    DecisionSourceMaterial.make({ read: () => Effect.die("Unexpected material read") }),
+  ),
 );
+
+const noResources = { postResource: { findMany: () => Effect.succeed([]) } };
 
 describe("decision conversation gathering", () => {
   it.effect("resolves organization members including deactivated members", () => {
@@ -35,6 +46,7 @@ describe("decision conversation gathering", () => {
       Layer.succeed(PrismaService, {
         member: { findMany },
         team: { findFirst: () => Effect.succeed(null) },
+        ...noResources,
       } as never),
       memoryLayer,
     );
@@ -139,6 +151,7 @@ describe("decision conversation gathering", () => {
       Layer.succeed(PrismaService, {
         member: { findMany: vi.fn(() => Effect.succeed([])) },
         team: { findMany: circles, findFirst: () => Effect.succeed(null) },
+        ...noResources,
         teamMessageBoardPost: { findMany: posts },
       } as never),
       memoryLayer,
@@ -314,6 +327,7 @@ describe("decision conversation gathering", () => {
             customEmoji: {
               findMany: vi.fn(() => Effect.succeed(options.customEmojiRows ?? [])),
             },
+            ...noResources,
           } as never),
           memoryLayer,
         ),
@@ -434,6 +448,7 @@ describe("decision conversation gathering", () => {
         member: { findMany: memberFindMany },
         team: { findFirst: () => Effect.succeed(null) },
         customEmoji: { findMany: customEmojiFindMany },
+        ...noResources,
       } as never),
       memoryLayer,
     );
@@ -657,7 +672,7 @@ describe("decision conversation gathering", () => {
         requestedByMemberId: "author-1",
         post: {
           ...resolutionPost,
-          content: document([{ type: "text", text: "x".repeat(200_001) }]),
+          content: document([{ type: "text", text: "x".repeat(300_001) }]),
         },
       }).pipe(Effect.flip);
 
@@ -665,6 +680,587 @@ describe("decision conversation gathering", () => {
         _tag: "DecisionConversationTooLargeError",
         conversationId: "post-1",
       });
+    }),
+  );
+});
+
+describe("decision resource gathering", () => {
+  const resourcePost = {
+    id: "post-1",
+    team: { orgId: "organization-1" },
+    author: memberActorRow({
+      id: "author-1",
+      user: { name: "Post Author" },
+    }),
+    reactions: [],
+    createdAt: new Date("2026-08-14T17:00:00.000Z"),
+    title: document([{ type: "text", text: "Decision" }]),
+    content: document([{ type: "text", text: "Decision discussion" }]),
+  };
+  const resourceAt = (conversation: DecisionConversation, index: number) => {
+    const reference = conversation.references?.[index];
+    if (reference?.kind !== "resource") throw new Error(`No resource reference at ${index}`);
+
+    return reference;
+  };
+  const issueUrl = "https://linear.app/acme/issue/REI-482/retry-the-sync";
+  const issueRef = "linear:issue:REI-482";
+  const prUrl = "https://github.com/acme/app/pull/12";
+  const prRef = "github:pr:acme/app#12";
+  const chip = (title: string | null = "Retry the sync") => ({
+    type: "externalReference",
+    attrs: { provider: "linear", identifier: "REI-482", url: issueUrl, title },
+  });
+  const row = (overrides: Record<string, unknown> = {}) => ({
+    externalRef: issueRef,
+    provider: "Linear",
+    url: issueUrl,
+    title: "REI-482 live title",
+    state: "In Progress",
+    syncedAt: new Date("2026-09-20T00:00:00.000Z"),
+    goneAt: null,
+    ...overrides,
+  });
+  const part = (partId: string, text: string) => ({
+    partId,
+    kind: "comment" as const,
+    author: "Dana",
+    bot: false,
+    url: `${issueUrl}#${partId}`,
+    text,
+    createdAt: "2026-09-21T09:00:00.000Z",
+  });
+  const materialFor = (reads: Record<string, unknown>) =>
+    Layer.succeed(
+      DecisionSourceMaterial,
+      DecisionSourceMaterial.make({
+        read: ({ target }) => {
+          const answer = reads[target.provider];
+
+          return answer instanceof Error ? Effect.die(answer) : Effect.succeed(answer as never);
+        },
+      }),
+    );
+  const gatherWithResources = (options: {
+    readonly content: JSONContent;
+    readonly comments?: readonly unknown[];
+    readonly postRows?: readonly unknown[];
+    readonly connectorRows?: readonly unknown[];
+    readonly material: Layer.Layer<DecisionSourceMaterial>;
+  }) => {
+    const postResource = vi.fn(() => Effect.succeed(options.postRows ?? []));
+    const connectorResource = vi.fn(() => Effect.succeed(options.connectorRows ?? []));
+
+    return gatherDecisionConversation({
+      post: { ...resourcePost, content: options.content } as never,
+      comments: (options.comments ?? []) as never,
+      anchorReplyId: Option.none(),
+      resolutionNote: Option.none(),
+      requestedByMemberId: "author-1",
+      referenceTime: "2026-08-14T18:00:00.000Z",
+      timezone: "UTC",
+    }).pipe(
+      Effect.map((conversation) => ({ conversation, postResource, connectorResource })),
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.succeed(PrismaService, {
+            member: { findMany: vi.fn(() => Effect.succeed([])) },
+            team: { findFirst: () => Effect.succeed(null) },
+            postResource: { findMany: postResource },
+            connectorResource: { findMany: connectorResource },
+          } as never),
+          Layer.succeed(AgentMemory, {
+            entities: { page: () => Effect.succeed({ entity: "", facts: [] }) },
+          } as never),
+          Layer.succeed(PosthogService, {
+            isFeatureEnabled: () => Effect.succeed(false),
+          } as never),
+          options.material,
+        ),
+      ),
+    );
+  };
+
+  it.effect("canonicalizes a Granola share link and note link to one linked resource", () =>
+    Effect.gen(function* () {
+      const noteId = "not_1d3tmYTlCICgjy";
+      const noteUrl = `https://notes.granola.ai/d/${noteId}`;
+      const noteRef = `granola:note:${noteId}`;
+      const shareUrl = "https://notes.granola.ai/t/2a3b4c5d-6e7f-4a1b-9c2d-3e4f5a6b7c8d";
+      const read = vi.fn(() =>
+        Effect.succeed({
+          canonicalLink: { provider: "Granola" as const, externalRef: noteRef, url: noteUrl },
+          parts: [
+            {
+              ...part("summary", "Use the agreed rollout."),
+              kind: "summary" as const,
+              url: noteUrl,
+            },
+          ],
+          omittedKinds: [],
+        }),
+      );
+      const { conversation } = yield* gatherWithResources({
+        content: document([
+          {
+            type: "text",
+            text: "Shared note",
+            marks: [{ type: "link", attrs: { href: shareUrl } }],
+          },
+          { type: "text", text: " and " },
+          { type: "text", text: "Same note", marks: [{ type: "link", attrs: { href: noteUrl } }] },
+        ]),
+        postRows: [
+          {
+            externalRef: noteRef,
+            provider: "Granola",
+            boundBy: "post",
+            dismissedAt: null,
+            resource: row({
+              externalRef: noteRef,
+              provider: "Granola",
+              url: noteUrl,
+              title: "Rollout meeting",
+            }),
+          },
+        ],
+        material: Layer.succeed(DecisionSourceMaterial, DecisionSourceMaterial.make({ read })),
+      });
+
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(conversation.references).toHaveLength(1);
+      expect(resourceAt(conversation, 0)).toMatchObject({
+        referenceId: noteRef,
+        identifier: noteId,
+        url: noteUrl,
+        provider: "granola",
+        label: "Rollout meeting",
+        linkedToPost: true,
+        unavailableReason: null,
+      });
+      expect(
+        conversation.messages[0]?.content.filter((segment) => segment.type === "reference"),
+      ).toEqual([
+        { type: "reference", kind: "resource", referenceId: noteRef },
+        { type: "reference", kind: "resource", referenceId: noteRef },
+      ]);
+      yield* prepareDecisionConversation(conversation);
+    }),
+  );
+
+  it.effect(
+    "keeps a dismissed canonical Granola note excluded when discovered through a share link",
+    () =>
+      Effect.gen(function* () {
+        const noteId = "not_1d3tmYTlCICgjy";
+        const noteUrl = `https://notes.granola.ai/d/${noteId}`;
+        const noteRef = `granola:note:${noteId}`;
+        const shareUrl = "https://notes.granola.ai/t/2a3b4c5d-6e7f-4a1b-9c2d-3e4f5a6b7c8d";
+        const { conversation } = yield* gatherWithResources({
+          content: document([
+            {
+              type: "text",
+              text: "Shared note",
+              marks: [{ type: "link", attrs: { href: shareUrl } }],
+            },
+          ]),
+          postRows: [
+            {
+              externalRef: noteRef,
+              provider: "Granola",
+              boundBy: "post",
+              dismissedAt: new Date("2026-09-22T00:00:00.000Z"),
+              resource: row({ externalRef: noteRef, provider: "Granola", url: noteUrl }),
+            },
+          ],
+          material: materialFor({
+            granola: {
+              canonicalLink: { provider: "Granola", externalRef: noteRef, url: noteUrl },
+              parts: [part("summary", "Use the agreed rollout.")],
+              omittedKinds: [],
+            },
+          }),
+        });
+
+        expect(conversation.references).toEqual([]);
+        expect(conversation.messages[0]?.content).toEqual([
+          { type: "text", text: "Shared note\n" },
+        ]);
+        yield* prepareDecisionConversation(conversation);
+      }),
+  );
+
+  it.effect("reads directly included web pages and preserves upstream truncation", () =>
+    Effect.gen(function* () {
+      const url = "https://example.com/plan";
+      const { conversation } = yield* gatherWithResources({
+        content: document([
+          {
+            type: "externalReference",
+            attrs: { provider: "web", identifier: url, url, title: "Plan" },
+          },
+        ]),
+        postRows: [
+          {
+            externalRef: `web:${url}`,
+            provider: "Web",
+            boundBy: "post",
+            dismissedAt: null,
+            resource: row({ externalRef: `web:${url}`, provider: "Web", url }),
+          },
+        ],
+        material: materialFor({
+          web: {
+            parts: [
+              {
+                ...part("body:v2", "The page supports this decision."),
+                kind: "body",
+                url,
+                truncated: true,
+              },
+            ],
+            omittedKinds: [],
+          },
+        }),
+      });
+
+      expect(conversation.references).toMatchObject([
+        {
+          kind: "resource",
+          provider: "web",
+          objectKind: "page",
+          referenceId: `web:${url}`,
+          coverage: "partial",
+          unavailableReason: null,
+          parts: [{ partId: "body:v2", text: "The page supports this decision.", truncated: true }],
+        },
+      ]);
+      expect(conversation.messages[0]?.content).toContainEqual({
+        type: "reference",
+        kind: "resource",
+        referenceId: `web:${url}`,
+      });
+    }),
+  );
+
+  it.effect("keeps pending web pages visible as unread without quotable evidence", () =>
+    Effect.gen(function* () {
+      const url = "https://example.com/pending";
+      const { conversation } = yield* gatherWithResources({
+        content: document([
+          {
+            type: "text",
+            text: "Supporting page",
+            marks: [{ type: "link", attrs: { href: url } }],
+          },
+        ]),
+        material: Layer.succeed(
+          DecisionSourceMaterial,
+          DecisionSourceMaterial.make({
+            read: () => Effect.fail(new SourceMaterialUnavailable({ reason: "pending" })),
+          }),
+        ),
+      });
+
+      expect(conversation.references).toMatchObject([
+        {
+          provider: "web",
+          referenceId: `web:${url}`,
+          unavailableReason: "pending",
+          parts: [],
+        },
+      ]);
+    }),
+  );
+
+  it.effect("turns an inline chip into a resource reference with its material", () =>
+    Effect.gen(function* () {
+      const { conversation, connectorResource } = yield* gatherWithResources({
+        content: document([
+          { type: "text", text: "See " },
+          chip(),
+          { type: "text", text: " first." },
+        ]),
+        connectorRows: [row()],
+        material: materialFor({
+          linear: {
+            parts: [
+              part("body", "The sync fails on page two."),
+              part("comment:c1", "Cursor expires."),
+            ],
+            omittedKinds: [],
+          },
+        }),
+      });
+
+      expect(conversation.messages[0]?.content).toEqual([
+        { type: "text", text: "See " },
+        { type: "reference", kind: "resource", referenceId: issueRef },
+        { type: "text", text: " first.\n" },
+      ]);
+      expect(conversation.references).toEqual([
+        {
+          referenceId: issueRef,
+          kind: "resource",
+          label: "REI-482 live title",
+          emoji: null,
+          provider: "linear",
+          identifier: "REI-482",
+          url: issueUrl,
+          contextLabel: "Linear issue",
+          objectKind: "issue",
+          state: "In Progress",
+          linkedToPost: false,
+          parts: [
+            { ...part("body", "The sync fails on page two."), truncated: false },
+            { ...part("comment:c1", "Cursor expires."), truncated: false },
+          ],
+          coverage: "complete",
+          omittedKinds: [],
+          capturedAt: "2026-08-14T18:00:00.000Z",
+          unavailableReason: null,
+        },
+      ]);
+      expect(connectorResource).toHaveBeenCalledWith({
+        where: { organizationId: "organization-1", externalRef: { in: [issueRef] } },
+        select: {
+          externalRef: true,
+          provider: true,
+          url: true,
+          title: true,
+          state: true,
+          syncedAt: true,
+          goneAt: true,
+        },
+      });
+    }),
+  );
+
+  it.effect(
+    "includes linked post resources, skips related and dismissed rows, and dedupes chips",
+    () =>
+      Effect.gen(function* () {
+        const { conversation } = yield* gatherWithResources({
+          content: document([chip(), { type: "text", text: " and " }, chip("Other label")]),
+          postRows: [
+            {
+              externalRef: issueRef,
+              provider: "Linear",
+              boundBy: "post",
+              dismissedAt: null,
+              resource: row(),
+            },
+            {
+              externalRef: prRef,
+              provider: "Github",
+              boundBy: "write_back",
+              dismissedAt: null,
+              resource: row({
+                externalRef: prRef,
+                provider: "Github",
+                url: prUrl,
+                title: "Fix paging",
+              }),
+            },
+            {
+              externalRef: "github:issue:acme/app#7",
+              provider: "Github",
+              boundBy: "related",
+              dismissedAt: null,
+              resource: row({
+                externalRef: "github:issue:acme/app#7",
+                provider: "Github",
+                url: "https://github.com/acme/app/issues/7",
+              }),
+            },
+            {
+              externalRef: "github:issue:acme/app#8",
+              provider: "Github",
+              boundBy: "post",
+              dismissedAt: new Date("2026-09-22T00:00:00.000Z"),
+              resource: row({
+                externalRef: "github:issue:acme/app#8",
+                provider: "Github",
+                url: "https://github.com/acme/app/issues/8",
+              }),
+            },
+          ],
+          material: materialFor({
+            linear: {
+              parts: [part("body", "Linear body")],
+              omittedKinds: [],
+            },
+            github: { parts: [], omittedKinds: [] },
+          }),
+        });
+
+        expect(
+          conversation.references?.map((reference) => [reference.referenceId, reference.kind]),
+        ).toEqual([
+          [issueRef, "resource"],
+          [prRef, "resource"],
+        ]);
+        expect(conversation.references?.[0]).toMatchObject({
+          linkedToPost: true,
+          unavailableReason: null,
+        });
+        expect(conversation.references?.[1]).toMatchObject({
+          label: "Fix paging",
+          objectKind: "pull_request",
+          contextLabel: "GitHub pull request",
+          linkedToPost: true,
+          parts: [],
+          unavailableReason: "empty",
+        });
+        expect(conversation.messages[0]?.content).toEqual([
+          { type: "reference", kind: "resource", referenceId: issueRef },
+          { type: "text", text: " and " },
+          { type: "reference", kind: "resource", referenceId: issueRef },
+          { type: "text", text: "\n" },
+        ]);
+      }),
+  );
+
+  it.effect("caps short resource parts before decoding and records the cap on its trace", () =>
+    Effect.gen(function* () {
+      const native = yield* Effect.tracer;
+
+      const span = vi.fn((...args: Parameters<Tracer.Tracer["span"]>) => native.span(...args));
+      const tracer = Tracer.make({ span, context: (f, fiber) => native.context(f, fiber) });
+      const { conversation } = yield* gatherWithResources({
+        content: document([chip()]),
+        material: materialFor({
+          linear: {
+            parts: Array.from({ length: 251 }, (_, index) =>
+              part(`comment:${index}`, "A short comment."),
+            ),
+            omittedKinds: [],
+          },
+        }),
+      }).pipe(Effect.withTracer(tracer));
+      const resource = resourceAt(conversation, 0);
+      const gatheredSpan = span.mock.results
+        .filter((result) => result.type === "return")
+        .map((result) => result.value)
+        .find((value) => value.name === "decision.gatherResources.budget");
+
+      expect(resource.parts).toHaveLength(250);
+      expect(resource.coverage).toBe("partial");
+      expect(resource.omittedKinds).toEqual(["comment"]);
+      expect(resource.unavailableReason).toBeNull();
+      expect(gatheredSpan?.attributes.get("decision.gather.resource_part_limit")).toBe(250);
+      expect(gatheredSpan?.attributes.get("decision.gather.resource_part_limited_count")).toBe(1);
+      expect(gatheredSpan?.attributes.get("decision.gather.resource_omitted_part_count")).toBe(1);
+    }),
+  );
+
+  it.effect(
+    "declares gone and oversized material honestly and keeps chip text for a dismissed resource",
+    () =>
+      Effect.gen(function* () {
+        const { conversation } = yield* gatherWithResources({
+          content: document([
+            chip(),
+            { type: "text", text: " " },
+            {
+              type: "externalReference",
+              attrs: {
+                provider: "github",
+                identifier: "acme/app#12",
+                url: prUrl,
+                title: "Fix paging",
+              },
+            },
+            { type: "text", text: " " },
+            {
+              type: "externalReference",
+              attrs: {
+                provider: "linear",
+                identifier: "REI-9",
+                url: "https://linear.app/acme/issue/REI-9",
+                title: "Nope",
+              },
+            },
+          ]),
+          postRows: [
+            {
+              externalRef: "linear:issue:REI-9",
+              provider: "Linear",
+              boundBy: "post",
+              dismissedAt: new Date("2026-09-22T00:00:00.000Z"),
+              resource: row({
+                externalRef: "linear:issue:REI-9",
+                url: "https://linear.app/acme/issue/REI-9",
+              }),
+            },
+          ],
+          connectorRows: [row({ goneAt: new Date("2026-09-23T00:00:00.000Z") })],
+          material: materialFor({
+            github: {
+              parts: [part("body", "b".repeat(50_000))],
+              omittedKinds: ["comment"],
+            },
+          }),
+        });
+
+        expect(conversation.references?.[0]).toMatchObject({
+          referenceId: issueRef,
+          parts: [],
+          unavailableReason: "gone",
+          coverage: "complete",
+        });
+        expect(conversation.references?.[1]).toMatchObject({
+          referenceId: prRef,
+          coverage: "partial",
+          omittedKinds: ["comment"],
+          unavailableReason: null,
+        });
+        expect(resourceAt(conversation, 1).parts[0]?.text.length).toBe(40_000);
+        expect(resourceAt(conversation, 1).parts[0]?.truncated).toBe(true);
+        expect(conversation.references).toHaveLength(2);
+        expect(JSON.stringify(conversation.messages[0]?.content)).toContain(
+          "REI-9 · Nope (https://linear.app/acme/issue/REI-9)",
+        );
+      }),
+  );
+
+  it.effect("fits resource material into the room the conversation leaves instead of failing", () =>
+    Effect.gen(function* () {
+      const { conversation } = yield* gatherWithResources({
+        content: document([
+          { type: "text", text: `${"x".repeat(135_000)} ` },
+          chip(),
+          { type: "text", text: ` ${"y".repeat(135_000)}` },
+        ]),
+        material: materialFor({
+          linear: {
+            parts: [part("body", "b".repeat(39_000)), part("comment:1", "Latest decision.")],
+            omittedKinds: [],
+          },
+        }),
+      });
+      const resource = resourceAt(conversation, 0);
+
+      expect(JSON.stringify(conversation).length).toBeLessThanOrEqual(300_000);
+      expect(resource.coverage).toBe("partial");
+      expect(resource.omittedKinds).toEqual(["comment"]);
+      expect(resource.parts.map((item) => [item.partId, item.truncated])).toEqual([["body", true]]);
+    }),
+  );
+
+  it.effect("truncates resource text without splitting a surrogate pair", () =>
+    Effect.gen(function* () {
+      const { conversation } = yield* gatherWithResources({
+        content: document([chip()]),
+        material: materialFor({
+          linear: { parts: [part("body", `a${"😀".repeat(30_000)}`)], omittedKinds: [] },
+        }),
+      });
+      const text = resourceAt(conversation, 0).parts[0]?.text ?? "";
+
+      expect(text).toHaveLength(39_999);
+      expect(text.at(-1)).not.toMatch(/[\uD800-\uDBFF]/);
+      expect(text.endsWith("😀")).toBe(true);
     }),
   );
 });

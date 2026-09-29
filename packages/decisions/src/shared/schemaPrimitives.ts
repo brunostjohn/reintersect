@@ -9,6 +9,10 @@ export const invariantFilter =
   };
 
 export const IdentifierSchema = Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(240));
+export const ReferenceIdentifierSchema = Schema.String.pipe(
+  Schema.nonEmptyString(),
+  Schema.maxLength(4096),
+);
 export const ShortTextSchema = Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(600));
 export const NarrativeTextSchema = Schema.String.pipe(
   Schema.nonEmptyString(),

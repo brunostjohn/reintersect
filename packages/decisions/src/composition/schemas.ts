@@ -1,5 +1,10 @@
 import { Array, Effect, ParseResult, pipe, Schema, String } from "effect";
-import { IdentifierSchema, NarrativeTextSchema } from "#shared/schemaPrimitives";
+import { DecisionObjectReferenceKindSchema } from "#conversation/schemas";
+import {
+  IdentifierSchema,
+  NarrativeTextSchema,
+  ReferenceIdentifierSchema,
+} from "#shared/schemaPrimitives";
 
 export const DecisionEvidenceTypeSchema = Schema.Literal(
   "decision",
@@ -26,8 +31,8 @@ export const DecisionCompositionSegmentSchema = Schema.Union(
   }),
   Schema.Struct({
     type: Schema.Literal("reference"),
-    kind: Schema.Literal("circle", "post"),
-    referenceId: IdentifierSchema,
+    kind: DecisionObjectReferenceKindSchema,
+    referenceId: ReferenceIdentifierSchema,
   }),
 );
 

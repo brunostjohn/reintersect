@@ -1,6 +1,10 @@
 import type { ProvenanceMarks } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
-import type { DecisionCompositionSegment, DecisionMember } from "#schemas";
+import type {
+  DecisionCompositionSegment,
+  DecisionMember,
+  DecisionObjectReferenceKind,
+} from "#schemas";
 import type { DecisionValidationPath } from "#shared/types";
 import type { PreparedDecisionRender } from "./types";
 import {
@@ -24,7 +28,7 @@ interface ResolveMemberOptions {
 
 interface ResolveObjectReferenceOptions {
   readonly context: PreparedDecisionRender;
-  readonly kind: "circle" | "post";
+  readonly kind: DecisionObjectReferenceKind;
   readonly path: DecisionValidationPath;
   readonly referenceId: string;
 }

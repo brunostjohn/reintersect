@@ -38,7 +38,7 @@ export const mapDecisionConversationIdentifiers = ({
       if (segment.type === "personMention") {
         return { ...segment, memberId: mapId(segment.memberId) };
       }
-      if (segment.type === "reference") {
+      if (segment.type === "reference" && segment.kind !== "resource") {
         return { ...segment, referenceId: mapId(segment.referenceId) };
       }
 
@@ -63,7 +63,8 @@ export const mapDecisionConversationIdentifiers = ({
     })),
     references: Array.map(conversation.references ?? [], (reference) => ({
       ...reference,
-      referenceId: mapId(reference.referenceId),
+      referenceId:
+        reference.kind === "resource" ? reference.referenceId : mapId(reference.referenceId),
     })),
     messages: Array.map(conversation.messages, (message) => ({
       ...message,

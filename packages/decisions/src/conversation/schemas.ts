@@ -5,7 +5,11 @@ import {
   CUSTOM_EMOJI_NAME_MIN_LENGTH,
 } from "@reintersect/effect/schema/customEmoji";
 import { Schema } from "effect";
-import { ConversationTextSchema, IdentifierSchema } from "#shared/schemaPrimitives";
+import {
+  ConversationTextSchema,
+  IdentifierSchema,
+  ReferenceIdentifierSchema,
+} from "#shared/schemaPrimitives";
 import { TimestampSchema } from "#shared/timestamp";
 
 export const DecisionMemberKindSchema = Schema.Literal("person", "app");
@@ -33,6 +37,85 @@ const DecisionObjectReferenceFields = {
     Schema.String.pipe(Schema.maxLength(DECISION_OBJECT_REFERENCE_EMOJI_MAX_LENGTH)),
   ),
 };
+
+export const DECISION_RESOURCE_PART_TEXT_MAX_LENGTH = 40_000;
+export const DECISION_RESOURCE_PARTS_MAX = 250;
+
+export const DecisionResourceProviderSchema = Schema.Literal("linear", "github", "granola", "web");
+
+export const DecisionResourceObjectKindSchema = Schema.Literal(
+  "issue",
+  "pull_request",
+  "project",
+  "cycle",
+  "repository",
+  "file",
+  "workflow",
+  "run",
+  "job",
+  "note",
+  "page",
+);
+
+export const DecisionResourcePartKindSchema = Schema.Literal(
+  "body",
+  "comment",
+  "summary",
+  "transcript",
+);
+
+export const DecisionResourceUnavailableReasonSchema = Schema.Literal(
+  "gone",
+  "disconnected",
+  "provider_error",
+  "unsupported",
+  "empty",
+  "budget",
+  "pending",
+);
+
+export const DecisionResourcePartSchema = Schema.Struct({
+  partId: Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(200)),
+  kind: DecisionResourcePartKindSchema,
+  author: Schema.NullOr(
+    Schema.String.pipe(
+      Schema.nonEmptyString(),
+      Schema.maxLength(DECISION_OBJECT_REFERENCE_CONTEXT_LABEL_MAX_LENGTH),
+    ),
+  ),
+  bot: Schema.Boolean,
+  url: Schema.NullOr(Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(4096))),
+  text: Schema.String.pipe(
+    Schema.nonEmptyString(),
+    Schema.maxLength(DECISION_RESOURCE_PART_TEXT_MAX_LENGTH),
+  ),
+  truncated: Schema.Boolean,
+  createdAt: Schema.NullOr(TimestampSchema),
+});
+
+export const DecisionResourceReferenceSchema = Schema.Struct({
+  ...DecisionObjectReferenceFields,
+  referenceId: ReferenceIdentifierSchema,
+  kind: Schema.Literal("resource"),
+  provider: DecisionResourceProviderSchema,
+  identifier: Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(4096)),
+  url: Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(4096)),
+  contextLabel: Schema.NullOr(
+    Schema.String.pipe(Schema.maxLength(DECISION_OBJECT_REFERENCE_CONTEXT_LABEL_MAX_LENGTH)),
+  ),
+  objectKind: DecisionResourceObjectKindSchema,
+  state: Schema.NullOr(
+    Schema.String.pipe(Schema.maxLength(DECISION_OBJECT_REFERENCE_CONTEXT_LABEL_MAX_LENGTH)),
+  ),
+  linkedToPost: Schema.Boolean,
+  parts: Schema.Array(DecisionResourcePartSchema).pipe(
+    Schema.maxItems(DECISION_RESOURCE_PARTS_MAX),
+  ),
+  coverage: Schema.Literal("complete", "partial"),
+  omittedKinds: Schema.Array(DecisionResourcePartKindSchema),
+  capturedAt: TimestampSchema,
+  unavailableReason: Schema.NullOr(DecisionResourceUnavailableReasonSchema),
+});
 
 export const DecisionObjectReferenceSchema = Schema.Union(
   Schema.Struct({
@@ -67,7 +150,10 @@ export const DecisionObjectReferenceSchema = Schema.Union(
       ),
     ),
   }),
+  DecisionResourceReferenceSchema,
 );
+
+export const DecisionObjectReferenceKindSchema = Schema.Literal("circle", "post", "resource");
 
 export const DecisionContentSegmentSchema = Schema.Union(
   Schema.Struct({
@@ -80,8 +166,8 @@ export const DecisionContentSegmentSchema = Schema.Union(
   }),
   Schema.Struct({
     type: Schema.Literal("reference"),
-    kind: Schema.Literal("circle", "post"),
-    referenceId: IdentifierSchema,
+    kind: DecisionObjectReferenceKindSchema,
+    referenceId: ReferenceIdentifierSchema,
   }),
 );
 
@@ -145,6 +231,11 @@ export const DecisionConversationSchema = DecisionConversationFieldsSchema.pipe(
 export type DecisionMemberKind = typeof DecisionMemberKindSchema.Type;
 export type DecisionMember = typeof DecisionMemberSchema.Type;
 export type DecisionObjectReference = typeof DecisionObjectReferenceSchema.Type;
+export type DecisionObjectReferenceKind = typeof DecisionObjectReferenceKindSchema.Type;
+export type DecisionResourceReference = typeof DecisionResourceReferenceSchema.Type;
+export type DecisionResourcePart = typeof DecisionResourcePartSchema.Type;
+export type DecisionResourcePartKind = typeof DecisionResourcePartKindSchema.Type;
+export type DecisionResourceUnavailableReason = typeof DecisionResourceUnavailableReasonSchema.Type;
 export type DecisionContentSegment = typeof DecisionContentSegmentSchema.Type;
 export type DecisionReaction = typeof DecisionReactionSchema.Type;
 export type DecisionMessage = typeof DecisionMessageSchema.Type;

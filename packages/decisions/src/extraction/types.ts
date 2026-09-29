@@ -3,6 +3,7 @@ import type { IndexedMessage, PreparedDecisionConversation } from "#conversation
 import type { DecisionObjectReference } from "#conversation/schemas";
 import type { buildExtractionConversationProjection } from "./promptProjection";
 import { Schema } from "effect";
+import { DecisionObjectReferenceKindSchema } from "#conversation/schemas";
 
 export interface ExtractionMemberResolution {
   readonly kind: "member";
@@ -30,7 +31,7 @@ export class ExtractionMemberNotRegisteredError extends Schema.TaggedError<Extra
 export class ExtractionReferenceNotRegisteredError extends Schema.TaggedError<ExtractionReferenceNotRegisteredError>()(
   "ExtractionReferenceNotRegisteredError",
   {
-    kind: Schema.Literal("circle", "post"),
+    kind: DecisionObjectReferenceKindSchema,
     referenceId: Schema.String,
   },
 ) {}

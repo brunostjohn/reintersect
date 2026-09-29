@@ -1,13 +1,19 @@
 import type { JSONContent } from "@tiptap/core";
+import { externalReferenceText } from "@reintersect/tiptap/isomorphic";
 import { projectDocumentSegments } from "@reintersect/tiptap/isomorphic/projection";
-import { Array, Option, pipe, String } from "effect";
+import { Array, Match, Option, pipe, String } from "effect";
 
 export const EXECUTE_TITLE_PREFIX = "Execute: ";
 export const EXECUTE_TITLE_MAX_LENGTH = 200;
 const UNTITLED = "Untitled";
 
 const segmentText = (segment: ReturnType<typeof projectDocumentSegments>[number]) =>
-  segment.type === "text" ? segment.text : (segment.attrs.text ?? "");
+  Match.value(segment).pipe(
+    Match.when({ type: "text" }, ({ text }) => text),
+    Match.when({ type: "mention" }, ({ attrs }) => attrs.text ?? ""),
+    Match.when({ type: "externalReference" }, ({ attrs }) => externalReferenceText(attrs)),
+    Match.exhaustive,
+  );
 
 const postTitleText = (title: JSONContent) =>
   pipe(

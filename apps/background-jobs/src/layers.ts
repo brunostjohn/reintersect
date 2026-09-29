@@ -15,6 +15,7 @@ import {
   Composio,
   ConnectorResources,
   log as createLog,
+  DecisionSourceMaterial,
   DrizzleClientLive,
   DrizzleLive,
   Firecrawl,
@@ -124,6 +125,9 @@ const ReferenceDocumentTextLive = Layer.succeed(ReferenceDocumentText, {
 });
 const ReintersectReferencesLayer = ReintersectReferences.Default.pipe(
   Layer.provide(Layer.merge(PrismaLayer, ReferenceDocumentTextLive)),
+);
+const DecisionSourceMaterialLayer = DecisionSourceMaterial.Default.pipe(
+  Layer.provide(Layer.mergeAll(GithubReferencesLayer, GranolaReferencesLayer, LinearIssuesLayer)),
 );
 const ConnectorResourcesLayer = ConnectorResources.Default.pipe(
   Layer.provide(
@@ -254,6 +258,7 @@ export const MainLive = Layer.mergeAll(
   ReferenceDocumentTextLive,
   ReintersectReferencesLayer,
   ConnectorResourcesLayer,
+  DecisionSourceMaterialLayer,
   AgentMemoryLayer,
   MemoryRepositoryAccessLayer,
   OpenRouterLive,

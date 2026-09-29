@@ -8,6 +8,7 @@ import {
   PrismaService,
 } from "@reintersect/database";
 import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
+import { DecisionSourceMaterial } from "@reintersect/effect/services";
 import { AiObservabilityTestLayer, AnalyticsTestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Layer, Option } from "effect";
@@ -36,6 +37,12 @@ describe("GatherPostDecision", () => {
           scheduleExtraction,
           scheduleComposition: () => Effect.void,
         }),
+        Layer.succeed(
+          DecisionSourceMaterial,
+          DecisionSourceMaterial.make({
+            read: () => Effect.die("Unexpected resource material read"),
+          }),
+        ),
         AiObservabilityTestLayer,
         AnalyticsTestLayer,
       );

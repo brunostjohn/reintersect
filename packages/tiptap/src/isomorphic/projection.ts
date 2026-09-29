@@ -1,17 +1,23 @@
 import type { JSONContent } from "@tiptap/core";
 import { Array, HashSet, Match, Option, pipe, Schema } from "effect";
 import { AGENT_BLOCK } from "#isomorphic/agentBlock/attrs.ts";
+import { getLinkHrefs } from "#isomorphic/contentHelpers.ts";
 import { customEmojiAttrsOption, customEmojiShortcode } from "#isomorphic/customEmoji/attrs.ts";
 import { standardEmojiCharacter } from "#isomorphic/emoji.ts";
-import { externalReferenceText } from "#isomorphic/externalReference/attrs.ts";
+import {
+  type ExternalReferenceAttrs,
+  ExternalReferenceAttrsSchema,
+  externalReferenceText,
+} from "#isomorphic/externalReference/attrs.ts";
 import { type MentionAttrs, mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 import { pollText } from "#isomorphic/poll/attrs.ts";
 import { quoteCaption } from "#isomorphic/quote/attrs.ts";
 import { VideoMomentAttrsSchema, videoMomentText } from "#isomorphic/video/attrs.ts";
 
 export type ProjectedSegment =
-  | { readonly type: "text"; readonly text: string }
-  | { readonly type: "mention"; readonly attrs: MentionAttrs };
+  | { readonly type: "text"; readonly text: string; readonly href?: string }
+  | { readonly type: "mention"; readonly attrs: MentionAttrs }
+  | { readonly type: "externalReference"; readonly attrs: ExternalReferenceAttrs };
 
 const BLOCK_NODE_TYPES = HashSet.fromIterable<string>([
   "paragraph",
@@ -68,9 +74,17 @@ const prefixQuotedSegments = (segments: readonly ProjectedSegment[]) =>
       segments,
       true,
       (atLineStart, segment): QuotedStep =>
-        segment.type === "mention"
+        segment.type !== "text"
           ? [false, atLineStart ? [textSegment(QUOTE_LINE_PREFIX), segment] : [segment]]
-          : prefixQuotedText(atLineStart, segment.text),
+          : pipe(
+              prefixQuotedText(atLineStart, segment.text),
+              ([next, quoted]): QuotedStep => [
+                next,
+                segment.href === undefined
+                  ? quoted
+                  : Array.map(quoted, (part) => ({ ...part, href: segment.href })),
+              ],
+            ),
     ),
     ([, prefixed]) => Array.flatten(prefixed),
   );
@@ -81,7 +95,13 @@ const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
     Match.when("text", () =>
       pipe(
         Schema.decodeUnknownOption(Schema.String)(node.text),
-        Option.map(textSegment),
+        Option.map((text) => ({
+          ...textSegment(text),
+          ...Option.match(Array.head(getLinkHrefs(node)), {
+            onNone: () => ({}),
+            onSome: (href) => ({ href }),
+          }),
+        })),
         Array.fromOption,
       ),
     ),
@@ -95,7 +115,18 @@ const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
       ),
     ),
     Match.when("hardBreak", () => [textSegment("\n")]),
-    Match.when("externalReference", () => [textSegment(externalReferenceText(node.attrs))]),
+    Match.when(Match.is("externalReference", "referenceBlock"), () =>
+      pipe(
+        Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)(node.attrs),
+        Option.match({
+          onNone: (): readonly ProjectedSegment[] => [],
+          onSome: (attrs): readonly ProjectedSegment[] => [
+            { type: "externalReference", attrs },
+            ...(node.type === "referenceBlock" ? [textSegment("\n")] : []),
+          ],
+        }),
+      ),
+    ),
     Match.when("emoji", () => Array.fromOption(Option.map(standardEmojiText(node), textSegment))),
     Match.when("customEmoji", () =>
       Array.fromOption(Option.map(customEmojiText(node), textSegment)),
@@ -106,7 +137,6 @@ const projectNode = (node: JSONContent): readonly ProjectedSegment[] =>
         ...pipe(node.content ?? [], Array.flatMap(projectNode)),
       ]),
     ),
-    Match.when("referenceBlock", () => [textSegment(`${externalReferenceText(node.attrs)}\n`)]),
     Match.when(AGENT_BLOCK, (): readonly ProjectedSegment[] => []),
     Match.when("poll", () => [textSegment(`${pollText(node.attrs)}\n`)]),
     Match.when("videoMoment", () =>

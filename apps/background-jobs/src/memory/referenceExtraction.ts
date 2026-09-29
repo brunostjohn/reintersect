@@ -1,18 +1,15 @@
 import type { ConnectorResourceLink } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
-import {
-  classifyReferenceUrl,
-  connectorLinkOfTarget,
-  parseWebReferenceUrl,
-} from "@reintersect/effect/schema";
+import type { ExtractedReferenceForm } from "./referenceLink";
 import { getLinkHrefs, getReferenceNodes } from "@reintersect/tiptap/isomorphic/contentHelpers";
 import { Array, HashMap, Option, pipe } from "effect";
+import { referenceLink } from "./referenceLink";
+
+export type { ExtractedReferenceForm } from "./referenceLink";
 
 export const REFERENCES_PER_MESSAGE = 20;
 
 export type ReferenceSourceKind = "post" | "reply";
-
-export type ExtractedReferenceForm = "link" | "chip" | "block";
 
 export interface ExtractedReference {
   readonly form: ExtractedReferenceForm;
@@ -31,21 +28,6 @@ export interface MessageReferences {
 type ReferenceCandidate = Omit<ExtractedReference, "position">;
 
 const FORM_STRENGTH: Record<ExtractedReferenceForm, number> = { link: 0, chip: 1, block: 2 };
-
-interface ReferenceLinkOptions {
-  readonly appOrigins: ReadonlyArray<string>;
-  readonly form: ExtractedReferenceForm;
-  readonly url: string;
-}
-
-const referenceLink = ({ appOrigins, form, url }: ReferenceLinkOptions) => {
-  const classification = classifyReferenceUrl(url, { extraOrigins: appOrigins });
-
-  if (classification._tag !== "skip") return Option.some(classification.link);
-  if (form === "link" || classification.reason !== "media") return Option.none();
-
-  return Option.map(Option.fromNullable(parseWebReferenceUrl(url)), connectorLinkOfTarget);
-};
 
 const strongest = (candidates: ReadonlyArray<ReferenceCandidate>, first: ReferenceCandidate) =>
   Array.reduce(candidates, first, (best, candidate) =>
