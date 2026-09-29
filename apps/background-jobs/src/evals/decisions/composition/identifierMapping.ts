@@ -1,4 +1,5 @@
-import type { DecidedDecisionExtraction } from "@reintersect/decisions";
+import type { DecidedDecisionExtraction, SourceReference } from "@reintersect/decisions";
+import { isMessageSource } from "@reintersect/decisions";
 import { Array } from "effect";
 import { deterministicDecisionEvalId } from "#evals/decisions/extraction/identifierMapping";
 
@@ -12,8 +13,10 @@ export const mapCompositionFixtureIdentifiers = ({
   extraction,
 }: MapCompositionFixtureIdentifiersOptions): DecidedDecisionExtraction => {
   const mapId = (slug: string) => deterministicDecisionEvalId(name, slug);
-  const mapSources = <A extends { messageId: string }>(sources: readonly A[]) =>
-    Array.map(sources, (source) => ({ ...source, messageId: mapId(source.messageId) }));
+  const mapSources = <A extends SourceReference>(sources: readonly A[]) =>
+    Array.map(sources, (source) =>
+      isMessageSource(source) ? { ...source, messageId: mapId(source.messageId) } : source,
+    );
   const mapContributors = <A extends { memberId: string }>(contributors: readonly A[]) =>
     Array.map(contributors, (contributor) => ({
       ...contributor,
@@ -21,7 +24,7 @@ export const mapCompositionFixtureIdentifiers = ({
     }));
   const mapQuoted = <
     A extends {
-      sources: readonly { messageId: string }[];
+      sources: readonly SourceReference[];
       contributors: readonly { memberId: string }[];
     },
   >(

@@ -7,6 +7,7 @@ import type {
 } from "#schemas";
 import type { DecisionGraphIndex } from "./types";
 import { Array, HashSet, Option, pipe } from "effect";
+import { isMessageSource } from "#extraction/sources";
 import { decisionEvidenceRefKey } from "./evidenceReference";
 
 type TextualCompositionSegment =
@@ -148,6 +149,7 @@ export const analyzeDecisionCompositionProvenance = ({
       segment.evidence,
       Array.filterMap((reference) => graph.nodes.get(decisionEvidenceRefKey(reference))),
       Array.flatMap((node) => node.value.sources),
+      Array.filter(isMessageSource),
       Array.map((source) => source.messageId),
       HashSet.fromIterable,
       HashSet.size,

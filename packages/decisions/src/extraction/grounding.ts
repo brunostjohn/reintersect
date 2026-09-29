@@ -1,5 +1,5 @@
 import type { ConversationIndex } from "#conversation/index";
-import type { DecisionExtractionWire } from "#schemas";
+import type { DecisionExtractionWire, DecisionSource } from "#schemas";
 import type { Checked, DecisionValidationPath } from "#shared/types";
 import { Array } from "effect";
 import { checked } from "#shared/validation";
@@ -17,7 +17,7 @@ interface QuotedStatement {
     readonly memberId: string;
     readonly kind: string;
   }[];
-  readonly sources: readonly { readonly messageId: string; readonly quote: string | null }[];
+  readonly sources: readonly DecisionSource[];
 }
 
 export const validateExtractionGrounding = (

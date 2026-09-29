@@ -1,8 +1,9 @@
-import type { PreparedDecisionConversation } from "#conversation/index";
+import type { ConversationIndex, PreparedDecisionConversation } from "#conversation/index";
 import type {
   DecisionContentSegment,
   DecisionObjectReference,
   DecisionReaction,
+  DecisionResourceReference,
 } from "#conversation/schemas";
 import type { IndexedMessage } from "#conversation/types";
 import { Array, Option, pipe } from "effect";
@@ -12,6 +13,39 @@ import { createExtractionHandleRegistry } from "./memberHandles";
 import { ExtractionMemberNotRegisteredError, ExtractionReferenceNotRegisteredError } from "./types";
 
 type ConversationReply = IndexedMessage & { readonly kind: "reply" };
+
+const sharesResource = (message: IndexedMessage, referenceId: string) =>
+  Array.some(
+    message.content,
+    (segment) =>
+      segment.type === "reference" &&
+      segment.kind === "resource" &&
+      segment.referenceId === referenceId,
+  );
+
+const projectResourceMaterial = (
+  index: ConversationIndex,
+  reference: DecisionResourceReference,
+) => ({
+  linkedToPost: reference.linkedToPost,
+  sharedIn: pipe(
+    index.messages.values(),
+    Array.filter((message) => sharesResource(message, reference.referenceId)),
+    Array.map((message) => message.messageId),
+  ),
+  coverage: reference.coverage,
+  omittedKinds: reference.omittedKinds,
+  unavailableReason: reference.unavailableReason,
+  parts: Array.map(reference.parts, (part) => ({
+    partId: part.partId,
+    kind: part.kind,
+    author: part.author,
+    bot: part.bot,
+    createdAt: part.createdAt,
+    truncated: part.truncated,
+    text: part.text,
+  })),
+});
 
 const isReply = (message: IndexedMessage): message is ConversationReply => message.kind === "reply";
 
@@ -108,12 +142,13 @@ export const buildExtractionConversationProjection = (prepared: PreparedDecision
         memberId: memberHandle(member.memberId),
         displayName: memberPromptName(member),
       })),
-      references: Array.map(index.references.values(), (reference) =>
-        projectDecisionObjectReference({
+      references: Array.map(index.references.values(), (reference) => ({
+        ...projectDecisionObjectReference({
           reference,
           referenceId: referenceHandle(reference),
         }),
-      ),
+        ...(reference.kind === "resource" ? projectResourceMaterial(index, reference) : {}),
+      })),
       post: {
         messageId: root.messageId,
         authorMemberId: memberHandle(root.authorMemberId),

@@ -9,6 +9,7 @@ import { normalizeActionItems } from "./fieldValidation";
 import { validateExtractionGrounding } from "./grounding";
 import { decidedExtractionInvariants } from "./invariants";
 import { resolveWireMemberHandles } from "./memberHandles";
+import { resolveWireReferenceHandles } from "./referenceHandles";
 import { deriveRelatedMembers } from "./relations";
 import { assignStoredIds, storedIdRefs, withStoredIds } from "./storage";
 
@@ -28,7 +29,8 @@ export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePrepar
     }
 
     const memberHandles = resolveWireMemberHandles(prepared.handles, wire);
-    const resolved = memberHandles.wire;
+    const referenceHandles = resolveWireReferenceHandles(prepared.handles, memberHandles.wire);
+    const resolved = referenceHandles.wire;
     const grounding = validateExtractionGrounding(prepared.index, resolved);
     const normalizedWire = grounding.value;
     const storedGoalIds = assignStoredIds(normalizedWire.goals);
@@ -74,14 +76,15 @@ export const decodePreparedDecisionExtraction = Effect.fn("decision.decodePrepar
       ...normalized,
       relatedMembers: deriveRelatedMembers(prepared.index, normalized),
     } satisfies DecisionExtraction;
-    const memberResolutionPaths = Array.map(memberHandles.issues, (issue) => issue.path);
+    const handleIssues = [...memberHandles.issues, ...referenceHandles.issues];
+    const memberResolutionPaths = Array.map(handleIssues, (issue) => issue.path);
     const downstreamIssues = Array.filter(
       [...grounding.issues, ...decidedExtractionInvariants(extraction)],
       (issue) =>
         issue.code !== "unknown_reference" ||
         !Array.some(memberResolutionPaths, (path) => pathsMatch(path, issue.path)),
     );
-    const issues = dedupeDecisionValidationIssues([...memberHandles.issues, ...downstreamIssues]);
+    const issues = dedupeDecisionValidationIssues([...handleIssues, ...downstreamIssues]);
 
     if (Array.isNonEmptyReadonlyArray(issues)) {
       return yield* new DecisionValidationError({ issues });

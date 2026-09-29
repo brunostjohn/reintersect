@@ -1,7 +1,7 @@
 import type { ConversationIndex, IndexedMessage } from "#conversation/index";
 import type { DecisionExtractionWire } from "#schemas";
 import type { DecisionValidationIssue, DecisionValidationPath } from "#shared/types";
-import type { ResolvedSource } from "./types";
+import type { ResolvedMessageSource } from "./types";
 import { Array, Option, Order, pipe } from "effect";
 import { makeDecisionValidationIssue } from "#shared/validation";
 import { resolveSources, validateSourceQuotes } from "./fieldValidation";
@@ -55,7 +55,7 @@ const unknownMemberIssue = (path: DecisionValidationPath) =>
 
 const actionOwnershipInvariantIssues = (
   options: ValidateActionOwnershipOptions,
-  ownershipSources: readonly ResolvedSource<ActionItem["ownershipSources"][number]>[],
+  ownershipSources: readonly ResolvedMessageSource<ActionItem["ownershipSources"][number]>[],
 ): readonly DecisionValidationIssue[] => {
   const { actionItem, path } = options;
   const requirement = REQUIREMENTS[actionItem.ownershipKind];
@@ -67,7 +67,7 @@ const actionOwnershipInvariantIssues = (
       Array.map(({ message }) => message),
     );
   const sourceIsAuthoredBy = (
-    source: ResolvedSource<ActionItem["ownershipSources"][number]>,
+    source: ResolvedMessageSource<ActionItem["ownershipSources"][number]>,
     memberId: string,
   ) => source.message.authorMemberId === memberId;
 
@@ -196,9 +196,12 @@ export const validateActionOwnership = (
       onSome: () => [unknownMemberIssue([...options.path, "assignedByMemberId"])],
     }),
   );
+  const messageSources = Array.filterMap(resolvedSources.value, (resolved) =>
+    resolved.kind === "message" ? Option.some(resolved) : Option.none(),
+  );
   const invariantIssues =
-    resolvedSources.value.length === options.actionItem.ownershipSources.length
-      ? actionOwnershipInvariantIssues(options, resolvedSources.value)
+    messageSources.length === options.actionItem.ownershipSources.length
+      ? actionOwnershipInvariantIssues(options, messageSources)
       : [];
 
   return [

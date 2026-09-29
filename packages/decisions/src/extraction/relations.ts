@@ -1,7 +1,9 @@
 import type { ConversationIndex } from "#conversation/index";
 import type { DecidedDecisionExtraction } from "#schemas";
+import type { SourceReference } from "./types";
 import { Array, HashSet, Option, pipe } from "effect";
 import { isAppMember } from "#conversation/types";
+import { isMessageSource } from "./sources";
 
 type RelatedMember = DecidedDecisionExtraction["relatedMembers"][number];
 
@@ -14,7 +16,7 @@ const contributedRelations = (
   index: ConversationIndex,
   item: {
     contributors: readonly { readonly memberId: string }[];
-    sources: readonly { readonly messageId: string }[];
+    sources: readonly SourceReference[];
   },
 ) =>
   Array.map(
@@ -23,6 +25,7 @@ const contributedRelations = (
       memberId: contributor.memberId,
       sourceMessageIds: pipe(
         item.sources,
+        Array.filter(isMessageSource),
         Array.filter((source) =>
           index.messages
             .get(source.messageId)

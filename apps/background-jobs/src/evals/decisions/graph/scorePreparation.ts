@@ -1,10 +1,12 @@
-import type { DecidedDecisionExtraction } from "@reintersect/decisions";
+import type { DecidedDecisionExtraction, SourceReference } from "@reintersect/decisions";
 import type {
   GoldDecisionGraph,
+  GoldResourceSource,
   GraphMatchResponse,
   GraphNodeMatch,
 } from "#evals/decisions/graph/gold";
 import type { GraphTypeScore } from "#evals/decisions/graph/scoreMath";
+import { isMessageSource } from "@reintersect/decisions";
 import { Array, HashMap, HashSet, Option, pipe } from "effect";
 import {
   coveredGoldCount,
@@ -16,13 +18,13 @@ interface GoldNodeLike {
   key: string;
   sourceMessageIds?: readonly string[];
   ownershipSourceMessageIds?: readonly string[];
+  resourceSources?: readonly GoldResourceSource[];
   contributorMemberIds?: readonly string[];
 }
 
 interface PredictedNodeLike {
   id: string;
-  sourceMessageIds?: readonly string[];
-  ownershipSourceMessageIds?: readonly string[];
+  sourceKeys: readonly GraphSourceKey[];
   contributors?: readonly { readonly memberId: string }[];
 }
 
@@ -32,9 +34,11 @@ interface NodeTypeEntry {
   predicted: readonly PredictedNodeLike[];
 }
 
+type GraphSourceKey = `message:${string}` | `resource:${string}`;
+
 export interface MatchedPair {
-  goldSources: readonly string[];
-  predictedSources: readonly string[];
+  goldSources: readonly GraphSourceKey[];
+  predictedSources: readonly GraphSourceKey[];
   goldContributors: readonly string[];
   predictedContributors: readonly string[];
 }
@@ -61,49 +65,66 @@ const sanitizeMatches = (
     ),
   );
 
-const citedMessageIds = <A extends { sources: readonly { readonly messageId: string }[] }>(
-  node: A,
-) => ({ ...node, sourceMessageIds: Array.map(node.sources, (source) => source.messageId) });
+const messageSourceKey = (messageId: string) => `message:${JSON.stringify(messageId)}` as const;
+
+const resourceSourceKey = ({ referenceId, partId }: GoldResourceSource) =>
+  `resource:${JSON.stringify([referenceId, partId])}` as const;
+
+const goldSourceKeys = (
+  node: Pick<GoldNodeLike, "sourceMessageIds" | "ownershipSourceMessageIds" | "resourceSources">,
+) => [
+  ...Array.map(node.ownershipSourceMessageIds ?? node.sourceMessageIds ?? [], messageSourceKey),
+  ...Array.map(node.resourceSources ?? [], resourceSourceKey),
+];
+
+const citedSources = <A extends { sources: readonly SourceReference[] }>(node: A) => ({
+  ...node,
+  sourceKeys: Array.map(node.sources, (source) =>
+    isMessageSource(source) ? messageSourceKey(source.messageId) : resourceSourceKey(source),
+  ),
+});
 
 export const prepareGraphScore = ({ gold, predicted, matches }: PrepareGraphScoreOptions) => {
   const nodeTypes: readonly NodeTypeEntry[] = [
     {
       type: "goals",
       gold: gold.goals,
-      predicted: Array.map(predicted.goals, citedMessageIds),
+      predicted: Array.map(predicted.goals, citedSources),
     },
     {
       type: "entities",
       gold: gold.entities,
-      predicted: Array.map(predicted.entities, citedMessageIds),
+      predicted: Array.map(predicted.entities, citedSources),
     },
     {
       type: "evidence",
       gold: gold.evidence,
-      predicted: Array.map(predicted.evidence, citedMessageIds),
+      predicted: Array.map(predicted.evidence, citedSources),
     },
     {
       type: "options",
       gold: gold.options,
-      predicted: Array.map(predicted.options, citedMessageIds),
+      predicted: Array.map(predicted.options, citedSources),
     },
     {
       type: "actionItems",
       gold: gold.actionItems,
       predicted: Array.map(predicted.actionItems, (item) => ({
         ...item,
-        ownershipSourceMessageIds: Array.map(item.ownershipSources, (source) => source.messageId),
+        sourceKeys: Array.map(item.ownershipSources, (source) =>
+          messageSourceKey(source.messageId),
+        ),
       })),
     },
     {
       type: "reviewTriggers",
       gold: gold.reviewTriggers,
-      predicted: Array.map(predicted.reviewTriggers, citedMessageIds),
+      predicted: Array.map(predicted.reviewTriggers, citedSources),
     },
     {
       type: "unresolvedQuestions",
       gold: gold.unresolvedQuestions,
-      predicted: Array.map(predicted.unresolvedQuestions, citedMessageIds),
+      predicted: Array.map(predicted.unresolvedQuestions, citedSources),
     },
   ];
   const sanitized = Array.map(nodeTypes, (entry) => ({
@@ -154,14 +175,8 @@ export const prepareGraphScore = ({ gold, predicted, matches }: PrepareGraphScor
         ]).pipe(
           Option.map(
             ([goldNode, predictedNode]): MatchedPair => ({
-              goldSources:
-                goldNode.ownershipSourceMessageIds ??
-                goldNode.sourceMessageIds ??
-                Array.empty<string>(),
-              predictedSources:
-                predictedNode.ownershipSourceMessageIds ??
-                predictedNode.sourceMessageIds ??
-                Array.empty<string>(),
+              goldSources: goldSourceKeys(goldNode),
+              predictedSources: predictedNode.sourceKeys,
               goldContributors: goldNode.contributorMemberIds ?? Array.empty<string>(),
               predictedContributors: Array.map(
                 predictedNode.contributors ?? [],
@@ -176,8 +191,8 @@ export const prepareGraphScore = ({ gold, predicted, matches }: PrepareGraphScor
   const decisionPair: readonly MatchedPair[] = matches.decisionEquivalent
     ? [
         {
-          goldSources: gold.decision.sourceMessageIds,
-          predictedSources: citedMessageIds(predicted.decision).sourceMessageIds,
+          goldSources: goldSourceKeys(gold.decision),
+          predictedSources: citedSources(predicted.decision).sourceKeys,
           goldContributors: gold.decision.contributorMemberIds,
           predictedContributors: Array.map(
             predicted.decision.contributors,

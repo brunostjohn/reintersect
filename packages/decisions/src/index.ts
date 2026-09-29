@@ -2,7 +2,11 @@ export type {
   PreparedDecisionComposition,
   ValidatedDecisionComposition,
 } from "#composition/types";
-export type { PreparedDecisionExtraction } from "#extraction/types";
+export type {
+  PreparedDecisionExtraction,
+  ResolvedSource,
+  SourceReference,
+} from "#extraction/types";
 export type { DecisionValidationIssue } from "#shared/types";
 export { DecisionCompositionContext, prepareDecisionComposition } from "#composition/context";
 export {
@@ -24,6 +28,7 @@ export * from "#conversation/resourceBudget";
 export { decisionObjectReferenceKey } from "#conversation/types";
 export { DecisionExtractionContext, prepareDecisionExtraction } from "#extraction/context";
 export * from "#extraction/decode";
+export * from "#extraction/sources";
 export * from "#rendering/citations";
 export {
   createProductionDecisionRenderContext,

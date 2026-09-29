@@ -12,6 +12,7 @@ import {
   DecisionExtractionContext,
   DecisionExtractionModelResponseSchema,
   type DecisionExtractionWire,
+  type DecisionValidationIssue,
   EXTRACTION_PROMPT_VERSION,
 } from "@reintersect/decisions";
 import { Config, Duration, Effect, Option, type Schema } from "effect";
@@ -199,7 +200,7 @@ export const extractDecision = Effect.gen(function* () {
 
 interface RepairDecisionExtractionOptions {
   invalidExtraction: DecisionExtractionWire;
-  validationError: string;
+  validationIssues: readonly DecisionValidationIssue[];
 }
 
 export const repairDecisionExtraction = Effect.fn("decision.extract.repair")(function* (

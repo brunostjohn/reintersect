@@ -1,12 +1,14 @@
 import type { ProvenanceSource } from "@reintersect/tiptap/isomorphic";
 import type { DecisionGraphIndex } from "#composition/types";
 import type { PreparedDecisionConversation } from "#conversation/types";
-import type { DecisionSource } from "#schemas";
+import type { DecisionResourceReference, DecisionResourceSource, DecisionSource } from "#schemas";
 import type { DecisionValidationPath } from "#shared/types";
 import type { ProvenanceResolver } from "./types";
-import { provenanceMark } from "@reintersect/tiptap/isomorphic";
+import { provenanceMark, quoteExcerpt } from "@reintersect/tiptap/isomorphic";
 import { Array, Effect, Option, pipe } from "effect";
 import { decisionEvidenceRefKey } from "#composition/evidenceReference";
+import { decisionObjectReferenceKey } from "#conversation/types";
+import { isMessageSource } from "#extraction/sources";
 import { DecisionReferenceError } from "#shared/referenceValidation";
 import { makeDecisionValidationIssue } from "#shared/validation";
 
@@ -26,8 +28,82 @@ const locateSources = (
 ): readonly LocatedSource[] =>
   Array.map(sources, (source, index) => ({ source, path: [...path, index] }));
 
+const sourceIdentity = (source: DecisionSource) =>
+  isMessageSource(source)
+    ? `message:${source.messageId}:${source.quote ?? ""}`
+    : `resource:${source.referenceId}:${source.partId}:${source.quote}`;
+
 const sameSource = (left: LocatedSource, right: LocatedSource) =>
-  left.source.messageId === right.source.messageId && left.source.quote === right.source.quote;
+  sourceIdentity(left.source) === sourceIdentity(right.source);
+
+const unknownReference = (path: DecisionValidationPath) =>
+  new DecisionReferenceError({
+    issue: makeDecisionValidationIssue({
+      code: "unknown_reference",
+      path,
+      message: "Unknown reference",
+    }),
+  });
+
+const sharingMessage = (conversation: PreparedDecisionConversation, referenceId: string) =>
+  pipe(
+    conversation.index.messages.values(),
+    Array.findFirst((message) =>
+      Array.some(
+        message.content,
+        (segment) =>
+          segment.type === "reference" &&
+          segment.kind === "resource" &&
+          segment.referenceId === referenceId,
+      ),
+    ),
+    Option.map((message) => ({ kind: message.kind, ref: message.messageId })),
+    Option.getOrNull,
+  );
+
+interface LocatedResourceSource {
+  readonly path: DecisionValidationPath;
+  readonly source: DecisionResourceSource;
+}
+
+const resourceMark = (
+  conversation: PreparedDecisionConversation,
+  { path, source }: LocatedResourceSource,
+) =>
+  pipe(
+    conversation.index.references.get(
+      decisionObjectReferenceKey({ kind: "resource", referenceId: source.referenceId }),
+    ),
+    Option.filter(
+      (reference): reference is DecisionResourceReference => reference.kind === "resource",
+    ),
+    Effect.mapError(() => unknownReference([...path, "referenceId"])),
+    Effect.flatMap((reference) =>
+      pipe(
+        Array.findFirst(reference.parts, (part) => part.partId === source.partId),
+        Effect.mapError(() => unknownReference([...path, "partId"])),
+        Effect.map(
+          (part): ProvenanceSource => ({
+            kind: "resource",
+            provider: reference.provider,
+            ref: reference.referenceId,
+            label: reference.label,
+            url: reference.url,
+            part: {
+              partId: part.partId,
+              kind: part.kind,
+              url: part.url,
+              author: part.author,
+              bot: part.bot,
+            },
+            quote: source.quote,
+            excerpt: quoteExcerpt(part.text, source.quote),
+            via: sharingMessage(conversation, reference.referenceId),
+          }),
+        ),
+      ),
+    ),
+  );
 
 export const createProductionProvenanceResolver = ({
   conversation,
@@ -36,19 +112,12 @@ export const createProductionProvenanceResolver = ({
   const marksForLocatedSources = Effect.fn("decision.render.provenance.sources")(function* (
     sources: readonly LocatedSource[],
   ) {
-    const resolved = yield* Effect.forEach(sources, ({ path, source }) =>
-      conversation.index.messages.get(source.messageId).pipe(
+    const resolved = yield* Effect.forEach(sources, ({ path, source }) => {
+      if (!isMessageSource(source)) return resourceMark(conversation, { path, source });
+
+      return conversation.index.messages.get(source.messageId).pipe(
         Option.match({
-          onNone: () =>
-            Effect.fail(
-              new DecisionReferenceError({
-                issue: makeDecisionValidationIssue({
-                  code: "unknown_reference",
-                  path: [...path, "messageId"],
-                  message: "Unknown reference",
-                }),
-              }),
-            ),
+          onNone: () => Effect.fail(unknownReference([...path, "messageId"])),
           onSome: (message) =>
             Effect.succeed({
               kind: message.kind,
@@ -56,8 +125,8 @@ export const createProductionProvenanceResolver = ({
               quote: source.quote,
             } satisfies ProvenanceSource),
         }),
-      ),
-    );
+      );
+    });
 
     return provenanceMark(resolved);
   });

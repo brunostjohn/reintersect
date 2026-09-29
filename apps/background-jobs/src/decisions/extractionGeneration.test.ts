@@ -12,7 +12,7 @@ import { Effect, Layer, Redacted } from "effect";
 import { vi } from "vitest";
 import { attemptDecisionExtraction } from "./extractionGeneration";
 
-const modelMocks = vi.hoisted(() => ({ contexts: [] as unknown[] }));
+const modelMocks = vi.hoisted(() => ({ contexts: [] as unknown[], repairs: [] as unknown[] }));
 const OpenRouterStub = OpenRouterClient.layer({ apiKey: Redacted.make("test-key") }).pipe(
   Layer.provide(FetchHttpClient.layer),
 );
@@ -62,10 +62,13 @@ vi.mock("#decisions/model", async () => {
         extraction: extraction("m9"),
       };
     }),
-    repairDecisionExtraction: EffectRuntime.fn("test.repairDecisionExtraction")(function* () {
+    repairDecisionExtraction: EffectRuntime.fn("test.repairDecisionExtraction")(function* (
+      options: unknown,
+    ) {
       const context = yield* ExtractionContext;
 
       modelMocks.contexts.push(context);
+      modelMocks.repairs.push(options);
       return {
         model: "test-extraction-model",
         promptVersion: "test-prompt",
@@ -101,6 +104,7 @@ describe("decision extraction generation", () => {
   it.effect("uses one prepared context for the complete repair attempt", () =>
     Effect.gen(function* () {
       modelMocks.contexts.length = 0;
+      modelMocks.repairs.length = 0;
       const preparedConversation = yield* prepareDecisionConversation(conversation);
       const prepared = prepareDecisionExtraction(preparedConversation);
       const resolve = vi.fn(prepared.handles.resolve);
@@ -118,6 +122,17 @@ describe("decision extraction generation", () => {
 
       expect(result.status).toBe("completed");
       expect(result.repair).not.toBeNull();
+      expect(modelMocks.repairs).toEqual([
+        expect.objectContaining({
+          validationIssues: [
+            expect.objectContaining({
+              code: "unknown_reference",
+              path: ["decision", "contributors", 0, "memberId"],
+            }),
+          ],
+          invalidExtraction: expect.objectContaining({ outcome: "decided" }),
+        }),
+      ]);
       expect(modelMocks.contexts).toEqual([context, context]);
       expect(resolve).toHaveBeenCalledWith("member", "m9");
       expect(resolve).toHaveBeenCalledWith("member", "m1");

@@ -1,11 +1,13 @@
 import type { Handle } from "@reintersect/effect/utils/handleRegistry";
 import type { DecisionObjectReference } from "#conversation/schemas";
 import type { PreparedDecisionConversation } from "#conversation/types";
+import type { SourceReference } from "#extraction/types";
 import type { DecidedDecisionExtraction } from "#schemas";
 import { createHandleRegistry } from "@reintersect/effect/utils/handleRegistry";
 import { Array, HashSet, Option, pipe } from "effect";
 import { projectDecisionObjectReference } from "#conversation/referenceProjection";
 import { decisionObjectReferenceKey, memberPromptName } from "#conversation/types";
+import { isMessageSource } from "#extraction/sources";
 import {
   type CompositionHandleRegistry,
   CompositionMemberNotRegisteredError,
@@ -205,7 +207,7 @@ const internReference = (registry: CompositionHandleRegistry, reference: Decisio
 interface ReferenceCandidateFieldsOptions {
   readonly conversation: PreparedDecisionConversation | undefined;
   readonly registry: CompositionHandleRegistry;
-  readonly sources: readonly { readonly messageId: string }[];
+  readonly sources: readonly SourceReference[];
 }
 
 const referenceCandidateFields = ({
@@ -217,6 +219,7 @@ const referenceCandidateFields = ({
 
   const referenceCandidates = pipe(
     sources,
+    Array.filter(isMessageSource),
     Array.flatMap((source) =>
       pipe(conversation.index.messages.get(source.messageId), Option.toArray),
     ),

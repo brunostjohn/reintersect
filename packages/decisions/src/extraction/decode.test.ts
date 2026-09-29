@@ -1,8 +1,9 @@
 import type { DecisionConversation, DecisionExtractionWire } from "#schemas";
 import type { DecisionValidationIssue } from "#shared/types";
 import { describe, expect, it } from "@effect/vitest";
-import { Array, Effect } from "effect";
+import { Array, Effect, Either, Schema } from "effect";
 import { prepareDecisionConversation } from "#conversation/index";
+import { DecisionExtractionWireSchema } from "#extraction/schemas";
 import { DecisionExtractionContext, prepareDecisionExtraction } from "./context";
 import { decodeDecisionExtraction, decodePreparedDecisionExtraction } from "./decode";
 
@@ -277,5 +278,173 @@ describe("decision extraction decode", () => {
       expect(JSON.stringify(error.issues)).not.toContain("member-1");
       expect(JSON.stringify(error.issues)).not.toContain("member-2");
     });
+  });
+});
+
+describe("resource sources", () => {
+  const issueRef = "linear:issue:REI-482";
+  const resourceConversation = {
+    ...conversation,
+    references: [
+      {
+        referenceId: issueRef,
+        kind: "resource",
+        label: "REI-482 · Retry the sync",
+        emoji: null,
+        provider: "linear",
+        identifier: "REI-482",
+        url: "https://linear.app/acme/issue/REI-482",
+        contextLabel: "Linear issue",
+        objectKind: "issue",
+        state: "In Progress",
+        linkedToPost: false,
+        parts: [
+          {
+            partId: "comment:c1",
+            kind: "comment",
+            author: "Dana",
+            bot: false,
+            url: "https://linear.app/acme/issue/REI-482#c1",
+            text: "The cursor expires after ninety seconds, so page two always fails.",
+            truncated: false,
+            createdAt: "2026-08-13T16:00:00.000Z",
+          },
+        ],
+        coverage: "complete",
+        omittedKinds: [],
+        capturedAt: "2026-08-13T18:00:00.000Z",
+        unavailableReason: null,
+      },
+    ],
+    messages: [
+      {
+        ...conversation.messages[0],
+        content: [
+          { type: "text", text: "Replica lag stayed high for two minutes. See " },
+          { type: "reference", kind: "resource", referenceId: issueRef },
+        ],
+      },
+    ],
+  } satisfies DecisionConversation;
+  const resourceSource = {
+    referenceId: "r1",
+    partId: "comment:c1",
+    quote: "page two always fails",
+  };
+  const resourceWire = {
+    ...wire,
+    evidence: [
+      {
+        id: "evidence-1",
+        kind: "incident",
+        statement: "The sync cursor expires after ninety seconds.",
+        contributors: [{ memberId: "m1", kind: "reported" }],
+        sources: [resourceSource],
+      },
+    ],
+  } satisfies DecisionExtractionWire;
+
+  it.effect(
+    "stores the persistent resource identity and drops contributors without a message source",
+    () =>
+      Effect.gen(function* () {
+        const extraction = yield* decodeDecisionExtraction(resourceConversation, resourceWire);
+
+        if (extraction.outcome !== "decided") throw new Error("Expected a decided extraction");
+
+        expect(extraction.evidence[0]?.sources).toEqual([
+          { referenceId: issueRef, partId: "comment:c1", quote: "page two always fails" },
+        ]);
+        expect(extraction.evidence[0]?.contributors).toEqual([]);
+        expect(extraction.relatedMembers).toEqual([
+          { memberId: "member-1", role: "contributor", sourceMessageIds: ["message-1"] },
+        ]);
+      }),
+  );
+
+  it.effect("resolves disposition resource sources even when their reason needs repair", () =>
+    Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(resourceConversation, {
+        ...resourceWire,
+        options: [
+          {
+            ...wire.options[0],
+            disposition: "deferred",
+            reasonEvidenceIds: [],
+            dispositionReason: null,
+            dispositionSources: [resourceSource],
+          },
+        ],
+      }).pipe(Effect.flip);
+
+      expect(error.issues).toEqual([
+        {
+          code: "extraction_invariant",
+          path: ["options", 0, "dispositionReason"],
+          message: "Disposition sources require the reason they support",
+        },
+      ]);
+    }),
+  );
+
+  it.effect("grounds resource quotes against the cited part only", () =>
+    Effect.gen(function* () {
+      const error = yield* decodeDecisionExtraction(resourceConversation, {
+        ...resourceWire,
+        evidence: [
+          {
+            ...resourceWire.evidence[0],
+            sources: [
+              { ...resourceSource, quote: "Replica lag stayed high" },
+              { ...resourceSource, partId: "body" },
+              { referenceId: "r9", partId: "comment:c1", quote: "page two" },
+            ],
+          },
+        ],
+      }).pipe(Effect.flip);
+
+      expectIssue(error.issues, {
+        code: "quote_mismatch",
+        path: ["evidence", 0, "sources", 0, "quote"],
+        message: "Quote does not appear verbatim in its cited resource part",
+      });
+      expectIssue(error.issues, {
+        code: "unknown_reference",
+        path: ["evidence", 0, "sources", 1, "partId"],
+        message: "Unknown resource part",
+      });
+      expectIssue(error.issues, {
+        code: "unknown_reference",
+        path: ["evidence", 0, "sources", 2, "referenceId"],
+        message:
+          'Unknown resource handle "r9"; a resource source must name a resource entry from the references directory.',
+      });
+      expect(error.issues).toHaveLength(3);
+    }),
+  );
+
+  it("rejects a resource source without a quote and a resource ownership source", () => {
+    {
+      const decoded = Schema.decodeUnknownEither(DecisionExtractionWireSchema)({
+        ...resourceWire,
+        evidence: [{ ...resourceWire.evidence[0], sources: [{ ...resourceSource, quote: null }] }],
+      });
+      const ownership = Schema.decodeUnknownEither(DecisionExtractionWireSchema)({
+        ...resourceWire,
+        actionItems: [
+          {
+            statement: "retry the sync",
+            ownerMemberId: "m1",
+            ownershipKind: "self_committed",
+            assignedByMemberId: null,
+            dueText: null,
+            ownershipSources: [{ ...resourceSource, role: "commitment" }],
+          },
+        ],
+      });
+
+      expect(Either.isLeft(decoded)).toBe(true);
+      expect(Either.isLeft(ownership)).toBe(true);
+    }
   });
 });

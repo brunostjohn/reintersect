@@ -47,7 +47,7 @@ const extractionAttempt = Effect.gen(function* () {
   const validationError = describeDecisionValidationIssues(initialDecode.left.issues);
   const repaired = yield* repairDecisionExtraction({
     invalidExtraction: initial.extraction,
-    validationError,
+    validationIssues: initialDecode.left.issues,
   });
   const repairedDecode = yield* Effect.either(
     decodePreparedDecisionExtraction(repaired.extraction).pipe(

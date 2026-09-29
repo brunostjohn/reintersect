@@ -163,6 +163,66 @@ const entityMatches: GraphMatchResponse = {
 };
 
 describe("scoreDecisionGraph", () => {
+  it("credits exact resource parts and distinguishes message and resource identities", () => {
+    const source = { referenceId: "web:https://example.com/guide", partId: "body:v2" };
+    const resourceGold = {
+      ...gold,
+      decision: { ...gold.decision, sourceMessageIds: [], resourceSources: [source] },
+      evidence: [],
+    };
+    const resourcePredicted = {
+      ...predicted,
+      evidence: [],
+      decision: {
+        ...predicted.decision,
+        sources: [{ ...source, quote: "source quote" }],
+      },
+    };
+    const resourceMatches = { ...matches, evidence: [] };
+    const scoreSources = (value: DecidedDecisionExtraction) =>
+      scoreDecisionGraph({
+        gold: resourceGold,
+        predicted: value,
+        matches: resourceMatches,
+      });
+
+    expect(scoreSources(resourcePredicted).sourceF1Mean).toBe(1);
+
+    for (const wrong of [
+      { ...source, partId: "summary", quote: "source quote" },
+      { ...source, referenceId: "web:https://example.com/other", quote: "source quote" },
+      { messageId: `resource:${JSON.stringify([source.referenceId, source.partId])}`, quote: null },
+    ]) {
+      const scored = scoreSources({
+        ...resourcePredicted,
+        decision: { ...resourcePredicted.decision, sources: [wrong] },
+      });
+
+      expect(scored.sourceF1Mean).toBe(0);
+      expect(scored.integrity.informational).toMatchObject({ addedSources: 1, missedSources: 1 });
+    }
+
+    const collision = scoreDecisionGraph({
+      gold: {
+        ...resourceGold,
+        decision: {
+          ...resourceGold.decision,
+          resourceSources: [{ referenceId: "a:b", partId: "c" }],
+        },
+      },
+      predicted: {
+        ...resourcePredicted,
+        decision: {
+          ...resourcePredicted.decision,
+          sources: [{ referenceId: "a", partId: "b:c", quote: "source quote" }],
+        },
+      },
+      matches: resourceMatches,
+    });
+
+    expect(collision.sourceF1Mean).toBe(0);
+  });
+
   const score = scoreDecisionGraph({ gold, predicted, matches });
 
   it("drops matches naming a gold key or prediction that does not exist", () => {

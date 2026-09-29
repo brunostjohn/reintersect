@@ -1,5 +1,9 @@
-import { Effect, ParseResult, Schema } from "effect";
-import { IdentifierSchema, ShortTextSchema } from "#shared/schemaPrimitives";
+import { Schema } from "effect";
+import {
+  IdentifierSchema,
+  ReferenceIdentifierSchema,
+  ShortTextSchema,
+} from "#shared/schemaPrimitives";
 import {
   AlternativeDispositionSchema,
   ContributionKindSchema,
@@ -13,12 +17,26 @@ import {
 
 export const SOURCE_QUOTE_MAX_LENGTH = 400;
 
-export const DecisionSourceSchema = Schema.Struct({
+const SourceQuoteSchema = Schema.String.pipe(
+  Schema.nonEmptyString(),
+  Schema.maxLength(SOURCE_QUOTE_MAX_LENGTH),
+);
+
+export const DecisionMessageSourceSchema = Schema.Struct({
   messageId: IdentifierSchema,
-  quote: Schema.NullOr(
-    Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(SOURCE_QUOTE_MAX_LENGTH)),
-  ),
+  quote: Schema.NullOr(SourceQuoteSchema),
 });
+
+export const DecisionResourceSourceSchema = Schema.Struct({
+  referenceId: ReferenceIdentifierSchema,
+  partId: Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(200)),
+  quote: SourceQuoteSchema,
+});
+
+export const DecisionSourceSchema = Schema.Union(
+  DecisionMessageSourceSchema,
+  DecisionResourceSourceSchema,
+);
 
 const DecisionSourcesSchema = Schema.Array(DecisionSourceSchema).pipe(
   Schema.minItems(1),
@@ -89,33 +107,19 @@ const ChosenDecisionOptionWireSchema = Schema.extend(
   Schema.Struct({ disposition: Schema.Literal("chosen") }),
 );
 
-const AlternativeWithoutReasonWireSchema = Schema.extend(
+const AlternativeDecisionOptionWireSchema = Schema.extend(
   DecisionOptionBaseWireSchema,
   Schema.Struct({
     disposition: AlternativeDispositionSchema,
     reasonEvidenceIds: DecisionReasonEvidenceIdsSchema,
-    dispositionReason: Schema.Null,
-    dispositionSources: Schema.Tuple(),
-  }),
-);
-
-const AlternativeWithReasonWireSchema = Schema.extend(
-  DecisionOptionBaseWireSchema,
-  Schema.Struct({
-    disposition: AlternativeDispositionSchema,
-    reasonEvidenceIds: DecisionReasonEvidenceIdsSchema,
-    dispositionReason: ShortTextSchema,
-    dispositionSources: Schema.Array(DecisionSourceSchema).pipe(
-      Schema.minItems(1),
-      Schema.maxItems(10),
-    ),
+    dispositionReason: Schema.NullOr(ShortTextSchema),
+    dispositionSources: Schema.Array(DecisionSourceSchema).pipe(Schema.maxItems(10)),
   }),
 );
 
 export const DecisionOptionWireSchema = Schema.Union(
   ChosenDecisionOptionWireSchema,
-  AlternativeWithoutReasonWireSchema,
-  AlternativeWithReasonWireSchema,
+  AlternativeDecisionOptionWireSchema,
 ).annotations({ parseOptions: { onExcessProperty: "error" } });
 
 const DecisionOptionModelWireSchema = Schema.extend(
@@ -128,61 +132,30 @@ const DecisionOptionModelWireSchema = Schema.extend(
   }),
 );
 
-export const DecisionOptionModelResponseSchema = Schema.transformOrFail(
+export const DecisionOptionModelResponseSchema = Schema.transform(
   DecisionOptionModelWireSchema,
   DecisionOptionWireSchema,
   {
     strict: true,
-    decode: (option, _parseOptions, ast) => {
-      if (option.disposition === "chosen") {
-        return Effect.succeed({
-          id: option.id,
-          statement: option.statement,
-          sources: option.sources,
-          contributors: option.contributors,
-          disposition: option.disposition,
-        });
-      }
-
-      if (option.dispositionReason === null && option.dispositionSources.length === 0) {
-        return Effect.succeed({
-          id: option.id,
-          statement: option.statement,
-          sources: option.sources,
-          contributors: option.contributors,
-          disposition: option.disposition,
-          reasonEvidenceIds: option.reasonEvidenceIds,
-          dispositionReason: null,
-          dispositionSources: [],
-        });
-      }
-
-      if (option.dispositionReason !== null && option.dispositionSources.length > 0) {
-        return Effect.succeed({
-          id: option.id,
-          statement: option.statement,
-          sources: option.sources,
-          contributors: option.contributors,
-          disposition: option.disposition,
-          reasonEvidenceIds: option.reasonEvidenceIds,
-          dispositionReason: option.dispositionReason,
-          dispositionSources: option.dispositionSources,
-        });
-      }
-
-      return Effect.fail(new ParseResult.Type(ast, option));
-    },
+    decode: (option) =>
+      option.disposition === "chosen"
+        ? {
+            id: option.id,
+            statement: option.statement,
+            sources: option.sources,
+            contributors: option.contributors,
+            disposition: option.disposition,
+          }
+        : option,
     encode: (option) =>
-      Effect.succeed(
-        option.disposition === "chosen"
-          ? {
-              ...option,
-              reasonEvidenceIds: [],
-              dispositionReason: null,
-              dispositionSources: [],
-            }
-          : option,
-      ),
+      option.disposition === "chosen"
+        ? {
+            ...option,
+            reasonEvidenceIds: [],
+            dispositionReason: null,
+            dispositionSources: [],
+          }
+        : option,
   },
 );
 
@@ -198,7 +171,7 @@ export const DecisionChoiceWireSchema = Schema.extend(
 );
 
 const OwnershipSourceSchema = Schema.extend(
-  DecisionSourceSchema,
+  DecisionMessageSourceSchema,
   Schema.Struct({ role: OwnershipSourceRoleSchema }),
 );
 
@@ -221,4 +194,6 @@ export const ReviewTriggerWireSchema = Schema.Struct({
 });
 
 export type DecisionSource = typeof DecisionSourceSchema.Type;
+export type DecisionMessageSource = typeof DecisionMessageSourceSchema.Type;
+export type DecisionResourceSource = typeof DecisionResourceSourceSchema.Type;
 export type DecisionEntity = typeof DecisionEntityWireSchema.Type;

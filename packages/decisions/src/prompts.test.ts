@@ -15,7 +15,6 @@ import {
   createExtractionPrompt,
   createExtractionRepairPrompt,
 } from "#prompts";
-import { describeDecisionValidationIssues } from "#shared/validation";
 
 const memberId = "member-record-a";
 const foreignMemberId = "member-record-outside-directory";
@@ -192,11 +191,12 @@ describe("extraction prompts", () => {
       const prompt = createExtractionRepairPrompt({
         prepared,
         invalidExtraction,
-        validationError: describeDecisionValidationIssues(error.issues),
+        validationIssues: error.issues,
       });
       const payload = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1));
 
       expect(payload.conversation).toEqual(prepared.modelInput);
+      expect(payload).not.toHaveProperty("quoteRepairs");
       expect(prompt).not.toContain(memberId);
       expect(prompt).toContain(foreignMemberId);
       expect(prompt).toContain(messageId);
@@ -220,7 +220,7 @@ describe("extraction prompts", () => {
             },
           ],
         },
-        validationError: "Invalid owner.",
+        validationIssues: [{ code: "ownership_mismatch", path: [], message: "Invalid owner." }],
       });
       const payload = JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1)) as {
         readonly conversation: {

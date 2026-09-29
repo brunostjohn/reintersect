@@ -115,10 +115,10 @@ describe("mapCompositionFixtureIdentifiers", () => {
       deterministicDecisionEvalId(name, "member-one"),
     );
     expect(mapped.decision.evidenceIds).toEqual(["s20kbjd6ppk6yqkfvyftjq7u"]);
-    expect(mapped.goals[0]?.successCriteriaSources?.[0]?.messageId).toBe(messageReply);
-    expect(mapped.entities[0]?.sources[0]?.messageId).toBe(messagePost);
+    expect(mapped.goals[0]?.successCriteriaSources?.[0]).toMatchObject({ messageId: messageReply });
+    expect(mapped.entities[0]?.sources[0]).toMatchObject({ messageId: messagePost });
     expect(mapped.evidence[0]?.contributors[0]?.memberId).toBe(memberTwo);
-    expect(mapped.reviewTriggers[0]?.sources[0]?.messageId).toBe(messageReply);
+    expect(mapped.reviewTriggers[0]?.sources[0]).toMatchObject({ messageId: messageReply });
   });
 
   it("maps ownership, disposition, and related-member references per option arm", () => {
@@ -128,9 +128,9 @@ describe("mapCompositionFixtureIdentifiers", () => {
       rejected !== undefined &&
         rejected.disposition !== "chosen" &&
         rejected.dispositionReason !== null &&
-        rejected.dispositionSources[0]?.messageId,
-    ).toBe(messageReply);
-    expect(chosen?.sources[0]?.messageId).toBe(messagePost);
+        rejected.dispositionSources[0],
+    ).toMatchObject({ messageId: messageReply });
+    expect(chosen?.sources[0]).toMatchObject({ messageId: messagePost });
     expect(mapped.actionItems[0]?.ownerMemberId).toBe(memberTwo);
     expect(mapped.actionItems[0]?.assignedByMemberId).toBe(
       deterministicDecisionEvalId(name, "member-one"),

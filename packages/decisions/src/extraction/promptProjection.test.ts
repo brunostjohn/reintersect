@@ -287,3 +287,89 @@ describe("extraction conversation projection", () => {
     }),
   );
 });
+
+describe("resource directory projection", () => {
+  it.effect("lists a resource with its parts, coverage, and the messages that share it", () =>
+    Effect.gen(function* () {
+      const issueRef = "linear:issue:REI-482";
+      const { modelInput: projected } = yield* prepareExtraction({
+        ...conversation,
+        references: [
+          {
+            referenceId: issueRef,
+            kind: "resource",
+            label: "REI-482 · Retry the sync",
+            emoji: null,
+            provider: "linear",
+            identifier: "REI-482",
+            url: "https://linear.app/acme/issue/REI-482",
+            contextLabel: "Linear issue",
+            objectKind: "issue",
+            state: "In Progress",
+            linkedToPost: true,
+            parts: [
+              {
+                partId: "body",
+                kind: "body",
+                author: "Morgan",
+                bot: false,
+                url: "https://linear.app/acme/issue/REI-482",
+                text: "The sync fails on page two.",
+                truncated: true,
+                createdAt: "2026-08-25T16:00:00.000Z",
+              },
+            ],
+            coverage: "partial",
+            omittedKinds: ["comment"],
+            capturedAt: "2026-08-25T18:00:00.000Z",
+            unavailableReason: null,
+          },
+        ],
+        messages: [
+          conversation.messages[0],
+          {
+            ...conversation.messages[1],
+            content: [
+              { type: "text", text: "Let's ship it, see " },
+              { type: "reference", kind: "resource", referenceId: issueRef },
+            ],
+          },
+          conversation.messages[2],
+        ],
+      } as DecisionConversation);
+
+      expect(projected.references).toEqual([
+        {
+          referenceId: "r1",
+          kind: "resource",
+          provider: "linear",
+          objectKind: "issue",
+          title: "REI-482 · Retry the sync",
+          state: "In Progress",
+          linkedToPost: true,
+          sharedIn: ["reply-1"],
+          coverage: "partial",
+          omittedKinds: ["comment"],
+          unavailableReason: null,
+          parts: [
+            {
+              partId: "body",
+              kind: "body",
+              author: "Morgan",
+              bot: false,
+              createdAt: "2026-08-25T16:00:00.000Z",
+              truncated: true,
+              text: "The sync fails on page two.",
+            },
+          ],
+        },
+      ]);
+      expect(projected.replies[0]?.content).toEqual([
+        { type: "text", text: "Let's ship it, see " },
+        { type: "reference", kind: "resource", referenceId: "r1" },
+      ]);
+      expect(JSON.stringify(projected)).not.toContain(issueRef);
+      expect(JSON.stringify(projected)).not.toContain("https://linear.app");
+    }),
+  );
+});

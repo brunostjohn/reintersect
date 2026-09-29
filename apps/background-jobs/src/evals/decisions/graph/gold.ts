@@ -7,16 +7,36 @@ const GoldSourcesSchema = Schema.Array(Schema.String.pipe(Schema.nonEmptyString(
   Schema.minItems(1),
 );
 
+export const GoldResourceSourceSchema = Schema.Struct({
+  referenceId: Schema.String.pipe(Schema.nonEmptyString()),
+  partId: Schema.String.pipe(Schema.nonEmptyString()),
+});
+
+export type GoldResourceSource = typeof GoldResourceSourceSchema.Type;
+
+const GoldAttributionSchema = Schema.Struct({
+  sourceMessageIds: Schema.Array(Schema.String.pipe(Schema.nonEmptyString())),
+  resourceSources: Schema.optional(Schema.Array(GoldResourceSourceSchema)),
+}).pipe(
+  Schema.filter(
+    ({ sourceMessageIds, resourceSources }) =>
+      sourceMessageIds.length + (resourceSources?.length ?? 0) > 0 ||
+      "Gold nodes require a message or resource source",
+  ),
+);
+
 const GoldContributorsSchema = Schema.optionalWith(Schema.Array(Schema.String), {
   default: () => [],
 });
 
-const GoldStatementSchema = Schema.Struct({
-  key: GoldKeySchema,
-  statement: GoldStatementTextSchema,
-  sourceMessageIds: GoldSourcesSchema,
-  contributorMemberIds: GoldContributorsSchema,
-});
+const GoldStatementSchema = Schema.extend(
+  GoldAttributionSchema,
+  Schema.Struct({
+    key: GoldKeySchema,
+    statement: GoldStatementTextSchema,
+    contributorMemberIds: GoldContributorsSchema,
+  }),
+);
 
 const GoldGoalSchema = Schema.extend(
   GoldStatementSchema,
@@ -32,14 +52,16 @@ const GoldEvidenceSchema = Schema.extend(
   }),
 );
 
-const GoldEntitySchema = Schema.Struct({
-  key: GoldKeySchema,
-  name: Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(200)),
-  kind: Schema.optionalWith(Schema.NullOr(Schema.Literal(...ENTITY_KINDS)), {
-    default: () => null,
+const GoldEntitySchema = Schema.extend(
+  GoldAttributionSchema,
+  Schema.Struct({
+    key: GoldKeySchema,
+    name: Schema.String.pipe(Schema.nonEmptyString(), Schema.maxLength(200)),
+    kind: Schema.optionalWith(Schema.NullOr(Schema.Literal(...ENTITY_KINDS)), {
+      default: () => null,
+    }),
   }),
-  sourceMessageIds: GoldSourcesSchema,
-});
+);
 
 const GoldOptionSchema = Schema.extend(
   GoldStatementSchema,
@@ -58,20 +80,24 @@ const GoldActionItemSchema = Schema.Struct({
   ownershipSourceMessageIds: GoldSourcesSchema,
 });
 
-const GoldReviewTriggerSchema = Schema.Struct({
-  key: GoldKeySchema,
-  statement: GoldStatementTextSchema,
-  kind: Schema.Literal("date", "condition", "manual"),
-  sourceMessageIds: GoldSourcesSchema,
-});
+const GoldReviewTriggerSchema = Schema.extend(
+  GoldAttributionSchema,
+  Schema.Struct({
+    key: GoldKeySchema,
+    statement: GoldStatementTextSchema,
+    kind: Schema.Literal("date", "condition", "manual"),
+  }),
+);
 
-const GoldDecisionSchema = Schema.Struct({
-  statement: GoldStatementTextSchema,
-  sourceMessageIds: GoldSourcesSchema,
-  contributorMemberIds: GoldContributorsSchema,
-  evidenceKeys: Schema.Array(GoldKeySchema),
-  goalKeys: Schema.optionalWith(Schema.Array(GoldKeySchema), { default: () => [] }),
-});
+const GoldDecisionSchema = Schema.extend(
+  GoldAttributionSchema,
+  Schema.Struct({
+    statement: GoldStatementTextSchema,
+    contributorMemberIds: GoldContributorsSchema,
+    evidenceKeys: Schema.Array(GoldKeySchema),
+    goalKeys: Schema.optionalWith(Schema.Array(GoldKeySchema), { default: () => [] }),
+  }),
+);
 
 export const GoldDecisionGraphSchema = Schema.Struct({
   decision: GoldDecisionSchema,
