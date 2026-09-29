@@ -1358,7 +1358,10 @@ sent blindly: `reasoning.summary` is omitted when the model reports
 (ChatGPT auth ignores `supported_in_api`, matching the CLI). The list itself is gated server side by
 the `client_version` query parameter, pinned as `CODEX_CLIENT_VERSION`: a model whose minimum
 client version is above the pin is silently absent, so bump the pin to the current Codex CLI release
-whenever a new family fails to appear. The same pin travels as the `version` header on the model
+whenever a new family fails to appear. The `minimal_client_version` in the upstream bundled catalog
+does not match the server gate (GPT-6.1-Sol claims 0.153.0 there but is listed only from 0.159.0),
+so find the floor by requesting `/models` at candidate versions rather than trusting that field. The
+same pin travels as the `version` header on the model
 list and on every Responses request, as the CLI sends it. Token refresh reads `refresh_token` and
 `id_token` as optional and keeps the stored values when the response omits them, and the failure
 classifier treats the newer quota and spend-limit codes as billing, a `slow_down` 503 as a rate

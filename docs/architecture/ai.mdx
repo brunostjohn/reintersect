@@ -2176,7 +2176,7 @@ exit (success, failure, or interruption) with `$ai_provider: openrouter`, the Op
 member's own Claude Code or Codex subscription through the Vercel AI SDK instead.
 
 Codex requests go through `packages/effect/src/ai/adapters/codex`, an in-repo transport that mirrors
-the Codex CLI at 0.156.0 and sends that pin as the `version` header on every call. Each turn builds
+the Codex CLI at 0.159.0 and sends that pin as the `version` header on every call. Each turn builds
 its own fetch instance, which replays the backend's `x-codex-turn-state` token for the rest of that
 turn, and the conversation's Cloudflare and `__oailb` cookies live in Redis for as long as the server
 gave them, so successive turns arrive as one client. The model list comes from
