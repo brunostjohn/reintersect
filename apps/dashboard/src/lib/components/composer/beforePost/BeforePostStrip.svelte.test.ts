@@ -10,19 +10,19 @@ const rows = vi.hoisted(() => ({
     {
       id: "decision-1",
       postId: "post-9",
-      createdAt: Date.UTC(2026, 2, 14),
+      createdAt: new Date(2026, 2, 14).getTime(),
       resolvedBy: { id: "member-3", user: { firstName: "Priya", lastName: "Raman" } },
     },
     {
       id: "decision-2",
       postId: "post-12",
-      createdAt: Date.UTC(2026, 1, 2),
+      createdAt: new Date(2026, 1, 2).getTime(),
       resolvedBy: { id: "member-4", user: { firstName: "Sam", lastName: "Okoro" } },
     },
     {
       id: "decision-3",
       postId: "post-18",
-      createdAt: Date.UTC(2026, 0, 8),
+      createdAt: new Date(2026, 0, 8).getTime(),
       resolvedBy: { id: "member-5", user: { firstName: "Ines", lastName: "Duarte" } },
     },
   ],

@@ -91,11 +91,12 @@ describe("archiveCircles", () => {
 describe("pastImports", () => {
   it("skips the latest import and counts messages only when some came over", () => {
     const latest = storyHistoryRow(storyLatestRow());
+    const createdAt = new Date(2026, 7, 13).getTime();
     const past = pastImports(
       [
         latest,
-        storyPastRow("import-done", { status: "completed", messagesImported: 3 }),
-        storyPastRow("import-cancelled", { status: "cancelled", source: "export" }),
+        storyPastRow("import-done", { createdAt, status: "completed", messagesImported: 3 }),
+        storyPastRow("import-cancelled", { createdAt, status: "cancelled", source: "export" }),
       ],
       latest.id,
     );
