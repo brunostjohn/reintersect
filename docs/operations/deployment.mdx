@@ -132,6 +132,11 @@ build fails on purpose when `CI` or `VERCEL` is set and the token is missing or 
 characters; `pr.yml`'s monorepo build passes a throwaway placeholder because PR builds are never
 deployed.
 
+The same leg also exports `APP_DEPLOYMENT_ENV` (`dev` from `dev`, `production` from `main`). The team
+enforces sensitive environment variables for preview and custom environments, so `vercel pull` hands
+the `shared` project's copy back as the literal `[SENSITIVE]`, and the build would bake that into the
+browser bundle and the CSP. Runtime server loads still read the real value from Vercel.
+
 To rotate the token, generate a new value of at least 32 random characters, set it in Infisical
 `staging` and `prod` for the share app build and in the backend's and worker's runtime environments
 (Infisical and Railway), then redeploy the share app. Until the new build is live, revalidation

@@ -400,6 +400,7 @@ jobs:
             SHARED_ISR_BYPASS_TOKEN="$(pnpm infisical secrets get SHARED_ISR_BYPASS_TOKEN --env=${{ github.ref_name == 'main' && 'prod' || 'staging' }} --projectId="$INFISICAL_PROJECT_ID" --token="$INFISICAL_TOKEN" --silent --plain)"
             echo "::add-mask::$SHARED_ISR_BYPASS_TOKEN"
             export SHARED_ISR_BYPASS_TOKEN
+            export APP_DEPLOYMENT_ENV="${{ github.ref_name == 'main' && 'production' || 'dev' }}"
           fi
           VERCEL_TOKEN="$VERCEL_TOKEN" VERCEL_TEAM_ID="$VERCEL_TEAM_ID" node .github/scripts/vercel-release.mjs
       - name: Package Vercel artifact 📦
