@@ -235,16 +235,22 @@
 <style>
   .composer-content {
     --composer-bottom-gap: 12px;
+    --composer-bottom-padding: max(var(--composer-bottom-gap), var(--viewport-safe-bottom, 0px));
     padding-top: 8px;
-    padding-bottom: max(var(--composer-bottom-gap), var(--viewport-safe-bottom, 0px));
+    padding-bottom: var(--composer-bottom-padding);
   }
   .composer-bottom-fade {
     --composer-cover-extension: max(
       0px,
       calc(var(--viewport-height, 100dvh) - var(--composer-viewport-bottom))
     );
-    height: calc(3rem + var(--composer-cover-extension));
-    bottom: calc(-1 * (var(--composer-bottom-gap) + var(--composer-cover-extension)));
+    height: calc(
+      3rem +
+      var(--composer-bottom-padding) -
+      var(--composer-bottom-gap) +
+      var(--composer-cover-extension)
+    );
+    bottom: calc(-1 * (var(--composer-bottom-padding) + var(--composer-cover-extension)));
     mask-image: linear-gradient(to bottom, transparent, black 2.25rem);
   }
   @media (pointer: coarse) {
