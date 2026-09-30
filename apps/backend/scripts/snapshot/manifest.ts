@@ -211,6 +211,7 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   },
   { table: "PostDraft", where: `"memberId" IN (${MEMBERS})` },
   { table: "ConnectorResource", where: ORGANIZATION_OWNED, overrides: { webPageId: "NULL" } },
+  { table: "TeamMessageBoardPostDecisionResource", where: ORGANIZATION_OWNED },
   { table: "PostResource", where: ORGANIZATION_OWNED },
   { table: "PostLink", where: ORGANIZATION_OWNED },
   { table: "PostReplyHint", where: ORGANIZATION_OWNED },

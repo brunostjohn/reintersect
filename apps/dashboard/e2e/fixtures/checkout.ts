@@ -26,15 +26,11 @@ export const completeStripeCheckout = async ({
   await page.waitForURL(/checkout\.stripe\.com/);
 
   const cardNumberField = page.getByRole("textbox", { name: "Card number" });
-  const cardRadio = page.getByRole("radio", { name: "Card" });
 
-  // Stripe may render Card already expanded or behind a payment-method selector.
-  await expect(cardNumberField.or(cardRadio).first()).toBeVisible({ timeout: 10_000 });
-  if (await cardRadio.isVisible()) {
-    await cardRadio.click({ force: true });
+  if (!(await cardNumberField.isVisible())) {
+    await page.getByTestId("card-accordion-item").click({ timeout: 10_000 });
   }
 
-  // Wait for card fields to render (Stripe hosted checkout uses inline fields, not iframes)
   await expect(cardNumberField).toBeVisible({ timeout: 10_000 });
 
   // Card number

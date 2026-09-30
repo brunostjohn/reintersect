@@ -698,6 +698,58 @@ export const createCommentThread = async ({
     };
   }).pipe(TestRuntime.runPromise);
 
+interface CreatePostRepliesOptions {
+  authorMemberId: string;
+  post: Pick<TestPost, "id">;
+  contents: readonly string[];
+}
+
+export const createPostReplies = ({ authorMemberId, post, contents }: CreatePostRepliesOptions) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    const now = yield* Clock.currentTimeMillis;
+    const replies = contents.map((content, index) => ({
+      id: createId(),
+      eventId: createUlid(now + index),
+      createdAt: new Date(now + index),
+      content,
+    }));
+
+    yield* db.$transaction(
+      Effect.gen(function* () {
+        yield* db.teamMessageBoardPostComment.createMany({
+          data: replies.map(({ id, createdAt, content }) => ({
+            id,
+            authorId: authorMemberId,
+            content: textDocument(content),
+            createdAt,
+            updatedAt: createdAt,
+            postId: post.id,
+          })),
+        });
+        yield* db.teamMessageBoardPostEvent.createMany({
+          data: replies.map(({ id, eventId }) => ({
+            id: eventId,
+            parentId: null,
+            replyId: id,
+            rootPostId: post.id,
+            sortPath: buildSortPath(null, eventId),
+          })),
+        });
+        yield* db.teamMessageBoardPost.update({
+          where: { id: post.id },
+          data: {
+            commentCount: { increment: replies.length },
+            eventCount: { increment: replies.length },
+          },
+        });
+      }),
+    );
+
+    return replies;
+  }).pipe(TestRuntime.runPromise);
+
 interface CreateThreadRepliesOptions {
   authorMemberId: string;
   post: Pick<TestPost, "id">;

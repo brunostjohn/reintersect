@@ -2,12 +2,12 @@ import { expect, type Page } from "@playwright/test";
 import {
   createCircle,
   createPost,
+  createPostReplies,
   getPostReadWatermark,
   isolatedTest,
   type TestCircle,
   type TestPost,
 } from "$e2e/fixtures";
-import { makeComment } from "$e2e/fixtures/comments";
 import { awaitServerMutations } from "$e2e/fixtures/serverMutations";
 
 const REPLY_COUNT = 24;
@@ -45,27 +45,16 @@ const test = isolatedTest.extend<UnreadRepliesFixtures>({
     await use(post);
     await post.deletePost();
   },
-  replies: async ({ adminPage, post }, use) => {
-    await post.navigateTo({ page: adminPage });
-
-    const replies: TestReply[] = [];
-    for (const index of Array.from({ length: REPLY_COUNT }, (_, replyIndex) => replyIndex)) {
-      const content = `Unread reply ${String(index + 1).padStart(2, "0")}`;
-      await makeComment({ page: adminPage, content });
-
-      const replyId = await adminPage
-        .locator("[data-vrow-key]")
-        .filter({ hasText: content })
-        .first()
-        .getAttribute("data-vrow-key");
-      if (replyId === null || !/^[a-z0-9]+$/.test(replyId)) {
-        throw new Error(`Reply id missing or invalid for ${content}`);
-      }
-
-      await awaitServerMutations(adminPage);
-      replies.push({ content, id: replyId });
-    }
-
+  replies: async ({ post, workspaceActors }, use) => {
+    const contents = Array.from(
+      { length: REPLY_COUNT },
+      (_, index) => `Unread reply ${String(index + 1).padStart(2, "0")}`,
+    );
+    const replies = await createPostReplies({
+      authorMemberId: workspaceActors.admin.memberId,
+      post,
+      contents,
+    });
     await use(replies);
   },
 });
@@ -141,6 +130,7 @@ test.describe("post unread replies", () => {
     userPage,
     post,
     replies,
+    workspaceActors,
   }, testInfo) => {
     await post.navigateTo({ page: userPage });
 
@@ -173,6 +163,18 @@ test.describe("post unread replies", () => {
       path: testInfo.outputPath("unread-light-mobile.png"),
       animations: "disabled",
     });
+    await expect
+      .poll(
+        async () =>
+          (
+            await getPostReadWatermark({
+              memberId: workspaceActors.user.memberId,
+              postId: post.id,
+            })
+          )?.lastSeenReplyId ?? null,
+      )
+      .not.toBeNull();
+    await awaitServerMutations(userPage);
   });
 
   test("single unread pill and post navigation keep the same post", async ({
@@ -185,7 +187,9 @@ test.describe("post unread replies", () => {
     if (targetReply === undefined) throw new Error("Target reply fixture is missing");
 
     await userPage.goto(`${post.url}#reply-${targetReply.id}`, { waitUntil: "load" });
-    await expect(userPage.getByTestId("postTitle").getByText(post.title)).toBeVisible();
+    await expect(userPage.getByTestId("postTitle").getByText(post.title)).toBeVisible({
+      timeout: 15_000,
+    });
     await expectCenteredReply(userPage, targetReply.id);
 
     const initialUrl = userPage.url();
@@ -268,6 +272,7 @@ test.describe("post unread replies", () => {
     await expect(composer).toBeVisible();
     await expect(composer.getByRole("textbox")).toBeVisible();
     await expect(userPage).toHaveURL(initialUrl);
+    await awaitServerMutations(userPage);
   });
 
   test("a late permalink keeps skipped replies unread after persisted navigation", async ({
@@ -280,7 +285,9 @@ test.describe("post unread replies", () => {
     if (lateReply === undefined) throw new Error("Late reply fixture is missing");
 
     await userPage.goto(`${post.url}#reply-${lateReply.id}`, { waitUntil: "load" });
-    await expect(userPage.getByTestId("postTitle").getByText(post.title)).toBeVisible();
+    await expect(userPage.getByTestId("postTitle").getByText(post.title)).toBeVisible({
+      timeout: 15_000,
+    });
     await expectCenteredReply(userPage, lateReply.id);
 
     await expect

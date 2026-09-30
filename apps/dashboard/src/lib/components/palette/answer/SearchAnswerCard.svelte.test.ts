@@ -40,6 +40,7 @@ const decisionPost = {
         },
       ],
     },
+    resources: [],
     createdAt: Date.UTC(2026, 2, 14),
     updatedAt: Date.UTC(2026, 2, 14),
     resolvedById: "member-1",
