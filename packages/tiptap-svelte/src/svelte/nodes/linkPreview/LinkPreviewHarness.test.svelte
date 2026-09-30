@@ -7,10 +7,16 @@
 <div
   data-testid="root"
   data-open={controller.hover.open}
+  data-intent={controller.intentActive}
   data-url={controller.attrs?.url}
   {@attach controller.attach}
 >
   <p>
+    <a
+      data-testid="internal"
+      href="https://app.reintersect.com/circles/engineering/conversation/post-1"
+      >Conversation</a
+    >
     <a data-testid="plain" href="https://example.com/ready"
       ><strong data-testid="inner">Ready</strong></a
     >

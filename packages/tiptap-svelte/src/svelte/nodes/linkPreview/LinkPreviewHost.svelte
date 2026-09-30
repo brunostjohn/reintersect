@@ -3,6 +3,7 @@
   import { useExternalReferenceAdapter } from "#svelte/nodes/externalReference/adapter.ts";
   import Preview from "#svelte/nodes/externalReference/Preview.svelte";
   import ReferenceHoverCard from "#svelte/nodes/externalReference/ReferenceHoverCard.svelte";
+  import ReintersectReferencePrefetch from "#svelte/nodes/externalReference/ReintersectReferencePrefetch.svelte";
   import { useLinkPreview } from "./useLinkPreview.svelte.ts";
 
   interface Props {
@@ -24,6 +25,10 @@
     if (root) return controller.attach(root);
   });
 </script>
+
+{#if controller.intentActive && controller.reference?.target?.provider === "reintersect"}
+  <ReintersectReferencePrefetch details={controller.reference.target} />
+{/if}
 
 {#if controller.reference}
   <ReferenceHoverCard

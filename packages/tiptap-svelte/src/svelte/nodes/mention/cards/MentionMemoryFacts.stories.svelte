@@ -5,6 +5,8 @@
   import PersonMentionCard from "./PersonMentionCard.svelte";
 
   interface StoryFacts {
+    readonly loading?: boolean;
+    readonly error?: boolean;
     readonly facts?: readonly MentionMemoryFact[];
     readonly isSelf?: boolean;
     readonly timeZone?: string;
@@ -82,8 +84,12 @@
         subtitle="Design systems"
         timeZone={options.timeZone}
         isSelf={options.isSelf ?? false}
+        sharedCirclesLoading={options.loading}
+        sharedCirclesError={options.error}
         sharedCircles={options.isSelf ? [] : SHARED_CIRCLES}
         href="/people/member-bruno"
+        memoryFactsLoading={options.loading}
+        memoryFactsError={options.error}
         memoryFacts={options.facts}
         memoryFactsNoun="agents"
       />
@@ -95,6 +101,8 @@
         description="Owns the component library, the settings surfaces, and the motion work."
         hasAccess={true}
         href="/circles/design-systems"
+        memoryFactsLoading={options.loading}
+        memoryFactsError={options.error}
         memoryFacts={options.facts}
         memoryFactsNoun="agents"
       />
@@ -122,3 +130,6 @@
 <Story name="With local time">
   {@render themed({ facts: THREE_FACTS, timeZone: "Asia/Kolkata" })}
 </Story>
+
+<Story name="Secondary details loading">{@render themed({ loading: true })}</Story>
+<Story name="Secondary details error">{@render themed({ error: true })}</Story>

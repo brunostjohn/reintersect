@@ -6,7 +6,7 @@
   import UsersRound from "@lucide/svelte/icons/users-round";
   import { m } from "@reintersect/copy/messages";
   import { circlePath } from "@reintersect/effect/schema";
-  import { cn, FacehashAvatar, useIsPhone } from "@reintersect/ui";
+  import { cn, FacehashAvatar, Skeleton, useIsPhone } from "@reintersect/ui";
   import { MediaQuery } from "svelte/reactivity";
   import { fly } from "svelte/transition";
   import LocalTime from "./LocalTime.svelte";
@@ -28,8 +28,12 @@
     imageSrcset?: string;
     isSelf: boolean;
     sharedCircles?: readonly SharedCircle[];
+    sharedCirclesLoading?: boolean;
+    sharedCirclesError?: boolean;
     href?: string;
     memoryFacts?: readonly MentionMemoryFact[];
+    memoryFactsLoading?: boolean;
+    memoryFactsError?: boolean;
     memoryFactsNoun?: string;
     memoryFactsShown?: (factCount: number) => void;
   }
@@ -44,8 +48,12 @@
     imageSrcset,
     isSelf,
     sharedCircles = [],
+    sharedCirclesLoading = false,
+    sharedCirclesError = false,
     href,
     memoryFacts,
+    memoryFactsLoading,
+    memoryFactsError,
     memoryFactsNoun,
     memoryFactsShown,
   }: Props = $props();
@@ -111,7 +119,9 @@
             {@render identity()}
           </div>
 
-          {#if !isSelf && sharedCircles.length > 0}
+          {#if !isSelf && (sharedCirclesLoading || sharedCirclesError)}
+            {@render sharedCirclesStatus()}
+          {:else if !isSelf && sharedCircles.length > 0}
             <button
               type="button"
               class="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
@@ -172,7 +182,9 @@
       </a>
     {/if}
 
-    {#if !isSelf && sharedCircles.length > 0}
+    {#if !isSelf && (sharedCirclesLoading || sharedCirclesError)}
+      {@render sharedCirclesStatus()}
+    {:else if !isSelf && sharedCircles.length > 0}
       <div class="flex items-center px-2.5 pb-1.5 pt-1 text-xs text-muted-foreground/80">
         <div class="group/shared-circles relative min-w-0">
           <button
@@ -223,9 +235,22 @@
   <MentionMemoryFacts
     noun={memoryFactsNoun}
     facts={memoryFacts}
+    loading={memoryFactsLoading}
+    error={memoryFactsError}
     onShown={memoryFactsShown}
     class={className}
   />
+{/snippet}
+
+{#snippet sharedCirclesStatus()}
+  <div class="px-2.5 py-2 text-xs text-muted-foreground" aria-busy={sharedCirclesLoading}>
+    {#if sharedCirclesLoading}
+      <span class="sr-only">{m.common_status_loading()}</span>
+      <Skeleton class="h-4 w-36" />
+    {:else}
+      <p role="alert">{m.editor_details_load_failed()}</p>
+    {/if}
+  </div>
 {/snippet}
 
 {#snippet sharedCircleList()}

@@ -31,7 +31,9 @@ class MentionMemoryFactsStore {
       },
       { ttl: "30s" },
     );
-    this.#facts = $derived(uniqueMemoryTexts(this.#factsQuery.current ?? []));
+    this.#facts = $derived(
+      this.#factsQuery.complete ? uniqueMemoryTexts(this.#factsQuery.current ?? []) : [],
+    );
   }
 
   get facts() {
@@ -40,6 +42,14 @@ class MentionMemoryFactsStore {
 
   get noun() {
     return this.#target === undefined ? undefined : this.#adapter.memoryFacts?.noun;
+  }
+
+  get loading() {
+    return this.#target !== undefined && !this.#factsQuery.complete && !this.#factsQuery.error;
+  }
+
+  get error() {
+    return this.#target !== undefined && Boolean(this.#factsQuery.error);
   }
 
   report = (factCount: number) => {

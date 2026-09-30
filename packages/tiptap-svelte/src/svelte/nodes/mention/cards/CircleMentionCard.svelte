@@ -12,6 +12,8 @@
     hasAccess: boolean;
     href?: string;
     memoryFacts?: readonly MentionMemoryFact[];
+    memoryFactsLoading?: boolean;
+    memoryFactsError?: boolean;
     memoryFactsNoun?: string;
     memoryFactsShown?: (factCount: number) => void;
   }
@@ -23,6 +25,8 @@
     hasAccess,
     href,
     memoryFacts,
+    memoryFactsLoading,
+    memoryFactsError,
     memoryFactsNoun,
     memoryFactsShown,
   }: Props = $props();
@@ -100,6 +104,8 @@
   <MentionMemoryFacts
     noun={memoryFactsNoun}
     facts={memoryFacts}
+    loading={memoryFactsLoading}
+    error={memoryFactsError}
     onShown={memoryFactsShown}
     class={className}
   />

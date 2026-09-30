@@ -203,8 +203,12 @@
       })}
       {isSelf}
       {sharedCircles}
+      sharedCirclesLoading={!(sharedCirclesQuery.complete || sharedCirclesQuery.error)}
+      sharedCirclesError={sharedCirclesQuery.error !== undefined}
       {href}
       {memoryFacts}
+      memoryFactsLoading={memoryExtras.current && !memoryFactsQuery.complete && !memoryFactsQuery.error}
+      memoryFactsError={memoryFactsQuery.error !== undefined}
       memoryFactsNoun={memoryExtras.current ? agentNoun.lowerPlural : undefined}
       memoryFactsShown={reportMemoryFacts}
     />

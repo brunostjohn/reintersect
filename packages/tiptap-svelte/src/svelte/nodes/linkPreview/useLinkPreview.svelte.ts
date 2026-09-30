@@ -27,6 +27,7 @@ export class LinkPreviewController {
   #anchor = $state.raw<HTMLAnchorElement | null>(null);
   #reference = $state.raw<ConnectorReference>();
   #due = $state(false);
+  #intent = $state(false);
   #timer: ReturnType<typeof setTimeout> | undefined;
   #pointerAt: { x: number; y: number } | null = null;
 
@@ -75,6 +76,10 @@ export class LinkPreviewController {
     return this.#reference;
   }
 
+  get intentActive() {
+    return this.#intent || this.hover.open;
+  }
+
   #disarm = () => {
     clearTimeout(this.#timer);
     this.#timer = undefined;
@@ -108,6 +113,8 @@ export class LinkPreviewController {
     this.#pointerAt = { x: event.clientX, y: event.clientY };
     if (event.pointerType === "touch" || !anchor || !this.#select(anchor)) return;
 
+    this.#intent = true;
+
     if (this.hover.open) this.hover.setOpen(true);
   };
 
@@ -129,6 +136,8 @@ export class LinkPreviewController {
     if (!(event.target instanceof Node && anchor.contains(event.target))) return;
     if (event.relatedTarget instanceof Node && anchor.contains(event.relatedTarget)) return;
 
+    this.#intent = false;
+
     this.#disarm();
     this.hover.pointerLeave(event);
   };
@@ -138,6 +147,7 @@ export class LinkPreviewController {
     const { relatedTarget } = event;
 
     if (!(anchor && this.#select(anchor))) return;
+    this.#intent = true;
     if (relatedTarget instanceof Node && this.hover.card?.contains(relatedTarget)) return;
 
     clearTimeout(this.#timer);
@@ -147,6 +157,8 @@ export class LinkPreviewController {
 
   #focusOut = (event: FocusEvent) => {
     if (!this.#anchor || event.target !== this.#anchor) return;
+
+    this.#intent = false;
 
     this.#disarm();
     this.hover.blur(event);
@@ -160,12 +172,25 @@ export class LinkPreviewController {
   };
 
   close = () => {
+    this.#intent = false;
     this.#disarm();
     this.hover.setOpen(false);
   };
 
   attach = (root: HTMLElement) => {
     const listeners = [
+      on(root, "pointerdown", (event) => {
+        const anchor = anchorOf(event.target);
+        if (event.button !== 0 || !anchor) return;
+        const attrs = linkPreviewAttrs(anchor, this.#options.appOrigins());
+        if (attrs?.provider === "reintersect" && this.#select(anchor)) this.#intent = true;
+      }),
+      on(root, "pointerup", () => {
+        this.#intent = false;
+      }),
+      on(root, "pointercancel", () => {
+        this.#intent = false;
+      }),
       on(root, "pointerover", this.#pointerOver),
       on(root, "pointermove", this.#pointerMove),
       on(root, "pointerout", this.#pointerOut),

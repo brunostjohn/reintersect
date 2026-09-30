@@ -40,7 +40,7 @@
     { ttl: "30s" },
   );
   const sharedCircles = $derived(
-    (sharedCirclesQuery.current ?? []).map((team) => ({
+    (sharedCirclesQuery.complete ? (sharedCirclesQuery.current ?? []) : []).map((team) => ({
       emoji: team.emoji,
       name: team.name,
       slug: team.slug,
@@ -116,8 +116,12 @@
         {imageSrcset}
         {isSelf}
         {sharedCircles}
+        sharedCirclesLoading={!(sharedCirclesQuery.complete || sharedCirclesQuery.error)}
+        sharedCirclesError={Boolean(sharedCirclesQuery.error)}
         {href}
         memoryFacts={memory.facts}
+        memoryFactsLoading={memory.loading}
+        memoryFactsError={memory.error}
         memoryFactsNoun={memory.noun}
         memoryFactsShown={memory.report}
       />

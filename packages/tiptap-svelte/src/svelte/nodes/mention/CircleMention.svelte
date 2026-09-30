@@ -82,6 +82,8 @@
         hasAccess={true}
         {href}
         memoryFacts={memory.facts}
+        memoryFactsLoading={memory.loading}
+        memoryFactsError={memory.error}
         memoryFactsNoun={memory.noun}
         memoryFactsShown={memory.report}
       />

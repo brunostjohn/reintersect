@@ -81,6 +81,24 @@ const leave = (id: string, to: EventTarget | null = document.body) => {
 };
 
 describe("useLinkPreview", () => {
+  it("starts intent before the preview delay and releases it on pointer exit", () => {
+    hover("plain");
+    expect(byTestId("root")?.dataset.intent).toBe("true");
+    expect(isOpen()).toBe(false);
+    leave("plain");
+    expect(byTestId("root")?.dataset.intent).toBe("false");
+  });
+
+  it("warms on a touch press without opening a preview", () => {
+    byTestId("internal")?.dispatchEvent(pointer("pointerdown", "touch"));
+    flushSync();
+    expect(byTestId("root")?.dataset.intent).toBe("true");
+    expect(isOpen()).toBe(false);
+    byTestId("internal")?.dispatchEvent(pointer("pointercancel", "touch"));
+    flushSync();
+    expect(byTestId("root")?.dataset.intent).toBe("false");
+  });
+
   it("never opens while the record is not ready", () => {
     statuses.set("https://example.com/ready", "placeholder");
     hover("plain");
