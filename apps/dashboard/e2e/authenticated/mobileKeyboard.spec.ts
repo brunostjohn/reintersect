@@ -428,27 +428,23 @@ test.describe("Mobile keyboard typing stability", () => {
           const composer = page.getByTestId("post-floating-composer");
           const editor = composer.getByRole("textbox");
           const emoji = composer.getByRole("button", { name: "Insert emoji", exact: true });
+          const send = composer.getByTestId("sendReplyButton");
           await expect(emoji).toBeHidden();
           await expect(composer.getByRole("button", { name: "Attach file" })).toBeVisible();
-          await expect(composer.getByTestId("sendReplyButton")).toBeVisible();
+          await expect(send).toBeHidden();
           const editorCenter = await editor.evaluate((element) => {
             const bounds = element.getBoundingClientRect();
             return bounds.top + bounds.height / 2;
           });
 
-          for (const button of [
-            composer.getByRole("button", { name: "Attach file" }),
-            composer.getByTestId("sendReplyButton"),
-          ]) {
-            await expect
-              .poll(() =>
-                button.evaluate((element) => {
-                  const bounds = element.getBoundingClientRect();
-                  return bounds.top + bounds.height / 2;
-                }),
-              )
-              .toBeCloseTo(editorCenter, 0);
-          }
+          await expect
+            .poll(() =>
+              composer.getByRole("button", { name: "Attach file" }).evaluate((element) => {
+                const bounds = element.getBoundingClientRect();
+                return bounds.top + bounds.height / 2;
+              }),
+            )
+            .toBeCloseTo(editorCenter, 0);
           await page.screenshot({ path: testInfo.outputPath("mobile-reply-compact.png") });
           const editorNode = await editor.elementHandle();
 
@@ -456,6 +452,7 @@ test.describe("Mobile keyboard typing stability", () => {
             await editor.tap();
             await expect(editor).toBeFocused();
             await expect(emoji).toBeVisible();
+            await expect(send).toBeVisible();
             const sendBounds = await composer
               .getByRole("button", { name: "Send", exact: true })
               .boundingBox();

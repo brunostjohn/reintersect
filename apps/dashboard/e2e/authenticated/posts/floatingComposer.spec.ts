@@ -500,6 +500,13 @@ test.describe("floating reply composer", () => {
     await adminPage.setViewportSize({ width: 640, height: 900 });
     await attachScreenshot(adminPage, testInfo, "composer-thread-typing-medium");
 
+    await adminPage.setViewportSize({ width: 390, height: 844 });
+    await floatingEditor(userPage).fill("");
+    await expect(typingPanel(adminPage)).toHaveCount(0);
+    await expectVerticalOverlap(mobileNavigation, targetText);
+    await floatingEditor(userPage).pressSequentially("Typing again in the thread");
+    await expect(typingAccessibleLabel(adminPage)).toHaveText(typingLabel);
+
     await postTarget(adminPage).click();
     await expect(typingVisibleText(adminPage)).toHaveCount(0);
     await expect(

@@ -375,6 +375,12 @@
   .composer-context:has(.composer-typing:empty) .composer-target {
     grid-column: 1 / -1;
   }
+  @container (width < 28rem) {
+    .composer-context:has(.composer-typing:empty) .composer-target {
+      grid-column: 1;
+      grid-row: 1;
+    }
+  }
   .composer-context:not(:has(.composer-navigation button)) .composer-target,
   .composer-context:not(:has(.composer-navigation button)) .composer-typing {
     grid-row: 1;
