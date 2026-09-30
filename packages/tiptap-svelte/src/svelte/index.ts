@@ -119,6 +119,11 @@ export { contentToPlainText } from "./contentToPlainText";
 export { createTiptap, TiptapController } from "./editor/createTiptap.svelte";
 export { getDocStatus } from "./editor/docStatus";
 export {
+  isSharedCallUrl,
+  type ResolvedCallReference,
+  resolveSharedCall,
+} from "./editor/editorExtensions/callReferenceResolve";
+export {
   SEND_BEHAVIOR_CONTEXT_KEY,
   type SendBehaviorContext,
   type SendSurface,
@@ -161,6 +166,7 @@ export {
   type MentionImageResolver,
   type MentionImageSrcsetResolver,
   type MentionLinkResolver,
+  MentionMemoryFacts,
   type MentionPinnedItem,
   type MentionPinnedItems,
   type MentionSearchFn,

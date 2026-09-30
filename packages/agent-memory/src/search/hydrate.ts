@@ -20,6 +20,7 @@ import { rerankMemoryHits } from "./ranking";
 import { memoryTokens, tokenJaccard } from "./similarity";
 
 export interface HydrateMemoryHitsOptions {
+  readonly excludeKept: boolean;
   readonly hits: ReadonlyArray<IndexedMemoryHit>;
   readonly hopOnlyIds: HashSet.HashSet<string>;
   readonly limit: number;
@@ -37,6 +38,16 @@ const MEMORY_PROVENANCE_PREVIEW_SELECT = {
   conversation: { select: { id: true, title: true } },
   post: { select: { id: true, teamId: true, team: { select: { slug: true } } } },
   reply: { select: { id: true, repliesToId: true } },
+  callTranscriptVersion: true,
+  callSegmentSeq: true,
+  callSegmentStartMs: true,
+  call: {
+    select: {
+      id: true,
+      title: true,
+      post: { select: { id: true, aiGeneratedTitle: true, team: { select: { slug: true } } } },
+    },
+  },
 } as const;
 
 const memoryProvenancePreviewArgs = (subject: MemorySubject) => ({
@@ -44,9 +55,10 @@ const memoryProvenancePreviewArgs = (subject: MemorySubject) => ({
   orderBy: { createdAt: "desc" as const },
   where: {
     OR: [
-      { conversationId: null, postId: null },
+      { conversationId: null, postId: null, callId: null },
       { conversation: agentConversationAccessibleBy(subject) },
       { post: { team: teamAccessibleBy(subject) } },
+      { call: { team: teamAccessibleBy(subject) } },
     ],
   },
   select: MEMORY_PROVENANCE_PREVIEW_SELECT,
@@ -104,6 +116,7 @@ const cutWithHopShare = (memories: ReadonlyArray<RetrievedMemory>, limit: number
 };
 
 export const hydrateMemoryHits = Effect.fn("agentMemory.hydrateHits")(function* ({
+  excludeKept,
   hits,
   hopOnlyIds,
   limit,
@@ -124,6 +137,7 @@ export const hydrateMemoryHits = Effect.fn("agentMemory.hydrateHits")(function* 
     where: {
       id: { in: ranked.map(({ hit }) => hit.id) },
       ...AGENT_MEMORY_CURRENT_WHERE,
+      ...(excludeKept ? { keptAt: null } : {}),
       AND: [
         agentMemoryAccessibleBy(subject),
         { OR: [{ validUntil: null }, { validUntil: { gt: new Date(nowMillis) } }] },

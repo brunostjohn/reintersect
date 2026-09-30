@@ -3,6 +3,7 @@ import { getContext, setContext, untrack } from "svelte";
 import { page } from "$app/state";
 
 class AppShellContext {
+  hideMobileTopbar = $state(false);
   mainContent = $state<HTMLElement | null>(null);
 
   #mobileTopbar = $state.raw<Snippet | null>(null);
@@ -19,6 +20,10 @@ class AppShellContext {
     return () => {
       if (this.#mobileTopbar === snippet) this.#mobileTopbar = null;
     };
+  };
+
+  setHideMobileTopbar = (value: boolean) => {
+    this.hideMobileTopbar = value;
   };
 }
 

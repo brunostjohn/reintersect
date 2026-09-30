@@ -1,0 +1,14 @@
+{
+  "calls_relationships_last_spoke": "Last spoke {date}",
+  "calls_relationships_overdue_promise": "Overdue: {promise}",
+  "calls_relationships_last_time_with": "Last time with {name}",
+  "calls_relationships_they_owe": "They owe you",
+  "calls_relationships_you_owe": "You owe them",
+  "calls_relationships_overdue": "Overdue",
+  "calls_relationships_you_talked_once": "You've talked to {name} once",
+  "calls_relationships_you_talked": "{count, plural, one {You've talked to {name} {count} time} other {You've talked to {name} {count} times}}",
+  "calls_relationships_member_talked_once": "{member} has talked to {name} once",
+  "calls_relationships_member_talked": "{count, plural, one {{member} has talked to {name} {count} time} other {{member} has talked to {name} {count} times}}",
+  "calls_relationships_echo_kind_figure": "Quoted",
+  "calls_relationships_echo_kind_consistency": "Told elsewhere"
+}

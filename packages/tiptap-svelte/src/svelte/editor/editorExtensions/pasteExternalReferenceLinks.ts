@@ -1,5 +1,6 @@
 import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
 import type { Node, Schema as ProseMirrorSchema, Slice } from "@tiptap/pm/model";
+import type { EditorView } from "@tiptap/pm/view";
 import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
 import { parseExternalReferenceUrl as parseReferenceTarget } from "@reintersect/effect/schema/externalReferences";
 import {
@@ -12,6 +13,7 @@ import { Extension } from "@tiptap/core";
 import { type EditorState, Plugin } from "@tiptap/pm/state";
 import { Option, Schema } from "effect";
 import { referenceDetailIdentity } from "#svelte/nodes/externalReference/presentation.ts";
+import { appCallTarget, isSharedCallUrl, resolveCallUrl } from "./callReferenceResolve";
 import {
   addPendingReference,
   finishPendingReference,
@@ -96,6 +98,27 @@ const parsePastedReferenceTarget = (event: ClipboardEvent, text: string) => {
   return addressed
     ? { hasAnchor: false, reference: undefined, target: addressed, linkHref: addressed.url }
     : { hasAnchor: false, reference: undefined, target: parseExternalReferenceIdentifier(text) };
+};
+
+interface PastedCallHrefOptions {
+  readonly event: ClipboardEvent;
+  readonly text: string;
+  readonly adapter: ExternalReferenceAdapter | undefined;
+  readonly urls: boolean;
+}
+
+const pastedCallHref = ({ event, text, adapter, urls }: PastedCallHrefOptions) => {
+  if (!urls) return undefined;
+
+  const href = text.trim();
+  const html = event.clipboardData?.getData("text/html") ?? "";
+  const plain =
+    html === "" ||
+    (typeof DOMParser !== "undefined" &&
+      new DOMParser().parseFromString(html, "text/html").body.textContent?.trim() === href);
+  const call = isSharedCallUrl(adapter, href) || appCallTarget(adapter, href) !== undefined;
+
+  return adapter && plain && call && !/\s/u.test(href) ? href : undefined;
 };
 
 const pastedReferenceNode = (
@@ -192,40 +215,62 @@ export const PasteExternalReferenceLinks = Extension.create<PasteExternalReferen
       );
     };
 
+    const pasteReference = (view: EditorView, event: ClipboardEvent, text: string) => {
+      const { hasAnchor, linkHref, reference, target } = parsePastedTarget(event, text);
+      if (!(target && (reference || adapter))) return false;
+
+      const original = pastedReferenceNode(view.state.schema, text, reference, linkHref);
+      const { from } = view.state.selection;
+      const to = from + original.nodeSize;
+      const transaction = view.state.tr.replaceSelectionWith(original, false);
+      const token =
+        adapter && !hasAnchor ? addPendingReference(transaction, { from, to }) : undefined;
+
+      event.preventDefault();
+      view.dispatch(transaction);
+      if (reference) {
+        adapter?.onReferenceInserted?.({
+          provider: reference.provider,
+          source: "paste_url",
+          display: "chip",
+        });
+      }
+      if (!token) return true;
+
+      resolveReference({ linkHref, original, target, token });
+      return true;
+    };
+
+    const pasteCallLink = (view: EditorView, event: ClipboardEvent, href: string) => {
+      const original = pastedReferenceNode(view.state.schema, href, undefined, href);
+      const { from } = view.state.selection;
+      const transaction = view.state.tr.replaceSelectionWith(original, false);
+      const token = addPendingReference(transaction, { from, to: from + original.nodeSize });
+      const scope = adapter?.scopeKey("reintersect");
+
+      event.preventDefault();
+      view.dispatch(transaction);
+      void resolveCallUrl(adapter, href).then((resolved) =>
+        finishReference({ token, original, scope, source: "paste_url", result: resolved?.attrs }),
+      );
+      return true;
+    };
+
     return [
       pendingReferencePlugin(),
       new Plugin({
         props: {
           handlePaste(view, event, slice) {
-            const { selection, schema } = view.state;
             const hasHtml = Boolean(event.clipboardData?.getData("text/html"));
             if (!canInsertReference(view.state) || hasPastedReferenceTarget(slice, hasHtml))
               return false;
 
             const text = event.clipboardData?.getData("text/plain") ?? "";
-            const { hasAnchor, linkHref, reference, target } = parsePastedTarget(event, text);
-            if (!(target && (reference || adapter))) return false;
+            const callHref = pastedCallHref({ event, text, adapter, urls });
 
-            const original = pastedReferenceNode(schema, text, reference, linkHref);
-            const { from } = selection;
-            const to = from + original.nodeSize;
-            const transaction = view.state.tr.replaceSelectionWith(original, false);
-            const token =
-              adapter && !hasAnchor ? addPendingReference(transaction, { from, to }) : undefined;
-
-            event.preventDefault();
-            view.dispatch(transaction);
-            if (reference) {
-              adapter?.onReferenceInserted?.({
-                provider: reference.provider,
-                source: "paste_url",
-                display: "chip",
-              });
-            }
-            if (!token) return true;
-
-            resolveReference({ linkHref, original, target, token });
-            return true;
+            return callHref
+              ? pasteCallLink(view, event, callHref)
+              : pasteReference(view, event, text);
           },
         },
       }),

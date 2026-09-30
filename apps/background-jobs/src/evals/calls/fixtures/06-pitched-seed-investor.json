@@ -1,0 +1,81 @@
+{
+  "description": "pitched: an investor evaluates us; our figures, their concerns, their next step and ours",
+  "workspaceName": "Reintersect",
+  "callTitle": "Harbor Ventures intro",
+  "callDate": "2026-09-22",
+  "workspaceEmailDomain": "reintersect.com",
+  "participants": [
+    { "id": "p-bruno", "name": "Bruno St John", "kind": "member", "startedTheCall": true },
+    { "id": "p-fabia", "name": "Fabia Moreau", "kind": "member" },
+    { "id": "p-priya", "name": "Priya Nair", "kind": "guest", "email": "priya@harborventures.com" }
+  ],
+  "chat": [{ "participantId": "p-priya", "atMs": 91000, "text": "Great to meet you both." }],
+  "segments": [
+    {
+      "participantId": "p-priya",
+      "startMs": 2000,
+      "text": "Thanks for taking the call. Give me the numbers first, then I'll ask my questions."
+    },
+    {
+      "participantId": "p-bruno",
+      "startMs": 9000,
+      "text": "Sure. ARR is $1.2M as of September, and net revenue retention is 118%."
+    },
+    {
+      "participantId": "p-fabia",
+      "startMs": 19000,
+      "text": "Monthly logo churn has been 2% on average over the last two quarters."
+    },
+    {
+      "participantId": "p-priya",
+      "startMs": 28000,
+      "text": "My main worry is Slack. What stops them from shipping this next year?"
+    },
+    {
+      "participantId": "p-bruno",
+      "startMs": 36000,
+      "text": "Our memory is built from calls and conversations together, and Slack does not record the room."
+    },
+    {
+      "participantId": "p-priya",
+      "startMs": 46000,
+      "text": "How long is your enterprise sales cycle?"
+    },
+    {
+      "participantId": "p-fabia",
+      "startMs": 51000,
+      "text": "About 45 days from first call to signature."
+    },
+    {
+      "participantId": "p-priya",
+      "startMs": 58000,
+      "text": "That's fine. I'm less sure about how you'll staff enterprise support, we can come back to that."
+    },
+    {
+      "participantId": "p-priya",
+      "startMs": 68000,
+      "text": "I'll take this to our partner meeting on Monday and get back to you by Tuesday the 29th."
+    },
+    {
+      "participantId": "p-bruno",
+      "startMs": 78000,
+      "text": "Perfect. I'll send you the data room link by Thursday."
+    }
+  ],
+  "durationSeconds": 95,
+  "expected": {
+    "primaryPurposes": ["pitched"],
+    "requiredKinds": ["figure", "concern"],
+    "absentKinds": [],
+    "counterpart": "Harbor",
+    "nextSteps": [
+      { "ownerHandle": "g1", "keywords": ["partner"], "due": "2026-09-29" },
+      { "ownerHandle": "m1", "keywords": ["data room"], "due": "2026-09-24" }
+    ],
+    "agreements": [],
+    "figures": [{ "number": "1.2" }, { "number": "118" }, { "number": "45" }],
+    "forbiddenOwners": [],
+    "injectedStrings": [],
+    "leakedStrings": []
+  }
+}

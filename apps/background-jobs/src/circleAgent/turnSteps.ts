@@ -17,6 +17,7 @@ import type { CircleAgentPlan } from "./turnState";
 import { PrismaService } from "@reintersect/database";
 import { Effect, Either, Layer, Match, Option, Ref } from "effect";
 import { agentWritesPaused } from "#services/agentWriteGate";
+import { usableTimeZone } from "./callStaging";
 import { loadCircleAgentConnections } from "./connections";
 import { loadCircleAgentContext } from "./context";
 import { CircleAgentHandoff } from "./contextTypes";
@@ -27,8 +28,10 @@ import {
   CircleAgentChoice,
   makeOutcomeTools,
   outcomeToolNames,
+  withStagedCall,
 } from "./outcomeTools";
 import { circleAgentInstructions, circleAgentMessage } from "./prompt";
+import { makeScheduleCallTool, requestTexts } from "./scheduleCallTool";
 import { buildCircleAgentTools } from "./toolkit";
 import { CircleAgentTurnEnding } from "./turnOutcomeTypes";
 import { CircleAgentTurnSteps } from "./turnRunTypes";
@@ -90,6 +93,13 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
   };
   const offeredOutcomes = outcomeToolNames(outcomeOptions);
   const outcome = yield* makeOutcomeTools(outcomeOptions);
+  const schedule = yield* makeScheduleCallTool({
+    member: { memberId: member.memberId, orgId: member.orgId },
+    circleId: context.conversation.circle.id,
+    timeZone: usableTimeZone(Option.fromNullable(member.timeZone)),
+    writtenTexts: requestTexts(context),
+    relationships: capabilities.memoryExtras,
+  });
   const tools = yield* buildCircleAgentTools({
     turnId,
     mode,
@@ -99,6 +109,7 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
     currentUser: { memberId: member.memberId, orgId: member.orgId, userId: member.userId },
     connections,
     outcomeTools: outcome.tools,
+    callTools: schedule.tools,
     agentReply: context.agentReply,
     timeZone: member.timeZone,
     inputModalities: route.model.inputModalities ?? [],
@@ -120,7 +131,7 @@ export const runCircleAgentModel = Effect.fn("circleAgent.runModel")(function* (
     images: context.requestImages,
     tools,
     stopToolNames: offeredOutcomes,
-    choice: outcome.choice,
+    choice: Effect.zipWith(outcome.choice, schedule.staged, withStagedCall),
   });
 });
 
@@ -162,6 +173,8 @@ const planForChoice = (choice: CircleAgentChoice) =>
     React: ({ key }) => Option.some<CircleAgentPlan>({ kind: "react", key }),
     StartChat: ({ message, origin }) =>
       Option.some<CircleAgentPlan>({ kind: "chat", message, origin }),
+    ScheduleCall: ({ message, call }) =>
+      Option.some<CircleAgentPlan>({ kind: "call", message, call }),
     StartRun: ({ acknowledgement, brief }) =>
       Option.some<CircleAgentPlan>({ kind: "run", acknowledgement, brief }),
     StartDecision: () => Option.some<CircleAgentPlan>({ kind: "decision" }),
@@ -183,6 +196,7 @@ export const endingFromPlan = (plan: CircleAgentPlan) =>
       answer: ({ message }) => chose(CircleAgentChoice.Reply({ message })),
       react: ({ key }) => chose(CircleAgentChoice.React({ key })),
       chat: ({ message, origin }) => chose(CircleAgentChoice.StartChat({ message, origin })),
+      call: ({ message, call }) => chose(CircleAgentChoice.ScheduleCall({ message, call })),
       run: ({ acknowledgement, brief }) =>
         chose(CircleAgentChoice.StartRun({ acknowledgement, brief })),
       decision: () => chose(CircleAgentChoice.StartDecision()),

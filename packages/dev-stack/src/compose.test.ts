@@ -91,7 +91,7 @@ describe("compose aliases", () => {
     Effect.gen(function* () {
       yield* unregisterAliases(runtime, lease);
 
-      expect(mocks.runCommandResult).toHaveBeenCalledTimes(5);
+      expect(mocks.runCommandResult).toHaveBeenCalledTimes(6);
       expect(
         mocks.runCommandResult.mock.calls.map(([options]) => options.args.at(-1)),
       ).toStrictEqual([
@@ -100,6 +100,22 @@ describe("compose aliases", () => {
         `zero.${lease.slug}.reintersect`,
         `search.${lease.slug}.reintersect`,
         `inspector.${lease.slug}.reintersect`,
+        `shared.${lease.slug}.reintersect`,
+      ]);
+    }).pipe(Effect.provide(BunContext.layer)),
+  );
+
+  it.effect("routes the share app alias to its leased port", () =>
+    Effect.gen(function* () {
+      yield* registerAliases(runtime, lease);
+
+      expect(mocks.runCommand.mock.calls.map(([options]) => options.args)).toContainEqual([
+        "exec",
+        "portless",
+        "alias",
+        `shared.${lease.slug}.reintersect`,
+        "20009",
+        "--force",
       ]);
     }).pipe(Effect.provide(BunContext.layer)),
   );

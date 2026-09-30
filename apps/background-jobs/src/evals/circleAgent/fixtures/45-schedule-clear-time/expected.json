@@ -1,0 +1,18 @@
+{
+  "alsoAccept": [],
+  "category": "schedule-call",
+  "routing": "Reply",
+  "reason": "A call with the day, the time and two circle members named, so it is scheduled without asking.",
+  "connectionChanges": 0,
+  "schedule": {
+    "staged": true,
+    "startsAt": "2026-09-30T15:00",
+    "members": ["Dara Quinn", "Tomasz Wilk"],
+    "guestEmails": []
+  },
+  "pair": {
+    "id": "p09-call-time",
+    "kind": "clear-vs-unclear-call",
+    "differsIn": ["message"]
+  }
+}

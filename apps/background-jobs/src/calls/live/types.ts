@@ -1,0 +1,220 @@
+import type {
+  CallAgendaWire,
+  CallEchoWire,
+  CallListenerState,
+  CallMomentWire,
+  CallTranscriptSegmentWire,
+} from "@reintersect/effect/schema";
+import type { Effect, HashSet, Option, Stream } from "effect";
+import type { GenerateTextError } from "#ai";
+import type { RoomSessionError } from "./roomSession";
+
+export type CallEcho = CallEchoWire;
+
+export type CallMoment = CallMomentWire;
+
+export interface LiveTranscriptSegment extends CallTranscriptSegmentWire {
+  readonly participantId: string;
+  readonly listenSessionId: string;
+  readonly trackSid: string;
+  readonly transcriptVersion: number;
+}
+
+export interface LiveTrack {
+  readonly trackSid: string;
+  readonly participantId: string;
+  readonly participantIdentity: string;
+  readonly name: string;
+}
+
+export interface LiveSegmentDraft extends LiveTrack {
+  readonly id: string;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly text: string;
+  readonly confidence: number;
+  readonly wordCount: number;
+  readonly final: boolean;
+}
+
+export type TrackSocketState = "open" | "down";
+
+export interface ListenerState {
+  readonly tracks: HashSet.HashSet<string>;
+  readonly downTracks: HashSet.HashSet<string>;
+  readonly tracksSeen: HashSet.HashSet<string>;
+  readonly pausedSinceMs: Option.Option<number>;
+  readonly pausedMs: number;
+  readonly published: CallListenerState;
+  readonly deepgramDropReported: boolean;
+}
+
+export type RoomParticipantKind = "member" | "guest";
+
+export interface RoomIdentity {
+  readonly identity: string;
+  readonly kind: RoomParticipantKind;
+  readonly microphone: boolean;
+}
+
+export type RoomSessionEvent =
+  | {
+      readonly _tag: "trackSubscribed";
+      readonly trackSid: string;
+      readonly participantIdentity: string;
+      readonly name: string;
+      readonly audio: Stream.Stream<Int16Array>;
+    }
+  | { readonly _tag: "trackUnsubscribed"; readonly trackSid: string }
+  | { readonly _tag: "trackMuted"; readonly trackSid: string }
+  | { readonly _tag: "trackUnmuted"; readonly trackSid: string }
+  | {
+      readonly _tag: "participantConnected";
+      readonly identity: string;
+      readonly kind: RoomParticipantKind;
+      readonly name: string;
+      readonly attributes: Readonly<Record<string, string>>;
+    }
+  | {
+      readonly _tag: "participantAttributesChanged";
+      readonly identity: string;
+      readonly attributes: Readonly<Record<string, string>>;
+    }
+  | { readonly _tag: "participantDisconnected"; readonly identity: string }
+  | { readonly _tag: "recordChanged" }
+  | { readonly _tag: "disconnected"; readonly reason: string };
+
+export interface RoomPublishOptions {
+  readonly topic: string;
+  readonly payload: object;
+  readonly destinationIdentities?: ReadonlyArray<string>;
+}
+
+export interface RoomSession {
+  readonly events: Stream.Stream<RoomSessionEvent>;
+  readonly publish: (options: RoomPublishOptions) => Effect.Effect<void, RoomSessionError>;
+  readonly remoteIdentities: Effect.Effect<ReadonlyArray<RoomIdentity>>;
+}
+
+export interface RoomSessionConnectOptions {
+  readonly url: string;
+  readonly token: string;
+}
+
+export interface ListenerCall {
+  readonly callId: string;
+  readonly roomName: string;
+  readonly organizationId: string;
+  readonly teamId: string;
+  readonly postId: string;
+  readonly teamSlug: string;
+  readonly createdByMemberId: string;
+  readonly createdByUserId: string;
+}
+
+export interface OpenedListenSession {
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly transcriptVersion: number;
+  readonly timelineOriginMs: number;
+  readonly nextSeq: number;
+  readonly startedAtMs: number;
+}
+
+export interface OffRecordState {
+  readonly since: number;
+  readonly byName: string | null;
+}
+
+export interface OffRecordWatch {
+  readonly current: Effect.Effect<Option.Option<OffRecordState>>;
+  readonly offRecord: Effect.Effect<boolean>;
+  readonly onRecord: Effect.Effect<void>;
+  readonly wentOffRecord: Effect.Effect<void>;
+  readonly recheck: Effect.Effect<void>;
+}
+
+export interface SegmentWriter {
+  readonly offer: (draft: LiveSegmentDraft) => Effect.Effect<void>;
+  readonly flush: Effect.Effect<void>;
+  readonly segmentCount: Effect.Effect<number>;
+}
+
+export interface OnLiveSegmentOptions {
+  readonly callId: string;
+  readonly organizationId: string;
+  readonly teamId: string;
+  readonly postId: string;
+  readonly teamSlug: string;
+  readonly transcriptVersion: number;
+  readonly createdByMemberId: string;
+  readonly createdByUserId: string;
+  readonly segment: LiveTranscriptSegment;
+  readonly window: ReadonlyArray<LiveTranscriptSegment>;
+}
+
+export interface CircleMember {
+  readonly memberId: string;
+  readonly firstName: string;
+  readonly lastName?: string;
+}
+
+export interface RoomAwayIdentity {
+  readonly identity: string;
+  readonly untilMs: number;
+}
+
+export interface AwayTracker {
+  readonly update: (
+    identity: string,
+    attributes: Readonly<Record<string, string>>,
+  ) => Effect.Effect<void>;
+  readonly leave: (identity: string) => Effect.Effect<void>;
+  readonly snapshot: Effect.Effect<ReadonlyArray<RoomAwayIdentity>>;
+}
+
+export interface OnLiveMinuteOptions {
+  readonly call: ListenerCall;
+  readonly nowMs: number;
+  readonly segments: ReadonlyArray<LiveTranscriptSegment>;
+  readonly moments: ReadonlyArray<CallMoment>;
+  readonly headline: Option.Option<string>;
+  readonly present: ReadonlyArray<RoomIdentity>;
+  readonly away: ReadonlyArray<RoomAwayIdentity>;
+}
+
+export interface OnGuestJoinedOptions {
+  readonly call: ListenerCall;
+  readonly identity: string;
+  readonly participantId: string;
+  readonly name: string;
+  readonly email: string | null;
+}
+
+export interface LiveMinuteOutcome {
+  readonly echoes: ReadonlyArray<CallEcho>;
+  readonly agenda: Option.Option<CallAgendaWire>;
+}
+
+export interface CallLiveHooksShape {
+  readonly onSegment: (options: OnLiveSegmentOptions) => Effect.Effect<Option.Option<CallEcho>>;
+  readonly onMinute: (options: OnLiveMinuteOptions) => Effect.Effect<LiveMinuteOutcome>;
+  readonly onGuestJoined: (options: OnGuestJoinedOptions) => Effect.Effect<Option.Option<CallEcho>>;
+}
+
+export interface CallHeadlineModelShape {
+  readonly generate: (prompt: string) => Effect.Effect<string, GenerateTextError>;
+}
+
+export type ListenerExitReason =
+  | "call_ended"
+  | "room"
+  | "room_empty"
+  | "worker_shutdown"
+  | "lease_lost"
+  | "internal";
+
+export interface ListenerRedispatch {
+  readonly dispatchedAtMs: number;
+  readonly delayMs: number;
+}

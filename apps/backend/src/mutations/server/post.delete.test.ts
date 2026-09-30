@@ -62,6 +62,40 @@ const deletionEffects = (postId: string) =>
 
 describe("[zero.server] post.delete moderation", () => {
   it.effect(
+    "revalidates the public recaps of the conversation's ended calls",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const jobs = yield* BackgroundJobsTest;
+
+        yield* db.call.create({
+          data: {
+            id: "deleted-post-call",
+            organizationId: REINTERSECT_ORG_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+            postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            createdById: FABIA_MEMBER_ID,
+            status: "ended",
+            shareToken: "deleted-post-call-share",
+            roomName: "call_deleted-post-call",
+          },
+        });
+
+        const exit = yield* deletePost(ALL_HANDS_LAUNCH_RETRO_POST_ID, fabiaCtx);
+
+        expect(Exit.isSuccess(exit)).toBe(true);
+        expect(
+          (yield* jobs.getScheduledJobs).filter(
+            ({ jobId }) => jobId === "revalidate-public-recaps",
+          ),
+        ).toEqual([expect.objectContaining({ payload: { callIds: ["deleted-post-call"] } })]);
+      },
+      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
     "lets the author delete their own conversation",
     Effect.fn(
       function* () {

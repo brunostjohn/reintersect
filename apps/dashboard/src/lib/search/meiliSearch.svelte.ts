@@ -31,6 +31,7 @@ export interface MeiliSearchRunnerOptions {
   query: () => string;
   category: () => SearchCategory;
   memoryExtras: () => boolean;
+  callsEnabled: () => boolean;
   enabled: () => boolean;
   circles?: () => readonly CircleWithId[];
 }
@@ -75,13 +76,14 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
         () => options.query().trim(),
         options.category,
         options.memoryExtras,
+        options.callsEnabled,
         () => options.auth().meilisearchToken,
         () => options.auth().orgId,
         () => options.auth().userId,
         () => options.enabled() && !(mode === "hybrid" && localRuntime),
       ],
       async (
-        [query, category, memoryExtras, token, orgId, userId, enabled],
+        [query, category, memoryExtras, callsEnabled, token, orgId, userId, enabled],
         _previous,
         { data, signal },
       ): Promise<MeiliSearchRun | undefined> => {
@@ -95,6 +97,7 @@ export const createMeiliSearchRunner = (options: MeiliSearchRunnerOptions) => {
           mode,
           localRuntime,
           memoryExtras,
+          callsEnabled,
         });
 
         if (queries.length === 0) return { identity, results: [] };

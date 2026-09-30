@@ -5,6 +5,13 @@ import { memorySourceLabel, memorySourcePermalink } from "./permalink";
 
 const CONVERSATION_ID = "ltcvsharedactive";
 const POST_ID = "luhvy7bjek4hkhsqgbslzfm0";
+const CALL_ID = "call_3f9";
+
+const CALL = {
+  id: CALL_ID,
+  title: null,
+  post: { id: POST_ID, aiGeneratedTitle: "Launch checklist", team: { slug: "all-hands" } },
+} as const;
 
 const link = (overrides: Partial<MemoryProvenanceLink>): MemoryProvenanceLink => ({
   sourceKind: "agentConversation",
@@ -12,6 +19,7 @@ const link = (overrides: Partial<MemoryProvenanceLink>): MemoryProvenanceLink =>
   conversation: null,
   post: null,
   reply: null,
+  call: null,
   ...overrides,
 });
 
@@ -45,6 +53,31 @@ describe("memorySourcePermalink", () => {
 
     expect(Option.getOrThrow(permalink)).toContain(`/circles/all-hands/conversation/${POST_ID}#`);
     expect(Option.getOrThrow(permalink)).toContain("reply_3");
+  });
+
+  it("links a call citation to the recap at the cited segment", () => {
+    const permalink = new URL(
+      Option.getOrThrow(
+        memorySourcePermalink(link({ sourceKind: "call", call: CALL, callSegmentSeq: 14 })),
+      ),
+    );
+
+    expect(permalink.pathname).toBe(
+      `/circles/all-hands/conversation/${POST_ID}/call/${CALL_ID}/summary`,
+    );
+    expect(permalink.searchParams.get("source")).toBe("citation");
+    expect(permalink.searchParams.get("segment")).toBe("14");
+  });
+
+  it("links a call without a cited segment to the recap summary", () => {
+    const permalink = new URL(
+      Option.getOrThrow(
+        memorySourcePermalink(link({ sourceKind: "call", call: CALL, callSegmentSeq: null })),
+      ),
+    );
+
+    expect(permalink.searchParams.get("source")).toBe("citation");
+    expect(permalink.searchParams.has("segment")).toBe(false);
   });
 
   it("links a document to the reply that carries it", () => {
@@ -146,8 +179,33 @@ describe("memorySourceLabel", () => {
   it("labels the other sources", () => {
     expect(memorySourceLabel(link({ sourceKind: "reply" }))).toBe("Reply");
     expect(memorySourceLabel(link({ sourceKind: "decision" }))).toBe("Decision");
+    expect(memorySourceLabel(link({ sourceKind: "call" }))).toBe("Call");
     expect(memorySourceLabel(link({ sourceKind: "codingCommand" }))).toBe("Command output");
     expect(memorySourceLabel(link({ sourceKind: "fileUpload" }))).toBe("Document");
+  });
+
+  it("names a call by its title, then its conversation, with the cited moment", () => {
+    expect(
+      memorySourceLabel(
+        link({
+          sourceKind: "call",
+          call: { ...CALL, title: "Weekly sync" },
+          callSegmentStartMs: 83_400,
+        }),
+      ),
+    ).toBe("Call · Weekly sync · 1:23");
+    expect(
+      memorySourceLabel(link({ sourceKind: "call", call: CALL, callSegmentStartMs: null })),
+    ).toBe("Call · Launch checklist");
+    expect(
+      memorySourceLabel(
+        link({
+          sourceKind: "call",
+          call: { ...CALL, post: { ...CALL.post, aiGeneratedTitle: null } },
+          callSegmentStartMs: 3_725_000,
+        }),
+      ),
+    ).toBe("Call · Conversation · 1:02:05");
   });
 
   it("names the host and the repository of a coding session", () => {

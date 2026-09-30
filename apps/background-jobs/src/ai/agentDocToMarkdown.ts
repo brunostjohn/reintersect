@@ -1,4 +1,7 @@
+import type { QuoteCallSource } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
+import { getCallRecapPermalink } from "@reintersect/effect/schema";
+import { appUrl } from "@reintersect/effect/utils";
 import {
   decodeQuoteAttrs,
   ExternalReferenceAttrsSchema,
@@ -133,6 +136,9 @@ const listToMarkdown = (node: JSONContent): string => {
     .join("\n");
 };
 
+const callSegmentsToken = ({ id, fromSeq, toSeq }: QuoteCallSource) =>
+  fromSeq === toSeq ? `(call ${id}, [s${fromSeq}])` : `(call ${id}, [s${fromSeq}] to [s${toSeq}])`;
+
 const quoteSourceToken = (attrs: JSONContent["attrs"]) =>
   Either.getRight(decodeQuoteAttrs(attrs)).pipe(
     Option.flatMap(({ source }) =>
@@ -143,6 +149,18 @@ const quoteSourceToken = (attrs: JSONContent["attrs"]) =>
         Match.when({ kind: "reply" }, () => Option.none()),
         Match.when({ kind: "video" }, ({ id, timeMs, label }) =>
           Option.some(videoMomentToken({ assetId: id, timeMs, label })),
+        ),
+        Match.when({ kind: "call" }, (call) => Option.some(callSegmentsToken(call))),
+        Match.when({ kind: "callMessage" }, ({ id, callId, postId, teamSlug }) =>
+          Option.liftPredicate(
+            externalReferenceToken({
+              provider: "reintersect",
+              identifier: `call:${callId}`,
+              url: getCallRecapPermalink({ origin: appUrl, callId, postId, teamSlug, message: id }),
+              title: null,
+            }),
+            (token) => token.length > 0,
+          ),
         ),
         Match.exhaustive,
       ),

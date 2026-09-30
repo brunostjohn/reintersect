@@ -5,6 +5,7 @@ import {
   clarificationBrief,
   clarificationOpener,
   handoverQuote,
+  INITIATION_NOTIFICATION_BODIES,
   INITIATION_TITLES,
   initiationBody,
 } from "#memory/initiations/copy";
@@ -50,6 +51,33 @@ describe("initiationBody", () => {
         `Your agent opened this conversation for Bruno. Two things the team recorded don't agree: "Mara owns onboarding." (2026-08-02) and "Devin owns onboarding." (2026-09-12). Write the opener yourself: lay out the two versions in plain words, ask which one is right today, and stop there. Don't name who said what, don't mention memory, and don't say this was automatic.`,
       ),
     );
+  });
+
+  it("passes on one note left in a call and several at once", () => {
+    const note = {
+      date: "2026-09-27",
+      text: "Note for Fabia from Bruno: the pricing page needs the new tiers",
+    };
+    const second = { date: "2026-09-27", text: "Note for Fabia from Nadia: invoices went out" };
+
+    expect(
+      initiationBody({ facts: [note], firstName: "Fabia", trigger: "call_note" }),
+    ).toStrictEqual(
+      Option.some(
+        `Your agent opened this conversation for Fabia. Someone left them a note during a call: "Note for Fabia from Bruno: the pricing page needs the new tiers" (2026-09-27). Write the opener yourself: pass the note on in plain words, saying who left it, ask whether they need anything to act on it, and stop there. Don't mention memory and don't say this was automatic.`,
+      ),
+    );
+    expect(
+      Option.map(
+        initiationBody({ facts: [note, second], firstName: "Fabia", trigger: "call_note" }),
+        (body) => body.includes(`"${second.text}" (2026-09-27)`) && body.includes("each note"),
+      ),
+    ).toStrictEqual(Option.some(true));
+    expect(initiationBody({ facts: [], firstName: "Fabia", trigger: "call_note" })).toStrictEqual(
+      Option.none(),
+    );
+    expect(INITIATION_TITLES.call_note).toBe("From your agent: a note someone left you in a call");
+    expect(INITIATION_NOTIFICATION_BODIES.call_note).toBe("someone left you a note in a call");
   });
 
   it("writes nothing when the facts a trigger needs are gone", () => {

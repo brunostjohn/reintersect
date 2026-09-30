@@ -1,0 +1,401 @@
+<script module lang="ts">
+  import type { CallRsvpResponse } from "$lib/components/calls/callRecord";
+  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { userEvent, within } from "storybook/test";
+  import AvatarDataStoryProvider from "$storybook/AvatarDataStoryProvider.svelte";
+  import CallsBlockPlayground from "./CallsBlockPlayground.svelte";
+  import {
+    callParticipantFixture,
+    callStateFixtures,
+    STORY_VIEWER_MEMBER_ID,
+  } from "./callFixtures";
+
+  const storyNow = Date.now();
+  const fixtures = callStateFixtures(storyNow);
+  const TOPIC = "on the pricing page now";
+
+  const CROWD = [
+    "Ada",
+    "Sam",
+    "Noor",
+    "Lena",
+    "Priya",
+    "Tom",
+    "Maya",
+    "Omar",
+    "Iris",
+    "Theo",
+    "June",
+    "Ravi",
+    "Zoe",
+    "Hugo",
+    "Kai",
+  ];
+
+  const endedWith = (joined: number) => ({
+    ...fixtures.ended_summary,
+    id: `call-joined-${joined}`,
+    title: "Rollout go/no-go",
+    participants: CROWD.slice(0, joined).map((firstName) => callParticipantFixture({ firstName })),
+  });
+
+  const answered = (rsvp: CallRsvpResponse | null) => ({
+    ...fixtures.scheduled,
+    participants: fixtures.scheduled.participants.map((participant) =>
+      participant.memberId === STORY_VIEWER_MEMBER_ID ? { ...participant, rsvp } : participant,
+    ),
+  });
+
+  const movedAskedAgain = {
+    ...fixtures.scheduled,
+    scheduleSequence: 1,
+    participants: fixtures.scheduled.participants.map((participant) => ({
+      ...participant,
+      rsvp: null,
+    })),
+    invites: fixtures.scheduled.invites.map((invite) => ({ ...invite, rsvp: null })),
+  };
+
+  const recapDeletedBy = (recapDeletedById: string) => ({
+    ...fixtures.ended_recap_deleted,
+    recapDeletedById,
+  });
+
+  const CIRCLE_ADMIN = {
+    id: "member-admin",
+    user: { id: "user-admin", firstName: "Priya", lastName: "Shah", name: "Priya Shah" },
+  };
+
+  const openCardMenu = async () => {
+    await userEvent.click(within(document.body).getByRole("button", { name: "Call actions" }));
+  };
+
+  const manyDeclined = {
+    ...fixtures.scheduled,
+    participants: fixtures.scheduled.participants.map((participant) =>
+      participant.memberId === STORY_VIEWER_MEMBER_ID
+        ? participant
+        : { ...participant, rsvp: "declined" as const },
+    ),
+  };
+
+  interface OlderCallOptions {
+    id: string;
+    title: string;
+    hoursAgo: number;
+  }
+
+  const olderCall = ({ id, title, hoursAgo }: OlderCallOptions) => ({
+    ...fixtures.ended_summary,
+    id,
+    title,
+    startedAt: storyNow - (hoursAgo + 1) * 3_600_000,
+    endedAt: storyNow - hoursAgo * 3_600_000,
+  });
+
+  const fourEnded = [
+    fixtures.ended_summary,
+    olderCall({ id: "call-older-1", title: "Importer retries", hoursAgo: 26 }),
+    olderCall({ id: "call-older-2", title: "Pricing page review", hoursAgo: 50 }),
+    fixtures.ended_failed,
+  ];
+
+  const { Story } = defineMeta({
+    title: "Dashboard/Calls/Calls block",
+    component: CallsBlockPlayground,
+  });
+</script>
+
+<Story name="Loading renders nothing" asChild>
+  <AvatarDataStoryProvider><CallsBlockPlayground state="loading" /></AvatarDataStoryProvider>
+</Story>
+
+<Story name="Error renders nothing" asChild>
+  <AvatarDataStoryProvider><CallsBlockPlayground state="error" /></AvatarDataStoryProvider>
+</Story>
+
+<Story name="Empty renders nothing" asChild>
+  <AvatarDataStoryProvider><CallsBlockPlayground /></AvatarDataStoryProvider>
+</Story>
+
+<Story name="Live" asChild>
+  <AvatarDataStoryProvider
+    ><CallsBlockPlayground calls={[fixtures.live]} /></AvatarDataStoryProvider
+  >
+</Story>
+
+<Story name="Live with the topic" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground
+      calls={[{ ...fixtures.live, liveHeadline: TOPIC, liveHeadlineAt: storyNow - 60_000 }]}
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Live with a stale topic" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground
+      calls={[{ ...fixtures.live, liveHeadline: TOPIC, liveHeadlineAt: storyNow - 6 * 60_000 }]}
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Live with a long title and topic" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground
+      calls={[
+        {
+          ...fixtures.live,
+          title: "Rollout go/no-go for the onboarding checklist",
+          liveHeadline: "on whether the importer retries ship before the design partner calls",
+          liveHeadlineAt: storyNow - 30_000,
+        },
+      ]}
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Live, nobody left" asChild>
+  <AvatarDataStoryProvider
+    ><CallsBlockPlayground calls={[fixtures.live_empty]} /></AvatarDataStoryProvider
+  >
+</Story>
+
+<Story name="Scheduled with answers" asChild>
+  <AvatarDataStoryProvider
+    ><CallsBlockPlayground calls={[fixtures.scheduled]} /></AvatarDataStoryProvider
+  >
+</Story>
+
+<Story name="Scheduled, answered maybe" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground calls={[answered("maybe")]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Scheduled, answered can't" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground calls={[answered("declined")]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Scheduled, not answered yet" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground calls={[answered(null)]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Scheduled, menu with Move the call" asChild play={openCardMenu}>
+  <AvatarDataStoryProvider
+    ><CallsBlockPlayground calls={[fixtures.scheduled]} /></AvatarDataStoryProvider
+  >
+</Story>
+
+<Story name="Scheduled, moved so everyone is asked again" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground calls={[movedAskedAgain]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Scheduled, several can't" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground calls={[manyDeclined]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Scheduled, no title" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground calls={[{ ...fixtures.scheduled, title: null }]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Scheduled, long title" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground
+      calls={[
+        {
+          ...fixtures.scheduled,
+          title: "Rollout go/no-go for the onboarding checklist and the importer retry plan",
+        },
+      ]}
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Scheduled, joinable" asChild>
+  <AvatarDataStoryProvider
+    ><CallsBlockPlayground calls={[fixtures.scheduled_joinable]} /></AvatarDataStoryProvider
+  >
+</Story>
+
+<Story name="Ended, working" asChild>
+  <AvatarDataStoryProvider
+    ><CallsBlockPlayground calls={[fixtures.ended_working]} /></AvatarDataStoryProvider
+  >
+</Story>
+
+<Story name="Ended, writing the summary" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground
+      calls={[{ ...fixtures.ended_working, processingStatus: "summarizing" }]}
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Ended, transcribing and writing the summary" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground
+      calls={[
+        { ...fixtures.ended_working, title: "Digest copy pass" },
+        {
+          ...fixtures.ended_working,
+          id: "call-summarizing",
+          title: "Search ranking pass",
+          processingStatus: "summarizing",
+        },
+      ]}
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Summary preview" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground calls={[{ ...fixtures.ended_summary, title: "Rollout go/no-go" }]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Ended, one face" asChild>
+  <AvatarDataStoryProvider><CallsBlockPlayground calls={[endedWith(1)]} /></AvatarDataStoryProvider>
+</Story>
+
+<Story name="Ended, three faces" asChild>
+  <AvatarDataStoryProvider><CallsBlockPlayground calls={[endedWith(3)]} /></AvatarDataStoryProvider>
+</Story>
+
+<Story name="Ended, four faces show +1" asChild>
+  <AvatarDataStoryProvider><CallsBlockPlayground calls={[endedWith(4)]} /></AvatarDataStoryProvider>
+</Story>
+
+<Story name="Ended, fifteen faces show +12" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground calls={[endedWith(15)]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Ended faces at phone width" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground
+      width={358}
+      calls={[
+        { ...endedWith(1), degradedGapMinutes: 1 },
+        { ...endedWith(3), degradedGapMinutes: 12 },
+        endedWith(15),
+      ]}
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Faces on the hovered card surface" asChild>
+  <AvatarDataStoryProvider>
+    <div class="[&_[data-call-id]]:bg-muted/40">
+      <CallsBlockPlayground calls={[endedWith(4), endedWith(15), fixtures.scheduled]} />
+    </div>
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Ended without transcript" asChild>
+  <AvatarDataStoryProvider
+    ><CallsBlockPlayground calls={[fixtures.ended_no_transcript]} /></AvatarDataStoryProvider
+  >
+</Story>
+
+<Story name="Ended, summary failed" asChild>
+  <AvatarDataStoryProvider
+    ><CallsBlockPlayground calls={[fixtures.ended_failed]} /></AvatarDataStoryProvider
+  >
+</Story>
+
+<Story name="Ended, recap deleted by the organiser" asChild>
+  <AvatarDataStoryProvider
+    ><CallsBlockPlayground calls={[fixtures.ended_recap_deleted]} /></AvatarDataStoryProvider
+  >
+</Story>
+
+<Story name="Ended, recap deleted by you" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground calls={[recapDeletedBy(STORY_VIEWER_MEMBER_ID)]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Ended, recap deleted by someone not on the call" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground calls={[recapDeletedBy("member-admin")]} person={CIRCLE_ADMIN} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Ended, recap deleted at phone width" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground
+      width={358}
+      calls={[fixtures.ended_recap_deleted, fixtures.ended_summary]}
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Mixed list of three" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground calls={[fixtures.live, fixtures.scheduled, fixtures.ended_summary]} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Four calls start collapsed" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground postId="post-four-collapsed" calls={fourEnded} />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Four calls with one live, collapsed" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground
+      postId="post-four-live"
+      calls={[fixtures.live, fixtures.scheduled, fixtures.ended_summary, fixtures.ended_failed]}
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Four calls, revealed call" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground
+      postId="post-four-revealed"
+      calls={fourEnded}
+      revealCallId="call-older-2"
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Narrow container" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground
+      width={360}
+      calls={[fixtures.live, fixtures.scheduled, fixtures.ended_summary]}
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story name="Summary preview, no title" asChild>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground
+      calls={[{ ...fixtures.ended_summary, degraded: false, degradedGapMinutes: null }]}
+    />
+  </AvatarDataStoryProvider>
+</Story>
+
+<Story
+  name="Scheduled with answers, phone"
+  asChild
+  globals={{ viewport: { value: "mobile1", isRotated: false } }}
+>
+  <AvatarDataStoryProvider>
+    <CallsBlockPlayground width={360} calls={[fixtures.scheduled]} />
+  </AvatarDataStoryProvider>
+</Story>

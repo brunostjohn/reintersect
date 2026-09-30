@@ -37,6 +37,13 @@ export const provenanceSourceFor = ({
         postId: entry.postId,
         replyId: entry.replyId,
       }),
+      call: (entry) => ({
+        sourceKind: "call" as const,
+        callId: entry.callId,
+        postId: entry.postId,
+        transcriptVersion: entry.transcriptVersion,
+        segment: entry.segment,
+      }),
       connector: (entry) => ({
         sourceKind: "connector" as const,
         externalRef: entry.externalRef,

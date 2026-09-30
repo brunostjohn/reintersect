@@ -2,6 +2,7 @@ import { Array, Option } from "effect";
 import { parseLinkUrl } from "#links/index";
 import { connectorLinkOfTarget, parseConnectorResourceUrl } from "./connectorReferences";
 import {
+  isPublicRecapOrigin,
   isReintersectAppUrl,
   parseReintersectReferenceUrl,
   parseWebReferenceUrl,
@@ -31,7 +32,16 @@ export const MEDIA_PATH_EXTENSIONS: ReadonlyArray<string> = [
   "m4a",
 ];
 
-export type ReferenceUrlSkipReason = "protocol" | "app_other" | "asset_host" | "media";
+export type ReferenceUrlSkipReason =
+  | "protocol"
+  | "app_other"
+  | "share_host"
+  | "asset_host"
+  | "media";
+
+export interface ReferenceUrlOptions extends ReintersectReferenceUrlOptions {
+  readonly shareOrigins?: ReadonlyArray<string>;
+}
 
 const isAssetHost = (hostname: string) =>
   Array.some(REINTERSECT_ASSET_HOSTS, (host) => host.test(hostname));
@@ -45,7 +55,7 @@ const isMediaPath = (pathname: string) => {
 
 const skip = (reason: ReferenceUrlSkipReason) => ({ _tag: "skip", reason }) as const;
 
-export const classifyReferenceUrl = (url: string, options: ReintersectReferenceUrlOptions = {}) => {
+export const classifyReferenceUrl = (url: string, options: ReferenceUrlOptions = {}) => {
   const provider = parseConnectorResourceUrl(url);
   if (Option.isSome(provider)) return { _tag: "provider", link: provider.value } as const;
 
@@ -56,6 +66,9 @@ export const classifyReferenceUrl = (url: string, options: ReintersectReferenceU
   if (reintersect)
     return { _tag: "reintersect", link: connectorLinkOfTarget(reintersect) } as const;
   if (isReintersectAppUrl(parsed, options)) return skip("app_other");
+  if (isPublicRecapOrigin(parsed, { extraOrigins: options.shareOrigins })) {
+    return skip("share_host");
+  }
   if (isAssetHost(parsed.hostname)) return skip("asset_host");
   if (isMediaPath(parsed.pathname)) return skip("media");
 

@@ -10,7 +10,19 @@ interface MemoryRow {
   readonly createdAt: number;
   readonly salience: string;
   readonly validUntil: number | null;
-  readonly provenance?: { readonly postId: string };
+  readonly provenance?: MemoryProvenance;
+}
+
+interface MemoryProvenance {
+  readonly postId: string;
+  readonly callSegmentSeq?: number | null;
+  readonly callSegmentStartMs?: number | null;
+  readonly call?: {
+    readonly id: string;
+    readonly postId: string;
+    readonly title: string | null;
+    readonly post?: { readonly aiGeneratedTitle: string | null };
+  };
 }
 
 const capture = vi.hoisted(() => vi.fn());
@@ -129,6 +141,47 @@ describe("CircleCatchUpStrip", () => {
     expect(capture).toHaveBeenCalledWith("circle_catch_up_clicked", {
       target_circle_id: "team-1",
       kind: "decision",
+      source: "conversation",
+    });
+  });
+
+  it("links a call line to its recap segment and names the call under it", async () => {
+    query.current = [
+      row({
+        kind: "commitment",
+        text: "Bruno sends the partner brief by tomorrow",
+        provenance: {
+          postId: "post-call",
+          callSegmentSeq: 12,
+          callSegmentStartMs: 754_000,
+          call: {
+            id: "call-1",
+            postId: "post-call",
+            title: "Partner sync",
+            post: { aiGeneratedTitle: "Partner launch" },
+          },
+        },
+      }),
+    ];
+
+    render(CircleCatchUpStrip, stripProps);
+
+    const link = screen.getByRole("link", { name: /Bruno sends the partner brief by tomorrow/ });
+    const href = new URL(link.getAttribute("href") ?? "", "https://app.test");
+
+    expect(href.pathname).toBe(
+      "/circles/design-systems/conversation/post-call/call/call-1/summary",
+    );
+    expect(href.searchParams.get("segment")).toBe("12");
+    expect(href.searchParams.get("source")).toBe("citation");
+    expect(screen.getByText("Call · Partner sync · 12:34")).toBeTruthy();
+
+    await fireEvent.click(link);
+
+    expect(capture).toHaveBeenCalledWith("circle_catch_up_clicked", {
+      target_circle_id: "team-1",
+      kind: "commitment",
+      source: "call",
     });
   });
 

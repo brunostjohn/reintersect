@@ -32,6 +32,7 @@ const searchLayer = Layer.succeed(SearchSyncScheduler, {
   scheduleMemorySync: () => Effect.void,
   scheduleAssetSync: () => Effect.void,
   scheduleLinkSync: () => Effect.void,
+  scheduleCallTranscriptSync: () => Effect.void,
 });
 
 const request = (scope: BackfillScope): DiscoverBackfillOptions => ({

@@ -23,6 +23,7 @@
   const sidebar = Sidebar.useSidebar();
 
   const onHome = $derived(page.url.pathname === "/");
+  const label = $derived(m.sidebar_setup_title({ workspaceName: checklist.workspaceName }));
   const nextItems = $derived(checklist.openItems.slice(0, SIDEBAR_ROW_LIMIT));
   const hiddenCount = $derived(checklist.openItems.length - nextItems.length);
   const palette = $derived(workspacePalette(auth.orgId));
@@ -81,8 +82,8 @@
   <div class="shrink-0 border-t border-border/70" transition:groupReveal>
     <Sidebar.Group class="gap-1 max-h-[40dvh]" {...testIdProps("setupChecklist")}>
       <Sidebar.GroupLabel class="pr-8 text-sm font-medium text-sidebar-foreground">
-        <span class="setup-label truncate" style={washStyle}>
-          {m.sidebar_setup_title({ workspaceName: checklist.workspaceName })}
+        <span class="setup-label truncate" style={washStyle} data-wash-text={label}>
+          {label}<span class="setup-wash" data-wash-text={label} aria-hidden="true"></span>
         </span>
       </Sidebar.GroupLabel>
       <Sidebar.GroupAction
@@ -148,31 +149,26 @@
 {/if}
 
 <style>
-  @property --wash-x1 {
-    syntax: "<percentage>";
-    inherits: false;
-    initial-value: 10%;
-  }
-
-  @property --wash-y1 {
-    syntax: "<percentage>";
-    inherits: false;
-    initial-value: 20%;
-  }
-
-  @property --wash-x2 {
-    syntax: "<percentage>";
-    inherits: false;
-    initial-value: 90%;
-  }
-
-  @property --wash-y2 {
-    syntax: "<percentage>";
-    inherits: false;
-    initial-value: 80%;
-  }
-
   .setup-label {
+    position: relative;
+    isolation: isolate;
+    color: transparent;
+  }
+
+  .setup-wash {
+    position: absolute;
+    inset: 0;
+  }
+
+  .setup-label::before,
+  .setup-label::after,
+  .setup-wash::before {
+    content: attr(data-wash-text) / "";
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: transparent;
     background-image:
       radial-gradient(
@@ -188,35 +184,81 @@
       linear-gradient(100deg, var(--wash-1), var(--wash-2), var(--wash-3), var(--wash-4));
     -webkit-background-clip: text;
     background-clip: text;
-    animation: setup-wash 18s ease-in-out infinite alternate;
+    mix-blend-mode: plus-lighter;
+    pointer-events: none;
+    animation-duration: 18s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
   }
 
-  @keyframes setup-wash {
+  .setup-label::before {
+    --wash-x1: 10%;
+    --wash-y1: 20%;
+    --wash-x2: 90%;
+    --wash-y2: 80%;
+    animation-name: setup-wash-start;
+  }
+
+  .setup-label::after {
+    --wash-x1: 65%;
+    --wash-y1: 90%;
+    --wash-x2: 30%;
+    --wash-y2: 10%;
+    opacity: 0;
+    animation-name: setup-wash-middle;
+  }
+
+  .setup-wash::before {
+    --wash-x1: 95%;
+    --wash-y1: 45%;
+    --wash-x2: 5%;
+    --wash-y2: 55%;
+    opacity: 0;
+    animation-name: setup-wash-end;
+  }
+
+  @keyframes setup-wash-start {
     0% {
-      --wash-x1: 10%;
-      --wash-y1: 20%;
-      --wash-x2: 90%;
-      --wash-y2: 80%;
+      opacity: 1;
+    }
+
+    50%,
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes setup-wash-middle {
+    0%,
+    100% {
+      opacity: 0;
     }
 
     50% {
-      --wash-x1: 65%;
-      --wash-y1: 90%;
-      --wash-x2: 30%;
-      --wash-y2: 10%;
+      opacity: 1;
+    }
+  }
+
+  @keyframes setup-wash-end {
+    0%,
+    50% {
+      opacity: 0;
     }
 
     100% {
-      --wash-x1: 95%;
-      --wash-y1: 45%;
-      --wash-x2: 5%;
-      --wash-y2: 55%;
+      opacity: 1;
     }
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .setup-label {
+    .setup-label::before {
       animation: none;
+    }
+
+    .setup-label::after,
+    .setup-wash {
+      display: none;
     }
   }
 </style>

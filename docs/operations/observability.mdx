@@ -269,6 +269,7 @@ Product events live in the `agent_memory_*` family:
 | --- | --- |
 | `agent_memory_extracted` | Each extraction run. Carries mode, source kind, message and evidence counts, per-scope and per-kind counts, and the `added`, `superseded`, `skipped_duplicate`, `blocked_by_forget`, `dropped_invalid`, and `dropped_secret` outcomes. The near-duplicate pass that runs before the write reports `dedup_near_superseded` and `dedup_near_skipped`, the second of which is also folded into `skipped_duplicate`, so the two dedup passes can be told apart. `core_salience_cap` counts the memories the run demoted past its ten core places, and `salience_core`, `salience_useful`, `salience_detail`, `entity_count`, and `relation_count` describe what the run handed to `record`, so core inflation and a thinning graph are both visible without reading a single fact. `$insert_id` is `memory-extracted-<sourceKind>-<sourceId>-<lastSortPath>`, so a replayed job does not double count. |
 | `agent_memory_mirrored_from_decision` | The Decisions mirror. |
+| `agent_memory_mirrored_from_call` | The call mirror (`mirror-call-memory`), once per call and transcript version. Carries `call_id`, `post_id`, `target_circle_id`, `transcript_version`, the `commitments` and `agreements` it built (agreements become `decision`-kind memories), the counterpart counts, the `added`, `superseded`, `retracted`, `skipped_duplicate`, and `blocked_by_forget` outcomes, and `duration_ms`. `$insert_id` is `memory-call-mirrored-<callId>-v<transcriptVersion>`. |
 | `agent_memory_profile_refreshed` | A profile refresh, with `summary_kind` distinguishing a model summary from the deterministic fallback. |
 | `agent_memory_forgotten` | The agent's `Forget` tool, the only producer now that settings and the transcript list no facts; `forget_surface` is `agent_tool` on every new row, and rows written before the lists went carry `settings`, `circle_settings` or `transcript`. |
 | `agent_memory_remembered_manually` | The `Remember` tool. |
@@ -294,6 +295,47 @@ without joining the extraction events. The first three count what the turn recor
 what `scheduleMemoryReinforcements` reports it enqueued, which is the union of the three after the
 injected, searched, remembered precedence removes the duplicates, and zero when the enqueue failed
 and was swallowed.
+
+Calls in the memory loop report through their own events. `call_reminder_sent` fires for every
+reminder; the rest only fire with `memoryExtras` on:
+
+| Event | Emitted by |
+| --- | --- |
+| `call_transcript_indexed` | `sync-call-transcript-to-meilisearch` after it writes a call's documents, with `call_id`, `transcript_version`, `turn_count`, and `chat_count`, attributed to the call's creator. `$insert_id` is `call-transcript-indexed-<callId>-v<transcriptVersion>`. |
+| `call_context_served` | `GET /calls/:callId/context` when the extras are on, for the calling member, with `call_id`, `settled`, `owners`, `open_commitments`, and `last_call`. |
+| `call_reminder_sent` | `send-call-reminder`, attributed to the call's creator, with `call_id`, `invite_count`, and `last_time_source` (`previous_call`, `decision`, `work_state`, or `none`). `$insert_id` is `call-reminder-sent-<callId>-<scheduledForMs>`. |
+| `call_context_shown`, `call_context_clicked` | The dashboard's Context tab: shown with `settled_count`, `owner_count`, `open_count`, and `has_last_call` each time it settles on a new set of rows, clicked with `kind`. |
+
+`call_panel_opened.tab`, `call_summary_opened.source` (`search` for a palette pick),
+`search_answer_shown.call_citation_count`, `search_answer_clicked.citation_kind` (`call`), and
+`circle_catch_up_clicked.source` (`call` or `conversation`) carry the call side of existing
+dashboard events; the People tab's person card reuses `mention_memory_facts_shown`.
+
+The live call listener and what it feeds report behind `callsLive`
+([Calls: The room hears](/architecture/calls#the-room-hears)). The worker events are attributed to
+the call's creator:
+
+| Event | Emitted by |
+| --- | --- |
+| `call_listener_started` | `listen-call` once it has joined the room and opened its listen session, with `call_id` and `tracks` (people in the room with a microphone). |
+| `call_listener_dropped` | The listener, with `call_id` and `reason`: `deepgram` on the first moment of a run when every track's socket is down, `room`, `worker_shutdown` or `lease_lost` when a run ends while the call is still live, and `internal` from the job's final-failure hook. |
+| `call_transcript_live_minutes` | Every listener run on exit, with `call_id`, `minutes` (to a tenth), `tracks` (microphones heard in the run) and `segment_count`. Sum it per call for streaming cost. |
+| `call_echo_shown` | The Echo gate when it publishes an echo, with `call_id` and `kind` (`decision`, `commitment`, `pastCall`, `kept`). `$insert_id` is `echo-<echoId>`. |
+| `call_transcript_failed` | The summary gate, with `call_id` and `category: "listener"`, when a call with `callsLive` on ended with no segments and no listener ever opened a session. |
+| `call_rewind_opened` | The dashboard, once per Rewind hold, with `call_id` and `viewer` (`member` or `guest`). |
+| `call_captions_toggled` | The dashboard, when someone turns captions on or off for themselves, with `call_id`, `on` and `viewer` (`member` or `guest`). |
+| `call_echo_opened` | The dashboard, when the stage Echo line or a Now row is opened, with `call_id` and `kind`. |
+| `call_popped_out` | The dashboard, when a sidebar link opened in a new tab during a call, with `call_id`, `via` and `picture_in_picture` (`document`, `video` or `none`). |
+| `call_debrief_viewed` | The dashboard, once per member recap view whose debrief layer has something to show, with `call_id`. |
+| `call_debrief_source_opened` | The dashboard, when a member opens a debrief cite, with `call_id` and `kind` (`transcript`, `call`, `conversation`, `decision` or `connector`). |
+| `call_followup_requested` | The dashboard, when "Draft a follow-up" starts the member's own agent from a recap, with `call_id`. |
+| `call_decision_requested` | The dashboard, when a member presses "Make it a decision" or "Update the decision" at the end of a recap's Agreed section, with `call_id` and `mode` (`make` or `update`). The decide flow's `decision_request_submitted` (`source: "call_recap"`) and the pipeline's events own the outcome. |
+| `call_recap_panel_opened` | The dashboard, when a member's recap panel goes from closed to open, with `call_id`, `view` (`transcript` or `chat`), `via` (`button`, `timestamp` or `permalink`) and `surface: "member"`. It measures how many members read the transcript or chat at all. |
+| `call_recap_filtered` | The dashboard, when a member picks a summary category chip other than All, with `call_id`, `kind` (the chip's slug) and `surface`. Only `member` is captured today; the share page has no analytics pipeline. |
+
+To follow one call's listener, filter logs and spans on `call.id`; the listener spans are named
+`calls.listener.*` and `calls.live.*`, and `calls.live.decideEcho` carries `calls.echo.kind` and
+`calls.echo.timed_out`.
 
 No memory text appears in any property, and `surface` and `circle_id` are reserved standard
 properties, so the forget event names its surface `forget_surface` and circle targets travel as

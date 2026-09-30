@@ -44,6 +44,10 @@
       "types": "./src/services/index.ts",
       "default": "./src/services/index.ts"
     },
+    "./calls": {
+      "types": "./src/calls/index.ts",
+      "default": "./src/calls/index.ts"
+    },
     "./services/recentActivity": {
       "types": "./src/services/recentActivity/schema.ts",
       "default": "./src/services/recentActivity/schema.ts"
@@ -116,6 +120,10 @@
       "types": "./src/schema/singleLineText.ts",
       "default": "./src/schema/singleLineText.ts"
     },
+    "./types/publicRecap": {
+      "types": "./src/types/publicRecap.ts",
+      "default": "./src/types/publicRecap.ts"
+    },
     "./types/filePreviewKind": {
       "types": "./src/types/filePreviewKind.ts",
       "default": "./src/types/filePreviewKind.ts"
@@ -143,10 +151,18 @@
     "./product": {
       "types": "./src/product.ts",
       "default": "./src/product.ts"
+    },
+    "./schema/reactionKey": {
+      "types": "./src/schema/reactionKey.ts",
+      "default": "./src/schema/reactionKey.ts"
+    },
+    "./schema/callChatReaction": {
+      "types": "./src/schema/callChatReaction.ts",
+      "default": "./src/schema/callChatReaction.ts"
     }
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "NODE_OPTIONS=--max-old-space-size=6144 tsdown",
     "format": "biome format --write .",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit",
@@ -238,6 +254,7 @@
     "@axiomhq/logging": "catalog:",
     "@composio/core": "catalog:ai",
     "@composio/vercel": "catalog:ai",
+    "@deepgram/sdk": "catalog:",
     "@linear/sdk": "catalog:",
     "@mozilla/readability": "catalog:",
     "@mux/mux-node": "catalog:",
@@ -245,6 +262,7 @@
     "@octokit/webhooks-methods": "catalog:",
     "@openrouter/ai-sdk-provider": "catalog:ai",
     "@posthog/ai": "catalog:",
+    "@reintersect/calls": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@sentry/core": "catalog:",
     "@slack/web-api": "catalog:",
@@ -259,6 +277,7 @@
     "htmlparser2": "catalog:",
     "linkedom": "catalog:",
     "loops": "catalog:",
+    "livekit-server-sdk": "catalog:",
     "resend": "catalog:",
     "resumable-stream": "catalog:ai",
     "web-push": "catalog:"

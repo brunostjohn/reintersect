@@ -4,12 +4,14 @@ import { PrismaService } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { classifyReferenceUrl, parseWebReferenceUrl, webRef } from "@reintersect/effect/schema";
 import { ConnectorResources } from "@reintersect/effect/services";
-import { appUrl, defer } from "@reintersect/effect/utils";
+import { appUrl, defer, shareUrl } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { Array, Clock, Effect, Option, pipe } from "effect";
 import { scheduleLinkSync } from "#meilisearchSync";
 
 const APP_ORIGINS: ReadonlyArray<string> = [appUrl];
+
+const SHARE_ORIGINS: ReadonlyArray<string> = [shareUrl];
 
 export interface BookmarkReferenceSource {
   readonly id: string;
@@ -43,7 +45,10 @@ interface ScheduleLinkSyncsOptions {
 }
 
 const isSavedPage = (href: string) => {
-  const { _tag } = classifyReferenceUrl(href, { extraOrigins: APP_ORIGINS });
+  const { _tag } = classifyReferenceUrl(href, {
+    extraOrigins: APP_ORIGINS,
+    shareOrigins: SHARE_ORIGINS,
+  });
 
   return _tag === "web" || _tag === "provider";
 };

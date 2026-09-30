@@ -13,12 +13,16 @@ import { FindInAsset, FindInAssetLive } from "#ai/tools/findInAsset";
 import { FindInLink, FindInLinkLive } from "#ai/tools/findInLink";
 import { FindPeople, FindPeopleLive } from "#ai/tools/findPeople";
 import { Forget, ForgetLive } from "#ai/tools/forget";
+import { GetCall, GetCallLive } from "#ai/tools/getCall";
+import { GetCalls, GetCallsLive } from "#ai/tools/getCalls";
 import { GetCircles, GetCirclesLive } from "#ai/tools/getCircles";
 import { GetConversation, GetConversationLive } from "#ai/tools/getConversation";
 import { GetConversations, GetConversationsLive } from "#ai/tools/getConversations";
 import { ListCircleBookmarks, ListCircleBookmarksLive } from "#ai/tools/listCircleBookmarks";
 import { ListEmojis, ListEmojisLive } from "#ai/tools/listEmojis";
 import { LookupEmoji, LookupEmojiLive } from "#ai/tools/lookupEmoji";
+import { ReadCallChat, ReadCallChatLive } from "#ai/tools/readCallChat";
+import { ReadCallTranscript, ReadCallTranscriptLive } from "#ai/tools/readCallTranscript";
 import { Remember, RememberLive } from "#ai/tools/remember";
 import { SearchMemories, SearchMemoriesLive } from "#ai/tools/searchMemories";
 import { SearchReintersect, SearchReintersectLive } from "#ai/tools/searchReintersect";
@@ -29,6 +33,7 @@ import { CIRCLE_AGENT_CONNECTION_TOOL_NAMES } from "./connections";
 import { withActionLedger } from "./ledgerTools";
 import { CircleAgentWriteLedger } from "./ledgerTypes";
 import { PinToCircle, PinToCircleLive, pinToCircleOffered } from "./pinToCircle";
+import { SCHEDULE_CALL_TOOL_NAME } from "./scheduleCallTool";
 import { checkBackOffered, ScheduleCheckBack, ScheduleCheckBackLive } from "./scheduleCheckBack";
 import { CircleAgentToolTurn } from "./toolkitTypes";
 import { withReadTimeout } from "./toolTimeout";
@@ -44,6 +49,10 @@ const READ_TOOL_NAMES: ReadonlyArray<string> = [
   FindInLink.name,
   ViewAsset.name,
   FindInAsset.name,
+  GetCalls.name,
+  GetCall.name,
+  ReadCallTranscript.name,
+  ReadCallChat.name,
   ListEmojis.name,
   LookupEmoji.name,
 ];
@@ -71,6 +80,10 @@ const CircleAgentToolkit = Toolkit.make(
   FindInLink,
   ViewAsset,
   FindInAsset,
+  GetCalls,
+  GetCall,
+  ReadCallTranscript,
+  ReadCallChat,
   ListEmojis,
   LookupEmoji,
   SearchMemories,
@@ -108,6 +121,10 @@ const CircleAgentToolkitLive = CircleAgentToolkit.toLayer(
     FindInLink: FindInLinkLive,
     ViewAsset: ViewAssetLive,
     FindInAsset: FindInAssetLive,
+    GetCalls: GetCallsLive,
+    GetCall: GetCallLive,
+    ReadCallTranscript: ReadCallTranscriptLive,
+    ReadCallChat: ReadCallChatLive,
     ListEmojis: ListEmojisLive,
     LookupEmoji: LookupEmojiLive,
     SearchMemories: SearchMemoriesLive,
@@ -129,6 +146,7 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
   currentUser,
   connections,
   outcomeTools,
+  callTools,
   agentReply,
   timeZone,
   inputModalities,
@@ -201,11 +219,13 @@ export const buildCircleAgentTools = Effect.fn("circleAgent.buildTools")(functio
     Option.isSome(connections) && !settled ? CIRCLE_AGENT_CONNECTION_TOOL_NAMES : [],
     pinToCircleOffered({ mode, pin: capabilities.pin }) ? [PinToCircle.name] : [],
     checkBackOffered(mode) ? [ScheduleCheckBack.name] : [],
+    settled ? [] : [SCHEDULE_CALL_TOOL_NAME],
     Record.keys(outcomeTools),
   ]);
   const assembled: ToolSet = {
     ...modelTools,
     ...Option.getOrElse(connections, (): Record<string, AiSdkTool> => ({})),
+    ...callTools,
     ...outcomeTools,
   };
   const offered = Record.filter(assembled, (_, name) => Array.contains(allowed, name));

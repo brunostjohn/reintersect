@@ -73,6 +73,38 @@ describe("AgentMemory", () => {
   );
 
   it.effect(
+    "retrieves by keyword alone and leaves out a kept fact when asked to",
+    () =>
+      Effect.gen(function* () {
+        const memory = yield* AgentMemory;
+        const meilisearch = yield* MeilisearchTest;
+        const db = yield* PrismaService;
+
+        yield* meilisearch.setSearchResponses([[WORKSPACE_HIT]]);
+
+        const options = {
+          query: "what is the sync engine called",
+          scopes: [WORKSPACE_SCOPE],
+          subject: BRUNO,
+        };
+        const found = yield* memory.retrieveKeyword(options);
+
+        yield* db.agentMemory.update({
+          where: { id: REINTERSECT_WORKSPACE_MEMORY_ID },
+          data: { keptAt: new Date("2026-09-24T10:00:00.000Z") },
+        });
+
+        const open = yield* memory.retrieveKeyword({ ...options, excludeKept: true });
+        const requests = yield* meilisearch.getSearchRequests;
+
+        expect(found.map(({ id }) => id)).toStrictEqual([REINTERSECT_WORKSPACE_MEMORY_ID]);
+        expect(open).toStrictEqual([]);
+        expect(requests.every((request) => request.hybrid === undefined)).toBe(true);
+      }).pipe(Effect.provide(serviceLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "reads the relations recorded around a fact and around a name",
     () =>
       Effect.gen(function* () {

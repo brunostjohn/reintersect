@@ -1,0 +1,14 @@
+import type { Handle, HandleFetch } from "@sveltejs/kit";
+import { internalBackendRequest } from "$lib/server/backendFetch";
+import { withSharedHeaders } from "$lib/server/headers";
+import { runShared } from "$lib/server/runtime";
+import { lazySharedViewer } from "$lib/server/viewer";
+
+export const handle: Handle = async ({ event, resolve }) => {
+  event.locals.viewer = lazySharedViewer(event.request.headers.get("cookie"));
+
+  return withSharedHeaders(await resolve(event));
+};
+
+export const handleFetch: HandleFetch = async ({ event, request, fetch }) =>
+  fetch(await runShared(internalBackendRequest({ request, origin: event.url.origin })));

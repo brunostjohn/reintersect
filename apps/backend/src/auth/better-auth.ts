@@ -53,6 +53,7 @@ import { ensureMemberActor } from "#auth/memberActor";
 import { secondaryStorage } from "#auth/redisStorage";
 import { resolveSignInMethod } from "#auth/signInMethod";
 import { canCreateUserWithEmail, waitlistPlugin } from "#auth/waitlist";
+import { invalidateWorkspacePublicRecaps } from "#auth/workspaceRecaps";
 import { drizzle, prisma, redis } from "#db";
 import { ReintersectRuntime } from "#effects";
 import { env } from "#env";
@@ -322,6 +323,7 @@ export const auth = betterAuth({
             span.setAttribute("organization.name", organization.name);
 
             await captureWorkspaceDeleted(organization.id);
+            await invalidateWorkspacePublicRecaps(organization.id);
           }),
         beforeUpdateOrganization: ({ organization }) =>
           Promise.resolve(
@@ -342,7 +344,7 @@ export const auth = betterAuth({
           }
         },
       },
-      sendInvitationEmail: async ({ id, email, organization, inviter: { user } }) =>
+      sendInvitationEmail: async ({ id, email, organization, inviter }) =>
         Effect.gen(function* () {
           if (dev) {
             yield* Effect.log("Skipping sending org invite email to dev user", {
@@ -358,8 +360,10 @@ export const auth = betterAuth({
             payload: {
               email,
               id,
-              inviterName: userDisplayName(user),
+              inviterName: userDisplayName(inviter.user),
               organizationName: organization.name,
+              organizationId: organization.id,
+              inviterMemberId: inviter.id,
             },
           });
         }).pipe(ReintersectRuntime.runPromise),

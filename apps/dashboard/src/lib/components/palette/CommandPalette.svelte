@@ -6,6 +6,7 @@
   import { queries } from "@reintersect/zero";
   import { untrack } from "svelte";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { useCallsFlag } from "$lib/components/calls/useCallsFlag.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { useMemoryExtrasFeature } from "$lib/hooks";
   import { visibleCategories } from "$lib/search/categories";
@@ -30,6 +31,7 @@
   const actions = usePaletteActions();
   const selection = useSelectResult();
   const memoryExtras = useMemoryExtrasFeature();
+  const callsFlag = useCallsFlag();
   const searchesQuery = useZeroQuery(() =>
     paletteState.everOpened
       ? queries.searches({ limit: FRECENCY_RECENT_LIMIT, surface: "palette" })
@@ -39,8 +41,9 @@
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
 
   const agentsEnabled = $derived(selection.agent.enabled === true);
+  const callsEnabled = $derived(callsFlag.flagValue === true);
   const askDisabled = $derived(selection.agent.ready && !selection.agent.hasModel);
-  const categories = $derived(visibleCategories({ agentsEnabled }));
+  const categories = $derived(visibleCategories({ agentsEnabled, callsEnabled }));
   const category = $derived(
     categories.some(({ id }) => id === paletteState.category)
       ? paletteState.category
@@ -60,6 +63,7 @@
     query: () => paletteState.query,
     category: () => category,
     memoryExtras: () => memoryExtras.current,
+    callsEnabled: () => callsEnabled,
     enabled: () => paletteState.open,
     circles: () => (circlesQuery.current ?? []).flatMap(({ team }) => (team ? [team] : [])),
   });

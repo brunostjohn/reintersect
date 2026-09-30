@@ -76,6 +76,89 @@ export interface ReplyPermalinkOptions extends ReplyPathOptions {
 export const getReplyPermalink = ({ origin, ...path }: ReplyPermalinkOptions) =>
   new URL(replyPath(path), origin).toString();
 
+export interface CallPathOptions extends ConversationPathOptions {
+  callId: string;
+}
+
+export const callPath = ({ callId, ...conversation }: CallPathOptions) =>
+  `${conversationPath(conversation)}/call/${callId}`;
+
+export interface CallPermalinkOptions extends CallPathOptions {
+  origin: string;
+}
+
+export const getCallPermalink = ({ origin, ...path }: CallPermalinkOptions) =>
+  new URL(callPath(path), origin).toString();
+
+export const callCardPath = ({ callId, ...conversation }: CallPathOptions) =>
+  `${conversationPath(conversation)}?${new URLSearchParams({ call: callId }).toString()}`;
+
+export interface CallRecapPathOptions extends CallPathOptions {
+  segment?: number | null;
+  source?: string | null;
+  message?: string | null;
+  pane?: "transcript" | null;
+}
+
+const callRecapQuery = ({
+  segment,
+  source,
+  message,
+  pane,
+}: Pick<CallRecapPathOptions, "segment" | "source" | "message" | "pane">) => {
+  const params = new URLSearchParams();
+
+  if (source !== null && source !== undefined) params.set("source", source);
+  if (pane !== null && pane !== undefined) params.set("pane", pane);
+  if (segment !== null && segment !== undefined) params.set("segment", String(segment));
+  if (message !== null && message !== undefined) {
+    params.set("pane", "chat");
+    params.set("message", message);
+  }
+
+  const query = params.toString();
+
+  return query === "" ? "" : `?${query}`;
+};
+
+export const callRecapPath = ({ segment, source, message, pane, ...call }: CallRecapPathOptions) =>
+  `${callPath(call)}/summary${callRecapQuery({ segment, source, message, pane })}`;
+
+export interface CallRecapPermalinkOptions extends CallRecapPathOptions {
+  origin: string;
+}
+
+export const getCallRecapPermalink = ({ origin, ...path }: CallRecapPermalinkOptions) =>
+  new URL(callRecapPath(path), origin).toString();
+
+export interface PublicCallRecapPermalinkOptions {
+  origin: string;
+  token: string;
+}
+
+export const getPublicCallRecapPermalink = ({ origin, token }: PublicCallRecapPermalinkOptions) =>
+  new URL(`/call/${encodeURIComponent(token)}`, origin).toString();
+
+export const getPublicCallRsvpPermalink = ({ origin, token }: PublicCallRecapPermalinkOptions) =>
+  new URL(`/rsvp/${encodeURIComponent(token)}`, origin).toString();
+
+export interface OpenInWorkspacePathOptions {
+  workspaceId: string;
+  path: string;
+}
+
+export const openInWorkspacePath = ({ workspaceId, path }: OpenInWorkspacePathOptions) =>
+  `/open/${encodeURIComponent(workspaceId)}${path}`;
+
+export interface OpenInWorkspacePermalinkOptions extends OpenInWorkspacePathOptions {
+  origin: string;
+}
+
+export const getOpenInWorkspacePermalink = ({
+  origin,
+  ...options
+}: OpenInWorkspacePermalinkOptions) => new URL(openInWorkspacePath(options), origin).toString();
+
 export interface MessagePermalinkOptions {
   origin: string;
   personId: string;
@@ -126,6 +209,7 @@ export type PermalinkPathTarget =
   | { kind: "person"; personId: string }
   | { kind: "circle"; teamSlug: string }
   | { kind: "conversation"; postId: string; teamSlug: string }
+  | { kind: "call" | "callRecap"; postId: string; teamSlug: string; callId: string }
   | { kind: "agentConversation"; conversationId: string };
 
 const decodePathSegment = (segment: string) => {
@@ -150,6 +234,16 @@ export const parsePermalinkPath = (pathname: string): PermalinkPathTarget | unde
     const teamSlug = decodePathSegment(conversationMatch[1]);
     const postId = decodePathSegment(conversationMatch[2]);
     if (teamSlug && postId) return { kind: "conversation", postId, teamSlug };
+  }
+
+  const callMatch =
+    /^\/circles\/([^/]+)\/conversation\/([^/]+)\/call\/([^/]+)(\/summary)?\/?$/u.exec(pathname);
+  if (callMatch?.[1] && callMatch[2] && callMatch[3]) {
+    const teamSlug = decodePathSegment(callMatch[1]);
+    const postId = decodePathSegment(callMatch[2]);
+    const callId = decodePathSegment(callMatch[3]);
+    const kind = callMatch[4] === undefined ? "call" : "callRecap";
+    if (teamSlug && postId && callId) return { kind, postId, teamSlug, callId };
   }
 
   const circleMatch = /^\/circles\/([^/]+)\/?$/u.exec(pathname);

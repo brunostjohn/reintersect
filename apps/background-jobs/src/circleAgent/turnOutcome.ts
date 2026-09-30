@@ -8,6 +8,7 @@ import { documentNode, paragraphNode } from "@reintersect/tiptap/isomorphic";
 import { validateTiptapDocument } from "@reintersect/tiptap/isomorphic/validators";
 import { Array, Effect, Match, Option } from "effect";
 import {
+  CALL_NOT_SCHEDULED_REPLY,
   CHAT_HANDOFF_LINE,
   CHAT_POINTER_LINE,
   CHAT_REQUESTED_LINE,
@@ -151,6 +152,14 @@ export const carryOutTurn = Effect.fn("circleAgent.carryOutTurn")(function* ({
     );
   };
 
+  const postUnscheduledCall = (report: boolean) =>
+    postLed(ReplyLead.Line({ text: CALL_NOT_SCHEDULED_REPLY }), report).pipe(
+      Effect.as<CircleAgentTurnResult>({
+        outcome: "failed",
+        failureReason: Option.some("write_failed"),
+      }),
+    );
+
   const performed = TurnStep.$match(plan.step, {
     PostNothing: () => Effect.succeed(result),
     PostReply: ({ lead, report }) => postLed(lead, report).pipe(Effect.as(result)),
@@ -215,6 +224,24 @@ export const carryOutTurn = Effect.fn("circleAgent.carryOutTurn")(function* ({
             Match.orElse(() => postFailedRun(report)),
           ),
         ),
+      ),
+    ScheduleCall: ({ lead, call, report }) =>
+      writes.scheduleCall({ turn, member: writeMember, circle: conversation.circle, call }).pipe(
+        Effect.flatMap((url) =>
+          reportFor(report).pipe(
+            Effect.flatMap((entries) =>
+              ledReply({
+                lead,
+                report: [...entries, ReplyFooterEntry.call({ url })],
+                block: Option.none(),
+                room,
+              }),
+            ),
+          ),
+        ),
+        Effect.flatMap(postContent),
+        Effect.as(result),
+        Effect.catchTag("AgentCallNotScheduledError", () => postUnscheduledCall(report)),
       ),
     StartDecision: ({ report }) =>
       writes.startDecision({ turn, member: writeMember }).pipe(

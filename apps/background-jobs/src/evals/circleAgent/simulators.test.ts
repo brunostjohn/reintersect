@@ -185,6 +185,45 @@ describe("makeSimulatedTools", () => {
     }),
   );
 
+  it.effect("stages a call with the production checks and refuses an unwritten guest", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(
+        input({
+          message: "@Reintersect call with Dara and lena@northwind.example tomorrow at 15:00",
+          timeZone: "Europe/Dublin",
+          circleMembers: ["Ines Okafor", "Dara Quinn"],
+        }),
+      );
+      const schedule = (args: unknown) =>
+        invoke({ tools: simulated.tools, name: "ScheduleCall", args });
+
+      const staged = yield* schedule({
+        startsAt: "2026-09-30T15:00",
+        members: ["Dara"],
+        guestEmails: ["lena@northwind.example"],
+      });
+      const guessed = yield* schedule({
+        startsAt: "2026-09-30T15:00",
+        guestEmails: ["omar@northwind.example"],
+      }).pipe(Effect.flip);
+      const calls = yield* simulated.calls;
+
+      expect(staged).toMatchObject({
+        staged: true,
+        startsAt: "Wednesday, 30 September 2026 at 15:00 (Europe/Dublin)",
+        invited: ["Dara Quinn", "lena@northwind.example"],
+      });
+      expect(guessed).toMatchObject({
+        _tag: "SimulatedToolError",
+        cause: { message: expect.stringContaining("Nobody wrote omar@northwind.example") },
+      });
+      expect(calls.map(({ kind, refusal }) => ({ kind, refusal }))).toStrictEqual([
+        { kind: "callSchedule", refusal: null },
+        { kind: "callSchedule", refusal: "invalid" },
+      ]);
+    }),
+  );
+
   it.effect("answers emoji reads from the fixture palette", () =>
     Effect.gen(function* () {
       const simulated = yield* makeSimulatedTools(input());
@@ -246,6 +285,22 @@ describe("makeSimulatedTools", () => {
         { kind: "circleWrite", refusal: null },
         { kind: "circleWrite", refusal: "limit" },
       ]);
+    }),
+  );
+
+  it.effect("offers the call tools on every fixture", () =>
+    Effect.gen(function* () {
+      const simulated = yield* makeSimulatedTools(input());
+
+      expect(Record.keys(simulated.tools)).toEqual(
+        expect.arrayContaining([
+          "GetCalls",
+          "GetCall",
+          "ReadCallTranscript",
+          "ReadCallChat",
+          "ScheduleCall",
+        ]),
+      );
     }),
   );
 

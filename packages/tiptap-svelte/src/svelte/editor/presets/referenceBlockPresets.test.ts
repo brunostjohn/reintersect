@@ -23,12 +23,14 @@ describe("reference block presets", () => {
 
     expect(names).toContain("referenceBlock");
     expect(names).toContain("pasteReferenceMenu");
+    expect(names).toContain("pasteCallClip");
   });
 
   it("keeps decisions on chips only", () => {
     const names = namesOf(getDecisionsPreset({ contexts: new Map() }));
 
     expect(names).toContain("externalReference");
+    expect(names).toContain("pasteCallClip");
     expect(names).not.toContain("referenceBlock");
     expect(names).not.toContain("pasteReferenceMenu");
   });

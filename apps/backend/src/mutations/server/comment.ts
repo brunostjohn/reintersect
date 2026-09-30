@@ -32,6 +32,7 @@ import { circleAgentTrigger, rejectAgentBlock } from "#circleAgent/trigger";
 import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCommentSync, schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
+import { captureCallQuotesPosted } from "#mutations/server/callQuoteValidation";
 import { scheduleTopCommentersRecomputation } from "#mutations/server/comment.utils";
 import { clampEventArgs } from "#mutations/server/createdAt";
 import { scheduleDocumentPollEffects } from "#mutations/server/documentPolls";
@@ -195,7 +196,7 @@ export const commentServerMutators = {
         ctx: { memberId, userId, orgId },
       });
 
-      const quoteCount = yield* validateQuotes({ content, ctx: { memberId, userId, orgId } });
+      const quotes = yield* validateQuotes({ content, ctx: { memberId, userId, orgId } });
 
       const tailEvent = yield* tx
         .run(
@@ -316,7 +317,7 @@ export const commentServerMutators = {
         session.capture("message_board_post_comment_created", {
           comment_id: id,
           post_id: postId,
-          quote_count: quoteCount,
+          quote_count: quotes.count,
           video_moment_count: getMatchingNodes(content, "videoMoment").length,
           ...Option.match(trigger, {
             onNone: () => ({}),
@@ -325,6 +326,13 @@ export const commentServerMutators = {
           $set_once: { first_comment_at: new Date() },
         }),
         scheduleActivation(activationEvent, userId),
+        captureCallQuotesPosted({
+          session,
+          messageId: id,
+          destination: "conversation",
+          participantKind: "member",
+          callQuotes: quotes.callQuotes,
+        }),
       );
       yield* scheduleCommentSync(id).pipe(defer);
       yield* schedulePostMemoryExtraction(postId).pipe(defer);

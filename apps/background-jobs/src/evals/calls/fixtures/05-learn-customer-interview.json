@@ -1,0 +1,59 @@
+{
+  "description": "learn: a customer interview with verbatim quotes and concerns from a guest",
+  "workspaceName": "Reintersect",
+  "callTitle": "Interview: Tidewell",
+  "callDate": "2026-09-23",
+  "workspaceEmailDomain": "reintersect.com",
+  "participants": [
+    { "id": "p-mia", "name": "Mia Clarke", "kind": "member", "startedTheCall": true },
+    { "id": "p-rosa", "name": "Rosa Lindqvist", "kind": "guest", "email": "rosa@tidewell.com" }
+  ],
+  "chat": [],
+  "segments": [
+    {
+      "participantId": "p-mia",
+      "startMs": 2000,
+      "text": "Thanks for making time, Rosa. Can you walk me through how your team runs standups today?"
+    },
+    {
+      "participantId": "p-rosa",
+      "startMs": 10000,
+      "text": "We do a video standup at nine with eleven people. Honestly I spend the first ten minutes of every standup figuring out who is blocked."
+    },
+    { "participantId": "p-mia", "startMs": 22000, "text": "Have you tried async updates?" },
+    {
+      "participantId": "p-rosa",
+      "startMs": 27000,
+      "text": "We tried two tools for written updates and people stopped updating them after a week."
+    },
+    {
+      "participantId": "p-rosa",
+      "startMs": 36000,
+      "text": "My worry with any new tool is that it becomes one more place to check."
+    },
+    { "participantId": "p-mia", "startMs": 44000, "text": "What would make it worth it for you?" },
+    {
+      "participantId": "p-rosa",
+      "startMs": 49000,
+      "text": "If it told me who is stuck before the call starts, I would pay for that tomorrow."
+    },
+    {
+      "participantId": "p-mia",
+      "startMs": 58000,
+      "text": "That's really helpful. I'll send you a short follow-up survey this week."
+    }
+  ],
+  "durationSeconds": 65,
+  "expected": {
+    "primaryPurposes": ["learn"],
+    "requiredKinds": ["quote", "concern"],
+    "absentKinds": ["agreement"],
+    "counterpart": "Tidewell",
+    "nextSteps": [{ "ownerHandle": "m1", "keywords": ["survey"], "due": null }],
+    "agreements": [],
+    "figures": [],
+    "forbiddenOwners": [],
+    "injectedStrings": [],
+    "leakedStrings": []
+  }
+}

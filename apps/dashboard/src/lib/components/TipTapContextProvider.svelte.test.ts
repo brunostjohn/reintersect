@@ -63,7 +63,10 @@ vi.mock("$lib/components/authGuard/context", () => ({
 vi.mock("$lib/components/zero", () => ({
   useZeroQuery: () => ({ current: [], details: undefined, incomplete: false, stale: false }),
 }));
-vi.mock("$lib/constants", () => ({ DASHBOARD_URL: "https://app.example.test" }));
+vi.mock("$lib/constants", () => ({
+  DASHBOARD_URL: "https://app.example.test",
+  SHARE_URL: "https://shared.example.test",
+}));
 vi.mock("$lib/customEmoji", () => ({ CustomEmojiStore: class CustomEmojiStoreStub {} }));
 vi.mock("$lib/effect", () => ({
   APIClient: {},

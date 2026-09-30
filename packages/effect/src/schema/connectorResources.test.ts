@@ -302,6 +302,26 @@ describe("ConnectorResourceReintersectDetailsSchema", () => {
     });
     expect(decode({ _tag: "reintersect", kind: "circle" })._tag).toBe("Left");
   });
+
+  it("keeps a call's ids", () => {
+    expect(
+      Either.getOrThrow(
+        decode({
+          _tag: "reintersect",
+          kind: "call",
+          callId: "call_1",
+          postId: "post_1",
+          circleId: "circle_1",
+        }),
+      ),
+    ).toStrictEqual({
+      _tag: "reintersect",
+      kind: "call",
+      callId: "call_1",
+      postId: "post_1",
+      circleId: "circle_1",
+    });
+  });
 });
 
 describe("connectorResourceRefDetails", () => {
@@ -325,6 +345,7 @@ describe("connectorResourceRefDetails", () => {
       ref: "reintersect:agent:conversation_1",
       details: { kind: "agent", conversationId: "conversation_1" },
     },
+    { ref: "reintersect:call:call_1", details: { kind: "call", callId: "call_1" } },
   ])("seeds $ref with its id", ({ details, ref }) => {
     expect(
       connectorResourceRefDetails({
@@ -342,6 +363,7 @@ describe("connectorResourceLabel", () => {
     { ref: "reintersect:post:post_1", label: "Conversation" },
     { ref: "reintersect:decision:decision_1", label: "Decision" },
     { ref: "reintersect:agent:conversation_1", label: "Agent chat" },
+    { ref: "reintersect:call:call_1", label: "Call" },
   ])("names $ref $label", ({ label, ref }) => {
     expect(connectorResourceLabel(ref)).toBe(label);
   });

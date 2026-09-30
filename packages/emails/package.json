@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "description": "",
   "type": "module",
+  "imports": {
+    "#components": "./src/components/index.tsx",
+    "#shell": "./src/EmailShell.tsx",
+    "#*": "./src/*.ts"
+  },
   "scripts": {
     "build": "tsdown",
     "dev": "email dev --dir src/ --port 4100",
@@ -18,12 +23,20 @@
     ".": {
       "types": "./src/index.ts",
       "default": "./src/index.ts"
+    },
+    "./previews": {
+      "types": "./src/previews/index.tsx",
+      "default": "./src/previews/index.tsx"
     }
+  },
+  "dependencies": {
+    "@react-email/render": "catalog:"
   },
   "devDependencies": {
     "@react-email/ui": "catalog:",
     "@reintersect/effect-tsgo": "catalog:",
     "@reintersect/typescript-config": "workspace:*",
+    "@types/node": "^20.19.43",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "react": "catalog:",

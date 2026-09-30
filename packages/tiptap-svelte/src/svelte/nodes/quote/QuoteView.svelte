@@ -5,6 +5,8 @@
   import { decodeQuoteAttrs } from "@reintersect/tiptap/isomorphic";
   import { Either } from "effect";
   import NodeViewWrapper from "#lib/svelte/NodeViewWrapper.svelte";
+  import QuoteCall from "./QuoteCall.svelte";
+  import QuoteCallMessage from "./QuoteCallMessage.svelte";
   import QuoteInteractive from "./QuoteInteractive.svelte";
   import QuoteStatic from "./QuoteStatic.svelte";
   import QuoteVideo from "./QuoteVideo.svelte";
@@ -15,8 +17,13 @@
   const contentHoleAttributes = { contenteditable: false, "data-node-view-content": "" } as const;
 
   const quote = $derived(Either.getOrNull(decodeQuoteAttrs(node.attrs)));
-  const videoSource = $derived(quote?.source.kind === "video" ? quote.source : null);
-  const conversationSource = $derived(quote?.source.kind === "video" ? null : quote?.source);
+  const source = $derived(quote?.source);
+  const videoSource = $derived(source?.kind === "video" ? source : null);
+  const callSource = $derived(source?.kind === "call" ? source : null);
+  const callMessageSource = $derived(source?.kind === "callMessage" ? source : null);
+  const conversationSource = $derived(
+    source?.kind === "post" || source?.kind === "reply" ? source : null,
+  );
 </script>
 
 {#snippet remove()}
@@ -37,6 +44,22 @@
     <QuoteVideo
       source={videoSource}
       interactive
+      actions={remove}
+      metaAttributes={dragHandleAttributes}
+      bodyAttributes={contentHoleAttributes}
+    />
+  {:else if callSource}
+    <QuoteCall
+      source={callSource}
+      linked={false}
+      actions={remove}
+      metaAttributes={dragHandleAttributes}
+      bodyAttributes={contentHoleAttributes}
+    />
+  {:else if callMessageSource}
+    <QuoteCallMessage
+      source={callMessageSource}
+      linked={false}
       actions={remove}
       metaAttributes={dragHandleAttributes}
       bodyAttributes={contentHoleAttributes}

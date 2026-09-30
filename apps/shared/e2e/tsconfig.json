@@ -1,0 +1,12 @@
+{
+  "extends": "../.svelte-kit/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    "paths": {
+      "$e2e/*": ["./*"],
+      "$dashboard-e2e/*": ["../../dashboard/e2e/*"]
+    }
+  },
+  "include": ["./**/*.ts"]
+}

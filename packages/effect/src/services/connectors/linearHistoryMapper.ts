@@ -2,7 +2,7 @@ import type { ConnectorMemoryEvent } from "#schema/connectorEvents";
 import { Array } from "effect";
 import { linearIssueRef, linearStateColor } from "#schema/connectorEvents";
 import { extractReintersectLinks } from "#schema/reintersectLinks";
-import { appUrl } from "#utils/appUrl";
+import { appUrl, shareUrl } from "#utils/appUrl";
 import { connectorAuthor, optionalField } from "./authors";
 import { connectorBodyLinks, connectorComment } from "./comments";
 
@@ -72,6 +72,7 @@ export const mapLinearIssueHistory = (issue: LinearHistoryIssueInput) => {
     updatedAt: issue.updatedAt,
     reintersectLinks: extractReintersectLinks({
       origin: appUrl,
+      shareOrigin: shareUrl,
       texts: [description, ...Array.map(comments, (comment) => comment.body)],
     }),
     bodyLinks: connectorBodyLinks([description]),

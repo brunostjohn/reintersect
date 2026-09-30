@@ -3,28 +3,73 @@ title: "Emails package"
 description: "React Email templates and shared email components."
 ---
 
-`packages/emails` contains React Email templates used by backend email flows.
+`packages/emails` holds the transactional emails. Every email uses one shell (`EmailShell`) and a small set of primitives, and the worker sends them through `renderEmail`, so each email has our HTML and our plain-text part.
 
 ## Templates
 
 | Template | Use |
 | --- | --- |
-| `OTP.tsx` | Login and verification OTP emails. |
-| `MagicLink.tsx` | Magic link authentication emails. |
-| `OrgInvite.tsx` | Workspace invitation emails. |
-| `NewOrgAdmin.tsx` | Workspace admin notification emails. |
-| `EmailShell.tsx` | Shared email layout shell. |
+| `MagicLink.tsx` | Sign-in link (`createMagicLinkEmail`). No person, so only the dots head it. |
+| `OTP.tsx` | Sign-in code (`createLoginCodeEmail`), shown large with `OneTimeCode`. No person. |
+| `OrgInvite.tsx` | Workspace invite (`createOrgInviteEmail`): the inviter's face beside the dots, and the workspace's name with its logo in a rounded square (`Workspace`). Without a logo the share app draws an initials tile. |
+| `NewOrgAdmin.tsx` | "You're now an admin" (`createNewOrgAdminEmail`). No sender today; nothing sends it yet. |
+| `CallInvite.tsx` | Call invite (`createCallInviteEmail`) and cancellation (`createCallCancelledEmail`), from the inviter, and the move (`createCallMovedEmail`), from whoever moved the call. |
+| `CallReminder.tsx` | Reminder ten minutes before a scheduled call (`createCallReminderEmail`), from the call's creator. |
+| `CallRecap.tsx` | Guest recap once the summary is ready (`createCallRecapEmail`), from the call's creator: headline, overview, then the summary's spine sections in the order the call's purposes give them, with the reader's own next steps marked "You". On a call with a company (`counterpart`) the next steps group under the company, the workspace and "Unassigned". Guests get the summary only: the email links to the share page and never mentions a transcript or chat. |
 
-## Shared components
+Guests never see a circle's name or emoji or the conversation's title (rule from Bruno, 2026-09-29). Every call email goes to an invite address, so all of them follow it: they show the workspace (its name with the rounded-square logo, `Workspace` at `size="meta"`) and the call's own title, falling back to "Call with {workspace}" (`guestCallTitle`). The subjects, the why lines and the calendar attachment (`SUMMARY` and description, also served from the RSVP page's `invite.ics`) follow the same rule. There are no member-addressed call emails today; members keep the circle in the app.
 
-Reusable components live under `packages/emails/src/components`, including `Text.tsx` and `Button.tsx`.
+Times: a call email shows one time, in the recipient's saved timezone (the time zone of the workspace member with that email), or in UTC when there is none, as for guests. The worker formats it (`#calls/recipientTime`); templates take the finished label.
+
+## Shell
+
+`EmailShell` takes `assetOrigin` (the share origin for the stage, `shareUrl` in the worker), `preview`, `why` (the one-line reason the reader got the email), an optional `manage` link (`{ href, label }`) and an optional `sender` (`{ name, seed, photoUrl? }`). It renders a light-first, 560px, left-aligned column with a real dark mode:
+
+- the header: the dots mark (40px, one ink colour) and, when there is a sender, their 40px round face beside it;
+- the content;
+- the footer: a hairline, `why`, `manage`, the postal address in fine print, and the word "reintersect" (no dots) as the last line, left-aligned and linked to reintersect.com.
+
+The design rules live in `apps/dashboard/DESIGN.md` (Emails) and the decisions in `apps/dashboard/.impeccable/surfaces/packages-emails.md`.
+
+| Component | Use |
+| --- | --- |
+| `Heading` | `level` 1 (the email's one heading) or 2 (a title such as the call's). Never leaves one word alone on the last line. |
+| `Text`, `MetaLine`, `Quote` | Body copy (`tone`: `ink`, `soft`, `muted`); muted metadata lines, which keep numbers with their units and break only after a ` · ` separator; and a quoted note with a 2px bar and an optional speaker (`by`). |
+| `Button` | The one violet primary action. |
+| `TextLink` | Every other action: a neutral underlined link (`tone`: `ink` or `muted`). |
+| `Actions` | The primary button with an optional secondary link beside it (stacked below 375px). |
+| `Workspace` | A workspace's name with its logo, a 28px rounded square: `logoUrl` when there is one, otherwise the share app's initials tile (`seed` is the workspace id). |
+| `OneTimeCode` | A sign-in code, large and spaced. |
+| `FaceImage` | A person's round face: `photoUrl` when there is one, otherwise the facehash PNG from the share app (`seed` is an opaque id; only it and the initials go in the URL). |
+| `Divider`, `Block` | A hairline with space around it, and a spacing wrapper for images and tables. |
+| `Brand`, `Masthead`, `Why` | Used by the shell: the logo with its dark-mode swap (optionally linked), the header, and the footer. |
+
+Every block takes `spacing` (`none`, `tight`, `block`, `section`), the space after it.
+
+Fonts come from one hand-written `@font-face` sheet (`emailFontSheet`), not react-email's `Font`, which adds a universal `*` rule that would override the fallback stack. Outlook for Windows ignores `max-width`, so the column is wrapped in a 560px ghost table (`src/mso.tsx`) that only Outlook reads; `renderEmail` unwraps its carrier elements.
+
+Dark mode: `src/styles.ts` restates the dark palette under `prefers-color-scheme: dark` (Apple Mail, iOS Mail, Outlook for Mac) and under Outlook.com's `[data-ogsc]`/`[data-ogsb]` attributes, and swaps the logo images. Gmail and Outlook for Windows apply their own inversion; the light logo PNGs carry a 1px white halo so they stay legible on an inverted page.
+
+## Rendering and sending
+
+`renderEmail(element)` returns `{ html, text }`: React Email's HTML with bare Outlook conditional comments, and a plain-text part tuned for these layouts (headings keep their case, each action is its own line, images, bullets, the preview text and dividers are skipped). The worker's jobs build the email with a `create*Email` function and send it through `renderedEmail` (`apps/background-jobs/src/lib/email.ts`), which replaces `react` with our `html` and `text`. The same module resolves people's photos and workspace logos to the CDN's 128px JPEG variant when the image has been transformed (`emailImageUrl`) and builds the `sender` from a member (`emailSender`, seeded by the member id so the face matches the app).
+
+## Assets
+
+The shell loads everything from the share app at `assetOrigin`:
+
+- `/email/mark-{light,dark}.png` (the dots in one ink colour) and `/email/wordtext-{light,dark}.png` (the word without the dots): 2x PNGs generated from `docs/logo/{light,dark}.svg` and `ReintersectWordmark.svelte` by `pnpm --filter @reintersect/shared email:assets`. Their display sizes are `EMAIL_BRAND_ASSETS` in `src/theme.ts` and must match the boxes in `apps/shared/scripts/generateEmailAssets.ts`.
+- `/email/geist-{400,500,600}.woff2`: copied from `@fontsource/geist` by the same command.
+- `/email/face/<seed>/<initials>.png`: a 112px facehash face, and `/email/workspace/<seed>/<initials>.png`: a 96px rounded-square initials tile in the workspace's colour (initials `-` for none). Both are cached for a year. See the share app docs.
 
 ## Development
 
-Run `pnpm --filter @reintersect/emails dev` to start the React Email preview server on port `4100`. Templates are exported from `packages/emails/src/index.ts` and rendered by backend/worker email flows before sending through Resend.
+Run the preview server through the stack so images load from its share app: `pnpm stack exec -- pnpm --filter @reintersect/emails dev`, then open `http://localhost:4100`. `src/previews` holds one preview per email state with realistic fixtures (`fixtures.ts`): `MagicLink`, `LoginCode`, `OrgInvite` (with a logo), `OrgInviteWithoutLogo`, `NewOrgAdmin`, `CallInvite` (a saved timezone), `CallInviteLive`, `CallMoved`, `CallCancelled`, `CallReminder` (the UTC fallback) and `CallRecap`, for example `http://localhost:4100/preview/previews/CallInvite`. Templates have no default export, so only the previews are listed.
+
+To see them in real inboxes, `pnpm stack exec -- pnpm --filter @reintersect/background-jobs email:test <address>` sends every preview (subjects prefixed `[Test]`) through the dev Resend key; `--only=<name>` sends one. Images are attached inline from the running share app (`--asset-origin=<origin>` points it elsewhere); the web font only loads where that origin is reachable.
 
 ## Rules
 
-- Keep templates deterministic and easy to preview.
+- Keep templates deterministic and easy to preview; give each new state a preview in `src/previews`.
 - Do not include secret values or environment-specific URLs directly in templates.
 - Update `/recipes/add-email-template` when adding new conventions.

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["$TURBO_EXTENDS$"],
+      "outputs": [".svelte-kit/**", "build/**", ".vercel/output/**"],
+      "env": ["CI", "VERCEL", "APP_DEPLOYMENT_ENV", "SHARED_ISR_BYPASS_TOKEN"]
+    }
+  }
+}

@@ -1,11 +1,16 @@
 <script lang="ts" module>
+  import AudioLines from "@lucide/svelte/icons/audio-lines";
   import Bell from "@lucide/svelte/icons/bell";
   import Blocks from "@lucide/svelte/icons/blocks";
   import Bot from "@lucide/svelte/icons/bot";
+  import CalendarClock from "@lucide/svelte/icons/calendar-clock";
+  import CalendarPlus from "@lucide/svelte/icons/calendar-plus";
   import Gavel from "@lucide/svelte/icons/gavel";
+  import Mail from "@lucide/svelte/icons/mail";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import MessageCircleReply from "@lucide/svelte/icons/message-circle-reply";
   import MessageSquare from "@lucide/svelte/icons/message-square";
+  import Phone from "@lucide/svelte/icons/phone";
   import Share2 from "@lucide/svelte/icons/share-2";
 
   export const workflowIdToIconMap = {
@@ -14,6 +19,13 @@
     "agent-needs-attention": Bot,
     "agent-needs-attention-shared": Bot,
     "agent-task-outcome": Bot,
+    "call-reminder": Phone,
+    "call-scheduled": CalendarPlus,
+    "call-moved": CalendarClock,
+    "call-nudge": Phone,
+    "call-recap-send": Mail,
+    "call-started": Phone,
+    "call-summary-ready": AudioLines,
     "app-stream-activity": Blocks,
     "new-circle-post": MessageCircle,
     "new-direct-message": MessageSquare,
@@ -22,6 +34,15 @@
   } as Record<string, typeof Bell>;
 
   export type WorkflowId = keyof typeof workflowIdToIconMap;
+
+  const MULTI_LINE_BODY_WORKFLOWS = new Set([
+    "call-moved",
+    "call-nudge",
+    "call-reminder",
+    "call-scheduled",
+    "call-started",
+    "call-summary-ready",
+  ]);
 </script>
 
 <script lang="ts">
@@ -120,6 +141,7 @@
   const animateVariantTransition = $derived(
     initialWorkflowVariant === "single" && notificationVisual.workflowVariant === "multiple",
   );
+  const multiLineBody = $derived(MULTI_LINE_BODY_WORKFLOWS.has(notificationVisual.workflow ?? ""));
   const primaryReplyAuthor = $derived(
     notificationVisual.replyAuthors.length === 1 ? notificationVisual.replyAuthors[0] : undefined,
   );
@@ -258,7 +280,10 @@
         rich={notification.richBody}
         type="comments"
         memoKey={`${notification.id}:body:${notification.updatedAt}`}
-        class="line-clamp-2 max-w-screen-md text-xs text-muted-foreground xl:text-sm"
+        class={cn(
+          "line-clamp-2 max-w-screen-md text-xs text-muted-foreground xl:text-sm",
+          multiLineBody && "line-clamp-3 whitespace-pre-line",
+        )}
       />
     </div>
     <div class="shrink-0">

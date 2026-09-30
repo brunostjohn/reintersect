@@ -119,6 +119,7 @@ describe("orphan compose projects", () => {
         ["exec", "portless", "alias", "--remove", "zero.gone-abc123.reintersect"],
         ["exec", "portless", "alias", "--remove", "search.gone-abc123.reintersect"],
         ["exec", "portless", "alias", "--remove", "inspector.gone-abc123.reintersect"],
+        ["exec", "portless", "alias", "--remove", "shared.gone-abc123.reintersect"],
       ]);
     }).pipe(Effect.provide(BunContext.layer)),
   );

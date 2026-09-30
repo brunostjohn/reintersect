@@ -54,6 +54,13 @@ const mapMessageIdentity = (mapId: MapId) =>
         postId: mapId(identity.postId),
         replyId: mapId(identity.replyId),
       }),
+      call: (identity): MemoryMessageIdentity => ({
+        ...identity,
+        authorMemberId: mapNullableId(mapId, identity.authorMemberId),
+        callId: mapId(identity.callId),
+        postId: mapId(identity.postId),
+        segment: { ...identity.segment, id: mapId(identity.segment.id) },
+      }),
       connector: (identity): MemoryMessageIdentity => ({
         ...identity,
         authorMemberId: mapNullableId(mapId, identity.authorMemberId),

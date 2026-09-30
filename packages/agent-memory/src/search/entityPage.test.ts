@@ -265,6 +265,30 @@ describe("entityPage", () => {
   );
 
   it.effect(
+    "keeps a kept commitment among the facts but not among the open commitments",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedZeroPage();
+        yield* db.agentMemory.update({
+          where: { id: COMMITMENT_MEMORY_ID },
+          data: { keptAt: new Date("2026-09-15T09:00:00.000Z") },
+        });
+
+        const page = yield* entityPage({
+          entity: "Zero",
+          scopes: [WORKSPACE_SCOPE],
+          subject: BRUNO,
+        });
+
+        expect(page.facts.map(({ id }) => id)).toContain(COMMITMENT_MEMORY_ID);
+        expect(page.commitments).toStrictEqual([]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "never serves a fact the caller cannot read and answers an empty name with an empty page",
     () =>
       Effect.gen(function* () {

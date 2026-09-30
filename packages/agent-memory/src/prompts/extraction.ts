@@ -1,4 +1,5 @@
 import type { MemoryExtractionSourceKind } from "#extraction/literalSchemas";
+import { Option } from "effect";
 
 export const MEMORY_EXTRACTION_INSTRUCTIONS_HEADER = `You maintain the long-term memory of Reintersect's agent.
 
@@ -8,9 +9,9 @@ A memory is ONE fact. Not a summary, not a paragraph, not a topic. One subject, 
 
 # INPUTS
 
-- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation, coding_session or connector.
+- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation, coding_session, connector or call_transcript.
 - currentDate is today. It is NOT the date of the messages. Never resolve anything against it.
-- people lists every person who wrote a message in this source, with a short handle. isOwner marks the person whose workspace chat this is; in a circle conversation no one is the owner.
+- people lists every person who wrote a message in this source, with a short handle. isOwner marks the person whose workspace chat this is; in a circle conversation no one is the owner. external marks a guest from outside the workspace: their handle starts with g, they have no member scope, and they are never an aboutMember.
 - members lists the other active people in this workspace, with the same kind of handle and their name and nothing else. Nobody in members wrote anything here, and a person is in people or in members, never in both. It is there so a memory can be about a person the messages name who never wrote in this source: use a members handle as aboutMember, as an entity's memberHandle, and as a clarification's newHolder or candidate. Never use one as a memory's scope, never cite one as the author or the speaker of anything, and never write a fact about someone the messages do not name.
 - circles lists every circle this source may write circle memories into. You may not write into any other circle. isPrimary marks the circle the source belongs to. circles[].bookmarks, when present, lists the links that circle keeps pinned, each with its name, href and folder: treat them as where that circle's documents, trackers and dashboards live, so a message pointing at one of them is about that place, and a memory about where something lives may cite the bookmark's href.
 - repositories lists every code repository this source may write repository memories into, with its owner/name. You may not write into any other repository.
@@ -396,9 +397,26 @@ These messages are a pull request, an issue or a meeting from a connected tool, 
 
 For a meeting, the first message is the written notes and each later message is one turn of the transcript, in the order it was said. A meeting reaches everyone in the circle its folder is linked to, or the whole workspace when it is linked there, so the same rule holds. A transcript is speech: people think out loud, change their minds and repeat each other. Extract a fact only where the meeting settles it, and prefer the written notes when a turn contradicts them. Name a speaker the way the transcript names them, which is sometimes a label such as microphone rather than a person in people.`;
 
+const CALL_TRANSCRIPT_BLOCK = `## This source is a call transcript
+
+These messages are the spoken turns of one video call in the circle listed in circles, transcribed by speech-to-text. Each turn opens with the speaker's name and the time into the call, and priorMessages carry the conversation the call belongs to and the call's own summary, for orientation only.
+
+A call reveals what people committed to out loud: who will do what, and by when. It reveals decisions made live and the reason given for them. It reveals the current state of work as people describe it: what is blocked, what is in progress, what shipped. And it reveals knowledge stated verbally: how a system behaves, what a term means, where something lives. Write those four down, with the date of the call resolved from observedOn, as work_state, knowledge, commitment and decision. A preference belongs to the person who voiced it and lives in their member scope only.
+
+The transcript is speech-to-text. It can misattribute a speaker, split a sentence across two turns, or mishear a name. Attribute a commitment or a decision only from a clear turn; when two turns disagree about who said something, write the fact without a person or write nothing. A summary in priorMessages is orientation, never a source: cite the turn that carries the point.
+
+The summary's commitments and decisions are already recorded, each cited to the turn it came from, and they appear in existingMemories. Never repeat one of them, in its own words or in new ones. Supersede one only when the transcript shows it changed, such as a new owner, a new due date or a reversed decision. Spend this extraction on the knowledge and the work state the summary does not carry. A commitment or a decision from the call that existingMemories does not hold is still yours to write.
+
+A promise a guest made, and a figure or a claim that a guest stated or that a member told a guest, is recorded from the summary the same way. Never repeat one, and never supersede one even when the transcript changes it: later calls keep them current on their own.
+
+Handles that start with g are external guests. A guest is never a scope and never an aboutMember. A fact a guest states about their own organisation or their own work is circle knowledge, written with the guest's name and organisation in the text so the circle knows who said it.
+
+Never record that a call happened, who attended, how long it ran, or what was discussed in general. Chat messages and small talk from the call are conversation, not memory. If the call settled nothing and taught nothing durable, return {"memories": [], "clarifications": []}.`;
+
 const SOURCE_BLOCKS: Partial<Record<MemoryExtractionSourceKind, string>> = {
   coding_session: CODING_SESSION_BLOCK,
   connector: CONNECTOR_SOURCE_BLOCK,
+  call_transcript: CALL_TRANSCRIPT_BLOCK,
 };
 
 export interface MemoryExtractionMode {
@@ -417,8 +435,10 @@ export const memoryExtractionInstructions = ({
   sourceKind,
 }: MemoryExtractionMode) => {
   const personalKindBlock = personalExtraction ? PERSONAL_KIND_ON_BLOCK : PERSONAL_KIND_OFF_BLOCK;
-  const block = SOURCE_BLOCKS[sourceKind];
-  const sourceBlock = block === undefined ? "" : `\n\n${block}`;
+  const sourceBlock = Option.match(Option.fromNullable(SOURCE_BLOCKS[sourceKind]), {
+    onNone: () => "",
+    onSome: (block) => `\n\n${block}`,
+  });
 
   return `${MEMORY_EXTRACTION_INSTRUCTIONS_HEADER}
 ${personalKindBlock}

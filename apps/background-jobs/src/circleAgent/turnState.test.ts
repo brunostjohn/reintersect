@@ -394,6 +394,33 @@ describe("persistPlan", () => {
   );
 
   it.effect(
+    "stores a staged call with its ids so a replay schedules the same call",
+    () =>
+      Effect.gen(function* () {
+        const turn = yield* claim({ replyId: "reply-call" });
+        const plan = {
+          kind: "call" as const,
+          message: "Booked Wednesday at 15:00 Irish time with Theo.",
+          call: {
+            callId: "call-staged",
+            title: null,
+            scheduledFor: Date.parse("2026-09-30T14:00:00.000Z"),
+            durationMinutes: 30,
+            timeZone: "Europe/Dublin",
+            invitees: [{ participantId: "participant-staged", memberId: "member-theo" }],
+            inviteEmails: ["lena@northwind.example"],
+          },
+        };
+
+        expect(yield* persistPlan({ turnId: turn.id, plan })).toBe(true);
+        expect(yield* readTurnState(turn.id)).toEqual(
+          Option.some({ status: "acting", plan: Option.some(plan) }),
+        );
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
     "round-trips reaction, chat and pointer plans",
     () =>
       Effect.gen(function* () {

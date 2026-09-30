@@ -184,6 +184,7 @@ export const startCircleRun = Effect.fn("circleAgent.startCircleRun")(function* 
         post_id: postId,
         target_circle_id: teamId,
         ...counts,
+        call_id: null,
         origin: "circle_agent",
         $insert_id: `agent-execute-started-${conversationId}`,
       }),

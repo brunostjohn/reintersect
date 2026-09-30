@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/svelte-query";
 import type { NotificationNavigationIntent } from "$lib/components/ui/notificationNavigation";
 import { goto } from "$app/navigation";
 import { analytics } from "$lib/analytics";
-import { auth } from "$lib/authClient";
+import { activateWorkspace } from "$lib/components/openInWorkspace/activateWorkspace";
 
 interface OpenNotificationIntentOptions {
   currentOrganizationId: string;
@@ -18,11 +18,11 @@ export const openNotificationIntent = async ({
   replaceState = true,
 }: OpenNotificationIntentOptions) => {
   if (intent.organizationId !== currentOrganizationId) {
-    await auth.organization.setActive({
+    await activateWorkspace({
+      currentOrganizationId,
       organizationId: intent.organizationId,
-      fetchOptions: { throw: true },
+      queryClient,
     });
-    await queryClient.refetchQueries({ queryKey: ["authContext"] });
   }
 
   await goto(intent.targetPath, { replaceState });

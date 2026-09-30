@@ -1,8 +1,9 @@
-import { Schema } from "effect";
+import { Option, Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   type AssetPartsIndexDocument,
   AssetPartsIndexDocumentSchema,
+  callChatMessageId,
   MEILISEARCH_INDEX_DEFINITIONS,
   type MeiliIndexName,
 } from "./meilisearch";
@@ -269,6 +270,32 @@ describe("Meilisearch index definitions", () => {
     expect(textDocumentTemplate("slackMessages")).toContain("doc.threadText");
   });
 
+  it("scopes call documents by circle and embeds who said what on which call", () => {
+    const calls = MEILISEARCH_INDEX_DEFINITIONS.find((definition) => definition.name === "calls");
+
+    if (!calls) throw new Error("Missing calls index definition");
+
+    expect(calls.settings.filterableAttributes).toEqual(
+      expect.arrayContaining([
+        "orgId",
+        "circleIds",
+        "kind",
+        "callId",
+        "postId",
+        "speakerMemberId",
+        "summaryKind",
+        "createdAt",
+      ]),
+    );
+    expect(calls.settings.sortableAttributes).toEqual(["createdAt"]);
+    expect(calls.settings.searchableAttributes).toEqual(["text", "speakerName", "title"]);
+    expect(calls.settings.displayedAttributes).not.toContain("circleIds");
+    expect(textDocumentTemplate("calls")).toMatch(new RegExp(`^${DOCUMENT_PREFIX}`));
+    expect(textDocumentTemplate("calls")).toContain("{{doc.speakerName}}");
+    expect(textDocumentTemplate("calls")).toContain("{{doc.title}}");
+    expect(textDocumentTemplate("calls")).not.toContain("circleIds");
+  });
+
   it("keeps agent conversation readership filterable but never displayed or embedded", () => {
     const agentConversations = MEILISEARCH_INDEX_DEFINITIONS.find(
       (definition) => definition.name === "agentConversations",
@@ -404,5 +431,13 @@ describe("AssetPartsIndexDocumentSchema", () => {
 
     expect(() => decode({ ...part, kind: "chapter" })).toThrow();
     expect(() => decode({ ...part, number: 2.5 })).toThrow();
+  });
+});
+
+describe("callChatMessageId", () => {
+  it("reads the chat message back from any part of a chat document", () => {
+    expect(callChatMessageId("callchat_message-7")).toStrictEqual(Option.some("message-7"));
+    expect(callChatMessageId("callchat_message-7_p1")).toStrictEqual(Option.some("message-7"));
+    expect(callChatMessageId("callturn_call-1_14")).toStrictEqual(Option.none());
   });
 });

@@ -67,5 +67,5 @@
   reaction ranges no longer match the text
 </p>
 
-<TextReactionPopover {anchors} target={STORY_TARGET} />
-<TextReactionDrawer {anchors} target={STORY_TARGET} />
+<TextReactionPopover {anchors} />
+<TextReactionDrawer {anchors} />

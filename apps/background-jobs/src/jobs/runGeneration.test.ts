@@ -4,12 +4,13 @@ import type { Context } from "effect";
 import { OpenRouterClient } from "@effect/ai-openrouter";
 import { Resource } from "@effect/opentelemetry";
 import * as OtelTracer from "@effect/opentelemetry/Tracer";
-import { FetchHttpClient, FileSystem, KeyValueStore } from "@effect/platform";
+import { FetchHttpClient, FileSystem, HttpClient, KeyValueStore } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import { AgentMemory, MemoryRepositoryAccessAllowAll } from "@reintersect/agent-memory";
 import { TestLayer as WorkerTestLayer } from "@reintersect/background-jobs/test";
 import { ModelProvider, PrismaService } from "@reintersect/database";
+import { PublicRecapQueries, PublicRsvpQueries } from "@reintersect/effect/calls";
 import {
   AgentEnvironmentEncryption,
   Composio,
@@ -45,6 +46,7 @@ import {
 import { LONG_RUNNING_JOB_STALL_OPTIONS } from "#lib/jobs/index";
 import { MemoryScheduling, type ScheduleMemoryReinforcementOptions } from "#memory/scheduling";
 import { AgentReferenceScheduler } from "#services/agentReferenceScheduling";
+import { CallDoItScheduling } from "#services/callDoItScheduling";
 import { CodingEnvironmentVariables } from "#services/codingEnvironmentVariables";
 import { CodingRuntimeScheduling } from "#services/codingRuntimeScheduling";
 import { CodingWorkspace } from "#services/codingWorkspace";
@@ -105,6 +107,7 @@ const queueDrains: string[] = [];
 
 const SchedulingTestLayer = Layer.mergeAll(
   Layer.succeed(AgentReferenceScheduler, { scheduleBinding: () => Effect.void }),
+  Layer.succeed(CallDoItScheduling, { scheduleRelay: () => Effect.void }),
   Layer.succeed(CodingRuntimeScheduling, {
     scheduleCommandWatch: () => Effect.void,
     deferSandboxStop: () => Effect.void,
@@ -136,6 +139,7 @@ const SchedulingTestLayer = Layer.mergeAll(
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
+    scheduleCallTranscriptSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
@@ -160,12 +164,15 @@ const UnreachedTestLayer = Layer.mergeAll(
   unreached(Drizzle),
   unreached(FileSystem.FileSystem),
   unreached(GithubCoding),
+  unreached(HttpClient.HttpClient),
   unreached(Integrations),
   unreached(KeyValueStore.KeyValueStore),
   unreached(MarketingService),
   unreached(OpenRouterClient.OpenRouterClient),
   unreached(OtelTracer.OtelTracer),
   unreached(PageRender),
+  unreached(PublicRecapQueries),
+  unreached(PublicRsvpQueries),
   unreached(ReintersectSearch),
   unreached(Resource.Resource),
   unreached(ResumableStreams),

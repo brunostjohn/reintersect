@@ -3,9 +3,12 @@ import {
   connectorLinkOfTarget,
   parseWebReferenceUrl,
 } from "@reintersect/effect/schema";
+import { shareUrl } from "@reintersect/effect/utils";
 import { Option } from "effect";
 
 export type ExtractedReferenceForm = "link" | "chip" | "block";
+
+const SHARE_ORIGINS: ReadonlyArray<string> = [shareUrl];
 
 interface ReferenceLinkOptions {
   readonly appOrigins: ReadonlyArray<string>;
@@ -14,7 +17,10 @@ interface ReferenceLinkOptions {
 }
 
 export const referenceLink = ({ appOrigins, form, url }: ReferenceLinkOptions) => {
-  const classification = classifyReferenceUrl(url, { extraOrigins: appOrigins });
+  const classification = classifyReferenceUrl(url, {
+    extraOrigins: appOrigins,
+    shareOrigins: SHARE_ORIGINS,
+  });
 
   if (classification._tag !== "skip") return Option.some(classification.link);
   if (form === "link" || classification.reason !== "media") return Option.none();

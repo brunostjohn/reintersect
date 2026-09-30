@@ -4,6 +4,10 @@
     LINEAR_CYCLE_DETAILS,
     LINEAR_PROJECT_DETAILS,
     REINTERSECT_AGENT_CHAT_DETAILS,
+    REINTERSECT_CALL_MESSAGE_DETAILS,
+    REINTERSECT_CALL_MOMENT_DETAILS,
+    REINTERSECT_CALL_ROW,
+    REINTERSECT_CALL_SEGMENT_ROW,
     REINTERSECT_CONVERSATION_DETAILS,
     REINTERSECT_DECISION_DETAILS,
     WEB_DETAILS_FAILED,
@@ -144,6 +148,25 @@
     mode: "ready",
     details: REINTERSECT_AGENT_CHAT_DETAILS,
     reintersectRows: { "ai.conversation": agentRow },
+  }}
+/>
+<Story
+  name="Reintersect call at a moment"
+  args={{
+    mode: "ready",
+    details: REINTERSECT_CALL_MOMENT_DETAILS,
+    reintersectRows: {
+      "calls.reference": REINTERSECT_CALL_ROW,
+      "callRecap.transcriptSegment": REINTERSECT_CALL_SEGMENT_ROW,
+    },
+  }}
+/>
+<Story
+  name="Reintersect call at a chat message"
+  args={{
+    mode: "ready",
+    details: REINTERSECT_CALL_MESSAGE_DETAILS,
+    reintersectRows: { "calls.reference": REINTERSECT_CALL_ROW },
   }}
 />
 <Story

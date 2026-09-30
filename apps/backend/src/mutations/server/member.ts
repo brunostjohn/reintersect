@@ -1,3 +1,4 @@
+import { invalidateUserPublicPages } from "@reintersect/background-jobs";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
@@ -120,6 +121,10 @@ export const memberServerMutators = {
       });
 
       yield* scheduleUserMembersSync(ctx.userId).pipe(defer);
+      yield* invalidateUserPublicPages(ctx.userId).pipe(
+        defer,
+        Effect.when(() => trimmedFirstName !== undefined || trimmedLastName !== undefined),
+      );
     }),
   ),
   dismissSetupChecklist: defineServerEffectMutator(

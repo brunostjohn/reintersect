@@ -11,10 +11,16 @@ import {
   getPersonPermalink,
   getReplyPermalink,
 } from "@reintersect/effect/schema";
+import { CallSummaryDocumentKindSchema } from "@reintersect/effect/types";
 import { actorIdentity, appUrl, userDisplayName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Effect, HashMap, Match, Option, pipe, Schema } from "effect";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
+import {
+  callIdOfHit,
+  collapseCallHits,
+  makeCallResultHydrator,
+} from "#services/reintersectSearch/callResults";
 import { collapseFileHits, fileIdOfHit } from "#services/reintersectSearch/fileHits";
 import { makeFileResultHydrator } from "#services/reintersectSearch/fileResults";
 import { byId, circleContext, excerpt } from "#services/reintersectSearch/format";
@@ -36,9 +42,11 @@ const IndexedSearchHit = Schema.Struct({
   id: Schema.String,
   authorName: Schema.optional(Schema.String),
   betterTitle: Schema.optional(Schema.String),
+  callId: Schema.optional(Schema.String),
   caption: Schema.optional(Schema.String),
   contentWithoutMarkdown: Schema.optional(Schema.String),
   context: Schema.optional(Schema.String),
+  conversationId: Schema.optional(Schema.String),
   createdAt: Schema.optional(Schema.Number),
   decidedAt: Schema.optional(Schema.Number),
   description: Schema.optional(Schema.NullOr(Schema.String)),
@@ -46,12 +54,16 @@ const IndexedSearchHit = Schema.Struct({
   fileUploadId: Schema.optional(Schema.String),
   kind: Schema.optional(Schema.String),
   label: Schema.optional(Schema.String),
+  messageId: Schema.optional(Schema.NullOr(Schema.String)),
   name: Schema.optional(Schema.String),
   number: Schema.optional(Schema.Number),
+  segmentSeq: Schema.optional(Schema.NullOr(Schema.Number)),
   slug: Schema.optional(Schema.String),
+  speakerName: Schema.optional(Schema.NullOr(Schema.String)),
   startMs: Schema.optional(Schema.Number),
   subtitle: Schema.optional(Schema.String),
   summary: Schema.optional(Schema.String),
+  summaryKind: Schema.optional(Schema.NullOr(CallSummaryDocumentKindSchema)),
   summaryWithoutMarkdown: Schema.optional(Schema.String),
   teamId: Schema.optional(Schema.String),
   text: Schema.optional(Schema.String),
@@ -86,13 +98,14 @@ const idsForIndex = (hits: ReadonlyArray<IndexedSearchHit>, indexUid: string) =>
 export const makeSearchResultHydrator = (db: PrismaService) => {
   const hydrateFiles = makeFileResultHydrator(db);
   const hydrateSlackMessages = makeSlackMessageResultHydrator(db);
+  const hydrateCalls = makeCallResultHydrator(db);
 
   return Effect.fn("ai.reintersectSearch.hydrate")(function* ({
     circles,
     hits,
     subject,
   }: HydrateSearchResultsOptions) {
-    const [conversations, decisions, people, replies, filesById, slackMessagesById] =
+    const [conversations, decisions, people, replies, filesById, slackMessagesById, callsById] =
       yield* Effect.all([
         db.teamMessageBoardPost.findMany({
           where: {
@@ -148,6 +161,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
         }),
         hydrateFiles({ circles, hits, subject }),
         hydrateSlackMessages({ circles, hits, subject }),
+        hydrateCalls({ circles, hits, subject }),
       ]);
 
     const resolvedReplies = yield* Effect.forEach(replies, (reply) =>
@@ -163,7 +177,7 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
     const repliesById = byId(resolvedReplies);
 
     return pipe(
-      collapseFileHits(hits),
+      collapseCallHits(collapseFileHits(hits)),
       Array.filterMap(
         (hit): Option.Option<ReintersectSearchResult> =>
           Match.value(hit._federation.indexUid).pipe(
@@ -290,6 +304,9 @@ export const makeSearchResultHydrator = (db: PrismaService) => {
               ),
             ),
             Match.when("slackMessages", () => HashMap.get(slackMessagesById, hit.id)),
+            Match.when("calls", () =>
+              Option.flatMap(callIdOfHit(hit), (id) => HashMap.get(callsById, id)),
+            ),
             Match.whenOr("assets", "assetParts", () =>
               Option.flatMap(fileIdOfHit(hit), (id) => HashMap.get(filesById, id)),
             ),

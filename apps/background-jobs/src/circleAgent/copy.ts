@@ -28,6 +28,8 @@ export const PAUSED_REPLY = "I'm paused for maintenance. Mention me again shortl
 
 export const FAILED_REPLY = "Couldn't answer that. Mention me to try again.";
 
+export const CALL_NOT_SCHEDULED_REPLY = "Couldn't schedule the call. Mention me to try again.";
+
 export const RUN_ACKNOWLEDGEMENT_FALLBACK = "Starting a run for this.";
 
 export const HANDOFF_ACKNOWLEDGEMENT =

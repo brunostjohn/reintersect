@@ -49,6 +49,43 @@
     relevance: 0.51,
   });
 
+  const CALL_REMINDER = storyNotification({
+    id: "notification-call-reminder",
+    subject: "Partner sync starts in 10 minutes",
+    body: "In 🚀Partner launch with Fabia, Austin and 2 others.\nLast time: Bruno said he'd send the partner brief by tomorrow.",
+    createdAt: TODAY,
+    workflow: "call-reminder",
+    data: { callId: "call-partner-sync", postId: "post-partner-launch" },
+  });
+
+  const CALL_MOVED = storyNotification({
+    id: "notification-call-moved",
+    subject: "Fabia moved “Partner sync” to Thu, Oct 2, 3:00 PM PDT",
+    body: "Partner launch\nIt was Wed, Oct 1, 11:00 AM PDT.",
+    createdAt: TODAY,
+    workflow: "call-moved",
+    data: { callId: "call-partner-sync", postId: "post-partner-launch" },
+  });
+
+  const CALL_SUMMARY_TOUCHES_WORK = storyNotification({
+    id: "notification-call-summary",
+    subject: "Partner sync summary is ready",
+    body: "The checklist ships behind a flag for the partner cohort first.\nYou own: send the partner brief by tomorrow.",
+    createdAt: TODAY,
+    relevance: 0.74,
+    workflow: "call-summary-ready",
+    data: { callId: "call-partner-sync", postId: "post-partner-launch" },
+  });
+
+  const CALL_RECAP_SEND = storyNotification({
+    id: "notification-call-recap-send",
+    subject: "Recap ready. Send it to Alex Chen and 1 other?",
+    body: "Northwind pricing call",
+    createdAt: TODAY,
+    workflow: "call-recap-send",
+    data: { callId: "call-partner-sync", postId: "post-partner-launch" },
+  });
+
   const paragraph = (...content: ReadonlyArray<Record<string, unknown>>) => ({
     type: "doc",
     content: [{ type: "paragraph", content }],
@@ -373,6 +410,46 @@
         <NotificationItem notification={RICH_CUSTOM_EMOJI} />
         <NotificationItem notification={MENTION} />
         <NotificationItem notification={PLAIN_SHORTCODE} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Call reminder with last time">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={CALL_REMINDER} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Call moved">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={CALL_MOVED} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Call summary that touches your work">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={CALL_SUMMARY_TOUCHES_WORK} />
+      </div>
+    </NotificationItemPlayground>
+  </NotificationItemStoryFrame>
+</Story>
+
+<Story asChild name="Call recap ready to send to guests">
+  <NotificationItemStoryFrame>
+    <NotificationItemPlayground>
+      <div class={FRAME}>
+        <NotificationItem notification={CALL_RECAP_SEND} />
       </div>
     </NotificationItemPlayground>
   </NotificationItemStoryFrame>

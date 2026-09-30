@@ -29,8 +29,8 @@
     variant="ghost"
     size="sm"
     class={mobile
-      ? "size-11 p-0 text-muted-foreground hover:text-primary lg:size-6"
-      : "size-8 p-1 text-muted-foreground hover:text-primary md:size-6"}
+      ? "size-11 p-0 text-muted-foreground hover:text-primary lg:size-6 [@container_reply_(max-width:479px)]:size-7 [@container_reply_(max-width:479px)]:rounded-full"
+      : "size-8 p-1 text-muted-foreground hover:text-primary md:size-6 [@container_reply_(max-width:479px)]:size-7 [@container_reply_(max-width:479px)]:rounded-full"}
     aria-label={tooltip}
   >
     <Icon class="!h-4 !w-4" />
@@ -38,7 +38,7 @@
 {/snippet}
 
 {#if live}
-  <Tooltip.Root delayDuration={700}>
+  <Tooltip.Root delayDuration={800}>
     <Tooltip.Trigger id={triggerId}>
       {#snippet child({ props: tooltipProps })}
         {@render actionButton(mergeProps(tooltipProps, buttonProps, { onclick: onClick }))}

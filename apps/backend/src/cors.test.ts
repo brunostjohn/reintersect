@@ -2,7 +2,14 @@ import { HttpLayerRouter, HttpServerResponse } from "@effect/platform";
 import { afterEach, beforeEach, describe, expect, it, vi } from "@effect/vitest";
 import { CurrentProduct } from "@reintersect/effect/product";
 import { Effect, FiberRef, Layer } from "effect";
-import { allowedOrigin, CorsMiddleware, isMcpAuthPath, isMcpPath, isPublicApiPath } from "#cors";
+import {
+  allowedOrigin,
+  CorsMiddleware,
+  isMcpAuthPath,
+  isMcpPath,
+  isPublicApiPath,
+  isPublicRecapPath,
+} from "#cors";
 
 const TestRoutes = HttpLayerRouter.add(
   "*",
@@ -14,6 +21,8 @@ const TestRoutes = HttpLayerRouter.add(
 
 beforeEach(() => vi.stubEnv("STACK_DASHBOARD_URL", "http://localhost:5173"));
 afterEach(() => vi.unstubAllEnvs());
+
+const RECAP_PATH = "/call-recap/rcp4k2m9x7shared";
 
 const runRequest = Effect.fn("cors.testRequest")(function* (request: Request) {
   return yield* Effect.acquireUseRelease(
@@ -126,6 +135,23 @@ describe("CORS middleware", () => {
     expect(allowedOrigin("https://attacker.example")).toBe(false);
     expect(allowedOrigin("https://3000-app-team-abc123.previews.reintersect.com")).toBe(false);
     expect(allowedOrigin("null")).toBe(false);
+  });
+
+  it("keeps the share app off the internal allowlist", () => {
+    const shared = "https://shared.feature-a1b2c3.reintersect.local:1355";
+    vi.stubEnv("STACK_SHARED_URL", shared);
+
+    expect(allowedOrigin(shared)).toBe(false);
+    expect(allowedOrigin("https://shared.reintersect.com")).toBe(false);
+  });
+
+  it("classifies only the public recap namespace", () => {
+    expect(isPublicRecapPath("/call-recap/rcp4k2m9x7shared")).toBe(true);
+    expect(isPublicRecapPath("/call-recap/rcp4k2m9x7shared/events")).toBe(true);
+    expect(isPublicRecapPath("/call-recap/rcp4k2m9x7shared/open")).toBe(true);
+    expect(isPublicRecapPath("/call-recap")).toBe(false);
+    expect(isPublicRecapPath("/call-recaps/rcp4k2m9x7shared")).toBe(false);
+    expect(isPublicRecapPath("/calls/call-recap/rcp4k2m9x7shared")).toBe(false);
   });
 
   it("classifies only the exact public API namespace", () => {
@@ -258,6 +284,110 @@ describe("CORS middleware", () => {
         "x-reintersect-product,authorization,content-type",
       );
       expect(response.headers.get("access-control-max-age")).toBe("7200");
+    }),
+  );
+
+  it.effect("answers any recap origin with a wildcard and never with credentials", () =>
+    Effect.gen(function* () {
+      const responses = yield* Effect.forEach(
+        [
+          { path: RECAP_PATH, method: "GET", origin: "https://shared.reintersect.com" },
+          { path: `${RECAP_PATH}/open`, method: "POST", origin: "https://shared.reintersect.com" },
+          {
+            path: `${RECAP_PATH}/events`,
+            method: "GET",
+            origin: "https://dev.shared-internal.corp.reintersect.com",
+          },
+          {
+            path: RECAP_PATH,
+            method: "GET",
+            origin: "https://shared-git-feature-reintersect.vercel.app",
+          },
+        ],
+        ({ path, method, origin }) =>
+          runRequest(
+            new Request(`https://api.reintersect.com${path}`, { method, headers: { origin } }),
+          ),
+      );
+
+      for (const response of responses) {
+        expect(response.status).toBe(204);
+        expect(response.headers.get("access-control-allow-origin")).toBe("*");
+        expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+      }
+    }),
+  );
+
+  it.effect("serves recap preflight responses with the recap policy", () =>
+    Effect.gen(function* () {
+      const response = yield* runRequest(
+        new Request(`http://localhost${RECAP_PATH}/open`, {
+          headers: {
+            "access-control-request-headers": "content-type",
+            "access-control-request-method": "POST",
+            origin: "https://shared.reintersect.com",
+          },
+          method: "OPTIONS",
+        }),
+      );
+
+      expect(response.status).toBe(204);
+      expect(response.headers.get("access-control-allow-origin")).toBe("*");
+      expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+      expect(response.headers.get("access-control-allow-methods")).toBe("GET, POST, OPTIONS");
+      expect(response.headers.get("access-control-allow-headers")).toBe(
+        "content-type,last-event-id",
+      );
+      expect(response.headers.get("access-control-max-age")).toBe("7200");
+    }),
+  );
+
+  it.effect("lets the recap event stream reconnect from any origin", () =>
+    Effect.gen(function* () {
+      const stream = yield* runRequest(
+        new Request(`https://api.reintersect.com${RECAP_PATH}/events`, {
+          headers: {
+            accept: "text/event-stream",
+            "last-event-id": "3",
+            origin: "https://shared.reintersect.com",
+          },
+        }),
+      );
+      const preflight = yield* runRequest(
+        new Request(`https://api.reintersect.com${RECAP_PATH}/events`, {
+          headers: {
+            "access-control-request-headers": "last-event-id",
+            "access-control-request-method": "GET",
+            origin: "https://shared.reintersect.com",
+          },
+          method: "OPTIONS",
+        }),
+      );
+
+      expect(stream.status).toBe(204);
+      expect(stream.headers.get("access-control-allow-origin")).toBe("*");
+      expect(stream.headers.get("access-control-allow-credentials")).toBeNull();
+      expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+      expect(preflight.headers.get("access-control-allow-headers")).toBe(
+        "content-type,last-event-id",
+      );
+    }),
+  );
+
+  it.effect("allows a platform preview on recap paths but still blocks it elsewhere", () =>
+    Effect.gen(function* () {
+      const origin = "https://3000-app-team-abc123.previews.reintersect.com";
+      const recap = yield* runRequest(
+        new Request(`https://api.reintersect.com${RECAP_PATH}/events`, { headers: { origin } }),
+      );
+      const internal = yield* runRequest(
+        new Request("https://api.reintersect.com/rpc", { method: "POST", headers: { origin } }),
+      );
+
+      expect(recap.status).toBe(204);
+      expect(recap.headers.get("access-control-allow-origin")).toBe("*");
+      expect(internal.status).toBe(403);
+      expect(internal.headers.get("access-control-allow-origin")).toBeNull();
     }),
   );
 

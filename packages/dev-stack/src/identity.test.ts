@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { createStackLease, createStackPorts, createStackSlug, previewRoot } from "#identity";
+import {
+  createStackLease,
+  createStackPorts,
+  createStackSlug,
+  previewRoot,
+  sharedOrigin,
+  sharedPort,
+} from "#identity";
 
 describe("stack identity", () => {
   it("creates readable stable slugs with path collision resistance", () => {
@@ -43,5 +50,18 @@ describe("stack identity", () => {
     });
 
     expect(previewRoot(lease)).toBe(`previews.${lease.slug}.reintersect.local`);
+  });
+
+  it("places the share app after the preview proxy and beside the dashboard host", () => {
+    const lease = createStackLease({
+      createdAt: 1,
+      ownerPid: 100,
+      slot: 3,
+      worktreePath: "/tmp/rei-share-work",
+    });
+
+    expect(sharedPort(lease.ports.dev)).toBe(20_309);
+    expect(sharedPort(lease.ports.e2e)).toBe(20_359);
+    expect(sharedOrigin(lease)).toBe(`https://shared.${lease.slug}.reintersect.local:1355`);
   });
 });

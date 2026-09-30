@@ -51,6 +51,19 @@ Use package scripts so Infisical and test env are applied correctly:
 pnpm --filter @reintersect/backend test
 ```
 
+The test database has one connection, and a transaction driven by `runMutator` takes it when the
+transaction starts and holds it until commit. A server override that reads through `PrismaService`
+inside such a test therefore waits until the transaction times out (5 seconds), whatever the order
+of its reads. Production Postgres has a pool, so the overrides are correct as written; only the test
+harness differs. To test an override that reads through `PrismaService`, run
+`mutator.effect({ args, ctx })` inside `runInServerTransaction` from
+`apps/backend/src/__test__/serverTransaction.ts` (imported as `#__test__/serverTransaction`). It
+provides `TransactionService` and `PrismaTransactionClientService` over one shared transaction, rolls
+back when the effect fails, and runs deferred effects after commit.
+`callQuoteValidation.test.ts` and `ai/execute.test.ts` use it.
+Validation that never touches Zero can instead use the `PRISMA_ONLY_TRANSACTION` pattern in
+`quoteValidation.test.ts`.
+
 ## Google sign-in
 
 Better Auth uses its default verified-email account linking, so Google and email OTP can sign in to the same user. New Google users pass the same waitlist, invitation, and claimed-domain gate as email OTP. Google ID-token sign-in is disabled so account creation always runs through the gated OAuth callbacks. The browser callback is `/auth/google/complete` on the dashboard.
@@ -151,9 +164,9 @@ asserts the pairing and `resolveClientToolCall` scopes its own lookup by convers
 ## Integrations RPC
 
 `IntegrationsRPC` on `/rpc/integrations` owns the providers whose OAuth we run ourselves. Every
-workspace command sits behind `PaidRpcMiddleware`; the four reference commands,
-`ResolveExternalReference`, `RefreshExternalReference`, `SearchLinearIssues` and `SearchGithub`,
-declare `OrgRpcMiddleware` instead, because reading a reference a conversation already carries is
+workspace command sits behind `PaidRpcMiddleware`; the five reference commands,
+`ResolveExternalReference`, `ResolveCallShareLink`, `RefreshExternalReference`,
+`SearchLinearIssues` and `SearchGithub`, declare `OrgRpcMiddleware` instead, because reading a reference a conversation already carries is
 free for every workspace. `src/routes/integrations.ts` implements it against the `Integrations` service in
 `@reintersect/effect/services`.
 
@@ -172,6 +185,13 @@ with the note it names. Persistence failures are logged and swallowed: a referen
 when the row cannot be written. When the write flips a record from live to settled the handler
 queues one memory consolidation for the workspace. Request analytics wrap both paths and take the
 caller's identity as an argument rather than reading the paid session.
+`ResolveCallShareLink { url }` (`routes/integrationsShareLinks.ts`) turns a recap share link into
+the call it names for the caller: it verifies the token, reads the call in the caller's workspace,
+resolves and persists the canonical call reference the same way, and answers `{ details,
+timelineOriginMs }` only with full access, pointing at the member recap. A `?segment=` or
+`?message=` on the share link is ignored: share links are summary only. Every refusal
+is `ExternalReferenceNotFound`, and the token is never logged or annotated. See
+[Web and Reintersect references](/architecture/references#calls).
 `SearchLinearIssues` remains Linear-only. See [Effect package reference resolution](/packages/effect)
 for contracts, credential boundaries, and supplemental-data limits.
 
@@ -387,7 +407,9 @@ earlier three second cap dropped the slow tail as silently as a real `NO_ANSWER`
 `src/searchAnswer/retrieval.ts` owns the evidence: `searchAnswerRetrieval` reads the circle ids the
 member belongs to, then runs three sources concurrently over the member, circle, and workspace
 scopes: `AgentMemory.retrieve`, `searchAgentMessages` over the `agentMessages` index with the
-member's access filter, and `AgentMemory.entities.findPeople` for the topic. Person work lives in
+member's access filter, `searchCalls` over the `calls` index with the member's circles (up to four
+call moments, cited as conversations of kind `call` that link to the recap), and
+`AgentMemory.entities.findPeople` for the topic. Person work lives in
 the relation graph rather than in a sentence, so without that third source a question such as "who
 works on notifications" reached the model as unrelated facts and came back `NO_ANSWER`. Each found
 person contributes their first two facts, which become ordinary citable facts, and a `People:` line
@@ -403,7 +425,12 @@ budget, the prompt reference and the `NO_ANSWER` check.
 `src/searchAnswer/citations.ts` turns the retrieved facts, people and passages into citation
 candidates, keeps only the `[m:<id>]` and `[c:<id>]` markers that name one of them, and strips the
 markers from the answer. Post permalinks need the circle slug, which the index does not store, so
-retrieval resolves it from the post's team. A fact whose provenance carries a `decisionId` inside
+retrieval resolves it from the post's team (`conversationTargets`). A passage from a call transcript
+or call chat resolves the call's post id and circle slug the same way, only for calls in the
+member's circles, and cites the member recap at that turn; a passage whose target does not
+resolve is dropped. A `conversation` citation carries `conversationKind` (`agent`, `post`, or
+`call`), and a `memory` citation carries `sourceKind`, the link kind of the source it shows, so the
+dashboard can mark call sources. A fact whose provenance carries a `decisionId` inside
 the circles the member reads becomes a `decision` citation instead of a `memory` one, carrying the
 decision id, post id, circle slug, title, and permalink the dashboard needs to show the decision
 card, while the prompt still marks it `[m:<id>]`. The answer is generated on the member's own
@@ -423,10 +450,15 @@ It calls that member's subscription model once per query, so treat it as a model
 ### Settled decisions for the composer
 
 `src/routes/searchSettled.ts` serves `POST /search/settled` behind the same paid middleware for the
-composer's before you post strip. No model runs: `AgentMemory.retrieve` (limit 8, no hops) keeps the
-memories whose provenance carries a decision inside the circles the member reads and maps them
-through the decision citation builder, and `findPeople` adds up to two owners with the fact that
-names them. A 204 answers the flag being off or nothing matching.
+composer's before you post strip. The work is `settledFor` in `src/searchAnswer/settled.ts`, which
+the call context endpoint shares. No model runs: `AgentMemory.retrieve` (limit 8, no hops) over the
+member, circle, and workspace scopes keeps, in ranking order, the memories whose provenance carries
+a decision inside the circles the member reads (mapped through the decision citation builder) and
+the `decision` memories whose newest readable source is a call (a `kind: "call"` citation with the
+memory id, call id, text as title, recap link at the cited segment, decided-on date, source label,
+and quote), deduplicated and capped at three. `findPeople` adds up to two owners with the fact that
+names them. `SettledDecisionCitationSchema` is the union of the two decision shapes. A 204 answers
+the flag being off, nothing matching, or a failure.
 
 ### Connector history imports
 
@@ -559,6 +591,448 @@ while an unmodelled payload answers 400. An accepted delivery enqueues one
 `connector:granola:note:<noteId>:<eventId>` deduplication key and stamps `lastDeliveryAt` on the
 integration; an enqueue failure is logged and still answers accepted so Granola does not disable
 the endpoint.
+
+## Calls
+
+Video calls on a conversation span three HTTP groups in `src/api.ts`, implemented under
+`src/routes/calls`. The lifecycle itself (join windows, presence, ending, the listener's
+join and session helpers, guest credentials, chat) lives in `@reintersect/effect/calls`; the routes resolve the caller, apply rate
+limits and translate infrastructure failures, then call the core.
+
+### Member routes (`Calls`, `PaidMiddleware`)
+
+| Endpoint | Route | Returns |
+| --- | --- | --- |
+| `joinCall` | `POST /calls/:callId/join` | `{url, token, identity, participantId, roomName}` |
+| `connectedToCall` | `POST /calls/:callId/connected` | `{}` |
+| `endCall` | `POST /calls/:callId/end` | `{status: "ended"}` |
+| `postCallChat` | `POST /calls/:callId/chat` | chat message |
+| `toggleCallChatReaction` | `POST /calls/:callId/chat/:messageId/reactions` with `{emoji}` | `[{emoji, count, identities}]` |
+| `listCallChat` | `GET /calls/:callId/chat?after=` | `{messages}` |
+| `getCallContext` | `GET /calls/:callId/context` | `CallContextSchema`: `{settled, open, lastCall}` |
+| `getCallLive` | `GET /calls/:callId/live` | `CallLiveSchema`: `{listener, echoes, headline, moments, agenda, doIts}` |
+| `nudgeCallMember` | `POST /calls/:callId/nudge` with `{memberId}` | `{status: "sent"}` |
+| `rotateCallShareToken` | `POST /calls/:callId/share-token/rotate` | `{shareToken}` |
+| `retryCallProcessing` | `POST /calls/:callId/processing/retry` | `{}` |
+| `markCallPromiseKept` | `POST /calls/:callId/promises/:memoryId/kept` | `{keptAt}` (epoch milliseconds) |
+| `sendCallRecapToGuests` | `POST /calls/:callId/recap/send` with `{inviteIds}` (1 to 50) | `{invites: [{id, recapSentAt, recapSentById}]}`; any circle member, rate limited (`recapSend`, 6 a minute per member). Every id must be an uncancelled guest invite of this call whose guest joined (`CallRecapGuestNotFoundError`, 404), and the call must have a summary that was not deleted (`CallRecapNotReadyError`, 409). It queues a manual `send-call-recap-email` per invite, then marks them sent by the caller and captures `call_recap_sent_to_guests { source: "manual" }` |
+
+Every handler starts with `loadCallForMember`, so a caller outside the circle gets
+`CallAccessDeniedError` (403) and an unknown call `CallNotFoundError` (404). `joinCall` refuses a
+scheduled call more than 15 minutes early (`CallNotJoinableError`, reason `tooEarly`, 409), marks a
+scheduled call live through `markCallLive` (which fails with `AnotherCallLiveError` when the
+conversation already has a live call), ensures the LiveKit room and mints the token. A member token
+grants `canUpdateOwnMetadata` (`mintMemberJoin` in `@reintersect/effect/calls`), so the member's
+client can set its own `away_until` attribute when it steps out; guest tokens do not.
+`rotateCallShareToken` is limited to the organizer and circle owners or admins; `endCall` also
+allows a present member when no other member is in the room (`src/routes/calls/memberEnd.ts`),
+so the last member's End control ends the call instead of leaving it to the wind-down.
+`connectedToCall` opens a session only when `listParticipants` reports the posted `participantSid`
+under the caller's identity (`src/routes/calls/memberConnection.ts`). `joinCall` mints the token and
+ensures the room before `markCallLive`, so a LiveKit or configuration failure leaves the call
+`scheduled`.
+`toggleCallChatReaction` adds the caller's reaction when it is absent and removes it when present,
+answers `CallChatMessageNotFoundError` (404) for a message outside the call and `CallChatClosedError`
+(409) once the call is not live, and captures `call_chat_reacted` with `emoji_kind` after the
+write (`src/routes/calls/chatReactions.ts`). Before the toggle, `requireCallReactionKey`
+accepts a `custom:<id>` key only when a `customEmoji` row with that id belongs to the call's
+organization, answers `CallChatReactionInvalidError` (400) otherwise, and hands the row's legend
+entry to the LiveKit relay. A removed emoji (`deletedAt` set) is accepted only when that key is
+already a reaction on that message, so people can still join or leave an existing reaction but
+cannot add a removed emoji anywhere new. A reaction is always on the whole message: the body is
+`{ emoji }` and the toggle is keyed by `(messageId, participantId, emoji)`, adding with
+`createMany({ skipDuplicates: true })` so a racing duplicate add stays one row. `postCallChat` and `postCallGuestChat` go through `sendAsMember` and `sendAsGuest`
+(`src/routes/calls/chatMessages.ts`), which capture `call_chat_message_sent` with
+`custom_emoji_count` from the stored message's resolved legend. `sendAsGuest` first checks that the
+guest may chat (`requireGuestChatOpen`: `guestState` is `joinable` and the guest is present, else
+`CallChatClosedError`), so a closed chat never runs a quote check. Both then run
+`validateCallChatQuotes` (`src/routes/calls/chatBody.ts`) over every quote node in the body: only a
+`call` quote of the same call, with no quoted media, that `verifyCallQuote` matches against the
+transcript is accepted, and anything else is `CallChatMessageInvalidError` with `reason: "quote"`.
+Each accepted quote captures `call_quote_posted` with `destination: "chat"` after the write. See
+[Calls: Quotes](/architecture/calls#quotes).
+`retryCallProcessing` answers `CallProcessingNotRetryableError` (409) unless processing failed.
+`markCallPromiseKept` (`src/routes/calls/promiseKept.ts`) is the "They sent it" write: any member
+of the call's circle can mark a current `counterpart_promise` of that circle kept. It runs
+`keepCounterpartPromise` from `@reintersect/background-jobs` (`markKept` with a call provenance row
+for the call, authored by the member, with no segment or quote; `counterpart_promise_kept { call_id,
+via: "tap" }`; a best-effort memory search sync), returns the existing `keptAt` when the promise was
+already kept, and answers `CallPromiseNotFoundError` (404) for a memory that is not a current
+counterpart promise in the call's circle. See
+[Calls: Relationship memory](/architecture/calls#relationship-memory).
+`getCircleCallRelationships` (`POST /calls/relationships`, payload `{ teamId, emails }`) and
+`getCallRelationships` (`GET /calls/:callId/relationships`) live in
+`src/routes/calls/relationships.ts`. Both consume the `relationships` rate limit (30 per minute per
+member), answer empty with `memoryExtras` off, and run `loadCircleRelationships` from
+`@reintersect/background-jobs`. The circle route answers `CallRelationshipsDeniedError` (403) to
+anyone who is not an active member of that circle; the call route uses `loadCallForMember`, leaves
+the call itself out of the history, and lists only guests with a known contact. See
+[Calls: Relationship moments](/architecture/calls#relationship-moments).
+The member recap reads the transcript and chat through Zero (`queries.callRecap.*`), not HTTP.
+`getCallContext` (`src/routes/calls/context.ts`) consumes the `context` rate limit, 20 per minute
+per member, then answers the empty shape when `memoryExtras` is off for the caller. Otherwise it
+reads three parts concurrently: `settled` from `settledFor` over the conversation's plain-text
+title (or AI title) and body, capped at the search answer query length, answering an empty
+`settled` on any failure; `open`, up to eight current circle commitments whose subject is the
+caller or a member with a `present` participant row and not kept (`keptAt: null`), ordered by due
+date, each with the newest
+source the caller can read (`readableSourceWhere`, `sourceCitation`); and `lastCall`, the newest
+other ended call on the post with a ready summary (ended before this call started, once it has,
+read through `findLastCall` in `@reintersect/effect/calls`, which the worker's agenda shares),
+with its headline, recap link, and the next steps (`nextSteps`) owned by the caller's summary
+handle. It
+captures `call_context_served` with the counts. The schemas (`CallContextSchema`,
+`CallContextCommitmentSchema`, `CallContextLastCallSchema`, `CallDecisionCitationSchema`,
+`SettledDecisionCitationSchema`) live in `src/schema/search.ts`, and the source select is
+`MEMORY_SOURCE_LINK_SELECT` from `@reintersect/agent-memory`, shared with `settledFor` and the
+worker's Echo gate.
+`getCallLive` (`src/routes/calls/live.ts`) consumes the `live` rate limit, 30 per minute per member,
+and serves a late joiner what the room already said: it answers `{listener: "down", echoes: [],
+headline: null, moments: []}` when `callsLive` is off for the caller (`src/callsLiveFlag.ts`, on in
+development, otherwise PostHog per user with the organization group) or the call is not `live`, and
+otherwise reads six values concurrently and decodes the listener state, the echo list, the
+headline, the moment list, the agenda (`::agenda`) and the Do it list (`readDoIts` over `::doits`)
+the worker and the Execute override keep in Redis, falling back to `down`, `[]`, `null`, `[]`,
+`null` and `[]` for an unreadable value. The off shape carries `agenda: null` and `doIts: []`. A Redis failure answers `ServiceUnavailable` (503). See
+[Calls: The room hears](/architecture/calls#the-room-hears).
+`nudgeCallMember` (`src/routes/calls/nudge.ts`) asks a circle member who is not in the call to
+join. It consumes the `nudge` rate limit, 6 per minute per member, then requires the caller to be a
+member of the circle, with `callsLive` and `agent-memory` on for the caller (`memoryEnabled` from
+`@reintersect/background-jobs/memory`), on a `live` call, and present in it (a `present` member
+`CallParticipant`); otherwise it answers `CallAccessDeniedError` (`notAllowed`, 403). Any member in
+the room may ask. The target must be an active, enabled member of the call's circle in the same
+organization and not present in the call (`requireNudgeTarget` in `@reintersect/effect/calls`),
+else `CallNudgeTargetInvalidError` (400, `reason` `notMember` or `present`). The route then spends
+the one-per-member-per-call budget through `spendNudge`, which claims it, schedules `call-nudge`
+with `reason: "asked"` through `CallScheduling.scheduleNudge`, and hands the budget back on any exit
+but success, an interruption included. When the worker or another member already spent it the
+answer is `CallNudgeAlreadySentError` (409); otherwise `{status: "sent"}`. A failed enqueue answers
+503 with the budget released, as does a Redis failure. The send's analytics event,
+`call_nudge_sent`, is captured by the worker notification. See
+[Calls: The absent seat](/architecture/calls#the-absent-seat).
+`withCallInfrastructureErrors` maps Prisma failures to `DbError` (502) and `LiveKitError` to
+`ServiceUnavailable` (503) without exposing the SDK message.
+
+### Guest flow (`CallGuest`, no middleware)
+
+1. `GET /call-guest/link/:shareToken` returns the call status, `scheduledFor`, the call's own
+   `title` (or null) and `workspaceName`, never the circle, the conversation or their ids, because
+   anyone with the join link can read it; the guest doorway titles an untitled call "Call with
+   {workspace}".
+   `present` lists up to twelve present people with `identity`, `name`, `kind`, `image` (the
+   stored key) and `imageTransformedAt` (epoch milliseconds), both `null` for guests; `GET
+   /call-guest/state` returns the same shape from `loadPresentPeople`.
+   `memberPath` is set when the request carries a Better Auth session for an active member of the
+   circle, so the page can send members to the in-app call instead.
+2. `POST /call-guest/enter` with `{shareToken | inviteToken, name}` validates the name, refuses
+   one that equals, ignoring case, the display name of an active member of the call's circle or of
+   the call's creator (`refuseMemberGuestName`, inside `enterCallAsGuest`'s transaction, answering
+   `CallGuestNameInvalidError { reason: "taken" }`), creates or reuses the guest participant and returns a credential `<participantId>.<secret>`. Only the
+   secret's SHA-256 is stored.
+3. Later requests send `Authorization: Bearer <credential>`; `authenticateGuestRequest` verifies it
+   with `authenticateGuest`. `GET /call-guest/state` reports `scheduled`, `lobby`, `joinable` or
+   `ended`; `POST /call-guest/join` mints a token only once a member is present; chat is
+   `GET`/`POST /call-guest/chat`, and `POST /call-guest/chat/:messageId/reactions` toggles a
+   reaction under the same `chat` rate limit.
+
+Guest routes are rate limited with `RateLimiter.RateLimiter` (token bucket, Redis store): `enter`
+10 per 10 minutes and link info 60 per minute per client address (`cf-connecting-ip` only when
+`TRUST_CF_CONNECTING_IP=true`, then the rightmost `x-forwarded-for` entry, which the nearest proxy
+appends, then the socket address); state and chat listing 60, join 10 and chat
+posts 30 per minute per guest participant. A store outage logs a warning and lets the request
+through. The internal CORS policy already reflects requested headers, so the dashboard origin can
+send `Authorization` without a CORS change.
+
+### RSVP (`CallRsvp`, no middleware)
+
+`src/routes/calls/rsvp.ts` records answers to a scheduled call through `recordInviteRsvp` and
+`recordCalendarRsvp` in `@reintersect/effect/calls`. Both write `rsvp`, `rsvpAt` and `rsvpSource`
+and capture `call_rsvp_recorded` after the write; a guest answer is attributed through the call
+creator, a member answer through that member.
+
+| Endpoint | Route | Returns |
+| --- | --- | --- |
+| `getCallRsvp` | `GET /call-rsvp/:token` | `PublicRsvpResponse` |
+| `getCallRsvpCalendar` | `GET /call-rsvp/:token/invite.ics` | `text/calendar; charset=utf-8`, as an `invite.ics` attachment |
+| `recordCallRsvp` | `POST /call-rsvp` with `{inviteToken, response}` | `{title, scheduledFor, response, shareToken}`, `title` being the call's own title or null |
+| `recordCalendarRsvp` | `POST /call-rsvp/calendar` | `{status: "ok"}` |
+
+`getCallRsvp` serves the share app's `/rsvp/<token>` page (see
+[Share app: Guest RSVP](/apps/shared#guest-rsvp)). `PublicRsvpResponseSchema`
+(`@reintersect/effect/types`, `types/publicRsvp.ts`) is
+`{ call: { title, workspaceName, workspaceLogo, workspaceLogoTransformedAt, scheduledFor, endsAt,
+status, shareToken }, inviter: { id, name, image, imageTransformedAt }, invite: { email, rsvp,
+closed } }`, with epoch milliseconds for the times and the inviting member's id. Like the recap, it
+never carries the circle or the conversation title: a guest sees the workspace and the call's own
+title, and the page falls back to "Call with {workspace}". `endsAt` is `scheduledFor` plus the call's `durationMinutes`, or the
+default 30 minutes (`DEFAULT_CALL_DURATION_MINUTES`) the invite's calendar event also uses, and null
+without a scheduled time. `closed` is true once the call is not `scheduled` or the invite was
+cancelled, the cases where `POST /call-rsvp` refuses. An unknown token is `CallLinkInvalidError`
+(404, reason `unknown`). `readPublicRsvp` (`calls/publicRsvp.ts` in `@reintersect/effect`) reads
+`rsvp:invite:<sha256(token)>` from Redis (2 hours; an unreadable entry is a miss) or builds it with
+one Drizzle prepared statement in `PublicRsvpQueries` (`calls/publicRsvpQueries.ts`, the invite
+joined to its call, workspace and inviter), then adds the token to
+`rsvp:paths:<callId>` (62 days) so revalidation can find the page. The invite email job warms it
+when it issues the token. `readPublicRsvp` failures are `PublicRecapQueryError`, answered as
+`DbError`.
+
+`getCallRsvpCalendar` serves the same calendar event the invite email attaches, built by
+`prepareCallInviteCalendar` next to the email in `apps/background-jobs/src/calls/inviteEmail.ts`
+(`buildCallIcs` from `@reintersect/calls`), so the `UID` (`<callId>@reintersect.com`), `SEQUENCE`,
+`ORGANIZER` (`CALL_RSVP_MAILBOX`) and `ATTENDEE` match and a calendar that already has the emailed
+event updates it, and a reply still reaches `POST /call-rsvp/calendar`. A scheduled call with an open
+invite gets the `METHOD:REQUEST` event (`SEQUENCE` = the call's `scheduleSequence`, bumped on every
+move) with the invite's join link; a cancelled call or invite gets the cancellation email's
+`METHOD:CANCEL`, `STATUS:CANCELLED` event (`scheduleSequence + 1`). A
+live or ended call, or a call without a scheduled time, is `CallRsvpCalendarUnavailableError` (404);
+an unknown token is `CallLinkInvalidError` (404). The response is `Cache-Control: private, no-store`
+with `Content-Disposition: attachment; filename="invite.ics"`, and counts against the `rsvpRead`
+limit of the token. The backend reads `CALL_RSVP_MAILBOX` like the worker, so both must agree.
+
+`recordCallRsvp` is what the share page's form action calls, server to server; it records source
+`email`. Both RSVP reads and answers are rate limited per invite token hash, because the share app's
+server reaches the backend from Vercel's addresses: `rsvpRead` allows 120 reads and `rsvp` 30
+answers a minute per token. `recordCalendarRsvp` has no rate limit. An unknown token or a cancelled
+invite is `CallLinkInvalidError` (404); a call that is no longer `scheduled` is
+`CallRsvpClosedError` (409, reason `live`, `ended` or `cancelled`). The invite and any guest
+participant linked to it are updated together, and then `invalidatePublicRecaps` evicts the call's
+cached recap and invite pages and queues `revalidate-public-recaps`; a calendar reply does the same
+when it matched a guest invite.
+
+`recordCalendarRsvp` takes the calendar REPLY forwarded by `apps/rsvp-mail-worker` and declares no
+payload so it can verify `x-reintersect-signature`, the hex HMAC-SHA256 of the raw body under
+`CALL_RSVP_INBOUND_SECRET`, before decoding `{uid, email, partstat, receivedAt}`. A missing or wrong
+signature, or a `receivedAt` more than an hour from the server clock, is `CallRsvpSignatureError`
+(401); an unreadable body is `CallRsvpPayloadError` (400); an unset secret is 503. The call id is
+the UID without `@reintersect.com`. The email matches an uncancelled invite on the call
+case-insensitively, then an invited member participant by the member's account email. An unknown
+call or attendee is `CallRsvpAttendeeNotFoundError` (404) with no write. `ACCEPTED`, `TENTATIVE`
+and `DECLINED` map to `going`, `maybe` and `declined` with source `calendar`. See
+[Call RSVP inbound mail](/operations/call-rsvp-inbound).
+
+### Recap (`CallRecap`, no middleware)
+
+`src/routes/calls/recap.ts` serves the public recap on the share app (`apps/shared`). Every
+endpoint takes either token kind: a guest's recap email token or `Call.recapShareToken`. The read
+logic lives in `@reintersect/effect/calls` (`publicRecap*.ts`) so the worker can warm the same
+cache; the handlers only rate limit and map errors.
+
+**Transcript and chat are members only.** No endpoint here, and no cache behind them, carries a
+transcript segment, a chat message, a chat reaction, a custom emoji legend, the transcript or chat
+counts, or the cited segments' start times. Nor do they name the circle (its name, emoji or slug)
+or the conversation: `call` holds the call's own title (or null) and the workspace. Guests and
+share links get the summary. Members read
+the transcript and chat in the app through Zero (`queries.callRecap.*`). There is no
+`/call-recap/:token/segments` or `/call-recap/:token/chat`; both paths answer 404.
+
+| Endpoint | Returns | Rate limit |
+| --- | --- | --- |
+| `GET /call-recap/:token` (`getCallRecap`) | The chrome: `{ call: { title, workspaceName, workspaceLogo, workspaceLogoTransformedAt, startedAt, endedAt, durationSeconds, degraded, degradedGapMinutes }, participants, viewerParticipantIds, summary }` | `recapRead`, 120 a minute per token hash |
+| `GET /call-recap/:token/events` (`getCallRecapEvents`) | `text/event-stream` of the processing status | `recapEvents`, 20 opens a minute per client address |
+| `POST /call-recap/:token/open` (`recordCallRecapOpen`) | 204 | `recap`, 30 a minute per client address |
+
+**The chrome.** No read counts an open. `readPublicRecap` resolves the token, then serves the chrome
+from Redis or builds it with Drizzle and caches it. `call` carries `workspaceLogo` and
+`workspaceLogoTransformedAt` (the organization's `logo` and `imageTransformedAt` in epoch
+milliseconds, both nullable, with the same meaning as a participant's image pair). Participants
+carry their summary handle (`m1`, `g1`) and, only when they joined, `image` and `imageTransformedAt`. The
+summary's cites stay as `s<seq>` strings with no times, so guests see no timestamps.
+`viewerParticipantIds` comes from the token, not the cached chrome. The response and the cached
+chrome are encoded and decoded with `PublicRecapResponseSchema` and `PublicRecapChromeSchema`,
+which drop any other field, so even a stale cache entry can't serve more than the summary.
+
+**Drizzle.** Every query on these paths, and the token verification behind them, is a Drizzle
+prepared statement built once in the `PublicRecapQueries` service (`calls/publicRecapQueries.ts`)
+from the shared `Drizzle` service. Each opts out of Drizzle's global Redis query cache with
+`$withCache(false)`, because that cache is only invalidated by Drizzle writes and the recap is
+revoked through Prisma and Zero. The one transcript read, the distinct speakers behind the summary
+handles, pins `transcriptVersion` to the call's current version inside the statement and returns
+participant ids only. Query failures become `PublicRecapQueryError { operation }`, logged
+without parameters (they contain the token or its hash) and answered as `DbError` (502).
+
+**The Redis cache** (`calls/publicRecapCache.ts`, keys in `calls/publicRecapKeys.ts`):
+
+| Key | Holds | TTL |
+| --- | --- | --- |
+| `recap:chrome:<callId>` | The chrome JSON, decoded with `PublicRecapChromeSchema` on read (an unreadable entry is a miss) | 2 hours |
+| `recap:token:<sha256(token)>` | `{ _tag: "guest", callId, inviteId, expiresAt, participantIds }` or `{ _tag: "share", callId }` | 2 hours, or until a guest token's expiry if sooner |
+| `recap:paths:<callId>` | Set of raw tokens whose `/call/<token>` pages the share app may have cached | 62 days, refreshed on every chrome read and email send |
+| `recap:events:<callId>` | Pub/sub channel of processing status events | none |
+
+A token is cached only after it verifies: an unknown, revoked, expired or not-ready token is never
+written. A guest token's expiry is rechecked on every cache hit. Revocation is eager: every
+invalidation source deletes the chrome and every tracked token key synchronously after its commit,
+and the `revalidate-public-recaps` job deletes them again, which clears a read that raced the
+commit. The paths set keeps raw tokens because
+revalidation needs the path; Redis is internal and nothing logs them. Its 62-day TTL outlives the
+longest guest token and the recap card's 30-day ISR entry plus the 31 days Vercel keeps an
+unrequested entry, and Vercel serves an expired ISR response once more before regenerating it. A not-ready read still tracks
+its path, so the summary landing revalidates the cached "still being written" page. Reads and
+writes of the cache are best effort: a Redis failure logs and falls back to the database.
+
+**Rate limits.** The chrome keys on the token's SHA-256, because only the share app's server calls
+it, from Vercel's outbound addresses, where a per-address bucket would be one bucket for every
+recap. The chrome is ISR-cached for two hours and revalidated on demand, so it is read once per
+render plus once per revalidation; 120 a minute absorbs a burst of 120 unfurls and opens of one
+link and sustains two a second. Keying by token drops per-address protection against guessing tokens, which
+is acceptable because both token kinds carry at least 128 bits and every guess still costs a
+request; a random guess costs at most two indexed lookups. The events stream and the open beacon
+come from the viewer's browser and stay per address.
+
+**Events.** `GET /call-recap/:token/events` accepts a token that exists and hasn't expired, even
+while the recap isn't ready. It subscribes to `recap:events:<callId>` first, then reads the
+current `processingStatus` with Drizzle and sends it, so no transition is lost between the two:
+
+```text
+event: status
+data: {"processingStatus":"summarizing"}
+
+```
+
+`processingStatus` is one of `transcribing`, `summarizing`, `ready`, `failed`, `skipped` (a
+`pending` call reads as `transcribing`). Consecutive duplicates are dropped. A `: heartbeat`
+comment goes out every 20 seconds. The server closes the stream right after `ready`, `failed` or
+`skipped`, or after 10 minutes. It is an `HttpServerResponse.stream` returned from the handler
+inside the `CallRecap` HttpApi group; the Redis subscription is scoped to the stream and released
+when the client disconnects. Each open stream holds one duplicated Redis connection, which is
+bounded by the per-address limit and the 10-minute cap; revisit with a shared subscriber if
+concurrent "still being written" viewers approach the Redis client cap. The worker's
+`revalidate-public-recaps` job is the only publisher (see the worker docs).
+
+**Opens.** `POST /call-recap/:token/open` is the one place an open is counted and the analytics
+boundary for `call_recap_opened`: the share page posts it once after hydration. A guest token's
+first open sets `CallInvite.recapOpenedAt` and captures `source: "guest"` through the call
+creator; later opens record nothing. A share token captures `source: "share"` on every open
+through the member who shared it (the call creator when that member is gone).
+
+Unknown, malformed or expired tokens and calls without a summary answer
+`CallRecapUnavailableError` (404, reason `unknown`, `expired` or `notReady`). Every `/call-recap/`
+path has its own CORS policy in `cors.ts` (`isPublicRecapPath`, `recapCors`): any origin, `GET`,
+`POST` and `OPTIONS`, the `content-type` and `last-event-id` headers, and never credentials. The
+endpoints are token-authenticated and the share app sends no cookies (`fetch` defaults and a plain
+`EventSource`), so a wildcard is safe, and Vercel preview deployments of the share app work. These
+paths also skip the platform-preview 403 that guards the internal API. In development the share app
+reaches the backend through its same-origin Vite proxy, so the internal allowlist never includes it.
+
+The member transcript (`GET /calls/:callId/transcript`) chat lines carry both the stored Tiptap
+`body` (JSON string) and its plain `text`.
+
+### Share viewer (`ShareViewer`, `AuthMiddleware`)
+
+`src/routes/shareViewer.ts` answers the share app's server about the person looking at a public
+page. Only the share app's server calls it, forwarding the viewer's Better Auth session cookie
+(`__Secure-<prefix>.session_token`, set on the parent domain by `crossSubDomainCookies`); no browser
+calls it, so it keeps the internal CORS policy. Every endpoint sits behind `AuthMiddleware`, so a
+missing or expired session is a 401 `UnauthorizedError`.
+
+| Endpoint | Returns | Rate limit |
+| --- | --- | --- |
+| `GET /share-viewer` (`getShareViewer`) | `{ userId, workspaceId }`, the session's user and active workspace (`null` without one) | None beyond the session check |
+| `GET /share-viewer/call-recap/:token` (`getShareViewerRecap`) | `{ member: true, url, circle: { name, emoji }, workspace: { name } \| null }` or `{ member: false }` | `shareViewer`, 120 a minute per token hash |
+| `GET /share-viewer/call-rsvp/:token` (`getShareViewerRsvp`) | The same shape, for a guest's invite token | `shareViewer`, per token hash |
+
+`src/routes/calls/viewerCall.ts` resolves the token to a call without saying whether it is valid.
+A recap token goes through `resolvePublicRecapEventsCall`, the event stream's resolver, which
+takes either token kind and accepts a recap that is still being written, so a member waiting on a
+summary is offered the call too; an invite token is looked up by `CallInvite.tokenHash`. An unknown,
+malformed, expired or unshared token and anyone outside the circle all get `{ member: false }`, so
+the answer never says whether a token exists.
+
+The viewer counts as a member in any of their workspaces: a `TeamMember` row for the call's circle
+that isn't `disabled`, for a `Member` of the call's workspace that isn't `deactivated` (the same
+rule as `loadCallForMember`). `url` is the in-app page: `callRecapPath` with `source=share` for a
+recap, or `callCardPath` (the conversation with `?call=<callId>`, which reveals the call's card,
+where members answer) for an invite. When the call's workspace isn't the session's active one,
+`url` goes through the dashboard's `/open/<workspaceId>/<path>` route
+(`getOpenInWorkspacePermalink`), which checks membership and switches before navigating, and
+`workspace` carries the workspace's name so the banner can say where the call lives; otherwise
+`workspace` is `null`. The share page adds its own `?segment=`, `?message=` or `?pane=` to a recap
+`url`.
+
+A `member: true` answer captures `call_share_banner_shown` (`call_id`, `surface` `recap` or
+`rsvp`, `other_workspace`) for that member; a failed capture never changes the answer.
+
+### Call mutators
+
+Three Zero server overrides carry the call gestures and reactions:
+
+- **Quotes in conversation replies and posts.** `validateQuotes`
+  (`src/mutations/server/quoteValidation.ts`) now returns `{count, callQuotes}` and dispatches a
+  `call` quote source to `validateCallQuote` (`src/mutations/server/callQuoteValidation.ts`). It
+  requires the call's circle to have the session as an active member ("Quotes must reference a call
+  you can read"), then `verifyCallQuote` reads the segments with `seq` from `fromSeq` to `toSeq` of
+  the summarised transcript version (`summaryTranscriptVersion ?? transcriptVersion`) and checks
+  that the source's `postId` is the call's, `spokenAt` is within one second of
+  `timelineOriginMs + startMs`, the first segment is `fromSeq` at `startMs` and the last is
+  `toSeq`, the segments group (`groupTranscriptSegments`) into as many turns as the quote has, each
+  bold name equals `displayNameForParticipant`, and each turn's words are a normalized substring of
+  that turn's text that starts and ends on word boundaries (`snapToWordBoundaries`). In a quote of
+  several turns the first turn must run to the end of its turn, the last must start at the start of
+  its turn, and middle turns must be whole. A mismatch is `InvalidArgumentException` ("Quoted words must match the call
+  transcript"). `comment.create` and `post.create` capture `call_quote_posted` with
+  `destination: "conversation"` per accepted call quote (`captureCallQuotesPosted`,
+  `$insert_id: quote-<messageId>-<index>`).
+- **Do it.** `ai.executePost` accepts an optional `call` window (`ExecuteCallWindowSchema`: `echoId`
+  of 1 to 200 characters, `fromMs >= 0`, `toMs > fromMs`). `requireCallDoItPost` first checks
+  through Prisma that the caller is an active member of the conversation's circle, answering
+  `ExecutePostNotFoundError` otherwise; then `requireCallDoIt`, `claimCallDoIt` and
+  `shareRunningDoIt` in `src/mutations/server/ai/executeCall.ts` check the window,
+  claim `::doit::<echoId>` so the first tap wins, and relay the `running` state after commit. See
+  [AI: Execute runs started from a call](/architecture/ai#execute-runs-started-from-a-call).
+
+### LiveKit webhook
+
+`POST /livekit/webhook` (`LiveKitWebhook` group) declares no payload for the same reason as the
+integration webhooks: `LiveKit.verifyWebhook` needs the raw body and the `Authorization` JWT. A bad
+signature is `WebhookSignatureError` (401) and an unreadable or unexpected body
+`WebhookPayloadError` (400). After verification, `deliverLiveKitEvent` claims
+`livekit:webhook:<event id>` with Redis `SET NX EX 86400`; a redelivery is accepted and ignored.
+The call is resolved by room name, and an unknown room is accepted with a span annotation.
+
+| Event | Action |
+| --- | --- |
+| `room_started` | `markCallLive` with the organizer as actor when the call is still scheduled |
+| `participant_joined` | standard participants only; a member joining a scheduled call marks it live, then `applySessionJoined` |
+| `participant_left`, `participant_connection_aborted` | `applySessionLeft` with the disconnect reason |
+| `room_finished` | `markCallEnded` with reason `roomFinished` |
+
+Every other event, track events included, is accepted and ignored. The listener's own
+`agent:<callId>` participant is not standard, so its join and leave never touch sessions or
+presence.
+
+Once the signature verifies, an event that cannot apply to the call (`AnotherCallLiveError`,
+`CallNotFoundError`) is logged and answered 200. An infrastructure failure while applying it
+(Prisma, LiveKit, or an enqueue error) deletes the dedupe key and answers `ServiceUnavailable` (503),
+so LiveKit redelivers the event.
+
+### Side effects
+
+The core reaches BullMQ through the `CallSideEffects` tag. The backend has no implementation of its
+own: it provides the worker's `CallSideEffectsLive` and `CallSchedulerLive` (exported from
+`@reintersect/background-jobs`) on `BackgroundJobs` and `Notifications` in `LayersLive`
+(`src/index.ts`) and in `effects.ts`, which also gives routes the `CallScheduling` tag. Each
+operation logs and swallows a scheduling failure so the committed lifecycle change stands.
+
+| Operation | Job |
+| --- | --- |
+| `scheduleFinalize` | `finalize-call` `{callId, attempt: 0}`, 2 minute delay, key `finalize:<callId>:0:<processingAttempt>` |
+| `scheduleCap` | `end-call-at-cap` `{callId, startedAtMs, phase: "warn"}` 10 minutes before the 4 hour cap counted from `startedAtMs`, deduplicated as `cap:<callId>:warn` |
+| `scheduleListen` | `listen-call` `{callId}`, key `listen:<callId>:<dispatchedAtMs>` with the current time, `attempts: 1`; called when the call goes live and again on every member join of a live call, so a room the listener left as empty gets one back when someone returns (the lease makes a duplicate exit at once) |
+| `notifyStarted` | `call-started` notification keyed by the call id |
+| `removeCallNotifications` | `remove-notifications` for `NotificationKeys.call(callId)` |
+
+The Zero overrides in `src/mutations/server/calls.ts` finish what the optimistic `calls.create`
+cannot: they replace the placeholder share token, insert `callInvite` rows and, for scheduled calls,
+defer the `call-scheduled` notification, the reminder 10 minutes before the start and the invite
+emails. The `calls.cancel` override is the authority for cancelling: it checks the caller with
+`loadCallForMember` and `canEndCall`, then cancels with a Prisma `updateMany` guarded by
+`status: "scheduled", startedAt: null`, and fails with `CallNotScheduledError` when a join won the
+race. The optimistic client write only updates the local view. It then defers cancellation emails
+for invites that were sent and removes the call's notifications. The `calls.reschedule` override
+replays the client move and, when `scheduleSequence` changed, defers the `moved` invite emails, the
+reminder for the new start (`scheduleCallReminder`, deduplicated per start time), the `call-moved`
+notification, `call_rescheduled` and the public page invalidation. See
+[Calls: Moving a call](/architecture/calls#moving-a-call).
 
 ## Realtime activity RPC
 

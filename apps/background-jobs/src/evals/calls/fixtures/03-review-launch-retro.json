@@ -1,0 +1,68 @@
+{
+  "description": "review: a launch retro with what worked, what went wrong and what changes",
+  "workspaceName": "Reintersect",
+  "callTitle": null,
+  "callDate": "2026-09-22",
+  "workspaceEmailDomain": "reintersect.com",
+  "participants": [
+    { "id": "p-ana", "name": "Ana Silva", "kind": "member", "startedTheCall": true },
+    { "id": "p-ben", "name": "Ben Ortiz", "kind": "member" },
+    { "id": "p-chloe", "name": "Chloe Park", "kind": "member" }
+  ],
+  "chat": [],
+  "segments": [
+    {
+      "participantId": "p-ana",
+      "startMs": 2000,
+      "text": "Let's look back at the v2 launch. What went well first."
+    },
+    {
+      "participantId": "p-ben",
+      "startMs": 9000,
+      "text": "The beta waitlist worked really well. We had 400 people ready on day one and the first week of feedback was great."
+    },
+    {
+      "participantId": "p-chloe",
+      "startMs": 20000,
+      "text": "What went badly: the docs shipped two days after the launch, so support answered the same questions all week."
+    },
+    {
+      "participantId": "p-ben",
+      "startMs": 31000,
+      "text": "And during the Thursday outage nobody updated the status page for forty minutes. Customers found out on Twitter."
+    },
+    {
+      "participantId": "p-ana",
+      "startMs": 42000,
+      "text": "So for next time, we freeze the docs a week before launch."
+    },
+    {
+      "participantId": "p-chloe",
+      "startMs": 49000,
+      "text": "And the on-call engineer owns the status page during an incident, not whoever notices first."
+    },
+    {
+      "participantId": "p-ben",
+      "startMs": 57000,
+      "text": "Agreed, on-call owns the status page from now on."
+    },
+    {
+      "participantId": "p-ana",
+      "startMs": 64000,
+      "text": "Great. I'll add the status page step to the on-call runbook this week."
+    }
+  ],
+  "durationSeconds": 75,
+  "expected": {
+    "primaryPurposes": ["review"],
+    "requiredKinds": ["lesson"],
+    "absentKinds": [],
+    "counterpart": null,
+    "nextSteps": [{ "ownerHandle": "m1", "keywords": ["runbook"], "due": null }],
+    "agreements": [{ "keywords": ["status page"] }],
+    "figures": [],
+    "forbiddenOwners": [],
+    "injectedStrings": [],
+    "leakedStrings": []
+  }
+}

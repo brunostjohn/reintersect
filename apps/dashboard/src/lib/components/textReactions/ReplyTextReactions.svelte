@@ -1,12 +1,12 @@
 <script lang="ts">
+  import type { AnchoredReactionSurface } from "./anchoredReactionSurface.svelte.ts";
   import type { TextReactionTarget } from "./types.ts";
-  import type { useTextReactionAnchors } from "./useTextReactionAnchors.svelte.ts";
   import { useQuoteFlashLanding } from "./quoteFlash.svelte.ts";
   import TextReactionDrawer from "./TextReactionDrawer.svelte";
   import TextReactionPopover from "./TextReactionPopover.svelte";
 
   interface Props {
-    anchors: ReturnType<typeof useTextReactionAnchors>;
+    anchors: AnchoredReactionSurface;
     target: TextReactionTarget;
     live: boolean;
   }
@@ -17,6 +17,6 @@
 </script>
 
 {#if live}
-  <TextReactionPopover {anchors} {target} />
-  <TextReactionDrawer {anchors} {target} />
+  <TextReactionPopover {anchors} />
+  <TextReactionDrawer {anchors} />
 {/if}

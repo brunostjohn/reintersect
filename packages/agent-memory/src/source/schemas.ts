@@ -55,6 +55,7 @@ export const MemoryPersonSourceSchema = Schema.Struct({
   handle: MemoryHandleSchema,
   name: DisplayNameSchema,
   isOwner: Schema.Boolean,
+  external: Schema.optional(Schema.Boolean),
 });
 
 export const MemoryPersonProfileSourceSchema = Schema.Struct({
@@ -193,6 +194,14 @@ export const MemoryMessageIdentitySchema = Schema.Union(
     postId: MemoryIdentifierSchema,
     replyId: MemoryIdentifierSchema,
     ...linkedRecordsField,
+  }),
+  Schema.Struct({
+    ...messageIdentityFields,
+    kind: Schema.Literal("call"),
+    callId: MemoryIdentifierSchema,
+    postId: MemoryIdentifierSchema,
+    transcriptVersion: Schema.Int,
+    segment: Schema.Struct({ id: MemoryIdentifierSchema, seq: Schema.Int, startMs: Schema.Int }),
   }),
   Schema.Struct({
     ...messageIdentityFields,

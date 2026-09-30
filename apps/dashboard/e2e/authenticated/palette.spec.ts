@@ -109,7 +109,7 @@ test("A palette pick opens the conversation and the next open starts fresh", asy
       palette.getByRole("radio", { name: "Conversations", exact: true }),
     ).toHaveAttribute("aria-checked", "true");
     await search.press("Shift+Tab");
-    await expect(palette.getByRole("radio", { name: "Everything", exact: true })).toHaveAttribute(
+    await expect(palette.getByRole("radio", { name: "All", exact: true })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -122,7 +122,7 @@ test("A palette pick opens the conversation and the next open starts fresh", asy
 
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await expect(search).toHaveValue("");
-    await expect(palette.getByRole("radio", { name: "Everything", exact: true })).toHaveAttribute(
+    await expect(palette.getByRole("radio", { name: "All", exact: true })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -140,7 +140,7 @@ test("Native editing keys select query text without changing the search filter",
   await page.locator("body").press("ControlOrMeta+K");
   const palette = page.getByRole("dialog", { name: "Search" });
   const search = palette.getByPlaceholder("Search or ask a question…");
-  const everything = palette.getByRole("radio", { name: "Everything", exact: true });
+  const everything = palette.getByRole("radio", { name: "All", exact: true });
   const selectedText = () =>
     search.evaluate((input: HTMLInputElement) =>
       input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0),

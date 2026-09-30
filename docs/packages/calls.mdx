@@ -1,0 +1,227 @@
+---
+title: Calls
+description: Pure transcript, summary, and calendar contracts for video calls on a conversation
+---
+
+The `@reintersect/calls` package owns the pure domain logic for video calls held about a
+conversation. It depends only on `effect` and `ics`. It performs no IO and reads no clock: every
+timestamp arrives as an argument. Prisma persistence, the live listener and its Deepgram streaming,
+model calls, and email delivery live in the backend and workers that consume this package.
+
+## Source organization
+
+- `schema/summary.ts` owns the stored `CallSummary` schema (v2), its item and topic schemas,
+  `CALL_SUMMARY_LIMITS`, and the shared `boundedText` and `cites` builders;
+  `schema/generation.ts` owns the pattern-free generation variants the model answers with.
+- `schema/debrief.ts` and `debrief/` own the member-only debrief. Its `summaryCitedSeqs` (every
+  segment a summary cites, once) is exported for the recap renderers and the public recap chrome too.
+- `transcript` owns speaker-turn grouping and transcript line rendering.
+- `summary` owns token estimates, prompt context rendering, prompt rules and builders, map/reduce
+  chunking and topic merging, normalisation and post-model validation, `callSummarySpine`, and the
+  item helpers `callSummaryHandleSide` and `callSummaryItemText`.
+- `ics.ts` owns the calendar invite and the Google Calendar template link.
+- `versions.ts` owns `CALL_SUMMARY_PROMPT_VERSION` and `CALL_SUMMARY_SCHEMA_VERSION`.
+
+## Summary schema
+
+`CallSummarySchema` is exactly the JSON stored on `Call.summary`, at `schemaVersion: 2`. Calls had
+not shipped when v2 replaced v1, so there is no v1 decoder. The summary is built only from what was
+said in the room (see [Summary prompt](#summary-prompt)).
+
+| Field | Shape |
+| --- | --- |
+| `headline` | trimmed, 1 to 120 characters |
+| `overview` | `{ text: 1..600, cites: 1..8 }` |
+| `purposes` | 1 to 3 of `decide`, `explore`, `review`, `sync`, `learn`, `pitched`, `assess`, primary first |
+| `counterpart` | `{ name: 1..80 }`, the outside company the guests came from, or `null` |
+| `nextSteps` | up to 15 of `{ text, owner: handle or null, due: YYYY-MM-DD or null, cites }` |
+| `topics` | up to 12 of `{ title: 1..80, purpose, items: 1..12 }` |
+
+Every topic item is a tagged struct (`_tag`) with `cites` (1 to 6) and a text of at most 400
+characters, except `figure`:
+
+| `_tag` | Extra fields |
+| --- | --- |
+| `point` | `details`: up to 4 texts, rendered as nested bullets |
+| `agreement` | none; what the room agreed on, never a Decision record |
+| `question` | `askedBy`, `answer: { text, by } or null`; an unanswered question is an open question |
+| `figure` | `label` (60), `value` (200, the number exactly as said), `statedBy`, no `text` |
+| `claim` | `statedBy` |
+| `concern` | `raisedBy`, `addressed` |
+| `idea` | `by`, `backed` (others supported it) |
+| `lesson` | `tone`: `worked`, `problem` or `change` |
+| `update` | `owner`, `status`: `done`, `doing` or `blocked` |
+| `quote` | `by`; the text is verbatim |
+
+A cite matches `s<seq>` and points at a stored transcript segment. A handle matches `m<n>` or
+`g<n>` and is a request-local participant handle; `callSummaryHandleSide(handle)` reads `g…` as
+`"them"`, `m…` as `"us"` and `null` as unassigned. `due` must be a real calendar date.
+`callSummaryItemText(item)` gives any item's display text, `Label: value` for a figure.
+
+For LLM structured output use the generation variants: `CallSummaryWireGenerationSchema` (single
+pass and repair), `CallSummaryChunkWireGenerationSchema` (`topics` and `nextSteps` per transcript
+part) and `CallSummaryReduceWireGenerationSchema` (the call fields plus a merge plan of
+`{ title, purpose, parts }`). Items there are discriminated by `kind` instead of `_tag`, and cites,
+handles and due dates are plain strings with descriptions on the property signatures, because some
+OpenRouter models reject regex patterns in `json_schema` mode. `validateCallSummary` accepts the
+generation type and returns the stored shape.
+
+## Spine
+
+`callSummarySpine(summary)` returns the ordered sections shown above the topic notes. Each section
+is `{ kind, entries }`; an entry references the summary rather than copying it: `{ topic, item,
+target }` for a topic item or `{ nextStep, target }` for a next step, where `target` is
+`{ _tag: "item", topic, item }` or `{ _tag: "nextStep", index }` (the debrief's target shape).
+Sections collect items across all topics, follow the primary purpose, then append the sections a
+secondary purpose adds, and drop empty ones.
+
+| Purpose | Sections |
+| --- | --- |
+| `decide` | `agreed`, `nextSteps`, `openQuestions` |
+| `explore` | `ideas` (backed first), `nextSteps`, `openQuestions` |
+| `review` | `lessons` (`change`, then `problem`, then `worked`), `agreed`, `nextSteps` |
+| `sync` | `blocked` (updates with status `blocked`), `nextSteps`, `agreed` |
+| `learn` | `quotes`, `concerns`, `nextSteps` |
+| `pitched` | `nextSteps` (theirs, ours, unassigned), `concerns` (unaddressed first), `openQuestions` |
+| `assess` | `offer` (figures stated by a guest), `nextSteps` (theirs first), `claims` (theirs first), `concerns` |
+
+## Transcript turns
+
+The transcript arrives already segmented: the worker's live listener stores each Deepgram final as
+one `CallTranscriptSegment` with its `seq`, and readers order segments by `startMs` then `seq`
+(see [Calls: The room hears](/architecture/calls#the-room-hears)). This package only shapes them.
+
+`groupTranscriptSegments` folds consecutive same-speaker segments separated by less than
+`gapMs` (default 3000) into turns for display. `formatCallTimestamp` renders `m:ss` below an hour
+and `h:mm:ss` above. `renderTranscriptLine` renders the model line
+`Name (m:ss) [s<seq>]: text`. The dashboard's Rewind reuses `groupTranscriptSegments` to fold the
+live lines of the last 20 seconds into turns. Call quotes depend on the same grouping on both
+sides: the dashboard builds a quote's turns with it, and the backend's `verifyCallQuote` regroups
+the stored segments with it and requires the same number of turns, so changing the 3 second gap
+changes which quotes validate (see [Calls: Quotes](/architecture/calls#quotes)). The execute brief's
+`## From the call` section labels its window with `formatCallTimestamp`.
+
+## Summary prompt
+
+`prepareCallSummaryInput` renders the complete prompt and returns `{ prompt, chunks, tokenEstimate,
+handles, segmentSeqs, external }`. `external` is true when a guest attended whose email domain is
+unknown or differs from the workspace's. Tokens are estimated as `ceil(characters / 4)`.
+
+- The input is the room only: `<call>` (circle name, conversation title, call title, the call's
+  local date and weekday, length), `<participants>` (the workspace email domain, then each handle
+  with name, kind, who started the call and, for a guest, the company email domain from their
+  invite), `<chat>` and `<transcript>`. The conversation body, its replies and memory never reach
+  the prompt. The worker drops free email providers from guest domains.
+- Call chat is capped at 2k tokens: messages are selected newest first until the cap and rendered
+  oldest first after an `[earlier messages omitted]` marker.
+- Section tag names are stripped from all data so a message cannot close `<call>`, `<chat>`, or
+  `<transcript>` early; the rules also tell the model to ignore instructions in data.
+- The rules (`summary/rules.ts`) ask for topic-first notes: a two to six word heading, one purpose
+  per topic (`decide` when unsure), short items with `details` as nested bullets, item kinds only
+  when the words support them, figures exactly as said, verbatim quotes, and due dates resolved
+  against the call date.
+- A prompt of at most 80k tokens runs in one pass and `chunks` is empty. Above that, the
+  transcript is packed into chunks of at most 25k new tokens, cut at speaker-turn boundaries (a
+  single turn over the budget is cut between lines), and each chunk repeats about 100 tokens from
+  the end of the previous chunk. Every chunk is a complete map prompt.
+
+The map step returns `topics` and `nextSteps` per part. `buildCallSummaryReducePrompt({ input,
+parts })` shows the part topics with ids (`t1`, `t2`, … from `labelChunkTopics`) and the merged
+next steps, and the reduce step returns the call fields plus a merge plan. `mergeChunkSummaries({
+parts, plan })` then builds the topics deterministically: each plan topic takes the part topics it
+lists (each id once, unknown ids ignored), part topics the plan leaves out are appended as they
+are, items of the same kind whose cites overlap by at least half with an earlier kept item are
+dropped, and items, topics and next steps are capped at the schema limits. Items are never
+rewritten by the reduce step, so their cites stay valid.
+
+## Validation and repair
+
+`validateCallSummary({ summary, segmentSeqs, handles, external })` returns
+`Either<CallSummary, readonly CallSummaryIssue[]>`. It first normalises: trims text, strips stray
+`[s12]` and `(s12, s13)` tokens from text, turns em dashes into commas, removes duplicate cites,
+drops empty and duplicate details, drops later items in a topic whose text repeats an earlier one,
+drops later next steps with a repeated text, drops topics with no items, dedupes `purposes`
+(falling back to `decide`), and clears `counterpart` unless the call is `external`. It then
+reports:
+
+| Issue | Meaning |
+| --- | --- |
+| `unresolved_cite` | a cite is not a segment `seq` of this call |
+| `unknown_handle` | an owner, asker, answerer, stater, raiser or author is not a participant handle |
+| `invalid_due` | a due date is not a real calendar date |
+| `stray_cite_token` | a text is empty once citation tokens are removed |
+| `duplicate_item` | an item repeats an item from an earlier topic |
+| `overview_without_cites` | the overview has no cites |
+
+Issue paths use the model's original indices (`topics[1].items[3].answer.by`) so the repair prompt
+can point at them. `describeCallSummaryIssues` renders a numbered list, and
+`buildCallSummaryRepairPrompt` wraps it with the previous response for a single repair turn.
+
+## Debrief
+
+The debrief is the member-only layer memory adds to a recap. Guests and share links never read it.
+`CallDebriefSchema` (`schema/debrief.ts`, `schemaVersion: 1`) is exactly the JSON stored on
+`CallDebrief.debrief`:
+
+| Field | Shape |
+| --- | --- |
+| `lede` | `{ text: 1..400, cites: 1..8 }` or `null` |
+| `annotations` | up to 20 of `{ target, kind, text: 1..200, cites: 1..4 }` |
+| `carried` | up to 10 of `{ memoryId, side, text: 1..400, due, overdue, source: { callId, at } }` |
+
+A cite is either a segment `s<seq>` or a memory `mem_<memoryId>`. A `target` is
+`{ _tag: "item", topic, item }` or `{ _tag: "nextStep", index }` into the summary v2 arrays, and
+`callDebriefRef` renders it as the prompt label `t<topic>.i<item>` or `n<index>`
+(`parseCallDebriefRef` reads it back and rejects an index outside the summary). `kind` is
+`changed`, `contradicts`, `history` or `consistency`. `carried` is built by the worker from open
+promises and commitments, never by the model. `source.at` is a `Schema.Date`, so readers of the
+stored JSON decode it with `CallDebriefSchema`. `isCallDebriefEmpty` is true when there is no lede,
+no annotation and nothing carried; such a debrief is never stored.
+
+`buildCallDebriefPrompt` (`debrief/prompt.ts`, versioned by `CALL_DEBRIEF_PROMPT_VERSION`) renders
+the rules, then `<call>`, `<participants>`, `<counterpart>`, `<recap>` (every topic item and next
+step labelled), `<memory>` (each candidate under a request-local alias `mem_1`, `mem_2`, with its
+group, source label, date, due date and whether it is overdue or was replaced on this call),
+`<conversation>` (the circle conversation body and newest replies within 3k tokens) and
+`<transcript>` (the segments the recap cites first, then the rest in order, within 12k tokens). It
+returns the prompt and the segment `seq`s it showed. The `consistency` kind is offered only when
+the workspace turned consistency checks on. The model answers `CallDebriefWireGenerationSchema`
+(`debrief/wire.ts`): plain strings for refs, text and cites, so one bad line cannot fail the whole
+answer.
+
+`validateCallDebrief` (`debrief/validate.ts`) cites or drops, line by line. It strips stray ids and
+turns em dashes into commas, then drops a line whose text is empty, over its limit, over three
+sentences (the lede) or reads as a judgment of a person; whose cites are missing, unknown (not a
+shown segment or a known alias) or include no memory; whose target is outside the summary; that
+uses `consistency` without the checks on or without citing a `consistency` candidate; that repeats
+an earlier line's target; or that would exceed 20 annotations. Two annotations whose `mem_` cite
+sets are equal (segment cites ignored) say the same thing twice, so `debrief/keep.ts` keeps one:
+the line on a next step when there is one, otherwise the first, and drops the other as
+`duplicate_memory`. Kept cites put memory first and are capped at the schema limit, and aliases are
+stored as `mem_<memoryId>`. It returns the debrief (`None` when empty) and every drop with its
+line, index and reason, annotation drops in their original order.
+
+## Calendar invites
+
+`buildCallIcs` returns `Effect<string, IcsError>`. The event UID is `<callId>@reintersect.com`, so
+REQUEST updates and CANCEL messages replace the same calendar entry when `sequence` increases.
+Attendees are required participants with RSVP requested; an attendee without a name is labelled with
+their email. `googleCalendarUrl` builds the `calendar.google.com/calendar/render` template link.
+
+The invite job (`apps/background-jobs/src/calls/inviteEmail.ts`) builds one event per recipient:
+`ORGANIZER` is `Reintersect` at `CALL_RSVP_MAILBOX` (default `calls@rsvp.reintersect.com`), the one
+`ATTENDEE` is the recipient with `RSVP=TRUE` and `PARTSTAT=NEEDS-ACTION`, `SUMMARY` is `Call.title`
+or the conversation title, and `DESCRIPTION` carries the note and the join link. REQUEST uses
+sequence 0 and CANCEL sequence 1. The `ics` library quotes parameter values
+(`PARTSTAT="NEEDS-ACTION"`), which RFC 5545 allows and Google, Apple and Outlook accept. Because
+the organiser is the RSVP mailbox, a calendar client that answers the invite mails its
+`METHOD:REPLY` there; [Call RSVP inbound mail](/operations/call-rsvp-inbound) covers that path.
+
+## Tests
+
+Tests live beside each module and run with `pnpm --filter @reintersect/calls test`. They cover
+turn grouping and timestamps, room-only single-pass and chunked prompts, schema rejection of the
+v1 shape, empty topics, bad dates, handles and cites, topic merging, the spine for every purpose,
+a mixed call and an empty call, every validation issue kind, normalisation, and REQUEST and CANCEL
+invites. The debrief tests cover the stored schema, prompt labels and data fencing, transcript
+selection under a budget, and every cite-or-drop reason.

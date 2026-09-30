@@ -5,6 +5,13 @@ description: "Reference for apps/dashboard: SvelteKit shell, Zero, auth, shared 
 
 `apps/dashboard` is the primary authenticated web app. It is built as a SvelteKit static SPA with `adapter-static` and `fallback: "index.html"`.
 
+Nothing on the dashboard origin is meant for search engines or AI crawlers. `static/robots.txt`
+disallows every path for every agent, `src/app.html` carries
+`<meta name="robots" content="noindex, nofollow, noarchive">`, and the first `vercel.json` route
+adds `X-Robots-Tag: noindex, nofollow, noarchive` to every response with `continue: true`. That
+header is a route rather than a `headers` entry because Vercel refuses `headers` beside legacy
+`routes`. Public call recaps live on the separate share app instead.
+
 ## Key files
 
 | Path | Purpose |
@@ -503,15 +510,33 @@ see
 ## Main routes
 
 - `/` authenticated home.
+- `/open/[workspaceId]/[...target]` opens an in-app page in a given workspace. Links from outside
+  the dashboard use it when the page may belong to a workspace other than the active one, such as
+  the share page's member banner (`getOpenInWorkspacePermalink` in `@reintersect/effect/schema`).
+  `openInWorkspaceIntent` (`$lib/components/openInWorkspace/openInWorkspace.ts`) accepts only a
+  target that `parsePermalinkPath` recognises, keeping the link's query and hash, so the route
+  can't be turned into an open redirect. When the workspace isn't the active one, `openInWorkspace`
+  first checks it against `auth.organization.list()` and never calls `setActive` for a workspace
+  the user doesn't belong to (Better Auth clears the active organization on a refused switch). Then
+  `activateWorkspace` (`activateWorkspace.ts`, the same switch `/open-notification` uses: `setActive`
+  and a refetch of `authContext`) switches, and the route replaces itself with the target. An
+  unknown target goes home; a workspace the user isn't in, or a failed switch, goes home with a
+  toast. The circle page itself still enforces circle access through Zero.
 - `/circles/[slug]` circle feed. Behind `memoryExtras` the catch-up strip
   (`$lib/components/teams/catchUp`) sits above the feed. A returning member reads
   `memories.sinceLastLook` under "Since you last looked"; a member whose `lastLookActivityId` is
   `null` is on a first visit and reads `memories.circleCore` under "What this circle has settled",
   the same three groups with each group preferring its newest `core` memory. The core query reads
   the newest 30 rows, so a very old core fact in a busy circle can fall outside it. The first visit
-  captures `circle_core_facts_shown` instead of `circle_catch_up_shown`. The heading row carries a
+  captures `circle_core_facts_shown` instead of `circle_catch_up_shown`. A line whose newest
+  provenance is a call links to the member recap at the cited segment
+  (`callRecapSegmentHref`, `source=citation`) and carries a muted `MemorySourceMeta` line with the
+  phone glyph and `callSourceLabel` (`Call · <call title or conversation title> · m:ss`); every
+  other line links to its conversation. Opening a line captures `circle_catch_up_clicked` with
+  `source: "call"` or `"conversation"`. The heading row carries a
   dismiss button. It stores a fingerprint of the current lines, `kind:sourceId` per line joined
-  with `|`, where `sourceId` is the line's decision id, else its post id, else the memory id, under
+  with `|`, where `sourceId` is `call:<callId>:<seq>` for a call line, else the line's decision id,
+  else its post id, else the memory id, under
   `reintersect::preferences::dismissed-catch-up::<userId>` (`dismissedCatchUp.svelte.ts`, one entry
   per circle, newest 100 circles). The strip stays hidden while the fingerprint matches, so a
   retitled decision does not bring it back while a new decision or post does. A storage read or
@@ -622,7 +647,9 @@ see
   `ReplyHint` (`postView/hints`) renders the private "From memory" note
   under a reply when `queries.posts.replyHint({ postId, replyId })` returns an `answered` row: the
   answer, compact decision and memory citation rows decoded with `PostReplyHintCitationsSchema`,
-  and a dismiss that is stored per user in local storage (newest 200 replies). It sits in the reply
+  and a dismiss that is stored per user in local storage (newest 200 replies). A memory citation
+  whose permalink is a call recap shows its meta through `MemorySourceMeta` with the phone glyph.
+  It sits in the reply
   tray's tonal family rather than on the page ground: an outline with a muted answer band over an
   open sources shelf, one shade up from the tray in dark and one down in light, with the label and
   the citation meta on a foreground tint so they clear the contrast floor on that surface. The hint
@@ -631,6 +658,9 @@ see
   the virtualized row's `interactive.ready` gate, so a hint on a row the reader scrolls straight to
   renders on first paint instead of after the row settles. It captures `post_hint_shown`,
   `post_hint_clicked` and `post_hint_dismissed`.
+- `/circles/[slug]/conversation/[id]/call/[callId]` member call page; `/call/[token]` guest call
+  page; `/circles/[slug]/conversation/[id]/call/[callId]/summary` member recap. The public guest recap
+  lives in `apps/shared` (`https://shared.reintersect.com/call/<token>`). See [Calls](#calls).
 - Post composer (`$lib/components/composer`). Behind `memoryExtras`, `useBeforePost` builds a query
   from the draft title plus the first 300 characters of the body, and once it has six words and
   700 ms of idle typing it calls `POST /search/settled`. `BeforePostStrip` then shows up to three
@@ -640,7 +670,10 @@ see
   `SettledDecisionRow`: a gavel, the title, and the resolver and resolve date on the right, opening
   the decision's post on click and showing the decision hover card on desktop hover through
   `useDecisionRevision`. An owner row carries the member's avatar, name and the fact behind the
-  suggestion. Dismissing a section captures `before_post_dismissed` with `section`, and dismissing
+  suggestion. A settled memory from a call (an agreement the call's mirror wrote) arrives as a
+  `kind: "call"` citation and renders as `SettledCallDecisionRow`: a phone glyph, the text, "On a call" and the date from a
+  `@md` container width, opening the recap at the cited segment, with a 700 ms hover card on
+  desktop quoting what was said and the call's source label. Dismissing a section captures `before_post_dismissed` with `section`, and dismissing
   the last visible section dismisses the strip for that draft. Both hint strips share one region
   under the editors, capped at a third of the viewport and scrolling within itself, with the settled
   sections above the similar conversations, so the editor and the Post button stay reachable. A 204
@@ -706,6 +739,19 @@ see
   `workspaceConnectorImports` Zero queries: importing with a running count, the finished count, or a
   short failure reason. A free-plan workspace still imports, capped at 30 days; the upgrade nudge
   lives on the select rather than on the progress line.
+- `/settings/workspace/calls` (`WorkspaceCallsSettings` in `settings/parts/calls`) holds the two
+  workspace call switches: "Email the recap to guests" (`callRecapEmailsToGuests`, off by default;
+  while off, the member recap's footer row and send dialog, `RecapSendToGuestsRow` and
+  `RecapSendToGuestsDialog` from `useRecapGuestSend`, let any member send it) and "Flag when
+  your team tells companies different things" (`callConsistencyChecks`). The Calls nav entry sits
+  after Emoji and shows to every member while the `calls` flag is on (`useCallsFlag`); the page
+  waits for the flag and says calls aren't available when it is off. It reads the organization
+  row through `queries.orgs.current()` and writes through `mutators.org.setCallSetting`, keyed per
+  setting so only the switch being saved disables. Admins and owners get live switches; everyone
+  else sees the same rows with disabled switches and a note that only admins and owners can
+  change them. The server override enforces the same rule and captures
+  `workspace_calls_settings_changed`. `CallSettingsList` is the presentational half, with stories
+  for each state.
 - `/settings/circle/[slug]` (`CircleSettingsOverview`) is open to every circle member, and the
   settings sidebar's "Your circles" group lists every circle the viewer belongs to (sorted by name,
   from `useManagedCircles`). The `[slug]` layout lets role `member` reach the overview, `/emoji`,
@@ -968,7 +1014,7 @@ The engine lives in `$lib/search` (`createPaletteEngine`) and moves through four
 | --- | --- |
 | `idle` | Empty query: recent picks from the `searches` query (surface `palette`), top actions, and the Ask row. |
 | `instant` | Zero rows (title matches for conversations, decisions, and agent chats; people and circles from already-synced lists) plus matching actions. People and circles match on every keystroke; the three title queries use the same 80 ms debounce as the keyword pass, a 5 s `ttl` so abandoned prefixes do not stay synced, and only run for 2 to 100 characters (`SEARCH_TERM_MAX_LENGTH`, the Zero schema cap), so a pasted question still reaches Meilisearch and the Ask row. |
-| `keyword` | Meilisearch keyword hits overlaid on the Zero rows. Everything and Conversations also federate the `comments` index (weight 0.9), so a reply that matches shows as a reply row (excerpt, author, circle, and post title) that opens the conversation at that reply through the reply permalink hash. Agent chats federate the `agentConversations` index (titles and summaries) behind `memoryExtras`, deduplicated by `resultKey` against the Zero title matches, so a chat that both sources return renders once with the Meilisearch summary as its second line; Everything never federates that index, because its Zero title matches already cover agent chats. |
+| `keyword` | Meilisearch keyword hits overlaid on the Zero rows. Everything and Conversations also federate the `comments` index (weight 0.9), so a reply that matches shows as a reply row (excerpt, author, circle, and post title) that opens the conversation at that reply through the reply permalink hash. The agent chats category (id `agentChats`, its chip named with the agent noun) federates the `agentConversations` index (titles and summaries) behind `memoryExtras`, deduplicated by `resultKey` against the Zero title matches, so a chat that both sources return renders once with the Meilisearch summary as its second line; Everything never federates that index, because its Zero title matches already cover agent chats. Everything and Calls federate the `calls` index behind the `calls` flag (searched on `text`, weight 0.9), which holds every call document: the call itself, its summary items, its transcript turns and its chat messages. Everything asks for `distinct: "callId"`, so it keeps one moment per call; Calls shows every match. `toCallHit` (`search/callHits.ts`) turns a `kind: "call"` hit into a `call` result rendered by `palette/CallRow.svelte` (a phone icon, the call title, then `Call in <circle>`, the start date and the excerpt) and a turn, chat or summary hit into a `callTurn` result whose `moment` is that turn, message or summary item; `palette/CallTurnRow.svelte` renders it: an audio-lines icon and the speaker for a turn (the agent noun when the document names no speaker), a message icon and the author for a chat message with "Call chat" in the context line, or the summary item's kind (Summary, Next step, Note, Agreed, Question, Figure, Claim, Concern, Idea, Lesson, Update or Quote) with its own icon (a handshake for Agreed), each followed by the matched words with their highlights, then the call title, the circle and the time. |
 | `hybrid` | Hybrid hits replace keyword scores. Local stacks stop at `keyword`. |
 
 Each phase improves the same list in place and nothing blanks: while a new keyword or hybrid pass is
@@ -1002,7 +1048,10 @@ bare question mark never asks. A 204 from `Search.searchAnswer` renders nothing 
 renders the card with one Try again button, and nothing is drawn while the first answer is being
 written. Citations render as source rows, except a decision citation, which renders the published
 decision card and is left out when the member cannot read that conversation, and a `link` citation,
-which renders the compact `ReferenceChip` with the citation's title and site as its fallback. Clicking any citation
+which renders the compact `ReferenceChip` with the citation's title and site as its fallback. A call
+citation (a memory citation whose `sourceKind` is `call`, or whose permalink is a recap when the kind
+is absent, and a conversation citation with `conversationKind: "call"`) takes the phone glyph, and a
+call passage also shows a secondary "Call" pill before its date instead of "Conversation". Clicking any citation
 closes the palette (`dialogHandoff.settle()` then `paletteState.close()`) and follows the permalink.
 
 Keys: Enter opens the highlighted row, Tab and Shift+Tab cycle categories, `Mod+Enter` hands the
@@ -1011,11 +1060,19 @@ query to the agent, `Mod+K` and Escape close. Selecting a row records it with
 pick is in flight is ignored, and an Ask that cannot load the model list shows a toast. That record
 feeds recents and frecency. Decisions record `type: "decision"` with their conversation id (and the
 decision id when known), so posts-index and decisions-index picks share one `decision:<post id>` key.
-A file records the conversation it lives in, and a recent file row links to that conversation through
+A call opens its recap with `source=search`, a call turn opens the recap transcript at that turn (`source=search&segment=<seq>&pane=transcript`, `callRecapTranscriptHref`), a summary item opens the summary at the segment it cites (`source=search&segment=<seq>`, `callRecapSegmentHref`), and a call chat message opens the recap chat at the message (`source=search&pane=chat&message=<id>`, `callRecapMessageHref`); both record `type: "post"` with the call's conversation, so their recent is that conversation; calls are never offered as mentions. A file records the conversation it lives in, and a recent file row links to that conversation through
 the recorded post's circle, or to the agent chat for an attachment; a file with neither is left out of
 recents. The `searches` query only hydrates a recorded post in an accessible circle and a recorded file
 that is the member's own non-agent upload or an attachment in an accessible agent chat. Mentions read
 the relation-free `searchHistory` query for frecency.
+
+The Calls category (`calls`, kinds `["call", "callTurn"]`, index `calls`, between Files and Links)
+lists whole calls and every turn, chat message and summary item that matched; Everything shows the
+best moment of each call. The tab and the index are gated on the `calls` flag alone, never on
+`agents` or `memoryExtras`. An empty Calls search reads
+`No calls match “<query>”.` followed by the usual hint, and the tab reports `filter: "calls"` on
+`search_performed` and `empty_state_shown` and `palette_category: "calls"` on
+`search_palette_opened`.
 
 The Links category (`links`, kinds `["link"]`, index `links`, also in Everything) lists pages people
 shared. `LinkRow` shows a 32 px thumbnail from the hit's `thumbnailUrl` (present only in production), else
@@ -1040,7 +1097,7 @@ The mention menu shares the palette's in-memory matcher: `TipTapContextProvider`
 adapter an `instant` function (`createMentionInstant`) that returns synced people and circles
 synchronously on every tab, while `createMentionSearch` still merges posts from Meilisearch and
 replaces the list when it resolves. Changing the tab type filter clears rows of the previous type. When Meilisearch fails the palette keeps its Zero rows and shows a notice row. When the
-`agents` flag is off there is no Ask row and no agent-chat category; when no model is connected the
+`agents` flag is off there is no Ask row and no agent chats category; calls keep their own Calls category; when no model is connected the
 Ask row is disabled with a hint pointing at agent settings.
 
 ## Sidebar offscreen activity
@@ -1258,8 +1315,11 @@ the reference landed in, and the paste menu's `method` when there was one;
 Web and Reintersect references ride the same adapter. Their `scopeKey` is only the workspace, the
 member, and the provider, since no connection stands behind them. `appOrigins` is the dashboard
 origin plus `https://app.reintersect.com`, and `parseAppUrl` runs `parseReintersectReferenceUrl`
-over them, so a pasted or hovered conversation, decision (`#decision-<id>`), or agent chat url
-becomes a Reintersect reference instead of a mention. A web `resolve` can come back
+over them, so a pasted or hovered conversation, decision (`#decision-<id>`), agent chat or call url
+becomes a Reintersect reference instead of a mention (`src/lib/externalReferences/origins.ts` holds
+both origin lists). `shareOrigins` is the share app origin plus `https://shared.reintersect.com`, and
+`resolveCallShare(url)` asks `ResolveCallShareLink` which call a recap share link names, so a pasted
+share link can land as that call's chip or block. A web `resolve` can come back
 `ExternalReferenceRateLimited` from the per-member hover budget, which the provider cooldown records
 like any other.
 
@@ -1601,7 +1661,7 @@ Current event groups:
 | Search | `search_performed` (`filter`, `query_length`, `result_count`, `search_mode`, `search_surface`), `empty_state_shown` (`kind: "search_results"`) | A palette query settles in its final mode (`hybrid`, or `keyword` when hybrid is unavailable) for a second; the empty-state event follows when it has no content results. Each workspace, filter, and query is counted once per app session. The agent conversation list captures the same event with `search_surface: "agent_conversations"`. |
 | Search palette | `search_palette_opened` (`entrypoint: "keyboard_shortcut" \| "sidebar" \| "top_bar" \| "app_shortcut"`, `palette_category`) | The palette opens. |
 | Search agent hand-off | `search_agent_asked` (`query_length`, `question_detected`, `search_mode`) | The Ask row or `Mod+Enter` starts an agent conversation from the palette. |
-| Search answer | `search_answer_shown` (`query_length`, `search_surface`, `citation_count`, `memory_citation_count`, `conversation_citation_count`, `link_citation_count`, `latency_ms`, `model_provider`, `prompt_version`), `search_answer_clicked` (`citation_kind`, `position`, `query_length`, `search_surface`) | The palette answer card settles with an answer, once per query; the click event fires when a member opens a citation. Both carry `search_surface: "palette"`. |
+| Search answer | `search_answer_shown` (`query_length`, `search_surface`, `citation_count`, `memory_citation_count`, `conversation_citation_count`, `call_citation_count`, `link_citation_count`, `latency_ms`, `model_provider`, `prompt_version`), `search_answer_clicked` (`citation_kind`: `memory`, `conversation`, `decision`, `call`, or `link`, `position`, `query_length`, `search_surface`) | The palette answer card settles with an answer, once per query; the click event fires when a member opens a citation. Both carry `search_surface: "palette"`. |
 | References | `external_reference_inserted` (`provider`, `source`, `display: "link" \| "chip" \| "block"`, optional `method: "keyboard" \| "pointer" \| "escape" \| "outside" \| "typed_through"`), `reference_display_changed` (`provider`, `from`, `to`), `reference_preview_opened` (`provider`, `opened_from: "chip" \| "link_mark" \| "cite" \| "web_search" \| "ledger" \| "answer"`) | A reference lands in a composer in its chosen display, a member switches a reference between link, chip and block, or opens its preview. `provider` is one of `github`, `linear`, `granola`, `web` or `reintersect`; no event carries a URL or title. |
 | Empty states | `empty_state_shown` (`kind: "circles_sidebar" \| "message_board" \| "search_results" \| "app_streams" \| "app_stream_conversations"`; `is_admin` on `app_streams`) | A primary empty state mounts. `app_streams` is the Apps page with no streams; `app_stream_conversations` is an empty conversation list. |
 | App streams | `app_streams_opened` (`target_circle_id`, `stream_count`, `subscribed_count`, `unseen_count`) | The Apps page settles its unseen counts, once per circle per app session. |
@@ -1619,6 +1679,576 @@ Current event groups:
 | Errors | `error_boundary_shown` | The app `ErrorBoundary` mounts; it also reports the error to Sentry with `errorBoundary` context. |
 
 Use `$set_once` to set first-seen person properties without overwriting them on later events. See [Observability](/operations/observability) for PostHog proxy and Sentry tunnel details.
+
+## Calls
+
+Video calls hang off a conversation. The UI lives in `src/lib/components/calls`; two routes assemble it.
+
+| Route | Who | Shell |
+| --- | --- | --- |
+| `/circles/[slug]/conversation/[id]/call/[callId]` | Members | Inside `(app)`: sidebar and `AuthGuard`, main padding and the mobile topbar hidden through `appShell.setShouldPadMainForTopbar(false)` and `appShell.setHideMobileTopbar(true)` |
+| `/call/[token]?invite=` | Guests (share link or email invite) | `+layout@.svelte` resets to the root layout: no `AuthGuard`, no Zero, dark chassis |
+| `/circles/[slug]/conversation/[id]/call/[callId]/summary?source=&segment=&pane=` | Members | Inside `(app)` with the normal shell; `MemberRecap` reads the summary, transcript and chat through Zero |
+
+The recap view lives in [`@reintersect/recap-svelte`](/packages/recap-svelte), which `apps/shared`
+server-renders for guests at `https://shared.reintersect.com/call/<token>` (`GuestRecapView`). The
+dashboard has no guest recap route. `MemberRecap` composes the package's `RecapDocument`, through
+`MemberRecapDocument`, with the member extras: `RecapBreadcrumbs`, `RecapFollowUpButton`,
+`RecapShare`, `RecapMenu`, `RecapSelectionToolbar` and the `chatPane` snippet (`MemberRecapChat`).
+`MemberRecapDocument` fills the package's debrief slots (`lede`, `annotation`, `extraRows`) from
+`recap/debrief/` (`RecapDebrief`, `DebriefLede`, `DebriefAnnotation`, `DebriefCarriedRow`); see
+[Calls: Debrief](/architecture/calls#debrief). A debrief `s` cite renders the package's
+`RecapCites` from the slot's `RecapCiteContext`, so it jumps the transcript like a summary chip;
+`MemberRecapDocument` merges the debrief's cited segment times into `citeTimes` for that. It also
+ends the Agreed section with `RecapDecisionRow` through the same `extraRows` slot: "Decision:
+<title> · Open", "Update the decision" when the Decision is older than the call, or "Make it a
+decision", starting the conversation's decide flow (`useRecapDecision`); see
+[Calls: Debrief](/architecture/calls#debrief).
+"Draft a follow-up" (calls with a counterpart only, an item in the recap's ⋯ menu) goes through
+`useRecapFollowUp`, which starts the member's agent with `useStartAgentConversation().start(message)`;
+called without a search mode, `start` skips the palette's `search_agent_asked`. `RecapShare` shows and copies `publicRecapUrl(token)`
+(`recap/recapLinks.ts`), which builds `<SHARE_URL>/call/<token>` through
+`getPublicCallRecapPermalink` from `@reintersect/effect/schema`. `SHARE_URL` in `$lib/constants`
+is `resolveServiceUrl("shared", "5178")`: `https://shared.<slug>.reintersect.local:1355` beside a
+Portless dashboard, `https://shared.reintersect.com` when `APP_DEPLOYMENT_ENV` is `production`,
+`https://<env>.shared-internal.corp.reintersect.com` for any other deployment, and
+`http://<host>:5178` in plain `vite dev`. No env var configures it.
+`RecapDocument` leads with the summary in a centred reading column: breadcrumbs (circle ›
+conversation › "Call · Mon 21 Sept", `recapCrumb`), the header (call title, then date, duration and
+people, since the crumbs already name the circle and conversation; the degraded note), and the
+summary with its time chips. The header's rail is Share and the ⋯ menu only (`RecapMenu`: Transcript,
+Chat and, when it applies, "Draft a follow-up", a separator, then Copy as markdown and Copy link).
+Below a 36rem column, quiet "Transcript · Chat" text links sit under the people row. The transcript
+and chat open in a panel that docks beside the column from a 60rem document width and covers it as
+a sheet below that (see [`@reintersect/recap-svelte`](/packages/recap-svelte#document-and-panel));
+it opens from the menu, the links, a time chip or a permalink, and Escape closes it. The URL carries
+it through `recapLinks.ts` with `replaceState`, built from `location.href` because `page.url` keeps
+the URL the page loaded with: a time chip writes `?segment=<seq>`, the menu, links and tabs write
+`?pane=transcript|chat`, closing drops `pane`, `segment` and `message`, and a summary chip writes
+`?show=<kind>` (dropped for All). `readRecapParams` reads all of them back on load, so a permalink
+opens straight into the panel at its line. `call_summary_opened` fires once per visit
+when `?source=` is one of `card`, `timeline`, `notification`, `citation` or `search`. The timeline's "Call
+ended" row links there with `source=timeline`.
+
+`room/callApi.ts` is the HTTP client. `createMemberCallApi({ callId })` runs the `Calls` group through `APIClient`; `createGuestCallApi({ shareToken, inviteToken })` runs the `CallGuest` group over its own fetch client and sends the guest credential as `Authorization: Bearer <participantId>.<secret>`. Both reject with `CallApiError`, whose `failure` is a closed union (`notJoinable` with the backend reason, `anotherCallLive` with the live call id, `transcriptNotReady`, `notRetryable`, `linkInvalid`, `nameInvalid`, `unauthorized`, `unavailable`). The conversation page provides the Calls block seams (`provideCallSeams`) from the member client: processing retry and ending a call.
+
+The Calls block card on the conversation is a preview, not the summary itself. Once the summary is
+ready the card shows the headline, up to three lines of the overview, the counts line ("2 agreed ·
+3 next steps · …") and one "Open the summary" link to `…/call/<id>/summary?source=card`; the
+footer "Transcript" link opens the same page with `&tab=transcript`. The footer also shows who
+joined (`CallCardPresence`: up to three faces then `+N`, two faces below a 420px card) and, when part
+of the call went untranscribed, a line such as "4 minutes weren't transcribed." built from
+`degradedGapMinutes`. A scheduled card lists answers
+as grouped avatar stacks (Going, Maybe, Can't, No answer; members from invited participants, guests
+from live email invites, grouped by `groupCallRsvps` in `block/callPeople.ts`) and, for an invited
+viewer, three small Going / Maybe / Can't toggles that call `mutators.calls.rsvp`. The chosen
+toggle takes its answer's pastel tint (green for Going, yellow for Maybe, red for Can't, a 15 to 20%
+fill with the matching 700/800 text in light and 200/300 text in dark); the others stay neutral.
+Can't faces are dimmed with a filter (`saturate-50` plus `brightness-110`, or `brightness-[0.6]` in
+dark), never opacity, so overlapping faces stay opaque. Every overlapping face stack in the calls
+UI (the card footer, the RSVP groups and the doorway) separates faces with a radial `mask-image`
+that cuts a crescent out of the face underneath, instead of a ring painted in the card colour, so
+the gap stays transparent on the card's hover surface and over the doorway's camera preview. Each
+masked face sits in a wrapper with 1px of padding so the avatar's own hairline ring survives the
+mask. The block starts open for up to three calls
+and collapsed above that, marking a live call in the collapsed header with the live dot; a member's
+own toggle sticks for the session (`collapsibleBlockState.svelte.ts`). A `?call=<id>` visit opens
+the block (`openCollapsibleBlock`) and scrolls that call's card (`data-call-id`) into view, falling
+back to the block. The card menu's
+"Name this call…" opens `RenameCallDialog` for the creator or a circle owner or admin, and "Invite
+people…" (scheduled and live calls, any member) opens `calls/invite/InviteToCallDialog.svelte`,
+which the People tab of the call panel also opens from its bottom button. The dialog picks circle
+members not already in or invited and stages guest emails as chips (addresses already invited are
+rejected). Under the field, `rejectedEmailErrors` (`inviteToCallForm.ts`) writes one line per
+rejection reason that names the addresses, in order: not a valid address, already invited to this
+call, typed twice (for example "sam@example and tom@ aren't valid email addresses."). The dialog then
+calls `PostCallsState.invite` with authoritative settlement: "Invites sent" on
+success, "Couldn't send the invites" on failure. It adds no dashboard analytics event; the worker
+captures `call_invite_sent` per delivered email. Everywhere
+a call is named, `callTitle(call, conversationTitle)` puts the call's own title first and
+`callSubtitle` returns the conversation title as a subtitle only when the call has its own title.
+
+Home (`/`) mounts `calls/home/UpcomingCalls.svelte` above the setup checklist and notifications. It
+reads `queries.calls.upcomingForMember` behind the `calls` flag and renders nothing when there is no
+call: live calls first ("Live now · 3 in it" and an outline Join), then scheduled calls in the next
+seven days by start time, with Join from 15 minutes before. The calls sit in one bordered list with
+a hairline between rows, two short lines each: the title, then the when, the circle and the
+conversation. The when never clips; only the circle and conversation part truncates. Each row is one
+stretched link to the call in its conversation (`?call=<id>`): the conversation page opens the
+Calls block and scrolls that call into view, live or not, and only Join opens the call itself. Answers stay
+on the call card in the conversation, not on Home. Below a 32rem section width (phones) the list
+shows the first three calls and a "See N more calls" row, a `Collapsible` whose content is
+force-mounted so the rest opens in place with a 200 ms height ease (a `grid-template-rows`
+transition, invisible while closed); from 32rem every call shows and the toggle is hidden.
+
+The circle page calls `provideCircleCalls` (`calls/circleCalls.svelte.ts`), one
+`queries.calls.forTeam` read behind the `calls` flag. Each conversation preview shows
+`LiveCallPill` ("Live call · 3" while people are in) and `CallsCountChip`, a phone icon with the
+number of calls the Calls block would list (`deriveCallCardState` is not `hidden`).
+
+`callSession.svelte.ts` owns one visit to a call for either kind of participant: the `PreviewMedia` camera preview (initial devices come from the last join, saved in `localStorage` under `reintersect.call.media`), the `CallRoom` built with `createLiveKitRoom`, panel state, device-error and token-disconnect toasts, and the room-level analytics. Its phase machine:
+
+```
+preview → connecting → in_call → left | ended | disconnected
+```
+
+`connecting` covers the join request and the LiveKit connect; a failed connect drops back to `preview`. `in_call` includes reconnecting and rejoining. `disconnected` offers a rejoin, which returns to `in_call`.
+
+`callRoute.svelte.ts` (`CallRouteController`) drives the member page. Arriving with `page.state.callEntry.skipPreview` joins straight away with the saved devices. `AnotherCallLiveError` replaces the URL with the live call, `tooEarly` and the other refusals show a toast, and leaving returns to the conversation. While connected, `beforeNavigate` opens `LeaveCallDialog` and `beforeunload` asks the browser to confirm.
+
+`guestRoute.svelte.ts` (`GuestRouteController`) drives the guest page. It loads the link info first; a signed-in circle member gets `memberPath` and is redirected to the member page. Otherwise `GuestSession` handles the name entry and lobby polling (a refused name shows
+`guestEnterMessage`: "That name belongs to someone in this call's circle. Use a different one." for
+the `taken` reason, the generic name message otherwise), then the guest previews their devices and joins with the credentials the lobby returned. Ended or cancelled links show the ended notice. A failed connect sets `joinFailed` instead of a toast: the guest stays at the doorway with Join and the "Couldn't join the call. Try again." notice (`GuestDoorway`'s `joinFailed`), and nothing retries on its own. Pressing Join clears it and calls `GuestSession.resume()`, which reads the room again straight away (status `joining`) and fetches a fresh pass, so an ended call, a lobby with nobody in or a fresh token each land in their usual state before the connect runs again.
+
+The member and guest pages both hand the doorway to the stage through `calls/route/JoinTransition.svelte`: the doorway keeps saying "Joining…" until the room is connected and the stage's local camera has a frame (at most 2 s), then the stage mounts under it and your preview tile, the mic and camera pills, the status strip's title and the avatar wall tiles fly to their places in the stage over 420 ms (`route/joinTransition.ts`, Web Animations, keyed by `data-join-key`), while the rest of the doorway fades out. Only `transform` and `opacity` animate, so the morph runs on the compositor: tiles crop with a FLIP crop (the square, unpainted `data-join-tile` box scales onto the preview and clips, while its `data-join-content` wrapper, which carries the tile's rounded border and fill, counter-scales, so corners never stretch), held states (hidden sources, transparent surfaces, stacking) are inline styles set once and removed at the swap, `promoteStage` gives the stage's moving parts `will-change` while it waits under the doorway, and every rect is read before any style is written. Both "Joining…" pills show `stage/CallSpinner.svelte`, the reconnecting notice's spinner, which rotates a wrapper span so it stays on the compositor (a rotating SVG root is not composited). Facehash avatars draw their initials as HTML inside `foreignObject` where the browser supports `text-box` (SVG `<text>` otherwise): SVG text under the avatar's blur filter was re-laid out and repainted on every frame an ancestor transform animated. A failed connect never leaves the doorway, reduced motion swaps with a 150 ms fade, and a guest auto-joined from the lobby keeps the waiting pill, relabelled "Joining…", until the handoff.
+
+The doorway (`preview/Doorway.svelte`) is a three-row grid: the header, the room and the controls. The header is `stage/StatusStrip.svelte`, which the stage uses too. Its items (an optional `leading` snippet such as the guest wordmark, the title, then an optional `trailing` snippet such as the presence line) sit on the background as plain 13px text, never in a pill. From a 36rem strip width they spread with `justify-between`, so one item is centred, two sit on opposite edges and three take the left, the middle and the right; below that they stack centred with one 8px gap and no per-item padding, and the title wraps to two lines with the emoji and elapsed time centred on the whole block. The strip sits at the top padding on the stage and the doorway alike (a 28px row from 36rem). Over the full-bleed phone preview the header adds a scrim and a text shadow in the background colour instead of pills. The doorway's `overlay` snippet renders into the room's grid cell, bottom-aligned above the controls and scrolling when it is taller than the room, so what floats there never moves the preview or the wall. `CallPreview` puts its `aside` (the doorway catch-up) there and, while `joinFailed` is set and Join is idle, a "Couldn't join the call. Try again." alert card under it.
+
+| Event | Fires |
+| --- | --- |
+| `call_join_requested` | A member presses Join, or arrives with the preview skipped (`preview_skipped`, `mic_enabled`, `camera_enabled`, `mode`, `source`); a guest's join carries `call_id` but no `post_id` or `target_circle_id`, since the join link never tells a guest the conversation or the circle |
+| `call_join_failed` | The join request fails in transport (`network`) or LiveKit refuses the connect (`token`, `connect`) |
+| `call_left` | A joined participant leaves or is dropped (`duration_seconds`, `left_via`) |
+| `call_screen_share_toggled`, `call_panel_opened` | Screen share or the side panel changes, with `via` distinguishing the control bar from shortcuts; `call_panel_opened.tab` is `chat`, `context` or `people` |
+| `call_context_shown`, `call_context_clicked` | The Context tab settles on a new set of rows (`settled_count`, `owner_count`, `open_count`, `has_last_call`); a member opens one of its rows (`kind`, including `agenda_question`, `agenda_promise` and `agenda_point` for Still open) |
+| `call_audio_unblocked`, `call_reconnect_finished` | Browser audio playback unlocks; a reconnect settles (`recovered` or `dropped`) |
+| `call_lobby_waited` | A guest who waited in the lobby is admitted, sees the call end, or leaves the page (`wait_seconds`, `outcome`) |
+| `call_rewind_opened` | Once per Rewind hold, from `callSession.trackRewindOpened` (`viewer`: `member` or `guest`) |
+| `call_captions_toggled` | Each captions toggle (CC pill, `C` key or phone sheet), from `callSession.trackCaptionsToggled` (`on`, `viewer`: `member` or `guest`) |
+| `call_echo_opened` | A member opens an echo from the stage line or a Now row (`kind`: `decision`, `commitment`, `pastCall`, `kept`, `missing`, `guest`, `request`) |
+| `call_stepped_out` | A member steps out, from `CallAway.stepOut` through `callSession` (`minutes`, rounded) |
+| `call_returned` | A member who stepped out comes back (`away_seconds`) |
+| `call_catch_up_shown` | A catch-up card appears: on the doorway once its data loads, on the stage when a return produces one (`surface`: `doorway` or `stage`, `line_count`) |
+| `call_catch_up_opened` | A member expands a catch-up line (`kind`: `agreement`, `promise`, `mention`, `note` or `request`) |
+| `call_nudge_requested` | A member taps "Ask them to join" on the stage line or a Now row; the send itself is the worker's `call_nudge_sent` |
+| `call_popped_out` | A member in a call clicked an in-app sidebar link, it opened in a new tab and the call kept running, from `callSession.trackPoppedOut` once the floating window settles (`via: "sidebar"`, `picture_in_picture`: `document`, `video` or `none`) |
+| `call_debrief_viewed` | The member recap's debrief layer had something to show, once per recap view (`MemberRecapDocument`) |
+| `call_debrief_source_opened` | A member opened a debrief cite: a time chip (`kind: "transcript"`) or a memory source (`call`, `conversation`, `decision` or `connector`) |
+| `call_followup_requested` | "Draft a follow-up" started the member's own agent (`useRecapFollowUp`, only when the start went through) |
+| `call_decision_requested` | A member pressed "Make it a decision" or "Update the decision" on the recap's Agreed row (`mode`: `make` or `update`), at the click; `decision_request_submitted` (`source: "call_recap"`) and the decision pipeline's events follow from the shared decide flow |
+| `call_recap_panel_opened` | The member recap's transcript and chat panel went from closed to open (`view`: `transcript` or `chat`; `via`: `button` for the menu, links or tabs, `timestamp` for a summary time chip, `permalink` for a `?segment=`, `?message=` or `?pane=` link; `surface: "member"`), from `MemberRecap` |
+| `call_recap_filtered` | A member picked a summary category chip other than All (`kind`, the chip's slug; `surface: "member"`), from `MemberRecap`'s `onViewChange`. The share page has no analytics pipeline, so the guest and share surfaces are not captured yet |
+| `call_record_opened` | The On the record card opens, from `callSession.trackRecordOpened` (`via`: `key` for `Q`, `menu` for the phone More sheet); the post itself is the server's `call_quote_posted` |
+| `post_execute_submitted` | A member taps Do it and the server accepts the Execute run (`source: "call_request"`, `call_id`, `skipped_dialog: true`); a refused tap captures nothing, and the run start is the server's `agent_execute_started` |
+
+### The room hears
+
+While a call is live the worker's listener joins the room and transcribes it
+([Calls: The room hears](/architecture/calls#the-room-hears)). The dashboard side:
+
+- **Room state.** `room/roomSignals.ts` decodes the three data topics with the `@reintersect/effect`
+  wire schemas (`decodeTranscriptSegmentPayload`, `decodeEchoPayload` with `observedAt` in
+  milliseconds, `decodeListenerPayload`). `room/callLiveStore.svelte.ts` (`CallLiveStore`) folds them
+  into the transcript (a ring buffer from `room/transcriptBuffer.ts`: interims replaced by their
+  final under the same id, ordered by `startMs` then `seq`, two minutes and at most 200 lines), the
+  echoes (newest first, deduplicated by id) and the listener state (`listening`, `paused`, `down`,
+  or `null` before any signal). `CallRoom` exposes them as `transcript`, `echoes` and `listener`,
+  and `connect()` calls `loadLive()`, which for members reads `GET /calls/:callId/live` through
+  `createMemberCallApi(...).live()` and merges it without overwriting a state the room already sent;
+  the guest client resolves `null`. Transcript and echoes survive a reconnect. LiveKit participants
+  of the agent kind (the listener) are dropped from tiles and People by `isPersonParticipant`
+  (`room/participantView.ts`).
+- **Flag.** `hooks/useCallsLiveFeature.svelte.ts` reads the PostHog flag `callsLive` (true in
+  development). `MemberCallView` passes it to `CallStage` as `liveEnabled` and shows the Context tab
+  when `memoryExtras` or `callsLive` is on; the guest page passes `liveEnabled={true}`.
+- **Rewind.** Holding `R` (`stage/live/keyHold.svelte.ts`: ignores key repeat, modifiers and
+  editable targets including the composer; releases on key up, window blur and a hidden tab) or a
+  long press on the call title on phones (`StatusStrip`'s `holdAttachment`,
+  `stage/live/useRewindHold.svelte.ts`) shows `stage/live/RewindSheet.svelte` while held: the last
+  20 seconds before the newest line as attributed speaker turns (`rewindLines`, grouped with
+  `groupTranscriptSegments`), interims softer, "Nothing to rewind yet." when empty. Text only, no
+  links. Members and guests both get it; it needs `liveEnabled` and a listener signal
+  (`room.listener !== null`).
+- **Bottom dock.** `stage/live/StageLive.svelte` keeps the notices and the catch-up card at the top
+  of the stage and puts the echo line, the On the record card and the Rewind card in one bottom dock
+  (`LIVE_DOCK` in `stage/live/liveCard.ts`): an absolute, bottom-anchored column over the tiles,
+  so nothing shifts the grid, lifted by the pager's height when the grid pages. Both cards
+  share `LIVE_CARD` (a `max-w-xl`, `max-h-[60%]` `rounded-xl` card with a border on every side, in
+  the doorway catch-up's translucent blurred material) and the `emerge` / `sink` transitions, which animate a negative
+  `margin-bottom` with a matching `clip-path` so the card slides up out of the controls and the echo
+  line above it glides with it (a fade under reduced motion). Speaker names sit on their own line
+  over the words. The On the record card wins over a held Rewind.
+- **Echo line.** `stage/live/CallEchoLine.svelte` sits at the top of the bottom dock, centred just
+  above the control bar: the kind glyph (`calls/echo/echoGlyph.ts`: check-check settled, clock
+  still open, phone earlier call, circle-check kept, user-round-x missing, door-open guest, list-plus
+  request), the text and the date. The glyph sits in a one-line box so it centres on the first line,
+  long text wraps instead of truncating and the date follows it after an en space. The Ask to join
+  or Do it action and its status ("Grace's agent is on it", "Already asked") always sit on the chip's
+  material, like the control bar's split pills: a trailing segment after a hairline divider, or,
+  below a 36rem stage width (`@xl` on the line's own container), a full-width second row inside the
+  same chip. The actions get their segment look through their `class` prop. `EchoPresenter`
+  (`stage/live/echoPresenter.svelte.ts`) shows it for 8 s (`ECHO_DWELL_MS`), or 12 s
+  (`ECHO_ACTION_DWELL_MS`) for an echo with an action, then fades it over
+  150 ms; hover, focus or an open quote card holds it, with a 2 s grace after release. The line is
+  wrapped in `ContextQuoteCard`, which reveals the quote and the source link (`calls/echo/echoSource.ts`
+  labels it "Open in transcript" for a call link and "Open the conversation" otherwise). Only a single new live arrival reaches the stage: the first
+  batch a presenter sees and any batch of several (a late join's `/live` list) go only to Now.
+- **Now.** `CallContextTab` takes `CallContextTabArgs` `{ memberIds, echoes,
+  agenda, doIts?, nudge?, doIt?, doItBlocked? }` from `CallPanel` (`CallStage` fills
+  `agenda`, `doIts`, `doIt` and `doItBlocked` from the room, so a Now row's Do it shows the same
+  disabled no-model state as the stage's). The listener state never reaches the tab. It shows Still open (see
+  [The gestures](#the-gestures)), then `panel/context/ContextNow.svelte`, a "Now" `ContextSection`
+  of `ContextEchoRow`s newest first, then the context sections below. Every Context section and
+  sub-group heading comes from `ContextSection` and `CONTEXT_HEADING` (`panel/context/contextStyles.ts`),
+  not the recap's `RecapSection`, and every row puts its glyph in a one-line `CONTEXT_GLYPH` slot so
+  it centres on the first line. A Now row's text is a stretched link, its meta sits on its own line,
+  and its action renders `AskToJoinButton` or `DoItButton` with `variant="inline"` (a quiet
+  `h-6` button, statuses as plain text; `calls/echo/echoAction.ts` holds both variants' classes) on
+  a line of its own. `ContextQuoteCard` takes a `side` (`"top"` or `"bottom"`, default `"bottom"`):
+  a Now row with an action opens its card above the text so the card never covers the action, and
+  hosts near the bottom of the screen pass `"top"`. With echoes or a Still open list present an otherwise empty context shows them
+  instead of "Nothing to bring in yet.". `CallStage` counts echoes that arrived while the Context
+  tab was closed and `CallPanel` shows the count on the Context trigger from a 376 px panel width.
+
+### Keeping the call from the sidebar
+
+While a member is in a live call, `AppSidebar` routes clicks through `keepCallOnLinkClick`
+(`calls/stage/pip/callLinks.ts`). A plain primary click on a same-origin link with no `target` or
+`download` is taken over only when `CallStage` has registered the call with `activeCall` (members,
+connected or reconnecting): the default is prevented, the URL opens with `window.open` in a new tab
+(its `opener` is cut), and the call tab stays on the stage. Modifier and middle clicks, external
+links, `target` links and clicks outside a call keep their normal behaviour; if the browser blocks
+the new tab, the click falls back to `goto`, so the "Leave the call?" dialog asks as before.
+
+`window.open`, `documentPictureInPicture.requestWindow()` and `HTMLVideoElement.requestPictureInPicture()`
+each consume the click's user activation, so only one of them can run per click. The tab always
+wins. `useCallPictureInPicture` (`calls/stage/pip/callPictureInPicture.svelte.ts`) then:
+
+- in Chromium (Document Picture-in-Picture plus the Media Session `enterpictureinpicture` action,
+  Chrome and Edge 120+), arms for three seconds and opens a 360×300 Document Picture-in-Picture
+  window when the browser fires the action for the now hidden call tab (allowed without a fresh
+  activation while the page captures the microphone or camera). The window gets copies of the
+  page's stylesheets and theme class and mounts `CallPipView`: up to four tiles (`pipTiles`: pinned,
+  speaking, cameras, you last, "+N more"), or the shared screen, and the microphone, camera and
+  Leave controls. Chrome's own frame carries the way back to the tab;
+- elsewhere, asks for video picture-in-picture on the shared screen (`[data-call-screen-share]`) or
+  the first remote tile with a camera (`[data-join-key]`), which works only where the browser still
+  counts the click as activation (Safari);
+- otherwise leaves the call running in the background tab.
+
+Coming back to the call tab closes the floating window, as does leaving the call or the stage
+unmounting. Each pop-out captures `call_popped_out` once with the mode it settled on.
+
+### The absent seat
+
+The product rules are on [Calls: The absent seat](/architecture/calls#the-absent-seat). Everything
+here is for members and gated by `liveEnabled` (`callsLive`), except the away dim on tiles, which
+every viewer sees.
+
+- **Room state.** `roomSignals.ts` decodes `call.moment` and `call.headline`
+  (`decodeMomentPayload`, `decodeHeadlinePayload`), and `CallLiveStore` keeps `moments` (merged by id
+  and ordered by `atMs`, `mergeMoments` in `room/liveMoments.ts`) and `headline` (the newer by
+  `atMs`, `newerHeadline`) from the room and from `loadLive()`. `CallRoom` exposes them with
+  `away`, `returnedCatchUp`, `stepOut(untilMs)`, `comeBack()`, `dismissCatchUp()` and
+  `nudge(memberId)`, which resolves `"sent"`, `"already"` or `"failed"` (the member API's
+  `nudge()` over `POST /calls/:callId/nudge`; the guest API always answers `"failed"`).
+- **Step out.** `LeaveMenu` gains "Step out" at the top of its menu, with a hint line and the
+  shortcut. On phones the tray's red Leave button opens a bottom sheet (Step out, then Leave, and
+  End for everyone when offered) whenever step out or End for everyone is offered, except for the
+  last member, whose red button still ends the call and who gets no Step out entry. The phone
+  More button opens the same kind of sheet (`stage/ControlSheet.svelte` with
+  `stage/ControlSheetRow.svelte`): Flip camera, People, "Quote the last 20 seconds" when On the
+  record is available, and Leave for the last member. A chosen row runs once the sheet has closed,
+  so the People drawer, the step out drawer or the end dialog never opens under a closing sheet. `CallStage` binds `Mod+Shift+O`; both
+  open `stage/StepOutPicker.svelte` (a popover anchored on the Leave pill,
+  a drawer on phones) around `stage/StepOutForm.svelte`: three chips from
+  `STEP_OUT_DEFAULT_MINUTES` (5, 10, 20), each labelled with the clock time it resolves to, and a
+  text field parsed live by `parseStepOutTime` (`stage/stepOutTime.ts`, chrono-node for free text)
+  into `ready`, `past`, `tooFar`, `unparsed` or `empty`. Only `ready` shows "Away until 14:32" and
+  the submit button. `CallAway` (`room/awayState.svelte.ts`) owns the away state: `stepOut` refuses
+  a time in the past or beyond `MAX_AWAY_MS` (four hours), mutes the microphone and camera, writes
+  `away_until` with `localParticipant.setAttributes` (one jittered retry), and arms a timer for
+  `comeBack`. A rejected mute is swallowed rather than left as an unhandled promise. `CallStage`
+  also calls `comeBack` on any pointer down or key down captured on the document while away,
+  ignoring a bare modifier key. `comeBack` clears the attribute and builds `returnedCatchUp` with
+  `catchUpFor` over the away interval. Both ends of that interval are read on the call timeline the
+  room already receives: the newest segment `startMs` or moment `atMs` heard when stepping out and
+  when coming back. Only when the room has heard nothing yet does an end fall back to the wall clock
+  minus `Call.timelineOriginMs` (else `startedAt`), so a client clock that runs fast or slow cannot
+  shift the window. `reset()` on disconnect drops the away state.
+- **Away tiles.** `toParticipantView` reads `awayUntilMs` from the attribute (`readAwayUntil`).
+  `ParticipantTile` dims the video or avatar to `opacity-45` over 300 ms while that time is in the
+  future and shows a top-left pill with a coffee glyph and "Away until 14:32" (`formatAwayClock`).
+  The pill wraps instead of truncating. The local tile reads the stage's own away state
+  (`stage/stageAway.ts`) instead and adds a "Come back" button: beside the time from a 20rem tile
+  width (`@xs`), on its own line under it on narrower tiles; strip tiles keep only the button
+  visible.
+- **Catch-up on the stage.** `StageLive` mounts `stage/live/CatchUpNotice.svelte` from
+  `room.returnedCatchUp`, after the notices, and reports it once through `onCatchUpShown`. The card
+  (compact-menu material, `role="status"`) renders `stage/live/CatchUpBody.svelte` under "While you
+  were out" with a dismiss button; any pointer press outside it or 20 s of accumulated pointer
+  movement (`catchUpActivity.ts`, `CATCH_UP_ACTIVE_MS`) dismisses it too. Those window listeners are
+  added on the next task after the card mounts, so the pointer press that brought the member back
+  (and built the card) never reaches them and cannot dismiss it.
+- **Catch-up on the doorway.** `MemberCallView` passes `preview/DoorwayCatchUp.svelte` as
+  `CallPreview`'s `aside` while `callsLive` is on and the call is `live`, or while `memoryExtras` is on
+  for its relationship lines (`live={false}` skips the `/live` read) (`CallPreview` drops it once the
+  call is closed). It loads `createMemberCallApi(...).live()` through a TanStack query that refetches on every
+  mount (`staleTime: 0`, `gcTime: 0`, `refetchOnMount: "always"`, no retry, no refetch on focus) and
+  is kept out of the persisted query cache (`meta: UNPERSISTED_QUERY_META`, honoured by
+  `shouldPersistQuery` in `lib/queryPersistence.ts`, which the backend client's persister uses), so a
+  reopened doorway never shows an older call's state, builds the card with `doorwayCatchUp` (the whole call
+  so far) and renders nothing when there is neither a headline nor a line. Its title is "So far in
+  this call". When `/live` carries an agenda with open items, the card adds one line under the
+  catch-up (or stands alone when there is no catch-up): a list-checks glyph and "3 still open from
+  last time" (`doorwayStillOpen`, the agenda's uncovered items). The card floats in the doorway's
+  `overlay` layer above the controls with the translucent material and `backdrop-blur-lg`. On phones
+  (`IsPhone`) `CatchUpBody`'s `collapsed` keeps it to three rows: every line when there are three or
+  fewer, otherwise the first two and a "See N more" row that opens a drawer with the headline and
+  every line in full (no clamp, no expand toggle), so one line is never hidden behind a tap.
+- **Catch-up lines.** `catchUpFor` (`room/catchUp.ts`) keeps notes and mentions only when they are
+  addressed to the viewer (`mentionedMemberId`), drops a line whose kind and normalised text repeat a
+  newer one, and orders the rest by group (a note for the viewer, "Note for you", then mentions of
+  the viewer, agreements, promises and requests), newest first inside each group, at most five.
+  `CatchUpBody` shows the headline (first letter capitalised) and those lines, each a button with the
+  kind glyph (`catchUpGlyph`: handshake for Agreed, clock, at-sign, notebook-pen for a note, list-plus for a
+  request), the speaker in
+  medium weight, the words clamped to two lines until expanded, and the call timestamp. Expanding a
+  line calls `onOpen`, which captures `call_catch_up_opened`. With neither it reads "Nothing you
+  missed." or, when the listener was down the whole time, "The room wasn't listening while you were
+  out.".
+- **The living row.** `CallCardRow` appends `· <topic>` in muted text after the live elapsed time
+  when the card state is `live` and `liveTopic` returns a line: `call.liveHeadline` trimmed, and only
+  while `call.liveHeadlineAt` (epoch milliseconds from Zero) is at most `LIVE_TOPIC_FRESH` (five
+  minutes) old against the card's live clock. The span is `aria-live="polite"`.
+- **Ask to join.** `calls/echo/AskToJoinButton.svelte` renders for a `missing` echo (one with
+  `action: "askToJoin"` and a `memberId`) as the stage line's action segment (see Echo line) and, as
+  the `inline` variant, on its own line in its Now row. It is neutral, never violet. States
+  (`echo/askToJoin.ts`): idle and pending read "Ask them to join" (pending adds `CallSpinner` and
+  disables it), `sent` becomes a muted "Asked" with a check, `already` a muted "Already asked", and
+  `failed` reads "Couldn't ask. Try again." and stays tappable. The tap captures
+  `call_nudge_requested`.
+
+### The gestures
+
+The product rules are on [Calls: The gestures](/architecture/calls#the-gestures). Everything here
+is for members of a live call with `liveEnabled` (`callsLive`); guests see none of it except a
+quote dropped in chat.
+
+- **Room state.** `roomSignals.ts` decodes `call.agenda` and `call.doit` (`decodeAgendaPayload`,
+  `decodeDoItPayload`, converting the wire dates to epoch milliseconds with `toCallAgenda` and
+  `toCallDoIt`). `CallLiveStore` keeps `agenda` through `newerAgenda` (`room/liveAgenda.ts`: a newer
+  `builtAt` wins, and for the same build an item never loses a tick it already has) and `doIts`
+  through `mergeDoIts` (`room/liveDoIts.ts`: one entry per `echoId`, the later settled state wins,
+  ordered by `startedAt`), from the room and from `loadLive()`. `CallRoom` exposes both.
+- **On the record.** `CallStage` calls `provideOnTheRecord` (`stage/live/onTheRecord.svelte.ts`)
+  with the room's transcript, `room.sendChat` for chat and the `RecordTarget` that
+  `MemberCallView` builds (`callId`, `postId`, `timelineOriginMs` and a `postToConversation` action
+  that runs `mutators.comment.create` with the quote as the whole reply and resolves `false` on an
+  optimistic or server failure). It is available only while the call is live, `liveEnabled` is on
+  and the viewer is a member. `useRecordKey` binds `Q` through `useKeyPress`
+  (`stage/live/keyPress.svelte.ts`, which shares `isStageKeyEvent` with the Rewind hold, so a
+  modifier, a key repeat or an editable target is ignored) to toggle the card; while it is open,
+  Escape closes it and Shift with Left or Right moves the end handle one word. On phones
+  `MoreMenu` shows "Quote the last 20 seconds" instead. Opening builds a `RecordDraft`
+  (`stage/live/recordDraft.ts`) from the finals only (`seq >= 0`): the unbroken run of `seq` values
+  ending at the newest final, at most `CALL_QUOTE_MAX_SEGMENT_SPAN` segments, cut to the last 20
+  seconds (`REWIND_WINDOW_MS`), split into numbered words and grouped into turns with
+  `groupTranscriptSegments`. `StageLive` renders `stage/live/OnTheRecordCard.svelte`
+  (`role="dialog"`, `aria-modal="false"`, "Put on the record", focused on open and handing focus
+  back on close): the call clock of the first kept word ("Call · 14:32"), the turns with the speaker
+  in medium weight and the trimmed words faded, and two `RecordTrimHandle` sliders on the first and
+  last kept word. A handle drags to the nearest word (`nearestRecordWord` in
+  `stage/live/recordWordHit.ts`) and steps with the arrow keys. With no final the card reads
+  "Nothing to put on the record yet." The footer offers "Drop in chat" and "Post to the
+  conversation"; `recordQuoteNode` builds the node with `makeCallQuoteNode` (source `fromSeq`,
+  `toSeq` and `startMs` from the first and last kept segment, `spokenAt` the timeline origin plus
+  `startMs`). The phases are `idle`, `posting` (a spinner on the chosen button, both
+  buttons disabled and dimmed to 50%, the handles locked), `posted` ("Posted to the conversation." or "Dropped in chat.", closing after 1.6 s,
+  `RECORD_POSTED_CLOSE_MS`) and `failed` ("Couldn't post the quote. Try again.", cleared by the next
+  trim). `room.sendChat` resolves to whether the server confirmed the message, so a refused or
+  failed chat drop shows the failed phase on the card, while the failed message keeps its own retry
+  (or its stale-quote line) in the chat list. While posting, `Esc`, `Q` and the close button are
+  ignored, so the result always lands on the card. Opening the card captures
+  `call_record_opened`.
+- **Noted pill.** `CallStage` calls `provideTileNotes(() => room)` (`stage/live/tileNotes.svelte.ts`).
+  When a new `note` moment arrives that was said after this client mounted and within the last
+  15 s (`TILE_NOTE_FRESH_MS`, comparing `timelineOriginMs` plus the moment's `atMs` with the wall
+  clock), so notes from the `/live` seed or the connect replay never flash, the speaker's tile shows a pill for 2.4 s
+  (`TILE_NOTE_MS`): a notebook-pen glyph and "Noted for Fabia", the addressee read back from the
+  moment's text (`noteAddressee`), or "Noted" when no capitalised name follows the phrase.
+  `ParticipantTile` reads it through `useTileNote(identity)`, hides it while the tile shows the away
+  pill, and keeps only the glyph on strip tiles. The worker drops a note for someone present, so the
+  pill never shows for a note that will not be kept.
+- **Do it.** `MemberCallView` creates `useCallDoIt({ callId, postId, teamId, doIts })`
+  (`echo/useCallDoIt.svelte.ts`) and passes `start` as `doIt` and `blocked` as `doItBlocked` to
+  `CallStage`. `blocked` is true while `useModelProviderGate` blocks or the member's saved agent
+  model (`DefaultAgentModelStore`) is empty. `start(echo)` runs `mutators.ai.executePost` with the
+  echo's text as a one-paragraph `note` (`doItNote`) and
+  `call: { callId, echoId, fromMs, toMs }`, where `toMs` is the echo's `atMs` plus 10 s and `fromMs`
+  two minutes earlier, floored at 0 (`doItWindow` in `echo/doIt.ts`). `noModel` returns before any
+  write, and a tap while the saved model is still loading returns `failed`, which can be retried. A
+  server acceptance is `started` and captures `post_execute_submitted`. The mutator wrapper rethrows
+  every server refusal as a generic `Effect Error`, so the client cannot read the refusal's message;
+  a refusal instead waits up to 3 s (`DO_IT_RELAY_WAIT`, `refusedDoItStart`) for a `call.doit` relay
+  for that echo in `doIts`, and reads `taken` when one appears and `failed` otherwise. On `started` it opens the
+  conversation's agent runs box (`openAgentRunsFor`), `CallStage`'s `startDoIt` opens the panel on
+  the Context tab when the member has one, where the Now row shows whose agent is on it, and members
+  also follow the run through its system line in the call chat (below). `echo/DoItButton.svelte`
+  renders for a `request` echo (`action: "doIt"`) as the stage line's action segment and, as the
+  `inline` variant, on its own line in its Now row. A
+  request echo shows who asked ("Bruno asked", its `sourceLabel`) in place of the date, on the stage
+  line and in Now. Its
+  phase (`doItPhase`) comes from the relayed `CallDoIt` for that echo when there is one, else from
+  the tap: "Do it" (idle and pending, pending adds `CallSpinner` and disables it), "Couldn't start.
+  Try again." (tappable), "Someone's agent is already on it", then "Bruno's agent is on it", "is
+  done" or "couldn't finish" with the viewer's agent noun. Past the tap it stops being a button:
+  "taken" and a running run are a muted status line (a running one with a spinner), and a settled
+  run is a link to `/agents/<conversationId>`. With no model it stays visible but inert, with the hint
+  "Connect a model to use your agent." in a tooltip. The pill is neutral, never violet.
+- **System lines.** `CallPanel` passes `room.doIts` to `CallChat` as `systemLines` for members
+  only. `CallChat` slots each one before the first message created after its `startedAt` and renders
+  it with `panel/CallChatSystemLine.svelte` (`role="status"`): a spinner and "Bruno's agent is on
+  it: <task>" while running, then a bot glyph with "Bruno's agent: <summary>" (or "is done" without
+  one) or "Bruno's agent couldn't finish.", followed by "Open the run". The row sets 13px
+  `leading-snug` text and the 16px glyph sits in a one-line-tall (`h-[1lh]`) slot in the avatar
+  column, so it stays centred on the first line however far the text wraps. These lines are never
+  chat messages, so guests, the recap and the summary never see them.
+- **Still open.** `panel/context/ContextStillOpen.svelte` sits at the top of the Context tab and
+  renders nothing until the agenda has items (`hasAgenda`). Open items come first; covered items
+  move under a "Covered" subheading, newest cover first (`agendaSections` in `agendaModel.ts`).
+  `ContextAgendaRow` shows an empty ring for an open item and `TickBloom` for a covered one, the
+  text clamped to two lines, the covering words as a quote, and the source label ("Last call ·
+  Sep 3"); a row with a permalink is a link, and a covered row with a quote opens
+  `ContextQuoteCard` ("What covered it"). When an item turns covered between two agendas
+  (`newlyCovered`), the row stays in the open list for 1.2 s (`TICK_BLOOM_MS`) while
+  `TickBloom` scales a circle-check from 0.6 to 1 with a fading ring, then moves under Covered.
+  With reduced motion the check is static. When every item is covered the open list becomes
+  "That's everything from last time." A click captures `call_context_clicked` with the item's
+  `agenda_*` kind.
+
+### Quotes, selection and the call chat picker
+
+The architecture is on
+[Calls: Selecting words in the recap](/architecture/calls#selecting-words-in-the-recap) and
+[Calls: Quotes](/architecture/calls#quotes). Call reactions are whole-message only.
+
+- **The shared surface.** `textReactions/anchoredReactionSurface.svelte.ts`
+  (`useAnchoredReactionSurface`) is the source-agnostic core that post and reply reactions and the
+  recap chat's quote-only selection share: fed
+  `{ id, groups, viewerKey, react?, unreact?, target?, presentation? }`, it owns the highlight
+  controller, marker placement and the popover and drawer state, and
+  `TextReactionMarkers`, `TextReactionPopover` and `TextReactionDrawer` take it as `anchors`.
+  `useTextReactionAnchors` is now a thin adapter over it for posts and replies.
+  `SelectionAnchorTarget` is a union of the conversation target and a `SurfaceAnchorTarget`
+  carrying `AnchorSurfaceActions` (`teamId`, `canReact`, `react`, optional `quote`), so the
+  selection toolbar calls the surface's actions instead of Zero mutators. `groupTextReactions`
+  takes `actorOf(row)` and a `keyPrefix`. A surface with `presentation: "guest"` renders no
+  `ReactionChip` or `AvatarStack`, so it needs neither auth nor Zero.
+- **Recap transcript.** The recap draws no reactions on transcript words, for members or guests,
+  like the live call chat: each segment in the package's `RecapTranscriptRow.svelte` is a plain
+  `<p data-seg={seq}>` that the selection toolbar reads for quotes.
+- **Recap selection toolbar.** `recap/RecapSelectionToolbar.svelte` (members, desktop, mouse and
+  keyboard selections only; `connectRecapSelection` in `recap/recapQuote.ts` ignores touch) floats
+  over a selection inside the transcript. It offers "Reply with this" and "Copy as quote", which
+  build `recapQuoteDraft`, which snaps each end to
+  word boundaries, spans at most `CALL_QUOTE_MAX_SEGMENT_SPAN` segments of finals, and names each
+  turn from the recap people. Reply hands the draft over through `teams/postView/quoteHandoff.ts`
+  (`handOverCallQuote`, sessionStorage under `reintersect::quoteHandoff::<postId>`, plus the
+  `reintersect:quote-handoff` window event) and navigates to the conversation, where
+  `QuoteComposerState` takes it when the reply composer registers (`takeQuoteHandoff`) and opens the
+  reply composer with the quote. A composer that is already open listens for the event and takes it
+  at once. When the quote cannot be stored (storage blocked or full) nothing navigates and a toast
+  reads "Couldn't carry the quote over. Try again." (`calls_recap_quote_handoff_failed`).
+  `MemberRecap` names turns only from `quotableSpeakers`, which leaves out members whose name this
+  client cannot read, so no quote is offered for a selection that includes one of them. Copy writes the quote through the clipboard payload that quote paste already accepts
+  ("Quote copied").
+- **Live call chat.** `CallChatMessage` renders its body straight through `MaybeStaticContent`,
+  with no selection toolbar or "Reply with this", and `CallChatReactions` draws the whole-message
+  chips. `room/callChat.ts` keys each reaction by emoji alone. Pending and failed messages take
+  no reactions. On phones the whole-message picker opens when a 450 ms press is released with no
+  text selected inside the message.
+- **Recap chat quotes.** The member recap renders chat through the package's `RecapChatRow` with
+  a `content` snippet that renders bodies through `panel/CallChatBody.svelte`, a selection container on `useAnchoredReactionSurface` with no
+  reaction groups, and the message's whole-message chips read-only under it.
+  `useCallChatAnchors` and `callMessageTarget` (`panel/callChatSurface.svelte.ts`) register each
+  message as a quote-only surface target for members (`canReact` is always false): "Reply with this"
+  builds a `callMessage` quote from the selection, hands it over with `handOverQuoteNode`, and
+  `MemberRecap`'s `onQuoted` navigates to the conversation, whose composer takes it through the
+  `reintersect:quote-handoff` event; if the quote cannot be stored the page stays put and a toast
+  reads "Couldn't carry the quote over. Try again.". A touch selection inside a message shows a row
+  with "Reply with this". A chat message
+  refused with `reason: "quote"` stays in the list as failed with "That quote no longer matches the
+  transcript." (`calls_panel_chat_quote_stale`) and no retry. `call` quotes in chat render through
+  `QuoteCall`, linked to the recap for members and unlinked for guests.
+- **The shared picker.** `panel/CallEmojiPicker.svelte` is the one picker for the composer
+  (`surface="composer"`) and reactions (`surface="reaction"`): a drawer on phones and a popover on
+  desktop, `WorkspaceEmojiPicker` scoped to the call's circle for members and the plain
+  `EmojiPicker` for guests, who never mount Zero. `CallChatComposer` and `CallChatMessage` both use
+  it, and `CallChatMessage` also opens it with a 450 ms long press (`panel/longPress.ts`) because
+  the hover trigger is unreachable on touch; the picker opens on release only when no text is
+  selected inside the message, so text selection still works.
+- **Guest rich content.** The guest call route calls `provideGuestRichContent`
+  (`calls/guest/guestCustomEmojiAdapter.svelte.ts`) and the package's `GuestRecapView` calls
+  `provideGuestRecapContent`; each sets the legend-backed custom emoji
+  adapter and `setRichContentInteractive(() => false)`, so rich content renders its static custom
+  emoji and mentions and never mounts a node that needs Zero. A legend entry with `deleted: true`
+  becomes a record with a non-null `deletedAt`, so removed emoji render muted for guests as they do
+  for members, and a name lookup prefers a live emoji over a removed one with the same name.
+- **Recap breadcrumbs.** When `RecapDocument` shows breadcrumbs (the member recap), the page uses the
+  conversation header's placement at `lg`: 8px top padding and a 40px row centred on the workspace
+  switcher (`RecapBreadcrumbs`' list is `lg:min-h-10 lg:items-center`). The guest recap in
+  `apps/shared` and the phone layout are unchanged.
+
+### Context tab and person card
+
+Both are for members only. The person card lives behind `memoryExtras`; the Context tab shows with
+`memoryExtras` or `callsLive`, and its memory sections load only with `memoryExtras`.
+
+`MemberCallView` passes a `context` snippet to `CallStage` only while `useMemoryExtrasFeature` or
+`useCallsLiveFeature` is on, and `CallPanel` shows a Context tab between Chat and People only for a member viewer
+with that snippet. `Mod+Shift+X` opens the panel on it (`call_panel_opened` with `tab: "context"`).
+The tab renders only while it is active and receives `CallContextTabArgs`: the member ids present
+in the room from the live roster, the call's echoes and the Still open agenda. `panel/context/CallContextTab.svelte` reads `GET /calls/:callId/context` through
+`useCallContext` (`createMemberCallApi(...).context()`), a TanStack query keyed on the call and the
+sorted present member ids, debounced 1.5 s (`CALL_CONTEXT_PRESENCE_DEBOUNCE_MS`), with the previous
+data kept while a new key loads, a 30 s stale time and no retry. States: nothing while loading;
+"Couldn't load the context. Try again." with a Try again button on error; "Nothing to bring in
+yet." when every part is empty; otherwise up to three `RecapSection`s:
+
+- **Settled**: what memory holds as current, under the list label "What's settled" (a published
+  Decision as the composer's `SettledDecisionRow` with its gavel, a settled memory from a call as
+  `ContextCallDecisionRow` with a phone glyph, "Settled on a call" to screen readers, and the date) and "People who know" owner rows linking
+  to the person, three of each with a "Show all N" toggle.
+- **Open**: commitments ordered by due date (none last), each with the text (the `<Owner>: `
+  prefix dropped), a 16 px avatar, the name and "Due Sep 30" (the UTC date) or "No due date".
+- **Last call**: the previous call's headline, title and `Ended <age>`, linking to its recap, then
+  "Yours from that call": the viewer's own next steps, each linking to the recap at its first
+  cited segment.
+
+Rows with a quote open `ContextQuoteCard` after 700 ms of hover (a long press opens it as a drawer
+on phones): the quote as a blockquote and an "Open in transcript" `MemorySourceMeta` link. The tab
+captures `call_context_shown` with the counts whenever it settles on a new set of rows, and
+`call_context_clicked` with `kind` (`decision`, `owner`, `commitment`, `last_call`,
+`action_item`).
+
+In the People tab a member viewer's member rows open `panel/PeoplePersonCard.svelte`: a
+296 px hover card after 700 ms on desktop (immediately on focus or click), a drawer from a tap or a
+long press on phones. Pointer entry starts `queries.people.person` and
+`queries.memories.entityFacts` (30 s `ttl`), and the card opens only once it has something to
+show: the person's local time when their zone differs from the viewer's, or memory facts through
+`MentionMemoryFacts`, which captures the existing `mention_memory_facts_shown` with
+`entity_kind: "member"`. Both cards share `panel/PersonCardShell.svelte` (the hover card, the
+drawer, the 120 ms close and the "open only with content" rule). For a member viewer, a guest row
+opens `relationships/GuestPersonCard.svelte` when the circle has met that guest: who has talked to
+them, the last call and what is still owed either way, read from the call's
+`CallRelationshipsStore`. Guest viewers get no card on any row. Opening either card captures
+`call_person_card_opened { call_id, kind: "member" | "guest" }`.
+
+`MemberCallView` provides the `CallRelationshipsStore` (`relationships/callRelationships.svelte.ts`,
+`provideCallRelationships`) with the call id, the viewer and `memoryExtras`. It reads
+`getCallRelationships` once per call page through TanStack Query (60 s stale, unpersisted, no
+retry) and serves the doorway lines and the guest cards; a card for a guest missing from the read
+refetches it at most every 15 seconds. The doorway card shows the lines through
+`relationships/DoorwayRelationship.svelte` whenever `memoryExtras` is on, before the start time
+too, and captures `call_relationship_shown { surface: "doorway", line_count, overdue }`. The
+schedule dialog renders `relationships/ScheduleGuestHistory.svelte` under the email field: it
+reads `getCircleCallRelationships` for the valid chips (keeping the previous answer while a new
+chip loads) and captures `call_relationship_shown { surface: "schedule", ... }` once per dialog.
+
+Notifications for the call workflows (`call-moved`, `call-nudge`, `call-reminder`, `call-scheduled`,
+`call-started`, `call-summary-ready`) render their body with `whitespace-pre-line` and up to three lines in
+`NotificationItem`, so the reminder's "Last time" line shows under the circle and time.
 
 ## Agent stream recovery
 

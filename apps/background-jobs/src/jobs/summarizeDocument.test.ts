@@ -97,6 +97,7 @@ const makeLayer = (upload: SummaryUpload | null, updated = 1) => {
     Layer.succeed(SearchSyncScheduler, {
       scheduleAgentConversationMessagesSync: () => Effect.void,
       scheduleLinkSync: () => Effect.void,
+      scheduleCallTranscriptSync: () => Effect.void,
       scheduleAssetSync: (fileUploadId) => Effect.sync(() => synced.push(fileUploadId)),
       schedulePostSync: () => Effect.void,
       schedulePostDecisionSync: () => Effect.void,

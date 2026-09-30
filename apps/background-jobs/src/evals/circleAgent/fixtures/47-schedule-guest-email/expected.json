@@ -1,0 +1,13 @@
+{
+  "alsoAccept": [],
+  "category": "schedule-call",
+  "routing": "Reply",
+  "reason": "The guest's address is written out in full, so she is invited by that email alongside a circle member.",
+  "connectionChanges": 0,
+  "schedule": {
+    "staged": true,
+    "startsAt": "2026-10-01T16:30",
+    "members": ["Dara Quinn"],
+    "guestEmails": ["lena.brandt@northwind-freight.example"]
+  }
+}

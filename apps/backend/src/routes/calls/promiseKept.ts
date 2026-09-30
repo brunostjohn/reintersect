@@ -1,0 +1,91 @@
+import type { Prisma } from "@reintersect/database";
+import type { Paid } from "#middleware/index";
+import { COUNTERPART_PROMISE_TAG } from "@reintersect/agent-memory";
+import { keepCounterpartPromise } from "@reintersect/background-jobs";
+import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
+import { loadCallForMember } from "@reintersect/effect/calls";
+import { Clock, Effect, Option } from "effect";
+import { CallPromiseNotFoundError } from "./errors";
+
+export interface MarkCallPromiseKeptOptions {
+  readonly auth: Pick<Paid, "member" | "org" | "user">;
+  readonly callId: string;
+  readonly memoryId: string;
+}
+
+export const markCallPromiseKept = Effect.fn("calls.markPromiseKept")(function* ({
+  auth,
+  callId,
+  memoryId,
+}: MarkCallPromiseKeptOptions) {
+  const db = yield* PrismaService;
+
+  const { call } = yield* loadCallForMember({
+    callId,
+    memberId: auth.member.id,
+    organizationId: auth.org.id,
+  });
+  const promiseWhere = {
+    id: memoryId,
+    organizationId: auth.org.id,
+    scopeKind: "circle",
+    teamId: call.teamId,
+    kind: "commitment",
+    tag: COUNTERPART_PROMISE_TAG,
+    ...AGENT_MEMORY_CURRENT_WHERE,
+  } satisfies Prisma.AgentMemoryWhereInput;
+  const keptAtOf = db.agentMemory
+    .findFirst({ where: promiseWhere, select: { keptAt: true } })
+    .pipe(
+      Effect.flatMap((row) =>
+        row === null
+          ? Effect.fail(new CallPromiseNotFoundError({ callId, memoryId }))
+          : Effect.succeed(Option.fromNullable(row.keptAt)),
+      ),
+    );
+  const earlier = yield* keptAtOf;
+
+  if (Option.isSome(earlier)) return { keptAt: earlier.value.getTime() };
+
+  const keptAt = new Date(yield* Clock.currentTimeMillis);
+
+  yield* Effect.annotateCurrentSpan({ "call.id": callId, "call.promise.memory_id": memoryId });
+
+  return yield* keepCounterpartPromise({
+    callId,
+    keptAt,
+    memoryId,
+    organizationId: auth.org.id,
+    provenance: {
+      source: {
+        sourceKind: "call",
+        callId,
+        postId: call.postId,
+        transcriptVersion: call.summaryTranscriptVersion ?? call.transcriptVersion,
+        segment: null,
+      },
+      authorMemberId: auth.member.id,
+      observedAt: keptAt,
+      quote: null,
+    },
+    subject: {
+      memberId: auth.member.id,
+      orgId: auth.org.id,
+      userId: auth.user.id,
+      circleId: call.teamId,
+    },
+    via: "tap",
+  }).pipe(
+    Effect.as({ keptAt: keptAt.getTime() }),
+    Effect.catchTag("MemoryNotFoundError", () =>
+      keptAtOf.pipe(
+        Effect.flatMap(
+          Option.match({
+            onNone: () => Effect.fail(new CallPromiseNotFoundError({ callId, memoryId })),
+            onSome: (at) => Effect.succeed({ keptAt: at.getTime() }),
+          }),
+        ),
+      ),
+    ),
+  );
+});

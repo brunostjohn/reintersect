@@ -29,7 +29,23 @@ describe("dashboard service origins", () => {
       `https://dashboard.${STACK_SLUG}.reintersect.local:1355/__zero`,
     );
     expect(constants.MEILISEARCH_URL).toBe(`https://search.${STACK_SLUG}.reintersect.local:1355`);
+    expect(constants.SHARE_URL).toBe(`https://shared.${STACK_SLUG}.reintersect.local:1355`);
   });
+
+  it.each([
+    { environment: "production", shareUrl: "https://shared.reintersect.com" },
+    { environment: "dev", shareUrl: "https://dev.shared-internal.corp.reintersect.com" },
+  ])(
+    "derives the $environment share app from the deployment",
+    async ({ environment, shareUrl }) => {
+      vi.stubEnv("APP_DEPLOYMENT_ENV", environment);
+      vi.stubGlobal("location", new URL("https://app.reintersect.com/"));
+
+      const constants = await import("$lib/constants");
+
+      expect(constants.SHARE_URL).toBe(shareUrl);
+    },
+  );
 
   it.each([
     `https://dashboard.${STACK_SLUG}.reintersect.local/`,

@@ -7,7 +7,7 @@
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { profileName, userDisplayName } from "@reintersect/effect/clientUtils";
-  import { Badge, Command, type CommandRef, Popover } from "@reintersect/ui";
+  import { Badge, Command, type CommandRef, cn, Popover } from "@reintersect/ui";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
 
   type OrgMember = QueryResultType<typeof queries.orgs.orgMembers>[number];
@@ -28,6 +28,7 @@
     matchingExistingMembers: CircleMember[];
     onSelect: (member: OrgMember) => void;
     onConfirm: () => void;
+    class?: string;
   }
 
   let {
@@ -39,6 +40,7 @@
     matchingExistingMembers,
     onSelect,
     onConfirm,
+    class: className,
   }: Props = $props();
 
   let popoverOpen = $state(false);
@@ -101,7 +103,10 @@
         role="combobox"
         aria-expanded={popoverOpen}
         tabindex="-1"
-        class="flex w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border bg-transparent px-3 py-2 text-sm ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2"
+        class={cn(
+          "flex w-full cursor-text flex-wrap items-center gap-1.5 rounded-md border bg-transparent px-3 py-2 text-sm ring-offset-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2",
+          className,
+        )}
         onclick={() => inputRef?.focus()}
         onkeydown={(e) => {
           if (e.key === " " || e.key === "Enter") {

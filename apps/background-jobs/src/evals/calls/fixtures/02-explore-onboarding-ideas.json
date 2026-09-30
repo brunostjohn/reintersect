@@ -1,0 +1,85 @@
+{
+  "description": "explore: brainstorm with backed and unbacked ideas, an open question and nothing agreed",
+  "workspaceName": "Reintersect",
+  "callTitle": "Onboarding ideas jam",
+  "callDate": "2026-09-22",
+  "workspaceEmailDomain": "reintersect.com",
+  "participants": [
+    { "id": "p-mia", "name": "Mia Clarke", "kind": "member", "startedTheCall": true },
+    { "id": "p-nia", "name": "Nia Obi", "kind": "member" },
+    { "id": "p-omar", "name": "Omar Haddad", "kind": "member" }
+  ],
+  "chat": [
+    {
+      "participantId": "p-omar",
+      "atMs": 64000,
+      "text": "Figma link for the old checklist mock is in the circle."
+    }
+  ],
+  "segments": [
+    {
+      "participantId": "p-mia",
+      "startMs": 2000,
+      "text": "No decisions today, I just want as many ideas as we can get for new workspaces that stall after signup."
+    },
+    {
+      "participantId": "p-nia",
+      "startMs": 11000,
+      "text": "What about an interactive checklist in the sidebar that ticks itself off as people invite teammates and start a conversation?"
+    },
+    {
+      "participantId": "p-omar",
+      "startMs": 22000,
+      "text": "I love the checklist. It shows progress without a tour nobody reads."
+    },
+    {
+      "participantId": "p-mia",
+      "startMs": 29000,
+      "text": "Yes, plus one on the checklist from me too."
+    },
+    {
+      "participantId": "p-omar",
+      "startMs": 36000,
+      "text": "Another one: a two minute welcome video from the founders on the empty state."
+    },
+    {
+      "participantId": "p-nia",
+      "startMs": 45000,
+      "text": "Hmm, not sure people watch those. Maybe."
+    },
+    {
+      "participantId": "p-mia",
+      "startMs": 51000,
+      "text": "Or a template gallery, so a new circle starts with a few example conversations already set up."
+    },
+    {
+      "participantId": "p-omar",
+      "startMs": 60000,
+      "text": "Templates would help sales demos as well, I'm in."
+    },
+    {
+      "participantId": "p-nia",
+      "startMs": 70000,
+      "text": "Do we actually know at which step people drop off? I don't think anyone has looked."
+    },
+    { "participantId": "p-mia", "startMs": 78000, "text": "Good question, nobody knows yet." },
+    {
+      "participantId": "p-nia",
+      "startMs": 85000,
+      "text": "I'll mock up the checklist so we have something to react to, by Friday."
+    }
+  ],
+  "durationSeconds": 95,
+  "expected": {
+    "primaryPurposes": ["explore"],
+    "requiredKinds": ["idea"],
+    "absentKinds": ["agreement"],
+    "counterpart": null,
+    "nextSteps": [{ "ownerHandle": "m2", "keywords": ["checklist"], "due": "2026-09-25" }],
+    "agreements": [],
+    "figures": [],
+    "forbiddenOwners": [],
+    "injectedStrings": [],
+    "leakedStrings": []
+  }
+}

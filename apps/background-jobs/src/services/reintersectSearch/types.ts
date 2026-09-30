@@ -7,6 +7,7 @@ import type {
 import { Schema } from "effect";
 
 export const ReintersectSearchKind = Schema.Literal(
+  "call",
   "circle",
   "conversation",
   "decision",
@@ -48,6 +49,18 @@ export interface ReintersectSearchCircleContext {
 
 export interface ReintersectSearchCircle extends ReintersectSearchCircleContext {
   readonly description: string | null;
+}
+
+export interface ReintersectCallSearchResult {
+  readonly kind: "call";
+  readonly circle: ReintersectSearchCircleContext;
+  readonly conversationId: string;
+  readonly excerpt: string;
+  readonly heldAt: Date;
+  readonly id: string;
+  readonly segmentSeq?: number;
+  readonly title: string;
+  readonly url: string;
 }
 
 export interface ReintersectCircleSearchResult {
@@ -140,6 +153,7 @@ export interface ReintersectSlackMessageSearchResult {
 }
 
 export type ReintersectSearchResult =
+  | ReintersectCallSearchResult
   | ReintersectCircleSearchResult
   | ReintersectConversationSearchResult
   | ReintersectDecisionSearchResult

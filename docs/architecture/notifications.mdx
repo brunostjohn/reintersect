@@ -41,6 +41,12 @@ Notification definitions are registered in `apps/background-jobs/src/notificatio
 | Notification | Typical event |
 | --- | --- |
 | `AddedToCircleNotification` | Member added to a circle. |
+| `CallStartedNotification` | Call started in a conversation; deleted by the call key when it ends. |
+| `CallScheduledNotification` | Invited members learn a call was scheduled, in the organiser's time zone. |
+| `CallReminderNotification` | Invited members and the organiser, ten minutes before a scheduled call. Behind `memoryExtras` the in-app body ends with a "Last time: …" line from `callLastTimeLine`; the guest reminder email never carries it. |
+| `CallNudgeNotification` | `call-nudge`: one circle member absent from a live call, once per member per call, when the room turns to one of their entities (`reason: "topic"`) or a member in the room asks them to join (`reason: "asked"`). Read and deleted by the call key; see [Calls: The absent seat](/architecture/calls#the-absent-seat). |
+| `CallRecapSendNotification` | `call-recap-send`: the organiser alone (while an active, unmuted circle member), once per call, when the summary is ready, guest recap emails are off and a guest who joined has no recap: "Recap ready. Send it to Alex and 1 other?". Opens the recap with its send dialog (`?send=guests`); deleted by the team, post and call keys, read by the post key. See [Calls: Recaps](/architecture/calls#recaps). |
+| `CallSummaryReadyNotification` | Conversation followers once a call summary is ready, minus the organiser while `call-recap-send` asks them to send the recap instead (`recapSendPromptTarget`: guest recaps off and a guest who joined still waiting). Its `afterCreate` schedules notification relevance for the call's conversation (scored only with `memoryExtras` on). |
 | `NewPostNotification` | `new-circle-post`: a new post in an accessible circle (`reason: "created"`, the default), or an app conversation a member moved into the circle with Discuss (`reason: "promoted"`). `data` carries `reason` and `appStreamId`. |
 | `AppStreamActivityNotification` | `app-stream-activity`: events on unpromoted app conversations, one episode per member and stream. |
 | `NewDirectMessageNotification` | Ephemeral stream/Web Push alert for the other DM participant. |
@@ -443,7 +449,8 @@ Notification navigation carries ID, type and originating channel through a valid
 The shared dashboard navigation function captures `notification_opened` after successful navigation.
 Ordinary same-workspace notification-feed clicks invoke that function directly and push a history
 entry, without visiting `/open-notification`. The anchor retains its resolver URL for modified
-clicks and new tabs; cross-workspace activation also retains the resolver. Resolver navigation
+clicks and new tabs; cross-workspace activation also retains the resolver, and switches through
+`activateWorkspace`, the same helper the generic `/open/[workspaceId]/[...target]` route uses. Resolver navigation
 replaces its temporary history entry. Keep mark-read behavior and open-event ownership separate.
 Notification center, toast, browser, desktop and Web Push use distinct channels; focused-client
 service-worker messages preserve `web_push` just like newly opened windows. Missing correlation

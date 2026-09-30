@@ -1,16 +1,26 @@
 import type { QuoteComposerTarget } from "$lib/components/teams/postView/quoteComposer.svelte";
-import type { CurrentSelectionAnchor, SelectionAnchorTarget } from "./selectionAnchor.svelte";
-import { getBaseExtensions, quoteContentBlocks, quoteNode } from "@reintersect/tiptap/isomorphic";
+import type { CurrentSelectionAnchor } from "./selectionAnchor.svelte";
+import type { TextReactionTarget } from "./types.ts";
+import {
+  getBaseExtensions,
+  type QuoteSource,
+  quoteContentBlocks,
+  quoteNode,
+} from "@reintersect/tiptap/isomorphic";
 import { buildClipboardPayload } from "@reintersect/tiptap-svelte";
 import { generateJSON } from "@tiptap/core";
 import { Array } from "effect";
 
-interface BuildQuoteFromSelectionOptions {
+interface QuoteSelectionContentOptions {
   readonly current: CurrentSelectionAnchor;
   readonly type: "posts" | "comments";
 }
 
-const parseSelectionBlocks = ({ current, type }: BuildQuoteFromSelectionOptions) => {
+interface BuildQuoteFromSelectionOptions extends QuoteSelectionContentOptions {
+  readonly source: QuoteSource;
+}
+
+const parseSelectionBlocks = ({ current, type }: QuoteSelectionContentOptions) => {
   const payload = buildClipboardPayload({
     ranges: [current.range],
     container: current.container,
@@ -22,17 +32,18 @@ const parseSelectionBlocks = ({ current, type }: BuildQuoteFromSelectionOptions)
   return quoteContentBlocks(document.content ?? []);
 };
 
-export const buildQuoteFromSelection = (options: BuildQuoteFromSelectionOptions) => {
+export const quoteSelectionContent = (options: QuoteSelectionContentOptions) => {
   const blocks = parseSelectionBlocks(options);
-  const { target, anchor, text } = options.current;
-  const content = Array.isNonEmptyArray(blocks)
-    ? blocks
-    : [{ type: "paragraph", content: [{ type: "text", text }] }];
 
-  return quoteNode({ source: { kind: target.kind, id: target.id }, anchor, content });
+  return Array.isNonEmptyArray(blocks)
+    ? blocks
+    : [{ type: "paragraph", content: [{ type: "text", text: options.current.text }] }];
 };
 
-export const quoteComposerTarget = (target: SelectionAnchorTarget): QuoteComposerTarget =>
+export const buildQuoteFromSelection = ({ source, ...options }: BuildQuoteFromSelectionOptions) =>
+  quoteNode({ source, anchor: options.current.anchor, content: quoteSelectionContent(options) });
+
+export const quoteComposerTarget = (target: TextReactionTarget): QuoteComposerTarget =>
   target.rootReplyId === null
     ? { kind: "post" }
     : { kind: "thread", rootReplyId: target.rootReplyId };

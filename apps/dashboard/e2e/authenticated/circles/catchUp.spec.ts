@@ -60,7 +60,7 @@ test.describe("Circle catch-up", () => {
 
       await expect(strip).toBeVisible({ timeout: 30_000 });
       await expect(strip.getByRole("heading", { name: "Since you last looked" })).toBeVisible();
-      await expect(strip.getByText("Decided")).toBeVisible();
+      await expect(strip.getByText("Settled")).toBeVisible();
       await expect(strip.getByRole("link", { name: new RegExp(decision) })).toBeVisible();
     } finally {
       await cleanupAgentMemory(seededMemories);

@@ -101,6 +101,25 @@ export interface SchedulePostExtractionOptions {
   readonly postId: string;
 }
 
+export interface CallTranscriptVersionOptions {
+  readonly callId: string;
+  readonly transcriptVersion: number;
+}
+
+export interface ScheduleCallExtractionOptions extends CallTranscriptVersionOptions {
+  readonly delayMs?: number;
+}
+
+export const memoryCallExtractionKey = ({
+  callId,
+  transcriptVersion,
+}: CallTranscriptVersionOptions) => `memories:${callId}:${transcriptVersion}`;
+
+export type ScheduleCallMirrorOptions = CallTranscriptVersionOptions;
+
+export const memoryCallMirrorKey = ({ callId, transcriptVersion }: ScheduleCallMirrorOptions) =>
+  `memory-call-mirror-${callId}-v${transcriptVersion}`;
+
 export interface ScheduleSlackImportMemoryOptions {
   readonly importId: string;
   readonly restartKey?: string;
@@ -177,6 +196,12 @@ export interface MemorySchedulingService {
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly schedulePostExtraction: (
     options: SchedulePostExtractionOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleCallExtraction: (
+    options: ScheduleCallExtractionOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
+  readonly scheduleCallMirror: (
+    options: ScheduleCallMirrorOptions,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;
   readonly scheduleBackfill: (
     options: ScheduleBackfillOptions,

@@ -1,5 +1,7 @@
 import type {
   ActionSearchResult,
+  CallSearchResult,
+  CallTurnSearchResult,
   DecisionSearchResult,
   FileSearchResult,
   LinkSearchResult,
@@ -72,6 +74,33 @@ const decision: DecisionSearchResult = {
   postId: "post-2",
   circleSlug: "product",
   circleName: "Product",
+};
+
+const call: CallSearchResult = {
+  key: resultKey("call", "call-1"),
+  kind: "call",
+  id: "call-1",
+  title: "Partner sync",
+  context: "Design",
+  postId: "post-4",
+  circleSlug: "design",
+  circleName: "Design",
+  startedAt: Date.UTC(2026, 2, 17),
+};
+
+const callTurn: CallTurnSearchResult = {
+  key: resultKey("callTurn", "callturn_call-1_7"),
+  kind: "callTurn",
+  id: "callturn_call-1_7",
+  title: "We ship the checklist on Friday",
+  context: "Partner sync",
+  callId: "call-1",
+  callTitle: "Partner sync",
+  postId: "post-4",
+  circleSlug: "design",
+  circleName: "Design",
+  moment: { part: "turn", seq: 7, speaker: "Ada" },
+  saidAt: Date.UTC(2026, 2, 17, 10, 4),
 };
 
 const file: FileSearchResult = {
@@ -290,6 +319,39 @@ describe("destinationOf", () => {
       { ...file, conversationId: "chat-1" },
       "/base/agents/chat-1#asset-upload-1",
     ],
+    ["call", call, "/base/circles/design/conversation/post-4/call/call-1/summary?source=search"],
+    [
+      "call transcript turn",
+      callTurn,
+      "/base/circles/design/conversation/post-4/call/call-1/summary?source=search&segment=7&pane=transcript",
+    ],
+    [
+      "call chat message",
+      {
+        ...callTurn,
+        id: "callchat_chat-3",
+        moment: { part: "chat", messageId: "chat-3", author: "Sam" },
+      },
+      "/base/circles/design/conversation/post-4/call/call-1/summary?source=search&pane=chat&message=chat-3",
+    ],
+    [
+      "call summary item",
+      {
+        ...callTurn,
+        id: "callsum_call-1_agreement_0",
+        moment: { part: "summary", seq: 2, summaryKind: "agreement" },
+      },
+      "/base/circles/design/conversation/post-4/call/call-1/summary?source=search&segment=2",
+    ],
+    [
+      "call summary item without a cited segment",
+      {
+        ...callTurn,
+        id: "callsum_call-1_overview_0",
+        moment: { part: "summary", seq: null, summaryKind: "overview" },
+      },
+      "/base/circles/design/conversation/post-4/call/call-1/summary?source=search",
+    ],
     ["file without a destination", file, undefined],
     ["post without a circle", { ...post, circleSlug: "" }, undefined],
     ["link", link, "https://svelte.dev/blog/runes"],
@@ -321,6 +383,14 @@ describe("selectionRecordOf", () => {
       postId: "post-3",
     });
     expect(selectionRecordOf(file)).toEqual({ type: "file", fileUploadId: "upload-1" });
+  });
+
+  it("records a call as the conversation it happened in", () => {
+    expect(selectionRecordOf(call)).toEqual({ type: "post", postId: "post-4" });
+  });
+
+  it("records any call moment as the conversation its call happened in", () => {
+    expect(selectionRecordOf(callTurn)).toEqual({ type: "post", postId: "post-4" });
   });
 
   it("records a link by its type alone", () => {

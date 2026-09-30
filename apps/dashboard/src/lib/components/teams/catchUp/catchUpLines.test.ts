@@ -4,6 +4,7 @@ import { catchUpFingerprint, selectCatchUpLines } from "./catchUpLines";
 
 const NOW_MS = Date.UTC(2026, 6, 1, 12);
 const HOUR_MS = 60 * 60 * 1000;
+const CIRCLE_SLUG = "design-systems";
 
 interface MemoryOverrides {
   readonly kind: CatchUpMemory["kind"];
@@ -27,8 +28,8 @@ const memory = ({ kind, text, createdAt, postId, salience, validUntil }: MemoryO
 
 describe("selectCatchUpLines", () => {
   it("takes the newest of each group in decision, ownership, commitment order", () => {
-    const lines = selectCatchUpLines(
-      [
+    const lines = selectCatchUpLines({
+      rows: [
         memory({ kind: "commitment", text: "Newest commitment", createdAt: NOW_MS - HOUR_MS }),
         memory({ kind: "decision", text: "Older decision", createdAt: NOW_MS - 5 * HOUR_MS }),
         memory({
@@ -40,28 +41,35 @@ describe("selectCatchUpLines", () => {
         memory({ kind: "profile", text: "Older ownership", createdAt: NOW_MS - 4 * HOUR_MS }),
         memory({ kind: "work_state", text: "Newest ownership", createdAt: NOW_MS - 3 * HOUR_MS }),
       ],
-      NOW_MS,
-    );
+      nowMs: NOW_MS,
+      circleSlug: CIRCLE_SLUG,
+    });
 
     expect(lines).toEqual([
       {
         kind: "decision",
-        label: "Decided",
-        postId: "post-decision",
+        label: "Settled",
+        href: "/circles/design-systems/conversation/post-decision",
+        source: "conversation",
+        sourceLabel: null,
         sourceId: "post-decision",
         text: "Newest decision",
       },
       {
         kind: "work_state",
         label: "Ownership and work",
-        postId: null,
+        href: null,
+        source: "conversation",
+        sourceLabel: null,
         sourceId: `work_state-${NOW_MS - 3 * HOUR_MS}`,
         text: "Newest ownership",
       },
       {
         kind: "commitment",
         label: "Committed",
-        postId: null,
+        href: null,
+        source: "conversation",
+        sourceLabel: null,
         sourceId: `commitment-${NOW_MS - HOUR_MS}`,
         text: "Newest commitment",
       },
@@ -69,8 +77,8 @@ describe("selectCatchUpLines", () => {
   });
 
   it("skips rows that have already expired and falls back to the newest live one", () => {
-    const lines = selectCatchUpLines(
-      [
+    const lines = selectCatchUpLines({
+      rows: [
         memory({
           kind: "decision",
           text: "Expired decision",
@@ -85,26 +93,77 @@ describe("selectCatchUpLines", () => {
           validUntil: NOW_MS - 1,
         }),
       ],
-      NOW_MS,
-    );
+      nowMs: NOW_MS,
+      circleSlug: CIRCLE_SLUG,
+    });
 
     expect(lines.map((line) => line.text)).toEqual(["Live decision"]);
   });
 
   it("returns nothing when no row belongs to a catch-up group", () => {
-    const lines = selectCatchUpLines(
-      [memory({ kind: "knowledge", text: "Handbook fact", createdAt: NOW_MS - HOUR_MS })],
-      NOW_MS,
-    );
+    const lines = selectCatchUpLines({
+      rows: [memory({ kind: "knowledge", text: "Handbook fact", createdAt: NOW_MS - HOUR_MS })],
+      nowMs: NOW_MS,
+      circleSlug: CIRCLE_SLUG,
+    });
 
     expect(lines).toEqual([]);
   });
 });
 
+describe("selectCatchUpLines with a call source", () => {
+  const callMemory = (callSegmentSeq: number | null, callSegmentStartMs: number | null) =>
+    ({
+      ...memory({ kind: "commitment", text: "Bruno sends the brief", createdAt: NOW_MS - HOUR_MS }),
+      provenance: {
+        postId: "post-call",
+        callSegmentSeq,
+        callSegmentStartMs,
+        call: {
+          id: "call-1",
+          postId: "post-call",
+          title: null,
+          post: { aiGeneratedTitle: "Partner launch" },
+        },
+      },
+    }) as unknown as CatchUpMemory;
+
+  it("links the recap segment and labels the call with the cited time", () => {
+    const [line] = selectCatchUpLines({
+      rows: [callMemory(7, 65_000)],
+      nowMs: NOW_MS,
+      circleSlug: CIRCLE_SLUG,
+    });
+
+    expect(line).toEqual({
+      kind: "commitment",
+      label: "Committed",
+      href: "/circles/design-systems/conversation/post-call/call/call-1/summary?source=citation&segment=7",
+      source: "call",
+      sourceLabel: "Call · Partner launch · 1:05",
+      sourceId: "call:call-1:7",
+      text: "Bruno sends the brief",
+    });
+  });
+
+  it("opens the recap without a segment when the turn is unknown", () => {
+    const [line] = selectCatchUpLines({
+      rows: [callMemory(null, null)],
+      nowMs: NOW_MS,
+      circleSlug: CIRCLE_SLUG,
+    });
+
+    expect(line?.href).toBe(
+      "/circles/design-systems/conversation/post-call/call/call-1/summary?source=citation",
+    );
+    expect(line?.sourceLabel).toBe("Call · Partner launch");
+  });
+});
+
 describe("selectCatchUpLines with core", () => {
   it("prefers the core row of a group over a newer useful one", () => {
-    const lines = selectCatchUpLines(
-      [
+    const lines = selectCatchUpLines({
+      rows: [
         memory({ kind: "decision", text: "Newest decision", createdAt: NOW_MS - HOUR_MS }),
         memory({
           kind: "decision",
@@ -120,15 +179,18 @@ describe("selectCatchUpLines with core", () => {
           salience: "core",
         }),
       ],
-      NOW_MS,
-      true,
-    );
+      nowMs: NOW_MS,
+      circleSlug: CIRCLE_SLUG,
+      core: true,
+    });
 
     expect(lines).toEqual([
       {
         kind: "decision",
-        label: "Decided",
-        postId: "post-core-decision",
+        label: "Settled",
+        href: "/circles/design-systems/conversation/post-core-decision",
+        source: "conversation",
+        sourceLabel: null,
         sourceId: "post-core-decision",
         text: "Core decision",
       },
@@ -136,8 +198,8 @@ describe("selectCatchUpLines with core", () => {
   });
 
   it("falls back to the newest row of a group that has settled nothing as core", () => {
-    const lines = selectCatchUpLines(
-      [
+    const lines = selectCatchUpLines({
+      rows: [
         memory({
           kind: "decision",
           text: "Core decision",
@@ -147,16 +209,17 @@ describe("selectCatchUpLines with core", () => {
         memory({ kind: "profile", text: "Older ownership", createdAt: NOW_MS - 3 * HOUR_MS }),
         memory({ kind: "work_state", text: "Newest ownership", createdAt: NOW_MS - HOUR_MS }),
       ],
-      NOW_MS,
-      true,
-    );
+      nowMs: NOW_MS,
+      circleSlug: CIRCLE_SLUG,
+      core: true,
+    });
 
     expect(lines.map((line) => line.text)).toEqual(["Core decision", "Newest ownership"]);
   });
 
   it("skips expired rows even when they are the only core one", () => {
-    const lines = selectCatchUpLines(
-      [
+    const lines = selectCatchUpLines({
+      rows: [
         memory({
           kind: "commitment",
           text: "Expired core commitment",
@@ -166,9 +229,10 @@ describe("selectCatchUpLines with core", () => {
         }),
         memory({ kind: "commitment", text: "Live commitment", createdAt: NOW_MS - 2 * HOUR_MS }),
       ],
-      NOW_MS,
-      true,
-    );
+      nowMs: NOW_MS,
+      circleSlug: CIRCLE_SLUG,
+      core: true,
+    });
 
     expect(lines.map((line) => line.text)).toEqual(["Live commitment"]);
   });
@@ -177,10 +241,11 @@ describe("selectCatchUpLines with core", () => {
 describe("catchUpFingerprint", () => {
   it("holds through a retitle of the same source but moves on a new decision", () => {
     const linesFor = (text: string, postId: string) =>
-      selectCatchUpLines(
-        [memory({ kind: "decision", text, createdAt: NOW_MS - HOUR_MS, postId })],
-        NOW_MS,
-      );
+      selectCatchUpLines({
+        rows: [memory({ kind: "decision", text, createdAt: NOW_MS - HOUR_MS, postId })],
+        nowMs: NOW_MS,
+        circleSlug: CIRCLE_SLUG,
+      });
 
     const original = linesFor("Ship the settings rewrite", "post-decision");
     const retitled = linesFor("Ship the settings rewrite before the mobile shell", "post-decision");
@@ -191,8 +256,8 @@ describe("catchUpFingerprint", () => {
   });
 
   it("joins every shown line and stays empty when nothing is shown", () => {
-    const lines = selectCatchUpLines(
-      [
+    const lines = selectCatchUpLines({
+      rows: [
         memory({
           kind: "decision",
           text: "Decided",
@@ -201,8 +266,9 @@ describe("catchUpFingerprint", () => {
         }),
         memory({ kind: "commitment", text: "Committed", createdAt: NOW_MS - HOUR_MS }),
       ],
-      NOW_MS,
-    );
+      nowMs: NOW_MS,
+      circleSlug: CIRCLE_SLUG,
+    });
 
     expect(catchUpFingerprint(lines)).toBe(
       `decision:post-1|commitment:commitment-${NOW_MS - HOUR_MS}`,

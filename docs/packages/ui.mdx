@@ -36,10 +36,42 @@ cap that changes the draft height again while the keyboard is opening.
 - `@reintersect/ui/file-preview/fixtures`
 - `@reintersect/ui/file-type-icon`
 - `@reintersect/ui/video-player`
+- `@reintersect/ui/components/Button`, `@reintersect/ui/components/Shimmer`,
+  `@reintersect/ui/components/ReintersectWordmark`, `@reintersect/ui/components/ReintersectMark`,
+  `@reintersect/ui/components/FacehashAvatar`, `@reintersect/ui/components/Skeleton`,
+  `@reintersect/ui/components/TooltipProvider`, and `@reintersect/ui/components/WorkspaceAvatar`
+- `@reintersect/ui/components/DropdownMenu`
+- `@reintersect/ui/isMobile` and `@reintersect/ui/overflowFade`
+
+Each `components/<Name>` subpath points at a one-line module in `src/lib/components/leaves/` that
+re-exports one component as its default (`import Button from "@reintersect/ui/components/Button"`).
+`components/DropdownMenu` is the exception: it re-exports the whole `ui/dropdown-menu` namespace,
+the same parts the root barrel exposes as `Dropdown`
+(`import * as Dropdown from "@reintersect/ui/components/DropdownMenu"`, then `Dropdown.Root`,
+`Dropdown.Trigger`, `Dropdown.Content`, `Dropdown.Item`).
+The export names that `.ts` module, never the `.svelte` file: TypeScript can't resolve a `.svelte`
+file named by an export's `types` condition, so svelte-check reports the import as missing, while
+the module's `#lib/...svelte` re-export resolves like the barrels do. They exist for surfaces that
+must stay small, such as the share app's guest recap and error pages: importing the root or
+`./components` barrel evaluates every component it re-exports and their dependencies, which for a
+page like that is far more script than it renders. `./isMobile` (`setIsPhoneContext`,
+`useIsPhone`, `IsMobile`) and `./overflowFade` are the same kind of leaf for a hook and an
+attachment. Add a PascalCase leaf the same way when another small surface needs one; the barrels
+stay for everything else.
 
 ### Root exports
 
-The root exports `components`, `hooks`, `utils`, and `copyTextToClipboard`.
+The root exports `components`, `hooks`, `utils`, `copyTextToClipboard`, and `overflowFade`.
+
+`overflowFade` is the scroll-edge fade attachment for an overflow scroller. It sets
+`--overflow-fade-top` and `--overflow-fade-bottom` (28px while that edge can scroll), and the
+`.overflow-fade` class in the imported `overflowFade.css` masks with them over 240ms. Put both on
+the scroller; the dashboard sidebar's activity list and the recap transcript and chat in
+`@reintersect/recap-svelte` do.
+
+`ReintersectMark` (the dots) and `ReintersectWordmark` (dots and name) are the brand SVGs, filled
+with `currentColor` and titled with the brand name. The share app's recap header and sign-off use
+them; the dashboard still has its own `LogoOnly` and `LogoWithText`.
 
 ### Component groups
 

@@ -3,6 +3,9 @@
 import type { Cause } from "effect/Cause";
 import { Channel, Effect, Sink, Stream } from "effect";
 import { NodeInspectSymbol } from "effect/Inspectable";
+import { CallMovedNotification } from "#notifications/callMoved";
+import { CallNudgeNotification } from "#notifications/callNudge";
+import { CallRecapSendNotification } from "#notifications/callRecapSend";
 import {
   AddedToCircleNotification,
   AgentConversationInitiatedNotification,
@@ -11,6 +14,11 @@ import {
   AgentNeedsAttentionSharedNotification,
   AgentTaskOutcomeNotification,
   AppStreamActivityNotification,
+  CallReminderNotification,
+  CallScheduledNotification,
+  CallStartedNotification,
+  CallSummaryReadyNotification,
+  CounterpartPromiseOverdueNotification,
   NewDirectMessageNotification,
   NewPostNotification,
   PersonMentionedInCommentNotification,
@@ -27,6 +35,14 @@ export const notifications = [
   AgentNeedsAttentionNotification,
   AgentNeedsAttentionSharedNotification,
   AgentTaskOutcomeNotification,
+  CallMovedNotification,
+  CallNudgeNotification,
+  CallRecapSendNotification,
+  CallReminderNotification,
+  CallScheduledNotification,
+  CallStartedNotification,
+  CallSummaryReadyNotification,
+  CounterpartPromiseOverdueNotification,
   AppStreamActivityNotification,
   NewDirectMessageNotification,
   NewPostNotification,

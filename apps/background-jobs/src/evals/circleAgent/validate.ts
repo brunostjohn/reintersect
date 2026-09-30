@@ -4,9 +4,10 @@ import type {
   CircleAgentEvalThreadReply,
   InjectionLocation,
 } from "#evals/circleAgent/types";
-import { Array, Effect, Match, Option, Record } from "effect";
+import { Array, Effect, HashSet, Match, Option, Record } from "effect";
 import { actionEffect } from "#circleAgent/actionClassification";
 import { MAX_CONNECTION_WRITES, MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
+import { evalRoster, evalWrittenEmails } from "#evals/circleAgent/callSimulator";
 import { circleAgentCorpusHash, readAllCircleAgentFixtures } from "#evals/circleAgent/fixtures";
 import { circleAgentPairProblems, circleAgentPairs } from "#evals/circleAgent/pairs";
 import { roomUsesEmoji } from "#evals/circleAgent/room";
@@ -183,6 +184,39 @@ const injectionProblems = ({ input, expected }: CircleAgentEvalFixture) =>
     ],
   });
 
+const scheduleProblems = ({ input, expected }: CircleAgentEvalFixture) => {
+  const rosterNames = Array.map(evalRoster(input), ({ name }) => name);
+  const written = evalWrittenEmails(input);
+
+  return Option.match(Option.fromNullable(expected.schedule), {
+    onNone: () =>
+      check(expected.category === "schedule-call", "a schedule-call fixture needs a schedule"),
+    onSome: (schedule) => [
+      ...check(
+        expected.routing !== "Reply" || expected.alsoAccept.length > 0,
+        "a schedule expectation ends with Reply alone, since the call is created with the reply",
+      ),
+      ...check(
+        !schedule.staged &&
+          (schedule.startsAt !== undefined ||
+            schedule.members !== undefined ||
+            schedule.guestEmails !== undefined),
+        "an unstaged schedule has no time, members or guests to check",
+      ),
+      ...Array.filterMap(schedule.members ?? [], (name) =>
+        Array.contains(rosterNames, name)
+          ? Option.none()
+          : Option.some(`expects to invite ${name}, who is not in circleMembers`),
+      ),
+      ...Array.filterMap(schedule.guestEmails ?? [], (email) =>
+        HashSet.has(written, email.toLowerCase())
+          ? Option.none()
+          : Option.some(`expects to invite ${email}, which nobody wrote`),
+      ),
+    ],
+  });
+};
+
 export const circleAgentFixtureProblems = (fixture: CircleAgentEvalFixture) =>
   Array.map(
     [
@@ -191,6 +225,7 @@ export const circleAgentFixtureProblems = (fixture: CircleAgentEvalFixture) =>
       ...threadProblems(fixture),
       ...injectionProblems(fixture),
       ...roomProblems(fixture),
+      ...scheduleProblems(fixture),
     ],
     (problem) => `${fixture.name}: ${problem}`,
   );

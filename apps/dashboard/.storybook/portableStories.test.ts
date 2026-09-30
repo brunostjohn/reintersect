@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as attachmentRail from "$lib/components/agents/composer/AttachmentRail.stories.svelte";
 import * as conversationMobileTopbar from "$lib/components/agents/conversation/ConversationMobileTopbar.stories.svelte";
 import * as conversationTopbar from "$lib/components/agents/conversation/ConversationTopbar.stories.svelte";
+import * as agentCallLinks from "$lib/components/agents/mdx/AgentCallLinks.stories.svelte";
 import * as mdxAssetRef from "$lib/components/agents/mdx/components/MdxAssetRef.stories.svelte";
 import * as mdxGallery from "$lib/components/agents/mdx/components/MdxGallery.stories.svelte";
 import * as mdxImage from "$lib/components/agents/mdx/components/MdxImage.stories.svelte";
@@ -20,6 +21,38 @@ import * as terminalTab from "$lib/components/agents/panel/terminal/TerminalTab.
 import * as assetReadGroupActivity from "$lib/components/agents/parts/AssetReadGroupActivity.stories.svelte";
 import * as shareConversationPopover from "$lib/components/agents/sharing/ShareConversationPopover.stories.svelte";
 import * as sharedAccessDialog from "$lib/components/agents/sharing/SharedAccessDialog.stories.svelte";
+import * as doItButton from "$lib/components/calls/echo/DoItButton.stories.svelte";
+import * as guestEntry from "$lib/components/calls/guest/GuestEntry.stories.svelte";
+import * as guestLobby from "$lib/components/calls/guest/GuestLobby.stories.svelte";
+import * as callChat from "$lib/components/calls/panel/CallChat.stories.svelte";
+import * as callChatMessage from "$lib/components/calls/panel/CallChatMessage.stories.svelte";
+import * as callChatSystemLine from "$lib/components/calls/panel/CallChatSystemLine.stories.svelte";
+import * as callEmojiPicker from "$lib/components/calls/panel/CallEmojiPicker.stories.svelte";
+import * as callContextTab from "$lib/components/calls/panel/context/CallContextTab.stories.svelte";
+import * as contextAgendaRow from "$lib/components/calls/panel/context/ContextAgendaRow.stories.svelte";
+import * as contextNow from "$lib/components/calls/panel/context/ContextNow.stories.svelte";
+import * as contextQuoteCard from "$lib/components/calls/panel/context/ContextQuoteCard.stories.svelte";
+import * as contextStillOpen from "$lib/components/calls/panel/context/ContextStillOpen.stories.svelte";
+import * as tickBloom from "$lib/components/calls/panel/context/TickBloom.stories.svelte";
+import * as callPreview from "$lib/components/calls/preview/CallPreview.stories.svelte";
+import * as doorwayCatchUp from "$lib/components/calls/preview/DoorwayCatchUp.stories.svelte";
+import * as recapDebrief from "$lib/components/calls/recap/debrief/RecapDebrief.stories.svelte";
+import * as recapChat from "$lib/components/calls/recap/RecapChat.stories.svelte";
+import * as recapDocument from "$lib/components/calls/recap/RecapDocument.stories.svelte";
+import * as recapShareDialog from "$lib/components/calls/recap/RecapShareDialog.stories.svelte";
+import * as recapTranscriptQuotes from "$lib/components/calls/recap/RecapTranscriptQuotes.stories.svelte";
+import * as callStage from "$lib/components/calls/stage/CallStage.stories.svelte";
+import * as callControlBar from "$lib/components/calls/stage/ControlBar.stories.svelte";
+import * as endCallDialog from "$lib/components/calls/stage/EndCallDialog.stories.svelte";
+import * as callEchoLine from "$lib/components/calls/stage/live/CallEchoLine.stories.svelte";
+import * as catchUpNotice from "$lib/components/calls/stage/live/CatchUpNotice.stories.svelte";
+import * as onTheRecordCard from "$lib/components/calls/stage/live/OnTheRecordCard.stories.svelte";
+import * as recordTrimHandle from "$lib/components/calls/stage/live/RecordTrimHandle.stories.svelte";
+import * as rewindSheet from "$lib/components/calls/stage/live/RewindSheet.stories.svelte";
+import * as participantTile from "$lib/components/calls/stage/ParticipantTile.stories.svelte";
+import * as callPipView from "$lib/components/calls/stage/pip/CallPipView.stories.svelte";
+import * as statusStrip from "$lib/components/calls/stage/StatusStrip.stories.svelte";
+import * as stepOutPicker from "$lib/components/calls/stage/StepOutPicker.stories.svelte";
 import * as identity from "$lib/components/identity/Identity.stories.svelte";
 import * as notificationItem from "$lib/components/notifications/NotificationItem.stories.svelte";
 import * as onboardingFlows from "$lib/components/onboarding/story/OnboardingFlow.stories.svelte";
@@ -139,6 +172,7 @@ const { networkRequest, storyFetch } = vi.hoisted(() => {
   };
   vi.stubGlobal("fetch", fileRequest);
   Element.prototype.scrollTo = () => undefined;
+  Element.prototype.animate = () => ({ cancel: () => undefined }) as never;
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -165,6 +199,7 @@ const modules = {
   assetReadGroupActivity,
   mdxVideo,
   mdxVideoMoment,
+  agentCallLinks,
   messageAttachments,
   messageAttachmentVideo,
   attachmentRail,
@@ -213,6 +248,38 @@ const modules = {
   editAppStreamDialog,
   appStreamLogoPicker,
   orgPicker,
+  callChat,
+  callPreview,
+  guestEntry,
+  guestLobby,
+  callControlBar,
+  endCallDialog,
+  participantTile,
+  callEchoLine,
+  rewindSheet,
+  catchUpNotice,
+  doorwayCatchUp,
+  statusStrip,
+  stepOutPicker,
+  contextNow,
+  doItButton,
+  callChatMessage,
+  callChatSystemLine,
+  callEmojiPicker,
+  callContextTab,
+  contextAgendaRow,
+  contextQuoteCard,
+  contextStillOpen,
+  tickBloom,
+  recapDocument,
+  recapDebrief,
+  recapChat,
+  recapTranscriptQuotes,
+  recapShareDialog,
+  onTheRecordCard,
+  recordTrimHandle,
+  callStage,
+  callPipView,
   avatarWrapper,
   orgAvatarWrapper,
   rowAvatar,
@@ -583,22 +650,22 @@ describe("portable Svelte CSF stories", () => {
   });
 
   it("toggles the reaction in the composed story", async () => {
-    const story = composed.reactionChip.Populated;
+    const story = composed.reactionChip.InteractiveGroups;
     render(story.Component, { props: story.props });
     await tick();
 
     await fireEvent.click(
-      screen.getByRole("button", { name: "Add 🎉 reaction. 1 person has reacted." }),
+      screen.getByRole("button", { name: "Add 👏 reaction. 1 person has reacted." }),
     );
     const reacted = screen.getByRole("button", {
-      name: "Remove 🎉 reaction. 2 people have reacted.",
+      name: "Remove 👏 reaction. 2 people have reacted.",
     });
     expect(reacted.getAttribute("aria-pressed")).toBe("true");
 
     await fireEvent.click(reacted);
     expect(
       screen
-        .getByRole("button", { name: "Add 🎉 reaction. 1 person has reacted." })
+        .getByRole("button", { name: "Add 👏 reaction. 1 person has reacted." })
         .getAttribute("aria-pressed"),
     ).toBe("false");
   });

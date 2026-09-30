@@ -28,6 +28,7 @@ import {
   parseLinearIssueRef,
   parseLinearProjectRef,
   parseReintersectAgentRef,
+  parseReintersectCallRef,
   parseReintersectDecisionRef,
   parseReintersectPostRef,
   parseWebRef,
@@ -511,6 +512,11 @@ const reintersectIdentity = (externalRef: string, details: ConnectorResourceRein
         Option.fromNullable(details.conversationId),
       ),
     ),
+    Match.when("call", () =>
+      Option.orElse(parseReintersectCallRef(externalRef), () =>
+        Option.fromNullable(details.callId),
+      ),
+    ),
     Match.exhaustive,
   );
 
@@ -905,6 +911,7 @@ const reintersectOwnId = ({ identifier, kind }: ReintersectDetails) =>
     Match.when("post", () => ({ postId: identifier })),
     Match.when("decision", () => ({ decisionId: identifier })),
     Match.when("agent", () => ({ conversationId: identifier })),
+    Match.when("call", () => ({ callId: identifier })),
     Match.exhaustive,
   );
 
@@ -918,6 +925,7 @@ const reintersectContextIds = (details: ReintersectDetails) =>
       }),
       decision: ({ circleId, postId }) => ({ circleId, postId }),
       agent: () => ({}),
+      call: ({ circleId, postId }) => ({ circleId, postId }),
     }),
   );
 

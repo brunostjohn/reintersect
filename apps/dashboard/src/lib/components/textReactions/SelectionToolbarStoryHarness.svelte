@@ -10,7 +10,6 @@
   import { ThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
   import SelectionToolbar from "./SelectionToolbar.svelte";
   import { provideSelectionAnchor } from "./selectionAnchor.svelte";
-  import { readSelectionAnchor } from "./selectionSnap.ts";
   import TextReactionMarkers from "./TextReactionMarkers.svelte";
   import { STORY_DOCUMENT, STORY_TARGET } from "./textReactionStoryFixtures.ts";
   import { useTextReactionAnchors } from "./useTextReactionAnchors.svelte.ts";
@@ -54,7 +53,7 @@
     documentSelection.addRange(range);
     if (!picker) return;
 
-    const current = readSelectionAnchor(documentSelection);
+    const current = selectionAnchor.readRange(range);
     if (current) selectionAnchor.requestPicker(current);
   };
 

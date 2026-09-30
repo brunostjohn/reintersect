@@ -5,6 +5,14 @@
   "modules": ["./node_modules/@inlang/plugin-icu1/dist/index.js"],
   "plugin.inlang.icu-messageformat-1": {
     "pathPattern": [
+      "./messages/{locale}/calls.json",
+      "./messages/{locale}/calls-recap.json",
+      "./messages/{locale}/calls-panel.json",
+      "./messages/{locale}/calls-stage.json",
+      "./messages/{locale}/calls-away.json",
+      "./messages/{locale}/calls-catchup.json",
+      "./messages/{locale}/calls-rsvp.json",
+      "./messages/{locale}/calls-relationships.json",
       "./messages/{locale}/common-actions.json",
       "./messages/{locale}/common-status.json",
       "./messages/{locale}/common-feedback.json",
@@ -31,6 +39,7 @@
       "./messages/{locale}/settings-agents.json",
       "./messages/{locale}/settings-circle.json",
       "./messages/{locale}/settings-imports.json",
+      "./messages/{locale}/settings-calls.json",
       "./messages/{locale}/billing.json",
       "./messages/{locale}/connections.json",
       "./messages/{locale}/errors.json",

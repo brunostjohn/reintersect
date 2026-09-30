@@ -87,6 +87,35 @@ jobs:
           pnpm --filter @reintersect/preview-url-proxy exec wrangler deploy --env staging --dry-run --outdir dist
           pnpm --filter @reintersect/preview-url-proxy exec wrangler deploy --env production --dry-run --outdir dist
 
+  rsvp-mail-worker:
+    name: Validate RSVP mail worker 🧪
+    timeout-minutes: 15
+    needs: optimize_ci
+    if: needs.optimize_ci.outputs.skip == 'false'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24.18.0"
+          package-manager-cache: false
+      - name: Enable repository-pinned pnpm
+        run: corepack enable
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Validate RSVP mail worker
+        run: |
+          pnpm --filter @reintersect/rsvp-mail-worker test:ci
+          pnpm --filter @reintersect/rsvp-mail-worker typecheck:ci
+      - name: Dry-run staging and production without credentials
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          pnpm --filter @reintersect/rsvp-mail-worker exec wrangler deploy --env staging --dry-run --outdir dist
+          pnpm --filter @reintersect/rsvp-mail-worker exec wrangler deploy --env production --dry-run --outdir dist
+
   warn-prod:
     name: Warn prod 🔔
     timeout-minutes: 5
@@ -347,6 +376,11 @@ jobs:
             ${{ runner.os }}-pnpm-store-
       - name: Install dependencies 📦
         run: pnpm install
+      - uses: actions/cache@v5
+        name: Setup Apple emoji font cache 💾
+        with:
+          path: apps/shared/node_modules/.cache/apple-emoji
+          key: apple-emoji-macos-26-20260722-484daf4e
       - name: Build 🔨
         env:
           INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
@@ -359,6 +393,8 @@ jobs:
           NODE_OPTIONS: --max_old_space_size=4096
           DATABASE_URL: ${{ secrets.DATABASE_URL_DEV }}
           IN_GHA: 1
+          SHARED_ISR_BYPASS_TOKEN: pr-build-only-never-deployed-isr-bypass
+          APP_DEPLOYMENT_ENV: undeployed
         run: |
           export INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)
           pnpm build
@@ -780,6 +816,161 @@ jobs:
         uses: thollander/actions-comment-pull-request@v3
         with:
           comment-tag: e2e
+          message: ${{ steps.playwright-report-summary.outputs.summary }}
+
+  run-shared-e2e-tests:
+    name: Run share app e2e tests 🧪 (${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
+    timeout-minutes: 40
+    needs: optimize_ci
+    if: ${{ needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft && github.actor != 'dependabot[bot]' }}
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shardIndex: [1]
+        shardTotal: [1]
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - name: Mount Playwright browsers 💾
+        uses: useblacksmith/stickydisk@v1
+        continue-on-error: true
+        with:
+          key: ${{ github.repository }}-playwright-browsers
+          path: /home/runner/.cache/ms-playwright
+      - name: Install Node 🌍
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24.18.0"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache/restore@v5
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - uses: actions/cache@v5
+        name: Setup Apple emoji font cache 💾
+        with:
+          path: apps/shared/node_modules/.cache/apple-emoji
+          key: apple-emoji-macos-26-20260722-484daf4e
+      - name: Login to Infisical 🔐
+        run: |
+          echo "INFISICAL_TOKEN=$(pnpm infisical login --method=universal-auth --client-id=$INFISICAL_CLIENT_ID --client-secret=$INFISICAL_CLIENT_SECRET --silent --plain)" >> $GITHUB_ENV
+        env:
+          INFISICAL_CLIENT_ID: ${{ secrets.INFISICAL_CLIENT_ID }}
+          INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
+      - name: Install Playwright browsers and system deps 🎭
+        run: |
+          cd apps/shared
+          if [ "${{ github.event.pull_request.base.ref }}" = "main" ]; then
+            pnpm playwright install --with-deps
+          else
+            pnpm playwright install --with-deps chromium
+          fi
+      - name: Codegen everything 🔨
+        run: pnpm codegen
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
+      - name: Run share app e2e tests 🧪
+        id: shared-e2e
+        run: |
+          projects=(--project=chromium "--project=authenticated chromium")
+          if [ "$PR_BASE" = "main" ]; then projects+=(--project=firefox --project=webkit); fi
+          pnpm stack e2e "${projects[@]}" --shard=${PLAYWRIGHT_SHARD_INDEX}/${PLAYWRIGHT_SHARD_TOTAL}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
+          GITHUB_ACTIONS: 1
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INFISICAL_TOKEN: ${{ env.INFISICAL_TOKEN }}
+          INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
+          PLAYWRIGHT_SHARD_INDEX: ${{ matrix.shardIndex }}
+          PLAYWRIGHT_SHARD_TOTAL: ${{ matrix.shardTotal }}
+          STACK_E2E_APP: shared
+          STACK_E2E_SCRIPT: e2e:ci
+          PLAYWRIGHT_BLOB_OUTPUT_DIR: blob-report/shared
+          TURBO_TELEMETRY_DISABLED: 1
+      - name: Upload share app blob report 📦
+        if: ${{ !cancelled() && steps.shared-e2e.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: shared-blob-report-${{ matrix.shardIndex }}
+          path: apps/shared/blob-report/shared
+          retention-days: 1
+
+  merge-shared-e2e-reports:
+    name: Merge share app e2e reports 📊
+    timeout-minutes: 10
+    if: ${{ !cancelled() && needs.optimize_ci.outputs.skip == 'false' && !github.event.pull_request.draft && github.actor != 'dependabot[bot]' }}
+    needs: [optimize_ci, run-shared-e2e-tests]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        name: Checkout 🔍
+      - name: Install Node 🌍
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24.18.0"
+      - name: Enable Corepack 🧳
+        run: |
+          npm install -g corepack
+          corepack enable
+      - name: Get pnpm store directory 📁
+        shell: bash
+        run: |
+          echo "STORE_PATH=$(pnpm store path --silent)" >> $GITHUB_ENV
+      - uses: actions/cache/restore@v5
+        name: Setup pnpm cache 💾
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+      - name: Install dependencies 📦
+        run: pnpm install
+      - name: Download blob reports from GitHub Actions Artifacts 📥
+        uses: actions/download-artifact@v8
+        with:
+          path: all-shared-blob-reports
+          pattern: shared-blob-report-*
+          merge-multiple: true
+      - name: Merge into JSON Report 📊
+        run: PLAYWRIGHT_JSON_OUTPUT_NAME=e2e-report.json pnpm playwright merge-reports --reporter json ../../all-shared-blob-reports
+        working-directory: apps/shared
+      - name: Generate report summary 📝
+        if: always()
+        uses: daun/playwright-report-summary@v3
+        id: playwright-report-summary
+        with:
+          report-file: apps/shared/e2e-report.json
+          comment-title: "🧪 Share app E2E test results"
+          test-command: STACK_E2E_APP=shared pnpm stack e2e
+          create-comment: false
+      - name: Create comment on PR 🔔
+        if: always()
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          comment-tag: shared-e2e
           message: ${{ steps.playwright-report-summary.outputs.summary }}
 
   run-perf-benches:

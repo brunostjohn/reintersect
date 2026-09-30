@@ -4,9 +4,16 @@ import { DevTools, RateLimiter, Reactivity } from "@effect/experimental";
 import { FetchHttpClient, HttpApiScalar, HttpLayerRouter, HttpMiddleware } from "@effect/platform";
 import { BunFileSystem, BunHttpServer, BunRuntime, BunSocket } from "@effect/platform-bun";
 import { ReintersectApi } from "@reintersect/api";
-import { BackgroundJobs, GithubCoding, Notifications } from "@reintersect/background-jobs";
+import {
+  BackgroundJobs,
+  CallSchedulerLive,
+  CallSideEffectsLive,
+  GithubCoding,
+  Notifications,
+} from "@reintersect/background-jobs";
 import { CodingSandboxRuntimeLive } from "@reintersect/background-jobs/services/codingSandboxRuntimeLive";
 import { PrismaService } from "@reintersect/database/effect";
+import { PublicRecapQueries, PublicRsvpQueries } from "@reintersect/effect/calls";
 import {
   AgentEnvironmentEncryption,
   AnalyticsService,
@@ -15,6 +22,7 @@ import {
   DrizzleClientLive,
   DrizzleLive,
   IntegrationsLive,
+  LiveKit,
   LivePrismaLayer,
   Loops,
   MarketingService,
@@ -70,6 +78,8 @@ import {
 import { AppStreamHookRoutes } from "#routes/appStreamHooks";
 import { AppStreamApiLive } from "#routes/appStreams";
 import { AssetThumbnailRoute } from "#routes/assetThumbnail";
+import { CallRecapApiLive } from "#routes/calls/recap";
+import { CallRsvpApiLive } from "#routes/calls/rsvp";
 import {
   AgentAttachmentRoutes,
   AgentEnvironmentVariablesRPCLive,
@@ -77,6 +87,8 @@ import {
   AssetApiLive,
   AuthOAuthAuthorizationServer,
   BetterAuth,
+  CallApiLive,
+  CallGuestApiLive,
   ChatApiLive,
   ConnectionsRPCLive,
   CustomEmojiApiLive,
@@ -91,6 +103,7 @@ import {
   IntegrationWebhookApiLive,
   InviteApiLive,
   InviteRPCLive,
+  LiveKitWebhookApiLive,
   McpRPCLive,
   MemberApiLive,
   MemberRPCLive,
@@ -123,6 +136,7 @@ import {
 import { LinkAssetsApiLive } from "#routes/linkAssets";
 import { LinkThumbnailRoute } from "#routes/linkThumbnail";
 import { PreviewRoutes } from "#routes/previews";
+import { ShareViewerApiLive } from "#routes/shareViewer";
 import { SlackImportRPCLive } from "#routes/slackImport";
 import { SlackImportApiLive } from "#routes/slackImportCallback";
 import { AllRPCs } from "#rpc";
@@ -185,6 +199,12 @@ const HttpApiRoutes = HttpLayerRouter.addHttpApi(Api, {
       ChatApiLive,
       IntegrationApiLive,
       IntegrationWebhookApiLive,
+      CallApiLive,
+      CallGuestApiLive,
+      CallRsvpApiLive,
+      CallRecapApiLive,
+      ShareViewerApiLive,
+      LiveKitWebhookApiLive,
       SearchApiLive,
       VideoUploadsApiLive,
       VideosApiLive,
@@ -246,6 +266,10 @@ const ReintersectApiRoutes = HttpLayerRouter.addHttpApi(ReintersectApi).pipe(
 
 const AnalyticsLayer = AnalyticsService.Default.pipe(Layer.provide(PosthogService.Default));
 const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
+const DrizzleLayer = DrizzleLive.pipe(
+  Layer.provide(DrizzleClientLive),
+  Layer.provide(Reactivity.layer),
+);
 const AgentAttachmentsLayer = AgentAttachments.Default.pipe(
   Layer.provide(
     Layer.mergeAll(
@@ -313,7 +337,12 @@ const LayersLive = Layer.mergeAll(
   AppStreamIngest.DefaultWithoutDependencies.pipe(Layer.provide(PrismaLayer)),
   VercelSandbox.Default,
   CodingSandboxRuntimeLive.pipe(Layer.provide(VercelSandbox.Default)),
+  LiveKit.Default,
   Notifications.Default,
+  CallSideEffectsLive.pipe(
+    Layer.provideMerge(CallSchedulerLive),
+    Layer.provide(Layer.mergeAll(BackgroundJobs.Default, Notifications.Default)),
+  ),
   BetterAuthService.Default,
   AgentAttachmentsLayer,
   TerminalRelayLayer,
@@ -321,7 +350,9 @@ const LayersLive = Layer.mergeAll(
   FetchHttpClient.layer,
   BunSocket.layerWebSocketConstructor,
   Resend.Default,
-  DrizzleLive.pipe(Layer.provide(DrizzleClientLive), Layer.provide(Reactivity.layer)),
+  DrizzleLayer,
+  PublicRecapQueries.Default.pipe(Layer.provide(DrizzleLayer)),
+  PublicRsvpQueries.Default.pipe(Layer.provide(DrizzleLayer)),
   AnalyticsService.Default.pipe(Layer.provideMerge(PosthogService.Default)),
   LoopsLayer,
   AttioService.Default,

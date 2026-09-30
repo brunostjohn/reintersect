@@ -13,6 +13,14 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 
 | File | Holds |
 | --- | --- |
+| `calls.json` | Video calls: the call action, scheduling, invites, doorway, guest entry and lobby, call route pages |
+| `calls-stage.json` | The live call stage: tiles, controls, notices, leave menu, Rewind and echo lines |
+| `calls-away.json` | Stepping out of a call: the time picker, away tiles and coming back |
+| `calls-catchup.json` | What a call caught while you were out: the catch-up card, the living row and asking someone to join |
+| `calls-rsvp.json` | The guest RSVP page on the share app: the invite, the three answers, closed calls and its preview card |
+| `calls-relationships.json` | What the circle knows about the people on the other side of a call: the scheduling line, the doorway lines, the guest card and the figure and consistency echoes |
+| `calls-panel.json` | The call side panel: chat, people, context tabs |
+| `calls-recap.json` | Call recaps, summaries, the calls block, timeline events and upcoming calls |
 | `common-actions.json` | Save, Cancel, Delete, Close, Back, Next, Done, Retry, Copy, Edit, Skip |
 | `common-status.json` | Loading…, Saving…, Saved, Copied, Uploading…, Connected, Pending, Failed |
 | `common-feedback.json` | Generic toasts and error sentences |
@@ -21,7 +29,7 @@ file stem with `-` replaced by `_`, so a key tells you which file holds it.
 | `common-forms.json` | Field labels and validation copy |
 | `common-a11y.json` | Screen-reader-only and generic aria labels |
 | `common-labels.json` | Section and entity nouns used across areas: Settings, Members, Circles, Untitled post |
-| `auth`, `onboarding`, `sidebar`, `palette`, `home`, `circles`, `circles-apps`, `dms`, `composer`, `text-reactions`, `agents`, `agents-activity`, `notifications`, `settings-user`, `settings-workspace`, `settings-agents`, `settings-circle`, `settings-imports`, `billing`, `connections`, `errors`, `pwa` | Dashboard feature areas |
+| `auth`, `onboarding`, `sidebar`, `palette`, `home`, `circles`, `circles-apps`, `dms`, `composer`, `text-reactions`, `agents`, `agents-activity`, `notifications`, `settings-user`, `settings-workspace`, `settings-agents`, `settings-circle`, `settings-imports`, `settings-calls`, `billing`, `connections`, `errors`, `pwa` | Dashboard feature areas |
 | `editor`, `editor-references`, `mentions` | `packages/tiptap-svelte` |
 | `ui` | `packages/ui` |
 | `video` | Video upload, player, transcript and moment copy across the dashboard, `tiptap-svelte` and `ui` |

@@ -50,6 +50,7 @@ import {
   ModelDetails,
   ModelProviderSchema,
   NotificationStreamEventSchema,
+  ReintersectCallReferenceDetails,
   SetupFlowKindSchema,
   SetupFlowSchema,
   TypingScopeSchema,
@@ -580,6 +581,16 @@ export class IntegrationsRPC extends RpcGroup.make(
       target: ExternalReferenceTarget,
     }),
     success: ExternalReferenceDetails,
+    error: ExternalReferenceError,
+  }).middleware(OrgRpcMiddleware),
+  Rpc.make("ResolveCallShareLink", {
+    payload: Schema.Struct({
+      url: Schema.String.pipe(Schema.maxLength(2048)),
+    }),
+    success: Schema.Struct({
+      details: ReintersectCallReferenceDetails,
+      timelineOriginMs: Schema.NullOr(Schema.Number),
+    }),
     error: ExternalReferenceError,
   }).middleware(OrgRpcMiddleware),
   Rpc.make("RefreshExternalReference", {

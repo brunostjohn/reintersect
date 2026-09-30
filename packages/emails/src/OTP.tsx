@@ -1,51 +1,22 @@
-import { Container, Section } from "react-email";
-import { Text } from "./components";
-import { EmailShell } from "./EmailShell";
+import { Heading, MetaLine, OneTimeCode, Text } from "#components";
+import { EmailShell } from "#shell";
 
 interface LoginCodeEmailProps {
-  validationCode?: string;
+  readonly validationCode: string;
+  readonly assetOrigin: string;
 }
 
 export const createLoginCodeEmail = (props: LoginCodeEmailProps) => <LoginCodeEmail {...props} />;
 
-export const LoginCodeEmail = ({ validationCode }: LoginCodeEmailProps) => (
+export const LoginCodeEmail = ({ validationCode, assetOrigin }: LoginCodeEmailProps) => (
   <EmailShell
-    title={"Your login code."}
-    preview={`You're receiving this email because you've requested a login code for Reintersect. If this
-        wasn't you, please ignore this email.`}
+    assetOrigin={assetOrigin}
+    preview={`Your Reintersect sign-in code is ${validationCode}.`}
+    why="You're getting this because someone asked to sign in to Reintersect with this email address. If it wasn't you, you can ignore this email."
   >
-    <Container style={container}>
-      <Text className="mb-4 mt-0">
-        You're receiving this email because you've requested a login code for Reintersect. If this
-        wasn't you, please ignore this email.
-      </Text>
-      <Section className="m-0 mb-4">
-        <code style={code}>{validationCode}</code>
-      </Section>
-      <Text className="mb-0">This code will only be valid for the next 5 minutes.</Text>
-    </Container>
+    <Heading>Your sign-in code</Heading>
+    <Text>Enter this code in Reintersect to sign in.</Text>
+    <OneTimeCode code={validationCode} />
+    <MetaLine spacing="none">It works for the next 5 minutes.</MetaLine>
   </EmailShell>
 );
-
-LoginCodeEmail.PreviewProps = {
-  validationCode: "123456",
-} as LoginCodeEmailProps;
-
-const container = {
-  margin: "0 auto",
-  padding: "20px",
-  maxWidth: "560px",
-};
-
-const code = {
-  fontFamily: "monospace",
-  fontWeight: "700",
-  padding: "4px",
-  backgroundColor: "#2f2f2f",
-  letterSpacing: "-0.3px",
-  fontSize: "21px",
-  borderRadius: "4px",
-  color: "#ffffff",
-};
-
-export default LoginCodeEmail;

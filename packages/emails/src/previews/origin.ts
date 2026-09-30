@@ -1,0 +1,3 @@
+const SHARE_APP_DEFAULT_ORIGIN = "http://localhost:5178";
+
+export const PREVIEW_ASSET_ORIGIN = process.env.STACK_SHARED_URL ?? SHARE_APP_DEFAULT_ORIGIN;

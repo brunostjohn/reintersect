@@ -16,7 +16,11 @@ import { scheduleActivation } from "#marketing/scheduling";
 import { scheduleCircleSync } from "#meilisearchSync";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 import { clampCreatedAt } from "#mutations/server/createdAt";
-import { scheduleCircleAccessRevoked, teamDeleteSideEffects } from "#mutations/server/team.utils";
+import {
+  publicTeamCallIds,
+  scheduleCircleAccessRevoked,
+  teamDeleteSideEffects,
+} from "#mutations/server/team.utils";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 const isAlphanumeric = (str: string) => /^[a-zA-Z0-9_-]+$/.test(str);
@@ -179,6 +183,7 @@ export const teamServerMutators = {
       const affectedMembers = yield* tx.run(
         builder.teamMember.where("teamId", "=", team.id).where("disabled", "=", false),
       );
+      const publicCallIds = yield* publicTeamCallIds(team.id);
 
       yield* teamClientMutators.delete.effect({ args: { slug }, ctx });
       yield* invalidateMeilisearchTokens(Array.map(affectedMembers, ({ memberId }) => memberId));
@@ -188,6 +193,7 @@ export const teamServerMutators = {
         teamId: team.id,
         userId: ctx.userId,
         orgId: ctx.orgId,
+        publicCallIds,
       });
     }),
   ),

@@ -19,6 +19,7 @@ import { MeilisearchService } from "@reintersect/effect/services";
 import { MeilisearchTest, MeilisearchTestLayer } from "@reintersect/effect/test";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect, Array as EffectArray, Layer, Option } from "effect";
+import { COUNTERPART_FACT_TAG, COUNTERPART_PROMISE_TAG } from "#store/counterpartTags";
 import {
   MEMORIES_INDEX_UID,
   MEMORY_ENTITY_QUERY_HIT_LIMIT,
@@ -155,7 +156,77 @@ const withEmptyHybridLeg = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     }),
   );
 
+const CIRCLE_SCOPE_KEY = `circle:${ALL_HANDS_TEAM_ID}`;
+
+interface SeedCircleMemoryOptions {
+  readonly kind: "knowledge" | "commitment";
+  readonly tag: string;
+  readonly text: string;
+}
+
+const seedCircleMemory = ({ kind, tag, text }: SeedCircleMemoryOptions) =>
+  Effect.flatMap(PrismaService, (db) =>
+    db.agentMemory.create({
+      data: {
+        organizationId: REINTERSECT_ORG_ID,
+        scopeKind: "circle",
+        scopeKey: CIRCLE_SCOPE_KEY,
+        teamId: ALL_HANDS_TEAM_ID,
+        kind,
+        text,
+        tag,
+        contentHash: `${tag}-content-hash`,
+        extractionVersion: "test",
+      },
+      select: { id: true },
+    }),
+  );
+
 describe("retrieveMemories", () => {
+  it.effect(
+    "serves what a company said and promised on a call like any other circle knowledge",
+    () =>
+      Effect.gen(function* () {
+        const meilisearch = yield* MeilisearchTest;
+
+        const fact = yield* seedCircleMemory({
+          kind: "knowledge",
+          tag: COUNTERPART_FACT_TAG,
+          text: "Northwind said price per seat is $18 per month",
+        });
+        const promise = yield* seedCircleMemory({
+          kind: "commitment",
+          tag: COUNTERPART_PROMISE_TAG,
+          text: "Alex (Northwind) will send the SOC 2 report",
+        });
+
+        yield* meilisearch.setSearchResponses([
+          [
+            indexedHit(fact.id, {
+              scopeKind: "circle",
+              scopeKey: CIRCLE_SCOPE_KEY,
+              _rankingScore: 0.9,
+            }),
+            indexedHit(promise.id, {
+              scopeKind: "circle",
+              scopeKey: CIRCLE_SCOPE_KEY,
+              kind: "commitment",
+              _rankingScore: 0.8,
+            }),
+          ],
+        ]);
+
+        const memories = yield* retrieve(BRUNO, [CIRCLE_SCOPE, WORKSPACE_SCOPE]);
+
+        expect(memories.map(({ id, tag, scope }) => ({ id, tag, scope }))).toStrictEqual([
+          { id: fact.id, tag: COUNTERPART_FACT_TAG, scope: CIRCLE_SCOPE },
+          { id: promise.id, tag: COUNTERPART_PROMISE_TAG, scope: CIRCLE_SCOPE },
+        ]);
+        expect(memories[0]?.text).toBe("Northwind said price per seat is $18 per month");
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
   it.effect(
     "searches the memories index once and reads the text back from Postgres",
     () =>

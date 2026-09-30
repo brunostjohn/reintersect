@@ -61,7 +61,8 @@ unit tests and typechecks; stacked PRs compare their cumulative change against `
 Regular and release PR CI use eight isolated shards. Each shard runs standard projects
 and `virtual chromium` separately, uploading each cohort from its own blob-report directory. The merge job collects both cohorts. The virtual project retains one worker and an
 isolated database per shard. Auth setup runs for each cohort that needs it; Firefox and WebKit stay
-in the release cohort. Performance and PWA jobs are independent.
+in the release cohort. Performance and PWA jobs are independent. The share app's suite is its own
+job, `run-shared-e2e-tests`, with one shard (see [Share app](/apps/shared#end-to-end-tests)).
 
 This fixes the observed contiguous-project imbalance: in
 [run 36381146740](https://github.com/reintersect/reintersect/actions/runs/36381146740), all 84 virtual
@@ -136,7 +137,8 @@ workflow does not use them as release entrypoints:
 
 `.github/workflows/push.yml` is the complete deployment entrypoint on pushes to `main` and `dev`.
 It prepares all runtime artifacts, applies Prisma and Meilisearch changes in `migrate-monorepo`,
-then starts dashboard, landing, memo, backend, and worker activation jobs from that shared gate.
+then starts dashboard, landing, memo, shared, backend, and worker activation jobs from that shared
+gate.
 
 ## Package export changes
 

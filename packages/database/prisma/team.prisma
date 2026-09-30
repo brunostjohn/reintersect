@@ -42,6 +42,9 @@ model Team {
   agentMemoryProfiles      AgentMemoryScopeProfile[]
   integrationCircleLinks   WorkspaceIntegrationCircleLink[]
   connectorImports         ConnectorImport[]
+  calls                    Call[]
+  callCounterparts         CallCounterpart[]
+  callCounterpartContacts  CallCounterpartContact[]
   customEmojis             CustomEmoji[]
   appStreams               AppStream[]
   latestActivityId         String?
@@ -81,9 +84,12 @@ model TeamMessageBoardPost {
   seeded              Boolean    @default(false)
   currentDecisionId   String?    @unique
   latestDecisionRunId String?    @unique
+  liveCallId          String?    @unique
 
   currentDecision          TeamMessageBoardPostDecision?      @relation("CurrentPostDecision", fields: [currentDecisionId], references: [id], onDelete: SetNull)
   latestDecisionRun        TeamMessageBoardPostDecisionRun?   @relation("LatestPostDecisionRun", fields: [latestDecisionRunId], references: [id], onDelete: SetNull)
+  liveCall                 Call?                              @relation("PostLiveCall", fields: [liveCallId], references: [id], onDelete: SetNull)
+  calls                    Call[]                             @relation("PostCalls")
   decisions                TeamMessageBoardPostDecision[]     @relation("PostDecisionHistory")
   decisionRuns             TeamMessageBoardPostDecisionRun[]  @relation("PostDecisionRunHistory")
   comments                 TeamMessageBoardPostComment[]
@@ -210,21 +216,21 @@ model TeamMessageBoardPostDecisionParticipant {
 }
 
 model TeamMessageBoardPostDecisionResource {
-  id                    String                        @id @default(cuid())
-  decisionId            String
-  decision              TeamMessageBoardPostDecision  @relation(fields: [decisionId], references: [id], onDelete: Cascade)
-  organizationId        String
-  organization          Organization                  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  provider              ConnectorResourceProvider
-  externalRef           String
-  connectorResourceId   String?
-  resource              ConnectorResource?            @relation(fields: [connectorResourceId], references: [id], onDelete: SetNull)
-  label                 String
-  url                   String
-  citationCount         Int                           @default(0)
-  coverage              String?
-  unavailableReason     String?
-  rank                  Int
+  id                  String                       @id @default(cuid())
+  decisionId          String
+  decision            TeamMessageBoardPostDecision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  organizationId      String
+  organization        Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  provider            ConnectorResourceProvider
+  externalRef         String
+  connectorResourceId String?
+  resource            ConnectorResource?           @relation(fields: [connectorResourceId], references: [id], onDelete: SetNull)
+  label               String
+  url                 String
+  citationCount       Int                          @default(0)
+  coverage            String?
+  unavailableReason   String?
+  rank                Int
 
   @@unique([decisionId, externalRef])
   @@unique([decisionId, rank])
@@ -356,6 +362,9 @@ enum TeamMessageBoardPostEventKind {
   postResolved
   postDecisionUpdated
   agentExecutionStarted
+  callStarted
+  callEnded
+  callMoved
 }
 
 model TeamMessageBoardPostEvent {
@@ -379,6 +388,9 @@ model TeamMessageBoardPostEvent {
   decision            TeamMessageBoardPostDecision? @relation(fields: [decisionId], references: [id], onDelete: SetNull)
   agentConversationId String?                       @unique
   agentConversation   MemberAgentConversation?      @relation(fields: [agentConversationId], references: [id], onDelete: SetNull)
+  callId              String?
+  call                Call?                         @relation(fields: [callId], references: [id], onDelete: SetNull)
+  callScheduledFor    DateTime?
 
   @@unique([rootPostId, kind, sourcePostId])
   @@unique([rootPostId, sortPath])
@@ -386,6 +398,7 @@ model TeamMessageBoardPostEvent {
   @@index([sourcePostId])
   @@index([sourceCommentId])
   @@index([actorMemberId])
+  @@index([callId])
 }
 
 model TeamMessageBoardEvent {

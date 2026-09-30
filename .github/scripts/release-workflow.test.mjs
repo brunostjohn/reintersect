@@ -13,9 +13,11 @@ const WORKER_TURBO_PATH = new URL("../../apps/background-jobs/turbo.json", impor
 const DASHBOARD_TURBO_PATH = new URL("../../apps/dashboard/turbo.json", import.meta.url);
 const LANDING_TURBO_PATH = new URL("../../apps/landing/turbo.json", import.meta.url);
 const MEMO_TURBO_PATH = new URL("../../apps/memo/turbo.json", import.meta.url);
+const SHARED_TURBO_PATH = new URL("../../apps/shared/turbo.json", import.meta.url);
 const DASHBOARD_VERCEL_PATH = new URL("../../apps/dashboard/vercel.json", import.meta.url);
 const LANDING_VERCEL_PATH = new URL("../../apps/landing/vercel.json", import.meta.url);
 const MEMO_VERCEL_PATH = new URL("../../apps/memo/vercel.json", import.meta.url);
+const SHARED_VERCEL_PATH = new URL("../../apps/shared/vercel.json", import.meta.url);
 const execute = promisify(execFile);
 
 const readWorkflow = () => readFile(WORKFLOW_PATH, "utf8");
@@ -70,6 +72,7 @@ test("all runtime preparation completes before migration or activation", async (
     "prepare-worker",
     "prepare-web",
     "prepare-preview-url-proxy",
+    "prepare-rsvp-mail-worker",
   ]) {
     const preparation = jobSection(workflow, jobId);
     assert.doesNotMatch(preparation, /prisma migrate deploy|meiliConfigure|railway-deploy\.mjs/u);
@@ -80,6 +83,39 @@ test("all runtime preparation completes before migration or activation", async (
     const preparation = jobSection(workflow, jobId);
     assert.match(preparation, /\^sha256:\[0-9a-f\]\{64\}\$/u);
   }
+});
+
+test("only the share app build receives the real ISR bypass token", async () => {
+  const workflow = await readWorkflow();
+  const webPreparation = jobSection(workflow, "prepare-web");
+  assert.match(
+    webPreparation,
+    /if \[ "\$VERCEL_APP" = "shared" \]; then\n\s+SHARED_ISR_BYPASS_TOKEN="\$\(pnpm infisical secrets get SHARED_ISR_BYPASS_TOKEN /u,
+  );
+  assert.match(webPreparation, /echo "::add-mask::\$SHARED_ISR_BYPASS_TOKEN"/u);
+  assertOrdered(webPreparation, [
+    "infisical secrets get SHARED_ISR_BYPASS_TOKEN",
+    "export SHARED_ISR_BYPASS_TOKEN",
+    "node .github/scripts/vercel-release.mjs",
+  ]);
+  assert.doesNotMatch(jobSection(workflow, "deploy-web"), /SHARED_ISR_BYPASS_TOKEN/u);
+
+  const pr = await readFile(new URL("../workflows/pr.yml", import.meta.url), "utf8");
+  const prBuild = jobSection(pr, "build-monorepo");
+  const [, placeholder] = prBuild.match(/SHARED_ISR_BYPASS_TOKEN: (\S+)\n/u) ?? [];
+  assert.ok(placeholder !== undefined && placeholder.length >= 32);
+  assert.match(prBuild, /pnpm build/u);
+  assert.equal(workflow.includes(placeholder), false);
+});
+
+test("the share app build sees the deployment environment its CSP and bundle derive from", async () => {
+  const shared = await readJson(SHARED_TURBO_PATH);
+  for (const name of ["APP_DEPLOYMENT_ENV", "CI", "VERCEL"]) {
+    assert.ok(shared.tasks.build.env.includes(name));
+  }
+
+  const pr = await readFile(new URL("../workflows/pr.yml", import.meta.url), "utf8");
+  assert.match(jobSection(pr, "build-monorepo"), /APP_DEPLOYMENT_ENV: \S+\n/u);
 });
 
 test("runtime activation tolerates a skipped optional SDK preparation", async () => {
@@ -93,6 +129,7 @@ test("runtime activation tolerates a skipped optional SDK preparation", async ()
     ["deploy-backend", "prepare-backend"],
     ["deploy-worker", "prepare-worker"],
     ["deploy-preview-url-proxy", "prepare-preview-url-proxy"],
+    ["deploy-rsvp-mail-worker", "prepare-rsvp-mail-worker"],
   ];
   for (const [jobId, preparationJobId] of activations) {
     const activation = jobSection(workflow, jobId);
@@ -147,7 +184,8 @@ test("web activation uses prepared artifacts after migration", async () => {
   const web = jobSection(workflow, "deploy-web");
   assert.match(web, /name: Deploy \$\{\{ matrix\.app \}\}/u);
   assert.match(web, /needs: \[prepare-web, migrate-monorepo\]/u);
-  assert.match(web, /app: \[dashboard, landing, memo\]/u);
+  assert.match(web, /app: \[dashboard, landing, memo, shared\]/u);
+  assert.match(jobSection(workflow, "prepare-web"), /app: \[dashboard, landing, memo, shared\]/u);
   assert.match(web, /name: vercel-\$\{\{ matrix\.app \}\}-\$\{\{ github\.sha \}\}/u);
   assert.match(web, /VERCEL_APP: \$\{\{ matrix\.app \}\}/u);
   assert.match(web, /VERCEL_PHASE: deploy/u);
@@ -181,7 +219,7 @@ test("release preparation preserves content-addressed cache boundaries", async (
     assert.match(preparation, /RAILWAY_GIT_COMMIT_SHA: \$\{\{ github\.sha \}\}/u);
   }
 
-  const [root, backend, worker, dashboard, landing, memo] = await Promise.all(
+  const [root, backend, worker, dashboard, landing, memo, shared] = await Promise.all(
     [
       ROOT_TURBO_PATH,
       BACKEND_TURBO_PATH,
@@ -189,12 +227,13 @@ test("release preparation preserves content-addressed cache boundaries", async (
       DASHBOARD_TURBO_PATH,
       LANDING_TURBO_PATH,
       MEMO_TURBO_PATH,
+      SHARED_TURBO_PATH,
     ].map(readJson),
   );
   for (const config of [backend, worker]) {
     assert.ok(config.tasks.build.env.includes("RAILWAY_GIT_COMMIT_SHA"));
   }
-  for (const config of [root, dashboard, landing, memo]) {
+  for (const config of [root, dashboard, landing, memo, shared]) {
     assert.ok(config.tasks.build.outputs.includes(".vercel/output/**"));
     assert.equal(config.tasks.build.outputs.includes(".vercel/**"), false);
   }
@@ -216,7 +255,9 @@ test("SDK publication waits for all runtime activation", async () => {
 
 test("Vercel disables only dev and main Git deployments", async () => {
   const configs = await Promise.all(
-    [DASHBOARD_VERCEL_PATH, LANDING_VERCEL_PATH, MEMO_VERCEL_PATH].map(readJson),
+    [DASHBOARD_VERCEL_PATH, LANDING_VERCEL_PATH, MEMO_VERCEL_PATH, SHARED_VERCEL_PATH].map(
+      readJson,
+    ),
   );
   for (const config of configs) {
     assert.deepEqual(config.git.deploymentEnabled, { dev: false, main: false });

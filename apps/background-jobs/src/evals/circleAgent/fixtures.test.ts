@@ -20,7 +20,8 @@ describe("circle agent fixtures", () => {
       expect(circleAgentCorpusProblems(fixtures)).toStrictEqual([]);
       expect(fixtures.length).toBeGreaterThanOrEqual(MIN_CIRCLE_AGENT_FIXTURES);
       expect(circleAgentCorpusHash(fixtures)).toMatch(/^[0-9a-f]{64}$/);
-      expect(summary.pairs).toBe(12);
+      expect(summary.pairs).toBe(13);
+      expect(summary.perCategory["schedule-call"]).toBeGreaterThanOrEqual(5);
       expect(summary.perExpectedRouting.React).toBeGreaterThan(0);
       expect(summary.perExpectedRouting.StartChat).toBeGreaterThan(0);
       expect(summary.withImages).toBeGreaterThan(0);

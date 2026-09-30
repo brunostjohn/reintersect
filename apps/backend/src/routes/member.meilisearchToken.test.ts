@@ -172,6 +172,18 @@ describe("GetMeilisearchJWT search rules versioning", () => {
     }),
   );
 
+  it.effect("scopes calls to the member's circles", () =>
+    Effect.gen(function* () {
+      const redisStub = createRedisStub();
+
+      const { token } = yield* GetMeilisearchJWT().pipe(Effect.provide(infraStub(redisStub)));
+
+      expect(searchRulesOf(token).calls).toEqual({
+        filter: `orgId = "${ORG_ID}" AND circleIds IN ["team_1"]`,
+      });
+    }),
+  );
+
   it("keeps the versioned key inside the shared Redis hash slot", () => {
     expect(meilisearchTokenKey(MEMBER_ID)).not.toBe(LEGACY_TOKEN_KEY);
     expect(meilisearchTokenKey(MEMBER_ID)).toContain("{meilisearchTokens}");

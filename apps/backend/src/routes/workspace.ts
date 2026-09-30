@@ -1,4 +1,5 @@
 import { HttpApiBuilder, KeyValueStore } from "@effect/platform";
+import { invalidateWorkspacePublicPages } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService, Drizzle } from "@reintersect/effect/services";
 import { Effect, Layer, Option, Schema } from "effect";
@@ -130,6 +131,7 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
             { _tag: "org", id: org.id, previousImageKey: previousLogo },
             url,
           );
+          yield* invalidateWorkspacePublicPages(org.id);
 
           yield* session.capture("workspace_image_updated", {
             $set_once: { first_workspace_image_updated_at: new Date() },
@@ -190,6 +192,7 @@ export const WorkspaceApiLive = HttpApiBuilder.group(Api, "Workspaces", (handler
             { _tag: "org", id: org.id, previousImageKey: previousLogo },
             url,
           );
+          yield* invalidateWorkspacePublicPages(org.id);
 
           yield* session.capture("workspace_image_updated", {
             $set_once: { first_workspace_image_updated_at: new Date() },

@@ -40,6 +40,7 @@ const KIND_LABELS = {
   conversation: "conversation",
   decision: "decision",
   agent_chat: "agent chat",
+  call: "call",
 } as const satisfies Record<ReferenceKind, string>;
 
 const GITHUB_KINDS = {
@@ -62,6 +63,7 @@ const REINTERSECT_KINDS = {
   post: "conversation",
   decision: "decision",
   agent: "agent_chat",
+  call: "call",
 } as const satisfies Record<ReintersectReferenceDetails["kind"], ReferenceKind>;
 
 const RECORD_REF_KINDS: Readonly<Record<string, ReferenceKind>> = {
@@ -78,6 +80,7 @@ const RECORD_REF_KINDS: Readonly<Record<string, ReferenceKind>> = {
   "reintersect:post": "conversation",
   "reintersect:decision": "decision",
   "reintersect:agent": "agent_chat",
+  "reintersect:call": "call",
 };
 
 const RECORD_PROVIDER_KINDS = {
@@ -96,7 +99,12 @@ const PROVIDER_SOURCE_LABELS = {
   Reintersect: "Reintersect",
 } as const satisfies Record<ConnectorResourceProviderValue, string>;
 
-const PRIVATE_KINDS: ReadonlyArray<ReferenceKind> = ["conversation", "decision", "agent_chat"];
+const PRIVATE_KINDS: ReadonlyArray<ReferenceKind> = [
+  "conversation",
+  "decision",
+  "agent_chat",
+  "call",
+];
 
 const NO_CONTENT: ReferenceContextContent = { facts: [], quotable: false, text: null };
 
@@ -316,6 +324,7 @@ const reintersectContent = (details: ReintersectReferenceDetails) => {
           excerpt(decision.outcome ?? decision.description),
         ),
       agent: (agent) => content([], excerpt(agent.summary ?? agent.description)),
+      call: () => NO_CONTENT,
     }),
   );
 };

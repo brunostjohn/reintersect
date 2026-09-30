@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { TeamReactionRow } from "./types.ts";
+  import type { TeamReactionRow, TextReactionPresentation } from "./types.ts";
   import { COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
+  import { teamReactionActor } from "$lib/components/reactions/reactionActors";
   import TextReactionRows from "./TextReactionRows.svelte";
   import TextReactionStoryProviders from "./TextReactionStoryProviders.svelte";
   import { groupTextReactions } from "./textReactionGroups.ts";
@@ -9,11 +10,18 @@
   interface Props {
     reactions: readonly TeamReactionRow[];
     live?: boolean;
+    presentation?: TextReactionPresentation;
   }
 
-  const { reactions, live = true }: Props = $props();
+  const { reactions, live = true, presentation = "member" }: Props = $props();
 
-  const group = $derived(groupTextReactions({ reactions, viewerUserId: STORY_VIEWER.userId })[0]);
+  const group = $derived(
+    groupTextReactions({
+      reactions,
+      actorOf: teamReactionActor,
+      viewerKey: STORY_VIEWER.userId,
+    })[0],
+  );
 
   let lastAction = $state<string | null>(null);
 </script>
@@ -28,7 +36,9 @@
     {#if group}
       <TextReactionRows
         {group}
-        target={STORY_TARGET}
+        id={STORY_TARGET.id}
+        viewerKey={STORY_VIEWER.userId}
+        {presentation}
         {live}
         onReact={(emoji) => (lastAction = `Added ${emoji}`)}
         onUnreact={(emoji) => (lastAction = `Removed ${emoji}`)}

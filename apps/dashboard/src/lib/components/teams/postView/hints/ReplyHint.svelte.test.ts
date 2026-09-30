@@ -26,6 +26,17 @@ const MEMORY_CITATION = {
   permalink: "https://app.reintersect.com/circles/all-hands/conversation/post-launch-retro",
 };
 
+const CALL_MEMORY_CITATION = {
+  kind: "memory",
+  memoryId: "memory-call",
+  memoryKind: "commitment",
+  text: "Bruno sends the partner brief by tomorrow.",
+  recordedOn: Date.UTC(2026, 6, 1),
+  sourceLabel: "Call · Partner sync · 12:34",
+  permalink:
+    "https://app.reintersect.com/circles/all-hands/conversation/post-7/call/call-1/summary?source=citation&segment=12",
+};
+
 const capture = vi.hoisted(() => vi.fn());
 
 const extras = vi.hoisted(() => ({ current: true }));
@@ -147,6 +158,23 @@ describe("ReplyHint", () => {
     expect(
       screen.getByRole("link", { name: /Austin owns the launch note/ }).getAttribute("href"),
     ).toBe(MEMORY_CITATION.permalink);
+  });
+
+  it("names the call behind a memory that came from one", () => {
+    query.current = hintRow("reply-call", { citations: [CALL_MEMORY_CITATION, MEMORY_CITATION] });
+
+    renderHint("reply-call");
+
+    const callLink = screen.getByRole("link", { name: /Bruno sends the partner brief/ });
+
+    expect(callLink.getAttribute("href")).toBe(CALL_MEMORY_CITATION.permalink);
+    expect(callLink.querySelector(".lucide-phone")).not.toBeNull();
+    expect(screen.getByText("Call · Partner sync · 12:34")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: /Austin owns the launch note/ })
+        .querySelector(".lucide-phone"),
+    ).toBeNull();
   });
 
   it("captures one shown event per reply across re-renders", () => {

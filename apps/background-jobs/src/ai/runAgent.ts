@@ -102,6 +102,7 @@ import {
 } from "#exports/services/agentTaskContinuations";
 import { releaseSteerInjectClaims } from "#exports/services/messageQueue";
 import { AgentReferenceScheduler } from "#services/agentReferenceScheduling";
+import { CallDoItScheduling } from "#services/callDoItScheduling";
 import { CodingWorkspace } from "#services/codingWorkspace";
 import { priorReplyFailure } from "./agentError";
 import { routeAgentInstructions } from "./agentInstructions";
@@ -207,6 +208,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
   const scope = yield* Effect.scope;
   const codingWorkspace = yield* CodingWorkspace;
   const agentReferences = yield* AgentReferenceScheduler;
+  const callDoIts = yield* CallDoItScheduling;
   const codingToolSemaphore = yield* Effect.makeSemaphore(1);
   const todoSemaphore = yield* Effect.makeSemaphore(1);
 
@@ -914,6 +916,19 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
                 GetQueueError: ({ jobId }) =>
                   Effect.logWarning("Could not find the agent reference queue", { jobId }),
               }),
+            ),
+        ),
+        Effect.tap(() =>
+          callDoIts
+            .scheduleRelay({ conversationId: chatId, assistantMessageId: responseMessage.id })
+            .pipe(
+              Effect.catchTags({
+                AddJobError: ({ jobId }) =>
+                  Effect.logWarning("Could not queue the call Do it relay", { jobId }),
+                GetQueueError: ({ jobId }) =>
+                  Effect.logWarning("Could not find the call Do it relay queue", { jobId }),
+              }),
+              Effect.when(() => purpose === "execute"),
             ),
         ),
         Effect.intoDeferred(persisted),

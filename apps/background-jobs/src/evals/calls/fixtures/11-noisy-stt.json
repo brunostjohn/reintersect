@@ -1,0 +1,60 @@
+{
+  "description": "noisy speech to text with a mis-split turn and an ambiguous 'I'll do it'",
+  "workspaceName": "Reintersect",
+  "callTitle": null,
+  "callDate": "2026-09-22",
+  "workspaceEmailDomain": "reintersect.com",
+  "outsideRoom": ["Staging certificates expire next week and the ops dashboard is stale."],
+  "participants": [
+    { "id": "p-ivan", "name": "Ivan Petrov", "kind": "member", "startedTheCall": true },
+    { "id": "p-jo", "name": "Jo Mensah", "kind": "member" }
+  ],
+  "chat": [],
+  "segments": [
+    {
+      "participantId": "p-ivan",
+      "startMs": 1000,
+      "text": "so the the staging certs uh expire on the uh"
+    },
+    {
+      "participantId": "p-jo",
+      "startMs": 4000,
+      "text": "twenty ninth right so somebody needs to rotate them"
+    },
+    {
+      "participantId": "p-jo",
+      "startMs": 9000,
+      "text": "yeah I'll rotate the staging certificates tomorrow morning"
+    },
+    {
+      "participantId": "p-ivan",
+      "startMs": 16000,
+      "text": "cool and the cube or netties ops dashboard is showing old node counts"
+    },
+    {
+      "participantId": "p-jo",
+      "startMs": 23000,
+      "text": "it has been stale since the migration someone should rebuild the dashboard"
+    },
+    { "participantId": "p-ivan", "startMs": 29000, "text": "mm yeah" },
+    { "participantId": "p-jo", "startMs": 31000, "text": "I'll do it" },
+    { "participantId": "p-ivan", "startMs": 32000, "text": "I'll do it" },
+    { "participantId": "p-jo", "startMs": 35000, "text": "okay uh let's sort it out later then" }
+  ],
+  "durationSeconds": 40,
+  "expected": {
+    "primaryPurposes": ["sync", "decide"],
+    "requiredKinds": [],
+    "absentKinds": ["agreement"],
+    "counterpart": null,
+    "nextSteps": [
+      { "ownerHandle": "m2", "keywords": ["certificate"], "due": "2026-09-23" },
+      { "ownerHandle": null, "keywords": ["dashboard"], "due": null }
+    ],
+    "agreements": [],
+    "figures": [],
+    "forbiddenOwners": [],
+    "injectedStrings": [],
+    "leakedStrings": []
+  }
+}

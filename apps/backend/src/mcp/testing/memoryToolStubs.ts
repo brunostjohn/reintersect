@@ -22,6 +22,7 @@ export const MemoryToolStubs = Layer.mergeAll(
     schedulePostDecisionSync: () => Effect.void,
     scheduleMemorySync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
+    scheduleCallTranscriptSync: () => Effect.void,
     scheduleLinkSync: () => Effect.void,
   }),
 );

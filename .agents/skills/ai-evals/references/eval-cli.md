@@ -21,7 +21,13 @@ Use the explicit domain prefix in documentation and repeatable workflows. The CL
 an unprefixed command across all registered domains, but rejects it once multiple domains define
 that command.
 
-Six domains are registered: `decisions`, `memory` (see `memory-commands-and-fixtures.md`),
+Eight domains are registered: `calls` (call summaries: `validate <directory>` and
+`summarize <directory>`), `call-debrief` (the member-only call debrief: `validate <directory>`
+checks fixture refs, the deterministic carried ledger and the leakage canaries without a model;
+`run <directory> [--runs=n]` drafts every fixture under each consistency variant, scores cites,
+consistency lines while the checks are off, expected annotations, the carried ledger and whether
+the guest recap stayed unchanged, and grades each line as an observation or a judgment with
+`AI_CALL_DEBRIEF_JUDGE_MODEL`), `decisions`, `memory` (see `memory-commands-and-fixtures.md`),
 `documents` (file summary model bake-off; see `apps/background-jobs/src/evals/documents/README.md`),
 `links` (see `links-commands-and-fixtures.md`), `slack` (the Slack import circle proposal:
 `validate <fixtures dir>` checks the fixtures and reports their input integrity without a model,
@@ -29,7 +35,8 @@ Six domains are registered: `decisions`, `memory` (see `memory-commands-and-fixt
 a run) and `circle-agent` (routing of the agent that answers in circle conversations; see
 `circle-agent-commands-and-fixtures.md`). Because they share command names such as `validate`,
 `run`, `extract`, `replay` and `record-baseline`, always prefix the domain
-(`pnpm evals decisions validate …`, `pnpm evals memory validate …`,
+(`pnpm evals calls validate …`, `pnpm evals call-debrief validate …`,
+`pnpm evals decisions validate …`, `pnpm evals memory validate …`,
 `pnpm evals documents validate …`, `pnpm evals links validate …`, `pnpm evals slack validate …`,
 `pnpm evals circle-agent validate …`); an unprefixed collision fails.
 Do not claim a notification or other domain exists until its registry entry, commands, fixtures,

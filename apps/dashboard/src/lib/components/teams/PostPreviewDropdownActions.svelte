@@ -4,12 +4,14 @@
   import Bell from "@lucide/svelte/icons/bell";
   import BellOff from "@lucide/svelte/icons/bell-off";
   import Bot from "@lucide/svelte/icons/bot";
+  import CalendarPlus from "@lucide/svelte/icons/calendar-plus";
   import Check from "@lucide/svelte/icons/check";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CircleDot from "@lucide/svelte/icons/circle-dot";
   import Gavel from "@lucide/svelte/icons/gavel";
   import LinkIcon from "@lucide/svelte/icons/link";
   import Pencil from "@lucide/svelte/icons/pencil";
+  import Phone from "@lucide/svelte/icons/phone";
   import Trash from "@lucide/svelte/icons/trash";
   import UserPlus from "@lucide/svelte/icons/user-plus";
   import { m } from "@reintersect/copy/messages";
@@ -21,6 +23,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { useCallIntent } from "$lib/components/calls/callIntent.svelte";
   import RichContentContextMenuItems from "$lib/components/RichContentContextMenuItems.svelte";
   import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
@@ -52,6 +55,7 @@
     onResolve?: () => void;
     onEdit?: () => void;
     onMarkRead?: () => void;
+    onScheduleCall?: () => void;
     dropdownAlign?: "start" | "center" | "end";
   }
 
@@ -66,6 +70,7 @@
     onResolve,
     onEdit,
     onMarkRead = () => {},
+    onScheduleCall,
     dropdownAlign = "start",
   }: Props = $props();
 
@@ -153,9 +158,17 @@
     onOpenDialog: () => onExecute?.(),
   }));
   const inCircle = $derived(!isUnpromotedAppConversation(post));
+  const callIntent = useCallIntent(() => ({
+    postId: post.id,
+    teamId: post.teamId,
+    teamSlug,
+    source: "dropdown",
+  }));
+  const scheduleCall = $derived(onScheduleCall ?? callIntent.schedule);
   const canDecide = $derived(inCircle && (decisionsFeatureFlag.flagValue || decisionState.decided));
   const canExecute = $derived(inCircle && executeIntent.enabled && onExecute !== undefined);
-  const hasConversationActions = $derived(canDecide || canExecute);
+  const canCall = $derived(inCircle && callIntent.enabled);
+  const hasConversationActions = $derived(canDecide || canExecute || canCall);
 
   const EXECUTE_REASON_ID = $derived(`execute-blocked-${post.id}`);
   let altHeld = $state(false);
@@ -252,6 +265,22 @@
           </span>
         {/if}
       </DropdownContextMenu.Item>
+    {/if}
+    {#if callIntent.enabled}
+      <DropdownContextMenu.Item
+        closeOnSelect
+        disabled={!callIntent.ready || callIntent.pending}
+        onSelect={() => void callIntent.request({ skipPreview: altHeld })}
+      >
+        <Phone class="mr-2 size-4" />
+        {callIntent.joinTarget ? m.calls_action_join() : m.calls_action_start()}
+      </DropdownContextMenu.Item>
+      {#if scheduleCall}
+        <DropdownContextMenu.Item closeOnSelect deferSelectUntilClosed onSelect={scheduleCall}>
+          <CalendarPlus class="mr-2 size-4" />
+          {m.calls_action_schedule()}
+        </DropdownContextMenu.Item>
+      {/if}
     {/if}
     <DropdownContextMenu.Separator />
   {/if}

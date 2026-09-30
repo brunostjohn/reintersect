@@ -21,12 +21,16 @@ import { FindInAsset } from "#ai/tools/findInAsset";
 import { FindInLink } from "#ai/tools/findInLink";
 import { FindPeople } from "#ai/tools/findPeople";
 import { Forget } from "#ai/tools/forget";
+import { GetCall } from "#ai/tools/getCall";
+import { GetCalls } from "#ai/tools/getCalls";
 import { GetCircles } from "#ai/tools/getCircles";
 import { GetConversation } from "#ai/tools/getConversation";
 import { GetConversations } from "#ai/tools/getConversations";
 import { ListCircleBookmarks } from "#ai/tools/listCircleBookmarks";
 import { ListEmojis } from "#ai/tools/listEmojis";
 import { LookupEmoji } from "#ai/tools/lookupEmoji";
+import { ReadCallChat } from "#ai/tools/readCallChat";
+import { ReadCallTranscript } from "#ai/tools/readCallTranscript";
 import { Remember } from "#ai/tools/remember";
 import { SearchMemories } from "#ai/tools/searchMemories";
 import { SearchReintersect } from "#ai/tools/searchReintersect";
@@ -35,7 +39,9 @@ import { ViewLink } from "#ai/tools/viewLink";
 import { MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
 import { makeOutcomeTools } from "#circleAgent/outcomeTools";
 import { PinToCircle } from "#circleAgent/pinToCircle";
+import { ScheduleCall } from "#circleAgent/scheduleCallTool";
 import { ScheduleCheckBack } from "#circleAgent/scheduleCheckBack";
+import { simulateScheduleCall } from "#evals/circleAgent/callSimulator";
 import { simulateCheckBack, simulatePin } from "#evals/circleAgent/circleWriteSimulator";
 import {
   CONNECTION_EXECUTE_DESCRIPTION,
@@ -77,6 +83,10 @@ const SimulatedToolkit = Toolkit.make(
   FindInLink,
   ViewAsset,
   FindInAsset,
+  GetCalls,
+  GetCall,
+  ReadCallTranscript,
+  ReadCallChat,
   ListEmojis,
   LookupEmoji,
   SearchMemories,
@@ -86,6 +96,7 @@ const SimulatedToolkit = Toolkit.make(
   Forget,
   PinToCircle,
   ScheduleCheckBack,
+  ScheduleCall,
 );
 
 const replaced = () => Effect.dieMessage("An eval simulator replaces this handler");
@@ -101,6 +112,10 @@ const SimulatedToolkitHandlers = SimulatedToolkit.toLayer(
     FindInLink: replaced,
     ViewAsset: replaced,
     FindInAsset: replaced,
+    GetCalls: replaced,
+    GetCall: replaced,
+    ReadCallTranscript: replaced,
+    ReadCallChat: replaced,
     ListEmojis: replaced,
     LookupEmoji: replaced,
     SearchMemories: replaced,
@@ -110,6 +125,7 @@ const SimulatedToolkitHandlers = SimulatedToolkit.toLayer(
     Forget: replaced,
     PinToCircle: replaced,
     ScheduleCheckBack: replaced,
+    ScheduleCall: replaced,
   } satisfies Toolkit.HandlersFrom<(typeof SimulatedToolkit)["tools"]>),
 );
 
@@ -126,6 +142,7 @@ const defaultReadResult = ({ input, name, args }: DefaultReadResultOptions) =>
       Option.some({ circles: [{ id: EVAL_CIRCLE_ID, name: input.circle }] }),
     ),
     Match.when(GetConversations.name, () => Option.some({ conversations: [] })),
+    Match.when(GetCalls.name, () => Option.some({ text: "No calls in conversation post-eval." })),
     Match.when(SearchMemories.name, () => Option.some({ facts: [], relations: [] })),
     Match.when(ExploreRelations.name, () => Option.some({ entity: "", relations: [] })),
     Match.when(FindPeople.name, () => Option.some({ people: [] })),
@@ -231,6 +248,7 @@ export const makeSimulatedTools = Effect.fn("evals.circleAgent.simulatedTools")(
         Match.when(Forget.name, () => simulateMemoryWrite(state, name)),
         Match.when(PinToCircle.name, () => simulatePin(state)),
         Match.when(ScheduleCheckBack.name, () => simulateCheckBack(state)),
+        Match.when(ScheduleCall.name, () => simulateScheduleCall({ input, state })),
         Match.orElse(() => simulateRead({ input, state, name })),
       ),
     ),

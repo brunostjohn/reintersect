@@ -92,23 +92,31 @@
     <div
       bind:this={rowElement}
       {@attach seen.attachment}
-      class="flex flex-col gap-2 pb-3 pt-3 sm:pb-4 sm:pt-4"
+      class="flex flex-col gap-2 pb-3 pt-3 sm:pb-4 sm:pt-4 [@container_reply_(max-width:479px)]:pb-2.5 [@container_reply_(max-width:479px)]:pt-2.5"
       class:pb-2={reply.reactions?.length === 0}
       class:pb-3={!isEditing && reply.reactions?.length > 0}
       class:!pb-2={isEditing}
       id={`reply-${reply.repliesToId}-subreply-${reply.id}`}
     >
       <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
-        <div class="relative flex px-4">
-          <div class="flex min-w-0 flex-1 flex-col gap-2">
+        <div class="relative flex px-4 [@container_reply_(max-width:479px)]:px-3">
+          <div
+            class="flex min-w-0 flex-1 flex-col gap-2 [@container_reply_(max-width:479px)]:gap-1.5"
+          >
             <div class="flex w-full flex-row items-center gap-2">
               <ActorAvatar identity={author} sizes="24px" class="size-6" />
               <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                <p class="break-words text-sm font-medium leading-none">
+                <p
+                  class="break-words text-sm font-medium leading-none [@container_reply_(max-width:479px)]:text-[13px]"
+                >
                   <IdentityName name={author.name} />
                 </p>
                 <ActorChip identity={author} />
-                <Timestamp time={reply.createdAt} live={interactive.ready} />
+                <Timestamp
+                  time={reply.createdAt}
+                  live={interactive.ready}
+                  class="[@container_reply_(max-width:479px)]:text-xs"
+                />
                 {#if reply.editedAt}
                   <EditedTimestamp editedAt={reply.editedAt} live={interactive.ready} />
                 {/if}
@@ -160,7 +168,7 @@
                   imageColumn={SUBREPLY_IMAGE_COLUMN}
                   {@attach textReactions.anchors.attachment}
                   {...textReactions.bodyAttributes}
-                  class="mb-1 mt-1 pl-8 text-base"
+                  class="mb-1 mt-1 pl-8 text-base [@container_reply_(max-width:479px)]:my-0.5 [@container_reply_(max-width:479px)]:text-sm"
                 />
                 <TextReactionMarkers anchors={textReactions.anchors} />
               </div>

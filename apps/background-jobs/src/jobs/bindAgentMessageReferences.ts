@@ -7,7 +7,7 @@ import type { AgentCitedUrl, AgentCitedUrlForm } from "#exports/ai/webSearch";
 import { PrismaService } from "@reintersect/database";
 import { classifyReferenceUrl, parseWebReferenceUrl } from "@reintersect/effect/schema";
 import { ConnectorResources, WebPages } from "@reintersect/effect/services";
-import { appUrl, logAndIgnoreFailure } from "@reintersect/effect/utils";
+import { appUrl, logAndIgnoreFailure, shareUrl } from "@reintersect/effect/utils";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { isAllowedAgentHref } from "#ai/markdown/urlPolicy";
 import { agentCitedUrls } from "#exports/ai/webSearch";
@@ -20,6 +20,8 @@ const BIND_AGENT_MESSAGE_REFERENCES_CONCURRENCY = 4;
 const CANDIDATE_CONCURRENCY = 2;
 
 const APP_ORIGINS: ReadonlyArray<string> = [appUrl];
+
+const SHARE_ORIGINS: ReadonlyArray<string> = [shareUrl];
 
 const StoredMessage = Schema.Struct({ parts: Schema.Array(Schema.Unknown) });
 
@@ -42,7 +44,9 @@ interface BoundReference {
 const webCandidateOf = (cited: AgentCitedUrl) =>
   pipe(
     Option.liftPredicate(cited.url, (url) => isAllowedAgentHref(url)),
-    Option.map((url) => classifyReferenceUrl(url, { extraOrigins: APP_ORIGINS })),
+    Option.map((url) =>
+      classifyReferenceUrl(url, { extraOrigins: APP_ORIGINS, shareOrigins: SHARE_ORIGINS }),
+    ),
     Option.flatMap((classified) =>
       classified._tag === "web" ? Option.some(classified.link) : Option.none(),
     ),

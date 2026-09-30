@@ -1,0 +1,150 @@
+{
+  "name": "@reintersect/recap-svelte",
+  "version": "0.0.1",
+  "description": "Read-only call recap view: the SSR-safe guest recap page and the building blocks the member recap composes",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": "./src/*"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "svelte": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./fixtures": {
+      "types": "./src/recapFixtures.ts",
+      "svelte": "./src/recapFixtures.ts",
+      "default": "./src/recapFixtures.ts"
+    },
+    "./components/GuestRecapFrame": {
+      "types": "./src/leaves/GuestRecapFrame.ts",
+      "svelte": "./src/leaves/GuestRecapFrame.ts",
+      "default": "./src/leaves/GuestRecapFrame.ts"
+    },
+    "./components/GuestRecapView": {
+      "types": "./src/leaves/GuestRecapView.ts",
+      "svelte": "./src/leaves/GuestRecapView.ts",
+      "default": "./src/leaves/GuestRecapView.ts"
+    },
+    "./components/RecapDocument": {
+      "types": "./src/leaves/RecapDocument.ts",
+      "svelte": "./src/leaves/RecapDocument.ts",
+      "default": "./src/leaves/RecapDocument.ts"
+    },
+    "./components/RecapTranscriptRow": {
+      "types": "./src/leaves/RecapTranscriptRow.ts",
+      "svelte": "./src/leaves/RecapTranscriptRow.ts",
+      "default": "./src/leaves/RecapTranscriptRow.ts"
+    },
+    "./components/RecapChatRow": {
+      "types": "./src/leaves/RecapChatRow.ts",
+      "svelte": "./src/leaves/RecapChatRow.ts",
+      "default": "./src/leaves/RecapChatRow.ts"
+    },
+    "./components/RecapListViewport": {
+      "types": "./src/leaves/RecapListViewport.ts",
+      "svelte": "./src/leaves/RecapListViewport.ts",
+      "default": "./src/leaves/RecapListViewport.ts"
+    },
+    "./components/RecapRowSkeleton": {
+      "types": "./src/leaves/RecapRowSkeleton.ts",
+      "svelte": "./src/leaves/RecapRowSkeleton.ts",
+      "default": "./src/leaves/RecapRowSkeleton.ts"
+    },
+    "./components/RecapListSkeleton": {
+      "types": "./src/leaves/RecapListSkeleton.ts",
+      "svelte": "./src/leaves/RecapListSkeleton.ts",
+      "default": "./src/leaves/RecapListSkeleton.ts"
+    },
+    "./components/RecapListRetry": {
+      "types": "./src/leaves/RecapListRetry.ts",
+      "svelte": "./src/leaves/RecapListRetry.ts",
+      "default": "./src/leaves/RecapListRetry.ts"
+    },
+    "./images": {
+      "types": "./src/recapImages.ts",
+      "svelte": "./src/recapImages.ts",
+      "default": "./src/recapImages.ts"
+    },
+    "./clipboard": {
+      "types": "./src/recapClipboard.ts",
+      "svelte": "./src/recapClipboard.ts",
+      "default": "./src/recapClipboard.ts"
+    },
+    "./sections": {
+      "types": "./src/recapSections.ts",
+      "svelte": "./src/recapSections.ts",
+      "default": "./src/recapSections.ts"
+    },
+    "./sources": {
+      "types": "./src/recapSources.ts",
+      "svelte": "./src/recapSources.ts",
+      "default": "./src/recapSources.ts"
+    },
+    "./views": {
+      "types": "./src/recapViews.ts",
+      "svelte": "./src/recapViews.ts",
+      "default": "./src/recapViews.ts"
+    }
+  },
+  "scripts": {
+    "build": "svelte-package -i src -o dist && rm -rf dist/*.test.* dist/*.stories.* dist/*Playground.*",
+    "format": "biome format --write .",
+    "typecheck": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "typecheck:ci": "svelte-check --tsgo --tsconfig ./tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "test:ci": "vitest run --retry 2 --passWithNoTests",
+    "storybook": "storybook dev -p 6007",
+    "build-storybook": "storybook build"
+  },
+  "dependencies": {
+    "@lucide/svelte": "catalog:",
+    "@reintersect/calls": "workspace:*",
+    "@reintersect/copy": "workspace:*",
+    "@reintersect/effect": "workspace:*",
+    "@reintersect/facehash": "workspace:*",
+    "@reintersect/tiptap": "workspace:*",
+    "@reintersect/tiptap-svelte": "workspace:*",
+    "@reintersect/ui": "workspace:*",
+    "@reintersect/virtual-svelte": "workspace:*",
+    "runed": "catalog:"
+  },
+  "peerDependencies": {
+    "@tiptap/core": "catalog:",
+    "effect": "catalog:effect",
+    "svelte": "catalog:"
+  },
+  "devDependencies": {
+    "@reintersect/tailwind-config": "workspace:*",
+    "@reintersect/typescript-config": "workspace:*",
+    "@storybook/addon-docs": "catalog:react-native",
+    "@storybook/addon-svelte-csf": "catalog:",
+    "@storybook/sveltekit": "catalog:",
+    "@sveltejs/adapter-static": "catalog:",
+    "@sveltejs/kit": "catalog:",
+    "@sveltejs/package": "catalog:",
+    "@sveltejs/vite-plugin-svelte": "catalog:",
+    "@testing-library/svelte": "catalog:",
+    "@tiptap/core": "catalog:",
+    "@types/node": "^20.19.43",
+    "autoprefixer": "catalog:",
+    "effect": "catalog:effect",
+    "jsdom": "catalog:",
+    "storybook": "catalog:",
+    "storybook-dark-mode": "catalog:",
+    "svelte": "catalog:",
+    "svelte-check": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

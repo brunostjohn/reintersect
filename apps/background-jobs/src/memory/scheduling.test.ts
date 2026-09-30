@@ -9,6 +9,7 @@ const ORGANIZATION_ID = "organization-1";
 const SCOPE_KEY = "member:member-1";
 const DECISION_ID = "decision-1";
 const POST_ID = "post-1";
+const CALL_ID = "call-1";
 const SESSION_ID = "session-1";
 const RUN_ID = "run-1";
 const STREAM_ID = "stream-1";
@@ -176,6 +177,67 @@ describe("MemoryScheduling", () => {
           }),
         }),
       ]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("tombstones a call extraction on the call and its transcript version", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* MemoryScheduling;
+      const scheduled = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleCallExtraction({ callId: CALL_ID, transcriptVersion: 2 });
+      const [job] = yield* scheduled.getScheduledJobs;
+
+      expect(job).toEqual(
+        expect.objectContaining({
+          jobId: "extract-call-memories",
+          payload: { callId: CALL_ID, transcriptVersion: 2 },
+          idempotencyKey: `memories:${CALL_ID}:2`,
+        }),
+      );
+      expect(job?.options).toMatchObject({ attempts: 3, delay: 0, removeOnFail: true });
+      expect(job?.options).not.toHaveProperty("deduplication");
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("delays a call extraction when asked", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* MemoryScheduling;
+      const scheduled = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleCallExtraction({
+        callId: CALL_ID,
+        delayMs: 30_000,
+        transcriptVersion: 2,
+      });
+      const [job] = yield* scheduled.getScheduledJobs;
+
+      expect(job?.idempotencyKey).toBe(`memories:${CALL_ID}:2`);
+      expect(job?.options).toMatchObject({ delay: 30_000, removeOnFail: true });
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("tombstones a call mirror on the call and its transcript version", () =>
+    Effect.gen(function* () {
+      const scheduling = yield* MemoryScheduling;
+      const scheduled = yield* BackgroundJobsTest;
+
+      yield* scheduling.scheduleCallMirror({ callId: CALL_ID, transcriptVersion: 3 });
+      const [job] = yield* scheduled.getScheduledJobs;
+
+      expect(job).toEqual(
+        expect.objectContaining({
+          jobId: "mirror-call-memory",
+          payload: { callId: CALL_ID, transcriptVersion: 3 },
+          idempotencyKey: `memory-call-mirror-${CALL_ID}-v3`,
+        }),
+      );
+      expect(job?.options).toMatchObject({
+        attempts: 3,
+        backoff: { type: "exponential", delay: 5000, jitter: 0.2 },
+        removeOnFail: true,
+      });
+      expect(job?.options).not.toHaveProperty("deduplication");
     }).pipe(Effect.provide(testLayer)),
   );
 

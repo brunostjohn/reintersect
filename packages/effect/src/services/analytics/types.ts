@@ -234,6 +234,7 @@ export interface BackendAnalyticsEventProperties {
     target_circle_id: string;
     resource_count: number;
     linked_post_count: number;
+    call_id: string | null;
     origin?: "post" | "circle_agent";
   };
   agent_conversation_unshared: {
@@ -633,6 +634,10 @@ export interface BackendAnalyticsEventProperties {
     domain: string;
     enabled: boolean;
   };
+  workspace_calls_settings_changed: {
+    setting: "recap_emails" | "consistency_checks";
+    enabled: boolean;
+  };
   workspace_member_auto_joined: {
     join_kind: "signup" | "prompt";
     target_member_id: string;
@@ -819,6 +824,24 @@ export interface BackendAnalyticsEventProperties {
     blocked_by_forget: number;
     duration_ms: number;
   };
+  agent_memory_mirrored_from_call: {
+    call_id: string;
+    post_id: string;
+    target_circle_id: string;
+    transcript_version: number;
+    commitments: number;
+    agreements: number;
+    counterpart_promises: number;
+    counterpart_facts: number;
+    told_counterpart: number;
+    kept_by_call: number;
+    added: number;
+    superseded: number;
+    retracted: number;
+    skipped_duplicate: number;
+    blocked_by_forget: number;
+    duration_ms: number;
+  };
   agent_memory_profile_refreshed: {
     scope_kind: AgentMemoryScopeKind;
     summary_kind: AgentMemoryProfileSummaryKind;
@@ -975,6 +998,197 @@ export interface BackendAnalyticsEventProperties {
   decision_run_cancelled: {
     decision_run_id: string;
     post_id: string;
+  };
+  call_scheduled: {
+    call_id: string;
+    post_id: string;
+    invitee_member_count: number;
+    invite_email_count: number;
+    lead_minutes: number;
+    source: CallScheduleSource;
+  };
+  call_started: {
+    call_id: string;
+    post_id: string;
+    scheduled: boolean;
+  };
+  call_joined: {
+    call_id: string;
+    participant_kind: "member" | "guest";
+  };
+  call_chat_message_sent: {
+    call_id: string;
+    participant_kind: "member" | "guest";
+    custom_emoji_count: number;
+  };
+  call_chat_reacted: {
+    call_id: string;
+    participant_kind: "member" | "guest";
+    action: "added" | "removed";
+    emoji_kind: "standard" | "custom";
+  };
+  call_quote_posted: {
+    call_id: string;
+    destination: "conversation" | "chat";
+    turn_count: number;
+    participant_kind: "member" | "guest";
+  };
+  call_ended: {
+    call_id: string;
+    duration_seconds: number;
+    participant_count: number;
+    guest_count: number;
+    end_reason: "roomFinished" | "endedByMember" | "maxDuration" | "neverJoined";
+  };
+  call_cancelled: {
+    call_id: string;
+    lead_minutes: number;
+  };
+  call_invite_sent: {
+    call_id: string;
+    kind: "invite" | "cancel" | "moved";
+  };
+  call_rescheduled: {
+    call_id: string;
+    lead_minutes: number;
+    shift_minutes: number;
+    duration_changed: boolean;
+  };
+  call_rsvp_recorded: {
+    call_id: string;
+    participant_kind: "member" | "guest";
+    response: "going" | "maybe" | "declined";
+    source: "app" | "email" | "calendar";
+  };
+  call_recap_sent_to_guests: {
+    call_id: string;
+    guest_count: number;
+    source: "auto" | "manual";
+  };
+  call_recap_opened: {
+    call_id: string;
+    source: "guest" | "share";
+  };
+  call_share_banner_shown: {
+    call_id: string;
+    banner_surface: "recap" | "rsvp";
+    other_workspace: boolean;
+  };
+  call_recap_shared: {
+    call_id: string;
+  };
+  call_recap_unshared: {
+    call_id: string;
+  };
+  call_recap_deleted: {
+    call_id: string;
+  };
+  call_off_record_toggled: {
+    call_id: string;
+    on: boolean;
+  };
+  call_renamed: {
+    call_id: string;
+  };
+  call_summary_ready: {
+    call_id: string;
+    transcript_minutes: number;
+    segment_count: number;
+    chunked: boolean;
+    degraded: boolean;
+    primary_purpose: "decide" | "explore" | "review" | "sync" | "learn" | "pitched" | "assess";
+    topic_count: number;
+    external: boolean;
+  };
+  call_transcript_failed: {
+    call_id: string;
+    category: "listener";
+  };
+  call_debrief_written: {
+    call_id: string;
+    lede: boolean;
+    annotation_count: number;
+    carried_count: number;
+  };
+  call_listener_started: {
+    call_id: string;
+    tracks: number;
+  };
+  call_listener_dropped: {
+    call_id: string;
+    reason: "deepgram" | "room" | "worker_shutdown" | "lease_lost" | "internal";
+  };
+  call_transcript_live_minutes: {
+    call_id: string;
+    minutes: number;
+    tracks: number;
+    segment_count: number;
+  };
+  call_echo_shown: {
+    call_id: string;
+    kind:
+      | "decision"
+      | "commitment"
+      | "pastCall"
+      | "kept"
+      | "missing"
+      | "guest"
+      | "request"
+      | "figure"
+      | "consistency";
+  };
+  call_do_it_finished: {
+    call_id: string;
+    outcome: "done" | "failed";
+    seconds: number;
+  };
+  call_note_recorded: {
+    call_id: string;
+    queued_initiation: boolean;
+  };
+  counterpart_promise_kept: {
+    call_id: string;
+    via: "call" | "tap";
+  };
+  counterpart_promise_overdue_notified: {
+    call_id: string;
+  };
+  call_agenda_built: {
+    call_id: string;
+    questions: number;
+    promises: number;
+    points: number;
+  };
+  call_agenda_item_covered: {
+    call_id: string;
+    kind: "question" | "promise" | "point";
+    via: "kept" | "model";
+  };
+  call_agenda_cleared: {
+    call_id: string;
+    item_count: number;
+  };
+  call_nudge_sent: {
+    call_id: string;
+    reason: "topic" | "asked";
+  };
+  call_transcript_indexed: {
+    call_id: string;
+    transcript_version: number;
+    turn_count: number;
+    chat_count: number;
+  };
+  call_context_served: {
+    call_id: string;
+    settled: number;
+    owners: number;
+    open_commitments: number;
+    last_call: boolean;
+  };
+  call_reminder_sent: {
+    call_id: string;
+    invite_count: number;
+    last_time_source: "previous_call" | "decision" | "work_state" | "none";
   };
   connection_started: {
     toolkit_slug: string;
@@ -1349,6 +1563,7 @@ export type AgentMemorySourceKind =
   | "post"
   | "reply"
   | "decision"
+  | "call"
   | "manual"
   | "connector";
 
@@ -1361,7 +1576,8 @@ export type AgentMemoryExtractionTrigger =
   | "decision"
   | "backfill"
   | "coding_session"
-  | "connector";
+  | "connector"
+  | "call";
 
 export type AgentCodingSessionHost = "claudeCode" | "cursor" | "codex" | "opencode" | "other";
 
@@ -1404,7 +1620,8 @@ export type AgentInitiationTrigger =
   | "commitment_due"
   | "work_fact_conflict"
   | "core_fact_expiring"
-  | "memory_clarification";
+  | "memory_clarification"
+  | "call_note";
 
 export type AgentTurnResult = "answered" | "declined";
 
@@ -1424,7 +1641,10 @@ export type CircleAgentTurnOutcome =
   | "failed"
   | "reaction"
   | "chat"
-  | "pointer";
+  | "pointer"
+  | "call";
+
+export type CallScheduleSource = "app" | "agent";
 
 export type CircleAgentTurnFailureReason =
   | "model_failed"

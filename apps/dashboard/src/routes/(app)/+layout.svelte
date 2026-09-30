@@ -174,30 +174,32 @@
                 <div
                   class="app-shell relative flex h-full min-h-0 w-full max-w-full flex-col overflow-hidden bg-background"
                 >
-                  <div
-                    data-testid="mobile-app-header"
-                    class="app-mobile-header fixed inset-x-0 top-0 z-40 min-h-14 touch-pinch-zoom overflow-hidden border-b bg-background pt-[env(safe-area-inset-top,0px)] lg:hidden desktop:pt-4"
-                  >
-                    <div class="flex h-14 items-center px-3">
-                      {#if isSettingsRoute}
-                        <SettingsMobileHeader />
-                      {:else}
-                        <Sidebar.Trigger
-                          class="size-10 rounded-full [-webkit-tap-highlight-color:transparent] hover:bg-transparent active:bg-muted"
-                        />
-                      {/if}
-                      {#if !isSettingsRoute && appShell.mobileTopbar}
-                        <div class="flex min-w-0 flex-1 items-center gap-1 pl-1">
-                          {@render appShell.mobileTopbar()}
-                        </div>
-                      {:else if !isSettingsRoute}
-                        <div class="ml-auto flex items-center gap-1">
-                          <SearchTopbarButton />
-                          <NewPostTopbarButton />
-                        </div>
-                      {/if}
+                  {#if !appShell.hideMobileTopbar}
+                    <div
+                      data-testid="mobile-app-header"
+                      class="app-mobile-header fixed inset-x-0 top-0 z-40 min-h-14 touch-pinch-zoom overflow-hidden border-b bg-background pt-[env(safe-area-inset-top,0px)] lg:hidden desktop:pt-4"
+                    >
+                      <div class="flex h-14 items-center px-3">
+                        {#if isSettingsRoute}
+                          <SettingsMobileHeader />
+                        {:else}
+                          <Sidebar.Trigger
+                            class="size-10 rounded-full [-webkit-tap-highlight-color:transparent] hover:bg-transparent active:bg-muted"
+                          />
+                        {/if}
+                        {#if !isSettingsRoute && appShell.mobileTopbar}
+                          <div class="flex min-w-0 flex-1 items-center gap-1 pl-1">
+                            {@render appShell.mobileTopbar()}
+                          </div>
+                        {:else if !isSettingsRoute}
+                          <div class="ml-auto flex items-center gap-1">
+                            <SearchTopbarButton />
+                            <NewPostTopbarButton />
+                          </div>
+                        {/if}
+                      </div>
                     </div>
-                  </div>
+                  {/if}
                   <main
                     bind:this={appShell.mainContent}
                     style:--mobile-topbar-offset="calc(3.5rem + env(safe-area-inset-top, 0px))"

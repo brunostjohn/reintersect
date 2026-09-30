@@ -24,6 +24,7 @@ enum AgentMemorySourceKind {
   decision
   manual
   connector
+  call
   fileUpload
 }
 
@@ -84,6 +85,7 @@ model AgentMemory {
   aboutMemberId       String?
   validUntil          DateTime?
   dueAt               DateTime?
+  keptAt              DateTime?
   tag                 String?
   lastUsedAt          DateTime?
   useCount            Int                        @default(0)
@@ -113,6 +115,7 @@ model AgentMemory {
   @@index([organizationId, scopeKey, contentHash])
   @@index([organizationId, scopeKey, lastUsedAt])
   @@index([organizationId, dueAt])
+  @@index([organizationId, keptAt])
   @@index([organizationId, validUntil])
   @@index([organizationId, scopeKey, tag])
   @@index([memberId, createdAt(sort: Desc)])
@@ -187,38 +190,43 @@ model AgentMemoryRelation {
 }
 
 model AgentMemoryProvenance {
-  id                  String                                   @id @default(cuid())
-  memoryId            String
-  memory              AgentMemory                              @relation(fields: [memoryId], references: [id], onDelete: Cascade)
-  sourceKind          AgentMemorySourceKind
-  sourceKey           String
-  authorMemberId      String?
-  authorMember        Member?                                  @relation("AgentMemoryProvenanceAuthor", fields: [authorMemberId], references: [id], onDelete: SetNull)
-  conversationId      String?
-  conversation        MemberAgentConversation?                 @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  userMessageId       String?
-  userMessage         MemberAgentConversationUserMessage?      @relation(fields: [userMessageId], references: [id], onDelete: Cascade)
-  assistantMessageId  String?
-  assistantMessage    MemberAgentConversationAssistantMessage? @relation(fields: [assistantMessageId], references: [id], onDelete: Cascade)
-  eventId             String?
-  codingCommandId     String?
-  codingCommand       MemberAgentConversationCodingCommand?    @relation(fields: [codingCommandId], references: [id], onDelete: Cascade)
-  codingSessionId     String?
-  codingSession       AgentCodingSession?                      @relation(fields: [codingSessionId], references: [id], onDelete: Cascade)
-  postId              String?
-  post                TeamMessageBoardPost?                    @relation(fields: [postId], references: [id], onDelete: Cascade)
-  replyId             String?
-  reply               TeamMessageBoardPostComment?             @relation(fields: [replyId], references: [id], onDelete: Cascade)
-  decisionId          String?
-  decision            TeamMessageBoardPostDecision?            @relation(fields: [decisionId], references: [id], onDelete: Cascade)
-  externalRef         String?
-  externalUrl         String?
-  connectorResourceId String?
-  connectorResource   ConnectorResource?                       @relation(fields: [connectorResourceId], references: [id], onDelete: SetNull)
-  fileUploadId        String?
-  quote               String?
-  observedAt          DateTime
-  createdAt           DateTime                                 @default(now())
+  id                    String                                   @id @default(cuid())
+  memoryId              String
+  memory                AgentMemory                              @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  sourceKind            AgentMemorySourceKind
+  sourceKey             String
+  authorMemberId        String?
+  authorMember          Member?                                  @relation("AgentMemoryProvenanceAuthor", fields: [authorMemberId], references: [id], onDelete: SetNull)
+  conversationId        String?
+  conversation          MemberAgentConversation?                 @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userMessageId         String?
+  userMessage           MemberAgentConversationUserMessage?      @relation(fields: [userMessageId], references: [id], onDelete: Cascade)
+  assistantMessageId    String?
+  assistantMessage      MemberAgentConversationAssistantMessage? @relation(fields: [assistantMessageId], references: [id], onDelete: Cascade)
+  eventId               String?
+  codingCommandId       String?
+  codingCommand         MemberAgentConversationCodingCommand?    @relation(fields: [codingCommandId], references: [id], onDelete: Cascade)
+  codingSessionId       String?
+  codingSession         AgentCodingSession?                      @relation(fields: [codingSessionId], references: [id], onDelete: Cascade)
+  postId                String?
+  post                  TeamMessageBoardPost?                    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  replyId               String?
+  reply                 TeamMessageBoardPostComment?             @relation(fields: [replyId], references: [id], onDelete: Cascade)
+  decisionId            String?
+  decision              TeamMessageBoardPostDecision?            @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  externalRef           String?
+  externalUrl           String?
+  connectorResourceId   String?
+  connectorResource     ConnectorResource?                       @relation(fields: [connectorResourceId], references: [id], onDelete: SetNull)
+  callId                String?
+  call                  Call?                                    @relation(fields: [callId], references: [id], onDelete: Cascade)
+  callTranscriptVersion Int?
+  callSegmentSeq        Int?
+  callSegmentStartMs    Int?
+  fileUploadId          String?
+  quote                 String?
+  observedAt            DateTime
+  createdAt             DateTime                                 @default(now())
 
   @@unique([memoryId, sourceKey])
   @@index([externalRef])
@@ -230,9 +238,11 @@ model AgentMemoryProvenance {
   @@index([authorMemberId])
   @@index([postId])
   @@index([replyId])
+  @@index([callId, callTranscriptVersion])
   @@index([decisionId])
   @@index([codingCommandId])
   @@index([codingSessionId])
+  @@index([callId])
   @@index([fileUploadId])
 }
 
@@ -356,6 +366,7 @@ enum AgentInitiationTrigger {
   work_fact_conflict
   core_fact_expiring
   memory_clarification
+  call_note
 }
 
 enum AgentInitiationStatus {

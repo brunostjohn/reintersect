@@ -21,4 +21,12 @@
 
 <Story name="Without a selection" args={{ selection: false }} />
 
-<Story name="Without a quote composer" args={{ selection: true, quoteComposer: false }} />
+<Story
+  name="Without a quote composer"
+  args={{ selection: true, quoteComposer: false }}
+  parameters={{
+    docs: {
+      description: { story: "The surface offers no quote, so only React to this shows." },
+    },
+  }}
+/>

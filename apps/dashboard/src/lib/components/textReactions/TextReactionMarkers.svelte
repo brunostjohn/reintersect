@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { useTextReactionAnchors } from "./useTextReactionAnchors.svelte.ts";
+  import type { AnchoredReactionSurface } from "./anchoredReactionSurface.svelte.ts";
   import TextReactionMarker from "./TextReactionMarker.svelte";
 
   interface Props {
-    anchors: ReturnType<typeof useTextReactionAnchors>;
+    anchors: AnchoredReactionSurface;
   }
 
   const { anchors }: Props = $props();

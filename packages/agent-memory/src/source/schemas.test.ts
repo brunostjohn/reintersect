@@ -68,6 +68,15 @@ const fixture = {
 const decode = Schema.decodeUnknownEither(MemoryExtractionSourceSchema);
 
 describe("MemoryExtractionSourceSchema", () => {
+  it("accepts an external guest in people", () => {
+    const decoded = decode({
+      ...fixture,
+      people: [...fixture.people, { handle: "g1", name: "Ana", isOwner: false, external: true }],
+    });
+
+    expect(Either.isRight(decoded)).toBe(true);
+  });
+
   it("decodes a fixture-shaped source", () => {
     const decoded = Schema.decodeUnknownSync(MemoryExtractionSourceSchema)(fixture);
 
@@ -263,8 +272,35 @@ describe("MemoryMessageIdentitySchema", () => {
         authorMemberId: "member_1",
       },
     },
+    {
+      kind: "call",
+      identity: {
+        handle: "s5",
+        kind: "call",
+        callId: "call_1",
+        postId: "post_1",
+        transcriptVersion: 1,
+        segment: { id: "segment_1", seq: 3, startMs: 12_400 },
+        authorMemberId: null,
+      },
+    },
   ])("decodes a $kind identity", ({ identity }) => {
     expect(Schema.decodeUnknownSync(MemoryMessageIdentitySchema)(identity)).toStrictEqual(identity);
+  });
+
+  it("rejects a call identity without its segment", () => {
+    expect(
+      Either.isLeft(
+        Schema.decodeUnknownEither(MemoryMessageIdentitySchema)({
+          handle: "s5",
+          kind: "call",
+          callId: "call_1",
+          postId: "post_1",
+          transcriptVersion: 1,
+          authorMemberId: null,
+        }),
+      ),
+    ).toBe(true);
   });
 
   it("rejects a coding command without its command id", () => {

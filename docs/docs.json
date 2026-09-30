@@ -43,6 +43,8 @@
               "architecture/mcp",
               "architecture/coding-agents",
               "architecture/billing",
+              "architecture/calls",
+              "architecture/calls-decisions-handoff",
               "architecture/files",
               "architecture/video",
               "architecture/search",
@@ -74,6 +76,7 @@
               "apps/desktop",
               "apps/landing",
               "apps/memo",
+              "apps/shared",
               "apps/connect",
               "apps/motion-videos"
             ]
@@ -87,6 +90,7 @@
               "packages/agent-memory",
               "packages/database",
               "packages/decisions",
+              "packages/calls",
               "packages/slack-export",
               "packages/effect",
               "packages/api-contract",
@@ -101,6 +105,7 @@
               "packages/sdk-playground",
               "packages/tiptap",
               "packages/tiptap-svelte",
+              "packages/recap-svelte",
               "packages/effect-atom-svelte",
               "packages/emails",
               "packages/rivetkit",
@@ -183,6 +188,7 @@
             "group": "Runbooks",
             "pages": [
               "operations/deployment",
+              "operations/call-rsvp-inbound",
               "operations/sandbox-image",
               "operations/release-runbook",
               "operations/migrations-playbook",

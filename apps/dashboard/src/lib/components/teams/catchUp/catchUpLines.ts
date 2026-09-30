@@ -1,14 +1,21 @@
 import type { AgentMemoryKind } from "@reintersect/database";
 import type { QueryResultType } from "@reintersect/database/zero";
 import type { queries } from "@reintersect/zero";
+import type { FrontendAnalyticsEventProperties } from "$lib/analytics/types";
 import { m } from "@reintersect/copy/messages";
+import { conversationPath } from "@reintersect/effect/schema";
+import { callRecapSegmentHref, callSourceLabel } from "$lib/memory/callSource";
 
 export type CatchUpMemory = QueryResultType<typeof queries.memories.sinceLastLook>[number];
+
+export type CatchUpSource = FrontendAnalyticsEventProperties["circle_catch_up_clicked"]["source"];
 
 export interface CatchUpLine {
   readonly kind: AgentMemoryKind;
   readonly label: string;
-  readonly postId: string | null;
+  readonly href: string | null;
+  readonly source: CatchUpSource;
+  readonly sourceLabel: string | null;
   readonly sourceId: string;
   readonly text: string;
 }
@@ -19,7 +26,7 @@ interface CatchUpGroup {
 }
 
 const CATCH_UP_GROUPS: readonly CatchUpGroup[] = [
-  { kinds: ["decision"], label: m.common_labels_decided() },
+  { kinds: ["decision"], label: m.circles_catch_up_group_settled() },
   { kinds: ["profile", "work_state"], label: m.circles_catch_up_group_ownership() },
   { kinds: ["commitment"], label: m.circles_catch_up_group_committed() },
 ];
@@ -27,11 +34,66 @@ const CATCH_UP_GROUPS: readonly CatchUpGroup[] = [
 const newestOf = (rows: readonly CatchUpMemory[], kinds: readonly AgentMemoryKind[]) =>
   rows.filter((row) => kinds.includes(row.kind)).sort((a, b) => b.createdAt - a.createdAt)[0];
 
-export const selectCatchUpLines = (
-  rows: readonly CatchUpMemory[],
-  nowMs: number,
+interface ToLineOptions {
+  readonly picked: CatchUpMemory;
+  readonly label: string;
+  readonly circleSlug: string;
+}
+
+const toLine = ({ circleSlug, label, picked }: ToLineOptions): CatchUpLine => {
+  const { provenance } = picked;
+  const call = provenance?.call;
+
+  if (provenance !== undefined && call !== undefined) {
+    const seq = provenance.callSegmentSeq ?? null;
+
+    return {
+      kind: picked.kind,
+      label,
+      href: callRecapSegmentHref({
+        callId: call.id,
+        postId: call.postId,
+        seq,
+        source: "citation",
+        teamSlug: circleSlug,
+      }),
+      source: "call",
+      sourceLabel: callSourceLabel({
+        conversationTitle: call.post?.aiGeneratedTitle ?? null,
+        offsetMs: provenance.callSegmentStartMs ?? null,
+        title: call.title ?? null,
+      }),
+      sourceId: `call:${call.id}:${seq ?? "none"}`,
+      text: picked.text,
+    };
+  }
+
+  const postId = provenance?.postId ?? null;
+
+  return {
+    kind: picked.kind,
+    label,
+    href: postId === null ? null : conversationPath({ postId, teamSlug: circleSlug }),
+    source: "conversation",
+    sourceLabel: null,
+    sourceId: provenance?.decisionId ?? postId ?? picked.id,
+    text: picked.text,
+  };
+};
+
+interface SelectCatchUpLinesOptions {
+  readonly rows: readonly CatchUpMemory[];
+  readonly nowMs: number;
+  readonly circleSlug: string;
+  readonly core?: boolean;
+}
+
+export const selectCatchUpLines = ({
+  circleSlug,
   core = false,
-): readonly CatchUpLine[] => {
+  nowMs,
+  rows,
+}: SelectCatchUpLinesOptions): readonly CatchUpLine[] => {
   const live = rows.filter((row) => (row.validUntil ?? Number.POSITIVE_INFINITY) > nowMs);
 
   return CATCH_UP_GROUPS.flatMap(({ kinds, label }) => {
@@ -44,15 +106,7 @@ export const selectCatchUpLines = (
 
     if (picked === undefined) return [];
 
-    return [
-      {
-        kind: picked.kind,
-        label,
-        postId: picked.provenance?.postId ?? null,
-        sourceId: picked.provenance?.decisionId ?? picked.provenance?.postId ?? picked.id,
-        text: picked.text,
-      },
-    ];
+    return [toLine({ circleSlug, label, picked })];
   });
 };
 

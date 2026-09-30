@@ -3,12 +3,11 @@ import type {
   ReintersectAgentReferenceDetails,
   ReintersectDecisionReferenceDetails,
   ReintersectPostReferenceDetails,
-  ReintersectReferenceDetails,
-  ReintersectReferenceTarget,
 } from "#schema/externalReferences/reintersect";
 import type {
   ReferenceDocumentTextService,
   ReintersectAgentTarget,
+  ReintersectCallTarget,
   ReintersectDecisionTarget,
   ReintersectPostTarget,
   ReintersectReferenceMember,
@@ -21,18 +20,15 @@ import {
   PrismaService,
   teamAccessibleBy,
 } from "@reintersect/database";
-import { Array, Context, Effect, Match, Option, pipe } from "effect";
+import { Array, Context, Effect, Match, Option } from "effect";
 import { REINTERSECT_REFERENCE_LABELS } from "#schema/connectorResources";
-import {
-  ExternalReferenceNotFound,
-  ExternalReferenceUnavailable,
-} from "#schema/externalReferences/index";
+import { ExternalReferenceUnavailable } from "#schema/externalReferences/index";
 import { actorIdentity, hasActorIdentitySource } from "#utils/actorIdentity";
 import { userDisplayName } from "#utils/userDisplayName";
+import { CALL_REFERENCE_SELECT, callReferenceDetails } from "./call";
+import { bounded, nonEmpty, presentOr, restrictedDetails } from "./shared";
 
 export type * from "./types";
-
-const TEXT_LIMIT = 512;
 
 const LONG_TEXT_LIMIT = 4000;
 
@@ -44,35 +40,7 @@ const MEMBER_NAME = {
   select: { id: true, user: { select: { name: true, firstName: true, lastName: true } } },
 } as const;
 
-const bounded = (value: string, limit = TEXT_LIMIT) => value.slice(0, limit);
-
-const nonEmpty = (value: string | null | undefined) =>
-  pipe(
-    Option.fromNullable(value),
-    Option.map((text) => text.trim()),
-    Option.filter((text) => text.length > 0),
-  );
-
 const memberName = (member: ReintersectReferenceMember) => bounded(userDisplayName(member.user));
-
-const restrictedDetails = ({ identifier, kind, url }: ReintersectReferenceTarget) =>
-  ({
-    provider: "reintersect",
-    kind,
-    access: "restricted",
-    identifier,
-    url,
-    title: REINTERSECT_REFERENCE_LABELS[kind],
-    description: null,
-  }) satisfies ReintersectReferenceDetails;
-
-const presentOr = <A, E, R>(row: Effect.Effect<A | null, E, R>, message: string) =>
-  row.pipe(
-    Effect.andThen(Option.fromNullable),
-    Effect.catchTag("NoSuchElementException", () =>
-      Effect.fail(new ExternalReferenceNotFound({ message })),
-    ),
-  );
 
 export class ReferenceDocumentText extends Context.Tag("@reintersect/effect/ReferenceDocumentText")<
   ReferenceDocumentText,
@@ -285,6 +253,26 @@ export class ReintersectReferences extends Effect.Service<ReintersectReferences>
         } satisfies typeof ReintersectAgentReferenceDetails.Type;
       });
 
+      const resolveCall = Effect.fn("ReintersectReferences.resolveCall")(function* ({
+        orgId,
+        session,
+        target,
+      }: ResolveReintersectKindOptions<ReintersectCallTarget>) {
+        const call = yield* presentOr(
+          db.call
+            .findFirst({
+              where: { id: target.identifier, organizationId: orgId },
+              select: CALL_REFERENCE_SELECT,
+            })
+            .pipe(Effect.map((row) => (row?.postId === target.postId ? row : null))),
+          "This call is gone",
+        );
+
+        if (!(yield* teamOpenTo(call.teamId, session))) return restrictedDetails(target);
+
+        return callReferenceDetails({ call, target, titleText: documents.titleText });
+      });
+
       return {
         resolve: Effect.fn("ReintersectReferences.resolve")(
           function* ({ orgId, session, target }: ResolveReintersectReferenceOptions) {
@@ -299,6 +287,7 @@ export class ReintersectReferences extends Effect.Service<ReintersectReferences>
                 post: (post) => resolvePost({ orgId, session, target: post }),
                 decision: (decision) => resolveDecision({ orgId, session, target: decision }),
                 agent: (agent) => resolveAgent({ orgId, session, target: agent }),
+                call: (call) => resolveCall({ orgId, session, target: call }),
               }),
             );
           },

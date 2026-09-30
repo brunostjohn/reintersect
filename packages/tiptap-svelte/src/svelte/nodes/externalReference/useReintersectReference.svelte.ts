@@ -26,7 +26,15 @@ export const useReintersectReference = (
   const agentQuery = useZeroQuery(() =>
     details && kind === "agent" ? queries.ai.conversation({ id }) : undefined,
   );
-  const kindQueries = { post: postQuery, decision: decisionQuery, agent: agentQuery };
+  const callQuery = useZeroQuery(() =>
+    details && kind === "call" ? queries.calls.reference({ callId: id }) : undefined,
+  );
+  const kindQueries = {
+    post: postQuery,
+    decision: decisionQuery,
+    agent: agentQuery,
+    call: callQuery,
+  };
 
   const status = $derived.by(() => {
     const query = kindQueries[kind];
@@ -49,6 +57,14 @@ export const useReintersectReference = (
 
     const conversation = agentQuery.current;
     if (conversation) return conversation.title ?? REINTERSECT_REFERENCE_LABELS.agent;
+
+    const call = callQuery.current;
+    if (call)
+      return (
+        call.title?.trim() ||
+        proseText(call.post?.title as JSONContent | undefined).trim() ||
+        REINTERSECT_REFERENCE_LABELS.call
+      );
 
     return undefined;
   });
@@ -77,6 +93,9 @@ export const useReintersectReference = (
     },
     get conversation() {
       return agentQuery.current;
+    },
+    get call() {
+      return callQuery.current;
     },
   };
 };

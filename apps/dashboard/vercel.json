@@ -7,6 +7,11 @@
     }
   },
   "routes": [
+    {
+      "src": "/(.*)",
+      "headers": { "X-Robots-Tag": "noindex, nofollow, noarchive" },
+      "continue": true
+    },
     { "src": "/download/[^/]+/.*", "dest": "/", "status": 200 },
     { "src": "/[^.]+", "dest": "/", "status": 200 }
   ]

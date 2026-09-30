@@ -3,6 +3,7 @@ import { type MemorySource, sourceKey } from "./provenance";
 
 const CONVERSATION_ID = "conv_8xk2";
 const POST_ID = "post_5m1";
+const CALL_ID = "call_7q2";
 
 const sources: ReadonlyArray<{ readonly source: MemorySource; readonly key: string }> = [
   {
@@ -45,6 +46,26 @@ const sources: ReadonlyArray<{ readonly source: MemorySource; readonly key: stri
   },
   {
     source: {
+      sourceKind: "call",
+      callId: CALL_ID,
+      postId: POST_ID,
+      transcriptVersion: 2,
+      segment: { id: "seg_9", seq: 14, startMs: 83_000 },
+    },
+    key: `call:${CALL_ID}:v2:s14`,
+  },
+  {
+    source: {
+      sourceKind: "call",
+      callId: CALL_ID,
+      postId: POST_ID,
+      transcriptVersion: 2,
+      segment: null,
+    },
+    key: `call:${CALL_ID}:v2`,
+  },
+  {
+    source: {
       sourceKind: "manual",
       conversationId: CONVERSATION_ID,
       memberId: "mem_41",
@@ -82,6 +103,15 @@ describe("sourceKey", () => {
     const keys = sources.map(({ source }) => sourceKey(source));
 
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("keys a call segment by transcript version so a re-transcription never collides", () => {
+    const segment = { id: "seg_9", seq: 14, startMs: 83_000 };
+    const call = { sourceKind: "call", callId: CALL_ID, postId: POST_ID, segment } as const;
+
+    expect(sourceKey({ ...call, transcriptVersion: 3 })).not.toBe(
+      sourceKey({ ...call, transcriptVersion: 2 }),
+    );
   });
 
   it("prefers the user message anchor over the assistant and event anchors", () => {

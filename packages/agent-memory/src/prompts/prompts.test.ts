@@ -1,6 +1,11 @@
 import type { MemoryExtractionSourceKind } from "#extraction/literalSchemas";
 import { describe, expect, it } from "vitest";
 import {
+  buildCallHeadlinePrompt,
+  CALL_HEADLINE_DECLINED,
+  CALL_HEADLINE_PROMPT_VERSION,
+} from "./callHeadline";
+import {
   createMemoryExtractionPrompt,
   createMemoryExtractionRepairPrompt,
   memoryExtractionInstructions,
@@ -207,7 +212,7 @@ describe("memoryExtractionInstructions", () => {
       "Everyone who can see the linked repository or circle can read it, so personal extraction is OFF and nothing here is confidential.",
     );
     expect(connector).toContain(
-      "mode.sourceKind is agent_chat, circle_conversation, coding_session or connector.",
+      "mode.sourceKind is agent_chat, circle_conversation, coding_session, connector or call_transcript.",
     );
     expect(
       memoryExtractionInstructions({ personalExtraction: false, sourceKind: "agent_chat" }),
@@ -286,6 +291,38 @@ describe("memoryExtractionInstructions", () => {
     expect(codingSession).toContain("is a preference in their member scope");
     expect(codingSession).toContain("Never write a memory about the session itself");
     expect(instructions(false)).not.toContain("## This source is a local coding session");
+  });
+
+  it("adds the call transcript block only for a call transcript source", () => {
+    const call = instructions(false, "call_transcript");
+
+    expect(call).toContain("## This source is a call transcript");
+    expect(call).toContain("A call reveals what people committed to out loud");
+    expect(call).toContain("The transcript is speech-to-text.");
+    expect(call).toContain("A guest is never a scope and never an aboutMember.");
+    expect(call).toContain(
+      "The summary's commitments and decisions are already recorded, each cited to the turn it came from, and they appear in existingMemories.",
+    );
+    expect(call).toContain("Supersede one only when the transcript shows it changed");
+    expect(call).toContain(
+      "A promise a guest made, and a figure or a claim that a guest stated or that a member told a guest, is recorded from the summary the same way.",
+    );
+    expect(call).toContain("never supersede one even when the transcript changes it");
+    expect(call).toContain("Never record that a call happened");
+    expect(call).not.toContain("## This source is a local coding session");
+    expect(instructions(false)).not.toContain("## This source is a call transcript");
+    expect(instructions(false, "coding_session")).not.toContain(
+      "## This source is a call transcript",
+    );
+  });
+
+  it("names every source kind and the external guest flag in the inputs", () => {
+    const rendered = instructions(false);
+
+    expect(rendered).toContain(
+      "mode.sourceKind is agent_chat, circle_conversation, coding_session, connector or call_transcript.",
+    );
+    expect(rendered).toContain("external marks a guest from outside the workspace");
   });
 
   it("bounds a coding session to what the next session has to know", () => {
@@ -413,6 +450,7 @@ describe("prompt typography", () => {
       instructions(true),
       instructions(false),
       instructions(false, "coding_session"),
+      instructions(false, "call_transcript"),
       MEMORY_PROFILE_INSTRUCTIONS,
     ];
 
@@ -525,5 +563,22 @@ describe("createMemoryProfilePrompt", () => {
         }),
       ),
     ).toBe(true);
+  });
+});
+
+describe("buildCallHeadlinePrompt", () => {
+  it("renders the approved headline prompt", () => {
+    expect(
+      buildCallHeadlinePrompt({
+        lines: ["So the pricing page needs a new tier.", "Right,\tand the annual toggle."],
+      }),
+    ).toMatchSnapshot();
+  });
+
+  it("versions the prompt and names the decline token", () => {
+    expect(CALL_HEADLINE_PROMPT_VERSION).toBe("2026-09-27.1");
+    expect(buildCallHeadlinePrompt({ lines: [] })).toContain(
+      `reply with exactly ${CALL_HEADLINE_DECLINED}.`,
+    );
   });
 });

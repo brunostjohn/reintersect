@@ -1,0 +1,114 @@
+import type { CallSummarySource } from "./types";
+import { PrismaService } from "@reintersect/database";
+import { userDisplayName } from "@reintersect/effect/utils";
+import { Array, DateTime, Effect, Option, pipe, String } from "effect";
+import { readableCallChat } from "./chatText";
+
+const GUEST_FALLBACK_NAME = "Guest";
+
+const FALLBACK_TIME_ZONE = "UTC";
+
+const USER_NAME_SELECT = { select: { name: true, firstName: true, lastName: true } } as const;
+
+const elapsedSeconds = (startedAt: Date | null, endedAt: Date | null) =>
+  startedAt === null || endedAt === null
+    ? 0
+    : Math.max(0, Math.round((endedAt.getTime() - startedAt.getTime()) / 1000));
+
+const localCallDate = (at: Date | null, timeZone: string | null) =>
+  pipe(
+    Option.fromNullable(at),
+    Option.flatMap((date) =>
+      pipe(
+        DateTime.makeZoned(date, { timeZone: timeZone ?? FALLBACK_TIME_ZONE }),
+        Option.orElse(() => DateTime.makeZoned(date, { timeZone: FALLBACK_TIME_ZONE })),
+      ),
+    ),
+    Option.map(DateTime.formatIsoDate),
+    Option.getOrNull,
+  );
+
+interface LoadCallSummarySourceOptions {
+  readonly callId: string;
+  readonly transcriptVersion: number;
+}
+
+export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(function* ({
+  callId,
+  transcriptVersion,
+}: LoadCallSummarySourceOptions) {
+  const db = yield* PrismaService;
+
+  const call = yield* db.call.findUniqueOrThrow({
+    where: { id: callId },
+    select: {
+      title: true,
+      timeZone: true,
+      scheduledFor: true,
+      createdById: true,
+      durationSeconds: true,
+      startedAt: true,
+      endedAt: true,
+      timelineOriginMs: true,
+      organization: { select: { name: true, emailDomain: true } },
+      participants: {
+        select: {
+          id: true,
+          kind: true,
+          memberId: true,
+          guestName: true,
+          guestEmail: true,
+          invite: { select: { email: true } },
+          firstJoinedAt: true,
+          createdAt: true,
+          member: { select: { user: USER_NAME_SELECT } },
+        },
+      },
+      chatMessages: {
+        orderBy: { createdAt: "asc" },
+        select: { id: true, participantId: true, body: true, createdAt: true },
+      },
+    },
+  });
+  const segments = yield* db.callTranscriptSegment.findMany({
+    where: { callId, transcriptVersion },
+    orderBy: [{ startMs: "asc" }, { seq: "asc" }],
+    select: { seq: true, participantId: true, startMs: true, text: true },
+  });
+
+  const chat = yield* readableCallChat(call.chatMessages);
+
+  const source: CallSummarySource = {
+    workspaceName: call.organization.name,
+    callTitle: call.title,
+    callDate: localCallDate(call.startedAt ?? call.scheduledFor, call.timeZone),
+    workspaceEmailDomain: call.organization.emailDomain,
+    creatorMemberId: call.createdById,
+    participants: Array.map(call.participants, (participant) => ({
+      id: participant.id,
+      kind: participant.kind,
+      memberId: participant.memberId,
+      name:
+        participant.member === null
+          ? (participant.guestName ?? GUEST_FALLBACK_NAME)
+          : userDisplayName(participant.member.user),
+      email: participant.invite?.email ?? participant.guestEmail,
+      joinedAtMs: participant.firstJoinedAt?.getTime() ?? null,
+      createdAtMs: participant.createdAt.getTime(),
+    })),
+    chat: pipe(
+      chat,
+      Array.filter(({ text }) => String.isNonEmpty(text)),
+      Array.map(({ participantId, createdAt, text }) => ({
+        participantId,
+        atMs: createdAt.getTime(),
+        text,
+      })),
+    ),
+    segments,
+    timelineOriginMs: Number(call.timelineOriginMs ?? 0n),
+    durationSeconds: call.durationSeconds ?? elapsedSeconds(call.startedAt, call.endedAt),
+  };
+
+  return source;
+});

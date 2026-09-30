@@ -90,6 +90,7 @@ const makeLayer = ({
     Layer.succeed(SearchSyncScheduler, {
       scheduleAgentConversationMessagesSync: () => Effect.void,
       scheduleLinkSync: () => Effect.void,
+      scheduleCallTranscriptSync: () => Effect.void,
       scheduleAssetSync: () => Effect.void,
       schedulePostSync: () => Effect.void,
       schedulePostDecisionSync: () => Effect.void,

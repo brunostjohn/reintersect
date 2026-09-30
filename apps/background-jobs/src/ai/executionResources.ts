@@ -157,6 +157,7 @@ const detailsKind = (details: ConnectorResourceDetails): ExecutionResourceKind =
           post: () => "conversation" as const,
           decision: () => "decision" as const,
           agent: () => "agent chat" as const,
+          call: () => "call" as const,
         }),
       ),
     ),

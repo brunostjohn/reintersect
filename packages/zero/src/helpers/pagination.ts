@@ -1,6 +1,6 @@
 import type { Query } from "@reintersect/database/zero";
 import { ULID_LENGTH, withUlidTimestamp } from "@reintersect/database/ulid";
-import { Schema } from "effect";
+import { Array, Schema } from "effect";
 
 export const PaginationDir = Schema.Union(Schema.Literal("forward"), Schema.Literal("backward"));
 export type PaginationDir = typeof PaginationDir.Type;
@@ -11,6 +11,8 @@ export const PaginationCursor = Schema.NullOr(
     activitySortPath: Schema.optional(Schema.String),
     sortPath: Schema.optional(Schema.String),
     createdAt: Schema.optional(Schema.Number),
+    startMs: Schema.optional(Schema.Number),
+    seq: Schema.optional(Schema.Number),
     lastMessageAt: Schema.optional(Schema.Number),
     lastParticipatedAt: Schema.optional(Schema.Number),
     lastAppActivityAt: Schema.optional(Schema.Number),
@@ -45,7 +47,9 @@ export const WithPagination =
     return Schema.extend(self, paginationSchema) as any;
   };
 
-type OrderableQuery<TTable extends string> = Query<TTable, any, any> & {
+type OrderedQuery<TTable extends string> = Query<TTable, any, any>;
+
+type OrderableQuery<TTable extends string> = OrderedQuery<TTable> & {
   orderBy(field: string, dir: "asc" | "desc"): any;
   limit(n: number): any;
   start(cursor: Record<string, unknown>, options?: { inclusive?: boolean }): any;
@@ -61,7 +65,7 @@ interface PaginateOptions {
   limit: number;
   dir: PaginationDir;
   start?: PaginationCursor;
-  orderBy?: string;
+  orderBy?: string | readonly string[];
 }
 
 interface PaginateOptionalOptions {
@@ -131,7 +135,10 @@ export const paginate = <TTable extends string, Q extends OrderableQuery<TTable>
 ): Q => {
   const { limit, dir, start, orderBy = "createdAt" } = args;
   const order = dir === "forward" ? "asc" : "desc";
-  const limited = query.orderBy(orderBy, order).limit(limit);
+  const unordered: OrderedQuery<TTable> = query;
+  const limited = Array.reduce(Array.ensure(orderBy), unordered, (ordered, column) =>
+    ordered.orderBy(column, order),
+  ).limit(limit);
 
   if (start?.id) {
     return limited.start(toStartRow(start), { inclusive: args.inclusive ?? false }) as Q;

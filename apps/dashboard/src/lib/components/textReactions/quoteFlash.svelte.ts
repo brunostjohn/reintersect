@@ -1,5 +1,5 @@
 import type { QuoteSource, QuoteSourceKind, TextAnchor } from "@reintersect/tiptap/isomorphic";
-import type { useTextReactionAnchors } from "./useTextReactionAnchors.svelte.ts";
+import type { AnchoredReactionSurface } from "./anchoredReactionSurface.svelte.ts";
 import { setQuoteNavigation } from "@reintersect/tiptap-svelte";
 import { getContext, setContext, untrack } from "svelte";
 
@@ -16,10 +16,7 @@ interface PendingQuoteFlash {
   anchor: TextAnchor;
 }
 
-type QuoteFlashAnchors = Pick<
-  ReturnType<typeof useTextReactionAnchors>,
-  "container" | "addTransientEntry" | "flash"
->;
+type QuoteFlashAnchors = Pick<AnchoredReactionSurface, "container" | "addTransientEntry" | "flash">;
 
 export class QuoteFlashState {
   #pending = $state.raw<PendingQuoteFlash | null>(null);

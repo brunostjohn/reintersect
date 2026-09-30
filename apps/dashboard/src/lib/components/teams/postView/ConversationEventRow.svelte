@@ -15,6 +15,7 @@
   import { Match } from "effect";
   import { resolve } from "$app/paths";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
+  import CallEvent from "$lib/components/calls/timeline/CallEvent.svelte";
   import { IdentityName } from "$lib/components/identity";
   import AgentExecutionPreview from "$lib/components/teams/postView/AgentExecutionPreview.svelte";
   import PersonReference from "$lib/components/teams/postView/PersonReference.svelte";
@@ -170,10 +171,16 @@
   const isDecisionEvent = (candidate: ConversationEvent | null | undefined) =>
     candidate?.kind === "postResolved" || candidate?.kind === "postDecisionUpdated";
 
+  const isCallEvent = (candidate: ConversationEvent | null | undefined) =>
+    candidate?.kind === "callStarted" ||
+    candidate?.kind === "callEnded" ||
+    candidate?.kind === "callMoved";
+
   const isActivityEvent = (candidate: ConversationEvent | null | undefined) =>
     candidate?.kind === "postMentioned" ||
     candidate?.kind === "agentExecutionStarted" ||
-    isDecisionEvent(candidate);
+    isDecisionEvent(candidate) ||
+    isCallEvent(candidate);
 
   const linksToNextEvent = $derived(isActivityEvent(nextEvent));
   const linksToPreviousEvent = $derived(isActivityEvent(previousEvent));
@@ -203,142 +210,152 @@
 {/snippet}
 
 {#if isActivityEvent(event)}
-  <div class="mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8" bind:this={blockElement}>
+  <div class="@container/reply w-full" bind:this={blockElement}>
     <div
-      class="relative flex items-center gap-1 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4"
+      class="mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8 [@container_reply_(max-width:479px)]:px-3"
     >
-      {#if linksToNextEvent}
-        <span
-          class="absolute bottom-0 left-[24.5px] top-[calc(50%+10px)] w-px bg-border sm:left-[28.5px]"
-          aria-hidden="true"
-        ></span>
-      {/if}
+      <div
+        class={cn(
+          "relative flex items-center gap-1 py-2 pl-[17px] pr-3 text-[13px] leading-none text-muted-foreground sm:pl-[21px] sm:pr-4 [@container_reply_(max-width:479px)]:pl-[17px] [@container_reply_(max-width:479px)]:pr-3",
+          isCallEvent(event) && "min-h-11",
+        )}
+      >
+        {#if linksToNextEvent}
+          <span
+            class="absolute bottom-0 left-[24.5px] top-[calc(50%+10px)] w-px bg-border sm:left-[28.5px] [@container_reply_(max-width:479px)]:left-[24.5px]"
+            aria-hidden="true"
+          ></span>
+        {/if}
 
-      {#if linksToPreviousEvent}
-        <span
-          class="absolute left-[24.5px] top-0 h-[calc(50%-10px)] w-px bg-border sm:left-[28.5px]"
-          aria-hidden="true"
-        ></span>
-      {/if}
+        {#if linksToPreviousEvent}
+          <span
+            class="absolute left-[24.5px] top-0 h-[calc(50%-10px)] w-px bg-border sm:left-[28.5px] [@container_reply_(max-width:479px)]:left-[24.5px]"
+            aria-hidden="true"
+          ></span>
+        {/if}
 
-      {#if event.kind === "postMentioned"}
-        {#if mentionSource !== null}
+        {#if event.kind === "postMentioned"}
+          {#if mentionSource !== null}
+            <p class="flex min-w-0 items-center gap-1">
+              {@render activityActor()}
+              <span class="shrink-0">{m.circles_event_mentioned_in().trim()}</span>
+              <PostReference
+                postId={mentionSource.id}
+                fallbackTitle={mentionSourceTitle}
+                sourceComment={mentionSourceComment}
+                class="min-w-0"
+              />
+            </p>
+            {@render activityTimestamp()}
+          {:else}
+            <div
+              class="flex items-center gap-2"
+              role="status"
+              aria-label={m.circles_event_loading_mention()}
+            >
+              <Skeleton class="size-5 shrink-0 rounded-full" />
+              <Skeleton class="h-3 w-56 max-w-[60%]" />
+            </div>
+          {/if}
+        {:else if isDecisionEvent(event)}
+          <ResolvedDecisionEvent {event} {teamId} live={interactive.ready} />
+        {:else if event.kind === "agentExecutionStarted"}
           <p class="flex min-w-0 items-center gap-1">
             {@render activityActor()}
-            <span class="shrink-0">{m.circles_event_mentioned_in().trim()}</span>
-            <PostReference
-              postId={mentionSource.id}
-              fallbackTitle={mentionSourceTitle}
-              sourceComment={mentionSourceComment}
-              class="min-w-0"
-            />
+            <span class="shrink-0">
+              {m.circles_event_agent_execution_started()}
+            </span>
+            {#if event.agentConversation}
+              {@const agentConversation = event.agentConversation}
+              <HoverCard.Root bind:open={agentPreviewOpen} openDelay={700} closeDelay={120}>
+                <HoverCard.Trigger>
+                  {#snippet child({ props: rawTriggerProps })}
+                    {@const { role: _role, ...triggerProps } = rawTriggerProps}
+                    <a
+                      {...triggerProps}
+                      {@attach agentPreviewIntent.attach}
+                      href={resolve(`/agents/${agentConversation.id}`)}
+                      class="relative inline-flex min-w-0 border-0 bg-transparent p-0 text-inherit no-underline transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                      aria-label={agentNoun.indefinite}
+                      aria-haspopup="dialog"
+                      aria-expanded={agentPreviewOpen}
+                    >
+                      {agentNoun.indefinite}
+                    </a>
+                  {/snippet}
+                </HoverCard.Trigger>
+                <HoverCard.Content
+                  class="w-[440px] max-w-[calc(100vw-2rem)] rounded-xl border-card-foreground/15 bg-primary-foreground p-0 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
+                  align="start"
+                  sideOffset={6}
+                  role="dialog"
+                  aria-label={m.circles_event_agent_preview_label({ nounTitle: agentNoun.title })}
+                  collisionPadding={16}
+                >
+                  {#if agentPreviewOpen}
+                    <AgentExecutionPreview conversationId={agentConversation.id} />
+                  {/if}
+                </HoverCard.Content>
+              </HoverCard.Root>
+            {:else}
+              <span>{agentNoun.indefinite}</span>
+            {/if}
           </p>
           {@render activityTimestamp()}
-        {:else}
-          <div
-            class="flex items-center gap-2"
-            role="status"
-            aria-label={m.circles_event_loading_mention()}
-          >
-            <Skeleton class="size-5 shrink-0 rounded-full" />
-            <Skeleton class="h-3 w-56 max-w-[60%]" />
-          </div>
+        {:else if isCallEvent(event)}
+          <CallEvent {event} {teamSlug} live={interactive.ready} />
         {/if}
-      {:else if isDecisionEvent(event)}
-        <ResolvedDecisionEvent {event} {teamId} live={interactive.ready} />
-      {:else if event.kind === "agentExecutionStarted"}
-        <p class="flex min-w-0 items-center gap-1">
-          <!-- biome-ignore format: a line break here renders a visible space before the verb -->
-          {@render activityActor()}<span class="shrink-0"
-            >{m.circles_event_agent_execution_started()}</span
-          >
-          {#if event.agentConversation}
-            {@const agentConversation = event.agentConversation}
-            <HoverCard.Root bind:open={agentPreviewOpen} openDelay={700} closeDelay={120}>
-              <HoverCard.Trigger>
-                {#snippet child({ props: rawTriggerProps })}
-                  {@const { role: _role, ...triggerProps } = rawTriggerProps}
-                  <a
-                    {...triggerProps}
-                    {@attach agentPreviewIntent.attach}
-                    href={resolve(`/agents/${agentConversation.id}`)}
-                    class="relative inline-flex min-w-0 border-0 bg-transparent p-0 text-inherit no-underline transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    aria-label={agentNoun.indefinite}
-                    aria-haspopup="dialog"
-                    aria-expanded={agentPreviewOpen}
-                  >
-                    {agentNoun.indefinite}
-                  </a>
-                {/snippet}
-              </HoverCard.Trigger>
-              <HoverCard.Content
-                class="w-[440px] max-w-[calc(100vw-2rem)] rounded-xl border-card-foreground/15 bg-primary-foreground p-0 text-primary shadow-lg backdrop-blur-lg backdrop-saturate-150 dark:backdrop-brightness-75"
-                align="start"
-                sideOffset={6}
-                role="dialog"
-                aria-label={m.circles_event_agent_preview_label({ nounTitle: agentNoun.title })}
-                collisionPadding={16}
-              >
-                {#if agentPreviewOpen}
-                  <AgentExecutionPreview conversationId={agentConversation.id} />
-                {/if}
-              </HoverCard.Content>
-            </HoverCard.Root>
-          {:else}
-            <span>{agentNoun.indefinite}</span>
-          {/if}
-        </p>
-        {@render activityTimestamp()}
-      {/if}
+      </div>
     </div>
   </div>
 {:else if event.kind === "reply" && event.reply}
-  <div
-    class={cn(
-      "mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8",
-      isBlockStart && "pt-2",
-      isBlockEnd && "pb-2",
-    )}
-    bind:this={blockElement}
-  >
+  <div class="@container/reply w-full" bind:this={blockElement}>
     <div
       class={cn(
-        "relative mx-auto flex flex-col border-x [--thread-edge:color-mix(in_srgb,theme(colors.card.foreground)_15%,transparent)] [--thread-edge-strong:color-mix(in_srgb,theme(colors.card.foreground)_25%,transparent)] [--thread-rule:color-mix(in_srgb,theme(colors.card.foreground)_10%,transparent)]",
-        isSelectedThread
-          ? "bg-brand-500/[0.08] [--thread-surface:color-mix(in_srgb,theme(colors.brand.500)_8%,theme(colors.background))] dark:bg-brand-400/[0.08] dark:[--thread-surface:color-mix(in_srgb,theme(colors.brand.400)_8%,theme(colors.background))]"
-          : "bg-muted/50 [--thread-surface:color-mix(in_srgb,theme(colors.muted.DEFAULT)_50%,theme(colors.background))]",
-        isBlockStart && "rounded-t-3xl border-t",
-        isBlockEnd && "rounded-b-3xl border-b",
+        "mx-auto w-full max-w-screen-xl px-2 sm:px-6 lg:px-8 [@container_reply_(max-width:479px)]:px-3",
+        isBlockStart && "pt-2 [@container_reply_(max-width:479px)]:pt-1.5",
+        isBlockEnd && "pb-2 [@container_reply_(max-width:479px)]:pb-1.5",
       )}
-      data-selected-thread={isSelectedThread}
-      data-permalink-ring=""
     >
-      {#if isSelectedThread}
-        <div
-          aria-hidden="true"
-          class={cn(
-            "pointer-events-none absolute -inset-x-px inset-y-0 rounded-[inherit] border-x border-zinc-500",
-            isBlockStart && "-top-px border-t",
-            isBlockEnd && "-bottom-px border-b",
-          )}
-        ></div>
-      {/if}
-      {#if depth === 0}
-        <Reply reply={event.reply} {teamId} {teamSlug} onDeleted={handleDeleted} />
-      {:else}
-        <Separator />
-        <Subreply
-          reply={event.reply}
-          onReplySelect={handleThreadReplyClick}
-          {teamId}
-          {teamSlug}
-          onDeleted={handleDeleted}
-        />
-      {/if}
+      <div
+        class={cn(
+          "relative mx-auto flex flex-col border-x [--thread-edge:color-mix(in_srgb,theme(colors.card.foreground)_15%,transparent)] [--thread-edge-strong:color-mix(in_srgb,theme(colors.card.foreground)_25%,transparent)] [--thread-rule:color-mix(in_srgb,theme(colors.card.foreground)_10%,transparent)]",
+          isSelectedThread
+            ? "bg-brand-500/[0.08] [--thread-surface:color-mix(in_srgb,theme(colors.brand.500)_8%,theme(colors.background))] dark:bg-brand-400/[0.08] dark:[--thread-surface:color-mix(in_srgb,theme(colors.brand.400)_8%,theme(colors.background))]"
+            : "bg-muted/50 [--thread-surface:color-mix(in_srgb,theme(colors.muted.DEFAULT)_50%,theme(colors.background))]",
+          isBlockStart && "rounded-t-3xl border-t",
+          isBlockEnd && "rounded-b-3xl border-b",
+        )}
+        data-selected-thread={isSelectedThread}
+        data-permalink-ring=""
+      >
+        {#if isSelectedThread}
+          <div
+            aria-hidden="true"
+            class={cn(
+              "pointer-events-none absolute -inset-x-px inset-y-0 rounded-[inherit] border-x border-zinc-500",
+              isBlockStart && "-top-px border-t",
+              isBlockEnd && "-bottom-px border-b",
+            )}
+          ></div>
+        {/if}
+        {#if depth === 0}
+          <Reply reply={event.reply} {teamId} {teamSlug} onDeleted={handleDeleted} />
+        {:else}
+          <Separator />
+          <Subreply
+            reply={event.reply}
+            onReplySelect={handleThreadReplyClick}
+            {teamId}
+            {teamSlug}
+            onDeleted={handleDeleted}
+          />
+        {/if}
 
-      {#if isBlockEnd}
-        <ThreadFooter postId={event.rootPostId} {rootReplyId} live={interactive.ready} />
-      {/if}
+        {#if isBlockEnd}
+          <ThreadFooter postId={event.rootPostId} {rootReplyId} live={interactive.ready} />
+        {/if}
+      </div>
     </div>
   </div>
 {:else if event.kind === "reply"}

@@ -35,6 +35,27 @@ const FilePartMatch = Schema.Struct({
 
 const SearchResult = Schema.Union(
   Schema.Struct({
+    kind: Schema.Literal("call"),
+    circle: CircleContext,
+    conversationId: Schema.String.annotations({
+      description: "The conversation the call belongs to.",
+    }),
+    excerpt: Schema.String.annotations({
+      description:
+        "Up to three matching moments of the call, one per line, best first. A line names what matched (a speaker, a chat message's author, or a summary item such as Decision or Next step), and [s<seq>] marks the transcript segment it cites.",
+    }),
+    heldAt: Schema.Date,
+    id: Schema.String.annotations({
+      description: "The call id, for GetCall, ReadCallTranscript and ReadCallChat.",
+    }),
+    segmentSeq: Schema.optional(Schema.Number).annotations({
+      description:
+        "The transcript segment of the best moment, when it cites one; read around it with ReadCallTranscript aroundSeq.",
+    }),
+    title: Schema.String,
+    url: Schema.String,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("circle"),
     description: Schema.NullOr(Schema.String),
     emoji: Schema.String,
@@ -152,14 +173,14 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
       ReintersectSearchKind.pipe(
         Schema.annotations({
           description:
-            "One result kind to include: circle, conversation, decision, file, person, reply, or slackMessage.",
+            "One result kind to include: call, circle, conversation, decision, file, person, reply, or slackMessage.",
         }),
       ),
     ).pipe(
-      Schema.maxItems(7),
+      Schema.maxItems(8),
       Schema.annotations({
         description:
-          "Optional result kinds. Omit to search conversations, replies, decisions, files, circles, people, and imported Slack messages together.",
+          "Optional result kinds. Omit to search conversations, replies, decisions, files, calls, circles, people, and imported Slack messages together.",
       }),
       Schema.optional,
     ),
@@ -182,7 +203,7 @@ export const SearchReintersect = Tool.make("SearchReintersect", {
     ),
   },
   description:
-    "Search accessible conversations, replies, decisions, files, circles, people, and imported Slack messages in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. File results are images, PDFs, documents, text files, and videos attached to conversations, replies, or agent chats, matched by caption, OCR, extracted text, or transcript; read one by passing its id as assetId to ViewAsset. File results may name the page, sheet, slide, section, or video transcript segment that matched in part; ViewAsset with that range reads it (page or slide with its number, sheet or section with its label, a segment with fromSeconds at its start). Slack message results come from a circle's imported Slack archive: quote the excerpt with its channel, author, and date, and when conversationId is present open that conversation with GetConversation for the full thread. Use this first when the user describes a topic or name instead of providing an exact ID.",
+    "Search accessible conversations, replies, decisions, files, calls, circles, people, and imported Slack messages in the current workspace. Results are ranked discovery excerpts with exact IDs, not full evidence; open a relevant conversation with GetConversation before answering from it. For a reply result, pass its conversationId to GetConversation and its id as replyCursor to open the matched reply directly. File results are images, PDFs, documents, text files, and videos attached to conversations, replies, or agent chats, matched by caption, OCR, extracted text, or transcript; read one by passing its id as assetId to ViewAsset. File results may name the page, sheet, slide, section, or video transcript segment that matched in part; ViewAsset with that range reads it (page or slide with its number, sheet or section with its label, a segment with fromSeconds at its start). Slack message results come from a circle's imported Slack archive: quote the excerpt with its channel, author, and date, and when conversationId is present open that conversation with GetConversation for the full thread. Call results group up to three moments of one ended call that matched: what was said, the call chat, or items of its summary. Before quoting a moment, read around its [s<seq>] with ReadCallTranscript aroundSeq, read the chat with ReadCallChat, or open the summary with GetCall. Use this first when the user describes a topic or name instead of providing an exact ID.",
   dependencies: [CurrentUser, ReintersectSearch],
   success: Schema.Struct({
     hasMore: Schema.Boolean,

@@ -10,8 +10,31 @@ import {
 import { ClientToolResultSchema } from "@reintersect/background-jobs/ai/clientTools";
 import { SandboxWakeResponse } from "@reintersect/effect/codingTerminal";
 import {
+  AnotherCallLiveError,
   AssertionError,
   BadRequestError,
+  CallAccessDeniedError,
+  CallChatClosedError,
+  CallChatMessageInvalidError,
+  CallChatMessageNotFoundError,
+  CallChatReactionInvalidError,
+  CallGuestNameInvalidError,
+  CallGuestUnauthorizedError,
+  CallLinkInvalidError,
+  CallNotFoundError,
+  CallNotJoinableError,
+  CallNudgeAlreadySentError,
+  CallNudgeTargetInvalidError,
+  CallOffRecordRefusedError,
+  CallRecapNotDeletableError,
+  CallRecapUnavailableError,
+  CallRsvpAttendeeNotFoundError,
+  CallRsvpCalendarUnavailableError,
+  CallRsvpClosedError,
+  CallRsvpPayloadError,
+  CallRsvpResponse,
+  CallRsvpSignatureError,
+  CallsConfigurationError,
   GenericError,
   InvalidTiptapContentError,
   MeilisearchError,
@@ -28,16 +51,25 @@ import {
   WebhookSignatureError,
 } from "@reintersect/effect/errors";
 import {
+  CallChatCustomEmoji,
+  CallChatReactionEmoji,
+  CallChatReactionSummary,
+  CallLiveSchema,
+  CallRelationshipsSchema,
+  CircleRelationshipsQuerySchema,
+  CircleRelationshipsSchema,
   Cuid2Schema,
   ModelProviderSchema,
   ReasoningEffort,
   UlidSchema,
   ValidUIMessage,
 } from "@reintersect/effect/schema";
+import { PublicRecapResponseSchema, PublicRsvpResponseSchema } from "@reintersect/effect/types";
 import {
   AppStreamAvatarToolkitSlugSchema,
   AppStreamAvatarUrlSchema,
   AppStreamNameSchema,
+  CALL_INVITEES_MAX,
   PosthogSessionIdSchema,
 } from "@reintersect/zero/mutations";
 import { Schema } from "effect";
@@ -62,11 +94,19 @@ import {
   UserSchema,
 } from "#middleware/definitions";
 import {
+  CallProcessingNotRetryableError,
+  CallPromiseNotFoundError,
+  CallRecapGuestNotFoundError,
+  CallRecapNotReadyError,
+  CallRelationshipsDeniedError,
+} from "#routes/calls/errors";
+import {
   VideoUploadFailedError,
   VideoUploadNotReceivedError,
   VideoUploadRejectedError,
 } from "#routes/videos/errors";
 import {
+  CallContextSchema,
   MemberProfileNameSchema,
   SearchAnswerQuerySchema,
   SearchAnswerSchema,
@@ -75,6 +115,7 @@ import {
   TokenHashSchema,
   TokenSchema,
 } from "#schema/index";
+import { ShareViewerCallSchema, ShareViewerSchema } from "#schema/shareViewer";
 import {
   CompletedVideoUploadSchema,
   CreatedVideoUploadSchema,
@@ -847,6 +888,181 @@ export const IntegrationWebhookApi = HttpApiGroup.make("IntegrationWebhooks")
       .addError(WebhookPayloadError),
   );
 
+const CallPath = Schema.Struct({ callId: Schema.String });
+
+const CallStatus = Schema.Literal("scheduled", "live", "ended", "cancelled");
+
+const CallParticipantKind = Schema.Literal("member", "guest", "agent");
+
+const CallChatMessage = Schema.Struct({
+  id: Schema.String,
+  participantId: Schema.String,
+  kind: CallParticipantKind,
+  memberId: Schema.NullOr(Schema.String),
+  name: Schema.String,
+  image: Schema.NullOr(Schema.String),
+  imageTransformedAt: Schema.NullOr(Schema.Number),
+  body: Schema.String,
+  createdAt: Schema.String,
+  reactions: Schema.Array(CallChatReactionSummary),
+  customEmoji: Schema.Array(CallChatCustomEmoji),
+});
+
+const CallChatMessagePath = Schema.Struct({ messageId: Schema.String });
+
+const CallChatReactionBody = Schema.Struct({ emoji: CallChatReactionEmoji });
+
+const CallChatReactions = Schema.Array(CallChatReactionSummary);
+
+const CallChatBody = Schema.Struct({ body: Schema.String });
+
+const CallChatPage = Schema.Struct({ messages: Schema.Array(CallChatMessage) });
+
+const CallChatCursor = Schema.Struct({ after: Schema.optional(Schema.String) });
+
+const CallJoinGrant = Schema.Struct({
+  url: Schema.String,
+  token: Schema.String,
+  identity: Schema.String,
+  roomName: Schema.String,
+});
+
+export const CallApi = HttpApiGroup.make("Calls")
+  .add(
+    HttpApiEndpoint.post("joinCall", "/calls/:callId/join")
+      .setPath(CallPath)
+      .addSuccess(Schema.extend(CallJoinGrant, Schema.Struct({ participantId: Schema.String })))
+      .addError(CallNotJoinableError)
+      .addError(AnotherCallLiveError)
+      .addError(CallsConfigurationError),
+  )
+  .add(
+    HttpApiEndpoint.post("connectedToCall", "/calls/:callId/connected")
+      .setPath(CallPath)
+      .setPayload(Schema.Struct({ participantSid: Schema.String.pipe(Schema.pattern(/^PA_\w+$/)) }))
+      .addSuccess(Schema.Struct({})),
+  )
+  .add(
+    HttpApiEndpoint.post("endCall", "/calls/:callId/end")
+      .setPath(CallPath)
+      .addSuccess(Schema.Struct({ status: Schema.Literal("ended") })),
+  )
+  .add(
+    HttpApiEndpoint.post("postCallChat", "/calls/:callId/chat")
+      .setPath(CallPath)
+      .setPayload(CallChatBody)
+      .addSuccess(CallChatMessage)
+      .addError(CallChatMessageInvalidError)
+      .addError(CallChatClosedError),
+  )
+  .add(
+    HttpApiEndpoint.post("toggleCallChatReaction", "/calls/:callId/chat/:messageId/reactions")
+      .setPath(Schema.extend(CallPath, CallChatMessagePath))
+      .setPayload(CallChatReactionBody)
+      .addSuccess(CallChatReactions)
+      .addError(CallChatMessageNotFoundError)
+      .addError(CallChatReactionInvalidError)
+      .addError(CallChatClosedError),
+  )
+  .add(
+    HttpApiEndpoint.get("listCallChat", "/calls/:callId/chat")
+      .setPath(CallPath)
+      .setUrlParams(CallChatCursor)
+      .addSuccess(CallChatPage),
+  )
+  .add(
+    HttpApiEndpoint.get("getCallContext", "/calls/:callId/context")
+      .setPath(CallPath)
+      .addSuccess(CallContextSchema)
+      .addError(RateLimitError),
+  )
+  .add(
+    HttpApiEndpoint.get("getCallLive", "/calls/:callId/live")
+      .setPath(CallPath)
+      .addSuccess(CallLiveSchema)
+      .addError(RateLimitError),
+  )
+  .add(
+    HttpApiEndpoint.post("nudgeCallMember", "/calls/:callId/nudge")
+      .setPath(CallPath)
+      .setPayload(Schema.Struct({ memberId: Schema.String }))
+      .addSuccess(Schema.Struct({ status: Schema.Literal("sent") }))
+      .addError(CallNudgeAlreadySentError)
+      .addError(CallNudgeTargetInvalidError)
+      .addError(RateLimitError),
+  )
+  .add(
+    HttpApiEndpoint.post("rotateCallShareToken", "/calls/:callId/share-token/rotate")
+      .setPath(CallPath)
+      .addSuccess(Schema.Struct({ shareToken: Schema.String })),
+  )
+  .add(
+    HttpApiEndpoint.post("retryCallProcessing", "/calls/:callId/processing/retry")
+      .setPath(CallPath)
+      .addSuccess(Schema.Struct({}))
+      .addError(CallProcessingNotRetryableError),
+  )
+  .add(
+    HttpApiEndpoint.post("getCircleCallRelationships", "/calls/relationships")
+      .setPayload(CircleRelationshipsQuerySchema)
+      .addSuccess(CircleRelationshipsSchema)
+      .addError(CallRelationshipsDeniedError)
+      .addError(RateLimitError),
+  )
+  .add(
+    HttpApiEndpoint.get("getCallRelationships", "/calls/:callId/relationships")
+      .setPath(CallPath)
+      .addSuccess(CallRelationshipsSchema)
+      .addError(RateLimitError),
+  )
+  .add(
+    HttpApiEndpoint.post("markCallPromiseKept", "/calls/:callId/promises/:memoryId/kept")
+      .setPath(Schema.extend(CallPath, Schema.Struct({ memoryId: Schema.String })))
+      .addSuccess(Schema.Struct({ keptAt: Schema.Number }))
+      .addError(CallPromiseNotFoundError),
+  )
+  .add(
+    HttpApiEndpoint.post("sendCallRecapToGuests", "/calls/:callId/recap/send")
+      .setPath(CallPath)
+      .setPayload(
+        Schema.Struct({
+          inviteIds: Schema.NonEmptyArray(Schema.String).pipe(Schema.maxItems(CALL_INVITEES_MAX)),
+        }),
+      )
+      .addSuccess(
+        Schema.Struct({
+          invites: Schema.Array(
+            Schema.Struct({
+              id: Schema.String,
+              recapSentAt: Schema.Number,
+              recapSentById: Schema.String,
+            }),
+          ),
+        }),
+      )
+      .addError(CallRecapNotReadyError)
+      .addError(CallRecapGuestNotFoundError)
+      .addError(RateLimitError),
+  )
+  .add(
+    HttpApiEndpoint.post("setCallOffRecord", "/calls/:callId/off-record")
+      .setPath(CallPath)
+      .setPayload(Schema.Struct({ offRecord: Schema.Boolean }))
+      .addSuccess(Schema.Struct({ offRecordSince: Schema.NullOr(Schema.Number) }))
+      .addError(CallOffRecordRefusedError),
+  )
+  .add(
+    HttpApiEndpoint.del("deleteCallRecap", "/calls/:callId/recap")
+      .setPath(CallPath)
+      .addSuccess(Schema.Struct({ recapDeletedAt: Schema.Number }))
+      .addError(CallRecapNotDeletableError),
+  )
+  .addError(CallNotFoundError)
+  .addError(CallAccessDeniedError)
+  .addError(DbError)
+  .addError(HttpApiError.ServiceUnavailable)
+  .middleware(PaidMiddleware);
+
 export const VideoUploadsApi = HttpApiGroup.make("VideoUploads")
   .add(
     HttpApiEndpoint.post("createVideoUpload", "/video/uploads")
@@ -866,6 +1082,209 @@ export const VideoUploadsApi = HttpApiGroup.make("VideoUploads")
   .addError(DbError)
   .addError(HttpApiError.ServiceUnavailable)
   .middleware(PaidMiddleware);
+
+const CallGuestEmail = Schema.compose(Schema.Trim, Schema.Lowercase).pipe(
+  Schema.pattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/u),
+  Schema.maxLength(254),
+);
+
+const CallPresentPeople = Schema.Array(
+  Schema.Struct({
+    identity: Schema.String,
+    name: Schema.String,
+    kind: CallParticipantKind,
+    image: Schema.NullOr(Schema.String),
+    imageTransformedAt: Schema.NullOr(Schema.Number),
+  }),
+);
+
+export const CallGuestApi = HttpApiGroup.make("CallGuest")
+  .add(
+    HttpApiEndpoint.get("getCallLinkInfo", "/call-guest/link/:shareToken")
+      .setPath(Schema.Struct({ shareToken: Schema.String }))
+      .addSuccess(
+        Schema.Struct({
+          status: CallStatus,
+          scheduledFor: Schema.NullOr(Schema.Number),
+          title: Schema.NullOr(Schema.String),
+          workspaceName: Schema.String,
+          present: CallPresentPeople,
+          memberPath: Schema.NullOr(Schema.String),
+        }),
+      )
+      .addError(CallLinkInvalidError),
+  )
+  .add(
+    HttpApiEndpoint.post("enterCall", "/call-guest/enter")
+      .setPayload(
+        Schema.Struct({
+          shareToken: Schema.optional(Schema.String),
+          inviteToken: Schema.optional(Schema.String),
+          name: Schema.String,
+          email: CallGuestEmail,
+        }),
+      )
+      .addSuccess(
+        Schema.Struct({
+          participantId: Schema.String,
+          credential: Schema.String,
+          callId: Schema.String,
+        }),
+      )
+      .addError(CallGuestNameInvalidError)
+      .addError(CallLinkInvalidError)
+      .addError(CallNotJoinableError)
+      .addError(CallNotFoundError),
+  )
+  .add(
+    HttpApiEndpoint.get("getCallGuestState", "/call-guest/state")
+      .addSuccess(
+        Schema.Struct({
+          status: Schema.Literal("scheduled", "lobby", "joinable", "ended"),
+          scheduledFor: Schema.NullOr(Schema.Number),
+          presentCount: Schema.Number,
+          present: CallPresentPeople,
+        }),
+      )
+      .addError(CallGuestUnauthorizedError),
+  )
+  .add(
+    HttpApiEndpoint.post("joinCallAsGuest", "/call-guest/join")
+      .addSuccess(CallJoinGrant)
+      .addError(CallGuestUnauthorizedError)
+      .addError(CallNotJoinableError)
+      .addError(CallsConfigurationError),
+  )
+  .add(
+    HttpApiEndpoint.post("postCallGuestChat", "/call-guest/chat")
+      .setPayload(CallChatBody)
+      .addSuccess(CallChatMessage)
+      .addError(CallGuestUnauthorizedError)
+      .addError(CallChatMessageInvalidError)
+      .addError(CallChatClosedError)
+      .addError(CallAccessDeniedError),
+  )
+  .add(
+    HttpApiEndpoint.post("toggleCallGuestChatReaction", "/call-guest/chat/:messageId/reactions")
+      .setPath(CallChatMessagePath)
+      .setPayload(CallChatReactionBody)
+      .addSuccess(CallChatReactions)
+      .addError(CallGuestUnauthorizedError)
+      .addError(CallChatMessageNotFoundError)
+      .addError(CallChatReactionInvalidError)
+      .addError(CallChatClosedError)
+      .addError(CallAccessDeniedError),
+  )
+  .add(
+    HttpApiEndpoint.get("listCallGuestChat", "/call-guest/chat")
+      .setUrlParams(CallChatCursor)
+      .addSuccess(CallChatPage)
+      .addError(CallGuestUnauthorizedError),
+  )
+  .addError(RateLimitError)
+  .addError(DbError)
+  .addError(HttpApiError.ServiceUnavailable);
+
+export const CallRsvpApi = HttpApiGroup.make("CallRsvp")
+  .add(
+    HttpApiEndpoint.get("getCallRsvp", "/call-rsvp/:token")
+      .setPath(Schema.Struct({ token: Schema.String }))
+      .addSuccess(PublicRsvpResponseSchema)
+      .addError(CallLinkInvalidError)
+      .addError(RateLimitError),
+  )
+  .add(
+    HttpApiEndpoint.get("getCallRsvpCalendar", "/call-rsvp/:token/invite.ics")
+      .setPath(Schema.Struct({ token: Schema.String }))
+      .addSuccess(
+        Schema.String.pipe(
+          HttpApiSchema.withEncoding({ kind: "Text", contentType: "text/calendar" }),
+        ),
+      )
+      .addError(CallLinkInvalidError)
+      .addError(CallRsvpCalendarUnavailableError)
+      .addError(RateLimitError),
+  )
+  .add(
+    HttpApiEndpoint.post("recordCallRsvp", "/call-rsvp")
+      .setPayload(Schema.Struct({ inviteToken: Schema.String, response: CallRsvpResponse }))
+      .addSuccess(
+        Schema.Struct({
+          title: Schema.NullOr(Schema.String),
+          scheduledFor: Schema.NullOr(Schema.Number),
+          response: CallRsvpResponse,
+          shareToken: Schema.String,
+        }),
+      )
+      .addError(CallLinkInvalidError)
+      .addError(CallRsvpClosedError)
+      .addError(RateLimitError),
+  )
+  .add(
+    HttpApiEndpoint.post("recordCalendarRsvp", "/call-rsvp/calendar")
+      .addSuccess(WebhookAccepted)
+      .addError(CallRsvpSignatureError)
+      .addError(CallRsvpPayloadError)
+      .addError(CallRsvpAttendeeNotFoundError)
+      .addError(CallRsvpClosedError),
+  )
+  .addError(DbError)
+  .addError(HttpApiError.ServiceUnavailable);
+
+const CallRecapTokenPath = Schema.Struct({ token: Schema.String });
+
+export const CallRecapApi = HttpApiGroup.make("CallRecap")
+  .add(
+    HttpApiEndpoint.get("getCallRecap", "/call-recap/:token")
+      .setPath(CallRecapTokenPath)
+      .addSuccess(PublicRecapResponseSchema)
+      .addError(CallRecapUnavailableError),
+  )
+  .add(
+    HttpApiEndpoint.get("getCallRecapEvents", "/call-recap/:token/events")
+      .setPath(CallRecapTokenPath)
+      .addSuccess(
+        Schema.String.pipe(
+          HttpApiSchema.withEncoding({ kind: "Text", contentType: "text/event-stream" }),
+        ),
+      )
+      .addError(CallRecapUnavailableError),
+  )
+  .add(
+    HttpApiEndpoint.post("recordCallRecapOpen", "/call-recap/:token/open")
+      .setPath(CallRecapTokenPath)
+      .addSuccess(Schema.Void, { status: 204 })
+      .addError(CallRecapUnavailableError),
+  )
+  .addError(RateLimitError)
+  .addError(DbError)
+  .addError(HttpApiError.ServiceUnavailable);
+
+export const ShareViewerApi = HttpApiGroup.make("ShareViewer")
+  .add(HttpApiEndpoint.get("getShareViewer", "/share-viewer").addSuccess(ShareViewerSchema))
+  .add(
+    HttpApiEndpoint.get("getShareViewerRecap", "/share-viewer/call-recap/:token")
+      .setPath(CallRecapTokenPath)
+      .addSuccess(ShareViewerCallSchema)
+      .addError(RateLimitError),
+  )
+  .add(
+    HttpApiEndpoint.get("getShareViewerRsvp", "/share-viewer/call-rsvp/:token")
+      .setPath(CallRecapTokenPath)
+      .addSuccess(ShareViewerCallSchema)
+      .addError(RateLimitError),
+  )
+  .addError(DbError)
+  .addError(HttpApiError.ServiceUnavailable)
+  .middleware(AuthMiddleware);
+
+export const LiveKitWebhookApi = HttpApiGroup.make("LiveKitWebhook").add(
+  HttpApiEndpoint.post("livekitWebhook", "/livekit/webhook")
+    .addSuccess(WebhookAccepted)
+    .addError(WebhookSignatureError)
+    .addError(WebhookPayloadError)
+    .addError(HttpApiError.ServiceUnavailable),
+);
 
 export const VideosApi = HttpApiGroup.make("Videos")
   .add(
@@ -917,6 +1336,12 @@ export const Api = HttpApi.make("Api")
   .add(SearchApi)
   .add(IntegrationApi)
   .add(IntegrationWebhookApi)
+  .add(CallApi)
+  .add(CallGuestApi)
+  .add(CallRsvpApi)
+  .add(CallRecapApi)
+  .add(ShareViewerApi)
+  .add(LiveKitWebhookApi)
   .add(VideoUploadsApi)
   .add(VideosApi)
   .add(MuxWebhookApi)
@@ -938,5 +1363,6 @@ export const ClientApi = HttpApi.make("Api")
   .add(ChatApi)
   .add(SearchApi)
   .add(IntegrationApi)
+  .add(CallApi)
   .add(VideoUploadsApi)
   .add(VideosApi);

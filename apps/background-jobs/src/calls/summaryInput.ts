@@ -1,0 +1,69 @@
+import type { CallSummaryInput } from "@reintersect/calls";
+import type { CallSummarySource, CallSummarySourceParticipant } from "./types";
+import { summaryHandlesByParticipant } from "@reintersect/effect/calls";
+import { Array, Option, pipe } from "effect";
+import { companyEmailDomain } from "./emailDomain";
+
+type HandledParticipant = CallSummarySourceParticipant & { readonly kind: "member" | "guest" };
+
+const isHandledKind = (
+  participant: CallSummarySourceParticipant,
+): participant is HandledParticipant => participant.kind !== "agent";
+
+const guestEmailDomain = (participant: HandledParticipant) =>
+  pipe(
+    Option.fromNullable(participant.email),
+    Option.filter(() => participant.kind === "guest"),
+    Option.flatMap(companyEmailDomain),
+    Option.getOrNull,
+  );
+
+export const buildCallSummaryInput = (source: CallSummarySource): CallSummaryInput => {
+  const participantNames = new Map(
+    Array.map(source.participants, (participant) => [participant.id, participant.name] as const),
+  );
+  const participantsById = new Map(
+    Array.map(source.participants, (participant) => [participant.id, participant] as const),
+  );
+  const handles = summaryHandlesByParticipant({
+    participants: Array.map(source.participants, (participant) => ({
+      id: participant.id,
+      kind: participant.kind,
+      firstJoinedAt: participant.joinedAtMs === null ? null : new Date(participant.joinedAtMs),
+      createdAt: new Date(participant.createdAtMs),
+    })),
+    speakerIds: new Set(Array.map(source.segments, (segment) => segment.participantId)),
+  });
+
+  return {
+    workspaceName: source.workspaceName,
+    callTitle: source.callTitle,
+    callDate: source.callDate,
+    workspaceEmailDomain: source.workspaceEmailDomain,
+    chat: Array.map(source.chat, (message) => ({
+      name: participantNames.get(message.participantId) ?? "Unknown participant",
+      atMs: Math.max(0, message.atMs - source.timelineOriginMs),
+      text: message.text,
+    })),
+    participants: pipe(
+      Array.fromIterable(handles),
+      Array.filterMap(([participantId, handle]) =>
+        pipe(
+          Option.fromNullable(participantsById.get(participantId)),
+          Option.filter(isHandledKind),
+          Option.map((participant) => ({
+            handle,
+            name: participant.name,
+            kind: participant.kind,
+            startedTheCall:
+              participant.kind === "member" && participant.memberId === source.creatorMemberId,
+            emailDomain: guestEmailDomain(participant),
+          })),
+        ),
+      ),
+    ),
+    segments: source.segments,
+    participantNames,
+    durationSeconds: source.durationSeconds,
+  };
+};

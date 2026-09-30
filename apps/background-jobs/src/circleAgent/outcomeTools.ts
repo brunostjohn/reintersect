@@ -1,4 +1,5 @@
 import type { CircleAgentTrigger } from "@reintersect/database/generatedClient";
+import type { StagedCall } from "./callTypes";
 import type { CircleAgentEmoji } from "./contextTypes";
 import { Tool, Toolkit } from "@effect/ai";
 import { effectToolkitToAiSdkToolset, InvocationStatus } from "@reintersect/effect/ai";
@@ -13,6 +14,7 @@ export type CircleAgentChoice = Data.TaggedEnum<{
   Reply: { readonly message: string };
   React: { readonly key: string };
   StartChat: { readonly message: string; readonly origin: CircleAgentChatOrigin };
+  ScheduleCall: { readonly message: string; readonly call: StagedCall };
   StartRun: { readonly acknowledgement: string; readonly brief: string };
   StartDecision: Record.ReadonlyRecord<never, never>;
   StayQuiet: Record.ReadonlyRecord<never, never>;
@@ -33,6 +35,24 @@ export interface MakeOutcomeToolsOptions extends OutcomeToolNamesOptions {
   readonly limitReached: Effect.Effect<boolean>;
   readonly requestAsks: boolean;
 }
+
+export const withStagedCall = (
+  choice: Option.Option<CircleAgentChoice>,
+  staged: Option.Option<StagedCall>,
+) =>
+  Option.map(choice, (chosen) =>
+    Option.match(staged, {
+      onNone: () => chosen,
+      onSome: (call) =>
+        Match.value(chosen).pipe(
+          Match.tag("Reply", ({ message }) => CircleAgentChoice.ScheduleCall({ message, call })),
+          Match.when({ _tag: "StartChat", origin: "converted" }, ({ message }) =>
+            CircleAgentChoice.ScheduleCall({ message, call }),
+          ),
+          Match.orElse(() => chosen),
+        ),
+    }),
+  );
 
 const RECORDED_MESSAGE = "Recorded. This turn ends here, so call no more tools.";
 

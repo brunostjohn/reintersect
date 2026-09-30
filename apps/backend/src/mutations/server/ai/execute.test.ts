@@ -4,26 +4,48 @@ import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   ALL_HANDS_DISCUSSION_POST_ID,
   ALL_HANDS_TEAM_ID,
+  AUSTIN_TEAM_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   DECISION_DEMO_POST_ID,
   FABIA_MEMBER_ID,
+  FABIA_USER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { createUlid } from "@reintersect/database/ulid";
-import { RedisClientService } from "@reintersect/effect/services";
+import { callLiveDoItKey, readDoIts } from "@reintersect/effect/calls";
+import { LiveKit, RedisClientService } from "@reintersect/effect/services";
 import { PosthogTest } from "@reintersect/effect/test";
 import { SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
-import { NotAllowedException } from "@reintersect/zero/effect/errors";
-import { Effect, Exit } from "effect";
+import { InvalidArgumentException, NotAllowedException } from "@reintersect/zero/effect/errors";
+import { ExecutePostNotFoundError } from "@reintersect/zero/mutations";
+import { Effect, Exit, Layer } from "effect";
+import { vi } from "vitest";
 import {
   createServerTestLayer,
   expectParseError,
   MockConfigProvider,
   runMutator,
 } from "#__test__/index";
+import { runInServerTransaction } from "#__test__/serverTransaction";
 import { aiServerMutators } from "#mutations/server/ai/index";
+import { seedCall, seedGuest } from "#routes/calls/callTestFixtures";
+
+const liveKit = vi.hoisted(() => ({ sent: [] as Array<unknown> }));
+
+vi.mock("#callsLiveFlag", async () => {
+  const effect = await import("effect");
+
+  return { callsLiveEnabled: () => effect.Effect.succeed(true) };
+});
+
+const ExecuteTestLayer = Layer.mergeAll(
+  createServerTestLayer({ seed: true }),
+  Layer.succeed(LiveKit, {
+    sendData: (options: unknown) => Effect.sync(() => liveKit.sent.push(options)),
+  } as unknown as LiveKit),
+);
 
 const brunoContext = {
   memberId: BRUNO_MEMBER_ID,
@@ -120,7 +142,7 @@ describe("[zero.server] ai.executePost", () => {
 
         yield* redis.synchronizedMutex(args.conversationId, { unlockId }).unlock;
       },
-      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.provide(ExecuteTestLayer),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -136,7 +158,7 @@ describe("[zero.server] ai.executePost", () => {
 
         expectParseError(result, "Content contains a reserved system character");
       },
-      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.provide(ExecuteTestLayer),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -221,7 +243,7 @@ describe("[zero.server] ai.executePost", () => {
 
         yield* redis.synchronizedMutex(args.conversationId, { unlockId }).unlock;
       },
-      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.provide(ExecuteTestLayer),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );
@@ -263,7 +285,246 @@ describe("[zero.server] ai.executePost", () => {
         expect(shares).toHaveLength(0);
         expect(events).toHaveLength(0);
       },
-      Effect.provide(createServerTestLayer({ seed: true })),
+      Effect.provide(ExecuteTestLayer),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+});
+
+const fabiaContext = {
+  memberId: FABIA_MEMBER_ID,
+  orgId: REINTERSECT_ORG_ID,
+  userId: FABIA_USER_ID,
+};
+
+const TASK = "Get the Q2 numbers";
+
+interface SeedLiveCallOptions {
+  readonly status?: "live" | "ended";
+  readonly present?: ReadonlyArray<string>;
+}
+
+const seedLiveCall = Effect.fn("test.seedLiveCall")(function* ({
+  status = "live",
+  present = [BRUNO_MEMBER_ID, FABIA_MEMBER_ID],
+}: SeedLiveCallOptions = {}) {
+  const db = yield* PrismaService;
+  const callId = createId();
+
+  const call = yield* seedCall({ callId, status, startedAt: new Date(0) });
+
+  yield* Effect.forEach(present, (memberId) =>
+    db.callParticipant.create({
+      data: { callId, kind: "member", identity: `member:${memberId}`, memberId, present: true },
+    }),
+  );
+  yield* seedGuest({ callId, present: true });
+
+  return call;
+});
+
+const callArgs = (call: { readonly id: string; readonly postId: string }, echoId: string) => ({
+  ...executeArgs(call.postId),
+  note: paragraph(TASK),
+  call: { callId: call.id, echoId, fromMs: 60_000, toMs: 180_000 },
+});
+
+const unlockGeneration = Effect.fn("test.unlockGeneration")(function* (conversationId: string) {
+  const redis = yield* RedisClientService;
+  const bgJobs = yield* BackgroundJobsTest;
+
+  const jobs = yield* bgJobs.getScheduledJobs;
+  const { unlockId } = (jobs.find(
+    ({ jobId, payload }) =>
+      jobId === "run-generation" && (payload as { chatId: string }).chatId === conversationId,
+  )?.payload ?? {}) as { unlockId: string };
+
+  yield* redis.synchronizedMutex(conversationId, { unlockId }).unlock;
+});
+
+type ExecuteFromCallOptions = Parameters<typeof aiServerMutators.executePost.effect>[0];
+
+const executeFromCall = (options: ExecuteFromCallOptions) =>
+  runInServerTransaction(aiServerMutators.executePost.effect(options)).pipe(Effect.exit);
+
+describe("[zero.server] ai.executePost from a call", () => {
+  it.effect(
+    "starts the run, claims the request, and tells present members it is running",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const call = yield* seedLiveCall();
+        const args = callArgs(call, "echo_request_1");
+
+        liveKit.sent.length = 0;
+
+        const result = yield* executeFromCall({ args, ctx: brunoContext });
+
+        expect(result).toStrictEqual(Exit.succeed(undefined));
+
+        const event = yield* db.memberAgentConversationSystemEvent.findFirstOrThrow({
+          where: { conversationId: args.conversationId },
+        });
+
+        expect(event.data).toMatchObject({ kind: "execute", call: args.call });
+
+        const captures = yield* posthog.getCapturedEvents;
+        const started = captures.find((capture) => capture.event === "agent_execute_started");
+
+        expect(started?.properties).toMatchObject({ call_id: call.id });
+
+        const doIts = yield* readDoIts(call.id);
+
+        expect(doIts).toMatchObject([
+          {
+            echoId: "echo_request_1",
+            memberId: BRUNO_MEMBER_ID,
+            conversationId: args.conversationId,
+            task: TASK,
+            state: "running",
+            summary: null,
+            finishedAt: null,
+          },
+        ]);
+        expect(liveKit.sent).toHaveLength(1);
+        expect(liveKit.sent[0]).toMatchObject({
+          room: call.roomName,
+          topic: "call.doit",
+          payload: { echoId: "echo_request_1", state: "running", task: TASK },
+        });
+        const { destinationIdentities } = liveKit.sent[0] as { destinationIdentities: string[] };
+
+        expect([...destinationIdentities].sort()).toStrictEqual(
+          [`member:${BRUNO_MEMBER_ID}`, `member:${FABIA_MEMBER_ID}`].sort(),
+        );
+
+        yield* unlockGeneration(args.conversationId);
+      },
+      Effect.provide(ExecuteTestLayer),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "lets the first tap win and refuses the second without writing it",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const redis = yield* RedisClientService;
+
+        const call = yield* seedLiveCall();
+        const first = callArgs(call, "echo_request_2");
+        const second = callArgs(call, "echo_request_2");
+
+        const accepted = yield* executeFromCall({ args: first, ctx: brunoContext });
+        const result = yield* executeFromCall({ args: second, ctx: fabiaContext });
+
+        expect(accepted).toStrictEqual(Exit.succeed(undefined));
+
+        expect(result).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "Someone's agent is already on it." })),
+        );
+        expect(
+          yield* db.memberAgentConversation.findUnique({ where: { id: second.conversationId } }),
+        ).toBeNull();
+        expect(
+          yield* redis.get(callLiveDoItKey({ callId: call.id, echoId: "echo_request_2" })),
+        ).toBe(BRUNO_MEMBER_ID);
+        expect(yield* readDoIts(call.id)).toHaveLength(1);
+
+        yield* unlockGeneration(first.conversationId);
+      },
+      Effect.provide(ExecuteTestLayer),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "answers a member outside the circle as a missing post before looking at the call",
+    Effect.fn(
+      function* () {
+        const live = yield* seedCall({
+          callId: createId(),
+          status: "live",
+          teamId: AUSTIN_TEAM_ID,
+          startedAt: new Date(0),
+        });
+        const ended = yield* seedCall({
+          callId: createId(),
+          status: "ended",
+          teamId: AUSTIN_TEAM_ID,
+          startedAt: new Date(0),
+        });
+
+        for (const call of [live, ended]) {
+          const result = yield* executeFromCall({
+            args: callArgs(call, `echo_outside_${call.id}`),
+            ctx: brunoContext,
+          });
+
+          expect(result).toStrictEqual(
+            Exit.fail(new ExecutePostNotFoundError({ postId: call.postId })),
+          );
+        }
+      },
+      Effect.provide(ExecuteTestLayer),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "refuses a caller who is not in the room, an ended call, another conversation's call, and a long window",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const redis = yield* RedisClientService;
+
+        const absent = yield* seedLiveCall({ present: [FABIA_MEMBER_ID] });
+        const ended = yield* seedLiveCall({ status: "ended" });
+        const live = yield* seedLiveCall();
+
+        const attempt = (args: ReturnType<typeof callArgs>) =>
+          executeFromCall({ args, ctx: brunoContext });
+
+        const absentArgs = callArgs(absent, "echo_a");
+        const notPresent = yield* attempt(absentArgs);
+        const over = yield* attempt(callArgs(ended, "echo_b"));
+        const elsewhere = yield* attempt({
+          ...callArgs(live, "echo_c"),
+          postId: DECISION_DEMO_POST_ID,
+        });
+        const longArgs = callArgs(live, "echo_d");
+        const long = yield* attempt({ ...longArgs, call: { ...longArgs.call, fromMs: 0 } });
+
+        expect(notPresent).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({ message: "Join the call to hand this to your agent." }),
+          ),
+        );
+        expect(over).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "This call has ended." })),
+        );
+        expect(elsewhere).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "This call isn't on this conversation." })),
+        );
+        expect(long).toStrictEqual(
+          Exit.fail(
+            new InvalidArgumentException({
+              argumentName: "call",
+              message: "The call window can be at most 150 seconds.",
+            }),
+          ),
+        );
+        expect(
+          yield* db.memberAgentConversation.findUnique({
+            where: { id: absentArgs.conversationId },
+          }),
+        ).toBeNull();
+        expect(yield* redis.get(callLiveDoItKey({ callId: live.id, echoId: "echo_d" }))).toBeNull();
+      },
+      Effect.provide(ExecuteTestLayer),
       Effect.withConfigProvider(MockConfigProvider),
     ),
   );

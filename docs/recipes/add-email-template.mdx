@@ -3,29 +3,35 @@ title: "Add an email template"
 description: "How to add React Email templates and wire them into backend flows."
 ---
 
-Email templates live in `packages/emails` and are sent by backend services.
+Email templates live in `packages/emails` and are sent by the worker.
 
 <Steps>
   <Step title="Create the template">
-    Add a React Email component under `packages/emails/src`. Use `EmailShell` and shared components where possible.
+    Add a component and a `create*Email` function under `packages/emails/src`, with no default export. Wrap it in `EmailShell` (`assetOrigin`, `preview`, a one-line `why`, and a `sender` when a person sent it) and build it from the primitives in `src/components`; see `/packages/emails`.
   </Step>
   <Step title="Keep props explicit">
-    Template props should contain display data and URLs, not service clients or secret values.
+    Template props hold display data, URLs and finished labels (for example a call time already formatted in the recipient's zone), not service clients or secret values. Never put a name or email in an image URL; faces and workspace tiles take an opaque seed.
+  </Step>
+  <Step title="Add a preview">
+    Add fixtures to `src/previews/fixtures.ts`, a preview file with a default export in `src/previews`, and an entry in `EMAIL_PREVIEWS` so `email:test` can send it. Cover the states that change the layout (a person or none, a logo or none).
   </Step>
   <Step title="Export it">
-    Update package exports if the template is consumed outside the package internals.
+    Export the `create*Email` function from `src/index.ts`.
   </Step>
-  <Step title="Wire the backend flow">
-    Use the existing email service pattern and wrap provider failures with Effect errors.
+  <Step title="Wire the worker job">
+    Build the email with `react: create*Email(...)` and send `yield* renderedEmail(email)` from `#lib/email`, so the email carries our `html` and `text`. Use `emailSender` and `emailImageUrl` for faces and logos, `shareUrl` as `assetOrigin`, and wrap provider failures with the existing resilience helpers.
   </Step>
   <Step title="Document the template">
-    Update `/packages/emails` with the template purpose.
+    Update `/packages/emails` with the template's purpose.
   </Step>
 </Steps>
 
 ## Existing templates
 
-- `OTP.tsx`
 - `MagicLink.tsx`
+- `OTP.tsx`
 - `OrgInvite.tsx`
 - `NewOrgAdmin.tsx`
+- `CallInvite.tsx` (invite and cancellation)
+- `CallReminder.tsx`
+- `CallRecap.tsx`

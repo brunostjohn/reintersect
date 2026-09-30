@@ -236,9 +236,9 @@ enum PostResourceBoundBy {
 }
 
 model ConnectorResource {
-  id                 String                    @id @default(cuid())
+  id                 String                                 @id @default(cuid())
   organizationId     String
-  organization       Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization       Organization                           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   provider           ConnectorResourceProvider
   externalRef        String
   url                String
@@ -253,16 +253,16 @@ model ConnectorResource {
   details            Json
   syncedAt           DateTime?
   resolveAttemptedAt DateTime?
-  resolveAttempts    Int                       @default(0)
+  resolveAttempts    Int                                    @default(0)
   goneAt             DateTime?
   webPageId          String?
-  webPage            WebPage?                  @relation(fields: [webPageId], references: [id], onDelete: SetNull)
+  webPage            WebPage?                               @relation(fields: [webPageId], references: [id], onDelete: SetNull)
   provenance         AgentMemoryProvenance[]
   postResources      PostResource[]
   occurrences        ReferenceOccurrence[]
   contexts           ReferenceContext[]
-  createdAt          DateTime                  @default(now())
-  updatedAt          DateTime                  @updatedAt
+  createdAt          DateTime                               @default(now())
+  updatedAt          DateTime                               @updatedAt
   decisionResources  TeamMessageBoardPostDecisionResource[]
 
   @@unique([organizationId, externalRef])

@@ -1,0 +1,113 @@
+import { ConfigProvider, Effect, Exit } from "effect";
+import { describe, expect, it, vi } from "vitest";
+
+interface DeploymentBuild {
+  readonly building: boolean;
+  readonly dev: boolean;
+  readonly CI: string;
+  readonly VERCEL: string;
+  readonly APP_DEPLOYMENT_ENV: string;
+}
+
+const LOCAL_RUNTIME: DeploymentBuild = {
+  building: false,
+  dev: true,
+  CI: "",
+  VERCEL: "",
+  APP_DEPLOYMENT_ENV: "",
+};
+
+const DEPLOYED_RUNTIME: DeploymentBuild = { ...LOCAL_RUNTIME, dev: false };
+
+const importDeployment = ({ building, dev, ...env }: DeploymentBuild) => {
+  vi.resetModules();
+  vi.doMock("$app/environment", () => ({ building, browser: false, dev, version: "" }));
+  vi.doMock("$env/static/private", () => env);
+
+  return import("./deployment");
+};
+
+const resolveOrigins = async (build: DeploymentBuild, runtimeEnv: Record<string, string>) => {
+  const { sharedBackendUrl, sharedOrigin } = await importDeployment(build);
+
+  return Effect.runSyncExit(
+    Effect.all({ backendUrl: sharedBackendUrl, shareOrigin: sharedOrigin }).pipe(
+      Effect.withConfigProvider(ConfigProvider.fromMap(new Map(Object.entries(runtimeEnv)))),
+    ),
+  );
+};
+
+describe("share app deployment build", () => {
+  it.each([
+    { CI: "true", VERCEL: "" },
+    { CI: "", VERCEL: "1" },
+  ])("fails a deployment build without APP_DEPLOYMENT_ENV (%o)", async (deployment) => {
+    await expect(
+      importDeployment({ ...DEPLOYED_RUNTIME, building: true, ...deployment }),
+    ).rejects.toThrow(/APP_DEPLOYMENT_ENV/u);
+  });
+
+  it("builds for a deployment once APP_DEPLOYMENT_ENV is set", async () => {
+    await expect(
+      importDeployment({
+        ...DEPLOYED_RUNTIME,
+        building: true,
+        VERCEL: "1",
+        APP_DEPLOYMENT_ENV: "production",
+      }),
+    ).resolves.toHaveProperty("sharedOrigin");
+  });
+
+  it("lets a local production build through without it", async () => {
+    await expect(importDeployment({ ...DEPLOYED_RUNTIME, building: true })).resolves.toHaveProperty(
+      "sharedBackendUrl",
+    );
+  });
+});
+
+describe("share app origins", () => {
+  it("reaches the stack backend over loopback and links the stack's share origin", async () => {
+    const exit = await resolveOrigins(LOCAL_RUNTIME, {
+      STACK_BACKEND_PORT: "20200",
+      STACK_SHARED_URL: "https://shared.feature-a1b2c3.reintersect.local:1355",
+    });
+
+    expect(exit).toStrictEqual(
+      Exit.succeed({
+        backendUrl: "http://127.0.0.1:20200",
+        shareOrigin: "https://shared.feature-a1b2c3.reintersect.local:1355",
+      }),
+    );
+  });
+
+  it.each([
+    {
+      stage: "dev",
+      backendUrl: "https://dev.api-internal.corp.reintersect.com",
+      shareOrigin: "https://dev.shared-internal.corp.reintersect.com",
+    },
+    {
+      stage: "production",
+      backendUrl: "https://api.reintersect.com",
+      shareOrigin: "https://shared.reintersect.com",
+    },
+  ])("derives the $stage deployment's backend and share origin", async ({ stage, ...origins }) => {
+    const exit = await resolveOrigins(DEPLOYED_RUNTIME, { APP_DEPLOYMENT_ENV: stage });
+
+    expect(exit).toStrictEqual(Exit.succeed(origins));
+  });
+
+  it("falls back to the default local ports in development outside the stack", async () => {
+    const exit = await resolveOrigins(LOCAL_RUNTIME, {});
+
+    expect(exit).toStrictEqual(
+      Exit.succeed({ backendUrl: "http://127.0.0.1:3000", shareOrigin: "http://localhost:5178" }),
+    );
+  });
+
+  it("refuses to guess when a deployment has no APP_DEPLOYMENT_ENV", async () => {
+    const exit = await resolveOrigins(DEPLOYED_RUNTIME, {});
+
+    expect(Exit.isFailure(exit)).toBe(true);
+  });
+});

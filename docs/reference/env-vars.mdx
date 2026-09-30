@@ -15,13 +15,16 @@ values after Infisical so shared secrets cannot replace local infrastructure.
 | --- | --- |
 | `STACK_ID`, `STACK_SLUG`, `STACK_SLOT` | Stable identity and leased slot for the current canonical worktree path. |
 | `STACK_PROJECT_NAME`, `STACK_E2E_PROJECT_NAME` | Exact Compose project names for dev and Playwright. |
-| `STACK_<SERVICE>_PORT` | Dev port for backend, worker, dashboard, Connect, Landing, Mobile, Postgres, Redis, Meilisearch, Zero, Toxiproxy, Jaeger, and OTLP. |
+| `STACK_<SERVICE>_PORT` | Dev port for backend, worker, dashboard, Connect, Landing, Mobile, Shared, Postgres, Redis, Meilisearch, Zero, Toxiproxy, Jaeger, and OTLP. |
 | `STACK_E2E_<SERVICE>_PORT` | Independent E2E port for the same service map. |
 | `STACK_DATABASE_URL`, `STACK_REDIS_URL`, `STACK_MEILISEARCH_URL`, `STACK_ZERO_URL` | Stack-local stateful endpoints. |
 | `STACK_DASHBOARD_URL`, `STACK_BACKEND_URL`, `STACK_WORKER_URL` | Stack-local public or host-process endpoints. |
+| `STACK_SHARED_URL` | Stack-local share app origin, `https://shared.<slug>.reintersect.local:1355`. The share app runs in every stack, so the origin always resolves while the watcher is up. The worker's `shareUrl` and the share app's own canonical and Open Graph URLs read it in development; the dashboard derives the same host from its Portless origin. |
 
 `DATABASE_URL`, `REDIS_URL`, `MEILISEARCH_URL`, `ZERO_CACHE_URL`, `DASHBOARD_URL`, `BACKEND_URL`,
-and `WORKER_URL` are also set to the current namespace for ordinary application code.
+and `WORKER_URL` are also set to the current namespace for ordinary application code. No variable
+names the share app's origin: every service derives it (see `shareUrl` below and
+[Share app](#share-app)).
 
 ## Backend and worker services
 
@@ -53,6 +56,13 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `CODING_CACHE_R2_SECRET_ACCESS_KEY` | Dedicated S3 secret access key required by the worker for signed URLs and multipart metadata requests. Supply the derived S3 secret, not the raw Cloudflare API token. |
 | `CODING_CACHE_R2_ENDPOINT` | Cloudflare R2 S3 endpoint for direct sandbox cache transfers. Required by the worker. |
 | `CODING_CACHE_R2_BUCKET_NAME` | Private shared cache bucket namespaced by workspace and repository; configured on the worker. Preserve the 30-day object expiration and abandoned multipart cleanup. |
+| `LIVEKIT_URL` | Backend and worker. LiveKit Cloud project URL (`wss://<project>.livekit.cloud`). Browsers connect to it directly; the `LiveKit` service derives the `https://` API host from it for room and participant calls. The worker's live listener joins rooms at this URL. |
+| `LIVEKIT_API_KEY` | Backend and worker. LiveKit API key used to mint call access tokens, call the room APIs, mint the listener's agent token, and verify LiveKit webhook signatures. |
+| `LIVEKIT_API_SECRET` | Backend and worker. LiveKit API secret paired with `LIVEKIT_API_KEY`. Signs access tokens and verifies webhooks; never leaves the server. |
+| `CALL_RSVP_INBOUND_SECRET` | Backend only, optional at boot. Shared HMAC-SHA256 key that verifies the `x-reintersect-signature` header on `POST /call-rsvp/calendar`. Set the same value as the `CALL_RSVP_INBOUND_SECRET` secret on the matching `apps/rsvp-mail-worker` environment. While it is unset the endpoint answers 503. See [Call RSVP inbound mail](/operations/call-rsvp-inbound). |
+| `CALL_RSVP_MAILBOX` | Worker and backend, optional, default `calls@rsvp.reintersect.com`; set the same value on both, since the backend's `GET /call-rsvp/:token/invite.ics` rebuilds the emailed event. Address used as the calendar invite `ORGANIZER` and the invite and cancellation `replyTo`, so calendar clients send their REPLY to the mail worker. Staging points it at the staging route (for example `calls-staging@rsvp.reintersect.com`). |
+| `TRUST_CF_CONNECTING_IP` | Backend only, optional, default `false`. Set to `true` only when every request reaches the backend through Cloudflare, so the call guest rate limits key on `cf-connecting-ip`. Otherwise they use the rightmost `x-forwarded-for` entry, which the nearest proxy appends, and then the socket address. |
+| `DEEPGRAM_API_KEY` | Worker only. Deepgram key `DeepgramLiveTranscriptionLive` uses to open one streaming socket per microphone track while the call listener is in a live call. No call audio is stored. |
 | `SNAPSHOT_R2_ACCESS_KEY_ID` | Access key id for the private `reintersect-snapshots` bucket. Read only by the snapshot scripts: `snapshot:export` uses the `prod` values, `snapshot:restore` the `dev` ones. |
 | `SNAPSHOT_R2_SECRET_ACCESS_KEY` | Matching secret access key for the snapshot bucket, scoped to that one bucket. |
 | `SNAPSHOT_R2_ENDPOINT` | Cloudflare R2 S3 endpoint holding the snapshot bucket. |
@@ -77,6 +87,9 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `AI_DOCUMENT_SUMMARY_MODEL` | Worker. OpenRouter model that writes the `summarize-document` summary of a file with parts. Defaults to `google/gemini-3.5-flash-lite`. Documents of at most 1 KiB of text are summarised locally and never reach it. |
 | `AI_SLACK_IMPORT_TITLE_MODEL` | Worker. OpenRouter model that rewrites the title of each Slack thread promoted by an import in the voice of the thread's author, inside `summarize-imported-post`. Defaults to `openai/gpt-6-luna`. Skipped under `IN_PLAYWRIGHT`, where the promoted conversation keeps its first sentence title. |
 | `ASSET_CAPTIONING_ENABLED` | Worker boolean kill switch for asset captioning. When `false`, images still get thumbnails but store an empty caption and OCR text. Captioning is also skipped under `IN_PLAYWRIGHT`. Defaults to `true`. |
+| `AI_CALL_SUMMARY_MODEL` | Optional, worker only. OpenRouter model for call summaries. |
+| `AI_CALL_DEBRIEF_MODEL` | Optional, worker only. OpenRouter model that writes the member-only call debrief in `write-call-debrief`. Falls back to the call summary model. |
+| `AI_CALL_HEADLINE_MODEL` | Optional, worker only. OpenRouter model that writes the live call headline once a minute (`CallHeadlineModelLive`), the topic line behind the living row and the catch-up cards. Defaults to the reply hint model, `openai/gpt-5.6-luna`. |
 | `DECISION_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, decision pipeline jobs remain queued without consumers. Defaults to `true`. The E2E stack pins it to `false`, and an inherited value does not override that, so a Playwright run never bills a decision generation. |
 | `AGENT_MEMORY_PROCESSING_ENABLED` | Boolean worker startup switch. When `false`, agent memory jobs remain queued without consumers. It is an operations kill switch, never a product toggle. Defaults to `true`. The E2E stack pins it to `false`, and an inherited value does not override that, so a Playwright run never bills a memory generation. |
 | `AI_MEMORY_EXTRACTION_MODEL` | OpenRouter model for agent memory extraction. Falls back to `AI_DECISION_EXTRACTION_MODEL`, then to `openai/gpt-5.6-terra`. |
@@ -97,6 +110,7 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `AI_LINK_CONTEXT_MODEL` | Worker. OpenRouter model that writes a reference block's "Why it matters" line. Defaults to `openai/gpt-5.6-luna`. |
 | `AI_LINK_CONTEXT_REASONING` | Worker. Reasoning effort for that call. Defaults to `low`. |
 | `REFERENCE_CONTEXT_DAILY_CAP` | Worker. Most "Why it matters" lines one workspace generates in 24 hours before later blocks are skipped with `workspace_cap`. Defaults to 300. |
+| `AI_CALL_DEBRIEF_JUDGE_MODEL` | OpenRouter judge model for `pnpm evals call-debrief run`, which grades every debrief line as an observation or a judgment of a person. Required for a run and refused when it equals the debrief model. `AI_CALL_DEBRIEF_JUDGE_REASONING` sets its reasoning effort (default `none`). Not read by the worker at runtime. |
 | `AI_LINK_CONTEXT_JUDGE_MODEL` | OpenRouter judge model for graded runs of the `links` eval domain. Required for a graded run and refused when it equals the generation model, so a run never grades itself. Not read by the worker at runtime. |
 | `LINK_EVAL_COST_CAP_USD` | Spend ceiling for one `links` eval run. Defaults to 15. The run stops before the fixture whose projected cost would cross it and writes `STOPPED.json`. Not read by the worker at runtime. |
 | `SEED_LOCAL_MODEL_AUTH` | Boolean. When `0`, the database seed skips attaching this machine's `claude` and `codex` logins to the seeded users. The seed also skips that step under `CI` or `IN_PLAYWRIGHT`, or when neither source is present. Defaults to enabled. |
@@ -108,11 +122,12 @@ and `WORKER_URL` are also set to the current namespace for ordinary application 
 | `AXIOM_TRACES_DATASET` | Optional shared Axiom dataset for spans. Set it so every service writes traces to one dataset and Axiom can render a request as a single waterfall. |
 | `APOLLO_BUCKET_NAME` | Public/CDN object bucket. |
 | `APHRODITE_BUCKET_NAME` | Private file object bucket. |
-| `APP_STAGE` | Runtime stage selector. |
+| `APP_STAGE` | Runtime stage selector. Deployed services derive their public origins from it through `rootSubdomainFor` in `@reintersect/effect/utils`: `appUrl`, `backendUrl` and `shareUrl` are `https://app.reintersect.com`, `https://api.reintersect.com` and `https://shared.reintersect.com` in `production`, and `https://<stage>.<resource>-internal.corp.reintersect.com` otherwise (`https://dev.shared-internal.corp.reintersect.com` on staging). In development they come from `DASHBOARD_URL`, `BACKEND_URL` and `STACK_SHARED_URL`, falling back to localhost ports 5173, 3000 and 5178. The guest recap email and the `revalidate-public-recaps` job use `shareUrl`. |
 | `APP_ENV` | Runtime app environment. |
 | `EFFECT_DEVTOOLS` | Boolean. Enables Effect DevTools in non-production backend, worker, and landing processes. Defaults to `false`. |
 | `DASHBOARD_URL` | Development dashboard origin used for generated links, CORS, and auth redirects. The stack controller sets the worktree-specific HTTPS origin. |
 | `BACKEND_URL` | Development backend origin used by Better Auth. The stack controller sets the worktree-specific HTTPS API origin. |
+| `SHARED_ISR_BYPASS_TOKEN` | Worker. Optional, redacted. The share app's ISR bypass token, at least 32 characters (a shorter value fails the config read, so the revalidation job fails loudly). The `revalidate-public-recaps` job sends it as `x-prerender-revalidate` on `GET` to every tracked `/call/<token>`, `/call/<token>/__data.json` and `/call/<token>/og.png`, so Vercel regenerates them at once after a recap is revoked, deleted or changes. Unset, the job logs at debug, still evicts the Redis cache and still publishes the recap status, but sends nothing; local stacks have no ISR and leave it unset. The backend never calls the share app and doesn't read it. It must equal the value the deployed share app was built with, because Vercel compares it with the build-time `bypassToken`. To rotate: set the new value in Infisical (`staging` or `prod`) and in the Railway shared variables, redeploy the share app first (its release step reads the value from Infisical at build time), then restart the worker; until both match, revalidation requests are answered from cache and pages expire on their two-hour ISR window. Never log it; the worker holds it as a `Redacted` value and disables HTTP tracing on those requests. |
 | `PWA_DEV` | Enables the vite-plugin-pwa development worker. `dev:portless` sets it because the HTTPS dashboard origin is the supported service-worker debugging environment; ordinary `pnpm dev` leaves it disabled. |
 | `PWA_PREVIEW` | Internal build flag for the one-shot local production PWA preview. It participates in the dashboard Turbo build cache key and suppresses local Sentry source-map upload/deletion; it is not exposed to browser code or used to change production worker semantics. |
 | `DISABLE_WAITLIST` | Boolean. When `true`, bypasses waitlist and invitation checks during sign-in and on `POST /auth/waitlist/add`. Defaults to `false`. |
@@ -166,6 +181,21 @@ Railway. See [Mux secrets](/operations/deployment#mux-secrets) and [Video](/arch
 | `PUBLIC_VAPID_PUBLIC_KEY_STAGING` | Browser-facing VAPID public key for staging. |
 | `PUBLIC_VAPID_PUBLIC_KEY_PROD` | Browser-facing VAPID public key for production. |
 | `VITE_PLAYWRIGHT` | Enables test-only Svelte metadata and selectors. |
+
+## Share app
+
+`apps/shared` derives its backend and its own origin from `APP_DEPLOYMENT_ENV`, like the dashboard,
+and names no URL of its own. The `shared` Vercel project's Production environment is
+`https://shared.reintersect.com` and `staging` is `https://dev.shared-internal.corp.reintersect.com`.
+Locally it reads the stack's `STACK_BACKEND_PORT` and `STACK_SHARED_URL`. See
+[Share app: Environment](/apps/shared#environment).
+
+| Variable | Use |
+| --- | --- |
+| `APP_DEPLOYMENT_ENV` | Required on every Vercel environment and in CI builds, with the dashboard project's values (`production`, `dev`). Server loads read it at runtime through `$env/dynamic/private` to reach `rootSubdomainFor("api", env)` and to name `rootSubdomainFor("shared", env)` in canonical and Open Graph URLs. The build also bakes it into the browser bundle (a Vite `define`) and into the CSP `connect-src`, so a build with `CI` or `VERCEL` set fails without it. `pr.yml` sets the placeholder `undeployed`. |
+| `STACK_BACKEND_PORT`, `STACK_SHARED_URL` | Development only, from the stack. Server loads call the backend at `http://127.0.0.1:$STACK_BACKEND_PORT` and use `STACK_SHARED_URL` as the share origin; the Vite dev proxy forwards `/__api` to the same port for the browser. Outside the stack they fall back to ports 3000 and 5178. |
+| `APOLLO_ORIGIN` | Optional image transformation origin for recap avatars. |
+| `SHARED_ISR_BYPASS_TOKEN` | Build time, from `$env/static/private`. The Vercel ISR `bypassToken` for `/call/<token>` and its image, at least 32 characters. A build with `CI` or `VERCEL` set fails without it. Release builds get it from Infisical (`staging` for `dev`, `prod` for `main`) in the `prepare-web` step for `shared` only; PR builds in `pr.yml` use a throwaway placeholder because they are never deployed. The backend and worker hold the same value to revalidate those paths. |
 
 ## Integrations and webhooks
 

@@ -18,6 +18,7 @@ export const STORY_TARGET: TextReactionTarget = {
   id: "post-story",
   postId: "post-story",
   teamId: "circle-story",
+  rootReplyId: null,
 };
 
 export const STORY_DOCUMENT: JSONContent = {

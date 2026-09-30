@@ -252,6 +252,7 @@ export default defineConfig({
   optimizeDeps: {
     exclude: [
       "@reintersect/copy",
+      "@reintersect/recap-svelte",
       "@reintersect/ui",
       "@reintersect/tiptap",
       "@reintersect/tiptap-svelte",

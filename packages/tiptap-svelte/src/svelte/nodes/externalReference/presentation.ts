@@ -1,6 +1,9 @@
 import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
 import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
-import { parseExternalReferenceUrl } from "@reintersect/effect/schema/externalReferences";
+import {
+  callReferenceAnchor,
+  parseExternalReferenceUrl,
+} from "@reintersect/effect/schema/externalReferences";
 import { referenceProviders } from "#svelte/nodes/externalReference/providers/index.ts";
 
 export const referencePresentation = (attrs: ExternalReferenceAttrs) => {
@@ -20,12 +23,20 @@ const hashOf = (value: string | undefined) =>
 
 const withoutHash = (value: string) => value.split("#")[0] ?? "";
 
+const anchoredCallPathOf = (nodeUrl: string | undefined) => {
+  if (nodeUrl === undefined || callReferenceAnchor(nodeUrl) === undefined) return undefined;
+
+  const url = new URL(nodeUrl);
+
+  return `${url.pathname}${url.search}`;
+};
+
 const appPathOf = (address: string, nodeUrl: string | undefined) => {
   if (!URL.canParse(address)) return address;
 
   const url = new URL(address);
 
-  return `${url.pathname}${hashOf(nodeUrl) || url.hash}`;
+  return anchoredCallPathOf(nodeUrl) ?? `${url.pathname}${hashOf(nodeUrl) || url.hash}`;
 };
 
 const connectorHashOf = (nodeUrl: string | undefined) => {

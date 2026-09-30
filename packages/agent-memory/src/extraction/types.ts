@@ -10,10 +10,15 @@ import type {
 import type { DecodedMemoryClarification } from "./clarifications";
 import type { MemoryValidationIssue } from "./invariants";
 
-export type MemoryHandleKind = "member" | "circle" | "repository" | "memory" | "message";
+export type MemoryHandleKind = "member" | "guest" | "circle" | "repository" | "memory" | "message";
 
 export interface MemoryMemberHandleResolution {
   readonly kind: "member";
+  readonly person: MemoryPersonSource;
+}
+
+export interface MemoryGuestHandleResolution {
+  readonly kind: "guest";
   readonly person: MemoryPersonSource;
 }
 
@@ -39,6 +44,7 @@ export interface MemoryMessageHandleResolution {
 
 export type MemoryHandleResolution =
   | MemoryMemberHandleResolution
+  | MemoryGuestHandleResolution
   | MemoryCircleHandleResolution
   | MemoryRepositoryHandleResolution
   | MemoryMemoryHandleResolution

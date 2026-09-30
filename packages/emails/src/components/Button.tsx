@@ -1,19 +1,33 @@
-import { type ButtonProps, Button as ReactEmailButton } from "react-email";
+import type { ReactNode } from "react";
+import { Button as ReactEmailButton } from "react-email";
+import { useEmailShell } from "#context";
+import { EMAIL_FONT_STACK, EMAIL_SIGNAL } from "#theme";
 
-export const Button = ({ children, ...props }: ButtonProps) => (
-  <ReactEmailButton {...props} style={{ ...button, ...props.style }}>
-    {children}
-  </ReactEmailButton>
-);
+interface ButtonProps {
+  readonly href: string;
+  readonly children: ReactNode;
+}
 
-const button = {
-  backgroundColor: "#9068F7",
-  borderRadius: "3px",
-  fontWeight: "600",
-  color: "#fff",
-  fontSize: "15px",
-  textDecoration: "none",
-  textAlign: "center" as const,
-  display: "block",
-  padding: "11px 23px",
+export const Button = ({ href, children }: ButtonProps) => {
+  const { scale } = useEmailShell();
+  const { size, weight, padY, padX } = scale.button;
+
+  return (
+    <ReactEmailButton
+      href={href}
+      className="em-button"
+      style={{
+        fontFamily: EMAIL_FONT_STACK,
+        fontSize: `${size}px`,
+        fontWeight: weight,
+        padding: `${padY}px ${padX}px`,
+        borderRadius: "6px",
+        backgroundColor: EMAIL_SIGNAL.rest,
+        color: EMAIL_SIGNAL.text,
+        textDecoration: "none",
+      }}
+    >
+      {children}
+    </ReactEmailButton>
+  );
 };

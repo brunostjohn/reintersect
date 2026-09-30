@@ -12,6 +12,7 @@
 <Story name="Title ready" args={{ mode: "ready" }} />
 <Story name="Lookup failed" args={{ mode: "unavailable" }} />
 <Story name="Needs a lookup first" args={{ mode: "unresolved" }} />
+<Story name="Call link on its own line" args={{ mode: "unresolved", preferred: "block" }} />
 <Story
   name="Phone sheet"
   args={{ mode: "ready", sheet: true }}

@@ -24,9 +24,9 @@ import { resolve } from "$app/paths";
 import { analytics } from "$lib/analytics";
 import { useAuthContext } from "$lib/components/authGuard/context";
 import { useZeroQuery } from "$lib/components/zero";
-import { DASHBOARD_URL } from "$lib/constants";
 import { eq, IntegrationsRPCClient, ReintersectClientRuntime } from "$lib/effect";
 import { useOrgPermissions } from "$lib/hooks";
+import { APP_ORIGINS, SHARE_ORIGINS } from "./origins";
 
 const ExternalReferenceQueryFailure = Schema.Struct({
   _tag: Schema.Literal("EffectQueryFailure"),
@@ -42,8 +42,6 @@ const INTEGRATION_PROVIDERS = {
   granola: "Granola",
   linear: "Linear",
 } as const;
-
-const APP_ORIGINS = [DASHBOARD_URL, "https://app.reintersect.com"];
 
 interface ReferenceCooldownOptions {
   scope: string;
@@ -225,6 +223,15 @@ export const useExternalReferences = () => {
     });
   };
 
+  const resolveCallShare: NonNullable<ExternalReferenceAdapter["resolveCallShare"]> = (url) =>
+    ReintersectClientRuntime.runPromise(
+      Effect.gen(function* () {
+        const client = yield* IntegrationsRPCClient;
+
+        return yield* client.ResolveCallShareLink({ url });
+      }),
+    );
+
   const refreshes = new Map<string, Promise<void>>();
 
   const requestRefresh: NonNullable<ExternalReferenceAdapter["requestRefresh"]> = (target) => {
@@ -293,5 +300,7 @@ export const useExternalReferences = () => {
     scopeKey,
     appOrigins: APP_ORIGINS,
     parseAppUrl: (url) => parseReintersectReferenceUrl(url.href, { extraOrigins: APP_ORIGINS }),
+    shareOrigins: SHARE_ORIGINS,
+    resolveCallShare,
   });
 };

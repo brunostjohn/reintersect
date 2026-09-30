@@ -1,11 +1,11 @@
 ---
 title: "External references"
-description: "How a pasted link to GitHub, Linear, Granola, a web page, or a Reintersect conversation becomes a record, how it stays fresh, and how every surface reads it as a link, a chip, or a block."
+description: "How a pasted link to GitHub, Linear, Granola, a web page, or a Reintersect conversation or call becomes a record, how it stays fresh, and how every surface reads it as a link, a chip, or a block."
 ---
 
 A reference is one item a workspace has pointed at: a Linear issue, project, or cycle, a GitHub
 repository, pull request, issue, file, workflow, run, or job, a Granola note, any web page, or one of
-Reintersect's own conversations, decisions, and agent chats. The same path carries it from the paste
+Reintersect's own conversations, decisions, agent chats, and calls. The same path carries it from the paste
 to the chip, the block, the resources ledger, the agent's execution brief, and the memory provenance
 line, and every one of those surfaces reads the same row. An author shows a reference as a link, a
 chip, or a block, and all three stand on that one record. How a web page is fetched and stored is on
@@ -19,7 +19,7 @@ same `ExternalReferenceAttrsSchema` in [`@reintersect/tiptap`](/packages/tiptap)
 combination whose url does not parse back to the same provider and identifier, so a node can never
 name one item and link to another. `provider` is `github`, `linear`, `granola`, `web`, or
 `reintersect`. A web node's identifier is the normalized url; a Reintersect node's is
-`post:<id>`, `decision:<id>`, or `agent:<id>`. A bare Granola share token has no stable identity, so
+`post:<id>`, `decision:<id>`, `agent:<id>`, or `call:<id>`. A bare Granola share token has no stable identity, so
 the schema refuses it and the paste stays a plain link until a lookup names the note it points at.
 Blocks are registered for posts and replies only; decisions, messages, and agent prompts keep chips.
 
@@ -28,14 +28,14 @@ workspace-unique string `externalRefOfTarget` builds from a target: `github:pr:<
 `github:issue:<owner>/<repo>#<n>`, `github:file:<owner>/<repo>:<ref>:<path>`,
 `github:run:<owner>/<repo>:<runId>[:<attempt>]`, `linear:issue:<identifier>`,
 `linear:project:<id>`, `granola:note:<id>`, `web:<normalized url>`, `reintersect:post:<id>`,
-`reintersect:decision:<id>`, `reintersect:agent:<id>`, and the rest.
+`reintersect:decision:<id>`, `reintersect:agent:<id>`, `reintersect:call:<id>`, and the rest.
 [`@reintersect/effect`](/packages/effect) owns the target union and that grammar, so the editor, the
 backend, the worker, and the agent all name an item the same way.
 
 `classifyReferenceUrl` in `@reintersect/effect/schema/referenceUrls` sorts any url into `provider`,
 `reintersect`, `web`, or `skip`. Provider urls win first; a url on the app's own origin becomes a
-Reintersect reference when it names a conversation, a decision, or an agent chat and is skipped as
-`app_other` otherwise; Reintersect's asset hosts are skipped as `asset_host`, image, video, and audio
+Reintersect reference when it names a conversation, a decision, an agent chat, or a call (its live
+page or its recap, which both name the same call) and is skipped as `app_other` otherwise; the share app's hosts (`shared.reintersect.com`, every stage's `shared-internal` host and the configured share origin) are skipped as `share_host`, so a recap share link that stays a link is never crawled as a web page; Reintersect's asset hosts are skipped as `asset_host`, image, video, and audio
 paths as `media`, and anything that is not http or https as `protocol`. A web url is normalized by
 `normalizeLinkUrl`, which drops the hash and the common tracking parameters, so two pastes of one
 page share one ref. A decision has no page of its own, so its url is the conversation permalink plus
@@ -94,8 +94,15 @@ the same row, one per organization and `externalRef`.
 
 A single http or https url pasted into an empty selection in a post or reply opens the paste menu:
 the linked text goes in at once and a small menu offers **Paste as link**, **Paste as chip**, and
-**Paste as block**. Enter always takes the chip, so a block is something an author asks for. Escape,
-a click outside, or typing on keeps the link. A selection, several urls, surrounding text, or a code
+**Paste as block**. Enter takes the chip, so a block is something an author asks for, with one
+exception: a call link (a call room, a recap, or a recap share link) pasted alone on an empty line
+opens with **Paste as block** highlighted, so Enter lands the call as a block. Escape, a click
+outside, or typing on keeps the link. A recap share link opens the menu before the host knows which
+call it names; the adapter's `resolveCallShare` answers, and a chosen chip or block lands anchored
+where the link was once it does. A share link the member cannot open closes the menu and stays a
+link. Composers without the menu (messages, agent prompts, decision notes) turn a pasted call or
+share link into a call chip, keeping its anchor, once `resolve` or `resolveCallShare` answers with
+full access, and leave it a link otherwise. A selection, several urls, surrounding text, or a code
 block paste normally; a person or circle url still becomes a mention at once, and an issue
 identifier such as `REI-123` still becomes a chip at once. The author can switch any reference
 between link, chip, and block later from the chip's popover, the block's menu, or the link bubble,
@@ -171,6 +178,19 @@ renders in any of them. A query that has not completed within 700 milliseconds l
 the host to resolve the reference anyway, so a stalled or dropped socket ends in `error` or in
 `ready` from the resolved details rather than in `loading` forever. See
 [the reference store](/packages/tiptap-svelte) and [the queries](/packages/zero).
+
+The live call surfaces use the same chip. The echo line on the stage and the Context tab's Now, Open and covered
+Still open rows and call decisions in Settled all reveal their source through `ContextQuoteCard`, which asks
+`quoteSourceLink` (`calls/echo/echoSource.ts`) how to draw the link. `referenceAttrsForPermalink`
+(`calls/echo/echoReference.ts`) resolves the permalink against the dashboard origin, runs
+`classifyReferenceUrl`, and returns reference attributes only when the result is a Reintersect
+reference whose stored url is exactly the permalink. Then the card shows a compact `ReferenceChip`
+(opening it captures `reference_preview_opened` with `opened_from: "chip"`). Anything the record
+would not store verbatim, such as a recap link with `?segment=` or `?source=` or a reply link with
+`#reply-`, keeps its `MemorySourceMeta` source link (for an echo, "Open in transcript" or "Open the
+conversation"). A call record always stores the canonical page, so an echo keeps naming its exact
+line in words. See
+[Web and Reintersect references](/architecture/references#calls) for the call kind itself.
 
 A conversation's resources ledger comes from the same rows. `queries.posts.thisPost` carries the
 undismissed `PostResource` bindings with their records attached, so the ledger paints with the

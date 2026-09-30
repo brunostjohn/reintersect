@@ -1,6 +1,6 @@
 import type { StackLease, StackLifecycle } from "#types";
 import { Array, Order } from "effect";
-import { memoPort, previewPort } from "#identity";
+import { memoPort, previewPort, sharedOrigin, sharedPort } from "#identity";
 
 const activeLifecycle = (lifecycle: StackLifecycle | undefined) =>
   lifecycle?._tag === "Stopping" ? lifecycle.previous : lifecycle;
@@ -86,7 +86,7 @@ export const stackEndpoints = (lease: StackLease) => {
   const ports = lease.ports.dev;
 
   return {
-    browser: lease.urls,
+    browser: { ...lease.urls, shared: sharedOrigin(lease) },
     local: {
       backend: `http://127.0.0.1:${ports.backend}`,
       connect: profiles.includes("connect") ? `http://127.0.0.1:${ports.connect}` : null,
@@ -99,6 +99,7 @@ export const stackEndpoints = (lease: StackLease) => {
       postgres: `127.0.0.1:${ports.postgres}`,
       previews: profiles.includes("previews") ? `http://127.0.0.1:${previewPort(ports)}` : null,
       redis: `redis://127.0.0.1:${ports.redis}`,
+      shared: `http://127.0.0.1:${sharedPort(ports)}`,
       toxiproxy: `http://127.0.0.1:${ports.toxiproxy}`,
       worker: `http://127.0.0.1:${ports.worker}`,
       zero: `http://127.0.0.1:${ports.zero}`,

@@ -78,6 +78,15 @@ const chosenPlan = (choice: CircleAgentChoice, facts: TurnFacts) =>
             ),
         },
       ),
+    ScheduleCall: ({ message, call }) =>
+      planned(
+        "call",
+        TurnStep.ScheduleCall({
+          lead: ReplyLead.Markdown({ text: message }),
+          call,
+          report: facts.changed,
+        }),
+      ),
     StartRun: ({ acknowledgement, brief }) =>
       planned(
         "run",

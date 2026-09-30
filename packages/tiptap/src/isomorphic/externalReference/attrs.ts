@@ -21,6 +21,7 @@ const REINTERSECT_REFERENCE_LABELS = {
   post: "Conversation",
   decision: "Decision",
   agent: "Agent chat",
+  call: "Call",
 } as const;
 
 const parseNodeReferenceUrl = (value: string) => {
@@ -109,7 +110,10 @@ export const parseExternalReferenceUrl = (value: string) => {
   return target ? toAttrs(target) : undefined;
 };
 
-export const parseReferenceUrl = (value: string, { appOrigins }: ParseReferenceUrlOptions) => {
+export const parseReferenceUrl = (
+  value: string,
+  { appOrigins, shareOrigins }: ParseReferenceUrlOptions,
+) => {
   const connector = parseExternalReferenceUrl(value);
   if (connector) return connector;
 
@@ -121,7 +125,7 @@ export const parseReferenceUrl = (value: string, { appOrigins }: ParseReferenceU
 
     return target ? reintersectAttrsOf(target) : undefined;
   }
-  if (classifyReferenceUrl(value)._tag !== "web") return;
+  if (classifyReferenceUrl(value, { shareOrigins })._tag !== "web") return;
 
   const page = parseWebReferenceUrl(value);
 
@@ -146,6 +150,7 @@ const reintersectReferenceLabel = (identifier: string) => {
   return Match.value(kind).pipe(
     Match.when("decision", () => REINTERSECT_REFERENCE_LABELS.decision),
     Match.when("agent", () => REINTERSECT_REFERENCE_LABELS.agent),
+    Match.when("call", () => REINTERSECT_REFERENCE_LABELS.call),
     Match.orElse(() => REINTERSECT_REFERENCE_LABELS.post),
   );
 };

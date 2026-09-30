@@ -19,6 +19,10 @@ const CIRCLE_CORE_LIMIT = 30;
 
 const ENTITY_FACTS_LIMIT = 6;
 
+const CALL_NOTE_TAG = "call_note";
+
+const COUNTERPART_PROMISE_TAG = "counterpart_promise";
+
 const circleMemories = (ctx: SessionCtx, teamId: string) =>
   currentMemory(builder.agentMemory)
     .where("organizationId", "=", ctx.orgId)
@@ -29,13 +33,19 @@ const circleCoreMemories = (ctx: SessionCtx, teamId: string) =>
   circleMemories(ctx, teamId)
     .where("kind", "IN", ["decision", "profile", "work_state", "commitment"])
     .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
-    .related("provenance", (provenance) => provenance.orderBy("createdAt", "desc").one())
+    .related("provenance", (provenance) =>
+      provenance
+        .related("call", (call) => call.related("post").one())
+        .orderBy("createdAt", "desc")
+        .one(),
+    )
     .orderBy("createdAt", "desc")
     .limit(CIRCLE_CORE_LIMIT);
 
 const circleEntityFacts = (ctx: SessionCtx, teamId: string) =>
   circleMemories(ctx, teamId)
     .where("kind", "IN", ["decision", "work_state", "knowledge"])
+    .where("tag", "IS NOT", CALL_NOTE_TAG)
     .whereExists("team", hasAccessToTeam(ctx, teamId), { scalar: true })
     .orderBy("createdAt", "desc")
     .limit(ENTITY_FACTS_LIMIT);
@@ -47,7 +57,9 @@ const SHARED_SUBJECT_FACT_KINDS = ["knowledge", "decision"] as const;
 const SHARED_SCOPE_KINDS = ["circle", "workspace"] as const;
 
 const memberEntityFacts = (ctx: SessionCtx, memberId: string) => {
-  const readable = readableMemory(ctx)(currentMemory(builder.agentMemory));
+  const readable = readableMemory(ctx)(currentMemory(builder.agentMemory))
+    .where("tag", "IS NOT", CALL_NOTE_TAG)
+    .where("tag", "IS NOT", COUNTERPART_PROMISE_TAG);
   const aboutMember =
     memberId === ctx.memberId
       ? readable.where("kind", "IN", MEMBER_FACT_KINDS).where("aboutMemberId", "=", memberId)

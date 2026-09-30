@@ -6,7 +6,12 @@
   import { m } from "@reintersect/copy/messages";
   import { contentToPlainText } from "@reintersect/tiptap-svelte";
   import { queries } from "@reintersect/zero";
+  import { onDestroy } from "svelte";
+  import { page } from "$app/state";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { provideCallSeams } from "$lib/components/calls/block";
+  import { revealCallsBlock } from "$lib/components/calls/block/revealCallsBlock";
+  import { endCall, retryCallProcessing } from "$lib/components/calls/callActions";
   import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";
@@ -24,6 +29,30 @@
   const teamMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug }));
 
   provideCircleNotificationState(() => teamMemberQuery.current?.notificationMode);
+  provideCallSeams(() => ({
+    onRetry: (callId) => void retryCallProcessing(callId),
+    onEnd: (callId) => void endCall(callId),
+  }));
+
+  const callRequest: { handled: string; stopReveal: () => void } = {
+    handled: "",
+    stopReveal: () => undefined,
+  };
+  const requestedCallId = $derived(page.url.searchParams.get("call"));
+
+  $effect(() => {
+    const callId = requestedCallId;
+    const { current, complete } = thisPostQuery;
+
+    if (callId === null || !current || !complete) return;
+    if (callRequest.handled === `${current.id}:${callId}`) return;
+
+    callRequest.handled = `${current.id}:${callId}`;
+    callRequest.stopReveal();
+    callRequest.stopReveal = revealCallsBlock({ postId: current.id, callId });
+  });
+
+  onDestroy(() => callRequest.stopReveal());
 
   const heldPost = { postId: "", current: null as Post | null };
   const post = $derived.by(() => {

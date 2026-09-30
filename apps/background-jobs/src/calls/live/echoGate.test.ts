@@ -1,0 +1,408 @@
+import type { RetrievedMemory } from "@reintersect/agent-memory";
+import type { CallHit } from "@reintersect/effect/services";
+import type { EchoCitation, EchoGateReads, PastCallDetails } from "./echoReads";
+import type { KeptMatch } from "./kept";
+import type { RoomRelationship } from "./relationshipReads";
+import type { LiveTranscriptSegment, OnLiveSegmentOptions } from "./types";
+import { describe, expect, it } from "@effect/vitest";
+import { getCallRecapPermalink } from "@reintersect/effect/schema";
+import { appUrl } from "@reintersect/effect/utils";
+import { Effect, Fiber, HashSet, Option, TestClock } from "effect";
+import { decideEcho } from "./echoGate";
+
+const CALL_ID = "call_live_1";
+const PAST_CALL_ID = "call_past_1";
+const ORGANIZATION_ID = "org_1";
+const TEAM_ID = "team_1";
+const DECIDED_AT = new Date("2026-09-03T15:02:00.000Z");
+
+const CITATION: EchoCitation = {
+  observedAt: DECIDED_AT,
+  permalink: "https://app.example/circles/all-hands/conversation/post_1/call/call_old/summary",
+  quote: "Let's move billing over in October.",
+  sourceLabel: "Call · Kickoff · 1:05",
+};
+
+const liveSegment = (overrides: Partial<LiveTranscriptSegment> = {}): LiveTranscriptSegment => ({
+  id: "segment_9",
+  seq: 9,
+  participantIdentity: "member:mem_fabia",
+  name: "Fabia",
+  startMs: 60_000,
+  endMs: 64_000,
+  text: "So billing moves to the platform circle, right, we said October for that?",
+  final: true,
+  participantId: "participant_fabia",
+  listenSessionId: "listen_session_1",
+  trackSid: "TR_fabia",
+  transcriptVersion: 1,
+  ...overrides,
+});
+
+const eventFor = (segment: LiveTranscriptSegment) =>
+  ({
+    callId: CALL_ID,
+    organizationId: ORGANIZATION_ID,
+    teamId: TEAM_ID,
+    postId: "post_live_1",
+    teamSlug: "all-hands",
+    transcriptVersion: 1,
+    createdByMemberId: "mem_bruno",
+    createdByUserId: "user_bruno",
+    segment,
+    window: [segment],
+  }) satisfies OnLiveSegmentOptions;
+
+const memory = (overrides: Partial<RetrievedMemory>): RetrievedMemory => ({
+  id: "mem_decision",
+  text: "Billing moves to the platform circle in October.",
+  kind: "decision",
+  salience: "useful",
+  entities: ["billing", "platform"],
+  scope: { kind: "circle", organizationId: ORGANIZATION_ID, teamId: TEAM_ID },
+  aboutMemberId: null,
+  createdAt: DECIDED_AT,
+  validUntil: null,
+  dueAt: null,
+  tag: null,
+  score: 1,
+  hop: 0,
+  sources: [],
+  ...overrides,
+});
+
+const PAST_CALL_HIT: CallHit = {
+  callId: PAST_CALL_ID,
+  date: 1_756_911_600_000,
+  documentId: `callturn_${PAST_CALL_ID}_4`,
+  kind: "turn",
+  messageId: null,
+  postId: "post_past_1",
+  score: 0.8,
+  segmentSeq: 4,
+  snippet: "the billing migration needs the platform circle",
+  speakerName: "Bruno",
+  summaryKind: null,
+  teamSlug: "all-hands",
+  title: "Kickoff",
+};
+
+const PAST_CALL: PastCallDetails = {
+  callId: PAST_CALL_ID,
+  minutes: 4,
+  postId: "post_past_1",
+  startedAt: new Date("2026-09-03T15:00:00.000Z"),
+  teamSlug: "all-hands",
+  timeZone: "UTC",
+  title: "Kickoff",
+  aiGeneratedTitle: null,
+};
+
+const PROMISE: KeptMatch = {
+  commitment: { id: "mem_promise", text: "Bruno: Send the vendor contract to legal." },
+  speakerMemberId: "mem_bruno",
+};
+
+const BRUNO_SEGMENT = liveSegment({
+  participantIdentity: "member:mem_bruno",
+  name: "Bruno",
+  text: "I've sent the vendor contract to legal already.",
+});
+
+interface ReadCalls {
+  memories: number;
+}
+
+const readsWith = (overrides: Partial<EchoGateReads>, calls?: ReadCalls): EchoGateReads => ({
+  confirmEntities: () => Effect.succeed(["billing", "platform"]),
+  retrieveMemories: () =>
+    Effect.sync(() => {
+      if (calls !== undefined) calls.memories += 1;
+
+      return [];
+    }),
+  searchPastCalls: () => Effect.succeed([]),
+  openCommitmentsFor: () => Effect.succeed([]),
+  newestProvenance: () => Effect.succeed(Option.some(CITATION)),
+  pastCallMinutes: () => Effect.succeed(Option.none()),
+  ...overrides,
+});
+
+interface DecideOptions {
+  readonly alreadyEchoed?: HashSet.HashSet<string>;
+  readonly kept?: KeptMatch;
+  readonly segment?: LiveTranscriptSegment;
+  readonly room?: RoomRelationship;
+}
+
+const decide = (
+  reads: EchoGateReads,
+  { alreadyEchoed = HashSet.empty(), kept, segment = liveSegment(), room }: DecideOptions = {},
+) =>
+  decideEcho({
+    alreadyEchoed,
+    event: eventFor(segment),
+    kept: Effect.succeed(Option.fromNullable(kept)),
+    reads,
+    room: Effect.succeed(Option.fromNullable(room)),
+  });
+
+const PLATFORM_FEE_ROOM: RoomRelationship = {
+  consistency: false,
+  told: [],
+  figures: [
+    {
+      memoryId: "mem_platform_fee",
+      text: "Northwind said platform fee is $400 per month",
+      company: "Northwind",
+      person: "Alex Kim",
+      label: "Platform fee",
+      citation: CITATION,
+    },
+  ],
+};
+
+describe("decideEcho", () => {
+  it.effect("echoes the decision memory has on what the room is saying", () =>
+    Effect.gen(function* () {
+      const decided = yield* decide(
+        readsWith({ retrieveMemories: () => Effect.succeed([memory({})]) }),
+      );
+      expect(Option.getOrThrow(decided)).toStrictEqual({
+        id: `${CALL_ID}_decision_mem_decision`,
+        kind: "decision",
+        text: "Billing moves to the platform circle in October.",
+        observedAt: DECIDED_AT,
+        permalink: CITATION.permalink,
+        quote: CITATION.quote,
+        sourceLabel: CITATION.sourceLabel,
+        memberId: null,
+        action: null,
+        atMs: null,
+      });
+    }),
+  );
+
+  it.effect("brings back what a company in the room quoted before a decision memory", () =>
+    Effect.gen(function* () {
+      const decided = yield* decide(
+        readsWith({ retrieveMemories: () => Effect.succeed([memory({})]) }),
+        { room: PLATFORM_FEE_ROOM },
+      );
+
+      expect(Option.getOrThrow(decided)).toMatchObject({
+        id: `${CALL_ID}_figure_mem_platform_fee`,
+        kind: "figure",
+        text: "Alex quoted $400 per month",
+        observedAt: DECIDED_AT,
+      });
+    }),
+  );
+
+  it.effect("never echoes a note left for someone in a call", () =>
+    Effect.gen(function* () {
+      const decided = yield* decide(
+        readsWith({
+          retrieveMemories: () =>
+            Effect.succeed([
+              memory({
+                id: "mem_call_note",
+                kind: "work_state",
+                tag: "call_note",
+                aboutMemberId: "mem_fabia",
+                text: "Note for Fabia from Bruno: billing moves to the platform circle in October.",
+              }),
+            ]),
+        }),
+      );
+
+      expect(decided).toStrictEqual(Option.none());
+    }),
+  );
+
+  it.effect("echoes an open commitment without its owner prefix and never twice", () =>
+    Effect.gen(function* () {
+      const reads = readsWith({
+        retrieveMemories: () =>
+          Effect.succeed([
+            memory({
+              id: "mem_commitment",
+              kind: "commitment",
+              text: "Fabia: Draft the billing plan for the platform circle.",
+            }),
+          ]),
+      });
+
+      const decided = yield* decide(reads);
+      const repeated = yield* decide(reads, {
+        alreadyEchoed: HashSet.make(`${CALL_ID}_commitment_mem_commitment`),
+      });
+
+      expect(Option.map(decided, ({ kind, text }) => [kind, text])).toStrictEqual(
+        Option.some(["commitment", "Draft the billing plan for the platform circle."]),
+      );
+      expect(repeated).toStrictEqual(Option.none());
+    }),
+  );
+
+  it.effect("echoes an earlier call with the minutes spent and its date", () =>
+    Effect.gen(function* () {
+      const asked: Array<ReadonlyArray<string>> = [];
+      const decided = yield* decide(
+        readsWith({
+          searchPastCalls: () => Effect.succeed([PAST_CALL_HIT]),
+          pastCallMinutes: ({ entities }) =>
+            Effect.sync(() => {
+              asked.push(entities);
+
+              return Option.some(PAST_CALL);
+            }),
+        }),
+      );
+      const single = yield* decide(
+        readsWith({
+          searchPastCalls: () => Effect.succeed([PAST_CALL_HIT]),
+          pastCallMinutes: () => Effect.succeed(Option.some({ ...PAST_CALL, minutes: 1 })),
+        }),
+      );
+      expect(asked).toStrictEqual([["billing", "platform"]]);
+      expect(Option.getOrThrow(decided)).toStrictEqual({
+        id: `${CALL_ID}_pastCall_${PAST_CALL_ID}`,
+        kind: "pastCall",
+        text: "You spent 4 minutes on this on Sep 3's call",
+        quote: "the billing migration needs the platform circle",
+        permalink: getCallRecapPermalink({
+          origin: appUrl,
+          callId: PAST_CALL_ID,
+          postId: "post_past_1",
+          teamSlug: "all-hands",
+          pane: "transcript",
+          segment: 4,
+          source: "citation",
+        }),
+        observedAt: PAST_CALL.startedAt,
+        sourceLabel: "Call · Kickoff",
+        memberId: null,
+        action: null,
+        atMs: null,
+      });
+      expect(Option.map(single, ({ text }) => text)).toStrictEqual(
+        Option.some("You spent 1 minute on this on Sep 3's call"),
+      );
+    }),
+  );
+
+  it.effect("ranks a kept promise above everything else", () =>
+    Effect.gen(function* () {
+      const decided = yield* decide(
+        readsWith({
+          retrieveMemories: () => Effect.succeed([memory({})]),
+          searchPastCalls: () => Effect.succeed([PAST_CALL_HIT]),
+        }),
+        { kept: PROMISE, segment: BRUNO_SEGMENT },
+      );
+
+      expect(Option.getOrThrow(decided)).toStrictEqual({
+        id: `${CALL_ID}_kept_mem_promise`,
+        kind: "kept",
+        text: "Send the vendor contract to legal.",
+        observedAt: DECIDED_AT,
+        permalink: CITATION.permalink,
+        quote: CITATION.quote,
+        sourceLabel: CITATION.sourceLabel,
+        memberId: null,
+        action: null,
+        atMs: null,
+      });
+    }),
+  );
+
+  it.effect("shows nothing for a kept promise it cannot cite", () =>
+    Effect.gen(function* () {
+      const decided = yield* decide(
+        readsWith({
+          retrieveMemories: () => Effect.succeed([memory({})]),
+          newestProvenance: ({ memoryId }) =>
+            Effect.succeed(memoryId === "mem_promise" ? Option.none() : Option.some(CITATION)),
+        }),
+        { kept: PROMISE, segment: BRUNO_SEGMENT },
+      );
+
+      expect(decided).toStrictEqual(Option.none());
+    }),
+  );
+
+  it.effect("falls back to memory when the kept promise was already echoed", () =>
+    Effect.gen(function* () {
+      const decided = yield* decide(
+        readsWith({ retrieveMemories: () => Effect.succeed([memory({})]) }),
+        {
+          alreadyEchoed: HashSet.make(`${CALL_ID}_kept_mem_promise`),
+          kept: PROMISE,
+          segment: BRUNO_SEGMENT,
+        },
+      );
+
+      expect(Option.map(decided, ({ id }) => id)).toStrictEqual(
+        Option.some(`${CALL_ID}_decision_mem_decision`),
+      );
+    }),
+  );
+
+  it.effect("stays quiet when the overlap is weak", () =>
+    Effect.gen(function* () {
+      const decided = yield* decide(
+        readsWith({
+          confirmEntities: () => Effect.succeed(["billing", "platform", "october", "stripe"]),
+          retrieveMemories: () =>
+            Effect.succeed([
+              memory({ entities: ["billing"], text: "Billing invoices go out on the first." }),
+            ]),
+          searchPastCalls: () => Effect.succeed([{ ...PAST_CALL_HIT, score: 0.3 }]),
+          pastCallMinutes: () => Effect.succeed(Option.some(PAST_CALL)),
+        }),
+      );
+
+      expect(decided).toStrictEqual(Option.none());
+    }),
+  );
+
+  it.effect("stays quiet without a confirmed entity and never searches memory", () =>
+    Effect.gen(function* () {
+      const calls: ReadCalls = { memories: 0 };
+      const decided = yield* decide(
+        readsWith({ confirmEntities: () => Effect.succeed([]) }, calls),
+      );
+
+      expect(decided).toStrictEqual(Option.none());
+      expect(calls.memories).toBe(0);
+    }),
+  );
+
+  it.effect("gives up when the reads outlast the budget", () =>
+    Effect.gen(function* () {
+      const fiber = yield* Effect.fork(decide(readsWith({ retrieveMemories: () => Effect.never })));
+
+      yield* TestClock.adjust("401 millis");
+
+      expect(yield* Fiber.join(fiber)).toStrictEqual(Option.none());
+    }),
+  );
+
+  it.effect("gives up when hearing a kept promise outlasts the budget", () =>
+    Effect.gen(function* () {
+      const fiber = yield* Effect.fork(
+        decideEcho({
+          alreadyEchoed: HashSet.empty(),
+          event: eventFor(BRUNO_SEGMENT),
+          kept: Effect.never,
+          reads: readsWith({ retrieveMemories: () => Effect.succeed([memory({})]) }),
+        }),
+      );
+
+      yield* TestClock.adjust("401 millis");
+
+      expect(yield* Fiber.join(fiber)).toStrictEqual(Option.none());
+    }),
+  );
+});

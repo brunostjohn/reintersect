@@ -17,6 +17,7 @@ describe("CATEGORIES", () => {
       "circles",
       "decisions",
       "files",
+      "calls",
       "links",
       "agentChats",
     ]);
@@ -38,12 +39,14 @@ describe("CATEGORIES", () => {
         "assetParts",
         "links",
         "slackMessages",
+        "calls",
       ],
       conversations: ["posts", "comments"],
       people: ["members"],
       circles: ["circles"],
       decisions: ["decisions"],
       files: ["assets", "assetParts"],
+      calls: ["calls"],
       links: ["links"],
       agentChats: ["agentConversations"],
     });
@@ -59,6 +62,8 @@ describe("parseCategoryParam", () => {
     ["agent_chats", "agentChats"],
     ["AGENT_CHATS", "agentChats"],
     [" files ", "files"],
+    ["calls", "calls"],
+    ["CALLS", "calls"],
     ["links", "links"],
     ["Links", "links"],
   ] as const)("parses %s", (value, expected) => {
@@ -82,16 +87,27 @@ describe("cycleCategory", () => {
   });
 
   it("cycles within the available categories", () => {
-    const available = visibleCategories({ agentsEnabled: false });
+    const available = visibleCategories({ agentsEnabled: false, callsEnabled: false });
 
     expect(cycleCategory("links", 1, available)).toBe("everything");
     expect(cycleCategory("everything", -1, available)).toBe("links");
+    expect(cycleCategory("files", 1, available)).toBe("links");
+  });
+
+  it("steps from files through calls to links", () => {
+    const available = visibleCategories({ agentsEnabled: true, callsEnabled: true });
+
+    expect(cycleCategory("files", 1, available)).toBe("calls");
+    expect(cycleCategory("calls", 1, available)).toBe("links");
+    expect(cycleCategory("links", -1, available)).toBe("calls");
+    expect(cycleCategory("calls", -1, available)).toBe("files");
   });
 
   it("returns the first available category when the current one is hidden", () => {
-    const available = visibleCategories({ agentsEnabled: false });
+    const available = visibleCategories({ agentsEnabled: false, callsEnabled: false });
 
     expect(cycleCategory("agentChats", 1, available)).toBe("everything");
+    expect(cycleCategory("calls", 1, available)).toBe("everything");
   });
 
   it("keeps the current category when nothing is available", () => {
@@ -125,46 +141,105 @@ describe("categoryIncludesKind", () => {
     expect(categoryIncludesKind("decisions", "decision")).toBe(true);
     expect(categoryIncludesKind("files", "action")).toBe(false);
     expect(categoryIncludesKind("agentChats", "agentConversation")).toBe(true);
+    expect(categoryIncludesKind("conversations", "call")).toBe(false);
+    expect(categoryIncludesKind("everything", "call")).toBe(true);
+    expect(categoryIncludesKind("everything", "callTurn")).toBe(true);
+    expect(categoryIncludesKind("conversations", "callTurn")).toBe(false);
+  });
+
+  it("keeps every call hit in calls and none in agent chats", () => {
+    expect(categoryIncludesKind("calls", "call")).toBe(true);
+    expect(categoryIncludesKind("calls", "callTurn")).toBe(true);
+    expect(categoryIncludesKind("calls", "agentConversation")).toBe(false);
+    expect(categoryIncludesKind("agentChats", "call")).toBe(false);
+    expect(categoryIncludesKind("agentChats", "callTurn")).toBe(false);
+  });
+
+  it("labels the calls and agent chats categories", () => {
+    expect(CATEGORIES.find(({ id }) => id === "calls")?.label).toBe("Calls");
+    expect(CATEGORIES.find(({ id }) => id === "agentChats")?.label).toBe("Agent chats");
   });
 });
 
 describe("paletteIndexesFor", () => {
-  it("searches the agent conversations index when memory extras are on", () => {
-    expect(paletteIndexesFor("agentChats", { memoryExtras: true })).toEqual(["agentConversations"]);
+  const everythingWithoutCalls = [
+    "posts",
+    "comments",
+    "members",
+    "circles",
+    "decisions",
+    "assets",
+    "assetParts",
+    "links",
+    "slackMessages",
+  ];
+
+  it("searches agent chats only when memory extras are on", () => {
+    expect(paletteIndexesFor("agentChats", { memoryExtras: true, callsEnabled: true })).toEqual([
+      "agentConversations",
+    ]);
+    expect(paletteIndexesFor("agentChats", { memoryExtras: false, callsEnabled: true })).toEqual(
+      [],
+    );
   });
 
-  it("drops the agent conversations index when memory extras are off", () => {
-    expect(paletteIndexesFor("agentChats", { memoryExtras: false })).toEqual([]);
+  it("searches calls on the calls flag alone", () => {
+    expect(paletteIndexesFor("calls", { memoryExtras: false, callsEnabled: true })).toEqual([
+      "calls",
+    ]);
+    expect(paletteIndexesFor("calls", { memoryExtras: true, callsEnabled: false })).toEqual([]);
+  });
+
+  it("searches calls from everything only when calls are on", () => {
+    expect(paletteIndexesFor("everything", { memoryExtras: false, callsEnabled: false })).toEqual(
+      everythingWithoutCalls,
+    );
+    expect(paletteIndexesFor("everything", { memoryExtras: false, callsEnabled: true })).toEqual([
+      ...everythingWithoutCalls,
+      "calls",
+    ]);
   });
 
   it("leaves every other category alone", () => {
-    expect(paletteIndexesFor("everything", { memoryExtras: false })).toEqual([
-      "posts",
-      "comments",
-      "members",
-      "circles",
-      "decisions",
-      "assets",
-      "assetParts",
-      "links",
-      "slackMessages",
-    ]);
-    expect(paletteIndexesFor("everything", { memoryExtras: true })).toEqual(
-      paletteIndexesFor("everything", { memoryExtras: false }),
-    );
-    expect(paletteIndexesFor("files", { memoryExtras: false })).toEqual(["assets", "assetParts"]);
-    expect(paletteIndexesFor("links", { memoryExtras: false })).toEqual(["links"]);
+    const gates = { memoryExtras: false, callsEnabled: false };
+
+    expect(paletteIndexesFor("files", gates)).toEqual(["assets", "assetParts"]);
+    expect(paletteIndexesFor("links", gates)).toEqual(["links"]);
   });
 });
 
 describe("visibleCategories", () => {
+  const idsOf = (options: Parameters<typeof visibleCategories>[0]) =>
+    visibleCategories(options).map((category) => category.id);
+
   it("hides agent chats when agents are disabled", () => {
-    expect(
-      visibleCategories({ agentsEnabled: false }).map((category) => category.id),
-    ).not.toContain("agentChats");
+    const ids = idsOf({ agentsEnabled: false, callsEnabled: true });
+
+    expect(ids).not.toContain("agentChats");
+    expect(ids).toContain("calls");
   });
 
-  it("shows every category when agents are enabled", () => {
-    expect(visibleCategories({ agentsEnabled: true })).toEqual(CATEGORIES);
+  it("hides calls when calls are disabled", () => {
+    const ids = idsOf({ agentsEnabled: true, callsEnabled: false });
+
+    expect(ids).not.toContain("calls");
+    expect(ids).toContain("agentChats");
+  });
+
+  it("shows calls without agents", () => {
+    expect(idsOf({ agentsEnabled: false, callsEnabled: true })).toEqual([
+      "everything",
+      "conversations",
+      "people",
+      "circles",
+      "decisions",
+      "files",
+      "calls",
+      "links",
+    ]);
+  });
+
+  it("shows every category when agents and calls are enabled", () => {
+    expect(visibleCategories({ agentsEnabled: true, callsEnabled: true })).toEqual(CATEGORIES);
   });
 });

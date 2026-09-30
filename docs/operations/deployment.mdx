@@ -22,7 +22,7 @@ It handles:
 
 - backend image `ghcr.io/reintersect/server`
 - worker image `ghcr.io/reintersect/worker`
-- dashboard, landing, and memo Vercel Build Output artifacts
+- dashboard, landing, memo, and shared Vercel Build Output artifacts
 - environment-specific Prisma and Meilisearch changes
 - Vercel and Railway activation after those changes succeed
 - optional SDK package preparation before migration and publication after runtime activation
@@ -51,7 +51,7 @@ five runtime activation jobs start from the same migration gate.
 Backend and worker images are pushed to GHCR before migrations. Each preparation job records the
 multi-platform manifest digest as an immutable `ghcr.io/...@sha256:...` reference. After Prisma,
 and Meilisearch succeed, `.github/scripts/railway-deploy.mjs` updates Railway to that exact image and
-triggers a redeploy in parallel with dashboard, landing, and memo activation.
+triggers a redeploy in parallel with dashboard, landing, memo, and shared activation.
 
 The same `serviceInstanceUpdate` mutation declares the replica count through `multiRegionConfig`, keyed by region. Production runs two backend replicas and two worker replicas; dev runs one of each. Change a count by editing `REPLICAS` in the matching step of `.github/workflows/push.yml`. A replica count set in the Railway dashboard is overwritten on the next deploy, because the mutation sends the region-to-replica map on every run. Sending Railway's legacy single-region `region` field instead is what silently reset both services to one replica, since it re-derives that map and falls back to the API default of one.
 
@@ -104,8 +104,12 @@ videos gain `kind: "video"` and `durationMs` in the `assets` index.
 
 ## Vercel projects
 
-Dashboard, landing, and memo use Vercel projects `dashboard`, `landing`, and `memo`. The `dev`
-branch maps to each project's custom `staging` environment; `main` maps to Production.
+Dashboard, landing, memo, and the public share app use Vercel projects `dashboard`, `landing`,
+`memo`, and `shared`. `.github/scripts/vercel-release.mjs` passes the matrix name as
+`VERCEL_PROJECT_ID`, so each project must carry exactly that name. The `dev` branch maps to each
+project's custom `staging` environment; `main` maps to Production. The `shared` project serves
+`shared.reintersect.com` in Production and `dev.shared-internal.corp.reintersect.com` in `staging`;
+see [Share app](/apps/shared#deployment).
 
 Vercel's Git integration still owns automatic PR previews. Each web app's `vercel.json` disables
 Git deployments only for `dev` and `main`, preventing those provider builds from racing the
@@ -118,8 +122,24 @@ matching `vercel deploy --prebuilt --dry` command to validate project resolution
 and target compatibility without creating a deployment. It then packages `.vercel/output` as a tar
 archive so symlinks survive the GitHub Actions handoff, with one-day retention.
 
-After Prisma and Meilisearch succeed, the dashboard, landing, and memo deployment matrix restores
-each exact output and runs:
+The share app is the one exception to "app variables come from the pull". Its ISR `bypassToken`,
+`SHARED_ISR_BYPASS_TOKEN`, is inlined at build time and must equal the value the backend and worker
+send as `x-prerender-revalidate`, so the `shared` leg of the matrix reads it from the same Infisical
+environment as the Vercel credentials, masks it in the log, and exports it into `vercel build`
+(process values win over pulled ones). The artifact therefore never depends on a Vercel-side copy,
+and Turbo hashes the token, so a cached build made with another value is never reused. The app's
+build fails on purpose when `CI` or `VERCEL` is set and the token is missing or shorter than 32
+characters; `pr.yml`'s monorepo build passes a throwaway placeholder because PR builds are never
+deployed.
+
+To rotate the token, generate a new value of at least 32 random characters, set it in Infisical
+`staging` and `prod` for the share app build and in the backend's and worker's runtime environments
+(Infisical and Railway), then redeploy the share app. Until the new build is live, revalidation
+requests carry a token the deployed app does not accept, so revocations wait for ISR expiry
+(two hours).
+
+After Prisma and Meilisearch succeed, the dashboard, landing, memo, and shared deployment matrix
+restores each exact output and runs:
 
 ```sh
 vercel deploy --yes --prebuilt --archive=tgz --target=staging
@@ -198,6 +218,27 @@ provide their own root, port, and service credential through `pnpm stack`.
 The deployment helper receives the accepted Railway deployment ID and its project token through
 GitHub Actions, not the artifact.
 
+## RSVP mail worker
+
+`apps/rsvp-mail-worker` is the Cloudflare Email Worker that receives calendar replies to call
+invites; [Call RSVP inbound mail](/operations/call-rsvp-inbound) covers Email Routing and the
+backend contract. It has no HTTP routes. `dev` deploys the `staging` Wrangler environment
+(`reintersect-rsvp-mail-worker-staging`) and `main` deploys `production`
+(`reintersect-rsvp-mail-worker-production`).
+
+Pull requests run the `rsvp-mail-worker` job in `pr.yml`: package tests, typecheck, and
+credential-free dry-run bundles for both environments. On push, `prepare-rsvp-mail-worker` repeats
+the tests and typecheck and bundles `dist/entrypoint.js` with
+`wrangler deploy --env <env> --dry-run --outdir dist`, uploaded as the artifact
+`rsvp-mail-worker-<sha>`. `deploy-rsvp-mail-worker` runs after `migrate-monorepo` and
+`deploy-backend` succeed, so the backend already serves `POST /call-rsvp/calendar`. It downloads
+the artifact, reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the `/preview-url-proxy`
+Infisical folder and `CALL_RSVP_INBOUND_SECRET` from the runtime root of the same environment
+(`staging` or `prod`), pipes the secret into `wrangler secret put CALL_RSVP_INBOUND_SECRET --env
+<env>`, then runs `wrangler deploy dist/entrypoint.js --no-bundle --env <env>` from the app
+directory. The backend reads the same `CALL_RSVP_INBOUND_SECRET`, so one Infisical value keeps both
+sides in step. Nothing else gates on this job.
+
 Before the first deployment to an environment root, prepare its wildcard by hand: in the Cloudflare
 dashboard create a proxied `A` record for `*.<root>` pointing at `192.0.2.1`, then order an Advanced
 Certificate Manager certificate covering `reintersect.com` and `*.<root>`. Universal SSL does not
@@ -223,9 +264,9 @@ Desktop publish jobs run on Windows, macOS, and Linux. macOS imports certificate
 ## Database migrations
 
 GitHub Actions owns deployed database migrations. The `migrate-monorepo` job cannot start until both
-container images, all three validated Vercel outputs, the preview Worker artifact, and any required SDK package have completed
+container images, all four validated Vercel outputs, the preview Worker artifact, and any required SDK package have completed
 preparation. It runs `prisma migrate deploy` and reconciles Meilisearch without activating an
-application. Dashboard, landing, memo, backend, and worker activation jobs all depend on that job and
+application. Dashboard, landing, memo, shared, backend, and worker activation jobs all depend on that job and
 start independently after it succeeds.
 
 The root `deploy:dev` and `deploy:prod` Turbo tasks are not deployment entrypoints. Their executable
@@ -253,19 +294,20 @@ so it needs no republish.
 - Preparation failure: no database, search, Vercel, or Railway state has changed.
 - Prisma or Meilisearch failure: no application activation has started; investigate before rerunning.
 - Runtime activation failure: the schema/search changes are already applied and the other dashboard,
-  landing, memo, backend, or worker jobs may already be current. Repair or rerun the exact release before
+  landing, memo, shared, backend, or worker jobs may already be current. Repair or rerun the exact release before
   starting another release.
 - Railway API failure: retrying the helper with the same digest is safe after diagnosing the request.
 - Railway rollout failure after API acceptance: the preview job waits for backend success; use
   Railway health/alert evidence for other services. GitHub does not automatically roll back another
   provider.
-- SDK publication runs only after dashboard, landing, memo, backend, background worker, and preview proxy jobs all succeed.
+- SDK publication runs only after dashboard, landing, memo, shared, backend, background worker, and preview proxy jobs all succeed.
 
 ## Gotchas
 
 - CI uses Blacksmith runners.
 - Vercel credentials come from the deployed Infisical environment (`staging` for `dev`, `prod` for
-  `main`), while app runtime variables come from `vercel pull`.
+  `main`), while app runtime variables come from `vercel pull`. The share app's
+  `SHARED_ISR_BYPASS_TOKEN` is the exception: it comes from the same Infisical environment.
 - `RAILWAY_TOKEN_DEV` and `RAILWAY_TOKEN_PROD` are environment-scoped project tokens used instead
   of the broader legacy token. The release helper authenticates them with Railway's
   `Project-Access-Token` header.

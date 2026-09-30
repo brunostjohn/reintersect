@@ -8,6 +8,7 @@ import { ExternalReferenceAttrsSchema } from "#isomorphic/externalReference/attr
 import { mentionAttrsOption } from "#isomorphic/mention/attrs.ts";
 import { hasIncompletePoll } from "#isomorphic/poll/content.ts";
 import { isQuoteNode } from "#isomorphic/quote/attrs.ts";
+import { isCallQuoteNode } from "#isomorphic/quote/call.ts";
 import { isPlaceholderContentNode, isPotentiallyEmptyContentNode } from "./contentSemantics.ts";
 
 const isEmptyBlock = (block: JSONContent) => {
@@ -29,7 +30,9 @@ const isEmptyBlock = (block: JSONContent) => {
 
 export const isEmptyContent = (content: JSONContent | null | undefined) => {
   if (!content?.content?.length) return true;
-  return content.content.every((block) => isEmptyBlock(block) || isQuoteNode(block));
+  return content.content.every(
+    (block) => isEmptyBlock(block) || (isQuoteNode(block) && !isCallQuoteNode(block)),
+  );
 };
 
 const trimContentArray = (contentArray: JSONContent[]) => {

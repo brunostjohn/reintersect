@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { PosthogService } from "@reintersect/effect/services";
+import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
 import { CurrentPaid, Paid } from "#middleware/paid/definition";
@@ -79,6 +80,37 @@ const manyProvenance = [
   post: { team: { slug: "engineering" } },
 }));
 
+const CALL_DECIDED_AT = new Date("2026-09-22T10:03:12.000Z");
+
+const callDecisionMemory = {
+  createdAt: MEMORY_CREATED_AT,
+  id: "mem_call",
+  kind: "decision" as const,
+  sources: [],
+  text: "Billing moves to the platform circle in October.",
+};
+
+const callLink = {
+  memoryId: "mem_call",
+  sourceKind: "call",
+  externalRef: null,
+  externalUrl: null,
+  quote: "Let's move billing over in October.",
+  observedAt: CALL_DECIDED_AT,
+  codingSession: null,
+  connectorResource: null,
+  conversation: null,
+  post: { id: "post_7", team: { slug: "engineering" } },
+  reply: null,
+  callSegmentSeq: 12,
+  callSegmentStartMs: 192_000,
+  call: {
+    id: "call_1",
+    title: "Launch sync",
+    post: { id: "post_7", aiGeneratedTitle: "Billing plan", team: { slug: "engineering" } },
+  },
+};
+
 const paid = new Paid({
   paid: true,
   org: { id: "org_1", name: "Reintersect" },
@@ -97,6 +129,7 @@ const retrieved = vi.fn();
 const foundPeople = vi.fn();
 
 interface FixtureOptions {
+  readonly links?: ReadonlyArray<unknown>;
   readonly memories?: ReadonlyArray<unknown>;
   readonly people?: ReadonlyArray<unknown>;
   readonly provenance?: ReadonlyArray<unknown>;
@@ -122,7 +155,12 @@ const fixture = (options: FixtureOptions = {}) =>
     } as unknown as Context.Tag.Service<typeof AgentMemory>),
     Layer.succeed(PrismaService, {
       teamMember: { findMany: () => Effect.succeed([{ teamId: "team_1" }]) },
-      agentMemoryProvenance: { findMany: () => Effect.succeed(options.provenance ?? []) },
+      agentMemoryProvenance: {
+        findMany: ({ where }: { readonly where: { readonly decisionId?: unknown } }) =>
+          Effect.succeed(
+            where.decisionId === undefined ? (options.links ?? []) : (options.provenance ?? []),
+          ),
+      },
     } as unknown as Context.Tag.Service<typeof PrismaService>),
   );
 
@@ -194,6 +232,46 @@ describe("searchSettled", () => {
           { decisionId: "decision_3" },
         ],
       });
+    }),
+  );
+
+  it.effect("settles a decision a call made, citing the moment it was said", () =>
+    Effect.gen(function* () {
+      const response = yield* settledFor({
+        memories: [callDecisionMemory, ...memories],
+        links: [callLink, { ...callLink, call: null, observedAt: MEMORY_CREATED_AT }],
+        provenance,
+        people: [],
+      });
+
+      expect(response).toStrictEqual({
+        decisions: [
+          {
+            kind: "call",
+            memoryId: "mem_call",
+            callId: "call_1",
+            title: "Billing moves to the platform circle in October.",
+            permalink: `${appUrl}/circles/engineering/conversation/post_7/call/call_1/summary?source=citation&segment=12`,
+            decidedOn: CALL_DECIDED_AT.getTime(),
+            sourceLabel: "Call · Launch sync · 3:12",
+            quote: "Let's move billing over in October.",
+          },
+          expect.objectContaining({ kind: "decision", decisionId: "decision_1" }),
+        ],
+        owners: [],
+      });
+    }),
+  );
+
+  it.effect("skips a decision memory whose newest source is not a call", () =>
+    Effect.gen(function* () {
+      const response = yield* settledFor({
+        memories: [callDecisionMemory],
+        links: [{ ...callLink, call: null, sourceKind: "post" }, callLink],
+        people: [],
+      });
+
+      expect(isNothingSettled(response)).toBe(true);
     }),
   );
 

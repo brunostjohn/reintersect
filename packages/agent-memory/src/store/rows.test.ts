@@ -1,9 +1,69 @@
 import { describe, expect, it } from "vitest";
-import { memoryProvenanceColumns } from "./rows";
+import { CALL_NOTE_TAG, memoryProvenanceColumns, memoryTag } from "./rows";
 
-const OBSERVED_AT = new Date("2026-09-26T10:00:00.000Z");
+const OBSERVED_AT = new Date("2026-09-22T14:01:23.000Z");
 
 describe("memoryProvenanceColumns", () => {
+  it("records a call citation with its conversation, version and cited segment", () => {
+    expect(
+      memoryProvenanceColumns({
+        source: {
+          sourceKind: "call",
+          callId: "call_1",
+          postId: "post_1",
+          transcriptVersion: 2,
+          segment: { id: "segment_14", seq: 14, startMs: 83_000 },
+        },
+        authorMemberId: "member_1",
+        observedAt: OBSERVED_AT,
+        quote: "I'll send the partner brief by tomorrow.",
+      }),
+    ).toMatchObject({
+      sourceKind: "call",
+      sourceKey: "call:call_1:v2:s14",
+      postId: "post_1",
+      callId: "call_1",
+      callTranscriptVersion: 2,
+      callSegmentSeq: 14,
+      callSegmentStartMs: 83_000,
+      conversationId: null,
+      quote: "I'll send the partner brief by tomorrow.",
+    });
+  });
+
+  it("leaves the segment columns empty for a whole-call citation", () => {
+    expect(
+      memoryProvenanceColumns({
+        source: {
+          sourceKind: "call",
+          callId: "call_1",
+          postId: "post_1",
+          transcriptVersion: 2,
+          segment: null,
+        },
+        authorMemberId: null,
+        observedAt: OBSERVED_AT,
+        quote: null,
+      }),
+    ).toMatchObject({ callTranscriptVersion: 2, callSegmentSeq: null, callSegmentStartMs: null });
+  });
+
+  it("keeps the call columns empty for every other source", () => {
+    expect(
+      memoryProvenanceColumns({
+        source: { sourceKind: "post", postId: "post_1" },
+        authorMemberId: null,
+        observedAt: OBSERVED_AT,
+        quote: null,
+      }),
+    ).toMatchObject({
+      callId: null,
+      callTranscriptVersion: null,
+      callSegmentSeq: null,
+      callSegmentStartMs: null,
+    });
+  });
+
   it("writes a document source with the reply that carries it", () => {
     expect(
       memoryProvenanceColumns({
@@ -32,6 +92,10 @@ describe("memoryProvenanceColumns", () => {
       externalUrl: null,
       connectorResourceId: null,
       fileUploadId: "upl_7",
+      callId: null,
+      callTranscriptVersion: null,
+      callSegmentSeq: null,
+      callSegmentStartMs: null,
       sourceKind: "fileUpload",
       sourceKey: "fileUpload:upl_7:r3",
       authorMemberId: "mem_41",
@@ -70,5 +134,17 @@ describe("memoryProvenanceColumns", () => {
     });
 
     expect(columns.fileUploadId).toBeNull();
+  });
+});
+
+describe("memoryTag", () => {
+  it("keeps the tags a row may carry and drops anything else", () => {
+    expect(memoryTag("answer_style")).toBe("answer_style");
+    expect(memoryTag(CALL_NOTE_TAG)).toBe("call_note");
+    expect(memoryTag("counterpart_promise")).toBe("counterpart_promise");
+    expect(memoryTag("counterpart_fact")).toBe("counterpart_fact");
+    expect(memoryTag("told_counterpart")).toBe("told_counterpart");
+    expect(memoryTag("something_else")).toBeNull();
+    expect(memoryTag(null)).toBeNull();
   });
 });

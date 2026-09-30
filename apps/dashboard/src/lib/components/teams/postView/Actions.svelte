@@ -7,6 +7,8 @@
   import { Button, cn, mergeProps, Popover, Tooltip } from "@reintersect/ui";
   import { mutators, type queries } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
+  import CallActionButton from "$lib/components/calls/CallActionButton.svelte";
+  import { useCallIntent } from "$lib/components/calls/callIntent.svelte";
   import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
   import ExecuteActionButton from "$lib/components/teams/postView/ExecuteActionButton.svelte";
   import { useExecuteIntent } from "$lib/components/teams/postView/executeIntent.svelte";
@@ -43,6 +45,12 @@
     teamId: post.teamId,
     source: "actions_bar",
     onOpenDialog: onExecute,
+  }));
+  const callIntent = useCallIntent(() => ({
+    postId: post.id,
+    teamId: post.teamId,
+    teamSlug: post.team?.slug ?? "",
+    source: variant === "floating" ? "floating_header" : "actions_bar",
   }));
 
   const inCircle = $derived(!isUnpromotedAppConversation(post));
@@ -143,5 +151,8 @@
   {/if}
   {#if inCircle && executeIntent.enabled}
     <ExecuteActionButton intent={executeIntent} {variant} />
+  {/if}
+  {#if post.team?.slug}
+    <CallActionButton intent={callIntent} {variant} />
   {/if}
 </div>

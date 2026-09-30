@@ -7,6 +7,7 @@ export const MemorySourceKindSchema = Schema.Literal(
   "post",
   "reply",
   "decision",
+  "call",
   "manual",
   "connector",
   "fileUpload",
@@ -15,6 +16,18 @@ export const MemorySourceKindSchema = Schema.Literal(
 export type MemorySourceKind = typeof MemorySourceKindSchema.Type;
 
 export const MEMORY_SOURCE_KINDS = MemorySourceKindSchema.literals;
+
+export const MemorySourceLinkKindSchema = Schema.Literal(
+  "conversation",
+  "post",
+  "reply",
+  "decision",
+  "call",
+  "command",
+  "codingSession",
+  "connector",
+  "document",
+);
 
 export interface MemorySourceAgentConversation {
   readonly sourceKind: "agentConversation";
@@ -53,6 +66,20 @@ export interface MemorySourceDecision {
   readonly decisionId: string;
 }
 
+export interface MemorySourceCallSegment {
+  readonly id: string;
+  readonly seq: number;
+  readonly startMs: number;
+}
+
+export interface MemorySourceCall {
+  readonly sourceKind: "call";
+  readonly callId: string;
+  readonly postId: string;
+  readonly transcriptVersion: number;
+  readonly segment: MemorySourceCallSegment | null;
+}
+
 export interface MemorySourceManual {
   readonly sourceKind: "manual";
   readonly conversationId?: string;
@@ -84,6 +111,7 @@ export type MemorySource =
   | MemorySourcePost
   | MemorySourceReply
   | MemorySourceDecision
+  | MemorySourceCall
   | MemorySourceManual
   | MemorySourceConnector
   | MemorySourceFileUpload;
@@ -112,6 +140,10 @@ export interface MemoryProvenanceRow {
   readonly decisionId: string | null;
   readonly externalRef: string | null;
   readonly externalUrl: string | null;
+  readonly callId: string | null;
+  readonly callTranscriptVersion: number | null;
+  readonly callSegmentSeq: number | null;
+  readonly callSegmentStartMs: number | null;
   readonly fileUploadId: string | null;
   readonly quote: string | null;
   readonly observedAt: Date;
@@ -122,6 +154,12 @@ const WHOLE_CONVERSATION_ANCHOR = "conversation";
 
 const messageAnchor = (label: string, id: string | undefined) =>
   Option.map(Option.fromNullable(id), (value) => `${label}:${value}`);
+
+const callSegmentAnchor = (segment: MemorySourceCallSegment | null) =>
+  Option.match(Option.fromNullable(segment), {
+    onNone: () => "",
+    onSome: ({ seq }) => `:s${seq}`,
+  });
 
 const agentConversationAnchor = (source: MemorySourceAgentConversation) =>
   messageAnchor("user", source.userMessageId).pipe(
@@ -140,6 +178,8 @@ export const sourceKey = Match.type<MemorySource>().pipe(
     post: (source) => `post:${source.postId}`,
     reply: (source) => `reply:${source.replyId}`,
     decision: (source) => `decision:${source.decisionId}`,
+    call: (source) =>
+      `call:${source.callId}:v${source.transcriptVersion}${callSegmentAnchor(source.segment)}`,
     manual: (source) => `manual:${source.memberId}:${source.nonce}`,
     connector: (source) => `connector:${source.externalRef}:${source.eventId}`,
     fileUpload: (source) => `fileUpload:${source.fileUploadId}:r${source.revision}`,

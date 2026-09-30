@@ -39,6 +39,11 @@
 <Story name="Static rows" args={{ reactions: POPULATED_REACTIONS, live: false }} />
 
 <Story
+  name="Guest rows"
+  args={{ reactions: POPULATED_REACTIONS, live: false, presentation: "guest" }}
+/>
+
+<Story
   name="Light mode"
   parameters={{ darkMode: { current: "light" } }}
   args={{ reactions: POPULATED_REACTIONS }}

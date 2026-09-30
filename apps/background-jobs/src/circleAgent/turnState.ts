@@ -7,6 +7,7 @@ import type {
 import { createId } from "@paralleldrive/cuid2";
 import { PrismaService } from "@reintersect/database";
 import { Array, Clock, Effect, Match, Option, Schema } from "effect";
+import { StagedCallSchema } from "./callTypes";
 import {
   CircleAgentFailureCategory,
   type CircleAgentFinishedActionStatus,
@@ -179,6 +180,7 @@ export const CircleAgentPlanSchema = Schema.Union(
     origin: Schema.Literal("requested", "converted"),
   }),
   Schema.Struct({ kind: Schema.Literal("pointer"), chatId: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("call"), message: Schema.String, call: StagedCallSchema }),
 );
 
 export type CircleAgentPlan = typeof CircleAgentPlanSchema.Type;

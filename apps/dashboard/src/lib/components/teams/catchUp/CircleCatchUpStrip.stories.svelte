@@ -38,6 +38,37 @@
     },
   ];
 
+  const FROM_A_CALL = [
+    {
+      kind: "decision" as const,
+      text: "Ship the onboarding checklist behind a flag",
+      postId: "post-partner-launch",
+      call: {
+        id: "call-partner-sync",
+        title: "Partner sync",
+        conversationTitle: "Partner launch",
+        segmentSeq: 18,
+        segmentStartMs: 754_000,
+      },
+    },
+    {
+      kind: "work_state" as const,
+      text: "Fabia owns the launch notes while Austin is out",
+    },
+    {
+      kind: "commitment" as const,
+      text: "Bruno sends the partner brief by tomorrow",
+      postId: "post-partner-launch",
+      call: {
+        id: "call-partner-sync",
+        title: null,
+        conversationTitle: "Partner launch",
+        segmentSeq: 21,
+        segmentStartMs: 812_000,
+      },
+    },
+  ];
+
   const ONE_DECISION = [
     {
       kind: "decision" as const,
@@ -93,6 +124,14 @@
 
 <Story name="Three lines">
   <CircleCatchUpPlayground memories={THREE_LINES}>
+    <div class={FRAME}>
+      <CircleCatchUpStrip {...CIRCLE} />
+    </div>
+  </CircleCatchUpPlayground>
+</Story>
+
+<Story name="From a call">
+  <CircleCatchUpPlayground memories={FROM_A_CALL}>
     <div class={FRAME}>
       <CircleCatchUpStrip {...CIRCLE} />
     </div>

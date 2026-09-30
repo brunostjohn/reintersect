@@ -7,6 +7,7 @@ import { BunFileSystem } from "@effect/platform-bun";
 import * as OtelApi from "@opentelemetry/api";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
+import { PublicRecapQueries, PublicRsvpQueries } from "@reintersect/effect/calls";
 import {
   AgentEnvironmentEncryption,
   AiObservability,
@@ -78,6 +79,9 @@ const log = createLog(env.AXIOM_DATASET, env.AXIOM_TOKEN, () => {
   return spanContext ? { span_id: spanContext.spanId, trace_id: spanContext.traceId } : {};
 });
 const PrismaLayer = PrismaService.Default.pipe(Layer.provide(LivePrismaLayer));
+const DrizzleLayer = DrizzleLive.pipe(
+  Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer))),
+);
 const MeilisearchLayer = MeilisearchService.Default;
 const LoopsLayer = process.env.IN_PLAYWRIGHT ? LoopsTestServiceLayer : Loops.Default;
 const ReintersectSearchLayer = ReintersectSearch.DefaultWithoutDependencies.pipe(
@@ -216,7 +220,10 @@ export const MainLive = Layer.mergeAll(
   RecentActivity.Default.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   Resend.Default,
-  DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
+  DrizzleLayer,
+  PublicRecapQueries.Default.pipe(Layer.provide(DrizzleLayer)),
+  PublicRsvpQueries.Default.pipe(Layer.provide(DrizzleLayer)),
+  FetchHttpClient.layer,
   SentryLayer,
   MarketingLayer,
   LoopsLayer,

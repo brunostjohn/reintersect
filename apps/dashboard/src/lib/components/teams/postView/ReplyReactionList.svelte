@@ -90,7 +90,9 @@
 {/snippet}
 
 {#if showReactions}
-  <div class={cn("flex min-h-7 items-center gap-0 px-4", className)}>
+  <div
+    class={cn("flex min-h-7 items-center gap-0 px-4 [@container_reply_(max-width:479px)]:flex-wrap [@container_reply_(max-width:479px)]:gap-y-1", className)}
+  >
     {#each reactionGroups as { emoji, actors } (emoji)}
       <ReactionChip {emoji} {actors} {live} onReact={reactMutate} onUnreact={unreactMutate} />
     {/each}

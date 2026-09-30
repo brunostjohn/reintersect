@@ -13,6 +13,7 @@ import {
   PasteMentionLinks,
   sendBehavior,
 } from "#svelte/editor/editorExtensions/index.ts";
+import { PasteCallClip } from "#svelte/editor/editorExtensions/pasteCallClip.ts";
 import { PasteExternalReferenceLinks } from "#svelte/editor/editorExtensions/pasteExternalReferenceLinks.ts";
 import { PasteImageLinks } from "#svelte/editor/editorExtensions/pasteImageLinks.ts";
 import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
@@ -91,6 +92,7 @@ export const getMessagesPreset = (config: MessagesPresetConfig): Extensions => {
     Mention.configure({ contexts }),
     VideoMoment.configure({ contexts }),
     ExternalReference.configure({ contexts }),
+    PasteCallClip.configure({ adapter: getExternalReferenceAdapter(contexts) }),
     PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),
     PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     FileHandler.configure({

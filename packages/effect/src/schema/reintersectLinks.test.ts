@@ -5,6 +5,9 @@ import { extractReintersectLinks, reintersectLinkPostId } from "./reintersectLin
 const origin = "https://app.reintersect.com";
 const conversation = `${origin}/circles/product/conversation/post-1`;
 const otherConversation = `${origin}/circles/design/conversation/post-2`;
+const recap = `${conversation}/call/call-1/summary`;
+const token = "N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+const share = `https://shared.reintersect.com/call/${token}`;
 
 describe("extractReintersectLinks", () => {
   it("keeps conversation links on the dashboard origin and drops every other origin", () => {
@@ -57,6 +60,39 @@ describe("extractReintersectLinks", () => {
     ).toStrictEqual([]);
   });
 
+  it("keeps call and recap links as the recap without their anchors", () => {
+    expect(
+      extractReintersectLinks({
+        origin,
+        texts: [
+          `Picked up in ${conversation}/call/call-1 today.`,
+          `${recap}?segment=12`,
+          `${recap}?pane=chat&message=msg-1`,
+        ],
+      }),
+    ).toStrictEqual([recap]);
+  });
+
+  it("keeps share links on the share hosts and the given share origin, without anchors", () => {
+    expect(
+      extractReintersectLinks({
+        origin,
+        shareOrigin: "http://localhost:5178",
+        texts: [
+          `See ${share}?segment=4.`,
+          `https://dev.shared-internal.corp.reintersect.com/call/${token}`,
+          `http://localhost:5178/call/${token}?message=msg-1`,
+          `https://shared.example.test/call/${token}`,
+          "https://shared.reintersect.com/call/too-short",
+        ],
+      }),
+    ).toStrictEqual([
+      share,
+      `https://dev.shared-internal.corp.reintersect.com/call/${token}`,
+      `http://localhost:5178/call/${token}`,
+    ]);
+  });
+
   it("returns nothing when the origin is not a URL", () => {
     expect(
       extractReintersectLinks({ origin: "not-an-origin", texts: [conversation] }),
@@ -72,8 +108,16 @@ describe("reintersectLinkPostId", () => {
     );
   });
 
-  it("reads nothing from a link that is not a conversation", () => {
+  it("reads the conversation a call or recap link belongs to", () => {
+    expect(reintersectLinkPostId(`${conversation}/call/call-1`)).toStrictEqual(
+      Option.some("post-1"),
+    );
+    expect(reintersectLinkPostId(`${recap}?segment=3`)).toStrictEqual(Option.some("post-1"));
+  });
+
+  it("reads nothing from a link that is not a conversation or a call", () => {
     expect(reintersectLinkPostId(`${origin}/circles/product`)).toStrictEqual(Option.none());
+    expect(reintersectLinkPostId(share)).toStrictEqual(Option.none());
     expect(reintersectLinkPostId("not-a-link")).toStrictEqual(Option.none());
   });
 });

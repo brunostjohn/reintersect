@@ -5,11 +5,23 @@ import { FetchHttpClient, HttpLayerRouter, HttpServerResponse } from "@effect/pl
 import { BunHttpServer } from "@effect/platform-bun";
 import { PrismaClientService } from "@reintersect/database";
 import { GenericError } from "@reintersect/effect/errors";
-import { LivePrismaLayer, RedisClientService, Slack } from "@reintersect/effect/services";
+import {
+  DeepgramLiveTranscriptionLive,
+  LiveKit,
+  LivePrismaLayer,
+  RedisClientService,
+  Slack,
+} from "@reintersect/effect/services";
 import { Array, Duration, Effect, Layer, Logger, LogLevel, Option } from "effect";
 import { assetRuntimeStatus } from "#assets/runtimeCheck";
 import { BackfillRunnerLive } from "#backfills/central/runtime";
 import { BackfillSchedulingLive } from "#backfills/central/scheduling";
+import { CallSchedulerLive } from "#calls/callScheduler";
+import { CallLiveHooksLive } from "#calls/live/echoHooks";
+import { CallHeadlineModelLive } from "#calls/live/headlineModel";
+import { CallRoomSessions } from "#calls/live/roomSession";
+import { CallSideEffectsLive } from "#calls/sideEffects";
+import { CircleAgentCallCreatorLive } from "#circleAgent/callCreator";
 import { CircleAgentCheckBackSchedulerLive } from "#circleAgent/checkBackScheduler";
 import { CircleAgentSchedulerLive } from "#circleAgent/scheduler";
 import { env } from "#env";
@@ -37,6 +49,8 @@ import {
   StartBackfillRun,
 } from "#rpcs/index";
 import { AgentReferenceSchedulerLive } from "#services/agentReferenceScheduler";
+import { CallDebriefSchedulerLive } from "#services/callDebriefScheduler";
+import { CallDoItSchedulerLive } from "#services/callDoItScheduler";
 import { CodingRuntimeSchedulerLive } from "#services/codingRuntimeScheduler";
 import { CronSchedulerLive } from "#services/cronScheduler";
 import { CustomEmojiCaptionSchedulerLive } from "#services/customEmojiCaptionScheduler";
@@ -95,6 +109,8 @@ const allJobs = Array.map(
 const JobSchedulingLive = Layer.mergeAll(
   AgentReferenceSchedulerLive,
   BackfillSchedulingLive,
+  CallDebriefSchedulerLive,
+  CallDoItSchedulerLive,
   CodingRuntimeSchedulerLive,
   QueuedMessageSchedulerLive,
   SearchSyncSchedulerLive,
@@ -103,6 +119,7 @@ const JobSchedulingLive = Layer.mergeAll(
   DecisionPipelineSchedulerLive,
   MarketingSchedulerLive,
   MemorySchedulerLive,
+  CallSchedulerLive,
   InitiationSchedulerLive,
   ConnectorSchedulerLive,
   ImageTransformSchedulerLive,
@@ -114,7 +131,11 @@ const JobSchedulingLive = Layer.mergeAll(
   SlackImportSchedulerLive,
   CircleAgentSchedulerLive,
   CircleAgentCheckBackSchedulerLive,
-).pipe(Layer.provide(Layer.mergeAll(BackgroundJobs.Default, RedisClientService.Default)));
+).pipe(
+  Layer.provide(
+    Layer.mergeAll(BackgroundJobs.Default, Notifications.Default, RedisClientService.Default),
+  ),
+);
 const PageRenderWorkerLive = PageRenderLive.pipe(
   Layer.provide(Layer.merge(MainLive, SharpImageTransformLive)),
 );
@@ -127,11 +148,32 @@ const WorkerDependenciesLive = Layer.mergeAll(
   PageRenderWorkerLive,
   Slack.Default.pipe(Layer.provide(FetchHttpClient.layer)),
   JobSchedulingLive,
+  LiveKit.Default,
+);
+const CallHeadlineModelWorkerLive = CallHeadlineModelLive.pipe(
+  Layer.provide(WorkerDependenciesLive),
+);
+const CircleAgentCallCreatorWorkerLive = CircleAgentCallCreatorLive.pipe(
+  Layer.provide(WorkerDependenciesLive),
+);
+const CallListenerLive = Layer.mergeAll(
+  CallRoomSessions.Default,
+  DeepgramLiveTranscriptionLive,
+  CallLiveHooksLive.pipe(
+    Layer.provide(Layer.merge(WorkerDependenciesLive, CallHeadlineModelWorkerLive)),
+  ),
+  CallHeadlineModelWorkerLive,
 );
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
+  Layer.provide(CallListenerLive),
+  Layer.provide(CircleAgentCallCreatorWorkerLive),
   Layer.provide(
-    WorkerDependenciesLive.pipe(
-      Layer.merge(BackfillRunnerLive.pipe(Layer.provide(WorkerDependenciesLive))),
+    CallSideEffectsLive.pipe(
+      Layer.provideMerge(
+        WorkerDependenciesLive.pipe(
+          Layer.merge(BackfillRunnerLive.pipe(Layer.provide(WorkerDependenciesLive))),
+        ),
+      ),
     ),
   ),
 );
@@ -181,7 +223,7 @@ const RuntimeConfigurationLive = Layer.effectDiscard(
   }).pipe(
     Effect.zipRight(
       Effect.flatMap(assetRuntimeStatus, (status) =>
-        Effect.if(status.sharp && status.unpdf && status.pdfium, {
+        Effect.if(status.sharp && status.unpdf && status.rtcNode && status.pdfium, {
           onTrue: () => Effect.logInfo("asset runtime", status),
           onFalse: () => Effect.logWarning("asset runtime is missing a module", status),
         }),

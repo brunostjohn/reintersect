@@ -1,0 +1,3 @@
+export const CALL_SUMMARY_PROMPT_VERSION = "2026-09-29.3";
+
+export const CALL_SUMMARY_SCHEMA_VERSION = 2;

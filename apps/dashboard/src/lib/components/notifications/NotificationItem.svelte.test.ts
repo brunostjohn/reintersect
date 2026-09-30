@@ -136,6 +136,35 @@ describe("NotificationItem touches-your-work placement", () => {
   });
 });
 
+describe("NotificationItem body lines", () => {
+  const CALL_BODY = "In Partner launch with Fabia.\nLast time: Bruno said he'd send the brief.";
+
+  const withWorkflow = (workflow: string) =>
+    ({
+      ...(notification(null) as object),
+      body: CALL_BODY,
+      notificationType: workflow,
+      data: { workflow },
+    }) as never;
+
+  const bodyOf = () => screen.getByText(/Last time: Bruno said/);
+
+  it("keeps a call reminder's last-time line on its own line", () => {
+    render(NotificationItem, { notification: withWorkflow("call-reminder") });
+
+    expect(bodyOf().className).toContain("whitespace-pre-line");
+    expect(bodyOf().className).toContain("line-clamp-3");
+    expect(bodyOf().className).not.toContain("line-clamp-2");
+  });
+
+  it("keeps every other workflow to two collapsed lines", () => {
+    render(NotificationItem, { notification: withWorkflow("new-circle-post") });
+
+    expect(bodyOf().className).toContain("line-clamp-2");
+    expect(bodyOf().className).not.toContain("whitespace-pre-line");
+  });
+});
+
 describe("NotificationItem text", () => {
   const customEmojiContexts = () => {
     const onContexts = vi.fn<(contexts: Map<unknown, unknown>) => void>();

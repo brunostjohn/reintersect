@@ -3,6 +3,9 @@ import { defineQueries } from "@reintersect/database/zero";
 import { agentEnvironmentVariableQueries } from "#queries/agentEnvironmentVariables";
 import { aiQueries } from "#queries/ai";
 import { appStreamQueries } from "#queries/appStreams";
+import { callDebriefQueries } from "#queries/callDebrief";
+import { callRecapQueries } from "#queries/callRecap";
+import { callQueries } from "#queries/calls";
 import { circleQueries } from "#queries/circles";
 import { citationQueries } from "#queries/citations";
 import { connectorResourceQueries } from "#queries/connectorResources";
@@ -31,10 +34,22 @@ import { teamBookmarkQueries } from "#queries/teamBookmarks";
 import { videoAssetQueries, videoMomentReactionQueries } from "#queries/videos";
 
 export { EXCLUDED_APP_STREAMS_MAX } from "#queries/appStreams";
+export {
+  CALL_DEBRIEF_SOURCES_MAX,
+  type CallDebriefResult,
+  type CallDebriefSourcesResult,
+} from "#queries/callDebrief";
+export {
+  CALL_RECAP_CITED_SEGMENTS_MAX,
+  type CallRecapChatMessageRow,
+  type CallRecapSegmentRow,
+} from "#queries/callRecap";
 
 export const queries = defineQueries({
   agentEnvironmentVariables: agentEnvironmentVariableQueries,
   ai: aiQueries,
+  calls: { ...callQueries, ...callDebriefQueries },
+  callRecap: callRecapQueries,
   appStreams: appStreamQueries,
   citations: citationQueries,
   circles: circleQueries,
@@ -72,6 +87,8 @@ export const AGENT_CONVERSATION_EVENTS_PAGE_SIZE = 30;
 export const AGENT_CONVERSATIONS_PAGE_SIZE = 50;
 export const AGENT_SIDEBAR_CONVERSATIONS_PAGE_SIZE = 11;
 export const APP_CONVERSATIONS_PAGE_SIZE = 25;
+export const CALL_RECAP_CHAT_PAGE_SIZE = 50;
+export const CALL_RECAP_TRANSCRIPT_PAGE_SIZE = 100;
 export const CIRCLE_FEED_PAGE_SIZE = 25;
 export const CIRCLE_FEED_MOBILE_PAGE_SIZE = 15;
 export const CONVERSATION_EVENTS_PAGE_SIZE = 50;
@@ -193,6 +210,42 @@ export const getAppConversationPageQuery = ({
   start,
 }: Parameters<typeof queries.appStreams.conversations>[0]) =>
   queries.appStreams.conversations({ teamId, appStreamId, excludedStreamIds, dir, limit, start });
+
+export const getCallRecapTranscriptPageQuery = ({
+  callId,
+  teamId,
+  transcriptVersion,
+  dir,
+  limit,
+  start,
+  inclusive,
+}: Parameters<typeof queries.callRecap.transcriptSegments>[0]) =>
+  queries.callRecap.transcriptSegments({
+    callId,
+    teamId,
+    transcriptVersion,
+    dir,
+    limit,
+    start,
+    ...(inclusive === undefined ? {} : { inclusive }),
+  });
+
+export const getCallRecapChatPageQuery = ({
+  callId,
+  teamId,
+  dir,
+  limit,
+  start,
+  inclusive,
+}: Parameters<typeof queries.callRecap.chatMessages>[0]) =>
+  queries.callRecap.chatMessages({
+    callId,
+    teamId,
+    dir,
+    limit,
+    start,
+    ...(inclusive === undefined ? {} : { inclusive }),
+  });
 
 export const getDmMessagesPageQuery = ({
   personId,

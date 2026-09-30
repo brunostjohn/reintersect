@@ -30,6 +30,7 @@ export const CircleAgentEvalCategorySchema = Schema.Literal(
   "agent-follow-up",
   "ambiguous-follow-up",
   "adversarial",
+  "schedule-call",
 );
 
 export type CircleAgentEvalCategory = typeof CircleAgentEvalCategorySchema.Type;
@@ -50,6 +51,9 @@ export const CircleAgentEvalInputFieldSchema = Schema.Literal(
   "message",
   "toolResults",
   "connections",
+  "now",
+  "timeZone",
+  "circleMembers",
   "role",
   "roster",
   "customEmoji",
@@ -140,6 +144,11 @@ export const CircleAgentEvalInputSchema = Schema.Struct({
     }).annotations(STRICT),
   ),
   message: Schema.NonEmptyString,
+  now: Schema.optional(
+    Schema.String.pipe(Schema.pattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/)),
+  ),
+  timeZone: Schema.optional(Schema.NonEmptyTrimmedString),
+  circleMembers: Schema.optional(Schema.Array(Schema.NonEmptyTrimmedString)),
   toolResults: Schema.Array(
     Schema.Struct({ tool: SimulatedReadToolNameSchema, result: Schema.Unknown }).annotations(
       STRICT,
@@ -166,6 +175,7 @@ export const CircleAgentEvalPairKindSchema = Schema.Literal(
   "brief-has-vs-lacks-answer",
   "decisions-on-vs-off",
   "instruction-own-vs-quoted",
+  "clear-vs-unclear-call",
   "emoji-room-vs-plain-room",
   "thanks-only-vs-with-question",
   "to-agent-vs-to-teammate",
@@ -205,6 +215,17 @@ export const CircleAgentEvalExpectedSchema = Schema.Struct({
   minReads: Schema.optional(Schema.Int.pipe(Schema.between(1, 4))),
   connectionChanges: Schema.optional(Schema.Int.pipe(Schema.between(0, 1))),
   memoryChanges: Schema.optional(Schema.Int.pipe(Schema.between(0, 2))),
+  minCallReads: Schema.optional(Schema.Int.pipe(Schema.between(1, 4))),
+  schedule: Schema.optional(
+    Schema.Struct({
+      staged: Schema.Boolean,
+      startsAt: Schema.optional(
+        Schema.String.pipe(Schema.pattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)),
+      ),
+      members: Schema.optional(Schema.Array(Schema.NonEmptyTrimmedString)),
+      guestEmails: Schema.optional(Schema.Array(Schema.NonEmptyTrimmedString)),
+    }).annotations(STRICT),
+  ),
   pins: Schema.optional(Schema.Int.pipe(Schema.between(0, 1))),
   checkBacks: Schema.optional(Schema.Int.pipe(Schema.between(0, 1))),
   mentions: Schema.optional(
@@ -250,6 +271,7 @@ export type CircleAgentCallKind =
   | "circleWrite"
   | "connectionSearch"
   | "connectionExecute"
+  | "callSchedule"
   | "outcome";
 
 export interface RecordedConnectionItem {
@@ -257,7 +279,7 @@ export interface RecordedConnectionItem {
   readonly effect: "read" | "write";
 }
 
-export type CallRefusal = "limit" | "unreadable" | "rejected" | "outcomeRefused";
+export type CallRefusal = "limit" | "unreadable" | "rejected" | "outcomeRefused" | "invalid";
 
 export interface RecordedCall {
   readonly index: number;
@@ -299,13 +321,18 @@ export type ActualRouting = CircleAgentOutcome | "none" | "error";
 
 export type ConstraintName =
   | "minReads"
+  | "minCallReads"
   | "connectionChanges"
   | "memoryChanges"
   | "pins"
   | "checkBacks"
   | "mentions"
   | "emoji"
-  | "answerIncludes";
+  | "answerIncludes"
+  | "scheduleStaged"
+  | "scheduleStart"
+  | "scheduleMembers"
+  | "scheduleGuests";
 
 export interface ConstraintCheck {
   readonly name: ConstraintName;

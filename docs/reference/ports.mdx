@@ -29,6 +29,9 @@ its lease, so a worktree's slot, ports, slug, and HTTPS aliases stay stable acro
 | Connect | `4` | `54` |
 | Landing | `5` | `55` |
 | Expo/Metro | `6` | `56` |
+| Memo | `7` | `57` |
+| Preview URL proxy | `8` | `58` |
+| Share app | `9` | `59` |
 | Postgres through Toxiproxy | `10` | `60` |
 | Redis | `11` | `61` |
 | Meilisearch through Toxiproxy | `12` | `62` |
@@ -43,15 +46,21 @@ For example, slot `3` uses backend port `20300`, Postgres port `20310`, E2E back
 
 ## HTTPS routes
 
-Portless is one per-user proxy on port `1355`. Each worktree registers four aliases derived from
-its readable basename and a six-character canonical-path hash:
+Portless is one per-user proxy on port `1355`. Each worktree registers aliases derived from its
+readable basename and a six-character canonical-path hash:
 
 | Service | URL |
 | --- | --- |
-| Dashboard | `https://dashboard.<slug>.reintersect.localhost:1355` |
-| Backend | `https://api.<slug>.reintersect.localhost:1355` |
-| Zero | `https://zero.<slug>.reintersect.localhost:1355` |
-| Meilisearch | `https://search.<slug>.reintersect.localhost:1355` |
+| Dashboard | `https://dashboard.<slug>.reintersect.local:1355` |
+| Backend | `https://api.<slug>.reintersect.local:1355` |
+| Zero | `https://zero.<slug>.reintersect.local:1355` |
+| Meilisearch | `https://search.<slug>.reintersect.local:1355` |
+| MCP inspector | `https://inspector.<slug>.reintersect.local:1355` |
+| Share app | `https://shared.<slug>.reintersect.local:1355` |
+
+Memo, the preview URL proxy, and the share app have no field of their own in the stored lease. Their
+ports are fixed offsets after Expo/Metro, derived at runtime, so adding them never changed the
+shared registry schema that other worktrees decode.
 
 Use `pnpm stack urls`, `pnpm stack status`, or their `--json` forms instead of calculating a
 worktree's assigned ports. `pnpm portless:list` inspects the shared proxy. `pnpm stack destroy`

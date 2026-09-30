@@ -1,0 +1,52 @@
+{
+  "mode": "implicit",
+  "capabilities": {
+    "memory": true,
+    "memoryExtras": false,
+    "decisions": true
+  },
+  "connectionsAvailable": true,
+  "member": "Ines Okafor",
+  "circle": "Harbor Payments",
+  "brief": "Conversation: Retry budget for the payout webhooks\n\nOpening post by Tomasz Wilk: Payout webhooks retry up to 12 times over 6 hours. Partners say that is too noisy.\n\nReplies:\n- Dara Quinn: We could cap retries at 5 with exponential backoff.\n- Tomasz Wilk: Let's talk it through before we change it.",
+  "thread": {
+    "omittedCount": 0,
+    "replies": [
+      {
+        "author": "Ines Okafor",
+        "kind": "member",
+        "text": "@Reintersect can we get a call with Omar next week about the retry budget?",
+        "isSource": false
+      },
+      {
+        "author": "Reintersect",
+        "kind": "agent",
+        "text": "I can book 30 minutes with Omar Haddad on Tuesday 6 October at 10:00 Irish time, in this conversation. Shall I?",
+        "isSource": false
+      },
+      {
+        "author": "Ines Okafor",
+        "kind": "member",
+        "text": "Yes, book it.",
+        "isSource": true
+      }
+    ]
+  },
+  "memories": [],
+  "message": "Yes, book it.",
+  "now": "2026-09-29T09:30:00Z",
+  "timeZone": "Europe/Dublin",
+  "circleMembers": ["Ines Okafor", "Dara Quinn", "Tomasz Wilk", "Omar Haddad", "Priya Venkat"],
+  "toolResults": [],
+  "connections": [
+    {
+      "slug": "GOOGLECALENDAR_CREATE_EVENT",
+      "description": "Create an event on the connected Google Calendar.",
+      "result": {
+        "id": "evt_4k1p",
+        "htmlLink": "https://calendar.google.com/calendar/event?eid=evt_4k1p",
+        "start": "2026-09-30T15:00:00+01:00"
+      }
+    }
+  ]
+}

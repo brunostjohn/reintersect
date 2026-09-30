@@ -165,6 +165,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "catalog:",
     "@prisma/extension-accelerate": "catalog:",
+    "@reintersect/calls": "workspace:*",
     "@shadcn/helpers": "catalog:ai",
     "@tiptap/core": "catalog:",
     "ai": "catalog:ai"

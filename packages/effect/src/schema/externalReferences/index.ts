@@ -21,6 +21,7 @@ export * from "./github";
 export * from "./granola";
 export * from "./linear";
 export * from "./reintersect";
+export * from "./reintersectCall";
 export * from "./web";
 
 export const EXTERNAL_REFERENCE_PROVIDERS = [

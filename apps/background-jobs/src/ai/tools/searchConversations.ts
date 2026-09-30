@@ -1,4 +1,5 @@
 import type { EffectToolFn } from "@reintersect/effect/ai";
+import type { AgentMessageHit, CallHit } from "@reintersect/effect/services";
 import { Tool } from "@effect/ai";
 import { PrismaService } from "@reintersect/database";
 import { dev } from "@reintersect/effect";
@@ -6,11 +7,17 @@ import { InvocationStatus } from "@reintersect/effect/ai";
 import {
   agentMessagePermalink,
   CurrentUser,
+  callHitPermalink,
   MeilisearchService,
   searchAgentMessages,
+  searchCalls,
 } from "@reintersect/effect/services";
-import { Array, Effect, HashMap, Option, Schema } from "effect";
-import { agentMessagesAccess, circleSlugsForPosts } from "#ai/tools/conversationAccess";
+import { Array, Effect, HashMap, Option, Order, pipe, Schema } from "effect";
+import {
+  agentMessagesAccess,
+  callRecapTargets,
+  circleSlugsForPosts,
+} from "#ai/tools/conversationAccess";
 import {
   optionalArgument,
   presentArgument,
@@ -31,7 +38,7 @@ const MILLIS_PER_SECOND = 1000;
 
 export const SearchConversations = Tool.make("SearchConversations", {
   description:
-    "Find earlier conversations: your own chats with this person, chats shared with them, and Circle conversations they can read. Use it when a question sounds like one they've asked before, when they say they discussed something with you or with the team earlier, or when you need what was said rather than what was remembered. Write the query the way they'd have said it. Each hit gives you the conversation, the date, the matching passage and a link; open one with ReadConversation when you need the surrounding messages. It only reads, so use it freely, and when a question matches an earlier one, link that conversation in your answer rather than saying you searched.",
+    "Find earlier conversations: your own chats with this person, chats shared with them, Circle conversations they can read, and what was said or written in chat on the calls in their Circles. Use it when a question sounds like one they've asked before, when they say they discussed something with you or with the team earlier, or when you need what was said rather than what was remembered. Write the query the way they'd have said it. Each hit gives you the conversation, the date, the matching passage and a link; open one with ReadConversation when you need the surrounding messages. It only reads, so use it freely, and when a question matches an earlier one, link that conversation in your answer rather than saying you searched.",
   parameters: {
     query: Schema.Trim.pipe(
       Schema.nonEmptyString(),
@@ -42,10 +49,10 @@ export const SearchConversations = Tool.make("SearchConversations", {
       }),
     ),
     kind: Schema.optional(
-      Schema.Literal("agent", "post").pipe(
+      Schema.Literal("agent", "post", "call").pipe(
         Schema.annotations({
           description:
-            "Narrow to one kind of conversation: agent for chats with you, post for Circle conversations. Leave it out to search both.",
+            "Narrow to one kind of conversation: agent for chats with you, post for Circle conversations, call for what was said on a call. Leave it out to search them all.",
         }),
       ),
     ),
@@ -75,7 +82,7 @@ export const SearchConversations = Tool.make("SearchConversations", {
       Schema.Struct({
         conversationId: Schema.String,
         messageId: Schema.String,
-        kind: Schema.Literal("agent", "post"),
+        kind: Schema.Literal("agent", "post", "call"),
         title: Schema.String,
         date: Schema.Date,
         snippet: Schema.String,
@@ -129,6 +136,81 @@ const dayBounds = Effect.fn("ai.SearchConversations.dayBounds")(function* ({
   };
 });
 
+interface RankedHit {
+  readonly hit: Tool.Success<typeof SearchConversations>["hits"][number];
+  readonly score: number;
+}
+
+interface EpochBounds {
+  readonly fromEpoch?: number;
+  readonly toEpoch?: number;
+}
+
+const millisecondBounds = ({ fromEpoch, toEpoch }: EpochBounds) => ({
+  ...(fromEpoch === undefined ? {} : { fromMs: fromEpoch * MILLIS_PER_SECOND }),
+  ...(toEpoch === undefined ? {} : { toMs: (toEpoch + 1) * MILLIS_PER_SECOND - 1 }),
+});
+
+const byScore = Order.mapInput(Order.reverse(Order.number), ({ score }: RankedHit) => score);
+
+const rankedMessageHits = Effect.fn("ai.SearchConversations.messageHits")(function* (
+  hits: ReadonlyArray<AgentMessageHit>,
+) {
+  const slugs = yield* circleSlugsForPosts(
+    Array.filterMap(hits, (hit) =>
+      hit.kind === "post" ? Option.some(hit.conversationId) : Option.none(),
+    ),
+  );
+
+  return Array.map(
+    hits,
+    (hit): RankedHit => ({
+      score: hit.score,
+      hit: {
+        conversationId: hit.conversationId,
+        messageId: hit.messageId,
+        kind: hit.kind,
+        title: hit.title,
+        date: new Date(hit.date * MILLIS_PER_SECOND),
+        snippet: hit.snippet,
+        permalink: Option.getOrUndefined(
+          agentMessagePermalink({
+            conversationId: hit.conversationId,
+            kind: hit.kind,
+            messageId: hit.messageId,
+            parentReplyId: hit.parentReplyId,
+            teamSlug: Option.getOrNull(HashMap.get(slugs, hit.conversationId)),
+          }),
+        ),
+      },
+    }),
+  );
+});
+
+const rankedCallHits = Effect.fn("ai.SearchConversations.callHits")(function* (
+  hits: ReadonlyArray<CallHit>,
+) {
+  const targets = yield* callRecapTargets(Array.map(hits, ({ callId }) => callId));
+
+  return Array.filterMap(hits, (hit) =>
+    Option.map(
+      HashMap.get(targets, hit.callId),
+      (target): RankedHit => ({
+        score: hit.score,
+        hit: {
+          conversationId: hit.callId,
+          messageId: hit.documentId,
+          kind: "call",
+          title: hit.title,
+          date: new Date(hit.date),
+          snippet: hit.snippet,
+          permalink: callHitPermalink({ ...hit, ...target }),
+        },
+      }),
+    ),
+  );
+});
+
 export const SearchConversationsLive = Effect.fn("ai.SearchConversationsLive")(function* ({
   query,
   kind,
@@ -140,40 +222,28 @@ export const SearchConversationsLive = Effect.fn("ai.SearchConversationsLive")(f
   const access = yield* agentMessagesAccess();
   const bounds = yield* dayBounds({ from, to });
 
-  const hits = yield* withSafeToolFailure(
-    searchAgentMessages({
-      access,
-      circleId: presentArgument(circleId),
-      keywordOnly: dev,
-      kind,
-      limit: limit ?? DEFAULT_LIMIT,
-      query,
-      ...bounds,
-    }),
-  );
-  const slugs = yield* circleSlugsForPosts(
-    Array.filterMap(hits, (hit) =>
-      hit.kind === "post" ? Option.some(hit.conversationId) : Option.none(),
+  const pageSize = limit ?? DEFAULT_LIMIT;
+  const scope = { circleId: presentArgument(circleId), keywordOnly: dev, limit: pageSize, query };
+  const [messages, calls] = yield* withSafeToolFailure(
+    Effect.all(
+      [
+        kind === "call"
+          ? Effect.succeed(Array.empty<AgentMessageHit>())
+          : searchAgentMessages({ access, kind, ...scope, ...bounds }),
+        kind === "agent" || kind === "post"
+          ? Effect.succeed(Array.empty<CallHit>())
+          : searchCalls({ access, ...scope, ...millisecondBounds(bounds) }),
+      ],
+      { concurrency: 2 },
     ),
   );
+  const ranked = [...(yield* rankedMessageHits(messages)), ...(yield* rankedCallHits(calls))];
 
   return {
-    hits: Array.map(hits, (hit) => ({
-      conversationId: hit.conversationId,
-      messageId: hit.messageId,
-      kind: hit.kind,
-      title: hit.title,
-      date: new Date(hit.date * MILLIS_PER_SECOND),
-      snippet: hit.snippet,
-      permalink: Option.getOrUndefined(
-        agentMessagePermalink({
-          conversationId: hit.conversationId,
-          kind: hit.kind,
-          messageId: hit.messageId,
-          parentReplyId: hit.parentReplyId,
-          teamSlug: Option.getOrNull(HashMap.get(slugs, hit.conversationId)),
-        }),
-      ),
-    })),
+    hits: pipe(
+      Array.sort(ranked, byScore),
+      Array.take(pageSize),
+      Array.map(({ hit }) => hit),
+    ),
   };
 });

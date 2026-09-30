@@ -30,7 +30,7 @@ import {
 } from "./promptSections";
 import { checkBackOffered } from "./scheduleCheckBack";
 
-export const CIRCLE_AGENT_PROMPT_VERSION = "2";
+export const CIRCLE_AGENT_PROMPT_VERSION = "4";
 
 const sourcesSection = ({ memberName, connectionsAvailable }: CircleAgentInstructionsOptions) =>
   [
@@ -46,7 +46,22 @@ const sourcesSection = ({ memberName, connectionsAvailable }: CircleAgentInstruc
   ].join(" ");
 
 const citationSection = () =>
-  "When your answer relies on a conversation or a decision, cite it by writing its Reintersect permalink as a markdown link on the words it supports, like [the rollout plan](permalink). Cite only what you actually read in this turn. Never invent or guess a link.";
+  "When your answer relies on a conversation, a decision or a call, cite it by writing its Reintersect permalink as a markdown link on the words it supports, like [the rollout plan](permalink). Cite only what you actually read in this turn. Never invent or guess a link.";
+
+const callReadSection = () =>
+  "When someone asks about a call in this conversation, or what was said or agreed on one, list the calls with GetCalls, open one with GetCall for its summary, what it agreed and its action items, and read what people said with ReadCallTranscript or ReadCallChat. Quote only what the transcript says.";
+
+const scheduleSection = ({ memberName, connectionsAvailable }: CircleAgentInstructionsOptions) =>
+  [
+    `When ${memberName} asks you to set up a call or a meeting in this conversation, schedule it with ScheduleCall, with ${memberName} as the organizer.`,
+    ...when(
+      connectionsAvailable,
+      "A request to put an event on a calendar in a connected app is a connected-app change, not a call here.",
+    ),
+    `Work out the day and time in ${memberName}'s time zone from the time given in the message. Invite members of this circle by their mention or their name. Invite someone outside Reintersect only by an email address someone wrote out in full, and never guess or complete one.`,
+    `If the day, the time or who to invite is unclear, do not call ScheduleCall. Reply with the exact day, time and time zone you would book and who you would invite, and ask ${memberName} to confirm. Once the request is clear, or ${memberName} confirms, call ScheduleCall and then end with Reply.`,
+    "ScheduleCall answers with the resolved local time. Your Reply says the call is scheduled, with that day, time and time zone and who is invited. The call is created as your reply posts, with the call card under it, and if it cannot be created the reply says so instead.",
+  ].join(" ");
 
 const writesConnections = ({ mode, connectionsAvailable }: CircleAgentInstructionsOptions) =>
   connectionsAvailable && mode !== "checkBack";
@@ -70,7 +85,7 @@ const runSection = (options: CircleAgentInstructionsOptions) =>
   ].join(" ");
 
 const decisionSection = ({ memberName }: CircleAgentInstructionsOptions) =>
-  `Call StartDecision when ${memberName} asks you to decide or resolve the conversation, or to record a decision. Asking what was decided is a question, so answer it instead.`;
+  `Call StartDecision when ${memberName} asks you to decide or resolve the conversation, or to record a decision. Asking what was decided is a question, so answer it instead. What a call agreed is not a Decision; StartDecision records one, and only when ${memberName} asks for it.`;
 
 const memorySection = ({ memberName }: CircleAgentInstructionsOptions) =>
   `Call Remember or Forget only when ${memberName} asks for it in this message. You can only change this circle's memory. The memory you are shown is background and may be out of date, so prefer what the conversation says now.`;
@@ -134,6 +149,8 @@ export const circleAgentInstructions = (options: CircleAgentInstructionsOptions)
     answerSection(),
     emojiSection(options),
     citationSection(),
+    callReadSection(),
+    ...when(options.mode !== "checkBack", scheduleSection(options)),
     mentionSection(options),
     attachmentSection(),
     ...when(offers(options, "React"), reactSection(options)),

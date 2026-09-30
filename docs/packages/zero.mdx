@@ -44,7 +44,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`appStreams`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `files`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
+| `src/queries/` | `defineQueries` registry (`appStreams`, `callRecap`, `calls`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `files`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, and the agent message queue |
 | `src/queries/` | `defineQueries` registry (`appStreams`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `referenceContexts`, `replies`, `searches`, `teamBookmarks`, `videoAssets`, `videoMomentReactions`) |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
@@ -159,6 +159,119 @@ participant still hides the conversation. The desired historical-visibility poli
 follow-up work, not implemented by these scalar checks. See the
 [production benchmark and scalar proof](/architecture/zero#direct-message-page-benchmark-september-4-2026)
 and [member lifecycle policy](/architecture/zero#member-lifecycle-semantics).
+
+### Calls
+
+`queries.calls.forPost({ postId, teamId })` lists a conversation's non-cancelled calls, newest
+first, with participants (member and user), invites, and the creator. `queries.calls.byId({ callId })`
+returns one call with the same legs plus its `offRecordPeriods` (oldest first, for the recap's gap
+markers), and `queries.calls.forTeam({ teamId })` lists the circle's
+non-cancelled calls for the circle page's live pill and calls count. `forPost` and `forTeam` pin
+the circle with `hasAccessToTeam`, so their `team` scalar resolves to one row; `byId` has no team
+literal and keeps a plain `hasAccess` exists.
+`queries.calls.upcomingForMember({ nowMs, untilMs })` feeds the home "Upcoming" section: every
+`live` call plus `scheduled` calls whose `scheduledFor` falls in `[nowMs, untilMs]`, across the
+caller's workspace circles (plain `hasAccess`), with the post, the team, participants (member and
+user) and invites. Participant and invite rows carry `rsvp`, `rsvpAt` and `rsvpSource`. Callers
+quantize the window (the dashboard floors `nowMs` to the hour and looks back one hour) so the query
+key changes hourly rather than on every clock tick.
+`posts.thisPost` carries a `calls` leg filtered to `scheduled` and `live` with participants, and the
+conversation timeline shows `callStarted`, `callEnded` and `callMoved` events with a `call` leg (creator and
+participants). `CallParticipantSession`, `CallGuestCredential` and `CallListenSession` are
+excluded from Zero; the live transcript reaches the room over LiveKit data, not Zero.
+`CallTranscriptSegment`, `CallChatMessage` and `CallChatReaction` sync for the member recap through
+`queries.callRecap` (`src/queries/callRecap.ts`). Every query takes `callId` and `teamId`, requires
+the call to be `ended`, and scopes it with `hasAccessToTeam(ctx, teamId)` under a scalar `call`
+leg pinned by `callId`, so a wrong circle, another workspace, a disabled circle membership or a
+deactivated member reads nothing. `transcriptSegments({ callId, teamId, transcriptVersion, dir,
+limit, start, inclusive? })` pages one transcript version in spoken order, `startMs` then `seq` (cursor
+`{ id, startMs, seq }`; `paginate` takes several `orderBy` columns), and
+`transcriptSegment({ …, seq })` resolves a permalink row. `chatMessages({ callId, teamId, dir,
+limit, start, inclusive? })` pages the chat by `createdAt` (cursor `{ id, createdAt }`) with each
+message's `reactions`, and `chatMessage({ …, messageId })` resolves one. `citedSegments({ …, seqs
+})` (at most `CALL_RECAP_CITED_SEGMENTS_MAX` seqs) answers the summary chips' timestamps. Build
+pages with `getCallRecapTranscriptPageQuery` and `getCallRecapChatPageQuery`;
+`CALL_RECAP_TRANSCRIPT_PAGE_SIZE` is 100 and `CALL_RECAP_CHAT_PAGE_SIZE` is 50.
+`queries.calls.reference({ callId })` backs the call reference card: one call in the caller's
+organization whose circle the caller can read (`hasAccess`), with its `post` and `team`. An empty
+result renders "Private call".
+`queries.calls.debrief({ callId })` (`src/queries/callDebrief.ts`, spread into the `calls` group)
+returns the call's `CallDebrief` row, the member-only layer memory adds to the recap, or nothing.
+It pins `callId` and the session's `organizationId` and requires the call's circle through a plain
+`hasAccess` exists, so a member outside the circle, another workspace, a disabled circle membership
+or a deactivated member reads nothing. Guests never read it. `debrief` is untyped JSON on the Zero
+side; decode it with `CallDebriefSchema` from `@reintersect/calls`.
+`queries.calls.debriefSources({ callId, teamId, memoryIds })` resolves the debrief's `mem_<id>`
+cites (pass the ids without the prefix, at most `CALL_DEBRIEF_SOURCES_MAX`, 50, which covers every
+candidate the worker can offer). It returns the circle memories of `teamId` among `memoryIds`,
+current or superseded but never forgotten, retired or retracted, to active members of that circle
+only (`hasAccessToTeam`, scalar), with a `provenance` leg holding the newest earlier source by
+`observedAt`: no agent conversation (`conversationId` set), no post or call outside the circle, and
+not the call itself, the same rule as the worker's debrief reads. The leg carries what
+`memorySourcePermalink` and `memorySourceLabel` need: `sourceKind`, `callSegmentSeq`,
+`callSegmentStartMs`, `externalRef`, `externalUrl`, `quote`, `post` with its `team`, `reply`, `call`
+with its `post` and `team`, and `connectorResource`. A memory with no such source comes back
+without `provenance`; render its line without a link. There is no `codingSession` leg (circle
+memories are not written from coding sessions), so pass `codingSession: null` to the label.
+
+`mutators.calls.create` takes client-generated ids: `callId` and one `participantId` per entry in
+`invitees: { participantId, memberId }[]`. An instant call (`mode: "instant"`, `scheduledFor: null`,
+no invitations) is inserted as `scheduled` with no start time and becomes live on first join; a
+repeat start returns without inserting while the conversation has a live call or an unstarted
+instant call. A scheduled call needs a future `scheduledFor`, and each invitee must be an active
+member of the circle. The client inserts `shareToken` as the call id and `roomName` as
+`call_<id>`; the server override owns the real share token and the `inviteEmails` rows.
+`mutators.calls.cancel({ callId })` flips a `scheduled` call to `cancelled` for its creator or a
+circle owner or admin and fails with `CallNotScheduledError` otherwise. That write is only the
+optimistic view: the backend override cancels with a Prisma `updateMany` guarded by
+`status: "scheduled", startedAt: null`, so a join that commits first wins and the cancel fails.
+`mutators.calls.reschedule({ callId, eventId, scheduledFor, durationMinutes?, timeZone? })` moves a
+`scheduled` call that has a start time and no `startedAt`, for the same people as `cancel`; other
+calls fail with `CallNotScheduledError`, a plain member with `NotAllowedException` and a past start
+with `InvalidArgumentException`. When the start or length changes it writes them, the zone when
+given and `scheduleSequence + 1`, clears every participant's and invite's answer, and writes the
+`callMoved` conversation event under the caller's ULID `eventId` with its activity row. The override
+defers the emails, reminder, `call-moved` notification and `call_rescheduled`.
+
+`create` also takes an optional `title` (trimmed, at most `CALL_TITLE_MAX_LENGTH` = 120 characters;
+empty stores `null`). `mutators.calls.rename({ callId, title })` sets or clears it for the creator
+or a circle owner or admin while the call is scheduled, live or ended; a cancelled call fails with
+`NotAllowedException`. The server override captures `call_renamed` after commit.
+`mutators.calls.rsvp({ callId, response })` writes `rsvp`, `rsvpAt` and `rsvpSource: "app"` on the
+caller's own invited `CallParticipant` row (`invitedAt` set). It fails with `CallNotScheduledError`
+once the call is no longer scheduled and with `NotAllowedException` when the caller was not invited;
+the server override captures `call_rsvp_recorded` (`participant_kind: "member"`, `source: "app"`).
+`mutators.calls.invite({ callId, members, emails })` adds people to a `scheduled` or `live` call
+for any active member of its circle; other statuses fail with `NotAllowedException`. Ids are
+client-generated: `members: { participantId, memberId }[]` inserts a `kind: "member"`
+`CallParticipant` (`identity: member:<id>`, `invitedAt` now) for each member without a row, and
+`emails: { inviteId, email }[]` inserts a lowercased `CallInvite` (`invitedById` the caller) for
+each address not yet invited. Each list holds at most `CALL_INVITEES_MAX`, needs one entry in
+total, and must be unique; every member must belong to the circle. The server override treats
+the rows whose ids it can read back as new and defers the same deliveries `create` uses for
+invitees: `send-call-invite-email` per new invite, and a notification to the new members only
+(`call-scheduled` with `invitedMemberIds` for a scheduled call, `call-started` with
+`invitedMemberIds` for a live or unstarted instant call). It captures no analytics; the invite job
+owns `call_invite_sent`.
+`mutators.calls.shareRecap({ callId, token })` publishes an `ended` call's recap for any active
+member of its circle; other statuses fail with `NotAllowedException`. The client writes the
+caller-supplied cuid as a placeholder `recapShareToken` with `recapSharedAt` and
+`recapSharedById`, and does nothing when a link already exists, so every member sees and copies
+the same link. The server override swaps the placeholder for 32 random bytes in base64url and
+captures `call_recap_shared` after commit. `mutators.calls.unshareRecap({ callId })` clears all
+three columns for any circle member; its override captures `call_recap_unshared` only when a link
+existed.
+
+### Workspace call settings
+
+`Organization.callRecapEmailsToGuests` and `Organization.callConsistencyChecks` (both default
+off) sync on the organization row, so every member reads them through `queries.orgs.current()`.
+`mutators.org.setCallSetting({ setting, enabled })` (`src/mutations/org.ts`,
+`SetWorkspaceCallSettingArgsSchema`) writes one of them: `setting` is `recap_emails` or
+`consistency_checks`. Only an active workspace admin or owner passes the check; anyone else fails
+with `NotAllowedException`. The client effect returns `{ changed }`, and the backend override
+captures `workspace_calls_settings_changed { setting, enabled }` after commit only when the value
+changed.
 
 ### Conversation mention visibility
 
@@ -342,7 +455,9 @@ remain non-scalar. `executeConversationsChip` is the lighter `memberAgentConvers
 `posts.thisPost` and the circle feed queries, capped at `EXECUTE_CONVERSATIONS_CHIP_LIMIT` for the
 count chip; the origin chip in the conversation view resolves `initiatedFromPostId` through `posts.reference` via the mention chip. `mutators.ai.executePost` is the single-transaction start described in
 `/architecture/ai`; its optional `focusReplyId` records the reply a run was started from and is
-validated against the post inside the mutator.
+validated against the post inside the mutator. Its optional `call` (`ExecuteCallWindowSchema`,
+`{ callId, echoId, fromMs, toMs }`) is copied into the `execute` system event's `data` only when set;
+see [AI: Execute runs started from a call](/architecture/ai#execute-runs-started-from-a-call).
 
 ### New conversation suggestions
 
@@ -494,8 +609,8 @@ server for the other three.
 | Query | Returns |
 | --- | --- |
 | `profile({ scopeKind, teamId? })` | The one `agentMemoryScopeProfile` row for a `member`, `circle`, or `workspace` scope, or `undefined`. A circle needs its `teamId`; a missing one matches nothing. |
-| `entityFacts({ kind, id })` | Up to six current facts about a member or a circle for the mention hover cards. A circle serves its own decisions, work state and knowledge to its members. Your own card serves the member-scope facts about you; somebody else's card serves the circle-scope and workspace-scope facts you can already read that name them as their subject, the `knowledge` and `decision` rows a shared scope carries about them included, plus the facts they wrote themselves, so their private member scope never leaves it. |
-| `sinceLastLook({ afterMs, teamId })` | Current circle-scope decisions, profile, work state and commitments recorded after the member's last look, newest first, 30 at most, each with its newest provenance row. |
+| `entityFacts({ kind, id })` | Up to six current facts about a member or a circle for the mention hover cards. A circle serves its own decisions, work state and knowledge to its members. Your own card serves the member-scope facts about you; somebody else's card serves the circle-scope and workspace-scope facts you can already read that name them as their subject, the `knowledge` and `decision` rows a shared scope carries about them included, plus the facts they wrote themselves, so their private member scope never leaves it. Rows tagged `call_note` (a note left in a call) are left out of both cards, and a member card never serves a `counterpart_promise`, even to the member who marked it sent. |
+| `sinceLastLook({ afterMs, teamId })` | Current circle-scope decisions, profile, work state and commitments recorded after the member's last look, newest first, 30 at most, each with its newest provenance row and that row's `call` with the call's `post`. |
 | `circleCore({ teamId })` | The same kinds and shape without the time filter, for a member's first visit to a circle. |
 
 Settings and a circle's Memory tab show the narrated profile and nothing else, so there is no query
@@ -816,6 +931,15 @@ transaction in a process also runs Zero's server schema fetch, which takes about
 and Zero caches the schema only after a fetch succeeds. The worker's circle-agent writes failed
 with P2028 (expired transaction), and every retry failed the same way. The drizzle adapter sets no
 transaction timeout.
+
+The test harness runs on one PGlite instance with a single connection, and a PGlite query waits
+while any transaction is open. A server override that reads through `PrismaService` inside its Zero
+transaction therefore hangs under `runMutator` in tests, though production gives Prisma its own
+pool connection. Backend tests for those overrides use `runInServerTransaction` from
+`apps/backend/src/__test__/serverTransaction.ts`: it opens one Prisma interactive transaction, runs
+Zero's queries through that transaction's `$queryRawUnsafe`, and provides the transaction as
+`PrismaTransactionClientService`, so Zero and Prisma reads share it. It rolls back on failure and
+runs deferred effects only after a commit.
 
 ## Build and typecheck
 

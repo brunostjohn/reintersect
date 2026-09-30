@@ -38,10 +38,11 @@ worktree separate development and E2E instances and ports.
 | `entities` | The names agent memory knows, one document per name per scope, with a gloss, aliases and the names it is related to (`neighbours`, from current relation rows), so a query can resolve a name by typo, prefix, or meaning, and so `memories` can join through it. Server-side only; tenant tokens never grant it. |
 | `assets` | Images, PDFs, text files, and Word, Excel, and PowerPoint files by file name, caption, summary, OCR text, and extracted text. Its `assets-multimodal` embedder runs `voyage-multimodal-3.5` with a text fragment and an image fragment. Reachable only through the tenant token rule and agent search. |
 | `assetParts` | One document per page, sheet, slide, or section of a file, carrying its file's id as a plain `fileUploadId` string (no foreign-key hydration; parts are deleted by a `fileUploadId` filter) and the same readership fields (`teamId`, `ownerMemberId`, `sharedWithMembers`, `sharedWithCircles`). Searchable by part label, part text, and file name; its `assetParts-text` embedder runs `voyage-4-large` over the part label, file name, and text. The tenant token rule matches `assets`. |
-| `agentMessages` | One index over everything said in a workspace: agent turns, Conversation posts, and Conversation replies, so a single query reaches a fact wherever it was written. Readership lives on the document in `memberIds` and `circleIds`. |
-| `agentConversations` | One document per agent conversation: its title, its opening user message, the same `memberIds` and `circleIds` readership, and its message document ids as a foreign key into `agentMessages`. Backs the mention popup's Agent tab, the search page's Agent conversations filter, and the search box on the all-conversations list. |
+| `agentMessages` | One index over everything said in agent chats and Conversations: agent turns, Conversation posts, and Conversation replies, so a single query reaches a fact wherever it was written. Readership lives on the document in `memberIds` and `circleIds`. Calls live in `calls`, never here. |
+| `agentConversations` | One document per agent conversation: its title, its opening user message, the same `memberIds` and `circleIds` readership, and its message document ids as a foreign key into `agentMessages`. Backs the mention popup's Agent tab, the palette's agent chats category, the search page's Agent conversations filter, and the search box on the all-conversations list. |
 | `links` | One document per workspace web record that someone shared: title, site, host, description, and a readable excerpt of the page, with `memberIds` and `circleIds` readership. Its `links-multimodal` embedder runs `voyage-multimodal-3.5` over a text fragment and the page's stored Open Graph image. Backs the palette's Links category and the `link` citations of the answer card. |
 | `slackMessages` | One document per imported Slack archive message (`SlackArchiveMessage`), keyed by the archive row id: channel, author, one-line text, and for a thread parent a `threadText` of the parent and its replies, scoped by `teamId`. Its `slackMessages-text` embedder runs `voyage-4-large` over the channel, author, and thread or message text. Rows in the palette's Everything results and `slackMessage` results of the `SearchReintersect` agent tool. |
+| `calls` | Everything said on an ended call, one document per moment: the call itself, each summary item, each window of a spoken turn, and each call chat message, readable only by the call's circle and written only behind the `calls` feature flag. Its `calls-text` embedder runs `voyage-4-large`. Backs the palette's Calls category and call rows in Everything, the agent's call search, live past-call echoes, and call citations in the search answer. |
 
 Run `pnpm stack exec -- pnpm --filter @reintersect/backend meili:setup` for local development so
 the command targets the current worktree's Meilisearch instance. The package command loads
@@ -55,7 +56,7 @@ API call; on Meilisearch Cloud, enable `multimodal` in the project UI as well. T
 declaring settings independently. The migration (`apps/backend/scripts/meiliMigrateScript.ts`) then populates `members`,
 `circles`, `posts`, `comments`, and `decisions`, including current decisions and the decision fields
 on post documents, through the canonical document builders and waits for every indexing task before
-it exits. `assets`, `memories`, `entities`, `agentMessages`, `agentConversations`, `links`, and `slackMessages` are filled by their
+it exits. `assets`, `memories`, `entities`, `agentMessages`, `agentConversations`, `links`, `slackMessages`, and `calls` are filled by their
 sync jobs and reindexes instead. The local and test containers use `getmeili/meilisearch:latest`;
 foreign-key hydration requires Meilisearch 1.39 or newer.
 
@@ -79,7 +80,7 @@ Changing a document builder can leave already indexed documents stale even when 
 
 Posts store member and circle IDs in `author` and `circle`; comments and decisions additionally store a post ID in `post`. Meilisearch hydrates those fields from the `members`, `circles`, and `posts` indices in search responses. Foreign keys are for hydration only, never for a search path: a joined search is capped at a small number of matches, so a common term would exceed it. Every attribute a query must match is stored on the document itself. That is why `decisionTitle` and `decisionDocumentText` stay duplicated onto the posts index instead of being reached through a decision join, and why the decisions index carries its own `title`, `summary`, and `context`. The duplication is deliberate: one job writes both copies from the same validated composition in one transaction, and Meilisearch is a rebuildable derived index, so the no-duplication rule that governs sources of truth does not apply here. The decision foreign key points from a decision to its conversation, which is the direction a decision-first result needs. Posts also store a search-only `authorName` because foreign-key hydration does not make related member fields full-text searchable. The corresponding stored-document and hydrated-result contracts are separate so indexing code cannot accidentally send nested related documents.
 
-Search tenant tokens are generated by `GetMeilisearchJWT` in `apps/backend/src/routes/member.ts`. They grant eleven rules, `agentConversations`, `agentMessages`, `assets`, `assetParts`, `circles`, `comments`, `decisions`, `links`, `members`, `posts`, and `slackMessages`, each scoped to the organization. Circle-owned documents (`posts`, `comments`, `decisions`, `slackMessages`) require a `teamId` in the member's active circles. An asset or asset part document is also readable by its `ownerMemberId`, by a member listed in `sharedWithMembers`, or through a circle in `sharedWithCircles`; Meilisearch matches array attributes by containment, so `sharedWithMembers = "<member>"` and `sharedWithCircles IN [...]` test membership. A link document is readable by a member listed in `memberIds` or through a circle in `circleIds`, the same shape as the agent messages rule. Tokens expire after three days and are cached for two days under `reintersect::{meilisearchTokens}::v<MEILISEARCH_SEARCH_RULES_VERSION>::{member.id}`; the version is 6 since `slackMessages` joined the rules. Bump `MEILISEARCH_SEARCH_RULES_VERSION` whenever the rule set changes, so cached tokens that lack the new rules are never served. Membership and circle-visibility changes best-effort invalidate affected cache entries so the next auth refresh issues rules for the member's current organization and circle access. Redis failures do not roll back the durable membership change; they are logged and reported to Sentry.
+Search tenant tokens are generated by `GetMeilisearchJWT` in `apps/backend/src/routes/member.ts`. They grant twelve rules, `agentConversations`, `agentMessages`, `assets`, `assetParts`, `calls`, `circles`, `comments`, `decisions`, `links`, `members`, `posts`, and `slackMessages`, each scoped to the organization. A call document is readable only through its circle, `circleIds IN [...]` over the member's active circles; tokens are minted for members alone, so a call guest never reads the index. Circle-owned documents (`posts`, `comments`, `decisions`, `slackMessages`) require a `teamId` in the member's active circles. An asset or asset part document is also readable by its `ownerMemberId`, by a member listed in `sharedWithMembers`, or through a circle in `sharedWithCircles`; Meilisearch matches array attributes by containment, so `sharedWithMembers = "<member>"` and `sharedWithCircles IN [...]` test membership. A link document is readable by a member listed in `memberIds` or through a circle in `circleIds`, the same shape as the agent messages rule. Tokens expire after three days and are cached for two days under `reintersect::{meilisearchTokens}::v<MEILISEARCH_SEARCH_RULES_VERSION>::{member.id}`; the version is 7 since `calls` joined the rules. Bump `MEILISEARCH_SEARCH_RULES_VERSION` whenever the rule set changes, so cached tokens that lack the new rules are never served. Membership and circle-visibility changes best-effort invalidate affected cache entries so the next auth refresh issues rules for the member's current organization and circle access. Redis failures do not roll back the durable membership change; they are logged and reported to Sentry.
 
 The cache is also what a new search rule waits on. A token minted before a deploy carries only the rules that existed when it was minted, so after adding an index to `GetMeilisearchJWT` a member's cached token does not grant that index for up to two days, or until a membership or circle-visibility change invalidates their entry. The browser surface behind the new rule does not work for that member until the token rolls over. `agentConversations` shipped this way; plan any further client-side index around the same window.
 
@@ -131,7 +132,7 @@ Deploying a change to these fields is an ordered gate: migrate first, then recon
 
 The index declares no foreign keys, so `meiliConfigure` creates and configures it from the registry in whatever position it occupies, with no ordering constraint against the indexes it ships beside. Its document builder, its incremental sync `SyncAgentConversationMessagesToMeilisearch`, and its nightly reindex `reindex-agent-messages-in-meilisearch` at `22:25` ship together. Every producer is gated per workspace on `agent-memory` and then `memoryExtras`, so a workspace without the extras keeps an empty slice of the index.
 
-`agentConversations` sits one level above it: the document id is the conversation id, `title` is the conversation title (`Untitled conversation` when it has none) and `summary` is the plain text of its opening user message, and those two are the only searchable attributes. `memberIds` is the owner plus every participant and shared member, `circleIds` is the circles the conversation is shared with, and both carry the same tenant rule as `agentMessages`: `orgId = "..." AND (memberIds = "..." OR circleIds IN [...])`. `messageIds` holds the `agent_<messageId>` document ids of the conversation's user and assistant messages and is the index's one foreign key, pointing at `agentMessages`. `messageCount`, `agentKind`, `purpose`, `createdAt`, and `updatedAt` are displayed, and the two timestamps are epoch seconds and the only sortable attributes. The embedder is `agentConversations-text` on `voyage-4-large`, framing the opening message with the title behind the same document retrieval prefix, capped at `truncatewords: 120` on `summary`.
+`agentConversations` sits one level above `agentMessages`: the document id is the conversation id, `title` is the conversation title (`Untitled conversation` when it has none) and `summary` is the plain text of its opening user message, and those two are the only searchable attributes. `memberIds` is the owner plus every participant and shared member, `circleIds` is the circles the conversation is shared with, and both carry the same tenant rule as `agentMessages`: `orgId = "..." AND (memberIds = "..." OR circleIds IN [...])`. `messageIds` holds the `agent_<messageId>` document ids of the conversation's user and assistant messages and is the index's one foreign key, pointing at `agentMessages`. `messageCount`, `agentKind`, `purpose`, `createdAt`, and `updatedAt` are displayed, and the two timestamps are epoch seconds and the only sortable attributes. The embedder is `agentConversations-text` on `voyage-4-large`, framing the opening message with the title behind the same document retrieval prefix, capped at `truncatewords: 120` on `summary`.
 
 Because it declares a foreign key, it must stay after `agentMessages` in the registry: `meiliCreateAndConfigureIndices.ts` walks the registry in order and the target index has to exist before the settings call names it. Foreign keys are still experimental, and setup enables them only under `APP_STAGE=local-dev`, so a managed environment needs the feature provisioned before this index is configured or the settings call is refused. `SyncAgentConversationMessagesToMeilisearch` writes the conversation document after it writes the messages, and deletes it when the conversation is gone, so the two indexes never drift. The `ai.conversationTitle` server mutator defers that same sync, which is how a rename reaches search. `ReindexAgentConversationsInMeilisearch` rebuilds the index; it is registered in `jobsList.ts`, in `scripts/rebuildSearchIndexes.ts`, and in `cronsList.ts` as the nightly run at `22:28`. Both producers run behind the same per-workspace `agent-memory` then `memoryExtras` gate as the messages index.
 
@@ -210,6 +211,85 @@ author, date, reply count, the conversation id when promoted, and the archive or
 
 Non-local dashboard post searches use the `posts-text` Voyage fragment embedder with a `0.5` semantic ratio. Post embeddings include the title, summary when present, the decision title when the conversation is resolved, and up to 200 words of plain-text content. A post embedding deliberately excludes `decisionDocumentText`: the `posts-text` indexing fragment carries only the title, summary, decision title, and truncated content, because the flattened decision record is unbounded and, even inside Voyage's 32k-token context, would dominate the conversation's own text in its vector and make a search for the original problem match a resolved post worse than an unresolved one. Keyword search over `decisionDocumentText` is unaffected because it remains a searchable attribute. Decision embeddings put the title first, then up to 250 words of summary, then up to 300 words of context when it is non-empty. Comment embeddings include up to 100 words of plain-text content. This keeps exact matching and semantic retrieval balanced for long, information-rich conversations. Dashboard multi-search requests also send the authenticated user ID in the `X-MS-USER-ID` header so Meilisearch Cloud can associate search analytics across sessions and devices.
 
+### Calls
+
+`calls` holds everything said on an ended call, one document per moment, so a person can find
+what anyone said out loud, wrote in the call chat, or what the summary recorded. It is its own
+index because its readership and gate differ from the agent indexes: a call document is readable
+only by the call's circle, and it is written behind the `calls` feature flag alone, never behind
+`agent-memory` or `memoryExtras`. Every document is a `CallsIndexDocument`
+(`packages/effect/src/types/meilisearch.ts`) with a `kind`:
+
+| `kind` | Document id | `text` | Also carries |
+| --- | --- | --- | --- |
+| `call` | `call_<callId>` | The call title, then the summary headline and overview, one per line; the title alone without a summary. | `createdAt` at the call start. |
+| `summary` | `callsum_<callId>_<summaryKind>_<index>` | One summary item: the headline with the overview, a next step, or a topic item, prefixed with the name of the person on it when the handle resolves. | `summaryKind`, `segmentSeq` of its first `s<seq>` cite, `createdAt` at the call start. |
+| `turn` | `callturn_<callId>_<firstSeq>`, plus `_p<part>` | A window of one speaker turn. | `speakerName`, `speakerMemberId`, `segmentSeq` (its first segment), `startMs` (call-relative), `createdAt` at the window's start. |
+| `chat` | `callchat_<messageId>`, plus `_p<part>` | A call chat message as readable text (`readableCallChat`). | `speakerName`, `speakerMemberId`, `messageId`, `createdAt` at the message time. |
+
+Every document also carries `orgId`, `circleIds: [teamId]`, `callId`, `postId`, `teamSlug` and
+`title` (the call's own title, else the conversation title), and a field that does not apply is
+`null`, never absent. `createdAt` is epoch milliseconds, unlike the epoch seconds of
+`agentMessages`. `speakerName` is the member's display name or the guest's name through
+`displayNameForParticipant` ("Guest" when a guest left none) and is `null` only for the listener;
+`speakerMemberId` is set only when a member spoke or wrote. The filterable attributes are `orgId`,
+`circleIds`, `kind`, `callId`, `postId`, `speakerMemberId`, `summaryKind` and `createdAt`,
+`createdAt` is the one sortable attribute, `text`, `speakerName` and `title` are searchable in that
+order, and `circleIds` is never displayed. The `calls-text` indexing fragment says whether the text
+was said on the call, written in its chat, taken from its summary or describes the call, names the
+call and the speaker, and keeps `truncatewords: 150` of `text`.
+
+`chunkCallText` (`callTextChunks.ts`) cuts a turn longer than 100 words into consecutive windows
+that start at a segment boundary where one fits, packing whole segments while they fit in 100
+words and splitting a single longer segment into numbered parts; every window after the first
+repeats the last 12 words of the one before, so a phrase across a cut still matches a keyword
+query, and the embedder's truncation never drops words. A window's id and `segmentSeq` name its
+first segment, with `_p<part>` when it starts inside a segment, and a turn of 100 words or fewer
+keeps the whole-turn id and its text as written. A chat message runs through the same rule as one
+source. Turns are the summarised transcript version's segments grouped by
+`groupTranscriptSegments` and run through `safeMessageText`.
+
+`SyncCallTranscriptToMeilisearch` (`sync-call-transcript-to-meilisearch`, payload
+`{ callId, transcriptVersion }`, concurrency 1) writes a call's documents. `recordCallSummary`
+schedules it once a summary is stored, and `maybeSummarizeCall` and `SummarizeCall` schedule it
+when they skip a call with no transcript, all through
+`SearchSyncScheduler.scheduleCallTranscriptSync`, deduplicated per call. An `ended` call is
+indexable when its processing is `ready` (the call, its summary items, its summarised turns and its
+chat) or `skipped` (no transcript, so the call and its chat): `INDEXABLE_CALL_WHERE` in
+`callTranscriptDocuments.ts`. The job skips a stale version or a call still processing, checks the
+workspace's `calls` flag (`callsEnabled` in `apps/background-jobs/src/calls/flag.ts`), adds every
+document `buildCallDocuments` builds, deletes the call's other documents by `callId` so a
+re-summarised call loses the items it no longer has, and captures `call_transcript_indexed`. It
+deletes every document of a call that is gone or cancelled, and `SyncPostToMeilisearch` deletes a
+removed conversation's call documents by `postId`. Call chat can only be posted while the call is
+live and has no edit or delete path, so the sync after the call ends covers every message.
+`ReindexCallsInMeilisearch` (`reindex-calls-in-meilisearch`) rebuilds the index 20 calls a page
+behind the same flag, deletes any document whose call no longer builds its id, runs nightly at
+`22:33`, and is part of `search:rebuild`.
+
+The worker reads the index through `searchCalls` (`packages/effect/src/services/callsSearch.ts`),
+a hybrid query under `orgId = "..." AND circleIds IN [...]` that keeps each call's best moment.
+The agent's `SearchConversations` uses it for `kind: "call"` and merges it by score with
+`agentMessages` when no kind is given, live echoes use it for earlier calls in the circle, and the
+search answer adds up to four call citations. `SearchReintersect`'s `call` kind queries `calls`
+with no `distinct` and groups a page's hits under their call
+(`services/reintersectSearch/callResults.ts`): up to three moments per call, one per line and best
+first, `[s<seq>] <speaker>: …` for a turn, `Chat, <author>: …` for a chat message, and
+`[s<seq>] Agreed: …` (or `Summary`, `Next step`, `Note`, `Question`, `Figure`, `Claim`, `Concern`,
+`Idea`, `Lesson`, `Update`, `Quote`) for a summary item, cropped at 40 words each. The `call`
+document only speaks for its call (`Summary: …`) when nothing said on it matched. `ReadConversation`
+opens a call as its whole turns and chat merged by time (`ai/tools/callWindow.ts`).
+
+A call hit links to the member recap through `callHitPermalink`: a turn opens
+`?pane=transcript&segment=<seq>`, a chat message `?pane=chat&message=<messageId>`, a summary item
+the summary at `?segment=<first cite>`, and the call document the summary, each with
+`source=citation`.
+
+After a change to the index settings or to what a call document holds, run `meili:setup`, which
+creates `calls` from the registry, and then `search:rebuild`. The rebuild fills `calls`, and the
+orphan sweeps of `agentMessages` and `agentConversations` drop the call documents that older
+builds wrote there.
+
 ## Dashboard navigation and keyboard ownership
 
 The dashboard consumes these indices through the Cmd+K palette (`$lib/components/palette`); see
@@ -220,7 +300,19 @@ categories query `assetParts` beside `assets` (text cropped to 40 words, match p
 `label`) and the cropped part text as the snippet, then keeps one row per file: the best-ranked hit
 fixes the position and the part, an `assets` hit for the same file supplies caption and thumbnail,
 and the score is the higher of the two. `FileRow` prefixes the context line with the part (`p. 3`,
-`Slide 4`, `Sheet Budget`, `§ Pricing`), and a pick navigates to the asset hash. Picks are recorded with
+`Slide 4`, `Sheet Budget`, `§ Pricing`), and a pick navigates to the asset hash.
+
+Everything and Calls also query `calls` behind the `calls` flag alone: the search runs on `text`
+alone at federation weight 0.9 in keyword or hybrid mode like the other indexes, and retrieves the
+id, `kind`, `callId`, `postId`, `teamSlug`, `title`, `text`, `createdAt`, `speakerName`,
+`summaryKind`, `segmentSeq` and `messageId`. Everything adds `distinct: "callId"`, so a call
+contributes its best moment; Calls keeps every match. `toCallHit` (`$lib/search/callHits.ts`)
+decodes a `call` document into a call row and any other kind into a `callTurn` result whose
+`moment` is a turn (segment and speaker), a chat message (message id and author) or a summary item
+(kind and cited segment), and drops a document missing what its row needs. A pick opens the recap
+at the turn's segment, in the chat at the message (`pane=chat&message=<id>`,
+`callRecapMessageHref`), or at the segment a summary item
+cites, falling back to the summary. Picks are recorded with
 `searches.create({ surface: "palette" })`. The server mutator checks the picked target inside the
 Zero transaction before inserting: a file must be `Uploaded` in the caller's workspace and be the
 caller's own unattached upload or sit on a post, reply, or agent chat the caller can read; a
@@ -246,11 +338,12 @@ chip.
 | --- | --- |
 | `SyncCircleToMeilisearch` | Upserts one circle, or removes the circle and its descendants after deletion. |
 | `SyncCommentToMeilisearch` | Upserts the current comment projection and its `reply_` agent message document, or deletes both when the row is gone. |
-| `SyncPostToMeilisearch` | Upserts one post and its `post_` agent message document, or removes the post, its comments, and every agent message document of that conversation after deletion. |
+| `SyncPostToMeilisearch` | Upserts one post and its `post_` agent message document, or removes the post, its comments, every agent message document of that conversation, and its call documents after deletion. |
 | `SyncPostDecisionToMeilisearch` | Upserts the current decision for a post and removes superseded decision documents for that post. |
 | `SyncUserMembersToMeilisearch` | Reconciles the user's membership documents. |
 | `SyncMemoryToMeilisearch` | Upserts the current memory projection or deletes the document when the row is gone. |
 | `SyncAgentConversationMessagesToMeilisearch` | Upserts every person and agent message of one agent conversation and removes the documents that conversation no longer owns, or deletes them all by `conversationId` once the conversation is gone. Then upserts the conversation's own `agentConversations` document, or deletes it once the conversation is gone. |
+| `SyncCallTranscriptToMeilisearch` | Upserts the call document, summary items, transcript turn windows and chat of one ended call (processing `ready` or `skipped`) into `calls` behind the `calls` flag and removes the call's other documents, so a re-summarised call loses the items it no longer has; deletes them all when the call is gone or cancelled. |
 | `ReindexCirclesInMeilisearch` | Rebuilds the circles index and deletes orphaned documents. |
 | `ReindexCommentsInMeilisearch` | Rebuilds the comments index and deletes orphaned documents. |
 | `ReindexMembersInMeilisearch` | Rebuilds the members index and deletes orphaned documents. |
@@ -259,6 +352,7 @@ chip.
 | `ReindexMemoriesInMeilisearch` | Rebuilds the memories index and deletes orphaned documents. |
 | `ReindexEntitiesInMeilisearch` | Rebuilds the entities index from every current memory's entity rows and deletes documents whose name no longer has a current memory. |
 | `ReindexAgentMessagesInMeilisearch` | Rebuilds the agent messages index from agent conversation events, then posts, then replies, and deletes orphaned documents. |
+| `ReindexCallsInMeilisearch` | Rebuilds the calls index from every indexable call in a workspace with the `calls` flag, and deletes any document whose call no longer builds its id. Nightly at `22:33` and in `scripts/rebuildSearchIndexes.ts`. |
 | `ReindexAssetsInMeilisearch` | Rebuilds the assets index, schedules derivation for files without a current derivative, then rebuilds the asset parts index; both sweeps delete orphaned documents. |
 | `SyncLinkToMeilisearch` | Upserts one workspace web record's `links` document, or deletes it once no readable occurrence shares the link, the crawl failed, or the record is gone. |
 | `ReindexLinksInMeilisearch` | Rebuilds the links index from every indexable web record and deletes orphaned documents. Also in `scripts/rebuildSearchIndexes.ts`. |

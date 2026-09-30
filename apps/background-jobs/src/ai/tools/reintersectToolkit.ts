@@ -7,6 +7,8 @@ import { FindInAsset, FindInAssetLive } from "./findInAsset";
 import { FindInLink, FindInLinkLive } from "./findInLink";
 import { FindPeople, FindPeopleLive } from "./findPeople";
 import { Forget, ForgetLive } from "./forget";
+import { GetCall, GetCallLive } from "./getCall";
+import { GetCalls, GetCallsLive } from "./getCalls";
 import { GetCircles, GetCirclesLive } from "./getCircles";
 import { GetComponentDetails, GetComponentDetailsLive } from "./getComponentDetails";
 import { GetConversation, GetConversationLive } from "./getConversation";
@@ -17,6 +19,8 @@ import { ListEmojis, ListEmojisLive } from "./listEmojis";
 import { LookupEmoji, LookupEmojiLive } from "./lookupEmoji";
 import { MarkTodoDone, MarkTodoDoneLive } from "./markTodoDone";
 import { PromoteMemory, PromoteMemoryLive } from "./promoteMemory";
+import { ReadCallChat, ReadCallChatLive } from "./readCallChat";
+import { ReadCallTranscript, ReadCallTranscriptLive } from "./readCallTranscript";
 import { ReadConversation, ReadConversationLive } from "./readConversation";
 import { Remember, RememberLive } from "./remember";
 import { RenderAssetPage, RenderAssetPageLive } from "./renderAssetPage";
@@ -62,6 +66,10 @@ export const AgentOnlyReintersectToolkit = Toolkit.make(
   SearchConversations,
   ReadConversation,
   FindPeople,
+  GetCalls,
+  GetCall,
+  ReadCallTranscript,
+  ReadCallChat,
 );
 
 export const MemoryToolkit = Toolkit.make(SearchMemories, ExploreRelations, Remember, Forget);
@@ -119,6 +127,10 @@ export const AgentOnlyReintersectToolkitLive = {
   SearchConversations: SearchConversationsLive,
   ReadConversation: ReadConversationLive,
   FindPeople: FindPeopleLive,
+  GetCalls: GetCallsLive,
+  GetCall: GetCallLive,
+  ReadCallTranscript: ReadCallTranscriptLive,
+  ReadCallChat: ReadCallChatLive,
 } satisfies Toolkit.HandlersFrom<(typeof AgentOnlyReintersectToolkit)["tools"]>;
 
 export const ExecuteToolkitLive = ExecuteToolkit.toLayer(

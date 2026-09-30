@@ -1,7 +1,12 @@
 import { DevTools, RateLimiter, Reactivity } from "@effect/experimental";
 import { FetchHttpClient } from "@effect/platform";
 import { BunFileSystem } from "@effect/platform-bun";
-import { BackgroundJobs, Notifications } from "@reintersect/background-jobs";
+import {
+  BackgroundJobs,
+  CallSchedulerLive,
+  CallSideEffectsLive,
+  Notifications,
+} from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import {
   AnalyticsService,
@@ -10,6 +15,7 @@ import {
   DrizzleClientLive,
   DrizzleLive,
   IntegrationsLive,
+  LiveKit,
   LivePrismaLayer,
   Loops,
   MarketingService,
@@ -67,6 +73,7 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   RecentActivity.Default.pipe(Layer.provide(RedisClientService.Default)),
   WaitTokens.Default.pipe(Layer.provide(RedisClientService.Default)),
   Resend.Default,
+  LiveKit.Default,
   DrizzleLive.pipe(Layer.provide(DrizzleClientLive.pipe(Layer.provide(Reactivity.layer)))),
   SentryLayer,
   AnalyticsService.Default.pipe(Layer.provideMerge(PosthogService.Default)),
@@ -95,9 +102,15 @@ export const MainLiveUnmemoized = Layer.mergeAll(
   ConnectorResourcesLayer,
 );
 
+const CallSideEffectsLayer = CallSideEffectsLive.pipe(
+  Layer.provideMerge(CallSchedulerLive),
+  Layer.provide(Layer.mergeAll(BackgroundJobs.Default, Notifications.Default)),
+);
+
 const RuntimeLive = MainLiveUnmemoized.pipe(
   Layer.merge(BackgroundJobs.Default),
   Layer.merge(Notifications.Default),
+  Layer.merge(CallSideEffectsLayer),
   Layer.provide(Layer.scope),
 );
 
@@ -111,7 +124,11 @@ type ExtractLayers<T> = T extends Layer.Layer<infer U, infer V, infer W> ? U : n
 export type LayersProvidedByMainLiveUnmemoized = ExtractLayers<typeof MainLiveUnmemoized>;
 
 export const MainLive = Layer.memoize(
-  MainLiveUnmemoized.pipe(Layer.merge(BackgroundJobs.Default), Layer.merge(Notifications.Default)),
+  MainLiveUnmemoized.pipe(
+    Layer.merge(BackgroundJobs.Default),
+    Layer.merge(Notifications.Default),
+    Layer.merge(CallSideEffectsLayer),
+  ),
 );
 
 type ExtractLayersFromEffect<T> = T extends Effect.Effect<infer U, infer V, infer W> ? U : never;

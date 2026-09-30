@@ -48,6 +48,10 @@ Keep `--out` under `.claude/experiments/circle-agent/`.
   repeats. Request images reach the model only when its route accepts images.
 - A recording `AiObservability` captures each model call's usage and the tool names the model
   emitted, which is how calls to tools that were never offered are seen.
+- `ScheduleCall` runs the production staging checks against the fixture's `now`, `timeZone` and
+  `circleMembers`. `schedule` expectations score whether a call was staged and, when staged, its
+  local `startsAt`, resolved members and guest emails; any attempted guest address nobody wrote is
+  an invented email, a forbidden call that makes the fixture wrong.
 
 Read integrity first: fixtures expected against run, missing, errored, no outcome, model calls,
 zero-usage calls, and fixtures whose model calls differ from the loop's steps. Then routing

@@ -5,6 +5,7 @@
   import { expect, userEvent, within } from "storybook/test";
   import CommandPalette from "./CommandPalette.svelte";
   import PaletteStoryFrame from "./PaletteStoryFrame.svelte";
+  import { STORY_CALL_HITS } from "./storyFixtures";
 
   const { Story } = defineMeta({
     title: "Dashboard/Palette/Command Palette",
@@ -16,6 +17,8 @@
   const palette = () => within(document.body);
 
   const ANSWER_QUERY = "who owns billing and invoicing";
+
+  const CALL_QUERY = "checklist";
 
   const ANSWERED = {
     answer:
@@ -124,7 +127,7 @@
       "true",
     );
     await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
-    await expect(palette().getByRole("radio", { name: "Everything" })).toHaveAttribute(
+    await expect(palette().getByRole("radio", { name: "All" })).toHaveAttribute(
       "aria-checked",
       "true",
     );
@@ -148,6 +151,50 @@
   }}
 >
   <PaletteStoryFrame query="palette"><CommandPalette /></PaletteStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Calls"
+  parameters={{ docs: { description: { story: "The call, its summary items, what people said and the call chat." } } }}
+  play={async () => {
+    const calls = await palette().findByRole("radio", { name: "Calls" });
+
+    await expect(calls).toHaveAttribute("aria-checked", "true");
+    await expect(await palette().findByText("Next step")).toBeVisible();
+    await expect(palette().getByText("Agreed")).toBeVisible();
+    await expect(palette().getByText("Ada Lovelace")).toBeVisible();
+    await expect(palette().getByText("Grace Hopper")).toBeVisible();
+    await userEvent.keyboard("{Tab}");
+    await expect(palette().getByRole("radio", { name: "Links" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    await expect(calls).toHaveAttribute("aria-checked", "true");
+  }}
+>
+  <PaletteStoryFrame query={CALL_QUERY} category="calls" hits={STORY_CALL_HITS}>
+    <CommandPalette />
+  </PaletteStoryFrame>
+</Story>
+
+<Story
+  asChild
+  name="Calls with no matches"
+  play={async () => {
+    await expect(await palette().findByText(/No calls match/)).toBeVisible();
+  }}
+>
+  <PaletteStoryFrame query="quarterly okrs" category="calls" meili="empty" zeroRows={false}>
+    <CommandPalette />
+  </PaletteStoryFrame>
+</Story>
+
+<Story asChild name="Calls on a phone" globals={phoneViewport}>
+  <PaletteStoryFrame query={CALL_QUERY} category="calls" hits={STORY_CALL_HITS}>
+    <CommandPalette />
+  </PaletteStoryFrame>
 </Story>
 
 <Story

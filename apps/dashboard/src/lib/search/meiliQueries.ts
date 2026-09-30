@@ -2,6 +2,7 @@ import type {
   AgentConversationsIndexDocument,
   AssetPartsIndexDocument,
   AssetsIndexDocument,
+  CallsIndexDocument,
   LinksIndexDocument,
   MeiliIndexName,
   SlackMessagesIndexDocument,
@@ -21,6 +22,7 @@ export interface BuildPaletteQueriesOptions {
   mode: MeiliSearchMode;
   localRuntime: boolean;
   memoryExtras: boolean;
+  callsEnabled: boolean;
 }
 
 export interface BuildMentionQueriesOptions {
@@ -47,7 +49,10 @@ type HiddenAgentConversationField =
   | "memberIds"
   | "circleIds"
   | "messageIds"
-  | "createdAt";
+  | "postId"
+  | "teamSlug";
+
+type HiddenCallField = "orgId" | "circleIds" | "speakerMemberId" | "startMs";
 
 type HiddenLinkField =
   | "orgId"
@@ -73,6 +78,8 @@ export const MENTION_RANKING_SCORE_THRESHOLD = 0.2;
 const ACTIVE_MEMBERS_FILTER = "deactivated = false";
 const MEMBER_FEDERATION_WEIGHT = 1.2;
 const REPLY_FEDERATION_WEIGHT = 0.9;
+const CALL_FEDERATION_WEIGHT = 0.9;
+const ONE_MOMENT_PER_CALL = { distinct: "callId" } as const;
 const SLACK_MESSAGE_FEDERATION_WEIGHT = 0.8;
 const PERSON_MENTION_FEDERATION_WEIGHT = 2;
 const HYBRID_SEMANTIC_RATIO = 0.5;
@@ -139,7 +146,26 @@ const RETRIEVED_AGENT_CONVERSATION_FIELDS: Record.ReadonlyRecord<
   purpose: true,
   messageCount: true,
   updatedAt: true,
+  createdAt: true,
   ownerMemberId: true,
+};
+
+const RETRIEVED_CALL_FIELDS: Record.ReadonlyRecord<
+  Exclude<keyof CallsIndexDocument, HiddenCallField>,
+  true
+> = {
+  id: true,
+  kind: true,
+  callId: true,
+  postId: true,
+  teamSlug: true,
+  title: true,
+  text: true,
+  createdAt: true,
+  speakerName: true,
+  summaryKind: true,
+  segmentSeq: true,
+  messageId: true,
 };
 
 const RETRIEVED_LINK_FIELDS: Record.ReadonlyRecord<
@@ -216,6 +242,12 @@ const PALETTE_INDEX_OPTIONS: Record.ReadonlyRecord<PaletteIndex, PaletteIndexOpt
     cropLength: SNIPPET_CROP_LENGTH,
     showMatchesPosition: true,
   },
+  calls: {
+    attributesToSearchOn: ["text"],
+    attributesToRetrieve: Record.keys(RETRIEVED_CALL_FIELDS),
+    showMatchesPosition: true,
+    federationOptions: { weight: CALL_FEDERATION_WEIGHT },
+  },
   links: {
     attributesToRetrieve: Record.keys(RETRIEVED_LINK_FIELDS),
     attributesToCrop: ["description", "excerpt"],
@@ -249,14 +281,16 @@ export const buildPaletteQueries = ({
   mode,
   localRuntime,
   memoryExtras,
+  callsEnabled,
 }: BuildPaletteQueriesOptions) =>
-  paletteIndexesFor(category, { memoryExtras }).map(
+  paletteIndexesFor(category, { memoryExtras, callsEnabled }).map(
     (index): MultiSearchQueryWithFederation => ({
       indexUid: index,
       q: query,
       showRankingScore: true,
       rankingScoreThreshold: PALETTE_RANKING_SCORE_THRESHOLD,
       ...PALETTE_INDEX_OPTIONS[index],
+      ...(index === "calls" && category === "everything" && ONE_MOMENT_PER_CALL),
       ...(!localRuntime && {
         hybrid: {
           embedder: EMBEDDER_NAME_BY_INDEX[index],

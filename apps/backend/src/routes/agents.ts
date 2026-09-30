@@ -61,6 +61,16 @@ const PROVENANCE_LINK_SELECT = {
   conversation: { select: { id: true, title: true } },
   post: { select: { id: true, team: { select: { slug: true } } } },
   reply: { select: { id: true, repliesToId: true } },
+  callTranscriptVersion: true,
+  callSegmentSeq: true,
+  callSegmentStartMs: true,
+  call: {
+    select: {
+      id: true,
+      title: true,
+      post: { select: { id: true, aiGeneratedTitle: true, team: { select: { slug: true } } } },
+    },
+  },
 } as const;
 
 const readableProvenance = (subject: MemorySubject) => ({
@@ -68,9 +78,10 @@ const readableProvenance = (subject: MemorySubject) => ({
   orderBy: { createdAt: "desc" as const },
   where: {
     OR: [
-      { conversationId: null, postId: null },
+      { conversationId: null, postId: null, callId: null },
       { conversation: agentConversationAccessibleBy(subject) },
       { post: { team: teamAccessibleBy(subject) } },
+      { call: { team: teamAccessibleBy(subject) } },
     ],
   },
   select: PROVENANCE_LINK_SELECT,

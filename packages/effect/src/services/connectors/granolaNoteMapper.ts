@@ -8,7 +8,7 @@ import {
   meetingUrl,
   nonEmpty,
 } from "#services/workspaceIntegrations/adapters/granola/note";
-import { appUrl } from "#utils/appUrl";
+import { appUrl, shareUrl } from "#utils/appUrl";
 import { connectorAuthor, optionalField } from "./authors";
 import { connectorBodyLinks, connectorComment } from "./comments";
 
@@ -128,6 +128,7 @@ export const mapGranolaNote = ({ eventId, eventType, note, transcript }: Granola
     updatedAt: note.updated_at,
     reintersectLinks: extractReintersectLinks({
       origin: appUrl,
+      shareOrigin: shareUrl,
       texts: [body, ...Array.map(turns, ({ text }) => text)],
     }),
     bodyLinks: connectorBodyLinks([body]),

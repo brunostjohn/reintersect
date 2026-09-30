@@ -70,6 +70,7 @@ const MEMBER_USERS = 'SELECT "userId" FROM member WHERE "organizationId" = $1';
 const TEAMS = 'SELECT id FROM "Team" WHERE "orgId" = $1';
 const APP_STREAMS = `SELECT id FROM "AppStream" WHERE "teamId" IN (${TEAMS})`;
 const POSTS = `SELECT id FROM "TeamMessageBoardPost" WHERE "teamId" IN (${TEAMS})`;
+const CALLS = `SELECT id FROM "Call" WHERE "teamId" IN (${TEAMS})`;
 const COMMENTS = `SELECT id FROM "TeamMessageBoardPostComment" WHERE "postId" IN (${POSTS})`;
 const DECISIONS = `SELECT id FROM "TeamMessageBoardPostDecision" WHERE "postId" IN (${POSTS})`;
 const POLLS = `SELECT id FROM "Poll" WHERE "postId" IN (${POSTS})`;
@@ -121,6 +122,7 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "MemberAgentConversationCodingCommandEnvironment",
   "MemberAgentConversationCodingCommandOutputChunk",
   "FileUploadDerivative",
+  "CallGuestCredential",
   "fileUploadParts",
   "WebPage",
   "WebPageContent",
@@ -129,6 +131,7 @@ export const EXCLUDED_TABLES: ReadonlySet<string> = new Set([
   "VideoAssetTranscriptCue",
   "SlackImportPrivate",
   "SlackImportPersonContact",
+  "CallCounterpartContact",
   "SlackImportExportPart",
   "SlackImportFile",
   "SlackImportBookmark",
@@ -209,10 +212,22 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
     where: `"runId" IN (${DECISION_RUNS})`,
     overrides: { conversation: "NULL", composition: "NULL" },
   },
+  { table: "Call", where: `"teamId" IN (${TEAMS})` },
+  { table: "CallParticipant", where: `"callId" IN (${CALLS})` },
+  { table: "CallParticipantSession", where: `"callId" IN (${CALLS})` },
+  { table: "CallInvite", where: `"callId" IN (${CALLS})` },
+  { table: "CallChatMessage", where: `"callId" IN (${CALLS})` },
+  { table: "CallChatReaction", where: `"callId" IN (${CALLS})` },
+  { table: "CallListenSession", where: `"callId" IN (${CALLS})` },
+  { table: "CallTranscriptSegment", where: `"callId" IN (${CALLS})` },
+  { table: "CallOffRecordPeriod", where: `"callId" IN (${CALLS})` },
+  { table: "CallDebrief", where: `"callId" IN (${CALLS})` },
+  { table: "CallCounterpart", where: `"teamId" IN (${TEAMS})` },
   { table: "PostDraft", where: `"memberId" IN (${MEMBERS})` },
   { table: "ConnectorResource", where: ORGANIZATION_OWNED, overrides: { webPageId: "NULL" } },
   { table: "TeamMessageBoardPostDecisionResource", where: ORGANIZATION_OWNED },
   { table: "PostResource", where: ORGANIZATION_OWNED },
+  { table: "TeamMessageBoardPostDecisionResource", where: `"decisionId" IN (${DECISIONS})` },
   { table: "PostLink", where: ORGANIZATION_OWNED },
   { table: "PostReplyHint", where: ORGANIZATION_OWNED },
   { table: "ReferenceOccurrence", where: ORGANIZATION_OWNED },

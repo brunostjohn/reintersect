@@ -165,6 +165,7 @@ const StubsLayer = Layer.mergeAll(
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
+    scheduleCallTranscriptSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
     scheduleLinkSync: () => Effect.void,
@@ -184,6 +185,8 @@ const StubsLayer = Layer.mergeAll(
     scheduleMemoryReinforcement: () => Effect.void,
     scheduleCodingSessionExtraction: () => Effect.void,
     scheduleDerivedPostLinks: () => Effect.void,
+    scheduleCallExtraction: () => Effect.void,
+    scheduleCallMirror: () => Effect.void,
     scheduleSlackImportMemory: () => Effect.void,
   }),
   MemoryRepositoryAccessAllowAll,

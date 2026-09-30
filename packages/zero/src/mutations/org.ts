@@ -1,7 +1,7 @@
 import type { SessionCtx } from "#helpers/types";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { ModelProviderSchema, ReasoningEffort } from "@reintersect/effect/schema";
-import { Array, Clock, Effect, Option, Order, pipe, Schema } from "effect";
+import { Array, Clock, Effect, Match, Option, Order, pipe, Schema } from "effect";
 import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import {
@@ -9,8 +9,18 @@ import {
   NoActionsOnYourselfException,
   NotAllowedException,
 } from "#effect/errors";
+import { isAdminOrOwner } from "#helpers/member";
 import { hasName } from "#helpers/user";
 import { lockMemberRow, lockTeamRow } from "#mutations/locking";
+
+const WorkspaceCallSettingSchema = Schema.Literal("recap_emails", "consistency_checks");
+
+export type WorkspaceCallSetting = typeof WorkspaceCallSettingSchema.Type;
+
+export const SetWorkspaceCallSettingArgsSchema = Schema.Struct({
+  setting: WorkspaceCallSettingSchema,
+  enabled: Schema.Boolean,
+});
 
 export const CircleAgentModelArgsSchema = Schema.Struct({
   provider: ModelProviderSchema,
@@ -197,6 +207,46 @@ export const orgClientMutators = {
         id: updatedMemberId,
         role,
       });
+    }),
+  ),
+  setCallSetting: defineEffectMutator(
+    SetWorkspaceCallSettingArgsSchema,
+    Effect.fn("org.setCallSetting.client")(function* ({ args: { setting, enabled }, ctx }) {
+      const tx = yield* TransactionService;
+      const now = yield* Clock.currentTimeMillis;
+
+      const organization = yield* tx
+        .run(
+          builder.organization
+            .where("id", "=", ctx.orgId)
+            .whereExists("members", isAdminOrOwner(ctx), { scalar: true })
+            .one(),
+        )
+        .pipe(
+          Effect.andThen(Option.fromNullable),
+          Effect.catchTag("NoSuchElementException", () =>
+            Effect.fail(
+              new NotAllowedException({
+                message: "Only workspace admins and owners can change call settings.",
+              }),
+            ),
+          ),
+        );
+      const { current, columns } = Match.value(setting).pipe(
+        Match.when("recap_emails", () => ({
+          current: organization.callRecapEmailsToGuests,
+          columns: { callRecapEmailsToGuests: enabled },
+        })),
+        Match.when("consistency_checks", () => ({
+          current: organization.callConsistencyChecks,
+          columns: { callConsistencyChecks: enabled },
+        })),
+        Match.exhaustive,
+      );
+
+      yield* tx.mutate.organization.update({ id: ctx.orgId, ...columns, updatedAt: now });
+
+      return { changed: current !== enabled };
     }),
   ),
   setCircleAgentModel: defineEffectMutator(

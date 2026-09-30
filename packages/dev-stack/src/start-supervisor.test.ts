@@ -3,7 +3,7 @@ import { BunContext } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Duration, Effect, Exit, Fiber, TestClock } from "effect";
 import { beforeEach, vi } from "vitest";
-import { createStackLease } from "#identity";
+import { createStackLease, sharedPort } from "#identity";
 import { restartStack, startStack } from "#start-supervisor";
 
 const mocks = vi.hoisted(() => ({
@@ -647,7 +647,12 @@ describe("explicit stack restart", () => {
 
       expect(mocks.reclaimPorts).toHaveBeenCalledWith({
         cwd: runtime.cwd,
-        ports: [lease.ports.dev.backend, lease.ports.dev.worker, lease.ports.dev.dashboard],
+        ports: [
+          lease.ports.dev.backend,
+          lease.ports.dev.worker,
+          lease.ports.dev.dashboard,
+          sharedPort(lease.ports.dev),
+        ],
       });
       expect(mocks.stopStack.mock.invocationCallOrder[0]).toBeLessThan(
         mocks.reclaimPorts.mock.invocationCallOrder[0] ?? 0,

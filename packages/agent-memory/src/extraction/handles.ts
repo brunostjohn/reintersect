@@ -5,6 +5,7 @@ import { Either, Match } from "effect";
 
 export const MEMORY_HANDLE_PREFIXES = {
   member: "m",
+  guest: "g",
   circle: "c",
   repository: "r",
   memory: "e",
@@ -23,6 +24,7 @@ export const scopeHandleKey = Match.type<MemoryScopeHandle>().pipe(
 export const createMemoryHandleRegistry = (source: MemoryExtractionSource) => {
   const registry = createHandleRegistry<MemoryHandleKind, MemoryHandleResolution>({
     member: { prefix: MEMORY_HANDLE_PREFIXES.member },
+    guest: { prefix: MEMORY_HANDLE_PREFIXES.guest },
     circle: { prefix: MEMORY_HANDLE_PREFIXES.circle },
     repository: { prefix: MEMORY_HANDLE_PREFIXES.repository },
     memory: { prefix: MEMORY_HANDLE_PREFIXES.memory },
@@ -32,7 +34,8 @@ export const createMemoryHandleRegistry = (source: MemoryExtractionSource) => {
     Either.getOrThrowWith(registry.registerExplicit({ kind, handle, value }), (error) => error);
 
   for (const person of source.people) {
-    register("member", person.handle, { kind: "member", person });
+    if (person.external === true) register("guest", person.handle, { kind: "guest", person });
+    else register("member", person.handle, { kind: "member", person });
   }
   for (const member of source.members) {
     register("member", member.handle, { kind: "member", person: { ...member, isOwner: false } });

@@ -105,18 +105,32 @@
     <DropdownContextMenu.Area
       disabled={isEditing}
       shouldOpen={shouldOpenRichContentContextMenu}
-      class={cn("pt-4", isEditing ? "pb-2" : "pb-4")}
+      class={cn(
+        "pt-4 [@container_reply_(max-width:479px)]:pt-2.5",
+        isEditing ? "pb-2" : "pb-4 [@container_reply_(max-width:479px)]:pb-2.5",
+      )}
     >
-      <div class="relative flex flex-col gap-2" {@attach hover.attachment}>
-        <div class="relative flex items-center gap-2 px-4">
+      <div
+        class="relative flex flex-col gap-2 [@container_reply_(max-width:479px)]:gap-1.5"
+        {@attach hover.attachment}
+      >
+        <div
+          class="relative flex items-center gap-2 px-4 [@container_reply_(max-width:479px)]:px-3"
+        >
           <ActorAvatar identity={author} sizes="24px" class="size-6" />
           <div class="flex min-w-0 flex-col gap-1">
             <div class="flex flex-wrap items-center gap-1.5">
-              <p class="text-sm font-medium leading-none">
+              <p
+                class="text-sm font-medium leading-none [@container_reply_(max-width:479px)]:text-[13px]"
+              >
                 <IdentityName name={author.name} />
               </p>
               <ActorChip identity={author} />
-              <Timestamp time={reply.createdAt} live={interactive.ready} />
+              <Timestamp
+                time={reply.createdAt}
+                live={interactive.ready}
+                class="[@container_reply_(max-width:479px)]:text-xs"
+              />
               {#if reply.editedAt}
                 <EditedTimestamp editedAt={reply.editedAt} live={interactive.ready} />
               {/if}
@@ -154,7 +168,7 @@
 
         {#if isEditing}
           <EditCommentEditor
-            class="mt-1 px-4"
+            class="mt-1 px-4 [@container_reply_(max-width:479px)]:px-3"
             commentId={reply.id}
             postId={reply.postId}
             originalContent={reply.content as JSONContent}
@@ -170,14 +184,19 @@
               imageColumn={REPLY_IMAGE_COLUMN}
               {@attach textReactions.anchors.attachment}
               {...textReactions.bodyAttributes}
-              class="mb-1 mt-1 px-4 text-base"
+              class="mb-1 mt-1 px-4 text-base [@container_reply_(max-width:479px)]:my-0.5 [@container_reply_(max-width:479px)]:px-3 [@container_reply_(max-width:479px)]:text-sm"
             />
             <TextReactionMarkers anchors={textReactions.anchors} />
           </div>
         {/if}
         {#if !isEditing}
           <ReplyHint postId={reply.postId} replyId={reply.id} />
-          <ReplyReactionList {reply} {teamId} live={interactive.ready} class="px-4" />
+          <ReplyReactionList
+            {reply}
+            {teamId}
+            live={interactive.ready}
+            class="px-4 [@container_reply_(max-width:479px)]:px-3"
+          />
         {/if}
       </div>
     </DropdownContextMenu.Area>

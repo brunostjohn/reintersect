@@ -117,6 +117,7 @@ const StubsLayer = Layer.mergeAll(
   Layer.succeed(SearchSyncScheduler, {
     scheduleAgentConversationMessagesSync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
+    scheduleCallTranscriptSync: () => Effect.void,
     scheduleLinkSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,

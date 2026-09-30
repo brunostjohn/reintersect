@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import type { AuthContext } from "$lib/components/authGuard/types";
+  import type { SearchCategory } from "$lib/search/types";
   import { setMentionAdapter } from "@reintersect/tiptap-svelte";
   import { Tooltip } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
@@ -28,7 +29,9 @@
   interface Props {
     children: Snippet;
     query?: string;
+    category?: SearchCategory;
     meili?: MeiliState;
+    hits?: readonly unknown[];
     zeroRows?: boolean;
     recents?: boolean;
     hasModel?: boolean;
@@ -37,7 +40,9 @@
   const {
     children,
     query = "",
+    category = "everything",
     meili = "populated",
+    hits = STORY_HITS,
     zeroRows = true,
     recents = true,
     hasModel = true,
@@ -124,7 +129,7 @@
 
     return Promise.resolve(
       Response.json({
-        hits: meili === "empty" ? [] : STORY_HITS,
+        hits: meili === "empty" ? [] : hits,
         processingTimeMs: 1,
         query,
       }),
@@ -143,7 +148,7 @@
     globalThis.fetch = Object.assign(storyFetch, { preconnect: originalFetch.preconnect });
 
     paletteState.open = true;
-    paletteState.setCategory("everything");
+    paletteState.setCategory(category);
     paletteState.query = query;
 
     return () => {

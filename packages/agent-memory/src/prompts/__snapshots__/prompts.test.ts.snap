@@ -1,5 +1,13 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`buildCallHeadlinePrompt > renders the approved headline prompt 1`] = `
+"The lines below are what people said on a live call in the last minute and a half, oldest first, one line per turn. Say what the room is talking about right now as one short phrase of at most sixty characters that starts in lower case, such as "on the pricing page now" or "planning the October launch". Name the topic, never a person, and never quote anyone. Reply with the phrase alone: no trailing period, no quotation marks and nothing else. When the lines carry no topic, such as greetings, small talk or someone checking their microphone, reply with exactly NO_HEADLINE.
+
+Lines:
+- So the pricing page needs a new tier.
+- Right, and the annual toggle."
+`;
+
 exports[`memoryExtractionInstructions > renders the approved instructions with personal extraction off 1`] = `
 "You maintain the long-term memory of Reintersect's agent.
 
@@ -9,9 +17,9 @@ A memory is ONE fact. Not a summary, not a paragraph, not a topic. One subject, 
 
 # INPUTS
 
-- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation, coding_session or connector.
+- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation, coding_session, connector or call_transcript.
 - currentDate is today. It is NOT the date of the messages. Never resolve anything against it.
-- people lists every person who wrote a message in this source, with a short handle. isOwner marks the person whose workspace chat this is; in a circle conversation no one is the owner.
+- people lists every person who wrote a message in this source, with a short handle. isOwner marks the person whose workspace chat this is; in a circle conversation no one is the owner. external marks a guest from outside the workspace: their handle starts with g, they have no member scope, and they are never an aboutMember.
 - members lists the other active people in this workspace, with the same kind of handle and their name and nothing else. Nobody in members wrote anything here, and a person is in people or in members, never in both. It is there so a memory can be about a person the messages name who never wrote in this source: use a members handle as aboutMember, as an entity's memberHandle, and as a clarification's newHolder or candidate. Never use one as a memory's scope, never cite one as the author or the speaker of anything, and never write a fact about someone the messages do not name.
 - circles lists every circle this source may write circle memories into. You may not write into any other circle. isPrimary marks the circle the source belongs to. circles[].bookmarks, when present, lists the links that circle keeps pinned, each with its name, href and folder: treat them as where that circle's documents, trackers and dashboards live, so a message pointing at one of them is about that place, and a memory about where something lives may cite the bookmark's href.
 - repositories lists every code repository this source may write repository memories into, with its owner/name. You may not write into any other repository.
@@ -347,9 +355,9 @@ A memory is ONE fact. Not a summary, not a paragraph, not a topic. One subject, 
 
 # INPUTS
 
-- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation, coding_session or connector.
+- mode.personalExtraction tells you whether personal memories are permitted in this source. mode.sourceKind is agent_chat, circle_conversation, coding_session, connector or call_transcript.
 - currentDate is today. It is NOT the date of the messages. Never resolve anything against it.
-- people lists every person who wrote a message in this source, with a short handle. isOwner marks the person whose workspace chat this is; in a circle conversation no one is the owner.
+- people lists every person who wrote a message in this source, with a short handle. isOwner marks the person whose workspace chat this is; in a circle conversation no one is the owner. external marks a guest from outside the workspace: their handle starts with g, they have no member scope, and they are never an aboutMember.
 - members lists the other active people in this workspace, with the same kind of handle and their name and nothing else. Nobody in members wrote anything here, and a person is in people or in members, never in both. It is there so a memory can be about a person the messages name who never wrote in this source: use a members handle as aboutMember, as an entity's memberHandle, and as a clarification's newHolder or candidate. Never use one as a memory's scope, never cite one as the author or the speaker of anything, and never write a fact about someone the messages do not name.
 - circles lists every circle this source may write circle memories into. You may not write into any other circle. isPrimary marks the circle the source belongs to. circles[].bookmarks, when present, lists the links that circle keeps pinned, each with its name, href and folder: treat them as where that circle's documents, trackers and dashboards live, so a message pointing at one of them is about that place, and a memory about where something lives may cite the bookmark's href.
 - repositories lists every code repository this source may write repository memories into, with its owner/name. You may not write into any other repository.

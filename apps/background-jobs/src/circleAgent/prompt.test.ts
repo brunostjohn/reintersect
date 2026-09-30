@@ -123,8 +123,30 @@ const expectHouseRules = (text: string) => {
 };
 
 describe("circleAgentInstructions", () => {
-  it("is prompt version 2", () => {
-    expect(CIRCLE_AGENT_PROMPT_VERSION).toBe("2");
+  it("is prompt version 4, which merged calls into the voice and emoji prompt", () => {
+    expect(CIRCLE_AGENT_PROMPT_VERSION).toBe("4");
+  });
+
+  it("says a call's agreements are not a Decision and StartDecision records one when asked", () => {
+    const instructions = circleAgentInstructions(ALL_ON);
+
+    expect(instructions).toContain("GetCall for its summary, what it agreed and its action items");
+    expect(instructions).toContain(
+      "What a call agreed is not a Decision; StartDecision records one, and only when Maya asks for it.",
+    );
+    expectHouseRules(instructions);
+  });
+
+  it("explains reading calls and scheduling one with confirmation when unclear", () => {
+    const instructions = circleAgentInstructions(ALL_ON);
+
+    expect(instructions).toContain("GetCalls");
+    expect(instructions).toContain("ReadCallTranscript");
+    expect(instructions).toContain("schedule it with ScheduleCall, with Maya as the organizer");
+    expect(instructions).toContain("never guess or complete one");
+    expect(instructions).toContain("do not call ScheduleCall");
+    expect(instructions).toContain("ask Maya to confirm");
+    expectHouseRules(instructions);
   });
 
   it("names the circle and the member and lists the offered outcome tools", () => {
@@ -210,6 +232,7 @@ describe("circleAgentInstructions", () => {
     expect(instructions).toContain("check back you promised Maya");
     expect(instructions).toContain("Reply or StayQuiet");
     expect(instructions).not.toContain("ScheduleCheckBack");
+    expect(instructions).not.toContain("ScheduleCall");
     expect(instructions).not.toContain("PinToCircle");
     expect(instructions).not.toContain("Remember");
     expect(instructions).not.toContain("StartRun");
@@ -233,6 +256,18 @@ describe("circleAgentInstructions", () => {
     expect(instructions).not.toContain("Remember");
     expect(instructions).not.toContain("Forget");
     expect(instructions).not.toContain("memory changes");
+    expectHouseRules(instructions);
+  });
+
+  it("leaves out decisions and the call agreement note when StartDecision is not offered", () => {
+    const instructions = circleAgentInstructions({
+      ...ALL_ON,
+      outcomeToolNames: ["Reply", "React", "StartRun"],
+    });
+
+    expect(instructions).not.toContain("StartDecision");
+    expect(instructions).not.toContain("What a call agreed is not a Decision");
+    expect(instructions).toContain("Reply, React or StartRun");
     expectHouseRules(instructions);
   });
 

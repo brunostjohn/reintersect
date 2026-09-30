@@ -1,7 +1,7 @@
 import type { ConnectorAuthor, ConnectorComment } from "#schema/connectorEvents";
 import { Array } from "effect";
 import { extractReintersectLinks } from "#schema/reintersectLinks";
-import { appUrl } from "#utils/appUrl";
+import { appUrl, shareUrl } from "#utils/appUrl";
 import { optionalField } from "./authors";
 
 export interface ConnectorCommentOptions {
@@ -21,7 +21,7 @@ export const connectorComment = ({
   createdAt,
   id,
 }: ConnectorCommentOptions): ConnectorComment => {
-  const links = extractReintersectLinks({ origin: appUrl, texts: [body] });
+  const links = extractReintersectLinks({ origin: appUrl, shareOrigin: shareUrl, texts: [body] });
 
   return {
     author,
@@ -34,4 +34,4 @@ export const connectorComment = ({
 };
 
 export const connectorBodyLinks = (texts: ReadonlyArray<string>) =>
-  extractReintersectLinks({ origin: appUrl, texts });
+  extractReintersectLinks({ origin: appUrl, shareOrigin: shareUrl, texts });

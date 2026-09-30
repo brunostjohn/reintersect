@@ -40,6 +40,12 @@ describe("jobsToConsume", () => {
     }
   });
 
+  it("keeps the call listener outside both kill switches", () => {
+    const consumableJobIds = Array.map(jobsToConsume(false, false), ({ id }) => id);
+
+    expect(consumableJobIds).toContain("listen-call");
+  });
+
   it("consumes every Slack import job whatever the processing switches say", () => {
     const consumableJobIds = Array.map(jobsToConsume(false, false), ({ id }) => id);
 

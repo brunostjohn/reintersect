@@ -8,10 +8,26 @@
   import PaletteRowStoryFrame from "./PaletteRowStoryFrame.svelte";
   import {
     STORY_ACTION,
+    STORY_AGENT_CALL_TURN,
     STORY_AGENT_CHAT,
     STORY_APP_POST,
     STORY_APP_REPLY,
     STORY_ASK,
+    STORY_CALL,
+    STORY_CALL_CHAT,
+    STORY_CALL_SUMMARY_AGREEMENT,
+    STORY_CALL_SUMMARY_CLAIM,
+    STORY_CALL_SUMMARY_CONCERN,
+    STORY_CALL_SUMMARY_FIGURE,
+    STORY_CALL_SUMMARY_IDEA,
+    STORY_CALL_SUMMARY_LESSON,
+    STORY_CALL_SUMMARY_NEXT_STEP,
+    STORY_CALL_SUMMARY_OVERVIEW,
+    STORY_CALL_SUMMARY_POINT,
+    STORY_CALL_SUMMARY_QUESTION,
+    STORY_CALL_SUMMARY_QUOTE,
+    STORY_CALL_SUMMARY_UPDATE,
+    STORY_CALL_TURN,
     STORY_CIRCLE,
     STORY_CIRCLE_SETTINGS_ACTION,
     STORY_DECIDED_POST,
@@ -20,6 +36,7 @@
     STORY_EXCERPT_FILE,
     STORY_IMAGE_FILE,
     STORY_LINK,
+    STORY_MEANING_CALL_TURN,
     STORY_MEMBER,
     STORY_PAGE_ACTION,
     STORY_PAGE_MATCH_FILE,
@@ -31,6 +48,7 @@
     STORY_SETTINGS_ACTION,
     STORY_SHEET_MATCH_FILE,
     STORY_SLACK_MESSAGE,
+    STORY_UNPLACED_CALL,
   } from "./storyFixtures";
 
   const { Story } = defineMeta({
@@ -178,6 +196,114 @@
 <Story asChild name="Agent chat">
   <PaletteRowStoryFrame>
     <PaletteResultRow result={STORY_AGENT_CHAT} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call without its circle or date">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_UNPLACED_CALL} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call transcript turn">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_TURN} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call transcript turn by the agent">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_AGENT_CALL_TURN} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call transcript turn matched by meaning">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_MEANING_CALL_TURN} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call chat message">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_CHAT} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call summary overview">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_SUMMARY_OVERVIEW} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call summary next step">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_SUMMARY_NEXT_STEP} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call summary note">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_SUMMARY_POINT} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call summary agreement">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_SUMMARY_AGREEMENT} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call summary question">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_SUMMARY_QUESTION} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call summary figure">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_SUMMARY_FIGURE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call summary claim">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_SUMMARY_CLAIM} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call summary concern">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_SUMMARY_CONCERN} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call summary idea">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_SUMMARY_IDEA} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call summary lesson">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_SUMMARY_LESSON} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call summary update">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_SUMMARY_UPDATE} {onSelect} />
+  </PaletteRowStoryFrame>
+</Story>
+
+<Story asChild name="Call summary quote">
+  <PaletteRowStoryFrame>
+    <PaletteResultRow result={STORY_CALL_SUMMARY_QUOTE} {onSelect} />
   </PaletteRowStoryFrame>
 </Story>
 

@@ -7,7 +7,7 @@ import {
   MemoryEntityTypeSchema,
 } from "#schema/entity";
 import { MemoryKindSchema } from "#schema/kind";
-import { MEMORY_TEXT_MAX_CHARS, MemoryTagSchema } from "#schema/memory";
+import { ExtractedMemoryTagSchema, MEMORY_TEXT_MAX_CHARS } from "#schema/memory";
 import { MemorySalienceSchema } from "#schema/salience";
 import { MemoryDateSchema } from "./literalSchemas";
 
@@ -75,7 +75,7 @@ export const MemoryWireSchema = Schema.Struct({
   dueOn: Schema.propertySignature(Schema.NullOr(MemoryDateSchema)).annotations({
     description: "YYYY-MM-DD due date of a commitment or work_state, else null",
   }),
-  tag: Schema.NullOr(MemoryTagSchema),
+  tag: Schema.NullOr(ExtractedMemoryTagSchema),
   operation: MemoryOperationWireSchema,
   supersedes: Schema.NullOr(HandleWireSchema),
   sources: Schema.Array(MemorySourceWireSchema).pipe(

@@ -11,7 +11,9 @@ import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { Array, Effect, Exit, Layer, Option, Ref } from "effect";
 import { AddJobError } from "#exports/errors/index";
+import { AgentCallNotScheduledError } from "./callTypes";
 import {
+  CALL_NOT_SCHEDULED_REPLY,
   CHAT_HANDOFF_LINE,
   CHAT_POINTER_LINE,
   CHAT_REQUESTED_LINE,
@@ -35,6 +37,18 @@ const CHAT_CONVERSATION_ID = "chat_conversation_1";
 const MOVED_CHAT_ID = "chat_conversation_0";
 const THREAD_ROOT_ID = "thread_root_1";
 const THREAD_BRIEF = "Maya and Theo are picking the EU freeze window.";
+const CALL_ID = "ck0callstagedforatest01";
+const CALL_URL = `http://localhost:5173/circles/billing/conversation/post_1/call/${CALL_ID}`;
+const STAGED_CALL = {
+  callId: CALL_ID,
+  title: null,
+  scheduledFor: Date.parse("2026-09-30T14:00:00.000Z"),
+  durationMinutes: 30,
+  timeZone: "Europe/Dublin",
+  invitees: [{ participantId: "ck0participantforatest1", memberId: "member_2" }],
+  inviteEmails: [],
+};
+const SCHEDULED_TEXT = "Scheduled for Wednesday 30 September at 15:00 Irish time with Theo.";
 const DECISION_RUN_ID = "decision_run_1";
 const REQUEST = "Draft the incident timeline from this thread";
 const ANSWER = "Theo owns the rollback plan.";
@@ -57,7 +71,8 @@ type WriteCall =
       readonly brief: string;
       readonly request: string;
       readonly answer: string;
-    };
+    }
+  | { readonly method: "scheduleCall"; readonly callId: string };
 
 type WriteError<K extends keyof CircleAgentWritesService> = Effect.Effect.Error<
   ReturnType<CircleAgentWritesService[K]>
@@ -69,6 +84,7 @@ interface WriteFailures {
   readonly startDecision?: WriteError<"startDecision">;
   readonly react?: WriteError<"react">;
   readonly startChat?: WriteError<"startChat">;
+  readonly scheduleCall?: WriteError<"scheduleCall">;
 }
 
 const failWith = <E>(error: E | undefined) =>
@@ -101,6 +117,11 @@ const writesStub = (calls: Ref.Ref<ReadonlyArray<WriteCall>>, failures: WriteFai
         calls,
         Array.append<WriteCall>({ method: "startChat", threadRootId, brief, request, answer }),
       ).pipe(Effect.andThen(failWith(failures.startChat))),
+    scheduleCall: ({ call }) =>
+      Ref.update(
+        calls,
+        Array.append<WriteCall>({ method: "scheduleCall", callId: call.callId }),
+      ).pipe(Effect.andThen(failWith(failures.scheduleCall)), Effect.as(CALL_URL)),
   });
 
 const prismaStub = Layer.succeed(PrismaService, {
@@ -234,6 +255,79 @@ const expectTurn = (options: RunOptions, expected: Expected) =>
 const runBlock = { kind: "run", id: RUN_CONVERSATION_ID };
 const decisionBlock = { kind: "decision", id: DECISION_RUN_ID };
 const reply = (choice: Choice) => CircleAgentTurnEnding.Chose({ choice });
+
+const referenceBlocks = (content: Option.Option<JSONContent>) =>
+  Option.match(content, {
+    onNone: () => [],
+    onSome: (document) =>
+      Array.filter(document.content ?? [], (node) => node.type === "referenceBlock"),
+  });
+
+describe("carryOutTurn when the model staged a call", () => {
+  it.effect("schedules the call, then posts the message with the call card under it", () =>
+    Effect.gen(function* () {
+      const run = yield* carryOut({
+        ending: reply(
+          CircleAgentChoice.ScheduleCall({ message: SCHEDULED_TEXT, call: STAGED_CALL }),
+        ),
+      });
+
+      expect(run.exit).toEqual(Exit.succeed({ outcome: "call", failureReason: Option.none() }));
+      expect(run.methods).toEqual(["scheduleCall", "postReply"]);
+      expect(Option.getOrNull(run.posted)?.texts[0]).toBe(SCHEDULED_TEXT);
+      expect(referenceBlocks(run.content)).toEqual([
+        {
+          type: "referenceBlock",
+          attrs: expect.objectContaining({
+            provider: "reintersect",
+            identifier: `call:${CALL_ID}`,
+          }),
+        },
+      ]);
+    }),
+  );
+
+  it.effect("says it could not schedule the call instead of posting the message", () =>
+    Effect.gen(function* () {
+      const run = yield* carryOut({
+        ending: reply(
+          CircleAgentChoice.ScheduleCall({ message: SCHEDULED_TEXT, call: STAGED_CALL }),
+        ),
+        failures: {
+          scheduleCall: new AgentCallNotScheduledError({ postId: "post_1", callId: CALL_ID }),
+        },
+      });
+
+      expect(run.exit).toEqual(
+        Exit.succeed({ outcome: "failed", failureReason: Option.some("write_failed") }),
+      );
+      expect(run.methods).toEqual(["scheduleCall", "postReply"]);
+      expect(Option.getOrNull(run.posted)).toEqual({
+        texts: [CALL_NOT_SCHEDULED_REPLY],
+        block: null,
+      });
+      expect(referenceBlocks(run.content)).toEqual([]);
+    }),
+  );
+
+  it.effect("reports a lost circle when the member can no longer reach the conversation", () =>
+    Effect.gen(function* () {
+      const run = yield* carryOut({
+        ending: reply(
+          CircleAgentChoice.ScheduleCall({ message: SCHEDULED_TEXT, call: STAGED_CALL }),
+        ),
+        failures: {
+          scheduleCall: new AgentWriteAccessLostError({ postId: "post_1", memberId: "member_1" }),
+        },
+      });
+
+      expect(run.exit).toEqual(
+        Exit.succeed({ outcome: "failed", failureReason: Option.some("access_lost") }),
+      );
+      expect(run.methods).toEqual(["scheduleCall"]);
+    }),
+  );
+});
 
 describe("carryOutTurn when the model chose", () => {
   it.effect("Reply posts the message", () =>

@@ -7,6 +7,7 @@
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
+  import { useCallsFlag } from "$lib/components/calls/useCallsFlag.svelte";
   import { useSlackImportFlag } from "$lib/components/slackImport/useSlackImportFlag.svelte";
   import {
     getSettingsNavigation,
@@ -34,6 +35,7 @@
   );
 
   const slackImportFlag = useSlackImportFlag();
+  const callsFlag = useCallsFlag();
 
   const settingsGroups = $derived(
     getSettingsNavigation({
@@ -43,6 +45,7 @@
       pendingInvitesCount,
       hasAgentsFeatureFlag: agentsFlag.flagValue,
       hasSlackImportFeatureFlag: slackImportFlag.flagValue,
+      hasCallsFeatureFlag: callsFlag.flagValue,
       agentsLabel: agentNoun.titlePlural,
     }),
   );

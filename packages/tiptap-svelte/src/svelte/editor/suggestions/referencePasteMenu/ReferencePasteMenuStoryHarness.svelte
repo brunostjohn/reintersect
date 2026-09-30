@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { ReferenceDisplay } from "@reintersect/tiptap/isomorphic";
   import type { ReferenceStoryMode } from "#svelte/nodes/externalReference/referenceStoryFixtures.ts";
   import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
   import { setContext, untrack } from "svelte";
@@ -18,9 +19,10 @@
   interface Props {
     mode: ReferenceStoryMode | "unresolved";
     sheet?: boolean;
+    preferred?: ReferenceDisplay;
   }
 
-  const { mode, sheet = false }: Props = $props();
+  const { mode, sheet = false, preferred }: Props = $props();
 
   const attrs = {
     provider: "web",
@@ -52,7 +54,7 @@
   {#if sheet}
     <ReferencePasteSheet attrs={menuAttrs} {onChoose} {onDismiss} />
   {:else}
-    <ReferencePasteMenu attrs={menuAttrs} {onChoose} {onDismiss} />
+    <ReferencePasteMenu attrs={menuAttrs} {preferred} {onChoose} {onDismiss} />
   {/if}
   <p role="status" class="text-sm text-muted-foreground">{outcome || "Nothing chosen yet"}</p>
 </div>

@@ -1,6 +1,12 @@
-import { BackgroundJobs, CreateTeamDeleteKey } from "@reintersect/background-jobs";
+import {
+  BackgroundJobs,
+  CreateTeamDeleteKey,
+  invalidatePublicRecaps,
+} from "@reintersect/background-jobs";
+import { TransactionService } from "@reintersect/effect/clientServices";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import { builder } from "@reintersect/zero";
 import { Array, Clock, Effect } from "effect";
 import { scheduleCircleSync } from "#meilisearchSync";
 
@@ -9,6 +15,7 @@ interface TeamDeleteSideEffectsArgs {
   teamId: string;
   userId: string;
   orgId: string;
+  publicCallIds: ReadonlyArray<string>;
 }
 
 interface CircleAccessRevocation {
@@ -33,11 +40,27 @@ export const scheduleCircleAccessRevoked = Effect.fn("scheduleCircleAccessRevoke
   );
 });
 
+export const publicTeamCallIds = Effect.fn("publicTeamCallIds")(function* (teamId: string) {
+  const tx = yield* TransactionService;
+
+  const calls = yield* tx.run(
+    builder.call.where("teamId", "=", teamId).where(({ cmp, exists, or }) =>
+      or(
+        cmp("status", "=", "ended"),
+        exists("invites", (invites) => invites.where("tokenHash", "IS NOT", null)),
+      ),
+    ),
+  );
+
+  return Array.map(calls, ({ id }) => id);
+});
+
 export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function* ({
   memberId,
   teamId,
   userId,
   orgId,
+  publicCallIds,
 }: TeamDeleteSideEffectsArgs) {
   const analytics = yield* AnalyticsService;
   const schedule = yield* BackgroundJobs;
@@ -57,4 +80,5 @@ export const teamDeleteSideEffects = Effect.fn("teamDeleteSideEffects")(function
       target_circle_id: teamId,
     }),
   );
+  yield* defer(invalidatePublicRecaps({ callIds: publicCallIds }));
 });

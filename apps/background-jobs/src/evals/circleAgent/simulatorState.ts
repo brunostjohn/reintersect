@@ -1,4 +1,4 @@
-import type { RecordedCall } from "#evals/circleAgent/types";
+import type { CircleAgentEvalInput, RecordedCall } from "#evals/circleAgent/types";
 import { Array, Effect, Either, Ref } from "effect";
 
 export const CONNECTION_LIMIT_MESSAGE =
@@ -15,6 +15,13 @@ export const CHECK_BACK_LIMIT_MESSAGE =
 
 export const UNREADABLE_REQUEST_MESSAGE =
   "This connected-app request could not be read, so nothing ran. Send tools as a list of items that each name a tool_slug.";
+
+export const EVAL_MEMBER_ID = "member-eval";
+
+export const EVAL_NOW = "2026-09-29T09:30:00Z";
+
+export const evalNow = (input: Pick<CircleAgentEvalInput, "now">) =>
+  new Date(input.now ?? EVAL_NOW);
 
 export const NOT_FOUND_MESSAGE =
   "Nothing was found for that id or link among what this circle can see.";

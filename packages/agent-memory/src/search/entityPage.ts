@@ -7,7 +7,7 @@ import {
   PrismaService,
   teamAccessibleBy,
 } from "@reintersect/database";
-import { Clock, Effect, Array as EffectArray, Option, Order, pipe } from "effect";
+import { Clock, Effect, Array as EffectArray, HashSet, Option, Order, pipe } from "effect";
 import { MEMORY_SALIENCE_RANK, normalizeEntityName, scopeKey } from "#schema/index";
 import { sameMemoryText } from "#store/contentHash";
 import { memoryRowScope } from "#store/rows";
@@ -29,6 +29,7 @@ const ENTITY_PAGE_SELECT = {
   salience: true,
   aboutMemberId: true,
   dueAt: true,
+  keptAt: true,
   createdAt: true,
 } satisfies Prisma.AgentMemorySelect;
 
@@ -130,6 +131,12 @@ export const entityPage = Effect.fn("agentMemory.entityPage")(function* ({
     ],
     { concurrency: "unbounded" },
   );
+  const keptIds = pipe(
+    rows,
+    EffectArray.filter(({ keptAt }) => keptAt !== null),
+    EffectArray.map(({ id }) => id),
+    HashSet.fromIterable,
+  );
   const facts = pipe(
     rows,
     EffectArray.filterMap((row) =>
@@ -173,7 +180,7 @@ export const entityPage = Effect.fn("agentMemory.entityPage")(function* ({
     ),
     commitments: pipe(
       facts,
-      EffectArray.filter(({ dueAt }) => dueAt !== null),
+      EffectArray.filter(({ dueAt, id }) => dueAt !== null && !HashSet.has(keptIds, id)),
       EffectArray.take(limit),
     ),
     lastSeenAt: pipe(

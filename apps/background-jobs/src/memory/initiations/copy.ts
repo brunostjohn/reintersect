@@ -7,6 +7,7 @@ export const INITIATION_TITLES = {
   core_fact_expiring: "From your agent: something you told me is about to expire",
   work_fact_conflict: "From your agent: two work facts disagree",
   memory_clarification: "From your agent: who is handing this role over?",
+  call_note: "From your agent: a note someone left you in a call",
 } as const satisfies Record<AgentInitiationTrigger, string>;
 
 export const INITIATION_NOTIFICATION_BODIES = {
@@ -14,6 +15,7 @@ export const INITIATION_NOTIFICATION_BODIES = {
   core_fact_expiring: "something you told your agent is about to stop being true",
   work_fact_conflict: "two things the team recorded don't agree",
   memory_clarification: "your agent has a question about a handover",
+  call_note: "someone left you a note in a call",
 } as const satisfies Record<AgentInitiationTrigger, string>;
 
 export const CLARIFICATION_QUOTE_MAX_CHARS = 240;
@@ -130,6 +132,11 @@ interface OneFactOptions {
   readonly firstName: string;
 }
 
+interface NotesOptions {
+  readonly facts: Array.NonEmptyReadonlyArray<InitiationFact>;
+  readonly firstName: string;
+}
+
 interface TwoFactOptions {
   readonly firstName: string;
   readonly left: InitiationFact;
@@ -144,6 +151,13 @@ const expiringBody = ({ fact, firstName }: OneFactOptions) =>
 
 const conflictBody = ({ firstName, left, right }: TwoFactOptions) =>
   `Your agent opened this conversation for ${firstName}. Two things the team recorded don't agree: "${left.text}" (${left.date}) and "${right.text}" (${right.date}). Write the opener yourself: lay out the two versions in plain words, ask which one is right today, and stop there. Don't name who said what, don't mention memory, and don't say this was automatic.`;
+
+const quotedFact = ({ date, text }: InitiationFact) => `"${text}" (${date})`;
+
+const callNoteBody = ({ facts, firstName }: NotesOptions) =>
+  facts.length === 1
+    ? `Your agent opened this conversation for ${firstName}. Someone left them a note during a call: ${Array.join(Array.map(facts, quotedFact), "; ")}. Write the opener yourself: pass the note on in plain words, saying who left it, ask whether they need anything to act on it, and stop there. Don't mention memory and don't say this was automatic.`
+    : `Your agent opened this conversation for ${firstName}. People left them notes during calls: ${Array.join(Array.map(facts, quotedFact), "; ")}. Write the opener yourself: pass each note on in plain words, saying who left it, ask whether they need anything to act on them, and stop there. Don't mention memory and don't say this was automatic.`;
 
 export interface InitiationBodyOptions {
   readonly facts: ReadonlyArray<InitiationFact>;
@@ -166,5 +180,10 @@ export const initiationBody = ({ facts, firstName, trigger }: InitiationBodyOpti
       ),
     ),
     Match.when("memory_clarification", () => Option.none<string>()),
+    Match.when("call_note", () =>
+      Option.map(Option.liftPredicate(facts, Array.isNonEmptyReadonlyArray), (notes) =>
+        callNoteBody({ facts: notes, firstName }),
+      ),
+    ),
     Match.exhaustive,
   );

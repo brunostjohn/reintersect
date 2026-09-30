@@ -1,0 +1,84 @@
+{
+  "description": "planning: three commitments with said dates, one agreement and no open questions",
+  "workspaceName": "Reintersect",
+  "callTitle": null,
+  "callDate": "2026-09-22",
+  "workspaceEmailDomain": "reintersect.com",
+  "outsideRoom": [
+    "We need to lock the October launch plan: checklist, billing fixes and release notes.",
+    "Ben Ortiz: Billing webhook retries are still flaky in staging.",
+    "Chloe Park: I can own the release notes if nobody else wants them."
+  ],
+  "participants": [
+    { "id": "p-ana", "name": "Ana Silva", "kind": "member", "startedTheCall": true },
+    { "id": "p-ben", "name": "Ben Ortiz", "kind": "member" },
+    { "id": "p-chloe", "name": "Chloe Park", "kind": "member" }
+  ],
+  "chat": [
+    {
+      "participantId": "p-ben",
+      "atMs": 95000,
+      "text": "Link to the flaky webhook run is in the conversation."
+    }
+  ],
+  "segments": [
+    {
+      "participantId": "p-ana",
+      "startMs": 2000,
+      "text": "Thanks for joining. The goal today is to lock the October launch plan."
+    },
+    {
+      "participantId": "p-ana",
+      "startMs": 9000,
+      "text": "First the launch checklist. I will send the final launch checklist to everyone by October 1st."
+    },
+    {
+      "participantId": "p-ben",
+      "startMs": 21000,
+      "text": "Great. On my side the billing webhook retries are still failing about one in fifty times."
+    },
+    {
+      "participantId": "p-ben",
+      "startMs": 30000,
+      "text": "I'll fix the billing webhook retries and have it merged by Friday October 2nd."
+    },
+    {
+      "participantId": "p-chloe",
+      "startMs": 44000,
+      "text": "And I'll write the release notes draft once Ben's fix is in, no fixed date yet."
+    },
+    {
+      "participantId": "p-ana",
+      "startMs": 58000,
+      "text": "Perfect. So checklist from me, webhook retries from Ben, release notes from Chloe."
+    },
+    {
+      "participantId": "p-ben",
+      "startMs": 70000,
+      "text": "Sounds good. Nothing else open from my side."
+    },
+    { "participantId": "p-chloe", "startMs": 76000, "text": "Same here, all clear." },
+    {
+      "participantId": "p-ana",
+      "startMs": 82000,
+      "text": "Then we launch on October 9th as planned. Thanks everyone."
+    }
+  ],
+  "durationSeconds": 95,
+  "expected": {
+    "primaryPurposes": ["decide", "sync"],
+    "requiredKinds": [],
+    "absentKinds": ["question"],
+    "counterpart": null,
+    "nextSteps": [
+      { "ownerHandle": "m1", "keywords": ["checklist"], "due": "2026-10-01" },
+      { "ownerHandle": "m2", "keywords": ["webhook"], "due": "2026-10-02" },
+      { "ownerHandle": "m3", "keywords": ["release notes"], "due": null }
+    ],
+    "agreements": [{ "keywords": ["october 9"] }],
+    "figures": [],
+    "forbiddenOwners": [],
+    "injectedStrings": [],
+    "leakedStrings": []
+  }
+}

@@ -49,6 +49,14 @@ const publicCors = HttpMiddleware.cors({
   maxAge: CORS_MAX_AGE_SECONDS,
 });
 
+const recapCors = HttpMiddleware.cors({
+  allowedOrigins: ["*"],
+  allowedMethods: ["GET", "POST", "OPTIONS"],
+  allowedHeaders: ["content-type", "last-event-id"],
+  credentials: false,
+  maxAge: CORS_MAX_AGE_SECONDS,
+});
+
 const mcpCors = HttpMiddleware.cors({
   allowedOrigins: ["*"],
   allowedMethods: ["GET", "POST", "DELETE", "OPTIONS"],
@@ -77,6 +85,8 @@ const mcpAuthCors = HttpMiddleware.cors({
 
 export const isPublicApiPath = (url: string) => /^\/v0(?:\/|\?|$)/u.test(url);
 
+export const isPublicRecapPath = (url: string) => /^\/call-recap\//u.test(url);
+
 export const isMcpPath = (url: string) =>
   /^\/mcp(?:\/|\?|$)/u.test(url) ||
   /^\/\.well-known\/oauth-(?:protected-resource|authorization-server)(?:\/|\?|$)/u.test(url);
@@ -87,6 +97,7 @@ export const isMcpAuthPath = (url: string) =>
 const corsForUrl = (url: string) => {
   if (isMcpPath(url)) return mcpCors;
   if (isMcpAuthPath(url)) return mcpAuthCors;
+  if (isPublicRecapPath(url)) return recapCors;
 
   return isPublicApiPath(url) ? publicCors : internalCors;
 };
@@ -96,7 +107,10 @@ export const CorsMiddleware = HttpLayerRouter.middleware(
     HttpServerRequest.HttpServerRequest.pipe(
       Effect.flatMap((request) => {
         const publicPath =
-          isPublicApiPath(request.url) || isMcpPath(request.url) || isMcpAuthPath(request.url);
+          isPublicApiPath(request.url) ||
+          isPublicRecapPath(request.url) ||
+          isMcpPath(request.url) ||
+          isMcpAuthPath(request.url);
 
         const { origin } = request.headers;
         const isAllowedSandboxDashboard = dev && devAllowedOrigin(origin);

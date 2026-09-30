@@ -107,6 +107,29 @@ const seedTurn = Effect.gen(function* () {
 
 describe("recordCircleAgentTurnAnalytics", () => {
   it.effect(
+    "reports a turn that scheduled a call with the call outcome",
+    () =>
+      Effect.gen(function* () {
+        const captures = yield* Ref.make<ReadonlyArray<Capture>>([]);
+
+        const { turn } = yield* seedTurn;
+        const startedAt = yield* Clock.currentTimeMillis;
+
+        yield* recordCircleAgentTurnAnalytics({
+          turn,
+          circleId: "circle-1",
+          summary: { ...SUMMARY, outcome: "call" },
+          startedAt,
+        }).pipe(Effect.provide(analyticsStub(captures, false)));
+
+        const [completed] = yield* Ref.get(captures);
+
+        expect(completed?.properties).toMatchObject({ outcome: "call" });
+      }).pipe(Effect.provide(testLayer)),
+    TEST_TIMEOUT,
+  );
+
+  it.effect(
     "captures the turn once and each ledger row with ids derived from the rows",
     () =>
       Effect.gen(function* () {

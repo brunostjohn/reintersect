@@ -32,6 +32,11 @@ description: "Reference for @reintersect/tiptap exports, runtime boundaries, sha
 
 No entrypoint in this package may import Svelte, `@reintersect/ui`, `@reintersect/zero`, or `@reintersect/zero-svelte`; editor UI belongs in `@reintersect/tiptap-svelte`.
 
+`validateTiptapDocument` and the schemas built on it build each content type's ProseMirror schema
+on first use and keep it, so importing `isomorphic` or `isomorphic/validators` builds none. That
+keeps module evaluation cheap for pages that only decode JSON, and keeps the emoji extension's
+canvas support probe out of import time.
+
 ## JSON content helpers
 
 `@reintersect/tiptap/isomorphic` exports builders for the document shapes shared by fixtures,
@@ -180,15 +185,16 @@ A document containing a quote fails to parse under any schema that omits the nod
 | --- | --- |
 | `Quote` | The node factory. Block group, `content: "block+"`, isolating, defining, selectable, draggable. |
 | `QuoteAttrsSchema`, `QuoteAttrs`, `decodeQuoteAttrs` | `{ source, anchor }`, both required. |
-| `QuoteSourceSchema`, `QuoteSource`, `QUOTE_SOURCE_KINDS`, `QuoteSourceKindSchema`, `QuoteSourceKind` | `{ kind: "post" \| "reply", id }` or `{ kind: "video", id, timeMs, label }`. |
-| `QuoteConversationSourceSchema`, `QuoteVideoSourceSchema` and their types | The two members of the source union. |
+| `QuoteSourceSchema`, `QuoteSource`, `QUOTE_SOURCE_KINDS`, `QuoteSourceKindSchema`, `QuoteSourceKind` | `{ kind: "post" \| "reply", id }`, `{ kind: "video", id, timeMs, label }`, `{ kind: "call", id, postId, fromSeq, toSeq, startMs, spokenAt }`, or `{ kind: "callMessage", id, callId, postId, teamSlug, authorName, sentAt }`. |
+| `QuoteConversationSourceSchema`, `QuoteVideoSourceSchema`, `QuoteCallSourceSchema`, `QuoteCallMessageSourceSchema` and their types | Members of the source union. A call source spans at most `CALL_QUOTE_MAX_SEGMENT_SPAN` (60) segments, with `toSeq >= fromSeq`. |
 | `quoteNode({ source, anchor, content })` | Builds the JSON node. |
 | `makeVideoQuoteNode({ assetId, timeMs, label, text })` | A quote of one transcript line: a `video` source, an anchor of the text with empty context at `start: 0`, and one paragraph. |
+| `makeCallQuoteNode({ source, turns })`, `callQuoteTurns(quote)`, `isCallQuoteNode(node)`, `CallQuoteTurn` | A quote of speaker turns from a call transcript (`quote/call.ts`): one paragraph per turn, the name in bold followed by plain text `": <words>"` (`CALL_QUOTE_NAME_SEPARATOR`), and an anchor of the joined turn texts with empty context at `start: 0`. `callQuoteTurns` parses a node back into `{ name, text }` turns, or `None` for any other shape; the browser and the backend share both. |
 | `isQuoteNode(node)` | Type check used by emptiness and projection code. |
-| `quoteSourceHash(source)` | The conversation or reply permalink hash for the source, or the `?video=…&t=…` moment search for a video. |
+| `quoteSourceHash(source)` | The conversation or reply permalink hash for the source, the `?video=…&t=…` moment search for a video, the recap's chat pane at the message (`…/call/<callId>/summary?pane=chat&message=<id>`) for a call chat message, or `undefined` for a call, whose recap link needs the circle and is resolved by tiptap-svelte's `QuoteCallLinked`. |
 | `quoteAttrsToHtml`, `quoteAttrsFromHtml`, `quoteClipboardAttributes` | The `data-quote`, `data-quote-source`, and `data-quote-anchor` attributes; the latter two hold JSON. |
 | `QUOTE_CLIPBOARD_SELECTOR`, `isQuoteClipboardHtml` | The stamped clipboard root and the check that its attrs decode. |
-| `quoteCaption(attrs)` | `Quoting a post:`, `Quoting a reply:`, or `Quoting the video at m:ss:`, or `Quoting:` for undecodable attrs. |
+| `quoteCaption(attrs)` | `Quoting a post:`, `Quoting a reply:`, `Quoting the video at m:ss:`, `Quoting the call at m:ss:` (from `startMs`), or `Quoting:` for undecodable attrs. |
 | `quoteContentBlocks(nodes)` | The blocks a quote may hold: nested quotes, files, images, and their placeholders removed, empty paragraphs dropped. |
 | `getQuoteNodes(content)`, `getQuoteSources(...contents)` | Every quote node in a document, and their decoded sources deduplicated by kind and id. |
 
@@ -199,6 +205,23 @@ priority 60, so both win over the StarterKit blockquote: `blockquote[data-quote]
 post or reply body, accepted only when `isQuoteClipboardHtml` decodes its attrs. Every nested array
 in `renderHTML` passes an attrs object as its second element: `@tiptap/static-renderer` joins
 sibling child specs with commas when the attrs object is omitted.
+
+### Call clips
+
+`isomorphic/callClip` is the clipboard contract between a call recap and a composer. A
+`CallClip` (`CallClipSchema`) names its call by the member recap url (`source: app`) or the share
+page url (`source: share`), carries a non-empty `title`, the selected `text`, and a body: a
+`transcript` quote draft (segment range, `startMs`, turns and a nullable `spokenAt`), a `chat`
+selection (message id, author name, send time and a `TextAnchor` on the stored message), or `text`
+with an optional segment or message anchor.
+
+| Export | Use |
+| --- | --- |
+| `CALL_CLIP_ATTRIBUTE`, `encodeCallClip`, `decodeCallClip` | The `data-rei-call-clip` attribute and its JSON form. |
+| `callClipHtml(clip)` | The `text/html` flavour: a `data-rei-content` root with the marker, a blockquote of `callClipLines`, and a paragraph linking the title to `callClipHref`. |
+| `callClipAnchor(clip)`, `callClipHref(clip)`, `callClipLines(clip)` | The segment or message the clip lands on, the recap url anchored there (a share url stays bare: share links are summary only), and the quoted lines (`Name: words` per transcript turn). |
+| `callClipFallbackContent({ clip, support })` | The words as a blockquote (or paragraphs) and a link paragraph (or the bare address where the schema has no link mark). |
+| `callClipRichContent({ clip, identity, support })` | The call quote or call chat quote where the schema has quotes, otherwise the words and a call chip anchored to the moment; `None` where neither fits. A share clip's `spokenAt` comes from `identity.timelineOriginMs`. |
 
 Rules the rest of the package applies:
 
@@ -232,9 +255,31 @@ paragraph equals, after the same normalization, the text of a transcript cue tha
 read", "Quoted text must match the transcript at that moment"). Agents read the caption followed by
 an `<AssetRef time>` citation, and memory attributes the quote to the post or reply that holds the upload.
 
+A `call` source quotes speaker turns of a call: `id` is the call id, `postId` its conversation,
+`fromSeq` and `toSeq` the first and last transcript segment kept, `startMs` the first segment's
+start on the call timeline, and `spokenAt` the epoch time it was said. On the record builds one
+through `makeCallQuoteNode`, and so does quoting from a recap transcript. Only finals (`seq >= 0`)
+are quotable. The backend's `validateCallQuote` and the call chat's `validateCallChatQuotes` check
+it against the stored transcript; the rules are on
+[Calls: Quotes](/architecture/calls#quotes). Agents read the caption and the turns, and memory
+attributes a call quote to its conversation (`quoteAttribution.ts`, `postLinkReferences.ts`).
+
+A `callMessage` source quotes words of a call chat message into the conversation: `id` is the
+message, `callId`, `postId` and `teamSlug` place it, and `authorName` and `sentAt` (epoch
+milliseconds) are the author's display name and send time. `quoteSourceHash` links it to the recap
+with `?pane=chat&message=<id>`, and the caption reads `Quoting <authorName> in the call chat:`. `validateQuotes`
+checks it like a reply through `loadCallMessageQuoteContent`
+(`apps/backend/src/mutations/server/callMessageQuoteValidation.ts`), which requires the viewer to be
+an active member of the call's circle, the stored author name and `createdAt` to match the source,
+and the anchor to resolve in the stored chat body. The call chat itself refuses it.
+
+`isEmptyContent` (`contentHelpers.ts`) treats a document made only of quotes as empty, except
+`call` quotes: a reply that is only a call quote is content, while one that is only a `callMessage`
+quote, like any other quote kind, is empty.
+
 The worker's `bind-post-links` job reads `getQuoteSources` from a post and its replies and binds a
-`mention` post link to each quoted conversation (a quoted reply resolves to its post), which the
-post's Resources block lists under Mentions.
+`mention` post link to each quoted conversation (a quoted reply resolves to its post, a quoted call
+to its conversation), which the post's Resources block lists under Mentions.
 
 ## Code block infrastructure
 
@@ -271,8 +316,10 @@ is derived from the canonical URL and is never persisted in the document node.
 
 The attrs schema also takes `web` and `reintersect` providers. A web node's identifier is the
 normalized url and its label is the title, else the host and a shortened path; a Reintersect node's
-identifier is `post:<id>`, `decision:<id>`, or `agent:<id>` and its label is the title, else
-"Conversation", "Decision", or "Agent chat". The attrs round-trip through `classifyReferenceUrl`, so
+identifier is `post:<id>`, `decision:<id>`, `agent:<id>`, or `call:<id>` and its label is the
+title, else "Conversation", "Decision", "Agent chat", or "Call". A call url and its recap url
+(`…/call/<callId>` and `…/call/<callId>/summary`) both parse to `call:<callId>`, and the stored url
+drops the query string, so a `?segment=` deep link is not kept in the node. The attrs round-trip through `classifyReferenceUrl`, so
 a node can never claim to be a web page while pointing at a provider item. `parseReferenceUrl(url,
 { appOrigins })` is the paste path's one parser: a provider url first, then a conversation,
 decision, or agent chat on one of the app origins, then any other web url, and `undefined` for

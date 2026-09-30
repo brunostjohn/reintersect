@@ -44,6 +44,8 @@ export const ZERO_URL = resolveServiceUrl("zero", isPlaywright ? "4747" : "4848"
 
 export const MEILISEARCH_URL = resolveServiceUrl("search", isPlaywright ? "7707" : "7700");
 
+export const SHARE_URL = resolveServiceUrl("shared", "5178");
+
 export const WORKSPACE_FALLBACK_NAME = m.common_labels_your_workspace();
 
 // mode-watcher's own default storage key, restated here for the pre-paint theme bootstrap

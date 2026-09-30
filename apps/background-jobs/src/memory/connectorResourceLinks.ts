@@ -1,5 +1,6 @@
 import type { ConnectorComment, ConnectorMemoryEvent } from "@reintersect/effect/schema";
 import { PrismaService } from "@reintersect/database";
+import { resolvePublicRecapLinkPostIds } from "@reintersect/effect/calls";
 import {
   integrationProviderOfTarget,
   isBotComment,
@@ -8,6 +9,7 @@ import {
   reintersectBotIdentities,
   reintersectLinkPostId,
 } from "@reintersect/effect/schema";
+import { shareUrl } from "@reintersect/effect/utils";
 import { Array, Config, Effect, Option, pipe } from "effect";
 
 const botIdentitiesOverride = Config.option(Config.string(REINTERSECT_BOT_IDENTITIES_KEY));
@@ -52,14 +54,22 @@ export const bindableConnectorPostIds = Effect.fn("memory.connectorResources.bin
       isReintersectBotComment({ comment, identities, provider: event.provider }) ||
       Option.exists(ownComment, ({ commentId }) => comment.id === commentId);
 
+    const links = [
+      ...eventBodyLinks(event),
+      ...Array.flatMap(event.comments, (comment) =>
+        withheld(comment) ? Array.empty<string>() : commentLinks(comment),
+      ),
+    ];
+    const shared = yield* resolvePublicRecapLinkPostIds({
+      links,
+      shareOrigin: shareUrl,
+      organizationId,
+    });
+
     return pipe(
-      [
-        ...eventBodyLinks(event),
-        ...Array.flatMap(event.comments, (comment) =>
-          withheld(comment) ? Array.empty<string>() : commentLinks(comment),
-        ),
-      ],
+      links,
       Array.filterMap(reintersectLinkPostId),
+      Array.appendAll(shared),
       Array.dedupe,
     );
   },

@@ -1,5 +1,6 @@
 import { PrismaService, TeamRole } from "@reintersect/database";
 import { Array, Effect, Option, pipe, Schema } from "effect";
+import { CALL_WITH_PUBLIC_PAGE, invalidatePublicRecaps } from "#calls/publicRecapInvalidation";
 import { syncCircleToMeilisearch } from "#jobs/meilisearch/syncCircleToMeilisearch";
 import { createJob } from "#lib/jobs/index";
 import { deleteNotificationsByDeleteKeyForAllMembers } from "#lib/notifications/cleanup";
@@ -15,6 +16,9 @@ const reconcileCircle = Effect.fn("ReconcileDeactivatedMemberOwnershipJob.reconc
   function* ({ memberId, orgId, teamId }: ReconcileCircleOptions) {
     const db = yield* PrismaService;
 
+    const publicCallIds = yield* db.call
+      .findMany({ where: { teamId, ...CALL_WITH_PUBLIC_PAGE }, select: { id: true } })
+      .pipe(Effect.map(Array.map(({ id }) => id)));
     const result = yield* db.$transaction(
       Effect.gen(function* () {
         yield* db.$queryRawUnsafe('SELECT "id" FROM "member" WHERE "id" = $1 FOR UPDATE', memberId);
@@ -78,8 +82,9 @@ const reconcileCircle = Effect.fn("ReconcileDeactivatedMemberOwnershipJob.reconc
       [
         deleteNotificationsByDeleteKeyForAllMembers(CreateTeamDeleteKey(teamId)),
         syncCircleToMeilisearch({ teamId }),
+        invalidatePublicRecaps({ callIds: publicCallIds }),
       ],
-      { concurrency: 2, discard: true },
+      { concurrency: 3, discard: true },
     ).pipe(Effect.when(() => result === "deleted"));
   },
 );

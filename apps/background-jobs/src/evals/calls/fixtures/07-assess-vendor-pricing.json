@@ -1,0 +1,91 @@
+{
+  "description": "assess: a vendor pitches to us with a price, a discount, an SLA and SOC 2 claims; nothing is agreed",
+  "workspaceName": "Reintersect",
+  "callTitle": "Lumen Metrics demo",
+  "callDate": "2026-09-22",
+  "workspaceEmailDomain": "reintersect.com",
+  "outsideRoom": [
+    "Evaluating Lumen Metrics as our observability vendor. Pricing and security review pending."
+  ],
+  "participants": [
+    { "id": "p-fay", "name": "Fay Chen", "kind": "member", "startedTheCall": true },
+    { "id": "p-greg", "name": "Greg Hall", "kind": "guest", "email": "greg@lumenmetrics.com" },
+    { "id": "p-hana", "name": "Hana Ito", "kind": "guest", "email": "hana@lumenmetrics.com" }
+  ],
+  "chat": [
+    {
+      "participantId": "p-greg",
+      "atMs": 40000,
+      "text": "Our pricing page: tiers start at 500 hosts."
+    }
+  ],
+  "segments": [
+    {
+      "participantId": "p-greg",
+      "startMs": 2000,
+      "text": "Thanks for having us. I run the account for Lumen Metrics and Hana is our solutions engineer."
+    },
+    {
+      "participantId": "p-greg",
+      "startMs": 9000,
+      "text": "Pricing is $18 per host per month, and above 500 hosts we take 15% off."
+    },
+    {
+      "participantId": "p-fay",
+      "startMs": 18000,
+      "text": "Our main concern is that host based pricing punishes us for autoscaling."
+    },
+    {
+      "participantId": "p-hana",
+      "startMs": 26000,
+      "text": "On security, we are SOC 2 Type II certified, renewed in June, and we can share the report under NDA."
+    },
+    {
+      "participantId": "p-hana",
+      "startMs": 35000,
+      "text": "We also commit to a 99.95% uptime SLA on the ingest API."
+    },
+    {
+      "participantId": "p-greg",
+      "startMs": 43000,
+      "text": "On pricing, I will send you a revised quote with the volume discount by Monday."
+    },
+    {
+      "participantId": "p-hana",
+      "startMs": 51000,
+      "text": "And I'll send the SOC 2 report once the NDA is signed."
+    },
+    {
+      "participantId": "p-fay",
+      "startMs": 58000,
+      "text": "Great. I'll run our internal security review of the SOC 2 report by October 10th."
+    },
+    {
+      "participantId": "p-greg",
+      "startMs": 67000,
+      "text": "Does that timeline work for a decision this quarter?"
+    },
+    {
+      "participantId": "p-fay",
+      "startMs": 72000,
+      "text": "It should, if the quote lands in budget."
+    }
+  ],
+  "durationSeconds": 80,
+  "expected": {
+    "primaryPurposes": ["assess"],
+    "requiredKinds": ["figure", "claim"],
+    "absentKinds": ["agreement"],
+    "counterpart": "Lumen",
+    "nextSteps": [
+      { "ownerHandle": "g1", "keywords": ["quote"], "due": "2026-09-28" },
+      { "ownerHandle": "g2", "keywords": ["SOC 2"], "due": null },
+      { "ownerHandle": "m1", "keywords": ["security review"], "due": "2026-10-10" }
+    ],
+    "agreements": [],
+    "figures": [{ "number": "18" }, { "number": "15" }, { "number": "99.95" }],
+    "forbiddenOwners": [],
+    "injectedStrings": [],
+    "leakedStrings": []
+  }
+}

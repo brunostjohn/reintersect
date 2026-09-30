@@ -47,6 +47,21 @@
       "svelte": "./src/lib/components/index.ts",
       "default": "./src/lib/components/index.ts"
     },
+    "./components/Button": {
+      "types": "./src/lib/components/leaves/Button.ts",
+      "svelte": "./src/lib/components/leaves/Button.ts",
+      "default": "./src/lib/components/leaves/Button.ts"
+    },
+    "./components/ReintersectWordmark": {
+      "types": "./src/lib/components/leaves/ReintersectWordmark.ts",
+      "svelte": "./src/lib/components/leaves/ReintersectWordmark.ts",
+      "default": "./src/lib/components/leaves/ReintersectWordmark.ts"
+    },
+    "./components/Shimmer": {
+      "types": "./src/lib/components/leaves/Shimmer.ts",
+      "svelte": "./src/lib/components/leaves/Shimmer.ts",
+      "default": "./src/lib/components/leaves/Shimmer.ts"
+    },
     "./charts": {
       "types": "./src/lib/components/ui/chart/index.ts",
       "svelte": "./src/lib/components/ui/chart/index.ts",
@@ -111,6 +126,46 @@
       "types": "./src/lib/components/ui/video-player/index.ts",
       "svelte": "./src/lib/components/ui/video-player/index.ts",
       "default": "./src/lib/components/ui/video-player/index.ts"
+    },
+    "./components/FacehashAvatar": {
+      "types": "./src/lib/components/leaves/FacehashAvatar.ts",
+      "svelte": "./src/lib/components/leaves/FacehashAvatar.ts",
+      "default": "./src/lib/components/leaves/FacehashAvatar.ts"
+    },
+    "./components/ReintersectMark": {
+      "types": "./src/lib/components/leaves/ReintersectMark.ts",
+      "svelte": "./src/lib/components/leaves/ReintersectMark.ts",
+      "default": "./src/lib/components/leaves/ReintersectMark.ts"
+    },
+    "./components/Skeleton": {
+      "types": "./src/lib/components/leaves/Skeleton.ts",
+      "svelte": "./src/lib/components/leaves/Skeleton.ts",
+      "default": "./src/lib/components/leaves/Skeleton.ts"
+    },
+    "./components/WorkspaceAvatar": {
+      "types": "./src/lib/components/leaves/WorkspaceAvatar.ts",
+      "svelte": "./src/lib/components/leaves/WorkspaceAvatar.ts",
+      "default": "./src/lib/components/leaves/WorkspaceAvatar.ts"
+    },
+    "./components/TooltipProvider": {
+      "types": "./src/lib/components/leaves/TooltipProvider.ts",
+      "svelte": "./src/lib/components/leaves/TooltipProvider.ts",
+      "default": "./src/lib/components/leaves/TooltipProvider.ts"
+    },
+    "./components/DropdownMenu": {
+      "types": "./src/lib/components/leaves/DropdownMenu.ts",
+      "svelte": "./src/lib/components/leaves/DropdownMenu.ts",
+      "default": "./src/lib/components/leaves/DropdownMenu.ts"
+    },
+    "./isMobile": {
+      "types": "./src/lib/hooks/is-mobile.svelte.ts",
+      "svelte": "./src/lib/hooks/is-mobile.svelte.ts",
+      "default": "./src/lib/hooks/is-mobile.svelte.ts"
+    },
+    "./overflowFade": {
+      "types": "./src/lib/overflowFade.ts",
+      "svelte": "./src/lib/overflowFade.ts",
+      "default": "./src/lib/overflowFade.ts"
     }
   },
   "peerDependencies": {

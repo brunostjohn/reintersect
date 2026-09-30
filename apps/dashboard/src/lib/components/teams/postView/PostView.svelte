@@ -22,6 +22,9 @@
   import { analytics } from "$lib/analytics";
   import { POST_IMAGE_COLUMN } from "$lib/attachments/imageSources";
   import { useAuthContext } from "$lib/components/authGuard/context";
+  import { CallsBlock } from "$lib/components/calls/block";
+  import { providePostCallsState } from "$lib/components/calls/postCallsState.svelte";
+  import ScheduleCallDialog from "$lib/components/calls/ScheduleCallDialog.svelte";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import SlackOriginLine from "$lib/components/slackArchive/SlackOriginLine.svelte";
   import { useSlackImportFlag } from "$lib/components/slackImport/useSlackImportFlag.svelte";
@@ -106,7 +109,7 @@
   );
 
   const threadComposer = provideThreadComposerState();
-  provideQuoteComposer(threadComposer);
+  provideQuoteComposer(threadComposer, () => post.id);
   const textReactions = usePostTextReactions(() => post);
   const decisions = providePostDecisionState(() => post);
   provideDecisionContext(() => ({ post, decision: decisions.decision }));
@@ -188,6 +191,14 @@
     postId: post.id,
     teamId: post.teamId,
     open: openExecuteDialog,
+  }));
+
+  let scheduleCallOpen = $state(false);
+  providePostCallsState(() => ({
+    postId: post.id,
+    teamId: post.teamId,
+    teamSlug,
+    onSchedule: () => (scheduleCallOpen = true),
   }));
 
   const nudges = useConversationNudges(() => post);
@@ -278,6 +289,14 @@
       source={executeSource}
     />
   {/if}
+  {#if scheduleCallOpen}
+    <ScheduleCallDialog
+      bind:open={scheduleCallOpen}
+      postId={post.id}
+      teamId={post.teamId}
+      {teamSlug}
+    />
+  {/if}
   {#if deleteDialogOpen}
     <DeletePostDialog
       bind:open={deleteDialogOpen}
@@ -358,6 +377,7 @@
 
           <AgentRunsBlock postId={post.id} teamId={post.teamId} />
           <PostResources postId={post.id} />
+          <CallsBlock postId={post.id} teamId={post.teamId} {teamSlug} />
           <ConversationNudge {nudges} kind="execute" />
 
           <div class="flex flex-wrap items-center gap-0">

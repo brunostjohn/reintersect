@@ -23,6 +23,11 @@ export const env = createValidatedEnv(
     R2_ACCESS_KEY_ID: Schema.String,
     R2_SECRET_ACCESS_KEY: Schema.String,
     R2_ENDPOINT: Schema.String,
+    LIVEKIT_URL: Schema.String,
+    LIVEKIT_API_KEY: Schema.String,
+    LIVEKIT_API_SECRET: Schema.String,
+    CALL_RSVP_INBOUND_SECRET: Schema.optional(Schema.String),
+    CALL_RSVP_MAILBOX: Schema.optional(Schema.String),
     STRIPE_SECRET_KEY_V2: Schema.String,
     STRIPE_WEBHOOK_SECRET_V2: Schema.String,
     INTERCOM_API_SECRET: Schema.String,
@@ -51,5 +56,8 @@ export const env = createValidatedEnv(
     APHRODITE_BUCKET_NAME: Schema.String,
     APP_STAGE: Schema.String,
     DISABLE_WAITLIST: Schema.BooleanFromString.pipe(Schema.optionalWith({ default: () => false })),
+    TRUST_CF_CONNECTING_IP: Schema.BooleanFromString.pipe(
+      Schema.optionalWith({ default: () => false }),
+    ),
   }),
 );

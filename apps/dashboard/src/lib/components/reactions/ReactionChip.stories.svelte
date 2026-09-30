@@ -5,8 +5,6 @@
     ReactionGroup,
   } from "$lib/components/reactions/reactionActors";
   import { defineMeta } from "@storybook/addon-svelte-csf";
-  import AvatarDataStoryProvider from "$storybook/AvatarDataStoryProvider.svelte";
-  import ReactionChip from "./ReactionChip.svelte";
   import ReactionChipStoryHarness from "./ReactionChipStoryHarness.svelte";
 
   const storyUser = (key: string, firstName: string, lastName: string): ReactionActorUser => ({
@@ -84,6 +82,8 @@
     hasWholeReaction: true,
   };
 
+  const MISSING_USER_GROUPS: ReactionGroup[] = [{ emoji: "👀", actors: [MISSING_USER_ACTOR] }];
+
   const HIGHLIGHTED_TEXT_GROUPS: ReactionGroup[] = [
     { emoji: "👍", actors: [VIEWER, textActor(ALEX, [HIGHLIGHT_KEY]), PRIYA] },
   ];
@@ -137,8 +137,4 @@
   args={{ groups: MIXED_TEXT_GROUPS, orphanedKeys: [CHANGED_KEY] }}
 />
 
-<Story asChild name="Missing joined user">
-  <AvatarDataStoryProvider>
-    <ReactionChip actors={[MISSING_USER_ACTOR]} emoji="👀" />
-  </AvatarDataStoryProvider>
-</Story>
+<Story name="Missing joined user" args={{ groups: MISSING_USER_GROUPS }} />

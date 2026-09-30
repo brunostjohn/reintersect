@@ -9,6 +9,7 @@
     chip: InviteEmailChipState;
     selected: boolean;
     onRemove: (chip: InviteEmailChipState) => void;
+    class?: string;
   }
 
   const FADE_EXIT_PROGRESS_RATIO = 0.7;
@@ -23,7 +24,7 @@
     valid: "border border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
   };
 
-  const { chip, selected, onRemove }: Props = $props();
+  const { chip, selected, onRemove, class: className }: Props = $props();
 
   const chipRemoval = ({ offsetWidth }: HTMLElement) => ({
     duration: 260,
@@ -54,6 +55,7 @@
         (chip.status === "rejected"
           ? "border-destructive bg-destructive/30"
           : "border-border bg-secondary/70"),
+      className,
     ]}
   >
     <span class="min-w-0 truncate">{chip.email}</span>

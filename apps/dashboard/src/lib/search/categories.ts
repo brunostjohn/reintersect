@@ -15,6 +15,8 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
       "link",
       "slackMessage",
       "agentConversation",
+      "call",
+      "callTurn",
       "action",
       "askAgent",
     ],
@@ -28,6 +30,7 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
       "assetParts",
       "links",
       "slackMessages",
+      "calls",
     ],
   },
   {
@@ -49,6 +52,12 @@ export const CATEGORIES: readonly SearchCategoryDefinition[] = [
     label: m.palette_category_files(),
     kinds: ["file"],
     meiliIndexes: ["assets", "assetParts"],
+  },
+  {
+    id: "calls",
+    label: m.palette_category_calls(),
+    kinds: ["call", "callTurn"],
+    meiliIndexes: ["calls"],
   },
   { id: "links", label: m.palette_category_links(), kinds: ["link"], meiliIndexes: ["links"] },
   {
@@ -83,14 +92,26 @@ export const cycleCategory = (
 export const categoryIncludesKind = (category: SearchCategory, kind: SearchKind) =>
   CATEGORIES.some((definition) => definition.id === category && definition.kinds.includes(kind));
 
-export const visibleCategories = ({ agentsEnabled }: { agentsEnabled: boolean }) =>
-  CATEGORIES.filter((category) => agentsEnabled || category.id !== "agentChats");
+interface VisibleCategoriesOptions {
+  agentsEnabled: boolean;
+  callsEnabled: boolean;
+}
+
+export const visibleCategories = ({ agentsEnabled, callsEnabled }: VisibleCategoriesOptions) =>
+  CATEGORIES.filter(
+    ({ id }) => (agentsEnabled || id !== "agentChats") && (callsEnabled || id !== "calls"),
+  );
+
+interface PaletteIndexGates {
+  memoryExtras: boolean;
+  callsEnabled: boolean;
+}
 
 export const paletteIndexesFor = (
   category: SearchCategory,
-  { memoryExtras }: { memoryExtras: boolean },
-): readonly PaletteIndex[] => {
-  const indexes = CATEGORIES.find((definition) => definition.id === category)?.meiliIndexes ?? [];
-
-  return memoryExtras ? indexes : indexes.filter((index) => index !== "agentConversations");
-};
+  { memoryExtras, callsEnabled }: PaletteIndexGates,
+): readonly PaletteIndex[] =>
+  (CATEGORIES.find((definition) => definition.id === category)?.meiliIndexes ?? []).filter(
+    (index) =>
+      (memoryExtras || index !== "agentConversations") && (callsEnabled || index !== "calls"),
+  );

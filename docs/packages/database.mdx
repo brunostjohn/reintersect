@@ -234,6 +234,7 @@ Important domains:
 - `postDraft.prisma`: member-owned server post drafts and their optional circle association.
 - `waitlist.prisma`: waitlist entries.
 - `agentMemory.prisma`: agent memory facts, their provenance, and the scope profiles.
+- `calls.prisma`: video calls on a conversation, their participants, sessions, invites, guest credentials, chat, listen sessions, and transcript segments.
 - `appStreams.prisma`: actors, app streams, their signing nonces, and per-member stream subscriptions.
 - `circleAgent.prisma`: Reintersect's turns in circle conversations and their action ledger.
 - `web.prisma`: the global web page crawl cache, page bodies, and favicons.
@@ -245,8 +246,8 @@ Important domains:
 
 | Model | Holds |
 | --- | --- |
-| `AgentMemory` | One remembered fact. Exactly one of `memberId`, `teamId`, `repositoryId` is set for its `scopeKind`, with `scopeKey` mirroring it, plus `kind`, `text`, `contentHash`, the supersession pair, the forget tombstone, `repositoryAvailable`, and `extractionVersion`. |
-| `AgentMemoryProvenance` | Where a fact came from: `sourceKind` and `sourceKey` plus optional links to a conversation, user or assistant message, event, coding command, post, reply, decision, or `ConnectorResource`, a plain `fileUploadId` (indexed, no foreign key) for a `fileUpload` source, with `externalRef`, `externalUrl`, the quote and `observedAt`. Every connector write path sets `connectorResourceId`, which is `SetNull` so a removed record leaves the fact and its reference standing. `@@unique([memoryId, sourceKey])` is what makes a replayed extraction idempotent. |
+| `AgentMemory` | One remembered fact. Exactly one of `memberId`, `teamId`, `repositoryId` is set for its `scopeKind`, with `scopeKey` mirroring it, plus `kind`, `text`, `contentHash`, the supersession pair, the forget tombstone, `repositoryAvailable`, `extractionVersion`, and `keptAt` for a commitment reported as done on a call. |
+| `AgentMemoryProvenance` | Where a fact came from: `sourceKind` and `sourceKey` plus optional links to a conversation, user or assistant message, event, coding command, post, reply, decision, or `ConnectorResource`, a plain `fileUploadId` (indexed, no foreign key) for a `fileUpload` source, or a call (`callId`, cascade, with `callTranscriptVersion`, `callSegmentSeq` and `callSegmentStartMs`, indexed on `(callId, callTranscriptVersion)`), with `externalRef`, `externalUrl`, the quote and `observedAt`. Every connector write path sets `connectorResourceId`, which is `SetNull` so a removed record leaves the fact and its reference standing. `@@unique([memoryId, sourceKey])` is what makes a replayed extraction idempotent. |
 | `AgentMemoryScopeProfile` | The narrative profile per scope, with `factsRevision` and `summarizedRevision` driving the refresh compare-and-set. |
 | `AgentMemoryConversationCursor` | The extraction watermark for one conversation. Excluded from Zero. |
 | `AgentMemoryPostCursor` | The same watermark over post events. Excluded from Zero. |
@@ -303,6 +304,63 @@ share a transaction with a statement that uses the new value.
 `reason`, and the same `dismissedAt`/`dismissedById` pair as a binding, unique on
 `(fromPostId, toPostId, kind)`. A dismissal is what keeps a rebuilt link from coming back, so the
 derived binders only ever replace rows whose `dismissedAt` is null.
+
+## Call models
+
+`prisma/calls.prisma` holds video calls on a conversation (see [Calls](/architecture/calls) for
+the lifecycle). Six enums: `CallStatus` (`scheduled`, `live`, `ended`, `cancelled`),
+`CallEndReason` (`roomFinished`, `endedByMember`, `maxDuration`, `neverJoined`),
+`CallParticipantKind` (`member`, `guest`, `agent`), `CallRsvp` and `CallRsvpSource` (the invite
+answer and where it came from), and `CallProcessingStatus` (`pending`, `transcribing`,
+`summarizing`, `ready`, `skipped`, `failed`).
+
+| Model | Holds | Zero |
+| --- | --- | --- |
+| `Call` | One call on a post (`postId`, `teamId`, `organizationId`, `createdById`): status, `scheduledFor`, `durationMinutes`, `timeZone`, `note`, unique `shareToken` and `roomName`, `roomSid`, start and end times with `endReason`, `endedById` and `durationSeconds`, `lastMemberLeftAt`, the `presentCount` and `presentMemberCount` counters, `timelineOriginMs` (set once by the first listener from `startedAt`), `transcriptVersion` (0 until a listener opens a session, then 1), `processingStatus` with `processingFailure` and `processingAttempt` (bumped by each retry or cron resume and part of the processing job ids), `degraded` with `degradedGapMinutes` (the untranscribed minutes, null when no listener ever joined), `liveHeadline` and `liveHeadlineAt` (the living row: the listener's latest headline and when it was written, cleared when the listener leaves the call), and the summary (`summary` typed `CallSummary` through `prisma-json-types-generator`, plus prompt version, transcript version, model and time). | Synced |
+| `CallParticipant` | One identity per call, `@@unique([callId, identity])`: `kind`, optional `memberId`, guest name and email, optional `inviteId`, `invitedAt`, `present`, first and last join, last leave, and `joinCount`. | Synced |
+| `CallInvite` | One email invite per address per call, `@@unique([callId, email])`: inviter, unique `tokenHash`, `sentAt`, `cancelledAt`, and the guest participant it produced. | Synced |
+| `CallParticipantSession` | One LiveKit connection, unique by `participantSid`, with join and leave times and the leave reason. | Excluded |
+| `CallGuestCredential` | A guest's bearer secret hash and expiry, keyed by `participantId`. | Excluded |
+| `CallChatMessage` | A chat message by a participant, indexed by `(callId, createdAt)`. | Excluded |
+| `CallChatReaction` | One reaction by a participant on a chat message, `@@unique([messageId, participantId, emoji, anchorKey])`: `emoji` (a Unicode emoji or `custom:<id>`), the optional text `anchor` (`Json?` tagged `/// [ReactionAnchor]`, `null` for a whole-message reaction) and `anchorKey` (`textAnchorKey(anchor)`, `""` for a whole-message reaction). | Excluded |
+| `CallListenSession` | One run of the live listener, unique by `runId`, indexed by `(callId, startedAt)`: `startedAt`, `endedAt` and `endReason` (`call_ended`, `room`, `worker_shutdown`, `lease_lost`, `internal`, or `finalize_timeout` when `finalize-call` closes it), `pausedMs` and `segmentCount`. | Excluded |
+| `CallTranscriptSegment` | One live transcript final, `@@unique([callId, transcriptVersion, seq])` and indexed by `(callId, transcriptVersion, startMs)` and `listenSessionId`: participant, the `listenSessionId` (cascade) and microphone `trackSid` it was heard on, `startMs` and `endMs` on the call timeline, text, confidence and word count. | Excluded |
+| `CallTranscriptReaction` | One member's anchored reaction on a recap transcript line, keyed by `(callId, transcriptVersion, seq)` with `memberId`, `emoji`, a required `anchor` inside that segment's text and its `anchorKey`. `@@unique([callId, transcriptVersion, seq, memberId, emoji, anchorKey])`, indexed by `(callId, transcriptVersion)` and `memberId`; cascades from `Call` and `Member`. | Synced |
+
+Every call table cascades from `Call`; `Call` cascades from its organization, circle, post and
+creator. Existing models gained call fields in the same migration (`20261009120000_calls`):
+
+- `TeamMessageBoardPost.liveCallId` is a unique nullable pointer to the conversation's live call
+  (`SetNull`). The unique index is what enforces one live call per conversation.
+- `TeamMessageBoardPostEventKind` gained `callStarted` and `callEnded`, and
+  `TeamMessageBoardPostEvent.callId` (`SetNull`, indexed) links the timeline event to its call.
+- `AgentMemorySourceKind` gained `call`, and `AgentMemoryProvenance.callId` (cascade, indexed)
+  cites the call a memory came from, with `callTranscriptVersion`, `callSegmentSeq` and
+  `callSegmentStartMs` (nullable integers) naming the transcript version and the cited segment, and
+  an index on `(callId, callTranscriptVersion)`.
+- `AgentMemory.keptAt` (nullable, indexed on `(organizationId, keptAt)`) marks a commitment the
+  live listener heard its owner report as done; `markKept` in `@reintersect/agent-memory` sets it.
+- `Organization.calls`, and `Member.createdCalls`, `endedCalls`, `callParticipants` and
+  `sentCallInvites` are the back-relations.
+
+`20261010120000_call_live_headline` adds the nullable `Call.liveHeadline` (text) and
+`Call.liveHeadlineAt` (timestamp). Zero syncs them with the call row, so everyone who can read the
+call reads the topic line; see [Calls: The absent seat](/architecture/calls#the-absent-seat).
+
+`20261011120000_call_note_initiation` adds `call_note` to `AgentInitiationTrigger`, the trigger of
+the morning conversation that passes on a note left in a call (see
+[Calls: The gestures](/architecture/calls#the-gestures)). `AgentMemory.tag` is already a free
+`String?`, so the `call_note` memory tag needed no column.
+
+`20261011120100_call_anchored_reactions` adds `anchor` (JSONB, nullable) and `anchorKey` (text,
+default `''`) to `CallChatReaction`, replaces its unique index on `(messageId, participantId, emoji)`
+with one on `(messageId, participantId, emoji, anchorKey)`, and creates `CallTranscriptReaction`
+with `Call.transcriptReactions` and `Member.callTranscriptReactions` as back-relations. Postgres
+truncates the new table's unique index name to
+`CallTranscriptReaction_callId_transcriptVersion_seq_memberI_key`. `CallChatReaction` stays in the
+generator's `excludeTables`, so chat reactions keep their HTTP path; `CallTranscriptReaction` is not
+excluded and syncs through Zero. No code reads or writes the anchor columns or the table since
+reactions on words were removed; the migration has not shipped and is to be dropped with them.
 
 ## Actors and app streams
 
@@ -467,7 +525,7 @@ The schema generates:
 
 - Prisma client in `generatedClient`
 - Zero schema in `generatedZero`
-- Effect Prisma in `generatedEffect`
+- Effect Prisma in `generatedEffect` (the generator is patched in `patches/effect-prisma-generator@0.7.1.patch` to emit one delegate factory and a named type per model plus an explicit `PrismaServiceShape`, so the `PrismaService` declaration stays under TypeScript's serialization limit in the dts build)
 - Drizzle schema in `generatedDrizzle`
 
 `prisma-zero` builds a back-relation's `sourceField` from the model's primary key instead of the

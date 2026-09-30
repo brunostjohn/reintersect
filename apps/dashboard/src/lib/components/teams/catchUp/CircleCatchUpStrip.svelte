@@ -1,22 +1,22 @@
 <script lang="ts">
   import type { CatchUpLine } from "./catchUpLines";
   import Briefcase from "@lucide/svelte/icons/briefcase";
+  import CheckCheck from "@lucide/svelte/icons/check-check";
   import CircleCheckBig from "@lucide/svelte/icons/circle-check-big";
-  import Gavel from "@lucide/svelte/icons/gavel";
   import X from "@lucide/svelte/icons/x";
   import { m } from "@reintersect/copy/messages";
   import { decodeUlidTime } from "@reintersect/database/ulid";
-  import { conversationPath } from "@reintersect/effect/schema";
   import { Button } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
   import { useZero, useZeroQuery } from "$lib/components/zero";
+  import MemorySourceMeta from "$lib/memory/MemorySourceMeta.svelte";
   import { testIdProps } from "$lib/utils";
   import { catchUpFingerprint, selectCatchUpLines } from "./catchUpLines";
   import { useDismissedCatchUp } from "./dismissedCatchUp.svelte";
 
-  const GROUP_ICONS: Partial<Record<CatchUpLine["kind"], typeof Gavel>> = {
-    decision: Gavel,
+  const GROUP_ICONS: Partial<Record<CatchUpLine["kind"], typeof CheckCheck>> = {
+    decision: CheckCheck,
     profile: Briefcase,
     work_state: Briefcase,
     commitment: CircleCheckBig,
@@ -60,7 +60,7 @@
 
     const rows = activeQuery.current ?? [];
 
-    return selectCatchUpLines(rows, Date.now(), firstVisit);
+    return selectCatchUpLines({ circleSlug, core: firstVisit, nowMs: Date.now(), rows });
   });
 
   const heading = $derived(
@@ -80,7 +80,11 @@
   const openLine = (line: CatchUpLine) => {
     if (circleId === undefined) return;
 
-    analytics.capture("circle_catch_up_clicked", { target_circle_id: circleId, kind: line.kind });
+    analytics.capture("circle_catch_up_clicked", {
+      target_circle_id: circleId,
+      kind: line.kind,
+      source: line.source,
+    });
   };
 
   const dismiss = () => {
@@ -157,16 +161,19 @@
                 class="absolute left-[5px] top-[7px] size-1 rounded-full bg-muted-foreground/50"
                 aria-hidden="true"
               ></span>
-              {#if line.postId === null}
+              {#if line.href === null}
                 <span class="line-clamp-2 text-foreground">{line.text}</span>
               {:else}
                 <a
-                  href={conversationPath({ postId: line.postId, teamSlug: circleSlug })}
+                  href={line.href}
                   class="-mx-1.5 -my-0.5 line-clamp-2 rounded-md px-1.5 py-0.5 text-foreground underline decoration-muted-foreground/30 underline-offset-[3px] transition-colors hover:decoration-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onclick={() => openLine(line)}
                 >
                   {line.text}
                 </a>
+              {/if}
+              {#if line.sourceLabel !== null}
+                <MemorySourceMeta kind="call" label={line.sourceLabel} class="mt-1 flex" />
               {/if}
             </li>
           </ul>

@@ -67,7 +67,7 @@ lifecycle controls, not alternative ways to begin routine work.
 
 | Need | Command |
 | --- | --- |
-| Dashboard, backend, and worker | `pnpm stack start` |
+| Dashboard, backend, worker, and share app | `pnpm stack start` |
 | HTTPS PWA development worker | `pnpm dev:portless` |
 | Optional application | `pnpm stack start --profile <name>` |
 | Infrastructure without watchers | `pnpm stack up` |
@@ -88,6 +88,15 @@ lifecycle controls, not alternative ways to begin routine work.
 Profiles are `connect`, `landing`, `memo`, `previews`, `desktop`, `mobile`, and `observability`. Pass every
 required profile to one `start` invocation. Do not launch package dev scripts separately to add a
 service to an active stack.
+
+The public share app (`apps/shared`) is part of the default set, not a profile. Every stack serves
+it at `https://shared.<slug>.reintersect.local:1355` (`browser.shared` in `urls --json`), on the
+leased port in `STACK_SHARED_PORT`, and publishes that origin as `STACK_SHARED_URL`. The worker's
+`shareUrl` reads it and the dashboard derives the same host from its Portless origin, so recap links
+built locally open the local share app at `/call/<token>`. The share app reaches the backend through
+its own Vite proxy at `/__api` (server loads use `http://127.0.0.1:$STACK_BACKEND_PORT`). A stack that was already `developing` before the share app existed is
+reconciled by the next `start`: the checkout drift or the missing share listener replaces only the
+watcher, and the alias is registered on the same call. No `restart`, reset, or reseed is needed.
 
 ## Service-backed commands
 
@@ -121,12 +130,20 @@ pnpm stack e2e apps/dashboard/e2e/authenticated/feature.spec.ts \
   --project="authenticated chromium"
 ```
 
+The share app has its own suite. Select it with `STACK_E2E_APP=shared`, which runs
+`apps/shared/playwright.config.ts` against the same services with the share app in place of the
+dashboard:
+
+```sh
+STACK_E2E_APP=shared pnpm stack e2e --project=chromium --project="authenticated chromium"
+```
+
 The controller owns the worktree's E2E Compose project, ports, managed processes, seed, and final
 cleanup. Ownership is exclusive for the complete run: a second E2E invocation in the same worktree
 fails before teardown, while different worktrees remain independent. Do not run the deleted shell
 supervisor, choose a Compose project, reuse dev ports, or manually tear down E2E resources.
 
-The run reclaims its own leased E2E backend, worker, and dashboard ports before and after each run,
+The run reclaims its own leased E2E backend, worker, dashboard, and share app ports before and after each run,
 so a previous interrupted run does not have to be cleaned up by hand. Do not `lsof` and `kill` those
 ports yourself; reclamation only terminates a holder whose working directory is inside the worktree,
 and any other listener fails the run by name. That failure is a real conflict worth diagnosing

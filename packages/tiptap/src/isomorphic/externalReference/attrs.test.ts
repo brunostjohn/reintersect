@@ -91,6 +91,56 @@ describe("Reintersect references", () => {
     ).toMatchObject({ provider: "reintersect", identifier: "agent:conv_1" });
   });
 
+  it("reads a call and its recap as one call, keeping the recap's anchor", () => {
+    const callUrl = `${conversationUrl}/call/call_1`;
+    const recapUrl = `${callUrl}/summary`;
+    const call = parseReferenceUrl(`${callUrl}?from=echo`, { appOrigins });
+    const recap = parseReferenceUrl(`${recapUrl}?source=citation&segment=4`, { appOrigins });
+
+    expect(call).toEqual({
+      provider: "reintersect",
+      identifier: "call:call_1",
+      url: callUrl,
+      title: null,
+    });
+    expect(recap).toEqual({
+      provider: "reintersect",
+      identifier: "call:call_1",
+      url: `${recapUrl}?segment=4`,
+      title: null,
+    });
+    expect(call && isAttrs(call)).toBe(true);
+    expect(recap && isAttrs(recap)).toBe(true);
+    expect(
+      isAttrs({
+        provider: "reintersect",
+        identifier: "call:call_1",
+        url: `${recapUrl}?source=citation&segment=4`,
+        title: null,
+      }),
+    ).toBe(false);
+    expect(
+      isAttrs({ provider: "reintersect", identifier: "call:call_2", url: recapUrl, title: null }),
+    ).toBe(false);
+    expect(
+      isAttrs({ provider: "reintersect", identifier: "post:post_1", url: callUrl, title: null }),
+    ).toBe(false);
+  });
+
+  it("never reads a share app link as a web page", () => {
+    const token = "N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+
+    expect(parseReferenceUrl(`https://shared.reintersect.com/call/${token}`, { appOrigins })).toBe(
+      undefined,
+    );
+    expect(
+      parseReferenceUrl(`https://share.preview.example/call/${token}`, {
+        appOrigins,
+        shareOrigins: ["https://share.preview.example"],
+      }),
+    ).toBeUndefined();
+  });
+
   it("decodes stored attrs whose origin is not a known app origin", () => {
     const url = "https://stack-7.example.dev/circles/acme/conversation/post_1";
     const attrs = { provider: "reintersect" as const, identifier: "post:post_1", url, title: null };
@@ -139,6 +189,9 @@ describe("Reintersect references", () => {
     );
     expect(externalReferenceLabel({ ...base, identifier: "agent:conv_1", title: null })).toBe(
       "Agent chat",
+    );
+    expect(externalReferenceLabel({ ...base, identifier: "call:call_1", title: null })).toBe(
+      "Call",
     );
     expect(
       externalReferenceLabel({ ...base, identifier: "post:post_1", title: "Launch plan" }),

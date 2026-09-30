@@ -10,6 +10,7 @@ const source = {
   people: [
     { handle: "m1", name: "Bruno", isOwner: true },
     { handle: "m2", name: "Devin", isOwner: false },
+    { handle: "g1", name: "Ana Ferreira", isOwner: false, external: true },
   ],
   peopleProfiles: [],
   members: [{ handle: "m3", name: "Fabia" }],
@@ -75,6 +76,7 @@ describe("createMemoryHandleRegistry", () => {
   it("keeps one namespace per handle kind", () => {
     expect(MEMORY_HANDLE_PREFIXES).toStrictEqual({
       member: "m",
+      guest: "g",
       circle: "c",
       repository: "r",
       memory: "e",
@@ -84,6 +86,7 @@ describe("createMemoryHandleRegistry", () => {
 
   it.each([
     { kind: "member", handle: "m2" },
+    { kind: "guest", handle: "g1" },
     { kind: "circle", handle: "c1" },
     { kind: "repository", handle: "r1" },
     { kind: "memory", handle: "e1" },
@@ -100,6 +103,25 @@ describe("createMemoryHandleRegistry", () => {
     const resolution = Option.getOrThrow(registry.resolve("member", "m1"));
 
     expect(resolution).toStrictEqual({ kind: "member", person: source.people[0] });
+  });
+
+  it("keeps an external guest out of the member namespace", () => {
+    const registry = createMemoryHandleRegistry(source);
+
+    expect(registry.resolve("member", "g1")).toStrictEqual(Option.none());
+    expect(Option.getOrThrow(registry.resolve("guest", "g1"))).toStrictEqual({
+      kind: "guest",
+      person: source.people[2],
+    });
+  });
+
+  it("rejects a guest handle on a person who is not external", () => {
+    expect(() =>
+      createMemoryHandleRegistry({
+        ...source,
+        people: [...source.people, { handle: "g2", name: "Mara", isOwner: false }],
+      }),
+    ).toThrow();
   });
 
   it("never resolves a prior message handle", () => {

@@ -1,29 +1,25 @@
 import type { QuoteSource, QuoteSourceKind } from "@reintersect/tiptap/isomorphic";
 import type { JSONContent } from "@tiptap/core";
 import { PrismaService } from "@reintersect/database";
+import { resolvePublicRecapLinkPostIds } from "@reintersect/effect/calls";
 import { extractReintersectLinks, reintersectLinkPostId } from "@reintersect/effect/schema";
-import { appUrl } from "@reintersect/effect/utils";
+import { appUrl, shareUrl } from "@reintersect/effect/utils";
 import { getQuoteSources } from "@reintersect/tiptap/isomorphic";
 import { getLinkHrefs, getMentionedPostIds } from "@reintersect/tiptap/isomorphic/contentHelpers";
-import { Array, Effect, HashMap, pipe } from "effect";
+import { Array, Effect, HashMap, Option, pipe } from "effect";
 
 type LinkableContent = JSONContent | null | undefined;
 
 interface ContentReferences {
   readonly postIds: ReadonlyArray<string>;
   readonly replyIds: ReadonlyArray<string>;
+  readonly links: ReadonlyArray<string>;
 }
 
 export interface PostLinkReferenceOptions {
   readonly inPost: ReadonlyArray<LinkableContent>;
   readonly inReplies: ReadonlyArray<LinkableContent>;
 }
-
-const linkedPostIds = (hrefs: ReadonlyArray<string>) =>
-  pipe(
-    extractReintersectLinks({ origin: appUrl, texts: hrefs }),
-    Array.filterMap(reintersectLinkPostId),
-  );
 
 const quotedIds = (quotes: ReadonlyArray<QuoteSource>, kind: QuoteSourceKind) =>
   pipe(
@@ -34,12 +30,23 @@ const quotedIds = (quotes: ReadonlyArray<QuoteSource>, kind: QuoteSourceKind) =>
 
 const contentReferences = (contents: ReadonlyArray<LinkableContent>): ContentReferences => {
   const quotes = getQuoteSources(...contents);
+  const links = extractReintersectLinks({
+    origin: appUrl,
+    shareOrigin: shareUrl,
+    texts: getLinkHrefs(...contents),
+  });
 
   return {
+    links,
     postIds: [
-      ...linkedPostIds(getLinkHrefs(...contents)),
+      ...Array.filterMap(links, reintersectLinkPostId),
       ...getMentionedPostIds(...contents),
       ...quotedIds(quotes, "post"),
+      ...Array.filterMap(quotes, (quote) =>
+        quote.kind === "call" || quote.kind === "callMessage"
+          ? Option.some(quote.postId)
+          : Option.none(),
+      ),
     ],
     replyIds: quotedIds(quotes, "reply"),
   };
@@ -67,11 +74,22 @@ export const loadReferencedPostIds = Effect.fn("memory.postLinks.references")(fu
     Array.map(quotedReplies, ({ id, postId }) => [id, postId] as const),
   );
 
-  const resolve = ({ postIds, replyIds }: ContentReferences) =>
+  const sharedPostIds = (links: ReadonlyArray<string>) =>
+    resolvePublicRecapLinkPostIds({ links, shareOrigin: shareUrl });
+  const [sharedInPost, sharedInReplies] = yield* Effect.all([
+    sharedPostIds(postReferences.links),
+    sharedPostIds(replyReferences.links),
+  ]);
+
+  const resolve = ({ postIds, replyIds }: ContentReferences, shared: ReadonlyArray<string>) =>
     Array.dedupe([
       ...postIds,
+      ...shared,
       ...Array.filterMap(replyIds, (replyId) => HashMap.get(postIdByReplyId, replyId)),
     ]);
 
-  return { inPost: resolve(postReferences), inReplies: resolve(replyReferences) };
+  return {
+    inPost: resolve(postReferences, sharedInPost),
+    inReplies: resolve(replyReferences, sharedInReplies),
+  };
 });

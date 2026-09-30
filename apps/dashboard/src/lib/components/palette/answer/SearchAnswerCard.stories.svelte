@@ -74,6 +74,36 @@
     ],
   } satisfies SearchAnswer;
 
+  const FROM_A_CALL = {
+    ...ANSWERED,
+    answer:
+      "On Tuesday's partner sync the circle decided to ship the checklist behind a flag, and Bruno said he'd send the partner brief by tomorrow.",
+    citations: [
+      {
+        kind: "memory",
+        memoryId: "memory-call-1",
+        memoryKind: "decision",
+        recordedOn: Date.UTC(2026, 2, 17),
+        sourceLabel: "Call · Partner sync · 12:34",
+        sourceKind: "call",
+        text: "Ship the onboarding checklist behind a flag.",
+        permalink:
+          "/circles/platform/conversation/post-7/call/call-1/summary?source=citation&segment=18",
+      },
+      {
+        kind: "conversation",
+        conversationId: "call-1",
+        conversationKind: "call",
+        title: "Partner sync",
+        snippet:
+          "I'll send the partner brief by tomorrow, and we keep the checklist behind a flag.",
+        permalink: "/circles/platform/conversation/post-7/call/call-1/summary?segment=21",
+        date: Date.UTC(2026, 2, 17),
+      },
+      ANSWERED.citations[0],
+    ],
+  } satisfies SearchAnswer;
+
   const MENTION_POST = {
     id: "post-1",
     title: {
@@ -223,6 +253,14 @@
   <div class={FRAME}>
     <SearchAnswerCard answer={MANY_CITATIONS} query={QUERY} {retry} state="populated" />
   </div>
+</Story>
+
+<Story name="Answered from a call">
+  <SearchAnswerPlayground>
+    <div class={FRAME}>
+      <SearchAnswerCard answer={FROM_A_CALL} query={QUERY} {retry} state="populated" />
+    </div>
+  </SearchAnswerPlayground>
 </Story>
 
 <Story name="Answered with a link">

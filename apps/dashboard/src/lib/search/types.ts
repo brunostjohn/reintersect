@@ -1,4 +1,9 @@
-import type { AssetKind, AssetPartKindSchema, MeiliIndexName } from "@reintersect/effect/types";
+import type {
+  AssetKind,
+  AssetPartKindSchema,
+  CallSummaryDocumentKind,
+  MeiliIndexName,
+} from "@reintersect/effect/types";
 import type { Component } from "svelte";
 
 export type SearchKind =
@@ -9,6 +14,8 @@ export type SearchKind =
   | "decision"
   | "file"
   | "agentConversation"
+  | "call"
+  | "callTurn"
   | "link"
   | "slackMessage"
   | "action"
@@ -21,6 +28,7 @@ export type SearchCategory =
   | "circles"
   | "decisions"
   | "files"
+  | "calls"
   | "links"
   | "agentChats";
 
@@ -111,6 +119,32 @@ export interface AgentConversationSearchResult extends SearchResultBase<"agentCo
   lastMessageAt: number | null;
 }
 
+export interface CallSearchResult extends SearchResultBase<"call"> {
+  postId: string;
+  circleSlug: string;
+  circleName: string | null;
+  startedAt: number | null;
+}
+
+export type CallMomentMatch =
+  | { readonly part: "turn"; readonly seq: number; readonly speaker: string | null }
+  | { readonly part: "chat"; readonly messageId: string; readonly author: string | null }
+  | {
+      readonly part: "summary";
+      readonly seq: number | null;
+      readonly summaryKind: CallSummaryDocumentKind;
+    };
+
+export interface CallTurnSearchResult extends SearchResultBase<"callTurn"> {
+  callId: string;
+  callTitle: string;
+  postId: string;
+  circleSlug: string;
+  circleName: string | null;
+  moment: CallMomentMatch;
+  saidAt: number;
+}
+
 export interface LinkSearchResult extends SearchResultBase<"link"> {
   url: string;
   host: string;
@@ -152,6 +186,8 @@ export type SearchResult =
   | DecisionSearchResult
   | FileSearchResult
   | AgentConversationSearchResult
+  | CallSearchResult
+  | CallTurnSearchResult
   | LinkSearchResult
   | SlackMessageSearchResult
   | ActionSearchResult
@@ -167,6 +203,7 @@ export type PaletteIndex = Extract<
   | "assets"
   | "assetParts"
   | "agentConversations"
+  | "calls"
   | "links"
   | "slackMessages"
 >;

@@ -1,25 +1,15 @@
-import type {
-  MemoryRecordOperation,
-  MemoryRecordResult,
-  MemoryScope,
-} from "@reintersect/agent-memory";
+import type { MemoryRecordOperation, MemoryScope } from "@reintersect/agent-memory";
 import type { Prisma } from "@reintersect/database";
-import {
-  AgentMemory,
-  normalizeMemoryText,
-  scopeKey,
-  scrubSecretShapes,
-} from "@reintersect/agent-memory";
+import { AgentMemory, scopeKey } from "@reintersect/agent-memory";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, Option, pipe } from "effect";
 import { logMemoryOff, memoryEnabled } from "#memory/flag";
 import { scheduleMemoryFollowup } from "#memory/followups";
+import { mirrorMemoryText, mirrorOperation } from "#memory/mirrorText";
 import { MemoryScheduling } from "#memory/scheduling";
 import { SearchSyncScheduler } from "#services/searchSync";
 
-const DECISION_MEMORY_CHAR_CAP = 600;
-const SENTENCE_BOUNDARY = /[.!?]["')\]]?(?=\s|$)/gu;
 const TRAILING_TERMINATOR = /[\s.]+$/u;
 
 const DECISION_SELECT = {
@@ -42,40 +32,13 @@ type MirroredDecision = Prisma.TeamMessageBoardPostDecisionGetPayload<{
   select: typeof DECISION_SELECT;
 }>;
 
-const clipAtSentence = (text: string) => {
-  if (text.length <= DECISION_MEMORY_CHAR_CAP) return text;
-
-  const head = text.slice(0, DECISION_MEMORY_CHAR_CAP);
-
-  return pipe(
-    Array.fromIterable(head.matchAll(SENTENCE_BOUNDARY)),
-    Array.last,
-    Option.filter((match) => match.index >= DECISION_MEMORY_CHAR_CAP / 2),
-    Option.match({
-      onNone: () => `${head.trimEnd()}…`,
-      onSome: (match) => head.slice(0, match.index + match[0].length),
-    }),
-  );
-};
-
 export const decisionMemoryText = ({
   summaryText,
   titleText,
 }: {
   readonly summaryText: string;
   readonly titleText: string;
-}) =>
-  clipAtSentence(
-    scrubSecretShapes(
-      normalizeMemoryText(`${titleText.replace(TRAILING_TERMINATOR, "")}. ${summaryText}`),
-    ),
-  );
-
-const mirrorOperation = ({ added, superseded }: MemoryRecordResult) => {
-  if (superseded.length > 0) return "superseded" as const;
-
-  return added.length > 0 ? ("added" as const) : ("unchanged" as const);
-};
+}) => mirrorMemoryText(`${titleText.replace(TRAILING_TERMINATOR, "")}. ${summaryText}`);
 
 const previousMirror = Effect.fn("memory.decisionMirror.previous")(function* ({
   postId,

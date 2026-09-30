@@ -1,16 +1,14 @@
 <script lang="ts">
-  import type { TextReactionTarget } from "./types.ts";
-  import type { useTextReactionAnchors } from "./useTextReactionAnchors.svelte.ts";
+  import type { AnchoredReactionSurface } from "./anchoredReactionSurface.svelte.ts";
   import { m } from "@reintersect/copy/messages";
   import { Drawer } from "@reintersect/ui";
   import TextReactionRows from "./TextReactionRows.svelte";
 
   interface Props {
-    anchors: ReturnType<typeof useTextReactionAnchors>;
-    target: TextReactionTarget;
+    anchors: AnchoredReactionSurface;
   }
 
-  const { anchors, target }: Props = $props();
+  const { anchors }: Props = $props();
 
   const open = $derived(anchors.surface === "drawer" && anchors.open !== null);
   const group = $derived(anchors.lastOpen);
@@ -33,7 +31,13 @@
     <div class="overflow-y-auto px-4 pb-6">
       {#if group}
         {#key group.key}
-          <TextReactionRows {group} {target} live={false} />
+          <TextReactionRows
+            {group}
+            id={anchors.id}
+            viewerKey={anchors.viewerKey}
+            presentation={anchors.presentation}
+            live={false}
+          />
         {/key}
       {/if}
     </div>

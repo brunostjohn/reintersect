@@ -21,7 +21,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@reintersect/zero", () => ({ mutators: { appConversation: { engage: "engage" } } }));
 
-vi.mock("$lib/components/zero", () => ({ useZeroMutation: () => ({ mutate: mocks.engage }) }));
+vi.mock("$lib/components/zero", () => ({
+  useZeroMutation: () => ({ mutate: mocks.engage }),
+  useZeroQuery: () => ({ current: [], complete: true, error: undefined }),
+}));
 
 vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 

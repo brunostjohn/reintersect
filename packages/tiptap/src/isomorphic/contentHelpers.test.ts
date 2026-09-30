@@ -20,7 +20,7 @@ import {
   trimJsonContent,
 } from "./contentHelpers";
 import { makeCustomEmojiNode } from "./customEmoji/attrs";
-import { quoteNode } from "./quote";
+import { makeCallQuoteNode, quoteNode } from "./quote";
 
 describe("contentHelpers", () => {
   describe("authored content", () => {
@@ -483,6 +483,24 @@ describe("contentHelpers", () => {
         isEmpty: false,
         ready: false,
       });
+    });
+
+    it("counts a call quote as content, because the words are the poster's receipt", () => {
+      const callQuote = makeCallQuoteNode({
+        source: {
+          kind: "call",
+          id: "call-1",
+          postId: "post-1",
+          fromSeq: 4,
+          toSeq: 5,
+          startMs: 12_000,
+          spokenAt: 1_790_000_012_000,
+        },
+        turns: [{ name: "Grace", text: "No launch before the audit." }],
+      });
+
+      expect(getContentStatus(documentNode([callQuote])).isEmpty).toBe(false);
+      expect(getContentStatus(documentNode([callQuote])).ready).toBe(true);
     });
 
     it("marks content holding only quotes as empty", () => {

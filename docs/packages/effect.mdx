@@ -21,6 +21,7 @@ description: "Reference for @reintersect/effect services, errors, schema, utilit
 - `@reintersect/effect/schema/externalReferences`
 - `@reintersect/effect/schema/referenceUrls`
 - `@reintersect/effect/schema/videoMoments`
+- `@reintersect/effect/schema/reactionKey` and `@reintersect/effect/schema/callChatReaction`
 - `@reintersect/effect/types`
 - `@reintersect/effect/utils`
 - `@reintersect/effect/utils/handleRegistry`
@@ -38,11 +39,24 @@ authorized control response are server-only and must never enter browser or anal
 
 `links`, `referenceLines`, and `schema/referenceUrls` are browser-safe: the editor, the dashboard,
 the backend, and the worker all import them, so they import no services and no database.
+`schema/reactionKey` and `schema/callChatReaction` are browser-safe leaves for the share app's guest
+recap, which must not evaluate the `schema` barrel (it reaches `@reintersect/database` through
+`schema/modelProvider.ts`).
 `@reintersect/effect/schema/videoMoments` is a browser-safe leaf shared by tiptap, ui, tiptap-svelte,
 the dashboard, and the worker: `MAX_VIDEO_UPLOAD_BYTES` (2 GB), `formatVideoTimestamp` (`m:ss` or
 `h:mm:ss`, floored to seconds), and the `?video=<fileUploadId>&t=<seconds>` helpers
 `videoMomentSearch`, `parseVideoMomentSearch`, and `stripVideoMomentSearch`. `videoMomentPath` in
-`schema/permalinkUrls.ts` builds a post path with those params and an optional reply hash.
+`schema/permalinkUrls.ts` builds a post path with those params and an optional reply hash. The same
+module builds call links: `callPath` and `getCallPermalink`
+(`/circles/<slug>/conversation/<postId>/call/<callId>`), `callRecapPath` and
+`getCallRecapPermalink` (the same plus `/summary` and an optional `?segment=`, `?source=`, and
+`?pane=chat&message=`), and
+`parsePermalinkPath` answers `call` or `callRecap` with `{ postId, teamSlug, callId }` for either
+path.
+`schema/callRelationship.ts` is the relationship snapshot contract (`CallRelationshipSchema`,
+`CircleRelationshipsSchema`, `CallRelationshipsSchema` and `CircleRelationshipsQuerySchema`) shared
+by the worker's `loadCircleRelationships`, the backend's relationships endpoints and the dashboard.
+See [Calls: Relationship moments](/architecture/calls#relationship-moments).
 
 Browser-facing code imports `userDisplayName`, `profileName`, and `UNKNOWN_MEMBER_NAME` from
 `@reintersect/effect/utils/userDisplayName`. The broader `utils` barrel also exports server
@@ -412,18 +426,32 @@ None of them carries a URL, title or generated text.
 http or https url into a `{ provider: "web", kind: "page" }` target keyed by the normalized url.
 `parseReintersectReferenceUrl(url, { extraOrigins? })` recognises a conversation, a decision (the
 conversation permalink plus `#decision-<id>`, through `formatDecisionPermalinkHash` and
-`parseDecisionPermalinkHash` in `replyPermalink.ts`), or an agent chat on the app's origins.
+`parseDecisionPermalinkHash` in `replyPermalink.ts`), or an agent chat on the app's origins, and a call from either the call route or its recap:
+both parse to one `{ kind: "call", identifier: callId, postId }` target whose url is the call or
+recap permalink rebuilt without other parameters; a recap keeps its `?segment=` or `?message=`
+anchor (`ReintersectCallReferenceTarget`, `ReintersectCallReferenceDetails` with `postId` and
+`circleId`, and the label "Call"). `reintersectCall.ts` holds the call helpers:
+`readCallRecapAnchor`, `callRecapAnchorParams`, `callReferenceAnchor`, `callRecapLocation`,
+`anchoredCallRecapUrl`, `canonicalCallReferenceUrl` (what `connectorLinkOfTarget` stores for a call
+record), and the share links: `parsePublicRecapUrl(url, { extraOrigins? })` reads
+`https://shared.reintersect.com/call/<token>` and every stage's `shared-internal` host into
+`{ token, url }`, dropping any `?segment=` or `?message=` (share links are summary only, so they
+never carry a transcript or chat anchor), and `isRecapTokenShape` is the 43-character token check
+the recap routes share.
 `connectorEvents.ts` adds `webRef`, `reintersectPostRef`, `reintersectDecisionRef`,
-`reintersectAgentRef`, and their parsers, and `ConnectorResourceProviderSchema` is the five-value
+`reintersectAgentRef`, `reintersectCallRef` (`reintersect:call:<id>`), and their parsers, and `ConnectorResourceProviderSchema` is the five-value
 provider of a record (`Github`, `Linear`, `Granola`, `Web`, `Reintersect`), separate from
 `IntegrationProvider`, with `isIntegrationProvider` and `isWriteBackProvider` to narrow it.
 `EXTERNAL_REFERENCE_PROVIDERS` and `parseConnectorResourceUrl` stay provider-only.
 
 `@reintersect/effect/schema/referenceUrls` exports `classifyReferenceUrl(url, options?)`, which
 answers `{ _tag: "provider" | "reintersect" | "web", link }` or `{ _tag: "skip", reason }` with
-`reason` one of `protocol`, `app_other`, `asset_host` (`REINTERSECT_ASSET_HOSTS`), or `media`
-(`MEDIA_PATH_EXTENSIONS`). The bind jobs, the memory link block, and the editor all classify through
-it.
+`reason` one of `protocol`, `app_other`, `share_host`, `asset_host` (`REINTERSECT_ASSET_HOSTS`), or
+`media` (`MEDIA_PATH_EXTENSIONS`). `share_host` is any url on a share app origin
+(`isPublicRecapOrigin`: `shared.reintersect.com`, every stage's `shared-internal` host, and the
+`shareOrigins` option), so a recap share link is never recorded or crawled as a web page. The bind
+jobs, the memory link block, and the editor all classify through it; the worker and backend callers
+pass `shareOrigins: [shareUrl]`.
 
 Details version 3 (`CONNECTOR_RESOURCE_DETAILS_VERSION`) adds `ConnectorResourceWebDetailsSchema`
 (the page id, host, crawl status, and the page metadata) and `ConnectorResourceReintersectDetailsSchema`
@@ -617,8 +645,13 @@ with a `granolaNotePointer` that the webhook, the poller and the import enqueue 
 under [record details](#connector-record-details-and-the-reference-projection),
 `connectorResourceRefDetails` builds the minimal details of a placeholder, and
 `connectorResourceLabel` renders a reference as its fallback title. `reintersectLinks.ts` exports
-`extractReintersectLinks({ origin, texts })`, which keeps only conversation permalinks on the
-dashboard origin, strips trailing punctuation and dedupes, and `reintersectLinkPostId(link)`.
+`extractReintersectLinks({ origin, texts, shareOrigin? })`, which keeps conversation permalinks and
+call or recap links (as the canonical recap) on the dashboard origin and recap share links (as the
+canonical share url), strips trailing punctuation and dedupes, and `reintersectLinkPostId(link)`,
+which reads the conversation of a conversation or call link. A share link names a call only through
+its token, so `resolvePublicRecapLinkPostIds({ links, shareOrigin, organizationId? })` in
+`@reintersect/effect/calls` verifies up to 20 tokens with `verifyRecapToken` and answers the
+conversations of the calls they name.
 `postReplyHints.ts` exports `PostReplyHintCitationsSchema` and `PostReplyHintStatusSchema`, the
 browser-safe shape of the `PostReplyHint.citations` column that the worker writes and the dashboard
 decodes. `looksLikeQuestion` and `questionText` in `@reintersect/effect/questionGrammar` are the
@@ -829,6 +862,10 @@ them.
 
 Reply links use `formatReplyPermalinkHash` and `parseReplyPermalinkHash` so notification jobs and the dashboard share the canonical `#reply-<id>` and `#reply-<parent>-subreply-<child>` formats.
 
+Call recap links use `callRecapPath({ teamSlug, postId, callId, segment?, source?, message? })`, which returns `/circles/<slug>/conversation/<postId>/call/<callId>/summary` with `?source=<source>&segment=<seq>` for whichever of the two is set, followed by `&pane=chat&message=<id>` when `message` names a chat message, and `getCallRecapPermalink({ origin, ... })` for the absolute URL. Memory call sources, call citations in the search answer and the call context, and the agent's `SearchConversations` call hits pass `source: "citation"`; `ReadConversation` links a call's plain recap.
+
+Public call recap links use `getPublicCallRecapPermalink({ origin, token })`, which returns `<origin>/call/<token>` with the token URL-encoded. The origin is the share app's, derived and never configured: `shareUrl` from `@reintersect/effect/utils` in the worker, `SHARE_URL` from `$lib/constants` in the dashboard, and `rootSubdomainFor("shared", APP_DEPLOYMENT_ENV)` in the share app itself. It is `https://shared.reintersect.com` in production and `https://dev.shared-internal.corp.reintersect.com` on staging, and the token is either a guest's recap email token or the call's `recapShareToken`. The guest recap email and the recap Share dialog build the link through it. Guest invite pages use `getPublicCallRsvpPermalink({ origin, token })` the same way, returning `<origin>/rsvp/<token>` for an invite token; the invite email adds `?choice=going|maybe|declined` and the revalidation job derives the page's paths from it.
+
 Realtime activity code uses the same package for the dashboard/backend protocol contract:
 
 | Export | Use |
@@ -854,9 +891,10 @@ Keep these schemas compatible with `RealtimeActivityRPC` in `apps/backend/src/rp
 
 ## Services
 
-`src/services/index.ts` exports services for Analytics, Coding repositories cache, Drizzle, Expo,
-Granola, image transform, logging, Meilisearch, Mux, PostHog, Prisma, Recent activity, Redis, Redis KV,
-Resend, S3, Stripe, Vercel Sandbox, WaitTokens, and Web Push.
+`src/services/index.ts` exports services for Analytics, Coding repositories cache, Deepgram live
+transcription, Drizzle, Expo, Granola, image transform, link fetch, LiveKit, live transcription,
+logging, Meilisearch, Mux, PostHog, Prisma, Recent activity, Redis, Redis KV, Resend, S3, Stripe,
+Vercel Sandbox, WaitTokens, and Web Push.
 
 ### File access and object reads
 
@@ -975,10 +1013,30 @@ escaped with `JSON.stringify`, and a member in no circle gets the member arm alo
 `0.5`, crops `text` to 40 words, over-fetches three times the requested limit and then keeps the
 best ranked hit per `conversationId`, so one conversation cannot fill the result list. `keywordOnly`
 drops the hybrid leg; `kind`, `circleId`, `fromEpoch` and `toEpoch` (epoch seconds, the unit stored
-in the document) narrow the filter. `agentMessagePermalink` turns a hit into a dashboard link: an
-agent chat links to `/agents/<conversationId>`, a post document to the post, and a `reply_` document
-to its reply anchor. Post links need the circle slug, which the index does not store, so the caller
-passes `teamSlug` and gets `Option.none()` without it.
+in the document) narrow the filter; `kind` is `agent` or `post`. `agentMessagePermalink`
+turns a hit into a dashboard link: an agent chat links to `/agents/<conversationId>`, a post
+document to the post, and a `reply_` document to its reply anchor. Post links need the circle
+slug, which the index does not store, so the caller passes `teamSlug` and gets `Option.none()`
+without it. `AGENT_MESSAGE_DOCUMENT_ID_PREFIX` names every document id prefix (`agent_`, `post_`,
+`reply_`).
+
+### Calls search
+
+`src/services/callsSearch.ts` is the shared read primitive over the `calls` index.
+`CALL_DOCUMENT_ID_PREFIX` names its id prefixes, and `callDocumentId(callId)`,
+`callTurnDocumentId({ callId, firstSeq, part? })`, `callChatDocumentId(messageId, part?)` (a part
+above 0 appends `_p<part>`) and `callSummaryDocumentId({ callId, summaryKind, index })` build them;
+`callTurnSegmentSeq(documentId)` reads the first segment back out of a `callturn_` id of any part.
+`callsAccessFilter({ orgId, circleIds })` is the circle-only filter the tenant token carries.
+`searchCalls` runs one hybrid search on `calls-text` with a semantic ratio of `0.5`, crops `text`
+to 40 words, over-fetches three times the limit and keeps the best moment per `callId`; it returns
+nothing, without a request, for a member in no circle. `keywordOnly` drops the hybrid leg, and
+`circleId`, `fromMs` and `toMs` (epoch milliseconds, the unit stored in the document) narrow the
+filter. A `CallHit` carries the call, post and circle slug, so `callHitPermalink` builds the
+recap link without a lookup: `pane=transcript&segment=<seq>` for a turn, `pane=chat&message=<id>`
+for a chat message, `segment=<first cite>` for a summary item, and the plain summary for the call,
+each with `source=citation`. `getCallRecapPermalink` accepts `pane: "transcript"` for that turn
+link.
 
 ### Vercel Sandbox service
 
@@ -1050,7 +1108,7 @@ carry tokens, URLs, commands or terminal output.
 Agent environment variables belong on individual command invocations. Do not set sandbox-global
 environment variables or expose provider lifecycle and repository setup as chat activity.
 
-`src/types/meilisearch.ts` owns the stored-document contracts (`MembersIndexDocument`, `CirclesIndexDocument`, `PostsIndexDocument`, `CommentsIndexDocument`, `DecisionsIndexDocument`, `MemoriesIndexDocument`, `EntitiesIndexDocument`, `AssetsIndexDocument`, `AssetPartsIndexDocument`, `AgentMessagesIndexDocument`, `AgentConversationsIndexDocument`, `LinksIndexDocument`, and `SlackMessagesIndexDocument`), `SLACK_MESSAGES_SEMANTIC_RATIO` for hybrid queries over the imported Slack archive, the hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. Backend setup scripts consume the validated `MEILISEARCH_INDEX_DEFINITIONS` registry so foreign keys, index settings, and embedder settings have one source of truth.
+`src/types/meilisearch.ts` owns the stored-document contracts (`MembersIndexDocument`, `CirclesIndexDocument`, `PostsIndexDocument`, `CommentsIndexDocument`, `DecisionsIndexDocument`, `MemoriesIndexDocument`, `EntitiesIndexDocument`, `AssetsIndexDocument`, `AssetPartsIndexDocument`, `AgentMessagesIndexDocument`, `AgentConversationsIndexDocument`, `LinksIndexDocument`, `SlackMessagesIndexDocument`, and `CallsIndexDocument`), `SLACK_MESSAGES_SEMANTIC_RATIO` for hybrid queries over the imported Slack archive, the hydrated search-result contracts, and the Effect-schema validation for `src/types/meilisearch-index-definitions.json`. The agent contracts hold agent chats and Conversations only. `CallsIndexDocument` is the `calls` index document: `kind` (`CallsIndexDocumentKindSchema`: `call`, `summary`, `turn`, `chat`), `orgId`, `circleIds`, `callId`, `postId`, `teamSlug`, `title`, `text`, `createdAt` in epoch milliseconds, and the nullable `speakerName`, `speakerMemberId`, `summaryKind` (`CallSummaryDocumentKindSchema`: `overview`, `nextStep` and every topic item kind of `CallSummaryItemKindSchema` from `@reintersect/calls`), `segmentSeq`, `startMs` and `messageId`. `callChatMessageId(documentId)` reads a chat message id back from any part of a `callchat_` document id. Backend setup scripts consume the validated `MEILISEARCH_INDEX_DEFINITIONS` registry so foreign keys, index settings, and embedder settings have one source of truth.
 
 `src/types/meilisearchManifest.ts` holds that schema. Each index declares exactly one Voyage `rest` embedder whose name must start with the index name: the ten text indexes use `<index>-text` on `voyage-4-large`, with Voyage's document and query retrieval prefixes written into `indexingFragments` and `searchFragments`, and `assets` uses `assets-multimodal` on `voyage-multimodal-3.5` with a text fragment and an `image_url` fragment over `thumbnailUrl`. The fragment embedders take no `documentTemplate`, so no `documentTemplateMaxBytes` limit applies to them. `EMBEDDER_NAME_BY_INDEX` maps each index name to its embedder name; search callers in the dashboard and the worker's `ReintersectSearch` read it rather than hard-coding a name. A hybrid query with `semanticRatio: 0` makes no embedder call, which is how keyword-only mode avoids Voyage.
 
@@ -1073,6 +1131,194 @@ parameterized operations. Yield services inside the owning operation whenever po
 service as a parameter is reserved for adapter contracts. Keep every `Effect.Service` construction
 program and option inline in the class declaration, and let TypeScript infer return types unless a
 specific boundary or inference failure requires one.
+
+### Calls services
+
+Two services back video calls on a conversation. `LiveKit` reads its secrets with
+`Config.redacted` at construction and fails with `CallsConfigurationError` (`service: "livekit" |
+"deepgram"`) when a variable is missing.
+
+- `LiveKit` wraps `livekit-server-sdk`. It reads `LIVEKIT_URL`, `LIVEKIT_API_KEY` and
+  `LIVEKIT_API_SECRET`, and derives the `https://` API host from the `wss://` URL. `ensureRoom`,
+  `mintToken`, `listRooms`, `listParticipants`, `removeParticipant`, `deleteRoom`,
+  `updateParticipant` and `sendData` fail with `LiveKitError { operation, message, code }`, where
+  `code` is the Twirp code; `removeParticipant` and `deleteRoom` treat `not_found` as success. Rooms
+  are created with `maxParticipants` of `CALL_ROOM_MAX_PARTICIPANTS + 1`, so the listener never takes
+  a person's slot. Tokens grant `roomJoin`, `canSubscribe`, an optional `canPublish`, an optional
+  `canPublishData` (default `false`) and an optional `canUpdateOwnMetadata` (default `false`), and
+  never admin or record rights. `mintMemberJoin` sets `canUpdateOwnMetadata: true` so a member's
+  client can write its own `away_until` attribute; guest and listener tokens leave it off. `mintToken` also takes
+  `kind` (`"standard" | "agent"`, default `"standard"`); only the listener mints an `agent` token.
+  `verifyWebhook` reads the raw body and the `authorization` header from `HttpServerRequest`,
+  verifies it with `WebhookReceiver`, and decodes `LiveKitWebhookEventSchema` from the protobuf
+  JSON with enums as integers; it fails with `WebhookSignatureError` (`MissingAuthorizationHeader`,
+  `SignatureVerificationFailed`) or `WebhookPayloadError` (`PayloadDidNotMatchSchema`) for provider
+  `livekit`. There is no egress client.
+- `types.ts` owns `toEpochMs` (LiveKit int64 timestamps arrive as seconds, milliseconds or
+  nanoseconds, as numbers, strings or bigints) and the `isMicrophoneAudioTrack` and
+  `isStandardParticipant` predicates.
+- `LiveTranscription` (`services/liveTranscription`) is the provider-neutral streaming contract the
+  worker's listener consumes. `connect({ encoding: "linear16", sampleRate, channels, keyterms })` is
+  scoped and returns a connection with `send(pcm)`, `keepAlive`, `finish` and a `results` stream of
+  `{ kind: "transcript", startSeconds, endSeconds, text, confidence, words, final, speechFinal }` or
+  `{ kind: "utteranceEnd", lastWordEndSeconds }`. Failures are `LiveTranscriptionError` with
+  `provider`, `reason` (`Unauthorized`, `RateLimited`, `Upstream`, `Network`, `Closed`,
+  `InvalidMessage`) and `retryable`; callers own their retry schedule.
+- `DeepgramLiveTranscriptionLive` (`services/deepgram/live.ts`) implements it over `@deepgram/sdk`
+  `listen.v1.connect`: `nova-3`, interim results, `utterance_end_ms` 1000, `endpointing` 300, smart
+  formatting and punctuation, key terms as repeated `keyterm` parameters, and SDK reconnects off.
+  Messages decode through the closed `DeepgramLiveMessageSchema` union (`Results`,
+  `UtteranceEnd`, `SpeechStarted`, `Metadata`), and an unknown shape fails the stream with
+  `InvalidMessage`. `finish` sends `CloseStream` and waits up to 3 seconds for the close; a close
+  before `finish` is a retryable `Closed`, and a 401 or 403 is a non-retryable `Unauthorized`. The
+  socket sits behind `DeepgramLiveSocketFactory` so tests replace it. It reads `DEEPGRAM_API_KEY`.
+  There is no batch Deepgram service; `DeepgramError` and `toDeepgramError` remain only to
+  classify SDK failures.
+
+The backend provides `LiveKit`; the worker provides `LiveKit` and `DeepgramLiveTranscriptionLive`.
+
+The call core in `@reintersect/effect/calls` carries the listener's side of the room:
+
+- `calls/listener.ts`: `mintListenerJoin({ call })` mints a one hour `agent:<callId>` token named
+  `CALL_LISTENER_NAME` with `canPublish: false`, `canPublishData: true`, `kind: "agent"` and the
+  attribute `role: listener`, and returns `{ url, token, identity }`; `evictStaleListener` removes
+  that identity from the room; `openListenSession` locks the call row, raises `transcriptVersion`
+  to 1, sets `timelineOriginMs` once from `startedAt` (else `createdAt`), creates the
+  `CallListenSession` and returns `{ sessionId, transcriptVersion, timelineOriginMs, nextSeq }`,
+  failing with `CallNotLiveError` (`@reintersect/effect/errors`, worker-only, no HTTP status) when
+  the locked row is no longer `live`; `closeListenSession` closes a run's session with its end
+  reason, `pausedMs` and `segmentCount`.
+- `calls/liveKeys.ts`: the Redis keys under `reintersect::calls::live::{<callId>}` (`segments`,
+  `state`, `echoes`, `echoThrottle`, and for the absent seat `callLiveMomentsKey`,
+  `callLiveHeadlineKey` and `callLiveNudgeKey({ callId, memberId })`), their TTLs as `Duration`
+  constants (`CALL_LIVE_MOMENTS_TTL`, `CALL_LIVE_HEADLINE_TTL` and `CALL_LIVE_NUDGE_TTL` are five
+  hours), `CALL_LIVE_MOMENTS_MAX` (60), `CALL_LIVE_WINDOW_MS` (two minutes) and
+  `CALL_LIVE_WINDOW_MAX_ENTRIES` (400). The gestures add `callLiveAgendaKey` (`::agenda`),
+  `callLiveAgendaIndexKey` (`::agendaIndex`), `callLiveAgendaChecksKey` (`::agendaChecks`),
+  `callLiveRequestChecksKey` (`::requestChecks`), `callLiveRequestThrottleKey`
+  (`::requestThrottle`), `callLiveNoteKey({ callId, momentId })` (`::note::<momentId>`),
+  `callLiveDoItKey({ callId, echoId })` (`::doit::<echoId>`) and `callLiveDoItsKey` (`::doits`),
+  with `CALL_LIVE_GESTURE_TTL` (five hours), `CALL_LIVE_REQUEST_THROTTLE_TTL` (120 seconds) and
+  `CALL_LIVE_DO_ITS_MAX` (20).
+- `calls/nudge.ts`: the one-per-member-per-call nudge budget shared by the worker and the backend.
+  `claimNudge` sets `callLiveNudgeKey` with `setIfAbsent` and answers whether it won,
+  `releaseNudge` deletes it after a failed send, and `nudgeSpent` reads it. `spendNudge({ budget,
+  send })` is the one way both sides spend it: inside `Effect.uninterruptibleMask` it claims, runs
+  `send` interruptibly, and releases the budget on any exit but success, so an interrupted or failed
+  send never leaves the budget spent with nothing sent. It answers `Option.some` of the send's result
+  or `Option.none()` when the budget was already spent. `isPresentInCall`
+  checks for a `present` member `CallParticipant`, and `requireNudgeTarget` fails with
+  `CallNudgeTargetInvalidError` when the target is not an active, enabled member of the circle
+  (`notMember`) or is present in the call (`present`). `CallNudgeReason` is `topic | asked`.
+- `CallSideEffects` gains `scheduleListen({ callId })`, which `markCallLive` calls and the backend
+  calls again on every member join of a live call.
+- `calls/ending.ts`: `markCallEnded` also nulls `liveHeadline` and `liveHeadlineAt`, so a listener
+  that was killed without its exit finalizer cannot leave a stale topic on the call card.
+- `calls/doIt.ts`: Do it state in Redis. `claimDoIt` sets `::doit::<echoId>` to the member id with
+  `setIfAbsent` (first tap wins) and `releaseDoIt` deletes it; `readDoIts`, `appendDoIt` and
+  `updateDoIt` keep `::doits` as a JSON `CallDoItWire` list trimmed to the newest 20 (an unreadable
+  list reads as empty); `presentMemberIdentities` lists the `member:<id>` identities of present
+  member participants, and `publishDoIt` / `shareDoIt` send a `CallDoItWire` on `call.doit` to
+  them through `LiveKit.sendData`. The backend's Execute override and the worker's
+  `relay-call-do-it` job both use it.
+- `calls/lastCall.ts`: `findLastCall({ id, postId, startedAt })`, the newest other call on the same
+  post that is `ended` with a ready summary and ended before this call started (once it has), with
+  `LAST_CALL_SELECT` and `lastCallTimeZone`. The context endpoint and the worker's agenda share it.
+- `calls/chatReactions.ts`: `toggleCallChatReaction` checks the participant is in this call, the
+  call is `live` and the message is in this call, then toggles the whole-message reaction by
+  `(messageId, participantId, emoji)`, adding with `createMany({ skipDuplicates: true })` so a
+  racing duplicate stays one row. `summarizeReactions` groups rows by emoji into
+  `{ emoji, count, identities }`, and the relay payload on `call.chat.reaction` is
+  `{ messageId, identity, emoji, action, customEmoji }`.
+- `calls/access.ts` and `calls/guest.ts`: `refuseMemberGuestName` refuses a guest name equal,
+  ignoring case after the guest-name normalisation, to the display name of an active member of the
+  call's circle or of its creator, with `CallGuestNameInvalidError { reason: "taken" }`;
+  `enterCallAsGuest` calls it inside its locked transaction.
+- `calls/chat.ts`: `requireGuestChatOpen` is the guest chat gate (`guestState` `joinable` and the
+  guest present, else `CallChatClosedError`), shared by `postGuestChatMessage` and the backend's
+  guest send, which runs it before any quote check.
+- `calls/chatCustomEmoji.ts`: the legend reads at most 32 distinct custom emoji ids per message body
+  (`CALL_CHAT_BODY_CUSTOM_EMOJI_LIMIT` in `calls/constants.ts`), and each `CallChatCustomEmoji`
+  entry carries `deleted` (`deletedAt !== null`) so clients can mute a removed emoji.
+
+`schema/callLive.ts` owns the room data contract: the topics `CALL_TRANSCRIPT_SEGMENT_TOPIC`
+(`call.transcript.segment`), `CALL_ECHO_TOPIC` (`call.echo`), `CALL_LISTENER_TOPIC`
+(`call.listener`), `CALL_MOMENT_TOPIC` (`call.moment`) and `CALL_HEADLINE_TOPIC` (`call.headline`),
+the participant attribute name `CALL_AWAY_UNTIL_ATTRIBUTE` (`away_until`), and the payloads
+`CallTranscriptSegmentWire`, `CallEchoWire` (with `CallEchoKind` `decision | commitment | pastCall |
+kept | missing | guest`, plus `memberId` and `action`, a nullable `CallEchoAction` `askToJoin`),
+`CallListenerWire` (`CallListenerState` `listening | paused | down`), `CallMomentWire` (with
+`CallMomentKind` `decision | promise | mention`) and `CallHeadlineWire` `{ text, atMs }`.
+`CallLiveSchema` is `{ listener, echoes, headline, moments }` for `GET /calls/:callId/live`. See
+[Calls: The room hears](/architecture/calls#the-room-hears) and
+[Calls: The absent seat](/architecture/calls#the-absent-seat).
+
+The gestures extend the same module. `CALL_AGENDA_TOPIC` (`call.agenda`) and `CALL_DO_IT_TOPIC`
+(`call.doit`) go to member identities only. `CallMomentKind` gains `note` (the addressee in
+`mentionedMemberId`) and `request`; `CallEchoKind` gains `request`; `CallEchoAction` gains `doIt`;
+and `CallEchoWire` gains a required `atMs: NullOr(Number)`, the call-timeline start of a request and
+`null` for every other kind. `CallAgendaWire` is `{ builtAt, items }` of `CallAgendaItemWire`
+(`{ id, kind, text, sourceLabel, permalink, memberId, coveredAt, coveredQuote, coveredSeq }`, with
+`CallAgendaItemKind` `question | promise | point`), and `CallDoItWire` is `{ echoId, memberId, name,
+conversationId, task, state, summary, startedAt, finishedAt }` with `CallDoItState`
+`running | done | failed`. `CallLiveSchema` gains `agenda: NullOr(CallAgendaWire)` and
+`doIts: Array(CallDoItWire)`. See [Calls: The gestures](/architecture/calls#the-gestures).
+
+`schema/callChatReaction.ts` adds `deleted` on `CallChatCustomEmoji`.
+
+`schema/agentConversation.ts` adds `ExecuteCallWindowSchema` (`{ callId, echoId, fromMs, toMs }`,
+with `echoId` 1 to 200 characters, `fromMs` a non-negative integer and `toMs > fromMs`),
+an optional `call` on `ExecuteSystemEventDataSchema`; the Zero `ExecutePostArgsSchema` carries the
+same field. The analytics registry adds `call_quote_posted`, `call_do_it_finished`,
+`call_note_recorded`, `call_agenda_built`, `call_agenda_item_covered` and `call_agenda_cleared`,
+`call_id` on `agent_execute_started`,
+`request` on `call_echo_shown`, and `call_note` among the initiation triggers. For relationship
+memory it adds `counterpart_promise_kept { call_id, via }` (`via` `call` or `tap`),
+`counterpart_promise_overdue_notified { call_id }`, and the `counterpart_promises`,
+`counterpart_facts`, `told_counterpart` and `kept_by_call` counts on
+`agent_memory_mirrored_from_call`.
+
+#### Public recap reads
+
+`calls/publicRecap*.ts` hold the public recap read path shared by the backend and the worker. It
+serves the summary only: transcript and chat are members only, so nothing here reads, caches or
+returns a transcript segment, a chat message, a reaction or a custom emoji.
+
+- `publicRecapKeys.ts`: the Redis keys `recap:chrome:<callId>`, `recap:token:<sha256(token)>`,
+  `recap:paths:<callId>` and the channel `recap:events:<callId>`, with `PUBLIC_RECAP_CACHE_TTL`
+  (2 hours) and `PUBLIC_RECAP_PATHS_TTL` (62 days).
+- `publicRecapCache.ts`: functions over `RedisClientService` that read and write the chrome and
+  token access (decoded with the `types/publicRecap.ts` schemas, which drop unknown fields; an
+  unreadable entry is a miss, and a Redis failure on a read or write logs and falls back), track a
+  path, and `evictPublicRecap(callId)`, which deletes the chrome and every tracked token key and
+  returns the tracked tokens.
+- `publicRecapQueries.ts`: the `PublicRecapQueries` `Effect.Service`, whose Drizzle prepared
+  statements are built once from the `Drizzle` service and opt out of Drizzle's query cache: the
+  token lookups, the processing status, the chrome's call and participants, and the distinct
+  speaker ids behind the summary handles. Failures become `PublicRecapQueryError { operation }`.
+- `publicRecapAccess.ts`, `publicRecapChrome.ts`: `resolvePublicRecapAccess`, `readPublicRecap`
+  and `warmPublicRecap` (the chrome, the token, then the path). The chrome's `call` names the
+  workspace and the call's own title only: no circle, no circle slug and no conversation title,
+  because guests and share links never see them.
+- `publicRsvpQueries.ts` and `publicRsvp.ts`: the guest invite page. `PublicRsvpQueries` holds one
+  Drizzle prepared statement (the invite by token hash, joined to its call, workspace and inviter;
+  never the circle or the conversation); `readPublicRsvp(token)` serves `PublicRsvpResponse` from
+  `rsvp:invite:<sha256(token)>` or builds and caches it, and tracks the token in
+  `rsvp:paths:<callId>`; `evictPublicRsvps(callId)`, `forgetPublicRsvpToken` and
+  `forgetPublicRsvpPath` serve invalidation. `publicCache.ts` holds the Redis JSON read, write and
+  token-set helpers both pages share.
+- `sideEffects.ts`: `invalidateCallInvitePages(callId)` asks `CallSideEffects.invalidatePublicPages`
+  to revalidate a call's pages when one of its invites has a token; `markCallLive`, `markCallEnded`
+  and `cancelNeverJoined` call it.
+- `publicRecapEvents.ts`: `resolvePublicRecapEventsCall`, `publicRecapStatusEvents(callId)` (a
+  scoped Redis subscription as a `Stream`), `publicRecapStatusFrames` (SSE framing with a 20-second
+  heartbeat), `publishPublicRecapStatus` and `publishCurrentPublicRecapStatus`.
+
+`types/publicRecap.ts` holds the pure schemas the HTTP API shares with the cache:
+`PublicRecapChromeSchema` (`{ call, participants, summary }`), `PublicRecapResponseSchema` (the
+chrome plus `viewerParticipantIds`), `PublicRecapAccessSchema` and `PublicRecapStatusEventSchema`. `types/publicRsvp.ts` holds
+`PublicRsvpResponseSchema`, the guest invite page's shape. See
+[Backend: Recap](/apps/backend#recap-callrecap-no-middleware).
 
 ### Redis schema pub/sub
 
@@ -1667,7 +1913,7 @@ These services back [Web and Reintersect references](/architecture/references).
 | `services/webContent` | `Firecrawl`, configured by `Config.option(Config.redacted("FIRECRAWL_API_KEY"))` and answering a not-configured cause when the key is unset; `extractMainText({ html, url })` over `@mozilla/readability` and `linkedom`; `capWebText` at `WEB_PAGE_BODY_MAX_CHARS` (20,000); `markdownToText`. |
 | `services/webPages` | `WebPages` over Prisma: `read(normalizedUrl)`, `seed({ normalizedUrl, url, title?, publishedAt? })` which never overwrites an existing row, `recordCrawl`, `recordFailure`, `readContent(webPageId)` (the body with its `summaryShort` and `summaryText`), and `fanOut(webPageId)`, which rewrites every workspace record of the page in one `updateMany` and returns `{ organizationId, externalRef }` for each. `webReferenceDetailsOfPage` and `webPageContentHash` are the pure halves. |
 | `services/webReferences` | `WebReferences.resolve({ orgId, target, requestedBy?, trigger })`, which reads or seeds the global row, answers details from it, and schedules a crawl through the `WebPageCrawlScheduler` tag when the row is stale or retryable; it never fetches. The worker provides the scheduler and exports it for the backend. |
-| `services/reintersectReferences` | `ReintersectReferences.resolve({ orgId, target, session? })` reads a conversation, decision, or agent chat under `teamAccessibleBy` and `agentConversationAccessibleBy`, answering `access: "full"` details or `access: "restricted"` with ids and the neutral label. A conversation's title text comes from the `ReferenceDocumentText` tag, which the backend and the worker provide with the tiptap projection. |
+| `services/reintersectReferences` | `ReintersectReferences.resolve({ orgId, target, session? })` reads a conversation, decision, agent chat, or call (`call.ts`: the call's title, else the conversation's title, else "Call", with `postId` and `circleId`; a call whose circle the session cannot open answers the restricted shape; a call gone from the organization, or whose link names another conversation than the call's own, is `ExternalReferenceNotFound`) under `teamAccessibleBy` and `agentConversationAccessibleBy`, answering `access: "full"` details or `access: "restricted"` with ids and the neutral label. A conversation's title text comes from the `ReferenceDocumentText` tag, which the backend and the worker provide with the tiptap projection. |
 
 `utils/linkThumbnailToken.ts` signs the `/link/thumb/:webPageId/:token` url with
 `AssetThumbnailSigningSecret` under the `link-v1` prefix.
@@ -2008,9 +2254,24 @@ loading the server-capable `@reintersect/effect/utils` barrel. Browser and mobil
 this entrypoint for shared utilities. Server callers may continue importing the same implementations
 from `@reintersect/effect/utils`.
 
+`rootSubdomainFor(resource, stage)` (`src/utils/rootSubdomain.ts`, in both barrels) maps a
+`RootResource` (`api`, `dashboard`, `panopticon`, `shared`) and a deployment stage to its public
+origin: `https://<resource>.reintersect.com` in `production` (`app` for `dashboard`), otherwise
+`https://<stage>.<resource>-internal.corp.reintersect.com`. `src/utils/appUrl.ts` builds the server
+constants on it from `APP_STAGE`: `appUrl`, `backendUrl` and `shareUrl`. In development those read
+`DASHBOARD_URL`, `BACKEND_URL` and `STACK_SHARED_URL`, falling back to `http://localhost:5173`,
+`:3000` and `:5178` (`:5177` and `:3007` for the first two under Playwright). The share app imports
+the same function from `clientUtils` because its browser bundle can't load `appUrl.ts`, which reads
+`process.env` at module load.
+
 ## Errors
 
 Shared tagged errors live under `src/errors`. Use the two-level cause/error pattern for IO-heavy services and simpler tagged errors for small domain failures.
+
+`errors/calls.ts` holds the call domain's HTTP errors. The absent seat adds two:
+`CallNudgeAlreadySentError { callId, memberId }` (409) when the member's nudge budget for the call
+is already spent, and `CallNudgeTargetInvalidError { callId, memberId, reason }` (400) with
+`CallNudgeTargetInvalidReason` `notMember | present`.
 
 For service IO, define specific cause classes with `Schema.TaggedError`, union them into a cause schema, then wrap them in one exported service error. This keeps Sentry payloads structured and serializable.
 
@@ -2099,7 +2360,7 @@ recorded deletions, so cleanup tests can upload a ladder, delete it, and assert 
 The Meilisearch fixture covers every index in the registry the same way, `memories`,
 `assetParts`, `agentMessages` and `agentConversations` included: `MeilisearchTest.getMemories`,
 `MeilisearchTest.getAssetParts`, `MeilisearchTest.getAgentMessages` and
-`MeilisearchTest.getAgentConversations` return the documents written to each (`getLinks` and `getSlackMessages` likewise), `getDocumentIds(indexName)` and `setDocumentIds` drive the
+`MeilisearchTest.getAgentConversations` return the documents written to each (`getLinks`, `getSlackMessages` and `getCalls` likewise), `getDocumentIds(indexName)` and `setDocumentIds` drive the
 reindex orphan scan, and the index effects are wired the same way. It also scripts multi-search:
 `setSearchResponses(responses)` queues one hit array per query in position order and
 `getSearchRequests` returns every `MultiSearchQuery` the code under test sent, so retrieval and

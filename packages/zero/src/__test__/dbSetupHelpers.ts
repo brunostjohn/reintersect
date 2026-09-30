@@ -1,4 +1,5 @@
 import { exec } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, resolve } from "node:path";
@@ -7,9 +8,14 @@ import { promisify } from "node:util";
 
 const execAsync = promisify(exec);
 
-// Keyed by the consuming package's directory name so concurrent test runs
-// (e.g. backend and zero via turbo) don't race on the same temp file.
-const migrationOutputPath = resolve(tmpdir(), `reintersect-${basename(cwd())}-test-migration.sql`);
+// Keyed by the consuming package's directory name and a hash of its absolute path so
+// concurrent test runs (backend and zero via turbo, or the same package in another
+// worktree with a different schema) don't race on the same temp file.
+const checkoutKey = createHash("sha1").update(cwd()).digest("hex").slice(0, 8);
+const migrationOutputPath = resolve(
+  tmpdir(),
+  `reintersect-${basename(cwd())}-${checkoutKey}-test-migration.sql`,
+);
 
 /**
  * The Prisma CLI does not (yet) support initializing a PGLite database. Instead, we get Prisma to

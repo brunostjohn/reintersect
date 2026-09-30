@@ -1,4 +1,5 @@
 import type { Context, Duration } from "effect";
+import type { MultiSearchQuery } from "meilisearch";
 import { HttpServerResponse, KeyValueStore } from "@effect/platform";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
@@ -28,6 +29,7 @@ const state = vi.hoisted(() => ({
   subscriptionRoute: true,
   generationFails: false,
   provenanceWhere: null as unknown,
+  callsFilter: null as unknown,
   prompt: "",
   timeoutMillis: 0,
   text: "Bruno owns billing [m:mem_1] [c:post_1].",
@@ -103,7 +105,11 @@ const memories = [
     id: "mem_1",
     kind: "knowledge" as const,
     sources: [
-      { label: "Conversation: Billing handover", permalink: "https://example.com/chat/conv_1" },
+      {
+        kind: "conversation" as const,
+        label: "Conversation: Billing handover",
+        permalink: "https://example.com/chat/conv_1",
+      },
     ],
     text: "Bruno owns billing.",
   },
@@ -158,6 +164,21 @@ const hits = [
   },
 ];
 
+const callHit = {
+  id: "callturn_call_1_4",
+  kind: "turn",
+  callId: "call_1",
+  postId: "post_7",
+  teamSlug: "engineering",
+  title: "Launch sync",
+  text: "Let's move billing over in October.",
+  createdAt: CONVERSATION_CREATED_AT * 1000,
+  speakerName: "Ada Lovelace",
+  summaryKind: null,
+  segmentSeq: 4,
+  messageId: null,
+};
+
 const paid = new Paid({
   paid: true,
   org: { id: "org_1", name: "Reintersect" },
@@ -173,6 +194,7 @@ const paid = new Paid({
 });
 
 interface FixtureOptions {
+  readonly calls?: ReadonlyArray<unknown>;
   readonly hits?: ReadonlyArray<unknown>;
   readonly memories?: ReadonlyArray<unknown>;
   readonly people?: ReadonlyArray<unknown>;
@@ -199,7 +221,17 @@ const fixture = (options: FixtureOptions = {}) =>
       entities: { findPeople: () => Effect.succeed(options.people ?? []) },
     } as unknown as Context.Tag.Service<typeof AgentMemory>),
     Layer.succeed(MeilisearchService, {
-      multiSearch: () => Effect.succeed({ results: [{ hits: options.hits ?? hits }] }),
+      multiSearch: ({ queries }: { readonly queries: ReadonlyArray<MultiSearchQuery> }) => {
+        const [query] = queries;
+
+        if (query?.indexUid !== "calls") {
+          return Effect.succeed({ results: [{ hits: options.hits ?? hits }] });
+        }
+
+        state.callsFilter = query.filter;
+
+        return Effect.succeed({ results: [{ hits: options.calls ?? [] }] });
+      },
     } as unknown as Context.Tag.Service<typeof MeilisearchService>),
     Layer.succeed(PrismaService, {
       teamMember: { findMany: () => Effect.succeed([{ teamId: "team_1" }]) },
@@ -239,6 +271,7 @@ describe("searchAnswer", () => {
     state.subscriptionRoute = true;
     state.generationFails = false;
     state.provenanceWhere = null;
+    state.callsFilter = null;
     state.prompt = "";
     state.timeoutMillis = 0;
     state.text = "Bruno owns billing [m:mem_1] [c:post_1].";
@@ -295,6 +328,30 @@ describe("searchAnswer", () => {
         decisionId: { not: null },
         post: { teamId: { in: ["team_1"] } },
       });
+    }),
+  );
+
+  it.effect("cites a call passage with the recap link, only in the member's circles", () =>
+    Effect.gen(function* () {
+      state.text = "Billing moves in October [c:call_1].";
+
+      const response = yield* answerFor({ calls: [callHit], hits: [], memories: [] });
+
+      expect(response).toMatchObject({
+        answer: "Billing moves in October.",
+        citations: [
+          {
+            kind: "conversation",
+            conversationId: "call_1",
+            conversationKind: "call",
+            title: "Launch sync",
+            permalink: expect.stringContaining(
+              "/circles/engineering/conversation/post_7/call/call_1/summary?source=citation&pane=transcript&segment=4",
+            ),
+          },
+        ],
+      });
+      expect(state.callsFilter).toBe('orgId = "org_1" AND circleIds IN ["team_1"]');
     }),
   );
 

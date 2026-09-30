@@ -273,6 +273,52 @@ describe("attributeQuotes", () => {
   );
 
   it.effect(
+    "keeps the call caption for a call quote, whose turns already name the speakers",
+    () =>
+      Effect.gen(function* () {
+        const result = yield* attributeOne({
+          kind: "call",
+          id: "quote-attribution-call",
+          postId: POST_ID,
+          fromSeq: 1,
+          toSeq: 1,
+          startMs: 42_000,
+          spokenAt: 1_790_000_042_000,
+        });
+
+        expect(result).toEqual(
+          doc(paragraph("As said"), attributed("Quoting the call at 0:42:"), paragraph("Agreed.")),
+        );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "keeps the call chat caption for a call message quote, which names its author",
+    () =>
+      Effect.gen(function* () {
+        const result = yield* attributeOne({
+          kind: "callMessage",
+          id: "quote-attribution-call-message",
+          callId: "quote-attribution-call",
+          postId: POST_ID,
+          teamSlug: "all-hands",
+          authorName: "Ada Lovelace",
+          sentAt: 1_790_000_042_000,
+        });
+
+        expect(result).toEqual(
+          doc(
+            paragraph("As said"),
+            attributed("Quoting Ada Lovelace in the call chat:"),
+            paragraph("Agreed."),
+          ),
+        );
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "falls back to the generic caption for a deleted source",
     () =>
       Effect.gen(function* () {

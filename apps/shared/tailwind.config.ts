@@ -1,0 +1,18 @@
+import type { Config } from "tailwindcss";
+import config from "@reintersect/tailwind-config";
+
+export default {
+  presets: [config as Partial<Config>],
+  future: {
+    hoverOnlyWhenSupported: true,
+  },
+  darkMode: ["class"],
+  safelist: ["dark"],
+  content: [
+    "./src/**/*.{html,js,svelte,ts}",
+    "../../packages/recap-svelte/src/**/*.{html,js,svelte,ts}",
+    "../../packages/ui/src/**/*.{html,js,svelte,ts}",
+    "../../packages/tiptap-svelte/src/**/*.{html,js,svelte,ts}",
+    "../../packages/virtual-svelte/src/**/*.{html,js,svelte,ts}",
+  ],
+} satisfies Config;

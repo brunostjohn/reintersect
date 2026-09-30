@@ -5,6 +5,7 @@ import { dehydrate, hydrate, MutationCache, QueryCache, QueryClient } from "@tan
 import { parse, stringify } from "superjson";
 import { onMount, setContext } from "svelte";
 import { printConsoleWelcomeMessage } from "$lib/logger";
+import { shouldPersistQuery } from "$lib/queryPersistence";
 import { dev } from "$lib/utils";
 
 export const reportZeroMutationError: ZeroMutationErrorReporter = ({ error, mutatorName, phase }) =>
@@ -94,7 +95,7 @@ export const createQueryClients = () => {
         stringify({
           build: import.meta.env.VITE_APP_VERSION,
           timestamp: Date.now(),
-          clientState: dehydrate(queryClient, {}),
+          clientState: dehydrate(queryClient, { shouldDehydrateQuery: shouldPersistQuery }),
         }),
       );
     });

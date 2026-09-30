@@ -362,6 +362,24 @@ const FULL_DECISION = {
   decidedAt: "2026-09-24T00:00:00.000Z",
 } satisfies ExternalReferenceDetails;
 
+const CALL_URL = "https://app.reintersect.com/circles/product/conversation/post_1/call/call_1";
+
+const RESTRICTED_CALL = {
+  ...RESTRICTED_CONVERSATION,
+  kind: "call",
+  identifier: "call_1",
+  url: CALL_URL,
+  title: "Call",
+} satisfies ExternalReferenceDetails;
+
+const FULL_CALL = {
+  ...RESTRICTED_CALL,
+  access: "full",
+  title: "Pricing review",
+  postId: "post_1",
+  circleId: "circle_1",
+} satisfies ExternalReferenceDetails;
+
 const FULL_CONVERSATION = {
   provider: "reintersect",
   kind: "post",
@@ -478,6 +496,7 @@ describe("referenceDetailsOfRecord", () => {
       } satisfies ExternalReferenceDetails,
       ref: "reintersect:agent:conversation_1",
     },
+    { name: "a call", details: RESTRICTED_CALL, ref: "reintersect:call:call_1" },
   ])("round trips $name as the restricted record", ({ details, ref }) => {
     expect(roundTrip({ details, externalRef: ref, provider: "Reintersect" })).toStrictEqual(
       details,
@@ -492,6 +511,13 @@ describe("referenceDetailsOfRecord", () => {
         provider: "Reintersect",
       }),
     ).toStrictEqual(RESTRICTED_DECISION);
+    expect(
+      roundTrip({
+        details: FULL_CALL,
+        externalRef: "reintersect:call:call_1",
+        provider: "Reintersect",
+      }),
+    ).toStrictEqual(RESTRICTED_CALL);
   });
 
   it("answers none for a placeholder that was never synced", () => {
@@ -747,6 +773,26 @@ describe("snapshotOfReferenceDetails", () => {
       state: null,
       details: { _tag: "reintersect", kind: "decision", decisionId: "decision_1" },
     });
+    expect(snapshotOfReferenceDetails(FULL_CALL)).toMatchObject({
+      url: CALL_URL,
+      title: "Call",
+      description: "",
+      state: null,
+      details: {
+        _tag: "reintersect",
+        version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+        kind: "call",
+        callId: "call_1",
+        postId: "post_1",
+        circleId: "circle_1",
+      },
+    });
+    expect(snapshotOfReferenceDetails(RESTRICTED_CALL).details).toStrictEqual({
+      _tag: "reintersect",
+      version: CONNECTOR_RESOURCE_DETAILS_VERSION,
+      kind: "call",
+      callId: "call_1",
+    });
   });
 
   it("names the state column per kind", () => {
@@ -944,6 +990,7 @@ describe("connectorResourceStateOf", () => {
     { kind: "post", label: "Conversation" },
     { kind: "decision", label: "Decision" },
     { kind: "agent", label: "Agent chat" },
+    { kind: "call", label: "Call" },
   ])("reads a Reintersect $kind as $label", ({ kind, label }) => {
     expect(stateOf({ _tag: "reintersect", kind }, "current")).toStrictEqual({
       tone: "neutral",

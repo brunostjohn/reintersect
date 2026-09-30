@@ -1,13 +1,14 @@
-import type { AgentCodingSessionHost } from "@reintersect/database";
+import type { AgentCodingSessionHost, Prisma } from "@reintersect/database";
 import type { MemorySourceKind } from "#schema/index";
 import type { MemorySourceLinkKind } from "./types";
 import {
   getAgentConversationPermalink,
+  getCallRecapPermalink,
   getConversationPermalink,
   getReplyPermalink,
 } from "@reintersect/effect/schema";
 import { appUrl } from "@reintersect/effect/utils";
-import { Option } from "effect";
+import { Match, Option } from "effect";
 
 export interface MemoryCodingSessionLink {
   readonly host: AgentCodingSessionHost;
@@ -21,16 +22,56 @@ export interface MemoryConnectorResourceLink {
   readonly url: string;
 }
 
+export interface MemoryPostLink {
+  readonly id: string;
+  readonly team: { readonly slug: string };
+}
+
+export interface MemoryCallPostLink extends MemoryPostLink {
+  readonly aiGeneratedTitle: string | null;
+}
+
+export interface MemoryCallLink {
+  readonly id: string;
+  readonly title: string | null;
+  readonly post: MemoryCallPostLink;
+}
+
 export interface MemoryProvenanceLink {
   readonly sourceKind: MemorySourceKind;
   readonly codingSession: MemoryCodingSessionLink | null;
   readonly connectorResource?: MemoryConnectorResourceLink | null;
   readonly conversation: { readonly id: string; readonly title: string | null } | null;
-  readonly post: { readonly id: string; readonly team: { readonly slug: string } } | null;
+  readonly post: MemoryPostLink | null;
   readonly reply: { readonly id: string; readonly repliesToId: string | null } | null;
+  readonly call: MemoryCallLink | null;
+  readonly callSegmentSeq?: number | null;
+  readonly callSegmentStartMs?: number | null;
   readonly externalRef?: string | null;
   readonly externalUrl?: string | null;
 }
+
+export const MEMORY_SOURCE_LINK_SELECT = {
+  sourceKind: true,
+  externalRef: true,
+  externalUrl: true,
+  quote: true,
+  observedAt: true,
+  codingSession: { select: { host: true, repositoryFullName: true } },
+  connectorResource: { select: { state: true, syncedAt: true, title: true, url: true } },
+  conversation: { select: { id: true, title: true } },
+  post: { select: { id: true, team: { select: { slug: true } } } },
+  reply: { select: { id: true, repliesToId: true } },
+  callSegmentSeq: true,
+  callSegmentStartMs: true,
+  call: {
+    select: {
+      id: true,
+      title: true,
+      post: { select: { id: true, aiGeneratedTitle: true, team: { select: { slug: true } } } },
+    },
+  },
+} as const satisfies Prisma.AgentMemoryProvenanceSelect;
 
 const syncedResource = (resource: MemoryConnectorResourceLink | null | undefined) =>
   Option.filter(Option.fromNullable(resource), ({ syncedAt }) => syncedAt !== null);
@@ -89,13 +130,28 @@ const SOURCE_VIEW = {
   post: { link: "post", label: DEFAULT_CONVERSATION_LABEL },
   reply: { link: "reply", label: "Reply" },
   decision: { link: "decision", label: "Decision" },
+  call: { link: "call", label: "Call" },
   connector: { link: "connector", label: null },
   fileUpload: { link: "document", label: "Document" },
 } as const satisfies Record<MemorySourceKind, MemorySourceView>;
 
 export const memorySourceLinkKind = (sourceKind: MemorySourceKind) => SOURCE_VIEW[sourceKind].link;
 
+const CALL_CITATION_SOURCE = "citation";
+
+const callPermalink = (call: MemoryCallLink, segment: number | null | undefined) =>
+  getCallRecapPermalink({
+    origin: appUrl,
+    callId: call.id,
+    postId: call.post.id,
+    teamSlug: call.post.team.slug,
+    segment,
+    source: CALL_CITATION_SOURCE,
+  });
+
 export const memorySourcePermalink = ({
+  call,
+  callSegmentSeq,
   connectorResource,
   conversation,
   externalUrl,
@@ -112,7 +168,7 @@ export const memorySourcePermalink = ({
     return Option.some(
       getAgentConversationPermalink({ origin: appUrl, conversationId: conversation.id }),
     );
-
+  if (call !== null) return Option.some(callPermalink(call, callSegmentSeq));
   if (post === null) return Option.none<string>();
 
   return Option.some(
@@ -139,10 +195,37 @@ const fallbackLabel = ({ codingSession, conversation, sourceKind }: MemoryProven
 const connectorResourceLabel = (resource: MemoryConnectorResourceLink) =>
   resource.state === null ? resource.title : `${resource.title} (${resource.state})`;
 
+const pad = (value: number) => value.toString().padStart(2, "0");
+
+const callOffsetLabel = (offsetMs: number) => {
+  const totalSeconds = Math.max(0, Math.floor(offsetMs / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  return hours === 0 ? `${minutes}:${pad(seconds)}` : `${hours}:${pad(minutes)}:${pad(seconds)}`;
+};
+
+const callLabel = (call: MemoryCallLink, startMs: number | null | undefined) =>
+  [
+    SOURCE_VIEW.call.label,
+    call.title ?? call.post.aiGeneratedTitle ?? DEFAULT_CONVERSATION_LABEL,
+    ...(startMs === null || startMs === undefined ? [] : [callOffsetLabel(startMs)]),
+  ].join(" · ");
+
+const standardLabel = (link: MemoryProvenanceLink) =>
+  SOURCE_VIEW[link.sourceKind].label ?? link.conversation?.title ?? fallbackLabel(link);
+
 export const memorySourceLabel = (link: MemoryProvenanceLink) =>
-  link.sourceKind === "connector"
-    ? Option.match(syncedResource(link.connectorResource), {
+  Match.value(link.sourceKind).pipe(
+    Match.when("connector", () =>
+      Option.match(syncedResource(link.connectorResource), {
         onNone: () => connectorLabel(link.externalRef),
         onSome: connectorResourceLabel,
-      })
-    : (SOURCE_VIEW[link.sourceKind].label ?? link.conversation?.title ?? fallbackLabel(link));
+      }),
+    ),
+    Match.when("call", () =>
+      link.call === null ? standardLabel(link) : callLabel(link.call, link.callSegmentStartMs),
+    ),
+    Match.orElse(() => standardLabel(link)),
+  );

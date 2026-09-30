@@ -496,3 +496,104 @@ describe("identifier-only reference paste", () => {
     });
   });
 });
+
+describe("call links in a composer with chips only", () => {
+  const recap = "https://app.reintersect.com/circles/eng/conversation/post_1/call/call_1/summary";
+  const share = "https://shared.reintersect.com/call/N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+  const fullCall = {
+    provider: "reintersect" as const,
+    kind: "call" as const,
+    access: "full" as const,
+    identifier: "call_1",
+    url: recap,
+    title: "Pricing review",
+    description: null,
+    postId: "post_1",
+    circleId: "circle_1",
+  };
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  const callAdapter = () => {
+    const pending = Promise.withResolvers<typeof fullCall>();
+    const shared = Promise.withResolvers<{ details: typeof fullCall; timelineOriginMs: number }>();
+    const adapter: ExternalReferenceAdapter = {
+      onReferenceInserted: vi.fn(),
+      resolve: vi.fn(() => pending.promise),
+      resolveCallShare: vi.fn(() => shared.promise),
+      scopeKey: vi.fn(() => "workspace-1"),
+      settingsHref: () => undefined,
+      accountSettingsHref: () => undefined,
+    };
+
+    return { adapter, pending, shared };
+  };
+
+  it("turns a recap link into a chip that keeps its moment once the call reads", async () => {
+    const { adapter, pending } = callAdapter();
+    const { paste, content } = setup(adapter);
+
+    expect(paste(`${recap}?segment=12`)).toBe(true);
+    expect(content()?.[0]).toMatchObject({
+      type: "text",
+      marks: [{ type: "link", attrs: { href: `${recap}?segment=12` } }],
+    });
+
+    pending.resolve(fullCall);
+    await settle();
+
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { identifier: "call:call_1", url: `${recap}?segment=12`, title: "Pricing review" },
+    });
+    expect(adapter.onReferenceInserted).toHaveBeenCalledExactlyOnceWith({
+      provider: "reintersect",
+      source: "paste_url",
+      display: "chip",
+    });
+  });
+
+  it("turns a share link into the chip of the call it names in this workspace", async () => {
+    const { adapter, shared } = callAdapter();
+    const { paste, content } = setup(adapter);
+
+    paste(`${share}?message=msg_1`);
+    shared.resolve({
+      details: { ...fullCall, url: `${recap}?pane=chat&message=msg_1` },
+      timelineOriginMs: 1_790_000_000_000,
+    });
+    await settle();
+
+    expect(adapter.resolveCallShare).toHaveBeenCalledExactlyOnceWith(`${share}?message=msg_1`);
+    expect(content()?.[0]).toMatchObject({
+      type: "externalReference",
+      attrs: { identifier: "call:call_1", url: `${recap}?pane=chat&message=msg_1` },
+    });
+  });
+
+  it("leaves a share link as a link when the call is not one the member can open", async () => {
+    const { adapter, shared } = callAdapter();
+    const { paste, content } = setup(adapter);
+
+    paste(share);
+    shared.reject(new Error("not found"));
+    await settle();
+
+    expect(content()?.[0]).toMatchObject({
+      type: "text",
+      marks: [{ type: "link", attrs: { href: share } }],
+    });
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
+  });
+
+  it("leaves a recap link as a link for a call the member cannot open", async () => {
+    const { adapter, pending } = callAdapter();
+    const { paste, content } = setup(adapter);
+
+    paste(recap);
+    pending.resolve({ ...fullCall, access: "restricted" } as unknown as typeof fullCall);
+    await settle();
+
+    expect(content()?.[0]).toMatchObject({ type: "text", marks: [{ type: "link" }] });
+  });
+});

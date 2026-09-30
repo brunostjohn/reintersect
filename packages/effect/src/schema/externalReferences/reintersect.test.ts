@@ -13,6 +13,10 @@ const isDetails = Schema.is(ReintersectReferenceDetails);
 
 const CONVERSATION = "https://app.reintersect.com/circles/eng/conversation/post_1";
 
+const CALL = `${CONVERSATION}/call/call_1`;
+
+const RECAP = `${CALL}/summary`;
+
 describe("parseReintersectReferenceUrl", () => {
   it("reads a conversation and drops its query and reply hash", () => {
     expect(parseReintersectReferenceUrl(`${CONVERSATION}?from=inbox#reply-r1`)).toStrictEqual({
@@ -44,6 +48,47 @@ describe("parseReintersectReferenceUrl", () => {
     });
   });
 
+  it("reads a call room", () => {
+    expect(parseReintersectReferenceUrl(`${CALL}/?from=echo`)).toStrictEqual({
+      provider: "reintersect",
+      kind: "call",
+      identifier: "call_1",
+      postId: "post_1",
+      url: CALL,
+    });
+  });
+
+  it("reads a call recap and keeps the cited segment without the source", () => {
+    expect(
+      parseReintersectReferenceUrl(`${RECAP}?source=citation&segment=14#transcript`),
+    ).toStrictEqual({
+      provider: "reintersect",
+      kind: "call",
+      identifier: "call_1",
+      postId: "post_1",
+      url: `${RECAP}?segment=14`,
+    });
+  });
+
+  it("reads a call recap anchored to a chat message", () => {
+    expect(parseReintersectReferenceUrl(`${RECAP}?message=msg_1`)).toStrictEqual({
+      provider: "reintersect",
+      kind: "call",
+      identifier: "call_1",
+      postId: "post_1",
+      url: `${RECAP}?pane=chat&message=msg_1`,
+    });
+  });
+
+  it("reads a call recap with no anchor, or an unreadable one, as the recap", () => {
+    expect(parseReintersectReferenceUrl(`${RECAP}?segment=-1&message=`)?.url).toBe(RECAP);
+    expect(parseReintersectReferenceUrl(RECAP)?.url).toBe(RECAP);
+  });
+
+  it("drops an anchor on a call room, which has no transcript to land on", () => {
+    expect(parseReintersectReferenceUrl(`${CALL}?segment=3`)?.url).toBe(CALL);
+  });
+
   it.each([
     "https://dev.dashboard-internal.corp.reintersect.com/agents/conv_1",
     "http://localhost:5173/agents/conv_1",
@@ -62,6 +107,9 @@ describe("parseReintersectReferenceUrl", () => {
     "https://app.reintersect.com/circles/eng",
     "https://app.reintersect.com/people/person_1",
     "https://app.reintersect.com/settings",
+    `${CONVERSATION}/call`,
+    `${CALL}/transcript`,
+    "https://example.com/circles/eng/conversation/post_1/call/call_1",
   ])("rejects %s", (value) => {
     expect(parseReintersectReferenceUrl(value)).toBeUndefined();
   });
@@ -85,12 +133,15 @@ describe("parseReintersectReferenceLocation", () => {
 });
 
 describe("ReintersectReferenceTarget", () => {
-  it.each([CONVERSATION, `${CONVERSATION}#decision-dec_1`, "https://app.reintersect.com/agents/c"])(
-    "accepts the parsed target of %s",
-    (value) => {
-      expect(isTarget(parseReintersectReferenceUrl(value))).toBe(true);
-    },
-  );
+  it.each([
+    CONVERSATION,
+    `${CONVERSATION}#decision-dec_1`,
+    "https://app.reintersect.com/agents/c",
+    CALL,
+    RECAP,
+  ])("accepts the parsed target of %s", (value) => {
+    expect(isTarget(parseReintersectReferenceUrl(value))).toBe(true);
+  });
 
   it("rejects a target whose ids disagree with its url", () => {
     expect(
@@ -108,6 +159,42 @@ describe("ReintersectReferenceTarget", () => {
     expect(
       isTarget({ provider: "reintersect", kind: "agent", identifier: "post_1", url: CONVERSATION }),
     ).toBe(false);
+    expect(
+      isTarget({
+        provider: "reintersect",
+        kind: "call",
+        identifier: "call_1",
+        postId: "post_2",
+        url: RECAP,
+      }),
+    ).toBe(false);
+    expect(
+      isTarget({
+        provider: "reintersect",
+        kind: "call",
+        identifier: "call_2",
+        postId: "post_1",
+        url: CALL,
+      }),
+    ).toBe(false);
+    expect(
+      isTarget({
+        provider: "reintersect",
+        kind: "call",
+        identifier: "call_1",
+        postId: "post_1",
+        url: `${RECAP}?source=citation&segment=3`,
+      }),
+    ).toBe(false);
+    expect(
+      isTarget({
+        provider: "reintersect",
+        kind: "call",
+        identifier: "call_1",
+        postId: "post_1",
+        url: `${RECAP}?segment=3`,
+      }),
+    ).toBe(true);
   });
 });
 
@@ -164,13 +251,26 @@ describe("ReintersectReferenceDetails", () => {
         messageCount: 4,
       }),
     ).toBe(true);
+    expect(
+      isDetails({
+        ...base,
+        identifier: "call_1",
+        url: CALL,
+        kind: "call",
+        access: "full",
+        postId: "post_1",
+        circleId: "team_1",
+      }),
+    ).toBe(true);
   });
 
   it("accepts a restricted record without its fields", () => {
     expect(isDetails({ ...base, kind: "decision", access: "restricted" })).toBe(true);
+    expect(isDetails({ ...base, kind: "call", access: "restricted" })).toBe(true);
   });
 
   it("rejects a full record without its fields", () => {
     expect(isDetails({ ...base, kind: "post", access: "full" })).toBe(false);
+    expect(isDetails({ ...base, kind: "call", access: "full", postId: "post_1" })).toBe(false);
   });
 });

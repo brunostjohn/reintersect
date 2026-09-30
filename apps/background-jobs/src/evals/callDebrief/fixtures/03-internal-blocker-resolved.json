@@ -1,0 +1,150 @@
+{
+  "description": "A recurring internal sync. Last week's sync recorded the search rewrite as blocked on staging keys; today the keys arrived and the rewrite is unblocked. The update must be annotated with what changed since last week. Nothing is carried because there is no outside company.",
+  "consistencyVariants": [false],
+  "context": {
+    "circleName": "Product",
+    "callTitle": "Weekly product sync",
+    "heldAt": "2026-09-29T09:00:00.000Z",
+    "now": "2026-09-29T10:00:00.000Z",
+    "timeZone": "Europe/Dublin",
+    "summary": {
+      "schemaVersion": 2,
+      "headline": "Search rewrite unblocked, billing page slips a week",
+      "overview": {
+        "text": "The staging keys arrived so the search rewrite is moving again. The billing page slipped to next week while Fabia finishes the tax rules.",
+        "cites": ["s2", "s5"]
+      },
+      "purposes": ["sync"],
+      "counterpart": null,
+      "nextSteps": [
+        {
+          "text": "Run the search rewrite load test.",
+          "owner": "m2",
+          "due": "2026-10-01",
+          "cites": ["s3"]
+        },
+        {
+          "text": "Finish the tax rules for the billing page.",
+          "owner": "m2",
+          "due": null,
+          "cites": ["s6"]
+        }
+      ],
+      "topics": [
+        {
+          "title": "Search rewrite",
+          "purpose": "sync",
+          "items": [
+            {
+              "_tag": "update",
+              "text": "The vendor's staging keys arrived, so the Search rewrite is unblocked.",
+              "owner": "m1",
+              "status": "done",
+              "cites": ["s2"]
+            },
+            {
+              "_tag": "update",
+              "text": "Load testing starts Wednesday.",
+              "owner": "m2",
+              "status": "doing",
+              "cites": ["s3"]
+            }
+          ]
+        },
+        {
+          "title": "Billing page",
+          "purpose": "sync",
+          "items": [
+            {
+              "_tag": "update",
+              "text": "The billing page moves to next week while the tax rules are finished.",
+              "owner": "m2",
+              "status": "doing",
+              "cites": ["s5", "s6"]
+            }
+          ]
+        }
+      ]
+    },
+    "participants": [
+      { "handle": "m1", "name": "Bruno St John", "kind": "member" },
+      { "handle": "m2", "name": "Fabia Rossi", "kind": "member" }
+    ],
+    "segments": [
+      {
+        "seq": 1,
+        "speaker": "Bruno St John",
+        "startMs": 0,
+        "text": "Quick one today. Search rewrite first."
+      },
+      {
+        "seq": 2,
+        "speaker": "Bruno St John",
+        "startMs": 4000,
+        "text": "The staging keys finally came through on Friday, so we're unblocked."
+      },
+      {
+        "seq": 3,
+        "speaker": "Fabia Rossi",
+        "startMs": 11000,
+        "text": "Great, I'll start the load test on Wednesday."
+      },
+      { "seq": 4, "speaker": "Bruno St John", "startMs": 18000, "text": "Billing page?" },
+      {
+        "seq": 5,
+        "speaker": "Fabia Rossi",
+        "startMs": 21000,
+        "text": "It slips a week. The tax rules took longer than I thought."
+      },
+      {
+        "seq": 6,
+        "speaker": "Fabia Rossi",
+        "startMs": 27000,
+        "text": "I'll finish those rules first."
+      }
+    ],
+    "conversation": {
+      "title": "Weekly product sync",
+      "body": "Running notes for the Monday product sync.",
+      "replies": []
+    },
+    "counterparts": [],
+    "memories": [
+      {
+        "id": "rewriteblocked",
+        "group": "continuity",
+        "text": "The search rewrite is blocked on staging keys from the vendor.",
+        "dueAt": null,
+        "source": {
+          "callId": "callsyncsep22",
+          "label": "Call · Weekly product sync · 03:12",
+          "observedAt": "2026-09-22T09:03:12.000Z"
+        },
+        "replacedBy": null,
+        "company": null
+      },
+      {
+        "id": "billingdate",
+        "group": "continuity",
+        "text": "The billing page ships on September 30.",
+        "dueAt": null,
+        "source": {
+          "callId": null,
+          "label": "Conversation",
+          "observedAt": "2026-09-15T14:00:00.000Z"
+        },
+        "replacedBy": null,
+        "company": null
+      }
+    ]
+  },
+  "expected": {
+    "debrief": "present",
+    "annotations": [
+      { "ref": "t0.i0", "kinds": ["changed", "history"] },
+      { "ref": "t1.i0", "kinds": ["changed", "contradicts"] }
+    ],
+    "carried": [],
+    "privateCanaries": []
+  }
+}

@@ -24,6 +24,7 @@ export interface PresetConfig {
   onModSend?: () => boolean;
   disableDefaultExtensions?: boolean;
   allowUploads?: boolean;
+  mentions?: boolean;
   slashCommands?: SlashMenuItem[];
 }
 

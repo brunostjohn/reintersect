@@ -3,7 +3,7 @@ import { FetchHttpClient } from "@effect/platform";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { reintersectPostRef, webRef } from "@reintersect/effect/schema";
+import { reintersectCallRef, reintersectPostRef, webRef } from "@reintersect/effect/schema";
 import {
   AiObservabilityDisabled,
   referenceContextRevision,
@@ -50,6 +50,7 @@ const HOUR = 3_600_000;
 const POST_ID = "load-context-post";
 const OTHER_POST_ID = "load-context-other-post";
 const LINKED_POST_ID = "load-context-linked-post";
+const LINKED_CALL_ID = "load-context-linked-call";
 const PAGE_URL = "https://docs.bullmq.io/guide/workers/stalled-jobs";
 const PAGE_REF = webRef(PAGE_URL);
 const PAGE_TEXT = "A job is stalled when its lock expires before the worker finishes it.";
@@ -275,6 +276,49 @@ describe("loadReferenceContext", () => {
 
         expect(loaded.linked).toStrictEqual({ sharedWithTeamIds: [], teamId: FRENS_TEAM_ID });
         expect(loaded.body).toStrictEqual(Option.none());
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "reads the circle of a linked call for the privacy check",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const linkedRef = reintersectCallRef(LINKED_CALL_ID);
+
+        yield* TestClock.setTime(NOW);
+        yield* seedPost({ id: POST_ID, teamId: ALL_HANDS_TEAM_ID });
+        yield* seedPost({ id: LINKED_POST_ID, teamId: FRENS_TEAM_ID });
+        yield* db.call.create({
+          data: {
+            id: LINKED_CALL_ID,
+            organizationId: REINTERSECT_ORG_ID,
+            teamId: FRENS_TEAM_ID,
+            postId: LINKED_POST_ID,
+            createdById: BRUNO_MEMBER_ID,
+            status: "ended",
+            shareToken: LINKED_CALL_ID,
+            roomName: `call_${LINKED_CALL_ID}`,
+          },
+        });
+        yield* db.connectorResource.create({
+          data: {
+            organizationId: REINTERSECT_ORG_ID,
+            provider: "Reintersect",
+            externalRef: linkedRef,
+            url: `https://app.reintersect.com/circles/frens/conversation/${LINKED_POST_ID}/call/${LINKED_CALL_ID}`,
+            title: "Call",
+            description: "",
+            details: { _tag: "reintersect", kind: "call", callId: LINKED_CALL_ID },
+            syncedAt: new Date(NOW),
+          },
+        });
+
+        const loaded = Option.getOrThrow(yield* load(linkedRef));
+
+        expect(loaded.linked).toStrictEqual({ sharedWithTeamIds: [], teamId: FRENS_TEAM_ID });
+        expect(loaded.details).toMatchObject({ kind: "call", access: "restricted" });
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

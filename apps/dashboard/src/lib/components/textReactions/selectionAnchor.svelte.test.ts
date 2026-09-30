@@ -1,7 +1,29 @@
+import type { AnchorSurfaceActions, SelectionAnchorTarget } from "./types.ts";
 import { createTextAnchor, TEXT_ANCHOR_EXACT_MAX_LENGTH } from "@reintersect/tiptap/isomorphic";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { SelectionAnchorState } from "./selectionAnchor.svelte";
 import { readMagneticSpan, readSelectionAnchor } from "./selectionSnap.ts";
+
+const ACTIONS: AnchorSurfaceActions = {
+  teamId: "team-1",
+  canReact: () => true,
+  react: () => undefined,
+};
+
+const datasetTarget = (container: HTMLElement): SelectionAnchorTarget | null => {
+  const { anchorKind, anchorId, anchorPostId, anchorTeamId, anchorRootReplyId } = container.dataset;
+  if (!(anchorId && anchorPostId && anchorTeamId)) return null;
+  if (anchorKind !== "post" && anchorKind !== "reply") return null;
+
+  return {
+    kind: anchorKind,
+    id: anchorId,
+    postId: anchorPostId,
+    teamId: anchorTeamId,
+    rootReplyId: anchorRootReplyId ?? null,
+    actions: ACTIONS,
+  };
+};
 
 const POST_BODY = `
   <div data-anchor-kind="post" data-anchor-id="post-1" data-anchor-post-id="post-1" data-anchor-team-id="team-1">
@@ -54,6 +76,7 @@ describe("readSelectionAnchor", () => {
 
     const current = readSelectionAnchor(
       select({ start: text, startOffset: 8, end: text, endOffset: 14 }),
+      datasetTarget,
     );
 
     expect(current?.anchor).toEqual({
@@ -68,6 +91,7 @@ describe("readSelectionAnchor", () => {
       postId: "post-1",
       teamId: "team-1",
       rootReplyId: "reply-1",
+      actions: ACTIONS,
     });
     expect(current?.text).toBe("Friday");
   });
@@ -78,6 +102,7 @@ describe("readSelectionAnchor", () => {
 
     const current = readSelectionAnchor(
       select({ start: text, startOffset: 0, end: text, endOffset: 4 }),
+      datasetTarget,
     );
 
     expect(current?.target).toMatchObject({ kind: "post", id: "post-1", rootReplyId: null });
@@ -94,7 +119,7 @@ describe("readSelectionAnchor", () => {
       endOffset: 4,
     });
 
-    expect(readSelectionAnchor(selection)).toBeNull();
+    expect(readSelectionAnchor(selection, datasetTarget)).toBeNull();
   });
 
   it("rejects whitespace-only selections", () => {
@@ -102,7 +127,10 @@ describe("readSelectionAnchor", () => {
     const text = containerText('[data-anchor-kind="reply"]');
 
     expect(
-      readSelectionAnchor(select({ start: text, startOffset: 7, end: text, endOffset: 8 })),
+      readSelectionAnchor(
+        select({ start: text, startOffset: 7, end: text, endOffset: 8 }),
+        datasetTarget,
+      ),
     ).toBeNull();
   });
 
@@ -111,9 +139,12 @@ describe("readSelectionAnchor", () => {
     const text = containerText('[data-anchor-kind="post"]');
 
     expect(
-      readSelectionAnchor(select({ start: text, startOffset: 3, end: text, endOffset: 3 })),
+      readSelectionAnchor(
+        select({ start: text, startOffset: 3, end: text, endOffset: 3 }),
+        datasetTarget,
+      ),
     ).toBeNull();
-    expect(readSelectionAnchor(null)).toBeNull();
+    expect(readSelectionAnchor(null, datasetTarget)).toBeNull();
   });
 
   it("rejects selections longer than the anchor cap", () => {
@@ -128,7 +159,7 @@ describe("readSelectionAnchor", () => {
       endOffset: longText.length,
     });
 
-    expect(readSelectionAnchor(selection)).toBeNull();
+    expect(readSelectionAnchor(selection, datasetTarget)).toBeNull();
   });
 
   it("rejects selections outside any anchor container", () => {
@@ -137,7 +168,10 @@ describe("readSelectionAnchor", () => {
     if (!text) throw new Error("missing loose paragraph");
 
     expect(
-      readSelectionAnchor(select({ start: text, startOffset: 0, end: text, endOffset: 5 })),
+      readSelectionAnchor(
+        select({ start: text, startOffset: 0, end: text, endOffset: 5 }),
+        datasetTarget,
+      ),
     ).toBeNull();
   });
 });
@@ -149,6 +183,7 @@ describe("word snapping", () => {
 
     const current = readSelectionAnchor(
       select({ start: text, startOffset: 10, end: text, endOffset: 17 }),
+      datasetTarget,
     );
 
     expect(current?.anchor.exact).toBe("Friday works");
@@ -165,6 +200,7 @@ describe("word snapping", () => {
 
     const current = readSelectionAnchor(
       select({ start: text, startOffset: 8, end: text, endOffset: 14 }),
+      datasetTarget,
     );
 
     expect(current?.snap).toBe("none");
@@ -182,6 +218,7 @@ const sentenceAnchor = (exact: string) => {
 };
 
 const fakeHandle = (anchors: ReadonlyArray<{ key: string; exact: string }>) => ({
+  target: () => null,
   anchors: () => anchors.map(({ key, exact }) => ({ key, anchor: sentenceAnchor(exact) })),
   setSelectionTarget: vi.fn(),
   setPreview: vi.fn(),
@@ -204,6 +241,7 @@ const sentenceText = () => containerText('[data-anchor-kind="post"]');
 const pickSelection = (state: SelectionAnchorState, text: Node, [start, end]: [number, number]) => {
   const current = readSelectionAnchor(
     select({ start: text, startOffset: start, end: text, endOffset: end }),
+    datasetTarget,
   );
   if (!current) throw new Error("fixture selection did not produce an anchor");
 
@@ -298,6 +336,7 @@ describe("SelectionAnchorState magnetic snapping", () => {
     const [start, end] = offsetsOf("hip the new onboarding checklist on");
     const selected = readSelectionAnchor(
       select({ start: text, startOffset: start, end: text, endOffset: end }),
+      datasetTarget,
     );
     if (!selected) throw new Error("fixture selection did not produce an anchor");
 
@@ -369,5 +408,52 @@ describe("SelectionAnchorState magnetic snapping", () => {
     state.clear();
 
     expect(handle.setPreview).not.toHaveBeenCalled();
+  });
+});
+
+describe("SelectionAnchorState targets", () => {
+  const SURFACE_BODY = `<div data-anchor-kind="callSegment" data-anchor-id="4"><p>${SENTENCE}</p></div>`;
+
+  const surfaceSetup = () => {
+    document.body.innerHTML = SURFACE_BODY;
+    const container = document.querySelector<HTMLElement>("[data-anchor-kind]");
+    if (!container) throw new Error("missing surface container");
+
+    const range = document.createRange();
+    const text = containerText('[data-anchor-kind="callSegment"]');
+    const [start, end] = offsetsOf("onboarding checklist");
+
+    range.setStart(text, start);
+    range.setEnd(text, end);
+    return { container, range, state: new SelectionAnchorState() };
+  };
+
+  it("reads nothing from a container no surface registered", () => {
+    const { range, state } = surfaceSetup();
+
+    expect(state.readRange(range)).toBeNull();
+  });
+
+  it("reads the registered surface target with its actions", () => {
+    const { container, range, state } = surfaceSetup();
+    const target: SelectionAnchorTarget = {
+      kind: "surface",
+      id: "seg:4",
+      copySource: null,
+      actions: ACTIONS,
+    };
+
+    const unregister = state.registerContainer(container, {
+      ...fakeHandle([]),
+      target: () => target,
+    });
+    const current = state.readRange(range);
+
+    expect(current?.target).toBe(target);
+    expect(current?.anchor.exact).toBe("onboarding checklist");
+
+    unregister();
+
+    expect(state.readRange(range)).toBeNull();
   });
 });

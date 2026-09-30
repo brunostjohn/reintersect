@@ -4,10 +4,12 @@ import { CurrentUser, MeilisearchService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer, Schema } from "effect";
 import { vi } from "vitest";
+import { INDEXABLE_CALL_WHERE } from "#jobs/meilisearch/callTranscriptDocuments";
 import { SearchConversations, SearchConversationsLive } from "./searchConversations";
 
 interface SearchQuery {
   readonly filter?: string;
+  readonly indexUid: string;
   readonly limit?: number;
 }
 
@@ -46,17 +48,72 @@ const REPLY_HIT = {
   _rankingScore: 0.7,
 };
 
-const searchLayer = (hits: ReadonlyArray<unknown>) => {
+const CALL_HIT = {
+  id: "callturn_call-1_4",
+  kind: "turn",
+  callId: "call-1",
+  postId: "post-7",
+  teamSlug: "launch",
+  title: "Launch sync",
+  text: "We ship on Friday after the review.",
+  createdAt: 1_756_857_600_000,
+  speakerName: "Dara Quinn",
+  summaryKind: null,
+  segmentSeq: 4,
+  messageId: null,
+  _rankingScore: 0.8,
+};
+
+const CALL_SUMMARY_HIT = {
+  ...CALL_HIT,
+  id: "callsum_call-1_agreement_0",
+  kind: "summary",
+  text: "Ship on Friday after the review.",
+  speakerName: null,
+  summaryKind: "agreement",
+  segmentSeq: 7,
+};
+
+const CALL_CHAT_PART_HIT = {
+  ...CALL_HIT,
+  id: "callchat_chat-3_p1",
+  kind: "chat",
+  text: "The launch doc is pinned.",
+  segmentSeq: null,
+  messageId: "chat-3",
+};
+
+const UNREADABLE_CALL_HIT = {
+  ...CALL_CHAT_PART_HIT,
+  id: "callchat_chat-9",
+  callId: "call-9",
+  messageId: "chat-9",
+};
+
+interface IndexedHits {
+  readonly agentMessages?: ReadonlyArray<unknown>;
+  readonly calls?: ReadonlyArray<unknown>;
+}
+
+const searchLayer = ({ agentMessages = [], calls = [] }: IndexedHits) => {
+  const findCalls = vi.fn(() =>
+    Effect.succeed([{ id: "call-1", postId: "post-7", team: { slug: "launch" } }]),
+  );
   const queries: SearchQuery[] = [];
   const multiSearch = vi.fn((params: SearchParams) => {
     queries.push(...params.queries);
 
-    return Effect.succeed({ results: [{ hits }] });
+    return Effect.succeed({
+      results: params.queries.map(({ indexUid }) => ({
+        hits: indexUid === "calls" ? calls : agentMessages,
+      })),
+    });
   });
   const layer = Layer.mergeAll(
     Layer.succeed(CurrentUser, SUBJECT),
     Layer.succeed(MeilisearchService, { multiSearch } as never),
     Layer.succeed(PrismaService, {
+      call: { findMany: findCalls },
       member: {
         findMany: () => Effect.succeed([{ id: SUBJECT.memberId, timeZone: "Europe/Lisbon" }]),
       },
@@ -67,12 +124,12 @@ const searchLayer = (hits: ReadonlyArray<unknown>) => {
     } as never),
   );
 
-  return { layer, queries };
+  return { findCalls, layer, queries };
 };
 
 describe("SearchConversations", () => {
   it.effect("filters by the member, their Circles, the kind, and the local day bounds", () => {
-    const { layer, queries } = searchLayer([]);
+    const { layer, queries } = searchLayer({});
 
     return SearchConversationsLive({
       query: "deploy plan",
@@ -83,6 +140,7 @@ describe("SearchConversations", () => {
     }).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
+          expect(queries.map(({ indexUid }) => indexUid)).toStrictEqual(["agentMessages"]);
           expect(queries[0]?.filter).toBe(
             [
               'orgId = "org-1" AND (memberIds = "member-1" OR circleIds IN ["circle-1","circle-2"])',
@@ -98,15 +156,27 @@ describe("SearchConversations", () => {
     );
   });
 
-  it.effect("asks for the default page and leaves the date filters out", () => {
-    const { layer, queries } = searchLayer([]);
+  it.effect("asks both indexes for the default page and leaves the date filters out", () => {
+    const { layer, queries } = searchLayer({});
 
     return SearchConversationsLive({ query: "deploy plan" }).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
-          expect(queries[0]?.limit).toBe(24);
-          expect(queries[0]?.filter).toBe(
-            'orgId = "org-1" AND (memberIds = "member-1" OR circleIds IN ["circle-1","circle-2"])',
+          expect(queries).toHaveLength(2);
+          expect(queries).toContainEqual(
+            expect.objectContaining({
+              indexUid: "agentMessages",
+              limit: 24,
+              filter:
+                'orgId = "org-1" AND (memberIds = "member-1" OR circleIds IN ["circle-1","circle-2"])',
+            }),
+          );
+          expect(queries).toContainEqual(
+            expect.objectContaining({
+              indexUid: "calls",
+              limit: 24,
+              filter: 'orgId = "org-1" AND circleIds IN ["circle-1","circle-2"]',
+            }),
           );
         }),
       ),
@@ -114,8 +184,50 @@ describe("SearchConversations", () => {
     );
   });
 
+  it.effect("searches only the calls index, in milliseconds, for a call search", () => {
+    const { layer, queries } = searchLayer({});
+
+    return SearchConversationsLive({
+      query: "ship date",
+      kind: "call",
+      from: "2026-09-01",
+      to: "2026-09-01",
+    }).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          expect(queries.map(({ indexUid }) => indexUid)).toStrictEqual(["calls"]);
+          expect(queries[0]?.filter).toBe(
+            [
+              'orgId = "org-1" AND circleIds IN ["circle-1","circle-2"]',
+              `createdAt >= ${LISBON_SEPTEMBER_MIDNIGHT * 1000}`,
+              `createdAt <= ${(LISBON_SEPTEMBER_MIDNIGHT + SECONDS_PER_DAY) * 1000 - 1}`,
+            ].join(" AND "),
+          );
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("interleaves conversation and call hits by score", () => {
+    const { layer } = searchLayer({ agentMessages: [AGENT_HIT, REPLY_HIT], calls: [CALL_HIT] });
+
+    return SearchConversationsLive({ query: "ship date" }).pipe(
+      Effect.tap(({ hits }) =>
+        Effect.sync(() => {
+          expect(hits.map(({ messageId }) => messageId)).toStrictEqual([
+            "agent_message-1",
+            "callturn_call-1_4",
+            "reply_reply-1",
+          ]);
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
   it.effect("returns each hit with its date and a permalink the person can open", () => {
-    const { layer } = searchLayer([AGENT_HIT, REPLY_HIT]);
+    const { layer } = searchLayer({ agentMessages: [AGENT_HIT, REPLY_HIT] });
 
     return SearchConversationsLive({ query: "deploy plan" }).pipe(
       Effect.tap(({ hits }) =>
@@ -143,6 +255,65 @@ describe("SearchConversations", () => {
         }),
       ),
       Effect.provide(layer),
+    );
+  });
+
+  it.effect(
+    "links a call passage to the recap transcript at its segment and drops calls they can't read",
+    () => {
+      const { findCalls, layer } = searchLayer({ calls: [CALL_HIT, UNREADABLE_CALL_HIT] });
+
+      return SearchConversationsLive({ query: "ship date", kind: "call" }).pipe(
+        Effect.tap(({ hits }) =>
+          Effect.sync(() => {
+            expect(findCalls).toHaveBeenCalledWith(
+              expect.objectContaining({
+                where: expect.objectContaining({
+                  ...INDEXABLE_CALL_WHERE,
+                  id: { in: ["call-1", "call-9"] },
+                  organizationId: SUBJECT.orgId,
+                }),
+              }),
+            );
+            expect(hits).toStrictEqual([
+              {
+                conversationId: "call-1",
+                messageId: "callturn_call-1_4",
+                kind: "call",
+                title: "Launch sync",
+                date: new Date(CALL_HIT.createdAt),
+                snippet: "We ship on Friday after the review.",
+                permalink: `${appUrl}/circles/launch/conversation/post-7/call/call-1/summary?source=citation&pane=transcript&segment=4`,
+              },
+            ]);
+          }),
+        ),
+        Effect.provide(layer),
+      );
+    },
+  );
+
+  it.effect("links a summary item to its cited segment and a chat part to its message", () => {
+    const { layer } = searchLayer({ calls: [CALL_SUMMARY_HIT] });
+    const chat = searchLayer({ calls: [CALL_CHAT_PART_HIT] });
+    const recap = `${appUrl}/circles/launch/conversation/post-7/call/call-1/summary`;
+
+    return Effect.all([
+      SearchConversationsLive({ query: "ship date", kind: "call" }).pipe(Effect.provide(layer)),
+      SearchConversationsLive({ query: "launch doc", kind: "call" }).pipe(
+        Effect.provide(chat.layer),
+      ),
+    ]).pipe(
+      Effect.tap(([summary, chatHits]) =>
+        Effect.sync(() => {
+          expect(summary.hits.map(({ permalink }) => permalink)).toStrictEqual([
+            `${recap}?source=citation&segment=7`,
+          ]);
+          expect(chatHits.hits.map(({ permalink }) => permalink)).toStrictEqual([
+            `${recap}?source=citation&pane=chat&message=chat-3`,
+          ]);
+        }),
+      ),
     );
   });
 

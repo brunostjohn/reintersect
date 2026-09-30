@@ -1,4 +1,5 @@
-import { MemoryKindSchema } from "@reintersect/agent-memory/schema";
+import { MemoryKindSchema, MemorySourceLinkKindSchema } from "@reintersect/agent-memory/schema";
+import { CallSummaryNextStepSchema } from "@reintersect/calls";
 import { ModelProviderSchema } from "@reintersect/effect/schema";
 import { Schema } from "effect";
 
@@ -41,12 +42,14 @@ export const SearchAnswerCitationSchema = Schema.Union(
     text: Schema.String,
     recordedOn: Schema.Number,
     sourceLabel: Schema.NullOr(Schema.String),
+    sourceKind: Schema.optional(Schema.NullOr(MemorySourceLinkKindSchema)),
     permalink: Schema.NullOr(Schema.String),
   }),
   SearchAnswerDecisionCitationSchema,
   Schema.Struct({
     kind: Schema.Literal("conversation"),
     conversationId: Schema.String,
+    conversationKind: Schema.optional(Schema.Literal("agent", "post", "call")),
     title: Schema.String,
     snippet: Schema.String,
     permalink: Schema.String,
@@ -67,8 +70,28 @@ export const SearchAnswerSchema = Schema.Struct({
 
 export type SearchAnswer = typeof SearchAnswerSchema.Type;
 
+export const CallDecisionCitationSchema = Schema.Struct({
+  kind: Schema.Literal("call"),
+  memoryId: Schema.String,
+  callId: Schema.String,
+  title: Schema.String,
+  permalink: Schema.String,
+  decidedOn: Schema.Number,
+  sourceLabel: Schema.NullOr(Schema.String),
+  quote: Schema.NullOr(Schema.String),
+});
+
+export type CallDecisionCitation = typeof CallDecisionCitationSchema.Type;
+
+export const SettledDecisionCitationSchema = Schema.Union(
+  SearchAnswerDecisionCitationSchema,
+  CallDecisionCitationSchema,
+);
+
+export type SettledDecisionCitation = typeof SettledDecisionCitationSchema.Type;
+
 export const SearchSettledSchema = Schema.Struct({
-  decisions: Schema.Array(SearchAnswerDecisionCitationSchema),
+  decisions: Schema.Array(SettledDecisionCitationSchema),
   owners: Schema.Array(
     Schema.Struct({
       memberId: Schema.String,
@@ -80,3 +103,35 @@ export const SearchSettledSchema = Schema.Struct({
 });
 
 export type SearchSettled = typeof SearchSettledSchema.Type;
+
+export const CallContextCommitmentSchema = Schema.Struct({
+  memoryId: Schema.String,
+  memberId: Schema.String,
+  name: Schema.String,
+  text: Schema.String,
+  dueAt: Schema.NullOr(Schema.Number),
+  permalink: Schema.NullOr(Schema.String),
+  sourceLabel: Schema.NullOr(Schema.String),
+  quote: Schema.NullOr(Schema.String),
+});
+
+export type CallContextCommitment = typeof CallContextCommitmentSchema.Type;
+
+export const CallContextLastCallSchema = Schema.Struct({
+  callId: Schema.String,
+  title: Schema.NullOr(Schema.String),
+  endedAt: Schema.Number,
+  headline: Schema.String,
+  permalink: Schema.String,
+  nextSteps: Schema.Array(CallSummaryNextStepSchema),
+});
+
+export type CallContextLastCall = typeof CallContextLastCallSchema.Type;
+
+export const CallContextSchema = Schema.Struct({
+  settled: SearchSettledSchema,
+  open: Schema.Array(CallContextCommitmentSchema),
+  lastCall: Schema.NullOr(CallContextLastCallSchema),
+});
+
+export type CallContext = typeof CallContextSchema.Type;

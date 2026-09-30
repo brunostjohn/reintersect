@@ -35,6 +35,14 @@ const AGENT_TARGET = {
   url: "https://app.reintersect.com/agents/chat_1",
 } as ReintersectReferenceTarget;
 
+const CALL_TARGET = {
+  provider: "reintersect",
+  kind: "call",
+  identifier: "call_1",
+  postId: "post_1",
+  url: "https://app.reintersect.com/circles/product/conversation/post_1/call/call_1/summary",
+} as ReintersectReferenceTarget;
+
 const MIRA = {
   id: "member_1",
   user: { name: "Mira Chen", firstName: null, lastName: null },
@@ -77,23 +85,38 @@ const CHAT = {
   summaries: [{ summary: "Sizing the crawl queue." }],
 };
 
+const CALL = {
+  title: null,
+  postId: "post_1",
+  teamId: "circle_1",
+  post: { title: { type: "doc", text: "Pricing" }, aiGeneratedTitle: null },
+};
+
 interface FixtureOptions {
   readonly post?: unknown;
   readonly decision?: unknown;
   readonly chat?: unknown;
+  readonly call?: unknown;
   readonly open?: boolean;
 }
 
-const prisma = ({ chat = null, decision = null, open = true, post = null }: FixtureOptions) => {
+const prisma = ({
+  call = null,
+  chat = null,
+  decision = null,
+  open = true,
+  post = null,
+}: FixtureOptions) => {
   const access = () => Effect.succeed(open ? { id: "row_1" } : null);
 
   return Layer.succeed(PrismaService, {
     team: { findFirst: access },
+    call: { findFirst: () => Effect.succeed(call) },
     teamMessageBoardPost: { findFirst: () => Effect.succeed(post) },
     teamMessageBoardPostDecision: { findFirst: () => Effect.succeed(decision) },
     memberAgentConversation: {
-      findFirst: (call: { readonly where: Record<string, unknown> }) =>
-        "AND" in call.where ? access() : Effect.succeed(chat),
+      findFirst: (query: { readonly where: Record<string, unknown> }) =>
+        "AND" in query.where ? access() : Effect.succeed(chat),
     },
   } as never);
 };
@@ -236,6 +259,75 @@ describe("ReintersectReferences.resolve", () => {
           ownerMemberId: "member_1",
           messageCount: 8,
         }),
+      );
+    }),
+  );
+
+  it.effect("reads a call by its ids and names it by its title", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(CALL_TARGET, { call: { ...CALL, title: "Pricing review" } });
+
+      expect(exit).toStrictEqual(
+        Exit.succeed({
+          provider: "reintersect",
+          kind: "call",
+          access: "full",
+          identifier: "call_1",
+          url: CALL_TARGET.url,
+          title: "Pricing review",
+          description: null,
+          postId: "post_1",
+          circleId: "circle_1",
+        }),
+      );
+    }),
+  );
+
+  it.effect("names an untitled call by its conversation", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(CALL_TARGET, { call: CALL });
+
+      expect(Exit.isSuccess(exit) && exit.value.title).toBe("Pricing");
+    }),
+  );
+
+  it.effect("names a call outside the viewer's circles with the neutral label only", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(CALL_TARGET, { call: CALL, open: false });
+
+      expect(exit).toStrictEqual(
+        Exit.succeed({
+          provider: "reintersect",
+          kind: "call",
+          access: "restricted",
+          identifier: "call_1",
+          url: CALL_TARGET.url,
+          title: "Call",
+          description: null,
+        }),
+      );
+    }),
+  );
+
+  it.effect("answers a missing call as not found", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(CALL_TARGET, {});
+
+      expect(exit).toStrictEqual(
+        Exit.fail(new ExternalReferenceNotFound({ message: "This call is gone" })),
+      );
+    }),
+  );
+
+  it.effect("answers a call whose link names another conversation as not found", () =>
+    Effect.gen(function* () {
+      const exit = yield* resolveWith(
+        { ...CALL_TARGET, postId: "post_2" } as ReintersectReferenceTarget,
+        { call: CALL },
+      );
+
+      expect(exit).toStrictEqual(
+        Exit.fail(new ExternalReferenceNotFound({ message: "This call is gone" })),
       );
     }),
   );

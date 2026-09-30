@@ -3,7 +3,12 @@ import type { MakeOutcomeToolsOptions } from "./outcomeTools";
 import { describe, expect, it } from "@effect/vitest";
 import { customReactionKey } from "@reintersect/effect/schema";
 import { Array, Effect, Option, Order } from "effect";
-import { CircleAgentChoice, makeOutcomeTools, outcomeToolNames } from "./outcomeTools";
+import {
+  CircleAgentChoice,
+  makeOutcomeTools,
+  outcomeToolNames,
+  withStagedCall,
+} from "./outcomeTools";
 
 const CALL_OPTIONS = { toolCallId: "call", messages: [], context: {} };
 
@@ -421,4 +426,46 @@ describe("makeOutcomeTools reactions", () => {
       expect(yield* callTool(tools.React, { emoji: ":thumbsup:" })).toEqual(RECORDED);
     }),
   );
+});
+
+describe("withStagedCall", () => {
+  const call = {
+    callId: "call-staged",
+    title: null,
+    scheduledFor: Date.parse("2026-09-30T14:00:00.000Z"),
+    durationMinutes: 30,
+    timeZone: "Europe/Dublin",
+    invitees: [],
+    inviteEmails: [],
+  };
+
+  it("turns a reply into a scheduled call when a call was staged", () => {
+    expect(
+      withStagedCall(
+        Option.some(CircleAgentChoice.Reply({ message: "Booked." })),
+        Option.some(call),
+      ),
+    ).toStrictEqual(Option.some(CircleAgentChoice.ScheduleCall({ message: "Booked.", call })));
+  });
+
+  it("keeps a reply that was moved to a chat for being long as the scheduled call", () => {
+    expect(
+      withStagedCall(
+        Option.some(CircleAgentChoice.StartChat({ message: "Booked.", origin: "converted" })),
+        Option.some(call),
+      ),
+    ).toStrictEqual(Option.some(CircleAgentChoice.ScheduleCall({ message: "Booked.", call })));
+  });
+
+  it("leaves every other ending alone", () => {
+    const run = CircleAgentChoice.StartRun({ acknowledgement: "Starting.", brief: "Work" });
+    const chat = CircleAgentChoice.StartChat({ message: "Here.", origin: "requested" });
+
+    expect(withStagedCall(Option.some(run), Option.some(call))).toStrictEqual(Option.some(run));
+    expect(withStagedCall(Option.some(chat), Option.some(call))).toStrictEqual(Option.some(chat));
+    expect(
+      withStagedCall(Option.some(CircleAgentChoice.Reply({ message: "Hi." })), Option.none()),
+    ).toStrictEqual(Option.some(CircleAgentChoice.Reply({ message: "Hi." })));
+    expect(withStagedCall(Option.none(), Option.some(call))).toStrictEqual(Option.none());
+  });
 });

@@ -11,6 +11,7 @@ import {
   referenceDetailsOfRecord,
 } from "@reintersect/effect/schema";
 import { type StoredWebPageContent, WebPages } from "@reintersect/effect/services";
+import { shareUrl } from "@reintersect/effect/utils";
 import { externalReferenceText, parseExternalReferenceUrl } from "@reintersect/tiptap/isomorphic";
 import {
   getExternalReferenceAttrs,
@@ -141,7 +142,12 @@ const PROVIDER_SOURCES = {
   Reintersect: "Reintersect",
 } as const satisfies Record<ConnectorResourceProviderValue, string | null>;
 
-const REINTERSECT_KINDS = { post: "conversation", decision: "decision", agent: "agent chat" };
+const REINTERSECT_KINDS = {
+  post: "conversation",
+  decision: "decision",
+  agent: "agent chat",
+  call: "call",
+};
 
 const kindOf = (details: ExternalReferenceDetails) =>
   Match.value(details)
@@ -168,7 +174,7 @@ const occurrencesIn = (content: JSONContent): ReadonlyArray<ReferenceOccurrence>
   Array.dedupeWith(
     [
       ...Array.filterMap(getExternalReferenceAttrs(content), (attrs) => {
-        const classified = classifyReferenceUrl(attrs.url);
+        const classified = classifyReferenceUrl(attrs.url, { shareOrigins: [shareUrl] });
 
         return classified._tag === "skip"
           ? Option.none()

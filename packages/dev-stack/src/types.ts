@@ -62,6 +62,10 @@ export const StackProfile = Schema.Literal(
 
 export type StackProfile = typeof StackProfile.Type;
 
+export const E2eApp = Schema.Literal("dashboard", "shared");
+
+export type E2eApp = typeof E2eApp.Type;
+
 const StoredRuntimeIdentity = {
   ownershipToken: Schema.String,
   profiles: Schema.Array(Schema.String),

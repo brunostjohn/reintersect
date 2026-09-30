@@ -1,5 +1,5 @@
 import type { KeyValueStore } from "@effect/platform";
-import type { MemoryMessageRole } from "@reintersect/agent-memory";
+import type { MemoryMessageRole, MemoryScope } from "@reintersect/agent-memory";
 import type { ModelProvider } from "@reintersect/database";
 import type { ModelDetails, ReasoningEffort } from "@reintersect/effect/schema";
 import type {
@@ -8,10 +8,12 @@ import type {
   TokenUsage,
   UserModelCredentialsProvider,
 } from "@reintersect/effect/services";
-import type { Context } from "effect";
+import type { Context, HashMap, HashSet } from "effect";
 import type { ReasoningEffort as OpenRouterReasoningEffort } from "#ai";
 import type { AgentConversationUserMessageRow } from "#ai/eventsToUiMessages";
 import type { RenderSystemEventOptions } from "#ai/renderSystemEvent";
+import type { CallCounterparts } from "#calls/counterparts/types";
+import type { MirrorCall, MirrorSegment } from "#memory/callSelect";
 import type { MemoryConversationAttachment } from "#memory/sourceAttachments";
 
 export interface MemoryConversationUserMessage
@@ -156,4 +158,23 @@ export type DocumentMemoryLocation =
 export interface DocumentMemoryUploader {
   readonly memberId: string;
   readonly userId: string;
+}
+
+export interface MirrorOwner {
+  readonly memberId: string | null;
+  readonly name: string | null;
+  readonly participantId: string;
+}
+
+export interface MirrorContext {
+  readonly call: MirrorCall;
+  readonly counterparts: CallCounterparts;
+  readonly originMs: number;
+  readonly owners: HashMap.HashMap<string, MirrorOwner>;
+  readonly properNouns: HashSet.HashSet<string>;
+  readonly recordedAt: Date;
+  readonly scope: MemoryScope;
+  readonly segmentsBySeq: HashMap.HashMap<number, MirrorSegment>;
+  readonly speakerMembers: HashMap.HashMap<string, string>;
+  readonly transcriptVersion: number;
 }

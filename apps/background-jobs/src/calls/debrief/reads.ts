@@ -1,0 +1,249 @@
+import type { CallDebriefParticipant, CallSummary } from "@reintersect/calls";
+import type { DebriefContext } from "./types";
+import { normalizeEntityName } from "@reintersect/agent-memory";
+import { ACTOR_IDENTITY_SELECT, type Prisma, PrismaService } from "@reintersect/database";
+import { summaryHandlesByParticipant } from "@reintersect/effect/calls";
+import { actorDisplayName, userDisplayName } from "@reintersect/effect/utils";
+import { convertToPlainText } from "@reintersect/tiptap/server";
+import { Array, Clock, Effect, Option, Order, pipe } from "effect";
+import {
+  debriefCallEntities,
+  loadConsistencyMemories,
+  loadContinuityMemories,
+} from "./circleReads";
+import { DEBRIEF_REPLY_LIMIT } from "./constants";
+import {
+  counterpartEntityNames,
+  loadCounterpartMemories,
+  loadDebriefCounterparts,
+  loadEarlierCounterpartCalls,
+} from "./counterpartReads";
+
+const GUEST_FALLBACK_NAME = "Guest";
+
+const UNKNOWN_SPEAKER = "Unknown speaker";
+
+const FALLBACK_TIME_ZONE = "UTC";
+
+export const DEBRIEF_CALL_SELECT = {
+  id: true,
+  organizationId: true,
+  teamId: true,
+  postId: true,
+  title: true,
+  timeZone: true,
+  processingStatus: true,
+  summary: true,
+  summaryAt: true,
+  summaryTranscriptVersion: true,
+  transcriptVersion: true,
+  startedAt: true,
+  createdAt: true,
+  createdBy: { select: { id: true, userId: true, timeZone: true } },
+  organization: { select: { callConsistencyChecks: true } },
+  team: { select: { name: true } },
+  post: { select: { title: true, content: true } },
+  participants: {
+    select: {
+      id: true,
+      kind: true,
+      memberId: true,
+      guestName: true,
+      guestEmail: true,
+      firstJoinedAt: true,
+      createdAt: true,
+      member: { select: { user: { select: { name: true, firstName: true, lastName: true } } } },
+    },
+  },
+  invites: { where: { cancelledAt: null }, select: { email: true } },
+} satisfies Prisma.CallSelect;
+
+export type DebriefCallRow = Prisma.CallGetPayload<{ select: typeof DEBRIEF_CALL_SELECT }>;
+
+type DebriefCallParticipant = DebriefCallRow["participants"][number];
+
+const participantName = (participant: DebriefCallParticipant) =>
+  participant.member === null
+    ? participant.guestName?.trim() || GUEST_FALLBACK_NAME
+    : userDisplayName(participant.member.user);
+
+const MEMBERS_THEN_HANDLE = Order.combine(
+  Order.mapInput(Order.boolean, ({ kind }: CallDebriefParticipant) => kind === "guest"),
+  Order.mapInput(Order.number, ({ handle }: CallDebriefParticipant) => Number(handle.slice(1))),
+);
+
+const handledParticipants = (call: DebriefCallRow, speakerIds: ReadonlySet<string>) => {
+  const handles = summaryHandlesByParticipant({ participants: call.participants, speakerIds });
+
+  return pipe(
+    call.participants,
+    Array.filterMap((participant) =>
+      pipe(
+        Option.fromNullable(handles.get(participant.id)),
+        Option.filter(() => participant.kind !== "agent"),
+        Option.map((handle) => ({
+          handle,
+          name: participantName(participant),
+          kind: participant.kind === "guest" ? ("guest" as const) : ("member" as const),
+        })),
+      ),
+    ),
+    Array.sort(MEMBERS_THEN_HANDLE),
+  );
+};
+
+type PlainTextInput = Parameters<typeof convertToPlainText>;
+
+const plainText = (type: PlainTextInput[0], content: PlainTextInput[1]) =>
+  convertToPlainText(type, content).pipe(
+    Effect.catchTag("ConvertToTextError", () => Effect.succeed("")),
+  );
+
+const loadDebriefConversation = Effect.fn("call.debrief.conversation")(function* (
+  call: DebriefCallRow,
+) {
+  const db = yield* PrismaService;
+
+  const replies = yield* db.teamMessageBoardPostComment.findMany({
+    where: { postId: call.postId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: DEBRIEF_REPLY_LIMIT,
+    select: { content: true, createdAt: true, author: { select: ACTOR_IDENTITY_SELECT } },
+  });
+
+  const title = yield* plainText("title", call.post.title);
+  const body = yield* plainText("posts", call.post.content);
+  const replyTexts = yield* Effect.forEach(replies, (reply) =>
+    Effect.map(plainText("comments", reply.content), (text) => ({
+      authorName: actorDisplayName(reply.author),
+      createdAtMs: reply.createdAt.getTime(),
+      text,
+    })),
+  );
+
+  return { title, body, replies: replyTexts };
+});
+
+const guestContacts = (call: DebriefCallRow) => {
+  const guests = Array.filter(call.participants, ({ kind }) => kind === "guest");
+
+  return {
+    emails: pipe(
+      [
+        ...Array.filterMap(guests, ({ guestEmail }) => Option.fromNullable(guestEmail)),
+        ...Array.map(call.invites, ({ email }) => email),
+      ],
+      Array.map((email) => email.trim().toLowerCase()),
+      Array.filter((email) => email.length > 0),
+      Array.dedupe,
+    ),
+    names: Array.filterMap(guests, ({ guestName }) =>
+      Option.filter(Option.fromNullable(guestName?.trim()), (name) => name.length > 0),
+    ),
+  };
+};
+
+export interface LoadCallDebriefContextOptions {
+  readonly call: DebriefCallRow;
+  readonly summary: CallSummary;
+}
+
+export const loadCallDebriefContext = Effect.fn("call.debrief.context")(function* ({
+  call,
+  summary,
+}: LoadCallDebriefContextOptions) {
+  const db = yield* PrismaService;
+
+  const now = new Date(yield* Clock.currentTimeMillis);
+  const circle = { organizationId: call.organizationId, teamId: call.teamId, callId: call.id };
+  const segments = yield* db.callTranscriptSegment.findMany({
+    where: {
+      callId: call.id,
+      transcriptVersion: call.summaryTranscriptVersion ?? call.transcriptVersion,
+    },
+    orderBy: [{ startMs: "asc" }, { seq: "asc" }],
+    select: { seq: true, participantId: true, startMs: true, text: true },
+  });
+  const conversation = yield* loadDebriefConversation(call);
+
+  const speakerNames = new Map(
+    Array.map(call.participants, (participant) => [participant.id, participantName(participant)]),
+  );
+  const guests = guestContacts(call);
+  const summaryCounterpart = summary.counterpart?.name ?? null;
+  const counterpartRows = yield* loadDebriefCounterparts({
+    teamId: call.teamId,
+    guestEmails: guests.emails,
+    summaryCounterpart,
+  });
+  const counterpartNames = counterpartEntityNames({
+    counterparts: counterpartRows,
+    summaryCounterpart,
+    guestNames: guests.names,
+  });
+  const earlierCallIds = yield* loadEarlierCounterpartCalls({
+    teamId: call.teamId,
+    callId: call.id,
+    emails: Array.dedupe([
+      ...guests.emails,
+      ...Array.flatMap(counterpartRows, ({ contacts }) =>
+        Array.map(contacts, ({ email }) => email),
+      ),
+    ]),
+  });
+  const counterpartMemories = yield* loadCounterpartMemories({
+    ...circle,
+    names: counterpartNames,
+    earlierCallIds,
+    now,
+  });
+  const entities = yield* debriefCallEntities({
+    ...circle,
+    summary,
+    excluded: pipe(
+      call.participants,
+      Array.filter(({ kind }) => kind === "member"),
+      Array.map((participant) => normalizeEntityName(participantName(participant))),
+    ),
+  });
+  const continuity = yield* loadContinuityMemories({ ...circle, entities });
+  const consistencyEnabled = call.organization.callConsistencyChecks;
+  const consistency = consistencyEnabled
+    ? yield* loadConsistencyMemories({ ...circle, summary, counterpartNames })
+    : [];
+
+  const context: DebriefContext = {
+    circleName: call.team.name,
+    callTitle: call.title ?? conversation.title,
+    heldAt: call.startedAt ?? call.createdAt,
+    timeZone: call.timeZone ?? call.createdBy.timeZone ?? FALLBACK_TIME_ZONE,
+    now,
+    consistencyEnabled,
+    summary,
+    participants: handledParticipants(
+      call,
+      new Set(Array.map(segments, ({ participantId }) => participantId)),
+    ),
+    segments: Array.map(segments, (segment) => ({
+      seq: segment.seq,
+      speaker: speakerNames.get(segment.participantId) ?? UNKNOWN_SPEAKER,
+      startMs: segment.startMs,
+      text: segment.text,
+    })),
+    conversation,
+    counterparts: Array.match(counterpartRows, {
+      onEmpty: () =>
+        Option.match(Option.fromNullable(summaryCounterpart), {
+          onNone: () => [],
+          onSome: (name) => [{ name, contacts: guests.names }],
+        }),
+      onNonEmpty: Array.map(({ name, contacts }) => ({
+        name,
+        contacts: Array.map(contacts, (contact) => contact.name),
+      })),
+    }),
+    memories: [...counterpartMemories, ...continuity, ...consistency],
+  };
+
+  return context;
+});

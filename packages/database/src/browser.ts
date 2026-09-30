@@ -1,3 +1,7 @@
+import type {
+  CallDebrief as CallDebriefPayload,
+  CallSummary as CallSummaryPayload,
+} from "@reintersect/calls";
 import type { JSONContent } from "@tiptap/core";
 import type { UIMessage } from "ai";
 import type { AgentSystemEventPayload } from "./agentSystemEvents";
@@ -25,6 +29,8 @@ declare global {
     type AgentSystemEventData = AgentSystemEventPayload;
     type IntegrationConnectionMetadata = IntegrationConnectionMetadataPayload;
     type WorkspaceIntegrationMetadata = WorkspaceIntegrationMetadataPayload;
+    type CallSummary = CallSummaryPayload;
+    type CallDebrief = CallDebriefPayload;
     type EmojiColourMap = EmojiColourMapPayload;
     type ReactionAnchor = ReactionAnchorPayload;
     type SlackArchiveReactions = SlackArchiveReactionsPayload;

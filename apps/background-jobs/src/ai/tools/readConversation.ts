@@ -17,6 +17,7 @@ import {
   executionLedgerEntries,
   loadExecutionResources,
 } from "#ai/executionResources";
+import { callWindow } from "#ai/tools/callWindow";
 import {
   agentConversationAccessWhere,
   messageWindow,
@@ -51,7 +52,7 @@ const AUTHOR_SELECT = { select: ACTOR_IDENTITY_SELECT } as const;
 
 export const ReadConversation = Tool.make("ReadConversation", {
   description:
-    "Open an earlier conversation and read a window of its messages with their dates. Pass the conversationId from a SearchConversations hit, and aroundMessageId to centre the window on the matching message; leave it out to read the latest messages. Use it before you say what was decided or asked before, so you quote what was actually said. A Reintersect conversation also returns the resources bound to it, the pull requests, issues, notes, and other conversations it is connected to, each with what it is, the status Reintersect last read, the relationship that connected them, and gone true when the provider no longer serves it. It only reads.",
+    "Open an earlier conversation and read a window of its messages with their dates. Pass the conversationId from a SearchConversations hit, and aroundMessageId to centre the window on the matching message; leave it out to read the latest messages. A call returns what each person said and wrote in its chat, in order, with a link to its recap. Use it before you say what was decided or asked before, so you quote what was actually said. A Reintersect conversation also returns the resources bound to it, the pull requests, issues, notes, and other conversations it is connected to, each with what it is, the status Reintersect last read, the relationship that connected them, and gone true when the provider no longer serves it. It only reads.",
   parameters: {
     conversationId: Schema.propertySignature(EntityId).annotations({
       description: "The conversationId carried on a SearchConversations hit.",
@@ -66,7 +67,7 @@ export const ReadConversation = Tool.make("ReadConversation", {
   },
   success: Schema.Struct({
     conversationId: Schema.String,
-    kind: Schema.Literal("agent", "post"),
+    kind: Schema.Literal("agent", "post", "call"),
     title: Schema.String,
     permalink: Schema.String,
     messages: Schema.Array(
@@ -367,7 +368,11 @@ export const ReadConversationLive = Effect.fn("ai.ReadConversationLive")(functio
 
   const agent = yield* agentWindow(options);
 
-  return yield* Option.match(agent, {
+  if (Option.isSome(agent)) return agent.value;
+
+  const call = yield* callWindow(options);
+
+  return yield* Option.match(call, {
     onNone: () => postWindow(options),
     onSome: Effect.succeed,
   });

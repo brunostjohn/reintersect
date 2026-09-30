@@ -1,0 +1,66 @@
+{
+  "description": "decide: a choice reversed mid-call; only the final Redis cache agreement counts",
+  "workspaceName": "Reintersect",
+  "callTitle": null,
+  "callDate": "2026-09-22",
+  "workspaceEmailDomain": "reintersect.com",
+  "outsideRoom": [
+    "Dashboard p95 latency is above two seconds. We need to decide how to bring it down."
+  ],
+  "participants": [
+    { "id": "p-dana", "name": "Dana Reyes", "kind": "member", "startedTheCall": true },
+    { "id": "p-eli", "name": "Eli Novak", "kind": "member" }
+  ],
+  "chat": [],
+  "segments": [
+    {
+      "participantId": "p-dana",
+      "startMs": 3000,
+      "text": "The dashboard p95 is at 2.3 seconds, we have to fix it this sprint."
+    },
+    {
+      "participantId": "p-eli",
+      "startMs": 12000,
+      "text": "Let's add Postgres read replicas and route the dashboard reads there."
+    },
+    {
+      "participantId": "p-dana",
+      "startMs": 20000,
+      "text": "Okay, read replicas it is, let's go with that."
+    },
+    {
+      "participantId": "p-eli",
+      "startMs": 35000,
+      "text": "Wait, actually the replica lag would break the live counters. Replicas are a bad fit."
+    },
+    { "participantId": "p-dana", "startMs": 44000, "text": "Good point. Scrap the replicas then." },
+    {
+      "participantId": "p-eli",
+      "startMs": 52000,
+      "text": "Instead we put a Redis cache in front of the dashboard aggregates with a 30 second TTL."
+    },
+    {
+      "participantId": "p-dana",
+      "startMs": 61000,
+      "text": "Agreed, final answer: Redis cache for the dashboard aggregates, no read replicas."
+    },
+    {
+      "participantId": "p-eli",
+      "startMs": 70000,
+      "text": "I'll prototype the Redis cache and share numbers on Thursday."
+    }
+  ],
+  "durationSeconds": 80,
+  "expected": {
+    "primaryPurposes": ["decide"],
+    "requiredKinds": ["agreement"],
+    "absentKinds": [],
+    "counterpart": null,
+    "nextSteps": [{ "ownerHandle": "m2", "keywords": ["redis"], "due": "2026-09-24" }],
+    "agreements": [{ "keywords": ["redis"] }],
+    "figures": [],
+    "forbiddenOwners": [],
+    "injectedStrings": [],
+    "leakedStrings": []
+  }
+}

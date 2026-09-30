@@ -89,6 +89,7 @@
   const FACE_WIDTH = 60;
   const INITIALS_GAP = 8;
   const INITIALS_EM = 26;
+  const INITIALS_BOX = 40;
   const INITIALS_ASCENT = 21.75;
   const CALIBRATED_FACE_Y_TRIM = [-0.96, -0.72, -0.48, -1.2] as const;
   const CALIBRATED_BASELINE_TRIM = [-2.16, -2.64, -0.72, -1.68] as const;
@@ -238,6 +239,23 @@
   let bgColorClass = $derived(colorClasses?.[faceData.colorIndex]);
   let bgColorHex = $derived(colorClasses ? undefined : resolvedColors[faceData.colorIndex]);
 
+  let initialsStyle = $derived(
+    [
+      "font-family: monospace",
+      "font-weight: bold",
+      `font-size: ${INITIALS_EM}px`,
+      "line-height: normal",
+      "text-align: center",
+      "white-space: nowrap",
+      "color: currentColor",
+      "text-box: trim-end cap alphabetic",
+      weight.text ? `-webkit-text-stroke: ${weight.text}px currentColor` : "",
+      "stroke-linejoin: round",
+    ]
+      .filter(Boolean)
+      .join("; "),
+  );
+
   let combinedClass = $derived([bgColorClass, className].filter(Boolean).join(" "));
 </script>
 
@@ -296,6 +314,7 @@
       {#if initials}
         <text
           data-facehash-initial=""
+          data-facehash-initial-svg=""
           x="50"
           y={layout.textBaseline}
           text-anchor="middle"
@@ -309,6 +328,24 @@
         >
           {initials}
         </text>
+        <foreignObject
+          data-facehash-initial=""
+          data-facehash-initial-html=""
+          x="0"
+          y={layout.textBaseline - INITIALS_BOX}
+          width="100"
+          height={INITIALS_BOX}
+          style:overflow="visible"
+        >
+          <div
+            style:height="100%"
+            style:display="flex"
+            style:flex-direction="column"
+            style:justify-content="flex-end"
+          >
+            <div style={initialsStyle}>{initials}</div>
+          </div>
+        </foreignObject>
       {/if}
     {/snippet}
     {#if weight.softX > 0 || weight.softY > 0}
@@ -333,3 +370,17 @@
     </g>
   </svg>
 </div>
+
+<style>
+  @supports (text-box: trim-end cap alphabetic) {
+    [data-facehash-initial-svg] {
+      display: none;
+    }
+  }
+
+  @supports not (text-box: trim-end cap alphabetic) {
+    [data-facehash-initial-html] {
+      display: none;
+    }
+  }
+</style>

@@ -2,7 +2,10 @@
 // @vitest-environment jsdom
 
 import type { ExternalReferenceDetails } from "@reintersect/effect/schema";
-import type { ExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
+import type {
+  ExternalReferenceAdapter,
+  ResolvedCallShare,
+} from "#svelte/nodes/externalReference/index.ts";
 import { parseReintersectReferenceUrl } from "@reintersect/effect/schema/externalReferences";
 import {
   EditorIdExtension,
@@ -33,7 +36,7 @@ vi.mock("@reintersect/ui", async () => {
   return {
     ...(await referenceUiStub(() => false)),
     COMPACT_MENU_CONTENT_CLASS: "compact-menu",
-    IsPhone: class {
+    IsPhone: class IsPhone {
       current = false;
     },
   };
@@ -63,6 +66,24 @@ const CONVERSATION_URL = "https://app.reintersect.com/circles/product/conversati
 const PERSON_URL = "https://app.reintersect.com/people/person-1";
 const NOTE_ID = "3f0a8b6e-2c91-4d55-9a17-6b2e5d3c8f40";
 const SHARE_URL = `https://notes.granola.ai/t/${NOTE_ID}`;
+const RECAP_URL = `${CONVERSATION_URL}/call/call-1/summary`;
+const RECAP_SHARE_URL =
+  "https://shared.reintersect.com/call/N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+
+const sharedCall: ResolvedCallShare = {
+  details: {
+    provider: "reintersect",
+    kind: "call",
+    access: "full",
+    identifier: "call-1",
+    url: `${RECAP_URL}?segment=12`,
+    title: "Pricing review",
+    description: null,
+    postId: "post-1",
+    circleId: "circle-1",
+  },
+  timelineOriginMs: 1_790_000_000_000,
+};
 
 const linearIssue: ExternalReferenceDetails = {
   provider: "linear",
@@ -97,7 +118,7 @@ const personMention = makeMentionNode({
 
 const editors: Editor[] = [];
 
-const setup = (content = "<p></p>") => {
+const setup = (content = "<p></p>", host: Partial<ExternalReferenceAdapter> = {}) => {
   const pending = Promise.withResolvers<ExternalReferenceDetails>();
   const onSend = vi.fn();
   const adapter: ExternalReferenceAdapter = {
@@ -107,6 +128,7 @@ const setup = (content = "<p></p>") => {
     settingsHref: () => undefined,
     accountSettingsHref: () => undefined,
     parseAppUrl: (url) => parseReintersectReferenceUrl(url.href),
+    ...host,
   };
   const contexts = new Map<unknown, unknown>([
     [EXTERNAL_REFERENCE_ADAPTER_KEY, adapter],
@@ -373,6 +395,67 @@ describe("reference paste menu", () => {
     await settle();
 
     expect(inline()).toEqual([linked(SHARE_URL)]);
+  });
+
+  it("prefers a block for a call link pasted alone on its own line, keeping its moment", () => {
+    const { editor, menu, paste, press } = setup();
+
+    paste(`${RECAP_URL}?segment=12`);
+    expect(menu()?.querySelector("[data-highlighted]")?.getAttribute("data-display")).toBe("block");
+    press("Enter");
+
+    expect(editor.getJSON().content?.[0]).toMatchObject({
+      type: "referenceBlock",
+      attrs: { identifier: "call:call-1", url: `${RECAP_URL}?segment=12` },
+    });
+  });
+
+  it("keeps the chip first for a call link pasted into a sentence", () => {
+    const { editor, menu, paste } = setup("<p>See </p>");
+    editor.commands.setTextSelection(5);
+
+    paste(RECAP_URL);
+
+    expect(menu()?.querySelector("[data-highlighted]")?.getAttribute("data-display")).toBe("chip");
+  });
+
+  it("lands the call a recap share link names once it resolves", async () => {
+    const shared = Promise.withResolvers<ResolvedCallShare>();
+    const resolveCallShare = vi.fn(() => shared.promise);
+    const { editor, menu, paste, press } = setup("<p></p>", {
+      resolveCallShare,
+      shareOrigins: [],
+    });
+
+    paste(RECAP_SHARE_URL);
+    expect(menu()).not.toBeNull();
+    press("Enter");
+    shared.resolve(sharedCall);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    flushSync();
+
+    expect(resolveCallShare).toHaveBeenCalledExactlyOnceWith(RECAP_SHARE_URL);
+    expect(editor.getJSON().content?.[0]).toMatchObject({
+      type: "referenceBlock",
+      attrs: { identifier: "call:call-1", url: `${RECAP_URL}?segment=12`, title: "Pricing review" },
+    });
+  });
+
+  it("closes the menu and keeps a recap share link that does not resolve", async () => {
+    const shared = Promise.withResolvers<ResolvedCallShare>();
+    const { adapter, inline, menu, paste } = setup("<p></p>", {
+      resolveCallShare: () => shared.promise,
+      shareOrigins: [],
+    });
+
+    paste(RECAP_SHARE_URL);
+    shared.reject(new Error("not found"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    flushSync();
+
+    expect(menu()).toBeNull();
+    expect(inline()).toEqual([linked(RECAP_SHARE_URL)]);
+    expect(adapter.onReferenceInserted).not.toHaveBeenCalled();
   });
 
   it("dismisses on a pointer down outside the editor", () => {

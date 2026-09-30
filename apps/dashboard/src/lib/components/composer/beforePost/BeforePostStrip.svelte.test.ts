@@ -91,6 +91,17 @@ const DECISIONS = [
   },
 ] as const;
 
+const CALL_DECISION = {
+  kind: "call",
+  memoryId: "memory-call-1",
+  callId: "call-1",
+  title: "Ship the onboarding checklist behind a flag",
+  permalink: "/circles/platform/conversation/post-7/call/call-1/summary?source=citation&segment=18",
+  decidedOn: Date.UTC(2026, 2, 17),
+  sourceLabel: "Call · Partner sync · 12:34",
+  quote: "We decided to ship the checklist behind a flag.",
+} as const;
+
 const PEOPLE = [
   {
     memberId: "member-1",
@@ -153,6 +164,27 @@ describe("BeforePostStrip", () => {
     expect(decisionLink(DECISIONS[2].title).getAttribute("href")).toBe(DECISIONS[2].permalink);
     expect(screen.getByText("Priya Raman")).toBeTruthy();
     expect(screen.getByText(/Mar 14/)).toBeTruthy();
+  });
+
+  it("opens a decision made on a call at the cited turn", async () => {
+    render(
+      BeforePostStrip,
+      props({ settled: { decisions: [CALL_DECISION, DECISIONS[0]], owners: [] } }),
+    );
+    capture.mockClear();
+
+    const link = decisionLink(CALL_DECISION.title);
+
+    expect(link.getAttribute("href")).toBe(CALL_DECISION.permalink);
+    expect(screen.getByText(/Mar 17/)).toBeTruthy();
+    expect(decisionLink(DECISIONS[0].title).getAttribute("href")).toBe(DECISIONS[0].permalink);
+
+    await fireEvent.click(link);
+
+    expect(capture).toHaveBeenCalledExactlyOnceWith("before_post_clicked", {
+      target_circle_id: CIRCLE_ID,
+      kind: "decision",
+    });
   });
 
   it("leaves out the section that has nothing to say", () => {

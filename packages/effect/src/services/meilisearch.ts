@@ -9,6 +9,7 @@ import type {
   AgentMessagesIndexDocument,
   AssetPartsIndexDocument,
   AssetsIndexDocument,
+  CallsIndexDocument,
   CirclesIndexDocument,
   CommentsIndexDocument,
   DecisionsIndexDocument,
@@ -67,6 +68,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         meilisearch.index<AgentConversationsIndexDocument>("agentConversations");
       const linksIndex = meilisearch.index<LinksIndexDocument>("links");
       const slackMessagesIndex = meilisearch.index<SlackMessagesIndexDocument>("slackMessages");
+      const callsIndex = meilisearch.index<CallsIndexDocument>("calls");
 
       const membersIndexEffects = createMeilisearchIndexEffects<MembersIndexDocument>(
         membersIndex,
@@ -120,6 +122,10 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
       const slackMessagesIndexEffects = createMeilisearchIndexEffects<SlackMessagesIndexDocument>(
         slackMessagesIndex,
         "slackMessages",
+      );
+      const callsIndexEffects = createMeilisearchIndexEffects<CallsIndexDocument>(
+        callsIndex,
+        "calls",
       );
       return {
         federatedSearch: <Document extends RecordAny>(params: FederatedMultiSearchParams) =>
@@ -234,6 +240,7 @@ export class MeilisearchService extends Effect.Service<MeilisearchService>()(
         agentConversations: agentConversationsIndexEffects,
         links: linksIndexEffects,
         slackMessages: slackMessagesIndexEffects,
+        calls: callsIndexEffects,
       };
     }),
   },

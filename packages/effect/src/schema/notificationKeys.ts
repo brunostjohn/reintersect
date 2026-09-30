@@ -24,6 +24,12 @@ const DecisionNotificationKey = Brand.refined<DecisionNotificationKey>(
   (s) => Brand.error(`Expected ${s} to be a decision notification key`),
 );
 
+export type CallNotificationKey = string & Brand.Brand<"CallNotificationKey">;
+const CallNotificationKey = Brand.refined<CallNotificationKey>(
+  (s) => s.startsWith("call::"),
+  (s) => Brand.error(`Expected ${s} to be a call notification key`),
+);
+
 export type ConversationNotificationKey = string & Brand.Brand<"ConversationNotificationKey">;
 const ConversationNotificationKey = Brand.refined<ConversationNotificationKey>(
   (s) => s.startsWith("conversation::"),
@@ -55,6 +61,7 @@ export type NotificationKey =
   | PostNotificationKey
   | ReplyNotificationKey
   | DecisionNotificationKey
+  | CallNotificationKey
   | ConversationNotificationKey
   | AgentConversationNotificationKey
   | AppStreamNotificationKey;
@@ -70,6 +77,8 @@ export const ReplyNotificationKeySchema = Schema.String.pipe(
 export const DecisionNotificationKeySchema = Schema.String.pipe(
   Schema.fromBrand(DecisionNotificationKey),
 );
+
+export const CallNotificationKeySchema = Schema.String.pipe(Schema.fromBrand(CallNotificationKey));
 
 export const ConversationNotificationKeySchema = Schema.String.pipe(
   Schema.fromBrand(ConversationNotificationKey),
@@ -91,6 +100,7 @@ export const NotificationKeySchema = Schema.Union(
   PostNotificationKeySchema,
   ReplyNotificationKeySchema,
   DecisionNotificationKeySchema,
+  CallNotificationKeySchema,
   ConversationNotificationKeySchema,
   AgentConversationNotificationKeySchema,
   AppStreamNotificationKeySchema,
@@ -102,6 +112,7 @@ export const NotificationKeys = {
   post: (postId: string) => PostNotificationKey(`post::${postId}`),
   reply: (replyId: string) => ReplyNotificationKey(`reply::${replyId}`),
   decision: (decisionId: string) => DecisionNotificationKey(`decision::${decisionId}`),
+  call: (callId: string) => CallNotificationKey(`call::${callId}`),
   conversation: (memberId: string) => ConversationNotificationKey(`conversation::${memberId}`),
   agentConversation: (conversationId: string) =>
     AgentConversationNotificationKey(`agentConversation::${conversationId}`),

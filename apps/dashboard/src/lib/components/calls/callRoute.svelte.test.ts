@@ -1,0 +1,318 @@
+import type { CallEntryState } from "./callRecord";
+import type { CallDisconnectReason, CallPhase, CallRoomEvent } from "./types";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CallApiError } from "$lib/components/calls/room/callApi";
+import { CallRouteController } from "./callRoute.svelte";
+
+const { mocks, FakeRoom, FakePreview } = vi.hoisted(() => {
+  const hoistedMocks = {
+    capture: vi.fn(),
+    goto: vi.fn(async () => undefined),
+    join: vi.fn(),
+    end: vi.fn(async () => undefined),
+    toast: Object.assign(vi.fn(), { error: vi.fn() }),
+    connectGate: null as Promise<void> | null,
+    rooms: [] as {
+      connect: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+      participants: readonly { kind: string; isLocal: boolean }[];
+    }[],
+  };
+
+  class Room {
+    readonly #onEvent: (event: CallRoomEvent) => void;
+    phase = $state<CallPhase>("idle");
+    joinedAtMs = $state<number | null>(null);
+    disconnectReason = $state<CallDisconnectReason | null>(null);
+    participants = $state.raw<readonly { kind: string; isLocal: boolean }[]>([
+      { kind: "member", isLocal: true },
+      { kind: "guest", isLocal: false },
+    ]);
+    deviceError = null;
+
+    constructor(options: { onEvent: (event: CallRoomEvent) => void }) {
+      this.#onEvent = options.onEvent;
+      hoistedMocks.rooms.push(this);
+    }
+
+    connect = vi.fn(async () => {
+      this.phase = "connecting";
+      await hoistedMocks.connectGate;
+      this.phase = "connected";
+      this.joinedAtMs = 1000;
+      this.#onEvent({ type: "joined", participantCount: 1 });
+    });
+
+    disconnect = vi.fn((reason: CallDisconnectReason) => {
+      this.phase = reason === "ended" ? "ended" : "disconnected";
+      this.disconnectReason = reason;
+      this.#onEvent({ type: "left", reason, durationMs: 65_000 });
+
+      return Promise.resolve();
+    });
+
+    rejoin = vi.fn();
+  }
+
+  class Preview {
+    choice = {
+      mic: true,
+      cam: false,
+      deviceIds: { audioinput: "mic-1", videoinput: null, audiooutput: null },
+    };
+
+    start = vi.fn(async () => undefined);
+    destroy = vi.fn();
+  }
+
+  return { mocks: hoistedMocks, FakeRoom: Room, FakePreview: Preview };
+});
+
+vi.mock("$app/navigation", () => ({ goto: mocks.goto }));
+
+vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
+
+vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
+
+vi.mock("svelte-sonner", () => ({ toast: mocks.toast }));
+
+vi.mock("$lib/effect", () => ({ APIClient: {}, ReintersectClientRuntime: {} }));
+
+vi.mock("$lib/components/calls/room/callRoom.svelte", () => ({ CallRoom: FakeRoom }));
+
+vi.mock("$lib/components/calls/preview/previewMedia.svelte", () => ({
+  PreviewMedia: FakePreview,
+}));
+
+vi.mock("$lib/components/calls/room/callApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/components/calls/room/callApi")>()),
+  createMemberCallApi: () => ({
+    join: mocks.join,
+    end: mocks.end,
+    connected: vi.fn(),
+    sendChat: vi.fn(),
+    loadChatHistory: vi.fn(async () => []),
+  }),
+}));
+
+const CREDENTIALS = {
+  url: "wss://livekit",
+  token: "token",
+  identity: "member:m1",
+  participantId: "p1",
+  roomName: "room",
+};
+
+const createController = (entry?: CallEntryState) => {
+  const holder: { controller?: CallRouteController } = {};
+  const cleanup = $effect.root(() => {
+    holder.controller = new CallRouteController({
+      teamSlug: "team",
+      postId: "post-1",
+      callId: "call-1",
+      entry,
+      call: () => ({
+        teamId: "team-1",
+        scheduledFor: null,
+        startedAt: null,
+        timelineOriginMs: null,
+      }),
+      profiles: () => new Map(),
+    });
+  });
+
+  if (holder.controller === undefined) throw new Error("controller was not created");
+
+  return { controller: holder.controller, cleanup };
+};
+
+afterEach(() => {
+  mocks.rooms.length = 0;
+  mocks.connectGate = null;
+  vi.clearAllMocks();
+});
+
+describe("CallRouteController", () => {
+  it("joins immediately with the saved devices when the preview is skipped", async () => {
+    mocks.join.mockResolvedValue(CREDENTIALS);
+
+    const { controller, cleanup } = createController({ skipPreview: true, source: "actions_bar" });
+
+    controller.start();
+    await vi.waitFor(() => expect(controller.phase).toBe("in_call"));
+
+    expect(mocks.rooms[0]?.connect).toHaveBeenCalledWith(
+      expect.objectContaining({ url: "wss://livekit", mic: true, cam: false }),
+    );
+    expect(mocks.capture).toHaveBeenCalledWith(
+      "call_join_requested",
+      expect.objectContaining({
+        call_id: "call-1",
+        preview_skipped: true,
+        mic_enabled: true,
+        camera_enabled: false,
+        mode: "instant",
+        source: "actions_bar",
+        participant_kind: "member",
+      }),
+    );
+    cleanup();
+  });
+
+  it("switches to the live call when another call is already running", async () => {
+    mocks.join.mockRejectedValue(
+      new CallApiError({
+        failure: { kind: "anotherCallLive", callId: "call-2", postId: "post-1" },
+      }),
+    );
+
+    const { controller, cleanup } = createController();
+
+    await controller.join(new FakePreview().choice);
+
+    expect(mocks.goto).toHaveBeenCalledWith(
+      "/circles/team/conversation/post-1/call/call-2",
+      expect.objectContaining({ replaceState: true }),
+    );
+    expect(controller.phase).toBe("preview");
+    cleanup();
+  });
+
+  it("records how the member left", async () => {
+    mocks.join.mockResolvedValue(CREDENTIALS);
+
+    const { controller, cleanup } = createController();
+
+    await controller.join(new FakePreview().choice);
+    await controller.leaveToConversation();
+
+    expect(controller.phase).toBe("left");
+    expect(mocks.capture).toHaveBeenCalledWith("call_left", {
+      call_id: "call-1",
+      participant_kind: "member",
+      duration_seconds: 65,
+      left_via: "button",
+    });
+    expect(mocks.goto).toHaveBeenCalledWith("/circles/team/conversation/post-1");
+    cleanup();
+  });
+
+  it("ends the call and leaves the room in one step as the last member", async () => {
+    mocks.join.mockResolvedValue(CREDENTIALS);
+
+    const { controller, cleanup } = createController();
+
+    await controller.join(new FakePreview().choice);
+    await controller.end();
+
+    expect(mocks.end).toHaveBeenCalledTimes(1);
+    expect(mocks.rooms[0]?.disconnect).toHaveBeenCalledWith("ended");
+    expect(controller.phase).toBe("ended");
+    expect(mocks.capture).toHaveBeenCalledWith(
+      "call_left",
+      expect.objectContaining({ left_via: "ended_as_last_member" }),
+    );
+    cleanup();
+  });
+
+  it("records a manager ending the call while another member is in as a host end", async () => {
+    mocks.join.mockResolvedValue(CREDENTIALS);
+
+    const { controller, cleanup } = createController();
+
+    await controller.join(new FakePreview().choice);
+
+    const [room] = mocks.rooms;
+
+    if (room) room.participants = [...room.participants, { kind: "member", isLocal: false }];
+
+    await controller.end();
+
+    expect(controller.phase).toBe("ended");
+    expect(mocks.capture).toHaveBeenCalledWith(
+      "call_left",
+      expect.objectContaining({ left_via: "ended_by_host" }),
+    );
+    cleanup();
+  });
+
+  it("stays in the call and says so when ending fails", async () => {
+    mocks.join.mockResolvedValue(CREDENTIALS);
+    mocks.end.mockRejectedValueOnce(new Error("forbidden"));
+
+    const { controller, cleanup } = createController();
+
+    await controller.join(new FakePreview().choice);
+    await controller.end();
+
+    expect(mocks.rooms[0]?.disconnect).not.toHaveBeenCalled();
+    expect(controller.phase).toBe("in_call");
+    expect(mocks.toast.error).toHaveBeenCalledWith("Couldn't end the call. Try again.");
+    cleanup();
+  });
+
+  it("records a join without entry state as direct", async () => {
+    mocks.join.mockResolvedValue(CREDENTIALS);
+
+    const { controller, cleanup } = createController();
+
+    await controller.join(new FakePreview().choice);
+
+    expect(mocks.capture).toHaveBeenCalledWith(
+      "call_join_requested",
+      expect.objectContaining({ source: "direct", preview_skipped: false }),
+    );
+    cleanup();
+  });
+
+  it("never connects when the page is left while credentials load", async () => {
+    const credentials = Promise.withResolvers<typeof CREDENTIALS>();
+    mocks.join.mockReturnValue(credentials.promise);
+
+    const { controller, cleanup } = createController();
+    const joining = controller.join(new FakePreview().choice);
+
+    controller.destroy();
+    credentials.resolve(CREDENTIALS);
+    await joining;
+
+    expect(mocks.rooms).toHaveLength(0);
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("disconnects a room that finished connecting after the page was left", async () => {
+    const gate = Promise.withResolvers<void>();
+    mocks.connectGate = gate.promise;
+    mocks.join.mockResolvedValue(CREDENTIALS);
+
+    const { controller, cleanup } = createController();
+    const joining = controller.join(new FakePreview().choice);
+
+    await vi.waitFor(() => expect(mocks.rooms).toHaveLength(1));
+    controller.destroy();
+    gate.resolve();
+    await joining;
+
+    expect(mocks.rooms[0]?.disconnect).toHaveBeenCalled();
+    expect(controller.session.room).toBeNull();
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+    cleanup();
+  });
+
+  it("returns to the preview when connecting throws", async () => {
+    mocks.connectGate = Promise.reject(new Error("import failed"));
+    mocks.connectGate.catch(() => undefined);
+    mocks.join.mockResolvedValue(CREDENTIALS);
+
+    const { controller, cleanup } = createController();
+
+    await controller.join(new FakePreview().choice);
+
+    expect(controller.phase).toBe("preview");
+    expect(controller.session.room).toBeNull();
+    expect(controller.joinFailed).toBe(true);
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+    cleanup();
+  });
+});

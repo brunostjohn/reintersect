@@ -77,6 +77,10 @@ export const usePaletteActions = () => {
     () => "slack-import",
     () => ({ inDevValue: true, fallbackValue: false }),
   );
+  const callsFlag = useFeatureFlag(
+    () => "calls",
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
   const circlesQuery = useZeroQuery(() => queries.circles.myCircles());
 
   const agentsEnabled = $derived(agentsFlag.flagValue === true);
@@ -147,6 +151,7 @@ export const usePaletteActions = () => {
       pendingInvitesCount: 0,
       hasAgentsFeatureFlag: agentsEnabled,
       hasSlackImportFeatureFlag: slackImportFlag.flagValue,
+      hasCallsFeatureFlag: callsFlag.flagValue,
       agentsLabel: agentNoun.titlePlural,
     }).flatMap((group) =>
       group.subsections.map(

@@ -27,6 +27,7 @@ import type {
   ListAnswerStyleOptions,
   ListForSummaryOptions,
   MarkConsolidatedOptions,
+  MarkKeptOptions,
   MarkMemoriesUsedOptions,
   MemberKnowHowFactsOptions,
   MemoriesChangedSinceOptions,
@@ -74,6 +75,7 @@ import {
   listAnswerStyle,
   listForSummary,
   markConsolidated,
+  markKept,
   markMemoriesUsed,
   memberKnowHowFacts,
   memoriesChangedSince,
@@ -114,6 +116,8 @@ export class AgentMemory extends Effect.Service<AgentMemory>()(
       return {
         retrieve: (options: RetrieveOptions) =>
           onServices(retrieveMemories({ ...options, keywordOnly })),
+        retrieveKeyword: (options: RetrieveOptions) =>
+          onServices(retrieveMemories({ ...options, keywordOnly: true })),
         findDedupCandidates: (options: FindDedupCandidatesOptions) =>
           onServices(findMemoryDedupCandidates({ ...options, keywordOnly })),
         findSubjectRoleFacts: (options: FindSubjectRoleFactsOptions) =>
@@ -125,6 +129,7 @@ export class AgentMemory extends Effect.Service<AgentMemory>()(
         forget: (options: ForgetMemoriesOptions) => onServices(forgetMemories(options)),
         rescope: (options: RescopeMemoryOptions) => onServices(rescopeMemory(options)),
         markUsed: (options: MarkMemoriesUsedOptions) => onServices(markMemoriesUsed(options)),
+        markKept: (options: MarkKeptOptions) => onServices(markKept(options)),
         retractSourceEvents: (options: RetractSourceEventsOptions) =>
           onServices(retractSourceEvents(options)),
         retractMemories: (options: RetractMemoriesOptions) => onServices(retractMemories(options)),

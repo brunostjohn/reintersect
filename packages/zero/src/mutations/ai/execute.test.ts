@@ -255,6 +255,37 @@ describe("[zero.client] ai.executePost", () => {
   );
 
   it.effect(
+    "records the call window a Do it run was started from",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const call = { callId: "call-1", echoId: "request-7", fromMs: 64_000, toMs: 184_000 };
+      const withCall = { ...executeArgs(DECISION_DEMO_POST_ID), call };
+      const withoutCall = executeArgs(DECISION_DEMO_POST_ID);
+
+      yield* runMutator(aiExecuteClientMutators.executePost, { args: withCall, ctx: brunoContext });
+      yield* runMutator(aiExecuteClientMutators.executePost, {
+        args: withoutCall,
+        ctx: brunoContext,
+      });
+
+      const [recorded, plain] = yield* Effect.all(
+        [withCall.systemEventId, withoutCall.systemEventId].map((id) =>
+          db.memberAgentConversationSystemEvent.findUniqueOrThrow({ where: { id } }),
+        ),
+      );
+
+      expect(recorded?.data).toStrictEqual({
+        kind: "execute",
+        postId: DECISION_DEMO_POST_ID,
+        note,
+        call,
+      });
+      expect(plain?.data).toStrictEqual({ kind: "execute", postId: DECISION_DEMO_POST_ID, note });
+    }, Effect.provide(layer())),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "refuses a reply that belongs to another post",
     Effect.fn(function* () {
       const db = yield* PrismaService;

@@ -9,6 +9,8 @@ import { memberLocalDay } from "@reintersect/effect/utils";
 import { Effect, Array as EffectArray, Option, pipe } from "effect";
 import { scopeKey } from "#schema/index";
 import { sameMemoryText } from "#store/contentHash";
+import { counterpartPromisesOnlyFor } from "#store/counterpartTags";
+import { callNotesOnlyFor } from "#store/rows";
 
 const MEMORY_TIMELINE_DUE_WITHIN_DAYS = 3;
 
@@ -81,8 +83,13 @@ export const upcomingMemories = Effect.fn("agentMemory.timeline.upcoming")(funct
   const start = new Date(`${memberLocalDay({ now, timeZone })}T00:00:00.000Z`);
   const readable = {
     ...AGENT_MEMORY_CURRENT_WHERE,
+    keptAt: null,
     scopeKey: { in: scopes.map(scopeKey) },
-    AND: [agentMemoryAccessibleBy(subject)],
+    AND: [
+      agentMemoryAccessibleBy(subject),
+      callNotesOnlyFor(subject.memberId),
+      counterpartPromisesOnlyFor(subject.memberId),
+    ],
   } satisfies Prisma.AgentMemoryWhereInput;
 
   const [due, expiring] = yield* Effect.all(

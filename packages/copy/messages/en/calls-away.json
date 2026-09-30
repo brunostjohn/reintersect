@@ -1,0 +1,14 @@
+{
+  "calls_away_step_out": "Step out",
+  "calls_away_step_out_hint": "Mic and camera go off until you're back",
+  "calls_away_picker_title": "Step out for",
+  "calls_away_minutes": "{minutes} min",
+  "calls_away_default_label": "{minutes} min, away until {time}",
+  "calls_away_input_label": "When you'll be back",
+  "calls_away_input_placeholder": "back in 15, until 3, 3:30pm",
+  "calls_away_until": "Away until {time}",
+  "calls_away_refused_past": "That time has already passed.",
+  "calls_away_refused_too_far": "Pick a time within the next four hours.",
+  "calls_away_unparsed": "Try “in 15”, “until 3” or “3:30pm”.",
+  "calls_away_come_back": "Come back"
+}

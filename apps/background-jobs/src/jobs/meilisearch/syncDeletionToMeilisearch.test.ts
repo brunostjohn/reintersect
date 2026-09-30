@@ -272,7 +272,7 @@ describe("Meilisearch deletion sync", () => {
     }).pipe(Effect.provide(TestLayer)),
   );
 
-  it.effect("removes a missing post with its comments and decision", () =>
+  it.effect("removes a missing post with its comments, decision and calls", () =>
     Effect.gen(function* () {
       const meilisearch = yield* MeilisearchTest;
 
@@ -294,7 +294,10 @@ describe("Meilisearch deletion sync", () => {
       expect((yield* meilisearch.getAgentMessages).deletedByFilter).toEqual([
         { filter: 'conversationId = "post-1"' },
       ]);
-      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0, 0, 0, 0, 0]);
+      expect((yield* meilisearch.getCalls).deletedByFilter).toEqual([
+        { filter: 'postId = "post-1"' },
+      ]);
+      expect(yield* meilisearch.getWaitedTaskUids).toEqual([0, 0, 0, 0, 0, 0, 0]);
     }).pipe(Effect.provide(TestLayer)),
   );
 

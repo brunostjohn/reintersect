@@ -171,6 +171,17 @@ describe("useStartAgentConversation", () => {
     dispose();
   });
 
+  it("starts without the search event when the ask did not come from search", async () => {
+    const { hook, dispose } = mount();
+
+    expect(await hook.start("Draft a follow-up email to Northwind")).toBe("started");
+    expect(mocks.mutate).toHaveBeenCalledOnce();
+    expect(mocks.goto).toHaveBeenCalledOnce();
+    expect(mocks.capture).not.toHaveBeenCalled();
+
+    dispose();
+  });
+
   it("loads the model list before resolving the model when it is not ready", async () => {
     mocks.ready = false;
     mocks.selection = undefined;

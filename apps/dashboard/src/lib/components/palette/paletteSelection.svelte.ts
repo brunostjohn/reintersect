@@ -17,6 +17,11 @@ import { useStartAgentConversation } from "$lib/components/agents/hooks/useStart
 import { dialogHandoff } from "$lib/components/dialogHandoff.svelte";
 import { providerConnection } from "$lib/components/ui/settings/parts/agents/connect/providerConnection.svelte";
 import { useZeroMutation } from "$lib/components/zero";
+import {
+  callRecapMessageHref,
+  callRecapSegmentHref,
+  callRecapTranscriptHref,
+} from "$lib/memory/callSource";
 import { assetDestination, conversationPath } from "$lib/search/assetDestination";
 import { openUrlInNewContext } from "$lib/utils";
 import { paletteState } from "./paletteState.svelte";
@@ -79,6 +84,39 @@ export const destinationOf = (result: SearchResult) =>
       circle: ({ slug }) => resolve(`/circles/${slug}`),
       file: fileDestination,
       agentConversation: ({ id }) => resolve(`/agents/${id}`),
+      call: ({ id, postId, circleSlug }) =>
+        callRecapSegmentHref({
+          callId: id,
+          postId,
+          seq: null,
+          source: "search",
+          teamSlug: circleSlug,
+        }),
+      callTurn: ({ callId, postId, moment, circleSlug }) =>
+        Match.value(moment).pipe(
+          Match.discriminator("part")("chat", ({ messageId }) =>
+            callRecapMessageHref({
+              callId,
+              postId,
+              messageId,
+              source: "search",
+              teamSlug: circleSlug,
+            }),
+          ),
+          Match.discriminator("part")("turn", ({ seq }) =>
+            callRecapTranscriptHref({
+              callId,
+              postId,
+              seq,
+              source: "search",
+              teamSlug: circleSlug,
+            }),
+          ),
+          Match.discriminator("part")("summary", ({ seq }) =>
+            callRecapSegmentHref({ callId, postId, seq, source: "search", teamSlug: circleSlug }),
+          ),
+          Match.exhaustive,
+        ),
       link: ({ url }) => url,
       slackMessage: ({ id, postId, circleSlug }) =>
         postId
@@ -110,6 +148,8 @@ export const selectionRecordOf = (result: SearchResult) =>
         type: "agent_conversation" as const,
         agentConversationId: id,
       }),
+      call: ({ postId }) => ({ type: "post" as const, postId }),
+      callTurn: ({ postId }) => ({ type: "post" as const, postId }),
       link: () => ({ type: "link" as const }),
       slackMessage: ({ postId }) => (postId ? { type: "post" as const, postId } : null),
       action: ({ id }) => ({ type: "action" as const, actionId: id }),

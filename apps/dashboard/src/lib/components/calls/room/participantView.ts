@@ -1,0 +1,136 @@
+import type { ParticipantKind, Track } from "livekit-client";
+import type {
+  CallConnectionQuality,
+  CallParticipantKind,
+  CallParticipantView,
+  CallProfile,
+} from "$lib/components/calls/types";
+import { CALL_AWAY_UNTIL_ATTRIBUTE } from "@reintersect/effect/schema";
+import { buildAvatarSrcset } from "$lib/attachments/imageSources";
+
+export interface PublicationLike {
+  readonly source: string;
+  readonly track?: Track;
+  readonly isMuted: boolean;
+}
+
+export interface ParticipantLike {
+  readonly identity: string;
+  readonly name?: string;
+  readonly sid: string;
+  readonly isLocal: boolean;
+  readonly attributes: Readonly<Record<string, string>>;
+  readonly trackPublications: ReadonlyMap<string, PublicationLike>;
+  readonly connectionQuality: string;
+  readonly kind?: ParticipantKind;
+}
+
+export interface ParsedCallIdentity {
+  readonly kind: CallParticipantKind;
+  readonly id: string;
+}
+
+interface ToParticipantViewOptions {
+  readonly participant: ParticipantLike;
+  readonly localIdentity: string | null;
+  readonly profiles: ReadonlyMap<string, CallProfile>;
+  readonly speakingIdentities: ReadonlySet<string>;
+}
+
+const LIVEKIT_AGENT_KIND: ParticipantKind = 4;
+
+const IDENTITY_PATTERN = /^(member|guest|agent):(.+)$/u;
+
+const QUALITIES = new Map<string, CallConnectionQuality>([
+  ["excellent", "excellent"],
+  ["good", "good"],
+  ["poor", "poor"],
+  ["lost", "lost"],
+]);
+
+const FALLBACK_NAMES: Record<CallParticipantKind, string> = {
+  member: "Member",
+  guest: "Guest",
+  agent: "Agent",
+};
+
+export const parseCallIdentity = (identity: string): ParsedCallIdentity => {
+  const match = IDENTITY_PATTERN.exec(identity);
+  const kind = match?.[1];
+  const id = match?.[2];
+
+  if (kind === "member" || kind === "guest" || kind === "agent") return { kind, id: id ?? "" };
+
+  return { kind: "guest", id: identity };
+};
+
+export const isPersonParticipant = ({ kind }: Pick<ParticipantLike, "kind">) =>
+  kind !== LIVEKIT_AGENT_KIND;
+
+const nonEmpty = (value: string | null | undefined) =>
+  value === null || value === undefined || value.trim() === "" ? undefined : value.trim();
+
+const toQuality = (quality: string) => QUALITIES.get(quality) ?? "good";
+
+export const readAwayUntil = (attributes: Readonly<Record<string, string>>) => {
+  const untilMs = Number(attributes[CALL_AWAY_UNTIL_ATTRIBUTE] ?? "");
+
+  return Number.isSafeInteger(untilMs) && untilMs > 0 ? untilMs : null;
+};
+
+const findPublication = (participant: ParticipantLike, source: string) =>
+  [...participant.trackPublications.values()].find((publication) => publication.source === source);
+
+const liveTrack = (publication: PublicationLike | undefined) =>
+  publication?.track !== undefined && !publication.isMuted ? publication.track : null;
+
+interface ResolveNameOptions {
+  readonly parsed: ParsedCallIdentity;
+  readonly participant: ParticipantLike;
+  readonly profile: CallProfile | undefined;
+}
+
+const resolveName = (options: ResolveNameOptions) => {
+  const { parsed, participant, profile } = options;
+  const ownName = nonEmpty(participant.name);
+  const attributeName = nonEmpty(participant.attributes.name);
+  const candidates = {
+    member: [nonEmpty(profile?.name), ownName],
+    guest: [attributeName, ownName],
+    agent: [attributeName],
+  }[parsed.kind];
+
+  return candidates.find((candidate) => candidate !== undefined) ?? FALLBACK_NAMES[parsed.kind];
+};
+
+export const toParticipantView = (options: ToParticipantViewOptions): CallParticipantView => {
+  const { participant, localIdentity, profiles, speakingIdentities } = options;
+  const parsed = parseCallIdentity(participant.identity);
+  const memberId = parsed.kind === "member" ? parsed.id : null;
+  const profile = memberId === null ? undefined : profiles.get(memberId);
+  const camera = findPublication(participant, "camera");
+  const microphone = findPublication(participant, "microphone");
+  const cameraTrack = liveTrack(camera);
+  const image = profile?.image ?? null;
+  const imageTransformedAt = profile?.imageTransformedAt ?? null;
+
+  return {
+    identity: participant.identity,
+    name: resolveName({ parsed, participant, profile }),
+    kind: parsed.kind,
+    memberId,
+    image,
+    imageTransformedAt,
+    imageSrcset: buildAvatarSrcset({ image, imageTransformedAt }),
+    isLocal: participant.isLocal || participant.identity === localIdentity,
+    cameraTrack,
+    screenTrack: liveTrack(findPublication(participant, "screen_share")),
+    micTrack: microphone?.track ?? null,
+    screenAudioTrack: findPublication(participant, "screen_share_audio")?.track ?? null,
+    micEnabled: liveTrack(microphone) !== null,
+    camEnabled: cameraTrack !== null,
+    isSpeaking: speakingIdentities.has(participant.identity),
+    quality: toQuality(participant.connectionQuality),
+    awayUntilMs: readAwayUntil(participant.attributes),
+  };
+};

@@ -1,0 +1,170 @@
+import { describe, expect, it } from "@effect/vitest";
+import { NotificationKeys } from "@reintersect/effect/schema";
+import { Effect } from "effect";
+import { vi } from "vitest";
+import { CallReminderNotification } from "#notifications/callReminder";
+import {
+  CALL_CREATOR_ID,
+  CALL_ID,
+  callNotificationTestLayer,
+  callRecord,
+  type RunnableCallNotification,
+} from "#testFixtures/calls";
+
+const notification = CallReminderNotification as unknown as RunnableCallNotification<{
+  callId: string;
+  declinedMemberIds: readonly string[];
+  lastTimeLine?: string;
+}>;
+
+const scheduledCall = callRecord({
+  status: "scheduled",
+  scheduledFor: new Date("2026-09-24T22:00:00.000Z"),
+  timeZone: "America/Los_Angeles",
+  participants: [{ memberId: "member-2" }],
+});
+
+describe("CallReminderNotification", () => {
+  it.effect("reminds invited members and the organiser, even when the organiser acts", () =>
+    Effect.gen(function* () {
+      const members = yield* notification.membersToNotify(
+        { callId: CALL_ID, declinedMemberIds: [] },
+        { actorId: CALL_CREATOR_ID },
+      );
+
+      expect(members).toStrictEqual(["member-2", CALL_CREATOR_ID]);
+    }).pipe(
+      Effect.provide(
+        callNotificationTestLayer({ call: { findUnique: () => Effect.succeed(scheduledCall) } }),
+      ),
+    ),
+  );
+
+  it.effect("leaves out members who declined", () =>
+    Effect.gen(function* () {
+      const members = yield* notification.membersToNotify(
+        { callId: CALL_ID, declinedMemberIds: ["member-2"] },
+        {},
+      );
+
+      expect(members).toStrictEqual([CALL_CREATOR_ID]);
+    }).pipe(
+      Effect.provide(
+        callNotificationTestLayer({ call: { findUnique: () => Effect.succeed(scheduledCall) } }),
+      ),
+    ),
+  );
+
+  it.effect("names the conversation and the start time", () => {
+    const createManyAndReturn = vi.fn(() => Effect.succeed([]));
+    const prisma = {
+      call: { findUnique: () => Effect.succeed(scheduledCall) },
+      notification: { createManyAndReturn },
+    };
+
+    return Effect.gen(function* () {
+      yield* notification.run({ callId: CALL_ID, declinedMemberIds: [] }, {});
+
+      expect(createManyAndReturn).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            subject: "Call in Pricing page starts in 10 minutes",
+            body: "🚀Product · Thu, Sep 24, 3:00 PM PDT",
+            deleteKeys: [NotificationKeys.call(CALL_ID)],
+            readKeys: [NotificationKeys.call(CALL_ID)],
+            data: expect.objectContaining({ workflow: "call-reminder" }),
+          }),
+        ]),
+      });
+    }).pipe(Effect.provide(callNotificationTestLayer(prisma)));
+  });
+
+  it.effect("skips a cancelled call", () => {
+    const createManyAndReturn = vi.fn();
+    const prisma = {
+      call: { findUnique: () => Effect.succeed({ ...scheduledCall, status: "cancelled" }) },
+      notification: { createManyAndReturn },
+    };
+
+    return Effect.gen(function* () {
+      yield* notification.run({ callId: CALL_ID, declinedMemberIds: [] }, {});
+
+      expect(createManyAndReturn).not.toHaveBeenCalled();
+    }).pipe(Effect.provide(callNotificationTestLayer(prisma)));
+  });
+
+  it.effect("names the call title with the conversation as the body line", () => {
+    const createManyAndReturn = vi.fn(() => Effect.succeed([]));
+    const prisma = {
+      call: { findUnique: () => Effect.succeed({ ...scheduledCall, title: "Churn review" }) },
+      notification: { createManyAndReturn },
+    };
+
+    return Effect.gen(function* () {
+      yield* notification.run({ callId: CALL_ID, declinedMemberIds: [] }, {});
+
+      expect(createManyAndReturn).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            subject: "Churn review starts in 10 minutes",
+            body: "Pricing page\n🚀Product · Thu, Sep 24, 3:00 PM PDT",
+          }),
+        ]),
+      });
+    }).pipe(Effect.provide(callNotificationTestLayer(prisma)));
+  });
+
+  it.effect("puts the last-time line under the start time", () => {
+    const createManyAndReturn = vi.fn(() => Effect.succeed([]));
+    const prisma = {
+      call: { findUnique: () => Effect.succeed(scheduledCall) },
+      notification: { createManyAndReturn },
+    };
+
+    return Effect.gen(function* () {
+      yield* notification.run(
+        {
+          callId: CALL_ID,
+          declinedMemberIds: [],
+          lastTimeLine: "Last time: Ship the annual plan first",
+        },
+        {},
+      );
+
+      expect(createManyAndReturn).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            body: "🚀Product · Thu, Sep 24, 3:00 PM PDT\nLast time: Ship the annual plan first",
+          }),
+        ]),
+      });
+    }).pipe(Effect.provide(callNotificationTestLayer(prisma)));
+  });
+
+  it.effect("keeps the conversation, the start time and the last-time line in order", () => {
+    const createManyAndReturn = vi.fn(() => Effect.succeed([]));
+    const prisma = {
+      call: { findUnique: () => Effect.succeed({ ...scheduledCall, title: "Churn review" }) },
+      notification: { createManyAndReturn },
+    };
+
+    return Effect.gen(function* () {
+      yield* notification.run(
+        {
+          callId: CALL_ID,
+          declinedMemberIds: [],
+          lastTimeLine: "Last time: Ship the annual plan first",
+        },
+        {},
+      );
+
+      expect(createManyAndReturn).toHaveBeenCalledWith({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            body: "Pricing page\n🚀Product · Thu, Sep 24, 3:00 PM PDT\nLast time: Ship the annual plan first",
+          }),
+        ]),
+      });
+    }).pipe(Effect.provide(callNotificationTestLayer(prisma)));
+  });
+});

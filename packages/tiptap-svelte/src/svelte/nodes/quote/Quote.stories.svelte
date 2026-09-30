@@ -1,6 +1,7 @@
 <script module lang="ts">
   import type { JSONContent } from "@tiptap/core";
   import {
+    makeCallQuoteNode,
     makeVideoQuoteNode,
     quoteNode,
     quoteSourceHash,
@@ -8,6 +9,8 @@
   } from "@reintersect/tiptap/isomorphic";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import Tiptap from "#svelte/editor/Tiptap.svelte";
+  import QuoteCall from "./QuoteCall.svelte";
+  import QuoteCallMessage from "./QuoteCallMessage.svelte";
   import QuoteInteractive from "./QuoteInteractive.svelte";
   import QuoteStatic from "./QuoteStatic.svelte";
   import QuoteVideo from "./QuoteVideo.svelte";
@@ -75,9 +78,54 @@
     timeMs: 83_000,
     label: "Onboarding walkthrough",
   } as const;
+  const CALL_SOURCE = {
+    kind: "call",
+    id: "call-1",
+    postId: "post-1",
+    fromSeq: 12,
+    toSeq: 12,
+    startMs: 872_000,
+    spokenAt: 1_790_000_872_000,
+  } as const;
+  const CALL_MESSAGE_TEXT = "no launch before the audit";
+  const CALL_MESSAGE_SOURCE = {
+    kind: "callMessage",
+    id: "message-1",
+    callId: "call-1",
+    postId: "post-1",
+    teamSlug: "design",
+    authorName: "Grace Hopper",
+    sentAt: 1_790_000_872_000,
+  } as const;
+  const LONG_AUTHOR = "Maximiliane Konstantinopoulou-Vandersteenhoven";
+  const ONE_SPEAKER = [
+    { name: "Bruno St John", text: "So we agree: no launch before the audit." },
+  ] as const;
+  const THREE_SPEAKERS = [
+    { name: "Bruno St John", text: "So we agree: no launch before the audit." },
+    { name: "Fabia Castro", text: "Agreed. I'll book the auditor this week." },
+    { name: "Grace Hopper", text: "Send me the scope and I'll confirm the dates by Friday." },
+  ] as const;
+  const TRIMMED = [
+    { name: "Fabia Castro", text: "book the auditor this week" },
+    { name: "Grace Hopper", text: "Send me the scope" },
+  ] as const;
   const VIDEO_PLAYER_REGISTRY_KEY = Symbol.for("@reintersect/tiptap/video-player-registry");
 
+  const CALL_VIEWS: Record<string, { current: unknown; details: unknown }> = {
+    "call-1": {
+      current: { id: "call-1", postId: "post-1", team: { slug: "design" } },
+      details: COMPLETE,
+    },
+    "call-loading": { current: undefined, details: UNKNOWN },
+    "call-private": { current: undefined, details: COMPLETE },
+  };
+
   const viewFor = (args: unknown) => {
+    const callId = (args as { callId?: string } | undefined)?.callId;
+
+    if (callId !== undefined) return CALL_VIEWS[callId] ?? { current: undefined, details: UNKNOWN };
+
     const ref = (args as { ref?: string } | undefined)?.ref;
 
     if (ref === undefined) return { current: { slug: "design" }, details: COMPLETE };
@@ -101,6 +149,17 @@
         text: VIDEO_QUOTED_TEXT,
       }),
       paragraph("This is the drop-off we saw in the funnel."),
+      makeCallQuoteNode({
+        source: { ...CALL_SOURCE, toSeq: 14 },
+        turns: THREE_SPEAKERS,
+      }),
+      paragraph("Putting this on the record for the launch review."),
+      quoteNode({
+        source: CALL_MESSAGE_SOURCE,
+        anchor: { exact: CALL_MESSAGE_TEXT, prefix: "So ", suffix: ".", start: 3 },
+        content: [paragraph(CALL_MESSAGE_TEXT)],
+      }),
+      paragraph("Grace said it in the chat too."),
     ],
   };
 
@@ -177,6 +236,16 @@
   </ol>
 {/snippet}
 
+{#snippet callBody(turns: ReadonlyArray<{ name: string; text: string }>)}
+  {#each turns as turn (turn.name)}
+    <p><strong>{turn.name}</strong>: {turn.text}</p>
+  {/each}
+{/snippet}
+
+{#snippet callMessageBody()}
+  <p>{CALL_MESSAGE_TEXT}</p>
+{/snippet}
+
 {#snippet reply(id: string)}
   <QuoteInteractive source={{ kind: "reply", id }} anchor={ANCHOR} children={quotedBody} />
 {/snippet}
@@ -224,6 +293,74 @@
   </div>
 </Story>
 
+<Story name="Call, one speaker">
+  <div class="tiptapEditor max-w-xl p-6 text-base">
+    <QuoteCall source={CALL_SOURCE} linked>{@render callBody(ONE_SPEAKER)}</QuoteCall>
+  </div>
+</Story>
+
+<Story name="Call, three speakers">
+  <div class="tiptapEditor max-w-xl p-6 text-base">
+    <QuoteCall source={{ ...CALL_SOURCE, toSeq: 14 }} linked>
+      {@render callBody(THREE_SPEAKERS)}
+    </QuoteCall>
+  </div>
+</Story>
+
+<Story name="Call, trimmed">
+  <div class="tiptapEditor max-w-xl p-6 text-base">
+    <QuoteCall source={{ ...CALL_SOURCE, fromSeq: 13, toSeq: 14, startMs: 876_000 }} linked>
+      {@render callBody(TRIMMED)}
+    </QuoteCall>
+  </div>
+</Story>
+
+<Story name="Call, still loading">
+  <div class="tiptapEditor max-w-xl p-6 text-base">
+    <QuoteCall source={{ ...CALL_SOURCE, id: "call-loading" }} linked>
+      {@render callBody(ONE_SPEAKER)}
+    </QuoteCall>
+  </div>
+</Story>
+
+<Story name="Call, no access">
+  <div class="tiptapEditor max-w-xl p-6 text-base">
+    <QuoteCall source={{ ...CALL_SOURCE, id: "call-private" }} linked>
+      {@render callBody(ONE_SPEAKER)}
+    </QuoteCall>
+  </div>
+</Story>
+
+<Story name="Call, for a guest">
+  <div class="tiptapEditor max-w-xl p-6 text-base">
+    <QuoteCall source={{ ...CALL_SOURCE, toSeq: 14 }} linked={false}>
+      {@render callBody(THREE_SPEAKERS)}
+    </QuoteCall>
+  </div>
+</Story>
+
+<Story name="Call chat message">
+  <div class="tiptapEditor max-w-xl p-6 text-base">
+    <QuoteCallMessage source={CALL_MESSAGE_SOURCE} linked children={callMessageBody} />
+  </div>
+</Story>
+
+<Story name="Call chat message, for a guest">
+  <div class="tiptapEditor max-w-xl p-6 text-base">
+    <QuoteCallMessage source={CALL_MESSAGE_SOURCE} linked={false} children={callMessageBody} />
+  </div>
+</Story>
+
+<Story name="Call chat message, long author">
+  <div class="tiptapEditor max-w-sm p-6 text-base">
+    <QuoteCallMessage
+      source={{ ...CALL_MESSAGE_SOURCE, authorName: LONG_AUTHOR }}
+      linked
+      children={callMessageBody}
+    />
+  </div>
+</Story>
+
 <Story name="Inside the editor">
   <div class="max-w-xl rounded-lg border bg-background p-4 text-foreground">
     <Tiptap controller={tiptap} disableDragHandle />
@@ -238,5 +375,7 @@
     {@render reply("reply-agent")}
     {@render reply("reply-edited")}
     <QuoteVideo source={VIDEO_SOURCE} interactive children={videoBody} />
+    <QuoteCall source={CALL_SOURCE} linked>{@render callBody(ONE_SPEAKER)}</QuoteCall>
+    <QuoteCallMessage source={CALL_MESSAGE_SOURCE} linked children={callMessageBody} />
   </div>
 </Story>

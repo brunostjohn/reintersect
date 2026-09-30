@@ -1,7 +1,11 @@
 import { Effect, Layer } from "effect";
 import { SEARCH_SYNC_JOB_OPTIONS, searchSyncDeduplication } from "#exports/searchSync";
 import { BackgroundJobs } from "#exports/services/backgroundJobs";
-import { type LinkSyncReference, SearchSyncScheduler } from "./searchSync";
+import {
+  type LinkSyncReference,
+  type ScheduleCallTranscriptSyncOptions,
+  SearchSyncScheduler,
+} from "./searchSync";
 
 export const SearchSyncSchedulerLive = Layer.effect(
   SearchSyncScheduler,
@@ -46,6 +50,16 @@ export const SearchSyncSchedulerLive = Layer.effect(
           payload: { fileUploadId },
           ...SEARCH_SYNC_JOB_OPTIONS,
           deduplication: searchSyncDeduplication(`asset:${fileUploadId}`),
+        });
+      }),
+      scheduleCallTranscriptSync: Effect.fn("search.scheduleCallTranscriptSync")(function* ({
+        callId,
+        transcriptVersion,
+      }: ScheduleCallTranscriptSyncOptions) {
+        yield* schedule("sync-call-transcript-to-meilisearch", {
+          payload: { callId, transcriptVersion },
+          ...SEARCH_SYNC_JOB_OPTIONS,
+          deduplication: searchSyncDeduplication(`call-transcript:${callId}`),
         });
       }),
       scheduleLinkSync: Effect.fn("search.scheduleLinkSync")(function* ({

@@ -1,6 +1,7 @@
 import {
   AgentClientToolNameSchema,
   Cuid2Schema,
+  ExecuteCallWindowSchema,
   ModelProviderSchema,
   ReasoningEffort,
   UlidSchema,
@@ -130,6 +131,7 @@ export const ExecutePostArgsSchema = Schema.Struct({
   posthogSessionId: Schema.optional(PosthogSessionIdSchema),
   focusReplyId: Schema.optional(Schema.String),
   note: Schema.optional(Schema.Any),
+  call: Schema.optional(ExecuteCallWindowSchema),
 });
 
 export const CompactConversationArgsSchema = Schema.Struct({

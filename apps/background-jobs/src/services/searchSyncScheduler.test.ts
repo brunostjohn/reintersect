@@ -107,4 +107,32 @@ describe("SearchSyncScheduler", () => {
       ]);
     }).pipe(Effect.provide(TestLayer)),
   );
+
+  it.effect("deduplicates a call transcript sync per call so the newest version wins", () =>
+    Effect.gen(function* () {
+      const scheduler = yield* SearchSyncScheduler;
+      const backgroundJobs = yield* BackgroundJobsTest;
+
+      yield* scheduler.scheduleCallTranscriptSync({ callId: "call-1", transcriptVersion: 2 });
+
+      expect(yield* backgroundJobs.getScheduledJobs).toEqual([
+        {
+          jobId: "sync-call-transcript-to-meilisearch",
+          payload: { callId: "call-1", transcriptVersion: 2 },
+          idempotencyKey: undefined,
+          options: {
+            attempts: 3,
+            backoff: { type: "exponential", delay: 1000, jitter: 0.2 },
+            delay: 1000,
+            deduplication: {
+              id: "call-transcript:call-1",
+              ttl: 900,
+              extend: true,
+              replace: true,
+            },
+          },
+        },
+      ]);
+    }).pipe(Effect.provide(TestLayer)),
+  );
 });

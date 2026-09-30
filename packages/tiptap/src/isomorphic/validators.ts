@@ -1,5 +1,5 @@
 import { getSchema, type JSONContent } from "@tiptap/core";
-import { Node } from "@tiptap/pm/model";
+import { Node, type Schema as ProseMirrorSchema } from "@tiptap/pm/model";
 import { Array, Effect, Either, HashMap, Option, ParseResult, Schema } from "effect";
 import { AGENT_BLOCK, decodeAgentBlockAttrs } from "#isomorphic/agentBlock/attrs.ts";
 import { decodeCustomEmojiAttrs } from "#isomorphic/customEmoji/attrs.ts";
@@ -14,12 +14,15 @@ import { getContentStatus, hasNode } from "./contentHelpers";
 import { type TiptapContentType, TiptapContentTypeSchema } from "./contentTypes";
 import { getBaseExtensions } from "./extensions";
 
-const TIPTAP_SCHEMAS = HashMap.fromIterable(
-  Array.map(
-    TiptapContentTypeSchema.literals,
-    (type) => [type, getSchema(getBaseExtensions({ type }))] as const,
-  ),
-);
+const tiptapSchemas = new Map<TiptapContentType, ProseMirrorSchema>();
+
+const tiptapSchemaFor = (type: TiptapContentType) => {
+  const built = tiptapSchemas.get(type) ?? getSchema(getBaseExtensions({ type }));
+
+  tiptapSchemas.set(type, built);
+
+  return built;
+};
 
 const decodeExternalReferenceAttrs = Schema.decodeUnknownEither(ExternalReferenceAttrsSchema);
 
@@ -102,7 +105,7 @@ const contentStatusIssue = (content: JSONContent) => {
 export const TiptapContentSchema = TiptapJsonContentSchema.pipe(Schema.filter(contentStatusIssue));
 
 const extensionDocumentIssues = (type: TiptapContentType, document: JSONContent) => {
-  const tiptapSchema = HashMap.unsafeGet(TIPTAP_SCHEMAS, type);
+  const tiptapSchema = tiptapSchemaFor(type);
   const parsed = Either.try(() => {
     const node = Node.fromJSON(tiptapSchema, document);
 

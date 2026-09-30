@@ -8,6 +8,7 @@
   import { cubicOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
   import { fly } from "svelte/transition";
+  import { provideCircleCalls } from "$lib/components/calls/circleCalls.svelte";
   import {
     MessageBoardEmptyState,
     MessageBoardPostPreview,
@@ -59,6 +60,7 @@
   const meMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug: data.slug }));
   const visit = useCircleActivityVisit(() => circle);
   const memoryExtras = useMemoryExtrasFeature();
+  provideCircleCalls(() => teamId);
 
   const toStartRow = (event: FeedEvent): FeedStartRow => ({
     activitySortPath: event.activitySortPath ?? event.sortPath,

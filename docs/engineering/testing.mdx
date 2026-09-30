@@ -14,7 +14,7 @@ concurrency at one unless runner memory measurements support increasing it.
 ## Test files
 
 - Unit tests are colocated with source as `feature.test.ts`.
-- E2E specs live under `apps/dashboard/e2e` and use `*.spec.ts`.
+- E2E specs live under `apps/dashboard/e2e` and `apps/shared/e2e` and use `*.spec.ts`.
 
 ## Backend tests
 
@@ -42,6 +42,9 @@ controller allocates the worktree's independent E2E subnamespace and starts:
 1. Ephemeral Postgres, Redis, Meilisearch, and Zero containers from `compose.test.yml`.
 2. Prisma reset and seed plus E2E Meilisearch setup.
 3. The backend, background worker, and dashboard on controller-provided ports and URLs.
+
+`STACK_E2E_APP=shared` runs the share app's suite instead, with the same services and the share
+app in place of the dashboard; see [Share app: End-to-end tests](/apps/shared#end-to-end-tests).
 
 The controller keeps the E2E lifecycle scoped to the current worktree and always removes its E2E
 resources after the run. It reports the first managed service failure before later

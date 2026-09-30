@@ -80,16 +80,18 @@ model Verification {
 }
 
 model Organization {
-  id                        String                              @id @default(cuid())
+  id                        String                                 @id @default(cuid())
   name                      String
   slug                      String?
   logo                      String?
   imageTransformedAt        DateTime?
-  createdAt                 DateTime                            @default(now())
-  updatedAt                 DateTime                            @updatedAt
+  createdAt                 DateTime                               @default(now())
+  updatedAt                 DateTime                               @updatedAt
   stripeCustomerId          String?
-  emailDomain               String?                             @unique
-  letUsersJoinByDomain      Boolean                             @default(false)
+  emailDomain               String?                                @unique
+  letUsersJoinByDomain      Boolean                                @default(false)
+  callRecapEmailsToGuests   Boolean                                @default(false)
+  callConsistencyChecks     Boolean                                @default(false)
   emailDomainClaimedAt      DateTime?
   metadata                  String?
   members                   Member[]
@@ -118,6 +120,7 @@ model Organization {
   connectorWriteBacks       ConnectorWriteBack[]
   postReplyHints            PostReplyHint[]
   connectorImports          ConnectorImport[]
+  calls                     Call[]
   customEmojis              CustomEmoji[]
   customEmojiAliases        CustomEmojiAlias[]
   referenceOccurrences      ReferenceOccurrence[]
@@ -230,6 +233,10 @@ model Member {
   agentInitiations                              MemberAgentInitiation[]
   dismissedPostResources                        PostResource[]
   dismissedPostLinks                            PostLink[]
+  createdCalls                                  Call[]                                    @relation("CallCreatedBy")
+  endedCalls                                    Call[]                                    @relation("CallEndedBy")
+  callParticipants                              CallParticipant[]
+  sentCallInvites                               CallInvite[]
   addedCustomEmojis                             CustomEmoji[]
   addedTeamBookmarks                            TeamBookmark[]                            @relation("TeamBookmarkAddedBy")
   actor                                         Actor?

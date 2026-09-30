@@ -1,5 +1,6 @@
+import type { BunPlugin } from "bun";
 import { execSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const commitHash =
@@ -17,6 +18,28 @@ const sharpVersion: string = packageJson.dependencies.sharp;
 if (!/^\d+\.\d+\.\d+$/.test(sharpVersion)) {
   throw new Error(`sharp must be pinned to an exact version, found "${sharpVersion}"`);
 }
+
+const rtcNodeVersion: string = JSON.parse(
+  readFileSync("node_modules/@livekit/rtc-node/package.json", "utf8"),
+).version;
+
+if (!/^\d+\.\d+\.\d+$/.test(rtcNodeVersion)) {
+  throw new Error(
+    `@livekit/rtc-node must be pinned to an exact version, found "${rtcNodeVersion}"`,
+  );
+}
+
+const RTC_NODE_BUNDLE_DIRECTORY = "node_modules/livekit-rtc-bundle";
+
+const rtcNodeNativeBindingExternal: BunPlugin = {
+  name: "rtc-node-native-binding-external",
+  setup: (build) => {
+    build.onResolve({ filter: /(\.node$)|(^@livekit\/rtc-ffi-bindings-)/ }, (args) => ({
+      path: args.path,
+      external: true,
+    }));
+  },
+};
 
 const stageSharp = (sharpCpu: string, runtimeDirectory: string) => {
   mkdirSync(runtimeDirectory, { recursive: true });
@@ -62,6 +85,62 @@ const stageSharp = (sharpCpu: string, runtimeDirectory: string) => {
   }
 };
 
+const stageRtcNode = async (sharpCpu: string, runtimeDirectory: string) => {
+  const stagingDirectory = `app-dist/staging/rtc-node-linux-${sharpCpu}`;
+  const bindingName = `rtc-node.linux-${sharpCpu}-gnu.node`;
+  const bindingPath = join(
+    stagingDirectory,
+    `node_modules/@livekit/rtc-ffi-bindings-linux-${sharpCpu}-gnu/${bindingName}`,
+  );
+  const bundleDirectory = join(runtimeDirectory, RTC_NODE_BUNDLE_DIRECTORY);
+
+  mkdirSync(stagingDirectory, { recursive: true });
+  writeFileSync(
+    join(stagingDirectory, "package.json"),
+    JSON.stringify({ name: "background-jobs-rtc-node-staging", private: true }),
+  );
+  execSync(
+    `npm install --no-save --no-package-lock --no-audit --no-fund @livekit/rtc-node@${rtcNodeVersion}`,
+    {
+      cwd: stagingDirectory,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        npm_config_os: "linux",
+        npm_config_cpu: sharpCpu,
+        npm_config_libc: "glibc",
+      },
+    },
+  );
+
+  if (!existsSync(bindingPath)) {
+    throw new Error(
+      `@livekit/rtc-node ${rtcNodeVersion} staging: ${bindingPath} was not installed`,
+    );
+  }
+
+  const bundle = await Bun.build({
+    entrypoints: [join(stagingDirectory, "node_modules/@livekit/rtc-node/dist/index.cjs")],
+    target: "node",
+    format: "cjs",
+    plugins: [rtcNodeNativeBindingExternal],
+  });
+  const [entry] = bundle.outputs;
+
+  if (!bundle.success || entry === undefined) {
+    for (const log of bundle.logs) {
+      console.error(log);
+    }
+
+    throw new Error(`@livekit/rtc-node ${rtcNodeVersion} staging: bundling the runtime failed`);
+  }
+
+  mkdirSync(bundleDirectory, { recursive: true });
+  writeFileSync(join(bundleDirectory, "index.cjs"), await entry.text());
+  copyFileSync(bindingPath, join(bundleDirectory, "rtc-node.node"));
+  rmSync(stagingDirectory, { force: true, recursive: true });
+};
+
 rmSync("app-dist", { force: true, recursive: true });
 
 for (const { arch, sharpCpu, target } of targets) {
@@ -76,6 +155,7 @@ for (const { arch, sharpCpu, target } of targets) {
     },
     bytecode: true,
     format: "esm",
+    external: ["@livekit/rtc-node"],
     define: {
       COMMIT_SHORT_SHA: `"${commitHash}"`,
     },
@@ -90,4 +170,5 @@ for (const { arch, sharpCpu, target } of targets) {
   }
 
   stageSharp(sharpCpu, `app-dist/runtime/linux-${arch}`);
+  await stageRtcNode(sharpCpu, `app-dist/runtime/linux-${arch}`);
 }

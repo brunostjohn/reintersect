@@ -21,6 +21,9 @@ description: "Reference for apps/background-jobs: BullMQ jobs, notifications, Re
 | `src/lib/jobs/createJob.ts` | Job definition helper. |
 | `src/lib/jobs/stallOptions.ts` | Per class BullMQ lock and stall settings. |
 | `src/lib/jobs/activeJobs.ts` | Count of the jobs a worker is running, read by the drain. |
+| `src/lib/jobs/drainSignal.ts` | Process-wide drain signal that long-held jobs such as `listen-call` race against. |
+| `src/calls/live` | The live call listener, its segment writer and fan-out, the Echo gate, and the absent seat (moments, the headline, the minute fiber, nudges, Who's missing and guest memory). |
+| `src/calls/relationship` | `loadCircleRelationships`, the circle's snapshot of a company it has met (calls, the last one, open promises either way, members per contact), shared with the backend through `@reintersect/background-jobs` and read by the `ScheduleCall` tool. |
 | `src/lib/notifications` | Notification creation helpers. |
 | `src/assets` | Asset derivation for the `assets` search index: thumbnails, PDF text, captions, and OCR. Also `readModelInputImage` for model-bound images. |
 | `src/backfills` | Backfill Central definitions and durable execution, plus maintenance CLIs. |
@@ -90,6 +93,12 @@ when the signal arrived; the second also carries how many are still running and 
 finished. That count comes from `src/lib/jobs/activeJobs.ts`, which wraps every `createJob`
 processor, so it covers job workers and not the notification worker.
 
+The first thing the signal handler does is `signalDrain()` from `src/lib/jobs/drainSignal.ts`, a
+module-level `Deferred`. A job that would otherwise hold its slot for the whole drain races
+`drainRequested` and wraps up on its own: `listen-call` flushes its finals, tells the room it is
+`down`, and schedules its successor two seconds out for whichever worker takes jobs next. `drainSignaled` lets such a job tell an interruption caused by the
+drain from any other.
+
 `bun run --watch` does not take this path. Measured on Bun 1.3.14, a file change re-runs the entry in
 the same pid and delivers no `SIGTERM`, `SIGINT` or `SIGHUP`, so no finalizer runs and a job that was
 mid-run simply loses its lock. The stall allowance, not the drain, is what makes a local restart
@@ -102,8 +111,8 @@ normal watch loop, at the cost of waiting up to `lockDuration` plus `stalledInte
 job is handed back. Long-running jobs pass `LONG_RUNNING_JOB_STALL_OPTIONS` explicitly
 (`lockDuration: 120000`, `stalledInterval: 60000`, `maxStalledCount: 1`): `run-generation` and its
 continuations, which run on the same job, plus `run-repository-setup`, `watch-coding-command`,
-`save-coding-caches`, `extract-conversation-memories`, `extract-coding-session-memories` and
-`extract-post-memories`. The lock renews at half of `lockDuration`, so 120000 tolerates a two minute
+`save-coding-caches`, `extract-conversation-memories`, `extract-coding-session-memories`,
+`extract-post-memories` and `listen-call`. The lock renews at half of `lockDuration`, so 120000 tolerates a two minute
 pause in renewal from a busy event loop while still letting a dead worker's job be reclaimed in
 minutes. `maxStalledCount: 1` stays on that class because a stalled generation is the heartbeat
 reaper's job rather than BullMQ's, and because replaying a model turn costs more than failing it
@@ -146,21 +155,47 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
 - `DeleteExpiredMessageBoardActivity`
 - `DeleteExpiredNotifications`
 - `DrainQueuedMessages`
+- `EndCallAtCap` (`end-call-at-cap`, payload `{ callId, startedAtMs, phase: "warn" | "end" }`):
+  enforces the four-hour call cap. `markCallLive` schedules the `warn` phase through
+  `CallSideEffects.scheduleCap` ten minutes before the cap (deduplication id `cap:<callId>:warn`).
+  `warn` sends `{ kind: "capWarning", minutes: 10 }` on the `call.system` data topic, best effort,
+  and schedules `end` ten minutes later (`cap:<callId>:end`); `end` runs
+  `markCallEnded({ reason: "maxDuration" })`. Both phases exit quietly unless the call is still
+  `live` with the same `startedAt`, so a stale cap never ends a later call.
+- `ExtractCallMemories`
 - `ExtractCodingSessionMemories`
 - `ExtractConversationMemories`
 - `ExtractPostDecision`
 - `ExtractPostMemories`
 - `FetchVideoTranscript`
+- `FinalizeCall` (`finalize-call`, payload `{ callId, attempt }`): after a call ends, waits for the
+  live listener to let go. While the `calls:listener:<callId>` lease is held it reschedules itself
+  every 30 seconds (key `finalize:<callId>:<attempt>:<processingAttempt>`). At attempt 20, or as
+  soon as the lease is free, it force-releases a lease still held (with a warning), closes every
+  open `CallListenSession` with `endReason: "finalize_timeout"`, and runs the summary gate
+  (`maybeSummarizeCall`). It makes no LiveKit call.
 - `ForceReleaseStuckGenerations`
 - `GatherPostDecision`
 - `IngestVideoToMux`
 - `KillCodingTerminalSession`
+- `ListenCall` (`listen-call`, payload `{ callId }`, concurrency 4, long-running stall class,
+  enqueued with `attempts: 1` and key `listen:<callId>:<dispatchedAtMs>`): holds a live call's room
+  as the listener for the call's life, behind `callsLive`. Described under
+  [Live call listener](#live-call-listener). A final failure captures
+  `call_listener_dropped { reason: "internal" }`.
+- `MirrorCallMemory` (`mirror-call-memory`, payload `{ callId, transcriptVersion }`, concurrency 4,
+  key `memory-call-mirror-<callId>-v<transcriptVersion>`): registers the call's counterparts, writes
+  a call summary's agreements (as `decision`-kind memories), both sides' next steps and what each side stated as circle memories,
+  keeps promises a guest reports as sent, then schedules `extract-call-memories` and
+  `write-call-debrief`. Described under [Calls in the memory loop](#calls-in-the-memory-loop).
 - `MirrorDecisionMemory`
 - `OnboardUserInMarketing`
 - `OpenAgentInitiatedConversation`
 - `PendingFileCleanup`
 - `QueuePushNotificationDismissals`
 - `RecomputeTopCommenters`
+- `ReconcileCalls` (`reconcile-calls`, payload `{}`): the two-minute safety net for lost LiveKit
+  webhooks and lost enqueues, described under [Scheduled cron jobs](#scheduled-cron-jobs).
 - `ReconcileDeactivatedMemberOwnership`
 - `ReconcileImageTransforms`
 - `ReconcileVideoAssets`
@@ -176,6 +211,8 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
 - `RefreshMemoryProfile`
 - `RefreshReferenceContexts`
 - `ReindexAssetsInMeilisearch`
+- `ReindexCallsInMeilisearch` (`reindex-calls-in-meilisearch`, nightly at 22:33): rebuilds the
+  `calls` index behind the `calls` flag and deletes documents a call no longer builds.
 - `ReindexCirclesInMeilisearch`
 - `ReindexCommentsInMeilisearch`
 - `ReindexDecisionsInMeilisearch`
@@ -185,23 +222,99 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
 - `ReindexMemoriesInMeilisearch`
 - `ReindexPostsInMeilisearch`
 - `ReinforceMemories`
+- `RelayCallDoIt` (`relay-call-do-it`, payload `{ conversationId, assistantMessageId }`, three
+  attempts with exponential backoff from 2 s and 0.2 jitter, deduplication id
+  `relay-call-do-it:<assistantMessageId>`): finishes a call's Do it once the Execute run's answer
+  lands. Described under [Call Do it relay](#call-do-it-relay).
 - `RemoveCircleMemberNotifications`
 - `RemoveCommentSubtreeArtifacts`
 - `RemoveNotifications`
 - `RemovePostDecisionNotifications`
 - `RemoveWorkspaceMemberNotifications`
 - `RetractMemories`
+- `RevalidatePublicRecaps` (`revalidate-public-recaps`, payload `{ callIds }`, three attempts with
+  exponential backoff): the single owner of public recap and invite page revalidation and of the
+  `recap:events:<callId>` publish. For each call it evicts the chrome and every
+  tracked recap token (`evictPublicRecap`) and every tracked invite page (`evictPublicRsvps`) from
+  Redis, then, when `SHARED_ISR_BYPASS_TOKEN` is set, sends
+  `GET ${shareUrl}/call/<token>`, `/call/<token>/__data.json` and `/call/<token>/og.png` for every
+  tracked recap token and `/rsvp/<token>`, `/rsvp/<token>/__data.json` and `/rsvp/<token>/og.png`
+  for every tracked invite token, with
+  `x-prerender-revalidate` (`publicRecapRevalidationUrls` and `publicRsvpRevalidationUrls` in
+  `src/calls/publicRecapRevalidation.ts`; `__data.json` is adapter-vercel's separate ISR entry for
+  the page's load data, and the share app keeps SvelteKit's default `trailingSlash: "never"`).
+  Each request has a 10-second timeout (30 seconds for `og.png`, whose regeneration renders the
+  card), is retried twice with jittered exponential backoff on a
+  transport error, a timeout or a 5xx, and is sent with the HTTP client's tracing disabled so the
+  token never reaches a span; the outcome is logged per URL kind with the first 12 characters of the
+  token's SHA-256. A token whose page now answers 404 is removed from `recap:paths:<callId>` or
+  `rsvp:paths:<callId>`.
+  Without the bypass token the job logs at debug and only evicts. Finally, even when revalidation or
+  eviction failed, it reads each call's current `processingStatus` with Drizzle and publishes it on
+  `recap:events:<callId>`. Queued through `CallScheduling.schedulePublicRecapRevalidation` by
+  `invalidatePublicRecaps` in `src/calls/publicRecapInvalidation.ts` (exported to the backend), one
+  job per 20 calls. `invalidateSharedPublicRecap(callId)` first checks that a share link or an
+  issued guest recap token exposes the call; `invalidateCallPublicPages(callId)`,
+  `invalidateWorkspacePublicPages(orgId)` and `invalidateUserPublicPages(userId)` find the calls
+  with any public page (`CALL_WITH_PUBLIC_PAGE`: an exposed ended recap or an invite with a token;
+  the workspace's calls by `organizationId`, the user's through their members' participants by
+  `memberId` and the invites they sent by `invitedById`). `CallSideEffectsLive.invalidatePublicPages`
+  queues the job when a call with invite tokens goes live or ends. There is no custom job id, so a later transition of the same call is never
+  swallowed by a kept job record. Going through the `CallScheduling` tag keeps job modules from
+  importing `BackgroundJobs`, whose module imports the job list: a job module that did would see
+  itself as `undefined` in `jobs` whenever it is imported first.
 - `RevokePersonalCommandEnvironments`
 - `RunBackfill`
 - `RunGeneration`
 - `RunRepositorySetup`
 - `SaveCodingCaches`
 - `ScanAgentInitiations`
+- `ScanOverdueCounterpartPromises` (`scan-overdue-counterpart-promises`, payload `{}`, hourly cron):
+  notifies the organiser once about an overdue counterpart promise. Described under
+  [Calls in the memory loop](#calls-in-the-memory-loop).
+- `ScoreNotificationRelevance`
+- `SendCallInviteEmail`: emails a guest invite or cancellation with an `invite.ics` calendar
+  attachment, storing only the SHA-256 hash of the invite token and skipping delivered invites. The
+  Going, Maybe and Can't buttons link to the share app's `/rsvp/<token>?choice=…`. Before sending an
+  invite it deletes the Redis key of any token it replaces and warms the invite page
+  (`readPublicRsvp`: the page data for two hours and the token in `rsvp:paths:<callId>`), best
+  effort. After a cancellation marks the invite cancelled, it evicts and revalidates the call's
+  pages when the invite had a token.
+- `SendCallRecapEmail` (`send-call-recap-email`, payload `{ callInviteId, sentById? }`, key
+  `recap-email:<inviteId>`, or `recap-email:<inviteId>:<sentAtMs>` for a member's manual send):
+  emails a guest who joined the call its recap once the summary is ready.
+  Issues the recap token (hash only, 30-day expiry), renders the summary's spine sections with the recipient's own next steps highlighted, sets
+  `recapSentAt` and `recapSentById` (null for the automatic send), and skips cancelled invites, calls
+  without a summary and local development. The automatic send also skips invites already sent and
+  workspaces with guest recaps off (`Organization.callRecapEmailsToGuests`, read when the job runs,
+  so a job queued before the switch flipped still stops); a manual send (`sentById` set, queued by
+  `POST /calls/:callId/recap/send`) goes out regardless and may resend.
+  Before sending it deletes the Redis key of any token it replaces, then warms the public recap for
+  two hours: the chrome, the guest token's access (`{ _tag: "guest", callId, inviteId, expiresAt,
+  participantIds }`) and its path (`warmPublicRecap`). After sending it queues
+  `revalidate-public-recaps` for 30 days and a minute later, so the expired link's cached page is
+  revalidated to a 404. Warming and that scheduling are best effort. The link is
+  `getPublicCallRecapPermalink({ origin: shareUrl, token })`, where `shareUrl` from
+  `@reintersect/effect/utils` is derived from `APP_STAGE` like `appUrl` (the stack's
+  `STACK_SHARED_URL` in development). Queued by `scheduleRecapEmails` in `src/calls/recapScheduling.ts` from `summarize-call`
+  while guest recaps are on; while they are off, `scheduleRecapEmails` queues the `call-recap-send`
+  notification to the organiser instead (once per call, only when a guest who joined has no recap yet).
+- `SendCallReminder`: at reminder time, queues `call-reminder` and emails delivered, uncancelled
+  invites; exits quietly when the call is no longer scheduled for the payload's `scheduledForMs`.
+  Behind `memoryExtras` the in-app body gains a "Last time: …" line from `callLastTimeLine`; the
+  email never does. Captures `call_reminder_sent` with `invite_count` and `last_time_source`.
 - `SendMagicLinkEmail`
 - `SendOrgInviteEmail`
 - `SendVerificationOTP`
 - `SendWaitlistEmail`
 - `StopCodingSandbox`
+- `SummarizeCall` (`summarize-call`, payload `{ callId }`, concurrency 2): exits unless the call is
+  still `summarizing`, reads the persisted live transcript (`loadPersistedTranscript` in
+  `src/calls/transcriptSnapshot.ts`) and marks the call `skipped` when it has no segments, builds
+  the summary input, generates and validates the summary with one repair pass, then stores it, queues
+  `call-summary-ready`, schedules `mirror-call-memory` when agent memory is on, and schedules
+  `sync-call-transcript-to-meilisearch`. The model is `AI_CALL_SUMMARY_MODEL`, falling back to the
+  memory summary model.
 - `SummarizeDocument`
 - `SweepExpiredCodingSandboxes`
 - `SweepPendingTaskContinuations`
@@ -209,6 +322,10 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
 - `SweepStaleGenerations`
 - `SweepStaleQueuedMessages`
 - `SyncAssetToMeilisearch`
+- `SyncCallTranscriptToMeilisearch` (`sync-call-transcript-to-meilisearch`, payload
+  `{ callId, transcriptVersion }`, concurrency 1): indexes an ended call, its summary items,
+  transcript turns and chat in the `calls` index, behind the `calls` flag alone (`callsEnabled` in
+  `src/calls/flag.ts`). See [Search](/architecture/search#calls).
 - `SyncCircleToMeilisearch`
 - `SyncCommentToMeilisearch`
 - `SyncConnectorResource`
@@ -225,6 +342,14 @@ jobs. See the [Retool website handoff](/handovers/backfill-central-retool-prompt
 - `WakeCodingSandbox`
 - `WatchCodingCommand`
 - `WatchConnection`
+- `WriteCallDebrief` (`write-call-debrief`, payload `{ callId }`, concurrency 2, agent memory group):
+  writes the member-only debrief for a call whose v2 summary is ready, behind agent memory and
+  `memoryExtras`. It reads what the circle knew before the call, makes one model call only when
+  there is something to cite, cites or drops each line, and upserts or clears `CallDebrief` unless
+  a newer summary landed. The model is `AI_CALL_DEBRIEF_MODEL`, falling back to the call summary
+  model. Scheduled after the memory mirror with `CALL_DEBRIEF_JOB_OPTIONS` (2 attempts,
+  exponential backoff from 30 seconds with jitter). See
+  [Calls: Debrief](/architecture/calls#debrief).
 - `WriteReferenceContext`
 
 `cronsList.ts` carries `everyHours` and `everyMinutes` builders next to `dailyAt` and splits
@@ -255,11 +380,318 @@ because a failed job would be retried into a fresh fifteen-minute poll loop. Eve
 taking the lock and scheduling the resumed generation runs under `Effect.onError` so a mid-flight
 failure releases the lock instead of wedging the conversation until the lease expires.
 
-`WatchConnection` and `ForceReleaseStuckGenerations` are the jobs that enqueue another job.
-`BackgroundJobs` is provided *into* `JobSchedulingLive`, not to job `run` functions, so they reach
-`run-generation` through the narrow `GenerationScheduler` service, the same escape hatch
-`SearchSyncScheduler`, `ImageTransformScheduler`, `VideoScheduling`, and `CircleAgentScheduling` use. Adding a job that schedules work means depending on such a narrow
-scheduler service, not reaching for `BackgroundJobs` directly.
+`ExtractCallMemories` is the memory job for a circle video call: `{ callId, transcriptVersion }`,
+scheduled through `MemoryScheduling.scheduleCallExtraction` under the idempotency key
+`memories:<callId>:<transcriptVersion>` by `mirror-call-memory`, so one transcript version
+extracts exactly once. It checks the `agent-memory` flag for the call's workspace and creator, takes
+the Redis mutex `agent-memory::extract::call::<callId>`, builds the `call_transcript` source from
+`memory/callSource.ts` (the summary's part in `memory/callSourceSummary.ts`), and runs
+`runMemoryExtraction` with no cursor. A call whose summary has no next step and nothing in its
+topics but unanswered questions, or whose summary was written for another transcript version, is
+skipped without a model call. A memory tagged `counterpart_promise`, `counterpart_fact` or
+`told_counterpart` stays in `existingMemories` but gets no identity, so the extraction can never
+supersede it. Each clarification the run returns is queued as
+`memory-clarification` with the call's post id.
+
+Jobs never import `BackgroundJobs`. Its scheduling signature is derived from `jobsList.ts`, which
+includes every job, so a job file importing it makes TypeScript report a circular base expression.
+A job that enqueues other work depends instead on a narrow `Context.Tag` scheduler such as
+`GenerationScheduler`, `SearchSyncScheduler`, `ImageTransformScheduler`, `VideoScheduling`,
+`MemoryScheduling`, `CallScheduling`, `CallDoItScheduling`, or `CircleAgentScheduling`;
+`WatchConnection` and `ForceReleaseStuckGenerations`, for example, reach `run-generation` through
+`GenerationScheduler`, because `BackgroundJobs` is provided *into* `JobSchedulingLive`, not to job
+`run` functions. Each live implementation is the only importer of `BackgroundJobs` for its domain
+and is merged into `JobSchedulingLive` in `src/index.ts`, which provides `BackgroundJobs`,
+`Notifications` (for `CallScheduling.scheduleNudge`) and `RedisClientService` to it;
+tests substitute the matching fixture from `src/testFixtures`. `CallSideEffectsLive` in
+`src/calls/sideEffects.ts` follows the same rule: it implements the `CallSideEffects` tag from
+`@reintersect/effect/calls` on
+`CallScheduling` and `Notifications`, so call lifecycle functions such as `markCallEnded` can run
+inside jobs. It is the only implementation: `src/exports/services` exports it with
+`CallSchedulerLive` and `CallScheduling`, and the backend provides the same layers. A failed
+enqueue there is logged and dropped because the tag has no error channel; `reconcile-calls`
+recovers stranded calls.
+
+## Calls in the memory loop
+
+`recordCallSummary` (`src/calls/summaryRecord.ts`) is where a stored call summary fans out. When
+`agent-memory` is on for the call's workspace and creator it schedules `mirror-call-memory`
+through `MemoryScheduling.scheduleCallMirror`, and it always schedules
+`sync-call-transcript-to-meilisearch` through `SearchSyncScheduler.scheduleCallTranscriptSync`,
+whose job checks the `calls` flag itself. `maybeSummarizeCall` and `SummarizeCall` schedule the same
+sync when they skip a call with no transcript, so its chat is still searchable.
+
+`mirrorCallMemory` (`src/memory/callMirror.ts`) exits when the call has no summary for the payload's
+transcript version. It then upserts the call's counterparts (`upsertCallCounterparts` in
+`src/calls/counterparts/registry.ts`, described below). With `memoryExtrasOn` false for the creator
+it schedules the extraction at once and writes nothing else. Otherwise
+`callMirrorWrites` (`src/memory/callMirrorWrites.ts`, with the counterpart side in
+`callMirrorCounterpart.ts`, shared builders in `callMirrorProvenance.ts` and wording in
+`callMirrorText.ts`) builds, from summary v2:
+
+- one core circle `decision` per `decision` item in any topic;
+- one circle `commitment` per next step owned by a member (`m` handle; subject and author the owner
+  member resolved through `summaryHandlesByParticipant`, text `<Owner>: <step>`) or by nobody
+  (the step's own text), `dueAt` at UTC midnight of the due date;
+- one `commitment` tagged `counterpart_promise` per next step owned by a guest (`g` handle), with no
+  subject, the person and the counterpart organisation as entities and text such as
+  `Alex (Northwind) will send the SOC 2 Type II report` (`<Promiser>: <step>` when the step does not
+  start with an ordinary word). A guest whose email is on the workspace's own domain counts as ours,
+  never as a counterpart;
+- one `knowledge` tagged `counterpart_fact` per figure or claim a guest stated, when the guest has a
+  counterpart organisation: `Northwind said price per seat is $18 per month`, with the organisation,
+  the person and the topic (the figure label, or the topic title for a claim) as entities;
+- one `knowledge` tagged `told_counterpart` per figure or claim a member stated, for each
+  counterpart on the call: `We told Accel churn is 3% monthly`, with the organisation and the topic
+  as entities and the member as the provenance author.
+
+A figure also carries one relation, `<organisation> stated <label>` or `<organisation> was_told
+<label>`, which is its identity. Every write has `call` provenance on the first cited segment with
+that segment's text as the quote, and `extractionVersion: null`.
+
+`callMirrorRows` reads the previous mirror rows for the call: rows whose earliest call provenance is
+this call, so a promise from an earlier call that was kept on this one is never treated as this
+call's row. `pairWithPrevious` (`callMirrorPairing.ts`) pairs each write with a previous row of the
+same kind, subject and tag, by figure relation for figures and by a token Jaccard of at least 0.5
+otherwise, and supersedes the pair. A write that pairs with a kept row is dropped and kept rows are
+never retracted. An unpaired figure write supersedes the current figure with the same relation from
+an older call in the circle (the chain the debrief reads as a change), and is dropped when a newer
+call already holds that figure. The unpaired previous rows are retracted through
+`AgentMemory.retractMemories`.
+
+After recording, `keepPromisesHeardOnCall` (`src/calls/counterparts/heard.ts`) scans this call's
+guest segments for a kept phrase (`COUNTERPART_KEPT_PHRASES`: the member phrases plus "we sent", "we've
+sent", "we have sent", "we've done", "we shared" and "we've shared") and matches each against the
+circle's open counterpart promises for the call's counterparts and guests from other calls, with the
+live path's content-word gate (`detectCounterpartKept`, described below). A match is kept through
+`keepCounterpartPromise` (`src/calls/counterparts/keep.ts`): `AgentMemory.markKept` with the
+segment as provenance and `keptAt` at the segment's time, `counterpart_promise_kept { call_id,
+via: "call" }` for the call's creator with `$insert_id: counterpart-promise-kept-<memoryId>`, and a
+best-effort memory search sync. The job schedules search syncs and profile refreshes for what it
+touched, captures `agent_memory_mirrored_from_call` (with `counterpart_promises`,
+`counterpart_facts`, `told_counterpart` and `kept_by_call`; `commitments` counts untagged ones),
+schedules `extract-call-memories` with the 30 second `MEMORY_EXTRACTION_DELAY_MS`, and schedules
+`write-call-debrief { callId }` through the `CallDebriefScheduling` tag
+(`src/services/callDebriefScheduling.ts`, live in `callDebriefScheduler.ts`) with the debrief's own
+options and key `call-debrief-<callId>-v<transcriptVersion>`. The mirror never imports
+`BackgroundJobs` itself: that service is built from `jobsList`, which registers the mirror job, so
+the import would be a load-time cycle.
+
+`detectCounterpartKept` (`src/calls/live/kept.ts`, word handling in `keptWords.ts`) needs the kept
+phrase and then compares content words, not raw tokens: stopwords, weekdays and the kept verbs
+themselves are dropped, simple forms are stemmed (send, sent, sending and sends meet; so do share,
+shared and sharing), and the promiser's name is removed from both sides. A promise matches when both
+sides share at least two content words (`COUNTERPART_KEPT_MIN_SHARED_WORDS`) and those make up at
+least 0.6 of the smaller side (`COUNTERPART_KEPT_MIN_OVERLAP`, an overlap coefficient), so a short
+"we sent you two reference customers" keeps a long "send two reference customers, ideally European
+teams of a similar size". A partial "we sent one reference" does not. The member path keeps its token
+Jaccard of 0.35.
+
+`upsertCallCounterparts` keeps `CallCounterpart` and `CallCounterpartContact` per circle. The plan
+(`plan.ts`) takes the attended guests' emails (the invite's, else the guest's own), drops free mail
+and the workspace's `Organization.emailDomain` (and its subdomains), and names the counterpart from
+`summary.counterpart`, giving it the only company domain or the one whose label matches its name;
+every other company domain becomes a counterpart named from its label. A contact is upserted per
+attended guest with an email, attached to the counterpart of its domain or, for free mail, to the
+call's primary counterpart. `normalizedName` is `normalizeEntityName`, the same key as memory
+entities, and a counterpart first seen by its domain keeps its name when a later summary names it
+differently. `callCount`, `firstCallAt` and `lastCallAt` are recounted from the circle's summarised
+calls that name it or had one of its contacts on the call, so a retried or re-summarised call never
+counts twice.
+
+`scan-overdue-counterpart-promises` (`src/calls/counterparts/overdue.ts`) runs hourly. It reads open
+current `counterpart_promise` rows due in the last few days, keeps those whose originating call's
+organiser is active, is at 08:00 or later on a day one to three days past the due date in their
+own time zone and has `memoryExtras` on, claims `calls::counterpartPromiseOverdue::{<memoryId>}`
+in Redis for five days and sends `counterpart-promise-overdue { callId, memoryId }` with the memory id
+as the idempotency key. `CounterpartPromiseOverdueNotification` reaches only the organiser while
+they are an active, unmuted member of the circle and the promise is still open, says "Northwind’s
+promise was due yesterday" ("on Friday" when later) with the promise as the body, links to the
+call's recap, and captures `counterpart_promise_overdue_notified { call_id }` in `afterCreate`. The summary input and the mirror number handles with the same
+`summaryHandlesByParticipant`, so `m2` in an action item is the member the prompt called `m2`. The
+backend's call context and the recaps use a helper of the same name in `@reintersect/effect/calls`
+that applies the same join order and returns a `Map`.
+
+`callLastTimeLine` (`src/calls/lastTimeLine.ts`) answers the reminder's "Last time" line behind
+`memoryExtrasOn` for the reminder's subject (the creator, or the first invited active member when
+the creator is deactivated): the headline of the conversation's newest other ready call, else the
+newest current circle `decision` with provenance on the conversation, else the subject's newest
+readable circle `work_state` from the last 30 days, collapsed and clipped to 140 characters at a
+word boundary. The notification stores it as an optional `lastTimeLine` payload field and appends
+it to the body.
+
+`CallSummaryReadyNotification` runs `scheduleNotificationRelevance` for the call's post in its
+`afterCreate`, which scores the new rows only when `memoryExtras` is on for the workspace.
+
+## Live call listener
+
+`listen-call` is the one job that holds a LiveKit room. The product behaviour, the wire contract and
+the failure modes are on [Calls: The room hears](/architecture/calls#the-room-hears); this section
+maps the code. Everything lives in `src/calls/live/`:
+
+| File | Owns |
+| --- | --- |
+| `listener.ts` | `listenToCall`: flag gate, lease, session, join, the room event loop (with one transcription per subscribed track and the same-SID resubscribe rules), the race between a room disconnect, an empty room, the drain signal and a lost lease, and the re-dispatch once the lease is released. It also loads the circle members, forks the minute fiber, feeds the away tracker from attribute events, and greets guests: each guest who connects, plus every guest already in the room when the listener joins (a second greet is harmless, since the guest echo id is stored) |
+| `listenerState.ts` | The initial `ListenerState` and the paused-time accounting behind `listening` and `paused` |
+| `roomPresence.ts` | `watchRoomPresence`: the 30 second `ROOM_EMPTY_GRACE` that ends a run with `room_empty` once no member or guest is left |
+| `listenerLoad.ts` | The live call row and, per track, the `CallParticipant` behind an identity plus the participant names used as Deepgram key terms (at most 50) |
+| `listenerExit.ts` | `finishListening`: bounded flush and wrap-up (close the `CallListenSession`, publish `down`, analytics, clear the living row unless the call is live and re-dispatching) that records the re-dispatch decision; `redispatchListener` schedules it; `abandonListenSession` closes a session whose run failed before the room loop |
+| `lease.ts` | The Redis mutex `calls:listener:<callId>`, also read by `finalize-call`, `maybeSummarizeCall` and `ensureListener` |
+| `flag.ts` | `callsLiveEnabled` over `#memory/flag` `evaluateOrganizationFlag` |
+| `roomSession.ts` | `CallRoomSessions`, the only importer of `@livekit/rtc-node`: connect, room events as a `Stream` (participant connects carry the name and attributes, and `participantAttributesChanged` follows `away_until`), 16 kHz mono frames per track, `publishData` |
+| `trackStream.ts` | `runTrackTranscription`: one `LiveTranscription` socket per microphone, audio pump, keepalive, reconnect and re-arm |
+| `segments.ts` | The single segment writer: batched inserts, the Redis window, publish, moment detection and publish, `CallLiveHooks.onSegment`, echo publish. Before a `note` moment is stored it runs `dropSeatedNotes` (`notes.ts`), which drops a note whose addressee is in the room and not away, so it is never published |
+| `window.ts`, `fanout.ts` | Redis window and listener state (`clearLiveWindow` also deletes `::moments`, `::headline`, `::agenda`, `::agendaIndex`, `::agendaChecks`, `::requestChecks`, `::requestThrottle` and `::doits`); room publishes (`publishMoment`, `publishHeadline`, `publishAgenda`, `memberIdentitiesOf`), throttled interims, and the newcomer replay, which adds the headline and moments for a member |
+| `coverage.ts` | `listenCoverage` and `callDegradation` (the stored `degraded` and `degradedGapMinutes`), used by the summary gate |
+| `analytics.ts` | `call_listener_started`, `call_listener_dropped`, `call_transcript_live_minutes`, and `call_note_recorded` (attributed to the speaker) |
+| `hooks.ts` | The `CallLiveHooks` tag, `CallLiveHooksNoop` and `QUIET_MINUTE` (`{ echoes: [], agenda: Option.none() }`) |
+| `echoHooks.ts` and the `echo*`, `kept`, `pastCall` and `constants` modules | `CallLiveHooksLive`, the deterministic Echo gate; it also builds `onGuestJoined` from `absentSeat.ts` and `onMinute`, which computes the minute's confirmed entities once and runs four steps concurrently, each catching its own failure: the absent seat and the notes (both need `agent-memory`), the requests and the agenda. `onMinute` returns `LiveMinuteOutcome { echoes, agenda }`. `echoStore.ts` `keepShownEcho` appends an echo (`appendEcho` skips an id the list already holds) and captures `call_echo_shown`; the layer holds one semaphore (`appending`) that every hook append goes through, because `appendEcho` is a read-modify-write on one key |
+| `relationshipReads.ts`, `relationshipEcho.ts`, `spokenNumbers.ts` | The `figure` and `consistency` echo kinds: a per-call read of the figures present or invited companies quoted and, with `callConsistencyChecks` on, what the circle told other companies (cached a minute in `echoHooks.ts` and warmed on a daemon fiber outside the echo budget), and the deterministic gate that ranks them after kept and before memory |
+| `moments.ts`, `momentStore.ts` | `detectMoments` (agreement, promise, mention, note and request phrases, no model; names match case-sensitively against the spoken text, so "I will" never mentions a member called Will) with `spokenFirstName`, and the capped `::moments` list |
+| `noteAddress.ts`, `speech.ts` | The note address rules `detectMoments` and `noteBody` share: `parseNote` (the name and its words in one final), `parseBareAddress` (the name alone), `firstAddressee` and `heldNote` (a name said alone, completed by the speaker's next finals); `speech.ts` holds the transcript text helpers they share with `moments.ts` |
+| `circleMembers.ts` | `loadCircleMembers`: the circle's members (ordered by member id) with first names and `lastName` (`circleLastName`: the stored last name, else the rest of `name`), loaded once per run for mention and note detection. A note whose first name is shared by two members (the speaker left out) needs the last name after it, or no note is recorded. `circleFirstName` (the trimmed `firstName`, else the first word of `name`) is the one first-name helper, shared with `absentReads.ts`, the notes and the agenda |
+| `minute.ts` | `runLiveMinutes`: the per-minute fiber (window read, headline refresh, `onMinute`, echo publish, agenda publish). The first minute runs as soon as the listener announces `listening`, then every `LIVE_MINUTE`. Away values whose time has passed on the wall clock (`Clock`) are dropped before the hook sees them |
+| `headline.ts`, `headlineStore.ts`, `headlineModel.ts` | `refreshHeadline` and `cleanHeadline`; the `::headline` key and the `Call.liveHeadline` columns (`storeHeadline`, `clearHeadline`); the `CallHeadlineModel` tag and `CallHeadlineModelLive` over `AI_CALL_HEADLINE_MODEL` |
+| `away.ts` | `makeAwayTracker`: who is stepped out, from the `away_until` participant attribute |
+| `hookEchoes.ts` | `shareHookEchoes` publishes hook echoes to member identities; `makeGuestGreeter` calls `onGuestJoined` once per guest identity per run |
+| `absentSeat.ts` | `absentSeatHooks`: the memory-backed `onMinute` (nudges, then Who's missing) and `onGuestJoined` |
+| `absent.ts`, `absentReads.ts` | Who is absent (circle members minus seated members, away members marked) and their entities and `owns` / `maintains` ownerships. The memory read runs once per member (`MEMBER_MEMORY_ROWS_PER_MEMBER` rows each, four at a time) so one busy member cannot crowd out another, and it excludes `call_note` rows. `nudgeable` filters candidates through `filterCircleNotificationAlertRecipients` (active, unmuted circle members) before any budget is claimed |
+| `nudgeGate.ts`, `nudge.ts` | `decideNudges`, the deterministic gate (at most two per minute); `sendNudges` spends the budget through `spendNudge` from `@reintersect/effect/calls`, which claims, schedules `call-nudge` and hands the budget back on any exit but success, interruption included |
+| `missing.ts` | `missingEcho`, the Who's missing echo with `action: "askToJoin"` |
+| `guestMemory.ts` | `guestMemoryEcho`: the guest's last call in this circle, else a person fact. It quotes the first next step a member owns whose mirrored commitment has no `keptAt` |
+| `notes.ts`, `noteRecord.ts` | Tell Fabia: `dropSeatedNotes`, `dueNotes`, `noteBody`; `notesMinute` claims each settled note once and `recordCallNote` writes it to the circle's memory and queues the `call_note` initiation. See [Call notes](#call-notes) |
+| `requests.ts` | Do it detection: `requestMinute` confirms the minute's newest `request` moment with the model and returns a `request` echo with `action: "doIt"` |
+| `agenda.ts`, `agendaBuild.ts`, `agendaCheck.ts`, `agendaStore.ts` | The list that ticks itself: `agendaMinute` builds the agenda once per call and ticks it every minute; storage under `::agenda`, `::agendaIndex` and `::agendaChecks` |
+
+`src/index.ts` provides `CallRoomSessions.Default`, `DeepgramLiveTranscriptionLive`,
+`CallLiveHooksLive` and `CallHeadlineModelLive` (the last two on `JobDependenciesLive`) to the job
+layers, and the startup runtime check reports `rtcNode` beside
+`sharp` and `unpdf`. `src/assets/runtimeCheck.ts` `loadRtcNode` requires `@livekit/rtc-node` from
+`node_modules` and falls back to the staged bundle beside a compiled binary (see
+[Deployment](#deployment)); `CallRoomSessions` loads it on the first connect, so a worker without
+the runtime fails only its listener runs.
+
+Scheduling goes through `CallScheduling.scheduleListen({ callId, dispatchedAtMs, delayMs? })`,
+which enqueues with key `listen:<callId>:<dispatchedAtMs>` and `attempts: 1`. `markCallLive` and
+the backend's member join of a live call reach it through `CallSideEffects.scheduleListen`,
+`reconcile-calls` through `ensureListener`, and a listener that exits early on a live call through
+`redispatchListener`, two seconds out, after `listenToCall` has released the lease. The lease, not
+the job id, keeps one listener per call. `finalize-call` waits on the lease for up to 20 × 30
+seconds before force-releasing it, and `maybeSummarizeCall` answers `waiting` while it is held.
+Tests fake the room through the `CallRoomSessions` service and the socket through
+`LiveTranscription`; `CallLiveHooksNoop` stands in for the Echo gate and the absent seat.
+
+`CallScheduling.scheduleNudge(ScheduleCallNudgeOptions)` sends the `call-nudge` notification:
+`CallSchedulerLive` calls `Notifications` with the payload, the asker as `actorId`, and idempotency
+key `<callId>:<memberId>`, and fails with `AddNotificationError`. The worker's `sendNudges` and the
+backend's `POST /calls/:callId/nudge` both call it after claiming the member's budget, and release
+the budget when it fails. `CallHeadlineModel` reads `AI_CALL_HEADLINE_MODEL` (optional) and falls
+back to the reply hint model; the product side is on
+[Calls: The absent seat](/architecture/calls#the-absent-seat).
+
+### The gestures in the minute
+
+The gestures add three minute steps beside the absent seat. The product rules are on
+[Calls: The gestures](/architecture/calls#the-gestures); this maps the worker side.
+
+- **Requests** (`requests.ts`). `requestMinute` takes the newest `request` moment of the last
+  minute and stops when its echo already exists, the room's request throttle (`::requestThrottle`)
+  is set, or the call has spent its 20 model checks (`REQUEST_CHECKS_MAX`, a get and set counter
+  under `::requestChecks`). It sends the request line and the finals of the 60 seconds before it
+  (`REQUEST_CONTEXT_MS`) through `buildCallRequestPrompt` to `CallHeadlineModel` under the 3.5
+  second `LIVE_MODEL_TIMEOUT`, and `parseCallRequestTask` reads the answer. A task that matches the
+  text of a `request` echo already in `::echoes` (lower case, punctuation stripped) is dropped
+  before the throttle, so a room that keeps asking for the same thing sees it once per call. A new
+  task claims the throttle for 120 seconds (`CALL_LIVE_REQUEST_THROTTLE_TTL`) and becomes one `request` echo with
+  `action: "doIt"`, the task as its text, the spoken line as its quote, `atMs` from the moment, the
+  recap permalink at the moment's `seq`, and the source label `<First name> asked`.
+- **Agenda** (`agenda*.ts`). With no `::agenda` stored, `buildAgenda` reads the last call's open
+  questions (at most 5), the open circle commitments with provenance on this conversation or one of
+  its calls (at most 5, only with `agent-memory` on) and the current decision's unresolved questions
+  (at most 3), keeps at most 12, stores the confirmed entity names per item in `::agendaIndex` (an
+empty list per item with `agent-memory` off, when no entities are read), and
+  claims `::agenda` with `SET NX` so one build wins. An empty build is stored and never published,
+  and a built one captures `call_agenda_built`. Later minutes tick it: promises are covered when the
+  commitment has `keptAt` (no model), and questions and points go through `checkAgenda`, which needs
+  at least 40 characters of quotable finals, picks at most three candidates that share a confirmed
+  entity or reach a token Jaccard of 0.15, spends one of the call's 45 checks
+  (`AGENDA_CHECK_BUDGET`, an `INCR` on `::agendaChecks`) and asks the model under a 3.5 second
+  timeout (`AGENDA_CHECK_TIMEOUT`). A claimed tick counts only when its quote has at least three
+  words and is a normalized substring of one final in the window (`groundQuote`). Each newly covered
+  item captures `call_agenda_item_covered`, and the last one also captures `call_agenda_cleared`.
+- **Notes**, below.
+
+`agendaMinute` returns the stored list every minute once it has at least one item (`tickAgenda`
+returns it even when nothing new was covered), and `runLiveMinutes` publishes it on `call.agenda` to
+the member identities in the room (`publishAgenda`), so a member who missed a message converges
+within a minute. An empty list is never returned, so it is never published.
+
+### Call notes
+
+A `note` moment is detected per segment by `detectMoments` and published only when its addressee is
+not seated (`dropSeatedNotes`). When the name comes alone in its own final ("Note for Fabia." then a
+pause), `heldNote` in `noteAddress.ts` hears the note on the speaker's next final instead and cites
+the final that held the name. Recording waits for the minute, so the rest of the sentence has
+landed:
+
+1. `notesMinute` (behind `agent-memory`) reads the stored moments and keeps the `note` moments at
+   least 15 seconds old (`NOTE_SETTLE_MS`) and at most three minutes old (`NOTE_LOOKBACK_MS`).
+2. Each one is claimed once with `SET NX` on `::note::<momentId>` (five hours). A lost claim skips
+   it. When recording fails or is interrupted after the claim, the failure is logged and the claim
+   is released (`Effect.onExit`), so a later minute retries; a note skipped on purpose keeps its
+   claim.
+3. `noteBody` takes the words after the address phrase and the name (none when the name came
+   alone), adds up to three following finals of the same speaker that start within two seconds of
+   the previous one, stopping at a final that opens a new sentence once the body has three words,
+   scrubs them with `safeText` and clips the body to 400 characters.
+4. `recordCallNote` skips a speaker who is not a member and an addressee who is deactivated or in
+   another organization. It first looks for a current `call_note` memory about the addressee with
+   provenance on this call and segment `seq`; a retry reuses it instead of writing again. Otherwise
+   it calls `AgentMemory.record` with one circle-scope `work_state`,
+   text `Note for <addressee> from <speaker>: <body>` (`callNoteText`), salience `useful`,
+   `aboutMemberId` the addressee, `dueAt` 08:00 local on the addressee's next working morning
+   (`nextLocalMorning` over `nextOpenMorningDay` in `memory/initiations/limits.ts`: with
+   `AGENT_INITIATIONS_WEEKENDS_ENABLED` off, the flag the scan reads, a Saturday or Sunday by the same
+   `isWeekend` moves to Monday; the zone comes from `initiationTimeZone`, the fallback the scan
+   uses, so the note's due time and its initiation day never disagree), `validUntil` seven days out (`NOTE_VALID_FOR`), `tag: "call_note"`, call
+   provenance on the first segment with the speaker as author and the body as quote, and
+   `extractionVersion: "call-note-1"`. It schedules a memory search sync.
+5. With `agentInitiationsEnabled` on for the addressee, including on a retry that reused the
+   memory, it inserts a pending `call_note` `MemberAgentInitiation` for the same working day
+   (`nextOpenMorningDay`), or appends the memory id to a pending `call_note` row that already holds
+   that day unless the row already has it (`NOT: { memoryIds: { has } }`). Another trigger holding the
+   day means no initiation.
+6. `call_note_recorded { call_id, queued_initiation }` is captured for the speaker with
+   `$insert_id: note-<momentId>`.
+
+The `call_note` tag keeps the note out of other members' reads: `absentReads.ts` and the
+consolidation candidates in `memory/consolidation/groups.ts` filter with `WITHOUT_CALL_NOTES_WHERE`,
+and `callLastTimeLine` reads work state through `AgentMemory.latestWorkState`, which filters the same
+way. The morning conversation copy lives in `memory/initiations/copy.ts`; see
+[AI: Agent opened conversations](/architecture/ai#agent-opened-conversations).
+
+### Call Do it relay
+
+`relay-call-do-it` (`jobs/relayCallDoIt.ts`) turns a finished Execute run into the members' system
+line. `runAgent`'s `onEnd` schedules it through the `CallDoItScheduling` tag
+(`services/callDoItScheduling.ts`; the only live implementation, `CallDoItSchedulerLive` in
+`services/callDoItScheduler.ts`, is merged into the job scheduling layer in `src/index.ts`) after
+the assistant message is persisted, for every turn whose conversation `purpose` is `execute`. A
+failed enqueue is logged. The job:
+
+1. reads the conversation's `execute` system event and exits unless its data decodes with a `call`
+   window;
+2. exits with a log line when the call is gone or no longer `live`;
+3. exits unless `::doits` holds a `running` entry for that echo and this conversation;
+4. builds the summary from the assistant message's text parts, whitespace collapsed and cut to 280
+   characters (`CALL_DO_IT_SUMMARY_MAX_CHARS`); the state is `failed` when the conversation has
+   `hasError` or the answer has no text, else `done`;
+5. relays the finished `CallDoItWire` on `call.doit` to the members present (`shareDoIt`), writes it
+   back to `::doits` (`updateDoIt`), and captures `call_do_it_finished { call_id, outcome, seconds }`
+   for the member who ran it with `$insert_id: doit-<conversationId>`.
+
+The result is never a `CallChatMessage`, so guests, the recap and the summary never see it; after
+the call the run card on the conversation is the record.
 
 ## Circle agent turns
 
@@ -1808,6 +2240,9 @@ user turn so queued or internal callers cannot introduce orphaned poll blocks in
 `nightlyCrons` in `src/cronsList.ts` lists the nightly entries and their times, all in
 `America/Los_Angeles`. Each scheduler ID is the job ID with a `-nightly` suffix.
 
+`scan-overdue-counterpart-promises-hourly` also sits in the frequent registry, on `10 */1 * * *`,
+for the same reason: it nudges each organiser at 08:00 in their own time zone.
+
 `scan-agent-initiations-hourly` sits in the frequent registry instead, on `0 */1 * * *`, because it delivers at 08:00 in each member's own timezone: every tick it keeps only the members whose local time is inside the 08:00 hour, computes their triggers at that moment, and enqueues `open-agent-initiated-conversation` for each pending row. Its `manualRunPayload` is `{ forceAllHours: true }`, so the devtools force-run ignores that gate and a local run can be exercised at any hour.
 
 `poll-granola-notes` runs every ten minutes as the fallback for Granola workspaces whose integration
@@ -1831,6 +2266,35 @@ candidate set, the backoff and the gone, lost-access and terminal-state rules.
 minute, `reconcile-video-assets-frequent` every two minutes, and `deleted-file-cleanup-six-hourly` at twenty past every sixth hour. Both per-minute entries are user visible when they miss a tick: a conversation whose task
 finished stays silent until the first runs, and a conversation whose worker died keeps spinning
 until the second does.
+
+`reconcile-calls-frequent` runs `reconcile-calls` every two minutes. It exits without calling
+LiveKit when no call is live, no instant call is waiting to be cancelled, no ended call is stuck in
+processing, and no call closed in the last hour. Otherwise, each step is idempotent and isolated
+per call, and the job logs counts only:
+
+- For each live call, it lists the room's participants (a missing room counts as empty; any other
+  LiveKit failure skips the call) and runs `reconcileSessions`. That closes phantom sessions, opens
+  missed ones, and removes guests from a room with no member. The job ends the call with
+  `maxDuration` past the cap, or with `roomFinished` when no member is present, the last member
+  left (or the call started) more than `CALL_WIND_DOWN_MS` ago, and `listRooms` no longer returns
+  the room, or the room holds only agents (the listener). Otherwise it runs `ensureListener`
+  (`src/calls/reconcile/listener.ts`): with a member or guest in the room, `callsLive` on for the
+  organization and the `calls:listener:<callId>` lease free, it schedules `listen-call`,
+  which recovers a lost enqueue, a crashed run, or a listener that never joined.
+- Instant calls (`scheduledFor` null) still `scheduled` after `CALL_NEVER_JOINED_MS`, and scheduled
+  calls nobody started by `scheduledFor + max(durationMinutes ?? 30, 30) minutes + 60 minutes`, go
+  through `cancelNeverJoined`.
+- Ended calls whose `updatedAt` is more than twenty minutes old are resumed under a new
+  `Call.processingAttempt` (bumped with a guard on the observed `processingStatus`), so the job ids
+  differ from any failed or completed job BullMQ still retains: `transcribing` enqueues
+  `finalize-call` (key `finalize:<callId>:0:<processingAttempt>`), which waits for the listener's
+  lease before the summary gate, and `summarizing` enqueues
+  `summarize-call` (key `summarize:<callId>:<transcriptVersion>:<processingAttempt>`).
+- `call_` rooms whose call is `ended` or `cancelled` are deleted. Rooms of `scheduled` calls are kept
+  because the join path creates the room before the call goes live. Rooms with no matching row are
+  also kept, because another environment sharing the LiveKit project may own them.
+
+The call reconciler is not in `localDevelopmentCrons`, so a local worker never runs it on a schedule.
 
 Three nightly entries belong to file storage: `pending-file-cleanup` at 20:35 prunes uploads that
 never finished, `reconcile-image-transforms` at 23:00 schedules missing image ladders, and both
@@ -1862,6 +2326,13 @@ The first attempt of an actual scheduled run sends an in-progress Sentry check-i
 ## Registered notifications
 
 - `AddedToCircleNotification`
+- `CallNudgeNotification`
+- `CallRecapSendNotification`
+- `CallReminderNotification`
+- `CallScheduledNotification`
+- `CallStartedNotification`
+- `CallSummaryReadyNotification`
+- `CounterpartPromiseOverdueNotification`
 - `NewPostNotification`
 - `PostActivityNotification`
 
@@ -2147,7 +2618,7 @@ the cursor would otherwise stall behind an asset that never derives.
 
 `memory-clarification` is the job that asks a post's author who is handing a role over when the
 extraction could not work it out. `extract-post-memories` enqueues one per clarification the run
-returned, with the idempotency key `<postId>-<roleSlug>`, so the BullMQ job id is
+returned, and `extract-call-memories` does the same with the call's post id, with the idempotency key `<postId>-<roleSlug>`, so the BullMQ job id is
 `memory-clarification-<postId>-<roleSlug>` and the same role on the same post is never asked twice
 however often the post is re-extracted.
 
@@ -2226,7 +2697,7 @@ entrypoints the dashboard imports at runtime:
 
 ## Deployment
 
-`build.ts` compiles ESM Bun binaries for `linux-amd64` and `linux-arm64` into `app-dist/linux-${arch}/background-jobs`. sharp cannot be embedded in a compiled binary, so the build installs the exact pinned `sharp` version for each architecture into `app-dist/runtime/linux-${arch}` and rewrites its internal requires to relative paths; the Dockerfile copies that `node_modules` beside the binary, where `loadSharp` falls back to it. The build fails when `sharp` is not pinned to an exact version or when a rewrite target no longer matches. The Docker image is distroless. Push workflow uploads Sentry sourcemaps to `background-tasks`, pushes `ghcr.io/reintersect/worker`, and redeploys Railway.
+`build.ts` compiles ESM Bun binaries for `linux-amd64` and `linux-arm64` into `app-dist/linux-${arch}/background-jobs`. sharp cannot be embedded in a compiled binary, so the build installs the exact pinned `sharp` version for each architecture into `app-dist/runtime/linux-${arch}` and rewrites its internal requires to relative paths; the Dockerfile copies that `node_modules` beside the binary, where `loadSharp` falls back to it. The build fails when `sharp` is not pinned to an exact version or when a rewrite target no longer matches. `@livekit/rtc-node` is external to the binary for the same reason: `stageRtcNode` installs the exact pinned version per architecture with npm (so only `@livekit/rtc-ffi-bindings-linux-<cpu>-gnu` lands), bundles its CommonJS entry, and writes it with the native binding to `node_modules/livekit-rtc-bundle/` in the runtime directory, where `loadRtcNode` finds it through `NAPI_RS_NATIVE_LIBRARY_PATH`. The build fails when rtc-node is not pinned exactly or the binding does not install. The staged runtime has not yet been proven inside the production image. The Docker image is distroless. Push workflow uploads Sentry sourcemaps to `background-tasks`, pushes `ghcr.io/reintersect/worker`, and redeploys Railway.
 
 ## Gotchas
 

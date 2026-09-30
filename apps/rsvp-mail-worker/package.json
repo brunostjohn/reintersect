@@ -1,0 +1,31 @@
+{
+  "name": "@reintersect/rsvp-mail-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": "./src/*.ts"
+  },
+  "scripts": {
+    "build": "wrangler deploy --dry-run --outdir dist --env staging",
+    "typegen": "wrangler types --env-interface CloudflareBindings --include-runtime false --strict-vars false --env-file .dev.vars.example",
+    "typecheck": "tsgo --noEmit",
+    "typecheck:ci": "tsgo --noEmit",
+    "test": "vitest run",
+    "test:ci": "vitest run"
+  },
+  "dependencies": {
+    "@effect/platform": "catalog:effect",
+    "effect": "catalog:effect",
+    "postal-mime": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@effect/vitest": "catalog:effect",
+    "@reintersect/effect-tsgo": "catalog:",
+    "@reintersect/typescript-config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

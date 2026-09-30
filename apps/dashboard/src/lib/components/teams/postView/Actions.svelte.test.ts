@@ -19,6 +19,9 @@ vi.mock("$lib/components/teams/postView/executeIntent.svelte", () => ({
     blockedReason: undefined,
   }),
 }));
+vi.mock("$lib/components/calls/callIntent.svelte", () => ({
+  useCallIntent: () => ({ enabled: false }),
+}));
 vi.mock("$lib/components/zero", () => ({ useZero: () => ({}) }));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: vi.fn() } }));
 

@@ -27,7 +27,12 @@
 
   const canSwitch = $derived(Boolean(editor?.schema.nodes.referenceBlock && range));
   const referenceAttrs = $derived(
-    canSwitch ? parseReferenceUrl(url, { appOrigins: adapter?.appOrigins ?? [] }) : undefined,
+    canSwitch
+      ? parseReferenceUrl(url, {
+          appOrigins: adapter?.appOrigins ?? [],
+          shareOrigins: adapter?.shareOrigins,
+        })
+      : undefined,
   );
 
   const showAs = (display: "chip" | "block") => {

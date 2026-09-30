@@ -34,6 +34,7 @@ interface CandidateMember {
 }
 
 interface DueCommitment {
+  readonly aboutMemberId: string | null;
   readonly dueAt: Date | null;
   readonly id: string;
   readonly memberId: string | null;
@@ -65,8 +66,8 @@ const memberCandidate = ({
 
   const dueToday = Array.findFirst(
     commitments,
-    ({ dueAt, memberId }) =>
-      memberId === member.id &&
+    ({ aboutMemberId, dueAt, memberId }) =>
+      (memberId === member.id || aboutMemberId === member.id) &&
       dueAt !== null &&
       memberDay({ now: dueAt, timeZone: member.timeZone }) === dayLocal,
   );
@@ -116,13 +117,16 @@ export const initiationCandidates = Effect.fn("memory.initiations.candidates")(f
   const dueWindow = Duration.toMillis(COMMITMENT_DUE_WINDOW);
   const commitments = yield* db.agentMemory.findMany({
     orderBy: { dueAt: "asc" },
-    select: { dueAt: true, id: true, memberId: true },
+    select: { aboutMemberId: true, dueAt: true, id: true, memberId: true },
     take: INITIATION_CANDIDATE_ROW_LIMIT,
     where: {
       organizationId,
-      scopeKind: "member",
       kind: "commitment",
-      memberId: { in: memberIds },
+      keptAt: null,
+      OR: [
+        { scopeKind: "member", memberId: { in: memberIds } },
+        { scopeKind: { in: ["circle", "workspace"] }, aboutMemberId: { in: memberIds } },
+      ],
       dueAt: {
         gte: new Date(now.getTime() - dueWindow),
         lte: new Date(now.getTime() + dueWindow),

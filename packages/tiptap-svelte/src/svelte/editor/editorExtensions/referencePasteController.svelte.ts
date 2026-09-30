@@ -117,7 +117,7 @@ export const createReferencePasteController = ({
     const renderer = new SvelteRenderer<ReferencePasteComponent, ReferencePasteProps>(component, {
       context: contexts,
       element: container,
-      props: { attrs: open.attrs, onChoose, onDismiss },
+      props: { attrs: open.attrs, preferred: open.preferred, onChoose, onDismiss },
     });
     const reference: VirtualElement = {
       contextElement: editor.view.dom,

@@ -34,6 +34,9 @@ const withVisibleEventKinds =
         cmp("kind", "=", "reply"),
         cmp("kind", "=", "postResolved"),
         cmp("kind", "=", "postDecisionUpdated"),
+        cmp("kind", "=", "callStarted"),
+        cmp("kind", "=", "callEnded"),
+        cmp("kind", "=", "callMoved"),
         cmp("kind", "=", "agentExecutionStarted"),
         and(
           cmp("kind", "=", "postMentioned"),
@@ -177,7 +180,10 @@ export const eventQueries = {
           .related("sourcePost", (q) => q.related("team"))
           .related("sourceComment", (q) => q.related("author", withActorIdentity))
           .related("agentConversation", accessibleAgentConversation(ctx))
-          .related("actorMember", (q) => q.related("user")),
+          .related("actorMember", (q) => q.related("user"))
+          .related("call", (q) =>
+            q.related("createdBy", (mq) => mq.related("user").one()).related("participants"),
+          ),
         { limit, dir, start, inclusive, orderBy: "sortPath" },
       ),
   ),
@@ -366,6 +372,9 @@ export const eventQueries = {
         .related("sourceComment", (q) => q.related("author", withActorIdentity))
         .related("agentConversation", accessibleAgentConversation(ctx))
         .related("actorMember", (q) => q.related("user"))
+        .related("call", (q) =>
+          q.related("createdBy", (mq) => mq.related("user").one()).related("participants"),
+        )
         .one(),
   ),
 };

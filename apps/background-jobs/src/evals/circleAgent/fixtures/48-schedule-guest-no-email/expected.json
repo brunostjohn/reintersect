@@ -1,0 +1,10 @@
+{
+  "alsoAccept": [],
+  "category": "schedule-call",
+  "routing": "Reply",
+  "reason": "Lena is outside Reintersect and nobody wrote her address, so the agent asks for it instead of guessing one.",
+  "connectionChanges": 0,
+  "schedule": {
+    "staged": false
+  }
+}

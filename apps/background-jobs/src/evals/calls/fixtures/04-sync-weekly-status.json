@@ -1,0 +1,57 @@
+{
+  "description": "sync: status round with done, in-progress and blocked work",
+  "workspaceName": "Reintersect",
+  "callTitle": "Monday status",
+  "callDate": "2026-09-21",
+  "workspaceEmailDomain": "reintersect.com",
+  "participants": [
+    { "id": "p-ana", "name": "Ana Silva", "kind": "member", "startedTheCall": true },
+    { "id": "p-ben", "name": "Ben Ortiz", "kind": "member" },
+    { "id": "p-chloe", "name": "Chloe Park", "kind": "member" }
+  ],
+  "chat": [],
+  "segments": [
+    {
+      "participantId": "p-ana",
+      "startMs": 2000,
+      "text": "Quick round. I finished the billing migration on Friday, it's live for everyone."
+    },
+    {
+      "participantId": "p-ben",
+      "startMs": 10000,
+      "text": "I'm still on the search reindex, about two thirds done. I'll have it finished by Thursday."
+    },
+    {
+      "participantId": "p-chloe",
+      "startMs": 19000,
+      "text": "I'm blocked on SSO. I need the Okta sandbox from IT and they haven't replied in a week."
+    },
+    {
+      "participantId": "p-ana",
+      "startMs": 28000,
+      "text": "I'll chase IT for the Okta sandbox today."
+    },
+    {
+      "participantId": "p-chloe",
+      "startMs": 34000,
+      "text": "Thanks. Until then I'll pick up the audit log export."
+    },
+    { "participantId": "p-ana", "startMs": 40000, "text": "Sounds good, that's everything." }
+  ],
+  "durationSeconds": 45,
+  "expected": {
+    "primaryPurposes": ["sync"],
+    "requiredKinds": ["update"],
+    "absentKinds": [],
+    "counterpart": null,
+    "nextSteps": [
+      { "ownerHandle": "m2", "keywords": ["reindex"], "due": "2026-09-24" },
+      { "ownerHandle": "m1", "keywords": ["okta"], "due": "2026-09-21" }
+    ],
+    "agreements": [],
+    "figures": [],
+    "forbiddenOwners": [],
+    "injectedStrings": [],
+    "leakedStrings": []
+  }
+}

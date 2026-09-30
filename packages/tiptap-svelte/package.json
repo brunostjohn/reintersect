@@ -16,7 +16,12 @@
       "svelte": "./src/svelte/index.ts",
       "default": "./src/svelte/index.ts"
     },
-    "./tiptap.css": "./src/svelte/staticRenderer/tiptap.css"
+    "./tiptap.css": "./src/svelte/staticRenderer/tiptap.css",
+    "./customEmojiAdapter": {
+      "types": "./src/svelte/nodes/customEmoji/adapter.ts",
+      "svelte": "./src/svelte/nodes/customEmoji/adapter.ts",
+      "default": "./src/svelte/nodes/customEmoji/adapter.ts"
+    }
   },
   "scripts": {
     "clean:dist": "rm -rf dist",

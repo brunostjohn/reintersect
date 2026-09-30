@@ -15,6 +15,11 @@ those internal measurement props. This keeps the Svelte/native TypeScript bounda
 
 `@reintersect/tiptap-svelte` exports `createTiptap`/`TiptapController`, the mount-only `Tiptap` component, `MaybeStaticContent`, `LinkEditBlock`, `InteractiveCodeBlock`, `InteractiveMention`, the mention-card renderers and display-label helpers, `StaticImage`, the video components (`VideoAssetPlayer`, `VideoNode`, `StaticVideo`, `VideoMomentChip`, `VideoMomentNode`, `StaticVideoMoment`), the video adapter, moment-actions, and player-registry contexts, `getAssetUrl`, the attachment picture-source helpers from `nodes/image/pictureSources.ts`, `getSvelteExtensions`, `contentToPlainText`, `contentToClipboardPayload`, `buildClipboardPayload`, `writeClipboardPayload`, `getContentStatus`, `getDocStatus`, `trimJsonContent`, the rich-content action registry, the mention adapter contract, the custom emoji adapter contract with `StaticCustomEmoji` and `CustomEmojiCard`, the upload provider contract, provenance context providers, and editor/node option types.
 
+`@reintersect/tiptap-svelte/customEmojiAdapter` exports the custom emoji adapter contract alone
+(`setCustomEmojiAdapter`, `useCustomEmojiAdapter`, `useOptionalCustomEmojiAdapter` and the record
+types) for hosts that must not evaluate the root: the root reaches Zero through
+`InteractiveCustomEmoji`, and the share app's guest recap only needs the context.
+
 `@reintersect/tiptap-svelte/tiptap.css` exposes the single content stylesheet shared by the editor and both read-only renderers. Hosts that render Tiptap-styled content outside `MaybeStaticContent` (such as the agent-conversation markdown renderer) import it directly and put the `tiptapEditor` class on their content container; the stylesheet's descendant rules (typography rhythm, `hljs-*` code colors, code-block wrap and collapse styles) activate under that class alone. Do not add the `tiptap`, `ProseMirror`, or `empty-p-line-breaks` classes outside real editor/static-render trees: they gate editor machinery and `white-space` behavior that markdown hosts must not inherit.
 
 Component chrome rendered inside a `tiptapEditor` container (agent MDX buttons, step lists, stat tiles) opts out per element with the `notiptap` class: every bare-element content rule carries a zero-specificity `:where(:not(.notiptap))` guard, so a marked element escapes the cascade entirely and plain utilities apply without `!important`. The guard is subject-level only: descendants of a `notiptap` element still receive tiptap styling, which is what keeps markdown children inside such components (paragraphs and code blocks in a step body) styled. Mark exactly the clashing chrome element, never a container whose markdown children should keep the tiptap look. A container whose whole subtree is chrome, such as the reference block frame, adds `notiptap-subtree`: the same guards also exclude every descendant of that class, so the block's title anchor, paragraphs and lists render from their own utilities.
@@ -535,7 +540,7 @@ and a phone gets a drawer. The card's children stay mounted while bits-ui plays 
 (presence owns the unmount), so a closing card never fades on an empty shell; the test stub
 `referenceUiStub` mounts content only while open to stand in for that presence layer. `ReferenceGlyph` picks the icon in one order: the loader while fetching,
 the provider's status glyph, the stored favicon for a web page (falling back to a globe when the
-image fails), then the provider mark. No surface asks Google's favicon service. A Reintersect chip takes its label from `useReintersectReference` (the live conversation, decision, or agent chat title, or "Private conversation") when a Zero context is present, because its record row holds ids only.
+image fails), then the provider mark. No surface asks Google's favicon service. A Reintersect chip takes its label from `useReintersectReference` (the live conversation, decision, agent chat, or call title, or "Private conversation") when a Zero context is present, because its record row holds ids only. A call reads `queries.calls.reference({ callId })` and is labelled with the call's title, else its conversation's title, else "Call".
 
 **Web and Reintersect in the store.** `useConnectorReference` maps `web` and `reintersect` onto the
 `Web` and `Reintersect` record providers and takes the chip's `fallback`. Neither polls: a web
@@ -550,8 +555,13 @@ aspect over 1.6 and `thumb` otherwise. The hover card uses `hero`, which never c
 card, flush with the frame, and the image covers it; at phone width it renders on top at its own
 aspect. `WebCard`
 shows the site line, the title, and the description with the image, and a failed crawl shows the
-site and address with an Open link. `ReintersectCard` renders the existing post, decision, and agent chat mention cards
-and "Private conversation" (or decision, or agent chat) when the query settles empty.
+site and address with an Open link. `ReintersectCard` renders the existing post, decision, and agent chat mention cards, a call card,
+and "Private conversation" (or decision, agent chat, or call) when the query settles empty. The call
+card (`callReference.ts`) reads "Call" and the circle, the title linking to the recap once the call
+has ended and to the call route otherwise (`callReferenceHref`), "Live" or the date and duration
+(`callReferenceWhen`), and the summary headline, falling back to the living row's `liveHeadline`
+while the call is live (`callReferenceHeadline`). `ReintersectBlockBody` shows the same headline and
+meta line in a block.
 
 **The block.** `ReferenceBlock` (`nodes/referenceBlock/extension.ts`) is the editor node view and
 `ReferenceBlockNode` the read-only one. `ReferenceBlock.svelte` reads the same store as the chip,
@@ -582,9 +592,23 @@ alone. `PasteReferenceMenu` (1090) takes what is left: `parseReferencePaste` acc
 http or https url, or one anchor whose text is its own url, and never Reintersect's own clipboard
 HTML. The plugin inserts the linked text in one transaction, starts the resolve, and opens
 `ReferencePasteMenu` (`role="menu"`, "Paste link as") on desktop or `ReferencePasteSheet` with 44 px
-rows on a phone, with **Paste as chip** highlighted. Choosing a row applies
+rows on a phone, with **Paste as chip** highlighted, or **Paste as block** for a call link pasted
+alone on an empty line (`OpenReferencePaste.preferred`). Choosing a row applies
 `replaceRangeWithReference`; a pending provider url waits for its resolve and stays a link if it
-fails. Enter in a reply while the menu is open never sends. The link bubble's
+fails. A recap share link has no target until `adapter.resolveCallShare` names the call
+(`resolveSharedCall` in `callReferenceResolve.ts`, only with full access); one that does not
+resolve closes the menu and stays a link. With `urls: true` (messages, agent prompts, decisions),
+`PasteExternalReferenceLinks` also turns a single call, recap or share link into a call chip that
+keeps its anchor once the call resolves with full access.
+
+**Pasted call clips.** `PasteCallClip` (priority 1200, in the posts, comments, messages and agent
+prompt presets) reads the `data-rei-call-clip` marker a recap copy writes (`readCallClip`), lands
+`callClipFallbackContent` as whole blocks (replacing an empty paragraph or after the current block),
+tracks that range in its own plugin state, and asks `resolveCallUrl` who can open the call. Only an
+untouched range and an answer with full access swap in `callClipRichContent`, outside the undo
+history; anything else leaves the words and the link. A chip that lands this way reports
+`onReferenceInserted({ provider: "reintersect", source: "paste_recap", display: "chip" })`. See
+[Calls: Copying from a recap](/architecture/calls#copying-from-a-recap). Enter in a reply while the menu is open never sends. The link bubble's
 `LinkPopoverBlock` offers Show as chip and Show as block for any link that classifies.
 
 **Plain link hover.** `nodes/linkPreview/` gives plain link marks the same card. `linkPreviewTarget`
@@ -603,7 +627,11 @@ decisions.
 **Adapter additions.** `onReferenceDisplayChanged({ provider, from, to })` reports a switch between
 link, chip, and block; `onReferencePreviewOpened({ provider, surface: "chip" })` reports an editor
 chip's preview opening, called by `ExternalReferenceNode`; `appOrigins` and `parseAppUrl(url)` let
-the paste path and the hover recognise the app's own conversation, decision, and agent chat urls.
+the paste path and the hover recognise the app's own conversation, decision, agent chat and call
+urls; `shareOrigins` and `resolveCallShare(url)` let them turn a recap share link into the call it
+names. A call chip or block whose node url carries a recap anchor opens there
+(`referenceNavigationDetails`) and shows the moment or message under the call
+(`useCallReferenceAnchor`).
 
 `PostMentionCard` and `ReplyMentionCard` accept an undefined `authorName` while the author
 relation is unloaded. Their name and avatar render skeletons until that identity arrives.
@@ -629,7 +657,7 @@ setMentionAdapter({
 
 `PersonMentionCard` takes an optional `timeZone` and renders `LocalTime` under the subtitle, hidden on the viewer's own card. `LocalTime` formats through one cached `Intl.DateTimeFormat` per zone with the short zone name, renders nothing for a missing or invalid zone, and reads one shared minute clock (`minuteClock.svelte.ts`) that starts on first use in the browser, so every visible time flips in the same frame. The package root exports `LocalTime` and `isViewerTimeZone`.
 
-The adapter must be set above `createTiptap` so the controller can forward its captured Svelte context into suggestion popups, mention node views, and editor presets. Missing adapter context is an integration error; `useMentionAdapter()` does not return an optional fallback. `resolveLink` is optional and receives a parsed HTTP or HTTPS URL only when the clipboard contains that URL by itself. Return `undefined` synchronously for an unrecognized URL, or resolve to `undefined` when a recognized target cannot become a mention. Successful results must be complete mention-node JSON built with `makeMentionNode`.
+The adapter must be set above `createTiptap` so the controller can forward its captured Svelte context into suggestion popups, mention node views, and editor presets. Missing adapter context is an integration error; `useMentionAdapter()` does not return an optional fallback. A surface with no adapter (the guest call chat) creates a `comments` editor with `mentions: false`, which leaves `Mention` and `PasteMentionLinks` out of the preset so typing `@` never reaches the missing adapter; content rendered for that audience must not contain mention nodes either. `resolveLink` is optional and receives a parsed HTTP or HTTPS URL only when the clipboard contains that URL by itself. Return `undefined` synchronously for an unrecognized URL, or resolve to `undefined` when a recognized target cannot become a mention. Successful results must be complete mention-node JSON built with `makeMentionNode`.
 
 The dashboard resolver accepts current and production Reintersect origins, rejects credentials, query strings, fragments, and unsupported permalink paths, and then reads Zero cache state first. A usable cached result converts immediately. A cache miss or incomplete relationship retries with a complete query. While resolution is pending, the editor inserts an ordinary linked URL so paste never blocks; a missing, inaccessible, offline, or failed result leaves that link editable and does not surface an error toast. The pending range follows document edits, and conversion occurs only while the pasted text and link are unchanged. Conversion appends a space when the mention ends its text block and joins the original paste in one undo step.
 
@@ -821,6 +849,16 @@ The `comments` and `posts` presets install it with `createQuote(contexts)`.
   `VideoMomentChip`, so clicking it seeks the mounted player through the `VideoPlayerRegistry`
   exactly like a chip in a reply; static rows show `StaticVideoMoment`. The footer is never a link,
   and video quotes never call `goto` or `flash`.
+- **Call quotes.** A quote with a `call` source renders `QuoteCall.svelte`: a phone glyph,
+  "Call · 14:32" from the source's `startMs`, and the bold speaker turns as the body. While
+  `useRichContentInteractive()` is true it renders `QuoteCallLinked.svelte`, which reads
+  `queries.calls.reference({ callId })` for the circle and links to the recap at the first quoted
+  segment with `?source=citation&segment=<fromSeq>` (`callQuoteRecapHref` in
+  `nodes/quote/callQuoteLink.ts`), with no link until the circle is known. Otherwise, in guest trees
+  (which set it to false) and in the editor node view, it renders `QuoteCallFrame.svelte` from the
+  attrs alone, with no Zero query and no link. A `callMessage` source renders
+  `QuoteCallMessage.svelte` ("Call chat · name · time"), linked to the recap's chat pane only while
+  rich content is interactive; see [`@reintersect/tiptap`: Quote node](/packages/tiptap#quote-node).
 
 `getQuoteNavigation`, `setQuoteNavigation`, and `QuoteNavigation` are exported from the package
 root.

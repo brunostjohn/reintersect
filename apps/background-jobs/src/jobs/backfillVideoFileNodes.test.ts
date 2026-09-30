@@ -147,6 +147,7 @@ const runBackfill = Effect.fn("test.runBackfill")(function* (dryRun: boolean) {
       scheduleMemorySync: () => Effect.void,
       scheduleAssetSync: () => Effect.void,
       scheduleLinkSync: () => Effect.void,
+      scheduleCallTranscriptSync: () => Effect.void,
     }),
   );
 

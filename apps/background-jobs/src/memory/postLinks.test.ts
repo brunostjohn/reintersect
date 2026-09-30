@@ -7,6 +7,7 @@ import {
   FABIA_ONLY_MENTION_VISUAL_POST_ID,
   PrismaService,
 } from "@reintersect/database";
+import { appUrl } from "@reintersect/effect/utils";
 import {
   ALL_HANDS_TEAM_ID,
   BRUNO_MEMBER_ID,
@@ -21,6 +22,10 @@ const POST_ID = "quote-links-post";
 const REPLY_ID = "quote-links-reply";
 
 const QUOTED_REPLY_ID = "quote-links-quoted-reply";
+
+const SHARED_CALL_ID = "quote-links-shared-call";
+
+const SHARE_TOKEN = "N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
 
 const testLayer = createAllDbsLayer({ seed: true });
 
@@ -42,6 +47,39 @@ const quote = (source: QuoteSource): JSONContent => {
 
   return { type: "quote", attrs, content: [paragraph("the quoted words")] };
 };
+
+const linked = (text: string, href: string): JSONContent => ({
+  type: "paragraph",
+  content: [{ type: "text", text, marks: [{ type: "link", attrs: { href } }] }],
+});
+
+const seedSharedCall = Effect.fn("test.seedSharedCall")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.call.create({
+    data: {
+      id: SHARED_CALL_ID,
+      organizationId: REINTERSECT_ORG_ID,
+      teamId: ALL_HANDS_TEAM_ID,
+      postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+      createdById: BRUNO_MEMBER_ID,
+      status: "ended",
+      processingStatus: "ready",
+      summary: {
+        schemaVersion: 2,
+        headline: "The retro",
+        overview: { text: "The retro", cites: ["s0"] },
+        purposes: ["sync"],
+        counterpart: null,
+        nextSteps: [],
+        topics: [],
+      },
+      shareToken: "quote-links-join-token",
+      roomName: `call_${SHARED_CALL_ID}`,
+      recapShareToken: SHARE_TOKEN,
+    },
+  });
+});
 
 const seedPost = Effect.fn("test.seedPost")(function* (content: JSONContent) {
   const db = yield* PrismaService;
@@ -112,6 +150,105 @@ describe("bindPostLinks quotes", () => {
             source: "post",
           },
         ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "links the conversation a call quote came from",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost(
+          doc(
+            quote({
+              kind: "call",
+              id: "quote-links-call",
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              fromSeq: 2,
+              toSeq: 3,
+              startMs: 6000,
+              spokenAt: 1_790_000_006_000,
+            }),
+          ),
+        );
+
+        yield* bind();
+
+        expect(yield* boundLinks()).toEqual([
+          {
+            organizationId: REINTERSECT_ORG_ID,
+            toPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            source: "post",
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "links the conversation a pasted call recap link belongs to",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost(
+          doc(
+            linked(
+              "the retro call",
+              `${appUrl}/circles/all-hands/conversation/${ALL_HANDS_LAUNCH_RETRO_POST_ID}/call/call_x/summary?segment=4`,
+            ),
+          ),
+        );
+
+        yield* bind();
+
+        expect(yield* boundLinks()).toEqual([
+          {
+            organizationId: REINTERSECT_ORG_ID,
+            toPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            source: "post",
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "links the conversation behind a share link whose call is in the workspace",
+    () =>
+      Effect.gen(function* () {
+        yield* seedSharedCall();
+        yield* seedPost(doc(paragraph("No links up here")));
+        yield* seedReply({
+          id: REPLY_ID,
+          postId: POST_ID,
+          content: doc(
+            linked("the recap", `https://shared.reintersect.com/call/${SHARE_TOKEN}?segment=2`),
+          ),
+        });
+
+        yield* bind();
+
+        expect(yield* boundLinks()).toEqual([
+          {
+            organizationId: REINTERSECT_ORG_ID,
+            toPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+            source: "reply",
+          },
+        ]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "links nothing for a share link that no call answers",
+    () =>
+      Effect.gen(function* () {
+        yield* seedPost(
+          doc(linked("a recap", `https://shared.reintersect.com/call/${SHARE_TOKEN}`)),
+        );
+
+        yield* bind();
+
+        expect(yield* boundLinks()).toEqual([]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

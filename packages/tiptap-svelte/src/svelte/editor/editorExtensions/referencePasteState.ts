@@ -1,5 +1,5 @@
 import type { ExternalReferenceTarget } from "@reintersect/effect/schema";
-import type { ExternalReferenceAttrs } from "@reintersect/tiptap/isomorphic";
+import type { ExternalReferenceAttrs, ReferenceDisplay } from "@reintersect/tiptap/isomorphic";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type EditorState, PluginKey, type StateField } from "@tiptap/pm/state";
 
@@ -8,8 +8,9 @@ export interface OpenReferencePaste {
   readonly to: number;
   readonly href: string;
   readonly attrs: ExternalReferenceAttrs | undefined;
-  readonly target: ExternalReferenceTarget;
+  readonly target: ExternalReferenceTarget | undefined;
   readonly pendingToken: symbol | undefined;
+  readonly preferred: ReferenceDisplay;
 }
 
 export type ReferencePasteMeta = { action: "open"; open: OpenReferencePaste } | { action: "close" };

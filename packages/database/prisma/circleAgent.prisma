@@ -23,6 +23,7 @@ enum CircleAgentOutcome {
   reaction
   chat
   pointer
+  call
 }
 
 enum CircleAgentActionKind {

@@ -1,15 +1,13 @@
 <script lang="ts">
-  import type { TextReactionTarget } from "./types.ts";
-  import type { useTextReactionAnchors } from "./useTextReactionAnchors.svelte.ts";
+  import type { AnchoredReactionSurface } from "./anchoredReactionSurface.svelte.ts";
   import { COMPACT_MENU_CONTENT_CLASS, cn, Popover, Tooltip } from "@reintersect/ui";
   import TextReactionRows from "./TextReactionRows.svelte";
 
   interface Props {
-    anchors: ReturnType<typeof useTextReactionAnchors>;
-    target: TextReactionTarget;
+    anchors: AnchoredReactionSurface;
   }
 
-  const { anchors, target }: Props = $props();
+  const { anchors }: Props = $props();
 
   const CARD_CLASS = cn(
     COMPACT_MENU_CONTENT_CLASS,
@@ -51,10 +49,12 @@
         <Tooltip.Provider delayDuration={700}>
           <TextReactionRows
             {group}
-            {target}
+            id={anchors.id}
+            viewerKey={anchors.viewerKey}
+            presentation={anchors.presentation}
             live={false}
-            onReact={(emoji) => anchors.react(group, emoji)}
-            onUnreact={(emoji) => anchors.unreact(group, emoji)}
+            onReact={anchors.readOnly ? undefined : (emoji) => anchors.react(group, emoji)}
+            onUnreact={anchors.readOnly ? undefined : (emoji) => anchors.unreact(group, emoji)}
           />
         </Tooltip.Provider>
       {/key}

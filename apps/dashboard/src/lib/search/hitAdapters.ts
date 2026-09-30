@@ -16,6 +16,7 @@ import { m } from "@reintersect/copy/messages";
 import { FilePreviewKind } from "@reintersect/effect/types";
 import { Array, Match, Option, Schema } from "effect";
 import { mergeFileResults, toAssetPart } from "./assetPartHits";
+import { toCallHit } from "./callHits";
 import { toSlackMessage } from "./slackMessageHits";
 import { matchTokens, pickMatchedField } from "./snippet";
 import { resultKey } from "./types";
@@ -395,6 +396,7 @@ const resultOf = (hit: Hit, circles: CirclesById | undefined) =>
     Match.when("assets", () => toAsset(hit, circles)),
     Match.when("assetParts", () => toAssetPart(hit, circles)),
     Match.when("agentConversations", () => toAgentConversation(hit)),
+    Match.when("calls", () => toCallHit(hit, circles)),
     Match.when("links", () => toLink(hit)),
     Match.when("slackMessages", () => toSlackMessage(hit)),
     Match.orElse(() => Option.none<SearchResult>()),

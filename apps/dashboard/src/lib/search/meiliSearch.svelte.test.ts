@@ -52,6 +52,7 @@ const mount = () => {
     query: "",
     category: "people" as SearchCategory,
     memoryExtras: true,
+    callsEnabled: true,
     enabled: true,
   });
   const created: { runner?: ReturnType<typeof createMeiliSearchRunner> } = {};
@@ -62,6 +63,7 @@ const mount = () => {
       query: () => state.query,
       category: () => state.category,
       memoryExtras: () => state.memoryExtras,
+      callsEnabled: () => state.callsEnabled,
       enabled: () => state.enabled,
     });
   });
@@ -204,6 +206,30 @@ describe("createMeiliSearchRunner", () => {
     expect(runner.keyword.current?.map((result) => result.key)).toEqual(["member:a"]);
 
     state.memoryExtras = false;
+    flushSync();
+    await vi.advanceTimersByTimeAsync(KEYWORD_DEBOUNCE_MS);
+
+    expect(mocks.multiSearch).toHaveBeenCalledTimes(1);
+    expect(runner.keyword.current).toEqual([]);
+
+    dispose();
+  });
+
+  it("re-runs and stops searching calls when the calls flag goes off", async () => {
+    mocks.localRuntime = true;
+    mocks.multiSearch.mockImplementation(() => respondWith(["a"]));
+
+    const { runner, state, dispose } = mount();
+
+    state.category = "calls";
+    type(state, "ada");
+    await vi.advanceTimersByTimeAsync(KEYWORD_DEBOUNCE_MS);
+
+    expect(mocks.multiSearch.mock.calls[0]?.[0].queries.map(({ indexUid }) => indexUid)).toEqual([
+      "calls",
+    ]);
+
+    state.callsEnabled = false;
     flushSync();
     await vi.advanceTimersByTimeAsync(KEYWORD_DEBOUNCE_MS);
 

@@ -249,6 +249,7 @@ const harness = (options: HarnessOptions = {}) =>
         recordWrite("startDecision", null, turn.agentReplyId).pipe(Effect.as(turn.decisionRunId)),
       react: ({ turn, key }) => recordWrite("react", key, turn.agentReplyId),
       startChat: ({ turn, answer }) => recordWrite("startChat", answer, turn.agentReplyId),
+      scheduleCall: ({ call }) => Effect.succeed(`https://app.example/call/${call.callId}`),
     });
     const analyticsLayer = Layer.succeed(AnalyticsService, {
       forSubject: () => ({

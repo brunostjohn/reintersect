@@ -11,10 +11,11 @@ import {
 } from "@reintersect/tiptap/isomorphic";
 import { Extension } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
-import { Plugin } from "@tiptap/pm/state";
+import { Plugin, type Selection } from "@tiptap/pm/state";
 import { Option, Schema } from "effect";
 import { getExternalReferenceAdapter } from "#svelte/nodes/externalReference/index.ts";
 import { referenceDetailIdentity } from "#svelte/nodes/externalReference/presentation.ts";
+import { resolveSharedCall } from "./callReferenceResolve";
 import { PasteExternalReferenceLinks } from "./pasteExternalReferenceLinks";
 import {
   addPendingReference,
@@ -61,6 +62,9 @@ const MODIFIER_KEYS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "
 
 const decodeAttrs = Schema.decodeUnknownOption(ExternalReferenceAttrsSchema);
 
+const preferredDisplay = (call: boolean, { $from }: Selection): ReferenceDisplay =>
+  call && $from.depth === 1 && $from.parent.content.size === 0 ? "block" : "chip";
+
 const resolvedAttrsOf = (details: ExternalReferenceDetails) =>
   Option.getOrUndefined(
     decodeAttrs({ provider: details.provider, ...referenceDetailIdentity(details) }),
@@ -86,7 +90,8 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
       adapter?.onReferenceInserted?.({ provider, source: "paste_url", display, method });
     };
 
-    const providerOf = (open: OpenReferencePaste) => open.attrs?.provider ?? open.target.provider;
+    const providerOf = (open: OpenReferencePaste) =>
+      open.attrs?.provider ?? open.target?.provider ?? "reintersect";
 
     const dismiss = (method: ReferenceInsertMethod) => {
       const { view } = editor;
@@ -132,15 +137,15 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
         display,
       });
       const at = display === "block" ? (placedReferenceBlockPos(tr) ?? from) : from;
-      const token =
-        attrs.title === null && adapter
-          ? addPendingReference(tr, { from: at, to: at + (tr.doc.nodeAt(at)?.nodeSize ?? 1) })
-          : undefined;
+      const target = attrs.title === null && adapter ? open.target : undefined;
+      const token = target
+        ? addPendingReference(tr, { from: at, to: at + (tr.doc.nodeAt(at)?.nodeSize ?? 1) })
+        : undefined;
 
       report({ provider: attrs.provider, display, method });
       view.dispatch(tr.setMeta(referencePasteKey, CLOSE_REFERENCE_PASTE));
       editor.commands.focus();
-      if (token) resolveTitle({ token, attrs, target: open.target });
+      if (token && target) resolveTitle({ token, attrs, target });
     };
 
     const choose = (display: ReferenceDisplay, method: ReferenceInsertMethod) => {
@@ -175,6 +180,10 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
       const tr = finishPendingReference(view, {
         token,
         apply: (transaction, { from, to, unchanged }) => {
+          if (!attrs && open?.pendingToken === token && open.target === undefined) {
+            session.reported = true;
+            transaction.setMeta(referencePasteKey, CLOSE_REFERENCE_PASTE);
+          }
           if (!(attrs && unchanged)) return;
 
           if (choice) {
@@ -196,6 +205,14 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
       if (tr?.docChanged && attrs && choice) report({ provider: attrs.provider, ...choice });
     };
 
+    const resolvePendingShare = (token: symbol, href: string) => {
+      const scope = adapter?.scopeKey("reintersect");
+
+      void resolveSharedCall(adapter, href).then((resolved) =>
+        settle(token, scope === adapter?.scopeKey("reintersect") ? resolved?.attrs : undefined),
+      );
+    };
+
     const resolvePending = (token: symbol, target: ExternalReferenceTarget) => {
       if (!adapter) return;
 
@@ -207,6 +224,12 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
         (details) => settle(token, inScope(resolvedAttrsOf(details))),
         () => settle(token, undefined),
       );
+    };
+
+    const resolveOpened = ({ href, pendingToken, target }: OpenReferencePaste) => {
+      if (!pendingToken) return;
+      if (target) resolvePending(pendingToken, target);
+      else resolvePendingShare(pendingToken, href);
     };
 
     const controller = createReferencePasteController({
@@ -242,6 +265,7 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
             const paste = parseReferencePaste(event, {
               appOrigins: adapter?.appOrigins ?? [],
               parseAppUrl: adapter?.parseAppUrl,
+              shareOrigins: adapter?.resolveCallShare ? (adapter.shareOrigins ?? []) : undefined,
             });
             if (!(paste && (paste.attrs || adapter))) return false;
 
@@ -253,16 +277,21 @@ export const PasteReferenceMenu = Extension.create<PasteReferenceMenuOptions>({
               .setStoredMarks(
                 (storedMarks ?? $from.marks()).filter((mark) => mark.type !== linkType),
               );
-            const pendingToken = paste.attrs ? undefined : addPendingReference(tr, { from, to });
+            const open: OpenReferencePaste = {
+              href,
+              attrs: paste.attrs,
+              target: paste.target,
+              from,
+              to,
+              pendingToken: paste.attrs ? undefined : addPendingReference(tr, { from, to }),
+              preferred: preferredDisplay(paste.call, selection),
+            };
 
-            tr.setMeta(referencePasteKey, {
-              action: "open",
-              open: { ...paste, from, to, pendingToken },
-            });
+            tr.setMeta(referencePasteKey, { action: "open", open });
             session.reported = false;
             event.preventDefault();
             view.dispatch(tr);
-            if (pendingToken) resolvePending(pendingToken, paste.target);
+            resolveOpened(open);
             return true;
           },
         },

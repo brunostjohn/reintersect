@@ -70,11 +70,13 @@
 
 <div
   class={cn(
-    "relative -my-2.5 -mr-3.5 ml-auto flex shrink-0 items-center gap-0 lg:my-0 lg:mr-0 lg:gap-1 lg:absolute lg:right-0 lg:top-0 lg:px-4",
-    !open && "lg:pointer-events-none lg:opacity-0 lg:focus-within:pointer-events-auto lg:focus-within:opacity-100"
+    "relative -my-2.5 -mr-3.5 ml-auto flex shrink-0 items-center gap-0 lg:my-0 lg:mr-0 lg:gap-1 lg:absolute lg:right-0 lg:top-0 lg:px-3",
+    "[@container_reply_(max-width:479px)]:-my-0.5 [@container_reply_(max-width:479px)]:-mr-1.5",
+    "lg:[@container_reply_(max-width:479px)]:right-1.5 lg:[@container_reply_(max-width:479px)]:-top-[5px] lg:[@container_reply_(max-width:479px)]:m-0 lg:[@container_reply_(max-width:479px)]:gap-0.5 lg:[@container_reply_(max-width:479px)]:rounded-full lg:[@container_reply_(max-width:479px)]:border lg:[@container_reply_(max-width:479px)]:bg-background lg:[@container_reply_(max-width:479px)]:p-0.5 lg:[@container_reply_(max-width:479px)]:shadow-sm",
+    !open && "lg:pointer-events-none lg:opacity-0 lg:focus-within:pointer-events-auto lg:focus-within:opacity-100",
   )}
 >
-  <div class="hidden items-center gap-1 lg:flex">
+  <div class="hidden items-center gap-1 lg:flex lg:[@container_reply_(max-width:479px)]:gap-0.5">
     {#if canEdit && onEdit}
       <ReplyActionButtonWithTooltip
         icon={Pencil}

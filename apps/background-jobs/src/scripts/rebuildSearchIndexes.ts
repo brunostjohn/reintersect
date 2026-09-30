@@ -20,6 +20,7 @@ import {
   ReindexAgentConversationsInMeilisearch,
   ReindexAgentMessagesInMeilisearch,
   ReindexAssetsInMeilisearch,
+  ReindexCallsInMeilisearch,
   ReindexCirclesInMeilisearch,
   ReindexCommentsInMeilisearch,
   ReindexDecisionsInMeilisearch,
@@ -68,6 +69,7 @@ const REBUILDS: ReadonlyArray<IndexRebuild> = [
   { index: "assets and assetParts", run: ReindexAssetsInMeilisearch.run({}, Option.none()) },
   { index: "links", run: ReindexLinksInMeilisearch.run({}, Option.none()) },
   { index: "slackMessages", run: ReindexSlackMessagesInMeilisearch.run({}, Option.none()) },
+  { index: "calls", run: ReindexCallsInMeilisearch.run({}, Option.none()) },
 ];
 
 const IndexedPageLog = Schema.Tuple(

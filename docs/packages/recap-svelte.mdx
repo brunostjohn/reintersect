@@ -1,0 +1,323 @@
+---
+title: "recap-svelte package"
+description: "The call recap view: the summary-first document, the members' transcript and chat panel, the SSR-safe summary-only guest recap page, and the row components any virtual list can render."
+---
+
+`packages/recap-svelte` (`@reintersect/recap-svelte`) owns the call recap document: the header,
+the summary with its time chips, the members' transcript and chat panel, the attribution and the
+transcript and chat rows. Two surfaces render it:
+
+- `apps/shared` server-renders `GuestRecapView` at `https://shared.reintersect.com/call/<token>`
+  for invited guests and share links. Guests get the summary only: no transcript, no chat and no
+  time chips (see [Share app](/apps/shared)).
+- The dashboard's member recap composes `RecapDocument` and fills its `transcriptPane` and
+  `chatPane` snippets with its own lists (ZeroVirtualList over synced rows) built from the row
+  components below. Transcript and chat are members only.
+
+The package is consumed as source (the `svelte` export condition points at `src/`) and never
+imports `$lib`, `$app` or anything else app-specific. Internal imports use the `#*` subpath
+(`"#*": "./src/*"`, extension written in the specifier).
+
+### Leaf entry points
+
+The root export re-exports everything, which is fine for the dashboard. The share app imports
+leaves instead, so the guest page evaluates only what it renders:
+
+- `./components/<Name>` for `GuestRecapView`, `GuestRecapFrame`, `RecapDocument`,
+  `RecapTranscriptRow`, `RecapChatRow`, `RecapListViewport`, `RecapRowSkeleton`,
+  `RecapListSkeleton` and `RecapListRetry`, each the component as its default export
+  (`import GuestRecapView from "@reintersect/recap-svelte/components/GuestRecapView"`). The export
+  names a one-line `src/leaves/<Name>.ts` re-export (`export { default } from "#<Name>.svelte"`),
+  not the `.svelte` file, which TypeScript can't resolve from an export's `types` condition.
+- `./images` for `apolloRecapImages` and `PLAIN_RECAP_IMAGES`, `./sections` for the spine
+  section titles and counts, `./views` for the summary category views (`parseRecapSummaryView`,
+  `RECAP_SUMMARY_KINDS`), `./sources` for the list keys (`recapSegmentKey`, `recapMessageKey`)
+  and row size estimates, and `./fixtures` for tests and stories (`RECAP_SUMMARY_FIXTURES` holds a
+  summary per purpose, a mixed call and a notes-only call).
+- `./clipboard` for copying under the recap chrome: the `recapCopy(options)` attachment for a
+  recap's root (the member recap; the share page writes no clips), `recapClipOfRange` (a selection to a
+  call clip: transcript words, chat words, or text anchored to the recap), and the transcript quote
+  helpers `readRecapSelection` and `recapTranscriptQuote` the member recap's selection toolbar also
+  uses. `RecapChatRow` marks each row `data-recap-message` and `RecapChatBody` its body
+  `data-recap-message-body` so a selection can find its message. See
+  [Calls: Copying from a recap](/architecture/calls#copying-from-a-recap).
+
+Inside the package, files import their siblings directly and reach other workspace packages only
+through leaves: the `@reintersect/ui/components/*` components, `@reintersect/ui/utils`,
+`./isMobile`, `./overflowFade` and `./customEmojiImage`,
+`@reintersect/tiptap-svelte/customEmojiAdapter`, and `@reintersect/effect/schema/reactionKey` and
+`./schema/callChatReaction`. Never the `@reintersect/ui`, `@reintersect/tiptap-svelte` or
+`@reintersect/effect/schema` barrels: the TipTap Svelte barrel reaches Zero through its interactive
+custom emoji node, and the schema barrel reaches `@reintersect/database`, neither of which a guest
+page may load.
+
+## Document and panel
+
+`RecapDocument` leads with the summary in a centred reading column (46rem wide; the header,
+breadcrumbs and footer share it, and `@container/recap` sits on it). The transcript and chat live in
+a panel that exists only when the host passes both list snippets, which only the member recap does:
+
+```ts
+transcriptPane?: Snippet<[RecapPaneProps]>;
+chatPane?: Snippet<[RecapPaneProps]>;
+actions?: Snippet<[RecapPanelControls]>; // the header rail; controls.open(view) opens the panel
+
+interface RecapPaneProps {
+  readonly target: RecapListTarget | null; // { key }: String(seq) for the transcript, the message id for chat
+}
+```
+
+Without them the document is summary only: no panel, no phone links, and no `onCite` reaches
+`RecapSummary`, so no time chips render. With them:
+
+- **Opening.** The host's `actions` snippet gets `RecapPanelControls` (`panel`, the open list or
+  `null`, and `open(view)`); the member recap puts Transcript and Chat in its ⋯ menu. Below a 36rem
+  column the header shows quiet "Transcript · Chat" text links under the people row
+  (`RecapPanelLinks`). A summary time chip opens the transcript at that line, and `focusSeq`,
+  `focusMessageId` or `initialPane` open it on a permalink. Each of those is re-read when it
+  changes, so a host can set it late.
+- **Docked on wide screens.** At a document width of 60rem (`DOCK_MIN_PX`, 960) and up, the panel
+  docks beside the column: 24rem wide, 2.5rem from it, a hairline on its left, `position: sticky`
+  at the page scroller's top with the scroller's height (`RecapDock` measures `pageScroller` and
+  sets `--recap-dock-top` and `--recap-dock-height`), with its own scroll. Nothing dims, so a note
+  and its moment read together.
+- **A sheet below that.** The same element becomes a fixed sheet from the right (26rem from the
+  `sm` breakpoint, full screen on phones) over a dimmed backdrop, at z-50. It is `role="dialog"`
+  with `aria-modal`, the column behind it is `inert`, focus moves into it and Tab wraps inside it.
+  The panel is never portalled, so copying from it still reaches the recap's `recapCopy` root and
+  its lists never remount when the width crosses the breakpoint.
+- **Closing.** The close button, Escape (unless another dialog, menu or listbox has it), or the
+  backdrop. Focus returns to what opened it.
+- **Tabs.** `Transcript | Chat` through `RecapToggle`, with no counts.
+- **Motion.** Opening while docked slides the column left with a FLIP translate (measured before
+  and after, animated from the difference, 280ms `cubic-bezier(0.23, 1, 0.32, 1)`), so text reflows
+  at most once, at the start, and never mid-motion; the panel fades in from 24px right over the
+  same curve. Closing takes the panel out of flow at once (`pinPanel`) so the column glides back
+  while the panel fades 16px right in 200ms. The sheet slides in from the right in 320ms and out in
+  220ms, with its backdrop fading in 200ms. Everything is WAAPI, interruptible, and skipped under
+  `prefers-reduced-motion` (`recapPanelMotion.ts`).
+- **Callbacks.** `onPaneChange(pane)` for the header, tabs and close (the host writes `?pane=`),
+  `onCite(seq)` for a time chip (the host writes `?segment=`), and `onPanelOpen({ view, via })` when
+  the panel goes from closed to open, with `via` `button`, `timestamp` or `permalink`.
+
+Other props: `call`, `citeTimes` (seq to start ms for the summary chips), `heading`, `workspace`
+(a `RecapWorkspace`: name, logo and logo srcset; when there are no breadcrumbs the meta row leads
+with the workspace's 24px rounded-square logo, or its initials, and its name, in place of the
+circle), `view` and `onViewChange` (the summary's category view), `pageScroller`, `retrying`,
+`onRetrySummary`, and the `breadcrumbs` and `footer` snippets. With breadcrumbs the meta line
+starts at the date, since the crumbs already name the circle and conversation; the header never
+shows the conversation title. The meta row's units (the place, the date and length, the people)
+wrap as whole units in a flex row with a row gap, so every line starts at the same left edge.
+
+The document never reads layout while hydrating. It learns its width in the first animation frame
+after mount, through `readThenWrite` in `recapFrame.ts`, and from a `ResizeObserver` after that.
+Until then a panel open on the server renders docked.
+
+## Summary
+
+`RecapSummary` renders a v2 `CallSummary` (see [calls](/packages/calls)) in four parts, 40px apart:
+
+1. The lead: the headline (22px, 24px from `sm`) and the overview (16px at 1.65 leading, 65ch,
+   full foreground), with its time chips, then the `lede` slot when there is one. A paragraph's
+   time chips render through `RecapCitedText`, which keeps the last word and the chips in one
+   unbreakable run, so the chips never split or start a line on their own. Without `onCite` (the
+   guest pages, which have no transcript) no time chip renders anywhere in the summary, and meta
+   lines drop the separator that would have led into them.
+2. The category chips (`RecapViewChips`): All, then one chip per kind the call has, in a fixed
+   order (Next steps, Agreed, To confirm, Concerns, Blocked, Open questions, Figures or Offer,
+   Ideas, What worked, Problems, Changes, Updates, Quotes), each with its glyph and count. Plain
+   points and answered questions never get a chip. The row is sticky: it pins at
+   `var(--recap-chips-top)` (falling back to the dashboard's `--mobile-topbar-offset` below
+   1024px and to 0 above it) on a `bg-background` band with a 24px fade under it, scrolls
+   sideways below a 36rem summary width and wraps above it.
+3. The spine: `recapSpine(summary, extraRowKinds)` wraps `callSummarySpine`, so the sections come
+   in the order the call's purposes give them. Each section heading is 16px semibold in the
+   foreground with the kind's 16px glyph.
+4. The notes: a small uppercase "Notes" label, then each topic title as a 16px semibold heading
+   over its items. `recapNoteTopics(summary, inSpine)` leaves out every item a spine section
+   already shows and drops a topic left empty, so each item appears once. Without `inSpine` it
+   returns every item (the markdown copy uses that).
+
+Headings, their glyphs and the row dots share one left edge; row text sits 22px in. On an external
+call (`summary.counterpart` set) the next steps split into 14px semibold group headings by the
+owner's handle (`recapStepGroups`): the company's steps under its name, then ours, then the
+unassigned ones. Ours is "Yours" in the dashboard. The guest view passes the workspace name
+(`workspaceName`, from `RecapDocument`'s `workspace`), because "Yours" would be wrong for a guest.
+
+### Category views
+
+`view: RecapSummaryView` and `onViewChange: (view: RecapSummaryView) => void` expose the chip
+state; `RecapSummaryView` is `"all"` or a kind slug (`RecapSummaryKind`: `next-steps`, `agreed`,
+`to-confirm`, `concerns`, `blocked`, `open-questions`, `figures`, `ideas`, `what-worked`,
+`problems`, `changes`, `updates`, `quotes`). The component keeps its own copy of the view, so a
+host that does not wire the props still gets working chips; a host that does passes the view from
+its URL (`?show=<slug>`, parsed with `parseRecapSummaryView`, which falls back to `"all"`) and
+writes it back from `onViewChange`. A view with nothing in this call shows All.
+
+Picking a kind keeps the headline, overview and lede and replaces the sections with one section
+for that kind (`recapViewItems`, `recapViewSteps`), in call order, from the spine and the notes
+alike. Each row's meta line leads with its topic; memory annotations stay attached, and the
+section's extra rows (carried promises, the Decision row) still follow. Figures read "Offer" and
+take the offer's glyph and title when the company quoted any; otherwise "Figures". When the
+chips are pinned, switching views scrolls the new section to just under them.
+
+### Rows
+
+Every item is a row with a quiet 5px dot at the heading edge (`RECAP_ROW`), the sentence in 14px,
+and one 13px muted meta line under it (`RecapMeta`): the topic in filtered views, the kind's tag
+with its 12px glyph, its state, then the time chips, separated by `·`. Rows sit 12px apart. `recapGlyphs.ts` holds one glyph per kind,
+shared by the section heading, the chip and the tag:
+
+| Item | Tag (Notes, Lessons and filtered Updates only) | State |
+| --- | --- | --- |
+| point | none; `details` fold into its paragraph as follow-on sentences (`recapPointText`) | |
+| agreement | `handshake` Agreed | |
+| question | `circle-help` Open question while open; the answer follows as the next line once answered | "Answered by Name" |
+| figure | none; "Label: value" in the notes, label above value in the offer | |
+| claim | `message-square-text` To confirm | |
+| concern | `circle-alert` Concern | Addressed |
+| idea | `lightbulb` Idea | Backed |
+| lesson | `thumbs-up` Worked, `thumbs-down` Problem, `refresh-cw` Change | |
+| update | `circle-check` Done, `contrast` In progress, `circle-slash` Blocked | |
+| quote | none; the words in a `<blockquote>` with `<q>` marks | the speaker |
+
+Inside a kind's own section the heading already names the kind, so rows carry no tag; Lessons keep
+theirs because the section mixes tones. Next steps put the owner's 16px avatar and name
+(`Name (you)` on the viewer's own row, which gets a `bg-muted/50` inset wash) and the due date in
+the meta line. The offer is a `<dl>`: a 13px muted label, the value under it, then its meta line.
+Every glyph is muted; nothing in the summary is coloured. `RecapMeta` (props `parts`, `cites`,
+`times`, `onCite?`, a `lead` snippet and a `class`), `RECAP_ROW`, `RECAP_META` and
+`RECAP_GROUP_HEADING` are exported so the member recap's carried rows and memory notes match.
+
+### Debrief slots
+
+`RecapSummary` and `RecapDocument` take the members-only debrief layer through `RecapSummarySlots`.
+With none of them passed, the output is the guest recap.
+
+```ts
+interface RecapCiteContext {
+  readonly times: ReadonlyMap<number, number>; // seq to start ms, the summary chips' map
+  readonly onCite: (seq: number) => void; // the document's jump: opens the transcript at seq
+}
+
+lede?: Snippet<[RecapCiteContext]>; // after the headline and overview, 20px under it
+annotation?: Snippet<[CallDebriefTarget, RecapCiteContext]>; // under an item's meta line, in its text column
+extraRows?: Snippet<[CallSummarySpineSectionKind]>; // the end of each spine list
+extraRowKinds?: readonly CallSummarySpineSectionKind[]; // kinds that have extra rows
+```
+
+A slot that cites the transcript renders the summary's own chips: the root exports `RecapCites`
+(props `cites`, `times`, `onCite`), and its props match the context, so
+`<RecapCites cites={recapCites(line.cites)} {...cite} />` gives the same time chip and the same
+jump as the summary. `recapCites` turns `s<seq>` cites into seqs and drops anything else, such as
+`mem_…` memory cites. In `RecapDocument`, `onCite` is the document's handler: it switches to the
+transcript pane, targets the segment and then calls the page's `onCite`. Carried rows come from
+earlier calls, so `extraRows` gets no cite context.
+
+- Each item appears once (in the spine, or else in the notes), so each annotation shows once. A
+  filtered view renders the same annotation on the same item.
+- `extraRows` runs once per spine section and renders inside the list: `<li>` rows, or
+  `<div><dt/><dd/></div>` in the offer. Next steps take extra rows only when `extraRowKinds` lists
+  `nextSteps`; on an external call they follow the groups in a list of their own. The member recap
+  uses the slot for carried promises under Next steps and for its Decision row at the end of
+  Agreed, which guests and share links never get.
+- `extraRowKinds` opens a section the summary left empty, so rows carried from earlier calls
+  still show when this call had no next steps. Such a section is appended after the spine.
+
+`recapSummaryCounts(summary, sections)` (in `recapSections.ts`, also the `./sections` leaf) counts
+the top spine sections, or the topics when the spine is empty. The dashboard's call card shows
+three; the share app's OG card shows one.
+
+## Row components
+
+Any virtual list can render these; they carry no positioning of their own.
+
+| Export | Props | Notes |
+| --- | --- | --- |
+| `RecapTranscriptRow` | `segment`, `previous: RecapTranscriptSegment \| null \| undefined`, `person`, `highlighted?` | One segment. `previous` follows the virtual list neighbour tri-state: `undefined` is a proven list start and gets the avatar, name and time; `null` is a neighbour that exists but isn't loaded and gets the continuation (no header), so a run edge never flaps; a loaded neighbour starts a turn when it's another speaker or ends `RECAP_TURN_GAP_MS` or more earlier (`startsRecapTurn`). The text is `<p data-seg={seq}>`, which the member recap's quote toolbar reads inside a `data-recap-scroller="transcript"` scroller. |
+| `RecapChatRow` | `message`, `person`, `viewer`, `highlighted?`, `content?` | One chat message. `content: Snippet<[RecapChatMessage]>` replaces the default body and read-only reactions; the dashboard passes one with its full chat body. The default body is `RecapChatBody`, a small static renderer for chat JSON (paragraphs, headings, lists, quotes, code, marks, safe links, emoji, custom emoji through the guest adapter, and references as titled links), with mentions stripped to their text for guests. It never loads the TipTap editor, link previews or Zero. |
+| `RecapOffRecordRow` | `gap: RecapOffRecordGap` (`{ startMs, endMs \| null }` on the transcript timeline) | A quiet "Off the record 4:05–6:10" line, or "Off the record from 4:05" while open. `recapGapsAround({ gaps, segment, previous, next })` returns the gaps to render `before` a row (those that started after the previous line, never next to an unloaded neighbour) and `after` the list's last row. |
+| `RecapRowSkeleton`, `RecapListSkeleton` | `class?`; `label`, `rows?`, `class?` | Loading rows; the list form is a `role="status"` region. |
+| `RecapListRetry` | `message`, `onRetry`, `class?` | The quiet retry row. |
+| `RecapListViewport` | `kind`, `element` (bindable), `class?` | The scroller: `data-recap-scroller={kind}` and the `overflowFade` edges, so each list scrolls inside the panel. |
+| `RecapHighlight` | class | `key`, `show(key)` (clears after 2.5 s), `clear()`. |
+
+A highlighted row carries `data-navigation-target`, and its `data-permalink-ring` pulses from
+`recapRing.css` (the same pulse the dashboard uses). The ring is the only highlight: nothing paints
+behind a highlighted line's text or a message's body. Size estimates for virtualizers:
+`RECAP_TRANSCRIPT_ROW_PX` and `RECAP_CHAT_ROW_PX`; list keys: `recapSegmentKey` and `recapMessageKey`.
+
+`RecapTranscriptRow` and the summary's time chips (`RecapCites`) style their parts through scoped
+classes built with `@apply` (`<style lang="postcss">`), not by repeating utility strings. A long
+recap repeats them in every server-rendered row. `@apply` there takes core utilities only; theme
+colours are plain declarations such as `color: hsl(var(--muted-foreground))`, because a consuming
+app's svelte-check compiles these styles without its Tailwind theme and fails on theme classes
+like `text-muted-foreground`. Hover colours sit in `@media (hover: hover) and (pointer: fine)`,
+matching `hoverOnlyWhenSupported`.
+
+Rows, the header and the summary draw people with `RecapAvatar`. Without a face context (the
+dashboard) it is `FacehashAvatar`, unchanged. The guest view renders `RecapFaceSprite` once and
+provides the context (`provideRecapFaces`):
+- The sprite holds one `<symbol>` per participant, from `recapFaceSeeds`: ids `rf-<$props.id>-<index>`, seeded like `FacehashAvatar` (`memberId ?? id`).
+- Each symbol draws that participant's Facehash as pure SVG. Its gradient, blur filter, nine tile clip paths and face plane carry ids prefixed with the symbol id, so faces never share ids.
+- Every generated face on the page is then `<svg><use href="#rf-…"/></svg>`.
+- Photos stay a plain `<img>` with the srcset. A failed srcset retries the bare `src`, then falls back to the face.
+
+The sprite is hidden with `width="0" height="0"` and absolute positioning, not `display: none`, which
+would stop its gradients, filters and clip paths from painting. `recapFace` in `recapFaces.ts` ports
+Facehash's geometry at the `medium` intensity: colour, face, pose, the nine perspective tiles, stroke
+weights and blur. `recapFaces.server.test.ts` renders the real `Facehash` and checks the port still
+matches it.
+
+## Guest recap
+
+`GuestRecapView` props: `recap: GuestCallRecap`, `images?` (`apolloRecapImages(origin)` or the
+default `PLAIN_RECAP_IMAGES`), `view?` and `onViewChange?`. `GuestCallRecap` is the chrome from
+`GET /call-recap/:token`: `call` (with `workspaceLogo` and `workspaceLogoTransformedAt`),
+`participants`, `viewerParticipantIds` and `summary`. The view renders the summary only: it passes
+no list snippets and no `onCite` to `RecapDocument`, so there is no panel, no "Transcript · Chat"
+links and no time chips.
+
+The guest heading is the call's own title (`guestRecapCall`); a call without one reads "Call with
+<workspace>" (`calls_recap_guest_call_with`). A guest never sees the circle's name or emoji or the
+conversation's title, in the heading, the meta line or the share page's title. The meta row is
+three units that wrap in a flex row, each starting at the left edge: the workspace
+(`guestRecapWorkspace`: `workspaceLogo` through the image ladder, the initials without one, at the
+avatars' 24px) and its name, then start · length, then the people. Only `RecapMemberCall` (the
+dashboard's call) carries a circle; `guestRecapCall` builds a plain `RecapCall` without one, and
+the header never falls back to a circle. `GuestRecapFrame` with `column`
+lines the wordmark up with the 46rem reading column; the RSVP and error pages keep the wide frame.
+
+## Server rendering and hydration
+
+- No browser global at module or component init. Observers, scroll listeners and
+  `requestAnimationFrame` live in effects, attachments or event handlers.
+- Hydration neither reads nor changes layout. Svelte runs effects and attachments in the same task
+  as `hydrate()`, and SvelteKit reads the window's scroll position at the end of that task. So a
+  layout read in an effect, or a text change that dirties layout, would force a layout there.
+  Every first-mount read and every mount-time text switch goes through `readThenWrite` in the next
+  frame instead. That covers the document width and `RecapMounted`.
+- Locale and zone text renders in `en-US` and UTC on the server (the start time carries the zone
+  name). It switches to the viewer's locale and zone in the first frame after mount (`RecapMounted`
+  in `RecapHeader` and `RecapSummary`). A chat time has no stable form, so the guest view renders
+  `<time datetime>` empty until that frame (`provideRecapHydrated`), and rows created after that
+  show the time at once. Hosts without the context, like the dashboard, always show it.
+- Never nest a block element inside a `<p>`: the browser's parser closes the paragraph and the DOM
+  no longer matches the server markup. The owner avatar line of a next step is a `<div>` because
+  `FacehashAvatar`'s root is a `<div>`, and annotations render in the text column, never in a `<p>`.
+- `<img src>` is not repaired on hydration, so pass the same `RecapImages` to the server render and
+  the client.
+
+## Storybook and tests
+
+`pnpm --filter @reintersect/recap-svelte storybook` (port 6007) serves `Recap/Guest recap` (the
+summary-only guest page: titled and untitled calls, an external call, a filtered view, tablet and
+phones),
+`Recap/Summary` (every purpose, a mixed call, notes only, the guest view of an external call, the
+debrief slots and phones) and `Recap/Rows`.
+
+- `pnpm --filter @reintersect/recap-svelte test` runs three Vitest projects: `client` (jsdom),
+  `server` (node, `*.server.test.ts`, compiled for SSR) and `hydration` (jsdom,
+  `*.hydration.test.ts`). The hydration test renders the real server HTML through a nested Vite SSR
+  server and hydrates it with `recover: false`.
+- `vitest run --config vitest.stories.config.ts` runs `.storybook/portableStories.test.ts`.

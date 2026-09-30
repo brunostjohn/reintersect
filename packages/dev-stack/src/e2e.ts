@@ -1,14 +1,55 @@
 import { FileSystem } from "@effect/platform";
-import { Clock, Console, Effect } from "effect";
+import { Clock, Console, Effect, Match, Schema } from "effect";
 import { compose, requireLease, waitFor } from "#compose";
 import { claimE2eLifecycle, releaseE2eLifecycle, requireE2eLifecycle } from "#e2e-lifecycle";
 import { createE2eEnvironment, createE2ePrismaEnvironment } from "#environment";
+import { sharedPort } from "#identity";
 import { startManagedProcess } from "#managed-process";
 import { reclaimPorts } from "#ports";
 import { runCommand } from "#process";
 import { leaseStack, releaseStackIfUnused } from "#registry";
 import { currentStackSource } from "#source";
-import { StackConfigurationError, type StackLease, type StackRuntime } from "#types";
+import { E2eApp, StackConfigurationError, type StackLease, type StackRuntime } from "#types";
+
+const UNDEPLOYED_SHARED_BUILD = { APP_DEPLOYMENT_ENV: "", CI: "", VERCEL: "" };
+
+interface E2eRun {
+  readonly runtime: StackRuntime;
+  readonly lease: StackLease;
+  readonly app: E2eApp;
+}
+
+const selectE2eApp = Effect.fn("devStack.selectE2eApp")(function* (runtime: StackRuntime) {
+  const app = runtime.environment.STACK_E2E_APP ?? "dashboard";
+
+  if (!Schema.is(E2eApp)(app)) {
+    return yield* new StackConfigurationError({ message: `Unsupported E2E app: ${app}` });
+  }
+
+  return app;
+});
+
+const e2eFrontend = ({ runtime, lease, app }: E2eRun) => {
+  const environment = createE2eEnvironment(lease, runtime.environment);
+
+  return Match.value(app).pipe(
+    Match.when("dashboard", () => ({
+      port: lease.ports.e2e.dashboard,
+      build: ["--filter", "@reintersect/dashboard", "exec", "vite", "build"],
+      environment,
+    })),
+    Match.when("shared", () => ({
+      port: sharedPort(lease.ports.e2e),
+      build: ["--filter", "@reintersect/shared", "build"],
+      environment: {
+        ...environment,
+        ...UNDEPLOYED_SHARED_BUILD,
+        STACK_SHARED_URL: `http://127.0.0.1:${sharedPort(lease.ports.e2e)}`,
+      },
+    })),
+    Match.exhaustive,
+  );
+};
 
 const prepareE2eData = Effect.fn("devStack.prepareE2eData")(function* (
   runtime: StackRuntime,
@@ -65,65 +106,66 @@ const prepareE2eData = Effect.fn("devStack.prepareE2eData")(function* (
   }
 });
 
-const runManagedProcesses = Effect.fn("devStack.runManagedE2eProcesses")(
-  (runtime: StackRuntime, lease: StackLease) =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const environment = createE2eEnvironment(lease, runtime.environment);
-        const backend = yield* startManagedProcess({
-          label: "backend",
-          command: "bun",
-          args: ["run", "src/index.ts"],
-          cwd: `${runtime.cwd}/apps/backend`,
-          environment: { ...environment, PORT: String(lease.ports.e2e.backend) },
-        });
-        const worker = yield* startManagedProcess({
-          label: "worker",
-          command: "bun",
-          args: ["run", "src/index.ts"],
-          cwd: `${runtime.cwd}/apps/background-jobs`,
-          environment: {
-            ...environment,
-            PORT: String(lease.ports.e2e.worker),
-            REINTERSECT_WORKER: "1",
-          },
-        });
-        yield* waitFor(
-          runtime,
-          lease,
-          [
-            `http-get://127.0.0.1:${lease.ports.e2e.backend}/healthz`,
-            `http-get://127.0.0.1:${lease.ports.e2e.worker}/healthz`,
-          ],
-          true,
-        );
-        const dashboard = yield* startManagedProcess({
-          label: "dashboard",
-          command: "pnpm",
-          args: [
-            "exec",
-            "vite",
-            "preview",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            String(lease.ports.e2e.dashboard),
-            "--strictPort",
-          ],
-          cwd: `${runtime.cwd}/apps/dashboard`,
-          environment,
-        });
+const runManagedProcesses = Effect.fn("devStack.runManagedE2eProcesses")((run: E2eRun) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { runtime, lease, app } = run;
+      const environment = createE2eEnvironment(lease, runtime.environment);
+      const frontend = e2eFrontend(run);
+      const backend = yield* startManagedProcess({
+        label: "backend",
+        command: "bun",
+        args: ["run", "src/index.ts"],
+        cwd: `${runtime.cwd}/apps/backend`,
+        environment: { ...environment, PORT: String(lease.ports.e2e.backend) },
+      });
+      const worker = yield* startManagedProcess({
+        label: "worker",
+        command: "bun",
+        args: ["run", "src/index.ts"],
+        cwd: `${runtime.cwd}/apps/background-jobs`,
+        environment: {
+          ...environment,
+          PORT: String(lease.ports.e2e.worker),
+          REINTERSECT_WORKER: "1",
+        },
+      });
+      yield* waitFor(
+        runtime,
+        lease,
+        [
+          `http-get://127.0.0.1:${lease.ports.e2e.backend}/healthz`,
+          `http-get://127.0.0.1:${lease.ports.e2e.worker}/healthz`,
+        ],
+        true,
+      );
+      const server = yield* startManagedProcess({
+        label: app,
+        command: "pnpm",
+        args: [
+          "exec",
+          "vite",
+          "preview",
+          "--host",
+          "127.0.0.1",
+          "--port",
+          String(frontend.port),
+          "--strictPort",
+        ],
+        cwd: `${runtime.cwd}/apps/${app}`,
+        environment: frontend.environment,
+      });
 
-        return yield* Effect.raceAll([backend.exitCode, worker.exitCode, dashboard.exitCode]).pipe(
-          Effect.flatMap(
-            (exitCode) =>
-              new StackConfigurationError({
-                message: `Managed E2E service exited with status ${Number(exitCode)}`,
-              }),
-          ),
-        );
-      }),
-    ),
+      return yield* Effect.raceAll([backend.exitCode, worker.exitCode, server.exitCode]).pipe(
+        Effect.flatMap(
+          (exitCode) =>
+            new StackConfigurationError({
+              message: `Managed E2E service exited with status ${Number(exitCode)}`,
+            }),
+        ),
+      );
+    }),
+  ),
 );
 
 const teardownE2e = Effect.fn("devStack.teardownE2e")((runtime: StackRuntime, lease: StackLease) =>
@@ -134,61 +176,69 @@ const reclaimE2ePorts = Effect.fn("devStack.reclaimE2ePorts")(
   (runtime: StackRuntime, lease: StackLease) =>
     reclaimPorts({
       cwd: runtime.cwd,
-      ports: [lease.ports.e2e.backend, lease.ports.e2e.worker, lease.ports.e2e.dashboard],
+      ports: [
+        lease.ports.e2e.backend,
+        lease.ports.e2e.worker,
+        lease.ports.e2e.dashboard,
+        sharedPort(lease.ports.e2e),
+      ],
     }),
 );
 
-const startE2eProcesses = Effect.fn("devStack.startE2eProcesses")(
-  (runtime: StackRuntime, lease: StackLease) =>
-    Effect.gen(function* () {
-      const environment = createE2eEnvironment(lease, runtime.environment);
-      yield* teardownE2e(runtime, lease);
-      yield* compose(runtime, lease, ["up", "-d", "redis", "postgres", "meilisearch"], true);
-      yield* waitFor(
-        runtime,
-        lease,
-        [
-          `tcp:127.0.0.1:${lease.ports.e2e.postgres}`,
-          `tcp:127.0.0.1:${lease.ports.e2e.redis}`,
-          `tcp:127.0.0.1:${lease.ports.e2e.meilisearch}`,
-        ],
-        true,
-      );
-      yield* prepareE2eData(runtime, lease);
-      yield* compose(runtime, lease, ["up", "-d", "--no-deps", "zero-cache"], true);
-      yield* runCommand({
-        command: "bun",
-        args: ["apps/backend/scripts/meiliSetupE2e.ts"],
-        cwd: runtime.cwd,
-        environment,
-      });
-      yield* waitFor(
-        runtime,
-        lease,
-        [`http-get://127.0.0.1:${lease.ports.e2e.zero}/keepalive`],
-        true,
-      );
-      yield* runCommand({
-        command: "pnpm",
-        args: ["--filter", "@reintersect/dashboard", "exec", "vite", "build"],
-        cwd: runtime.cwd,
-        environment,
-      });
-      return yield* runManagedProcesses(runtime, lease);
-    }).pipe(Effect.ensuring(teardownE2e(runtime, lease).pipe(Effect.orDie))),
+const startE2eProcesses = Effect.fn("devStack.startE2eProcesses")((run: E2eRun) =>
+  Effect.gen(function* () {
+    const { runtime, lease } = run;
+    const environment = createE2eEnvironment(lease, runtime.environment);
+    const frontend = e2eFrontend(run);
+    yield* teardownE2e(runtime, lease);
+    yield* compose(runtime, lease, ["up", "-d", "redis", "postgres", "meilisearch"], true);
+    yield* waitFor(
+      runtime,
+      lease,
+      [
+        `tcp:127.0.0.1:${lease.ports.e2e.postgres}`,
+        `tcp:127.0.0.1:${lease.ports.e2e.redis}`,
+        `tcp:127.0.0.1:${lease.ports.e2e.meilisearch}`,
+      ],
+      true,
+    );
+    yield* prepareE2eData(runtime, lease);
+    yield* compose(runtime, lease, ["up", "-d", "--no-deps", "zero-cache"], true);
+    yield* runCommand({
+      command: "bun",
+      args: ["apps/backend/scripts/meiliSetupE2e.ts"],
+      cwd: runtime.cwd,
+      environment,
+    });
+    yield* waitFor(
+      runtime,
+      lease,
+      [`http-get://127.0.0.1:${lease.ports.e2e.zero}/keepalive`],
+      true,
+    );
+    yield* runCommand({
+      command: "pnpm",
+      args: frontend.build,
+      cwd: runtime.cwd,
+      environment: frontend.environment,
+    });
+    return yield* runManagedProcesses(run);
+  }).pipe(Effect.ensuring(teardownE2e(run.runtime, run.lease).pipe(Effect.orDie))),
 );
 
 export const e2eServices = Effect.fn("devStack.e2eServices")(function* (runtime: StackRuntime) {
   const lease = yield* requireLease(runtime);
+  const app = yield* selectE2eApp(runtime);
   yield* requireE2eLifecycle(runtime, lease);
 
-  return yield* startE2eProcesses(runtime, lease);
+  return yield* startE2eProcesses({ runtime, lease, app });
 });
 
 export const runE2e = Effect.fn("devStack.runE2e")(function* (
   runtime: StackRuntime,
   args: ReadonlyArray<string>,
 ) {
+  const app = yield* selectE2eApp(runtime);
   const script = runtime.environment.STACK_E2E_SCRIPT ?? "e2e";
   if (!["e2e", "e2e:ci", "e2e:ci:sharded", "e2e:perf:ci", "e2e:ui"].includes(script)) {
     return yield* new StackConfigurationError({ message: `Unsupported E2E script: ${script}` });
@@ -221,7 +271,7 @@ export const runE2e = Effect.fn("devStack.runE2e")(function* (
 
             return yield* runCommand({
               command: "pnpm",
-              args: ["--filter", "@reintersect/dashboard", script, ...args],
+              args: ["--filter", `@reintersect/${app}`, script, ...args],
               cwd: runtime.cwd,
               environment: createE2eEnvironment(result.lease, {
                 ...runtime.environment,

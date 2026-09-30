@@ -1,4 +1,4 @@
-import { BackgroundJobs } from "@reintersect/background-jobs";
+import { BackgroundJobs, invalidateWorkspacePublicPages } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import { ModelProviderSchema } from "@reintersect/effect/schema";
@@ -7,7 +7,11 @@ import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import { NoActionsOnYourselfException } from "@reintersect/zero/effect/errors";
 import { hasName } from "@reintersect/zero/helpers";
-import { CircleAgentModelArgsSchema, orgClientMutators } from "@reintersect/zero/mutations";
+import {
+  CircleAgentModelArgsSchema,
+  orgClientMutators,
+  SetWorkspaceCallSettingArgsSchema,
+} from "@reintersect/zero/mutations";
 import { Array, Clock, Effect, Option, pipe, Schema } from "effect";
 import { invalidateBetterAuthOrganizationCache } from "#billing/subscriptions";
 import { DbError } from "#errors/index";
@@ -140,6 +144,41 @@ export const orgServerMutators = {
           role,
           target_member_id: memberId,
         }),
+      );
+    }),
+  ),
+  update: defineServerEffectMutator(
+    Schema.Struct({
+      name: Schema.String,
+    }),
+    Effect.fn("org.update.server")(function* ({ args, ctx }) {
+      const tx = yield* TransactionService;
+
+      const before = yield* tx.run(builder.organization.where("id", "=", ctx.orgId).one());
+
+      yield* orgClientMutators.update.effect({ args, ctx });
+
+      yield* invalidateWorkspacePublicPages(ctx.orgId).pipe(
+        defer,
+        Effect.when(() => before?.name !== args.name.trim()),
+      );
+    }),
+  ),
+  setCallSetting: defineServerEffectMutator(
+    SetWorkspaceCallSettingArgsSchema,
+    Effect.fn("org.setCallSetting.server")(function* ({ args: { setting, enabled }, ctx }) {
+      const analytics = yield* AnalyticsService;
+
+      const { changed } = yield* orgClientMutators.setCallSetting.effect({
+        args: { setting, enabled },
+        ctx,
+      });
+
+      const session = analytics.sessionFromCtx(ctx);
+
+      yield* session.capture("workspace_calls_settings_changed", { setting, enabled }).pipe(
+        defer,
+        Effect.when(() => changed),
       );
     }),
   ),

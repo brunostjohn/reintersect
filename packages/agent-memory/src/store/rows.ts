@@ -13,8 +13,8 @@ import type {
   MemoryWrite,
 } from "#schema/index";
 import { createId } from "@paralleldrive/cuid2";
-import { Match, Option, pipe } from "effect";
-import { parseScopeKey, scopeKey, sourceKey } from "#schema/index";
+import { Match, Option, pipe, Schema } from "effect";
+import { MemoryTagSchema, parseScopeKey, scopeKey, sourceKey } from "#schema/index";
 
 export const MEMORY_ROW_SELECT = {
   id: true,
@@ -28,6 +28,7 @@ export const MEMORY_ROW_SELECT = {
   aboutMemberId: true,
   validUntil: true,
   dueAt: true,
+  keptAt: true,
   tag: true,
   lastUsedAt: true,
   useCount: true,
@@ -59,6 +60,10 @@ export const MEMORY_PROVENANCE_SELECT = {
   decisionId: true,
   externalRef: true,
   externalUrl: true,
+  callId: true,
+  callTranscriptVersion: true,
+  callSegmentSeq: true,
+  callSegmentStartMs: true,
   fileUploadId: true,
   quote: true,
   observedAt: true,
@@ -108,6 +113,10 @@ export interface MemorySourceColumns {
   readonly externalRef: string | null;
   readonly externalUrl: string | null;
   readonly connectorResourceId: string | null;
+  readonly callId: string | null;
+  readonly callTranscriptVersion: number | null;
+  readonly callSegmentSeq: number | null;
+  readonly callSegmentStartMs: number | null;
   readonly fileUploadId: string | null;
 }
 
@@ -124,6 +133,10 @@ const EMPTY_SOURCE_COLUMNS = {
   externalRef: null,
   externalUrl: null,
   connectorResourceId: null,
+  callId: null,
+  callTranscriptVersion: null,
+  callSegmentSeq: null,
+  callSegmentStartMs: null,
   fileUploadId: null,
 } satisfies Omit<MemorySourceColumns, "sourceKind" | "sourceKey">;
 
@@ -155,6 +168,14 @@ const memorySourceColumns = Match.type<MemorySource>().pipe(
       ...EMPTY_SOURCE_COLUMNS,
       postId: source.postId,
       decisionId: source.decisionId,
+    }),
+    call: (source) => ({
+      ...EMPTY_SOURCE_COLUMNS,
+      postId: source.postId,
+      callId: source.callId,
+      callTranscriptVersion: source.transcriptVersion,
+      callSegmentSeq: source.segment?.seq ?? null,
+      callSegmentStartMs: source.segment?.startMs ?? null,
     }),
     manual: (source) => ({
       ...EMPTY_SOURCE_COLUMNS,
@@ -262,6 +283,7 @@ export interface MemoryRowRecord {
   readonly aboutMemberId: string | null;
   readonly validUntil: Date | null;
   readonly dueAt: Date | null;
+  readonly keptAt: Date | null;
   readonly tag: string | null;
   readonly lastUsedAt: Date | null;
   readonly useCount: number;
@@ -282,7 +304,20 @@ const retractionReason = (value: string | null) => (value === RETRACTION_REASON 
 
 export const ANSWER_STYLE_TAG = "answer_style" satisfies MemoryTag;
 
-export const memoryTag = (value: string | null) => (value === ANSWER_STYLE_TAG ? value : null);
+export const CALL_NOTE_TAG = "call_note" satisfies MemoryTag;
+
+const isMemoryTag = Schema.is(MemoryTagSchema);
+
+export const memoryTag = (value: string | null) => (isMemoryTag(value) ? value : null);
+
+export const WITHOUT_CALL_NOTES_WHERE = {
+  OR: [{ tag: null }, { tag: { not: CALL_NOTE_TAG } }],
+} satisfies Prisma.AgentMemoryWhereInput;
+
+export const callNotesOnlyFor = (memberId: string) =>
+  ({
+    OR: [...WITHOUT_CALL_NOTES_WHERE.OR, { aboutMemberId: memberId }],
+  }) satisfies Prisma.AgentMemoryWhereInput;
 
 export interface MemoryScopeRowColumns {
   readonly organizationId: string;
@@ -316,6 +351,7 @@ export const toMemoryRow = (row: MemoryRowRecord) =>
         aboutMemberId: row.aboutMemberId,
         validUntil: row.validUntil,
         dueAt: row.dueAt,
+        keptAt: row.keptAt,
         tag: memoryTag(row.tag),
         lastUsedAt: row.lastUsedAt,
         useCount: row.useCount,

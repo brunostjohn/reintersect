@@ -17,6 +17,8 @@ import { builder } from "@reintersect/zero";
 import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
 import { inAccessibleTeamBySession } from "@reintersect/zero/helpers";
 import { Array, Effect, HashSet, Match, Option, Schema } from "effect";
+import { loadCallMessageQuoteContent } from "#mutations/server/callMessageQuoteValidation";
+import { normalizeQuotedText, validateCallQuote } from "#mutations/server/callQuoteValidation";
 
 interface ValidateQuotesOptions {
   readonly content: JSONContent;
@@ -35,14 +37,9 @@ interface VideoQuoteOptions {
   readonly ctx: SessionCtx;
 }
 
-const WHITESPACE_RUN_PATTERN = /\s+/gu;
-
 const TRANSCRIPT_CUE_TOLERANCE_MS = 1000;
 
 const TRANSCRIPT_EMBEDS: JSONContent = { type: "doc" };
-
-const normalizeQuotedText = (text: string) =>
-  text.toLowerCase().replace(WHITESPACE_RUN_PATTERN, " ").trim();
 
 const invalidContent = (message: string) =>
   new InvalidArgumentException({ argumentName: "content", message });
@@ -175,9 +172,16 @@ const validateQuote = Effect.fn("quoteValidation.validateQuote")(function* (
   if (hasQuotedMediaNodes(quote))
     return yield* invalidContent("Quotes cannot contain files or images");
 
-  if (source.kind === "video") return yield* validateVideoQuote({ quote, source, ctx });
+  if (source.kind === "video") {
+    return yield* validateVideoQuote({ quote, source, ctx }).pipe(Effect.as(Option.none()));
+  }
+  if (source.kind === "call") {
+    return yield* validateCallQuote({ quote, source, ctx }).pipe(Effect.map(Option.some));
+  }
 
-  const sourceContent = yield* loadQuoteSourceContent({ source, ctx });
+  const sourceContent = yield* source.kind === "callMessage"
+    ? loadCallMessageQuoteContent({ source, ctx })
+    : loadQuoteSourceContent({ source, ctx });
   const sourceText = projectAnchorText(sourceContent);
   const range = yield* Option.fromNullable(resolveTextAnchor({ text: sourceText, anchor })).pipe(
     Effect.mapError(changedQuote),
@@ -191,6 +195,8 @@ const validateQuote = Effect.fn("quoteValidation.validateQuote")(function* (
     !embedsOnlySourceNodes(quote, sourceContent)
   )
     return yield* changedQuote();
+
+  return Option.none();
 });
 
 export const validateQuotes = Effect.fn("quoteValidation.validate")(function* ({
@@ -205,7 +211,7 @@ export const validateQuotes = Effect.fn("quoteValidation.validate")(function* ({
     (quote) => !Array.some(storedQuotes, (stored) => isDeepStrictEqual(stored, quote)),
   );
 
-  yield* Effect.forEach(changedQuotes, (quote) => validateQuote(quote, ctx), { discard: true });
+  const callQuotes = yield* Effect.forEach(changedQuotes, (quote) => validateQuote(quote, ctx));
 
-  return quotes.length;
+  return { count: quotes.length, callQuotes: Array.getSomes(callQuotes) };
 });

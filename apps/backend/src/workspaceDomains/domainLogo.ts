@@ -1,4 +1,5 @@
 import { Headers as EffectHeaders, HttpClient } from "@effect/platform";
+import { invalidateWorkspacePublicPages } from "@reintersect/background-jobs";
 import { PrismaService } from "@reintersect/database";
 import { isRasterImageMimeType } from "@reintersect/effect/imageVariants";
 import { uploadOrgImageBytes } from "@reintersect/effect/services";
@@ -91,6 +92,7 @@ export const applyDomainLogo = Effect.fn(
             }),
           ),
           Effect.flatMap((key) => scheduleImageTransform({ _tag: "org", id: organizationId }, key)),
+          Effect.tap(() => invalidateWorkspacePublicPages(organizationId)),
         ),
     });
   },

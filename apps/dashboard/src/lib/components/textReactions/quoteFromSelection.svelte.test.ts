@@ -1,6 +1,19 @@
+import type { SelectionAnchorTarget } from "./types.ts";
 import { describe, expect, it } from "vitest";
 import { buildQuoteFromSelection } from "./quoteFromSelection";
 import { readRangeAnchor } from "./selectionSnap.ts";
+
+const POST_SOURCE = { kind: "post", id: "post-1" } as const;
+
+const POST_TARGET: SelectionAnchorTarget = {
+  ...POST_SOURCE,
+  postId: "post-1",
+  teamId: "team-1",
+  rootReplyId: null,
+  actions: { teamId: "team-1", canReact: () => true, react: () => undefined },
+};
+
+const postTarget = () => POST_TARGET;
 
 const renderPost = (bodyHtml: string) => {
   document.body.innerHTML = `<div data-anchor-kind="post" data-anchor-id="post-1" data-anchor-post-id="post-1" data-anchor-team-id="team-1">${bodyHtml}</div>`;
@@ -14,7 +27,7 @@ const readWholeContainer = (container: HTMLElement) => {
   const range = document.createRange();
 
   range.selectNodeContents(container);
-  const current = readRangeAnchor(range);
+  const current = readRangeAnchor(range, postTarget);
   if (!current) throw new Error("fixture selection did not produce an anchor");
 
   return current;
@@ -29,7 +42,7 @@ describe("buildQuoteFromSelection", () => {
     );
     const current = readWholeContainer(container);
 
-    const quote = buildQuoteFromSelection({ current, type: "posts" });
+    const quote = buildQuoteFromSelection({ current, type: "posts", source: POST_SOURCE });
 
     expect(quote.type).toBe("quote");
     expect(quote.attrs).toEqual({ source: { kind: "post", id: "post-1" }, anchor: current.anchor });
@@ -55,7 +68,7 @@ describe("buildQuoteFromSelection", () => {
     );
     const current = readWholeContainer(container);
 
-    const quote = buildQuoteFromSelection({ current, type: "comments" });
+    const quote = buildQuoteFromSelection({ current, type: "comments", source: POST_SOURCE });
 
     expect(quote.content).toEqual([
       { type: "paragraph", content: [{ type: "text", text: "Fresh reply text" }] },
@@ -68,7 +81,7 @@ describe("buildQuoteFromSelection", () => {
     );
     const current = readWholeContainer(container);
 
-    const quote = buildQuoteFromSelection({ current, type: "posts" });
+    const quote = buildQuoteFromSelection({ current, type: "posts", source: POST_SOURCE });
 
     expect(quote.content).toEqual([
       { type: "paragraph", content: [{ type: "text", text: "Before the chart" }] },
@@ -85,10 +98,10 @@ describe("buildQuoteFromSelection", () => {
 
     range.setStart(text, 11);
     range.setEnd(text, 25);
-    const current = readRangeAnchor(range);
+    const current = readRangeAnchor(range, postTarget);
     if (!current) throw new Error("fixture selection did not produce an anchor");
 
-    const quote = buildQuoteFromSelection({ current, type: "posts" });
+    const quote = buildQuoteFromSelection({ current, type: "posts", source: POST_SOURCE });
 
     expect(current.anchor.exact).toBe("onboarding checklist");
     expect(quote.content).toEqual([
@@ -100,7 +113,7 @@ describe("buildQuoteFromSelection", () => {
     const container = renderPost("<p>Plain words</p>");
     const current = { ...readWholeContainer(container), range: document.createRange() };
 
-    const quote = buildQuoteFromSelection({ current, type: "posts" });
+    const quote = buildQuoteFromSelection({ current, type: "posts", source: POST_SOURCE });
 
     expect(quote.content).toEqual([
       { type: "paragraph", content: [{ type: "text", text: current.text }] },

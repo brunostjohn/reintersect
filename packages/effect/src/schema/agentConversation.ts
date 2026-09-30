@@ -4,11 +4,25 @@ export const AgentConversationPurposeSchema = Schema.Literal("chat", "execute");
 
 export type AgentConversationPurpose = typeof AgentConversationPurposeSchema.Type;
 
+const ECHO_ID_MAX_LENGTH = 200;
+
+export const ExecuteCallWindowSchema = Schema.Struct({
+  callId: Schema.String,
+  echoId: Schema.NonEmptyString.pipe(Schema.maxLength(ECHO_ID_MAX_LENGTH)),
+  fromMs: Schema.NonNegativeInt,
+  toMs: Schema.Int,
+}).pipe(
+  Schema.filter(({ fromMs, toMs }) => toMs > fromMs || "The call window must end after it starts."),
+);
+
+export type ExecuteCallWindow = typeof ExecuteCallWindowSchema.Type;
+
 export const ExecuteSystemEventDataSchema = Schema.Struct({
   kind: Schema.Literal("execute"),
   postId: Schema.String,
   focusReplyId: Schema.optional(Schema.String),
   note: Schema.optional(Schema.Record({ key: Schema.String, value: Schema.Unknown })),
+  call: Schema.optional(ExecuteCallWindowSchema),
 });
 
 export type ExecuteSystemEventData = typeof ExecuteSystemEventDataSchema.Type;

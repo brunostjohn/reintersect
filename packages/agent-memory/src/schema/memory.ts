@@ -10,7 +10,15 @@ export type MemoryStatus = typeof MemoryStatusSchema.Type;
 
 export const MEMORY_STATUSES = MemoryStatusSchema.literals;
 
-export const MemoryTagSchema = Schema.Literal("answer_style");
+export const ExtractedMemoryTagSchema = Schema.Literal("answer_style");
+
+export const MemoryTagSchema = Schema.Literal(
+  ...ExtractedMemoryTagSchema.literals,
+  "call_note",
+  "counterpart_promise",
+  "counterpart_fact",
+  "told_counterpart",
+);
 
 export type MemoryTag = typeof MemoryTagSchema.Type;
 
@@ -41,6 +49,7 @@ export interface MemoryRow {
   readonly aboutMemberId: string | null;
   readonly validUntil: Date | null;
   readonly dueAt: Date | null;
+  readonly keptAt: Date | null;
   readonly tag: MemoryTag | null;
   readonly lastUsedAt: Date | null;
   readonly useCount: number;

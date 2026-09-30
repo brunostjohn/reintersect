@@ -1,6 +1,7 @@
 import type { CircleAgentOutcome, CircleAgentTurn } from "@reintersect/database/generatedClient";
 import type { CircleAgentTurnFailureReason } from "@reintersect/effect/services";
 import type { Option, Record } from "effect";
+import type { ScheduleCircleCallOptions, StagedCall } from "./callTypes";
 import type { CircleAgentCircle, CircleAgentContext, CircleAgentMember } from "./contextTypes";
 import type { CircleAgentChatOrigin, CircleAgentChoice } from "./outcomeTools";
 import type { CircleAgentActionRecord } from "./turnTypes";
@@ -13,6 +14,7 @@ import type {
   StartCircleRunOptions,
 } from "./writeTypes";
 import { Context, Data, Effect, Layer } from "effect";
+import { scheduleCircleCall } from "./callWrite";
 import { startCircleChat } from "./chatWrite";
 import { reactToSource } from "./reactionWrite";
 import { startCircleRun } from "./runWrite";
@@ -72,6 +74,7 @@ export type TurnStep = Data.TaggedEnum<{
     readonly report: boolean;
   };
   PostPointer: { readonly chatId: string };
+  ScheduleCall: { readonly lead: ReplyLead; readonly call: StagedCall; readonly report: boolean };
 }>;
 
 export const TurnStep = Data.taggedEnum<TurnStep>();
@@ -100,6 +103,7 @@ type StartCircleRunEffect = ReturnType<typeof startCircleRun>;
 type StartCircleDecisionEffect = ReturnType<typeof startCircleDecision>;
 type ReactToSourceEffect = ReturnType<typeof reactToSource>;
 type StartCircleChatEffect = ReturnType<typeof startCircleChat>;
+type ScheduleCircleCallEffect = ReturnType<typeof scheduleCircleCall>;
 
 export interface CircleAgentWritesService {
   readonly postReply: (
@@ -117,6 +121,9 @@ export interface CircleAgentWritesService {
   readonly startChat: (
     options: StartCircleChatOptions,
   ) => Effect.Effect<void, Effect.Effect.Error<StartCircleChatEffect>>;
+  readonly scheduleCall: (
+    options: ScheduleCircleCallOptions,
+  ) => Effect.Effect<string, Effect.Effect.Error<ScheduleCircleCallEffect>>;
 }
 
 export class CircleAgentWrites extends Context.Tag(
@@ -128,7 +135,8 @@ type CircleAgentWritesRequirements =
   | Effect.Effect.Context<StartCircleRunEffect>
   | Effect.Effect.Context<StartCircleDecisionEffect>
   | Effect.Effect.Context<ReactToSourceEffect>
-  | Effect.Effect.Context<StartCircleChatEffect>;
+  | Effect.Effect.Context<StartCircleChatEffect>
+  | Effect.Effect.Context<ScheduleCircleCallEffect>;
 
 export const CircleAgentWritesLive = Layer.effect(
   CircleAgentWrites,
@@ -138,5 +146,6 @@ export const CircleAgentWritesLive = Layer.effect(
     startDecision: (options) => Effect.provide(startCircleDecision(options), services),
     react: (options) => Effect.provide(reactToSource(options), services),
     startChat: (options) => Effect.provide(startCircleChat(options), services),
+    scheduleCall: (options) => Effect.provide(scheduleCircleCall(options), services),
   })),
 );

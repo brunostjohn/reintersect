@@ -30,6 +30,28 @@ pnpm stack start --profile connect --profile observability
 
 An active stack with a different profile set fails rather than silently replacing its watcher.
 
+### Share app
+
+The public share app (`@reintersect/shared`) runs in every stack beside the dashboard, backend, and
+worker; it is not a profile. `watcherFilters` always includes it, `waitForHostServices` waits for
+its TCP listener, and `hostServicesHealthy` counts it as a required listener. Its port is
+`sharedPort`, the offset after the preview proxy (block offset `9`, E2E offset `59`), exported as
+`STACK_SHARED_PORT`. The Portless alias `shared.<slug>.reintersect` is registered with the other
+stack aliases and serves `https://shared.<slug>.reintersect.local:1355`. `createStackEnvironment`
+sets that origin as `STACK_SHARED_URL`, the worker's `shareUrl` reads it in development, and the
+dashboard derives the same host from its own Portless origin, so local recap links point at it. The origin is set even when nothing listens,
+and `pnpm stack urls --json` reports it as `browser.shared` and the loopback listener as
+`local.shared`.
+
+Like `memoPort` and `previewPort`, the share port and origin are derived from fields every lease
+already stores (`ports.mobile` and `urls.dashboard`), so the registry schema is unchanged. Leases
+written by older checkouts in other worktrees decode as before, and an older checkout reading a
+lease written here sees nothing new. A stack that was already `developing` when the share app
+arrived is reconciled by the next `pnpm stack start`: the changed `package.json` set is checkout
+drift, and a watcher without the share listener fails the health check, so either path replaces only
+the watcher and registers the new alias. `pnpm stack restart` also reclaims a leftover share listener
+with the backend, worker, and dashboard ports.
+
 The `previews` profile adds the native Cloudflare Worker through local Wrangler. Its listener
 uses the reserved offset after the memo port in each leased block. The controller derives the
 preview root from the saved dashboard URL, writes ignored local Worker configuration plus a scoped
@@ -182,11 +204,25 @@ package-manager wrapper. Playwright signals the webServer's whole process group;
 group exits on the signal and takes the runtime down with it, so no scope finalizer runs and every
 managed server is orphaned. Reintroducing a `pnpm` prefix there silently restores the leak.
 
-The controller reclaims the leased E2E backend, worker, and dashboard ports both before a run and
+The controller reclaims the leased E2E backend, worker, dashboard, and share app ports both before a run and
 after it, so neither a previous interrupted run nor a hard-killed services process can block the
 next one. It terminates a port holder only when that process's working directory is inside the
 worktree; a listener owned by anything else fails the run by name instead of being killed. Container
 ports stay with Compose teardown.
+
+`STACK_E2E_APP` picks the app under test: `dashboard` (the default) or `shared`, and any other value
+fails the run. `pnpm stack e2e` runs that app's Playwright script (`pnpm --filter
+@reintersect/<app> <STACK_E2E_SCRIPT>`), and `e2e-services` reads the same variable to choose the
+front end it builds and serves; the share app's Playwright config sets it in `webServer.env` so its
+services never start the dashboard. Everything else is shared: the same Compose services, schema
+reset, seed, Meilisearch setup, Zero, backend and worker. The share app is built with its `build`
+script (which prepares the Apple emoji font) as an undeployed build, with `APP_DEPLOYMENT_ENV`, `CI`
+and `VERCEL` empty so its deployment guards stay off and the browser calls the same-origin `/__api`
+proxy, then served with `vite preview` on `sharedPort` of the E2E block (`STACK_E2E_SHARED_PORT`),
+with `STACK_SHARED_URL` set to that loopback origin. The fake Slack server shares that offset, but
+only the dashboard's global setup starts it and the two apps never run in one E2E run, so they
+cannot collide. The share app's `webServer.env` also sets `E2E_LOADTEST_SEED=0`, since its specs
+need none of the load-test rows.
 
 `createE2eEnvironment` pins `AGENT_MEMORY_PROCESSING_ENABLED=false` and `DECISION_PROCESSING_ENABLED=false`
 beside `IN_PLAYWRIGHT=true` and `AGENT_FIXTURE_MODELS=1`, and unlike the fixture-model default an
@@ -240,7 +276,7 @@ its one-time LAN transition across running worktrees, preserving the Portless CA
 state. See [iPhone setup](/development#testing-on-an-iphone-over-wi-fi) for the shared
 certificate installation and phone access workflow.
 
-Explicit restarts reclaim leftover listeners on the leased backend, worker, and dashboard ports after stopping the watcher. Recovery verifies that each listener belongs to this worktree; unrelated listeners are rejected, and infrastructure data is preserved.
+Explicit restarts reclaim leftover listeners on the leased backend, worker, dashboard, and share app ports after stopping the watcher. Recovery verifies that each listener belongs to this worktree; unrelated listeners are rejected, and infrastructure data is preserved.
 
 ### Shared registry profile compatibility
 

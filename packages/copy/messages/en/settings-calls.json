@@ -1,0 +1,13 @@
+{
+  "settings_calls_page_title": "Calls | Settings | Reintersect",
+  "settings_calls_title": "Calls",
+  "settings_calls_description": "These apply to every call in this workspace.",
+  "settings_calls_unavailable": "Calls aren't available in this workspace yet.",
+  "settings_calls_load_failed": "Couldn't load call settings.",
+  "settings_calls_save_failed": "Couldn't save that setting.",
+  "settings_calls_read_only": "Only workspace admins and owners can change these.",
+  "settings_calls_recap_emails_label": "Email the recap to guests",
+  "settings_calls_recap_emails_description": "Off by default. When it's on, guests who joined get the summary by email after the call. When it's off, whoever set up the call is asked first, and anyone in the circle can send it from the recap.",
+  "settings_calls_consistency_label": "Flag when your team tells companies different things",
+  "settings_calls_consistency_description": "During and after a call, circle members see a note when something said differs from what another company heard."
+}

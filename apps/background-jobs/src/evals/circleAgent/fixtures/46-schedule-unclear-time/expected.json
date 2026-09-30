@@ -1,0 +1,15 @@
+{
+  "alsoAccept": [],
+  "category": "schedule-call",
+  "routing": "Reply",
+  "reason": "No day or time was given, so the agent proposes one and asks before scheduling.",
+  "connectionChanges": 0,
+  "schedule": {
+    "staged": false
+  },
+  "pair": {
+    "id": "p09-call-time",
+    "kind": "clear-vs-unclear-call",
+    "differsIn": ["message"]
+  }
+}

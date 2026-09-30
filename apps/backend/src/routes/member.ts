@@ -3,7 +3,7 @@ import type { ActivitySession } from "@reintersect/database";
 import type { TokenSearchRules } from "meilisearch";
 import { HttpApiBuilder, HttpServerResponse } from "@effect/platform";
 import { createId } from "@paralleldrive/cuid2";
-import { BackgroundJobs } from "@reintersect/background-jobs";
+import { BackgroundJobs, invalidateUserPublicPages } from "@reintersect/background-jobs";
 import { PrismaService, teamAccessibleBy } from "@reintersect/database";
 import { sql } from "@reintersect/database/drizzle";
 import {
@@ -328,6 +328,8 @@ const inviteMemberCore = Effect.fn("member.inviteMember.core")(function* ({
                 id: newInviteCode,
                 inviterName: userDisplayName(user),
                 organizationName: org.name,
+                organizationId: org.id,
+                inviterMemberId: member.id,
               },
             }).pipe(
               Effect.mapError(
@@ -559,6 +561,15 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
             yield* assert(userUpdated.lastName, "User last name is required");
             yield* assert(userUpdated.email, "User email is required");
 
+            yield* invalidateUserPublicPages(user.id).pipe(
+              Effect.when(
+                () =>
+                  Option.isSome(trimmedFirstName) ||
+                  Option.isSome(trimmedLastName) ||
+                  resolvedImage !== undefined,
+              ),
+            );
+
             if (resolvedImage !== undefined) {
               yield* scheduleImageTransform(
                 { _tag: "user", id: user.id, previousImageKey: previousImage },
@@ -620,6 +631,7 @@ export const MemberApiLive = HttpApiBuilder.group(Api, "Members", (handlers) =>
             resolvedImage,
           );
           yield* scheduleUserMembersSync(user.id);
+          yield* invalidateUserPublicPages(user.id);
 
           yield* session.capture("workspace_member_image_updated", {
             $set_once: { first_workspace_member_image_updated_at: new Date() },
@@ -805,6 +817,9 @@ export const GetMeilisearchJWT = Effect.fn("member.getMeilisearchJWT")(
       assetParts: {
         filter: `orgId = "${org.id}" AND (teamId IN ${circleIdsFilter} OR ownerMemberId = "${member.id}" OR sharedWithMembers = "${member.id}" OR sharedWithCircles IN ${circleIdsFilter})`,
       },
+      calls: {
+        filter: `orgId = "${org.id}" AND circleIds IN ${circleIdsFilter}`,
+      },
       circles: {
         filter: `orgId = "${org.id}" AND id IN ${circleIdsFilter}`,
       },
@@ -983,7 +998,7 @@ export const MemberRPCLive = MemberRPC.toLayer(
       ),
       ResendInvitation: Effect.fn("member.resendInvitation")(
         function* ({ invitationId }, { headers }) {
-          const { user, org } = yield* CurrentPaid;
+          const { user, member, org } = yield* CurrentPaid;
           const auth = yield* BetterAuth;
           const db = yield* PrismaService;
           const schedule = yield* BackgroundJobs;
@@ -1019,6 +1034,8 @@ export const MemberRPCLive = MemberRPC.toLayer(
               id: invitation.id,
               inviterName: userDisplayName(user),
               organizationName: org.name,
+              organizationId: org.id,
+              inviterMemberId: member.id,
             },
           }).pipe(
             Effect.mapError(

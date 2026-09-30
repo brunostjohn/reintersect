@@ -346,6 +346,63 @@ describe("recordProjectionOf for Reintersect", () => {
     expect(projection).toMatchObject({ kind: "decision", title: "Decision", facts: [] });
   });
 
+  describe("a call", () => {
+    const call = decodeDetails({
+      provider: "reintersect",
+      kind: "call",
+      identifier: "cm8call01",
+      url: "https://app.reintersect.com/circles/product/conversation/cm8post01/call/cm8call01",
+      title: "Pricing review",
+      description: null,
+      access: "full",
+      postId: "cm8post01",
+      circleId: "cm8circle01",
+    });
+
+    it("keeps a call from the same circle to its title, since the record holds ids only", () => {
+      expect(
+        recordProjectionOf(
+          input({
+            details: call,
+            linked: { teamId: HOST_TEAM, sharedWithTeamIds: [] },
+            record,
+          }),
+        ),
+      ).toEqual({
+        kind: "call",
+        kindLabel: "call",
+        sourceLabel: "Reintersect",
+        title: "Pricing review",
+        facts: [],
+        text: null,
+        quotable: false,
+      });
+    });
+
+    it("withholds a call from another circle", () => {
+      expect(
+        recordProjectionOf(
+          input({
+            details: call,
+            linked: { teamId: "team-other", sharedWithTeamIds: [] },
+            record,
+          }),
+        ),
+      ).toMatchObject({ kind: "call", title: "Call", facts: [], text: null });
+    });
+
+    it("names an undecoded call record by its ref", () => {
+      expect(
+        recordProjectionOf(
+          input({
+            linked: { teamId: "team-other", sharedWithTeamIds: [] },
+            record: { ...record, externalRef: "reintersect:call:cm8call01" },
+          }),
+        ),
+      ).toMatchObject({ kind: "call", title: "Call" });
+    });
+  });
+
   it("projects a decision outcome and an agent chat summary", () => {
     const linked = { teamId: HOST_TEAM, sharedWithTeamIds: [] };
     const decision = decodeDetails({
@@ -432,5 +489,6 @@ describe("referenceKindOf and kindLabelOf", () => {
     expect(referenceKindOf(fixture("47-github-workflow"))).toBe("run");
     expect(referenceKindOf(fixture("49-granola-note"))).toBe("meeting_notes");
     expect(kindLabelOf("agent_chat")).toBe("agent chat");
+    expect(kindLabelOf("call")).toBe("call");
   });
 });

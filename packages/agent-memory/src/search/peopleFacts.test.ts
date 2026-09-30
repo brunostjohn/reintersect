@@ -11,6 +11,8 @@ import {
 } from "@reintersect/database";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect } from "effect";
+import { TOLD_COUNTERPART_TAG } from "#store/counterpartTags";
+import { CALL_NOTE_TAG } from "#store/rows";
 import { peopleFacts } from "./peopleFacts";
 
 const BRUNO: MemorySubject = {
@@ -43,9 +45,11 @@ interface SeedFactOptions {
   readonly aboutMemberId: string;
   readonly createdAt: string;
   readonly id: string;
+  readonly keptAt?: Date;
   readonly kind: MemoryKind;
   readonly personal?: boolean;
   readonly salience?: MemorySalience;
+  readonly tag?: string;
   readonly teamId?: string;
   readonly text: string;
 }
@@ -54,9 +58,11 @@ const seedFact = Effect.fn("peopleFacts.test.seedFact")(function* ({
   aboutMemberId,
   createdAt,
   id,
+  keptAt,
   kind,
   personal = false,
   salience = "useful",
+  tag,
   teamId = ALL_HANDS_TEAM_ID,
   text,
 }: SeedFactOptions) {
@@ -78,6 +84,8 @@ const seedFact = Effect.fn("peopleFacts.test.seedFact")(function* ({
       salience,
       aboutMemberId,
       contentHash: id,
+      keptAt: keptAt ?? null,
+      tag: tag ?? null,
       createdAt: new Date(createdAt),
       updatedAt: new Date(createdAt),
     },
@@ -127,6 +135,64 @@ const seedSharedFacts = Effect.gen(function* () {
 });
 
 describe("peopleFacts", () => {
+  it.effect(
+    "never lets a note left in a call push the person's own facts out",
+    () =>
+      Effect.gen(function* () {
+        yield* seedSharedFacts;
+        yield* seedFact({
+          aboutMemberId: BRUNO_MEMBER_ID,
+          createdAt: "2026-09-20T09:00:00.000Z",
+          id: "mem0peoplebrunocallnote1",
+          kind: "work_state",
+          salience: "core",
+          tag: CALL_NOTE_TAG,
+          text: "Note for Bruno from Fabia: the pricing page needs the new tiers",
+        });
+
+        const people = yield* peopleFacts({
+          memberIds: [BRUNO_MEMBER_ID],
+          scopes: [CIRCLE_SCOPE],
+          subject: BRUNO,
+        });
+
+        expect(people[0]?.facts.map(({ id }) => id)).toStrictEqual([
+          "mem0peoplebrunoprofile01",
+          "mem0peoplebrunoknow00001",
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "never lets what someone told a counterpart stand in for the person's own facts",
+    () =>
+      Effect.gen(function* () {
+        yield* seedSharedFacts;
+        yield* seedFact({
+          aboutMemberId: BRUNO_MEMBER_ID,
+          createdAt: "2026-09-20T09:00:00.000Z",
+          id: "mem0peoplebrunotoldcp001",
+          kind: "knowledge",
+          salience: "core",
+          tag: TOLD_COUNTERPART_TAG,
+          text: "We told Accel churn is 3% monthly",
+        });
+
+        const people = yield* peopleFacts({
+          memberIds: [BRUNO_MEMBER_ID],
+          scopes: [CIRCLE_SCOPE],
+          subject: BRUNO,
+        });
+
+        expect(people[0]?.facts.map(({ id }) => id)).toStrictEqual([
+          "mem0peoplebrunoprofile01",
+          "mem0peoplebrunoknow00001",
+        ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
   it.effect(
     "returns the two most salient shared facts per person, dropping people with nothing shared",
     () =>
@@ -188,6 +254,38 @@ describe("peopleFacts", () => {
         });
 
         expect(people[0]?.facts.map(({ id }) => id)).toContain("mem0peoplebrunoowns00001");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "leaves out a commitment the person already kept",
+    () =>
+      Effect.gen(function* () {
+        yield* seedFact({
+          aboutMemberId: BRUNO_MEMBER_ID,
+          createdAt: "2026-09-14T09:00:00.000Z",
+          id: "mem0peoplebrunokept00001",
+          keptAt: new Date("2026-09-15T09:00:00.000Z"),
+          kind: "commitment",
+          salience: "core",
+          text: "Bruno: Send the vendor contract.",
+        });
+        yield* seedFact({
+          aboutMemberId: BRUNO_MEMBER_ID,
+          createdAt: "2026-09-14T09:00:00.000Z",
+          id: "mem0peoplebrunoopen00001",
+          kind: "commitment",
+          text: "Bruno: Book the offsite venue.",
+        });
+
+        const people = yield* peopleFacts({
+          memberIds: [BRUNO_MEMBER_ID],
+          scopes: [CIRCLE_SCOPE],
+          subject: BRUNO,
+        });
+
+        expect(people[0]?.facts.map(({ id }) => id)).toStrictEqual(["mem0peoplebrunoopen00001"]);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 60_000 },
   );

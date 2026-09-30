@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import { BackgroundJobsTest } from "@reintersect/background-jobs/test";
 import {
   BRUNO_MEMBER_ID,
@@ -11,6 +12,7 @@ import { PosthogTest } from "@reintersect/effect/test";
 import { Effect, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
 import { memberServerMutators } from "#mutations/server/member";
+import { seedCall } from "#routes/calls/callTestFixtures";
 
 const PAST_DISMISSED_AT = 1_753_996_800_000;
 const ONE_DAY_MS = 86_400_000;
@@ -59,6 +61,68 @@ describe("[zero.server] member.updateProfile", () => {
             },
           },
         });
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "refreshes the shared recaps the renamed user took part in, not for a subtitle",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const backgroundJobs = yield* BackgroundJobsTest;
+
+        const sharedCallId = createId();
+        const otherCallId = createId();
+        const ctx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+
+        yield* Effect.forEach([sharedCallId, otherCallId], (callId) =>
+          seedCall({ callId, status: "ended" }),
+        );
+        yield* db.call.update({
+          where: { id: sharedCallId },
+          data: { recapShareToken: createId() },
+        });
+        yield* db.callParticipant.createMany({
+          data: [
+            {
+              callId: sharedCallId,
+              kind: "member",
+              identity: `member:${BRUNO_MEMBER_ID}`,
+              memberId: BRUNO_MEMBER_ID,
+            },
+            {
+              callId: otherCallId,
+              kind: "member",
+              identity: `member:${FABIA_MEMBER_ID}`,
+              memberId: FABIA_MEMBER_ID,
+            },
+          ],
+        });
+
+        const revalidations = Effect.map(backgroundJobs.getScheduledJobs, (scheduled) =>
+          scheduled.filter(({ jobId }) => jobId === "revalidate-public-recaps"),
+        );
+
+        yield* runMutator(memberServerMutators.updateProfile, {
+          args: { subtitle: "Founder" },
+          ctx,
+        });
+
+        const afterSubtitle = yield* revalidations;
+
+        yield* runMutator(memberServerMutators.updateProfile, {
+          args: { firstName: "Ada" },
+          ctx,
+        });
+
+        expect(afterSubtitle).toEqual([]);
+        expect(yield* revalidations).toEqual([
+          expect.objectContaining({ payload: { callIds: [sharedCallId] } }),
+        ]);
       },
       Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createServerTestLayer({ seed: true })),

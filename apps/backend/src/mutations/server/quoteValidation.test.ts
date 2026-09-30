@@ -142,7 +142,7 @@ describe("quoteValidation.validate", () => {
     "counts zero quotes in plain content",
     Effect.fn(
       function* () {
-        const count = yield* validateWithPrisma({ content: SOURCE_BODY, ctx: BRUNO_CTX });
+        const { count } = yield* validateWithPrisma({ content: SOURCE_BODY, ctx: BRUNO_CTX });
 
         expect(count).toBe(0);
       },
@@ -157,7 +157,7 @@ describe("quoteValidation.validate", () => {
       function* () {
         yield* seedSourceBody();
 
-        const count = yield* validateWithPrisma({
+        const { count } = yield* validateWithPrisma({
           content: quotingDocument({ kind: "post", id: testPostId(0) }, "  Brown   FOX "),
           ctx: BRUNO_CTX,
         });
@@ -244,7 +244,7 @@ describe("quoteValidation.validate", () => {
           },
         });
 
-        const count = yield* validateWithPrisma({
+        const { count } = yield* validateWithPrisma({
           content: quotingDocument({ kind: "reply", id: reply.id }, "brown fox"),
           ctx: BRUNO_CTX,
         });
@@ -289,7 +289,7 @@ describe("quoteValidation.validate", () => {
       function* () {
         const fileUploadId = yield* seedTranscribedVideo(testPostId(0));
 
-        const count = yield* validateVideoQuotes({
+        const { count } = yield* validateVideoQuotes({
           content: videoQuotingDocument(
             fileUploadId,
             "  we lose MOST people on the second screen. ",
@@ -346,7 +346,7 @@ describe("quoteValidation.validate", () => {
       function* () {
         const content = videoQuotingDocument(createId(), CUE_TEXT);
 
-        const count = yield* validateWithPrisma({
+        const { count } = yield* validateWithPrisma({
           content,
           ctx: BRUNO_CTX,
           storedContent: content,

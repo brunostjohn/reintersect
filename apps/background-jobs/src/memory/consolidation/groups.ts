@@ -1,6 +1,13 @@
 import type { Prisma } from "@reintersect/database";
 import type { ConsolidationCandidateGroup } from "#memory/consolidation/types";
-import { duplicateGroups, parseScopeKey, scopeKey } from "@reintersect/agent-memory";
+import {
+  CALL_NOTE_TAG,
+  COUNTERPART_TAGS,
+  duplicateGroups,
+  parseScopeKey,
+  scopeKey,
+  withoutMemoryTags,
+} from "@reintersect/agent-memory";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
 import { Array, Effect, pipe } from "effect";
 
@@ -9,6 +16,8 @@ export const MEMORY_CONSOLIDATION_MAX_GROUPS = 200;
 const MEMORY_CONSOLIDATION_SCOPE_ROW_LIMIT = 2000;
 
 const MEMORY_CONSOLIDATION_JACCARD = 0.5;
+
+const UNMERGEABLE_TAGS_WHERE = withoutMemoryTags([CALL_NOTE_TAG, ...COUNTERPART_TAGS]);
 
 export interface GatherConsolidationGroupsOptions {
   readonly maxGroups: number;
@@ -63,6 +72,7 @@ export const gatherConsolidationGroups = Effect.fn("memory.consolidation.groups"
                 organizationId,
                 scopeKey: scopeKey(scope),
                 ...AGENT_MEMORY_CURRENT_WHERE,
+                ...UNMERGEABLE_TAGS_WHERE,
               },
             })
             .pipe(

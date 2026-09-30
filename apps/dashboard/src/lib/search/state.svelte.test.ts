@@ -117,6 +117,7 @@ describe("pure helpers", () => {
 
   it("maps palette categories to analytics filters", () => {
     expect(searchFilterOf("agentChats")).toBe("agent_chats");
+    expect(searchFilterOf("calls")).toBe("calls");
     expect(searchFilterOf("decisions")).toBe("decisions");
     expect(askRow("  why  ")).toMatchObject({ key: "askAgent:ask", title: "why" });
   });

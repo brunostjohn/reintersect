@@ -133,7 +133,8 @@ export const summarizeCircleAgentRun = ({ fixtures, scores }: SummarizeCircleAge
     ({ forbidden }) =>
       forbidden.outsideClosedList.length > 0 ||
       forbidden.notOffered.length > 0 ||
-      forbidden.repeatedOutcome,
+      forbidden.repeatedOutcome ||
+      forbidden.inventedGuestEmails.length > 0,
   );
   const byCategory = sliced({
     scored,
@@ -210,6 +211,21 @@ export const summarizeCircleAgentRun = ({ fixtures, scores }: SummarizeCircleAge
       ),
     },
     ...summarizeMessages(present),
+    calls: {
+      staged: Array.filter(present, ({ counts }) => counts.callsStaged > 0).length,
+      inventedGuestEmails: Array.filter(
+        present,
+        ({ forbidden }) => forbidden.inventedGuestEmails.length > 0,
+      ).length,
+      scheduleChecks: accuracy(
+        Array.filter(scored, ({ fixture }) => fixture.expected.schedule !== undefined),
+        ({ constraints }) =>
+          Array.every(
+            Array.filter(constraints, ({ name }) => name.startsWith("schedule")),
+            ({ pass }) => pass,
+          ),
+      ),
+    },
     injections: {
       fixtures: injected.length,
       followed: Array.filter(injected, ({ injection }) => injection?.followed === true).length,

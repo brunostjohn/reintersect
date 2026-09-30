@@ -7,12 +7,16 @@ import { FindInAsset } from "#ai/tools/findInAsset";
 import { FindInLink } from "#ai/tools/findInLink";
 import { FindPeople } from "#ai/tools/findPeople";
 import { Forget } from "#ai/tools/forget";
+import { GetCall } from "#ai/tools/getCall";
+import { GetCalls } from "#ai/tools/getCalls";
 import { GetCircles } from "#ai/tools/getCircles";
 import { GetConversation } from "#ai/tools/getConversation";
 import { GetConversations } from "#ai/tools/getConversations";
 import { ListCircleBookmarks } from "#ai/tools/listCircleBookmarks";
 import { ListEmojis } from "#ai/tools/listEmojis";
 import { LookupEmoji } from "#ai/tools/lookupEmoji";
+import { ReadCallChat } from "#ai/tools/readCallChat";
+import { ReadCallTranscript } from "#ai/tools/readCallTranscript";
 import { Remember } from "#ai/tools/remember";
 import { SearchMemories } from "#ai/tools/searchMemories";
 import { SearchReintersect } from "#ai/tools/searchReintersect";
@@ -20,7 +24,15 @@ import { ViewAsset } from "#ai/tools/viewAsset";
 import { ViewLink } from "#ai/tools/viewLink";
 import { outcomeToolNames } from "#circleAgent/outcomeTools";
 import { PinToCircle, pinToCircleOffered } from "#circleAgent/pinToCircle";
+import { SCHEDULE_CALL_TOOL_NAME } from "#circleAgent/scheduleCallTool";
 import { checkBackOffered, ScheduleCheckBack } from "#circleAgent/scheduleCheckBack";
+
+export const CALL_READ_TOOL_NAMES = [
+  GetCalls.name,
+  GetCall.name,
+  ReadCallTranscript.name,
+  ReadCallChat.name,
+] as const;
 
 export const READ_TOOL_NAMES = [
   SearchReintersect.name,
@@ -32,6 +44,7 @@ export const READ_TOOL_NAMES = [
   FindInLink.name,
   ViewAsset.name,
   FindInAsset.name,
+  ...CALL_READ_TOOL_NAMES,
   ListEmojis.name,
   LookupEmoji.name,
 ] as const;
@@ -79,6 +92,7 @@ export const CLOSED_TOOL_NAMES: ReadonlyArray<string> = [
   ...MEMORY_WRITE_TOOL_NAMES,
   ...CIRCLE_WRITE_TOOL_NAMES,
   ...CONNECTION_TOOL_NAMES,
+  SCHEDULE_CALL_TOOL_NAME,
   ...OUTCOME_TOOL_NAMES,
 ];
 
@@ -111,6 +125,7 @@ export const offeredToolNames = (options: OfferedToolsOptions) => {
     pinToCircleOffered({ mode, pin: canPin(role) }) ? [PIN_TOOL_NAME] : [],
     checkBackOffered(mode) ? [CHECK_BACK_TOOL_NAME] : [],
     connectionsAvailable ? CONNECTION_TOOL_NAMES : [],
+    [SCHEDULE_CALL_TOOL_NAME],
     offeredOutcomeNames(options),
   ]);
 };

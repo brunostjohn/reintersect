@@ -80,6 +80,7 @@ export class TiptapController {
             onModSend: config.onModSend,
             disableDefaultExtensions: config.disableDefaultExtensions ?? false,
             allowUploads: config.allowUploads ?? true,
+            mentions: config.mentions ?? true,
             slashCommands: config.slashCommands,
           },
         }),

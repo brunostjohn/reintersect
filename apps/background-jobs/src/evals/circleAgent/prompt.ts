@@ -63,7 +63,7 @@ export const circleAgentEvalPrompt = Effect.fn("evals.circleAgent.prompt")(funct
       userId: "user-eval",
       orgId: "org-eval",
       name: input.member,
-      timeZone: EVAL_TIME_ZONE,
+      timeZone: input.timeZone ?? EVAL_TIME_ZONE,
     },
     conversation: {
       postId: EVAL_POST_ID,
@@ -122,7 +122,7 @@ export const circleAgentEvalPrompt = Effect.fn("evals.circleAgent.prompt")(funct
       replyId: EVAL_AGENT_REPLY_ID,
       threadRootId: input.thread === null ? Option.getOrNull(sourceReplyId) : EVAL_THREAD_ROOT_ID,
     },
-    asOf: new Date(EVAL_NOW),
+    asOf: new Date(input.now ?? EVAL_NOW),
   } satisfies CircleAgentContext;
 
   return {

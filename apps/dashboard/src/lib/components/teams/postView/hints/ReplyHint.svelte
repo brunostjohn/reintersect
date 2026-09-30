@@ -24,6 +24,8 @@
   import { analytics } from "$lib/analytics";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { useMemoryExtrasFeature } from "$lib/hooks";
+  import { isCallSource } from "$lib/memory/callSource";
+  import MemorySourceMeta from "$lib/memory/MemorySourceMeta.svelte";
   import { useDismissedReplyHints } from "./dismissedReplyHints.svelte";
 
   interface Props {
@@ -79,6 +81,8 @@
 
 {#snippet citationBody(citation: PostReplyHintCitation, linked: boolean)}
   {@const meta = citation.kind === "memory" ? citation.sourceLabel : m.common_labels_decision()}
+  {@const fromCall =
+    citation.kind === "memory" && isCallSource({ permalink: citation.permalink, sourceKind: null })}
   <span class="min-w-0 flex-1">
     <span
       class={cn(
@@ -88,7 +92,9 @@
     >
       {citation.kind === "memory" ? citation.text : citation.title}
     </span>
-    {#if meta}
+    {#if fromCall && meta}
+      <MemorySourceMeta kind="call" label={meta} class="mt-0.5 flex" />
+    {:else if meta}
       <span class="mt-0.5 block text-[11px] text-foreground/70">{meta}</span>
     {/if}
   </span>

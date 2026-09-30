@@ -13,6 +13,8 @@
     readonly createdAt: number;
     readonly isRead?: boolean;
     readonly relevance?: number | null;
+    readonly workflow?: string;
+    readonly data?: Record<string, unknown>;
     readonly richSubject?: unknown;
     readonly richBody?: unknown;
   }
@@ -24,6 +26,8 @@
     createdAt,
     isRead = false,
     relevance = null,
+    workflow = "new-circle-post",
+    data = { circleName: "Design systems", postId: "post-story" },
     richSubject = null,
     richBody = null,
   }: StoryNotificationInput) =>
@@ -54,8 +58,8 @@
       deleteKeys: [],
       readKeys: [],
       redirectUrl: null,
-      notificationType: "new-circle-post",
-      data: { workflow: "new-circle-post", circleName: "Design systems", postId: "post-story" },
+      notificationType: workflow,
+      data: { workflow, ...data },
       activeEpisodeGroupId: null,
     }) as unknown as StoryNotificationRow;
 </script>

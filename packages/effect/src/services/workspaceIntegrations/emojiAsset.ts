@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { REINTERSECT_EMOJI_IMAGE_PATH } from "#schema/integrations";
-import { rootSubdomainFor } from "#utils/appUrl";
+import { rootSubdomainFor } from "#utils/rootSubdomain";
 
 const PRODUCTION_STAGE = "production";
 

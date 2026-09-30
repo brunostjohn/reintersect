@@ -11,10 +11,10 @@ Every Git worktree owns an isolated, reusable local stack. Run `pnpm stack start
 you are changing. The root `pnpm dev` command is an alias. The stack controller leases a
 machine-wide port block, starts namespaced Postgres,
 Redis, Meilisearch, Zero, and Toxiproxy containers, applies the current schema and deterministic
-seed, registers stack-specific HTTPS routes, then runs the dashboard, backend, and worker on the
-host in a detached, worktree-owned tmux session. The command waits for readiness, prints every
-safe endpoint and log command, then returns to the shell. Watcher exit leaves infrastructure and
-the retained tmux pane available for diagnosis.
+seed, registers stack-specific HTTPS routes, then runs the dashboard, backend, worker, and public
+share app on the host in a detached, worktree-owned tmux session. The command waits for readiness,
+prints every safe endpoint and log command, then returns to the shell. Watcher exit leaves
+infrastructure and the retained tmux pane available for diagnosis.
 
 ```sh
 pnpm stack status --json
@@ -43,8 +43,16 @@ watcher clears only its supervisor state and leaves the prepared infrastructure 
 `pnpm stack exec -- <command>` for diagnostics and other non-schema commands that must inherit the
 current stack environment. Use `pnpm stack sync` for schema changes so the controller stops Zero
 first; it automatically supplies Prisma's local-data acceptance flag. Add `--dry-run` to preview.
-The optional profiles are `connect`, `landing`, `desktop`,
-`mobile`, and `observability`.
+The optional profiles are `connect`, `landing`, `memo`, `previews`,
+`desktop`, `mobile`, and `observability`.
+
+The public share app (`apps/shared`, `shared.reintersect.com` in production) is not a profile: every
+stack runs it. It listens on the leased `STACK_SHARED_PORT` and is served at
+`https://shared.<slug>.reintersect.local:1355`, which the controller publishes as `STACK_SHARED_URL`.
+Nothing else is configured: the worker's `shareUrl` reads `STACK_SHARED_URL`, and the dashboard
+derives `shared.<slug>` from its own Portless host, so a recap link copied from a local stack opens
+the local share app at `/call/<token>`. The share app calls the backend through its Vite proxy at
+`/__api`. See [Share app](/apps/shared#local-development).
 
 `pnpm stack reset --snapshot <name|path>` recreates the stack from an exported production workspace
 instead of the fixture seed, then rebuilds Meilisearch locally in the foreground. The export, its
@@ -132,6 +140,7 @@ https://dashboard.feature-auth-a1b2c3.reintersect.local:1355
 https://api.feature-auth-a1b2c3.reintersect.local:1355
 https://zero.feature-auth-a1b2c3.reintersect.local:1355
 https://search.feature-auth-a1b2c3.reintersect.local:1355
+https://shared.feature-auth-a1b2c3.reintersect.local:1355
 ```
 
 Better Auth cookies are scoped to `<slug>.reintersect.local`, and the backend accepts only the
@@ -161,7 +170,8 @@ summary has this shape:
       "dashboard": "https://dashboard.feature-auth-a1b2c3.reintersect.local:1355",
       "api": "https://api.feature-auth-a1b2c3.reintersect.local:1355",
       "zero": "https://zero.feature-auth-a1b2c3.reintersect.local:1355",
-      "search": "https://search.feature-auth-a1b2c3.reintersect.local:1355"
+      "search": "https://search.feature-auth-a1b2c3.reintersect.local:1355",
+      "shared": "https://shared.feature-auth-a1b2c3.reintersect.local:1355"
     },
     "local": {
       "backend": "http://127.0.0.1:20200",
@@ -173,6 +183,7 @@ summary has this shape:
       "mobile": null,
       "postgres": "127.0.0.1:20210",
       "redis": "redis://127.0.0.1:20211",
+      "shared": "http://127.0.0.1:20209",
       "toxiproxy": "http://127.0.0.1:20214",
       "worker": "http://127.0.0.1:20201",
       "zero": "http://127.0.0.1:20213"

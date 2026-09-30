@@ -1,6 +1,6 @@
 import { createServer } from "node:net";
 import { Array, Console, Effect, Order } from "effect";
-import { memoPort, previewPort } from "#identity";
+import { memoPort, previewPort, sharedPort } from "#identity";
 import { terminateProcess } from "#managed-process";
 import { readCommand } from "#process";
 import { type StackPorts, StackPortUnavailableError } from "#types";
@@ -49,9 +49,11 @@ export const stackPortList = (ports: StackPorts) => [
   ...Object.values(ports.dev),
   memoPort(ports.dev),
   previewPort(ports.dev),
+  sharedPort(ports.dev),
   ...Object.values(ports.e2e),
   memoPort(ports.e2e),
   previewPort(ports.e2e),
+  sharedPort(ports.e2e),
 ];
 
 export const validatePorts = Effect.fn("devStack.validatePorts")((ports: ReadonlyArray<number>) =>

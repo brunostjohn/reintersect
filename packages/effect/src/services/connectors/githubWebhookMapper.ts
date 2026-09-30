@@ -2,7 +2,7 @@ import type { ConnectorMemoryEvent } from "#schema/connectorEvents";
 import { Option, Schema } from "effect";
 import { githubPullRequestRef } from "#schema/connectorEvents";
 import { extractReintersectLinks } from "#schema/reintersectLinks";
-import { appUrl } from "#utils/appUrl";
+import { appUrl, shareUrl } from "#utils/appUrl";
 import { connectorAuthor, optionalField } from "./authors";
 import { connectorBodyLinks, connectorComment } from "./comments";
 
@@ -168,6 +168,7 @@ const pullRequestEvent = ({
   updatedAt: pullRequest.updated_at,
   reintersectLinks: extractReintersectLinks({
     origin: appUrl,
+    shareOrigin: shareUrl,
     texts: [pullRequest.body ?? "", reviewBody ?? ""],
   }),
   bodyLinks: connectorBodyLinks([pullRequest.body ?? ""]),
@@ -198,7 +199,11 @@ const pullRequestCommentEvent = ({
   ({
     ...pullRequestEvent({ action: "commented", eventId, pullRequest, repository }),
     comments: [githubIssueComment(comment)],
-    reintersectLinks: extractReintersectLinks({ origin: appUrl, texts: [comment.body] }),
+    reintersectLinks: extractReintersectLinks({
+      origin: appUrl,
+      shareOrigin: shareUrl,
+      texts: [comment.body],
+    }),
     bodyLinks: [],
   }) satisfies ConnectorMemoryEvent;
 

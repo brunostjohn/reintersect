@@ -11,7 +11,11 @@ import { scheduleActivation } from "#marketing/scheduling";
 import { invalidateMeilisearchTokens } from "#meilisearchTokens";
 import { clampCreatedAt } from "#mutations/server/createdAt";
 import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
-import { scheduleCircleAccessRevoked, teamDeleteSideEffects } from "#mutations/server/team.utils";
+import {
+  publicTeamCallIds,
+  scheduleCircleAccessRevoked,
+  teamDeleteSideEffects,
+} from "#mutations/server/team.utils";
 import { defineServerEffectMutator } from "#zero/effect/server";
 
 export const teamMemberServerMutators = {
@@ -229,6 +233,7 @@ export const teamMemberServerMutators = {
       const teamBefore = yield* tx
         .run(builder.team.where("id", "=", teamId).one())
         .pipe(Effect.map(Option.fromNullable));
+      const publicCallIds = yield* publicTeamCallIds(teamId);
 
       yield* teamMemberClientMutators.leave.effect({ args: { teamId }, ctx });
 
@@ -250,6 +255,7 @@ export const teamMemberServerMutators = {
             teamId: teamData.id,
             userId: ctx.userId,
             orgId: ctx.orgId,
+            publicCallIds,
           });
         } else {
           yield* scheduleCircleAccessRevoked({ teamId: teamData.id, memberId: ctx.memberId });

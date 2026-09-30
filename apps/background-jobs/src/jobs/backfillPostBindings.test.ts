@@ -92,6 +92,7 @@ const testLayer = Layer.mergeAll(
     scheduleMemorySync: () => Effect.void,
     scheduleAssetSync: () => Effect.void,
     scheduleLinkSync: () => Effect.void,
+    scheduleCallTranscriptSync: () => Effect.void,
   }),
 );
 

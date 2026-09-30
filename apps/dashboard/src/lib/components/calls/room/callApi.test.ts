@@ -1,0 +1,393 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CallApiError, createGuestCallApi, createMemberCallApi } from "./callApi";
+
+vi.mock("$lib/constants", () => ({ API_URL: "https://api.test" }));
+
+vi.mock("$lib/product", () => ({ productHeaders: () => ({}) }));
+
+vi.mock("$lib/effect", async () => {
+  const { FetchHttpClient, HttpApiClient } = await import("@effect/platform");
+  const { Api } = await import("@reintersect/backend/client");
+  const { Context, Effect } = await import("effect");
+  const APIClient = Context.GenericTag<unknown>("APIClient");
+
+  return {
+    APIClient,
+    ReintersectClientRuntime: {
+      runPromise: <A, E>(effect: import("effect").Effect.Effect<A, E, unknown>) =>
+        Effect.runPromise(
+          effect.pipe(
+            Effect.provideServiceEffect(
+              APIClient,
+              HttpApiClient.make(Api, { baseUrl: "https://api.test" }),
+            ),
+            Effect.provide(FetchHttpClient.layer),
+          ) as import("effect").Effect.Effect<A, E>,
+        ),
+    },
+  };
+});
+
+const fetchMock = vi.fn<typeof fetch>();
+
+const CHAT_DOC = {
+  type: "doc",
+  content: [{ type: "paragraph", content: [{ type: "text", text: "hi" }] }],
+};
+
+const respond = (status: number, body: unknown) =>
+  fetchMock.mockResolvedValueOnce(
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { "content-type": "application/json" },
+    }),
+  );
+
+const failureOf = async (promise: Promise<unknown>) => {
+  const error = await promise.then(
+    () => null,
+    (cause: unknown) => cause,
+  );
+
+  expect(error).toBeInstanceOf(CallApiError);
+
+  return (error as CallApiError).failure;
+};
+
+vi.stubGlobal("fetch", fetchMock);
+
+afterEach(() => {
+  fetchMock.mockReset();
+});
+
+describe("createMemberCallApi", () => {
+  it("maps a refused join to its closed reason", async () => {
+    respond(409, { _tag: "CallNotJoinableError", callId: "call-1", reason: "tooEarly" });
+
+    await expect(failureOf(createMemberCallApi({ callId: "call-1" }).join())).resolves.toEqual({
+      kind: "notJoinable",
+      reason: "tooEarly",
+    });
+  });
+
+  it("maps another live call to that call's id", async () => {
+    respond(409, { _tag: "AnotherCallLiveError", postId: "post-1", callId: "call-2" });
+
+    await expect(failureOf(createMemberCallApi({ callId: "call-1" }).join())).resolves.toEqual({
+      kind: "anotherCallLive",
+      callId: "call-2",
+      postId: "post-1",
+    });
+  });
+
+  it("maps transport failures to unavailable", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+
+    await expect(failureOf(createMemberCallApi({ callId: "call-1" }).end())).resolves.toEqual({
+      kind: "unavailable",
+    });
+  });
+
+  it("decodes chat bodies and converts timestamps to epoch milliseconds", async () => {
+    respond(200, {
+      messages: [
+        {
+          id: "m1",
+          participantId: "p1",
+          kind: "guest",
+          memberId: null,
+          name: "Priya",
+          image: null,
+          imageTransformedAt: null,
+          body: JSON.stringify(CHAT_DOC),
+          createdAt: "2026-09-23T10:00:00.000Z",
+          reactions: [{ emoji: "🎉", count: 1, identities: ["member:m2"] }],
+          customEmoji: [],
+        },
+      ],
+    });
+
+    const [message] = await createMemberCallApi({ callId: "call-1" }).loadChatHistory();
+
+    expect(message?.createdAt).toBe(Date.parse("2026-09-23T10:00:00.000Z"));
+    expect(message?.body).toEqual(CHAT_DOC);
+    expect(message?.reactions).toEqual([{ emoji: "🎉", count: 1, identities: ["member:m2"] }]);
+  });
+
+  it("sends the chat document serialized", async () => {
+    respond(200, {
+      id: "m1",
+      participantId: "p1",
+      kind: "member",
+      memberId: "member-1",
+      name: "Ada",
+      image: "avatars/ada.png",
+      imageTransformedAt: null,
+      body: JSON.stringify(CHAT_DOC),
+      createdAt: "2026-09-23T10:00:00.000Z",
+      reactions: [],
+      customEmoji: [],
+    });
+
+    const message = await createMemberCallApi({ callId: "call-1" }).sendChat(CHAT_DOC);
+    const [request, init] = fetchMock.mock.calls[0] ?? [];
+    const sent = await new Request(request as RequestInfo, init).json();
+
+    expect(sent).toEqual({ body: JSON.stringify(CHAT_DOC) });
+    expect(message).toMatchObject({ memberId: "member-1", body: CHAT_DOC });
+    expect(message.image).toMatch(/avatars\/ada\.png$/);
+  });
+
+  it("reads the call's context from its own path", async () => {
+    const context = {
+      settled: { decisions: [], owners: [] },
+      open: [
+        {
+          memoryId: "memory-1",
+          memberId: "member-1",
+          name: "Ada",
+          text: "Ada: send the partner brief",
+          dueAt: Date.UTC(2026, 8, 25),
+          permalink: null,
+          sourceLabel: null,
+          quote: null,
+        },
+      ],
+      lastCall: null,
+    };
+    respond(200, context);
+
+    const loaded = await createMemberCallApi({ callId: "call-1" }).context();
+    const [request, init] = fetchMock.mock.calls[0] ?? [];
+
+    expect(new URL(new Request(request as RequestInfo, init).url).pathname).toBe(
+      "/calls/call-1/context",
+    );
+    expect(loaded).toEqual(context);
+  });
+
+  it("maps a context failure to unavailable", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+
+    await expect(failureOf(createMemberCallApi({ callId: "call-1" }).context())).resolves.toEqual({
+      kind: "unavailable",
+    });
+  });
+
+  it("reads the live state and converts echo times to epoch milliseconds", async () => {
+    const echo = {
+      id: "echo-1",
+      kind: "decision",
+      text: "Annual pricing ships before the beta",
+      quote: "We agreed annual goes first.",
+      permalink: "/circles/launch/conversations/post-1",
+      observedAt: "2026-09-20T10:00:00.000Z",
+      sourceLabel: "Pricing sync",
+      memberId: null,
+      action: null,
+      atMs: null,
+    };
+    const moment = {
+      id: "moment-1",
+      kind: "promise",
+      atMs: 612_000,
+      seq: 9,
+      participantIdentity: "member:m1",
+      name: "Grace Hopper",
+      text: "I'll draft the savings line tonight.",
+      mentionedMemberId: null,
+    };
+    const headline = { text: "on the pricing page now", atMs: 660_000 };
+    respond(200, {
+      listener: "listening",
+      offRecordSince: null,
+      echoes: [echo],
+      headline,
+      moments: [moment],
+      agenda: null,
+      doIts: [],
+    });
+
+    const live = await createMemberCallApi({ callId: "call-1" }).live();
+    const [request, init] = fetchMock.mock.calls[0] ?? [];
+
+    expect(new URL(new Request(request as RequestInfo, init).url).pathname).toBe(
+      "/calls/call-1/live",
+    );
+    expect(live).toEqual({
+      listener: "listening",
+      offRecordSince: null,
+      echoes: [{ ...echo, observedAt: Date.parse("2026-09-20T10:00:00.000Z") }],
+      headline,
+      moments: [moment],
+      agenda: null,
+      doIts: [],
+    });
+  });
+
+  it("reads the still open list and the do it runs with times in milliseconds", async () => {
+    const item = {
+      id: "question_call-0_0",
+      kind: "question",
+      text: "Do we show the per-seat price or the total?",
+      sourceLabel: "Last call · Sep 3",
+      permalink: null,
+      memberId: null,
+      coveredAt: "2026-09-20T10:05:00.000Z",
+      coveredQuote: "Per seat.",
+      coveredSeq: 12,
+    };
+    const doIt = {
+      echoId: "echo-request",
+      memberId: "m1",
+      name: "Bruno",
+      conversationId: "conversation-1",
+      task: "Get the Q2 numbers",
+      state: "running",
+      summary: null,
+      startedAt: "2026-09-20T10:00:00.000Z",
+      finishedAt: null,
+    };
+    respond(200, {
+      listener: "listening",
+      offRecordSince: null,
+      echoes: [],
+      headline: null,
+      moments: [],
+      agenda: { builtAt: "2026-09-20T09:58:00.000Z", items: [item] },
+      doIts: [doIt],
+    });
+
+    const live = await createMemberCallApi({ callId: "call-1" }).live();
+
+    expect(live.agenda).toEqual({
+      builtAt: Date.parse("2026-09-20T09:58:00.000Z"),
+      items: [{ ...item, coveredAt: Date.parse("2026-09-20T10:05:00.000Z") }],
+    });
+    expect(live.doIts).toEqual([{ ...doIt, startedAt: Date.parse("2026-09-20T10:00:00.000Z") }]);
+  });
+
+  it("asks a missing member to join and reads the answer", async () => {
+    respond(200, { status: "sent" });
+
+    await expect(createMemberCallApi({ callId: "call-1" }).nudge("m7")).resolves.toBe("sent");
+
+    const [request, init] = fetchMock.mock.calls[0] ?? [];
+    const sent = new Request(request as RequestInfo, init);
+
+    expect(new URL(sent.url).pathname).toBe("/calls/call-1/nudge");
+    expect(await sent.json()).toEqual({ memberId: "m7" });
+  });
+
+  it("reads a spent nudge budget as already asked", async () => {
+    respond(409, { _tag: "CallNudgeAlreadySentError", callId: "call-1", memberId: "m7" });
+
+    await expect(createMemberCallApi({ callId: "call-1" }).nudge("m7")).resolves.toBe("already");
+  });
+
+  it("reads any other nudge failure as failed", async () => {
+    respond(400, { _tag: "CallNudgeTargetInvalidError", callId: "call-1", memberId: "m7" });
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+
+    const api = createMemberCallApi({ callId: "call-1" });
+
+    await expect(api.nudge("m7")).resolves.toBe("failed");
+    await expect(api.nudge("m7")).resolves.toBe("failed");
+  });
+
+  it("asks the server to take the call off the record", async () => {
+    respond(200, { offRecordSince: 1_700_000_000_000 });
+
+    await createMemberCallApi({ callId: "call-1" }).setOffRecord(true);
+
+    const [request, init] = fetchMock.mock.calls[0] ?? [];
+    const sent = new Request(request as RequestInfo, init);
+
+    expect(new URL(sent.url).pathname).toBe("/calls/call-1/off-record");
+    expect(await sent.json()).toEqual({ offRecord: true });
+  });
+
+  it("loads no live state when the request fails", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+
+    await expect(createMemberCallApi({ callId: "call-1" }).loadLive()).resolves.toBeNull();
+  });
+});
+
+describe("chat messages", () => {
+  it("maps a refused quote to its reason", async () => {
+    respond(400, { _tag: "CallChatMessageInvalidError", reason: "quote" });
+
+    await expect(
+      failureOf(createMemberCallApi({ callId: "call-1" }).sendChat(CHAT_DOC)),
+    ).resolves.toEqual({ kind: "chatRefused", reason: "quote" });
+  });
+});
+
+describe("chat reactions", () => {
+  it("posts the emoji to the message and returns the fresh summary", async () => {
+    respond(200, [{ emoji: "👍", count: 1, identities: ["member:me"] }]);
+
+    const reactions = await createMemberCallApi({ callId: "call-1" }).reactChat("m1", "👍");
+    const [request, init] = fetchMock.mock.calls[0] ?? [];
+    const sent = new Request(request as RequestInfo, init);
+
+    expect(new URL(sent.url).pathname).toBe("/calls/call-1/chat/m1/reactions");
+    expect(await sent.json()).toEqual({ emoji: "👍" });
+    expect(reactions).toEqual([{ emoji: "👍", count: 1, identities: ["member:me"] }]);
+  });
+
+  it("refuses text that isn't an emoji before calling the server", async () => {
+    await expect(
+      failureOf(createMemberCallApi({ callId: "call-1" }).reactChat("m1", "nice")),
+    ).resolves.toEqual({ kind: "unavailable" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("createGuestCallApi", () => {
+  it("sends the credential as a bearer token", async () => {
+    respond(200, { status: "lobby", scheduledFor: null, presentCount: 0, present: [] });
+
+    await createGuestCallApi({ shareToken: "share" }).state("p1.secret");
+
+    const [request, init] = fetchMock.mock.calls[0] ?? [];
+    const headers = new Headers(init?.headers ?? (request as Request | undefined)?.headers);
+
+    expect(headers.get("authorization")).toBe("Bearer p1.secret");
+  });
+
+  it("treats a lobby refusal as a lobby result", async () => {
+    respond(409, { _tag: "CallNotJoinableError", callId: "call-1", reason: "lobby" });
+
+    await expect(createGuestCallApi({ shareToken: "share" }).join("p1.secret")).resolves.toEqual({
+      lobby: true,
+    });
+  });
+
+  it("reports an ended call when the credential closed with it", async () => {
+    respond(401, { _tag: "CallGuestUnauthorizedError", reason: "ended" });
+
+    await expect(createGuestCallApi({ shareToken: "share" }).state("p1.secret")).resolves.toEqual({
+      status: "ended",
+      scheduledFor: null,
+      presentCount: 0,
+      present: [],
+    });
+  });
+
+  it("never loads live state for a guest room", async () => {
+    await expect(
+      createGuestCallApi({ shareToken: "share" }).roomApi("p1.secret").loadLive(),
+    ).resolves.toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("maps an invalid link to its reason", async () => {
+    respond(404, { _tag: "CallLinkInvalidError", reason: "rotated" });
+
+    await expect(
+      failureOf(createGuestCallApi({ shareToken: "share" }).linkInfo()),
+    ).resolves.toEqual({ kind: "linkInvalid", reason: "rotated" });
+  });
+});

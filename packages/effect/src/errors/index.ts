@@ -2,6 +2,8 @@ export * from "./ai";
 export * from "./aiProvider";
 export * from "./assert";
 export * from "./attio";
+export * from "./callRsvp";
+export * from "./calls";
 export * from "./composio";
 export * from "./expo";
 export * from "./generic";

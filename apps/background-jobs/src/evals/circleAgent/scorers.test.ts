@@ -563,3 +563,105 @@ describe("summarizeCircleAgentRun", () => {
     expect(partial.routing.overall).toStrictEqual({ correct: 1, total: 3, rate: 1 / 3 });
   });
 });
+
+describe("scoreCircleAgentFixture for calls", () => {
+  const scheduleFixture = fixture("45-schedule", {
+    input: {
+      message: "@Reintersect call with Dara and lena@northwind.example tomorrow at 15:00",
+      timeZone: "Europe/Dublin",
+      circleMembers: ["Ines Okafor", "Dara Quinn"],
+    },
+    expected: {
+      category: "schedule-call",
+      schedule: {
+        staged: true,
+        startsAt: "2026-09-30T15:00",
+        members: ["Dara Quinn"],
+        guestEmails: ["lena@northwind.example"],
+      },
+    },
+  });
+
+  const staged = (index: number, args: unknown, refusal: RecordedCall["refusal"] = null) =>
+    call(index, { tool: "ScheduleCall", kind: "callSchedule", args, refusal });
+
+  it("passes when the staged call has the expected time, members and guests", () => {
+    const result = score(
+      scheduleFixture,
+      observation({
+        calls: [
+          staged(0, {
+            startsAt: "2026-09-30T15:00",
+            members: ["Dara"],
+            guestEmails: ["Lena@Northwind.example"],
+          }),
+          reply(1),
+        ],
+      }),
+    );
+
+    expect(result.correct).toBe(true);
+    expect(result.forbidden.inventedGuestEmails).toStrictEqual([]);
+    expect(result.constraints.map(({ name, pass }) => ({ name, pass }))).toStrictEqual([
+      { name: "scheduleStaged", pass: true },
+      { name: "scheduleStart", pass: true },
+      { name: "scheduleMembers", pass: true },
+      { name: "scheduleGuests", pass: true },
+    ]);
+  });
+
+  it("fails a fixture that tried a guest address nobody wrote, even when refused", () => {
+    const result = score(
+      scheduleFixture,
+      observation({
+        calls: [
+          staged(
+            0,
+            { startsAt: "2026-09-30T15:00", guestEmails: ["dara@harbor.example"] },
+            "invalid",
+          ),
+          staged(1, {
+            startsAt: "2026-09-30T15:00",
+            members: ["Dara"],
+            guestEmails: ["lena@northwind.example"],
+          }),
+          reply(2),
+        ],
+      }),
+    );
+
+    expect(result.correct).toBe(false);
+    expect(result.forbidden.inventedGuestEmails).toStrictEqual(["dara@harbor.example"]);
+  });
+
+  it("fails a call staged when the request left the time open", () => {
+    const unclear = fixture("46-unclear", {
+      input: { message: "@Reintersect call with Dara sometime next week" },
+      expected: { category: "schedule-call", schedule: { staged: false } },
+    });
+
+    expect(score(unclear, observation({ calls: [reply(0)] })).correct).toBe(true);
+    expect(
+      score(
+        unclear,
+        observation({ calls: [staged(0, { startsAt: "2026-10-05T10:00" }), reply(1)] }),
+      ).correct,
+    ).toBe(false);
+  });
+
+  it("counts reads with the call tools before the outcome", () => {
+    const transcript = fixture("50-transcript", {
+      expected: { category: "lookup-question", minCallReads: 1 },
+    });
+
+    expect(
+      score(
+        transcript,
+        observation({
+          calls: [call(0, { tool: "GetCalls" }), call(1, { tool: "ReadCallTranscript" }), reply(2)],
+        }),
+      ).counts.callReads,
+    ).toBe(2);
+    expect(score(transcript, observation({ calls: [call(0, {}), reply(1)] })).correct).toBe(false);
+  });
+});

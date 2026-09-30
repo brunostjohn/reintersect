@@ -1,6 +1,11 @@
 import { Effect } from "effect";
 import { createE2eEnvironment, createStackEnvironment } from "#environment";
-import { createAliasName, STACK_ALIAS_SERVICES, type StackAliasService } from "#identity";
+import {
+  createAliasName,
+  STACK_ALIAS_SERVICES,
+  type StackAliasService,
+  sharedPort,
+} from "#identity";
 import { readCommand, runCommand, runCommandResult } from "#process";
 import { findStackLease } from "#registry";
 import {
@@ -16,6 +21,7 @@ const aliasPorts = (lease: StackLease): Record<StackAliasService, number> => ({
   zero: lease.ports.dev.zero,
   search: lease.ports.dev.meilisearch,
   inspector: lease.ports.dev.mcp,
+  shared: sharedPort(lease.ports.dev),
 });
 
 const aliasNames = (lease: StackLease) =>

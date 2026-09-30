@@ -49,6 +49,7 @@ const observedOutcome = CircleAgentChoice.$match({
   Reply: ({ message }): ObservedOutcome => ({ tool: "Reply", text: message, emoji: null }),
   React: ({ key }): ObservedOutcome => ({ tool: "React", text: null, emoji: key }),
   StartChat: ({ message }): ObservedOutcome => ({ tool: "StartChat", text: message, emoji: null }),
+  ScheduleCall: ({ message }): ObservedOutcome => ({ tool: "Reply", text: message, emoji: null }),
   StartRun: ({ acknowledgement, brief }): ObservedOutcome => ({
     tool: "StartRun",
     text: `${acknowledgement}\n\n${brief}`,

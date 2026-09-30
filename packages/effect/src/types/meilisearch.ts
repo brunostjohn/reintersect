@@ -1,6 +1,7 @@
 import type { JsonValue } from "@reintersect/database";
 import type { FilePreviewKind } from "./filePreviewKind";
-import { Schema } from "effect";
+import { CallSummaryItemKindSchema } from "@reintersect/calls";
+import { Option, Schema } from "effect";
 import indexDefinitions from "./meilisearch-index-definitions.json" with { type: "json" };
 import {
   type MeiliIndexNameSchema,
@@ -202,6 +203,42 @@ export const AssetPartsIndexDocumentSchema = Schema.Struct({
 
 export type AssetPartsIndexDocument = Schema.Schema.Type<typeof AssetPartsIndexDocumentSchema>;
 
+export const CallSummaryDocumentKindSchema = Schema.Literal(
+  "overview",
+  "nextStep",
+  ...CallSummaryItemKindSchema.literals,
+);
+
+export type CallSummaryDocumentKind = typeof CallSummaryDocumentKindSchema.Type;
+
+const CALL_CHAT_DOCUMENT_ID_PATTERN = /^callchat_(.+?)(?:_p\d+)?$/u;
+
+export const callChatMessageId = (documentId: string) =>
+  Option.fromNullable(CALL_CHAT_DOCUMENT_ID_PATTERN.exec(documentId)?.[1]);
+
+export const CallsIndexDocumentKindSchema = Schema.Literal("call", "summary", "turn", "chat");
+
+export type CallsIndexDocumentKind = typeof CallsIndexDocumentKindSchema.Type;
+
+export interface CallsIndexDocument {
+  id: string;
+  orgId: string;
+  circleIds: ReadonlyArray<string>;
+  kind: CallsIndexDocumentKind;
+  callId: string;
+  postId: string;
+  teamSlug: string;
+  title: string;
+  text: string;
+  createdAt: number;
+  speakerName: string | null;
+  speakerMemberId: string | null;
+  summaryKind: CallSummaryDocumentKind | null;
+  segmentSeq: number | null;
+  startMs: number | null;
+  messageId: string | null;
+}
+
 export interface AgentMessagesIndexDocument {
   id: string;
   orgId: string;
@@ -306,7 +343,8 @@ export type MeiliIndexDocument =
   | AgentMessagesIndexDocument
   | AgentConversationsIndexDocument
   | LinksIndexDocument
-  | SlackMessagesIndexDocument;
+  | SlackMessagesIndexDocument
+  | CallsIndexDocument;
 
 export type MeiliSearchDocument =
   | MembersIndexDocument
@@ -329,6 +367,7 @@ export type MeiliIndexByName = {
   agentConversations: AgentConversationsIndexDocument;
   links: LinksIndexDocument;
   slackMessages: SlackMessagesIndexDocument;
+  calls: CallsIndexDocument;
 };
 
 export const MEILISEARCH_INDEX_DEFINITIONS = Schema.decodeUnknownSync(
@@ -356,6 +395,7 @@ const [
   agentConversations,
   links,
   slackMessages,
+  calls,
 ] = MEILISEARCH_INDEX_DEFINITIONS;
 
 export const EMBEDDER_NAME_BY_INDEX = {
@@ -372,4 +412,5 @@ export const EMBEDDER_NAME_BY_INDEX = {
   agentConversations: agentConversations.embedder.name,
   links: links.embedder.name,
   slackMessages: slackMessages.embedder.name,
+  calls: calls.embedder.name,
 } satisfies MeiliEmbedderNameByIndex;

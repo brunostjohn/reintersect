@@ -80,9 +80,73 @@ describe("initiationCandidates", () => {
         fixture({
           commitments: [
             {
+              aboutMemberId: null,
               dueAt: new Date("2026-09-17T23:00:00.000Z"),
               id: "commitment-today",
               memberId: "member-pacific",
+            },
+          ],
+          expiring: [{ id: "fact-expiring", memberId: "member-pacific" }],
+        }),
+      ),
+    ),
+  );
+
+  it.effect("never reads a commitment already kept as due", () => {
+    const wheres: Array<Record<string, unknown>> = [];
+
+    return Effect.gen(function* () {
+      yield* initiationCandidates({
+        members: [PACIFIC],
+        now: WEEKDAY_MORNING,
+        organizationId: ORGANIZATION_ID,
+      });
+
+      expect(wheres.find(({ kind }) => kind === "commitment")).toMatchObject({ keptAt: null });
+    }).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          Layer.succeed(PrismaService, {
+            agentMemory: {
+              findMany: (request: { readonly where: Record<string, unknown> }) =>
+                Effect.sync(() => {
+                  wheres.push(request.where);
+
+                  return [];
+                }),
+            },
+          } as never),
+          Layer.succeed(PosthogService, {} as never),
+        ),
+      ),
+    );
+  });
+
+  it.effect("counts a shared commitment about the member as due today", () =>
+    Effect.gen(function* () {
+      const candidates = yield* initiationCandidates({
+        members: [PACIFIC],
+        now: WEEKDAY_MORNING,
+        organizationId: ORGANIZATION_ID,
+      });
+
+      expect(candidates).toStrictEqual([
+        {
+          dayLocal: "2026-09-17",
+          memberId: "member-pacific",
+          memoryIds: ["commitment-shared"],
+          trigger: "commitment_due",
+        },
+      ]);
+    }).pipe(
+      Effect.provide(
+        fixture({
+          commitments: [
+            {
+              aboutMemberId: "member-pacific",
+              dueAt: new Date("2026-09-17T23:00:00.000Z"),
+              id: "commitment-shared",
+              memberId: null,
             },
           ],
           expiring: [{ id: "fact-expiring", memberId: "member-pacific" }],
@@ -112,6 +176,7 @@ describe("initiationCandidates", () => {
         fixture({
           commitments: [
             {
+              aboutMemberId: null,
               dueAt: new Date("2026-09-19T12:00:00.000Z"),
               id: "commitment-later",
               memberId: "member-pacific",

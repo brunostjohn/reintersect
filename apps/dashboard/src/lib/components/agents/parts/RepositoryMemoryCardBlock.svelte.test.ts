@@ -92,7 +92,7 @@ describe("RepositoryMemoryCardBlock", () => {
     expect(screen.getByText("Every read in the dashboard goes through Zero.")).toBeTruthy();
     expect(screen.getByText("New settings surfaces ship with a story")).toBeTruthy();
     expect(screen.getByText("Zero queries live in packages/zero")).toBeTruthy();
-    expect(screen.getByText("decided")).toBeTruthy();
+    expect(screen.getByText("settled")).toBeTruthy();
     expect(screen.getByText("know-how")).toBeTruthy();
   });
 

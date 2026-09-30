@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
 import {
   AUSTIN_MEMBER_ID,
+  AUSTIN_USER_ID,
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
@@ -9,7 +10,7 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { Effect, Exit, Option } from "effect";
+import { Effect, Equal, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
 import { createAllDbsLayer, runMutator } from "#__test__/index";
 import {
@@ -426,6 +427,97 @@ describe("[zero.client] org.setMemberRole", () => {
         }).pipe(Effect.exit);
 
         expect(mutatorResult).toStrictEqual(Exit.fail(new NoSuchElementException()));
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] org.setCallSetting", () => {
+  const austinCtx = {
+    memberId: AUSTIN_MEMBER_ID,
+    orgId: REINTERSECT_ORG_ID,
+    userId: AUSTIN_USER_ID,
+  };
+  const fabiaCtx = { memberId: FABIA_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: FABIA_USER_ID };
+  const notAllowed = new NotAllowedException({
+    message: "Only workspace admins and owners can change call settings.",
+  });
+
+  const readCallSettings = Effect.gen(function* () {
+    const db = yield* PrismaService;
+
+    return yield* db.organization.findUniqueOrThrow({
+      where: { id: REINTERSECT_ORG_ID },
+      select: { callRecapEmailsToGuests: true, callConsistencyChecks: true },
+    });
+  });
+
+  it.effect(
+    "lets a workspace admin turn guest recaps and consistency checks on",
+    Effect.fn(
+      function* () {
+        const before = yield* readCallSettings;
+
+        yield* runMutator(orgClientMutators.setCallSetting, {
+          args: { setting: "recap_emails", enabled: true },
+          ctx: austinCtx,
+        });
+        yield* runMutator(orgClientMutators.setCallSetting, {
+          args: { setting: "consistency_checks", enabled: true },
+          ctx: austinCtx,
+        });
+
+        expect(before).toStrictEqual({
+          callRecapEmailsToGuests: false,
+          callConsistencyChecks: false,
+        });
+        expect(yield* readCallSettings).toStrictEqual({
+          callRecapEmailsToGuests: true,
+          callConsistencyChecks: true,
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects members who are not admins or owners and leaves the settings alone",
+    Effect.fn(
+      function* () {
+        const result = yield* runMutator(orgClientMutators.setCallSetting, {
+          args: { setting: "recap_emails", enabled: true },
+          ctx: fabiaCtx,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(notAllowed))).toBe(true);
+        expect(yield* readCallSettings).toStrictEqual({
+          callRecapEmailsToGuests: false,
+          callConsistencyChecks: false,
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects an admin who has been deactivated",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.member.update({ where: { id: AUSTIN_MEMBER_ID }, data: { deactivated: true } });
+
+        const result = yield* runMutator(orgClientMutators.setCallSetting, {
+          args: { setting: "consistency_checks", enabled: true },
+          ctx: austinCtx,
+        }).pipe(Effect.exit);
+
+        expect(Equal.equals(result, Exit.fail(notAllowed))).toBe(true);
+        expect(yield* readCallSettings).toStrictEqual({
+          callRecapEmailsToGuests: false,
+          callConsistencyChecks: false,
+        });
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

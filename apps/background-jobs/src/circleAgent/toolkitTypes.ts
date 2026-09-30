@@ -16,6 +16,14 @@ export interface CircleAgentToolCapabilities {
 
 export type CircleAudience = Data.TaggedEnum.Value<Audience, "Circle">;
 
+export interface ScheduleCallToolOptions {
+  readonly member: { readonly memberId: string; readonly orgId: string };
+  readonly circleId: string;
+  readonly timeZone: string;
+  readonly writtenTexts: ReadonlyArray<string>;
+  readonly relationships: boolean;
+}
+
 export interface BuildCircleAgentToolsOptions {
   readonly turnId: string;
   readonly mode: CircleAgentTrigger;
@@ -25,6 +33,7 @@ export interface BuildCircleAgentToolsOptions {
   readonly currentUser: Context.Tag.Service<typeof CurrentUser>;
   readonly connections: Option.Option<Record<string, AiSdkTool>>;
   readonly outcomeTools: ToolSet;
+  readonly callTools: ToolSet;
   readonly agentReply: CircleAgentReplyTarget;
   readonly timeZone: string | null;
   readonly inputModalities: ReadonlyArray<string>;

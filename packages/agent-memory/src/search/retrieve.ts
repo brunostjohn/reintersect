@@ -23,6 +23,7 @@ const MILLIS_PER_SECOND = 1000;
 export interface RetrieveMemoriesOptions {
   readonly entity?: string;
   readonly entityIndex?: boolean;
+  readonly excludeKept?: boolean;
   readonly hops?: MemoryHop;
   readonly keywordOnly: boolean;
   readonly limit?: number;
@@ -44,6 +45,7 @@ const entityHitCount = (lists: ReadonlyArray<ReadonlyArray<IndexedMemoryHit>>) =
 export const retrieveMemories = Effect.fn("agentMemory.retrieve")(function* ({
   entity,
   entityIndex = true,
+  excludeKept = false,
   hops = 0,
   keywordOnly,
   limit = MEMORY_RETRIEVAL_LIMIT,
@@ -192,6 +194,7 @@ export const retrieveMemories = Effect.fn("agentMemory.retrieve")(function* ({
   });
 
   return yield* hydrateMemoryHits({
+    excludeKept,
     hits: hop.hits,
     hopOnlyIds: hop.hopOnlyIds,
     limit,

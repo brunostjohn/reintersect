@@ -10,6 +10,7 @@ import {
   sendBehavior,
 } from "#svelte/editor/editorExtensions/index.ts";
 import { LinkHoverPreview } from "#svelte/editor/editorExtensions/linkHoverPreview.ts";
+import { PasteCallClip } from "#svelte/editor/editorExtensions/pasteCallClip.ts";
 import { PasteExternalReferenceLinks } from "#svelte/editor/editorExtensions/pasteExternalReferenceLinks.ts";
 import { PasteImageLinks } from "#svelte/editor/editorExtensions/pasteImageLinks.ts";
 import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
@@ -46,6 +47,7 @@ export interface CommentsPresetConfig {
   onSend?: () => void;
   onEmptyEscape?: () => boolean;
   allowUploads?: boolean;
+  mentions?: boolean;
   contexts: Contexts;
 }
 
@@ -61,6 +63,7 @@ export const getResolutionNotePreset = (
     placeholder = m.common_forms_editor_placeholder(),
     editorId = "",
     onSend,
+    mentions = true,
     onEmptyEscape,
     contexts,
   } = config;
@@ -81,21 +84,26 @@ export const getResolutionNotePreset = (
     createCodeBlock(contexts),
     createQuote(contexts),
     typography(),
-    Mention.configure({ contexts }),
+    ...(mentions ? [Mention.configure({ contexts })] : []),
     ExternalReference.configure({ contexts }),
+    PasteCallClip.configure({ adapter: referenceAdapter }),
     ...(referenceBlocks
       ? [
           ReferenceBlock.configure({ contexts }),
           PasteReferenceMenu.configure({ contexts }),
           PasteExternalReferenceLinks.configure({ adapter: referenceAdapter, urls: false }),
-          PasteMentionLinks.configure({
-            resolveLink,
-            deferToReferences: (url) => referenceAdapter?.parseAppUrl?.(url) !== undefined,
-          }),
+          ...(mentions
+            ? [
+                PasteMentionLinks.configure({
+                  resolveLink,
+                  deferToReferences: (url) => referenceAdapter?.parseAppUrl?.(url) !== undefined,
+                }),
+              ]
+            : []),
         ]
       : [
           PasteExternalReferenceLinks.configure({ adapter: referenceAdapter }),
-          PasteMentionLinks.configure({ resolveLink }),
+          ...(mentions ? [PasteMentionLinks.configure({ resolveLink })] : []),
         ]),
     LinkHoverPreview.configure({ contexts }),
     sharedEmoji(),

@@ -486,7 +486,7 @@
   "agents_activity_pull_request_state_draft": "Draft",
   "agents_activity_pull_request_local_commits_unpublished": "Local commits not published",
   "agents_activity_repository_memory_kind_commitment": "committed",
-  "agents_activity_repository_memory_kind_decision": "decided",
+  "agents_activity_repository_memory_kind_decision": "settled",
   "agents_activity_repository_memory_kind_knowledge": "know-how",
   "agents_activity_repository_memory_kind_personal": "personal",
   "agents_activity_repository_memory_kind_preference": "preference",

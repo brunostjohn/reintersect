@@ -36,6 +36,16 @@ describe("stack environment", () => {
     expect(environment).not.toHaveProperty("VITE_STACK_BACKEND_URL");
   });
 
+  it("publishes the share app's Portless origin for the apps to derive from", () => {
+    const environment = createStackEnvironment(lease, {});
+
+    expect(environment).toHaveProperty("STACK_SHARED_PORT", "20209");
+    expect(environment).toHaveProperty("STACK_E2E_SHARED_PORT", "20259");
+    expect(environment.STACK_SHARED_URL).toBe(
+      `https://shared.${lease.slug}.reintersect.local:1355`,
+    );
+  });
+
   it("gates sandbox previews to exact public hosts and same-origin service proxies", () => {
     const dashboard = "https://20202-dashboard-reintersect-abcdef.previews.reintersect.com";
     const backend = "https://20200-backend-reintersect-abcdef.previews.reintersect.com";
@@ -178,7 +188,7 @@ describe("stack environment", () => {
 
   it("returns fixed browser and local URL keys with disabled profiles as null", () => {
     expect(stackEndpoints(lease)).toStrictEqual({
-      browser: lease.urls,
+      browser: { ...lease.urls, shared: `https://shared.${lease.slug}.reintersect.local:1355` },
       local: {
         backend: "http://127.0.0.1:20200",
         connect: null,
@@ -191,11 +201,27 @@ describe("stack environment", () => {
         postgres: "127.0.0.1:20210",
         previews: null,
         redis: "redis://127.0.0.1:20211",
+        shared: "http://127.0.0.1:20209",
         toxiproxy: "http://127.0.0.1:20214",
         worker: "http://127.0.0.1:20201",
         zero: "http://127.0.0.1:20213",
       },
     });
+  });
+
+  it("derives the share app from a lease stored before it existed", () => {
+    const stored = Effect.runSync(
+      Schema.decodeUnknown(StackLease)(JSON.parse(JSON.stringify(lease)), {
+        onExcessProperty: "error",
+      }),
+    );
+
+    expect(stored).not.toHaveProperty("ports.dev.shared");
+    expect(stored).not.toHaveProperty("urls.shared");
+    expect(stackEndpoints(stored).local.shared).toBe("http://127.0.0.1:20209");
+    expect(stackEndpoints(stored).browser.shared).toBe(
+      `https://shared.${lease.slug}.reintersect.local:1355`,
+    );
   });
 
   it("rejects partial and legacy supervisor registry shapes", () => {

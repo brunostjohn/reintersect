@@ -85,6 +85,7 @@ const fixtureLayers = Layer.mergeAll(
   Layer.succeed(Notifications, (() => Effect.void) as never),
   Layer.succeed(SearchSyncScheduler, {
     scheduleAssetSync: () => Effect.void,
+    scheduleCallTranscriptSync: () => Effect.void,
     scheduleLinkSync: () => Effect.void,
     schedulePostSync: () => Effect.void,
     schedulePostDecisionSync: () => Effect.void,
@@ -94,6 +95,8 @@ const fixtureLayers = Layer.mergeAll(
   Layer.succeed(MemoryScheduling, {
     scheduleConversationExtraction: () => Effect.void,
     scheduleCodingSessionExtraction: () => Effect.void,
+    scheduleCallExtraction: () => Effect.void,
+    scheduleCallMirror: () => Effect.void,
     rescheduleConversationExtraction: () => Effect.void,
     scheduleProfileRefresh: () => Effect.void,
     scheduleDecisionMirror: () => Effect.void,

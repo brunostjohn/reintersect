@@ -120,4 +120,36 @@ describe("settings navigation", () => {
     expect(hasImports(withoutFlag)).toBe(false);
     expect(hasImports(withoutAdmin)).toBe(false);
   });
+
+  it("offers the Calls section to every member while calls are on", () => {
+    const workspaceIds = (isAdminOrOwner: boolean) =>
+      getSettingsNavigation({
+        isAdminOrOwner,
+        isDesktop: false,
+        pendingInvitesCount: 0,
+        hasCallsFeatureFlag: true,
+        agentsLabel: "Agents",
+      })
+        .find(({ id }) => id === "workspace")
+        ?.subsections.map(({ id }) => id);
+
+    expect(workspaceIds(false)).toEqual([
+      "workspace-profile",
+      "workspace-emoji",
+      "workspace-calls",
+    ]);
+    expect(workspaceIds(true)).toEqual(expect.arrayContaining(["workspace-calls"]));
+  });
+
+  it("hides the Calls section while calls are off", () => {
+    const navigation = getSettingsNavigation({
+      isAdminOrOwner: true,
+      isDesktop: false,
+      pendingInvitesCount: 0,
+      agentsLabel: "Agents",
+    });
+    const workspace = navigation.find(({ id }) => id === "workspace");
+
+    expect(workspace?.subsections.some(({ id }) => id === "workspace-calls")).toBe(false);
+  });
 });

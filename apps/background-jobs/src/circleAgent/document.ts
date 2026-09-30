@@ -200,6 +200,16 @@ const memoryBlocks = (
     ],
   });
 
+const callBlocks = (url: string) =>
+  pipe(
+    Option.fromNullable(parseReferenceUrl(url, { appOrigins: APP_ORIGINS })),
+    Option.flatMap(Schema.decodeUnknownOption(ExternalReferenceAttrsSchema)),
+    Option.match({
+      onNone: () => [paragraphNode([textNode(url, [{ type: "link", attrs: { href: url } }])])],
+      onSome: (attrs): ReadonlyArray<JSONContent> => [{ type: "referenceBlock", attrs }],
+    }),
+  );
+
 const footerBlocks = (entry: ReplyFooterEntry) =>
   ReplyFooterEntry.$match(entry, {
     action: actionBlocks,
@@ -207,6 +217,7 @@ const footerBlocks = (entry: ReplyFooterEntry) =>
     forgot: (memory) => memoryBlocks(memory, forgotLine),
     memoryChangeFailed: ({ kind }) => [textParagraphNode(memoryChangeFailedLine(kind))],
     line: ({ text }) => [textParagraphNode(text)],
+    call: ({ url }) => callBlocks(url),
   });
 
 const validateComments = (content: ReadonlyArray<JSONContent>) =>

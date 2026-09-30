@@ -31,6 +31,7 @@ const POST = {
   eventCount: 0,
   currentDecisionId: "decision-1",
   latestDecisionRunId: null,
+  liveCallId: null,
   currentDecision: {
     createdAt: new Date("2026-08-12T09:30:00.000Z"),
     document: {

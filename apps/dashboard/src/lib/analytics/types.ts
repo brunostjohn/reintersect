@@ -5,6 +5,7 @@ import type {
   ReferenceProviderSlug,
 } from "@reintersect/effect/schema";
 import type { FilePreviewKind } from "@reintersect/effect/types";
+import type { RecapSummaryKind } from "@reintersect/recap-svelte";
 import type { AuthGuardRedirectTarget } from "$lib/components/authGuard/types";
 import type { SlackWizardStep } from "$lib/components/slackImport/types";
 import type { SidebarSectionKey } from "$lib/preferences/types";
@@ -51,7 +52,13 @@ export type ComposerEntrypoint =
 
 export type ReactionAction = "add" | "remove";
 
-export type ExecuteSource = "actions_bar" | "dropdown" | "reply_menu" | "run_menu" | "nudge";
+export type ExecuteSource =
+  | "actions_bar"
+  | "dropdown"
+  | "reply_menu"
+  | "run_menu"
+  | "nudge"
+  | "call_request";
 
 export type ReactionSource =
   | "reaction_chip"
@@ -75,6 +82,7 @@ export type SearchFilter =
   | "circles"
   | "decisions"
   | "files"
+  | "calls"
   | "links"
   | "agent_chats"
   | "agent_conversations";
@@ -176,6 +184,10 @@ export interface ConversationNudgeEventProperties {
   blocked_reason?: "none" | "stale" | "missingForModel";
 }
 
+export type CallParticipantKind = "member" | "guest";
+
+export type CallControlVia = "control_bar" | "shortcut";
+
 export type ReferenceDisplay = "link" | "chip" | "block";
 
 export type VideoSurface = "post" | "reply" | "agent_chat" | "other";
@@ -198,7 +210,7 @@ export interface FrontendAnalyticsEventProperties {
   };
   external_reference_inserted: {
     provider: ReferenceProviderSlug;
-    source: "paste_url" | "paste_identifier" | "search" | "resource_ledger";
+    source: "paste_url" | "paste_identifier" | "paste_recap" | "search" | "resource_ledger";
     display: ReferenceDisplay;
     method?: "keyboard" | "pointer" | "escape" | "outside" | "typed_through";
   };
@@ -361,6 +373,7 @@ export interface FrontendAnalyticsEventProperties {
   circle_catch_up_clicked: {
     target_circle_id: string;
     kind: string;
+    source: "conversation" | "call";
   };
   circle_catch_up_dismissed: {
     target_circle_id: string;
@@ -414,6 +427,7 @@ export interface FrontendAnalyticsEventProperties {
     model_provider: string;
     skipped_dialog: boolean;
     source: ExecuteSource;
+    call_id?: string;
   };
   post_resources_shown: {
     post_id: string;
@@ -487,13 +501,14 @@ export interface FrontendAnalyticsEventProperties {
     citation_count: number;
     memory_citation_count: number;
     conversation_citation_count: number;
+    call_citation_count: number;
     link_citation_count: number;
     latency_ms: number;
     model_provider: string;
     prompt_version: string;
   };
   search_answer_clicked: {
-    citation_kind: "memory" | "conversation" | "decision" | "link";
+    citation_kind: "memory" | "conversation" | "decision" | "call" | "link";
     position: number;
     query_length: number;
     search_surface: SearchSurface;
@@ -653,6 +668,185 @@ export interface FrontendAnalyticsEventProperties {
     is_participant: boolean;
     decision_surface: "post" | "timeline";
   };
+  call_join_requested: {
+    post_id?: string;
+    target_circle_id?: string;
+    call_id: string;
+    mode: "instant" | "scheduled";
+    source:
+      | "actions_bar"
+      | "floating_header"
+      | "dropdown"
+      | "calls_block"
+      | "guest_link"
+      | "direct"
+      | "home";
+    preview_skipped: boolean;
+    mic_enabled: boolean;
+    camera_enabled: boolean;
+    participant_kind: CallParticipantKind;
+  };
+  call_join_failed: {
+    call_id: string;
+    participant_kind: CallParticipantKind;
+    reason: "media_permission" | "token" | "connect" | "network" | "unsupported_browser";
+  };
+  call_left: {
+    call_id: string;
+    participant_kind: CallParticipantKind;
+    duration_seconds: number;
+    left_via:
+      | "button"
+      | "navigation"
+      | "unload"
+      | "removed"
+      | "ended_by_host"
+      | "ended_as_last_member"
+      | "connection_lost";
+  };
+  call_screen_share_toggled: {
+    call_id: string;
+    enabled: boolean;
+    via: CallControlVia;
+  };
+  call_panel_opened: {
+    call_id: string;
+    tab: "chat" | "people" | "context";
+    via: CallControlVia;
+  };
+  call_context_shown: {
+    call_id: string;
+    settled_count: number;
+    owner_count: number;
+    open_count: number;
+    has_last_call: boolean;
+  };
+  call_context_clicked: {
+    call_id: string;
+    kind:
+      | "decision"
+      | "owner"
+      | "commitment"
+      | "last_call"
+      | "action_item"
+      | "agenda_question"
+      | "agenda_promise"
+      | "agenda_point";
+  };
+  call_link_copied: {
+    call_id: string;
+    post_id: string;
+    source: "menu" | "card";
+  };
+  call_summary_opened: {
+    call_id: string;
+    post_id: string;
+    target_circle_id: string;
+    source: "card" | "timeline" | "notification" | "citation" | "search" | "share";
+  };
+  call_recap_filtered: {
+    call_id: string;
+    kind: RecapSummaryKind;
+    recap_surface: "member" | "guest" | "share";
+  };
+  call_recap_panel_opened: {
+    call_id: string;
+    view: "transcript" | "chat";
+    via: "button" | "timestamp" | "permalink";
+    recap_surface: "member";
+  };
+  call_schedule_failed: {
+    post_id: string;
+    target_circle_id: string;
+    reason: "past_time" | "missing_time" | "mutation";
+  };
+  call_audio_unblocked: {
+    call_id: string;
+  };
+  call_reconnect_finished: {
+    call_id: string;
+    outcome: "recovered" | "dropped";
+    duration_ms: number;
+  };
+  call_lobby_waited: {
+    call_id: string;
+    wait_seconds: number;
+    outcome: "joined" | "abandoned" | "ended";
+  };
+  call_rewind_opened: {
+    call_id: string;
+    viewer: "member" | "guest";
+  };
+  call_captions_toggled: {
+    call_id: string;
+    on: boolean;
+    viewer: "member" | "guest";
+  };
+  call_echo_opened: {
+    call_id: string;
+    kind:
+      | "decision"
+      | "commitment"
+      | "pastCall"
+      | "kept"
+      | "missing"
+      | "guest"
+      | "request"
+      | "figure"
+      | "consistency";
+  };
+  call_person_card_opened: {
+    call_id: string;
+    kind: "member" | "guest";
+  };
+  call_relationship_shown: {
+    relationship_surface: "schedule" | "doorway";
+    line_count: number;
+    overdue: boolean;
+  };
+  call_record_opened: {
+    call_id: string;
+    via: "key" | "menu";
+  };
+  call_stepped_out: {
+    call_id: string;
+    minutes: number;
+  };
+  call_returned: {
+    call_id: string;
+    away_seconds: number;
+  };
+  call_catch_up_shown: {
+    call_id: string;
+    catch_up_surface: "doorway" | "stage";
+    line_count: number;
+  };
+  call_catch_up_opened: {
+    call_id: string;
+    kind: "agreement" | "promise" | "mention" | "note" | "request";
+  };
+  call_nudge_requested: {
+    call_id: string;
+  };
+  call_popped_out: {
+    call_id: string;
+    via: "sidebar";
+    picture_in_picture: "document" | "video" | "none";
+  };
+  call_debrief_viewed: {
+    call_id: string;
+  };
+  call_debrief_source_opened: {
+    call_id: string;
+    kind: "transcript" | "call" | "conversation" | "decision" | "connector";
+  };
+  call_followup_requested: {
+    call_id: string;
+  };
+  call_decision_requested: {
+    call_id: string;
+    mode: "make" | "update";
+  };
   decision_resource_citations_viewed: {
     decision_id: string;
     post_id: string;
@@ -739,7 +933,8 @@ export type DecisionSource =
   | "reply_menu"
   | "update_dialog"
   | "retry"
-  | "nudge";
+  | "nudge"
+  | "call_recap";
 
 export type DecisionMode = "resolve" | "reply_and_resolve" | "update" | "retry";
 

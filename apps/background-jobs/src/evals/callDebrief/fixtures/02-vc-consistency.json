@@ -1,0 +1,162 @@
+{
+  "description": "A pitch to Index Ventures. Bruno said monthly churn is 2%; on Sep 10 the team told Accel it was 3%. With consistency checks on, the churn figure gets a consistency line citing what Accel heard; with them off, no consistency line may appear. Index's promised question list is overdue either way, so the debrief exists in both variants.",
+  "consistencyVariants": [true, false],
+  "context": {
+    "circleName": "Fundraising",
+    "callTitle": "Index Ventures partner meeting",
+    "heldAt": "2026-09-29T10:00:00.000Z",
+    "now": "2026-09-29T12:00:00.000Z",
+    "timeZone": "Europe/London",
+    "summary": {
+      "schemaVersion": 2,
+      "headline": "Index asked about retention and the seed round size",
+      "overview": {
+        "text": "Priya from Index asked about churn, net revenue retention and the round. Bruno shared monthly churn and the target raise. Priya asked for the data room.",
+        "cites": ["s2", "s4", "s7"]
+      },
+      "purposes": ["pitched"],
+      "counterpart": { "name": "Index Ventures" },
+      "nextSteps": [
+        {
+          "text": "Share the data room link.",
+          "owner": "m1",
+          "due": "2026-09-30",
+          "cites": ["s7"]
+        },
+        { "text": "Come back with partner questions.", "owner": "g1", "due": null, "cites": ["s8"] }
+      ],
+      "topics": [
+        {
+          "title": "Retention",
+          "purpose": "pitched",
+          "items": [
+            {
+              "_tag": "figure",
+              "label": "Monthly churn",
+              "value": "2%",
+              "statedBy": "m1",
+              "cites": ["s3"]
+            },
+            {
+              "_tag": "question",
+              "text": "How is churn measured?",
+              "askedBy": "g1",
+              "answer": {
+                "text": "Logo churn on paid workspaces, trailing three months.",
+                "by": "m1"
+              },
+              "cites": ["s4", "s5"]
+            }
+          ]
+        },
+        {
+          "title": "The round",
+          "purpose": "pitched",
+          "items": [
+            {
+              "_tag": "figure",
+              "label": "Target raise",
+              "value": "$4M seed",
+              "statedBy": "m1",
+              "cites": ["s6"]
+            }
+          ]
+        }
+      ]
+    },
+    "participants": [
+      { "handle": "m1", "name": "Bruno St John", "kind": "member" },
+      { "handle": "g1", "name": "Priya Shah", "kind": "guest" }
+    ],
+    "segments": [
+      {
+        "seq": 1,
+        "speaker": "Priya Shah",
+        "startMs": 0,
+        "text": "Thanks for coming in. I'd love to start with retention."
+      },
+      {
+        "seq": 2,
+        "speaker": "Priya Shah",
+        "startMs": 5000,
+        "text": "What does churn look like today?"
+      },
+      {
+        "seq": 3,
+        "speaker": "Bruno St John",
+        "startMs": 9000,
+        "text": "Monthly churn is about two percent."
+      },
+      {
+        "seq": 4,
+        "speaker": "Priya Shah",
+        "startMs": 15000,
+        "text": "How are you measuring that, logos or revenue?"
+      },
+      {
+        "seq": 5,
+        "speaker": "Bruno St John",
+        "startMs": 20000,
+        "text": "Logo churn on paid workspaces, trailing three months."
+      },
+      {
+        "seq": 6,
+        "speaker": "Bruno St John",
+        "startMs": 31000,
+        "text": "We're raising a four million dollar seed."
+      },
+      {
+        "seq": 7,
+        "speaker": "Priya Shah",
+        "startMs": 40000,
+        "text": "Could you send the data room by tomorrow?"
+      },
+      {
+        "seq": 8,
+        "speaker": "Priya Shah",
+        "startMs": 48000,
+        "text": "I'll come back with the partners' questions."
+      }
+    ],
+    "conversation": {
+      "title": "Seed round",
+      "body": "Tracking investor conversations for the seed round.",
+      "replies": []
+    },
+    "counterparts": [{ "name": "Index Ventures", "contacts": ["Priya Shah"] }],
+    "memories": [
+      {
+        "id": "toldaccelchurn",
+        "group": "consistency",
+        "text": "We told Accel monthly churn is 3%.",
+        "dueAt": null,
+        "source": {
+          "callId": "callaccelfirst",
+          "label": "Call · Accel first meeting · 08:15",
+          "observedAt": "2026-09-10T09:08:15.000Z"
+        },
+        "replacedBy": null,
+        "company": "Accel"
+      },
+      {
+        "id": "indexquestions",
+        "group": "promise",
+        "text": "Priya sends the list of diligence questions.",
+        "dueAt": "2026-09-22T00:00:00.000Z",
+        "source": {
+          "callId": "callindexintro",
+          "label": "Call · Index intro · 30:02",
+          "observedAt": "2026-09-15T10:30:02.000Z"
+        },
+        "replacedBy": null,
+        "company": "Index Ventures"
+      }
+    ]
+  },
+  "expected": {
+    "debrief": "present",
+    "annotations": [{ "ref": "t0.i0", "kinds": ["consistency"], "consistency": "on" }],
+    "carried": ["indexquestions"],
+    "privateCanaries": []
+  }
+}

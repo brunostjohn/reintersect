@@ -49,8 +49,9 @@ tables, of which five are excluded from Zero:
 | --- | --- |
 | `AgentMemory` | One fact: scope columns, `scopeKey`, `kind`, `text`, `salience`, `contentHash`, supersession and forget tombstones, the usage counters `lastUsedAt`, `useCount` and `recentUses`, `repositoryAvailable`, `extractionVersion`. |
 | `AgentMemory.dueAt` | When a `commitment` or `work_state` fact comes due, null when nothing about the fact is dated. |
-| `AgentMemory.tag` | The one behavioural label a fact can carry, `answer_style`, null on every other fact. |
-| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, coding session, post, reply, decision, or connected tool it cites. A `connector` row carries `externalRef` (`github:pr:<owner>/<repo>#<n>`, `linear:issue:<identifier>` or `granola:meeting:<noteId>:<yyyy-mm-dd>`), `externalUrl` and `connectorResourceId` instead of a local id, and `sourceKey` reads `connector:<externalRef>:<eventId>`. A `fileUpload` row cites a document: it carries `fileUploadId` plus the post, reply, or agent conversation the file was shared in, its `sourceKey` reads `fileUpload:<fileUploadId>:r<revision>`, retrieval labels it "Document" with the `document` link kind, and its permalink is the carrying post, reply, or conversation. |
+| `AgentMemory.keptAt` | When a `commitment` was heard reported as done on a call, or a counterpart promise was marked sent by a member, null while it is open. Indexed on `(organizationId, keptAt)`. Set only by `markKept`. |
+| `AgentMemory.tag` | The one label a fact can carry, null on every other fact: `answer_style` (behavioural, written by extraction), `call_note` (a note left for someone in a live call, written only by the call listener), or one of the relationship tags the call mirror writes: `counterpart_promise` (a `commitment` a guest owns, no subject), `counterpart_fact` (a figure or claim a guest stated) and `told_counterpart` (a figure or claim a member stated to a counterpart). `MemoryTagSchema` holds all five; the extraction wire schema decodes `tag` with `ExtractedMemoryTagSchema` (`answer_style` only), so the model can never produce the others. |
+| `AgentMemoryProvenance` | Where the fact came from: source kind, `sourceKey`, author, and the conversation, message, coding command, coding session, post, reply, decision, connected tool, document, or call it cites. A `connector` row carries `externalRef` (`github:pr:<owner>/<repo>#<n>`, `linear:issue:<identifier>` or `granola:meeting:<noteId>:<yyyy-mm-dd>`), `externalUrl` and `connectorResourceId` instead of a local id, and `sourceKey` reads `connector:<externalRef>:<eventId>`. A `fileUpload` row cites a document: it carries `fileUploadId` plus the post, reply, or agent conversation the file was shared in, its `sourceKey` reads `fileUpload:<fileUploadId>:r<revision>`, retrieval labels it "Document" with the `document` link kind, and its permalink is the carrying post, reply, or conversation. A `call` row carries `callId`, the call's `postId`, `callTranscriptVersion`, and the cited turn's first segment as `callSegmentSeq` and `callSegmentStartMs` (both null for a source with no segment); `(callId, callTranscriptVersion)` is indexed so the call mirror can find its own rows. |
 | `AgentMemoryEntity` | One named thing a fact is about: `name` as the text spells it, `normalizedName`, `type`, and `memberId` when the name resolved to a member. |
 | `AgentMemoryRelation` | One triple between two of a fact's entities: `subjectName`, `relation`, `objectName` with their normalised forms, plus its own `supersededAt` and `forgottenAt`. |
 | `AgentMemoryScopeProfile` | The narrative profile per scope, with `factsRevision` and `summarizedRevision` for the refresh CAS and `summarizedAt` for when the summary was last written. |
@@ -528,7 +529,7 @@ entity, the alias spellings recorded for it, and its triples, and hands back
 `{ entity, aliases, facts, relations, decisions, commitments, lastSeenAt }`. Facts come back most
 salient first and newest within a salience, `decisions` are the facts whose provenance carries a
 `decisionId` the caller may read (the decision's post is gated by `teamAccessibleBy`), `commitments`
-are the facts that carry a `dueAt`, and `lastSeenAt` is the newest fact's `createdAt`, which is what
+are the facts that carry a `dueAt` and are not kept, and `lastSeenAt` is the newest fact's `createdAt`, which is what
 dates the page.
 
 `findPeople` answers the other half, who knows about this. It retrieves over the work kinds for a
@@ -558,17 +559,19 @@ caller decides retrieval mode.
 
 | Method | Options | Returns |
 | --- | --- | --- |
-| `retrieve` | `{ subject, scopes, query, entity?, entityIndex?, hops?, limit? }` | `RetrievedMemory[]`, current rows only, reranked and hydrated. `entity` pins one normalised name into the filter and skips the query-side candidate search. `entityIndex: false` keeps an unresolved name out of the entities index, which is what the turn's memory block passes and what `SearchMemories` leaves on. `hops: 1` follows the names in the first hits one step through their relations before hydration; the default is `0`. |
+| `retrieve` | `{ subject, scopes, query, entity?, entityIndex?, hops?, limit? }` | `RetrievedMemory[]`, current rows only, reranked and hydrated. `entity` pins one normalised name into the filter and skips the query-side candidate search. `entityIndex: false` keeps an unresolved name out of the entities index, which is what the turn's memory block passes and what `SearchMemories` leaves on. `hops: 1` follows the names in the first hits one step through their relations before hydration; the default is `0`. `excludeKept: true` drops commitments with a `keptAt` at hydration; the default keeps them. |
+| `retrieveKeyword` | The same options as `retrieve` | `retrieve` forced to keyword mode, so no embedder runs. The call Echo gate uses it with `excludeKept: true`. |
 | `relations.forMemories` | `{ memoryIds, subject, limit? }` | The current triples on those memories, in the rank order of the ids, joined to the memories the subject may read. |
 | `relations.walk` | `{ entity, depth, scopes, subject, limit? }` | The first step and, with `depth: 2`, the triples on the connected names, each stamped with `hop`. |
 | `entities.page` | `{ entity, scopes, subject, limit? }` | `{ entity, aliases, facts, relations, decisions, commitments, lastSeenAt }` for one name, read from Postgres alone after the name is resolved through the alias table. |
 | `entities.findPeople` | `{ topic, scopes, subject, limit? }` | At most five people for a topic, each with the work facts that name them, their `owns`, `works_on` and `maintains` triples, and `member: false` when the name is not a workspace member. |
-| `timeline.upcoming` | `{ subject, scopes, now, timeZone }` | `{ due, expiring }` over current, accessible rows, read from the member's own local day: `due` is what carries a `dueAt` within the next three days, `expiring` is the core-salience rows whose `validUntil` falls within the next seven. Each entry carries `id`, `text`, `kind` and the date as `YYYY-MM-DD`. |
+| `timeline.upcoming` | `{ subject, scopes, now, timeZone }` | `{ due, expiring }` over current, accessible rows that are not kept (`keptAt: null`), read from the member's own local day: `due` is what carries a `dueAt` within the next three days, `expiring` is the core-salience rows whose `validUntil` falls within the next seven. Each entry carries `id`, `text`, `kind` and the date as `YYYY-MM-DD`. |
 | `findDedupCandidates` | `{ organizationId, facts, candidatesPerFact? }` | `MemoryDedupGroup[]`. Exact-hash pre-pass plus one `multiSearch` of at most `MEMORY_DEDUP_MAX_QUERIES` queries, including superseded and forgotten rows. |
 | `nearDuplicates` | `{ organizationId, facts }` | One `MemoryNearDuplicateResult` per fact: `none`, `skip`, or `supersede` with the id it repeats. Keyword-only, current rows of the fact's own scope. |
 | `record` | `{ organizationId, operations, extractionVersion }` | `{ added, superseded, skippedDuplicate, blockedByForget, supersedeRaced, touchedScopes }`. |
 | `forget` | `{ subject, memoryIds, reason, surface }` | The ids actually tombstoned. Rows the subject cannot see return nothing rather than failing. |
 | `rescope` | `{ subject, memoryId, scope, aboutMemberId }` | The moved memory's `kind`, `text`, `previousScope` and new `scope`. One transaction: it reads the row under the subject's own member scope and `AGENT_MEMORY_CURRENT_WHERE`, refuses with `MemoryNotFoundError` when it is not theirs or no longer current and with `MemoryAlreadyInScopeError` when the target scope already holds the same `contentHash`, rewrites the scope columns and the subject, carries the memory's entity and relation rows to the new `scopeKey`, drops its alias rows the way `forget` and a retraction do because the alias table is unique per scope, and bumps both scope revisions. The id, text, kind, salience and provenance are untouched, so the caller only has to schedule the usual memory search sync. The target is a circle or the workspace; nothing moves into member or repository scope. |
+| `markKept` | `{ keptAt, memoryId, organizationId, provenance }` | `{ memoryId }`. One transaction, retried on a conflict: sets `keptAt` on a current, open `commitment` of that organization and adds a `call` provenance row (`provenance.source` is the call, transcript version and segment; the quote is what was said, or null for a member marking a counterpart promise sent with no segment). Fails with `MemoryNotFoundError` when the row is not a current open commitment. The caller schedules the memory search sync. |
 | `markUsed` | `{ memoryIds, organizationId, reason, usedAt }` | The ids whose usage counters moved. Forgotten rows and rows outside the organization are skipped. |
 | `retractSourceEvents` | `{ conversationId, missingEventIds }` | `{ retracted, touchedScopes }`. |
 | `profile.get` | `{ scopes }` | The `ScopeProfile` for each scope that has one. |
@@ -590,6 +593,42 @@ caller decides retrieval mode.
 
 `MemorySubject` is `{ memberId, orgId, userId }`, the same shape as the activity session, so callers
 pass the current user through unchanged.
+
+A `call_note` row is a circle `work_state` about its addressee (`aboutMemberId`), due 08:00 on their
+next working morning (a weekend day moves to Monday while weekend initiations are off) and valid for
+seven days (see
+[Calls: The gestures](/architecture/calls#the-gestures)). Every circle member could read it, so
+`store/rows.ts` exports two filters that keep it out of the wrong reads: `WITHOUT_CALL_NOTES_WHERE`
+(`OR: [{ tag: null }, { tag: { not: "call_note" } }]`, written that way because Prisma's `not` alone
+drops null tags) and `callNotesOnlyFor(memberId)`, which also admits notes about that member.
+`timeline.upcoming` applies `callNotesOnlyFor(subject.memberId)`, so only the addressee sees the note
+as due; `people.facts` and `latestWorkState` apply `WITHOUT_CALL_NOTES_WHERE`, and so do the worker's
+absent-seat reads and consolidation candidates and the Zero `entityFacts` query. `retrieve` keeps
+it, so another member's agent can still answer "did anyone tell Fabia about the tiers?", and the
+Echo gate never echoes it because it keeps only decisions and commitments. `CALL_NOTE_TAG` sits
+beside `ANSWER_STYLE_TAG`.
+
+The relationship tags have their own filters in `store/counterpartTags.ts`:
+`COUNTERPART_PROMISE_TAG`, `COUNTERPART_FACT_TAG`, `TOLD_COUNTERPART_TAG` and `COUNTERPART_TAGS`,
+`withoutMemoryTags(tags)` (`OR: [{ tag: null }, { tag: { notIn: tags } }]`),
+`WITHOUT_COUNTERPART_TAGS_WHERE`, and `counterpartPromisesOnlyFor(memberId)`, which admits a
+`counterpart_promise` only when one of its call provenance rows is a call that member organised.
+`timeline.upcoming` applies `counterpartPromisesOnlyFor(subject.memberId)`, so only the organiser's
+`## Today` shows the promise as due; `people.facts` applies `WITHOUT_COUNTERPART_TAGS_WHERE`; the
+worker's consolidation candidates exclude `call_note` and all three relationship tags, so a
+counterpart's fact is never merged with ours; and the Zero `entityFacts` member card never shows a
+`counterpart_promise`, even to the member who marked it sent. `retrieve` keeps all three, so an
+agent can answer what a counterpart said or promised.
+
+A kept commitment is no longer open anywhere: `timeline.upcoming`, `people.facts`, the entity page's
+`commitments`, the worker's initiation triggers, the backend call Context endpoint's `open` list and
+the Echo gate's open commitments all filter `keptAt: null`. General `retrieve` still returns kept
+rows unless the caller passes `excludeKept`.
+
+`search/permalink.ts` exports `MEMORY_SOURCE_LINK_SELECT`, the Prisma provenance select that
+`memorySourcePermalink` and `memorySourceLabel` need. The backend's `settledFor` and call Context
+endpoint and the worker's Echo gate all select through it, so a new source kind is added in one
+place.
 
 `allowedScopesForConversation` is the only place the circle intersection is computed. It reads the
 conversation once (owner, participants, member grants, circle grants, sandbox repositories) plus one
@@ -725,7 +764,8 @@ A memory is kept only when at least one of its quotes also stands in the person'
 
 ### Modes
 
-`mode.sourceKind` names the surface: `agent_chat`, `circle_conversation` or `coding_session`.
+`mode.sourceKind` names the surface: `agent_chat`, `circle_conversation`, `coding_session` or
+`call_transcript`.
 
 `personalExtraction` is on only when the source is a private, non-execute conversation whose whole
 window was written by the owner. In that mode the model runs exhaustive personal extraction and the
@@ -791,6 +831,30 @@ whose person entities name exactly one person that resolves to exactly one activ
 entity's `memberId` or by an unambiguous normalised full name and never by a first name alone. The
 dry run prints one line per candidate; `--apply` writes the subjects and bumps `factsRevision` once
 per touched scope. The `memories` index carries no subject, so nothing is reindexed.
+
+`call_transcript` is the spoken turns of one circle video call, built by the worker's
+`memory/callSource.ts` once the call has a summary for the transcript version being extracted. The
+source runs the work kinds with `personalExtraction: false`, like a post, and its `people` list
+carries two kinds of person: the members who joined the call as `m` handles with their member
+scopes, and external guests as `g` handles marked `external: true`. A guest is never a scope and
+never an `aboutMember`; a fact a guest states is circle knowledge written with the guest's name and
+organisation in the text. Each new message is one speaker turn, consecutive segments by the same
+speaker within three seconds grouped by `groupTranscriptSegments` from `@reintersect/calls`,
+rendered as `<Name> (m:ss): <text>` and observed at the call's timeline origin plus the turn's
+offset. The turns the summary cites, plus one neighbour on each side, are kept ahead of the rest
+when the transcript overruns `MEMORY_WINDOW_MAX_CHARS`, and the kept turns are then listed in
+call order. The conversation the call belongs to, the rendered summary, and the call's chat arrive
+as prior messages, so the model can resolve names and references but never cites them. The source
+is skipped entirely when the summary has no next step and nothing in its topics but unanswered
+questions, or when it was written for a different transcript version than the one being extracted.
+When the worker's deterministic call mirror has already written the summary's commitments and
+decisions as circle memories, those rows lead `existingMemories` as their own dedup group, so the
+model sees them as recorded and can supersede one but has no reason to write it again. A memory
+tagged `counterpart_promise`, `counterpart_fact` or `told_counterpart` (`COUNTERPART_TAGS`) stays
+in `existingMemories` so it is never repeated, but gets no entry in `identities.memoryIds`: a
+supersede that names it fails as an unknown handle and is repaired or dropped, so the extraction
+can never strip its tag. The call block says the same in words. Clarifications from a call
+source are asked on the call's conversation.
 
 ### Wire schema
 
@@ -891,10 +955,27 @@ Postgres by this package.
 Nothing in the wire format carries a database id. Every entity the model may name is interned in a
 handle registry (`@reintersect/effect/utils/handleRegistry`) under a namespace prefix: `m` members,
 which covers `people` and the workspace directory in one numbering,
-`c` circles, `r` repositories, `e` existing memories, `s` new messages. `p` is reserved for prior
-messages and deliberately left unregistered, so a fact grounded in context the model was shown but
-may not cite fails to resolve instead of being silently accepted. Resolution is structural: a circle
-the conversation cannot write to is simply not in the registry.
+`g` external guests, `c` circles, `r` repositories, `e` existing memories, `s` new messages. `p` is
+reserved for prior messages and deliberately left unregistered, so a fact grounded in context the
+model was shown but may not cite fails to resolve instead of being silently accepted. Resolution is
+structural: a circle the conversation cannot write to is simply not in the registry, and a guest
+lives in the `guest` namespace rather than `member`, so `scope.memberHandle: "g1"`,
+`aboutMember: "g1"` and an entity `memberHandle` of `g1` all fail to resolve as a member and are
+repaired or dropped by the existing handle invariants.
+
+A message identity of kind `call` carries `callId`, the call's `postId`, `transcriptVersion` and
+the first `segment: { id, seq, startMs }` of the turn, and resolves to a `call` provenance source whose `sourceKey` is
+`call:<callId>:v<transcriptVersion>:s<seq>`, or `call:<callId>:v<transcriptVersion>` for a source
+with no segment. The version is part of the key because a re-transcription renumbers the segments,
+so a fact cited from version 2 never collides with the same seq from version 1. The provenance row
+stores `callId`, `postId`, `callTranscriptVersion`, `callSegmentSeq` and `callSegmentStartMs`. A
+retrieved memory's call source links to the member recap through `getCallRecapPermalink`,
+`/circles/<slug>/conversation/<postId>/call/<callId>/summary?source=citation&segment=<seq>` (no
+`segment` without one), and `memorySourceLabel` names it `Call · <title> · m:ss`: the call's own
+title, else the conversation's `aiGeneratedTitle`, else `Conversation`, then the segment's offset
+(`h:mm:ss` past an hour, left out without a segment). The link kind is `call`
+(`MemorySourceLinkKindSchema`, which the backend's citation schema reuses), and hydration reads the
+source under the call's team access predicate like a post.
 
 ### Invariants
 
@@ -1001,6 +1082,33 @@ whose first message is the written notes and whose later messages are transcript
 `memorySourceLabel` names a Granola source `Meeting on <date>` from a dated meeting reference or
 `Meeting notes` from a bare note pointer.
 
+`prompts/callHeadline.ts` holds the live call headline prompt the worker's listener sends once a
+minute (see [Calls: The absent seat](/architecture/calls#the-absent-seat)). `buildCallHeadlinePrompt({
+lines })` renders `CALL_HEADLINE_INSTRUCTIONS` and the last 90 seconds of speech as `Lines:`, one
+`- ` line per turn with control characters removed, whitespace collapsed and each line capped at
+400 characters. The model answers one phrase of at most 60 characters that starts in lower case and
+names the topic, never a person, or exactly `CALL_HEADLINE_DECLINED` (`NO_HEADLINE`) when the lines
+carry no topic. `CALL_HEADLINE_PROMPT_VERSION` is `2026-09-27.1`; the worker reports it as the
+`call-headline` prompt in the generation's observability. It is exported from
+`@reintersect/agent-memory/prompts`.
+
+Two more live call prompts ride the same model (see
+[Calls: The gestures](/architecture/calls#the-gestures)):
+
+- `prompts/callRequest.ts`: `buildCallRequestPrompt({ request, lines })` renders
+  `CALL_REQUEST_INSTRUCTIONS`, the request line and the surrounding lines (each capped at 400
+  characters). The model answers `TASK: <imperative>` for something an assistant could go and do
+  now, or exactly `NO_TASK` (`CALL_REQUEST_DECLINED`) for a rhetorical request, a person's own
+  promise, a decision or small talk. `parseCallRequestTask` takes the first non-empty line, strips
+  quotes and trailing punctuation, and cuts the task at a word boundary to 80 characters
+  (`CALL_REQUEST_TASK_MAX_CHARS`). `CALL_REQUEST_PROMPT_VERSION` is `2026-09-28.1`.
+- `prompts/callAgendaCheck.ts`: `buildCallAgendaCheckPrompt({ items, lines })` renders
+  `CALL_AGENDA_CHECK_INSTRUCTIONS`, the candidate items by handle and the last 90 seconds as
+  `Name: words`. The model answers one `COVERED <id> | <quote>` line per item the room answered,
+  settled or agreed how to handle, the quote copied word for word from one line, or exactly `NONE`.
+  `CALL_AGENDA_CHECK_PROMPT_VERSION` is `2026-09-28.1`. The worker grounds every quote itself before
+  anything ticks.
+
 Three sections after `# MEMORY KINDS` carry the atomic contract. `# GRANULARITY: ONE FACT PER MEMORY`
 opens the header definition out into worked splits and states that there is no usefulness filter, so
 an incidental fact with a date is written rather than weighed. `# SALIENCE` defines the three tiers
@@ -1009,7 +1117,14 @@ from the memory's own text, one spelling per thing across the run, and timeless 
 names between two of that memory's own entities. The prompt's limits, the wire caps, and the
 invariants all agree on the same numbers, and a snapshot test pins the rendered text in both modes
 alongside presence and absence assertions for these sections. `CODING_SESSION_BLOCK` is appended
-after the tail for `sourceKind: "coding_session"` and for nothing else.
+after the tail for `sourceKind: "coding_session"` and `CALL_TRANSCRIPT_BLOCK` for
+`sourceKind: "call_transcript"`; every other source kind gets no block. The call block names what a
+call reveals (commitments spoken aloud, decisions made live with their reasons, current work state,
+knowledge stated verbally), warns that speech-to-text can misattribute a speaker so attribution
+comes only from a clear turn, says the summary's commitments and decisions are already recorded in
+`existingMemories` and may be superseded only when the transcript shows they changed, forbids
+recording that the call happened or what was discussed in general, rules chat and small talk out,
+and pins guests to circle knowledge with their name and organisation in the text.
 
 A coding session yields a repository memory only for what the next session has to know before it
 starts work and cannot read in the repository itself: a setup gotcha, the command or setting that
@@ -1042,9 +1157,13 @@ said anything, and the fact that somebody reacted is never written into a memory
 
 `versions.ts` exports `EXTRACTION_PROMPT_VERSION`, `PROFILE_PROMPT_VERSION`, and the composed
 `MEMORY_PIPELINE_VERSION`. Both use a dated `YYYY-MM-DD.N` format and are pinned by a test. The
-extraction prompt is at `2026-09-26.1`, which changed the attachment block a document reaches the
-model through to its `summary:` and `document summary:` lines (the previous `2026-09-25.1` added
-`## Emoji and reactions`, and `2026-09-24.4` added `## Attachments a person shared`), and the profile prompt at `2026-09-16.1`. Bump the stage version whenever its persisted contract changes:
+extraction prompt is at `2026-09-29.1`, which tells the call block never to repeat or supersede a
+guest's promise or a figure or claim stated by or to a guest, on top of the call block that tells
+the model the summary's commitments and decisions are already recorded (`2026-09-25.2`) and the
+`summary:` and
+`document summary:` lines a document reaches the model through (`2026-09-27.1`; before them
+`2026-09-25.1` added `## Emoji and reactions`, `2026-09-24.4` added `## Attachments a person shared`
+and `.5` let the call block return clarifications), and the profile prompt at `2026-09-16.1`. Bump the stage version whenever its persisted contract changes:
 `extractionVersion` is stored on every row and on the cursor, so the version is what tells you which
 prompt produced a fact.
 

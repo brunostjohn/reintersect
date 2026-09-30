@@ -4,7 +4,6 @@
   import Copy from "@lucide/svelte/icons/copy";
   import ReplyIcon from "@lucide/svelte/icons/reply";
   import SmilePlus from "@lucide/svelte/icons/smile-plus";
-  import { createId } from "@paralleldrive/cuid2";
   import { m } from "@reintersect/copy/messages";
   import { textAnchorKey } from "@reintersect/tiptap/isomorphic";
   import { buildClipboardPayload, writeClipboardPayload } from "@reintersect/tiptap-svelte";
@@ -15,28 +14,14 @@
     Popover,
     useIsPhone,
   } from "@reintersect/ui";
-  import { mutators } from "@reintersect/zero";
   import { on } from "svelte/events";
-  import { analytics } from "$lib/analytics";
-  import { useQuoteComposer } from "$lib/components/teams/postView/quoteComposer.svelte";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
-  import { useZeroMutation } from "$lib/components/zero";
   import { standardErrorHandlerFactory } from "$lib/utils";
-  import { buildQuoteFromSelection, quoteComposerTarget } from "./quoteFromSelection";
+  import { anchorTargetCopyHtml, anchorTargetQuoteSource } from "./anchorTargets.ts";
   import { useSelectionAnchor } from "./selectionAnchor.svelte";
 
   const selectionAnchor = useSelectionAnchor();
-  const quoteComposer = useQuoteComposer();
   const isPhone = useIsPhone();
-
-  const createPostReaction = useZeroMutation(() => ({
-    mutator: mutators.postReaction.create,
-    errorMessage: m.text_reactions_add_failed(),
-  }));
-  const createCommentReaction = useZeroMutation(() => ({
-    mutator: mutators.commentReaction.create,
-    errorMessage: m.text_reactions_add_failed(),
-  }));
 
   const current = $derived(selectionAnchor?.current ?? null);
   const pickerRequested = $derived(selectionAnchor?.pickerRequested ?? false);
@@ -44,8 +29,11 @@
     current && { getBoundingClientRect: () => current.own.range.getBoundingClientRect() },
   );
   const canUseOwn = $derived(
-    current?.magnetic != null && current.magnetic.key !== textAnchorKey(current.own.anchor),
+    current?.magnetic != null &&
+      textAnchorKey(current.magnetic.anchor) !== textAnchorKey(current.own.anchor),
   );
+  const canReact = $derived(current !== null && current.target.actions.canReact(current));
+  const quote = $derived(current?.target.actions.quote);
 
   let copiedAnchor = $state.raw<CurrentSelectionAnchor | null>(null);
   const copied = $derived(copiedAnchor !== null && copiedAnchor === current);
@@ -67,42 +55,19 @@
   const handleReactionSelect = (emoji: string) => {
     if (!(current && selectionAnchor)) return;
 
-    const source = selectionAnchor.pickerSource ?? "selection_toolbar";
-    const { target, anchor, snap } = current;
-    const reaction = { emoji, id: createId(), createdAt: Date.now(), anchor };
-
-    if (target.kind === "post") {
-      analytics.capture("post_reaction_selected", {
-        action: "add",
-        emoji,
-        post_id: target.id,
-        target_circle_id: target.teamId,
-        source,
-        snap,
-      });
-      void createPostReaction.mutate({ ...reaction, postId: target.id });
-    } else {
-      analytics.capture("comment_reaction_selected", {
-        action: "add",
-        emoji,
-        comment_id: target.id,
-        post_id: target.postId,
-        target_circle_id: target.teamId,
-        source,
-        snap,
-      });
-      void createCommentReaction.mutate({ ...reaction, commentId: target.id });
-    }
+    current.target.actions.react({
+      emoji,
+      anchor: current.anchor,
+      source: selectionAnchor.pickerSource ?? "selection_toolbar",
+      snap: current.snap,
+    });
     dismissSelection();
   };
 
   const handleReply = () => {
-    if (!(current && quoteComposer)) return;
+    if (!(current && quote)) return;
 
-    quoteComposer.insertQuote(
-      quoteComposerTarget(current.target),
-      buildQuoteFromSelection({ current, type: "comments" }),
-    );
+    quote(current);
     dismissSelection();
   };
 
@@ -110,13 +75,17 @@
     const copying = current;
     if (!copying) return;
 
-    const { target, anchor } = copying;
-    const payload = buildClipboardPayload({
-      ranges: [copying.range],
-      container: copying.container,
-      plainText: copying.text,
-      provenance: { source: { kind: target.kind, id: target.id }, anchor },
-    });
+    const source = anchorTargetQuoteSource(copying.target);
+    const clipHtml = anchorTargetCopyHtml(copying);
+    const payload =
+      clipHtml === undefined
+        ? buildClipboardPayload({
+            ranges: [copying.range],
+            container: copying.container,
+            plainText: copying.text,
+            provenance: source && { source, anchor: copying.anchor },
+          })
+        : { html: clipHtml, text: copying.text };
     try {
       await (payload
         ? writeClipboardPayload(payload)
@@ -155,10 +124,10 @@
 
 {#if current && selectionAnchor}
   {#if isPhone.current}
-    {#if pickerRequested}
+    {#if pickerRequested && canReact}
       <ReactionPicker
         bind:open={() => pickerRequested, (open) => selectionAnchor.setPickerOpen(open)}
-        teamId={current.target.teamId}
+        teamId={current.target.actions.teamId}
         onReactionSelect={handleReactionSelect}
         children={pickerTrigger}
       />
@@ -177,20 +146,22 @@
         class={cn(COMPACT_MENU_CONTENT_CLASS, "flex min-w-0 flex-col")}
       >
         <div class="flex items-center gap-0.5">
-          <ReactionPicker
-            bind:open={() => pickerRequested, (open) => selectionAnchor.setPickerOpen(open)}
-            teamId={current.target.teamId}
-            onReactionSelect={handleReactionSelect}
-          >
-            <Popover.Trigger
-              class={ACTION_CLASS}
-              aria-label={m.text_reactions_toolbar_react_label()}
+          {#if canReact}
+            <ReactionPicker
+              bind:open={() => pickerRequested, (open) => selectionAnchor.setPickerOpen(open)}
+              teamId={current.target.actions.teamId}
+              onReactionSelect={handleReactionSelect}
             >
-              <SmilePlus class="mr-2" aria-hidden="true" />
-              {m.text_reactions_toolbar_react()}
-            </Popover.Trigger>
-          </ReactionPicker>
-          {#if quoteComposer}
+              <Popover.Trigger
+                class={ACTION_CLASS}
+                aria-label={m.text_reactions_toolbar_react_label()}
+              >
+                <SmilePlus class="mr-2" aria-hidden="true" />
+                {m.text_reactions_toolbar_react()}
+              </Popover.Trigger>
+            </ReactionPicker>
+          {/if}
+          {#if quote}
             <button
               type="button"
               class={ACTION_CLASS}

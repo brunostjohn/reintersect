@@ -6,11 +6,14 @@
   import Globe from "@lucide/svelte/icons/globe";
   import MessageCircle from "@lucide/svelte/icons/message-circle";
   import MessageSquareText from "@lucide/svelte/icons/message-square-text";
+  import Phone from "@lucide/svelte/icons/phone";
   import { m } from "@reintersect/copy/messages";
   import { faviconSrc, faviconSrcset } from "@reintersect/tiptap-svelte";
-  import { Button } from "@reintersect/ui";
+  import { Badge, Button } from "@reintersect/ui";
+  import { Match } from "effect";
   import { SvelteSet } from "svelte/reactivity";
   import { analytics } from "$lib/analytics";
+  import { isCallSource } from "$lib/memory/callSource";
   import SearchAnswerDecision from "./SearchAnswerDecision.svelte";
 
   type SourceCitation = Exclude<SearchAnswerCitation, { kind: "decision" | "link" }>;
@@ -57,6 +60,15 @@
   );
   const sourceCount = $derived(citations.length);
 
+  const isCallCitation = (citation: SearchAnswerCitation) =>
+    Match.value(citation).pipe(
+      Match.when({ kind: "memory" }, ({ permalink, sourceKind }) =>
+        isCallSource({ permalink, sourceKind }),
+      ),
+      Match.when({ kind: "conversation" }, ({ conversationKind }) => conversationKind === "call"),
+      Match.orElse(() => false),
+    );
+
   const citationKey = (citation: SearchAnswerCitation) => {
     if (citation.kind === "memory") return `memory:${citation.memoryId}`;
     if (citation.kind === "decision") return `decision:${citation.decisionId}`;
@@ -75,7 +87,10 @@
           m.palette_answer_recorded_on({ date: citationDate(citation.recordedOn) }),
           ...(citation.sourceLabel ? [citation.sourceLabel] : []),
         ]
-      : [m.palette_answer_source_conversation(), citationDate(citation.date)];
+      : [
+          ...(isCallCitation(citation) ? [] : [m.palette_answer_source_conversation()]),
+          citationDate(citation.date),
+        ];
 
   const sourceTitle = (citation: SourceCitation) =>
     citation.kind === "memory"
@@ -84,7 +99,7 @@
 
   const openCitation = (citation: SearchAnswerCitation, position: number) => {
     analytics.capture("search_answer_clicked", {
-      citation_kind: citation.kind,
+      citation_kind: isCallCitation(citation) ? "call" : citation.kind,
       position,
       query_length: query.length,
       search_surface: "palette",
@@ -136,6 +151,7 @@
       citation_count: citations.length,
       memory_citation_count: citations.filter(({ kind }) => kind === "memory").length,
       conversation_citation_count: citations.filter(({ kind }) => kind === "conversation").length,
+      call_citation_count: citations.filter(isCallCitation).length,
       link_citation_count: citations.filter(({ kind }) => kind === "link").length,
       latency_ms: answer.latencyMs,
       model_provider: answer.modelProvider,
@@ -157,7 +173,9 @@
 {/snippet}
 
 {#snippet sourceBody(citation: SourceCitation, linked: boolean)}
-  {#if citation.kind === "memory"}
+  {#if isCallCitation(citation)}
+    <Phone class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+  {:else if citation.kind === "memory"}
     <Brain class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
   {:else}
     <MessageCircle class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -168,8 +186,16 @@
     {:else}
       <span class="block text-[13px] leading-snug text-foreground">{citation.title}</span>
     {/if}
-    <span class="mt-0.5 block text-[11px] text-muted-foreground">
-      {sourceMeta(citation).join(" · ")}
+    <span class="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+      {#if citation.kind === "conversation" && isCallCitation(citation)}
+        <Badge
+          variant="secondary"
+          class="shrink-0 rounded-full px-1.5 py-0 text-[11px] font-medium leading-4"
+        >
+          {m.palette_answer_source_call()}
+        </Badge>
+      {/if}
+      <span class="min-w-0">{sourceMeta(citation).join(" · ")}</span>
     </span>
     {#if citation.kind === "conversation" && citation.snippet}
       {@render prose(citation.snippet, "mt-1 line-clamp-2 text-[13px] text-muted-foreground")}

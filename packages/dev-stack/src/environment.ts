@@ -1,5 +1,5 @@
 import type { PortSet, StackLease } from "#types";
-import { memoPort, previewPort, previewRoot } from "#identity";
+import { memoPort, previewPort, previewRoot, sharedOrigin, sharedPort } from "#identity";
 
 const PRISMA_DANGEROUS_ACTION_CONSENT =
   "The repository owner authorised destructive Prisma operations against worktree-local dev-stack databases, which are disposable by design.";
@@ -14,6 +14,7 @@ const portEnvironment = (prefix: string, ports: PortSet) => ({
   [`${prefix}_MEMO_PORT`]: String(memoPort(ports)),
   [`${prefix}_MOBILE_PORT`]: String(ports.mobile),
   [`${prefix}_PREVIEW_PROXY_PORT`]: String(previewPort(ports)),
+  [`${prefix}_SHARED_PORT`]: String(sharedPort(ports)),
   [`${prefix}_POSTGRES_PORT`]: String(ports.postgres),
   [`${prefix}_REDIS_PORT`]: String(ports.redis),
   [`${prefix}_MEILISEARCH_PORT`]: String(ports.meilisearch),
@@ -77,6 +78,7 @@ export const createStackEnvironment = (
     STACK_WORKER_URL: `http://127.0.0.1:${lease.ports.dev.worker}`,
     STACK_DASHBOARD_URL: dashboardUrl,
     STACK_BACKEND_URL: backendUrl,
+    STACK_SHARED_URL: sharedOrigin(lease),
     STACK_PREVIEW_PROXY_ROOT: previewRoot(lease),
     STACK_PREVIEW_PROXY_PUBLIC_PORT: new URL(lease.urls.dashboard).port,
     PREVIEW_PROXY_AUTH_COOKIE_PREFIX: "reintersect-localdev",

@@ -1,9 +1,6 @@
 import type { TextReactionSnap } from "$lib/analytics/types";
-import type {
-  CurrentSelectionAnchor,
-  SelectionAnchorTarget,
-  SelectionSpan,
-} from "./selectionAnchor.svelte";
+import type { CurrentSelectionAnchor, SelectionSpan } from "./selectionAnchor.svelte";
+import type { SelectionAnchorTarget } from "./types.ts";
 import {
   isNearlySameRange,
   rangeOverlapRatio,
@@ -26,7 +23,10 @@ export interface AnchoredBodyCandidate {
   readonly anchor: TextAnchor;
 }
 
+export type AnchorTargetLookup = (container: HTMLElement) => SelectionAnchorTarget | null;
+
 export interface AnchoredBodyHandle {
+  readonly target: () => SelectionAnchorTarget | null;
   readonly anchors: () => readonly AnchoredBodyCandidate[];
   readonly setSelectionTarget: (key: string | null) => void;
   readonly setPreview: (range: Range | null) => void;
@@ -58,37 +58,16 @@ interface WithSelectionSnapOptions {
   readonly useOwn: boolean;
 }
 
-const readAnchorTarget = (container: HTMLElement): SelectionAnchorTarget | null => {
-  const { anchorKind, anchorId, anchorPostId, anchorTeamId, anchorRootReplyId } = container.dataset;
-
-  if (!(anchorId && anchorPostId && anchorTeamId)) return null;
-  if (anchorKind === "post") {
-    return {
-      kind: "post",
-      id: anchorId,
-      postId: anchorPostId,
-      teamId: anchorTeamId,
-      rootReplyId: null,
-    };
-  }
-  if (anchorKind !== "reply" || !anchorRootReplyId) return null;
-
-  return {
-    kind: "reply",
-    id: anchorId,
-    postId: anchorPostId,
-    teamId: anchorTeamId,
-    rootReplyId: anchorRootReplyId,
-  };
-};
-
-export const readRangeAnchor = (range: Range): CurrentSelectionAnchor | null => {
+export const readRangeAnchor = (
+  range: Range,
+  targetOf: AnchorTargetLookup,
+): CurrentSelectionAnchor | null => {
   if (range.collapsed) return null;
 
   const container = closestAnchorContainer(range.startContainer);
   if (!container || container !== closestAnchorContainer(range.endContainer)) return null;
 
-  const target = readAnchorTarget(container);
+  const target = targetOf(container);
   if (!target) return null;
 
   const snapped = snapRangeToWords({ container, range });
@@ -116,9 +95,9 @@ export const readRangeAnchor = (range: Range): CurrentSelectionAnchor | null => 
   };
 };
 
-export const readSelectionAnchor = (selection: Selection | null) =>
+export const readSelectionAnchor = (selection: Selection | null, targetOf: AnchorTargetLookup) =>
   selection && selection.rangeCount > 0 && !selection.isCollapsed
-    ? readRangeAnchor(selection.getRangeAt(0))
+    ? readRangeAnchor(selection.getRangeAt(0), targetOf)
     : null;
 
 const byOverlapDescending = Order.mapInput(

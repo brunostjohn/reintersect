@@ -1,11 +1,10 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { m } from "@reintersect/copy/messages";
-  import { cn, Sidebar } from "@reintersect/ui";
+  import { cn, overflowFade, Sidebar } from "@reintersect/ui";
   import { analytics } from "$lib/analytics";
   import { POST_FLOATING_SURFACE_CLASS } from "$lib/components/teams/postView/postFloatingSurface";
   import { getActivityTargets } from "./activityTargets";
-  import { overflowFade } from "./overflowFade";
 
   interface Props {
     children: Snippet;
@@ -106,28 +105,3 @@
     {/if}
   {/each}
 </div>
-
-<style>
-  @property --overflow-fade-top {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-
-  @property --overflow-fade-bottom {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: 0px;
-  }
-
-  :global(.overflow-fade) {
-    mask-image:
-      linear-gradient(to bottom, transparent, black var(--overflow-fade-top)),
-      linear-gradient(to top, transparent, black var(--overflow-fade-bottom));
-    mask-composite: intersect;
-    -webkit-mask-composite: source-in;
-    transition:
-      --overflow-fade-top 240ms cubic-bezier(0.33, 1, 0.68, 1),
-      --overflow-fade-bottom 240ms cubic-bezier(0.33, 1, 0.68, 1);
-  }
-</style>

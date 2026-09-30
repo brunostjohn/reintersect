@@ -1,43 +1,36 @@
-import { Container, Section } from "react-email";
-import { Button, Text } from "./components";
-import { EmailShell } from "./EmailShell";
+import type { EmailSender, EmailWorkspace } from "#types";
+import { Actions, Button, Heading, MetaLine, Text, Workspace } from "#components";
+import { EmailShell } from "#shell";
 
 interface OrgInviteEmailProps {
-  url?: string;
-  inviterName: string;
-  organizationName: string;
+  readonly url: string;
+  readonly inviterName: string;
+  readonly workspace: EmailWorkspace;
+  readonly sender?: EmailSender;
+  readonly assetOrigin: string;
 }
 
 export const createOrgInviteEmail = (props: OrgInviteEmailProps) => <OrgInviteEmail {...props} />;
 
-export const OrgInviteEmail = ({ url, inviterName, organizationName }: OrgInviteEmailProps) => (
+export const OrgInviteEmail = ({
+  url,
+  inviterName,
+  workspace,
+  sender,
+  assetOrigin,
+}: OrgInviteEmailProps) => (
   <EmailShell
-    preview={`You're receiving this email because you've been invited to join ${organizationName} on Reintersect. If this wasn't you, please ignore this email.`}
-    title={`${inviterName} has invited you to join ${organizationName} on Reintersect.`}
+    assetOrigin={assetOrigin}
+    sender={sender}
+    preview={`${inviterName} invited you to join ${workspace.name} on Reintersect.`}
+    why={`You're getting this because ${inviterName} invited you to join ${workspace.name} on Reintersect.`}
   >
-    <Container
-      style={{
-        margin: "0 auto",
-        maxWidth: "560px",
-        padding: "20px",
-      }}
-    >
-      <Text>
-        You're receiving this email because you've been invited to join {organizationName} on
-        Reintersect. If you're not interested in joining, you can ignore this email.
-      </Text>
-      <Section>
-        <Button href={url}>Accept Invitation</Button>
-      </Section>
-      <Text>This invite expires in 2 days.</Text>
-    </Container>
+    <Heading>{`${inviterName} invited you to a workspace`}</Heading>
+    <Workspace {...workspace} />
+    <Text>
+      {`Accept the invite to join ${workspace.name} on Reintersect. If you'd rather not, you can ignore this email.`}
+    </Text>
+    <Actions primary={<Button href={url}>Accept the invite</Button>} spacing="block" />
+    <MetaLine spacing="none">This invite expires in 2 days.</MetaLine>
   </EmailShell>
 );
-
-OrgInviteEmail.PreviewProps = {
-  inviterName: "John Doe",
-  organizationName: "Acme Inc",
-  url: "https://reintersect.com",
-} as OrgInviteEmailProps;
-
-export default OrgInviteEmail;

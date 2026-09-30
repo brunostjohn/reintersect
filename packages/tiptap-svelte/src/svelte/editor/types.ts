@@ -25,6 +25,8 @@ export interface TiptapConfig {
   /** Create-time only. */
   disableDefaultExtensions?: boolean;
   allowUploads?: boolean;
+  /** Create-time only. */
+  mentions?: boolean;
   onContentChangeSync?: () => void;
   onIgnoredEnter?: () => void;
   onEscapeStart?: () => void;

@@ -201,6 +201,8 @@
         "STACK_PROJECT_NAME",
         "STACK_REDIS_PORT",
         "STACK_REDIS_URL",
+        "STACK_SHARED_PORT",
+        "STACK_SHARED_URL",
         "STACK_SLOT",
         "STACK_SLUG",
         "STACK_TOXIPROXY_PORT",

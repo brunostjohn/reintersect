@@ -45,6 +45,20 @@
     },
   ];
 
+  const CALL_CITATIONS = [
+    {
+      kind: "memory" as const,
+      memoryId: "memory-launch-note-call",
+      memoryKind: "commitment",
+      text: "Austin said he'd send the launch note the morning pricing goes live.",
+      recordedOn: Date.now() - DAY_MS,
+      sourceLabel: "Call · Launch sync · 14:02",
+      permalink:
+        "https://app.reintersect.com/circles/all-hands/conversation/post-launch-sequence/call/call-launch-sync/summary?source=citation&segment=31",
+    },
+    MEMORY_CITATIONS[1],
+  ];
+
   const ANSWER =
     "The launch note goes out the morning the pricing page ships, and Austin sends it.";
 </script>
@@ -67,6 +81,12 @@
   <ReplyHintPlayground
     hint={{ status: "answered", answer: ANSWER, citations: [DECISION_CITATION, ...MEMORY_CITATIONS] }}
   >
+    <ReplyHint {...HINT} />
+  </ReplyHintPlayground>
+</Story>
+
+<Story name="Answered from a call">
+  <ReplyHintPlayground hint={{ status: "answered", answer: ANSWER, citations: CALL_CITATIONS }}>
     <ReplyHint {...HINT} />
   </ReplyHintPlayground>
 </Story>

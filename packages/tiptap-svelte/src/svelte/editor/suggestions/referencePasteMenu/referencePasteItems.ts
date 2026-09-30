@@ -42,3 +42,9 @@ export const REFERENCE_PASTE_ITEMS: ReadonlyArray<ReferencePasteItem> = [
 ];
 
 export const REFERENCE_PASTE_DEFAULT_INDEX = 1;
+
+export const referencePasteIndexOf = (display: ReferenceDisplay) => {
+  const index = REFERENCE_PASTE_ITEMS.findIndex((item) => item.display === display);
+
+  return index < 0 ? REFERENCE_PASTE_DEFAULT_INDEX : index;
+};

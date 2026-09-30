@@ -1,4 +1,4 @@
-import type { TeamReactionRow } from "./types.ts";
+import type { TeamReactionRow, TextReactionTarget } from "./types.ts";
 import { provideQuoteFlash, useQuoteFlashLanding } from "./quoteFlash.svelte.ts";
 import { provideSelectionAnchor } from "./selectionAnchor.svelte.ts";
 import { useTextReactionAnchors } from "./useTextReactionAnchors.svelte.ts";
@@ -13,11 +13,12 @@ export const usePostTextReactions = (getPost: () => PostTextReactionSource) => {
   provideSelectionAnchor();
   provideQuoteFlash();
 
-  const target = $derived({
-    kind: "post" as const,
+  const target = $derived<TextReactionTarget>({
+    kind: "post",
     id: getPost().id,
     postId: getPost().id,
     teamId: getPost().teamId,
+    rootReplyId: null,
   });
   const anchors = useTextReactionAnchors(() => ({
     target,

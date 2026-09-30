@@ -7,6 +7,7 @@ import {
 } from "@reintersect/database";
 import { Clock, Effect, Option } from "effect";
 import { scopeKey } from "#schema/index";
+import { WITHOUT_CALL_NOTES_WHERE } from "#store/rows";
 
 export interface MemoryWorkStateFact {
   readonly createdAt: Date;
@@ -45,6 +46,7 @@ export const latestWorkState = Effect.fn("agentMemory.latestWorkState")(function
       createdAt: { gte: notBefore },
       AND: [
         agentMemoryAccessibleBy(subject),
+        WITHOUT_CALL_NOTES_WHERE,
         { OR: [{ validUntil: null }, { validUntil: { gt: new Date(nowMillis) } }] },
       ],
     },

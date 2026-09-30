@@ -1,7 +1,14 @@
 import { HttpApiSchema } from "@effect/platform";
 import { Schema } from "effect";
 
-export const WebhookProvider = Schema.Literal("composio", "github", "linear", "granola", "mux");
+export const WebhookProvider = Schema.Literal(
+  "composio",
+  "github",
+  "linear",
+  "granola",
+  "livekit",
+  "mux",
+);
 export type WebhookProvider = Schema.Schema.Type<typeof WebhookProvider>;
 
 export class WebhookSignatureError extends Schema.TaggedError<WebhookSignatureError>()(

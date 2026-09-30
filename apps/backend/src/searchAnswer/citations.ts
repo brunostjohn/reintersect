@@ -1,4 +1,9 @@
-import type { FoundPerson } from "@reintersect/agent-memory";
+import type {
+  FoundPerson,
+  MemoryProvenanceLink,
+  MemorySourceLinkKind,
+  MemorySubject,
+} from "@reintersect/agent-memory";
 import type {
   SearchAnswerFact,
   SearchAnswerLink,
@@ -6,16 +11,18 @@ import type {
   SearchAnswerPerson,
 } from "@reintersect/agent-memory/prompts";
 import type { MemoryKind } from "@reintersect/agent-memory/schema";
-import type { AgentMessageHit } from "@reintersect/effect/services";
+import type { AgentMessageHit, CallHit } from "@reintersect/effect/services";
 import type {
   SearchAnswerCitation,
   SearchAnswerDecisionCitation,
   SearchAnswerLinkCitation,
 } from "#schema/index";
 import type { LinkHit } from "#searchAnswer/links";
+import { memorySourceLabel, memorySourcePermalink } from "@reintersect/agent-memory";
 import { parseAnswerCitations } from "@reintersect/agent-memory/prompts";
+import { agentConversationAccessibleBy, teamAccessibleBy } from "@reintersect/database";
 import { getConversationPermalink } from "@reintersect/effect/schema";
-import { agentMessagePermalink } from "@reintersect/effect/services";
+import { agentMessagePermalink, callHitPermalink } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Array, HashMap, Option, pipe } from "effect";
 
@@ -24,6 +31,7 @@ const PERSON_FACT_LIMIT = 2;
 const PERSON_RELATION_LIMIT = 3;
 
 export interface SearchAnswerMemorySource {
+  readonly kind: MemorySourceLinkKind;
   readonly label: string;
   readonly permalink: string | null;
 }
@@ -43,14 +51,40 @@ export interface SearchAnswerDecision {
   readonly title: string;
 }
 
+export interface ConversationTarget {
+  readonly postId: string;
+  readonly teamSlug: string;
+}
+
 export interface SearchAnswerSourcesOptions {
+  readonly calls: ReadonlyArray<CallHit>;
   readonly conversations: ReadonlyArray<AgentMessageHit>;
   readonly decisions: HashMap.HashMap<string, SearchAnswerDecision>;
   readonly links: ReadonlyArray<LinkHit>;
   readonly memories: ReadonlyArray<SearchAnswerMemory>;
   readonly people: ReadonlyArray<FoundPerson>;
-  readonly teamSlugs: HashMap.HashMap<string, string>;
+  readonly targets: HashMap.HashMap<string, ConversationTarget>;
 }
+
+export const readableSourceWhere = (subject: MemorySubject) => ({
+  OR: [
+    { conversationId: null, postId: null, callId: null },
+    { conversation: agentConversationAccessibleBy(subject) },
+    { post: { team: teamAccessibleBy(subject) } },
+    { call: { team: teamAccessibleBy(subject) } },
+  ],
+});
+
+export interface SourceLinkRow extends MemoryProvenanceLink {
+  readonly observedAt: Date;
+  readonly quote: string | null;
+}
+
+export const sourceCitation = (link: SourceLinkRow) => ({
+  permalink: Option.getOrNull(memorySourcePermalink(link)),
+  sourceLabel: memorySourceLabel(link),
+  quote: link.quote,
+});
 
 const linkedSource = (sources: ReadonlyArray<SearchAnswerMemorySource>) =>
   pipe(
@@ -58,28 +92,77 @@ const linkedSource = (sources: ReadonlyArray<SearchAnswerMemorySource>) =>
     Option.orElse(() => Array.head(sources)),
   );
 
-const memorySource = (
-  sources: ReadonlyArray<SearchAnswerMemorySource>,
-): { readonly sourceLabel: string | null; readonly permalink: string | null } =>
+interface MemorySourceFields {
+  readonly sourceLabel: string | null;
+  readonly sourceKind: MemorySourceLinkKind | null;
+  readonly permalink: string | null;
+}
+
+const memorySource = (sources: ReadonlyArray<SearchAnswerMemorySource>) =>
   pipe(
     linkedSource(sources),
     Option.match({
-      onNone: () => ({ sourceLabel: null, permalink: null }),
-      onSome: ({ label, permalink }) => ({ sourceLabel: label, permalink }),
+      onNone: (): MemorySourceFields => ({ sourceLabel: null, sourceKind: null, permalink: null }),
+      onSome: ({ kind, label, permalink }): MemorySourceFields => ({
+        sourceLabel: label,
+        sourceKind: kind,
+        permalink,
+      }),
     }),
   );
 
-const linkedConversation = (hit: AgentMessageHit, teamSlugs: HashMap.HashMap<string, string>) =>
+interface LinkedPassage {
+  readonly citation: SearchAnswerCitation;
+  readonly passage: SearchAnswerPassage;
+}
+
+const linkedConversation = (
+  hit: AgentMessageHit,
+  targets: HashMap.HashMap<string, ConversationTarget>,
+) =>
   pipe(
     agentMessagePermalink({
       conversationId: hit.conversationId,
       kind: hit.kind,
       messageId: hit.messageId,
       parentReplyId: hit.parentReplyId,
-      teamSlug: Option.getOrNull(HashMap.get(teamSlugs, hit.conversationId)),
+      teamSlug: Option.getOrNull(
+        Option.map(HashMap.get(targets, hit.conversationId), ({ teamSlug }) => teamSlug),
+      ),
     }),
-    Option.map((permalink) => ({ hit, permalink })),
+    Option.map(
+      (permalink): LinkedPassage => ({
+        citation: {
+          kind: "conversation",
+          conversationId: hit.conversationId,
+          conversationKind: hit.kind,
+          title: hit.title,
+          snippet: hit.snippet,
+          permalink,
+          date: hit.date * MILLIS_PER_SECOND,
+        },
+        passage: { date: hit.date, id: hit.conversationId, snippet: hit.snippet, title: hit.title },
+      }),
+    ),
   );
+
+const linkedCall = (hit: CallHit): LinkedPassage => ({
+  citation: {
+    kind: "conversation",
+    conversationId: hit.callId,
+    conversationKind: "call",
+    title: hit.title,
+    snippet: hit.snippet,
+    permalink: callHitPermalink(hit),
+    date: hit.date,
+  },
+  passage: {
+    date: Math.floor(hit.date / MILLIS_PER_SECOND),
+    id: hit.callId,
+    snippet: hit.snippet,
+    title: hit.title,
+  },
+});
 
 export const decisionCitation = ({
   decisionId,
@@ -145,14 +228,18 @@ const answerPerson = ({ name, relations }: FoundPerson) =>
   );
 
 export const searchAnswerSources = ({
+  calls,
   conversations,
   decisions,
   links,
   memories,
   people,
-  teamSlugs,
+  targets,
 }: SearchAnswerSourcesOptions) => {
-  const linked = Array.filterMap(conversations, (hit) => linkedConversation(hit, teamSlugs));
+  const linked = [
+    ...Array.filterMap(conversations, (hit) => linkedConversation(hit, targets)),
+    ...Array.map(calls, linkedCall),
+  ];
   const factMemories: ReadonlyArray<SearchAnswerMemory> = Array.dedupeWith(
     [...memories, ...personFacts(people)],
     (left, right) => left.id === right.id,
@@ -163,20 +250,7 @@ export const searchAnswerSources = ({
       ...factMemories.map(
         (memory) => [`m:${memory.id}`, memoryCitation(memory, decisions)] as const,
       ),
-      ...linked.map(
-        ({ hit, permalink }) =>
-          [
-            `c:${hit.conversationId}`,
-            {
-              kind: "conversation",
-              conversationId: hit.conversationId,
-              title: hit.title,
-              snippet: hit.snippet,
-              permalink,
-              date: hit.date * MILLIS_PER_SECOND,
-            } satisfies SearchAnswerCitation,
-          ] as const,
-      ),
+      ...linked.map(({ citation, passage }) => [`c:${passage.id}`, citation] as const),
       ...links.map((link) => [`l:${link.connectorResourceId}`, linkCitation(link)] as const),
     ]),
     facts: factMemories.map(
@@ -186,14 +260,7 @@ export const searchAnswerSources = ({
         text,
       }),
     ),
-    passages: linked.map(
-      ({ hit }): SearchAnswerPassage => ({
-        date: hit.date,
-        id: hit.conversationId,
-        snippet: hit.snippet,
-        title: hit.title,
-      }),
-    ),
+    passages: linked.map(({ passage }) => passage),
     links: links.map(
       ({ connectorResourceId, siteName, snippet, title }): SearchAnswerLink => ({
         id: connectorResourceId,

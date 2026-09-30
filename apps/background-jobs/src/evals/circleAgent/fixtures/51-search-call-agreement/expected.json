@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "The agreement is on an earlier call, which a search finds and the transcript confirms.",
+  "minReads": 1
+}

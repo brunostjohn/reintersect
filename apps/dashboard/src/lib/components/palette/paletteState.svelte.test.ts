@@ -33,6 +33,16 @@ describe("paletteState", () => {
     });
   });
 
+  it("records a palette opened on calls under the calls filter", () => {
+    paletteState.openFrom({ entrypoint: "app_shortcut", category: "calls" });
+
+    expect(paletteState.category).toBe("calls");
+    expect(mocks.capture).toHaveBeenCalledExactlyOnceWith("search_palette_opened", {
+      entrypoint: "app_shortcut",
+      palette_category: "calls",
+    });
+  });
+
   it("ignores a second open while the palette is already open", () => {
     paletteState.openFrom({ entrypoint: "sidebar" });
     paletteState.query = "roadmap";

@@ -792,6 +792,7 @@ describe("upsertChatAndGetMessages for an execute run", () => {
         count: () => Effect.succeed(0),
       },
       teamMessageBoardPostDecision: { findFirst: () => Effect.succeed(null) },
+      call: { findMany: () => Effect.succeed([]), count: () => Effect.succeed(0) },
     } as never);
 
     return { layer, userMessageUpsert };

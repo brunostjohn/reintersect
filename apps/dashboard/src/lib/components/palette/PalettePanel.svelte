@@ -139,6 +139,7 @@
   <PaletteResults
     {rows}
     {query}
+    {category}
     {noMatches}
     unavailable={engine.unavailable}
     {agentsEnabled}

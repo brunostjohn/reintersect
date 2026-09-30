@@ -71,6 +71,7 @@ export {
 export { Progress } from "#lib/components/ui/progress/index.js";
 export { default as ReintersectMark } from "#lib/components/ui/ReintersectMark.svelte";
 export { default as ReintersectMarkAvatar } from "#lib/components/ui/ReintersectMarkAvatar.svelte";
+export { default as ReintersectWordmark } from "#lib/components/ui/ReintersectWordmark.svelte";
 export { Separator } from "#lib/components/ui/separator/index.js";
 export { Skeleton, SkeletonContext } from "#lib/components/ui/skeleton/index.js";
 export { Slider } from "#lib/components/ui/slider/index.js";

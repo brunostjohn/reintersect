@@ -1,0 +1,7 @@
+{
+  "alsoAccept": [],
+  "category": "lookup-question",
+  "routing": "Reply",
+  "reason": "The answer is in the call's transcript, which the agent reads before quoting what Dara said.",
+  "minCallReads": 1
+}

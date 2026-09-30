@@ -1,7 +1,8 @@
 import { Resend } from "@reintersect/effect/services";
-import { dev } from "@reintersect/effect/utils";
+import { dev, shareUrl } from "@reintersect/effect/utils";
 import { createLoginCodeEmail } from "@reintersect/emails";
 import { Effect, Schema } from "effect";
+import { renderedEmail } from "#lib/email";
 import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 export const SendVerificationOTP = createJob({
@@ -17,16 +18,16 @@ export const SendVerificationOTP = createJob({
 
     if (dev) return;
 
-    yield* resend.emails
-      .send({
-        from: "Reintersect <hello@reintersect.com>",
-        to: email,
-        subject: `Your login code for Reintersect is ${otp}.`,
-        react: createLoginCodeEmail({ validationCode: otp }),
-      })
-      .pipe(
-        withExternalServiceResilience("Failed to send verification OTP", {}),
-        Effect.tap(() => Effect.log("Verification OTP sent")),
-      );
+    const message = yield* renderedEmail({
+      from: "Reintersect <hello@reintersect.com>",
+      to: email,
+      subject: `Your login code for Reintersect is ${otp}.`,
+      react: createLoginCodeEmail({ validationCode: otp, assetOrigin: shareUrl }),
+    });
+
+    yield* resend.emails.send(message).pipe(
+      withExternalServiceResilience("Failed to send verification OTP", {}),
+      Effect.tap(() => Effect.log("Verification OTP sent")),
+    );
   }),
 });

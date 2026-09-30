@@ -216,6 +216,19 @@ describe("createZeroInstantSource", () => {
     dispose();
   });
 
+  it("leaves the calls category to Meilisearch", () => {
+    const { source, state, dispose } = mount();
+
+    state.category = "calls";
+    type(state, "ada");
+
+    expect(keys(source)).toEqual([]);
+    expect(requested.queries).toEqual([]);
+    expect(source.loading).toBe(false);
+
+    dispose();
+  });
+
   it("reports loading while an enabled query has no rows yet", () => {
     live.loading = ["posts"];
 

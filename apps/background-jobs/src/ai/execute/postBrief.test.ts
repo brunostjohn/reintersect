@@ -74,6 +74,7 @@ const makeLayer = (options: LayerOptions = {}) => {
           createdAt: new Date("2026-08-27T09:00:00.000Z"),
         }),
     },
+    call: { findMany: () => Effect.succeed([]), count: () => Effect.succeed(0) },
   } as never);
 
   return { layer, commentFindFirst };

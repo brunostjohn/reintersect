@@ -30,7 +30,7 @@ describe("ReplyActionButtonWithTooltip", () => {
 
     const trigger = screen.getByRole("button", { name: "More options" });
     await fireEvent.pointerMove(trigger, { pointerType: "mouse" });
-    await vi.advanceTimersByTimeAsync(700);
+    await vi.advanceTimersByTimeAsync(800);
 
     expect(screen.getByText("More options")).toBeInstanceOf(HTMLElement);
   });
@@ -50,7 +50,7 @@ describe("ReplyActionButtonWithTooltip", () => {
     const trigger = screen.getByRole("button");
 
     await fireEvent.focus(trigger);
-    await vi.advanceTimersByTimeAsync(700);
+    await vi.advanceTimersByTimeAsync(800);
     expect(screen.queryByText("More options")).toBeNull();
 
     await fireEvent.click(trigger);

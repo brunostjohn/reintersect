@@ -16,6 +16,15 @@
     readonly text: string;
     readonly postId?: string;
     readonly salience?: "core" | "useful";
+    readonly call?: StoryCall;
+  }
+
+  interface StoryCall {
+    readonly id: string;
+    readonly title: string | null;
+    readonly conversationTitle: string;
+    readonly segmentSeq: number | null;
+    readonly segmentStartMs: number | null;
   }
 
   type StoryMemories = "loading" | "error" | readonly StoryMemory[];
@@ -27,9 +36,27 @@
   }
 
   const HOUR_MS = 60 * 60 * 1000;
+  const STORY_CIRCLE_SLUG = "design-systems";
   const RECORDED_AT = Date.now() - 3 * HOUR_MS;
 
   const { children, memories = "loading", dismissedCircleId }: Props = $props();
+
+  const storyProvenance = ({ call, postId }: StoryMemory) => {
+    if (postId === undefined) return undefined;
+    if (call === undefined) return { postId };
+
+    return {
+      postId,
+      callSegmentSeq: call.segmentSeq,
+      callSegmentStartMs: call.segmentStartMs,
+      call: {
+        id: call.id,
+        postId,
+        title: call.title,
+        post: { aiGeneratedTitle: call.conversationTitle },
+      },
+    };
+  };
 
   const rows = $derived(
     memories === "loading" || memories === "error"
@@ -41,7 +68,7 @@
           createdAt: RECORDED_AT + index,
           salience: memory.salience ?? "useful",
           validUntil: null,
-          provenance: memory.postId === undefined ? undefined : { postId: memory.postId },
+          provenance: storyProvenance(memory),
         })),
   );
 
@@ -60,7 +87,13 @@
     dismissedCatchUp.bindUser(STORY_ZERO_SESSION.userId);
     dismissedCatchUp.dismiss(
       dismissedCircleId,
-      catchUpFingerprint(selectCatchUpLines(rows as unknown as CatchUpMemory[], Date.now())),
+      catchUpFingerprint(
+        selectCatchUpLines({
+          circleSlug: STORY_CIRCLE_SLUG,
+          nowMs: Date.now(),
+          rows: rows as unknown as CatchUpMemory[],
+        }),
+      ),
     );
   });
 </script>

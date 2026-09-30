@@ -90,6 +90,7 @@ export const postQueries = {
             .orderBy("createdAt", "desc")
             .limit(POST_LINKS_LIMIT),
         )
+        .related("calls", (q) => q.where("status", "IN", ["scheduled", "live"]))
         .related("appStream", (stream) =>
           stream
             .related("subscriptions", (subscription) =>

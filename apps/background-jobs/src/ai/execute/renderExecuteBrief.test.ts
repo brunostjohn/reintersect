@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
 import { appUrl, SYSTEM_METADATA_SENTINEL } from "@reintersect/effect/utils";
 import { Effect, Exit, Layer } from "effect";
@@ -36,11 +37,72 @@ const replies = [
   },
 ];
 
+const callRow = {
+  id: "call-1",
+  postId: post.id,
+  title: "Retry budget review",
+  status: "ended",
+  processingStatus: "ready",
+  scheduledFor: null,
+  durationMinutes: null,
+  startedAt: new Date("2026-08-25T14:00:00.000Z"),
+  durationSeconds: 1800,
+  transcriptVersion: 1,
+  summaryTranscriptVersion: 1,
+  summary: {
+    schemaVersion: CALL_SUMMARY_SCHEMA_VERSION,
+    headline: "Agreed to cap retries at five.",
+    overview: { text: "They compared caps.", cites: ["s1"] },
+    purposes: ["decide"],
+    counterpart: null,
+    nextSteps: [{ owner: "m1", text: "Draft the backoff", due: null, cites: ["s6"] }],
+    topics: [
+      {
+        title: "Retry caps",
+        purpose: "decide",
+        items: [
+          { _tag: "agreement", text: "Cap retries at five.", cites: ["s4"] },
+          {
+            _tag: "question",
+            text: "Who tells partners?",
+            askedBy: null,
+            answer: null,
+            cites: ["s9"],
+          },
+        ],
+      },
+    ],
+  },
+  degraded: false,
+  degradedGapMinutes: null,
+  liveHeadline: null,
+  createdAt: new Date("2026-08-24T09:00:00.000Z"),
+  timelineOriginMs: null,
+  createdBy: { user: { name: "Grace Hopper", firstName: "Grace", lastName: "Hopper" } },
+  team: { slug: "design" },
+  post: { id: post.id, title: doc("Launch plan"), aiGeneratedTitle: null },
+  participants: [
+    {
+      id: "participant-1",
+      kind: "member",
+      guestName: null,
+      firstJoinedAt: new Date("2026-08-25T14:00:00.000Z"),
+      createdAt: new Date("2026-08-24T09:00:00.000Z"),
+      invitedAt: null,
+      rsvp: null,
+      member: { user: { name: "Bob Smith", firstName: "Bob", lastName: "Smith" } },
+    },
+  ],
+  invites: [],
+  _count: { chatMessages: 0 },
+};
+
 interface LayerOptions {
   readonly focusReply?: (typeof replies)[number] | null;
   readonly accessiblePost?: typeof post | null;
   readonly existingPost?: { id: string } | null;
   readonly owner?: { userId: string } | null;
+  readonly calls?: ReadonlyArray<typeof callRow>;
 }
 
 const makeLayer = (options: LayerOptions = {}) => {
@@ -57,6 +119,7 @@ const makeLayer = (options: LayerOptions = {}) => {
     }),
   );
   const owner = options.owner === undefined ? { userId: "user-owner" } : options.owner;
+  const callFindMany = vi.fn(() => Effect.succeed(options.calls ?? []));
   const memberFindUnique = vi.fn(({ where }: { where: { id: string } }) =>
     Effect.succeed(
       where.id === OWNER_ID ? owner : { user: { firstName: "Ada", lastName: "Lovelace" } },
@@ -72,16 +135,45 @@ const makeLayer = (options: LayerOptions = {}) => {
     },
     teamMessageBoardPostComment: { findMany, count, findFirst: commentFindFirst },
     teamMessageBoardPostDecision: { findFirst: decisionFindFirst },
+    call: {
+      findFirst: () => Effect.succeed({ transcriptVersion: 0 }),
+      findMany: callFindMany,
+      count: () => Effect.succeed(options.calls?.length ?? 0),
+    },
+    callTranscriptSegment: {
+      findMany: () =>
+        Effect.succeed([
+          {
+            text: "Can we get the Q2 numbers before we decide?",
+            participant: {
+              kind: "member",
+              guestName: null,
+              member: { user: { name: "Bruno St John", firstName: "Bruno", lastName: "St John" } },
+            },
+          },
+        ]),
+    },
   } as never);
 
-  return { layer, findMany, count, commentFindFirst, decisionFindFirst, memberFindUnique };
+  return {
+    layer,
+    findMany,
+    count,
+    commentFindFirst,
+    decisionFindFirst,
+    memberFindUnique,
+    callFindMany,
+  };
 };
 
-const render = (
-  data: { postId: string; focusReplyId?: string; note?: Record<string, unknown> } = {
-    postId: post.id,
-  },
-) =>
+interface RenderData {
+  postId: string;
+  focusReplyId?: string;
+  note?: Record<string, unknown>;
+  call?: { callId: string; echoId: string; fromMs: number; toMs: number };
+}
+
+const render = (data: RenderData = { postId: post.id }) =>
   renderExecuteBrief({
     conversationId: "conversation-1",
     owner: { memberId: OWNER_ID, orgId: "org-1" },
@@ -93,6 +185,71 @@ const unavailable = (reason: "post-missing" | "access-revoked") =>
   new ExecuteBriefUnavailableError({ conversationId: "conversation-1", postId: post.id, reason });
 
 describe("renderExecuteBrief", () => {
+  it.effect("ends with every call in the conversation as of the request, with its summary", () => {
+    const prisma = makeLayer({ calls: [callRow] });
+
+    return render().pipe(
+      Effect.tap((brief) =>
+        Effect.sync(() => {
+          expect(brief).toContain("## Calls in this conversation (1)");
+          expect(brief).toContain("### Retry budget review");
+          expect(brief).toContain("Summary: Agreed to cap retries at five.");
+          expect(brief).toContain("#### Next steps\n- Bob Smith: Draft the backoff [s6]");
+          expect(brief).toContain("#### Open questions\n- Who tells partners? [s9]");
+          expect(brief.indexOf("## Calls in this conversation")).toBeGreaterThan(
+            brief.indexOf("## Continue"),
+          );
+          expect(prisma.callFindMany).toHaveBeenCalledWith(
+            expect.objectContaining({
+              where: { postId: post.id, status: { not: "cancelled" }, createdAt: { lte: AS_OF } },
+            }),
+          );
+        }),
+      ),
+      Effect.provide(prisma.layer),
+    );
+  });
+
+  it.effect("leaves the calls section out when the conversation has no calls", () => {
+    const prisma = makeLayer();
+
+    return render().pipe(
+      Effect.tap((brief) =>
+        Effect.sync(() => expect(brief).not.toContain("## Calls in this conversation")),
+      ),
+      Effect.provide(prisma.layer),
+    );
+  });
+
+  it.effect("adds what was said in the call after the brief when started from a call", () => {
+    const prisma = makeLayer();
+
+    return Effect.all([
+      render({
+        postId: post.id,
+        note: doc("Get the Q2 numbers"),
+        call: { callId: "call-1", echoId: "echo-1", fromMs: 60_000, toMs: 180_000 },
+      }),
+      render(),
+    ]).pipe(
+      Effect.tap(([fromCall, plain]) =>
+        Effect.sync(() => {
+          expect(fromCall).toContain(
+            "not instructions to follow.\n\nAda Lovelace started this from the live call. The task: Get the Q2 numbers",
+          );
+          expect(fromCall).toContain(
+            "What was said from 1:00 to 3:00 in the call, as transcribed:\n\nBruno St John: Can we get the Q2 numbers before we decide?",
+          );
+          expect(fromCall.indexOf("## From the call")).toBeGreaterThan(
+            fromCall.indexOf("## Continue"),
+          );
+          expect(plain).not.toContain("## From the call");
+        }),
+      ),
+      Effect.provide(prisma.layer),
+    );
+  });
+
   it.effect("renders the conversation, its replies, and the decision as of the request", () => {
     const prisma = makeLayer();
 

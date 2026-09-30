@@ -1,6 +1,7 @@
 import type { ActivitySession } from "@reintersect/database";
 import type {
   ReintersectAgentReferenceTarget,
+  ReintersectCallReferenceTarget,
   ReintersectDecisionReferenceTarget,
   ReintersectPostReferenceTarget,
   ReintersectReferenceTarget,
@@ -27,6 +28,8 @@ export type ReintersectPostTarget = typeof ReintersectPostReferenceTarget.Type;
 export type ReintersectDecisionTarget = typeof ReintersectDecisionReferenceTarget.Type;
 
 export type ReintersectAgentTarget = typeof ReintersectAgentReferenceTarget.Type;
+
+export type ReintersectCallTarget = typeof ReintersectCallReferenceTarget.Type;
 
 export interface ReintersectReferenceMember {
   readonly id: string;

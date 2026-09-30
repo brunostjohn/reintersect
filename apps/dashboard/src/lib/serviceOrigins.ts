@@ -5,7 +5,7 @@ export interface RuntimeLocation {
   protocol: string;
 }
 
-export type ServiceName = "api" | "dashboard" | "search" | "zero";
+export type ServiceName = "api" | "dashboard" | "search" | "shared" | "zero";
 
 const PORTLESS_HTTPS_PORT = "1355";
 const STACK_SERVICE_HOST =
@@ -15,6 +15,7 @@ const DEPLOYED_SUBDOMAINS: Record<ServiceName, string> = {
   api: "api",
   dashboard: "dashboard",
   search: "sherlock",
+  shared: "shared",
   zero: "panopticon",
 };
 

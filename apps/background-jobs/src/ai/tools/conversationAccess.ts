@@ -4,7 +4,13 @@ import { PrismaService } from "@reintersect/database";
 import { AGENT_MESSAGE_DOCUMENT_ID_PREFIX, CurrentUser } from "@reintersect/effect/services";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
 import { withSafeToolFailure } from "#ai/tools/lib";
+import { INDEXABLE_CALL_WHERE } from "#jobs/meilisearch/callTranscriptDocuments";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
+
+export interface CallRecapTarget {
+  readonly postId: string;
+  readonly teamSlug: string;
+}
 
 export const agentConversationAccessWhere = (subject: ReintersectSearchSubject) =>
   ({
@@ -52,6 +58,35 @@ export const circleSlugsForPosts = Effect.fn("ai.conversationAccess.circleSlugsF
     return HashMap.fromIterable(Array.map(posts, ({ id, team }) => [id, team.slug] as const));
   },
 );
+
+export const callRecapTargets = Effect.fn("ai.conversationAccess.callRecapTargets")(function* (
+  callIds: ReadonlyArray<string>,
+) {
+  if (callIds.length === 0) return HashMap.empty<string, CallRecapTarget>();
+
+  const user = yield* CurrentUser;
+  const db = yield* PrismaService;
+
+  const calls = yield* withSafeToolFailure(
+    db.call.findMany({
+      where: {
+        ...INDEXABLE_CALL_WHERE,
+        id: { in: [...callIds] },
+        organizationId: user.orgId,
+        team: activeCircleWhere(user),
+      },
+      select: { id: true, postId: true, team: { select: { slug: true } } },
+    }),
+  );
+
+  return HashMap.fromIterable(
+    Array.map(
+      calls,
+      ({ id, postId, team }) =>
+        [id, { postId, teamSlug: team.slug } satisfies CallRecapTarget] as const,
+    ),
+  );
+});
 
 export const rawMessageId = (documentId: string) =>
   pipe(

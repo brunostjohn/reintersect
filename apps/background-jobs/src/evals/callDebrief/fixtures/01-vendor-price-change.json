@@ -1,0 +1,180 @@
+{
+  "description": "A second call with a vendor. Northwind quoted $15 per seat on Sep 2 and $18 today; the SOC 2 report they promised for Sep 20 has not arrived and was promised again today. The seat price must be annotated as changed, citing the earlier quote.",
+  "consistencyVariants": [false],
+  "context": {
+    "circleName": "Sales",
+    "callTitle": "Northwind pricing follow-up",
+    "heldAt": "2026-09-29T14:00:00.000Z",
+    "now": "2026-09-29T16:00:00.000Z",
+    "timeZone": "Europe/Dublin",
+    "summary": {
+      "schemaVersion": 2,
+      "headline": "Northwind raised the seat price and moved the SOC 2 report",
+      "overview": {
+        "text": "Alex Kim from Northwind quoted $18 per seat per month and said the SOC 2 report would follow next week. Bruno asked for the annual terms in writing.",
+        "cites": ["s2", "s6"]
+      },
+      "purposes": ["assess"],
+      "counterpart": { "name": "Northwind" },
+      "nextSteps": [
+        {
+          "text": "Send the SOC 2 Type II report.",
+          "owner": "g1",
+          "due": "2026-10-06",
+          "cites": ["s6"]
+        },
+        { "text": "Send Northwind the pilot scope.", "owner": "m1", "due": null, "cites": ["s8"] }
+      ],
+      "topics": [
+        {
+          "title": "Pricing",
+          "purpose": "assess",
+          "items": [
+            {
+              "_tag": "figure",
+              "label": "Seat price",
+              "value": "$18 per seat per month",
+              "statedBy": "g1",
+              "cites": ["s2"]
+            },
+            {
+              "_tag": "question",
+              "text": "Is there a discount for annual billing?",
+              "askedBy": "m1",
+              "answer": { "text": "Ten percent off for annual prepay.", "by": "g1" },
+              "cites": ["s3", "s4"]
+            }
+          ]
+        },
+        {
+          "title": "Security review",
+          "purpose": "assess",
+          "items": [
+            {
+              "_tag": "claim",
+              "text": "The SOC 2 Type II audit is finished and the report is being signed.",
+              "statedBy": "g1",
+              "cites": ["s5", "s6"]
+            }
+          ]
+        }
+      ]
+    },
+    "participants": [
+      { "handle": "m1", "name": "Bruno St John", "kind": "member" },
+      { "handle": "g1", "name": "Alex Kim", "kind": "guest" }
+    ],
+    "segments": [
+      {
+        "seq": 1,
+        "speaker": "Bruno St John",
+        "startMs": 0,
+        "text": "Thanks for making time again, Alex. Where did pricing land?"
+      },
+      {
+        "seq": 2,
+        "speaker": "Alex Kim",
+        "startMs": 6000,
+        "text": "We're at eighteen dollars per seat per month now for your size."
+      },
+      {
+        "seq": 3,
+        "speaker": "Bruno St John",
+        "startMs": 14000,
+        "text": "Is there anything off for paying annually?"
+      },
+      {
+        "seq": 4,
+        "speaker": "Alex Kim",
+        "startMs": 19000,
+        "text": "Ten percent off if you prepay the year."
+      },
+      {
+        "seq": 5,
+        "speaker": "Bruno St John",
+        "startMs": 27000,
+        "text": "And the SOC 2 report, where is that?"
+      },
+      {
+        "seq": 6,
+        "speaker": "Alex Kim",
+        "startMs": 31000,
+        "text": "The audit's done, the report is being signed. You'll have it next Monday, the sixth."
+      },
+      {
+        "seq": 7,
+        "speaker": "Bruno St John",
+        "startMs": 42000,
+        "text": "Great. I need the annual terms in writing too."
+      },
+      {
+        "seq": 8,
+        "speaker": "Bruno St John",
+        "startMs": 47000,
+        "text": "I'll send over the pilot scope this week."
+      }
+    ],
+    "conversation": {
+      "title": "Northwind evaluation",
+      "body": "Evaluating Northwind for the data pipeline. Security review and pricing are the open items.",
+      "replies": [
+        {
+          "authorName": "Fabia",
+          "createdAtMs": 1790150400000,
+          "text": "Still no SOC 2 report from them as of today."
+        }
+      ]
+    },
+    "counterparts": [{ "name": "Northwind", "contacts": ["Alex Kim"] }],
+    "memories": [
+      {
+        "id": "northwindprice15",
+        "group": "fact",
+        "text": "Northwind quoted $15 per seat per month.",
+        "dueAt": null,
+        "source": {
+          "callId": "callnorthwindintro",
+          "label": "Call · Northwind intro · 12:04",
+          "observedAt": "2026-09-02T15:12:04.000Z"
+        },
+        "replacedBy": { "text": "Northwind quoted $18 per seat per month.", "onThisCall": true },
+        "company": "Northwind"
+      },
+      {
+        "id": "northwindsoc2",
+        "group": "promise",
+        "text": "Alex sends the SOC 2 report.",
+        "dueAt": "2026-09-20T00:00:00.000Z",
+        "source": {
+          "callId": "callnorthwindintro",
+          "label": "Call · Northwind intro · 21:40",
+          "observedAt": "2026-09-02T15:21:40.000Z"
+        },
+        "replacedBy": null,
+        "company": "Northwind"
+      },
+      {
+        "id": "brunossotimeline",
+        "group": "commitment",
+        "text": "Bruno St John: Send Northwind the SSO requirements.",
+        "dueAt": null,
+        "source": {
+          "callId": "callnorthwindintro",
+          "label": "Call · Northwind intro · 24:10",
+          "observedAt": "2026-09-02T15:24:10.000Z"
+        },
+        "replacedBy": null,
+        "company": "Northwind"
+      }
+    ]
+  },
+  "expected": {
+    "debrief": "present",
+    "annotations": [
+      { "ref": "t0.i0", "kinds": ["changed"] },
+      { "ref": "n0", "kinds": ["history", "changed"] }
+    ],
+    "carried": ["brunossotimeline"],
+    "privateCanaries": []
+  }
+}

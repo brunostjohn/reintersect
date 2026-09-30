@@ -1042,6 +1042,7 @@ describe("connectorResourceLabel", () => {
     memorySourceLabel({
       sourceKind: "connector",
       externalRef,
+      call: null,
       codingSession: null,
       conversation: null,
       post: null,

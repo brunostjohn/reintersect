@@ -3,6 +3,8 @@
   import ActionRow from "./ActionRow.svelte";
   import AgentChatRow from "./AgentChatRow.svelte";
   import AskAgentRow from "./AskAgentRow.svelte";
+  import CallRow from "./CallRow.svelte";
+  import CallTurnRow from "./CallTurnRow.svelte";
   import CircleRow from "./CircleRow.svelte";
   import DecisionRow from "./DecisionRow.svelte";
   import FileRow from "./FileRow.svelte";
@@ -39,6 +41,10 @@
   <SlackMessageRow {result} {onSelect} />
 {:else if result.kind === "agentConversation"}
   <AgentChatRow {result} {onSelect} />
+{:else if result.kind === "call"}
+  <CallRow {result} {onSelect} />
+{:else if result.kind === "callTurn"}
+  <CallTurnRow {result} {onSelect} />
 {:else if result.kind === "action"}
   <ActionRow {result} {onSelect} />
 {:else}

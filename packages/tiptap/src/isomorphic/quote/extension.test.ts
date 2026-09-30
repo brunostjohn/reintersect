@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { REI_CLIPBOARD_ORIGIN_MARKER } from "#isomorphic/clipboardOrigin.ts";
 import { getBaseExtensions } from "#isomorphic/extensions.ts";
 import { quoteClipboardAttributes, quoteNode } from "./attrs";
+import { makeCallQuoteNode } from "./call";
 
 const extensions = getBaseExtensions({ type: "comments" });
 
@@ -106,6 +107,34 @@ describe("Quote node", () => {
     expect(generateJSON(html, extensions)).toEqual(videoDocument);
     expect(generateText(videoDocument, extensions)).toBe(
       "> Quoting the video at 0:42:\n> Ship it\n",
+    );
+  });
+
+  it("renders a call quote without a source link and round-trips it", () => {
+    const callDocument: JSONContent = {
+      type: "doc",
+      content: [
+        makeCallQuoteNode({
+          source: {
+            kind: "call",
+            id: "call-1",
+            postId: "post-1",
+            fromSeq: 4,
+            toSeq: 4,
+            startMs: 872_000,
+            spokenAt: 1_790_000_872_000,
+          },
+          turns: [{ name: "Ada Lovelace", text: "No launch before the audit." }],
+        }),
+      ],
+    };
+    const html = generateHTML(callDocument, extensions);
+
+    expect(html).not.toContain("href=");
+    expect(html).not.toContain("rei-quote-chevron");
+    expect(generateJSON(html, extensions)).toEqual(callDocument);
+    expect(generateText(callDocument, extensions)).toBe(
+      "> Quoting the call at 14:32:\n> Ada Lovelace: No launch before the audit.\n",
     );
   });
 

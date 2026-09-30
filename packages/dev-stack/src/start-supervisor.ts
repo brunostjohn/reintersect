@@ -1,7 +1,7 @@
 import { Duration, Effect, Predicate } from "effect";
 import { registerAliases, requireLease } from "#compose";
 import { hostServicesHealthy } from "#health";
-import { createStackUrls } from "#identity";
+import { createStackUrls, sharedPort } from "#identity";
 import { assertMaintenanceAvailable } from "#maintenance";
 import { reclaimPorts } from "#ports";
 import { processIsAlive } from "#process";
@@ -295,7 +295,12 @@ export const restartStack = Effect.fn("devStack.restartStack")(function* (
   yield* stopStack(runtime, { retainLease: true, retainResources: true });
   yield* reclaimPorts({
     cwd: runtime.cwd,
-    ports: [lease.ports.dev.backend, lease.ports.dev.worker, lease.ports.dev.dashboard],
+    ports: [
+      lease.ports.dev.backend,
+      lease.ports.dev.worker,
+      lease.ports.dev.dashboard,
+      sharedPort(lease.ports.dev),
+    ],
   });
   yield* updateStackSource({
     source,

@@ -1,8 +1,8 @@
 import type { AgentMessageHit } from "@reintersect/effect/services";
-import type { SearchAnswerDecision } from "#searchAnswer/citations";
+import type { ConversationTarget, SearchAnswerDecision } from "#searchAnswer/citations";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { searchAgentMessages } from "@reintersect/effect/services";
+import { searchAgentMessages, searchCalls } from "@reintersect/effect/services";
 import { dev } from "@reintersect/effect/utils";
 import { Array, Effect, HashMap, Option, pipe } from "effect";
 import { searchAnswerSources } from "#searchAnswer/citations";
@@ -11,6 +11,7 @@ import { searchLinks } from "#searchAnswer/links";
 const MEMORY_LIMIT = 8;
 const MEMORY_HOPS = 1;
 const CONVERSATION_LIMIT = 6;
+const CALL_LIMIT = 4;
 const PEOPLE_LIMIT = 3;
 const LINK_LIMIT = 4;
 
@@ -91,7 +92,7 @@ export const memoryDecisions = Effect.fn("search.memoryDecisions")(function* ({
   );
 });
 
-const postTeamSlugs = Effect.fn("search.answer.postTeamSlugs")(function* (
+const postTargets = Effect.fn("search.answer.postTargets")(function* (
   conversations: ReadonlyArray<AgentMessageHit>,
 ) {
   const db = yield* PrismaService;
@@ -104,14 +105,16 @@ const postTeamSlugs = Effect.fn("search.answer.postTeamSlugs")(function* (
     Array.dedupe,
   );
 
-  if (postIds.length === 0) return HashMap.empty<string, string>();
+  if (postIds.length === 0) return HashMap.empty<string, ConversationTarget>();
 
   const posts = yield* db.teamMessageBoardPost.findMany({
     where: { id: { in: postIds } },
     select: { id: true, team: { select: { slug: true } } },
   });
 
-  return HashMap.fromIterable(posts.map(({ id, team }) => [id, team.slug] as const));
+  return HashMap.fromIterable(
+    posts.map(({ id, team }) => [id, { postId: id, teamSlug: team.slug }] as const),
+  );
 });
 
 export interface SearchAnswerRetrievalOptions {
@@ -134,7 +137,7 @@ export const searchAnswerRetrieval = Effect.fn("search.answer.retrieval")(functi
   const subject = { memberId, orgId, userId };
 
   const access = { circleIds, memberId, orgId };
-  const [memories, conversations, people, links] = yield* Effect.all(
+  const [memories, conversations, calls, people, links] = yield* Effect.all(
     [
       agentMemory.retrieve({
         entityIndex: false,
@@ -145,18 +148,27 @@ export const searchAnswerRetrieval = Effect.fn("search.answer.retrieval")(functi
         subject,
       }),
       searchAgentMessages({ access, keywordOnly: dev, limit: CONVERSATION_LIMIT, query }),
+      searchCalls({ access: { circleIds, orgId }, keywordOnly: dev, limit: CALL_LIMIT, query }),
       agentMemory.entities.findPeople({ limit: PEOPLE_LIMIT, scopes, subject, topic: query }),
       searchLinks({ access, keywordOnly: dev, limit: LINK_LIMIT, query }),
     ],
-    { concurrency: 4 },
+    { concurrency: 5 },
   );
-  const [teamSlugs, decisions] = yield* Effect.all(
+  const [targets, decisions] = yield* Effect.all(
     [
-      postTeamSlugs(conversations),
+      postTargets(conversations),
       memoryDecisions({ circleIds, memoryIds: memories.map(({ id }) => id) }),
     ],
     { concurrency: 2 },
   );
 
-  return searchAnswerSources({ conversations, decisions, links, memories, people, teamSlugs });
+  return searchAnswerSources({
+    calls,
+    conversations,
+    decisions,
+    links,
+    memories,
+    people,
+    targets,
+  });
 });

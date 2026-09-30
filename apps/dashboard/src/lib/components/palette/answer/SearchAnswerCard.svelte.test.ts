@@ -48,6 +48,7 @@ const decisionPost = {
     sourceRunId: "run-1",
     sourceRun: { id: "run-1", commentCountAtResolve: 4, resolutionNote: null },
     participants: [],
+    resources: [],
   },
 };
 
@@ -178,6 +179,7 @@ describe("SearchAnswerCard", () => {
       citation_count: 2,
       memory_citation_count: 1,
       conversation_citation_count: 1,
+      call_citation_count: 0,
       link_citation_count: 0,
       latency_ms: 820,
       model_provider: "AnthropicClaudeCode",
@@ -367,5 +369,55 @@ describe("SearchAnswerCard", () => {
       search_surface: "palette",
     });
     expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it("marks what came from a call and reports it as a call", async () => {
+    const fromCall = answer({
+      citations: [
+        {
+          ...memoryCitation,
+          memoryId: "memory-call",
+          text: "Bruno sends the partner brief by tomorrow.",
+          sourceLabel: "Call · Partner sync · 12:34",
+          sourceKind: "call",
+          permalink: "/circles/platform/conversation/post-7/call/call-1/summary?segment=12",
+        },
+        {
+          kind: "conversation",
+          conversationId: "call-1",
+          conversationKind: "call",
+          title: "Partner sync",
+          snippet: "I'll send the partner brief by tomorrow.",
+          permalink: "/circles/platform/conversation/post-7/call/call-1/summary?segment=12",
+          date: Date.UTC(2026, 2, 14),
+        },
+        memoryCitation,
+      ],
+    });
+
+    render(SearchAnswerCard, { answer: fromCall, onOpen, query: QUERY, retry, state: "populated" });
+
+    expect(screen.getByText("Call")).toBeTruthy();
+    expect(screen.queryByText(/^Conversation ·/)).toBeNull();
+    expect(capture).toHaveBeenCalledExactlyOnceWith(
+      "search_answer_shown",
+      expect.objectContaining({
+        citation_count: 3,
+        memory_citation_count: 2,
+        conversation_citation_count: 1,
+        call_citation_count: 2,
+      }),
+    );
+
+    capture.mockClear();
+    const links = screen.getAllByRole("link");
+
+    await fireEvent.click(links[0]);
+    await fireEvent.click(links[2]);
+
+    expect(capture.mock.calls.map(([, properties]) => properties.citation_kind)).toEqual([
+      "call",
+      "memory",
+    ]);
   });
 });

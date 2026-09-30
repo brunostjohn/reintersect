@@ -4,6 +4,13 @@ import { CurrentUser } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
 import { Effect, Layer } from "effect";
 import { vi } from "vitest";
+import {
+  BROKEN_CHAT_BODY,
+  MENTION_LINK_CHAT_BODY,
+  MENTION_LINK_CHAT_TEXT,
+} from "#calls/chatTextFixtures";
+import { INDEXABLE_CALL_WHERE } from "#jobs/meilisearch/callTranscriptDocuments";
+import { CALL_ORIGIN_MS, CALL_ROW, CALL_SEGMENTS } from "#jobs/meilisearch/callTranscriptFixtures";
 import { activeCircleWhere } from "#services/reintersectSearch/access";
 import { memberActorRow } from "#testFixtures/actors";
 import { ReadConversationLive } from "./readConversation";
@@ -51,6 +58,7 @@ const agentLayer = (conversation: unknown) => {
   const layer = Layer.mergeAll(
     Layer.succeed(CurrentUser, SUBJECT),
     Layer.succeed(PrismaService, {
+      call: { findFirst: () => Effect.succeed(null) },
       memberAgentConversation: { findFirst: findConversation },
       memberAgentConversationAssistantMessage: { findMany: withIds(ASSISTANT_MESSAGES) },
       memberAgentConversationUserMessage: { findMany: withIds(USER_MESSAGES) },
@@ -149,6 +157,7 @@ const POST_LINKS = [
 const POST_LAYER = Layer.mergeAll(
   Layer.succeed(CurrentUser, SUBJECT),
   Layer.succeed(PrismaService, {
+    call: { findFirst: () => Effect.succeed(null) },
     memberAgentConversation: { findFirst: () => Effect.succeed(null) },
     memberAgentConversationAssistantMessage: { findMany: () => Effect.succeed([]) },
     memberAgentConversationUserMessage: { findMany: () => Effect.succeed([]) },
@@ -159,7 +168,197 @@ const POST_LAYER = Layer.mergeAll(
   } as never),
 );
 
+const callLayer = (call = CALL_ROW) => {
+  const findCall = vi.fn(() => Effect.succeed(call));
+  const layer = Layer.mergeAll(
+    Layer.succeed(CurrentUser, SUBJECT),
+    Layer.succeed(PrismaService, {
+      call: { findFirst: findCall },
+      callTranscriptSegment: { findMany: () => Effect.succeed(CALL_SEGMENTS) },
+      memberAgentConversation: { findFirst: () => Effect.succeed(null) },
+      teamMessageBoardPost: { findFirst: () => Effect.succeed(null) },
+    } as never),
+  );
+
+  return { findCall, layer };
+};
+
+const callAt = (offsetMs: number) => new Date(CALL_ORIGIN_MS + offsetMs);
+
 describe("ReadConversation", () => {
+  it.effect("reads a call's turns and chat in time order under its recap link", () => {
+    const { findCall, layer } = callLayer();
+
+    return ReadConversationLive({ conversationId: "call-1" }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(findCall).toHaveBeenCalledWith(
+            expect.objectContaining({
+              where: {
+                ...INDEXABLE_CALL_WHERE,
+                id: "call-1",
+                organizationId: SUBJECT.orgId,
+                team: activeCircleWhere(SUBJECT),
+              },
+            }),
+          );
+          expect(conversation).toStrictEqual({
+            conversationId: "call-1",
+            kind: "call",
+            title: "Launch plan",
+            permalink: `${appUrl}/circles/launch/conversation/post-1/call/call-1/summary`,
+            messages: [
+              {
+                messageId: "callturn_call-1_0",
+                role: "person",
+                authorName: "Ada Lovelace",
+                createdAt: callAt(0),
+                text: "We ship Friday. After the review.",
+              },
+              {
+                messageId: "callchat_chat-1",
+                role: "person",
+                authorName: "Sam",
+                createdAt: callAt(3000),
+                text: "Here is the launch doc.",
+              },
+              {
+                messageId: "callturn_call-1_2",
+                role: "person",
+                authorName: "Sam",
+                createdAt: callAt(5000),
+                text: "Works for me.",
+              },
+              {
+                messageId: "callturn_call-1_3",
+                role: "agent",
+                authorName: null,
+                createdAt: callAt(7000),
+                text: "Noted the launch date.",
+              },
+            ],
+            hasEarlier: false,
+            hasLater: false,
+          });
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("reads call chat as markdown and skips a message it cannot read", () => {
+    const { layer } = callLayer({
+      ...CALL_ROW,
+      chatMessages: [
+        {
+          id: "chat-6",
+          participantId: "participant-sam",
+          body: BROKEN_CHAT_BODY,
+          createdAt: callAt(2500),
+        },
+        {
+          id: "chat-7",
+          participantId: "participant-sam",
+          body: MENTION_LINK_CHAT_BODY,
+          createdAt: callAt(3000),
+        },
+      ],
+    });
+
+    return ReadConversationLive({
+      conversationId: "call-1",
+      aroundMessageId: "callchat_chat-7",
+    }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(conversation.messages).toContainEqual({
+            messageId: "callchat_chat-7",
+            role: "person",
+            authorName: "Sam",
+            createdAt: callAt(3000),
+            text: MENTION_LINK_CHAT_TEXT,
+          });
+          expect(conversation.messages.map(({ messageId }) => messageId)).not.toContain(
+            "callchat_chat-6",
+          );
+          expect(conversation.messages.map(({ text }) => text).join("\n")).not.toContain(
+            '"type":"doc"',
+          );
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("centres a call on the turn holding a cited segment", () => {
+    const { layer } = callLayer();
+
+    return ReadConversationLive({
+      conversationId: "call-1",
+      aroundMessageId: "callturn_call-1_2",
+      limit: 1,
+    }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(conversation.messages.map(({ messageId }) => messageId)).toStrictEqual([
+            "callturn_call-1_2",
+          ]);
+          expect(conversation.hasEarlier).toBe(true);
+          expect(conversation.hasLater).toBe(true);
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("centres a call on a chat message", () => {
+    const { layer } = callLayer();
+
+    return ReadConversationLive({
+      conversationId: "call-1",
+      aroundMessageId: "callchat_chat-1",
+      limit: 1,
+    }).pipe(
+      Effect.tap((conversation) =>
+        Effect.sync(() => {
+          expect(conversation.messages.map(({ messageId }) => messageId)).toStrictEqual([
+            "callchat_chat-1",
+          ]);
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
+  it.effect("centres a call on the whole message behind a later chunk of it", () => {
+    const { layer } = callLayer();
+
+    return Effect.all([
+      ReadConversationLive({
+        conversationId: "call-1",
+        aroundMessageId: "callchat_chat-1_p1",
+        limit: 1,
+      }),
+      ReadConversationLive({
+        conversationId: "call-1",
+        aroundMessageId: "callturn_call-1_1_p2",
+        limit: 1,
+      }),
+    ]).pipe(
+      Effect.tap(([chat, turn]) =>
+        Effect.sync(() => {
+          expect(chat.messages.map(({ messageId }) => messageId)).toStrictEqual([
+            "callchat_chat-1",
+          ]);
+          expect(turn.messages.map(({ messageId }) => messageId)).toStrictEqual([
+            "callturn_call-1_0",
+          ]);
+        }),
+      ),
+      Effect.provide(layer),
+    );
+  });
+
   it.effect("only opens a chat the member owns, takes part in, or was shared", () => {
     const { findConversation, layer } = agentLayer(AGENT_CONVERSATION);
 

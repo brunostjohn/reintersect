@@ -1,163 +1,109 @@
-import type { CSSProperties } from "react";
+import type { EmailShellProps } from "#types";
+import { Head, Html, Preview } from "react-email";
+import { Brand, Divider, Masthead, Why } from "#components";
+import { EmailShellContext } from "#context";
+import { EMAIL_STYLE_SHEETS, emailFontSheet } from "#styles";
 import {
-  Body,
-  Container,
-  Font,
-  Head,
-  Heading,
-  Html,
-  Img,
-  Link,
-  Preview,
-  Section,
-  Tailwind,
-  Text,
-} from "react-email";
+  EMAIL_COLUMN_WIDTH,
+  EMAIL_FONT_STACK,
+  EMAIL_HOME_URL,
+  EMAIL_LIGHT,
+  EMAIL_SCALE,
+} from "#theme";
+import { MsoColumnClose, MsoColumnOpen } from "./mso";
 
-interface EmailShellProps {
-  children?: React.ReactNode;
-  title?: string;
-  preview: string;
-}
-
-export const EmailShell = ({ children, title, preview }: EmailShellProps) => (
-  <Html>
-    <Head>
-      <Font
-        fallbackFontFamily="Helvetica"
-        fontFamily="Inter"
-        fontStyle="normal"
-        fontWeight={400}
-        webFont={{
-          url: "https://fonts.gstatic.com/s/inter/v18/UcCO3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfAZ9hiA.woff2",
-          format: "woff2",
-        }}
-      />
-      <Font
-        fallbackFontFamily="Helvetica"
-        fontFamily="Inter"
-        fontStyle="normal"
-        fontWeight={600}
-        webFont={{
-          url: "https://fonts.gstatic.com/s/inter/v18/UcC73FwrK3iLTeHuS_fjbvMwCp50PDca1ZL7.woff2",
-          format: "woff2",
-        }}
-      />
-      <Font
-        fallbackFontFamily="Helvetica"
-        fontFamily="Inter"
-        fontStyle="normal"
-        fontWeight={700}
-        webFont={{
-          url: "https://fonts.gstatic.com/s/inter/v18/UcC73FwrK3iLTeHuS_fjbvMwCp50BTca1ZL7.woff2",
-          format: "woff2",
-        }}
-      />
-      <style>{`
-        h1, h2, h3, h4, h5, h6 { color: #ffffff !important; }
-        /* Prevent Gmail from overriding background colors */
-        .logo-container { background-color: #9068F7 !important; }
-        .content-container { background-color: #1a1a1a !important; }
-        .footer-container { background-color: #0c0c0c !important; }
-        [data-ogsc] .logo-container { background-color: #9068F7 !important; }
-        [data-ogsc] .content-container { background-color: #1a1a1a !important; }
-        [data-ogsc] .footer-container { background-color: #0c0c0c !important; }
-      `}</style>
-    </Head>
-    <Body style={main}>
-      <Tailwind>
-        <Preview>{preview}</Preview>
-        <Container style={logoContainer} className="logo-container">
-          <Img
-            src="https://apollo.cdn.reintersect.com/logo.png"
-            height={50}
-            alt="Reintersect logo"
-            style={{
-              margin: "20px auto",
-            }}
-          />
-          {title && <Heading style={heading}>{title}</Heading>}
-        </Container>
-        <Container style={{ backgroundColor: "#1a1a1a" }} className="content-container">
-          {children}
-        </Container>
-        {/* footer */}
-        <Container style={{ backgroundColor: "#0c0c0c" }} className="footer-container">
-          <Section className="w-full p-4 text-center">
-            <table className="w-full">
-              <tr className="w-full">
-                <td align="center">
-                  <Link href="https://reintersect.com">
-                    <Img
-                      alt="Reintersect logo"
-                      height="20"
-                      className="p-0.5"
-                      src="https://apollo.cdn.reintersect.com/logoTextOnly.png"
-                    />
-                  </Link>
-                </td>
-              </tr>
-              {/* SOCIALS */}
-              {/* <tr>
-              <td align="center">
-                <Row className="table-cell h-[44px] w-[56px] align-bottom">
-                  <Column className="pr-[8px]">
-                    <Link href="#">
-                      <Img
-                        alt="X"
-                        height="36"
-                        src="https://react.email/static/x-logo.png"
-                        width="36"
-                      />
-                    </Link>
-                  </Column>
-                  <Column>
-                    <Link href="#">
-                      <Img
-                        alt="Instagram"
-                        height="36"
-                        src="https://react.email/static/instagram-logo.png"
-                        width="36"
-                      />
-                    </Link>
-                  </Column>
-                </Row>
-              </td>
-            </tr> */}
-              <tr>
-                <td align="center">
-                  <Text className="my-[4px] max-w-[400px] text-[12px] leading-[16px] text-zinc-400">
-                    Reintersect, Inc. 28 Geary St, STE 650, Suite #534, San Francisco, CA 94108,
-                    United States
-                  </Text>
-                  {/* <Text className="mb-0 mt-[4px] text-[16px] leading-[24px] text-gray-400">
-                  mail@example.com +123456789
-                </Text> */}
-                </td>
-              </tr>
-            </table>
-          </Section>
-        </Container>
-      </Tailwind>
-    </Body>
-  </Html>
+const SignOff = () => (
+  <table role="presentation" cellPadding={0} cellSpacing={0} border={0}>
+    <tbody>
+      <tr>
+        <td style={{ paddingTop: `${EMAIL_SCALE.spacing.block}px` }}>
+          <Brand asset="wordtext" href={EMAIL_HOME_URL} />
+        </td>
+      </tr>
+    </tbody>
+  </table>
 );
 
-const logoContainer = {
-  padding: "40px",
-  backgroundColor: "#9068F7",
-  width: "100%",
-};
+export const EmailShell = ({
+  assetOrigin,
+  preview,
+  why,
+  manage,
+  sender,
+  children,
+}: EmailShellProps) => {
+  const { gutter } = EMAIL_SCALE;
 
-const main = {
-  margin: "0 !important",
-  // fontFamily:
-  //   '"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen-Sans,Ubuntu,Cantarell,"Helvetica Neue",sans-serif',
-};
-
-const heading = {
-  fontSize: "24px",
-  fontWeight: "600",
-  color: "#ffffff",
-  textAlign: "center" as CSSProperties["textAlign"],
+  return (
+    <EmailShellContext value={{ assetOrigin, sender }}>
+      <Html lang="en" dir="ltr">
+        <Head>
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <meta name="color-scheme" content="light dark" />
+          <meta name="supported-color-schemes" content="light dark" />
+          <meta
+            name="format-detection"
+            content="telephone=no, date=no, address=no, email=no, url=no"
+          />
+          <style>{emailFontSheet(assetOrigin)}</style>
+          {EMAIL_STYLE_SHEETS.map((sheet) => (
+            <style key={sheet}>{sheet}</style>
+          ))}
+        </Head>
+        <body
+          className="em-bg"
+          style={{ backgroundColor: EMAIL_LIGHT.background, margin: 0, padding: 0 }}
+        >
+          <Preview>{preview}</Preview>
+          <table
+            role="presentation"
+            width="100%"
+            cellPadding={0}
+            cellSpacing={0}
+            border={0}
+            className="em-bg"
+            style={{ backgroundColor: EMAIL_LIGHT.background }}
+          >
+            <tbody>
+              <tr>
+                <td
+                  align="left"
+                  className="em-gutter em-bg em-ink"
+                  style={{
+                    padding: `${gutter.top}px ${gutter.side}px ${gutter.bottom}px`,
+                    backgroundColor: EMAIL_LIGHT.background,
+                    color: EMAIL_LIGHT.ink,
+                    fontFamily: EMAIL_FONT_STACK,
+                  }}
+                >
+                  <MsoColumnOpen />
+                  <table
+                    role="presentation"
+                    width="100%"
+                    cellPadding={0}
+                    cellSpacing={0}
+                    border={0}
+                    style={{ width: "100%", maxWidth: `${EMAIL_COLUMN_WIDTH}px` }}
+                  >
+                    <tbody>
+                      <tr>
+                        <td>
+                          <Masthead />
+                          {children}
+                          <Divider />
+                          <Why why={why} manage={manage} />
+                          <SignOff />
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <MsoColumnClose />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </body>
+      </Html>
+    </EmailShellContext>
+  );
 };

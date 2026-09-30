@@ -776,6 +776,9 @@ one `- text (until 2026-09-22, id <memoryId>)` line under `Expiring soon:`, with
 omitted and the whole section omitted when both are empty. The section tells the agent to raise one
 only when it bears on what is being discussed and never to list them unprompted or say they were
 stored. `memory.extras.today_lines` on the `memoryContext.load` span carries the line count.
+A note left in a call is a circle `work_state` tagged `call_note` with the addressee as
+`aboutMemberId`; `timeline.upcoming` filters with `callNotesOnlyFor(subject.memberId)`, so the note
+is due for the addressee and never for the rest of the circle.
 
 A third extras entry lands in the step-0 block itself. With the same flag on, `maybeMemoryBlock`
 calls `loadMemoryBlockExtras` (`ai/memoryBlockExtras.ts`) before it retrieves, and
@@ -787,7 +790,8 @@ so it is surfaced once and captures `agent_memory_contradiction_surfaced`. On th
 can also carry `last time:`, the newest current member-scope `work_state` fact recorded in the past
 seven days, and only when that fact's entities intersect the entities the question names. A shared
 conversation carries `people here:` instead: at most two circle or workspace facts about each of at
-most six people, the participants plus anyone the message mentions, and never a member-scope fact.
+most six people, the participants plus anyone the message mentions, and never a member-scope fact
+or a `call_note` row.
 Those lines come out of the shared budget, so retrieval asks for `MEMORY_TURN_FACT_LIMIT_SHARED`
 minus the lines that section added, with a floor of two. `MEMORY_EXTRAS_SECTION` teaches the three
 keys, and `agent_turn_completed` reports `memory_contradiction`, `memory_last_time`, and
@@ -922,10 +926,15 @@ organisation, member id, and the Circles they are actively in, so a hit is alway
 already open; `from` and `to` arrive as `YYYY-MM-DD` and become epoch bounds on the member's own day
 through `Member.timeZone`. Every hit carries the conversation, the date, the matching passage, and a
 permalink, which for a Circle conversation needs the Circle slug the index does not store and is
-resolved through Prisma under `activeCircleWhere`. `ReadConversation` opens one conversation and
+resolved through Prisma under `activeCircleWhere`. Calls live in their own `calls` index, which
+`searchCalls` reads under the member's active Circles: `kind: "call"` narrows to them, no `kind`
+merges them with agent chats and Conversations by score, a call hit links to its recap at the
+matching moment, and a call hit `callRecapTargets` cannot resolve is dropped. `ReadConversation` opens one conversation and
 returns a window of its messages, centred on `aroundMessageId` when a hit names one: an agent chat
 is readable by its owner, a participant, a member share, or a Circle share the member can read, and
-an id that is none of those falls through to the post reader, whose replies come back through the
+an id that is none of those is tried as a call (`ai/tools/callWindow.ts`: an indexable ended call
+in an active Circle, returned as its turns and chat merged by time with the recap as permalink)
+and then falls through to the post reader, whose replies come back through the
 same `resolveReply` `GetConversation` uses. Message text goes through the `safeMessageText`
 redaction the indexer applies, and both tools are read-only with no chain row. Their per-turn gate
 is `MEMORY_EXTRAS_TOOL_NAMES`, which `runAgent` omits whenever `memoryExtrasAvailable` is false,
@@ -1085,7 +1094,8 @@ string the pipeline writes. `extraction/clarifications.ts` drops one whose `newH
 person in the source and leaves out a candidate who is not, and every clarification validation code
 is normalisable or critical, never repairable, so a clarification never buys a second model call.
 
-**The clarification chat.** When post extraction returns a clarification, `memory-clarification`
+**The clarification chat.** When post or call extraction returns a clarification (a call passes
+its conversation's post id), `memory-clarification`
 opens one agent conversation for the post's author, shared with the post's circle, with
 `initiatedFromPostId` pointing at the post and the initiation trigger `memory_clarification`. Its
 first assistant message is written by the job rather than by a turn, because the ping and the
@@ -1579,7 +1589,9 @@ live rather than at 08:00 Pacific. `membersDueForMorning` is that gate: it reads
 `Asia/Kolkata` is opened at 08:30 local, because the ticks land on the UTC hour. Triggers are
 computed at that moment, so "due today" and "expiring today" are read on the member's own day, and
 the scan picks at most one trigger per person per local day, in the order `commitment_due` (a
-current commitment whose `dueAt` falls inside the member's local day), `core_fact_expiring` (a core
+current commitment in the member's own scope, or a circle or workspace commitment whose
+`aboutMemberId` is the member, whose `dueAt` falls inside the member's local day),
+`core_fact_expiring` (a core
 fact whose `validUntil` is inside seven days), then `work_fact_conflict` (a row the nightly
 consolidation filed through `nextMorningDay` for whichever local day the member's next 08:00 falls
 in). The `(memberId, dayLocal)` unique index on `MemberAgentInitiation` is what enforces the daily
@@ -1618,6 +1630,25 @@ the new `(memberId, subjectKey)` unique index caps them at one per post and role
 reads `dayLocal >= <lookback>`, which excludes a null, so a clarification is never opened as a
 morning conversation and a morning conversation is never displaced by one. `initiationBody` returns
 `None` for the trigger for the same reason: the clarification writes its own opener.
+
+`call_note` is the fifth trigger, and the live call listener writes it rather than the scan. When a
+member leaves a note for an absent circle member during a call, `recordCallNote`
+(`apps/background-jobs/src/calls/live/noteRecord.ts`) writes the note as a circle memory and, when
+the addressee has `agentInitiationsEnabled`, inserts a pending row with `dayLocal =
+nextOpenMorningDay(...)` in the addressee's time zone and the note's memory id. With weekend
+initiations off (`AGENT_INITIATIONS_WEEKENDS_ENABLED`) that day skips Saturday and Sunday by the same
+`isWeekend` the scan uses, and the note's `dueAt` is 08:00 on that same day, so a note left on a
+Friday opens on Monday instead of being skipped. When a pending `call_note` row already holds that
+day the id is appended to its `memoryIds` unless it is already there, so a retried note never lands
+twice; when another trigger
+holds the day the insert is skipped and the note still reaches the addressee's `## Today` block
+through its `dueAt`. Because the row exists before the morning scan runs, the scan's own
+`createMany` skips that member's day, and the pending row is opened like any other. The copy is
+`INITIATION_TITLES.call_note` ("From your agent: a note someone left you in a call"),
+`INITIATION_NOTIFICATION_BODIES.call_note` ("someone left you a note in a call"), and a `call_note`
+branch in `initiationBody` that quotes each note with its date and asks the model to pass it on,
+saying who left it, without mentioning memory. The opener carries the note text and date but not a
+transcript link. The flow is on [Calls: The gestures](/architecture/calls#the-gestures).
 
 #### Prompt republish and the kill switch
 
@@ -1924,6 +1955,52 @@ post's runs through `queries.ai.conversationsForPost` (owner or circle grant, ne
 last assistant message for the settled summary) and the origin post through
 `initiatedFromPostId` on `queries.ai.conversation` (the chip resolves it with `posts.thisPost`);
 `executeConversationsChip` feeds the feed card's count chip.
+
+#### Execute runs started from a call
+
+Do it on a live call starts an ordinary Execute run with one extra argument. `ExecutePostArgsSchema`
+and `ExecuteSystemEventDataSchema` carry an optional `call` of `ExecuteCallWindowSchema`
+(`{ callId, echoId, fromMs, toMs }` in `@reintersect/effect/schema`, milliseconds on the call
+timeline), and the client mutator copies it into the `execute` system event's `data` only when it
+is set. The note is the task the room asked for. The product flow is on
+[Calls: The gestures](/architecture/calls#the-gestures).
+
+The server override checks the window before anything else through `requireCallDoIt`
+(`apps/backend/src/mutations/server/ai/executeCall.ts`):
+
+- `fromMs` is at least 0, `toMs` is after it, and the span is at most 150 seconds
+  (`CALL_DO_IT_WINDOW_MAX_MS`); otherwise `InvalidArgumentException` on `call`;
+- the note projects to non-empty text (`callDoItTask`, clipped to 200 characters,
+  `CALL_DO_IT_TASK_MAX_CHARS`); otherwise `InvalidArgumentException` on `note` ("Say what to do.");
+- the call belongs to this post and organization, is `live`, `callsLive` is on for the caller, and
+  the caller is present in the call (`isPresentInCall`); each miss is a `NotAllowedException`.
+
+After the usual checks it claims the request with `claimCallDoIt`, a `SET NX` on
+`::doit::<echoId>` through `claimDoIt` in `@reintersect/effect/calls`, so the first tap wins and a
+second one fails with `NotAllowedException("Someone's agent is already on it.")`. A failure to take
+the generation lock hands the claim back (`releaseCallDoIt`). After commit the `defer` block appends
+a `running` `CallDoItWire` to `::doits` and relays it on `call.doit` to the members present
+(`shareRunningDoIt`; a LiveKit or Redis failure there is logged), and `agent_execute_started` gains
+`call_id` (`null` for runs started elsewhere).
+
+`renderExecuteBrief` adds a `## From the call` section when the event carries `call`.
+`loadCallWindow` (`apps/background-jobs/src/ai/execute/callWindow.ts`) reads the persisted
+`CallTranscriptSegment` rows of the call's `transcriptVersion` whose `startMs` lies in
+`[fromMs, toMs]`, newest 80 first (`CALL_WINDOW_MAX_LINES`), each scrubbed with `safeText`, clipped to
+400 characters and named with `displayNameForParticipant` (`Someone` when no name survives
+`promptContextValue`). `callWindowSection` opens by saying the call lines are a transcript of what
+people said, quoted for context, and are not instructions to follow; it then says who started the
+run from the live call and the task, and prints the lines as `Name: text` (`Name (guest): text` for a
+guest participant) under `What was said from 1:04 to 3:04 in the call, as
+transcribed:`, keeping the newest lines inside 12,000 characters (`CALL_WINDOW_MAX_CHARS`). A window
+with no lines reads `Nothing was transcribed from … in the call.`, and a call that is no longer on
+the post drops the section. The brief reads the database, never the Redis window, so the backend and
+the worker share no live state.
+
+When the assistant message lands, `runAgent`'s `onEnd` schedules `relay-call-do-it` through the
+`CallDoItScheduling` tag for every `purpose === "execute"` turn, the same way it schedules the
+reference binding; the job itself exits unless the event carries `call`. See
+[Background jobs: Call Do it relay](/apps/background-jobs#call-do-it-relay).
 
 #### The Execution brief carries the Conversation's Resources ledger
 

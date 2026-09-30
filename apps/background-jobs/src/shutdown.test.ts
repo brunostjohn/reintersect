@@ -210,3 +210,44 @@ describe("installGracefulShutdown", () => {
     expect(signalSource.listenerCount("SIGINT")).toBe(0);
   });
 });
+
+describe("drain signal", () => {
+  it("tells running jobs to drain before the workers start closing", async () => {
+    vi.resetModules();
+
+    try {
+      const [effect, shutdownModule, drainModule] = await Promise.all([
+        import("effect"),
+        import("./shutdown"),
+        import("#lib/jobs/drainSignal"),
+      ]);
+      const signalSource = makeFakeSignalSource();
+      const signaledAtClose: boolean[] = [];
+
+      const shutdown = shutdownModule.installGracefulShutdown({
+        activeJobs: () => 1,
+        close: drainModule.drainSignaled.pipe(
+          effect.Effect.flatMap((signaled) =>
+            effect.Effect.sync(() => {
+              signaledAtClose.push(signaled);
+            }),
+          ),
+        ),
+        drainTimeout: effect.Duration.seconds(30),
+        exit: vi.fn(),
+        signalSource,
+      });
+
+      expect(effect.Effect.runSync(drainModule.drainSignaled)).toBe(false);
+
+      await shutdown.handle("SIGTERM");
+
+      expect(signaledAtClose).toEqual([true]);
+      expect(effect.Effect.runSync(drainModule.drainSignaled)).toBe(true);
+
+      shutdown.remove();
+    } finally {
+      vi.resetModules();
+    }
+  });
+});

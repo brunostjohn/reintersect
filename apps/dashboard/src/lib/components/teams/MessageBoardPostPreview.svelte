@@ -25,6 +25,9 @@
   import { queries } from "@reintersect/zero";
   import { useResizeObserver } from "runed";
   import { FEED_CARD_IMAGE_COLUMN } from "$lib/attachments/imageSources";
+  import CallsCountChip from "$lib/components/calls/CallsCountChip.svelte";
+  import LiveCallPill from "$lib/components/calls/LiveCallPill.svelte";
+  import ScheduleCallDialog from "$lib/components/calls/ScheduleCallDialog.svelte";
   import { ActorAvatar, AppChip, IdentityName } from "$lib/components/identity";
   import PostReactionList from "$lib/components/reactions/PostReactionList.svelte";
   import { HereIndicator } from "$lib/components/teams";
@@ -130,6 +133,7 @@
   let deleteDialogOpen = $state(false);
   let updateDecisionDialogOpen = $state(false);
   let executeDialogOpen = $state(false);
+  let scheduleCallOpen = $state(false);
   const circleQuery = useZeroQuery(() =>
     executeDialogOpen ? queries.circles.findBySlug({ teamSlug }) : undefined,
   );
@@ -211,9 +215,11 @@
             {#if decision}
               <Badge variant="secondary" class="select-none gap-1.5 rounded-full font-medium">
                 <Gavel class="size-3 text-muted-foreground" />
-                {m.circles_post_preview_resolved()}
+                <span class="sr-only sm:not-sr-only">{m.circles_post_preview_resolved()}</span>
               </Badge>
             {/if}
+            <LiveCallPill postId={post.id} />
+            <CallsCountChip postId={post.id} />
             <Timestamp
               time={post.createdAt}
               live={interactive.ready}
@@ -315,6 +321,7 @@
         onMarkRead={openPost}
         onUpdateDecision={() => (updateDecisionDialogOpen = true)}
         onExecute={() => (executeDialogOpen = true)}
+        onScheduleCall={() => (scheduleCallOpen = true)}
       />
     {/if}
   </DropdownContextMenu.Root>
@@ -331,6 +338,15 @@
 
   {#if updateDecisionDialogOpen}
     <UpdateDecisionDialog bind:open={updateDecisionDialogOpen} onConfirm={handleUpdateDecision} />
+  {/if}
+
+  {#if scheduleCallOpen}
+    <ScheduleCallDialog
+      bind:open={scheduleCallOpen}
+      postId={post.id}
+      teamId={post.teamId}
+      {teamSlug}
+    />
   {/if}
 
   {#if executeDialogOpen}

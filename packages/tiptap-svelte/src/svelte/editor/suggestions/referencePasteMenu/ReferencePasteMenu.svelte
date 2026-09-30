@@ -8,18 +8,20 @@
   import { m } from "@reintersect/copy/messages";
   import { COMPACT_MENU_CONTENT_CLASS, cn } from "@reintersect/ui";
   import { createMultiHotkeyHandler } from "@tanstack/svelte-hotkeys";
+  import { untrack } from "svelte";
   import ReferencePasteChipPreview from "./ReferencePasteChipPreview.svelte";
-  import { REFERENCE_PASTE_DEFAULT_INDEX, REFERENCE_PASTE_ITEMS } from "./referencePasteItems";
+  import { REFERENCE_PASTE_ITEMS, referencePasteIndexOf } from "./referencePasteItems";
 
   interface Props {
     attrs: ExternalReferenceAttrs | undefined;
+    preferred?: ReferenceDisplay;
     onChoose: (display: ReferenceDisplay, method: ReferencePasteChooseMethod) => void;
     onDismiss: (method: ReferencePasteDismissMethod) => void;
   }
 
-  const { attrs, onChoose, onDismiss }: Props = $props();
+  const { attrs, preferred = "chip", onChoose, onDismiss }: Props = $props();
 
-  let activeIndex = $state(REFERENCE_PASTE_DEFAULT_INDEX);
+  let activeIndex = $state(untrack(() => referencePasteIndexOf(preferred)));
 
   const choose = (index: number, method: ReferencePasteChooseMethod) => {
     const item = REFERENCE_PASTE_ITEMS[index];

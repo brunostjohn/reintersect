@@ -11,6 +11,8 @@ import {
   MEMORY_PROFILE_REFRESH_DELAY_MS,
   MemoryScheduling,
   memoryBackfillKey,
+  memoryCallExtractionKey,
+  memoryCallMirrorKey,
   memoryClarificationKey,
   memoryDecisionMirrorKey,
   memoryDeduplication,
@@ -18,6 +20,8 @@ import {
   memoryReinforcementKey,
   type RescheduleConversationExtractionOptions,
   type ScheduleBackfillOptions,
+  type ScheduleCallExtractionOptions,
+  type ScheduleCallMirrorOptions,
   type ScheduleCodingSessionExtractionOptions,
   type ScheduleDecisionMirrorOptions,
   type ScheduleDerivedPostLinksOptions,
@@ -107,6 +111,30 @@ export const MemorySchedulerLive = Layer.effect(
           ...MEMORY_POST_EXTRACTION_JOB_OPTIONS,
           delay: delayMs,
           deduplication: memoryPostDeduplication(postId, delayMs),
+        });
+      }),
+      scheduleCallExtraction: Effect.fn("memory.scheduleCallExtraction")(function* ({
+        callId,
+        delayMs = 0,
+        transcriptVersion,
+      }: ScheduleCallExtractionOptions) {
+        yield* schedule("extract-call-memories", {
+          payload: { callId, transcriptVersion },
+          ...MEMORY_EXTRACTION_JOB_OPTIONS,
+          delay: delayMs,
+          idempotencyKey: memoryCallExtractionKey({ callId, transcriptVersion }),
+          removeOnFail: true,
+        });
+      }),
+      scheduleCallMirror: Effect.fn("memory.scheduleCallMirror")(function* ({
+        callId,
+        transcriptVersion,
+      }: ScheduleCallMirrorOptions) {
+        yield* schedule("mirror-call-memory", {
+          payload: { callId, transcriptVersion },
+          ...MEMORY_EXTRACTION_JOB_OPTIONS,
+          idempotencyKey: memoryCallMirrorKey({ callId, transcriptVersion }),
+          removeOnFail: true,
         });
       }),
       scheduleSlackImportMemory: Effect.fn("memory.scheduleSlackImportMemory")(function* (

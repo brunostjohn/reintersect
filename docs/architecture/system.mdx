@@ -8,6 +8,7 @@ Reintersect is organized around one shared domain model and several deployable c
 ```mermaid
 flowchart TD
   Dashboard[Dashboard SvelteKit app]
+  Share[Share app SvelteKit SSR]
   Mobile[Expo mobile app]
   Desktop[Electron desktop app]
   Backend[Effect Platform backend]
@@ -21,6 +22,7 @@ flowchart TD
 
   Dashboard --> Backend
   Dashboard --> Zero
+  Share --> Backend
   Mobile --> Backend
   Mobile --> Zero
   Desktop --> Dashboard
@@ -43,7 +45,8 @@ flowchart TD
 | --- | --- | --- |
 | Backend API | `apps/backend` | Auth, org/session middleware, Effect HTTP API, RPC, file/asset routes, Zero push/query forwarding, Sentry/PostHog proxying. |
 | Sync server | `apps/backend` + Zero cache | Serves Zero queries and accepts client/server mutations. Query results are cached in Redis by stable hash and session context. |
-| Dashboard | `apps/dashboard` | Main authenticated SvelteKit SPA. Initializes Better Auth session, Zero, app shell, uploads, notifications, and product integrations. |
+| Dashboard | `apps/dashboard` | Main authenticated SvelteKit SPA (`adapter-static`, root `ssr = false`), whose static bundle the desktop shell and the PWA service worker also serve. Initializes Better Auth session, Zero, app shell, uploads, notifications, and product integrations. It has no public or server-rendered routes. |
+| Share app | `apps/shared` | Public, server-rendered pages on `shared.reintersect.com`, today the call recap at `/call/<token>`. Fetches the guest recap from the backend by token on each request, renders `@reintersect/recap-svelte`, and serves Open Graph images so links unfurl. No session, no Zero, and `noindex` everywhere. See [Share app](/apps/shared). |
 | Worker | `apps/background-jobs` | BullMQ jobs, notification fanout, AI summaries, search indexing, cleanup, email delivery, Retool RPC. |
 | Mobile | `apps/mobile` | Expo client with Expo Router, Better Auth, Zero, Sentry, NativeWind, and mobile-specific navigation. |
 | Desktop | `apps/desktop` | Electron wrapper for the dashboard build, app protocol auth, type-safe IPC, updater/publisher. |
@@ -69,6 +72,37 @@ flowchart TD
 4. Dashboard and mobile initialize Zero with generated schema, generated queries, generated mutators, and authenticated session context.
 5. Client mutators update optimistic state. Server mutators run authoritative Effect logic, database writes, and deferred effects after commit.
 6. Background jobs handle expensive or async work such as email, notification digests, AI summaries, file cleanup, and search indexing.
+
+## Call processing pipeline
+
+A call on a conversation is transcribed live while it happens and becomes a summary through
+worker jobs:
+
+1. `markCallLive` schedules `listen-call`. Behind the `callsLive` flag, the job joins the room as
+   the agent participant `agent:<callId>`, streams each microphone track to Deepgram, and writes
+   the finals as `CallTranscriptSegment` rows under `transcriptVersion` 1 while the call runs.
+   `reconcile-calls` re-dispatches it every two minutes while no listener holds the call's lease.
+2. Ending the call sets `processingStatus: "transcribing"` and schedules `finalize-call`.
+3. `finalize-call` waits for the listener's lease to be released, checking every 30 seconds for up
+   to 20 attempts, then force-releases it and closes any listen session still open.
+4. The summary gate (`calls/maybeSummarize.ts`) measures how much of the call the listen sessions
+   covered and marks the call `degraded` when more than 30 seconds went unheard or nothing ever
+   listened. A call with no segments is marked `skipped`; otherwise the gate compare-and-swaps
+   `transcribing` to `summarizing` and schedules `summarize-call`.
+5. `summarize-call` reads the persisted segments, summarizes in one pass or in chunks with a reduce
+   step, validates citations and owners, and repairs once before failing with
+   `processingFailure: "summary"`.
+6. A stored summary queues `call-summary-ready`, schedules `mirror-call-memory` for that transcript
+   version when agent memory is on (the mirror then schedules `extract-call-memories`), and
+   schedules `sync-call-transcript-to-meilisearch`.
+
+The live half, from the room data topics to Rewind and Echo, is on
+[Calls: The room hears](/architecture/calls#the-room-hears).
+
+The summary pipeline in `calls/summaryPipeline.ts` takes the model call as a parameter so the
+`calls` eval suite runs the same code: `pnpm --filter @reintersect/background-jobs evals calls
+validate src/evals/calls/fixtures` checks the corpus without a model, and `... evals calls summarize
+src/evals/calls/fixtures` scores a model run.
 
 ## Shared packages
 

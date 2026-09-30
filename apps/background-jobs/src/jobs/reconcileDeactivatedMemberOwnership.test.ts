@@ -6,10 +6,12 @@ import { Effect, Layer, Option, Schema } from "effect";
 import { vi } from "vitest";
 import { ReconcileDeactivatedMemberOwnership } from "#jobs/reconcileDeactivatedMemberOwnership";
 import { jobs } from "#jobsList";
+import { CallSchedulingTest, CallSchedulingTestLayer } from "#testFixtures/callScheduling";
 
 const JobDependencies = Layer.mergeAll(
   MeilisearchTestLayer,
   S3TestLayer,
+  CallSchedulingTestLayer,
   Layer.succeed(RedisClientService, {} as never),
 );
 
@@ -44,6 +46,7 @@ const makePrismaLayer = ({
     .mockReturnValueOnce(Effect.succeed(teamExists ? { id: "team-id" } : null))
     .mockReturnValue(Effect.succeed(null));
   const layer = Layer.succeed(PrismaService, {
+    call: { findMany: vi.fn(() => Effect.succeed([{ id: "ended-call" }])) },
     $queryRawUnsafe: lockRow,
     $transaction: (effect: Effect.Effect<unknown>) => effect,
     notification: { findMany: vi.fn(() => Effect.succeed([])) },
@@ -105,11 +108,16 @@ describe("reconcile deactivated member ownership job", () => {
 
     return Effect.gen(function* () {
       const meilisearch = yield* MeilisearchTest;
+      const scheduling = yield* CallSchedulingTest;
 
       yield* ReconcileDeactivatedMemberOwnership.run(payload, Option.none());
 
       expect(deleteTeam).toHaveBeenCalledExactlyOnceWith({ where: { id: "team-id" } });
       expect((yield* meilisearch.getCircles).deleted).toEqual(["team-id"]);
+      expect(yield* scheduling.getScheduled).toContainEqual({
+        kind: "publicRecapRevalidation",
+        options: { callIds: ["ended-call"], delayMs: 0 },
+      });
     }).pipe(Effect.provide(Layer.merge(layer, JobDependencies)));
   });
 

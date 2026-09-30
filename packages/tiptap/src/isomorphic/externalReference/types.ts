@@ -39,4 +39,5 @@ export type LinkRangeToReferenceOptions = ReplaceRangeWithReferenceOptions;
 
 export interface ParseReferenceUrlOptions {
   readonly appOrigins: ReadonlyArray<string>;
+  readonly shareOrigins?: ReadonlyArray<string>;
 }

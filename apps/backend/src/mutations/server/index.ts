@@ -7,6 +7,7 @@ import {
   postPromotionServerMutators,
 } from "#mutations/server/appConversation";
 import { appStreamServerMutators } from "#mutations/server/appStream";
+import { callServerMutators } from "#mutations/server/calls";
 import { commentServerMutators } from "#mutations/server/comment";
 import { commentReactionServerMutators } from "#mutations/server/commentReaction";
 import { conversationNudgeServerMutators } from "#mutations/server/conversationNudges";
@@ -34,6 +35,7 @@ import { workspaceIntegrationsServerMutators } from "#mutations/server/workspace
 
 const __serverOverrides = {
   ai: aiServerMutators,
+  calls: callServerMutators,
   appConversation: appConversationServerMutators,
   appStream: appStreamServerMutators,
   comment: commentServerMutators,

@@ -67,6 +67,10 @@ const READ_TOOLS = [
   "FindInLink",
   "ViewAsset",
   "FindInAsset",
+  "GetCalls",
+  "GetCall",
+  "ReadCallTranscript",
+  "ReadCallChat",
   "ListEmojis",
   "LookupEmoji",
 ];
@@ -147,6 +151,8 @@ const memoryFact = (id: string, scope: MemoryScope): RetrievedMemory => ({
 
 const stubTool = () =>
   tool({ inputSchema: jsonSchema({ type: "object" }), execute: async () => ({ ok: true }) });
+
+const CALL_TOOLS = { ScheduleCall: stubTool() };
 
 const CONNECTIONS = Option.some({
   SearchConnectorTools: stubTool(),
@@ -242,6 +248,7 @@ const buildTools = Effect.fn("test.buildTools")(function* ({
     currentUser: BRUNO,
     connections,
     outcomeTools: outcomeToolsFor(mode, capabilities.decisions),
+    callTools: CALL_TOOLS,
     agentReply: AGENT_REPLY,
     timeZone: null,
     inputModalities: ["text"],
@@ -293,7 +300,7 @@ const expectedNames = ({ mode, capabilities, withConnections }: Combination) => 
       capabilities.memory && !checkBack ? MEMORY_WRITE_TOOLS : [],
       withConnections && !checkBack ? CONNECTION_TOOLS : [],
       capabilities.pin && !checkBack ? ["PinToCircle"] : [],
-      checkBack ? [] : ["ScheduleCheckBack"],
+      checkBack ? [] : ["ScheduleCheckBack", "ScheduleCall"],
       Object.keys(outcomeToolsFor(mode, capabilities.decisions)),
     ]),
     Order.string,
@@ -319,13 +326,18 @@ describe("buildCircleAgentTools tool names", () => {
       expect(sortedNames(tools)).toStrictEqual([
         "FindInAsset",
         "FindInLink",
+        "GetCall",
+        "GetCalls",
         "GetCircles",
         "GetConversation",
         "GetConversations",
         "ListCircleBookmarks",
         "ListEmojis",
         "LookupEmoji",
+        "ReadCallChat",
+        "ReadCallTranscript",
         "Reply",
+        "ScheduleCall",
         "ScheduleCheckBack",
         "SearchReintersect",
         "StartRun",
@@ -350,6 +362,8 @@ describe("buildCircleAgentTools tool names", () => {
         "FindInLink",
         "FindPeople",
         "Forget",
+        "GetCall",
+        "GetCalls",
         "GetCircles",
         "GetConversation",
         "GetConversations",
@@ -357,8 +371,11 @@ describe("buildCircleAgentTools tool names", () => {
         "ListEmojis",
         "LookupEmoji",
         "PinToCircle",
+        "ReadCallChat",
+        "ReadCallTranscript",
         "Remember",
         "Reply",
+        "ScheduleCall",
         "ScheduleCheckBack",
         "SearchConnectorTools",
         "SearchMemories",
@@ -414,6 +431,7 @@ describe("buildCircleAgentTools tool names", () => {
           InjectedConnectionTool: stubTool(),
         }),
         outcomeTools: outcomeToolsFor("explicit", false),
+        callTools: { ...CALL_TOOLS, CancelCall: stubTool() },
         agentReply: AGENT_REPLY,
         timeZone: null,
         inputModalities: [],
@@ -422,7 +440,14 @@ describe("buildCircleAgentTools tool names", () => {
 
       expect(sortedNames(tools)).toStrictEqual(
         Array.sort(
-          [...READ_TOOLS, ...CONNECTION_TOOLS, "Reply", "ScheduleCheckBack", "StartRun"],
+          [
+            ...READ_TOOLS,
+            ...CONNECTION_TOOLS,
+            "Reply",
+            "ScheduleCall",
+            "ScheduleCheckBack",
+            "StartRun",
+          ],
           Order.string,
         ),
       );
@@ -624,12 +649,14 @@ describe("buildCircleAgentTools tool timeout", () => {
         currentUser: BRUNO,
         connections: Option.none(),
         outcomeTools,
+        callTools: CALL_TOOLS,
         agentReply: AGENT_REPLY,
         timeZone: null,
         inputModalities: [],
         onLimitReached: Effect.void,
       });
 
+      expect(tools.ScheduleCall).toBe(CALL_TOOLS.ScheduleCall);
       expect(tools.Reply).toBe(outcomeTools.Reply);
       expect(tools.StartRun).toBe(outcomeTools.StartRun);
       expect(tools.StartDecision).toBe(outcomeTools.StartDecision);

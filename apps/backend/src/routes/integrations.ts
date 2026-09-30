@@ -34,6 +34,7 @@ import {
   refreshWebReference,
   resolveAndPersist,
 } from "./integrationsReferences";
+import { resolveCallShareLink } from "./integrationsShareLinks";
 
 const LIST_GITHUB_REPOSITORIES_OPERATION = "listWorkspaceGithubRepositories";
 
@@ -219,6 +220,21 @@ export const IntegrationsRPCLive = IntegrationsRPC.toLayer(
           {
             auth,
             provider: target.provider,
+            operation: "resolve",
+            resultCount: () => 1,
+          },
+        );
+      }),
+      ResolveCallShareLink: Effect.fn("integrations.resolveCallShareLinkRequest")(function* ({
+        url,
+      }) {
+        const auth = yield* CurrentOrgAndMember;
+
+        return yield* observeExternalReferenceRequest(
+          resolveCallShareLink({ session: activitySessionOf(auth), url }),
+          {
+            auth,
+            provider: "reintersect",
             operation: "resolve",
             resultCount: () => 1,
           },

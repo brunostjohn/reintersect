@@ -52,6 +52,35 @@ test("staging build preparation targets the existing custom environment", () => 
   assert.deepEqual(plan.commands[2], ["build", "--target=staging"]);
 });
 
+test("the share app builds and deploys through its own Vercel project", () => {
+  const plan = Effect.runSync(
+    createVercelBuildCommands({
+      app: "shared",
+      environment: "production",
+      releaseSha: RELEASE_SHA,
+    }),
+  );
+  assert.deepEqual(plan.commands[0], ["project", "inspect", "shared", "--non-interactive"]);
+  assert.deepEqual(plan.commands[2], ["build", "--prod"]);
+
+  const calls = [];
+  Effect.runSync(
+    buildVercelApp({
+      app: "shared",
+      env: ENV,
+      environment: "staging",
+      head: () => Effect.succeed(`${RELEASE_SHA}\n`),
+      releaseSha: RELEASE_SHA,
+      run: (call) =>
+        Effect.sync(() => {
+          calls.push(call);
+          return "ok\n";
+        }),
+    }),
+  );
+  assert.ok(calls.every(({ env }) => env.VERCEL_PROJECT_ID === "shared"));
+});
+
 test("preflight validates the prebuilt deployment without activation", () => {
   assert.deepEqual(
     Effect.runSync(
@@ -126,7 +155,7 @@ test("only known apps, environments, and full SHAs are accepted", () => {
           releaseSha: RELEASE_SHA,
         }),
       ),
-    /dashboard, landing, or memo/u,
+    /dashboard, landing, memo, or shared/u,
   );
   assert.throws(
     () =>

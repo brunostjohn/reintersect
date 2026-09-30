@@ -45,6 +45,7 @@ export const ReferenceKindSchema = Schema.Literal(
   "conversation",
   "decision",
   "agent_chat",
+  "call",
 );
 
 export type ReferenceKind = Schema.Schema.Type<typeof ReferenceKindSchema>;

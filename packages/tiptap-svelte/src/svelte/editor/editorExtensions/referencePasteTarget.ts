@@ -3,6 +3,7 @@ import { parseLinkUrl } from "@reintersect/effect/links";
 import {
   isReintersectAppUrl,
   parseExternalReferenceUrl as parseConnectorTarget,
+  parsePublicRecapUrl,
   parseReintersectReferenceUrl,
 } from "@reintersect/effect/schema/externalReferences";
 import { parseReferenceUrl } from "@reintersect/tiptap/isomorphic";
@@ -12,6 +13,7 @@ import { referenceTargetOfAttrs } from "#svelte/nodes/externalReference/targets.
 export interface ParseReferencePasteOptions {
   readonly appOrigins: ReadonlyArray<string>;
   readonly parseAppUrl: ((url: URL) => ExternalReferenceTarget | undefined) | undefined;
+  readonly shareOrigins?: ReadonlyArray<string>;
 }
 
 const REFERENCE_NODE_SELECTOR =
@@ -43,15 +45,26 @@ const appTargetOf = (url: URL, { appOrigins, parseAppUrl }: ParseReferencePasteO
     ? parseAppUrl(url)
     : parseReintersectReferenceUrl(url.href, { extraOrigins: appOrigins });
 
+const isSharedCallPaste = (href: string, { shareOrigins }: ParseReferencePasteOptions) =>
+  shareOrigins !== undefined &&
+  parsePublicRecapUrl(href, { extraOrigins: shareOrigins }) !== undefined;
+
 export const parseReferencePaste = (event: ClipboardEvent, options: ParseReferencePasteOptions) => {
   const href = pastedHref(event);
   const url = href === undefined ? undefined : Option.getOrUndefined(parseLinkUrl(href));
   if (!(href && url)) return;
+  if (isSharedCallPaste(href, options)) {
+    return { href, attrs: undefined, target: undefined, call: true };
+  }
 
-  const attrs = parseReferenceUrl(href, { appOrigins: options.appOrigins });
+  const attrs = parseReferenceUrl(href, {
+    appOrigins: options.appOrigins,
+    shareOrigins: options.shareOrigins,
+  });
   const isAppUrl = isReintersectAppUrl(url, { extraOrigins: options.appOrigins });
   const connectorTarget = attrs ? referenceTargetOfAttrs(attrs) : parseConnectorTarget(href);
   const target = isAppUrl ? appTargetOf(url, options) : connectorTarget;
+  const call = target?.provider === "reintersect" && target.kind === "call";
 
-  return target ? { href, attrs, target } : undefined;
+  return target ? { href, attrs, target, call } : undefined;
 };

@@ -79,7 +79,10 @@ vi.mock("@reintersect/tiptap-svelte", async (importOriginal) => ({
   setExternalReferenceAdapter: mocks.provide,
 }));
 vi.mock("$lib/analytics", () => ({ analytics: { capture: mocks.capture } }));
-vi.mock("$lib/constants", () => ({ DASHBOARD_URL: "https://preview.reintersect.test" }));
+vi.mock("$lib/constants", () => ({
+  DASHBOARD_URL: "https://preview.reintersect.test",
+  SHARE_URL: "https://shared.preview.reintersect.test",
+}));
 vi.mock("$lib/components/authGuard/context", () => ({ useAuthContext: () => auth }));
 vi.mock("$lib/effect", async () => {
   const { Context, Effect, Layer, ManagedRuntime, Schema } = await import("effect");
@@ -96,6 +99,9 @@ vi.mock("$lib/effect", async () => {
       input: unknown,
     ) => import("effect").Effect.Effect<unknown, typeof ExternalReferenceError.Type>;
     SearchGithub: (
+      input: unknown,
+    ) => import("effect").Effect.Effect<unknown, typeof ExternalReferenceError.Type>;
+    ResolveCallShareLink: (
       input: unknown,
     ) => import("effect").Effect.Effect<unknown, typeof ExternalReferenceError.Type>;
   }>("TestIntegrationsClient");
@@ -119,6 +125,7 @@ vi.mock("$lib/effect", async () => {
       RefreshExternalReference: refresh,
       SearchLinearIssues: read,
       SearchGithub: read,
+      ResolveCallShareLink: read,
     }),
   );
   mocks.dispose = () => runtime.dispose();
@@ -576,6 +583,36 @@ describe("web and Reintersect references", () => {
       kind: "agent",
       identifier: "chat-1",
     });
+  });
+
+  it("treats the share app and the hosted share host as share origins", () => {
+    expect(setup().shareOrigins).toEqual([
+      "https://shared.preview.reintersect.test",
+      "https://shared.reintersect.com",
+    ]);
+  });
+
+  it("asks the backend which call a share link names, sending only the link", async () => {
+    const adapter = setup();
+    const shared = {
+      details: {
+        provider: "reintersect",
+        kind: "call",
+        access: "full",
+        identifier: "call-1",
+        url: "https://app.reintersect.com/circles/design/conversation/post-1/call/call-1/summary?segment=4",
+        title: "Pricing",
+        description: null,
+        postId: "post-1",
+        circleId: "circle-1",
+      },
+      timelineOriginMs: 1_790_000_000_000,
+    };
+    const url = "https://shared.reintersect.com/call/N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+    mocks.read.mockResolvedValueOnce(shared);
+
+    expect(await adapter.resolveCallShare?.(`${url}?segment=4`)).toEqual(shared);
+    expect(mocks.read.mock.calls.map(([input]) => input)).toEqual([{ url: `${url}?segment=4` }]);
   });
 
   it("leaves people, circles and other sites to the rest of the paste flow", () => {

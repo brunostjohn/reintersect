@@ -23,6 +23,8 @@ Primary API groups:
 - `ZeroApi`: `/zero/push` and `/zero/queries`.
 - `UserApi`: auth data.
 - `InviteApi`: invite lookup.
+- `CallApi`, `CallGuestApi`, `LiveKitWebhookApi`: member call routes, the unauthenticated guest
+  call flow and the LiveKit webhook. See [Backend: Calls](/apps/backend#calls).
 
 Route implementations live in `apps/backend/src/routes`. `additional.ts` owns Better Auth `/auth/*`, Rivet routes, OAuth metadata, and `/healthz`. `proxies.ts` owns Sentry and PostHog proxy routes. The MCP server routes (`POST /mcp` plus its protected-resource metadata) live in `apps/backend/src/mcp` — see [MCP server](/architecture/mcp).
 

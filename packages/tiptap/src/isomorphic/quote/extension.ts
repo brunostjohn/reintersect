@@ -1,6 +1,6 @@
 import type { DOMOutputSpec } from "@tiptap/pm/model";
 import { getTextBetween, getTextSerializersFromSchema, mergeAttributes } from "@tiptap/core";
-import { Array, Either, pipe } from "effect";
+import { Array, Either, Option, pipe } from "effect";
 import { createNodeBase } from "#lib/node.ts";
 import {
   decodeQuoteAttrs,
@@ -117,10 +117,11 @@ export const Quote = createNodeBase({
     const source = Either.match(decoded, {
       onLeft: () => quoteSource({}),
       onRight: (attrs) =>
-        quoteSource(
-          { href: quoteSourceHash(attrs.source), "aria-label": quoteSourceLabel(attrs.source) },
-          QUOTE_CHEVRON,
-        ),
+        Option.match(Option.fromNullable(quoteSourceHash(attrs.source)), {
+          onNone: () => quoteSource({}),
+          onSome: (href) =>
+            quoteSource({ href, "aria-label": quoteSourceLabel(attrs.source) }, QUOTE_CHEVRON),
+        }),
     });
 
     return [

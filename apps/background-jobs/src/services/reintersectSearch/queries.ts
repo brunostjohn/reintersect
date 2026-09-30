@@ -1,10 +1,12 @@
 import type { ReintersectSearchKind } from "#services/reintersectSearch/types";
+import { callsAccessFilter } from "@reintersect/effect/services";
 import { EMBEDDER_NAME_BY_INDEX, SLACK_MESSAGES_SEMANTIC_RATIO } from "@reintersect/effect/types";
 import { Array, Option, pipe } from "effect";
 
 const SEARCH_RANKING_SCORE_THRESHOLD = 0.1;
 const SEARCH_SEMANTIC_RATIO = 0.5;
 const PART_EXCERPT_WORDS = 60;
+const CALL_MOMENT_EXCERPT_WORDS = 40;
 
 interface BuildSearchQueriesOptions {
   readonly circleIds: ReadonlyArray<string>;
@@ -92,6 +94,30 @@ const slackMessageSearchQuery = ({
       }),
 });
 
+const callSearchQuery = ({ circleIds, keywordOnly, orgId, query }: BuildSearchQueriesOptions) => ({
+  indexUid: "calls",
+  q: query,
+  filter: callsAccessFilter({ circleIds, orgId }),
+  rankingScoreThreshold: SEARCH_RANKING_SCORE_THRESHOLD,
+  attributesToCrop: ["text"],
+  cropLength: CALL_MOMENT_EXCERPT_WORDS,
+  attributesToRetrieve: [
+    "callId",
+    "createdAt",
+    "id",
+    "kind",
+    "messageId",
+    "postId",
+    "segmentSeq",
+    "speakerName",
+    "summaryKind",
+    "teamSlug",
+    "text",
+    "title",
+  ],
+  ...hybrid(EMBEDDER_NAME_BY_INDEX.calls, keywordOnly),
+});
+
 const indexSearchQueries = ({
   circleIds,
   keywordOnly,
@@ -103,7 +129,7 @@ const indexSearchQueries = ({
 }: BuildSearchQueriesOptions) =>
   pipe(
     kinds,
-    Array.filter((kind) => kind !== "slackMessage"),
+    Array.filter((kind) => kind !== "slackMessage" && kind !== "call"),
     Array.filterMap((kind) => {
       if (kind === "person") {
         return Option.some({
@@ -218,10 +244,13 @@ export const buildSearchQueries = (options: BuildSearchQueriesOptions) => {
   const searchesSlack =
     Array.contains(options.kinds, "slackMessage") &&
     Array.isNonEmptyReadonlyArray(options.circleIds);
+  const searchesCalls =
+    Array.contains(options.kinds, "call") && Array.isNonEmptyReadonlyArray(options.circleIds);
 
   return [
     ...indexSearchQueries(options),
     ...(searchesFiles ? Option.toArray(partSearchQuery(options)) : []),
     ...(searchesSlack ? [slackMessageSearchQuery(options)] : []),
+    ...(searchesCalls ? [callSearchQuery(options)] : []),
   ];
 };

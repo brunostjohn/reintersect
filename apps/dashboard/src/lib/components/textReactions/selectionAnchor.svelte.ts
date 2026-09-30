@@ -1,4 +1,5 @@
 import type { TextReactionSnap } from "$lib/analytics/types";
+import type { SelectionAnchorTarget } from "./types.ts";
 import { type TextAnchor, textAnchorEquivalence } from "@reintersect/tiptap/isomorphic";
 import { getContext, setContext } from "svelte";
 import { on } from "svelte/events";
@@ -6,6 +7,7 @@ import {
   type AnchoredBodyHandle,
   type MagneticSpan,
   readMagneticSpan,
+  readRangeAnchor,
   readSelectionAnchor,
   selectionTargetKey,
   withSelectionSnap,
@@ -26,14 +28,6 @@ const SELECTION_KEYS = new Set([
 ]);
 
 export type TextReactionPickerSource = "selection_toolbar" | "context_menu";
-
-export interface SelectionAnchorTarget {
-  kind: "post" | "reply";
-  id: string;
-  postId: string;
-  teamId: string;
-  rootReplyId: string | null;
-}
 
 export interface SelectionSpan {
   readonly range: Range;
@@ -72,6 +66,9 @@ export class SelectionAnchorState {
   readonly #bodies = new Map<HTMLElement, AnchoredBodyHandle>();
   #feedback: AnchoredBodyHandle | null = null;
 
+  readonly #targetOf = (container: HTMLElement): SelectionAnchorTarget | null =>
+    this.#bodies.get(container)?.target() ?? null;
+
   get current() {
     return this.#current;
   }
@@ -82,6 +79,10 @@ export class SelectionAnchorState {
 
   get pickerSource() {
     return this.#pickerSource;
+  }
+
+  readRange(range: Range) {
+    return readRangeAnchor(range, this.#targetOf);
   }
 
   resolve(anchor: CurrentSelectionAnchor) {
@@ -162,7 +163,7 @@ export class SelectionAnchorState {
 
       const next =
         this.#fineInput && !this.#primaryPointerDown
-          ? readSelectionAnchor(document.getSelection())
+          ? readSelectionAnchor(document.getSelection(), this.#targetOf)
           : null;
       if (next && this.#current && isSameSelectionAnchor(next, this.#current)) return;
 

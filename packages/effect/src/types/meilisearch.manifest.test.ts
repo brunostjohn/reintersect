@@ -23,6 +23,7 @@ test("the checked-in Meilisearch manifest passes Effect validation", () => {
       "agentConversations",
       "links",
       "slackMessages",
+      "calls",
     ],
   );
 });
@@ -42,10 +43,12 @@ test("text indexes use a Voyage fragment embedder and assets and links a multimo
     agentConversations: "agentConversations-text",
     links: "links-multimodal",
     slackMessages: "slackMessages-text",
+    calls: "calls-text",
   });
   assert.deepEqual(
     MEILISEARCH_INDEX_DEFINITIONS.map(({ embedder }) => embedder.settings.source),
     [
+      "rest",
       "rest",
       "rest",
       "rest",

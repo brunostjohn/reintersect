@@ -1,0 +1,86 @@
+{
+  "description": "A first call with a new design agency. The circle's memory holds nothing about them or the topics, so no model call is made and no debrief is stored.",
+  "consistencyVariants": [false],
+  "context": {
+    "circleName": "Brand",
+    "callTitle": "Intro with Studio Kiln",
+    "heldAt": "2026-09-29T15:00:00.000Z",
+    "now": "2026-09-29T16:00:00.000Z",
+    "timeZone": "Europe/Dublin",
+    "summary": {
+      "schemaVersion": 2,
+      "headline": "Studio Kiln walked through their rebrand process",
+      "overview": {
+        "text": "Studio Kiln explained their four-week rebrand process and shared two case studies. They will send a proposal.",
+        "cites": ["s1", "s3"]
+      },
+      "purposes": ["assess"],
+      "counterpart": { "name": "Studio Kiln" },
+      "nextSteps": [
+        {
+          "text": "Send a proposal with a fixed fee.",
+          "owner": "g1",
+          "due": "2026-10-03",
+          "cites": ["s3"]
+        }
+      ],
+      "topics": [
+        {
+          "title": "Process",
+          "purpose": "assess",
+          "items": [
+            {
+              "_tag": "claim",
+              "text": "A full rebrand takes four weeks.",
+              "statedBy": "g1",
+              "cites": ["s1"]
+            },
+            {
+              "_tag": "point",
+              "text": "They shared two case studies from fintech clients.",
+              "details": [],
+              "cites": ["s2"]
+            }
+          ]
+        }
+      ]
+    },
+    "participants": [
+      { "handle": "m1", "name": "Bruno St John", "kind": "member" },
+      { "handle": "g1", "name": "Mara Lind", "kind": "guest" }
+    ],
+    "segments": [
+      {
+        "seq": 1,
+        "speaker": "Mara Lind",
+        "startMs": 0,
+        "text": "A full rebrand usually takes us four weeks end to end."
+      },
+      {
+        "seq": 2,
+        "speaker": "Mara Lind",
+        "startMs": 8000,
+        "text": "Here are two fintech projects we did last year."
+      },
+      {
+        "seq": 3,
+        "speaker": "Mara Lind",
+        "startMs": 20000,
+        "text": "I'll send a fixed-fee proposal by Friday."
+      }
+    ],
+    "conversation": {
+      "title": "Brand refresh",
+      "body": "Looking for an agency for the brand refresh.",
+      "replies": []
+    },
+    "counterparts": [{ "name": "Studio Kiln", "contacts": ["Mara Lind"] }],
+    "memories": []
+  },
+  "expected": {
+    "debrief": "absent",
+    "annotations": [],
+    "carried": [],
+    "privateCanaries": []
+  }
+}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { RankedResult, SearchResult } from "$lib/search/types";
+  import type { RankedResult, SearchCategory, SearchResult } from "$lib/search/types";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import { m } from "@reintersect/copy/messages";
   import { Command, cn } from "@reintersect/ui";
@@ -9,6 +9,7 @@
   interface Props {
     rows: readonly RankedResult[];
     query: string;
+    category: SearchCategory;
     noMatches: boolean;
     unavailable: boolean;
     agentsEnabled: boolean;
@@ -21,6 +22,7 @@
   const {
     rows,
     query,
+    category,
     noMatches,
     unavailable,
     agentsEnabled,
@@ -35,6 +37,17 @@
     agentsEnabled
       ? m.palette_results_hint_with_agent({ noun: agentNoun.lower })
       : m.palette_results_hint(),
+  );
+  const noMatchesCopy = $derived(
+    category === "calls"
+      ? {
+          prefix: m.palette_results_no_calls_prefix(),
+          suffix: m.palette_results_no_calls_suffix(),
+        }
+      : {
+          prefix: m.palette_results_no_matches_prefix(),
+          suffix: m.palette_results_no_matches_suffix(),
+        },
   );
 </script>
 
@@ -59,7 +72,7 @@
   {#if noMatches}
     <!-- biome-ignore format: a line break here renders a visible space around the quoted query -->
     <p class="px-3 py-3 text-sm text-muted-foreground">
-      {m.palette_results_no_matches_prefix()}<span class="text-foreground">{query}</span>{m.palette_results_no_matches_suffix()} {hint}
+      {noMatchesCopy.prefix}<span class="text-foreground">{query}</span>{noMatchesCopy.suffix} {hint}
     </p>
   {/if}
 

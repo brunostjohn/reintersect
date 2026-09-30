@@ -1,3 +1,4 @@
+import { EMBEDDER_NAME_BY_INDEX } from "@reintersect/effect/types";
 import { describe, expect, it } from "vitest";
 import {
   buildMentionQueries,
@@ -62,7 +63,23 @@ const AGENT_CONVERSATION_FIELDS = [
   "purpose",
   "messageCount",
   "updatedAt",
+  "createdAt",
   "ownerMemberId",
+];
+
+const CALL_FIELDS = [
+  "id",
+  "kind",
+  "callId",
+  "postId",
+  "teamSlug",
+  "title",
+  "text",
+  "createdAt",
+  "speakerName",
+  "summaryKind",
+  "segmentSeq",
+  "messageId",
 ];
 
 const LINK_FIELDS = [
@@ -145,6 +162,14 @@ const keywordPayloads = {
     cropLength: 40,
     showMatchesPosition: true,
   },
+  calls: {
+    ...base,
+    indexUid: "calls",
+    attributesToSearchOn: ["text"],
+    attributesToRetrieve: CALL_FIELDS,
+    showMatchesPosition: true,
+    federationOptions: { weight: 0.9 },
+  },
   links: {
     ...base,
     indexUid: "links",
@@ -170,6 +195,7 @@ describe("buildPaletteQueries", () => {
       mode: "hybrid",
       localRuntime: true,
       memoryExtras: true,
+      callsEnabled: true,
     });
 
     expect(queries).toEqual([
@@ -182,6 +208,7 @@ describe("buildPaletteQueries", () => {
       keywordPayloads.assetParts,
       keywordPayloads.links,
       keywordPayloads.slackMessages,
+      { ...keywordPayloads.calls, distinct: "callId" },
     ]);
     expect(queries.every((query) => !("hybrid" in query))).toBe(true);
   });
@@ -194,6 +221,7 @@ describe("buildPaletteQueries", () => {
         mode: "keyword",
         localRuntime: false,
         memoryExtras: true,
+        callsEnabled: true,
       }),
     ).toEqual([
       { ...keywordPayloads.posts, hybrid: { embedder: "posts-text", semanticRatio: 0 } },
@@ -209,6 +237,7 @@ describe("buildPaletteQueries", () => {
         mode: "hybrid",
         localRuntime: false,
         memoryExtras: true,
+        callsEnabled: true,
       }).map((query) => query.hybrid),
     ).toEqual([
       { embedder: "posts-text", semanticRatio: 0.5 },
@@ -220,6 +249,7 @@ describe("buildPaletteQueries", () => {
       { embedder: "assetParts-text", semanticRatio: 0.5 },
       { embedder: "links-multimodal", semanticRatio: 0.5 },
       { embedder: "slackMessages-text", semanticRatio: 0.5 },
+      { embedder: EMBEDDER_NAME_BY_INDEX.calls, semanticRatio: 0.5 },
     ]);
   });
 
@@ -229,6 +259,7 @@ describe("buildPaletteQueries", () => {
     ["decisions", [keywordPayloads.decisions]],
     ["files", [keywordPayloads.assets, keywordPayloads.assetParts]],
     ["links", [keywordPayloads.links]],
+    ["calls", [keywordPayloads.calls]],
     ["agentChats", [keywordPayloads.agentConversations]],
   ] as const)("builds the %s category", (category, expected) => {
     expect(
@@ -238,6 +269,7 @@ describe("buildPaletteQueries", () => {
         mode: "keyword",
         localRuntime: true,
         memoryExtras: true,
+        callsEnabled: true,
       }),
     ).toEqual(expected);
   });
@@ -249,6 +281,7 @@ describe("buildPaletteQueries", () => {
       mode: "hybrid",
       localRuntime: false,
       memoryExtras: false,
+      callsEnabled: false,
     });
 
     expect(queries.filter((query) => "distinct" in query)).toEqual([
@@ -256,21 +289,75 @@ describe("buildPaletteQueries", () => {
     ]);
   });
 
-  it("searches the agent conversations index with its own embedder", () => {
-    expect(
+  it("keeps the best moment of each call in everything so one call cannot fill the page", () => {
+    const queries = buildPaletteQueries({
+      query: "launch",
+      category: "everything",
+      mode: "keyword",
+      localRuntime: true,
+      memoryExtras: false,
+      callsEnabled: true,
+    });
+
+    expect(queries.filter((query) => "distinct" in query)).toEqual([
+      expect.objectContaining({ indexUid: "assetParts", distinct: "fileUploadId" }),
+      expect.objectContaining({ indexUid: "calls", distinct: "callId" }),
+    ]);
+  });
+
+  it("searches every call document by what was said, with no filter and every match", () => {
+    const [calls] = buildPaletteQueries({
+      query: "launch",
+      category: "calls",
+      mode: "keyword",
+      localRuntime: true,
+      memoryExtras: false,
+      callsEnabled: true,
+    });
+
+    expect(calls).toEqual(keywordPayloads.calls);
+    expect(calls).not.toHaveProperty("filter");
+    expect(calls).not.toHaveProperty("distinct");
+    expect(calls?.attributesToRetrieve).not.toContain("circleIds");
+    expect(calls?.attributesToRetrieve).not.toContain("speakerMemberId");
+  });
+
+  it("searches calls and agent chats with their own embedders", () => {
+    const hybridOf = (category: "calls" | "agentChats") =>
       buildPaletteQueries({
         query: "launch",
-        category: "agentChats",
+        category,
         mode: "hybrid",
         localRuntime: false,
         memoryExtras: true,
-      }),
-    ).toEqual([
+        callsEnabled: true,
+      });
+
+    expect(hybridOf("calls")).toEqual([
+      {
+        ...keywordPayloads.calls,
+        hybrid: { embedder: EMBEDDER_NAME_BY_INDEX.calls, semanticRatio: 0.5 },
+      },
+    ]);
+    expect(hybridOf("agentChats")).toEqual([
       {
         ...keywordPayloads.agentConversations,
         hybrid: { embedder: "agentConversations-text", semanticRatio: 0.5 },
       },
     ]);
+  });
+
+  it("builds nothing for calls when the calls flag is off", () => {
+    expect(
+      buildPaletteQueries({
+        query: "launch",
+        category: "calls",
+        mode: "keyword",
+        localRuntime: true,
+        memoryExtras: true,
+        callsEnabled: false,
+      }),
+    ).toEqual([]);
   });
 
   it("builds nothing for agent chats when memory extras are off", () => {
@@ -281,6 +368,7 @@ describe("buildPaletteQueries", () => {
         mode: "keyword",
         localRuntime: true,
         memoryExtras: false,
+        callsEnabled: true,
       }),
     ).toEqual([]);
   });

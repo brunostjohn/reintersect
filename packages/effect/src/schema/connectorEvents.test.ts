@@ -33,10 +33,12 @@ import {
   parseLinearIssueRef,
   parseLinearProjectRef,
   parseReintersectAgentRef,
+  parseReintersectCallRef,
   parseReintersectDecisionRef,
   parseReintersectPostRef,
   parseWebRef,
   reintersectAgentRef,
+  reintersectCallRef,
   reintersectDecisionRef,
   reintersectPostRef,
   webRef,
@@ -486,11 +488,17 @@ describe("web and Reintersect reference round trips", () => {
     expect(parseReintersectAgentRef(reintersectAgentRef("conv_1"))).toStrictEqual(
       Option.some("conv_1"),
     );
+    expect(reintersectCallRef("call_1")).toBe("reintersect:call:call_1");
+    expect(parseReintersectCallRef(reintersectCallRef("call_1"))).toStrictEqual(
+      Option.some("call_1"),
+    );
   });
 
   it("keeps the Reintersect kinds apart", () => {
     expect(parseReintersectPostRef(reintersectDecisionRef("dec_1"))).toStrictEqual(Option.none());
     expect(parseReintersectDecisionRef(reintersectAgentRef("conv_1"))).toStrictEqual(Option.none());
     expect(parseReintersectAgentRef(reintersectPostRef("post_1"))).toStrictEqual(Option.none());
+    expect(parseReintersectCallRef(reintersectPostRef("post_1"))).toStrictEqual(Option.none());
+    expect(parseReintersectPostRef(reintersectCallRef("call_1"))).toStrictEqual(Option.none());
   });
 });

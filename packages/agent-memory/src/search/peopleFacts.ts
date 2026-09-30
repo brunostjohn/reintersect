@@ -8,6 +8,8 @@ import { userDisplayName } from "@reintersect/effect/utils";
 import { Clock, Effect, Array as EffectArray, HashMap, Option, pipe } from "effect";
 import { parseScopeKey, scopeKey } from "#schema/index";
 import { sameMemoryText } from "#store/contentHash";
+import { WITHOUT_COUNTERPART_TAGS_WHERE } from "#store/counterpartTags";
+import { WITHOUT_CALL_NOTES_WHERE } from "#store/rows";
 
 export const MEMORY_PEOPLE_FACT_KINDS = [
   "profile",
@@ -101,9 +103,12 @@ export const peopleFacts = Effect.fn("agentMemory.people.facts")(function* ({
               organizationId: subject.orgId,
               scopeKey: { in: scopeKeys },
               kind: { in: [...MEMORY_PEOPLE_FACT_KINDS] },
+              keptAt: null,
               aboutMemberId,
               AND: [
                 agentMemoryAccessibleBy(subject),
+                WITHOUT_CALL_NOTES_WHERE,
+                WITHOUT_COUNTERPART_TAGS_WHERE,
                 { OR: [{ validUntil: null }, { validUntil: { gt: new Date(nowMillis) } }] },
               ],
             },

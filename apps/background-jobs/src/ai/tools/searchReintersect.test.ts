@@ -90,9 +90,18 @@ describe("SearchReintersect", () => {
     expect(SearchReintersect.description).toContain("ViewAsset");
   });
 
-  it("accepts every kind at once, including files and Slack messages", () => {
+  it("accepts every kind at once, including calls, files and Slack messages", () => {
     const decode = Schema.decodeUnknownEither(SearchReintersect.parametersSchema);
-    const kinds = ["circle", "conversation", "decision", "file", "person", "reply", "slackMessage"];
+    const kinds = [
+      "call",
+      "circle",
+      "conversation",
+      "decision",
+      "file",
+      "person",
+      "reply",
+      "slackMessage",
+    ];
 
     expect(decode({ query: "sketch", kinds })._tag).toBe("Right");
     expect(decode({ query: "sketch", kinds: [...kinds, "file"] })._tag).toBe("Left");

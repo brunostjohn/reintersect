@@ -4,6 +4,7 @@ import type { ReferenceContextBody, ReferenceContextRecordInput } from "#referen
 import { PrismaService } from "@reintersect/database";
 import {
   parseReintersectAgentRef,
+  parseReintersectCallRef,
   parseReintersectDecisionRef,
   parseReintersectPostRef,
   referenceDetailsOfRecord,
@@ -91,7 +92,19 @@ const linkedRecord = Effect.fn("referenceContext.load.linked")(function* (extern
       ),
   );
 
-  return yield* Effect.transposeOption(Option.firstSomeOf([inPost, inDecision, inAgentChat]));
+  const inCall = Option.map(parseReintersectCallRef(externalRef), (id) =>
+    db.call
+      .findUnique({ where: { id }, select: { teamId: true } })
+      .pipe(
+        Effect.map(
+          (call): LinkedRecord => ({ sharedWithTeamIds: [], teamId: call?.teamId ?? null }),
+        ),
+      ),
+  );
+
+  return yield* Effect.transposeOption(
+    Option.firstSomeOf([inPost, inDecision, inAgentChat, inCall]),
+  );
 });
 
 const recordBody = Effect.fn("referenceContext.load.body")(function* (webPageId: string | null) {

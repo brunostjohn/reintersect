@@ -248,7 +248,9 @@ tools use, telling the model to answer from what it has or try a narrower read.
 `persistPlan` (`turnState.ts`) before the first outcome write. One guarded update, allowed only
 while the status is `pending` or `acting`, stores the encoded plan in `CircleAgentTurn.plan` and
 sets the status to `acting`. `CircleAgentPlanSchema` is `answer { message }`, `react { key }`,
-`chat { message }`, `run { acknowledgement, brief }`, `decision` or `pointer { chatId }`. A stored plan that no longer decodes is a defect,
+`chat { message }`, `run { acknowledgement, brief }`, `decision`, `pointer { chatId }` or
+`call { message, call }`, where `call` is the staged call with its pre-generated call and
+participant ids. A stored plan that no longer decodes is a defect,
 not a handled failure. The handoff run started when the budget runs out stores no plan; this is a
 known gap, accepted.
 
@@ -294,6 +296,9 @@ Tools that honour it:
   circle's scope and records the triggering member and the post or reply as provenance. `Forget`
   removes only memories in this circle's scope. `SearchMemories` and `FindPeople` remove each
   fact's source fields (`learnedIn`, `url`), because sources resolve with the member's wider reach.
+- `GetCalls`, `GetCall`, `ReadCallTranscript` and `ReadCallChat` (`ai/tools/`, over `ai/calls/`)
+  read calls through `readableCallsWhere`, which scopes by organization and `readableCircleWhere`,
+  the same active circle membership the dashboard's call queries use. Guests never run an agent.
 - `ListEmojis`, `LookupEmoji` and the per-turn legend only see workspace emoji plus this circle's
   own; an emoji scoped to any other circle reads as not found. The model output for `ViewAsset` resolves the file under the same
   circle audience before it reads any bytes.
@@ -313,6 +318,8 @@ The inline turn offers a closed, statically declared list (`circleAgent/toolkit.
 | Read | `SearchReintersect`, `GetCircles`, `ListCircleBookmarks`, `GetConversations`, `GetConversation`, `ViewLink`, `FindInLink`, `ViewAsset`, `FindInAsset`, `ListEmojis`, `LookupEmoji` | Always |
 | Memory read | `SearchMemories`, `ExploreRelations`, plus `FindPeople` with memory extras | Memory flag on |
 | Memory write | `Remember`, `Forget` | Memory flag on, not on a check back |
+| Calls | `GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat` (timed reads) | Always |
+| Calls | `ScheduleCall` (stages only) | Not on a check back |
 | Connections | Composio search and multi-execute, GitHub mutations blocked | Connections loaded, not on a check back |
 | Circle writes | `PinToCircle` | The asker is a circle owner or admin, not on a check back |
 | Circle writes | `ScheduleCheckBack` | Not on a check back |
@@ -329,6 +336,20 @@ The outcome tools (`circleAgent/outcomeTools.ts`) only record the model's choice
 and `StayQuiet`. Nothing is posted or started until the loop ends. `React` accepts a unicode emoji,
 a standard shortcode or a usable custom emoji name (`reactionKeyFor`, `reactionKey.ts`); anything
 else is refused with feedback and not recorded.
+
+`ScheduleCall` (`circleAgent/scheduleCallTool.ts`) is not an outcome tool. It checks the request
+with `planStagedCall` (`callStaging.ts`): `startsAt` is a local `YYYY-MM-DDTHH:MM` in the member's
+time zone (UTC when unset) that must be ahead and within a year, `members` resolve against the
+circle's active members by mention id, full name or a unique first name (the organizer is dropped),
+and every guest email must appear verbatim in the request or a member's reply in the thread. It
+answers with the resolved local time or refuses with guidance, and stages at most one call per turn
+(a later call replaces it). `withStagedCall` turns a staged call plus `Reply`, or a `Reply` that
+`makeOutcomeTools` moved into a chat for being long, into the `ScheduleCall { message, call }`
+choice; with any other outcome the staged call is dropped. Staging writes nothing, so the write
+ledgers do not count it, and like every other non-outcome tool it is withdrawn in the late,
+outcome-only steps. There is no approval step for side effects in the circle agent, so the prompt
+makes the agent confirm the day, time and invitees in a `Reply` whenever they are unclear, and the
+member's confirmation arrives as a follow-up in the agent's thread.
 
 Two guards in `makeOutcomeTools` keep routing honest where prompt wording proved unreliable in the
 eval:
@@ -347,10 +368,10 @@ the conversation memory context (with `emojiCircleIds` set to this circle), an a
 `inputModalities` come from the route's model, the turn scope (`CircleAgentToolTurn`) and the write
 ledger provided. It sets `toModelOutput` on `ViewAsset` (`viewAssetModelOutput`, with the circle
 audience) and `LookupEmoji` (`lookupEmojiModelOutput`), as `ai/runAgent.ts` does, so a model that
-takes images receives the pixels. It merges the connection and outcome tools, filters the result
-through an allow-list computed from the capabilities and mode (outcome tools must also be on the
-closed list `CIRCLE_AGENT_OUTCOME_TOOL_NAMES`), times the reads (`toolTimeout.ts`), and then wraps
-it with the ledger. The final filter is what guarantees no tool outside the list reaches the model.
+takes images receives the pixels. It merges the connection, call and outcome tools, filters the
+result through an allow-list computed from the capabilities and mode (outcome tools must also be on
+the closed list `CIRCLE_AGENT_OUTCOME_TOOL_NAMES`), times the reads (`toolTimeout.ts`), and then
+wraps it with the ledger. The final filter is what guarantees no tool outside the list reaches the model.
 
 `ListEmojis` normally scopes circle emoji to the circles every participant of an agent
 conversation shares (`requireConversationId`). When the conversation context carries
@@ -359,16 +380,20 @@ unchanged.
 
 ## Prompt
 
-`circleAgent/prompt.ts` (`CIRCLE_AGENT_PROMPT_VERSION` is `"2"`) builds the instructions from
-`promptSections.ts` and the message from `promptMaterial.ts`.
+`circleAgent/prompt.ts` (`CIRCLE_AGENT_PROMPT_VERSION` is `"4"`, which joined the voice and emoji
+prompt with the calls prompt) builds the instructions from `promptSections.ts` and the message from
+`promptMaterial.ts`.
 
 - **Instructions** take `{ mode, memberName, circleName, capabilities, connectionsAvailable,
   emojiCap, outcomeToolNames }`. They carry the shared voice rules (`VOICE_RULES_SECTION`,
   `apps/background-jobs/src/voice/`) plus its own sentence case, the emoji rule (at most `emojiCap`
   per reply, a fitting custom emoji preferred, never as bullets or decoration, or "no emoji" when
-  the cap is 0), citations, mentions (the roster tag, at most 3, never the asker), attachment tags,
+  the cap is 0), citations (a call cites like a conversation or a decision), reading calls
+  (`GetCalls`, `GetCall`, `ReadCallTranscript`, `ReadCallChat`, quoting only the transcript),
+  scheduling with `ScheduleCall` (not on a check back; confirm in a `Reply` when the day, time or
+  invitees are unclear), mentions (the roster tag, at most 3, never the asker), attachment tags,
   and a section for each offered outcome and write: `React` (a follow-up that only thanks or praises
-  it, pure thanks on a mention, never instead of an answer; teammate talk stays quiet), `StartChat` (when asked), run, decision, memory,
+  it, pure thanks on a mention, never instead of an answer; teammate talk stays quiet), `StartChat` (when asked), run, decision (what a call agreed is not a Decision), memory,
   `PinToCircle` (only when offered) and `ScheduleCheckBack` (the reply must say when). The inline
   versus run rule is unchanged. A check back turn is told to nudge with `Reply` if something is
   still open, mentioning whoever owes the answer, or call `StayQuiet`.
@@ -414,6 +439,18 @@ pre-allocated ids.
   rollback, and captures `agent_execute_started` with `origin: "circle_agent"`. The run note starts
   "Requested by mentioning Reintersect in this conversation." followed by the brief, and
   `focusReplyId` is the triggering reply.
+- `scheduleCircleCall` (`callWrite.ts`) skips when the staged call id exists. Otherwise it decodes
+  the arguments with `CreateCallArgsSchema` and calls the `CircleAgentCallCreation` tag
+  (`callTypes.ts`). Its live layer (`callCreator.ts`, provided to the jobs in `src/index.ts` like
+  the other schedulers, so no job's inferred type reaches `BackgroundJobs`) runs
+  `createCallOnServer` (`calls/createCall.ts`, the body of the dashboard's `calls.create` server
+  mutator, shared with the backend) through `ServerZero.runMutator` with the member's context, so the member is the organizer and inviter and
+  the same validation, share token, invite rows, invite emails with the calendar file, the
+  `call-scheduled` notification, the reminder and `call_scheduled` (`source: "agent"`) apply. A
+  failure posts `CALL_NOT_SCHEDULED_REPLY` instead of the model's message (outcome `failed`,
+  reason `write_failed`), and a scheduled call completes the turn with outcome `call`; lost access ends the
+  turn as `access_lost`. Otherwise the reply is the model's message, the report, then the call's
+  `referenceBlock`.
 - `startCircleDecision` runs `startDecision`, schedules `gather-post-decision` itself through
   `CircleAgentScheduling` with `failUnscheduledDecisionRun` as cleanup, and captures
   `decision_requested` with `origin: "circle_agent"`. A reused run is found through
@@ -650,9 +687,10 @@ Two events, both captured by the worker after the turn completes with `$insert_i
 turn or action id (`circleAgent/turnAnalytics.ts`):
 
 - `circle_agent_turn_completed`: `turn_id`, `post_id`, `source`, `trigger` (now also
-  `checkBack`), `outcome` (now also `reaction`, `chat` and `pointer`), optional `failure_reason` and
-  `model_provider`, `step_count`, `tool_call_count`, `connection_action_count`,
-  `memory_write_count`, `mention_count`, `duration_ms`, `connections_available`.
+  `checkBack`), `outcome` (now also `reaction`, `chat`, `pointer`, and `call` for a turn that
+  scheduled a call), optional `failure_reason` and `model_provider`, `step_count`,
+  `tool_call_count`, `connection_action_count`, `memory_write_count`, `mention_count`,
+  `duration_ms`, `connections_available`.
 - `circle_agent_action_taken`, one per ledger row: `turn_id`, `post_id`, `trigger`, `toolkit_slug`
   (`memory` for memory writes, `bookmarks` for pins, `check_back` for check backs), `effect`,
   `status`.
@@ -702,8 +740,9 @@ member does not send, plus `circle_agent_chat_card_opened { conversation_id }` o
 
 The routing eval lives in `apps/background-jobs/src/evals/circleAgent/` and is registered in
 `src/evals/evalCli.ts` as the `circle-agent` domain. It runs the production loop and prompt
-against simulated tools over 44 synthetic fixtures, including matched pairs and injected
-instructions. Its `README.md` documents the layout, fixture format, simulators and metrics.
+against simulated tools over 64 synthetic fixtures, including matched pairs, injected
+instructions, call scheduling (a staged call's time, members and guests, and guest emails nobody
+wrote) and call reads. Its `README.md` documents the layout, fixture format, simulators and metrics.
 
 ```bash
 cd apps/background-jobs

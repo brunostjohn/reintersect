@@ -39,6 +39,7 @@ export const aiExecuteClientMutators = {
         reasoningEffort,
         focusReplyId,
         note,
+        call,
       },
       ctx,
     }) {
@@ -127,6 +128,7 @@ export const aiExecuteClientMutators = {
           postId: post.id,
           ...(focusReplyId !== undefined && { focusReplyId }),
           ...(note !== undefined && { note }),
+          ...(call !== undefined && { call }),
         },
         schemaVersion: AGENT_MESSAGE_SCHEMA_VERSION,
         createdAt: now,

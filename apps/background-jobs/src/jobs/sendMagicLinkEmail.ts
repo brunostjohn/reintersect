@@ -1,6 +1,8 @@
 import { Resend } from "@reintersect/effect/services";
+import { shareUrl } from "@reintersect/effect/utils";
 import { createMagicLinkEmail } from "@reintersect/emails";
 import { Effect, Schema } from "effect";
+import { renderedEmail } from "#lib/email";
 import { createJob, withExternalServiceResilience } from "#lib/jobs/index";
 
 export const SendMagicLinkEmail = createJob({
@@ -14,16 +16,16 @@ export const SendMagicLinkEmail = createJob({
 
     yield* Effect.log("Sending magic link email");
 
-    yield* resend.emails
-      .send({
-        from: "Reintersect <hello@reintersect.com>",
-        to: email,
-        subject: "Your login link for Reintersect.",
-        react: createMagicLinkEmail({ url }),
-      })
-      .pipe(
-        withExternalServiceResilience("Failed to send magic link", {}),
-        Effect.tap(() => Effect.log("Magic link email sent")),
-      );
+    const message = yield* renderedEmail({
+      from: "Reintersect <hello@reintersect.com>",
+      to: email,
+      subject: "Your login link for Reintersect.",
+      react: createMagicLinkEmail({ url, assetOrigin: shareUrl }),
+    });
+
+    yield* resend.emails.send(message).pipe(
+      withExternalServiceResilience("Failed to send magic link", {}),
+      Effect.tap(() => Effect.log("Magic link email sent")),
+    );
   }),
 });

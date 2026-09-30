@@ -1,11 +1,15 @@
 <script lang="ts">
+  import type { CurrentSelectionAnchor } from "./selectionAnchor.svelte";
+  import type { ConversationAnchorTarget } from "./types.ts";
   import Link from "@lucide/svelte/icons/link";
   import { DropdownContextMenu } from "@reintersect/ui";
   import { untrack } from "svelte";
   import { provideQuoteComposer } from "$lib/components/teams/postView/quoteComposer.svelte";
   import { ThreadComposerState } from "$lib/components/teams/postView/threadComposerState.svelte";
+  import { buildQuoteFromSelection, quoteComposerTarget } from "./quoteFromSelection.ts";
   import { provideSelectionAnchor } from "./selectionAnchor.svelte";
   import TextAnchorMenuItems from "./TextAnchorMenuItems.svelte";
+  import { STORY_TARGET } from "./textReactionStoryFixtures.ts";
 
   interface Props {
     selection?: boolean;
@@ -14,12 +18,39 @@
 
   const { selection = true, quoteComposer = true }: Props = $props();
 
-  provideSelectionAnchor();
-  if (untrack(() => quoteComposer)) provideQuoteComposer(new ThreadComposerState());
+  const selectionAnchor = provideSelectionAnchor();
+  const composer = untrack(() => quoteComposer)
+    ? provideQuoteComposer(new ThreadComposerState())
+    : undefined;
+
+  const STORY_SOURCE = { kind: STORY_TARGET.kind, id: STORY_TARGET.id };
+
+  const target: ConversationAnchorTarget = {
+    ...STORY_TARGET,
+    actions: {
+      teamId: STORY_TARGET.teamId,
+      canReact: () => true,
+      react: () => undefined,
+      quote:
+        composer &&
+        ((current: CurrentSelectionAnchor) =>
+          composer.insertQuote(
+            quoteComposerTarget(STORY_TARGET),
+            buildQuoteFromSelection({ current, type: "comments", source: STORY_SOURCE }),
+          )),
+    },
+  };
 
   const openMenuOver = (body: HTMLElement) => {
+    const unregister = selectionAnchor.registerContainer(body, {
+      target: () => target,
+      anchors: () => [],
+      setSelectionTarget: () => undefined,
+      setPreview: () => undefined,
+    });
+
     const highlighted = body.querySelector("strong");
-    if (!highlighted?.firstChild) return;
+    if (!highlighted?.firstChild) return unregister;
 
     if (selection) {
       const range = document.createRange();
@@ -42,7 +73,10 @@
       );
     });
 
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      unregister();
+    };
   };
 </script>
 
@@ -54,10 +88,8 @@
         <div
           {@attach openMenuOver}
           class="tiptapEditor space-y-3 text-[15px] leading-relaxed"
-          data-anchor-kind="post"
-          data-anchor-id="post-story"
-          data-anchor-post-id="post-story"
-          data-anchor-team-id="team-story"
+          data-anchor-kind={STORY_TARGET.kind}
+          data-anchor-id={STORY_TARGET.id}
         >
           <p>
             We should ship the onboarding checklist <strong>before the Friday launch review</strong>

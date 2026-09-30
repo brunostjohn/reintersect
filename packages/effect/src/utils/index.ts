@@ -18,6 +18,7 @@ export * from "./objectIf";
 export * from "./pkce";
 export * from "./questionText";
 export * from "./redactSecrets";
+export * from "./rootSubdomain";
 export * from "./streamTransforms";
 export * from "./systemMetadata";
 export * from "./traceContext";

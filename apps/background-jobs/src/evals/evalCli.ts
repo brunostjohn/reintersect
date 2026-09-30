@@ -16,6 +16,16 @@ import { Array, Effect, Layer, Option, pipe, Schema } from "effect";
 import { OpenRouterLive } from "#ai";
 import { EvalBenchmarkLive, type WithBenchmarkRequirements } from "#evals/benchmarkLayer";
 import {
+  CALL_DEBRIEF_EVAL_USAGE,
+  callDebriefCommandWithModel,
+  callDebriefCommandWithoutModel,
+} from "#evals/callDebrief/index";
+import {
+  CALLS_EVAL_USAGE,
+  callsCommandWithModel,
+  callsCommandWithoutModel,
+} from "#evals/calls/index";
+import {
   CIRCLE_AGENT_EVAL_USAGE,
   circleAgentCommandWithoutModel,
   circleAgentCommandWithSubscription,
@@ -97,6 +107,22 @@ const domains: readonly EvalDomain[] = [
     withModel: memoryCommandWithModel,
     withSubscription: () => Option.none(),
     withBenchmark: memoryCommandWithBenchmark,
+  },
+  {
+    name: "calls",
+    usage: CALLS_EVAL_USAGE,
+    withoutModel: callsCommandWithoutModel,
+    withModel: callsCommandWithModel,
+    withSubscription: () => Option.none(),
+    withBenchmark: () => Option.none(),
+  },
+  {
+    name: "call-debrief",
+    usage: CALL_DEBRIEF_EVAL_USAGE,
+    withoutModel: callDebriefCommandWithoutModel,
+    withModel: callDebriefCommandWithModel,
+    withSubscription: () => Option.none(),
+    withBenchmark: () => Option.none(),
   },
   {
     name: "documents",

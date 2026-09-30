@@ -1,0 +1,11 @@
+:root:not(.dark) {
+  --muted: 240 5% 88%;
+}
+
+[data-virtual-sizer] > [data-vrow-key] {
+  background-color: hsl(var(--background));
+}
+
+[data-virtual-edge-cover] {
+  background-color: hsl(var(--background));
+}

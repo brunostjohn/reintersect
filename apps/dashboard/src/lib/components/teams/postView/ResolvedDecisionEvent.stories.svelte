@@ -105,3 +105,17 @@
     {@render eventRow(false, { ...event, kind: "postDecisionUpdated" })}
   </DecisionStoryProvider>
 </Story>
+
+<Story asChild name="Long resolver name, narrow">
+  <DecisionStoryProvider state="populated">
+    <div class="w-[280px]">{@render eventRow(false, longNameEvent)}</div>
+  </DecisionStoryProvider>
+</Story>
+
+<Story asChild name="Updated decision, narrow">
+  <DecisionStoryProvider state="populated">
+    <div class="w-[240px]">
+      {@render eventRow(false, { ...longNameEvent, kind: "postDecisionUpdated" })}
+    </div>
+  </DecisionStoryProvider>
+</Story>

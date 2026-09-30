@@ -51,6 +51,8 @@ export const SCAN_ROOTS: ReadonlyArray<ScanRoot> = [
     "**/Example*/**",
     "**/*.json",
   ]),
+  scanRoot("packages/recap-svelte/src", ["**/*Playground*.svelte", "**/*Fixtures.ts"]),
+  scanRoot("apps/shared/src", ["**/*Fixture.ts"]),
 ];
 
 export const REFERENCE_ONLY_FILES: ReadonlyArray<string> = [

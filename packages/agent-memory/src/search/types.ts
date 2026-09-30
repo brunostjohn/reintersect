@@ -10,6 +10,7 @@ import {
   MemoryKindSchema,
   MemorySalienceSchema,
   MemoryScopeKindSchema,
+  type MemorySourceLinkKindSchema,
   MemoryStatusSchema,
 } from "#schema/index";
 
@@ -54,15 +55,7 @@ export interface RankedMemoryHit {
   readonly score: number;
 }
 
-export type MemorySourceLinkKind =
-  | "conversation"
-  | "post"
-  | "reply"
-  | "decision"
-  | "command"
-  | "codingSession"
-  | "connector"
-  | "document";
+export type MemorySourceLinkKind = typeof MemorySourceLinkKindSchema.Type;
 
 export interface RetrievedMemorySource {
   readonly kind: MemorySourceLinkKind;

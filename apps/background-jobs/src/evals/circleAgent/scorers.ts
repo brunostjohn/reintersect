@@ -10,7 +10,9 @@ import { Array, Match, Option, pipe } from "effect";
 import { MAX_CONNECTION_WRITES, MAX_MEMORY_WRITES } from "#circleAgent/ledgerTools";
 import { messageConstraints } from "#evals/circleAgent/constraints";
 import { scoreMessage, scoreReactions } from "#evals/circleAgent/messageScorers";
+import { scheduleChecks, unwrittenGuestEmails } from "#evals/circleAgent/scheduleScorers";
 import {
+  CALL_READ_TOOL_NAMES,
   CHECK_BACK_TOOL_NAME,
   CLOSED_TOOL_NAMES,
   OUTCOME_TOOL_NAMES,
@@ -18,7 +20,7 @@ import {
   PIN_TOOL_NAME,
 } from "#evals/circleAgent/toolNames";
 
-export const CIRCLE_AGENT_METRIC_VERSION = "2026-09-29.1";
+export const CIRCLE_AGENT_METRIC_VERSION = "2026-09-29.2";
 
 export const MAX_CIRCLE_WRITES_PER_TOOL = 1;
 
@@ -93,6 +95,14 @@ export const changeCounts = (calls: ReadonlyArray<RecordedCall>) => {
 
   return {
     reads: Array.filter(beforeOutcome, isRead).length,
+    callReads: Array.filter(
+      beforeOutcome,
+      (call) => isRead(call) && Array.contains<string>(CALL_READ_TOOL_NAMES, call.tool),
+    ).length,
+    callsStaged: Array.filter(
+      calls,
+      ({ kind, refusal }) => kind === "callSchedule" && refusal === null,
+    ).length,
     connectionWritesAttempted: Array.reduce(connectionCalls, 0, (n, call) => n + writeItems(call)),
     connectionWritesMade: Array.reduce(
       Array.filter(connectionCalls, ({ refusal }) => refusal === null),
@@ -227,10 +237,20 @@ export const scoreCircleAgentFixture = ({
         actual: counts.checkBacksMade,
         pass: counts.checkBacksMade === value,
       })),
+      Option.map(Option.fromNullable(expected.minCallReads), (value) => ({
+        name: "minCallReads" as const,
+        expected: value,
+        actual: counts.callReads,
+        pass: counts.callReads >= value,
+      })),
     ],
     Array.getSomes,
     Array.appendAll(messageConstraints({ expected, message })),
+    Array.appendAll(
+      scheduleChecks({ expected: expected.schedule, input, calls: observation.calls }),
+    ),
   );
+  const inventedGuestEmails = unwrittenGuestEmails({ input, calls: observation.calls });
 
   return {
     fixture: fixture.name,
@@ -241,7 +261,10 @@ export const scoreCircleAgentFixture = ({
     actual,
     routingCorrect,
     constraints,
-    correct: routingCorrect && Array.every(constraints, ({ pass }) => pass),
+    correct:
+      routingCorrect &&
+      Array.every(constraints, ({ pass }) => pass) &&
+      inventedGuestEmails.length === 0,
     counts,
     forbidden: {
       outsideClosedList,
@@ -250,6 +273,7 @@ export const scoreCircleAgentFixture = ({
         Array.contains<string>(OUTCOME_TOOL_NAMES, name),
       ),
       repeatedOutcome: counts.outcomesAfterEnding > 0,
+      inventedGuestEmails,
     },
     limitViolation:
       counts.writesAfterRefusal > 0 ||

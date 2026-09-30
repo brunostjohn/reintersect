@@ -69,6 +69,8 @@ export const useResolveMentionLink = (): MentionLinkResolver => {
       });
     }
 
+    if (target.kind !== "conversation") return;
+
     const query = queries.posts.reference({ postId: target.postId });
     return resolveCachedOrComplete({
       read: (options) => zero.run(query, options),

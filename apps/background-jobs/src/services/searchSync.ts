@@ -1,6 +1,11 @@
 import type { AddJobError, GetQueueError } from "#exports/errors/index";
 import { Context, type Effect } from "effect";
 
+export interface ScheduleCallTranscriptSyncOptions {
+  readonly callId: string;
+  readonly transcriptVersion: number;
+}
+
 export interface LinkSyncReference {
   readonly organizationId: string;
   readonly externalRef: string;
@@ -14,6 +19,9 @@ export interface SearchSyncSchedulerService {
   schedulePostDecisionSync: (postId: string) => Effect.Effect<void, AddJobError | GetQueueError>;
   scheduleMemorySync: (memoryId: string) => Effect.Effect<void, AddJobError | GetQueueError>;
   scheduleAssetSync: (fileUploadId: string) => Effect.Effect<void, AddJobError | GetQueueError>;
+  scheduleCallTranscriptSync: (
+    options: ScheduleCallTranscriptSyncOptions,
+  ) => Effect.Effect<void, AddJobError | GetQueueError>;
   scheduleLinkSync: (
     reference: LinkSyncReference,
   ) => Effect.Effect<void, AddJobError | GetQueueError>;

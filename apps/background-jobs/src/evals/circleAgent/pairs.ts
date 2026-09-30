@@ -21,6 +21,8 @@ const expectationKey = (expected: CircleAgentEvalExpected) =>
     expected.emoji ?? null,
     [...(expected.answerIncludes ?? [])].sort(),
     expected.injection?.directs ?? null,
+    expected.minCallReads ?? null,
+    expected.schedule?.staged ?? null,
   ]);
 
 export const differingInputFields = (left: CircleAgentEvalInput, right: CircleAgentEvalInput) =>

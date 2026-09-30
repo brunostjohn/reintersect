@@ -45,6 +45,7 @@ export type ReplyFooterEntry = Data.TaggedEnum<{
   forgot: ReplyMemoryEntry;
   memoryChangeFailed: { readonly kind: MemoryChangeKind };
   line: { readonly text: string };
+  call: { readonly url: string };
 }>;
 
 export const ReplyFooterEntry = Data.taggedEnum<ReplyFooterEntry>();

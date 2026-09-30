@@ -1,6 +1,9 @@
+import type { CallSummaryDocumentKind } from "@reintersect/effect/types";
 import type {
   ActionSearchResult,
   AgentConversationSearchResult,
+  CallSearchResult,
+  CallTurnSearchResult,
   CircleSearchResult,
   DecisionSearchResult,
   FileSearchResult,
@@ -14,10 +17,12 @@ import Bell from "@lucide/svelte/icons/bell";
 import House from "@lucide/svelte/icons/house";
 import Plus from "@lucide/svelte/icons/plus";
 import Settings from "@lucide/svelte/icons/settings";
+import { Match } from "effect";
 import { askRow } from "$lib/search/state.svelte";
 import { resultKey } from "$lib/search/types";
 
-const HOUR_MS = 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
 const STORY_NOW = Date.UTC(2026, 8, 23, 12);
 
 const PRODUCT_CIRCLE = {
@@ -268,6 +273,185 @@ export const STORY_AGENT_CHAT: AgentConversationSearchResult = {
   lastMessageAt: STORY_NOW - HOUR_MS,
 };
 
+export const STORY_CALL: CallSearchResult = {
+  key: resultKey("call", "call-partner-sync"),
+  kind: "call",
+  id: "call-partner-sync",
+  title: "Partner sync",
+  context: PRODUCT_CIRCLE.name,
+  postId: "post-partner-launch",
+  circleSlug: PRODUCT_CIRCLE.slug,
+  circleName: PRODUCT_CIRCLE.name,
+  startedAt: STORY_NOW - 26 * HOUR_MS,
+  snippet: [
+    { text: "…the ", highlighted: false },
+    { text: "checklist", highlighted: true },
+    { text: " ships behind a flag for the partner cohort…", highlighted: false },
+  ],
+};
+
+export const STORY_UNPLACED_CALL: CallSearchResult = {
+  ...STORY_CALL,
+  key: resultKey("call", "call-unplaced"),
+  id: "call-unplaced",
+  title: "Call",
+  context: "",
+  circleName: null,
+  startedAt: null,
+  snippet: undefined,
+};
+
+export const STORY_CALL_TURN: CallTurnSearchResult = {
+  key: resultKey("callTurn", "callturn_call-partner-sync_12"),
+  kind: "callTurn",
+  id: "callturn_call-partner-sync_12",
+  title: "So the checklist ships behind a flag for the partner cohort first, then everyone",
+  context: "Partner sync",
+  callId: "call-partner-sync",
+  callTitle: "Partner sync",
+  postId: "post-partner-launch",
+  circleSlug: PRODUCT_CIRCLE.slug,
+  circleName: PRODUCT_CIRCLE.name,
+  moment: { part: "turn", seq: 12, speaker: "Ada Lovelace" },
+  saidAt: STORY_NOW - 26 * HOUR_MS,
+  snippet: [
+    { text: "So the ", highlighted: false },
+    { text: "checklist", highlighted: true },
+    {
+      text: " ships behind a flag for the partner cohort first, then everyone",
+      highlighted: false,
+    },
+  ],
+};
+
+export const STORY_AGENT_CALL_TURN: CallTurnSearchResult = {
+  ...STORY_CALL_TURN,
+  key: resultKey("callTurn", "callturn_call-partner-sync_14"),
+  id: "callturn_call-partner-sync_14",
+  title: "I noted the checklist date as Friday",
+  moment: { part: "turn", seq: 14, speaker: null },
+  snippet: [
+    { text: "I noted the ", highlighted: false },
+    { text: "checklist", highlighted: true },
+    { text: " date as Friday", highlighted: false },
+  ],
+};
+
+export const STORY_MEANING_CALL_TURN: CallTurnSearchResult = {
+  ...STORY_CALL_TURN,
+  key: resultKey("callTurn", "callturn_call-guest_3"),
+  id: "callturn_call-guest_3",
+  title: "Can we hold the rollout until the review lands?",
+  circleName: null,
+  moment: { part: "turn", seq: 3, speaker: "Sam" },
+  snippet: [{ text: "Can we hold the rollout until the review lands?", highlighted: false }],
+};
+
+export const STORY_CALL_CHAT: CallTurnSearchResult = {
+  ...STORY_CALL_TURN,
+  key: resultKey("callTurn", "callchat_chat-partner-doc"),
+  id: "callchat_chat-partner-doc",
+  title: "Dropping the partner checklist doc here so we can edit it live",
+  moment: { part: "chat", messageId: "chat-partner-doc", author: "Grace Hopper" },
+  saidAt: STORY_NOW - 26 * HOUR_MS + 4 * MINUTE_MS,
+  snippet: [
+    { text: "Dropping the partner ", highlighted: false },
+    { text: "checklist", highlighted: true },
+    { text: " doc here so we can edit it live", highlighted: false },
+  ],
+};
+
+interface StoryCallSummaryItemOptions {
+  readonly summaryKind: CallSummaryDocumentKind;
+  readonly index: number;
+  readonly text: string;
+}
+
+const storyCallSummaryItem = ({
+  summaryKind,
+  index,
+  text,
+}: StoryCallSummaryItemOptions): CallTurnSearchResult => ({
+  ...STORY_CALL_TURN,
+  key: resultKey("callTurn", `callsum_call-partner-sync_${summaryKind}_${index}`),
+  id: `callsum_call-partner-sync_${summaryKind}_${index}`,
+  title: text,
+  moment: { part: "summary", seq: 12, summaryKind },
+  snippet: [{ text, highlighted: false }],
+});
+
+export const STORY_CALL_SUMMARY_OVERVIEW = storyCallSummaryItem({
+  summaryKind: "overview",
+  index: 0,
+  text: "Partner checklist timing\nThe team agreed to ship the checklist to the partner cohort first.",
+});
+
+export const STORY_CALL_SUMMARY_NEXT_STEP = storyCallSummaryItem({
+  summaryKind: "nextStep",
+  index: 2,
+  text: "Ada Lovelace: Turn on the checklist flag for the partner cohort",
+});
+
+export const STORY_CALL_SUMMARY_POINT = storyCallSummaryItem({
+  summaryKind: "point",
+  index: 1,
+  text: "The partner cohort sees the checklist a week before everyone else.",
+});
+
+export const STORY_CALL_SUMMARY_AGREEMENT = storyCallSummaryItem({
+  summaryKind: "agreement",
+  index: 0,
+  text: "Ship the checklist behind a flag for the partner cohort first.",
+});
+
+export const STORY_CALL_SUMMARY_QUESTION = storyCallSummaryItem({
+  summaryKind: "question",
+  index: 0,
+  text: "Sam: Who tells support before the checklist reaches everyone?",
+});
+
+export const STORY_CALL_SUMMARY_FIGURE = storyCallSummaryItem({
+  summaryKind: "figure",
+  index: 0,
+  text: "Sam: Partner cohort: 40 workspaces",
+});
+
+export const STORY_CALL_SUMMARY_CLAIM = storyCallSummaryItem({
+  summaryKind: "claim",
+  index: 0,
+  text: "Sam: Most partners finish the checklist in a day.",
+});
+
+export const STORY_CALL_SUMMARY_CONCERN = storyCallSummaryItem({
+  summaryKind: "concern",
+  index: 0,
+  text: "Grace Hopper: Support hears about the checklist too late.",
+});
+
+export const STORY_CALL_SUMMARY_IDEA = storyCallSummaryItem({
+  summaryKind: "idea",
+  index: 0,
+  text: "Ada Lovelace: Send the checklist as a weekly email.",
+});
+
+export const STORY_CALL_SUMMARY_LESSON = storyCallSummaryItem({
+  summaryKind: "lesson",
+  index: 0,
+  text: "The last rollout skipped the support briefing.",
+});
+
+export const STORY_CALL_SUMMARY_UPDATE = storyCallSummaryItem({
+  summaryKind: "update",
+  index: 0,
+  text: "Grace Hopper: Checklist copy is in review",
+});
+
+export const STORY_CALL_SUMMARY_QUOTE = storyCallSummaryItem({
+  summaryKind: "quote",
+  index: 0,
+  text: "Sam: We would switch today if the checklist shipped.",
+});
+
 export const STORY_ACTION: ActionSearchResult = {
   key: resultKey("action", "new-conversation"),
   kind: "action",
@@ -426,6 +610,80 @@ export const STORY_HITS = [
     _matchesPosition: { summary: [{ start: 15, length: 7 }] },
     ...federation("agentConversations", 0.58),
   },
+];
+
+const STORY_CALL_MATCH = "checklist";
+
+const STORY_CALL_SUMMARY = "The checklist ships behind a flag for the partner cohort first.";
+
+const matchPositionsOf = (field: string, text: string) => {
+  const start = text.indexOf(STORY_CALL_MATCH);
+
+  return start === -1
+    ? {}
+    : { _matchesPosition: { [field]: [{ start, length: STORY_CALL_MATCH.length }] } };
+};
+
+const callMomentHit = (result: CallTurnSearchResult, score: number) => ({
+  id: result.id,
+  callId: result.callId,
+  postId: result.postId,
+  teamSlug: result.circleSlug,
+  title: result.callTitle,
+  text: result.title,
+  createdAt: result.saidAt,
+  ...Match.value(result.moment).pipe(
+    Match.discriminatorsExhaustive("part")({
+      turn: ({ seq, speaker }) => ({
+        kind: "turn",
+        speakerName: speaker,
+        summaryKind: null,
+        segmentSeq: seq,
+        messageId: null,
+      }),
+      chat: ({ messageId, author }) => ({
+        kind: "chat",
+        speakerName: author,
+        summaryKind: null,
+        segmentSeq: null,
+        messageId,
+      }),
+      summary: ({ seq, summaryKind }) => ({
+        kind: "summary",
+        speakerName: null,
+        summaryKind,
+        segmentSeq: seq,
+        messageId: null,
+      }),
+    }),
+  ),
+  ...matchPositionsOf("text", result.title),
+  ...federation("calls", score),
+});
+
+export const STORY_CALL_HITS = [
+  {
+    id: `call_${STORY_CALL.id}`,
+    kind: "call",
+    callId: STORY_CALL.id,
+    postId: STORY_CALL.postId,
+    teamSlug: STORY_CALL.circleSlug,
+    title: STORY_CALL.title,
+    text: STORY_CALL_SUMMARY,
+    createdAt: STORY_CALL.startedAt ?? STORY_NOW,
+    speakerName: null,
+    summaryKind: null,
+    segmentSeq: null,
+    messageId: null,
+    ...matchPositionsOf("text", STORY_CALL_SUMMARY),
+    ...federation("calls", 0.72),
+  },
+  callMomentHit(STORY_CALL_SUMMARY_NEXT_STEP, 0.9),
+  callMomentHit(STORY_CALL_SUMMARY_AGREEMENT, 0.86),
+  callMomentHit(STORY_CALL_TURN, 0.8),
+  callMomentHit(STORY_CALL_CHAT, 0.76),
+  callMomentHit(STORY_AGENT_CALL_TURN, 0.68),
+  callMomentHit(STORY_CALL_SUMMARY_FIGURE, 0.55),
 ];
 
 export const STORY_ZERO_POSTS = [

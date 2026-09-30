@@ -15,6 +15,7 @@ import {
   PasteMentionLinks,
 } from "#svelte/editor/editorExtensions/index.ts";
 import { LinkHoverPreview } from "#svelte/editor/editorExtensions/linkHoverPreview.ts";
+import { PasteCallClip } from "#svelte/editor/editorExtensions/pasteCallClip.ts";
 import { PasteExternalReferenceLinks } from "#svelte/editor/editorExtensions/pasteExternalReferenceLinks.ts";
 import { PasteImageLinks } from "#svelte/editor/editorExtensions/pasteImageLinks.ts";
 import { PasteMarkdown } from "#svelte/editor/editorExtensions/pasteMarkdown.ts";
@@ -100,6 +101,7 @@ export const getPostsPreset = (
     Mention.configure({ contexts }),
     VideoMoment.configure({ contexts }),
     ExternalReference.configure({ contexts }),
+    PasteCallClip.configure({ adapter: referenceAdapter }),
     ...(referenceBlocks
       ? [
           ReferenceBlock.configure({ contexts }),

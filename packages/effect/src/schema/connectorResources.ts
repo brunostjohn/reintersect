@@ -40,6 +40,7 @@ import {
   parseLinearIssueRef,
   parseLinearProjectRef,
   parseReintersectAgentRef,
+  parseReintersectCallRef,
   parseReintersectDecisionRef,
   parseReintersectPostRef,
   parseWebRef,
@@ -346,7 +347,7 @@ export type ConnectorResourceWebDetails = typeof ConnectorResourceWebDetailsSche
 
 const ReintersectDetailsId = Schema.optional(BoundedText);
 
-export const ReintersectReferenceKindSchema = Schema.Literal("post", "decision", "agent");
+export const ReintersectReferenceKindSchema = Schema.Literal("post", "decision", "agent", "call");
 
 export type ReintersectReferenceKind = typeof ReintersectReferenceKindSchema.Type;
 
@@ -356,6 +357,7 @@ export const ConnectorResourceReintersectDetailsSchema = Schema.TaggedStruct("re
   postId: ReintersectDetailsId,
   decisionId: ReintersectDetailsId,
   conversationId: ReintersectDetailsId,
+  callId: ReintersectDetailsId,
   circleId: ReintersectDetailsId,
 });
 
@@ -384,6 +386,7 @@ export const REINTERSECT_REFERENCE_LABELS = {
   post: "Conversation",
   decision: "Decision",
   agent: "Agent chat",
+  call: "Call",
 } as const satisfies Record<ReintersectReferenceKind, string>;
 
 const reintersectRefDetails = (externalRef: string) =>
@@ -396,6 +399,9 @@ const reintersectRefDetails = (externalRef: string) =>
     ),
     Option.map(parseReintersectAgentRef(externalRef), (conversationId) =>
       ConnectorResourceReintersectDetailsSchema.make({ kind: "agent", conversationId }),
+    ),
+    Option.map(parseReintersectCallRef(externalRef), (callId) =>
+      ConnectorResourceReintersectDetailsSchema.make({ kind: "call", callId }),
     ),
   ]);
 

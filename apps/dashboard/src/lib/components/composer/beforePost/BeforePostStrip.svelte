@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SearchSettled } from "@reintersect/backend/schema";
+  import type { SearchSettled, SettledDecisionCitation } from "@reintersect/backend/schema";
   import type { BeforePostState } from "./useBeforePost.svelte";
   import Brain from "@lucide/svelte/icons/brain";
   import Users from "@lucide/svelte/icons/users";
@@ -9,6 +9,7 @@
   import { analytics } from "$lib/analytics";
   import AvatarWrapper from "$lib/components/ui/AvatarWrapper.svelte";
   import { testIdProps } from "$lib/utils";
+  import SettledCallDecisionRow from "./SettledCallDecisionRow.svelte";
   import SettledDecisionRow from "./SettledDecisionRow.svelte";
 
   interface Props {
@@ -33,6 +34,9 @@
   );
   const people = $derived(peopleDismissed ? [] : (settled?.owners.slice(0, OWNER_LIMIT) ?? []));
   const shown = $derived(settledState === "populated" && decisions.length + people.length > 0);
+
+  const decisionKey = (decision: SettledDecisionCitation) =>
+    decision.kind === "call" ? decision.memoryId : decision.decisionId;
 
   const trackOpen = (kind: "decision" | "owner") =>
     analytics.capture("before_post_clicked", { target_circle_id: targetCircleId, kind });
@@ -93,9 +97,13 @@
           )}
         </div>
         <ul class="-mx-2 mt-1 flex flex-col @container">
-          {#each decisions as decision (decision.decisionId)}
+          {#each decisions as decision (decisionKey(decision))}
             <li class="min-w-0">
-              <SettledDecisionRow citation={decision} onopen={() => trackOpen("decision")} />
+              {#if decision.kind === "call"}
+                <SettledCallDecisionRow citation={decision} onopen={() => trackOpen("decision")} />
+              {:else}
+                <SettledDecisionRow citation={decision} onopen={() => trackOpen("decision")} />
+              {/if}
             </li>
           {/each}
         </ul>

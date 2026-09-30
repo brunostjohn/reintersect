@@ -5,4 +5,5 @@ export {
   connectorImportKey,
   memoryConsolidationKey,
 } from "#memory/connectorScheduling";
+export { memoryEnabled } from "#memory/flag";
 export { resolveSubscriptionRoute, subscriptionRoutingEnabled } from "#memory/route";

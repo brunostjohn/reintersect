@@ -2,6 +2,7 @@ import type { RunMain } from "@effect/platform/Runtime";
 import { makeRunMain } from "@effect/platform/Runtime";
 import { Config, Duration, Effect, Fiber, MutableRef } from "effect";
 import { activeJobCount } from "#lib/jobs/activeJobs";
+import { signalDrain } from "#lib/jobs/drainSignal";
 
 export const SHUTDOWN_SIGNALS = ["SIGINT", "SIGTERM"] as const;
 
@@ -82,6 +83,8 @@ export const installGracefulShutdown = ({
   const draining = MutableRef.make<Promise<void> | undefined>(undefined);
 
   const handle = (signal: ShutdownSignal) => {
+    signalDrain();
+
     const pending = MutableRef.get(draining);
 
     if (pending !== undefined) {

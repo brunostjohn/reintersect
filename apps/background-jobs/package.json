@@ -17,6 +17,7 @@
     "db:backfill:provenance-resources": "bun run src/backfills/provenanceResourcesCli.ts",
     "db:repair:write-back-bindings": "bun run src/backfills/writeBackBindingsCli.ts",
     "build": "bun run build.ts",
+    "email:test": "infisical run --env=dev ${INFISICAL_PROJECT_ID:+--projectId=\"$INFISICAL_PROJECT_ID\"} -- bun run src/scripts/sendTestEmails.ts",
     "evals": "bun run src/evals/evalCli.ts",
     "format": "biome format --write .",
     "lint": "biome lint --write .",
@@ -90,6 +91,7 @@
   "peerDependencies": {
     "effect": "catalog:effect",
     "bullmq": "catalog:",
+    "@reintersect/calls": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@effect/experimental": "catalog:effect",
     "@effect/opentelemetry": "catalog:effect",
@@ -164,6 +166,7 @@
     "@opentelemetry/sdk-trace-node": "catalog:",
     "@paralleldrive/cuid2": "catalog:",
     "@prisma/instrumentation": "catalog:",
+    "@reintersect/calls": "workspace:*",
     "@reintersect/database": "workspace:*",
     "@reintersect/effect": "workspace:*",
     "@reintersect/effect-tsgo": "catalog:",
@@ -200,6 +203,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
+    "@livekit/rtc-node": "catalog:",
     "@aws-sdk/client-s3": "catalog:",
     "@aws-sdk/s3-request-presigner": "catalog:",
     "@hyzyla/pdfium": "catalog:",
@@ -209,6 +213,7 @@
     "@reintersect/sandbox-image": "workspace:*",
     "@reintersect/slack-export": "workspace:*",
     "@reintersect/tiptap": "workspace:*",
+    "@visulima/free-email-domains": "catalog:",
     "blurhash": "^2.0.5",
     "fflate": "catalog:",
     "ioredis": "catalog:",

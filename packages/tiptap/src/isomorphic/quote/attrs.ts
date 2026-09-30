@@ -24,7 +24,14 @@ export const QUOTE_CLIPBOARD_SELECTOR = `div[${REI_CLIPBOARD_ORIGIN_ATTRIBUTE}][
 
 const QUOTE_CONVERSATION_SOURCE_KINDS = ["post", "reply"] as const;
 
-export const QUOTE_SOURCE_KINDS = [...QUOTE_CONVERSATION_SOURCE_KINDS, "video"] as const;
+export const QUOTE_SOURCE_KINDS = [
+  ...QUOTE_CONVERSATION_SOURCE_KINDS,
+  "video",
+  "call",
+  "callMessage",
+] as const;
+
+export const CALL_QUOTE_MAX_SEGMENT_SPAN = 60;
 
 export const QuoteSourceKindSchema = Schema.Literal(...QUOTE_SOURCE_KINDS);
 
@@ -40,9 +47,35 @@ export const QuoteVideoSourceSchema = Schema.Struct({
   label: VideoMomentAttrsSchema.fields.label,
 });
 
+export const QuoteCallSourceSchema = Schema.Struct({
+  kind: Schema.Literal("call"),
+  id: Schema.NonEmptyString,
+  postId: Schema.NonEmptyString,
+  fromSeq: Schema.Int.pipe(Schema.nonNegative()),
+  toSeq: Schema.Int.pipe(Schema.nonNegative()),
+  startMs: Schema.Int.pipe(Schema.nonNegative()),
+  spokenAt: Schema.Int.pipe(Schema.positive()),
+}).pipe(
+  Schema.filter(
+    ({ fromSeq, toSeq }) => toSeq >= fromSeq && toSeq - fromSeq <= CALL_QUOTE_MAX_SEGMENT_SPAN,
+  ),
+);
+
+export const QuoteCallMessageSourceSchema = Schema.Struct({
+  kind: Schema.Literal("callMessage"),
+  id: Schema.NonEmptyString,
+  callId: Schema.NonEmptyString,
+  postId: Schema.NonEmptyString,
+  teamSlug: Schema.NonEmptyString,
+  authorName: Schema.NonEmptyString,
+  sentAt: Schema.Int.pipe(Schema.positive()),
+});
+
 export const QuoteSourceSchema = Schema.Union(
   QuoteConversationSourceSchema,
   QuoteVideoSourceSchema,
+  QuoteCallSourceSchema,
+  QuoteCallMessageSourceSchema,
 );
 
 export const QuoteAttrsSchema = Schema.Struct({
@@ -53,6 +86,8 @@ export const QuoteAttrsSchema = Schema.Struct({
 export type QuoteSourceKind = typeof QuoteSourceKindSchema.Type;
 export type QuoteConversationSource = typeof QuoteConversationSourceSchema.Type;
 export type QuoteVideoSource = typeof QuoteVideoSourceSchema.Type;
+export type QuoteCallSource = typeof QuoteCallSourceSchema.Type;
+export type QuoteCallMessageSource = typeof QuoteCallMessageSourceSchema.Type;
 export type QuoteSource = typeof QuoteSourceSchema.Type;
 export type QuoteAttrs = typeof QuoteAttrsSchema.Type;
 
@@ -81,6 +116,14 @@ export const quoteAttrsToHtml = (attrs: QuoteAttrs): Record<string, string> => (
 export const isQuoteClipboardHtml = (element: HTMLElement) =>
   Either.isRight(decodeQuoteAttrs(quoteAttrsFromHtml(element)));
 
+const callMessageQuotePath = ({
+  id,
+  callId,
+  postId,
+  teamSlug,
+}: Pick<QuoteCallMessageSource, "id" | "callId" | "postId" | "teamSlug">) =>
+  `/circles/${encodeURIComponent(teamSlug)}/conversation/${encodeURIComponent(postId)}/call/${encodeURIComponent(callId)}/summary?pane=chat&message=${encodeURIComponent(id)}`;
+
 export const quoteSourceHash = (source: QuoteSource) =>
   Match.value(source).pipe(
     Match.when({ kind: "post" }, ({ id }) => formatConversationPermalinkHash(id)),
@@ -88,6 +131,8 @@ export const quoteSourceHash = (source: QuoteSource) =>
     Match.when({ kind: "video" }, ({ id, timeMs }) =>
       videoMomentSearch({ fileUploadId: id, timeMs }),
     ),
+    Match.when({ kind: "call" }, () => undefined),
+    Match.when({ kind: "callMessage" }, callMessageQuotePath),
     Match.exhaustive,
   );
 
@@ -96,6 +141,8 @@ export const quoteSourceLabel = (source: QuoteSource) =>
     Match.when("post", () => "Open the original post"),
     Match.when("reply", () => "Open this reply in the thread"),
     Match.when("video", () => "Play this moment"),
+    Match.when("call", () => "Open this moment in the call transcript"),
+    Match.when("callMessage", () => "Open this message in the call chat"),
     Match.exhaustive,
   );
 
@@ -106,6 +153,14 @@ const quoteSourceCaption = (source: QuoteSource) =>
     Match.when(
       { kind: "video" },
       ({ timeMs }) => `Quoting the video at ${formatVideoTimestamp(timeMs)}:`,
+    ),
+    Match.when(
+      { kind: "call" },
+      ({ startMs }) => `Quoting the call at ${formatVideoTimestamp(startMs)}:`,
+    ),
+    Match.when(
+      { kind: "callMessage" },
+      ({ authorName }) => `Quoting ${authorName} in the call chat:`,
     ),
     Match.exhaustive,
   );

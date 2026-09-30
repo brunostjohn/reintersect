@@ -1,0 +1,81 @@
+import { flushSync, mount, unmount } from "svelte";
+import { afterEach, expect, it, vi } from "vitest";
+import { ECHO_FIXTURES } from "$lib/components/calls/echo/echoFixtures";
+import { FakeCallRoom } from "$lib/components/calls/stories/fakeCallRoom.svelte";
+import StageLiveTestHost from "./StageLive.test.svelte";
+
+HTMLElement.prototype.animate = () => ({ cancel: vi.fn() }) as never;
+
+const MINUTE = 60_000;
+
+const mounted: Array<() => Promise<void>> = [];
+
+afterEach(async () => {
+  for (const dispose of mounted.splice(0)) await dispose();
+});
+
+it("reports the catch-up once and keeps it up through the press that brought the member back", () => {
+  const now = Date.now();
+  const origin = now - 30 * MINUTE;
+  const room = new FakeCallRoom({
+    listener: "listening",
+    timelineOriginMs: origin,
+    away: { untilMs: now + 5 * MINUTE, sinceMs: now - 5 * MINUTE },
+    moments: [
+      {
+        id: "moment-1",
+        kind: "agreement",
+        atMs: now - 2 * MINUTE - origin,
+        seq: 4,
+        participantIdentity: "member:m2",
+        name: "Grace Hopper",
+        text: "Ship the annual toggle on Thursday",
+        mentionedMemberId: null,
+      },
+    ],
+  });
+  const onCatchUpShown = vi.fn();
+  const target = document.createElement("div");
+  const outside = document.createElement("button");
+
+  document.body.append(target, outside);
+
+  const component = mount(StageLiveTestHost, { target, props: { room, onCatchUpShown } });
+
+  flushSync();
+  mounted.push(async () => {
+    await unmount(component);
+    target.remove();
+    outside.remove();
+  });
+
+  outside.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  flushSync();
+
+  expect(room.returnedCatchUp).not.toBeNull();
+  expect(target.textContent).toContain("Ship the annual toggle on Thursday");
+  expect(onCatchUpShown).toHaveBeenCalledTimes(1);
+  expect(onCatchUpShown).toHaveBeenCalledWith(1);
+});
+
+it("says who asked for a request on the stage line instead of a date", () => {
+  const room = new FakeCallRoom({ listener: "listening" });
+  const target = document.createElement("div");
+
+  document.body.append(target);
+
+  const component = mount(StageLiveTestHost, { target, props: { room, onCatchUpShown: vi.fn() } });
+
+  flushSync();
+  mounted.push(async () => {
+    await unmount(component);
+    target.remove();
+  });
+
+  room.pushEcho(ECHO_FIXTURES.request);
+  flushSync();
+
+  expect(target.textContent).toContain("Get the Q2 numbers");
+  expect(target.textContent).toContain("Grace asked");
+  expect(target.querySelector("time")).toBeNull();
+});

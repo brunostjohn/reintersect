@@ -128,6 +128,7 @@ describe("usePaletteActions", () => {
       "Settings → General → MCP",
       "Settings → Workspace → Workspace Profile",
       "Settings → Workspace → Emoji",
+      "Settings → Workspace → Calls",
       "Settings → Developer → API Keys",
       "Settings → Agents → Connectors",
       "Settings → Agents → Environment variables",

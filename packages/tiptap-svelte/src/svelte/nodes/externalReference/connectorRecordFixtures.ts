@@ -169,6 +169,52 @@ export const REINTERSECT_AGENT_CHAT_DETAILS: ReintersectReferenceDetails = {
   messageCount: 12,
 };
 
+const REINTERSECT_CALL_RECAP =
+  "https://app.reintersect.com/circles/product/conversation/post_1/call/call_1/summary";
+
+export const REINTERSECT_CALL_MOMENT_DETAILS: ReintersectReferenceDetails = {
+  provider: "reintersect",
+  kind: "call",
+  access: "full",
+  identifier: "call_1",
+  url: `${REINTERSECT_CALL_RECAP}?segment=12`,
+  title: "Pricing review",
+  description: null,
+  postId: "post_1",
+  circleId: "circle_1",
+};
+
+export const REINTERSECT_CALL_MESSAGE_DETAILS: ReintersectReferenceDetails = {
+  ...REINTERSECT_CALL_MOMENT_DETAILS,
+  url: `${REINTERSECT_CALL_RECAP}?pane=chat&message=msg_1`,
+};
+
+export const REINTERSECT_CALL_ROW = {
+  id: "call_1",
+  postId: "post_1",
+  teamId: "circle_1",
+  status: "ended",
+  title: "Pricing review",
+  startedAt: Date.parse("2026-09-24T09:00:00.000Z"),
+  scheduledFor: null,
+  durationSeconds: 1860,
+  transcriptVersion: 1,
+  summaryTranscriptVersion: 1,
+  summary: { headline: "Northwind holds $18 a seat if the pilot starts in October" },
+  liveHeadline: null,
+  post: { id: "post_1", title: null },
+  team: { emoji: "✨", name: "Product", slug: "product" },
+};
+
+export const REINTERSECT_CALL_SEGMENT_ROW = {
+  id: "segment_12",
+  seq: 12,
+  participantId: "participant_ada",
+  startMs: 872_000,
+  endMs: 876_500,
+  text: "We hold eighteen dollars a seat if the pilot starts in October.",
+};
+
 export interface ConnectorRecordFixture extends ConnectorResourceRow {
   readonly id: string;
   readonly organizationId: string;
@@ -260,7 +306,12 @@ export interface ReferenceZeroState {
   readonly complete?: boolean;
 }
 
-export type ReintersectQueryName = "posts.reference" | "decisions.byId" | "ai.conversation";
+export type ReintersectQueryName =
+  | "posts.reference"
+  | "decisions.byId"
+  | "ai.conversation"
+  | "calls.reference"
+  | "callRecap.transcriptSegment";
 
 const REFERENCE_CONTEXTS_QUERY = "referenceContexts.forPost";
 
@@ -268,6 +319,8 @@ const REINTERSECT_QUERIES: ReadonlySet<string> = new Set<ReintersectQueryName>([
   "posts.reference",
   "decisions.byId",
   "ai.conversation",
+  "calls.reference",
+  "callRecap.transcriptSegment",
 ]);
 
 const isReintersectQuery = (queryName: string | undefined): queryName is ReintersectQueryName =>

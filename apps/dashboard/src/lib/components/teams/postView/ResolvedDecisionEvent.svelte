@@ -68,7 +68,7 @@
   const openDetails = () => openDecision(decisionId);
 
   const triggerClass =
-    "relative inline-flex min-w-0 border-0 bg-transparent p-0 text-inherit no-underline transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+    "relative inline-flex min-w-0 shrink-[0.25] border-0 bg-transparent p-0 text-inherit no-underline transition-colors hover:text-foreground focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 </script>
 
 <p class="flex min-w-0 items-center gap-1">
@@ -77,10 +77,10 @@
       memberId={event.actorMemberId}
       name={actorName}
       user={event.actorMember?.user ?? null}
-      class="min-w-0 max-w-[40%] shrink-0 [&>span:last-child]:truncate"
+      class="min-w-0 [&>span:last-child]:-my-1 [&>span:last-child]:truncate [&>span:last-child]:py-1"
     />
   {:else}
-    <span class="max-w-[40%] shrink-0 truncate">{actorName}</span>
+    <span class="-my-1 min-w-0 truncate py-1">{actorName}</span>
   {/if}
   {#if decisionId === null}
     <span>{eventLabel}</span>
@@ -93,7 +93,7 @@
       aria-expanded={open}
       onclick={openDetails}
     >
-      <span class="truncate">{eventLabel}</span>
+      <span class="-my-1 truncate py-1">{eventLabel}</span>
     </button>
   {:else}
     <HoverCard.Root bind:open={previewOpen} openDelay={700} closeDelay={120}>
@@ -109,7 +109,7 @@
             aria-expanded={open}
             onclick={openDetails}
           >
-            <span class="truncate">{eventLabel}</span>
+            <span class="-my-1 truncate py-1">{eventLabel}</span>
           </button>
         {/snippet}
       </HoverCard.Trigger>

@@ -163,6 +163,42 @@ describe("groundedReplyMemories", () => {
       }),
     ).toEqual([]);
   });
+
+  it("answers from what a company quoted and promised on an earlier call", () => {
+    const callSource = {
+      kind: "call" as const,
+      permalink: `${appUrl}/circles/sales/conversation/post-7/call/call-3/summary?segment=12`,
+      label: "Call · Northwind pricing · 4:12",
+    };
+    const quoted = memory("mem_price", {
+      text: "Northwind said price per seat is $18 per month",
+      tag: "counterpart_fact",
+      sources: [callSource],
+    });
+    const promised = memory("mem_soc2", {
+      kind: "commitment",
+      text: "Alex (Northwind) will send the SOC 2 report",
+      tag: "counterpart_promise",
+      sources: [callSource],
+    });
+
+    expect(
+      groundedReplyMemories({
+        memories: [quoted, promised],
+        question: "What price per seat did Northwind give us, and is the SOC 2 report coming?",
+      }),
+    ).toEqual([quoted, promised]);
+    expect(
+      replyHintCitations({
+        decisions: HashMap.empty<string, ReplyHintDecision>(),
+        keys: ["m:mem_price", "m:mem_soc2"],
+        memories: [quoted, promised],
+      }),
+    ).toMatchObject([
+      { kind: "memory", memoryId: "mem_price", permalink: callSource.permalink },
+      { kind: "memory", memoryId: "mem_soc2", memoryKind: "commitment" },
+    ]);
+  });
 });
 
 describe("buildReplyHint", () => {

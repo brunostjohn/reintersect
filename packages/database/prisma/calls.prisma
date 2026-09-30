@@ -1,0 +1,329 @@
+enum CallStatus {
+  scheduled
+  live
+  ended
+  cancelled
+}
+
+enum CallEndReason {
+  roomFinished
+  endedByMember
+  maxDuration
+  neverJoined
+}
+
+enum CallParticipantKind {
+  member
+  guest
+  agent
+}
+
+enum CallRsvp {
+  going
+  maybe
+  declined
+}
+
+enum CallRsvpSource {
+  app
+  email
+  calendar
+}
+
+enum CallProcessingStatus {
+  pending
+  transcribing
+  summarizing
+  ready
+  skipped
+  failed
+}
+
+model Call {
+  id                       String                      @id @default(cuid())
+  organizationId           String
+  organization             Organization                @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teamId                   String
+  team                     Team                        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  postId                   String
+  post                     TeamMessageBoardPost        @relation("PostCalls", fields: [postId], references: [id], onDelete: Cascade)
+  createdById              String
+  createdBy                Member                      @relation("CallCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  status                   CallStatus                  @default(scheduled)
+  title                    String?
+  scheduledFor             DateTime?
+  durationMinutes          Int?
+  timeZone                 String?
+  note                     String?
+  shareToken               String                      @unique
+  recapShareToken          String?                     @unique
+  recapSharedAt            DateTime?
+  recapSharedById          String?
+  roomName                 String                      @unique
+  roomSid                  String?
+  startedAt                DateTime?
+  endedAt                  DateTime?
+  endedById                String?
+  endedBy                  Member?                     @relation("CallEndedBy", fields: [endedById], references: [id], onDelete: SetNull)
+  endReason                CallEndReason?
+  durationSeconds          Int?
+  lastMemberLeftAt         DateTime?
+  presentCount             Int                         @default(0)
+  presentMemberCount       Int                         @default(0)
+  timelineOriginMs         BigInt?
+  transcriptVersion        Int                         @default(0)
+  processingStatus         CallProcessingStatus        @default(pending)
+  processingFailure        String?
+  processingAttempt        Int                         @default(0)
+  degraded                 Boolean                     @default(false)
+  degradedGapMinutes       Int?
+  liveHeadline             String?
+  liveHeadlineAt           DateTime?
+  /// [CallSummary]
+  summary                  Json?
+  summaryPromptVersion     String?
+  summaryTranscriptVersion Int?
+  summaryModel             String?
+  summaryAt                DateTime?
+  scheduleSequence         Int                         @default(0)
+  offRecordSince           DateTime?
+  recapDeletedAt           DateTime?
+  recapDeletedById         String?
+  createdAt                DateTime                    @default(now())
+  updatedAt                DateTime                    @updatedAt
+  participants             CallParticipant[]
+  sessions                 CallParticipantSession[]
+  invites                  CallInvite[]
+  chatMessages             CallChatMessage[]
+  chatReactions            CallChatReaction[]
+  transcriptSegments       CallTranscriptSegment[]
+  listenSessions           CallListenSession[]
+  debrief                  CallDebrief?
+  offRecordPeriods         CallOffRecordPeriod[]
+  postEvents               TeamMessageBoardPostEvent[]
+  memoryProvenance         AgentMemoryProvenance[]
+  livePost                 TeamMessageBoardPost?       @relation("PostLiveCall")
+
+  @@index([postId, createdAt(sort: Desc)])
+  @@index([teamId, status])
+  @@index([organizationId, status, scheduledFor])
+  @@index([createdById])
+}
+
+model CallParticipant {
+  id                 String                   @id @default(cuid())
+  callId             String
+  call               Call                     @relation(fields: [callId], references: [id], onDelete: Cascade)
+  kind               CallParticipantKind
+  identity           String
+  memberId           String?
+  member             Member?                  @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  guestName          String?
+  guestEmail         String?
+  inviteId           String?
+  invite             CallInvite?              @relation(fields: [inviteId], references: [id], onDelete: SetNull)
+  invitedAt          DateTime?
+  present            Boolean                  @default(false)
+  firstJoinedAt      DateTime?
+  lastJoinedAt       DateTime?
+  lastLeftAt         DateTime?
+  joinCount          Int                      @default(0)
+  rsvp               CallRsvp?
+  rsvpAt             DateTime?
+  rsvpSource         CallRsvpSource?
+  createdAt          DateTime                 @default(now())
+  sessions           CallParticipantSession[]
+  guestCredential    CallGuestCredential?
+  chatMessages       CallChatMessage[]
+  chatReactions      CallChatReaction[]
+  transcriptSegments CallTranscriptSegment[]
+
+  @@unique([callId, identity])
+  @@index([callId, present])
+  @@index([memberId])
+  @@index([inviteId])
+}
+
+model CallParticipantSession {
+  id             String          @id @default(cuid())
+  callId         String
+  call           Call            @relation(fields: [callId], references: [id], onDelete: Cascade)
+  participantId  String
+  participant    CallParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  participantSid String          @unique
+  joinedAt       DateTime
+  leftAt         DateTime?
+  leftReason     String?
+
+  @@index([callId, leftAt])
+  @@index([participantId])
+}
+
+model CallGuestCredential {
+  participantId String          @id
+  participant   CallParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  secretHash    String
+  expiresAt     DateTime
+  createdAt     DateTime        @default(now())
+}
+
+model CallInvite {
+  id             String            @id @default(cuid())
+  callId         String
+  call           Call              @relation(fields: [callId], references: [id], onDelete: Cascade)
+  email          String
+  invitedById    String
+  invitedBy      Member            @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+  tokenHash      String?           @unique
+  sentAt         DateTime?
+  cancelledAt    DateTime?
+  participantId  String?
+  rsvp           CallRsvp?
+  rsvpAt         DateTime?
+  rsvpSource     CallRsvpSource?
+  recapTokenHash String?           @unique
+  recapSentAt    DateTime?
+  recapSentById  String?
+  recapExpiresAt DateTime?
+  recapOpenedAt  DateTime?
+  createdAt      DateTime          @default(now())
+  participants   CallParticipant[]
+
+  @@unique([callId, email])
+  @@index([invitedById])
+}
+
+model CallChatMessage {
+  id            String             @id @default(cuid())
+  callId        String
+  call          Call               @relation(fields: [callId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   CallParticipant    @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  body          String
+  createdAt     DateTime           @default(now())
+  reactions     CallChatReaction[]
+
+  @@index([callId, createdAt])
+  @@index([participantId])
+}
+
+model CallChatReaction {
+  id            String          @id @default(cuid())
+  callId        String
+  call          Call            @relation(fields: [callId], references: [id], onDelete: Cascade)
+  messageId     String
+  message       CallChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   CallParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  emoji         String
+  createdAt     DateTime        @default(now())
+
+  @@unique([messageId, participantId, emoji])
+  @@index([callId])
+  @@index([messageId])
+  @@index([participantId])
+}
+
+model CallListenSession {
+  id           String                  @id @default(cuid())
+  callId       String
+  call         Call                    @relation(fields: [callId], references: [id], onDelete: Cascade)
+  runId        String                  @unique
+  startedAt    DateTime
+  endedAt      DateTime?
+  endReason    String?
+  pausedMs     Int                     @default(0)
+  segmentCount Int                     @default(0)
+  createdAt    DateTime                @default(now())
+  segments     CallTranscriptSegment[]
+
+  @@index([callId, startedAt])
+}
+
+model CallTranscriptSegment {
+  id                String            @id @default(cuid())
+  callId            String
+  call              Call              @relation(fields: [callId], references: [id], onDelete: Cascade)
+  transcriptVersion Int
+  seq               Int
+  participantId     String
+  participant       CallParticipant   @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  listenSessionId   String
+  listenSession     CallListenSession @relation(fields: [listenSessionId], references: [id], onDelete: Cascade)
+  trackSid          String
+  startMs           Int
+  endMs             Int
+  text              String
+  confidence        Float?
+  wordCount         Int
+
+  @@unique([callId, transcriptVersion, seq])
+  @@index([callId, transcriptVersion, startMs])
+  @@index([participantId])
+  @@index([listenSessionId])
+}
+
+model CallDebrief {
+  id             String   @id @default(cuid())
+  callId         String   @unique
+  call           Call     @relation(fields: [callId], references: [id], onDelete: Cascade)
+  organizationId String
+  teamId         String
+  /// [CallDebrief]
+  debrief        Json
+  promptVersion  String
+  model          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([teamId])
+}
+
+model CallCounterpart {
+  id             String                   @id @default(cuid())
+  organizationId String
+  teamId         String
+  team           Team                     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  domain         String?
+  name           String
+  normalizedName String
+  firstCallAt    DateTime
+  lastCallAt     DateTime
+  callCount      Int                      @default(0)
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  contacts       CallCounterpartContact[]
+
+  @@unique([teamId, normalizedName])
+  @@index([teamId, domain])
+}
+
+model CallCounterpartContact {
+  id             String           @id @default(cuid())
+  organizationId String
+  teamId         String
+  team           Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  counterpartId  String?
+  counterpart    CallCounterpart? @relation(fields: [counterpartId], references: [id], onDelete: SetNull)
+  email          String
+  name           String
+  lastCallAt     DateTime
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([teamId, email])
+  @@index([counterpartId])
+}
+
+model CallOffRecordPeriod {
+  id          String    @id @default(cuid())
+  callId      String
+  call        Call      @relation(fields: [callId], references: [id], onDelete: Cascade)
+  startedAt   DateTime
+  endedAt     DateTime?
+  startedById String
+  endedById   String?
+  createdAt   DateTime  @default(now())
+
+  @@index([callId, startedAt])
+}

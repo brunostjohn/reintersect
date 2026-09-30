@@ -9,6 +9,10 @@ const LINEAR_URL = "https://linear.app/acme/issue/REI-123";
 const CONVERSATION_URL = "https://app.reintersect.com/circles/product/conversation/post-1";
 const PERSON_URL = "https://app.reintersect.com/people/person-1";
 const SHARE_URL = "https://notes.granola.ai/t/3f0a8b6e-2c91-4d55-9a17-6b2e5d3c8f40";
+const RECAP_URL =
+  "https://app.reintersect.com/circles/product/conversation/post-1/call/call-1/summary";
+const RECAP_SHARE_URL =
+  "https://shared.reintersect.com/call/N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
 
 const pasteOf = (text: string, html = "") => {
   const event = new Event("paste", { cancelable: true });
@@ -57,6 +61,36 @@ describe("parseReferencePaste", () => {
       attrs: { provider: "reintersect", identifier: "post:post-1" },
       target: { provider: "reintersect", kind: "post", identifier: "post-1" },
     });
+  });
+
+  it("keeps the moment a call recap link lands on", () => {
+    expect(parseReferencePaste(pasteOf(`${RECAP_URL}?segment=12`), options)).toMatchObject({
+      attrs: {
+        provider: "reintersect",
+        identifier: "call:call-1",
+        url: `${RECAP_URL}?segment=12`,
+      },
+      target: { provider: "reintersect", kind: "call", identifier: "call-1" },
+      call: true,
+    });
+  });
+
+  it("leaves a recap share link to a lookup when the host can resolve one", () => {
+    expect(
+      parseReferencePaste(pasteOf(`${RECAP_SHARE_URL}?segment=3`), {
+        ...options,
+        shareOrigins: [],
+      }),
+    ).toStrictEqual({
+      href: `${RECAP_SHARE_URL}?segment=3`,
+      attrs: undefined,
+      target: undefined,
+      call: true,
+    });
+  });
+
+  it("leaves a recap share link a plain link when the host cannot resolve one", () => {
+    expect(parseReferencePaste(pasteOf(RECAP_SHARE_URL), options)).toBeUndefined();
   });
 
   it("leaves a person URL to the mention paste", () => {

@@ -110,3 +110,11 @@ it("keeps the Slack channel fold outcome to identifiers, counts and a closed out
     outcome: "folded" | "over_cap" | "no_messages" | "still_live";
   }>();
 });
+
+it("keeps the share page banner to the call, a closed surface and a boolean", () => {
+  expectTypeOf<BackendAnalyticsEventProperties["call_share_banner_shown"]>().toEqualTypeOf<{
+    call_id: string;
+    banner_surface: "recap" | "rsvp";
+    other_workspace: boolean;
+  }>();
+});

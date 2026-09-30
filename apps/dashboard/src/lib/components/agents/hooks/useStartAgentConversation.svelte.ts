@@ -70,7 +70,7 @@ export const useStartAgentConversation = ({
 
   const start = async (
     text: string,
-    searchMode: SearchMode,
+    searchMode?: SearchMode,
   ): Promise<StartAgentConversationOutcome> => {
     const trimmed = text.trim();
 
@@ -93,11 +93,13 @@ export const useStartAgentConversation = ({
 
     pending.set(receipt.id, receipt);
     void startMutation.mutate(args);
-    analytics.capture("search_agent_asked", {
-      query_length: trimmed.length,
-      question_detected: looksLikeQuestion(trimmed),
-      search_mode: searchMode,
-    });
+    if (searchMode !== undefined) {
+      analytics.capture("search_agent_asked", {
+        query_length: trimmed.length,
+        question_detected: looksLikeQuestion(trimmed),
+        search_mode: searchMode,
+      });
+    }
     await goto(resolve(`/agents/${conversationId}`), {
       state: { activeAgentConversationId: conversationId },
     });

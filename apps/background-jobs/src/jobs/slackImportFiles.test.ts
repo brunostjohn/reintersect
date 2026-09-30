@@ -121,6 +121,7 @@ const searchSyncLayer = Layer.effect(
       schedulePostDecisionSync: (postId) => record(`decision:${postId}`),
       scheduleMemorySync: (memoryId) => record(`memory:${memoryId}`),
       scheduleAssetSync: (fileUploadId) => record(`asset:${fileUploadId}`),
+      scheduleCallTranscriptSync: () => Effect.void,
       scheduleLinkSync: () => Effect.void,
     };
   }),

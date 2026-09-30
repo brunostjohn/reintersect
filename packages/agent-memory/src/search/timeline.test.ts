@@ -12,6 +12,8 @@ import {
 } from "@reintersect/database";
 import { createAllDbsLayer } from "@reintersect/zero/test";
 import { Effect } from "effect";
+import { COUNTERPART_PROMISE_TAG } from "#store/counterpartTags";
+import { CALL_NOTE_TAG } from "#store/rows";
 import { upcomingMemories } from "./timeline";
 
 const BRUNO: MemorySubject = {
@@ -191,6 +193,22 @@ describe("upcomingMemories", () => {
   );
 
   it.effect(
+    "drops a commitment once it was kept",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* seedWindow;
+        yield* db.agentMemory.update({ where: { id: DUE_EDGE_ID }, data: { keptAt: NOW } });
+
+        const upcoming = yield* upcomingFor(BRUNO);
+
+        expect(upcoming.due.map(({ id }) => id)).toStrictEqual([DUE_TODAY_ID]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
     "reads the window from the member's own day",
     () =>
       Effect.gen(function* () {
@@ -246,6 +264,126 @@ describe("upcomingMemories", () => {
         });
 
         expect(upcoming.due.map(({ text }) => text)).toStrictEqual([TWIN_TEXT]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "shows a note left in a call to the person it is for and to nobody else in the circle",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.agentMemory.create({
+          data: {
+            id: "mem0timelinecallnote0001",
+            organizationId: REINTERSECT_ORG_ID,
+            scopeKind: "circle",
+            scopeKey: `circle:${ALL_HANDS_TEAM_ID}`,
+            teamId: ALL_HANDS_TEAM_ID,
+            kind: "work_state",
+            text: "Note for Fabia from Bruno: the pricing page needs the new tiers",
+            salience: "useful",
+            contentHash: "mem0timelinecallnote0001",
+            aboutMemberId: FABIA_MEMBER_ID,
+            tag: CALL_NOTE_TAG,
+            dueAt: day("2026-09-16"),
+            extractionVersion: "call-note-1",
+          },
+          select: { id: true },
+        });
+        yield* seedCircleTwin("mem0timelinecircleplain1", ALL_HANDS_TEAM_ID);
+
+        const upcomingIn = (subject: MemorySubject) =>
+          upcomingMemories({
+            now: NOW,
+            scopes: [circleScope(ALL_HANDS_TEAM_ID)],
+            subject,
+            timeZone: "UTC",
+          });
+        const fabia = yield* upcomingIn(FABIA);
+        const bruno = yield* upcomingIn(BRUNO);
+
+        expect(fabia.due.map(({ id }) => id)).toStrictEqual([
+          "mem0timelinecallnote0001",
+          "mem0timelinecircleplain1",
+        ]);
+        expect(bruno.due.map(({ id }) => id)).toStrictEqual(["mem0timelinecircleplain1"]);
+      }).pipe(Effect.provide(testLayer)),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "shows a counterpart promise only to the member who organised the call it came from",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.teamMessageBoardPost.create({
+          data: {
+            id: "timeline-counterpart-post",
+            authorId: BRUNO_MEMBER_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+            title: { type: "doc", content: [] },
+            content: { type: "doc", content: [] },
+          },
+        });
+        yield* db.call.create({
+          data: {
+            id: "timeline-counterpart-call",
+            organizationId: REINTERSECT_ORG_ID,
+            teamId: ALL_HANDS_TEAM_ID,
+            postId: "timeline-counterpart-post",
+            createdById: BRUNO_MEMBER_ID,
+            status: "ended",
+            shareToken: "timeline-counterpart-share",
+            roomName: "call_timeline-counterpart-call",
+          },
+        });
+        yield* db.agentMemory.create({
+          data: {
+            id: "mem0timelinecounterpart1",
+            organizationId: REINTERSECT_ORG_ID,
+            scopeKind: "circle",
+            scopeKey: `circle:${ALL_HANDS_TEAM_ID}`,
+            teamId: ALL_HANDS_TEAM_ID,
+            kind: "commitment",
+            text: "Alex (Northwind) will send the SOC 2 Type II report",
+            salience: "useful",
+            contentHash: "mem0timelinecounterpart1",
+            tag: COUNTERPART_PROMISE_TAG,
+            dueAt: day("2026-09-16"),
+            provenance: {
+              create: {
+                sourceKind: "call",
+                sourceKey: "call:timeline-counterpart-call:v1:s4",
+                callId: "timeline-counterpart-call",
+                postId: "timeline-counterpart-post",
+                callTranscriptVersion: 1,
+                callSegmentSeq: 4,
+                observedAt: day("2026-09-10"),
+              },
+            },
+          },
+          select: { id: true },
+        });
+        yield* seedCircleTwin("mem0timelinecounterpart2", ALL_HANDS_TEAM_ID);
+
+        const upcomingIn = (subject: MemorySubject) =>
+          upcomingMemories({
+            now: NOW,
+            scopes: [circleScope(ALL_HANDS_TEAM_ID)],
+            subject,
+            timeZone: "UTC",
+          });
+        const bruno = yield* upcomingIn(BRUNO);
+        const fabia = yield* upcomingIn(FABIA);
+
+        expect(bruno.due.map(({ id }) => id)).toStrictEqual([
+          "mem0timelinecounterpart1",
+          "mem0timelinecounterpart2",
+        ]);
+        expect(fabia.due.map(({ id }) => id)).toStrictEqual(["mem0timelinecounterpart2"]);
       }).pipe(Effect.provide(testLayer)),
     { timeout: 60_000 },
   );

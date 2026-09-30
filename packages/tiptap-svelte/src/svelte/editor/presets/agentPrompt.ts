@@ -10,6 +10,7 @@ import {
   PasteMentionLinks,
   sendBehavior,
 } from "#svelte/editor/editorExtensions/index.ts";
+import { PasteCallClip } from "#svelte/editor/editorExtensions/pasteCallClip.ts";
 import { PasteExternalReferenceLinks } from "#svelte/editor/editorExtensions/pasteExternalReferenceLinks.ts";
 import { SlashCommandExtension } from "#svelte/editor/suggestions/slashMenu/index.ts";
 import { CustomEmoji } from "#svelte/nodes/customEmoji/index.ts";
@@ -51,6 +52,7 @@ export const getAgentPromptPreset = (config: AgentPromptPresetConfig): Extension
     agentPromptStarterKit(),
     Mention.configure({ contexts }),
     ExternalReference.configure({ contexts }),
+    PasteCallClip.configure({ adapter: getExternalReferenceAdapter(contexts) }),
     PasteExternalReferenceLinks.configure({ adapter: getExternalReferenceAdapter(contexts) }),
     PasteMentionLinks.configure({ resolveLink: getMentionAdapter(contexts)?.resolveLink }),
     sharedEmoji(),

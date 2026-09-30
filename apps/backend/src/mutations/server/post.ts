@@ -2,7 +2,11 @@ import type { ConnectorResourceProviderValue } from "@reintersect/effect/schema"
 import type { SessionCtx } from "@reintersect/zero/helpers";
 import type { JSONContent } from "@tiptap/core";
 import { createId } from "@paralleldrive/cuid2";
-import { BackgroundJobs, CreatePostDeleteKey } from "@reintersect/background-jobs";
+import {
+  BackgroundJobs,
+  CreatePostDeleteKey,
+  invalidatePublicRecaps,
+} from "@reintersect/background-jobs";
 import { decodeUlidTime } from "@reintersect/database/ulid";
 import { TransactionService } from "@reintersect/effect/clientServices";
 import {
@@ -30,7 +34,7 @@ import {
   postClientMutators,
   RestorePostResourceArgsSchema,
 } from "@reintersect/zero/mutations";
-import { Clock, Effect, Option, Schema } from "effect";
+import { Array, Clock, Effect, Option, Schema } from "effect";
 import {
   scheduleBindPostLinks,
   scheduleBindPostResources,
@@ -42,6 +46,7 @@ import { circleAgentTrigger, rejectAgentBlock } from "#circleAgent/trigger";
 import { scheduleActivation } from "#marketing/scheduling";
 import { schedulePostSync } from "#meilisearchSync";
 import { getMentionNotificationRecipientIds } from "#mentions";
+import { captureCallQuotesPosted } from "#mutations/server/callQuoteValidation";
 import { clampEventArgs } from "#mutations/server/createdAt";
 import { scheduleDocumentPollEffects } from "#mutations/server/documentPolls";
 import { schedulePushNotificationDismissals } from "#mutations/server/notifications";
@@ -112,6 +117,21 @@ const ensureConnectorResource = Effect.fn("post.dismissResource.ensureResource")
   });
 });
 
+const publicPostCallIds = Effect.fn("post.publicCallIds")(function* (postId: string) {
+  const tx = yield* TransactionService;
+
+  const calls = yield* tx.run(
+    builder.call.where("postId", "=", postId).where(({ cmp, exists, or }) =>
+      or(
+        cmp("status", "=", "ended"),
+        exists("invites", (invites) => invites.where("tokenHash", "IS NOT", null)),
+      ),
+    ),
+  );
+
+  return Array.map(calls, ({ id }) => id);
+});
+
 export const postServerMutators = {
   clearUnreadActivity: defineServerEffectMutator(
     Schema.Struct({
@@ -175,7 +195,7 @@ export const postServerMutators = {
         access: "member",
       });
 
-      const quoteCount = yield* validateQuotes({ content, ctx: { memberId, userId, orgId } });
+      const quotes = yield* validateQuotes({ content, ctx: { memberId, userId, orgId } });
 
       const { createdAt, eventId } = yield* clampEventArgs({
         eventId: rawEventId,
@@ -246,12 +266,19 @@ export const postServerMutators = {
         session.capture("message_board_post_created", {
           post_id: id,
           from_draft: Option.isSome(consumedDraft),
-          quote_count: quoteCount,
+          quote_count: quotes.count,
           ...Option.match(trigger, {
             onNone: () => ({}),
             onSome: ({ mode }) => ({ circle_agent_trigger: mode }),
           }),
           $set_once: { first_post_at: new Date(firstPostAt) },
+        }),
+        captureCallQuotesPosted({
+          session,
+          messageId: id,
+          destination: "conversation",
+          participantKind: "member",
+          callQuotes: quotes.callQuotes,
         }),
       );
 
@@ -314,6 +341,8 @@ export const postServerMutators = {
 
       yield* removePostMentionEventsBySource(postId);
 
+      const publicCallIds = yield* publicPostCallIds(postId);
+
       yield* postClientMutators.delete.effect({
         args: { postId, teamSlug },
         ctx: { memberId, userId, orgId },
@@ -340,6 +369,7 @@ export const postServerMutators = {
       );
 
       yield* schedulePostSync(postId).pipe(defer);
+      yield* defer(invalidatePublicRecaps({ callIds: publicCallIds }));
     }),
   ),
   edit: defineServerEffectMutator(
@@ -395,6 +425,10 @@ export const postServerMutators = {
       yield* defer(scheduleBindPostResources(id));
       yield* defer(scheduleBindPostLinks({ postId: id, trigger: "post" }));
       yield* defer(activity.record(memberId, { kind: "postEdited", postId: id }));
+      yield* publicPostCallIds(id).pipe(
+        Effect.flatMap((callIds) => defer(invalidatePublicRecaps({ callIds }))),
+        Effect.when(() => JSON.stringify(stored.title) !== JSON.stringify(title)),
+      );
     }),
   ),
   dismissResource: defineServerEffectMutator(

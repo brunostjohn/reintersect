@@ -5,13 +5,14 @@ import type {
   GithubSearchResults,
   LinearIssueSearchFilter,
   LinearIssueSearchResults,
+  ReintersectCallReferenceDetails,
 } from "@reintersect/effect/schema";
 import type { ExternalReferenceAttrs, ReferenceDisplay } from "@reintersect/tiptap/isomorphic";
 import type { CreateQueryOptions } from "@tanstack/svelte-query";
 
 export type ExternalReferenceProvider = ExternalReferenceTarget["provider"];
 
-export type ReferenceInsertSource = "paste_url" | "paste_identifier" | "search";
+export type ReferenceInsertSource = "paste_url" | "paste_identifier" | "paste_recap" | "search";
 
 export type ReferenceInsertMethod = "keyboard" | "pointer" | "escape" | "outside" | "typed_through";
 
@@ -20,6 +21,11 @@ export interface ReferenceInsertedEvent {
   source: ReferenceInsertSource;
   display: ReferenceDisplay;
   method?: ReferenceInsertMethod;
+}
+
+export interface ResolvedCallShare {
+  readonly details: typeof ReintersectCallReferenceDetails.Type;
+  readonly timelineOriginMs: number | null;
 }
 
 export interface ExternalReferenceAdapter {
@@ -48,6 +54,8 @@ export interface ExternalReferenceAdapter {
   scopeKey: (provider?: ExternalReferenceProvider) => string;
   appOrigins?: ReadonlyArray<string>;
   parseAppUrl?: (url: URL) => ExternalReferenceTarget | undefined;
+  shareOrigins?: ReadonlyArray<string>;
+  resolveCallShare?: (url: string) => Promise<ResolvedCallShare>;
 }
 
 export interface ReferenceFallback {

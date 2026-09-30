@@ -6,6 +6,7 @@ vi.mock("./registry", () => ({ AGENT_MDX_COMPONENTS: {} }));
 vi.mock("$lib/constants", () => ({
   API_URL: "https://api.example.com",
   DASHBOARD_URL: "https://app.example.com",
+  SHARE_URL: "https://shared.example.com",
 }));
 
 afterEach(cleanup);
@@ -101,5 +102,36 @@ describe("agent Markdown external references", () => {
     const link = await screen.findByRole("link", { name: "Linear issue: REI-123" });
     expect(link.getAttribute("data-type")).toBe("externalReference");
     expect(link.getAttribute("aria-haspopup")).toBeNull();
+  });
+
+  it("renders a call recap link as a call chip that keeps its moment", async () => {
+    const recap = "https://app.reintersect.com/circles/eng/conversation/post_1/call/call_1/summary";
+
+    render(AgentMarkdown, { content: `We agreed on it [in the call](${recap}?segment=12).` });
+
+    const link = await screen.findByRole("link", { name: /in the call/ });
+    expect(link.getAttribute("data-type")).toBe("externalReference");
+    expect(link.getAttribute("data-identifier")).toBe("call:call_1");
+    expect(link.getAttribute("href")).toBe(`${recap}?segment=12`);
+  });
+
+  it("renders a call recap link on its own line as a call block", async () => {
+    const recap = "https://app.reintersect.com/circles/eng/conversation/post_1/call/call_1/summary";
+    const { container } = render(AgentMarkdown, {
+      content: `Here is the moment:\n\n[Pricing review](${recap}?segment=12)\n`,
+    });
+
+    await screen.findByText("Here is the moment:");
+    expect(container.querySelector('[data-type="referenceBlock"]')).not.toBeNull();
+  });
+
+  it("keeps a share link as a link until the host says which call it names", async () => {
+    const share = "https://shared.reintersect.com/call/N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+
+    render(AgentMarkdown, { content: `See [the recap](${share}).` });
+
+    const link = await screen.findByRole("link", { name: "the recap" });
+    expect(link.getAttribute("href")).toBe(share);
+    expect(link.getAttribute("data-type")).toBeNull();
   });
 });

@@ -164,6 +164,24 @@ interface DependencyOptions {
   readonly onScheduleCrawl?: (call: ScheduleWebPageCrawlOptions) => void;
   readonly responseBody?: unknown;
   readonly stored?: ReadonlyArray<unknown>;
+  readonly sharedCall?: SharedCallFixture;
+}
+
+interface SharedCallFixture {
+  readonly id: string;
+  readonly organizationId: string;
+  readonly postId: string;
+  readonly teamSlug: string;
+  readonly recapShareToken: string;
+  readonly timelineOriginMs: bigint | null;
+}
+
+interface CallLookup {
+  readonly where: { readonly id?: string; readonly organizationId?: string };
+}
+
+interface ShareTokenLookup {
+  readonly where: { readonly recapShareToken?: string };
 }
 
 const dependencies = ({
@@ -184,6 +202,7 @@ const dependencies = ({
   onScheduleCrawl,
   responseBody = {},
   stored = [],
+  sharedCall,
 }: DependencyOptions) => {
   const http = Layer.succeed(
     HttpClient.HttpClient,
@@ -221,6 +240,33 @@ const dependencies = ({
       updateMany: () => Effect.succeed({ count: 0 }),
     },
     webPage: { findUnique: () => Effect.succeed(null) },
+    callInvite: { findUnique: () => Effect.succeed(null) },
+    call: {
+      findUnique: ({ where }: ShareTokenLookup) =>
+        Effect.succeed(
+          sharedCall && where.recapShareToken === sharedCall.recapShareToken
+            ? {
+                id: sharedCall.id,
+                status: "ended",
+                processingStatus: "ready",
+                summary: { headline: "Pricing" },
+                recapSharedById: "member_2",
+              }
+            : null,
+        ),
+      findFirst: ({ where }: CallLookup) =>
+        Effect.succeed(
+          sharedCall &&
+            where.id === sharedCall.id &&
+            where.organizationId === sharedCall.organizationId
+            ? {
+                postId: sharedCall.postId,
+                timelineOriginMs: sharedCall.timelineOriginMs,
+                team: { slug: sharedCall.teamSlug },
+              }
+            : null,
+        ),
+    },
     workspaceIntegration: {
       findUnique: () => Effect.succeed(integration),
       update: () => Effect.succeed({ id: "integration_2" }),
@@ -1262,6 +1308,117 @@ describe("integrations.resolveExternalReference for web and Reintersect", () => 
       }),
     );
   });
+});
+
+const SHARE_TOKEN = "N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+
+const SHARED_CALL: SharedCallFixture = {
+  id: "call_1",
+  organizationId: "org_1",
+  postId: "post_1",
+  teamSlug: "acme",
+  recapShareToken: SHARE_TOKEN,
+  timelineOriginMs: 1_790_000_000_000n,
+};
+
+const SHARED_RECAP = "/circles/acme/conversation/post_1/call/call_1/summary";
+
+const FULL_CALL = {
+  provider: "reintersect" as const,
+  kind: "call" as const,
+  access: "full" as const,
+  identifier: "call_1",
+  title: "Pricing with Northwind",
+  description: null,
+  postId: "post_1",
+  circleId: "team_1",
+};
+
+const restrictedCall = (
+  url: string,
+): Effect.Effect.Success<ReturnType<ReintersectReferences["resolve"]>> => ({
+  provider: "reintersect",
+  kind: "call",
+  access: "restricted",
+  identifier: "call_1",
+  url,
+  title: "Call",
+  description: null,
+});
+
+const resolveShareLink = (url: string) =>
+  IntegrationsRPC.accessHandler("ResolveCallShareLink").pipe(
+    Effect.flatMap((handler) => handler({ url }, Headers.empty)),
+  );
+
+const shareLinkFailure = (url: string) =>
+  Effect.gen(function* () {
+    const exit = yield* Effect.exit(resolveShareLink(url));
+
+    return Exit.isFailure(exit) ? Option.getOrUndefined(Cause.failureOption(exit.cause)) : exit;
+  });
+
+describe("integrations.resolveCallShareLink", () => {
+  it.effect("answers the call a readable share link names, without the link's anchor", () => {
+    const calls: Parameters<ReintersectReferences["resolve"]>[0][] = [];
+
+    return Effect.gen(function* () {
+      const result = yield* resolveShareLink(
+        `https://shared.reintersect.com/call/${SHARE_TOKEN}?segment=12`,
+      );
+
+      expect(result.details.url.endsWith(SHARED_RECAP)).toBe(true);
+      expect(result.details.identifier).toBe("call_1");
+      expect(result.timelineOriginMs).toBe(1_790_000_000_000);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.session).toStrictEqual(MEMBER_SESSION);
+      expect(calls[0]?.target.url.endsWith(SHARED_RECAP)).toBe(true);
+      expect(JSON.stringify(result)).not.toContain(SHARE_TOKEN);
+    }).pipe(
+      withReferences({
+        sharedCall: SHARED_CALL,
+        resolveReintersect: (call) => {
+          calls.push(call);
+
+          return Effect.succeed({ ...FULL_CALL, url: call.target.url });
+        },
+      }),
+    );
+  });
+
+  it.effect("refuses a share link to a call whose circle the member cannot read", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* shareLinkFailure(`https://shared.reintersect.com/call/${SHARE_TOKEN}`),
+      ).toBeInstanceOf(ExternalReferenceNotFound);
+    }).pipe(
+      withReferences({
+        sharedCall: SHARED_CALL,
+        resolveReintersect: ({ target }) => Effect.succeed(restrictedCall(target.url)),
+      }),
+    ),
+  );
+
+  it.effect("refuses a share link to another workspace's call before reading any reference", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* shareLinkFailure(`https://shared.reintersect.com/call/${SHARE_TOKEN}`),
+      ).toBeInstanceOf(ExternalReferenceNotFound);
+    }).pipe(withReferences({ sharedCall: { ...SHARED_CALL, organizationId: "org_2" } })),
+  );
+
+  it.effect("refuses an unknown token and a link that is not a share link", () =>
+    Effect.gen(function* () {
+      const unknown = "Zz1MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+
+      expect(
+        yield* shareLinkFailure(`https://shared.reintersect.com/call/${unknown}`),
+      ).toBeInstanceOf(ExternalReferenceNotFound);
+      expect(
+        yield* shareLinkFailure(`https://app.reintersect.com/call/${SHARE_TOKEN}`),
+      ).toBeInstanceOf(ExternalReferenceNotFound);
+    }).pipe(withReferences({ sharedCall: SHARED_CALL })),
+  );
 });
 
 describe("integrations.refreshExternalReference for web and Reintersect", () => {

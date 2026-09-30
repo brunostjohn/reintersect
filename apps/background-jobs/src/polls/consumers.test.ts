@@ -91,6 +91,7 @@ const fixture = () => {
       poll: { findMany: findPolls },
       member: { findMany: () => Effect.succeed([{ id: "member-1", user: author.member?.user }]) },
       memberAgentConversation: { findFirst: () => Effect.succeed(null) },
+      call: { findFirst: () => Effect.succeed(null) },
       teamMessageBoardPost: {
         findUnique: () => Effect.succeed(post),
         findFirst: () => Effect.succeed(post),

@@ -125,6 +125,13 @@ const frequentCrons = [
     schedulerId: "scan-agent-initiations-hourly",
   },
   {
+    jobId: "scan-overdue-counterpart-promises",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyHours({ hours: 1, minute: 10, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "scan-overdue-counterpart-promises-hourly",
+  },
+  {
     jobId: "refresh-integration-tokens",
     opts: NIGHTLY_CRON_OPTIONS,
     payload: {},
@@ -151,6 +158,13 @@ const frequentCrons = [
     payload: {},
     schedule: everyMinutes({ minutes: 10, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "sweep-stale-generations-frequent",
+  },
+  {
+    jobId: "reconcile-calls",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: everyMinutes({ minutes: 2, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reconcile-calls-frequent",
   },
   {
     jobId: "force-release-stuck-generations",
@@ -297,6 +311,13 @@ export const nightlyCrons = [
     payload: {},
     schedule: dailyAt({ hour: 22, minute: 30, timeZone: NIGHTLY_TIME_ZONE }),
     schedulerId: "sweep-repository-memory-availability-nightly",
+  },
+  {
+    jobId: "reindex-calls-in-meilisearch",
+    opts: NIGHTLY_CRON_OPTIONS,
+    payload: {},
+    schedule: dailyAt({ hour: 22, minute: 33, timeZone: NIGHTLY_TIME_ZONE }),
+    schedulerId: "reindex-calls-in-meilisearch-nightly",
   },
   {
     jobId: "reindex-assets-in-meilisearch",

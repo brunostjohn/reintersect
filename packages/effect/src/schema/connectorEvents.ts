@@ -350,6 +350,13 @@ const REINTERSECT_AGENT_REF = /^reintersect:agent:([^:]+)$/u;
 export const parseReintersectAgentRef = (externalRef: string) =>
   Option.map(Option.fromNullable(REINTERSECT_AGENT_REF.exec(externalRef)), (match) => match[1]);
 
+export const reintersectCallRef = (callId: string) => `reintersect:call:${callId}`;
+
+const REINTERSECT_CALL_REF = /^reintersect:call:([^:]+)$/u;
+
+export const parseReintersectCallRef = (externalRef: string) =>
+  Option.map(Option.fromNullable(REINTERSECT_CALL_REF.exec(externalRef)), (match) => match[1]);
+
 export interface ConnectorResourceLink {
   readonly provider: ConnectorResourceProviderValue;
   readonly externalRef: string;

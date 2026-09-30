@@ -515,6 +515,98 @@ describe("memories.entityFacts", () => {
   );
 
   it.effect(
+    "keeps a note left in a call off the cards of the people it names",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.agentMemory.createMany({
+          data: [
+            {
+              ...sharedFact({
+                id: "facts-call-note",
+                kind: "work_state",
+                teamId: ALL_HANDS_TEAM_ID,
+                aboutMemberId: FABIA_MEMBER_ID,
+                createdAt: FACT_BASE_MS + 2 * HOUR_MS,
+              }),
+              tag: "call_note",
+            },
+            sharedFact({
+              id: "facts-fabia-work",
+              kind: "work_state",
+              teamId: ALL_HANDS_TEAM_ID,
+              aboutMemberId: FABIA_MEMBER_ID,
+              createdAt: FACT_BASE_MS + HOUR_MS,
+            }),
+          ],
+        });
+
+        yield* db.agentMemoryProvenance.createMany({
+          data: [authoredBy("facts-call-note", BRUNO_MEMBER_ID)],
+        });
+
+        const idsFor = (ctx: typeof BRUNO_CTX, args: { kind: "member" | "circle"; id: string }) =>
+          entityFacts(ctx, args).pipe(Effect.map((rows) => rows.map(({ id }) => id)));
+
+        const fabiaCard = yield* idsFor(AUSTIN_CTX, { kind: "member", id: FABIA_MEMBER_ID });
+        const brunoCard = yield* idsFor(AUSTIN_CTX, { kind: "member", id: BRUNO_MEMBER_ID });
+        const circleCard = yield* idsFor(AUSTIN_CTX, { kind: "circle", id: ALL_HANDS_TEAM_ID });
+
+        expect(fabiaCard).toContain("facts-fabia-work");
+        expect(fabiaCard).not.toContain("facts-call-note");
+        expect(brunoCard).not.toContain("facts-call-note");
+        expect(circleCard).toContain("facts-fabia-work");
+        expect(circleCard).not.toContain("facts-call-note");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "keeps a counterpart promise off the card of the member who marked it sent",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+
+        yield* db.agentMemory.createMany({
+          data: [
+            {
+              ...sharedFact({
+                id: "facts-counterpart-promise",
+                kind: "commitment",
+                teamId: ALL_HANDS_TEAM_ID,
+                createdAt: FACT_BASE_MS + 2 * HOUR_MS,
+              }),
+              tag: "counterpart_promise",
+            },
+            sharedFact({
+              id: "facts-bruno-commitment",
+              kind: "commitment",
+              teamId: ALL_HANDS_TEAM_ID,
+              createdAt: FACT_BASE_MS + HOUR_MS,
+            }),
+          ],
+        });
+
+        yield* db.agentMemoryProvenance.createMany({
+          data: [
+            authoredBy("facts-counterpart-promise", BRUNO_MEMBER_ID),
+            authoredBy("facts-bruno-commitment", BRUNO_MEMBER_ID),
+          ],
+        });
+
+        const brunoCard = yield* entityFacts(AUSTIN_CTX, {
+          kind: "member",
+          id: BRUNO_MEMBER_ID,
+        }).pipe(Effect.map((rows) => rows.map(({ id }) => id)));
+
+        expect(brunoCard).toContain("facts-bruno-commitment");
+        expect(brunoCard).not.toContain("facts-counterpart-promise");
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
     "serves circle facts to circle members and stops once the caller leaves",
     () =>
       Effect.gen(function* () {

@@ -38,7 +38,14 @@ export type Schema = typeof schema;
 export type Mutators = typeof clientMutators;
 
 export type { ClientMutatorsUntouched, SetupItemSlug } from "#mutations/index";
-export type { AgentConversationFilter, ReferenceContextRow } from "#queries/index";
+export type {
+  AgentConversationFilter,
+  CallDebriefResult,
+  CallDebriefSourcesResult,
+  CallRecapChatMessageRow,
+  CallRecapSegmentRow,
+  ReferenceContextRow,
+} from "#queries/index";
 export {
   clientMutators as mutators,
   SETUP_ITEM_SLUGS,
@@ -51,6 +58,10 @@ export {
   AGENT_CONVERSATIONS_PAGE_SIZE,
   AGENT_SIDEBAR_CONVERSATIONS_PAGE_SIZE,
   APP_CONVERSATIONS_PAGE_SIZE,
+  CALL_DEBRIEF_SOURCES_MAX,
+  CALL_RECAP_CHAT_PAGE_SIZE,
+  CALL_RECAP_CITED_SEGMENTS_MAX,
+  CALL_RECAP_TRANSCRIPT_PAGE_SIZE,
   CIRCLE_FEED_MOBILE_PAGE_SIZE,
   CIRCLE_FEED_PAGE_SIZE,
   CONVERSATION_EVENTS_PAGE_SIZE,
@@ -61,6 +72,8 @@ export {
   getAgentConversationsPageQuery,
   getAgentSidebarConversationsPageQuery,
   getAppConversationPageQuery,
+  getCallRecapChatPageQuery,
+  getCallRecapTranscriptPageQuery,
   getCircleFeedPageQuery,
   getConversationEventPageQuery,
   getDmMessagesPageQuery,

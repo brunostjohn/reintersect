@@ -58,6 +58,47 @@ describe("buildSearchQueries", () => {
     ]);
   });
 
+  it("searches every call turn, chat message and summary item within the authorized circles", () => {
+    const queries = buildSearchQueries({
+      circleIds: ["circle-1"],
+      keywordOnly: true,
+      kinds: ["call"],
+      memberId: "member-1",
+      orgId: "org-1",
+      query: "retry budget",
+    });
+
+    expect(queries).toEqual([
+      expect.objectContaining({
+        indexUid: "calls",
+        filter: 'orgId = "org-1" AND circleIds IN ["circle-1"]',
+        attributesToCrop: ["text"],
+        attributesToRetrieve: expect.arrayContaining([
+          "callId",
+          "kind",
+          "messageId",
+          "segmentSeq",
+          "speakerName",
+          "summaryKind",
+        ]),
+      }),
+    ]);
+    expect(queries[0]).not.toHaveProperty("distinct");
+  });
+
+  it("skips calls when no circles are accessible", () => {
+    expect(
+      buildSearchQueries({
+        circleIds: [],
+        keywordOnly: true,
+        kinds: ["call"],
+        memberId: "member-1",
+        orgId: "org-1",
+        query: "retry budget",
+      }),
+    ).toEqual([]);
+  });
+
   it("skips Slack messages when no circles are accessible", () => {
     expect(
       buildSearchQueries({

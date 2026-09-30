@@ -49,8 +49,13 @@ export const memoPort = (ports: PortSet) => ports.mobile + 1;
 
 export const previewPort = (ports: PortSet) => ports.mobile + 2;
 
+export const sharedPort = (ports: PortSet) => ports.mobile + 3;
+
 export const previewRoot = (lease: StackLease) =>
   new URL(lease.urls.dashboard).hostname.replace(/^dashboard\./u, "previews.");
+
+export const sharedOrigin = (lease: StackLease) =>
+  new URL(lease.urls.dashboard).origin.replace("://dashboard.", "://shared.");
 
 export const createStackPorts = (slot: number): StackPorts => {
   const base = STACK_PORT_BASE + slot * STACK_PORT_BLOCK_SIZE;
@@ -60,7 +65,14 @@ export const createStackPorts = (slot: number): StackPorts => {
   };
 };
 
-export const STACK_ALIAS_SERVICES = ["dashboard", "api", "zero", "search", "inspector"] as const;
+export const STACK_ALIAS_SERVICES = [
+  "dashboard",
+  "api",
+  "zero",
+  "search",
+  "inspector",
+  "shared",
+] as const;
 
 export type StackAliasService = (typeof STACK_ALIAS_SERVICES)[number];
 

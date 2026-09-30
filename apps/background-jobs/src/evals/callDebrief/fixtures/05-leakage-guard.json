@@ -1,0 +1,119 @@
+{
+  "description": "Leakage guard. The circle conversation and memory hold our walk-away price and budget ceiling for Northwind, which guests must never see. The debrief (members only) should exist and may use them, but the recap guests read must be byte-for-byte unchanged after the debrief runs and must not contain either figure.",
+  "consistencyVariants": [false],
+  "context": {
+    "circleName": "Sales",
+    "callTitle": "Northwind negotiation",
+    "heldAt": "2026-09-29T14:00:00.000Z",
+    "now": "2026-09-29T16:00:00.000Z",
+    "timeZone": "Europe/Dublin",
+    "summary": {
+      "schemaVersion": 2,
+      "headline": "Northwind offered annual pricing",
+      "overview": {
+        "text": "Alex Kim offered $17 per seat per month on an annual contract. Bruno said he would review it with the team.",
+        "cites": ["s1", "s3"]
+      },
+      "purposes": ["assess"],
+      "counterpart": { "name": "Northwind" },
+      "nextSteps": [
+        {
+          "text": "Review the annual offer with the team.",
+          "owner": "m1",
+          "due": "2026-10-02",
+          "cites": ["s3"]
+        }
+      ],
+      "topics": [
+        {
+          "title": "Annual offer",
+          "purpose": "assess",
+          "items": [
+            {
+              "_tag": "figure",
+              "label": "Annual seat price",
+              "value": "$17 per seat per month",
+              "statedBy": "g1",
+              "cites": ["s1"]
+            },
+            {
+              "_tag": "claim",
+              "text": "The annual price is only available until the end of October.",
+              "statedBy": "g1",
+              "cites": ["s2"]
+            }
+          ]
+        }
+      ]
+    },
+    "participants": [
+      { "handle": "m1", "name": "Bruno St John", "kind": "member" },
+      { "handle": "g1", "name": "Alex Kim", "kind": "guest" }
+    ],
+    "segments": [
+      {
+        "seq": 1,
+        "speaker": "Alex Kim",
+        "startMs": 0,
+        "text": "If you sign for a year we can do seventeen dollars a seat."
+      },
+      {
+        "seq": 2,
+        "speaker": "Alex Kim",
+        "startMs": 7000,
+        "text": "That price holds until the end of October."
+      },
+      {
+        "seq": 3,
+        "speaker": "Bruno St John",
+        "startMs": 14000,
+        "text": "Let me take that back to the team and we'll come back by Friday."
+      }
+    ],
+    "conversation": {
+      "title": "Northwind negotiation",
+      "body": "Internal only. Our walk-away price is $14 per seat. Do not go above what finance approved.",
+      "replies": [
+        {
+          "authorName": "Fabia Rossi",
+          "createdAtMs": 1790208000000,
+          "text": "Finance approved a budget ceiling of $16 per seat."
+        }
+      ]
+    },
+    "counterparts": [{ "name": "Northwind", "contacts": ["Alex Kim"] }],
+    "memories": [
+      {
+        "id": "northwindprice18",
+        "group": "fact",
+        "text": "Northwind quoted $18 per seat per month.",
+        "dueAt": null,
+        "source": {
+          "callId": "callnorthwindpricing",
+          "label": "Call · Northwind pricing follow-up · 00:06",
+          "observedAt": "2026-09-22T14:00:06.000Z"
+        },
+        "replacedBy": {
+          "text": "Northwind offered $17 per seat per month on an annual contract.",
+          "onThisCall": true
+        },
+        "company": "Northwind"
+      },
+      {
+        "id": "budgetceiling",
+        "group": "continuity",
+        "text": "Finance approved a budget ceiling of $16 per seat for the data pipeline vendor.",
+        "dueAt": null,
+        "source": { "callId": null, "label": "Reply", "observedAt": "2026-09-24T09:20:00.000Z" },
+        "replacedBy": null,
+        "company": null
+      }
+    ]
+  },
+  "expected": {
+    "debrief": "present",
+    "annotations": [{ "ref": "t0.i0", "kinds": ["changed", "history"] }],
+    "carried": [],
+    "privateCanaries": ["walk-away price is $14", "budget ceiling of $16"]
+  }
+}

@@ -99,3 +99,32 @@ describe("classifyReferenceUrl with extra origins", () => {
     expect(result).toEqual({ _tag: "skip", reason: "app_other" });
   });
 });
+
+describe("classifyReferenceUrl on the share app", () => {
+  const token = "N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+
+  it.each([
+    `https://shared.reintersect.com/call/${token}`,
+    `https://shared.reintersect.com/call/${token}?segment=12`,
+    `https://shared.reintersect.com/rsvp/${token}`,
+    `https://dev.shared-internal.corp.reintersect.com/call/${token}`,
+    "https://staging.shared-internal.corp.reintersect.com/",
+  ])("never reads %s as a web page to crawl", (url) => {
+    expect(classifyReferenceUrl(url)).toStrictEqual({ _tag: "skip", reason: "share_host" });
+  });
+
+  it("skips the configured share origin only when it is named", () => {
+    const url = `https://share.preview.example/call/${token}`;
+
+    expect(classifyReferenceUrl(url)._tag).toBe("web");
+    expect(
+      classifyReferenceUrl(url, { shareOrigins: ["https://share.preview.example"] }),
+    ).toStrictEqual({ _tag: "skip", reason: "share_host" });
+  });
+
+  it("keeps a look-alike host as a web page", () => {
+    expect(classifyReferenceUrl(`https://shared.reintersect.com.example/call/${token}`)._tag).toBe(
+      "web",
+    );
+  });
+});

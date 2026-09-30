@@ -18,11 +18,13 @@ import {
   parseGranolaDocumentRef,
   parseGranolaNoteRef,
   reintersectAgentRef,
+  reintersectCallRef,
   reintersectDecisionRef,
   reintersectPostRef,
   webRef,
 } from "./connectorEvents";
 import {
+  canonicalCallReferenceUrl,
   isGranolaNoteIdentifier,
   parseExternalReferenceUrl,
   parseReintersectReferenceLocation,
@@ -73,6 +75,7 @@ const reintersectRefOfTarget = Match.type<
     post: ({ identifier }) => reintersectPostRef(identifier),
     decision: ({ identifier }) => reintersectDecisionRef(identifier),
     agent: ({ identifier }) => reintersectAgentRef(identifier),
+    call: ({ identifier }) => reintersectCallRef(identifier),
   }),
 );
 
@@ -105,12 +108,17 @@ export const connectorResourceProviderOfTarget = Match.type<
   Match.exhaustive,
 );
 
+const storedUrlOfTarget = (target: AddressedExternalReferenceTarget) =>
+  target.provider === "reintersect" && target.kind === "call"
+    ? canonicalCallReferenceUrl(target.url)
+    : target.url;
+
 export const connectorLinkOfTarget = (
   target: AddressedExternalReferenceTarget,
 ): ConnectorResourceLink => ({
   provider: connectorResourceProviderOfTarget(target.provider),
   externalRef: externalRefOfTarget(target),
-  url: target.url,
+  url: storedUrlOfTarget(target),
 });
 
 export const parseConnectorResourceUrl = (url: string) =>

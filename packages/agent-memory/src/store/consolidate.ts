@@ -77,6 +77,10 @@ const PROVENANCE_COPY_SELECT = {
   postId: true,
   replyId: true,
   decisionId: true,
+  callId: true,
+  callTranscriptVersion: true,
+  callSegmentSeq: true,
+  callSegmentStartMs: true,
   quote: true,
   observedAt: true,
 } satisfies Prisma.AgentMemoryProvenanceSelect;

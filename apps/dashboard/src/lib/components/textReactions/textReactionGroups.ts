@@ -1,25 +1,29 @@
-import type { TeamReactionRow, TextReactionGroup, TextReactionGroupRow } from "./types.ts";
+import type { TextReactionGroup, TextReactionGroupRow, TextReactionSourceRow } from "./types.ts";
 import { m } from "@reintersect/copy/messages";
 import { profileName } from "@reintersect/effect/clientUtils";
 import { decodeTextAnchor, type TextAnchor, textAnchorKey } from "@reintersect/tiptap/isomorphic";
 import { Array, Either, Option, Order, pipe, Record } from "effect";
-import {
-  groupReactionActors,
-  type ReactionActor,
-  teamReactionActor,
-} from "$lib/components/reactions/reactionActors";
+import { groupReactionActors, type ReactionActor } from "$lib/components/reactions/reactionActors";
 
 export const TEXT_REACTION_NAMED_ACTORS = 2;
 
-interface GroupTextReactionsOptions {
-  reactions: readonly TeamReactionRow[];
-  viewerUserId: string | undefined;
+interface GroupTextReactionsOptions<Row extends TextReactionSourceRow> {
+  reactions: readonly Row[];
+  actorOf: (row: Row) => ReactionActor;
+  viewerKey: string | undefined;
+  keyPrefix?: string;
 }
 
-interface AnchoredReaction {
+interface AnchoredReaction<Row extends TextReactionSourceRow> {
   key: string;
   anchor: TextAnchor;
-  reaction: TeamReactionRow;
+  reaction: Row;
+}
+
+interface GroupRowsOptions<Row extends TextReactionSourceRow> {
+  reactions: readonly Row[];
+  actorOf: (row: Row) => ReactionActor;
+  viewerKey: string | undefined;
 }
 
 interface OrphanedTextAnchorKeysOptions {
@@ -29,30 +33,37 @@ interface OrphanedTextAnchorKeysOptions {
 
 interface SummarizeReactorsOptions {
   actors: readonly ReactionActor[];
-  viewerUserId: string | undefined;
+  viewerKey: string | undefined;
 }
 
-const anchoredReaction = (reaction: TeamReactionRow) =>
+const anchoredReaction = <Row extends TextReactionSourceRow>(reaction: Row, keyPrefix: string) =>
   pipe(
     Option.fromNullable(reaction.anchor),
     Option.flatMap((value) => Either.getRight(decodeTextAnchor(value))),
-    Option.map((anchor): AnchoredReaction => ({ key: textAnchorKey(anchor), anchor, reaction })),
+    Option.map(
+      (anchor): AnchoredReaction<Row> => ({
+        key: `${keyPrefix}${textAnchorKey(anchor)}`,
+        anchor,
+        reaction,
+      }),
+    ),
   );
 
-const isViewerReaction = (reaction: TeamReactionRow, viewerUserId: string | undefined) =>
-  viewerUserId !== undefined && reaction.createdByTeamMember?.member?.user?.id === viewerUserId;
-
-const groupRows = (
-  reactions: readonly TeamReactionRow[],
-  viewerUserId: string | undefined,
-): TextReactionGroupRow[] =>
-  Array.map(groupReactionActors(reactions, teamReactionActor), ({ emoji, actors }) => ({
+const groupRows = <Row extends TextReactionSourceRow>({
+  reactions,
+  actorOf,
+  viewerKey,
+}: GroupRowsOptions<Row>): TextReactionGroupRow[] =>
+  Array.map(groupReactionActors(reactions, actorOf), ({ emoji, actors }) => ({
     emoji,
     actors,
     myReactionId: pipe(
       Array.findFirst(
         reactions,
-        (reaction) => reaction.emoji === emoji && isViewerReaction(reaction, viewerUserId),
+        (reaction) =>
+          reaction.emoji === emoji &&
+          viewerKey !== undefined &&
+          actorOf(reaction).userId === viewerKey,
       ),
       Option.map(({ id }) => id),
       Option.getOrNull,
@@ -64,19 +75,25 @@ const byDocumentPosition = Order.mapInput(
   (group: TextReactionGroup) => group.anchor.start,
 );
 
-export const groupTextReactions = ({ reactions, viewerUserId }: GroupTextReactionsOptions) =>
+export const groupTextReactions = <Row extends TextReactionSourceRow>({
+  reactions,
+  actorOf,
+  viewerKey,
+  keyPrefix = "",
+}: GroupTextReactionsOptions<Row>) =>
   pipe(
-    Array.filterMap(reactions, anchoredReaction),
+    Array.filterMap(reactions, (reaction) => anchoredReaction(reaction, keyPrefix)),
     Array.groupBy(({ key }) => key),
     Record.values,
     Array.map(
       (members): TextReactionGroup => ({
         key: members[0].key,
         anchor: members[0].anchor,
-        rows: groupRows(
-          Array.map(members, ({ reaction }) => reaction),
-          viewerUserId,
-        ),
+        rows: groupRows({
+          reactions: Array.map(members, ({ reaction }) => reaction),
+          actorOf,
+          viewerKey,
+        }),
       }),
     ),
     Array.sort(byDocumentPosition),
@@ -94,14 +111,14 @@ export const orphanedTextAnchorKeys = ({
         ),
       );
 
-const actorName = (actor: ReactionActor, viewerUserId: string | undefined) =>
-  viewerUserId !== undefined && actor.userId === viewerUserId
+const actorName = (actor: ReactionActor, viewerKey: string | undefined) =>
+  viewerKey !== undefined && actor.userId === viewerKey
     ? m.common_labels_you()
     : profileName(actor, m.text_reactions_unknown_reactor());
 
-export const summarizeReactors = ({ actors, viewerUserId }: SummarizeReactorsOptions) => {
+export const summarizeReactors = ({ actors, viewerKey }: SummarizeReactorsOptions) => {
   const [first = "", second] = Array.map(Array.take(actors, TEXT_REACTION_NAMED_ACTORS), (actor) =>
-    actorName(actor, viewerUserId),
+    actorName(actor, viewerKey),
   );
   const remaining = actors.length - TEXT_REACTION_NAMED_ACTORS;
 

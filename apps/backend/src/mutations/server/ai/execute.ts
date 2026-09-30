@@ -8,9 +8,16 @@ import { NotAllowedException } from "@reintersect/zero/effect/errors";
 import { inAccessibleTeam } from "@reintersect/zero/helpers";
 import { aiExecuteClientMutators, ExecutePostArgsSchema } from "@reintersect/zero/mutations";
 import { acquireGenerationLock, withScheduleRollback } from "@reintersect/zero/server";
-import { Array, Effect, HashSet, Option, Schema } from "effect";
+import { Array, Clock, Effect, HashSet, Option, Schema } from "effect";
 import { defineServerEffectMutator } from "#zero/effect/server";
 import { AgentUserContentSchema } from "./contentSchemas.ts";
+import {
+  claimCallDoIt,
+  releaseCallDoIt,
+  requireCallDoIt,
+  requireCallDoItPost,
+  shareRunningDoIt,
+} from "./executeCall.ts";
 
 const EXECUTE_LEDGER_COUNT_LIMIT = 50;
 
@@ -20,7 +27,7 @@ export const aiExecuteServerMutators = {
       ...ExecutePostArgsSchema.fields,
       note: Schema.optional(AgentUserContentSchema),
     }),
-    Effect.fn("ai.executePost.server")(function* ({ args: { note, ...args }, ctx }) {
+    Effect.fn("ai.executePost.server")(function* ({ args: { note, call, ...args }, ctx }) {
       const tx = yield* TransactionService;
       const scheduleJob = yield* BackgroundJobs;
       const analytics = yield* AnalyticsService;
@@ -59,6 +66,21 @@ export const aiExecuteServerMutators = {
         Effect.map(Option.getOrUndefined),
       );
 
+      const callDoIt = yield* Effect.transposeMapOption(Option.fromNullable(call), (window) =>
+        requireCallDoItPost({ postId: args.postId, ctx }).pipe(
+          Effect.zipRight(
+            requireCallDoIt({
+              window,
+              postId: args.postId,
+              memberId: ctx.memberId,
+              organizationId: ctx.orgId,
+              note: validatedNote,
+            }),
+          ),
+          Effect.map((checked) => ({ ...checked, window })),
+        ),
+      );
+
       yield* validateModelSelection({
         modelProvider: args.modelProvider,
         userId: ctx.userId,
@@ -80,7 +102,7 @@ export const aiExecuteServerMutators = {
       );
 
       yield* aiExecuteClientMutators.executePost.effect({
-        args: { ...args, note: validatedNote },
+        args: { ...args, note: validatedNote, call },
         ctx,
       });
 
@@ -116,7 +138,20 @@ export const aiExecuteServerMutators = {
       ]);
       const resourceCount = Array.countBy(resourceRows, ({ boundBy }) => boundBy !== "dismissed");
 
-      const unlockId = yield* acquireGenerationLock(args.conversationId);
+      yield* Option.match(callDoIt, {
+        onNone: () => Effect.void,
+        onSome: ({ window }) => claimCallDoIt({ window, memberId: ctx.memberId }),
+      });
+
+      const unlockId = yield* acquireGenerationLock(args.conversationId).pipe(
+        Effect.tapError(() =>
+          Option.match(callDoIt, {
+            onNone: () => Effect.void,
+            onSome: ({ window }) => releaseCallDoIt(window),
+          }),
+        ),
+      );
+      const startedAt = new Date(yield* Clock.currentTimeMillis);
 
       const session = analytics.sessionFromCtx(ctx, { circleId: share.teamId });
 
@@ -145,6 +180,26 @@ export const aiExecuteServerMutators = {
           target_circle_id: share.teamId,
           resource_count: resourceCount,
           linked_post_count: HashSet.size(linkedPostIds),
+          call_id: call?.callId ?? null,
+        }),
+        ...Option.match(callDoIt, {
+          onNone: () => [],
+          onSome: ({ call: room, name, task, window }) => [
+            shareRunningDoIt({
+              call: room,
+              doIt: {
+                echoId: window.echoId,
+                memberId: ctx.memberId,
+                name,
+                conversationId: args.conversationId,
+                task,
+                state: "running",
+                summary: null,
+                startedAt,
+                finishedAt: null,
+              },
+            }),
+          ],
         }),
       );
     }),

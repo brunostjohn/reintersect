@@ -1,0 +1,150 @@
+---
+title: "Call RSVP inbound mail"
+description: "How calendar replies to call invites reach the backend through Cloudflare Email Routing and the call mail Worker."
+---
+
+Every call invite email carries an `invite.ics` whose `ORGANIZER` is the RSVP mailbox
+(`CALL_RSVP_MAILBOX`, default `calls@rsvp.reintersect.com`) and whose `replyTo` is the same address.
+When a guest answers from Google Calendar, Apple Calendar or Outlook, the calendar mails a
+`METHOD:REPLY` to that mailbox. Cloudflare Email Routing hands the message to the
+`apps/rsvp-mail-worker` Email Worker, which posts the answer to the backend.
+
+```text
+calendar client --REPLY--> calls@rsvp.reintersect.com (Cloudflare Email Routing)
+  --> rsvp-mail-worker email() --signed JSON--> POST /call-rsvp/calendar --> CallInvite / CallParticipant
+```
+
+`reintersect.com` itself keeps its Google Workspace MX records. Only the `rsvp.reintersect.com`
+subdomain receives mail through Cloudflare, so company mail is never touched.
+
+## What the Worker does
+
+1. Parses the MIME message with `postal-mime`.
+2. Looks at every `text/calendar` or `application/ics` part and takes the first one whose calendar
+   has `METHOD:REPLY` and whose first `VEVENT` has a `UID` and an `ATTENDEE` with a `mailto:`
+   address and a `PARTSTAT` of `ACCEPTED`, `TENTATIVE` or `DECLINED`. Folded lines are unfolded
+   and quoted parameters may contain `;` and `:`. When the event lists several attendees, the one
+   matching the message `From` address wins, otherwise the first decided attendee.
+3. Mail with no such part (ordinary mail, `NEEDS-ACTION`, `DELEGATED`, a REQUEST) is dropped with a
+   `Dropping mail without a calendar reply` log line. Nothing is forwarded or bounced.
+4. Posts `{uid, email, partstat, receivedAt}` to `CALL_RSVP_INBOUND_URL` with header
+   `x-reintersect-signature`, the lowercase hex HMAC-SHA256 of the exact body under
+   `CALL_RSVP_INBOUND_SECRET`.
+5. A 2xx records the answer. A 404 (unknown call or attendee) or 409 (call no longer scheduled) is
+   final and logged as `ignored`. A network error, 429 or 5xx is retried twice with jittered
+   backoff; anything else fails the invocation with `Calendar reply was not delivered`.
+
+The backend side is documented under [Backend: RSVP](/apps/backend#rsvp-callrsvp-no-middleware).
+
+## Environments
+
+| Environment | Worker (`wrangler.jsonc` env) | Mailbox | `CALL_RSVP_INBOUND_URL` |
+| --- | --- | --- | --- |
+| Production | `production`, `reintersect-rsvp-mail-worker-production` | `calls@rsvp.reintersect.com` | `https://api.reintersect.com/call-rsvp/calendar` |
+| Staging | `staging`, `reintersect-rsvp-mail-worker-staging` | `calls-staging@rsvp.reintersect.com` | `https://dev.api-internal.corp.reintersect.com/call-rsvp/calendar` |
+
+`CALL_RSVP_INBOUND_URL` is a checked-in `vars` entry in `apps/rsvp-mail-worker/wrangler.jsonc`.
+The staging background worker and backend set `CALL_RSVP_MAILBOX=calls-staging@rsvp.reintersect.com`
+so their invites (the emailed `.ics` and the RSVP page's `invite.ics`) name the staging route;
+production leaves it unset.
+
+## Setup
+
+1. **Generate one secret per environment.** `openssl rand -hex 32`. Store it in Infisical as
+   `CALL_RSVP_INBOUND_SECRET` at the root of the `staging` and `prod` environments. The backend
+   runtime and the Worker deploy both read it from there.
+2. **Configure the backend.** Set `CALL_RSVP_INBOUND_SECRET` on the Railway backend service in each
+   environment and redeploy. Until it is set, `POST /call-rsvp/calendar` answers 503.
+3. **Configure the background worker and backend for staging.** Set
+   `CALL_RSVP_MAILBOX=calls-staging@rsvp.reintersect.com` on the staging worker and backend
+   services.
+4. **Deploy the Worker.** CI owns this: `deploy-rsvp-mail-worker` in `push.yml` deploys
+   `staging` from `dev` and `production` from `main`, and sets the Worker secret
+   `CALL_RSVP_INBOUND_SECRET` from the same Infisical environment on every deploy (see
+   [Deployment: RSVP mail worker](/operations/deployment#rsvp-mail-worker)). The Worker has no HTTP
+   routes (`workers_dev` and preview URLs are off). For a manual deploy from `apps/rsvp-mail-worker`
+   with `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` set:
+
+   ```bash
+   printf '%s' "$SECRET" | pnpm exec wrangler secret put CALL_RSVP_INBOUND_SECRET --env production
+   pnpm exec wrangler deploy --env production
+   ```
+
+5. **Enable Email Routing on the subdomain only.** In the Cloudflare dashboard go to
+   **Compute > Email Service > Email Routing**, select `reintersect.com`, open **Settings**, and
+   under **Subdomains** add `rsvp.reintersect.com`. Cloudflare adds MX records
+   (`route1/2/3.mx.cloudflare.net`) and an SPF TXT record on `rsvp.reintersect.com`, not on the
+   apex. Do not accept or add any MX, SPF or DKIM change on `reintersect.com` itself; if the
+   dashboard offers apex records, skip them.
+6. **Create the routes.** Under **Routing rules** for `rsvp.reintersect.com`, add a custom address
+   `calls@rsvp.reintersect.com` with action **Send to a Worker** and
+   `reintersect-rsvp-mail-worker-production`, and `calls-staging@rsvp.reintersect.com` to
+   `reintersect-rsvp-mail-worker-staging`. Leave the catch-all disabled (drop).
+7. **Verify DNS.**
+
+   ```bash
+   dig +short MX reintersect.com        # still Google Workspace (aspmx.l.google.com, ...)
+   dig +short MX rsvp.reintersect.com   # route1/2/3.mx.cloudflare.net
+   ```
+
+## Testing
+
+**Signed request against the backend.** This skips mail and checks the secret and the matching:
+
+```bash
+BODY='{"uid":"<callId>@reintersect.com","email":"guest@example.com","partstat":"ACCEPTED","receivedAt":'"$(($(date +%s) * 1000))"'}'
+SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$SECRET" -hex | awk '{print $NF}')
+curl -i https://dev.api-internal.corp.reintersect.com/call-rsvp/calendar \
+  -H 'content-type: application/json' -H "x-reintersect-signature: $SIG" --data "$BODY"
+```
+
+Expect `200 {"status":"ok"}` for a scheduled call with an invite to that address, 404 for an
+unknown call or address, 409 once the call is live, ended or cancelled, and 401 for a wrong
+signature or a `receivedAt` more than an hour off.
+
+**Raw REPLY through Email Routing.** Send this from any mailbox (for example with `swaks` or a mail
+client that can send raw MIME), replacing the call id and attendee:
+
+```text
+From: Guest <guest@example.com>
+To: calls-staging@rsvp.reintersect.com
+Subject: Accepted: Test call
+MIME-Version: 1.0
+Content-Type: text/calendar; charset="UTF-8"; method=REPLY
+
+BEGIN:VCALENDAR
+PRODID:-//Test//EN
+VERSION:2.0
+METHOD:REPLY
+BEGIN:VEVENT
+UID:<callId>@reintersect.com
+ORGANIZER;CN=Reintersect:mailto:calls-staging@rsvp.reintersect.com
+ATTENDEE;PARTSTAT=ACCEPTED;CN=Guest:mailto:guest@example.com
+DTSTAMP:20260924T101500Z
+END:VEVENT
+END:VCALENDAR
+```
+
+Then check `wrangler tail --env staging` for `Calendar reply delivered` with `outcome: recorded`,
+and the invite's `rsvp`, `rsvpAt` and `rsvpSource = calendar` in the database. The end-to-end check
+is a real invite: schedule a call with your personal address as a guest, answer from Google Calendar
+and from Apple Calendar, and watch both land.
+
+**Locally.** `pnpm --filter @reintersect/rsvp-mail-worker test` runs the parser and handler against
+Google and Apple REPLY fixtures in `src/fixtures.ts`.
+
+## Failure modes
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| No Worker invocation at all | MX for `rsvp.reintersect.com` missing, the route points at the wrong Worker, or the calendar replied to an old organiser address | `dig MX rsvp.reintersect.com`; check the routing rule; invites sent before this change name the old organiser and cannot be answered by calendar |
+| `Dropping mail without a calendar reply` | Plain mail, an auto-reply, or a client that sends `NEEDS-ACTION` | Expected. Outlook web sometimes answers "without a response"; the guest can use the email buttons |
+| `InboundDeliveryError` with status 401 | Worker and backend secrets differ, or the Worker clock and backend clock disagree by over an hour | Re-put the Worker secret and redeploy the backend with the same value |
+| Status 503 | `CALL_RSVP_INBOUND_SECRET` unset on the backend | Set it and redeploy |
+| `outcome: ignored` | 404: the UID is not one of ours, the call was deleted, or the replying address is neither an invite nor an invited member's account email (for example an alias). 409: the call already started, ended or was cancelled | Expected; the answer is not recorded |
+| Repeated 5xx | Backend down | Two in-Worker retries only. After that the reply is lost; the guest's own calendar still shows their answer and the email buttons still work |
+| Company mail stops arriving | Apex MX was changed during setup | Restore the Google Workspace MX records on `reintersect.com` and remove any Cloudflare routing records from the apex |
+
+Anyone can mail the RSVP address, and the backend trusts the attendee address inside the calendar
+part. The blast radius is one RSVP on a scheduled call whose UID and invited address the sender
+already knows. Revisit with sender verification (DMARC result or `From` match) if abuse appears.

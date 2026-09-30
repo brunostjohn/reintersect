@@ -65,7 +65,37 @@
     },
   ];
 
+  const CALL_DECISIONS = [
+    {
+      kind: "call" as const,
+      memoryId: "memory-call-1",
+      callId: "call-partner-sync",
+      title: "Ship the onboarding checklist behind a flag",
+      permalink:
+        "/circles/platform/conversation/post-7/call/call-partner-sync/summary?source=citation&segment=18",
+      decidedOn: Date.UTC(2026, 2, 17),
+      sourceLabel: "Call · Partner sync · 12:34",
+      quote:
+        "Okay, so we're agreed: the checklist ships behind a flag and we turn it on for the partner cohort first.",
+    },
+    {
+      kind: "call" as const,
+      memoryId: "memory-call-2",
+      callId: "call-partner-sync",
+      title: "Partners get the brief before the checklist goes live",
+      permalink:
+        "/circles/platform/conversation/post-7/call/call-partner-sync/summary?source=citation",
+      decidedOn: Date.UTC(2026, 2, 17),
+      sourceLabel: null,
+      quote: null,
+    },
+  ];
+
   const ONE_DECISION = { decisions: DECISIONS.slice(0, 1), owners: [] } satisfies SearchSettled;
+  const FROM_A_CALL = {
+    decisions: [...CALL_DECISIONS, DECISIONS[0]],
+    owners: PEOPLE.slice(0, 1),
+  } satisfies SearchSettled;
   const THREE_DECISIONS = { decisions: DECISIONS, owners: [] } satisfies SearchSettled;
   const PEOPLE_ONLY = { decisions: [], owners: PEOPLE } satisfies SearchSettled;
   const ONE_DECISION_AND_PEOPLE = {
@@ -261,6 +291,18 @@
     <BeforePostStrip
       targetCircleId={CIRCLE_ID}
       settled={THREE_DECISIONS}
+      state="populated"
+      query={QUERY}
+      {ondismiss}
+    />
+  </div>
+</Story>
+
+<Story name="Settled on a call">
+  <div class={FRAME}>
+    <BeforePostStrip
+      targetCircleId={CIRCLE_ID}
+      settled={FROM_A_CALL}
       state="populated"
       query={QUERY}
       {ondismiss}

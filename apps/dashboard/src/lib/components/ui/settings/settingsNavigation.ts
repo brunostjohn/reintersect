@@ -7,6 +7,7 @@ import CreditCard from "@lucide/svelte/icons/credit-card";
 import Import from "@lucide/svelte/icons/import";
 import Key from "@lucide/svelte/icons/key";
 import Mail from "@lucide/svelte/icons/mail";
+import Phone from "@lucide/svelte/icons/phone";
 import Plug from "@lucide/svelte/icons/plug";
 import Settings from "@lucide/svelte/icons/settings";
 import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
@@ -43,6 +44,7 @@ interface GetSettingsNavigationOptions {
   pendingInvitesCount: number;
   hasAgentsFeatureFlag?: boolean;
   hasSlackImportFeatureFlag?: boolean;
+  hasCallsFeatureFlag?: boolean;
   agentsLabel: string;
 }
 
@@ -72,6 +74,7 @@ export const getSettingsNavigation = ({
   pendingInvitesCount,
   hasAgentsFeatureFlag = false,
   hasSlackImportFeatureFlag = false,
+  hasCallsFeatureFlag = false,
   agentsLabel,
 }: GetSettingsNavigationOptions): SettingsNavigationGroup[] => [
   {
@@ -139,6 +142,16 @@ export const getSettingsNavigation = ({
         icon: SmilePlus,
         href: "/settings/workspace/emoji",
       },
+      ...(hasCallsFeatureFlag
+        ? [
+            {
+              id: "workspace-calls",
+              name: m.settings_calls_title(),
+              icon: Phone,
+              href: "/settings/workspace/calls",
+            },
+          ]
+        : []),
       ...(isAdminOrOwner
         ? [
             {

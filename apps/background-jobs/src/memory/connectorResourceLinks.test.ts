@@ -19,6 +19,8 @@ const ORIGIN = "https://app.reintersect.com";
 const POST_ID = "connector-links-post";
 const ISSUE_REF = "linear:issue:ABC-123";
 const WRITE_BACK_COMMENT_ID = "2f463479-047b-43f4-88e8-b2311a5d0b67";
+const SHARE_TOKEN = "N01MfVlgN4haVNtZwBffueq9_ERHNfz5iSJj7NRlVU6";
+const SHARE_LINK = `https://shared.reintersect.com/call/${SHARE_TOKEN}`;
 
 const conversationLink = getConversationPermalink({
   origin: ORIGIN,
@@ -41,6 +43,34 @@ const seedPost = Effect.fn("test.seedPost")(function* () {
       authorId: BRUNO_MEMBER_ID,
       title: emptyContent,
       content: emptyContent,
+    },
+  });
+});
+
+const seedSharedCall = Effect.fn("test.seedSharedCall")(function* () {
+  const db = yield* PrismaService;
+
+  yield* db.call.create({
+    data: {
+      id: "connector-links-call",
+      organizationId: REINTERSECT_ORG_ID,
+      teamId: ALL_HANDS_TEAM_ID,
+      postId: POST_ID,
+      createdById: BRUNO_MEMBER_ID,
+      status: "ended",
+      processingStatus: "ready",
+      summary: {
+        schemaVersion: 2,
+        headline: "Pricing",
+        overview: { text: "Pricing", cites: ["s0"] },
+        purposes: ["sync"],
+        counterpart: null,
+        nextSteps: [],
+        topics: [],
+      },
+      shareToken: "connector-links-join-token",
+      roomName: "call_connector-links-call",
+      recapShareToken: SHARE_TOKEN,
     },
   });
 });
@@ -128,6 +158,29 @@ describe("syncConnectorResources bindings", () => {
         ...commentedIssue(comment({ id: "human-comment" })),
         archived: true,
       });
+
+      expect(yield* boundPostIds()).toStrictEqual([]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("binds the conversation behind a share link to a call in the workspace", () =>
+    Effect.gen(function* () {
+      yield* seedPost();
+      yield* seedSharedCall();
+      yield* sync({
+        ...commentedIssue(),
+        reintersectLinks: [SHARE_LINK],
+        bodyLinks: [SHARE_LINK],
+      });
+
+      expect(yield* boundPostIds()).toStrictEqual([{ boundBy: "tool", postId: POST_ID }]);
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("binds nothing for a share link no call answers", () =>
+    Effect.gen(function* () {
+      yield* seedPost();
+      yield* sync({ ...commentedIssue(), reintersectLinks: [SHARE_LINK], bodyLinks: [SHARE_LINK] });
 
       expect(yield* boundPostIds()).toStrictEqual([]);
     }).pipe(Effect.provide(testLayer)),

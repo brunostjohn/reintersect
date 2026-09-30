@@ -3,6 +3,7 @@ import { InvocationStatus } from "@reintersect/effect/ai";
 import { Context, JSONSchema, Option } from "effect";
 import { describe, expect, it } from "vitest";
 import { CodingToolkit } from "#ai/tools/coding/tools";
+import { ScheduleCall } from "#circleAgent/scheduleCallTool";
 import {
   AgentOnlyReintersectToolkit,
   ExecuteToolkit,
@@ -60,6 +61,7 @@ const tools = [
       PrivateConversationToolkit,
     ]
       .flatMap(toolsOf)
+      .concat([ScheduleCall as unknown as ToolDefinition])
       .map((tool) => [tool.name, tool] as const),
   ).values(),
 ];

@@ -42,10 +42,7 @@ describe("external references", () => {
     ).toEqual(document);
     expect(isEmptyContent(document)).toBe(false);
     expect(hasInteractiveNode(document)).toBe(true);
-    expect(projectDocumentSegments(document)[0]).toEqual({
-      type: "text",
-      text: externalReferenceText(attrs),
-    });
+    expect(projectDocumentSegments(document)[0]).toEqual({ type: "externalReference", attrs });
     expect(
       getSchema(getBaseExtensions({ type: "agentPrompt" }))
         .nodeFromJSON(document)
@@ -96,8 +93,8 @@ describe("external references", () => {
         url,
       );
       expect(projectDocumentSegments(githubDocument)[0]).toEqual({
-        type: "text",
-        text: `${identifier} (${url})`,
+        type: "externalReference",
+        attrs: githubAttrs,
       });
       expect(
         Schema.is(ExternalReferenceAttrsSchema)({ ...githubAttrs, identifier: "wrong/repo" }),

@@ -18,7 +18,7 @@ describe("memory pipeline version", () => {
   });
 
   it("pins the atomic extraction contract", () => {
-    expect(EXTRACTION_PROMPT_VERSION).toBe("2026-09-27.1");
+    expect(EXTRACTION_PROMPT_VERSION).toBe("2026-09-29.1");
   });
 
   it("pins the profile contract that carries facts about other people", () => {

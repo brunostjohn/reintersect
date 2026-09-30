@@ -1,5 +1,8 @@
 <script module lang="ts">
-  import { CIRCLE_AGENT_ACTOR_ID } from "@reintersect/effect/schema";
+  import {
+    CIRCLE_AGENT_ACTOR_ID,
+    type ReintersectReferenceDetails,
+  } from "@reintersect/effect/schema";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import {
     REINTERSECT_AGENT_CHAT_DETAILS,
@@ -47,6 +50,59 @@
     participants: [{ member: { id: "member-ada", user: ada } }],
     post: { title: titleDoc("Reference primitive"), currentDecisionId: "decision_1", team },
   };
+  const callDetails: ReintersectReferenceDetails = {
+    provider: "reintersect",
+    kind: "call",
+    access: "full",
+    identifier: "call_1",
+    url: "https://app.reintersect.com/circles/product/conversation/post_1/call/call_1/summary",
+    title: "Pricing review",
+    description: null,
+    postId: "post_1",
+    circleId: "circle_1",
+  };
+  const callSummary = {
+    schemaVersion: 2,
+    headline: "The importer launches Thursday at ten percent",
+    overview: { text: "The team settled the rollout.", cites: ["s1"] },
+    purposes: ["decide"],
+    counterpart: null,
+    nextSteps: [],
+    topics: [],
+  };
+  const endedCallRow = {
+    id: "call_1",
+    postId: "post_1",
+    teamId: "circle_1",
+    transcriptVersion: 1,
+    summaryTranscriptVersion: 1,
+    status: "ended",
+    title: "Pricing review",
+    startedAt: createdAt,
+    scheduledFor: null,
+    durationSeconds: 1860,
+    summary: callSummary,
+    liveHeadline: null,
+    post: { id: "post_1", title: titleDoc("Reference primitive") },
+    team,
+  };
+  const liveCallRow = {
+    ...endedCallRow,
+    status: "live",
+    durationSeconds: null,
+    summary: null,
+    liveHeadline: "Deciding whether the importer ships behind a flag",
+  };
+  const untitledCallRow = { ...endedCallRow, title: null, summary: null };
+  const momentCallDetails: ReintersectReferenceDetails = {
+    ...callDetails,
+    url: `${callDetails.url}?segment=12`,
+  };
+  const messageCallDetails: ReintersectReferenceDetails = {
+    ...callDetails,
+    url: `${callDetails.url}?pane=chat&message=msg_1`,
+  };
+  const momentSegment = { id: "segment_12", seq: 12, startMs: 872_000, endMs: 876_500 };
   const agentRow = {
     id: "conversation_1",
     title: "Plan the link cards",
@@ -77,4 +133,20 @@
 <Story
   name="Private agent chat"
   args={{ reintersect: REINTERSECT_AGENT_CHAT_DETAILS, row: undefined }}
+/>
+<Story name="Call loading" args={{ reintersect: callDetails, row: undefined, complete: false }} />
+<Story name="Ended call" args={{ reintersect: callDetails, row: endedCallRow }} />
+<Story name="Live call" args={{ reintersect: callDetails, row: liveCallRow }} />
+<Story
+  name="Untitled call without a recap"
+  args={{ reintersect: callDetails, row: untitledCallRow }}
+/>
+<Story name="Private call" args={{ reintersect: callDetails, row: undefined }} />
+<Story
+  name="Ended call at a moment"
+  args={{ reintersect: momentCallDetails, row: endedCallRow, segment: momentSegment }}
+/>
+<Story
+  name="Ended call at a chat message"
+  args={{ reintersect: messageCallDetails, row: endedCallRow }}
 />

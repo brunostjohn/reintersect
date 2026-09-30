@@ -1,4 +1,5 @@
 import type { JSONContent } from "@tiptap/core";
+import { appUrl } from "@reintersect/effect/utils";
 import { describe, expect, it } from "vitest";
 import { agentDocToMarkdown } from "#ai/agentDocToMarkdown";
 
@@ -339,6 +340,59 @@ describe("agentDocToMarkdown", () => {
       ),
     ).toBe(
       '> Quoting the video at 0:42: <AssetRef assetId="01JUPLOAD" time="42" label="Demo" />\n> Ship it',
+    );
+  });
+
+  it("captions a call quote with its time, the segments it spans and each speaker's words", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          quote(
+            {
+              source: {
+                kind: "call",
+                id: "01JCALL",
+                postId: "01JPOST",
+                fromSeq: 4,
+                toSeq: 4,
+                startMs: 872_000,
+                spokenAt: 1_790_000_872_000,
+              },
+              anchor: { exact: "No launch", prefix: "", suffix: "", start: 0 },
+            },
+            paragraph(
+              { type: "text", text: "Ada", marks: [{ type: "bold" }] },
+              text(": No launch"),
+            ),
+          ),
+        ),
+      ),
+    ).toBe("> Quoting the call at 14:32: (call 01JCALL, [s4])\n> Ada: No launch");
+  });
+
+  it("captions a call chat message quote with its author and a reference to the message", () => {
+    expect(
+      agentDocToMarkdown(
+        doc(
+          quote(
+            {
+              source: {
+                kind: "callMessage",
+                id: "01JMESSAGE",
+                callId: "01JCALL",
+                postId: "01JPOST",
+                teamSlug: "launch",
+                authorName: "Ada Lovelace",
+                sentAt: 1_790_000_872_000,
+              },
+              anchor: { exact: "No launch", prefix: "", suffix: "", start: 0 },
+            },
+            paragraph(text("No launch")),
+          ),
+        ),
+      ),
+    ).toBe(
+      `> Quoting Ada Lovelace in the call chat: <ExternalReference provider="reintersect" identifier="call:01JCALL" url="${appUrl}/circles/launch/conversation/01JPOST/call/01JCALL/summary?pane=chat&amp;message=01JMESSAGE" />\n> No launch`,
     );
   });
 

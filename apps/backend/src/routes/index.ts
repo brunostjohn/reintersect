@@ -3,6 +3,7 @@ export * from "./agentAttachments";
 export * from "./agentEnvironmentVariables";
 export * from "./agents";
 export * from "./asset";
+export * from "./calls";
 export * from "./chat";
 export * from "./connections";
 export * from "./customEmoji";

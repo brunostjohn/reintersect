@@ -47,7 +47,7 @@ export const memberDayStart = ({ now, timeZone }: MemberDayOptions) =>
     Option.getOrElse(() => now),
   );
 
-const initiationTimeZone = (timeZone: string | null) =>
+export const initiationTimeZone = (timeZone: string | null) =>
   pipe(
     Option.fromNullable(timeZone),
     Option.filter((zone) => Option.isSome(DateTime.zoneMakeNamed(zone))),
@@ -79,6 +79,14 @@ export const membersDueForMorning = <Member extends MorningMember>({
     ({ timeZone }) => memberLocalHour({ now, timeZone }) === INITIATION_MORNING_HOUR,
   );
 
+const WORKING_DAY_SEARCH = 3;
+
+const dayAfter = (dayLocal: string, days: number) =>
+  memberDay({
+    now: new Date(dayStart(dayLocal).getTime() + days * ONE_DAY_MILLIS),
+    timeZone: null,
+  });
+
 export const nextMorningDay = ({ now, timeZone }: MemberDayOptions) => {
   const timeZoneOrFallback = initiationTimeZone(timeZone);
   const dayLocal = memberDay({ now, timeZone: timeZoneOrFallback });
@@ -87,8 +95,25 @@ export const nextMorningDay = ({ now, timeZone }: MemberDayOptions) => {
     return dayLocal;
   }
 
-  return memberDay({
-    now: new Date(dayStart(dayLocal).getTime() + ONE_DAY_MILLIS),
-    timeZone: null,
-  });
+  return dayAfter(dayLocal, 1);
+};
+
+export interface NextOpenMorningDayOptions extends MemberDayOptions {
+  readonly weekendsEnabled: boolean;
+}
+
+export const nextOpenMorningDay = ({
+  now,
+  timeZone,
+  weekendsEnabled,
+}: NextOpenMorningDayOptions) => {
+  const morning = nextMorningDay({ now, timeZone });
+
+  if (weekendsEnabled) return morning;
+
+  return pipe(
+    Array.makeBy(WORKING_DAY_SEARCH, (days) => dayAfter(morning, days)),
+    Array.findFirst((dayLocal) => !isWeekend(dayLocal)),
+    Option.getOrElse(() => morning),
+  );
 };
