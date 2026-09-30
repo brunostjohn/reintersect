@@ -122,6 +122,7 @@ const liveRequest = (modelProvider: ModelProvider): LiveCompactionRequest => ({
 });
 
 const detachedRequest: DetachedCompactionRequest = {
+  conversationId: "chat-1",
   modelProvider: ModelProvider.AnthropicClaudeCode,
   model: FIXTURE_MODEL,
   userId: "user-1",

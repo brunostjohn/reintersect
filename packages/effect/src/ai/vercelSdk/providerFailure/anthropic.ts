@@ -1,7 +1,7 @@
 import type { AIProviderLimitWindow } from "#errors/index";
 import type { ProviderFailure } from "./types";
 import { ModelProvider } from "@reintersect/database";
-import { Array, Option, Record } from "effect";
+import { Array, Option, Order, pipe, Record } from "effect";
 import {
   AIProviderBillingCause,
   AIProviderCredentialsRejectedCause,
@@ -12,6 +12,7 @@ import {
   AIProviderUsageLimitReachedCause,
 } from "#errors/index";
 import {
+  exhaustedAccounts,
   hasStatus,
   header,
   millisUntil,
@@ -47,6 +48,10 @@ const CLAIM_WINDOWS: { readonly [claim: string]: AIProviderLimitWindow } = {
   overage: "overage",
 };
 
+const ACCOUNT_WINDOWS = ["5h", "7d"];
+
+const MODEL_WINDOW_STATUS = /^anthropic-ratelimit-unified-(7d_[^-]+)-status$/;
+
 const compactTypeKeys = (body: string) => body.replace(/"type"\s*:\s*"/g, '"type":"');
 
 const errorType = (failure: ProviderFailure) => {
@@ -63,6 +68,46 @@ const claimWindow = (failure: ProviderFailure): AIProviderLimitWindow =>
 
 const resetsAt = (failure: ProviderFailure) =>
   numericHeader(failure, "anthropic-ratelimit-unified-reset");
+
+const windowRejected = (failure: ProviderFailure, window: string) =>
+  Option.contains(header(failure, `anthropic-ratelimit-unified-${window}-status`), "rejected");
+
+const rejectedModelWindows = (failure: ProviderFailure) =>
+  pipe(
+    Array.fromIterable(failure.headers.keys()),
+    Array.filterMap((name) =>
+      Option.fromNullable(MODEL_WINDOW_STATUS.exec(name)).pipe(
+        Option.flatMap((match) => Array.get(match, 1)),
+      ),
+    ),
+    Array.filter((window) => windowRejected(failure, window)),
+  );
+
+const latestReset = (failure: ProviderFailure, windows: readonly string[]) =>
+  pipe(
+    windows,
+    Array.filterMap((window) =>
+      numericHeader(failure, `anthropic-ratelimit-unified-${window}-reset`),
+    ),
+    Array.match({
+      onEmpty: () => Option.none<number>(),
+      onNonEmpty: (resets) => Option.some(Array.max(resets, Order.number)),
+    }),
+  );
+
+const usageLimitScope = (failure: ProviderFailure) => {
+  const modelWindows = rejectedModelWindows(failure);
+  const accountRejected = Array.some(ACCOUNT_WINDOWS, (window) => windowRejected(failure, window));
+
+  if (Array.isEmptyReadonlyArray(modelWindows) || accountRejected) {
+    return { scope: "account" as const, resetsAt: resetsAt(failure) };
+  }
+
+  return {
+    scope: "model" as const,
+    resetsAt: Option.orElse(latestReset(failure, modelWindows), () => resetsAt(failure)),
+  };
+};
 
 const rejectedByUnifiedLimit = (failure: ProviderFailure) => {
   const overage = header(failure, "anthropic-ratelimit-unified-overage-status");
@@ -118,12 +163,16 @@ export const classifyAnthropicFailure = (failure: ProviderFailure, now: number) 
     const reset = resetsAt(failure);
 
     if (rejectedByUnifiedLimit(failure)) {
+      const { scope, resetsAt: limitResetsAt } = usageLimitScope(failure);
+
       return new AIProviderUsageLimitReachedCause({
         provider,
         window,
+        scope,
         planType: Option.none(),
-        resetsAt: reset,
+        resetsAt: limitResetsAt,
         promoMessage: Option.none(),
+        accountsExhausted: exhaustedAccounts(failure),
         originalError,
         message: "Anthropic reported the plan usage limit as reached",
       });

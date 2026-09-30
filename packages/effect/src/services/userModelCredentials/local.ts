@@ -3,13 +3,15 @@ import type { ModelDetails } from "#schema/index";
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/index";
 import type {
   GetCredentialsOptions,
+  ListAccountsOptions,
+  ModelAccount,
   ModelAuthTypeWithIgnoredDBAKeys,
   SpecificsWithoutDBAKeys,
 } from "#types/modelAuth";
 import { HttpClient } from "@effect/platform";
 import { ModelProvider } from "@reintersect/database";
 import { readLocalModelCredentials } from "@reintersect/database/localModelCredentials";
-import { Effect, HashMap, Layer, Match, Option, Ref } from "effect";
+import { Array, Effect, HashMap, Layer, Match, Option, Ref } from "effect";
 import {
   LocalModelCredentialsStaleError,
   LocalModelCredentialsUnreadableError,
@@ -69,6 +71,23 @@ const providerSpecifics = <MP extends ModelProvider>(
     Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () => credentials.claudeCode),
     Match.exhaustive,
   ) as unknown as Option.Option<SpecificsWithoutDBAKeys<MP>>;
+
+const localAccountId = (provider: ModelProvider) => `local:${provider}`;
+
+const localAccount = (provider: ModelProvider) =>
+  ({
+    id: localAccountId(provider),
+    provider,
+    createdAt: new Date(0),
+    refreshFailedAt: Option.none(),
+    limitedUntil: Option.none(),
+    session: Option.none(),
+    weekly: Option.none(),
+    usingExtraUsage: false,
+    usageObservedAt: Option.none(),
+    kind: Option.none(),
+    scoped: [],
+  }) satisfies ModelAccount;
 
 const providerSource = (credentials: LocalModelCredentials, provider: ModelProvider) =>
   Match.value<ModelProvider>(provider).pipe(
@@ -158,9 +177,23 @@ const localProviderLayer = (source: LocalModelCredentialsSource) =>
           return Option.some({
             ...(specifics as ModelAuthTypeWithIgnoredDBAKeys<MP>),
             type: credentialsType,
-            id: `local:${credentialsType}`,
+            id: localAccountId(credentialsType),
           });
         }),
+        listAccounts: Effect.fn("UserModelCredentials.Local.listAccounts")(function* ({
+          credentialsType,
+        }: ListAccountsOptions<ModelProvider>) {
+          const current = yield* source.read;
+
+          return Array.fromOption(
+            Option.as(providerSpecifics(current, credentialsType), localAccount(credentialsType)),
+          );
+        }),
+        recordUsage: () => Effect.void,
+        markLimited: () => Effect.void,
+        markRevoked: () => Effect.void,
+        fetchAccountUsage: () => Effect.succeed(Option.none()),
+        refreshAccountIdentity: () => Effect.succeed(false),
         listModels: Effect.fn("UserModelCredentials.Local.listModels")(function* <
           MP extends ModelProvider,
         >(provider: MP, specifics: SpecificsWithoutDBAKeys<MP>) {

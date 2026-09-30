@@ -11,6 +11,20 @@ import {
 const NOW = 1_700_000_000_000;
 const NOW_SECONDS = NOW / 1000;
 
+const FABLE_WEEKLY_LIMIT_HEADERS = {
+  "anthropic-ratelimit-unified-status": "rejected",
+  "anthropic-ratelimit-unified-overage-status": "rejected",
+  "anthropic-ratelimit-unified-representative-claim": "seven_day_overage_included",
+  "anthropic-ratelimit-unified-5h-status": "allowed",
+  "anthropic-ratelimit-unified-5h-utilization": "0.36",
+  "anthropic-ratelimit-unified-7d-status": "allowed_warning",
+  "anthropic-ratelimit-unified-7d-utilization": "0.88",
+  "anthropic-ratelimit-unified-7d_oi-status": "rejected",
+  "anthropic-ratelimit-unified-7d_oi-utilization": "1.0",
+  "anthropic-ratelimit-unified-7d_oi-reset": "1790964000",
+  "anthropic-ratelimit-unified-7d_oi-surpassed-threshold": "1.0",
+};
+
 interface FailureFixture {
   readonly status?: number;
   readonly headers?: Record<string, string>;
@@ -108,7 +122,90 @@ describe("Anthropic failures", () => {
     expect(cause).toMatchObject({
       _tag: "AIProviderUsageLimitReachedCause",
       window: "five-hour",
+      scope: "account",
       resetsAt: Option.some(NOW_SECONDS + 3600),
+    });
+  });
+
+  it("reads a rejected model-scoped weekly window as a limit on that model only", () => {
+    const cause = anthropic({
+      status: 429,
+      headers: FABLE_WEEKLY_LIMIT_HEADERS,
+      body: '{"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed your account\'s rate limit. Please try again later."}}',
+    });
+
+    expect(cause).toMatchObject({
+      _tag: "AIProviderUsageLimitReachedCause",
+      window: "seven-day",
+      scope: "model",
+      resetsAt: Option.some(1_790_964_000),
+    });
+  });
+
+  it("keeps the account scope when an account-wide window is also rejected", () => {
+    const cause = anthropic({
+      status: 429,
+      headers: {
+        ...FABLE_WEEKLY_LIMIT_HEADERS,
+        "anthropic-ratelimit-unified-7d-status": "rejected",
+        "anthropic-ratelimit-unified-reset": String(NOW_SECONDS + 7200),
+      },
+    });
+
+    expect(cause).toMatchObject({
+      _tag: "AIProviderUsageLimitReachedCause",
+      scope: "account",
+      resetsAt: Option.some(NOW_SECONDS + 7200),
+    });
+  });
+
+  it("falls back to the unified reset when the model-scoped window has none", () => {
+    const cause = anthropic({
+      status: 429,
+      headers: {
+        "anthropic-ratelimit-unified-status": "rejected",
+        "anthropic-ratelimit-unified-reset": String(NOW_SECONDS + 900),
+        "anthropic-ratelimit-unified-7d_oi-status": "rejected",
+      },
+    });
+
+    expect(cause).toMatchObject({
+      scope: "model",
+      resetsAt: Option.some(NOW_SECONDS + 900),
+    });
+  });
+
+  it("counts the accounts the transport exhausted before giving up", () => {
+    const cause = anthropic({
+      status: 429,
+      headers: {
+        "anthropic-ratelimit-unified-status": "rejected",
+        "anthropic-ratelimit-unified-reset": String(NOW_SECONDS + 3600),
+        "x-reintersect-exhausted-accounts": "3",
+      },
+    });
+
+    expect(cause).toMatchObject({
+      _tag: "AIProviderUsageLimitReachedCause",
+      accountsExhausted: Option.some(3),
+      originalError: Option.some(
+        expect.objectContaining({
+          headers: expect.objectContaining({ "x-reintersect-exhausted-accounts": "3" }),
+        }),
+      ),
+    });
+  });
+
+  it("reads a single limited account as no exhausted pool", () => {
+    const limited = (headers: Record<string, string>) =>
+      anthropic({
+        status: 429,
+        headers: { "anthropic-ratelimit-unified-status": "rejected", ...headers },
+      });
+
+    expect(limited({})).toMatchObject({ accountsExhausted: Option.none() });
+    expect(limited({ "x-reintersect-exhausted-accounts": "1" })).toMatchObject({
+      accountsExhausted: Option.none(),
     });
   });
 
@@ -210,9 +307,28 @@ describe("Codex failures", () => {
     expect(cause).toMatchObject({
       _tag: "AIProviderUsageLimitReachedCause",
       window: "five-hour",
+      scope: "account",
       resetsAt: Option.some(NOW_SECONDS + 900),
       promoMessage: Option.some("Upgrade for more"),
     });
+  });
+
+  it("counts the ChatGPT accounts the transport exhausted before giving up", () => {
+    const limited = (exhausted: string) =>
+      codex({
+        status: 429,
+        headers: {
+          "x-codex-rate-limit-reached-type": "usage_limit_reached",
+          "x-reintersect-exhausted-accounts": exhausted,
+        },
+      });
+
+    expect(limited("2")).toMatchObject({
+      _tag: "AIProviderUsageLimitReachedCause",
+      accountsExhausted: Option.some(2),
+    });
+    expect(limited("1")).toMatchObject({ accountsExhausted: Option.none() });
+    expect(limited("many")).toMatchObject({ accountsExhausted: Option.none() });
   });
 
   it("reads depleted credits as billing rather than a usage limit", () => {

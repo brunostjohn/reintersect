@@ -25,8 +25,12 @@ decisions and their homes.
   only after the member sends (the owner's row is created with the conversation), ordered by that
   member's `lastParticipatedAt`.
 - Generations run on the credentials of the member who triggered them (`ThirdPartyModelAuth` is
-  per-user), so a grantee spends their own quota, never the owner's. The same member's composio
-  personal session and integration refresh ride the run; the workspace session stays org-scoped.
+  per-user), so a grantee spends their own quota, never the owner's. A member may link several
+  Claude or ChatGPT accounts; a turn is spread and failed over among the triggering member's own
+  accounts only, never onto another member's, because the router lists accounts by that member's
+  user id (see [Model account routing](/packages/effect#model-account-routing)). The same member's
+  composio personal session and integration refresh ride the run; the workspace session stays
+  org-scoped.
   `generationRequestedById` records who owns the in-flight run and `lastRespondedById` who
   triggered the last completed response (dot colors and composer gating read them).
 
@@ -287,10 +291,11 @@ turn's `prepareStep` claims and injects between tool calls. Rules that must surv
 
 `IntegrationConnection` is per-member per-provider (`@@unique([memberId, provider])`) because a
 GitHub or Linear identity is workspace-scoped work identity; `ThirdPartyModelAuth` is per-user
-because a Claude or ChatGPT subscription follows the human across workspaces. The one-account-per-
-provider limit is deliberate for now; relaxing it later is dropping a unique constraint. The token
-tables for both are excluded from the generated Zero schema (`excludeTables` in
-`packages/database/prisma/schema.prisma`), so a query can never relate its way to a stored token , 
+because a Claude or ChatGPT subscription follows the human across workspaces. A user may link
+several accounts per provider (unique on `userId`, `provider`, `providerAccountId`), and routing
+between them never leaves that user's rows. The token tables for both are excluded from the
+generated Zero schema (`excludeTables` in `packages/database/prisma/schema.prisma`), so a query
+can never relate its way to a stored token , 
 any attempt fails to typecheck.
 
 ## Related docs

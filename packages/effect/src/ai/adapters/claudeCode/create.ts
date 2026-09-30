@@ -1,35 +1,50 @@
 import type { FetchFunction } from "@ai-sdk/provider-utils";
-import type { CreateClaudeCodeOptions } from "#ai/adapters/claudeCode/types";
+import type {
+  ClaudeCodeSendWithAccount,
+  CreateClaudeCodeOptions,
+} from "#ai/adapters/claudeCode/types";
 import { createAnthropic } from "@ai-sdk/anthropic";
-import { Effect, Runtime } from "effect";
-import { ANTHROPIC_BASE_URL } from "#ai/adapters/claudeCode/constants";
+import { createId } from "@paralleldrive/cuid2";
+import { Array, Cause, Effect, Option } from "effect";
+import {
+  ANTHROPIC_BASE_URL,
+  CLAUDE_CODE_PLACEHOLDER_TOKEN,
+} from "#ai/adapters/claudeCode/constants";
 import { createClaudeCodeFetch } from "#ai/adapters/claudeCode/fetch";
 import { getSessionId } from "#ai/adapters/claudeCode/sessionId";
+import { runAtFetchBoundary } from "#ai/adapters/fetchBoundary";
+import { sendWithFailover } from "#ai/adapters/sendWithFailover";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 
 export const createClaudeCode = Effect.fn("createClaudeCode")(function* (
   userId: string,
-  { runtime, timeouts }: CreateClaudeCodeOptions,
+  { runtime, timeouts, affinityKey }: CreateClaudeCodeOptions,
 ) {
   const umc = yield* UserModelCredentialsProvider;
-  const credentialsRuntime = yield* Effect.runtime();
+  const credentialsRuntime = yield* Effect.runtime<UserModelCredentialsProvider>();
 
-  const account = yield* umc
-    .getCredentials({ userId, credentialsType: "AnthropicClaudeCode" })
-    .pipe(Effect.flatten);
+  yield* umc
+    .listAccounts({ userId, credentialsType: "AnthropicClaudeCode" })
+    .pipe(
+      Effect.filterOrFail(Array.isNonEmptyReadonlyArray, () => new Cause.NoSuchElementException()),
+    );
 
-  const resolveRequestContext = async () => {
-    const current = await umc
-      .getCredentials({ userId, credentialsType: "AnthropicClaudeCode" })
-      .pipe(Effect.flatten, Runtime.runPromise(credentialsRuntime));
-    const sessionId = await getSessionId(current.id).pipe(Runtime.runPromise(runtime));
-
-    return { account: current, sessionId };
-  };
+  const affinity = Option.some(affinityKey ?? `adapter:${createId()}`);
+  const sendWithAccount: ClaudeCodeSendWithAccount = ({ send, ...request }) =>
+    sendWithFailover({
+      ...request,
+      provider: "AnthropicClaudeCode",
+      userId,
+      affinityKey: affinity,
+      send: (account) =>
+        runAtFetchBoundary(runtime)(getSessionId(account.id)).then((sessionId) =>
+          send({ account, sessionId }),
+        ),
+    }).pipe(runAtFetchBoundary(credentialsRuntime));
 
   return createAnthropic({
-    authToken: account.accessToken,
+    authToken: CLAUDE_CODE_PLACEHOLDER_TOKEN,
     baseURL: ANTHROPIC_BASE_URL,
-    fetch: createClaudeCodeFetch({ resolveRequestContext, timeouts }) as FetchFunction,
+    fetch: createClaudeCodeFetch({ sendWithAccount, timeouts }) as FetchFunction,
   });
 });

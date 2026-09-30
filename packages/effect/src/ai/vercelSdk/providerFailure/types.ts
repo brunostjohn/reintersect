@@ -3,8 +3,10 @@ import { Array, Option, pipe, Record } from "effect";
 
 export const UNIFIED_RESET_CAP_MILLIS = 21_600_000;
 
+const MIN_EXHAUSTED_ACCOUNTS = 2;
+
 const SAFE_HEADER_PATTERN =
-  /^(retry-after|request-id|x-request-id|cf-ray|date|anthropic-ratelimit-|x-codex-|x-ratelimit-)/;
+  /^(retry-after|request-id|x-request-id|cf-ray|date|anthropic-ratelimit-|x-codex-|x-ratelimit-|x-reintersect-)/;
 
 export interface ProviderFailure {
   readonly status: Option.Option<number>;
@@ -47,6 +49,11 @@ export const header = (failure: ProviderFailure, name: string) =>
 
 export const numericHeader = (failure: ProviderFailure, name: string) =>
   header(failure, name).pipe(Option.map(Number), Option.filter(Number.isFinite));
+
+export const exhaustedAccounts = (failure: ProviderFailure) =>
+  numericHeader(failure, "x-reintersect-exhausted-accounts").pipe(
+    Option.filter((count) => count >= MIN_EXHAUSTED_ACCOUNTS),
+  );
 
 export const retryAfterMillis = (failure: ProviderFailure) =>
   header(failure, "retry-after").pipe(

@@ -9,6 +9,7 @@ export const CODEX_CLIENT_VERSION = "0.159.0";
 export const REFRESH_MARGIN_MS = 15 * 60 * 1000;
 
 export const ORIGINATOR = "codex_cli_rs";
+export const CODEX_USER_AGENT = `${ORIGINATOR}/${CODEX_CLIENT_VERSION}`;
 
 export const DEVICE_API_BASE = `${ISSUER}/api/accounts`;
 export const DEVICE_VERIFICATION_URL = `${ISSUER}/codex/device`;

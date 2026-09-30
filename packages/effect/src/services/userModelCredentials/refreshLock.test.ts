@@ -3,9 +3,7 @@ import { Duration, Effect, Fiber, Ref } from "effect";
 import { isRefreshContended, withRefreshLock } from "#services/userModelCredentials/refreshLock";
 import { RedisTestLayer } from "#testFixtures/redis";
 
-const USER_ID = "usr_01JQZX9K2M4N6P8R";
-
-const LOCK = { provider: "OpenAICodex", userId: USER_ID } as const;
+const LOCK = { accountId: "mca_01JQZX9K2M4N6P8R" } as const;
 
 describe("withRefreshLock", () => {
   it.live("serialises concurrent refreshes of the same connection", () =>
@@ -38,7 +36,7 @@ describe("withRefreshLock", () => {
     }).pipe(Effect.provide(RedisTestLayer)),
   );
 
-  it.live("lets a different user refresh at the same time", () =>
+  it.live("lets two accounts of one user refresh at the same time", () =>
     Effect.gen(function* () {
       const concurrent = yield* Ref.make(0);
       const peak = yield* Ref.make(0);
@@ -57,49 +55,8 @@ describe("withRefreshLock", () => {
 
       yield* Effect.all(
         [
-          withRefreshLock(
-            { provider: "OpenAICodex", userId: "usr_first" },
-            criticalSection(first, second),
-          ),
-          withRefreshLock(
-            { provider: "OpenAICodex", userId: "usr_second" },
-            criticalSection(second, first),
-          ),
-        ],
-        { concurrency: "unbounded" },
-      );
-
-      expect(yield* Ref.get(peak)).toBe(2);
-    }).pipe(Effect.provide(RedisTestLayer)),
-  );
-
-  it.live("separates the two providers for one user", () =>
-    Effect.gen(function* () {
-      const concurrent = yield* Ref.make(0);
-      const peak = yield* Ref.make(0);
-      const first = yield* Effect.makeLatch();
-      const second = yield* Effect.makeLatch();
-
-      const criticalSection = (mine: Effect.Latch, other: Effect.Latch) =>
-        Effect.gen(function* () {
-          const entered = yield* Ref.updateAndGet(concurrent, (count) => count + 1);
-
-          yield* Ref.update(peak, (highest) => Math.max(highest, entered));
-          yield* mine.open;
-          yield* other.await.pipe(Effect.timeout("10 seconds"));
-          yield* Ref.update(concurrent, (count) => count - 1);
-        });
-
-      yield* Effect.all(
-        [
-          withRefreshLock(
-            { provider: "OpenAICodex", userId: USER_ID },
-            criticalSection(first, second),
-          ),
-          withRefreshLock(
-            { provider: "AnthropicClaudeCode", userId: USER_ID },
-            criticalSection(second, first),
-          ),
+          withRefreshLock({ accountId: "mca_first" }, criticalSection(first, second)),
+          withRefreshLock({ accountId: "mca_second" }, criticalSection(second, first)),
         ],
         { concurrency: "unbounded" },
       );

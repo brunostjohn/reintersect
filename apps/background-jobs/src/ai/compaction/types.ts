@@ -16,6 +16,7 @@ export interface LiveCompactionRequest {
 }
 
 export interface DetachedCompactionRequest {
+  readonly conversationId: string;
   readonly modelProvider: ModelProvider;
   readonly model: ModelDetails;
   readonly userId: string;

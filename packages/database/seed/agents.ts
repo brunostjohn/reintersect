@@ -301,11 +301,12 @@ const FIXTURE_MODEL_AUTH_ROWS = [
 const seedFixtureModelAuth = async (db: PrismaClient) => {
   for (const { id, userId } of FIXTURE_MODEL_AUTH_ROWS) {
     await db.thirdPartyModelAuth.upsert({
-      where: { userId_provider: { userId, provider: "AnthropicClaudeCode" } },
+      where: { id },
       create: {
         id,
         userId,
         provider: "AnthropicClaudeCode",
+        providerAccountId: "fixture@reintersect.dev",
         accountEmail: "fixture@reintersect.dev",
       },
       update: { refreshFailedAt: null },

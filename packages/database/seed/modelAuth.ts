@@ -101,12 +101,15 @@ export const seedLocalModelAuth = async (db: PrismaClient, options?: SeedLocalMo
 
   for (const { id: userId } of users) {
     for (const row of rows) {
+      const id = `local-model-auth-${row.provider}-${userId}`;
+
       await db.thirdPartyModelAuth.upsert({
-        where: { userId_provider: { userId, provider: row.provider } },
+        where: { id },
         create: {
-          id: `local-model-auth-${row.provider}-${userId}`,
+          id,
           userId,
           provider: row.provider,
+          providerAccountId: row.specifics.accountId ?? `local-${row.provider}`,
           accountEmail: row.accountEmail,
           tokenExpiresAt: row.tokenExpiresAt,
           refreshFailedAt: null,

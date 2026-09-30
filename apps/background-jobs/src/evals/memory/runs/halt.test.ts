@@ -23,9 +23,11 @@ const usageLimitError = () =>
     cause: new AIProviderUsageLimitReachedCause({
       provider: ModelProvider.AnthropicClaudeCode,
       window: "five-hour",
+      scope: "account",
       planType: Option.some("max"),
       resetsAt: Option.some(RESETS_AT_MS),
       promoMessage: Option.none(),
+      accountsExhausted: Option.none(),
       originalError: Option.none(),
       message: "the five-hour window is exhausted",
     }),

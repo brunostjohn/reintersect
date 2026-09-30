@@ -1,9 +1,10 @@
 import type {
   ClaudeCodeFetch,
-  ClaudeCodeRequestContextResolver,
+  ClaudeCodeRequestContext,
+  ClaudeCodeSendWithAccount,
   ClaudeCodeTimeouts,
 } from "#ai/adapters/claudeCode/types";
-import { Duration } from "effect";
+import { Duration, Option, Predicate } from "effect";
 import { patchClaudeCodeCch } from "#ai/adapters/claudeCode/checksum";
 import { applyCloaking } from "#ai/adapters/claudeCode/cloaking";
 import {
@@ -18,7 +19,7 @@ import { isJsonObject } from "#ai/adapters/claudeCode/utils";
 
 export interface ClaudeCodeFetchOptions {
   fetchImplementation?: ClaudeCodeFetch;
-  resolveRequestContext: ClaudeCodeRequestContextResolver;
+  sendWithAccount: ClaudeCodeSendWithAccount;
   timeouts?: ClaudeCodeTimeouts;
 }
 
@@ -33,10 +34,13 @@ const readMessagesBody = async (request: Request) => {
   return parsed;
 };
 
+const accountHeaders = (request: Request, { account, sessionId }: ClaudeCodeRequestContext) =>
+  buildHeaders({ accessToken: account.accessToken, headers: request.headers, sessionId });
+
 export const createClaudeCodeFetch =
   ({
     fetchImplementation = globalThis.fetch,
-    resolveRequestContext,
+    sendWithAccount,
     timeouts = {},
   }: ClaudeCodeFetchOptions) =>
   async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -47,15 +51,15 @@ export const createClaudeCodeFetch =
       throw new Error("Claude Code OAuth credentials must not be sent to a non-Anthropic origin");
     }
 
-    const { account, sessionId } = await resolveRequestContext();
-    const headers = buildHeaders({
-      accessToken: account.accessToken,
-      headers: request.headers,
-      sessionId,
-    });
-
     if (request.method !== "POST" || url.pathname !== ANTHROPIC_MESSAGES_PATH) {
-      return fetchImplementation(new Request(request, { headers }));
+      return sendWithAccount({
+        url: request.url,
+        modelId: Option.none(),
+        failover: false,
+        signal: request.signal,
+        send: (context) =>
+          fetchImplementation(new Request(request, { headers: accountHeaders(request, context) })),
+      });
     }
 
     const body = await readMessagesBody(request);
@@ -64,13 +68,29 @@ export const createClaudeCodeFetch =
         ? (timeouts.streamMessages ?? STREAM_TIMEOUT)
         : (timeouts.messages ?? MESSAGES_TIMEOUT);
 
-    const outgoingBody = patchClaudeCodeCch(
-      JSON.stringify(applyCloaking({ account, body: applyThinkingDisplay(body), sessionId })),
-    );
-    const signal = AbortSignal.any([
-      request.signal,
-      AbortSignal.timeout(Duration.toMillis(timeout)),
-    ]);
-
-    return fetchImplementation(new Request(request, { body: outgoingBody, headers, signal }));
+    return sendWithAccount({
+      url: request.url,
+      modelId: Option.liftPredicate(body.model, Predicate.isString),
+      failover: true,
+      signal: request.signal,
+      send: (context) =>
+        fetchImplementation(
+          new Request(request, {
+            body: patchClaudeCodeCch(
+              JSON.stringify(
+                applyCloaking({
+                  account: context.account,
+                  body: applyThinkingDisplay(body),
+                  sessionId: context.sessionId,
+                }),
+              ),
+            ),
+            headers: accountHeaders(request, context),
+            signal: AbortSignal.any([
+              request.signal,
+              AbortSignal.timeout(Duration.toMillis(timeout)),
+            ]),
+          }),
+        ),
+    });
   };

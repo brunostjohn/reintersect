@@ -1,10 +1,12 @@
 import type {
   AnthropicClaudeCodeAuth,
+  ModelAccountKind,
   ModelProvider,
   OpenAICodexAuth,
 } from "@reintersect/database";
-import type { PKCE } from "#schema/index";
+import type { Option } from "effect";
 import type { AuthorizationGrant } from "#schema/authorizationGrant";
+import type { PKCE } from "#schema/index";
 import type { SetupFlow, SetupFlowKind } from "#schema/modelSetupFlow";
 
 export type AllModelAuthTypes = {
@@ -110,4 +112,85 @@ export interface PollDeviceAuthOptions<MP extends OnlyOauthModelProvider<keyof A
 export interface GetCredentialsOptions<MP extends ModelProvider> {
   userId: string;
   credentialsType: MP;
+  accountId: string;
+}
+
+export interface ListAccountsOptions<MP extends ModelProvider> {
+  userId: string;
+  credentialsType: MP;
+}
+
+export interface UsageWindow {
+  readonly usedPercent: number;
+  readonly resetsAt: Option.Option<Date>;
+}
+
+export interface ScopedUsage {
+  readonly family: string;
+  readonly label: string;
+  readonly usedPercent: number;
+  readonly resetsAt: Option.Option<Date>;
+}
+
+export interface UsageSnapshot {
+  readonly session: Option.Option<UsageWindow>;
+  readonly weekly: Option.Option<UsageWindow>;
+  readonly scoped: readonly ScopedUsage[];
+  readonly usingExtraUsage: boolean;
+  readonly planType: Option.Option<string>;
+}
+
+export interface AccountScopedLimit {
+  readonly family: string;
+  readonly label: string;
+  readonly usedPercent: Option.Option<number>;
+  readonly resetsAt: Option.Option<Date>;
+  readonly limitedUntil: Option.Option<Date>;
+}
+
+export interface ModelAccount {
+  readonly id: string;
+  readonly provider: ModelProvider;
+  readonly createdAt: Date;
+  readonly refreshFailedAt: Option.Option<Date>;
+  readonly limitedUntil: Option.Option<Date>;
+  readonly session: Option.Option<UsageWindow>;
+  readonly weekly: Option.Option<UsageWindow>;
+  readonly usingExtraUsage: boolean;
+  readonly usageObservedAt: Option.Option<Date>;
+  readonly kind: Option.Option<ModelAccountKind>;
+  readonly scoped: readonly AccountScopedLimit[];
+}
+
+export interface AccountIdentity {
+  readonly organizationId: Option.Option<string>;
+  readonly organizationName: Option.Option<string>;
+  readonly kind: Option.Option<ModelAccountKind>;
+  readonly planType: Option.Option<string>;
+  readonly planName: Option.Option<string>;
+}
+
+export interface FetchAccountUsageOptions<MP extends ModelProvider> {
+  userId: string;
+  credentialsType: MP;
+  accountId: string;
+}
+
+export interface RecordUsageOptions {
+  readonly userId: string;
+  readonly accountId: string;
+  readonly usage: UsageSnapshot;
+  readonly clearsLimit: boolean;
+}
+
+export interface MarkLimitedOptions {
+  readonly userId: string;
+  readonly accountId: string;
+  readonly until: Date;
+  readonly family: Option.Option<string>;
+}
+
+export interface MarkRevokedOptions {
+  readonly userId: string;
+  readonly accountId: string;
 }

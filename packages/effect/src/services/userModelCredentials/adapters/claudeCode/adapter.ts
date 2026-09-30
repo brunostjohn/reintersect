@@ -16,6 +16,8 @@ import {
   SCOPE,
   TOKEN_URL,
 } from "#services/userModelCredentials/adapters/claudeCode/constants";
+import { fetchClaudeCodeIdentity } from "#services/userModelCredentials/adapters/claudeCode/identity";
+import { fetchClaudeCodeUsage } from "#services/userModelCredentials/adapters/claudeCode/usage";
 import {
   validateAuthorizationGrant,
   wrapRequestEffectErrors,
@@ -212,4 +214,6 @@ export const ClaudeCodeAdapter = {
       ),
     );
   }),
+  fetchUsage: fetchClaudeCodeUsage,
+  fetchIdentity: fetchClaudeCodeIdentity,
 } satisfies UserModelCredentialsAdapter<"AnthropicClaudeCode">;

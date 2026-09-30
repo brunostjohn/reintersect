@@ -1646,18 +1646,18 @@ describe("[zero.server] ai.steerGeneration attachments", () => {
 
 describe("[zero.server] ai.disconnectProvider", () => {
   it.effect(
-    "deletes the provider row and drops the cached model list",
+    "deletes the account row and drops the cached model list",
     Effect.fn(function* () {
       const db = yield* PrismaService;
       const kv = yield* KeyValueStore.KeyValueStore;
 
-      yield* db.thirdPartyModelAuth.create({
-        data: { userId: BRUNO_USER_ID, provider: "OpenAICodex" },
+      const { id } = yield* db.thirdPartyModelAuth.create({
+        data: { userId: BRUNO_USER_ID, provider: "OpenAICodex", providerAccountId: createId() },
       });
       yield* kv.set(MODELS_CACHE_KEY, "[]");
 
       const result = yield* runMutator(aiServerMutators.disconnectProvider, {
-        args: { provider: "OpenAICodex" },
+        args: { id },
         ctx: brunoContext,
       }).pipe(Effect.exit);
 
@@ -1669,6 +1669,77 @@ describe("[zero.server] ai.disconnectProvider", () => {
 
       expect(remaining).toBeNull();
       expect(yield* kv.has(MODELS_CACHE_KEY)).toBe(false);
+    }, withDisconnectDeps),
+  );
+
+  it.effect(
+    "deletes only the targeted account and reports the provider's remaining accounts",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
+
+      const target = yield* db.thirdPartyModelAuth.create({
+        data: { userId: BRUNO_USER_ID, provider: "OpenAICodex", providerAccountId: createId() },
+      });
+      const sibling = yield* db.thirdPartyModelAuth.create({
+        data: { userId: BRUNO_USER_ID, provider: "OpenAICodex", providerAccountId: createId() },
+      });
+      const otherProvider = yield* db.thirdPartyModelAuth.create({
+        data: {
+          userId: BRUNO_USER_ID,
+          provider: "AnthropicClaudeCode",
+          providerAccountId: createId(),
+        },
+      });
+
+      const result = yield* runMutator(aiServerMutators.disconnectProvider, {
+        args: { id: target.id },
+        ctx: brunoContext,
+      }).pipe(Effect.exit);
+
+      expect(result).toStrictEqual(Exit.succeed(undefined));
+
+      const codexRows = yield* db.thirdPartyModelAuth.findMany({
+        where: { userId: BRUNO_USER_ID, provider: "OpenAICodex" },
+        select: { id: true },
+      });
+      const keptOtherProvider = yield* db.thirdPartyModelAuth.findUnique({
+        where: { id: otherProvider.id },
+      });
+      const events = yield* posthog.getCapturedEvents;
+      const disconnected = events.filter(({ event }) => event === "model_provider_disconnected");
+
+      expect(codexRows).toStrictEqual([{ id: sibling.id }]);
+      expect(keptOtherProvider).not.toBeNull();
+      expect(disconnected).toHaveLength(1);
+      expect(disconnected[0]).toMatchObject({
+        distinctId: BRUNO_USER_ID,
+        properties: { model_provider: "OpenAICodex", remaining_accounts: 1 },
+      });
+    }, withDisconnectDeps),
+  );
+
+  it.effect(
+    "leaves another user's account in place",
+    Effect.fn(function* () {
+      const db = yield* PrismaService;
+      const posthog = yield* PosthogTest;
+
+      const foreign = yield* db.thirdPartyModelAuth.create({
+        data: { userId: FABIA_USER_ID, provider: "OpenAICodex", providerAccountId: createId() },
+      });
+
+      const result = yield* runMutator(aiServerMutators.disconnectProvider, {
+        args: { id: foreign.id },
+        ctx: brunoContext,
+      }).pipe(Effect.exit);
+
+      const kept = yield* db.thirdPartyModelAuth.findUnique({ where: { id: foreign.id } });
+      const events = yield* posthog.getCapturedEvents;
+
+      expect(Exit.isFailure(result)).toBe(true);
+      expect(kept?.userId).toBe(FABIA_USER_ID);
+      expect(events.filter(({ event }) => event === "model_provider_disconnected")).toHaveLength(0);
     }, withDisconnectDeps),
   );
 });

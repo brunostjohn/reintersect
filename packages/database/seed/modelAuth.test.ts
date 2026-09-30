@@ -43,7 +43,7 @@ const NEITHER: LocalModelCredentials = {
 };
 
 interface RecordedUpsert {
-  readonly where: { userId_provider: { userId: string; provider: string } };
+  readonly where: { id: string };
   readonly create: { id: string } & Record<string, unknown>;
   readonly update: Record<string, unknown>;
 }
@@ -142,11 +142,12 @@ describe("seedLocalModelAuth", () => {
 
     expect(upserts).toStrictEqual([
       {
-        where: { userId_provider: { userId: "user-a", provider: "AnthropicClaudeCode" } },
+        where: { id: "local-model-auth-AnthropicClaudeCode-user-a" },
         create: {
           id: "local-model-auth-AnthropicClaudeCode-user-a",
           userId: "user-a",
           provider: "AnthropicClaudeCode",
+          providerAccountId: "local-AnthropicClaudeCode",
           accountEmail: null,
           tokenExpiresAt: EXPIRES_AT,
           refreshFailedAt: null,
@@ -162,11 +163,12 @@ describe("seedLocalModelAuth", () => {
         },
       },
       {
-        where: { userId_provider: { userId: "user-a", provider: "OpenAICodex" } },
+        where: { id: "local-model-auth-OpenAICodex-user-a" },
         create: {
           id: "local-model-auth-OpenAICodex-user-a",
           userId: "user-a",
           provider: "OpenAICodex",
+          providerAccountId: "acct-local",
           accountEmail: "local@example.test",
           tokenExpiresAt: EXPIRES_AT,
           refreshFailedAt: null,

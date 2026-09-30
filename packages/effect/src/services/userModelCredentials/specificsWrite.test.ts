@@ -35,7 +35,7 @@ afterAll(() => db.$disconnect());
 
 const rejectedByValidation = (data: Prisma.ThirdPartyModelAuthUpdateInput) =>
   db.thirdPartyModelAuth
-    .update({ where: { userId_provider: { userId: "u", provider: "OpenAICodex" } }, data })
+    .update({ where: { id: "auth", userId: "u" }, data })
     .then(() => false)
     .catch((error: Error) => error.constructor.name === "PrismaClientValidationError");
 

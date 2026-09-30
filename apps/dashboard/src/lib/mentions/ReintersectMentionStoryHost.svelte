@@ -16,10 +16,20 @@
 
   const CONNECTED_AT = Date.now() - 3 * 24 * 60 * 60 * 1000;
   const PROVIDER = {
+    id: "model-auth-maya",
     provider: "AnthropicClaudeCode",
+    providerAccountId: "maya@example.com",
     accountEmail: "maya@example.com",
     createdAt: CONNECTED_AT,
     refreshFailedAt: null,
+    planType: null,
+    sessionUsedPercent: null,
+    sessionResetsAt: null,
+    weeklyUsedPercent: null,
+    weeklyResetsAt: null,
+    usingExtraUsage: false,
+    usageObservedAt: null,
+    limitedUntil: null,
   };
   const PEOPLE: MentionSuggestionItem[] = [
     { id: "member-maya", type: "person", text: "Maya Okafor", subtitle: "Design systems" },

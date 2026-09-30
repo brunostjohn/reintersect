@@ -63,9 +63,18 @@ const subscriptionRoute = Effect.fn("evals.memory.campaign.sweep.subscriptionRou
   const umc = yield* UserModelCredentialsProvider;
   const services = yield* Effect.context<MemorySubscriptionServices>();
 
-  const credentials = yield* umc.getCredentials({
+  const accounts = yield* umc.listAccounts({
     userId: LOCAL_EVAL_USER_ID,
     credentialsType: config.provider,
+  });
+  const credentials = yield* Option.match(Array.head(accounts), {
+    onNone: () => Effect.succeedNone,
+    onSome: (account) =>
+      umc.getCredentials({
+        userId: LOCAL_EVAL_USER_ID,
+        credentialsType: config.provider,
+        accountId: account.id,
+      }),
   });
 
   if (Option.isNone(credentials)) {

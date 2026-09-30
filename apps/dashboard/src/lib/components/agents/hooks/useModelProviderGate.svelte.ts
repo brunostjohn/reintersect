@@ -1,5 +1,6 @@
 import type { ModelProvider } from "@reintersect/database";
 import { queries } from "@reintersect/zero";
+import { Array } from "effect";
 import { agentDevtoolsSeam } from "$lib/components/agents/devtools";
 import {
   type ConnectedProviderRecord,
@@ -25,10 +26,14 @@ export class ModelProviderGateState {
 
   readonly #rows = $derived((this.#query.current ?? []) as readonly ConnectedProviderRecord[]);
 
-  readonly #stale = $derived(this.#rows.filter(needsReconnect));
+  readonly #connected = $derived(Array.dedupe(this.#rows.map(({ provider }) => provider)));
 
   readonly #usable = $derived(
-    this.#rows.filter((row) => !needsReconnect(row)).map(({ provider }) => provider),
+    Array.dedupe(this.#rows.filter((row) => !needsReconnect(row)).map(({ provider }) => provider)),
+  );
+
+  readonly #stale = $derived(
+    this.#connected.filter((provider) => !this.#usable.includes(provider)),
   );
 
   readonly #block = $derived.by(() => {
@@ -39,7 +44,7 @@ export class ModelProviderGateState {
     if (this.#query.error || this.#query.loading) return undefined;
     if (this.#query.notFound) return "none" as const;
 
-    if (this.#rows.length > 0 && this.#stale.length === this.#rows.length) {
+    if (this.#connected.length > 0 && this.#stale.length === this.#connected.length) {
       return "stale" as const;
     }
 
@@ -65,11 +70,11 @@ export class ModelProviderGateState {
   }
 
   get connectedProviders(): readonly ModelProvider[] {
-    return this.#rows.map(({ provider }) => provider);
+    return this.#connected;
   }
 
   get staleProviders(): readonly ModelProvider[] {
-    return this.#stale.map(({ provider }) => provider);
+    return this.#stale;
   }
 }
 

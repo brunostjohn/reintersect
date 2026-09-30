@@ -75,11 +75,13 @@ describe("makeLocalUserModelCredentials", () => {
       const claude = yield* provider.getCredentials({
         userId: "local-eval",
         credentialsType: "AnthropicClaudeCode",
+        accountId: "local:AnthropicClaudeCode",
       });
 
       const openai = yield* provider.getCredentials({
         userId: "someone-else",
         credentialsType: "OpenAICodex",
+        accountId: "local:OpenAICodex",
       });
 
       expect(Option.getOrThrow(claude)).toMatchObject({
@@ -110,6 +112,7 @@ describe("makeLocalUserModelCredentials", () => {
       const claude = yield* provider.getCredentials({
         userId: "local-eval",
         credentialsType: "AnthropicClaudeCode",
+        accountId: "local:AnthropicClaudeCode",
       });
 
       expect(Option.isNone(claude)).toBe(true);
@@ -142,6 +145,7 @@ describe("makeLocalUserModelCredentials", () => {
         return yield* provider.getCredentials({
           userId: "local-eval",
           credentialsType: "OpenAICodex",
+          accountId: "local:OpenAICodex",
         });
       }).pipe(Effect.provide(layer));
 
@@ -160,6 +164,7 @@ describe("makeLocalUserModelCredentials", () => {
         return yield* provider.getCredentials({
           userId: "local-eval",
           credentialsType: "AnthropicClaudeCode",
+          accountId: "local:AnthropicClaudeCode",
         });
       }).pipe(
         Effect.provide(
@@ -205,6 +210,111 @@ describe("makeLocalUserModelCredentials", () => {
       expect(listed.second).toStrictEqual(listed.first);
       expect(yield* Ref.get(calls)).toHaveLength(1);
     }),
+  );
+});
+
+describe("local model accounts", () => {
+  const localLayer = (read: LocalModelCredentials) =>
+    makeLocalUserModelCredentials({ read: () => Promise.resolve(read) }).layer.pipe(
+      Layer.provide(FetchHttpClient.layer),
+    );
+
+  it.effect("lists the machine credentials as one account per provider", () =>
+    Effect.gen(function* () {
+      const provider = yield* UserModelCredentialsProvider;
+
+      const accounts = yield* provider.listAccounts({
+        userId: "local-eval",
+        credentialsType: "AnthropicClaudeCode",
+      });
+
+      expect(accounts).toStrictEqual([
+        {
+          id: "local:AnthropicClaudeCode",
+          provider: "AnthropicClaudeCode",
+          createdAt: new Date(0),
+          refreshFailedAt: Option.none(),
+          limitedUntil: Option.none(),
+          session: Option.none(),
+          weekly: Option.none(),
+          usingExtraUsage: false,
+          usageObservedAt: Option.none(),
+          kind: Option.none(),
+          scoped: [],
+        },
+      ]);
+    }).pipe(Effect.provide(localLayer(credentials(FAR_FUTURE)))),
+  );
+
+  it.effect("lists no account when the machine has no credentials for the provider", () =>
+    Effect.gen(function* () {
+      const provider = yield* UserModelCredentialsProvider;
+
+      const accounts = yield* provider.listAccounts({
+        userId: "local-eval",
+        credentialsType: "OpenAICodex",
+      });
+
+      expect(accounts).toStrictEqual([]);
+    }).pipe(Effect.provide(localLayer(EMPTY))),
+  );
+
+  it.effect("serves the machine credentials whatever account is asked for", () =>
+    Effect.gen(function* () {
+      const provider = yield* UserModelCredentialsProvider;
+
+      const resolved = yield* provider.getCredentials({
+        userId: "local-eval",
+        credentialsType: "OpenAICodex",
+        accountId: "mca_somewhere_else",
+      });
+
+      expect(Option.getOrThrow(resolved).id).toBe("local:OpenAICodex");
+    }).pipe(Effect.provide(localLayer(credentials(FAR_FUTURE)))),
+  );
+
+  it.effect("accepts usage, limit and revocation marks without keeping them", () =>
+    Effect.gen(function* () {
+      const provider = yield* UserModelCredentialsProvider;
+      const account = { userId: "local-eval", accountId: "local:OpenAICodex" };
+
+      yield* provider.recordUsage({
+        ...account,
+        usage: {
+          session: Option.some({ usedPercent: 90, resetsAt: Option.none() }),
+          weekly: Option.none(),
+          scoped: [],
+          usingExtraUsage: false,
+          planType: Option.none(),
+        },
+        clearsLimit: true,
+      });
+      yield* provider.markLimited({ ...account, until: FAR_FUTURE, family: Option.none() });
+      yield* provider.markRevoked(account);
+
+      const [listed] = yield* provider.listAccounts({
+        userId: "local-eval",
+        credentialsType: "OpenAICodex",
+      });
+
+      expect(listed?.limitedUntil).toStrictEqual(Option.none());
+      expect(listed?.refreshFailedAt).toStrictEqual(Option.none());
+      expect(listed?.session).toStrictEqual(Option.none());
+    }).pipe(Effect.provide(localLayer(credentials(FAR_FUTURE)))),
+  );
+
+  it.effect("never refreshes the identity of the machine credentials", () =>
+    Effect.gen(function* () {
+      const provider = yield* UserModelCredentialsProvider;
+
+      const written = yield* provider.refreshAccountIdentity({
+        userId: "local-eval",
+        credentialsType: "AnthropicClaudeCode",
+        accountId: "local:AnthropicClaudeCode",
+      });
+
+      expect(written).toBe(false);
+    }).pipe(Effect.provide(localLayer(credentials(FAR_FUTURE)))),
   );
 });
 
@@ -268,11 +378,13 @@ describe("the local credential read", () => {
         yield* provider.getCredentials({
           userId: "local-eval",
           credentialsType: "AnthropicClaudeCode",
+          accountId: "local:AnthropicClaudeCode",
         });
 
         yield* provider.getCredentials({
           userId: "local-eval",
           credentialsType: "AnthropicClaudeCode",
+          accountId: "local:AnthropicClaudeCode",
         });
       }).pipe(Effect.provide(local.layer.pipe(Layer.provide(FetchHttpClient.layer))));
 
@@ -292,9 +404,14 @@ describe("the local credential read", () => {
         yield* provider.getCredentials({
           userId: "local-eval",
           credentialsType: "AnthropicClaudeCode",
+          accountId: "local:AnthropicClaudeCode",
         });
 
-        yield* provider.getCredentials({ userId: "local-eval", credentialsType: "OpenAICodex" });
+        yield* provider.getCredentials({
+          userId: "local-eval",
+          credentialsType: "OpenAICodex",
+          accountId: "local:OpenAICodex",
+        });
         yield* local.describe;
       }).pipe(Effect.provide(local.layer.pipe(Layer.provide(FetchHttpClient.layer))));
 

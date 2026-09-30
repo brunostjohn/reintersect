@@ -13,6 +13,20 @@ export const dbFailure = (error: unknown) =>
     }),
   });
 
+export const specificsEmail = <MP extends ModelProvider>(specifics: SpecificsWithoutDBAKeys<MP>) =>
+  Option.fromNullable(
+    "email" in specifics && typeof specifics.email === "string" ? specifics.email : null,
+  );
+
+export const specificsAccountId = <MP extends ModelProvider>(
+  specifics: SpecificsWithoutDBAKeys<MP>,
+) =>
+  Option.fromNullable(
+    "accountId" in specifics && typeof specifics.accountId === "string"
+      ? specifics.accountId
+      : null,
+  );
+
 const CODEX_SPECIFICS_SELECT = {
   accessToken: true,
   refreshToken: true,

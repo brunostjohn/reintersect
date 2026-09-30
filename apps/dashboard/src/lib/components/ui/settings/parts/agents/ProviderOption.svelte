@@ -31,7 +31,7 @@
   );
 </script>
 
-<DisconnectDialog bind:open={disconnectDialogOpen} provider={row.provider} />
+<DisconnectDialog bind:open={disconnectDialogOpen} id={row.id} provider={row.provider} />
 
 <ConnectProviderDialog provider={row.provider} bind:open={reconnectDialogOpen} />
 

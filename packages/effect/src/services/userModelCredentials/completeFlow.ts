@@ -1,23 +1,28 @@
 import type { ModelProvider } from "@reintersect/database";
 import type { AuthorizationGrant } from "#schema/authorizationGrant";
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/index";
-import type { DeviceAuthProgress, SpecificsWithoutDBAKeys } from "#types/modelAuth";
+import type {
+  AccountIdentity,
+  DeviceAuthProgress,
+  SpecificsWithoutDBAKeys,
+} from "#types/modelAuth";
 import { Clock, Effect, Option } from "effect";
 import {
   UserModelCredentialsAdapterDeviceCodeExpiredCause,
   UserModelCredentialsAdapterError,
+  type UserModelCredentialsProviderError,
 } from "#errors/index";
-import { persistCredentials } from "#services/userModelCredentials/persistCredentials";
+import {
+  findLegacyAccount,
+  persistCredentials,
+} from "#services/userModelCredentials/persistCredentials";
 import {
   clearSessions,
   readDeviceSession,
   readOauthSession,
 } from "#services/userModelCredentials/setupSession";
-
-const emailOf = <MP extends ModelProvider>(specifics: SpecificsWithoutDBAKeys<MP>) =>
-  Option.fromNullable(
-    "email" in specifics && typeof specifics.email === "string" ? specifics.email : null,
-  );
+import { refreshStoredIdentity } from "#services/userModelCredentials/storedCredentials";
+import { specificsEmail } from "#services/userModelCredentials/utils";
 
 export interface CompleteFlowOptions<MP extends ModelProvider> {
   readonly provider: MP;
@@ -30,6 +35,53 @@ export interface CompletePasteFlowOptions<MP extends ModelProvider>
   readonly grant: AuthorizationGrant;
 }
 
+interface PersistConnectionOptions<MP extends ModelProvider> extends CompleteFlowOptions<MP> {
+  readonly specifics: SpecificsWithoutDBAKeys<MP>;
+}
+
+const persistConnection = Effect.fn("UserModelCredentials.completeFlow.persistConnection")(
+  function* <MP extends ModelProvider>({
+    provider,
+    userId,
+    adapter,
+    specifics,
+  }: PersistConnectionOptions<MP>) {
+    const skipLegacy = (
+      error: UserModelCredentialsAdapterError | UserModelCredentialsProviderError,
+    ) =>
+      Effect.logWarning("Keeping a legacy model account whose organization is unknown", {
+        provider,
+        reason: error.cause._tag,
+      });
+
+    const identity = yield* adapter.fetchIdentity(specifics).pipe(
+      Effect.catchTag("UserModelCredentialsAdapterError", (error) =>
+        Effect.logWarning("Connecting a model account without its identity", {
+          provider,
+          reason: error.cause._tag,
+        }).pipe(Effect.as(Option.none<AccountIdentity>())),
+      ),
+    );
+    const legacy = yield* findLegacyAccount({ userId, provider, specifics, identity });
+
+    yield* Option.match(legacy, {
+      onNone: () => Effect.void,
+      onSome: (accountId) =>
+        refreshStoredIdentity({ userId, provider, accountId, adapter }).pipe(
+          Effect.asVoid,
+          Effect.catchTags({
+            UserModelCredentialsAdapterError: skipLegacy,
+            UserModelCredentialsProviderError: skipLegacy,
+          }),
+        ),
+    });
+
+    const { outcome } = yield* persistCredentials({ userId, provider, specifics, identity });
+
+    return outcome;
+  },
+);
+
 export const completePasteFlow = Effect.fn("UserModelCredentials.completeFlow.paste")(function* <
   MP extends ModelProvider,
 >({ provider, userId, adapter, grant }: CompletePasteFlowOptions<MP>) {
@@ -37,10 +89,10 @@ export const completePasteFlow = Effect.fn("UserModelCredentials.completeFlow.pa
 
   const specifics = yield* adapter.completeCallback(grant, verifier, state);
 
-  yield* persistCredentials({ userId, provider, specifics });
+  const outcome = yield* persistConnection({ provider, userId, adapter, specifics });
   yield* clearSessions({ provider, userId });
 
-  return { email: emailOf(specifics) };
+  return { email: specificsEmail(specifics), outcome };
 });
 
 const PENDING: DeviceAuthProgress = { _tag: "Pending" };
@@ -79,8 +131,12 @@ export const pollDeviceFlow = Effect.fn("UserModelCredentials.completeFlow.pollD
     result.codeVerifier,
   );
 
-  yield* persistCredentials({ userId, provider, specifics });
+  const outcome = yield* persistConnection({ provider, userId, adapter, specifics });
   yield* clearSessions({ provider, userId });
 
-  return { _tag: "Authorized", email: emailOf(specifics) } satisfies DeviceAuthProgress;
+  return {
+    _tag: "Authorized",
+    email: specificsEmail(specifics),
+    outcome,
+  } satisfies DeviceAuthProgress;
 });

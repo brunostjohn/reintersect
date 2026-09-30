@@ -68,7 +68,7 @@ beforeEach(() => {
   mocks.fetchQuery.mockReset().mockResolvedValue(undefined);
   mocks.begin.mockReset().mockResolvedValue({ flow: DEVICE_FLOW });
   mocks.client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-  mocks.poll.data = { _tag: "Authorized" };
+  mocks.poll.data = { _tag: "Authorized", email: { _tag: "None" }, outcome: "Added" };
   vi.stubGlobal("open", vi.fn());
 });
 
@@ -83,7 +83,7 @@ describe("ConnectSteps", () => {
 
     render(ConnectSteps, { provider: "OpenAICodex", onConnected });
 
-    await waitFor(() => expect(onConnected).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(onConnected).toHaveBeenCalledExactlyOnceWith("Added"));
 
     expect(mocks.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ["available-models", USER_ID],
@@ -120,6 +120,7 @@ describe("ConnectSteps", () => {
   });
 
   it("keeps auth connected and retries only model loading after a refresh failure", async () => {
+    mocks.poll.data = { _tag: "Authorized", email: { _tag: "None" }, outcome: "Updated" };
     mocks.fetchQuery.mockRejectedValueOnce(new Error("offline"));
     const onConnected = vi.fn();
     render(ConnectSteps, { provider: "OpenAICodex", onConnected });
@@ -127,7 +128,7 @@ describe("ConnectSteps", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Your provider is connected");
     expect(onConnected).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(onConnected).toHaveBeenCalledOnce());
+    await waitFor(() => expect(onConnected).toHaveBeenCalledExactlyOnceWith("Updated"));
     expect(mocks.fetchQuery).toHaveBeenCalledTimes(2);
     expect(mocks.begin).toHaveBeenCalledOnce();
   });

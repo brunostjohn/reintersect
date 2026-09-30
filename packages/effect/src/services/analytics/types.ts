@@ -1273,6 +1273,8 @@ export interface BackendAnalyticsEventProperties {
     model_provider: string;
     flow_kind: string;
     email_domain?: string;
+    is_additional_account: boolean;
+    account_count: number;
     $set_once?: {
       first_model_provider_connected_at: Date;
     };
@@ -1284,6 +1286,7 @@ export interface BackendAnalyticsEventProperties {
   };
   model_provider_disconnected: {
     model_provider: string;
+    remaining_accounts: number;
   };
   mcp_client_connected: {
     mcp_client_id: string;

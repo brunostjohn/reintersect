@@ -54,7 +54,7 @@
 >
   {#if connected && !connecting}
     <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
-      {#each rows as row, index (row.provider)}
+      {#each rows as row, index (row.id)}
         {#if index > 0}
           <div class="border-t border-border/70"></div>
         {/if}

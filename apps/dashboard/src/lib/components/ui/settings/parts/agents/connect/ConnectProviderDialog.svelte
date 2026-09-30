@@ -1,26 +1,42 @@
 <script lang="ts">
   import type { ModelProvider } from "@reintersect/database";
+  import type { ConnectOutcome } from "@reintersect/effect/schema";
   import { m } from "@reintersect/copy/messages";
   import { Button, ResponsiveDialog } from "@reintersect/ui";
   import ProviderIcon from "$lib/components/ui/settings/parts/agents/ProviderIcon.svelte";
   import { providerDisplayName } from "$lib/components/ui/settings/parts/agents/providerRow";
   import { useAgentNoun } from "$lib/preferences";
+  import AlreadyConnectedNotice from "./AlreadyConnectedNotice.svelte";
   import ConnectSteps from "./ConnectSteps.svelte";
 
   interface Props {
     provider?: ModelProvider;
     open: boolean;
+    intent?: "add" | "reconnect";
   }
 
-  let { provider, open = $bindable() }: Props = $props();
+  let { provider, open = $bindable(), intent = "add" }: Props = $props();
 
   const agentNoun = useAgentNoun();
   const providers = ["OpenAICodex", "AnthropicClaudeCode"] as const;
   let choice = $state<ModelProvider>();
+  let alreadyConnected = $state(false);
   const selected = $derived(provider ?? choice);
 
+  const handleConnected = (outcome: ConnectOutcome) => {
+    if (intent === "add" && outcome === "Updated") {
+      alreadyConnected = true;
+      return;
+    }
+
+    open = false;
+  };
+
   $effect(() => {
-    if (!open) choice = undefined;
+    if (open) return;
+
+    choice = undefined;
+    alreadyConnected = false;
   });
 </script>
 
@@ -51,9 +67,11 @@
       </div>
     </ResponsiveDialog.Header>
     <div class="max-md:px-4 max-md:pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-      {#if selected}
+      {#if selected && alreadyConnected}
+        <AlreadyConnectedNotice provider={selected} onDone={() => (open = false)} />
+      {:else if selected}
         {#key selected}
-          <ConnectSteps provider={selected} onConnected={() => (open = false)} />
+          <ConnectSteps provider={selected} onConnected={handleConnected} />
         {/key}
         {#if provider === undefined}
           <Button variant="ghost" class="mt-4" onclick={() => (choice = undefined)}>

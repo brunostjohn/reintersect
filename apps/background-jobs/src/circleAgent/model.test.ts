@@ -100,6 +100,29 @@ const modelLayer = ({ connected, models, stale, rows, settings = {} }: ModelLaye
                 ? Option.some({ id: `${credentialsType}-credentials` })
                 : Option.none(),
             ),
+      listAccounts: ({ credentialsType }: { readonly credentialsType: ModelProvider }) =>
+        Effect.succeed(
+          Array.contains(connected, credentialsType)
+            ? [
+                {
+                  id: `${credentialsType}-credentials`,
+                  provider: credentialsType,
+                  createdAt: new Date(0),
+                  refreshFailedAt: Option.none(),
+                  limitedUntil: Option.none(),
+                  session: Option.none(),
+                  weekly: Option.none(),
+                  usingExtraUsage: false,
+                  usageObservedAt: Option.none(),
+                },
+              ]
+            : [],
+        ),
+      recordUsage: () => Effect.void,
+      markLimited: () => Effect.void,
+      markRevoked: () => Effect.void,
+      fetchAccountUsage: () => Effect.succeed(Option.none()),
+      refreshAccountIdentity: () => Effect.succeed(false),
       listModels: (provider: ModelProvider) =>
         Effect.succeed(
           Array.filter(

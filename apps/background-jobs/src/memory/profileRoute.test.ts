@@ -89,12 +89,36 @@ const storedCredentials = (provider: ModelProvider, connected: ReadonlyArray<Mod
     ? Option.some({ id: `${provider}-credentials` })
     : Option.none<{ readonly id: string }>();
 
+const storedAccounts = (provider: ModelProvider, connected: ReadonlyArray<ModelProvider>) =>
+  Array.contains(connected, provider)
+    ? [
+        {
+          id: `${provider}-credentials`,
+          provider,
+          createdAt: new Date(0),
+          refreshFailedAt: Option.none(),
+          limitedUntil: Option.none(),
+          session: Option.none(),
+          weekly: Option.none(),
+          usingExtraUsage: false,
+          usageObservedAt: Option.none(),
+        },
+      ]
+    : [];
+
 const credentialsStub = ({ connected, models, stale }: CredentialsStubOptions) =>
   Layer.succeed(UserModelCredentialsProvider, {
     getCredentials: ({ credentialsType }: { readonly credentialsType: ModelProvider }) =>
       Array.contains(stale, credentialsType)
         ? Effect.fail(new LocalModelCredentialsStaleError({ provider: credentialsType }))
         : Effect.succeed(storedCredentials(credentialsType, connected)),
+    listAccounts: ({ credentialsType }: { readonly credentialsType: ModelProvider }) =>
+      Effect.succeed(storedAccounts(credentialsType, connected)),
+    recordUsage: () => Effect.void,
+    markLimited: () => Effect.void,
+    markRevoked: () => Effect.void,
+    fetchAccountUsage: () => Effect.succeed(Option.none()),
+    refreshAccountIdentity: () => Effect.succeed(false),
     listModels: (provider: ModelProvider) =>
       Effect.succeed(Array.filter(models, (model) => model.provider === provider)),
     beginOauth: () => Effect.die("beginOauth is not stubbed in tests"),

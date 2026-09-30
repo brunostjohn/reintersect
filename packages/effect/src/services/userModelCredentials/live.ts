@@ -2,10 +2,15 @@ import type {
   AllModelAuthTypes,
   BeginOauthOptions,
   CompleteOauthOptions,
+  FetchAccountUsageOptions,
   GetCredentialsOptions,
+  ListAccountsOptions,
+  MarkLimitedOptions,
+  MarkRevokedOptions,
   ModelAuthTypeWithIgnoredDBAKeys,
   OnlyOauthModelProvider,
   PollDeviceAuthOptions,
+  RecordUsageOptions,
   SpecificsWithoutDBAKeys,
 } from "#types/modelAuth";
 import { HttpClient } from "@effect/platform";
@@ -16,12 +21,16 @@ import {
   UserModelCredentialsAdapterNotFoundCause,
 } from "#errors/index";
 import { RedisClientService } from "#services/redis";
+import { markLimited, markRevoked, recordUsage } from "#services/userModelCredentials/accountState";
 import { getAdapter, resolveAdapter } from "#services/userModelCredentials/adapters/index";
 import { startFlow } from "#services/userModelCredentials/beginFlow";
 import { completePasteFlow, pollDeviceFlow } from "#services/userModelCredentials/completeFlow";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
-import { readCredentials } from "#services/userModelCredentials/readCredentials";
-import { refreshCredentials } from "#services/userModelCredentials/refreshCredentials";
+import { listAccounts } from "#services/userModelCredentials/listAccounts";
+import {
+  readFreshCredentials,
+  refreshStoredIdentity,
+} from "#services/userModelCredentials/storedCredentials";
 
 export const Live = Layer.effect(
   UserModelCredentialsProvider,
@@ -35,6 +44,25 @@ export const Live = Layer.effect(
       Layer.succeed(PrismaService, db),
       Layer.succeed(RedisClientService, redis),
     );
+
+    const getCredentials = Effect.fn("UserModelCredentials.Live.getCredentials")(function* <
+      MP extends ModelProvider,
+    >({ userId, credentialsType, accountId }: GetCredentialsOptions<MP>) {
+      const adapter = yield* resolveAdapter<MP>(credentialsType);
+
+      const stored = yield* readFreshCredentials({
+        userId,
+        provider: credentialsType,
+        accountId,
+        adapter,
+      }).pipe(Effect.provide(services));
+
+      return Option.map(stored, ({ id, specifics }) => ({
+        ...(specifics as ModelAuthTypeWithIgnoredDBAKeys<MP>),
+        type: credentialsType,
+        id,
+      }));
+    });
 
     return {
       beginOauth: Effect.fn("UserModelCredentials.Live.beginOauth")(function* <
@@ -74,34 +102,43 @@ export const Live = Layer.effect(
           adapter,
         }).pipe(Effect.provide(services));
       }),
-      getCredentials: Effect.fn("UserModelCredentials.Live.getCredentials")(function* <
+      getCredentials,
+      listAccounts: (options: ListAccountsOptions<ModelProvider>) =>
+        listAccounts(options).pipe(Effect.provideService(PrismaService, db)),
+      recordUsage: (options: RecordUsageOptions) =>
+        recordUsage(options).pipe(Effect.provideService(PrismaService, db)),
+      markLimited: (options: MarkLimitedOptions) =>
+        markLimited(options).pipe(Effect.provideService(PrismaService, db)),
+      markRevoked: (options: MarkRevokedOptions) =>
+        markRevoked(options).pipe(Effect.provideService(PrismaService, db)),
+      fetchAccountUsage: Effect.fn("UserModelCredentials.Live.fetchAccountUsage")(function* <
         MP extends ModelProvider,
-      >({ userId, credentialsType }: GetCredentialsOptions<MP>) {
-        const adapter = yield* resolveAdapter<MP>(credentialsType);
+      >(options: FetchAccountUsageOptions<MP>) {
+        const adapter = yield* resolveAdapter<MP>(options.credentialsType);
+        const credentials = yield* getCredentials(options);
 
-        const stored = yield* readCredentials({ userId, provider: credentialsType }).pipe(
-          Effect.provide(services),
-        );
+        if (Option.isNone(credentials)) return Option.none();
 
-        if (Option.isNone(stored)) return Option.none();
-
-        const shouldRefresh = yield* adapter.needsRefresh(stored.value.specifics);
-
-        const specifics = shouldRefresh
-          ? (yield* refreshCredentials({
-              userId,
-              provider: credentialsType,
-              adapter,
-              specifics: stored.value.specifics,
-            }).pipe(Effect.provide(services))).specifics
-          : stored.value.specifics;
-
-        return Option.some({
-          ...(specifics as ModelAuthTypeWithIgnoredDBAKeys<MP>),
-          type: stored.value.provider,
-          id: stored.value.id,
-        });
+        return yield* adapter
+          .fetchUsage(credentials.value)
+          .pipe(Effect.provideService(HttpClient.HttpClient, client));
       }),
+      refreshAccountIdentity: Effect.fn("UserModelCredentials.Live.refreshAccountIdentity")(
+        function* <MP extends ModelProvider>({
+          userId,
+          credentialsType,
+          accountId,
+        }: FetchAccountUsageOptions<MP>) {
+          const adapter = yield* resolveAdapter<MP>(credentialsType);
+
+          return yield* refreshStoredIdentity({
+            userId,
+            provider: credentialsType,
+            accountId,
+            adapter,
+          }).pipe(Effect.provide(services));
+        },
+      ),
       listModels: Effect.fn("UserModelCredentials.Live.listModels")(function* <
         MP extends ModelProvider,
       >(provider: MP, specifics: SpecificsWithoutDBAKeys<MP>) {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ModelProvider } from "@reintersect/database";
-  import type { PasteSetupFlow } from "@reintersect/effect/schema";
+  import type { ConnectOutcome, PasteSetupFlow } from "@reintersect/effect/schema";
   import type { ConnectFailure } from "./connectFlow.svelte";
   import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Check from "@lucide/svelte/icons/check";
@@ -18,7 +18,7 @@
     provider: ModelProvider;
     flow: PasteSetupFlow;
     failure: ConnectFailure | null;
-    onConnected: () => void;
+    onConnected: (outcome: ConnectOutcome) => void;
     onFailure: (error: unknown) => void;
     onBack: () => void;
   }
@@ -75,7 +75,7 @@
 
   const submit = () =>
     completeMutation.mutate(value, {
-      onSuccess: () => onConnected(),
+      onSuccess: ({ outcome }) => onConnected(outcome),
       onError: (error) => onFailure(error),
     });
 </script>

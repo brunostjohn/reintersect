@@ -42,6 +42,7 @@ export const extractSummary = (text: string) => {
 };
 
 const detachedAdapter = Effect.fn("ai.compaction.detachedAdapter")(function* ({
+  conversationId,
   modelProvider,
   model,
   userId,
@@ -58,11 +59,12 @@ const detachedAdapter = Effect.fn("ai.compaction.detachedAdapter")(function* ({
           createCodex(userId, {
             reasoningEffort: reasoningEffort ?? model.defaultReasoningEffort ?? "medium",
             reasoningSummary: "detailed",
+            sessionId: conversationId,
             model,
           }),
         ),
         Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () =>
-          createClaudeCode(userId, { runtime }),
+          createClaudeCode(userId, { runtime, affinityKey: conversationId }),
         ),
         Match.option,
         Effect.flatten,

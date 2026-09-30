@@ -5,6 +5,7 @@ model ThirdPartyModelAuth {
   provider                             ModelProvider            @default(OpenAICodex)
   codexProviderSpecifics               OpenAICodexAuth?
   anthropicClaudeCodeProviderSpecifics AnthropicClaudeCodeAuth?
+  scopedLimits                         ModelAccountScopedLimit[]
   /// Denormalised from the provider-specific rows purely so the dashboard can show and check a
   /// connection without those rows being syncable — they hold access and refresh tokens, and Zero
   /// has no column projection, so relating them would put secrets in the browser.
@@ -14,16 +15,48 @@ model ThirdPartyModelAuth {
   /// "the user must reconnect" signal: access tokens expire hourly by design, so expiry alone says
   /// nothing about whether the connection still works.
   refreshFailedAt                      DateTime?
+  providerAccountId                    String
+  accountKind                          ModelAccountKind?
+  organizationName                     String?
+  planType                             String?
+  planName                             String?
+  sessionUsedPercent                   Float?
+  sessionResetsAt                      DateTime?
+  weeklyUsedPercent                    Float?
+  weeklyResetsAt                       DateTime?
+  usingExtraUsage                      Boolean                  @default(false)
+  usageObservedAt                      DateTime?
+  limitedUntil                         DateTime?
   createdAt                            DateTime                 @default(now())
   updatedAt                            DateTime                 @updatedAt
   metadata                             Json?
 
-  @@unique([userId, provider])
+  @@unique([userId, provider, providerAccountId])
+  @@index([userId, provider])
 }
 
 enum ModelProvider {
   OpenAICodex
   AnthropicClaudeCode
+}
+
+model ModelAccountScopedLimit {
+  authId       String
+  auth         ThirdPartyModelAuth @relation(fields: [authId], references: [id], onDelete: Cascade)
+  family       String
+  label        String
+  usedPercent  Float?
+  resetsAt     DateTime?
+  limitedUntil DateTime?
+  observedAt   DateTime
+  updatedAt    DateTime            @updatedAt
+
+  @@id([authId, family])
+}
+
+enum ModelAccountKind {
+  Personal
+  Organization
 }
 
 model OpenAICodexAuth {

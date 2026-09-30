@@ -2325,6 +2325,16 @@ exponential schedule. It never retries once chunks have reached the client, beca
 cannot be rewound without duplicating output. Usage limits, credential rejections, and billing
 failures are never retried, because waiting does not help.
 
+Account failover happens below `agentStream`. When a member has linked several accounts for a
+provider, `sendWithFailover` runs inside the Claude and Codex adapters' `fetch`, where each
+tool-loop step is one request, so a usage limit, a long rate limit, a rejected credential, or a
+billing failure moves that request to another account, even mid-turn after earlier steps have
+streamed. Causes that do not fail over (overloaded, unavailable, a rejected request, or a rate
+limit of 30 seconds or less) reach `runAgentStream` unchanged, and a failover cause reaches it only once no account is
+left or eight failovers are spent, so the rules above apply as they do with one account. See
+[Model account routing](/packages/effect#model-account-routing) for the router and the failover
+table.
+
 ### Reporting
 
 Failures reach the client as a `data-agentError` part on the assistant message
@@ -2332,7 +2342,10 @@ Failures reach the client as a `data-agentError` part on the assistant message
 one stable id, so a single part moves through `retrying` → `recovered` or `failed` rather than
 stacking one per attempt. Because it lives in the persisted message JSON, the history keeps the
 record after a reload. All user-facing copy lives in `apps/background-jobs/src/ai/agentError.ts`,
-which names the provider when the provider is at fault and names Reintersect when we are.
+which names the provider when the provider is at fault and names Reintersect when we are. When
+failover exhausted two or more accounts, the usage-limit cause carries `accountsExhausted` and the
+card reads "All N Anthropic accounts reached their limits" (or OpenAI), with the soonest reset and
+a pointer to add another account in Settings.
 
 A model refusal is not a transport failure. Anthropic answers with HTTP 200 and
 `stop_reason: "refusal"`, which the AI SDK reports as `finishReason: "content-filter"`.

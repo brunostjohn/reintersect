@@ -131,6 +131,7 @@ export const CompactConversation = createJob({
         summarizeCompaction({
           source: {
             detached: {
+              conversationId: chatId,
               modelProvider,
               model,
               userId: user.userId,

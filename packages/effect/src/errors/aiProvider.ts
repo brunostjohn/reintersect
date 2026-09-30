@@ -11,6 +11,9 @@ export const AIProviderLimitWindow = Schema.Literal(
 );
 export type AIProviderLimitWindow = Schema.Schema.Type<typeof AIProviderLimitWindow>;
 
+export const AIProviderLimitScope = Schema.Literal("account", "model");
+export type AIProviderLimitScope = Schema.Schema.Type<typeof AIProviderLimitScope>;
+
 export class AIProviderOverloadedCause extends Schema.TaggedError<AIProviderOverloadedCause>()(
   "AIProviderOverloadedCause",
   {
@@ -40,9 +43,11 @@ export class AIProviderUsageLimitReachedCause extends Schema.TaggedError<AIProvi
   {
     provider: ModelProviderSchema,
     window: AIProviderLimitWindow,
+    scope: AIProviderLimitScope,
     planType: Schema.Option(Schema.String),
     resetsAt: Schema.Option(Schema.Number),
     promoMessage: Schema.Option(Schema.String),
+    accountsExhausted: Schema.Option(Schema.Number),
     originalError: Schema.Option(Schema.Unknown),
     message: Schema.String,
   },

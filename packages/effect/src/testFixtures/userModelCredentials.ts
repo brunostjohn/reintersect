@@ -3,6 +3,8 @@ import type { ModelDetails } from "#schema/index";
 import type {
   AllPossibleModelAuthTypesWithIgnoredDBAKeys,
   GetCredentialsOptions,
+  ListAccountsOptions,
+  ModelAccount,
 } from "#types/modelAuth";
 import { Effect, Layer, Option } from "effect";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
@@ -22,6 +24,21 @@ const TEST_MODEL_DETAILS: readonly ModelDetails[] = [
   },
 ];
 
+const testAccount = (provider: ModelProvider) =>
+  ({
+    id: `test:${provider}`,
+    provider,
+    createdAt: new Date(0),
+    refreshFailedAt: Option.none(),
+    limitedUntil: Option.none(),
+    session: Option.none(),
+    weekly: Option.none(),
+    usingExtraUsage: false,
+    usageObservedAt: Option.none(),
+    kind: Option.none(),
+    scoped: [],
+  }) satisfies ModelAccount;
+
 interface UserModelCredentialsTestOptions {
   hasCredentials?: boolean;
   models?: readonly ModelDetails[];
@@ -35,6 +52,13 @@ export const makeUserModelCredentialsTestLayer = (options?: UserModelCredentials
           ? Option.some({} as AllPossibleModelAuthTypesWithIgnoredDBAKeys<MP>)
           : Option.none<AllPossibleModelAuthTypesWithIgnoredDBAKeys<MP>>(),
       ),
+    listAccounts: ({ credentialsType }: ListAccountsOptions<ModelProvider>) =>
+      Effect.succeed((options?.hasCredentials ?? true) ? [testAccount(credentialsType)] : []),
+    recordUsage: () => Effect.void,
+    markLimited: () => Effect.void,
+    markRevoked: () => Effect.void,
+    fetchAccountUsage: () => Effect.succeed(Option.none()),
+    refreshAccountIdentity: () => Effect.succeed(false),
     listModels: () => Effect.succeed(options?.models ?? TEST_MODEL_DETAILS),
     beginOauth: () => Effect.die(new Error("beginOauth is not stubbed in tests")),
     completeOauth: () => Effect.die(new Error("completeOauth is not stubbed in tests")),

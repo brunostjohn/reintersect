@@ -8,7 +8,7 @@ import {
   UserModelCredentials,
 } from "@reintersect/effect/services";
 import { logAndIgnoreFailure } from "@reintersect/effect/utils";
-import { Array, Duration, Effect, Option, Schema } from "effect";
+import { Array, Duration, Effect, Schema } from "effect";
 
 const AVAILABLE_MODELS_TTL = Duration.hours(1);
 
@@ -48,35 +48,17 @@ export const invalidateAvailableModels = Effect.fn("availableModelsCache.invalid
 
 const NO_MODELS: readonly ModelDetails[] = [];
 
-const providerModels = Effect.fn("model.providerModels")(function* <MP extends ModelProvider>(
-  userId: string,
-  provider: MP,
-) {
-  const umc = yield* UserModelCredentials.UserModelCredentialsProvider;
-  const skipProvider = (error: unknown) =>
-    Effect.logWarning("Skipping a model provider whose credentials failed", {
-      provider,
-      error,
-    }).pipe(Effect.as(Option.none()));
-
-  const credentials = yield* umc.getCredentials({ credentialsType: provider, userId }).pipe(
-    Effect.catchTags({
-      UserModelCredentialsAdapterError: skipProvider,
-      UserModelCredentialsProviderError: skipProvider,
-      LocalModelCredentialsStaleError: skipProvider,
-      LocalModelCredentialsUnreadableError: skipProvider,
-    }),
-  );
-
-  if (Option.isNone(credentials)) return NO_MODELS;
-
-  return yield* umc.listModels(provider, credentials.value).pipe(
-    Effect.tapError((error) =>
-      Effect.logWarning("Failed to list provider models", { provider, error }),
+const providerModels = Effect.fn("model.providerModels")(
+  (userId: string, provider: ModelProvider) =>
+    UserModelCredentials.listUserModels({ provider, userId }).pipe(
+      Effect.map(({ models }) => models),
+      Effect.catchTag("ModelCredentialsMissingError", () => Effect.succeed(NO_MODELS)),
+      Effect.tapError((error) =>
+        Effect.logWarning("Failed to list provider models", { provider, error }),
+      ),
+      Effect.mapError(() => new GenericError({ message: "Failed to load provider models" })),
     ),
-    Effect.mapError(() => new GenericError({ message: "Failed to load provider models" })),
-  );
-});
+);
 
 export const listAndCacheModels = Effect.fn("model.listAndCacheModels")(function* (userId: string) {
   const models: ModelDetails[] = yield* Effect.all([

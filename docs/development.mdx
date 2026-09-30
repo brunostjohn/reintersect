@@ -339,7 +339,8 @@ Seeded users can borrow your machine's Claude and ChatGPT subscriptions instead 
 provider account. Sign in once with the provider CLIs (`claude` and `codex`), then seed. The seed
 reads the Claude Code credentials from the macOS keychain item `Claude Code-credentials`, falling
 back to `~/.claude/.credentials.json`, and the Codex credentials from `~/.codex/auth.json`, and
-attaches whatever it finds to every seeded user as a `ThirdPartyModelAuth` row.
+attaches whatever it finds to every seeded user as a `ThirdPartyModelAuth` row whose
+`providerAccountId` is the CLI's account id, else `local-<provider>`.
 
 Nothing is attached when `SEED_LOCAL_MODEL_AUTH=0`, when `CI` is set, when `IN_PLAYWRIGHT` is set,
 or when neither source exists, so CI and the PGlite snapshots never see machine credentials.
@@ -356,6 +357,11 @@ and the CLI's own store still hold the previous one. If the provider invalidates
 tokens, those copies fail their next refresh (`refreshFailedAt` is stamped and the dashboard asks
 for a reconnect) and the CLI may need a fresh login. Recovery is `db:seed:model-auth` once the CLI
 is signed in again.
+
+The fixture seed separately gives the seeded fixture users a Claude row whose `providerAccountId`
+and `accountEmail` are both `fixture@reintersect.dev`. The e2e helper `connectFixtureModelAuth`
+upserts on `userId_provider_providerAccountId` with that same value, so a test reconnects the
+seeded row instead of linking a second account.
 
 ## Formatting and linting
 

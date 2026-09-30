@@ -11,6 +11,7 @@ export const CCH_PLACEHOLDER = "cch=00000";
 export const CCH_SEED = 0x4d659218e32a3268n;
 export const CLAUDE_CODE_BETA = "claude-code-20250219";
 export const OAUTH_BETA = "oauth-2025-04-20";
+export const CLAUDE_CODE_PLACEHOLDER_TOKEN = "claude-code-oauth";
 
 export const ANTHROPIC_API_ORIGIN = "https://api.anthropic.com";
 export const ANTHROPIC_BASE_URL = `${ANTHROPIC_API_ORIGIN}/v1`;

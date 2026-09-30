@@ -108,6 +108,7 @@ describe("refreshCredentials under contention", () => {
         Array.from({ length: 6 }, () =>
           refreshCredentials({
             userId: USER_ID,
+            accountId: AUTH_ID,
             provider: "OpenAICodex",
             adapter,
             specifics: initialSpecifics,
@@ -154,6 +155,7 @@ describe("refreshCredentials under contention", () => {
 
       const fiber = yield* refreshCredentials({
         userId: "usr_interrupt",
+        accountId: "auth_interrupt",
         provider: "OpenAICodex",
         adapter,
         specifics: initialSpecifics,
@@ -169,6 +171,58 @@ describe("refreshCredentials under contention", () => {
       expect(Exit.isInterrupted(exit)).toBe(true);
       expect(yield* Ref.get(recorder.exchanges)).toBe(1);
       expect((yield* Ref.get(recorder.row)).refreshToken).toBe("refresh-1");
+    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, HttpClientStub))),
+  );
+
+  it.live("refreshes two accounts of one user side by side", () =>
+    Effect.gen(function* () {
+      const first = yield* makeRecorder;
+      const second = yield* makeRecorder;
+      const firstEntered = yield* Effect.makeLatch();
+      const secondEntered = yield* Effect.makeLatch();
+
+      const meetingAdapter = (recorder: Recorder, mine: Effect.Latch, other: Effect.Latch) =>
+        ({
+          needsRefresh: (specifics: CodexSpecifics) =>
+            Effect.succeed(specifics.expiresAt === STALE),
+          refreshTokenIfExpired: (specifics: CodexSpecifics) =>
+            Effect.gen(function* () {
+              yield* mine.open;
+              yield* other.await.pipe(Effect.timeout("10 seconds"));
+
+              const exchange = yield* Ref.updateAndGet(recorder.exchanges, (count) => count + 1);
+
+              return {
+                refreshed: true,
+                specifics: { ...specifics, refreshToken: `refresh-${exchange}`, expiresAt: FRESH },
+              };
+            }),
+        }) as unknown as UserModelCredentialsAdapter<"OpenAICodex">;
+
+      yield* Effect.all(
+        [
+          refreshCredentials({
+            userId: USER_ID,
+            accountId: "auth_first",
+            provider: "OpenAICodex",
+            adapter: meetingAdapter(first, firstEntered, secondEntered),
+            specifics: initialSpecifics,
+          }).pipe(Effect.provide(prismaLayer(first))),
+          refreshCredentials({
+            userId: USER_ID,
+            accountId: "auth_second",
+            provider: "OpenAICodex",
+            adapter: meetingAdapter(second, secondEntered, firstEntered),
+            specifics: initialSpecifics,
+          }).pipe(Effect.provide(prismaLayer(second))),
+        ],
+        { concurrency: "unbounded" },
+      );
+
+      expect(yield* Ref.get(first.exchanges)).toBe(1);
+      expect(yield* Ref.get(second.exchanges)).toBe(1);
+      expect((yield* Ref.get(first.row)).refreshToken).toBe("refresh-1");
+      expect((yield* Ref.get(second.row)).refreshToken).toBe("refresh-1");
     }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, HttpClientStub))),
   );
 });

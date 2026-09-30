@@ -1,4 +1,9 @@
-import { type ModelDetails, parseAuthorizationGrant } from "@reintersect/effect/schema";
+import type { ModelProvider } from "@reintersect/database";
+import {
+  type ConnectOutcome,
+  type ModelDetails,
+  parseAuthorizationGrant,
+} from "@reintersect/effect/schema";
 import {
   AnalyticsService,
   GenericError,
@@ -15,6 +20,7 @@ import {
 import { CurrentPaid } from "#client";
 import { scheduleActivation } from "#marketing/scheduling";
 import { PaidRpcMiddlewareLive } from "#middleware/index";
+import { refreshAccountUsage } from "#refreshAccountUsage";
 import { ModelRPC } from "#rpc";
 
 const summarizeVendors = (models: readonly ModelDetails[]) => ({
@@ -43,6 +49,36 @@ const readToolMeta = Effect.fn("model.readToolMeta")(
   Effect.onError((cause) => Effect.logError("Failed to handle model.readToolMeta", { cause })),
 );
 
+interface ConnectedAccountsOptions {
+  readonly userId: string;
+  readonly provider: ModelProvider;
+  readonly outcome: ConnectOutcome;
+}
+
+const connectedAccounts = Effect.fn("ModelRPCLive.connectedAccounts")(function* ({
+  userId,
+  provider,
+  outcome,
+}: ConnectedAccountsOptions) {
+  const umc = yield* UserModelCredentials.UserModelCredentialsProvider;
+
+  const accountCount = yield* umc.listAccounts({ userId, credentialsType: provider }).pipe(
+    Effect.map(Array.length),
+    Effect.tapError((error) =>
+      Effect.logWarning("Failed to count model accounts for analytics", {
+        provider,
+        reason: error._tag,
+      }),
+    ),
+    Effect.orElseSucceed(() => 1),
+  );
+
+  return {
+    is_additional_account: outcome === "Added" && accountCount > 1,
+    account_count: accountCount,
+  };
+});
+
 export const ModelRPCLive = ModelRPC.toLayer(
   Effect.gen(function* () {
     const analytics = yield* AnalyticsService;
@@ -57,6 +93,11 @@ export const ModelRPCLive = ModelRPC.toLayer(
         );
 
         return Array.getSomes(results);
+      }),
+      RefreshAccountUsage: Effect.fn("ModelRPCLive.RefreshAccountUsage")(function* () {
+        const { user } = yield* CurrentPaid;
+
+        return yield* refreshAccountUsage(user.id);
       }),
       GetAvailableModels: Effect.fn("model.getAvailableModels")(function* ({ refresh } = {}) {
         const { user } = yield* CurrentPaid;
@@ -128,9 +169,16 @@ export const ModelRPCLive = ModelRPC.toLayer(
         if (progress._tag === "Authorized") {
           yield* refreshAvailableModels(user.id);
 
+          const accounts = yield* connectedAccounts({
+            userId: user.id,
+            provider,
+            outcome: progress.outcome,
+          });
+
           yield* session.capture("model_provider_connected", {
             model_provider: provider,
             flow_kind: "Device",
+            ...accounts,
             $set_once: { first_model_provider_connected_at: new Date() },
           });
 
@@ -163,12 +211,19 @@ export const ModelRPCLive = ModelRPC.toLayer(
 
         yield* refreshAvailableModels(user.id);
 
+        const accounts = yield* connectedAccounts({
+          userId: user.id,
+          provider,
+          outcome: completed.outcome,
+        });
+
         yield* session.capture("model_provider_connected", {
           model_provider: provider,
           flow_kind: "Paste",
           email_domain: Option.getOrUndefined(
             Option.flatMap(completed.email, (email) => Array.get(email.split("@"), 1)),
           ),
+          ...accounts,
           $set_once: { first_model_provider_connected_at: new Date() },
         });
 

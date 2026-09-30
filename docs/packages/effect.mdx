@@ -1628,6 +1628,52 @@ Note that `refreshFailedAt` is the *only* "needs reconnection" signal. Access to
 hour and are refreshed lazily, so a healthy connection sits expired most of the time; treating
 expiry as ill health would flag every provider almost permanently.
 
+**Several accounts per provider.** A user can link any number of Claude or ChatGPT accounts, one
+`ThirdPartyModelAuth` row each. `persistCredentials` identifies the account as `providerAccountId`
+(the provider's account id, else the account email, else a fresh cuid; a Claude account id also
+carries its organization, see [Account identity](#account-identity)) and upserts on
+`userId_provider_providerAccountId`, so reconnecting an account updates its row in place and a
+different account inserts a new one. It reports which happened: `completeOauth` returns
+`{ email, outcome }` and an `Authorized` poll carries the same `outcome: "Added" | "Updated"`
+(`ConnectOutcomeSchema` in `src/schema/modelSetupFlow.ts`). OAuth reuses the provider session
+already open in the browser, so "Add another account" often re-links the account that is already
+connected, and `Updated` is how the dashboard tells.
+
+The service is addressed by account:
+
+- `listAccounts({ userId, credentialsType })` returns `ModelAccount[]` oldest first (`createdAt`,
+  then `id`), including accounts whose refresh failed; callers filter.
+- `getCredentials({ userId, credentialsType, accountId })` reads one row by id and answers
+  `Option.none()` unless it belongs to that user and provider.
+- `recordUsage({ userId, accountId, usage, clearsLimit })` writes a `UsageSnapshot` in one
+  `updateMany` that matches only while `usageObservedAt` is null or older than 30 seconds, so a
+  burst of responses writes once. An absent window is written as null, `planType` is written only
+  when known and never erased, and `clearsLimit` also nulls `limitedUntil`.
+- `markLimited({ userId, accountId, until })` sets `limitedUntil` and is not throttled.
+  `markRevoked` stamps `refreshFailedAt`, the same "needs reconnection" signal a rejected refresh
+  sets.
+- `fetchAccountUsage` reads the account's credentials and calls the adapter's `fetchUsage` (see
+  [Account usage](#account-usage)).
+- `refreshAccountIdentity({ userId, credentialsType, accountId })` reads fresh credentials, calls
+  the adapter's `fetchIdentity`, and records the result, answering whether a row was written (see
+  [Account identity](#account-identity)).
+
+Token refresh is serialised per account. `refreshLock.ts` takes the Redis mutex
+`model-refresh:${accountId}`, and `refreshCredentials` re-reads the row and re-checks
+`needsRefresh` under it; a caller that times out waiting re-reads instead of spending the refresh
+token again. A rejected exchange stamps `refreshFailedAt` through `markRevoked`.
+
+Model lists are per account too. `listUserModels` returns the union over the accounts without
+`refreshFailedAt`, each read from `reintersect::{models}::${provider}::${accountId}` (one hour) or
+listed and cached, deduplicated by model id with the oldest account winning. An account whose
+listing fails is logged and skipped; the call fails only when no account is usable
+(`ModelCredentialsMissingError`) or every usable account failed. `cachedAccountModels` is the
+cache-only read the router uses.
+
+`LocalUserModelCredentialsLive` (evals) reports one account, `local:${provider}`, when that CLI's
+credentials exist, ignores `accountId`, and treats every usage write as a no-op. The test fixture in
+`src/testFixtures/userModelCredentials.ts` does the same with `test:${provider}`.
+
 `failures.ts` narrows the service's internal causes to the closed `ModelOauthError` union
 (`InvalidGrant`, `GrantRejected`, `SessionExpired`, `DeviceUnavailable`, `ProviderUnreachable`) via
 `refineModelOauthFailure`. Anything unrecognised (a database or Redis outage, a missing adapter)
@@ -1636,9 +1682,9 @@ dashboard decide between "fix your paste" and "start over".
 
 **Codex transport.** `src/ai/adapters/codex` is the in-repo counterpart of the Claude Code adapter.
 `createCodex` points the `@ai-sdk/openai` Responses model at `https://chatgpt.com/backend-api/codex`
-and injects a `fetch` that resolves credentials per request through `getCredentials` (so the
-refresh token never reaches the SDK), refuses any other origin, and rewrites the body the way the
-Codex CLI does: `store: false`, `reasoning.encrypted_content` in `include`, `prompt_cache_key` set to the conversation id by the agent loop through `providerOptions.openai.promptCacheKey` (the normaliser passes it through) together with a `session-id` header carrying the same id, because the ChatGPT backend derives cache affinity from that header rather than from the body field (observed 2026-09-14: without it, roughly a third of steps missed the cache entirely and others matched an older, shorter prefix), server ids stripped
+and injects a `fetch` that picks an account and reads its credentials per request through
+`sendWithFailover` (so the refresh token never reaches the SDK), refuses any other origin, and
+rewrites the body the way the Codex CLI does: `store: false`, `reasoning.encrypted_content` in `include`, `prompt_cache_key` set to the conversation id by the agent loop through `providerOptions.openai.promptCacheKey` (the normaliser passes it through) together with a `session-id` header carrying the same id, because the ChatGPT backend derives cache affinity from that header rather than from the body field (observed 2026-09-14: without it, roughly a third of steps missed the cache entirely and others matched an older, shorter prefix), server ids stripped
 from input items, `max_output_tokens` dropped. The agent loop must pass `codexProviderOptions`
 (`store: false` next to the cache key): without it the SDK assumes stored responses and replaces
 every earlier assistant text and reasoning item with an `item_reference`, so the model never sees
@@ -1661,14 +1707,203 @@ classifier treats the newer quota and spend-limit codes as billing, a `slow_down
 limit, and policy refusals as rejections even when they arrive as a 403. `createCodexFetch` also
 carries the Codex CLI's affinity state through `ai/adapters/codex/affinity.ts`: the first
 `x-codex-turn-state` header a Responses call returns is replayed on every later Responses call from
-the same instance and never outlives it, matching the upstream one-session-per-turn contract. The
+the same instance to the same account (turn state is a `HashMap` keyed by account row id) and never
+outlives it, matching the upstream one-session-per-turn contract. The
 Cloudflare and `__oailb` infrastructure cookies from `Set-Cookie` go through a cookie jar
-(`cookies.ts`): when `createCodex` runs with a `sessionId` and a `RedisClientService`, the jar is
-`reintersect::codex::cookies::{<conversation id>}`, each cookie keeps the `Max-Age` or `Expires` the
-server set, the key expires with the longest cookie, and every turn of that conversation replays the
-live cookies as `Cookie`. Without a session or Redis the jar is in memory for the instance. Cookies
-outside the upstream allowlist, and cookies without a server lifetime, are never stored; an explicit
-`Cookie` header on a request wins.
+(`cookies.ts`), one per conversation and account: when `createCodex` runs with a `sessionId` and a
+`RedisClientService`, the jar is `reintersect::codex::cookies::{<conversation id>}::<account row id>`
+(the hash tag stays on the conversation id), each cookie keeps the `Max-Age` or `Expires` the
+server set, the key expires with the longest cookie, and every turn of that conversation on that
+account replays the live cookies as `Cookie`. Without a session or Redis the jar is in memory for
+the instance. Cookies outside the upstream allowlist, and cookies without a server lifetime, are
+never stored; an explicit `Cookie` header on a request wins. The `sessionId` doubles as the
+router's affinity key, and a non-streaming call's event stream is folded inside the per-account
+send, so a stream that folds into a 502 is still classified for failover.
+
+### Model account routing
+
+`src/services/modelAccounts` chooses which of a user's accounts serves a request. A provider's
+prompt cache belongs to one provider account, so every switch costs one cold re-read of the prompt.
+The router spreads new conversations by headroom and keeps a conversation on its account until that
+account runs out.
+
+- `rank.ts` is pure. An account is **usable** when it is not excluded for this request, has no
+  `refreshFailedAt`, its `limitedUntil` is empty or past, and its cached model list contains the
+  requested model (a cache miss counts as supported). `headroomScore` is the higher `usedPercent`
+  of the two windows, where a window whose reset has passed counts as 0, plus 1000 when the account
+  is using extra usage, so a paid-overage account ranks behind every account with plan headroom.
+  `pickByHeadroom` takes the lowest score; ties go to the oldest `createdAt`, then `id`.
+- `binding.ts` stores the chosen account id at
+  `reintersect::{model-account}::${userId}::${provider}::${affinityKey}` for one hour, refreshed on
+  every read that hits, so the binding slides with activity and outlives every prompt cache in use.
+  A plain `SET` is enough because the chat mutex already serialises turns in one conversation. Redis
+  is optional (`Effect.serviceOption`): without it nothing is bound, and a Redis error is logged
+  and read as no binding.
+- `selectAccount({ userId, provider, modelId, affinityKey, exclude })` lists the accounts and reuses
+  the bound one while it is usable, except that it rebinds when the bound account is using extra
+  usage while another usable account is not. Otherwise it picks by headroom. When nothing is usable
+  because of limits, it returns the account with the earliest `limitedUntil` and lets the provider
+  have the final say. A choice that differs from the binding is written back. The span carries the
+  provider, the account and usable counts, and the reason (`bound`, `headroom`,
+  `earliest-limited`, or `none`).
+
+Every adapter instance routes with an affinity key. `runAgent` passes the chat id (`affinityKey` to
+`createClaudeCode`, `sessionId` to `createCodex`) and compaction passes the conversation id. Any
+other instance generates `adapter:${createId()}` once at creation: with no key, consecutive steps
+of one multi-step loop would alternate accounts as each response updates usage, losing the prompt
+cache on every step.
+
+**Transport failover.** `src/ai/adapters/sendWithFailover.ts` runs inside both adapters' custom
+`fetch`. Every tool-loop step is its own HTTP request, so failing over there moves a turn to
+another account mid-turn, even after earlier steps have streamed, which `agentStream`'s pre-content
+retry cannot do. It also covers titles, compaction, memory extraction, profile summaries, search
+answers, and the circle agent with no call-site changes. Only Claude `POST /v1/messages` and Codex
+`POST /responses` pass `failover: true`; every other request runs once on the selected account.
+
+Each attempt selects an account against the excluded set held in a `Ref`, reads its credentials by
+id (an account that has vanished is excluded and skipped), and calls the adapter's `send`. A 2xx
+response is returned untouched and its body is never read. A failed response is read as text,
+wrapped as an `APICallError`, classified by `classifyProviderFailure`, and passed to
+`failoverDecision` (`failover.ts`):
+
+| Cause | Fails over | Persisted |
+| --- | --- | --- |
+| `AIProviderUsageLimitReachedCause` | Yes | `limitedUntil` at the reported reset, else in 15 minutes |
+| `AIProviderRateLimitedCause`, `retry-after` absent or over 30 seconds | Yes | `limitedUntil` at the reset, else after `retry-after`, else in 60 seconds |
+| `AIProviderRateLimitedCause`, `retry-after` of 30 seconds or less | No | Nothing: the same-account retry keeps the cache |
+| `AIProviderCredentialsRejectedCause`, token revoked | Yes | `refreshFailedAt` through `markRevoked` |
+| `AIProviderCredentialsRejectedCause`, not revoked | Yes | Nothing: excluded for this request only |
+| `AIProviderBillingCause` | Yes | Nothing: excluded for this request only, since billing can be model or context specific |
+| Overloaded, unavailable, or rejected request | No | Nothing |
+
+A cause that does not fail over is rebuilt into a `Response` from the text, so the SDK and
+`agentStream` behave as they did with one account. A cause that does excludes the account,
+remembers the failure when its reset is the earliest so far (a failure with a reset beats one
+without), and retries through `Effect.retry` for at most eight failovers. When no account is left
+or the failovers run out, the remembered failure is returned. If two or more accounts failed over
+on a usage or rate limit, it carries `x-reintersect-exhausted-accounts: <count>`; both classifiers
+read that header into `accountsExhausted` on `AIProviderUsageLimitReachedCause`, and the worker's
+error card names the account count and the soonest reset. A user with no account at all fails with
+`ModelCredentialsMissingError`, and an aborted request stops at once with the failure in hand.
+Failover is invisible to the member, so it is recorded on the span (`model_accounts.attempts`,
+`model_accounts.failover_causes`) and in one log line per move, not in product analytics.
+
+**The fetch boundary.** An adapter's `fetch` must reject exactly as a plain `fetch` would. A `send`
+rejection (an abort or a network error) is carried as a defect, and `runAtFetchBoundary(runtime)`
+in `fetchBoundary.ts` runs the Effect with `Runtime.runPromiseExit` and throws `Cause.squash` of
+any failure. The AI SDK therefore receives the original `AbortError`, so its abort detection keeps
+working, and a typed failure such as `ModelCredentialsMissingError` arrives as itself instead of
+inside the `FiberFailure` that `Runtime.runPromise` would reject with.
+
+### Account usage
+
+Usage reaches `ThirdPartyModelAuth` in two ways. Both produce a `UsageSnapshot` (a `session` and a
+`weekly` window, each a `usedPercent` from 0 to 100 with an optional reset, plus `usingExtraUsage`
+and an optional `planType`) and write it with `recordUsage`.
+
+**Response headers.** On every 2xx response, `sendWithFailover` forks `recordUsage` with
+`clearsLimit: true` as a daemon that logs its failures, so capture never blocks the stream, and an
+account that has just served a request stops counting as limited.
+`readUsageSnapshot(provider, headers)` in `src/ai/adapters/usageHeaders.ts` parses:
+
+- Anthropic: `anthropic-ratelimit-unified-5h-utilization` and `-7d-utilization` are **fractions**
+  from 0 to 1, multiplied by 100; `-5h-reset` and `-7d-reset` are epoch seconds. Extra usage is
+  `anthropic-ratelimit-unified-status: rejected` together with
+  `anthropic-ratelimit-unified-overage-status: allowed`, a request that succeeded past the plan
+  limit on paid overage. The headers carry no plan.
+- Codex: `x-codex-primary-*` and `x-codex-secondary-*` each report `-used-percent` (already a
+  **percent**), `-window-minutes`, and `-reset-at` in epoch seconds. Windows are mapped by length,
+  never by slot: 300 minutes is the 5-hour session, 10080 is weekly, and any other length (0 means
+  absent) is ignored. The Pro account probed on 2026-09-30 reported only a weekly window, as its
+  primary; Plus reports a 5-hour primary and a weekly secondary. Extra usage is a window at 100
+  percent or more while `x-codex-credits-has-credits` is `true`, compared case-insensitively
+  (the backend sends `True`). The plan is
+  `x-codex-plan-type`, lowercased.
+
+An unparseable number drops that window, and a response with no window and no plan yields
+`Option.none()`. A renamed header therefore degrades the meters to "No usage yet" and leaves routing
+to reactive failover.
+
+**Usage endpoints.** Each credential adapter's `fetchUsage(specifics)` calls the undocumented
+endpoint behind the CLI's own usage view, with that adapter's CLI headers:
+
+- Claude: `GET https://api.anthropic.com/api/oauth/usage`, whose `five_hour` and `seven_day`
+  `utilization` is already a percent (unlike the header fraction) and `resets_at` an ISO
+  timestamp. `GET /api/oauth/profile` supplies the plan: `claude_max` with a `rate_limit_tier`
+  containing `20x` or `5x` becomes `max_20x` or `max_5x`, otherwise `max`; `claude_pro` becomes
+  `pro`, `claude_team` becomes `team`, and `claude_enterprise` becomes `enterprise`. A failed
+  profile read is logged and leaves the plan unknown. Extra usage is a window at 100
+  percent or more with `extra_usage.is_enabled`.
+- Codex: `GET https://chatgpt.com/backend-api/wham/usage` with the `chatgpt-account-id` header.
+  Windows map by `limit_window_seconds` (18000 is the session, 604800 weekly), `reset_at` is epoch
+  seconds, `plan_type` is lowercased, and extra usage is a window at 100 percent or more with
+  `credits.has_credits`.
+
+Both schemas ignore unknown keys. The backend's `ModelRPC.RefreshAccountUsage`
+(`apps/backend/src/refreshAccountUsage.ts`) calls them when Settings opens: for each of the caller's
+Claude and Codex accounts without `refreshFailedAt`, with concurrency 2, it fetches usage when the
+last observation is older than 60 seconds and records it with `clearsLimit: false`, and it calls
+`refreshAccountIdentity` when `accountKind` is still unknown. It logs and skips any account that
+fails, answers `{ refreshed }` (the count of usage writes), and Zero delivers the updated rows.
+
+### Account identity
+
+`ThirdPartyModelAuth` also records whose account it is: `accountKind` (`Personal` or
+`Organization`), `organizationName` for a workspace, and the provider's own `planName` beside the
+normalized `planType`. Each credential adapter's `fetchIdentity(specifics)` answers an
+`AccountIdentity` whose `organizationId`, `organizationName`, `kind`, `planType`, and `planName` are
+each an `Option`:
+
+- Claude: `GET https://api.anthropic.com/api/oauth/profile` (`claudeCode/profile.ts`, the read that
+  also supplies the usage plan). `organization.uuid` is the organization id and `organization.name`
+  its name. An `organization_type` of `claude_free`, `claude_pro`, or `claude_max` is `Personal`,
+  `claude_team` or `claude_enterprise` is `Organization`, and any other value leaves the kind
+  unknown. `planName` is the product name: Max 20x, Max 5x, Max, Pro, Team, or Enterprise.
+- Codex: `GET https://chatgpt.com/backend-api/accounts/check/v4-2023-04-27` with the Codex CLI
+  headers and the bearer token but no `chatgpt-account-id`. The response lists every ChatGPT account
+  the login can use, and the adapter picks the entry whose `account_id` equals the stored
+  `chatgpt_account_id` (no identity when nothing matches or no id is stored). A `structure` of
+  `personal` is `Personal` and `workspace` is `Organization`, `name` becomes `organizationName` only
+  for a workspace, `plan_type` is lowercased, and a non-empty `plan_display_name` becomes
+  `planName`. Do not read workspaces from the id token: the `organizations` claim that
+  `id_token_add_organizations` adds lists OpenAI API platform organizations, not ChatGPT
+  workspaces.
+
+**Claude keys carry the organization.** A Claude account uuid names the login, and a personal Pro
+or Max plan and a Team seat on the same login share one account uuid while each has its own
+organization, limits, and tokens. Keyed on the uuid alone, connecting the Team seat would overwrite
+the personal plan's row. A Claude `providerAccountId` is therefore `<account uuid>:<org uuid>` when
+the profile reports an organization, and the bare account uuid otherwise. A ChatGPT account id is
+already one per workspace, so Codex keys are unchanged.
+
+**Legacy rows at connect time.** Claude rows keyed before organizations joined the key, including
+every row the migration backfilled, hold the bare account uuid. `completeFlow` fetches the new login's identity first; a
+failed lookup is logged and the connection is keyed without an organization, as before. When the
+identity has an organization and a row already holds the bare account uuid, `findLegacyAccount`
+returns it and `refreshStoredIdentity` reads that row's own identity with its own stored tokens,
+which rewrites its key to its real organization. `persistCredentials` then upserts the new key:
+
+- Same organization: the rewritten legacy row now has the new key, so it is adopted and updated in
+  place (`Updated`) instead of duplicated.
+- Different organization: the legacy row moves to its own organization key and the new connection
+  inserts beside it (`Added`).
+- The legacy lookup fails (an adapter or provider error, such as a revoked refresh token): the
+  failure is logged, the legacy row keeps its bare key, and the new connection inserts under its
+  organization key. A failure never lets one organization's tokens overwrite another's row.
+
+**Recording identity.** `recordIdentity` (`accountState.ts`) self-heals the key first: for a Claude
+identity with an organization, a row whose `providerAccountId` has no `:` is rewritten to
+`<account uuid>:<org uuid>`, matching on the old key so a concurrent change is left alone. If
+another row already holds that key, it logs and keeps the bare one. It then writes only the fields
+the identity knows, so a lookup that learns less never nulls a stored value, and answers whether a
+row was written. `refreshAccountIdentity` reads fresh credentials by account id, calls
+`fetchIdentity`, and records the result, answering `false` when the account or its identity is
+absent; the local (evals) and test implementations always answer `false`. Because
+`ModelRPC.RefreshAccountUsage` calls it for every account whose `accountKind` is unknown, a legacy
+row heals the first time its owner opens Settings.
+
+Routing is unchanged. `ModelAccount.kind` is exposed to callers, but personal and work accounts
+share one pool and [Model account routing](#model-account-routing) ranks them by headroom alone.
 
 ### Vercel AI SDK bridge
 
@@ -1713,8 +1948,8 @@ when the request also looks like it came from the Claude Code CLI. `src/ai/adapt
 carries that likeness and nothing else. `@ai-sdk/anthropic` still owns message and tool
 serialization, streaming, usage accounting, error classification, the `anthropic-beta` set it
 derives from the body and provider options, and retries. The adapter is a custom `fetch` handed to
-`createAnthropic`, so it sees one already-serialized request and performs exactly one network
-attempt per invocation.
+`createAnthropic`, so it sees one already-serialized request and makes one network attempt per
+account it tries (see [Model account routing](#model-account-routing)).
 
 These conventions are **unofficial and reverse-engineered**. They are not documented Anthropic API
 requirements. The pinned profile is Claude Code `2.1.284` with entrypoint `sdk-cli`, audited on
@@ -1778,6 +2013,15 @@ into `system[0]`. Re-applying the transform is a no-op: the compatibility blocks
 only when both match the canonical two-key shape exactly, which is why a `cache_control` on a
 look-alike block leaves it classified as application text.
 
+That ordering runs once per account attempt. `createClaudeCodeFetch` parses the Messages body once,
+and for every account `sendWithFailover` tries it rebuilds everything that names an account: the
+headers carrying that account's token, `applyThinkingDisplay`, `applyCloaking` with that account's
+device id, account uuid, and session id, and `patchClaudeCodeCch` last, because the checksum covers
+`metadata.user_id`. A failover never replays one account's identity or checksum on another.
+`createClaudeCode` no longer reads credentials up front: it requires a non-empty `listAccounts`,
+keeping the `Cause.NoSuchElementException` a missing connection has always produced, and hands the
+SDK `CLAUDE_CODE_PLACEHOLDER_TOKEN`, which `buildHeaders` overwrites on every attempt.
+
 Before cloaking, `applyThinkingDisplay` sets `thinking.display` to `summarized` on any request whose
 `thinking.type` is already `adaptive` and carries no `display`. Anthropic defaults that field to
 `omitted` on current models, which streams thinking blocks with empty text. The rule hangs off the
@@ -1809,7 +2053,8 @@ Headers start from the provider's own `Headers` and only the OAuth-owned fields 
 lead the list and provider betas follow in order. Any caller credential (a stale `authorization`,
 an `x-api-key`, a cookie) is deleted rather than forwarded. Cancellation is merged, not replaced:
 the caller's `AbortSignal` and the adapter's timeout are combined with `AbortSignal.any`, so Effect
-interruption still aborts an in-flight stream. The session id in the header and in
+interruption still aborts an in-flight stream. The timeout is fresh on every account attempt, so a
+failover does not inherit the time the failed account spent. The session id in the header and in
 `metadata.user_id` come from one resolution per attempt, keyed by the credential record id and
 claimed through Redis `SET NX` so concurrent cold starts converge on one id.
 
@@ -2087,8 +2332,8 @@ Six constraints are not obvious from the code:
 - **Refresh is serialised behind a Redis lock.** GitHub App refresh tokens are single-use and
   rotating: spending one invalidates both it and the old access token. Two fibers refreshing the same
   connection concurrently would permanently break it, so `withRefreshLock` takes a `SET … EX … NX`
-  lock, then re-reads the row and re-checks `needsRefresh` before spending anything. Do not copy the
-  unlocked refresh-on-read in `userModelCredentials/live.ts`.
+  lock, then re-reads the row and re-checks `needsRefresh` before spending anything. Model
+  credentials follow the same pattern in `userModelCredentials/refreshLock.ts`, keyed per account.
 - **`refreshFailedAt` is the only reliable "reconnect me" signal.** Access tokens expire in hours by
   design (eight for GitHub, twenty-four for Linear), so expiry alone says nothing about whether the
   connection still works. Only a provider rejecting the refresh token stamps it (surfaced as
@@ -2394,6 +2639,13 @@ window before the first byte, but the heartbeat is what keeps a live stream open
 - `connectorResourceProjection.ts` and `connectorResources.ts` were already past the 400 line gate
   before the web and Reintersect branches landed; a web and Reintersect projection sibling would
   bring them back under it.
+- Model account `limitedUntil` is account-wide. Anthropic's per-model weekly windows
+  (`seven_day_opus`, `seven_day_sonnet`) are ignored, so an Opus weekly limit also sidelines Sonnet
+  on that account. Revisit when a member hits a model-scoped weekly limit while other models still
+  have room.
+- A usage-limit error that arrives as a stream event after a 200 cannot fail over, because
+  `sendWithFailover` only classifies non-2xx responses. Revisit if logs show a usage-limit cause on a
+  200 response.
 
 ## Test layer
 

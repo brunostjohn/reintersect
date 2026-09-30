@@ -1,7 +1,7 @@
 import type {
   CodexFetch,
   CodexRequestContext,
-  CodexRequestContextResolver,
+  CodexSendWithAccount,
   CreateCodexOptions,
 } from "#ai/adapters/codex/types";
 import { Array, Option, Predicate, pipe } from "effect";
@@ -20,7 +20,7 @@ import {
 
 export interface CodexFetchOptions {
   fetchImplementation?: CodexFetch;
-  resolveRequestContext: CodexRequestContextResolver;
+  sendWithAccount: CodexSendWithAccount;
   options?: CreateCodexOptions;
   affinity?: CodexAffinity;
 }
@@ -92,6 +92,16 @@ const terminalResponse = (events: ReadonlyArray<Record<string, unknown>>) =>
     ),
   );
 
+const foldedHeaders = (headers: Headers) => {
+  const folded = new Headers(headers);
+
+  folded.delete("content-length");
+  folded.delete("content-encoding");
+  folded.set("content-type", "application/json");
+
+  return folded;
+};
+
 const foldEventStream = async (response: Response) => {
   const text = await response.text();
   const events = streamEvents(text);
@@ -101,6 +111,7 @@ const foldEventStream = async (response: Response) => {
   }
 
   const terminal = terminalResponse(events);
+  const headers = foldedHeaders(response.headers);
 
   if (Option.isNone(terminal)) {
     const failure = Array.findLast(events, (event) => event.type === "error");
@@ -109,20 +120,17 @@ const foldEventStream = async (response: Response) => {
       JSON.stringify({
         error: Option.getOrElse(failure, () => ({ message: STREAM_WITHOUT_RESPONSE })),
       }),
-      { status: 502, headers: { "content-type": "application/json" } },
+      { status: 502, headers },
     );
   }
 
-  return new Response(JSON.stringify(terminal.value), {
-    status: response.status,
-    headers: { "content-type": "application/json" },
-  });
+  return new Response(JSON.stringify(terminal.value), { status: response.status, headers });
 };
 
 export const createCodexFetch =
   ({
     fetchImplementation = globalThis.fetch,
-    resolveRequestContext,
+    sendWithAccount,
     options = {},
     affinity = createCodexAffinity(),
   }: CodexFetchOptions): CodexFetch =>
@@ -134,22 +142,37 @@ export const createCodexFetch =
       throw new Error("ChatGPT OAuth credentials must only be sent to the Codex backend");
     }
 
-    const context = await resolveRequestContext();
     const responses = request.method === "POST" && url.pathname === CODEX_RESPONSES_PATH;
-    const headers = await affinity.withHeaders({
-      headers: buildHeaders({ headers: request.headers, context, sessionId: options.sessionId }),
-      responses,
+    const body = responses ? Option.some(await readResponsesBody(request)) : Option.none();
+    const normalized = Option.map(body, (parsed) =>
+      JSON.stringify(normalizeResponsesBody(parsed, options)),
+    );
+    const folds = Option.exists(body, ({ stream }) => stream !== true);
+
+    return sendWithAccount({
+      url: request.url,
+      modelId: Option.flatMap(body, ({ model }) => Option.liftPredicate(model, Predicate.isString)),
+      failover: responses,
+      signal: request.signal,
+      send: async (context) => {
+        const headers = await affinity.withHeaders({
+          headers: buildHeaders({
+            headers: request.headers,
+            context,
+            sessionId: options.sessionId,
+          }),
+          responses,
+          accountRowId: context.accountRowId,
+        });
+        const outgoing = Option.match(normalized, {
+          onNone: () => new Request(request, { headers }),
+          onSome: (text) => new Request(request, { body: text, headers }),
+        });
+        const response = await fetchImplementation(outgoing);
+
+        await affinity.absorb({ response, responses, accountRowId: context.accountRowId });
+
+        return folds && response.ok ? foldEventStream(response) : response;
+      },
     });
-    const body = responses ? await readResponsesBody(request) : undefined;
-    const outgoing = body
-      ? new Request(request, {
-          body: JSON.stringify(normalizeResponsesBody(body, options)),
-          headers,
-        })
-      : new Request(request, { headers });
-    const response = await fetchImplementation(outgoing);
-
-    await affinity.absorb({ response, responses });
-
-    return body && body.stream !== true && response.ok ? foldEventStream(response) : response;
   };

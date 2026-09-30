@@ -149,6 +149,7 @@ export {
   AgentTaskState,
   ConversationType,
   IntegrationProvider,
+  ModelAccountKind,
   ModelProvider,
   ReasoningEffort,
   SharePermission,

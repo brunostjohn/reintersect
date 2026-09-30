@@ -25,12 +25,27 @@ const overloaded = new AIProviderOverloadedCause({
 const usageLimit = new AIProviderUsageLimitReachedCause({
   provider: ModelProvider.AnthropicClaudeCode,
   window: "five-hour",
+  scope: "account",
   planType: Option.none(),
   resetsAt: Option.some(RESETS_AT),
   promoMessage: Option.none(),
+  accountsExhausted: Option.none(),
   originalError: Option.none(),
   message: "usage limit",
 });
+
+const modelLimit = (resetsAt: Option.Option<number>, accountsExhausted: Option.Option<number>) =>
+  new AIProviderUsageLimitReachedCause({
+    provider: ModelProvider.AnthropicClaudeCode,
+    window: "seven-day",
+    scope: "model",
+    planType: Option.none(),
+    resetsAt,
+    promoMessage: Option.none(),
+    accountsExhausted,
+    originalError: Option.none(),
+    message: "model usage limit",
+  });
 
 describe("toAgentErrorData", () => {
   it("blames Anthropic by name when Anthropic is overloaded", () => {
@@ -78,14 +93,83 @@ describe("toAgentErrorData", () => {
     expect(data.detail).toContain("not on Reintersect");
   });
 
+  it("keeps the single-account title when only one account hit its limit", () => {
+    const data = toAgentErrorData({ cause: usageLimit, phase: "failed" });
+
+    expect(data.title).toBe("Anthropic usage limit reached");
+    expect(data.detail).toBe(
+      "You've used up your Anthropic plan's five-hour allowance. It resets at the time shown above. This is a limit on your Anthropic plan, not on Reintersect.",
+    );
+  });
+
+  it("says every account is out when the whole pool hit its limits", () => {
+    const data = toAgentErrorData({
+      cause: new AIProviderUsageLimitReachedCause({
+        provider: ModelProvider.OpenAICodex,
+        window: "five-hour",
+        scope: "account",
+        planType: Option.some("plus"),
+        resetsAt: Option.some(RESETS_AT),
+        promoMessage: Option.some("Upgrade to Pro for more Codex usage."),
+        accountsExhausted: Option.some(3),
+        originalError: Option.none(),
+        message: "usage limit",
+      }),
+      phase: "failed",
+    });
+
+    expect(data).toMatchObject({
+      kind: "provider-usage-limit",
+      title: "All 3 OpenAI accounts reached their limits",
+      detail:
+        "Every OpenAI account you connected is at its plan limit. It resets at the time shown above. Add another account in Settings or wait for a reset.",
+      resetsAt: RESETS_AT,
+      retryable: false,
+    });
+  });
+
+  it("says a model-scoped limit leaves the account's other models working", () => {
+    const data = toAgentErrorData({
+      cause: modelLimit(Option.some(RESETS_AT), Option.none()),
+      phase: "failed",
+    });
+
+    expect(data).toMatchObject({
+      kind: "provider-usage-limit",
+      title: "Anthropic limit reached for this model",
+      detail:
+        "This account has used its weekly allowance for this model. Other models still work on it. It resets at the time shown above. Switch models or wait for the reset.",
+      resetsAt: RESETS_AT,
+      retryable: false,
+    });
+  });
+
+  it("says every account is out on this model when the pool hit the model's limit", () => {
+    const data = toAgentErrorData({
+      cause: modelLimit(Option.none(), Option.some(2)),
+      phase: "failed",
+    });
+
+    expect(data).toMatchObject({
+      kind: "provider-usage-limit",
+      title: "All 2 Anthropic accounts reached their limit for this model",
+      detail:
+        "Every Anthropic account you connected has used its weekly allowance for this model. Other models still work on them. It will reset once the provider's window rolls over. Switch models or wait for the reset.",
+      retryable: false,
+    });
+    expect(Object.keys(data)).not.toContain("resetsAt");
+  });
+
   it("prefers the provider's own promo copy when it sent one", () => {
     const data = toAgentErrorData({
       cause: new AIProviderUsageLimitReachedCause({
         provider: ModelProvider.OpenAICodex,
         window: "unknown",
+        scope: "account",
         planType: Option.some("plus"),
         resetsAt: Option.none(),
         promoMessage: Option.some("Upgrade to Pro for more Codex usage."),
+        accountsExhausted: Option.none(),
         originalError: Option.none(),
         message: "usage limit",
       }),
@@ -101,9 +185,11 @@ describe("toAgentErrorData", () => {
         cause: new AIProviderUsageLimitReachedCause({
           provider: ModelProvider.AnthropicClaudeCode,
           window,
+          scope: "account",
           planType: Option.none(),
           resetsAt: Option.none(),
           promoMessage: Option.none(),
+          accountsExhausted: Option.none(),
           originalError: Option.none(),
           message: "usage limit",
         }),

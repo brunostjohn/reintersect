@@ -1,8 +1,29 @@
+export interface ScopedLimitFixture {
+  family: string;
+  label: string;
+  usedPercent?: number | null;
+  resetsAt?: number | null;
+  limitedUntil?: number | null;
+}
+
 export interface ConnectedProviderFixture {
+  id?: string;
   provider: string;
   accountEmail?: string | null;
   refreshFailedAt?: number | null;
   createdAt?: number | null;
+  planType?: string | null;
+  sessionUsedPercent?: number | null;
+  sessionResetsAt?: number | null;
+  weeklyUsedPercent?: number | null;
+  weeklyResetsAt?: number | null;
+  usingExtraUsage?: boolean;
+  usageObservedAt?: number | null;
+  limitedUntil?: number | null;
+  accountKind?: "Personal" | "Organization" | null;
+  organizationName?: string | null;
+  planName?: string | null;
+  scopedLimits?: ScopedLimitFixture[];
 }
 
 export const connectedProviders = $state<{

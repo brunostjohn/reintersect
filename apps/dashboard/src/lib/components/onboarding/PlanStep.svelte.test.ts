@@ -79,6 +79,7 @@ vi.mock("@tanstack/svelte-query", async (importOriginal) => {
 
 const CONNECTED = [
   {
+    id: "auth_claude_1",
     provider: "AnthropicClaudeCode",
     accountEmail: "bruno@reintersect.com",
     createdAt: Date.now(),
@@ -88,6 +89,7 @@ const CONNECTED = [
 
 const STALE = [
   {
+    id: "auth_codex_1",
     provider: "OpenAICodex",
     accountEmail: "bruno@reintersect.com",
     createdAt: Date.now(),

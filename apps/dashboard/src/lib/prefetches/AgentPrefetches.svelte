@@ -17,7 +17,9 @@
     !providers.complete
       ? undefined
       : JSON.stringify(
-          (providers.current ?? []).map(({ id, updatedAt }) => [id, updatedAt]).toSorted(),
+          (providers.current ?? [])
+            .map(({ id, refreshFailedAt }) => [id, refreshFailedAt])
+            .toSorted(),
         ),
   );
 

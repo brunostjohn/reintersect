@@ -32,6 +32,7 @@ export * from "./log";
 export * from "./loops";
 export * from "./marketing";
 export * from "./meilisearch";
+export * from "./modelAccounts";
 export * from "./mux";
 export * from "./posthog";
 export * from "./prisma";

@@ -15,6 +15,7 @@ const { useModelProviderGate } = await import(
 );
 
 const CONNECTED = {
+  id: "auth_claude_1",
   provider: "AnthropicClaudeCode",
   accountEmail: "bruno@reintersect.com",
   createdAt: Date.now(),
@@ -56,7 +57,10 @@ describe("useModelProviderGate", () => {
 
   it("does not block while at least one provider is healthy", () => {
     resetConnectedProviders({
-      current: [CONNECTED, { ...CONNECTED, provider: "OpenAICodex", refreshFailedAt: Date.now() }],
+      current: [
+        CONNECTED,
+        { ...CONNECTED, id: "auth_codex_1", provider: "OpenAICodex", refreshFailedAt: Date.now() },
+      ],
     });
 
     expect(readGate((gate) => gate.blockedBy)).toBeUndefined();
@@ -99,7 +103,10 @@ describe("useModelProviderGate", () => {
 
   it("treats a stale required provider as missing while another provider is usable", () => {
     resetConnectedProviders({
-      current: [CONNECTED, { ...CONNECTED, provider: "OpenAICodex", refreshFailedAt: Date.now() }],
+      current: [
+        CONNECTED,
+        { ...CONNECTED, id: "auth_codex_1", provider: "OpenAICodex", refreshFailedAt: Date.now() },
+      ],
     });
 
     expect(readGate((gate) => gate.blockedBy, { requiredProvider: "OpenAICodex" })).toBe(
@@ -109,7 +116,10 @@ describe("useModelProviderGate", () => {
 
   it("reports only the stale providers, not every connected one", () => {
     resetConnectedProviders({
-      current: [CONNECTED, { ...CONNECTED, provider: "OpenAICodex", refreshFailedAt: Date.now() }],
+      current: [
+        CONNECTED,
+        { ...CONNECTED, id: "auth_codex_1", provider: "OpenAICodex", refreshFailedAt: Date.now() },
+      ],
     });
 
     expect(readGate((gate) => gate.connectedProviders)).toEqual([
@@ -117,5 +127,34 @@ describe("useModelProviderGate", () => {
       "OpenAICodex",
     ]);
     expect(readGate((gate) => gate.staleProviders)).toEqual(["OpenAICodex"]);
+  });
+
+  it("keeps a provider usable while one of its accounts is still healthy", () => {
+    resetConnectedProviders({
+      current: [
+        { ...CONNECTED, id: "auth_claude_stale", refreshFailedAt: Date.now() },
+        { ...CONNECTED, id: "auth_claude_healthy" },
+      ],
+    });
+
+    expect(readGate((gate) => gate.blockedBy)).toBeUndefined();
+    expect(readGate((gate) => gate.connectedProviders)).toEqual(["AnthropicClaudeCode"]);
+    expect(readGate((gate) => gate.staleProviders)).toEqual([]);
+    expect(
+      readGate((gate) => gate.blockedBy, { requiredProvider: "AnthropicClaudeCode" }),
+    ).toBeUndefined();
+  });
+
+  it("marks a provider stale once every one of its accounts needs reconnecting", () => {
+    resetConnectedProviders({
+      current: [
+        { ...CONNECTED, id: "auth_claude_1", refreshFailedAt: Date.now() },
+        { ...CONNECTED, id: "auth_claude_2", refreshFailedAt: Date.now() },
+      ],
+    });
+
+    expect(readGate((gate) => gate.blockedBy)).toBe("stale");
+    expect(readGate((gate) => gate.connectedProviders)).toEqual(["AnthropicClaudeCode"]);
+    expect(readGate((gate) => gate.staleProviders)).toEqual(["AnthropicClaudeCode"]);
   });
 });

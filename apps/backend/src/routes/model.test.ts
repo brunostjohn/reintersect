@@ -79,7 +79,11 @@ const providers = Layer.effect(
 const dependencies = Layer.mergeAll(
   AnalyticsTestLayer,
   KeyValueStore.layerMemory,
-  Layer.succeed(RedisClientService, { expire: () => Effect.succeed(true) } as never),
+  Layer.succeed(RedisClientService, {
+    get: () => Effect.succeed(null),
+    set: () => Effect.succeed(true),
+    expire: () => Effect.succeed(true),
+  } as never),
   Layer.succeed(BackgroundJobs, {} as never),
   Layer.succeed(BetterAuth, {} as never),
   Layer.succeed(Composio, {} as never),

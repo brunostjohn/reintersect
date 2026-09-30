@@ -15,6 +15,7 @@
 
   interface Props {
     open: boolean;
+    id: string;
     provider: ModelProvider;
   }
 
@@ -23,7 +24,7 @@
   const queryClient = useQueryClient();
   const agentNoun = useAgentNoun();
 
-  let { open = $bindable(), provider }: Props = $props();
+  let { open = $bindable(), id, provider }: Props = $props();
 
   const displayName = $derived(providerDisplayName(provider));
 
@@ -40,9 +41,9 @@
   };
 
   const disconnectMutation = createMutation(() => ({
-    mutationKey: ["ai", "disconnectProvider", provider],
+    mutationKey: ["ai", "disconnectProvider", id],
     mutationFn: async () => {
-      const { client, server } = z.mutate(mutators.ai.disconnectProvider({ provider }));
+      const { client, server } = z.mutate(mutators.ai.disconnectProvider({ id }));
 
       await client;
 

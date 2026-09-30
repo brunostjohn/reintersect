@@ -35,11 +35,20 @@ const GRANOLA_FOLDERS = [
 const addProvider = (world: FlowWorld, provider: "AnthropicClaudeCode" | "OpenAICodex") => {
   const { onboarding } = world;
 
-  if (Array.some(onboarding.modelProviders, (row) => row.provider === provider)) return;
-
   onboarding.modelProviders.push({
+    id: world.slack.ids.make("modelauth"),
     provider,
+    providerAccountId: world.slack.ids.make("provideraccount"),
     accountEmail: onboarding.user.email,
+    refreshFailedAt: null,
+    planType: null,
+    sessionUsedPercent: null,
+    sessionResetsAt: null,
+    weeklyUsedPercent: null,
+    weeklyResetsAt: null,
+    usingExtraUsage: false,
+    usageObservedAt: null,
+    limitedUntil: null,
     createdAt: Date.now(),
   });
 };
@@ -67,15 +76,20 @@ export const modelRoute = (world: FlowWorld) =>
       Effect.sync(() => {
         if (!world.onboarding.deviceAuthorized) return { _tag: "Pending" as const };
 
+        world.onboarding.deviceAuthorized = false;
         addProvider(world, provider);
 
-        return { _tag: "Authorized" as const, email: Option.some(world.onboarding.user.email) };
+        return {
+          _tag: "Authorized" as const,
+          email: Option.some(world.onboarding.user.email),
+          outcome: "Added" as const,
+        };
       }),
     CompleteOauth: ({ provider }) =>
       Effect.sync(() => {
         addProvider(world, provider);
 
-        return { email: Option.some(world.onboarding.user.email) };
+        return { email: Option.some(world.onboarding.user.email), outcome: "Added" as const };
       }),
   });
 

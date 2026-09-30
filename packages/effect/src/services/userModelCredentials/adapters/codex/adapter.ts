@@ -29,6 +29,8 @@ import {
   pollUserCode,
   requestUserCode,
 } from "#services/userModelCredentials/adapters/codex/deviceAuth";
+import { fetchCodexIdentity } from "#services/userModelCredentials/adapters/codex/identity";
+import { fetchCodexUsage } from "#services/userModelCredentials/adapters/codex/usage";
 import {
   validateAuthorizationGrant,
   wrapRequestEffectErrors,
@@ -261,4 +263,6 @@ export const CodexAdapter = {
       ),
     );
   }),
+  fetchUsage: fetchCodexUsage,
+  fetchIdentity: fetchCodexIdentity,
 } satisfies UserModelCredentialsAdapter<"OpenAICodex">;

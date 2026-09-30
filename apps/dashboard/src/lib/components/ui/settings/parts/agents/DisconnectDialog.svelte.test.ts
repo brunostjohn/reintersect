@@ -6,14 +6,17 @@ import DisconnectDialogHost from "$lib/components/ui/settings/parts/agents/Disco
 
 const USER_ID = "user_1";
 
+const AUTH_ID = "auth_claude_2";
+
 const mocks = vi.hoisted(() => ({
+  disconnectProvider: vi.fn(),
   mutate: vi.fn(),
   queryFn: vi.fn(),
   standardErrorHandler: vi.fn(),
 }));
 
 vi.mock("@reintersect/zero", () => ({
-  mutators: { ai: { disconnectProvider: vi.fn() } },
+  mutators: { ai: { disconnectProvider: mocks.disconnectProvider } },
 }));
 
 vi.mock("@reintersect/zero-svelte", async (importOriginal) => ({
@@ -47,7 +50,7 @@ const renderDialog = () => {
     server: server.promise,
   });
 
-  render(DisconnectDialogHost, { provider: "AnthropicClaudeCode", queryClient });
+  render(DisconnectDialogHost, { id: AUTH_ID, provider: "AnthropicClaudeCode", queryClient });
 
   return { invalidateQueries, queryClient, server };
 };
@@ -55,6 +58,7 @@ const renderDialog = () => {
 const clickDisconnect = () => fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
 
 beforeEach(() => {
+  mocks.disconnectProvider.mockReset();
   mocks.mutate.mockReset();
   mocks.queryFn.mockReset().mockResolvedValue({ models: [] });
   mocks.standardErrorHandler.mockReset();
@@ -63,6 +67,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("DisconnectDialog", () => {
+  it("disconnects the one account it was opened for", async () => {
+    renderDialog();
+
+    await clickDisconnect();
+
+    await waitFor(() => expect(mocks.disconnectProvider).toHaveBeenCalledWith({ id: AUTH_ID }));
+  });
+
   it("closes optimistically without touching the cached model list", async () => {
     const { invalidateQueries } = renderDialog();
 

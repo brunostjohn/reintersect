@@ -13,6 +13,7 @@ const DEVICE_FLOW = {
 const mocks = vi.hoisted(() => ({
   createMutation: vi.fn(),
   mutate: vi.fn(),
+  poll: { data: undefined as unknown, error: null as unknown, isFetching: false },
 }));
 
 vi.mock("$lib/components/authGuard/context", () => ({
@@ -37,12 +38,13 @@ vi.mock("@tanstack/svelte-query", async (importOriginal) => {
 
       return { isPending: false, mutate: mocks.mutate };
     },
-    createQuery: () => ({ data: undefined, error: null, isFetching: false }),
+    createQuery: () => mocks.poll,
     useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   };
 });
 
 beforeEach(() => {
+  mocks.poll.data = undefined;
   mocks.createMutation.mockClear();
   mocks.mutate.mockReset().mockImplementation((_preferredFlow, options) => {
     options?.onSuccess?.({ flow: DEVICE_FLOW });
@@ -96,5 +98,59 @@ describe("ConnectProviderDialog", () => {
     await waitFor(() =>
       expect(mocks.mutate).toHaveBeenLastCalledWith(undefined, expect.anything()),
     );
+  });
+});
+
+describe("ConnectProviderDialog after the provider approves", () => {
+  const approve = (outcome: "Added" | "Updated") => {
+    mocks.poll.data = { _tag: "Authorized", email: { _tag: "None" }, outcome };
+  };
+
+  it("says the account is already connected when adding one that already was", async () => {
+    approve("Updated");
+
+    render(ConnectProviderDialog, { provider: "OpenAICodex", open: true });
+
+    expect(await screen.findByText("That account is already connected")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "To add a different OpenAI Codex account, sign out of chatgpt.com in this browser or use a private window, then connect again.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("WDJB-XKFQ".slice(0, 1))).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: "Done" }));
+
+    await waitFor(() => expect(screen.queryByText("That account is already connected")).toBeNull());
+  });
+
+  it("names claude.ai as the place to sign out for Claude Code", async () => {
+    approve("Updated");
+
+    render(ConnectProviderDialog, { provider: "AnthropicClaudeCode", open: true });
+
+    expect(await screen.findByText(/sign out of claude\.ai in this browser/)).toBeTruthy();
+  });
+
+  it("closes as usual when a reconnect refreshes the same account", async () => {
+    approve("Updated");
+
+    render(ConnectProviderDialog, { provider: "OpenAICodex", open: true, intent: "reconnect" });
+
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Connect OpenAI Codex" })).toBeNull(),
+    );
+    expect(screen.queryByText("That account is already connected")).toBeNull();
+  });
+
+  it("closes as usual when a new account is added", async () => {
+    approve("Added");
+
+    render(ConnectProviderDialog, { provider: "OpenAICodex", open: true });
+
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Connect OpenAI Codex" })).toBeNull(),
+    );
+    expect(screen.queryByText("That account is already connected")).toBeNull();
   });
 });

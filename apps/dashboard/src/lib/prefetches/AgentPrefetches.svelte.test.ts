@@ -4,7 +4,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import AgentPrefetches from "./AgentPrefetches.svelte";
 
 const mocks = vi.hoisted(() => ({ refresh: vi.fn(), standardErrorHandler: vi.fn() }));
-const providers = $state({ complete: false, current: [] as { id: string; updatedAt: number }[] });
+const providers = $state({
+  complete: false,
+  current: [] as { id: string; refreshFailedAt?: number | null; updatedAt: number }[],
+});
 
 vi.mock("@reintersect/zero", () => ({
   getInitialAgentSidebarConversationsPageQuery: vi.fn(),
@@ -38,18 +41,21 @@ it("refreshes models when Zero confirms connection, reconnection, or disconnecti
   providers.complete = true;
   await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
 
-  providers.current = [{ id: "codex", updatedAt: 1 }];
+  providers.current = [{ id: "codex", refreshFailedAt: null, updatedAt: 1 }];
   await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(2));
 
-  providers.current = [{ id: "codex", updatedAt: 1 }];
+  providers.current = [{ id: "codex", refreshFailedAt: null, updatedAt: 2 }];
   await tick();
   expect(mocks.refresh).toHaveBeenCalledTimes(2);
 
-  providers.current = [{ id: "codex", updatedAt: 2 }];
+  providers.current = [{ id: "codex", refreshFailedAt: 3, updatedAt: 3 }];
   await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(3));
 
-  providers.current = [];
+  providers.current = [{ id: "codex", refreshFailedAt: null, updatedAt: 4 }];
   await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(4));
+
+  providers.current = [];
+  await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(5));
 });
 
 it("keeps background refresh failures quiet and refreshes the next provider revision", async () => {

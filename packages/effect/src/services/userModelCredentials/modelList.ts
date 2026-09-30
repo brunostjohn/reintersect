@@ -1,5 +1,5 @@
 import type { ModelProvider } from "@reintersect/database";
-import { Duration, Effect, Option, Schema } from "effect";
+import { Array, Duration, Effect, Option, Schema } from "effect";
 import { GenericError, ModelCredentialsMissingError } from "#errors/index";
 import { ModelDetails } from "#schema/modelDetails";
 import { RedisClientService } from "#services/redis";
@@ -10,18 +10,33 @@ export interface ListUserModelsOptions {
   readonly userId: string;
 }
 
+export interface CachedAccountModelsOptions {
+  readonly provider: ModelProvider;
+  readonly accountId: string;
+}
+
+interface AccountModelsOptions extends CachedAccountModelsOptions {
+  readonly userId: string;
+}
+
+const NO_MODELS: readonly ModelDetails[] = [];
+
 const MODEL_LIST_TTL = Duration.hours(1);
+
+const ACCOUNT_LISTING_CONCURRENCY = 4;
 
 const CachedModelList = Schema.Array(ModelDetails);
 
-const modelListKey = (provider: ModelProvider, credentialsId: string) =>
-  `reintersect::{models}::${provider}::${credentialsId}`;
+const modelListKey = ({ provider, accountId }: CachedAccountModelsOptions) =>
+  `reintersect::{models}::${provider}::${accountId}`;
 
-const readCachedModels = Effect.fn("UserModelCredentials.modelList.read")(function* (key: string) {
+export const cachedAccountModels = Effect.fn("UserModelCredentials.modelList.read")(function* (
+  options: CachedAccountModelsOptions,
+) {
   const redis = yield* RedisClientService;
 
   const cached = yield* redis
-    .get(key)
+    .get(modelListKey(options))
     .pipe(
       Effect.catchTag("RedisError", (error) =>
         Effect.logWarning("Failed to read the cached model list", error).pipe(Effect.as(null)),
@@ -34,18 +49,40 @@ const readCachedModels = Effect.fn("UserModelCredentials.modelList.read")(functi
 });
 
 const writeCachedModels = Effect.fn("UserModelCredentials.modelList.write")(function* (
-  key: string,
+  options: CachedAccountModelsOptions,
   models: readonly ModelDetails[],
 ) {
   const redis = yield* RedisClientService;
 
   yield* redis
-    .set(key, models, { expire: MODEL_LIST_TTL })
+    .set(modelListKey(options), models, { expire: MODEL_LIST_TTL })
     .pipe(
       Effect.catchTag("RedisError", (error) =>
         Effect.logWarning("Failed to cache the model list", error),
       ),
     );
+});
+
+const accountModels = Effect.fn("UserModelCredentials.modelList.account")(function* ({
+  provider,
+  accountId,
+  userId,
+}: AccountModelsOptions) {
+  const umc = yield* UserModelCredentialsProvider;
+
+  const cached = yield* cachedAccountModels({ provider, accountId });
+
+  if (Option.isSome(cached)) return cached.value;
+
+  const credentials = yield* umc.getCredentials({ credentialsType: provider, userId, accountId });
+
+  if (Option.isNone(credentials)) return NO_MODELS;
+
+  const models = yield* umc.listModels(provider, credentials.value);
+
+  yield* writeCachedModels({ provider, accountId }, models);
+
+  return models;
 });
 
 export const listUserModels = Effect.fn("UserModelCredentials.listUserModels")(function* ({
@@ -54,30 +91,46 @@ export const listUserModels = Effect.fn("UserModelCredentials.listUserModels")(f
 }: ListUserModelsOptions) {
   const umc = yield* UserModelCredentialsProvider;
 
-  const credentials = yield* umc.getCredentials({ credentialsType: provider, userId }).pipe(
-    Effect.tapError((error) => Effect.logError("Failed to get credentials", error)),
-    Effect.mapError(() => new GenericError({ message: "Failed to get credentials" })),
-    Effect.flatMap(
-      Option.match({
-        onNone: () => new ModelCredentialsMissingError({ provider }),
-        onSome: Effect.succeed,
-      }),
-    ),
+  const accounts = yield* umc.listAccounts({ credentialsType: provider, userId }).pipe(
+    Effect.tapError((error) => Effect.logError("Failed to list model accounts", error)),
+    Effect.mapError(() => new GenericError({ message: "Failed to list model accounts" })),
   );
 
-  const cacheKey = modelListKey(provider, credentials.id);
+  const usable = Array.filter(accounts, (account) => Option.isNone(account.refreshFailedAt));
 
-  const cached = yield* readCachedModels(cacheKey);
+  if (Array.isEmptyReadonlyArray(usable)) {
+    return yield* new ModelCredentialsMissingError({ provider });
+  }
 
-  const models = yield* Option.match(cached, {
-    onNone: () =>
-      umc.listModels(provider, credentials).pipe(
-        Effect.tapError((error) => Effect.logError("Failed to list models", error)),
-        Effect.mapError(() => new GenericError({ message: "Failed to list models" })),
-        Effect.tap((fetched) => writeCachedModels(cacheKey, fetched)),
+  const listings = yield* Effect.forEach(
+    usable,
+    (account) =>
+      accountModels({ provider, accountId: account.id, userId }).pipe(
+        Effect.tapError((error) =>
+          Effect.logWarning("Skipping a model account whose models failed to load", {
+            provider,
+            accountId: account.id,
+            error,
+          }),
+        ),
+        Effect.option,
       ),
-    onSome: Effect.succeed,
+    { concurrency: ACCOUNT_LISTING_CONCURRENCY },
+  );
+
+  const listed = Array.getSomes(listings);
+
+  yield* Effect.annotateCurrentSpan({
+    "model_accounts.provider": provider,
+    "model_accounts.usable": usable.length,
+    "model_accounts.listed": listed.length,
   });
 
-  return { credentialsId: credentials.id, models };
+  if (Array.isEmptyReadonlyArray(listed)) {
+    return yield* new GenericError({ message: "Failed to list models" });
+  }
+
+  return {
+    models: Array.dedupeWith(Array.flatten(listed), (left, right) => left.id === right.id),
+  };
 });

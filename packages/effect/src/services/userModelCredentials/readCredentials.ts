@@ -11,18 +11,19 @@ import {
 export interface ReadCredentialsOptions<MP extends ModelProvider> {
   readonly userId: string;
   readonly provider: MP;
+  readonly accountId: string;
 }
 
 export const readCredentials = Effect.fn("userModelCredentials.readCredentials")(function* <
   MP extends ModelProvider,
->({ userId, provider }: ReadCredentialsOptions<MP>) {
+>({ userId, provider, accountId }: ReadCredentialsOptions<MP>) {
   const db = yield* PrismaService;
 
   const specificsKey = modelProviderToSpecificsKey<MP>(provider);
 
   const row = yield* db.thirdPartyModelAuth
     .findFirst({
-      where: { userId, provider },
+      where: { id: accountId, userId, provider },
       select: MODEL_AUTH_SPECIFICS_SELECT,
     })
     .pipe(Effect.mapError(dbFailure), Effect.map(Option.fromNullable));

@@ -1,5 +1,5 @@
 import type { KeyValueStore } from "@effect/platform";
-import type { Duration, Runtime } from "effect";
+import type { Duration, Option, Runtime } from "effect";
 import type { RedisClientService } from "#services/redis";
 import type { AllPossibleModelAuthTypesWithIgnoredDBAKeys } from "#types/modelAuth";
 
@@ -14,7 +14,15 @@ export interface ClaudeCodeRequestContext {
   sessionId: string;
 }
 
-export type ClaudeCodeRequestContextResolver = () => Promise<ClaudeCodeRequestContext>;
+export interface ClaudeCodeSendOptions {
+  url: string;
+  modelId: Option.Option<string>;
+  failover: boolean;
+  signal: AbortSignal;
+  send: (context: ClaudeCodeRequestContext) => Promise<Response>;
+}
+
+export type ClaudeCodeSendWithAccount = (options: ClaudeCodeSendOptions) => Promise<Response>;
 
 export type ClaudeCodeFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -29,4 +37,5 @@ export interface ClaudeCodeTimeouts {
 
 export interface CreateClaudeCodeOptions extends ClaudeCodeConfig {
   timeouts?: ClaudeCodeTimeouts;
+  affinityKey?: string;
 }

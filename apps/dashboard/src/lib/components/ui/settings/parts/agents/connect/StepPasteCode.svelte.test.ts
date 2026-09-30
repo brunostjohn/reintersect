@@ -7,12 +7,14 @@ vi.mock("$lib/effect", () => ({
   ModelRPCClient: {},
 }));
 
+const mocks = vi.hoisted(() => ({ mutate: vi.fn() }));
+
 vi.mock("@tanstack/svelte-query", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/svelte-query")>();
 
   return {
     ...actual,
-    createMutation: () => ({ isPending: false, mutate: vi.fn() }),
+    createMutation: () => ({ isPending: false, mutate: mocks.mutate }),
   };
 });
 
@@ -46,7 +48,10 @@ const renderStep = (props: Record<string, unknown> = {}) =>
 
 const connectButton = () => screen.getByRole("button", { name: "Connect" }) as HTMLButtonElement;
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  mocks.mutate.mockReset();
+});
 
 describe("StepPasteCode", () => {
   it("labels the field instead of relying on a placeholder", () => {
@@ -149,5 +154,22 @@ describe("StepPasteCode", () => {
 
     expect(connectButton().disabled).toBe(false);
     expect(screen.getByText("Looks right")).toBeTruthy();
+  });
+
+  it("hands up whether the code added an account or refreshed one", async () => {
+    mocks.mutate.mockImplementation((_grant, options) =>
+      options?.onSuccess?.({ email: { _tag: "None" }, outcome: "Added" }),
+    );
+    const onConnected = vi.fn();
+
+    renderStep({ onConnected });
+
+    await fireEvent.input(screen.getByLabelText("Authorization code"), {
+      target: { value: VALID_GRANT },
+    });
+    await fireEvent.click(connectButton());
+
+    expect(mocks.mutate).toHaveBeenCalledWith(VALID_GRANT, expect.anything());
+    expect(onConnected).toHaveBeenCalledExactlyOnceWith("Added");
   });
 });

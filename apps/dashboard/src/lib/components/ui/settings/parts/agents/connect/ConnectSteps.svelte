@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ModelProvider } from "@reintersect/database";
+  import type { ConnectOutcome } from "@reintersect/effect/schema";
   import KeyRound from "@lucide/svelte/icons/key-round";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
@@ -19,7 +20,7 @@
 
   interface Props {
     provider: ModelProvider;
-    onConnected: () => void;
+    onConnected: (outcome: ConnectOutcome) => void;
   }
 
   const { provider, onConnected }: Props = $props();
@@ -29,12 +30,20 @@
 
   const flowState = new ConnectFlowState();
 
+  let outcome = $state<ConnectOutcome>("Added");
+
   const modelRefresh = createMutation(() => ({
     mutationKey: ["available-models", "refresh", auth.userId],
     mutationFn: () => refreshAvailableModels(queryClient, auth.userId),
   }));
 
-  const handleConnected = () => modelRefresh.mutate(undefined, { onSuccess: onConnected });
+  const refreshModels = () =>
+    modelRefresh.mutate(undefined, { onSuccess: () => onConnected(outcome) });
+
+  const handleConnected = (reported: ConnectOutcome) => {
+    outcome = reported;
+    refreshModels();
+  };
 
   const beginMutation = createMutation(() =>
     eq.mutationOptions({
@@ -92,7 +101,7 @@
     {#if modelRefresh.isError}
       <div class="flex flex-col items-center gap-3 py-2 text-center" role="alert">
         <p class="text-sm text-muted-foreground">{m.settings_agents_connect_models_failed()}</p>
-        <Button variant="outline" size="sm" onclick={handleConnected}>
+        <Button variant="outline" size="sm" onclick={refreshModels}>
           {m.common_actions_try_again()}
         </Button>
       </div>

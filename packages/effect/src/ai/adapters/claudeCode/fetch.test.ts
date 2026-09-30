@@ -2,11 +2,12 @@ import type { FetchFunction } from "@ai-sdk/provider-utils";
 import type {
   ClaudeCodeAccount,
   ClaudeCodeRequestContext,
+  ClaudeCodeSendOptions,
   ClaudeCodeTimeouts,
 } from "#ai/adapters/claudeCode/types";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { generateText } from "ai";
-import { Duration } from "effect";
+import { Duration, Option } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { patchClaudeCodeCch } from "#ai/adapters/claudeCode/checksum";
 import {
@@ -35,6 +36,19 @@ const ACCOUNT: ClaudeCodeAccount = {
   deviceId: DEVICE_ID,
 };
 
+const FIRST_CONTEXT: ClaudeCodeRequestContext = { account: ACCOUNT, sessionId: SESSION_ID };
+
+const SECOND_CONTEXT: ClaudeCodeRequestContext = {
+  account: {
+    ...ACCOUNT,
+    id: "auth_2",
+    accessToken: "oauth-access-2",
+    accountId: "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff",
+    deviceId: "e".repeat(64),
+  },
+  sessionId: "66666666-7777-4888-8999-000000000000",
+};
+
 const messagesBody = (overrides: Record<string, unknown> = {}) =>
   JSON.stringify({
     model: "claude-sonnet-4-6",
@@ -44,18 +58,14 @@ const messagesBody = (overrides: Record<string, unknown> = {}) =>
   });
 
 interface HarnessOptions {
-  contexts?: ReadonlyArray<ClaudeCodeRequestContext>;
+  attempts?: ReadonlyArray<ReadonlyArray<ClaudeCodeRequestContext>>;
   respond?: (request: Request) => Promise<Response>;
   timeouts?: ClaudeCodeTimeouts;
 }
 
-const harness = ({
-  contexts = [{ account: ACCOUNT, sessionId: SESSION_ID }],
-  respond,
-  timeouts,
-}: HarnessOptions = {}) => {
+const harness = ({ attempts = [[FIRST_CONTEXT]], respond, timeouts }: HarnessOptions = {}) => {
   const seen: Request[] = [];
-  const resolved: ClaudeCodeRequestContext[] = [];
+  const sends: ClaudeCodeSendOptions[] = [];
 
   const transport = vi.fn((input: RequestInfo | URL): Promise<Response> => {
     if (!(input instanceof Request)) {
@@ -70,21 +80,25 @@ const harness = ({
           new Response(ANTHROPIC_RESPONSE, { headers: { "content-type": "application/json" } }),
         );
   });
-  const resolveRequestContext = vi.fn(() => {
-    const context = contexts[Math.min(resolved.length, contexts.length - 1)];
+  const sendWithAccount = vi.fn((options: ClaudeCodeSendOptions) => {
+    const [first, ...failovers] = attempts[Math.min(sends.length, attempts.length - 1)];
 
-    resolved.push(context);
+    sends.push(options);
 
-    return Promise.resolve(context);
+    return failovers.reduce(
+      (previous, context) => previous.then(() => options.send(context)),
+      options.send(first),
+    );
   });
 
   return {
     claudeFetch: createClaudeCodeFetch({
       fetchImplementation: transport,
-      resolveRequestContext,
+      sendWithAccount,
       timeouts,
     }),
-    resolveRequestContext,
+    sendWithAccount,
+    sends,
     seen,
     transport,
   };
@@ -130,7 +144,7 @@ describe("createClaudeCodeFetch", () => {
   });
 
   it("refuses to send OAuth credentials to another origin", async () => {
-    const { claudeFetch, resolveRequestContext, transport } = harness();
+    const { claudeFetch, sendWithAccount, transport } = harness();
 
     await expect(
       claudeFetch("https://evil.example.com/v1/messages", {
@@ -138,7 +152,7 @@ describe("createClaudeCodeFetch", () => {
         body: messagesBody(),
       }),
     ).rejects.toThrow(/non-Anthropic origin/u);
-    expect(resolveRequestContext).not.toHaveBeenCalled();
+    expect(sendWithAccount).not.toHaveBeenCalled();
     expect(transport).not.toHaveBeenCalled();
   });
 
@@ -156,6 +170,83 @@ describe("createClaudeCodeFetch", () => {
     expect(seen[0].headers.get("user-agent")).toBe(CLAUDE_CODE_USER_AGENT);
     expect(seen[1].url).toBe("https://api.anthropic.com/v1/models?limit=1000");
     expect(seen[1].method).toBe("GET");
+  });
+
+  it("sends other Anthropic endpoints once, without failover or a model", async () => {
+    const { claudeFetch, sends } = harness();
+
+    await claudeFetch("https://api.anthropic.com/v1/models?limit=1000", { method: "GET" });
+
+    expect(sends).toHaveLength(1);
+    expect(sends[0].failover).toBe(false);
+    expect(sends[0].modelId).toEqual(Option.none());
+    expect(sends[0].url).toBe("https://api.anthropic.com/v1/models?limit=1000");
+  });
+
+  it("offers a Messages request for failover with its model", async () => {
+    const { claudeFetch, sends } = harness();
+
+    await claudeFetch(MESSAGES_URL, { method: "POST", body: messagesBody() });
+
+    expect(sends).toHaveLength(1);
+    expect(sends[0].failover).toBe(true);
+    expect(sends[0].modelId).toEqual(Option.some("claude-sonnet-4-6"));
+    expect(sends[0].url).toBe(MESSAGES_URL);
+  });
+
+  it("rebuilds the account identity for every attempt of one Messages request", async () => {
+    const { claudeFetch, seen } = harness({ attempts: [[FIRST_CONTEXT, SECOND_CONTEXT]] });
+
+    await claudeFetch(MESSAGES_URL, { method: "POST", body: messagesBody() });
+    const [first, second] = await Promise.all(seen.map(sentBody));
+
+    expect(seen).toHaveLength(2);
+    expect(seen[0].headers.get("authorization")).toBe("Bearer oauth-access-1");
+    expect(seen[1].headers.get("authorization")).toBe("Bearer oauth-access-2");
+    expect(seen[0].headers.get("x-claude-code-session-id")).toBe(SESSION_ID);
+    expect(seen[1].headers.get("x-claude-code-session-id")).toBe(SECOND_CONTEXT.sessionId);
+    expect(JSON.parse(first.metadata.user_id)).toEqual({
+      device_id: DEVICE_ID,
+      account_uuid: ACCOUNT_ID,
+      session_id: SESSION_ID,
+    });
+    expect(JSON.parse(second.metadata.user_id)).toEqual({
+      device_id: SECOND_CONTEXT.account.deviceId,
+      account_uuid: SECOND_CONTEXT.account.accountId,
+      session_id: SECOND_CONTEXT.sessionId,
+    });
+    expect(first.system[0].text).not.toBe(second.system[0].text);
+    expect(first.messages).toEqual(second.messages);
+  });
+
+  it("gives every attempt its own timeout", async () => {
+    const { claudeFetch, seen } = harness({
+      attempts: [[FIRST_CONTEXT, SECOND_CONTEXT]],
+      timeouts: { messages: Duration.millis(20), streamMessages: Duration.minutes(10) },
+      respond: (request) =>
+        request.headers.get("authorization") === "Bearer oauth-access-1"
+          ? abortEvent(request.signal).then(() => new Response(null, { status: 429 }))
+          : Promise.resolve(new Response(ANTHROPIC_RESPONSE)),
+    });
+
+    await claudeFetch(MESSAGES_URL, { method: "POST", body: messagesBody() });
+
+    expect(seen[0].signal.aborted).toBe(true);
+    expect(seen[1].signal.aborted).toBe(false);
+  });
+
+  it("rejects with the transport's abort error", async () => {
+    const { claudeFetch } = harness({
+      respond: () => Promise.reject(new DOMException("The operation was aborted.", "AbortError")),
+    });
+
+    const rejection = await claudeFetch(MESSAGES_URL, {
+      method: "POST",
+      body: messagesBody(),
+    }).catch((error: unknown) => error);
+
+    expect(rejection).toBeInstanceOf(Error);
+    expect(rejection).toHaveProperty("name", "AbortError");
   });
 
   it("checksums the body after the compatibility transform", async () => {
@@ -187,24 +278,24 @@ describe("createClaudeCodeFetch", () => {
     });
   });
 
-  it("resolves context once per attempt and mints a fresh request id", async () => {
-    const { claudeFetch, resolveRequestContext, seen } = harness();
+  it("asks for an account once per request and mints a fresh request id", async () => {
+    const { claudeFetch, sendWithAccount, seen } = harness();
 
     await claudeFetch(MESSAGES_URL, { method: "POST", body: messagesBody() });
     await claudeFetch(MESSAGES_URL, { method: "POST", body: messagesBody() });
 
-    expect(resolveRequestContext).toHaveBeenCalledTimes(2);
+    expect(sendWithAccount).toHaveBeenCalledTimes(2);
     expect(seen[1].headers.get("x-claude-code-session-id")).toBe(SESSION_ID);
     expect(seen[0].headers.get("x-client-request-id")).not.toBe(
       seen[1].headers.get("x-client-request-id"),
     );
   });
 
-  it("sends the token from the latest resolve", async () => {
+  it("sends the token of the account each request was given", async () => {
     const { claudeFetch, seen } = harness({
-      contexts: [
-        { account: ACCOUNT, sessionId: SESSION_ID },
-        { account: { ...ACCOUNT, accessToken: "oauth-access-2" }, sessionId: SESSION_ID },
+      attempts: [
+        [FIRST_CONTEXT],
+        [{ account: { ...ACCOUNT, accessToken: "oauth-access-2" }, sessionId: SESSION_ID }],
       ],
     });
 
@@ -272,11 +363,12 @@ describe("createClaudeCodeFetch", () => {
   });
 
   it("rejects a Messages request without a JSON object body", async () => {
-    const { claudeFetch, transport } = harness();
+    const { claudeFetch, sendWithAccount, transport } = harness();
 
     await expect(claudeFetch(MESSAGES_URL, { method: "POST" })).rejects.toThrow(
       /no JSON object body/u,
     );
+    expect(sendWithAccount).not.toHaveBeenCalled();
     expect(transport).not.toHaveBeenCalled();
   });
 

@@ -1,4 +1,3 @@
-import type { ModelProvider } from "@reintersect/database";
 import type { RedisError } from "#errors/index";
 import { Duration, Effect, Option } from "effect";
 import {
@@ -11,12 +10,11 @@ import { RedisClientService } from "#services/redis";
 const LOCK_WAIT_CEILING = Duration.seconds(20);
 
 export interface RefreshLockOptions {
-  readonly provider: ModelProvider;
-  readonly userId: string;
+  readonly accountId: string;
   readonly waitCeiling?: Duration.Duration;
 }
 
-const lockId = ({ provider, userId }: RefreshLockOptions) => `model-refresh:${provider}:${userId}`;
+const lockId = ({ accountId }: RefreshLockOptions) => `model-refresh:${accountId}`;
 
 const redisFailure = (error: RedisError) =>
   new UserModelCredentialsProviderError({

@@ -12,6 +12,7 @@ import {
   AIProviderUsageLimitReachedCause,
 } from "#errors/index";
 import {
+  exhaustedAccounts,
   hasStatus,
   header,
   millisUntil,
@@ -113,9 +114,11 @@ export const classifyCodexFailure = (failure: ProviderFailure, now: number) => {
     return new AIProviderUsageLimitReachedCause({
       provider,
       window: windowOf(failure),
+      scope: "account",
       planType: header(failure, "x-codex-plan-type"),
       resetsAt: resetsAt(failure),
       promoMessage: header(failure, "x-codex-promo-message"),
+      accountsExhausted: exhaustedAccounts(failure),
       originalError,
       message: "OpenAI reported the plan usage limit as reached",
     });

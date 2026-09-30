@@ -2,40 +2,64 @@
   import type { ConnectedProviderRecord } from "./providerRow";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
+  import { cn, useInterval } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
-  import AddConnections from "$lib/components/ui/settings/parts/agents/AddConnections.svelte";
+  import { createMutation } from "@tanstack/svelte-query";
+  import { Duration, Effect } from "effect";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useAgentNoun } from "$lib/preferences";
-  import ProviderOption from "./ProviderOption.svelte";
+  import { eq, ModelRPCClient } from "$lib/effect";
+  import AddConnections from "./AddConnections.svelte";
+  import ProviderGroup from "./ProviderGroup.svelte";
+  import ProviderGroupSkeleton from "./ProviderGroupSkeleton.svelte";
   import ProvidersError from "./ProvidersError.svelte";
-  import ProvidersSkeleton from "./ProvidersSkeleton.svelte";
-  import { toProviderRow } from "./providerRow";
+  import { groupByProvider, toProviderRow } from "./providerRow";
   import { RefreshingIndicator } from "./refreshingIndicator.svelte";
 
   const providersQuery = useZeroQuery(() => queries.ai.modelProviders({}));
-  const agentNoun = useAgentNoun();
+  const headingId = $props.id();
 
   const rows = $derived(
     ((providersQuery.current ?? []) as ConnectedProviderRecord[]).map(toProviderRow),
   );
+  const groups = $derived(groupByProvider(rows));
+
+  let now = $state(new Date());
+
+  useInterval(() => ({
+    time: Duration.minutes(1),
+    autoStart: true,
+    execute: () => (now = new Date()),
+  }));
 
   const refreshing = new RefreshingIndicator();
 
+  const usageRefresh = createMutation(() =>
+    eq.mutationOptions({
+      mutationKey: ["model-provider", "refresh-account-usage"],
+      mutationFn: Effect.fnUntraced(function* () {
+        const client = yield* ModelRPCClient;
+
+        return yield* client.RefreshAccountUsage({});
+      }),
+    }),
+  );
+
   $effect(() => refreshing.track(providersQuery.incompleteWithData));
+
+  $effect(() => {
+    if (rows.length > 0 && usageRefresh.isIdle) usageRefresh.mutate(undefined);
+  });
 </script>
 
-<div class="space-y-2 mb-8">
-  <span class="block text-sm font-medium text-muted-foreground"
-    >{m.settings_agents_providers_heading()}</span
-  >
-  <nav
-    aria-label={m.common_labels_noun_settings({ nounTitlePlural: agentNoun.titlePlural })}
-    class="overflow-hidden rounded-xl border border-muted-foreground/20"
-  >
+<section class="mb-8 space-y-2" aria-labelledby={headingId}>
+  <h2 id={headingId} class="text-sm font-medium text-muted-foreground">
+    {m.settings_agents_providers_heading()}
+  </h2>
+  <div class="overflow-hidden rounded-xl border border-muted-foreground/20">
     {#if providersQuery.error}
       <ProvidersError onRetry={() => providersQuery.refetch()} />
     {:else if providersQuery.loading}
-      <ProvidersSkeleton />
+      <ProviderGroupSkeleton />
     {:else}
       {#if refreshing.visible}
         <div
@@ -48,13 +72,15 @@
         </div>
       {/if}
 
-      {#each rows as row, index (row.provider)}
-        <ProviderOption {row} />
-        {#if index < rows.length - 1}
-          <div class="border-t border-border/70"></div>
-        {/if}
+      {#each groups as group, index (group.provider)}
+        <ProviderGroup
+          provider={group.provider}
+          accounts={group.accounts}
+          {now}
+          class={cn(index > 0 && "border-t border-border/70")}
+        />
       {/each}
       <AddConnections hasAnyProvidersConnected={rows.length > 0} />
     {/if}
-  </nav>
-</div>
+  </div>
+</section>

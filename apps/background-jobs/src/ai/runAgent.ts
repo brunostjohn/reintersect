@@ -346,7 +346,7 @@ export const runAgent = Effect.fn("ai.runAgent")(function* ({
             }),
           ),
           Match.when(Match.is(ModelProvider.AnthropicClaudeCode), () =>
-            createClaudeCode(userId, { runtime }),
+            createClaudeCode(userId, { runtime, affinityKey: chatId }),
           ),
           Match.option,
           Effect.flatten,

@@ -91,22 +91,24 @@ export const memoryCookieJar = (): CodexCookieJar => {
   };
 };
 
-export const conversationCookieJarKey = (conversationId: string) =>
-  `reintersect::codex::cookies::{${conversationId}}`;
+export const conversationCookieJarKey = (conversationId: string, accountRowId: string) =>
+  `reintersect::codex::cookies::{${conversationId}}::${accountRowId}`;
 
 export interface ConversationCookieJarOptions {
   readonly redis: RedisClientService;
   readonly conversationId: string;
+  readonly accountRowId: string;
 }
 
 export const conversationCookieJar = ({
   redis,
   conversationId,
+  accountRowId,
 }: ConversationCookieJarOptions): CodexCookieJar => {
-  const key = conversationCookieJarKey(conversationId);
+  const key = conversationCookieJarKey(conversationId, accountRowId);
   const unavailable = (error: unknown) =>
     Effect.logWarning("The Codex cookie jar was unavailable").pipe(
-      Effect.annotateLogs({ conversationId, error }),
+      Effect.annotateLogs({ conversationId, accountRowId, error }),
     );
   const decode = (raw: string | null, now: number): ReadonlyArray<StoredCookie> =>
     pipe(

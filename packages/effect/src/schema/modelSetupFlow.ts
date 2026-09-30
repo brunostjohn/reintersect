@@ -26,15 +26,23 @@ export type PasteSetupFlow = Schema.Schema.Type<typeof PasteSetupFlowSchema>;
 export type DeviceSetupFlow = Schema.Schema.Type<typeof DeviceSetupFlowSchema>;
 export type SetupFlow = Schema.Schema.Type<typeof SetupFlowSchema>;
 
+export const ConnectOutcomeSchema = Schema.Literal("Added", "Updated");
+
+export type ConnectOutcome = Schema.Schema.Type<typeof ConnectOutcomeSchema>;
+
 export const CompletedOauthSchema = Schema.Struct({
   email: Schema.Option(Schema.String),
+  outcome: ConnectOutcomeSchema,
 });
 
 export type CompletedOauth = Schema.Schema.Type<typeof CompletedOauthSchema>;
 
 export const DeviceAuthProgressSchema = Schema.Union(
   Schema.TaggedStruct("Pending", {}),
-  Schema.TaggedStruct("Authorized", { email: Schema.Option(Schema.String) }),
+  Schema.TaggedStruct("Authorized", {
+    email: Schema.Option(Schema.String),
+    outcome: ConnectOutcomeSchema,
+  }),
   Schema.TaggedStruct("Expired", {}),
 );
 

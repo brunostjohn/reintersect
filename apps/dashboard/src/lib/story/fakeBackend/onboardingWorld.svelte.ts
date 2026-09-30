@@ -29,6 +29,23 @@ export interface StoryIntegration {
   readonly accountLabel: string;
 }
 
+export interface StoryModelProviderRow {
+  readonly id: string;
+  readonly provider: ModelProvider;
+  readonly providerAccountId: string;
+  readonly accountEmail: string;
+  readonly refreshFailedAt: number | null;
+  readonly planType: string | null;
+  readonly sessionUsedPercent: number | null;
+  readonly sessionResetsAt: number | null;
+  readonly weeklyUsedPercent: number | null;
+  readonly weeklyResetsAt: number | null;
+  readonly usingExtraUsage: boolean;
+  readonly usageObservedAt: number | null;
+  readonly limitedUntil: number | null;
+  readonly createdAt: number;
+}
+
 export interface OnboardingSeed {
   readonly email: string;
   readonly firstName: string | null;
@@ -54,9 +71,7 @@ export class OnboardingWorld {
   invitedEmails = $state<string[]>([]);
   integrations = $state<StoryIntegration[]>([]);
   connections = $state<Connection[]>([]);
-  modelProviders = $state<{ provider: ModelProvider; accountEmail: string; createdAt: number }[]>(
-    [],
-  );
+  modelProviders = $state<StoryModelProviderRow[]>([]);
   deviceAuthorized = $state(false);
   signal = $state<{ readonly kind: OnboardingSignal; readonly at: number } | null>(null);
 

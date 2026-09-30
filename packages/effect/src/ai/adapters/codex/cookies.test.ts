@@ -72,11 +72,21 @@ describe("memoryCookieJar", () => {
 });
 
 describe("conversationCookieJar", () => {
+  it("keys the jar by conversation and account", () => {
+    expect(conversationCookieJarKey("conv_1", "auth_1")).toBe(
+      "reintersect::codex::cookies::{conv_1}::auth_1",
+    );
+  });
+
   it.effect("stores the conversation's cookies in Redis until the longest one expires", () =>
     Effect.gen(function* () {
       const redis = yield* RedisClientService;
-      const jar = conversationCookieJar({ redis, conversationId: "conv_1" });
-      const key = conversationCookieJarKey("conv_1");
+      const jar = conversationCookieJar({
+        redis,
+        conversationId: "conv_1",
+        accountRowId: "auth_1",
+      });
+      const key = conversationCookieJarKey("conv_1", "auth_1");
 
       yield* jar.store([
         { name: "__oailb", value: "lb-1", expiresAt: 3_600_000 },
@@ -100,12 +110,18 @@ describe("conversationCookieJar", () => {
 
       yield* jar.store([{ name: "__oailb", value: "lb-2", expiresAt: 7_200_000 }]);
 
-      expect(yield* conversationCookieJar({ redis, conversationId: "conv_1" }).read).toStrictEqual([
-        { name: "__oailb", value: "lb-2", expiresAt: 7_200_000 },
-      ]);
-      expect(yield* conversationCookieJar({ redis, conversationId: "conv_2" }).read).toStrictEqual(
-        [],
-      );
+      expect(
+        yield* conversationCookieJar({ redis, conversationId: "conv_1", accountRowId: "auth_1" })
+          .read,
+      ).toStrictEqual([{ name: "__oailb", value: "lb-2", expiresAt: 7_200_000 }]);
+      expect(
+        yield* conversationCookieJar({ redis, conversationId: "conv_2", accountRowId: "auth_1" })
+          .read,
+      ).toStrictEqual([]);
+      expect(
+        yield* conversationCookieJar({ redis, conversationId: "conv_1", accountRowId: "auth_2" })
+          .read,
+      ).toStrictEqual([]);
     }).pipe(Effect.provide(RedisTestLayer)),
   );
 
@@ -113,11 +129,14 @@ describe("conversationCookieJar", () => {
     Effect.gen(function* () {
       const redis = yield* RedisClientService;
 
-      yield* runRedisCommand((client) => client.set(conversationCookieJarKey("conv_3"), "nope"));
-
-      expect(yield* conversationCookieJar({ redis, conversationId: "conv_3" }).read).toStrictEqual(
-        [],
+      yield* runRedisCommand((client) =>
+        client.set(conversationCookieJarKey("conv_3", "auth_1"), "nope"),
       );
+
+      expect(
+        yield* conversationCookieJar({ redis, conversationId: "conv_3", accountRowId: "auth_1" })
+          .read,
+      ).toStrictEqual([]);
     }).pipe(Effect.provide(RedisTestLayer)),
   );
 });

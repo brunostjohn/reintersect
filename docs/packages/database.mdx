@@ -460,6 +460,47 @@ member reaction mutators always set the team member, and `circleAgentMutators.re
 the actor, each covered by its tests.
 Decision and memory readers filter to member reactions.
 
+## Model provider accounts
+
+`prisma/modelAuth.prisma` holds one `ThirdPartyModelAuth` row per linked Claude Code or Codex
+account, so a user can connect several accounts per provider. The tokens stay in
+`AnthropicClaudeCodeAuth` and `OpenAICodexAuth`, which never reach Zero; the parent row syncs.
+
+- `providerAccountId` (required) names the provider account: the provider's account id, else the
+  account email, else a generated cuid. A Claude key is `<account uuid>:<org uuid>` once the
+  organization is known, because a personal plan and a Team seat share one account uuid (see
+  [Account identity](/packages/effect#account-identity)). The unique key is
+  `@@unique([userId, provider, providerAccountId])` (`userId_provider_providerAccountId` in
+  Prisma), replacing `@@unique([userId, provider])`, and `@@index([userId, provider])` serves the
+  per-provider account listing. Reconnecting the same account updates its row in place; a different
+  account inserts a new row.
+- Usage snapshot columns, all synced to Zero and none secret: `planType`, `sessionUsedPercent` and
+  `sessionResetsAt` (the 5-hour window), `weeklyUsedPercent` and `weeklyResetsAt`,
+  `usingExtraUsage` (default `false`), `usageObservedAt`, and `limitedUntil`. Percentages run from 0
+  to 100. `recordUsage`, `markLimited`, and `markRevoked` in `@reintersect/effect` own the writes
+  (see [Model provider credentials](/packages/effect#model-provider-credentials)).
+- Identity columns, synced the same way: `accountKind`, the `ModelAccountKind` enum (`Personal` or
+  `Organization`, exported from `@reintersect/database` and `@reintersect/database/browser`);
+  `organizationName`, the workspace name, set only for an organization account; and `planName`, the
+  provider's own display name such as "Max 20x" or "Business", while `planType` stays the
+  normalized key. All three are null until the provider reports them. `persistCredentials` and
+  `recordIdentity` write only known values, so a lookup that learns less never erases one.
+
+Usage writes bump `updatedAt` as often as every 30 seconds per account while agents run, so a
+reader that reacts to credential changes watches `id` and `refreshFailedAt` instead, as the
+dashboard's `AgentPrefetches` does.
+
+`20261016120000_model_auth_accounts` creates the `ModelAccountKind` enum, drops
+`ThirdPartyModelAuth_userId_provider_key`, adds the columns with `providerAccountId` nullable, and
+backfills it with
+`COALESCE(codex."accountId", claude."accountId", auth."accountEmail", auth."id")` through the two
+satellite tables before setting it `NOT NULL` and creating the index and the new unique key. The old
+key allowed one row per user and provider, so the backfill cannot collide. A backfilled row that
+fell through to the email or its own id matches a later connect only when that connect resolves to
+the same value; otherwise reconnecting the account inserts a second row beside the stale one.
+Backfilled Claude rows hold the bare account uuid with no organization; the identity refresh and the
+connect flow move them to their organization key.
+
 ## Web pages and reference models
 
 References to web pages and to Reintersect's own conversations, decisions, and agent chats share

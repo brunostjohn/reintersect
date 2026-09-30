@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ModelProvider } from "@reintersect/database";
-  import type { DeviceSetupFlow } from "@reintersect/effect/schema";
+  import type { ConnectOutcome, DeviceSetupFlow } from "@reintersect/effect/schema";
   import Copy from "@lucide/svelte/icons/copy";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
@@ -18,7 +18,7 @@
     flow: DeviceSetupFlow;
     step: 1 | 2;
     onOpened: () => void;
-    onConnected: () => void;
+    onConnected: (outcome: ConnectOutcome) => void;
     onExpired: () => void;
     onFailure: (error: unknown) => void;
     onUseLinkInstead: () => void;
@@ -79,7 +79,10 @@
     if (pollQuery.error) return { _tag: "Failed" as const, error: pollQuery.error };
 
     const reported = Match.value(pollQuery.data).pipe(
-      Match.when({ _tag: "Authorized" }, () => ({ _tag: "Authorized" as const })),
+      Match.when({ _tag: "Authorized" }, (authorized) => ({
+        _tag: "Authorized" as const,
+        outcome: authorized.outcome,
+      })),
       Match.when({ _tag: "Expired" }, () => ({ _tag: "Expired" as const })),
       Match.orElse(() => null),
     );
@@ -93,7 +96,7 @@
     settled = true;
 
     Match.value(outcome).pipe(
-      Match.tag("Authorized", () => onConnected()),
+      Match.tag("Authorized", (authorized) => onConnected(authorized.outcome)),
       Match.tag("Expired", () => onExpired()),
       Match.tag("Failed", ({ error }) => onFailure(error)),
       Match.exhaustive,

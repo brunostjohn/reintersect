@@ -2,10 +2,8 @@ import type { ModelProvider } from "@reintersect/database";
 import type { UserModelCredentialsAdapter } from "#services/userModelCredentials/adapters/index";
 import type { SpecificsWithoutDBAKeys } from "#types/modelAuth";
 import { Effect, Option } from "effect";
-import {
-  recordRefreshFailure,
-  updateSpecifics,
-} from "#services/userModelCredentials/persistCredentials";
+import { markRevoked } from "#services/userModelCredentials/accountState";
+import { updateSpecifics } from "#services/userModelCredentials/persistCredentials";
 import { readCredentials } from "#services/userModelCredentials/readCredentials";
 import {
   isRefreshContended,
@@ -16,6 +14,7 @@ import { logAndIgnoreFailure } from "#utils/logAndIgnoreFailure";
 
 export interface RefreshCredentialsOptions<MP extends ModelProvider> {
   readonly userId: string;
+  readonly accountId: string;
   readonly provider: MP;
   readonly adapter: UserModelCredentialsAdapter<MP>;
   readonly specifics: SpecificsWithoutDBAKeys<MP>;
@@ -23,9 +22,9 @@ export interface RefreshCredentialsOptions<MP extends ModelProvider> {
 
 export const refreshCredentials = Effect.fn("userModelCredentials.refreshCredentials")(function* <
   MP extends ModelProvider,
->({ userId, provider, adapter, specifics }: RefreshCredentialsOptions<MP>) {
+>({ userId, accountId, provider, adapter, specifics }: RefreshCredentialsOptions<MP>) {
   const refreshUnderLock = Effect.gen(function* () {
-    const current = yield* readCredentials({ userId, provider });
+    const current = yield* readCredentials({ userId, provider, accountId });
 
     if (Option.isNone(current)) return { specifics };
 
@@ -36,15 +35,15 @@ export const refreshCredentials = Effect.fn("userModelCredentials.refreshCredent
     const exchangeThenPersist = Effect.gen(function* () {
       const outcome = yield* adapter.refreshTokenIfExpired(current.value.specifics).pipe(
         Effect.tapError(() =>
-          recordRefreshFailure({ userId, provider }).pipe(
+          markRevoked({ userId, accountId }).pipe(
             logAndIgnoreFailure({
-              label: "userModelCredentials.refreshCredentials.recordRefreshFailure",
+              label: "userModelCredentials.refreshCredentials.markRevoked",
             }),
           ),
         ),
       );
 
-      yield* updateSpecifics({ userId, provider, specifics: outcome.specifics }).pipe(
+      yield* updateSpecifics({ userId, accountId, provider, specifics: outcome.specifics }).pipe(
         Effect.when(() => outcome.refreshed),
       );
 
@@ -55,7 +54,7 @@ export const refreshCredentials = Effect.fn("userModelCredentials.refreshCredent
   });
 
   const rereadOrFail = Effect.gen(function* () {
-    const current = yield* readCredentials({ userId, provider });
+    const current = yield* readCredentials({ userId, provider, accountId });
 
     if (Option.isNone(current)) return yield* refreshContended();
 
@@ -66,7 +65,7 @@ export const refreshCredentials = Effect.fn("userModelCredentials.refreshCredent
     return { specifics: current.value.specifics };
   });
 
-  return yield* withRefreshLock({ provider, userId }, refreshUnderLock).pipe(
+  return yield* withRefreshLock({ accountId }, refreshUnderLock).pipe(
     Effect.catchTag("UserModelCredentialsProviderError", (error) =>
       isRefreshContended(error) ? rereadOrFail : Effect.fail(error),
     ),

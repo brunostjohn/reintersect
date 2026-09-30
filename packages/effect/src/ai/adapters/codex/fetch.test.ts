@@ -1,6 +1,11 @@
 import type { CodexCookieJar, StoredCookie } from "#ai/adapters/codex/cookies";
-import type { CodexRequestContext, CreateCodexOptions } from "#ai/adapters/codex/types";
-import { Effect } from "effect";
+import type {
+  CodexAccountContext,
+  CodexAttempt,
+  CodexSendWithAccount,
+  CreateCodexOptions,
+} from "#ai/adapters/codex/types";
+import { Effect, Option } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { createCodexAffinity } from "#ai/adapters/codex/affinity";
 import { CODEX_BASE_URL } from "#ai/adapters/codex/constants";
@@ -9,7 +14,16 @@ import { CODEX_CLIENT_VERSION } from "#services/userModelCredentials/adapters/co
 
 const RESPONSES_URL = `${CODEX_BASE_URL}/responses`;
 const MODELS_URL = `${CODEX_BASE_URL}/models?client_version=${CODEX_CLIENT_VERSION}`;
-const CONTEXT: CodexRequestContext = { accessToken: "oauth-access-1", accountId: "acct-1" };
+const CONTEXT: CodexAccountContext = {
+  accessToken: "oauth-access-1",
+  accountId: "acct-1",
+  accountRowId: "auth_1",
+};
+const OTHER_ACCOUNT: CodexAccountContext = {
+  accessToken: "oauth-access-b",
+  accountId: "acct-b",
+  accountRowId: "auth_b",
+};
 
 const responsesInit = (body: Record<string, unknown> = {}): RequestInit => ({
   method: "POST",
@@ -18,26 +32,41 @@ const responsesInit = (body: Record<string, unknown> = {}): RequestInit => ({
 });
 
 interface HarnessOptions {
-  contexts?: ReadonlyArray<CodexRequestContext>;
+  contexts?: ReadonlyArray<CodexAccountContext>;
   options?: CreateCodexOptions;
   replies?: ReadonlyArray<HeadersInit>;
   bodies?: ReadonlyArray<string>;
-  cookies?: CodexCookieJar;
+  statuses?: ReadonlyArray<number>;
+  cookies?: (accountRowId: string) => CodexCookieJar;
+  route?: CodexSendWithAccount;
 }
 
 const JSON_REPLY: HeadersInit = { "content-type": "application/json" };
+
+const failingOver: CodexSendWithAccount = async ({ send }) => {
+  const first = await send(CONTEXT);
+
+  return first.ok ? first : send(OTHER_ACCOUNT);
+};
 
 const harness = ({
   contexts = [CONTEXT],
   options,
   replies = [],
   bodies = [],
+  statuses = [],
   cookies,
+  route,
 }: HarnessOptions = {}) => {
   const seen: Request[] = [];
-  const resolveRequestContext = vi.fn(() =>
-    Promise.resolve(contexts[Math.min(seen.length, contexts.length - 1)] ?? CONTEXT),
-  );
+  const attempts: CodexAttempt[] = [];
+  const sendWithAccount = vi.fn((attempt: CodexAttempt) => {
+    attempts.push(attempt);
+
+    return route
+      ? route(attempt)
+      : attempt.send(contexts[Math.min(seen.length, contexts.length - 1)] ?? CONTEXT);
+  });
   const transport = vi.fn((input: RequestInfo | URL): Promise<Response> => {
     if (!(input instanceof Request)) {
       return Promise.reject(new Error("the adapter must hand the transport a Request"));
@@ -47,6 +76,7 @@ const harness = ({
 
     return Promise.resolve(
       new Response(bodies[seen.length - 1] ?? "{}", {
+        status: statuses[seen.length - 1] ?? 200,
         headers: replies[seen.length - 1] ?? JSON_REPLY,
       }),
     );
@@ -55,11 +85,12 @@ const harness = ({
   return {
     codexFetch: createCodexFetch({
       fetchImplementation: transport,
-      resolveRequestContext,
+      sendWithAccount,
       options,
       affinity: createCodexAffinity({ cookies }),
     }),
-    resolveRequestContext,
+    sendWithAccount,
+    attempts,
     seen,
   };
 };
@@ -208,6 +239,7 @@ describe("createCodexFetch", () => {
 
   it("reads and writes the cookie jar it was given", async () => {
     const stored: StoredCookie[][] = [];
+    const opened: string[] = [];
     const jar: CodexCookieJar = {
       read: Effect.succeed([
         { name: "__cflb", value: "lb-stored", expiresAt: Number.MAX_SAFE_INTEGER },
@@ -215,13 +247,19 @@ describe("createCodexFetch", () => {
       store: (cookies) => Effect.sync(() => void stored.push([...cookies])),
     };
     const { codexFetch, seen } = harness({
-      cookies: jar,
+      cookies: (accountRowId) => {
+        opened.push(accountRowId);
+
+        return jar;
+      },
       replies: [[["set-cookie", "__oailb=lb-1; Path=/; Max-Age=60"]]],
     });
 
     await codexFetch(RESPONSES_URL, responsesInit());
+    await codexFetch(RESPONSES_URL, responsesInit());
 
     expect(seen[0]?.headers.get("cookie")).toBe("__cflb=lb-stored");
+    expect(opened).toStrictEqual(["auth_1"]);
     expect(stored).toHaveLength(1);
     expect(stored[0]?.map(({ name, value }) => [name, value])).toStrictEqual([["__oailb", "lb-1"]]);
   });
@@ -309,16 +347,108 @@ describe("createCodexFetch", () => {
     expect(await seen[0]?.text()).toBe("");
   });
 
-  it("resolves credentials for every request", async () => {
-    const { codexFetch, resolveRequestContext, seen } = harness({
-      contexts: [CONTEXT, { accessToken: "oauth-access-2", accountId: "acct-1" }],
+  it("asks for an account on every request", async () => {
+    const { codexFetch, sendWithAccount, seen } = harness({
+      contexts: [CONTEXT, { ...CONTEXT, accessToken: "oauth-access-2" }],
     });
 
     await codexFetch(RESPONSES_URL, responsesInit());
     await codexFetch(RESPONSES_URL, responsesInit());
 
-    expect(resolveRequestContext).toHaveBeenCalledTimes(2);
+    expect(sendWithAccount).toHaveBeenCalledTimes(2);
     expect(seen[0]?.headers.get("authorization")).toBe("Bearer oauth-access-1");
     expect(seen[1]?.headers.get("authorization")).toBe("Bearer oauth-access-2");
+  });
+
+  it("lets only responses calls fail over and names their model", async () => {
+    const { codexFetch, attempts } = harness();
+    const controller = new AbortController();
+
+    await codexFetch(RESPONSES_URL, { ...responsesInit(), signal: controller.signal });
+    await codexFetch(MODELS_URL, { method: "GET" });
+    controller.abort();
+
+    expect(attempts[0]?.url).toBe(RESPONSES_URL);
+    expect(attempts[0]?.failover).toBe(true);
+    expect(attempts[0]?.modelId).toStrictEqual(Option.some("gpt-5.6-sol"));
+    expect(attempts[0]?.signal.aborted).toBe(true);
+    expect(attempts[1]?.url).toBe(MODELS_URL);
+    expect(attempts[1]?.failover).toBe(false);
+    expect(attempts[1]?.modelId).toStrictEqual(Option.none());
+  });
+
+  it("sends each account its own credentials, turn state, and cookies", async () => {
+    const { codexFetch, seen } = harness({
+      route: failingOver,
+      statuses: [200, 429, 200, 200],
+      replies: [
+        [
+          ["x-codex-turn-state", "turn-a"],
+          ["set-cookie", "__oailb=lb-a; Path=/; Max-Age=3600"],
+        ],
+        JSON_REPLY,
+        [
+          ["x-codex-turn-state", "turn-b"],
+          ["set-cookie", "__oailb=lb-b; Path=/; Max-Age=3600"],
+        ],
+      ],
+    });
+
+    await codexFetch(RESPONSES_URL, responsesInit());
+    await codexFetch(RESPONSES_URL, responsesInit());
+    await codexFetch(RESPONSES_URL, responsesInit());
+
+    const [, limited, other, back] = seen;
+
+    expect(limited?.headers.get("x-codex-turn-state")).toBe("turn-a");
+    expect(limited?.headers.get("cookie")).toBe("__oailb=lb-a");
+    expect(other?.headers.get("authorization")).toBe("Bearer oauth-access-b");
+    expect(other?.headers.get("chatgpt-account-id")).toBe("acct-b");
+    expect(other?.headers.has("x-codex-turn-state")).toBe(false);
+    expect(other?.headers.has("cookie")).toBe(false);
+    expect(back?.headers.get("authorization")).toBe("Bearer oauth-access-1");
+    expect(back?.headers.get("x-codex-turn-state")).toBe("turn-a");
+    expect(back?.headers.get("cookie")).toBe("__oailb=lb-a");
+  });
+
+  it("folds a non-streaming stream inside the attempt so a failed fold can fail over", async () => {
+    const folded: Response[] = [];
+    const completed = 'data: {"type":"response.completed","response":{"id":"resp_b"}}\n\n';
+    const { codexFetch, seen } = harness({
+      route: async ({ send }) => {
+        const first = await send(CONTEXT);
+
+        folded.push(first);
+
+        return first.ok ? first : send(OTHER_ACCOUNT);
+      },
+      bodies: ['data: {"type":"error","code":"usage_limit_reached"}\n\n', completed],
+    });
+
+    const response = await codexFetch(RESPONSES_URL, responsesInit());
+
+    expect(folded[0]?.status).toBe(502);
+    expect(seen[1]?.headers.get("authorization")).toBe("Bearer oauth-access-b");
+    expect(await response.json()).toStrictEqual({ id: "resp_b", output: [] });
+  });
+
+  it("keeps the upstream headers on a folded reply", async () => {
+    const events = 'data: {"type":"response.completed","response":{"id":"resp_4"}}\n\n';
+    const { codexFetch } = harness({
+      replies: [
+        {
+          "content-type": "text/event-stream",
+          "content-length": String(events.length),
+          "x-codex-primary-used-percent": "12",
+        },
+      ],
+      bodies: [events],
+    });
+
+    const response = await codexFetch(RESPONSES_URL, responsesInit());
+
+    expect(response.headers.get("content-type")).toBe("application/json");
+    expect(response.headers.has("content-length")).toBe(false);
+    expect(response.headers.get("x-codex-primary-used-percent")).toBe("12");
   });
 });

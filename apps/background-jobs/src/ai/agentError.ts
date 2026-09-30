@@ -1,4 +1,8 @@
-import type { AIProviderCause, AIProviderLimitWindow } from "@reintersect/effect/errors";
+import type {
+  AIProviderCause,
+  AIProviderLimitWindow,
+  AIProviderUsageLimitReachedCause,
+} from "@reintersect/effect/errors";
 import type {
   AgentErrorData,
   AgentErrorKind,
@@ -51,6 +55,44 @@ const resetSentence = (resetsAt: Option.Option<number>) =>
     onSome: () => "It resets at the time shown above.",
   });
 
+const accountLimitCopy = ({
+  provider,
+  window,
+  resetsAt,
+  promoMessage,
+  accountsExhausted,
+}: AIProviderUsageLimitReachedCause) =>
+  Option.match(accountsExhausted, {
+    onNone: () => ({
+      title: `${vendorName(provider)} usage limit reached`,
+      detail: Option.getOrElse(
+        promoMessage,
+        () =>
+          `${limitSentence(vendorName(provider), window)} ${resetSentence(resetsAt)} This is a limit on your ${vendorName(provider)} plan, not on Reintersect.`,
+      ),
+    }),
+    onSome: (count) => ({
+      title: `All ${count} ${vendorName(provider)} accounts reached their limits`,
+      detail: `Every ${vendorName(provider)} account you connected is at its plan limit. ${resetSentence(resetsAt)} Add another account in Settings or wait for a reset.`,
+    }),
+  });
+
+const modelLimitCopy = ({
+  provider,
+  resetsAt,
+  accountsExhausted,
+}: AIProviderUsageLimitReachedCause) =>
+  Option.match(accountsExhausted, {
+    onNone: () => ({
+      title: `${vendorName(provider)} limit reached for this model`,
+      detail: `This account has used its weekly allowance for this model. Other models still work on it. ${resetSentence(resetsAt)} Switch models or wait for the reset.`,
+    }),
+    onSome: (count) => ({
+      title: `All ${count} ${vendorName(provider)} accounts reached their limit for this model`,
+      detail: `Every ${vendorName(provider)} account you connected has used its weekly allowance for this model. Other models still work on them. ${resetSentence(resetsAt)} Switch models or wait for the reset.`,
+    }),
+  });
+
 interface Copy {
   readonly kind: AgentErrorKind;
   readonly title: string;
@@ -80,20 +122,12 @@ const copyFor = (cause: AIProviderCause): Copy =>
       retryable: true,
       resetsAt: Option.getOrUndefined(resetsAt),
     })),
-    Match.tag(
-      "AIProviderUsageLimitReachedCause",
-      ({ provider, window, resetsAt, promoMessage }) => ({
-        kind: "provider-usage-limit" as const,
-        title: `${vendorName(provider)} usage limit reached`,
-        detail: Option.getOrElse(
-          promoMessage,
-          () =>
-            `${limitSentence(vendorName(provider), window)} ${resetSentence(resetsAt)} This is a limit on your ${vendorName(provider)} plan, not on Reintersect.`,
-        ),
-        retryable: false,
-        resetsAt: Option.getOrUndefined(resetsAt),
-      }),
-    ),
+    Match.tag("AIProviderUsageLimitReachedCause", (usageLimit) => ({
+      kind: "provider-usage-limit" as const,
+      ...(usageLimit.scope === "model" ? modelLimitCopy(usageLimit) : accountLimitCopy(usageLimit)),
+      retryable: false,
+      resetsAt: Option.getOrUndefined(usageLimit.resetsAt),
+    })),
     Match.tag("AIProviderCredentialsRejectedCause", ({ provider, revoked }) => ({
       kind: "provider-credentials" as const,
       title: `${vendorName(provider)} rejected your connection`,

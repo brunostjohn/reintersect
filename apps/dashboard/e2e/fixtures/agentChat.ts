@@ -111,6 +111,8 @@ export const stubAvailableModels = (page: Page, value: unknown) =>
     });
   });
 
+const FIXTURE_ACCOUNT_EMAIL = "fixture@reintersect.dev";
+
 interface ConnectFixtureModelAuthOptions {
   userId: string;
   provider?: ModelProvider;
@@ -123,12 +125,19 @@ export const connectFixtureModelAuth = async ({
   refreshFailedAt,
 }: ConnectFixtureModelAuthOptions) =>
   prisma.thirdPartyModelAuth.upsert({
-    where: { userId_provider: { userId, provider } },
+    where: {
+      userId_provider_providerAccountId: {
+        userId,
+        provider,
+        providerAccountId: FIXTURE_ACCOUNT_EMAIL,
+      },
+    },
     create: {
       id: createId(),
       userId,
       provider,
-      accountEmail: "fixture@reintersect.dev",
+      providerAccountId: FIXTURE_ACCOUNT_EMAIL,
+      accountEmail: FIXTURE_ACCOUNT_EMAIL,
       refreshFailedAt: refreshFailedAt ?? null,
     },
     update: { refreshFailedAt: refreshFailedAt ?? null },

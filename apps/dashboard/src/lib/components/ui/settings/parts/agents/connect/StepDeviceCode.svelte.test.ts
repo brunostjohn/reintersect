@@ -186,4 +186,13 @@ describe("StepDeviceCode", () => {
 
     expect(container.querySelector(".lucide-loader-circle.animate-spin")).not.toBeNull();
   });
+
+  it("hands up whether the approval added an account or refreshed one", () => {
+    mocks.poll.data = { _tag: "Authorized", email: { _tag: "None" }, outcome: "Updated" };
+    const onConnected = vi.fn();
+
+    renderStep({ step: 2, onConnected });
+
+    expect(onConnected).toHaveBeenCalledExactlyOnceWith("Updated");
+  });
 });

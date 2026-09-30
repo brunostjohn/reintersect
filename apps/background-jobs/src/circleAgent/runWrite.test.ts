@@ -9,8 +9,8 @@ import {
   PrismaService,
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
-import { RedisClientService, UserModelCredentialsProvider } from "@reintersect/effect/services";
-import { PosthogTest } from "@reintersect/effect/test";
+import { RedisClientService } from "@reintersect/effect/services";
+import { makeUserModelCredentialsTestLayer, PosthogTest } from "@reintersect/effect/test";
 import { at, createAllDbsLayer, seedConversation } from "@reintersect/zero/test";
 import { Array, ConfigProvider, Effect, Exit, Layer, Option, Ref } from "effect";
 import { startCircleRun } from "#circleAgent/runWrite";
@@ -63,10 +63,7 @@ const runTestLayer = ({ refs, failGeneration = false }: RunTestLayerOptions) => 
         unlock: recordMutex({ operation: "unlock", conversationId, unlockId: options?.unlockId }),
       }),
     } as never),
-    Layer.succeed(UserModelCredentialsProvider, {
-      getCredentials: () => Effect.succeed(Option.none()),
-      listModels: () => Effect.succeed([]),
-    } as never),
+    makeUserModelCredentialsTestLayer({ hasCredentials: false }),
     KeyValueStore.layerMemory,
     Layer.succeed(CircleAgentScheduling, {
       scheduleRunGeneration: ({ chatId, unlockId }) =>

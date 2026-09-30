@@ -1,4 +1,5 @@
 import type { ModelDetails } from "#schema/index";
+import type { ModelAccount } from "#types/modelAuth";
 import { describe, expect, it } from "@effect/vitest";
 import { ModelProvider } from "@reintersect/database";
 import { ConfigProvider, Effect, Layer, Option } from "effect";
@@ -7,10 +8,26 @@ import { RedisClientService } from "#services/redis";
 import { UserModelCredentialsProvider } from "#services/userModelCredentials/context";
 import { validateModelSelection } from "#services/userModelCredentials/validateModelSelection";
 
-const CREDENTIALS_ID = "mca_01JQZX9K2M4N6P8R";
+const ACCOUNT_ID = "mca_01JQZX9K2M4N6P8R";
+
+const STUB_ACCOUNT = {
+  id: ACCOUNT_ID,
+  provider: ModelProvider.OpenAICodex,
+  createdAt: new Date(0),
+  refreshFailedAt: Option.none(),
+  limitedUntil: Option.none(),
+  session: Option.none(),
+  weekly: Option.none(),
+  usingExtraUsage: false,
+  usageObservedAt: Option.none(),
+  kind: Option.none(),
+  scoped: [],
+} satisfies ModelAccount;
+
+const listStubAccount = () => Effect.succeed([STUB_ACCOUNT]);
 
 const modelListKey = (provider: ModelProvider) =>
-  `reintersect::{models}::${provider}::${CREDENTIALS_ID}`;
+  `reintersect::{models}::${provider}::${ACCOUNT_ID}`;
 
 const CODEX_CACHE_KEY = modelListKey(ModelProvider.OpenAICodex);
 
@@ -80,8 +97,8 @@ const CODEX_WITHOUT_EFFORTS: ModelDetails = {
 };
 
 const DefaultingProviderStub = Layer.succeed(UserModelCredentialsProvider, {
-  getCredentials: () =>
-    Effect.succeed(Option.some({ accessToken: "access-1", id: CREDENTIALS_ID })),
+  getCredentials: () => Effect.succeed(Option.some({ accessToken: "access-1", id: ACCOUNT_ID })),
+  listAccounts: listStubAccount,
   listModels: () =>
     Effect.succeed([CODEX_MODEL, CODEX_WITH_DEFAULT, CODEX_WITHOUT_LOW, CODEX_WITHOUT_EFFORTS]),
 } as unknown as typeof UserModelCredentialsProvider.Service).pipe(
@@ -92,16 +109,16 @@ const effortFor = (modelId: string) =>
   validateModelSelection({ modelProvider: ModelProvider.OpenAICodex, userId: "usr_1", modelId });
 
 const SiblingedProviderStub = Layer.succeed(UserModelCredentialsProvider, {
-  getCredentials: () =>
-    Effect.succeed(Option.some({ accessToken: "access-1", id: CREDENTIALS_ID })),
+  getCredentials: () => Effect.succeed(Option.some({ accessToken: "access-1", id: ACCOUNT_ID })),
+  listAccounts: listStubAccount,
   listModels: () => Effect.succeed([CLAUDE_WITH_WINDOW, CLAUDE_HAIKU]),
 } as unknown as typeof UserModelCredentialsProvider.Service).pipe(
   Layer.merge(redisStub(new Map())),
 );
 
 const ProviderStub = Layer.succeed(UserModelCredentialsProvider, {
-  getCredentials: () =>
-    Effect.succeed(Option.some({ accessToken: "access-1", id: CREDENTIALS_ID })),
+  getCredentials: () => Effect.succeed(Option.some({ accessToken: "access-1", id: ACCOUNT_ID })),
+  listAccounts: listStubAccount,
   listModels: (provider: ModelProvider) =>
     Effect.succeed(provider === ModelProvider.OpenAICodex ? [CODEX_MODEL] : [CLAUDE_MODEL]),
 } as unknown as typeof UserModelCredentialsProvider.Service).pipe(
@@ -110,6 +127,7 @@ const ProviderStub = Layer.succeed(UserModelCredentialsProvider, {
 
 const CredentiallessStub = Layer.succeed(UserModelCredentialsProvider, {
   getCredentials: () => Effect.succeed(Option.none()),
+  listAccounts: () => Effect.succeed([]),
   listModels: () => Effect.succeed([]),
 } as unknown as typeof UserModelCredentialsProvider.Service).pipe(
   Layer.merge(redisStub(new Map())),
@@ -117,8 +135,8 @@ const CredentiallessStub = Layer.succeed(UserModelCredentialsProvider, {
 
 const countingProviderStub = (calls: string[], models: readonly ModelDetails[]) =>
   Layer.succeed(UserModelCredentialsProvider, {
-    getCredentials: () =>
-      Effect.succeed(Option.some({ accessToken: "access-1", id: CREDENTIALS_ID })),
+    getCredentials: () => Effect.succeed(Option.some({ accessToken: "access-1", id: ACCOUNT_ID })),
+    listAccounts: listStubAccount,
     listModels: (provider: ModelProvider) =>
       Effect.sync(() => {
         calls.push(provider);

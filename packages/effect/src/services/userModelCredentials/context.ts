@@ -13,11 +13,18 @@ import type {
   CompletedOauth,
   CompleteOauthOptions,
   DeviceAuthProgress,
+  FetchAccountUsageOptions,
   GetCredentialsOptions,
+  ListAccountsOptions,
+  MarkLimitedOptions,
+  MarkRevokedOptions,
+  ModelAccount,
   OauthReturn,
   OnlyOauthModelProvider,
   PollDeviceAuthOptions,
+  RecordUsageOptions,
   SpecificsWithoutDBAKeys,
+  UsageSnapshot,
 } from "#types/modelAuth";
 import { Context, type Effect, type Option } from "effect";
 
@@ -28,6 +35,45 @@ export class UserModelCredentialsProvider extends Context.Tag("UserModelCredenti
       options: GetCredentialsOptions<MP>,
     ) => Effect.Effect<
       Option.Option<AllPossibleModelAuthTypesWithIgnoredDBAKeys<MP>>,
+      | UserModelCredentialsProviderError
+      | UserModelCredentialsAdapterError
+      | LocalModelCredentialsStaleError
+      | LocalModelCredentialsUnreadableError,
+      never
+    >;
+    listAccounts: <MP extends ModelProvider>(
+      options: ListAccountsOptions<MP>,
+    ) => Effect.Effect<
+      readonly ModelAccount[],
+      | UserModelCredentialsProviderError
+      | UserModelCredentialsAdapterError
+      | LocalModelCredentialsStaleError
+      | LocalModelCredentialsUnreadableError,
+      never
+    >;
+    recordUsage: (
+      options: RecordUsageOptions,
+    ) => Effect.Effect<void, UserModelCredentialsProviderError, never>;
+    markLimited: (
+      options: MarkLimitedOptions,
+    ) => Effect.Effect<void, UserModelCredentialsProviderError, never>;
+    markRevoked: (
+      options: MarkRevokedOptions,
+    ) => Effect.Effect<void, UserModelCredentialsProviderError, never>;
+    fetchAccountUsage: <MP extends ModelProvider>(
+      options: FetchAccountUsageOptions<MP>,
+    ) => Effect.Effect<
+      Option.Option<UsageSnapshot>,
+      | UserModelCredentialsProviderError
+      | UserModelCredentialsAdapterError
+      | LocalModelCredentialsStaleError
+      | LocalModelCredentialsUnreadableError,
+      never
+    >;
+    refreshAccountIdentity: <MP extends ModelProvider>(
+      options: FetchAccountUsageOptions<MP>,
+    ) => Effect.Effect<
+      boolean,
       | UserModelCredentialsProviderError
       | UserModelCredentialsAdapterError
       | LocalModelCredentialsStaleError

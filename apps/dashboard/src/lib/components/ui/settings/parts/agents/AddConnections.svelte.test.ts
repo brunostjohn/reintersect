@@ -60,12 +60,37 @@ describe("AddConnections", () => {
     expect(screen.getByText("Add provider")).toBeTruthy();
   });
 
-  it("hides the trigger once every provider is connected", () => {
+  it("keeps the trigger once every provider is connected, so more accounts can be added", () => {
     setConnectedProviders([{ provider: "OpenAICodex" }, { provider: "AnthropicClaudeCode" }]);
 
     render(AddConnections, { hasAnyProvidersConnected: true });
 
-    expect(screen.queryByText("Add provider")).toBeNull();
+    expect(screen.getByText("Add provider")).toBeTruthy();
+  });
+
+  it("offers another account for a connected provider and a first one for the rest", async () => {
+    setConnectedProviders([{ provider: "AnthropicClaudeCode" }]);
+
+    render(AddConnections, { hasAnyProvidersConnected: true });
+
+    await openMenu();
+
+    expect(
+      await screen.findByRole("menuitem", { name: /Add another Claude Code account/ }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("menuitem", { name: /OpenAI Codex/ }).textContent?.includes("Add another"),
+    ).toBe(false);
+  });
+
+  it("offers every provider by name when nothing is connected", async () => {
+    render(AddConnections, { hasAnyProvidersConnected: false });
+
+    await openMenu();
+
+    expect(await screen.findByRole("menuitem", { name: /Claude Code/ })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: /OpenAI Codex/ })).toBeTruthy();
+    expect(screen.queryByText(/Add another/)).toBeNull();
   });
 
   it("keeps the auth flow mounted when credentials sync before its success response", async () => {

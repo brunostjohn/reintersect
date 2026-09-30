@@ -416,6 +416,11 @@ export class ModelRPC extends RpcGroup.make(
     success: CompletedOauthSchema,
     error: ModelOauthError,
   }),
+  Rpc.make("RefreshAccountUsage", {
+    payload: Schema.Struct({}),
+    success: Schema.Struct({ refreshed: Schema.Number }),
+    error: GenericError,
+  }),
   Rpc.make("GetToolMetas", {
     payload: {
       toolIds: Schema.Array(Schema.String),

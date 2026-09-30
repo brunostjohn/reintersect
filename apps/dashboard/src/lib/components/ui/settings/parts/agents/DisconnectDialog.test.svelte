@@ -5,15 +5,16 @@
   import DisconnectDialog from "$lib/components/ui/settings/parts/agents/DisconnectDialog.svelte";
 
   interface Props {
+    id: string;
     provider: ModelProvider;
     queryClient: QueryClient;
   }
 
-  const { provider, queryClient }: Props = $props();
+  const { id, provider, queryClient }: Props = $props();
 
   let open = $state(true);
 </script>
 
 <QueryClientProvider client={queryClient}>
-  <DisconnectDialog bind:open {provider} />
+  <DisconnectDialog bind:open {id} {provider} />
 </QueryClientProvider>

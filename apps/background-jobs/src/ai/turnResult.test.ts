@@ -39,9 +39,11 @@ describe("turnResultOf", () => {
 const usageLimit = new AIProviderUsageLimitReachedCause({
   provider: "AnthropicClaudeCode",
   window: "five-hour",
+  scope: "account",
   planType: Option.none(),
   resetsAt: Option.none(),
   promoMessage: Option.none(),
+  accountsExhausted: Option.none(),
   originalError: Option.none(),
   message: "limit reached",
 });

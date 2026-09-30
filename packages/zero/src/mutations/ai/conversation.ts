@@ -31,18 +31,13 @@ const writableConversationInReplica = Effect.fn("ai.writableConversationInReplic
 export const aiConversationClientMutators = {
   disconnectProvider: defineEffectMutator(
     Schema.Struct({
-      provider: ModelProviderSchema,
+      id: Cuid2Schema,
     }),
-    Effect.fn("ai.disconnectProvider.client")(function* ({ args: { provider }, ctx: { userId } }) {
+    Effect.fn("ai.disconnectProvider.client")(function* ({ args: { id }, ctx: { userId } }) {
       const tx = yield* TransactionService;
 
-      const { id } = yield* tx
-        .run(
-          builder.thirdPartyModelAuth
-            .where("provider", "=", provider)
-            .where("userId", "=", userId)
-            .one(),
-        )
+      yield* tx
+        .run(builder.thirdPartyModelAuth.where("id", "=", id).where("userId", "=", userId).one())
         .pipe(Effect.andThen(Option.fromNullable));
 
       yield* tx.mutate.thirdPartyModelAuth.delete({ id });

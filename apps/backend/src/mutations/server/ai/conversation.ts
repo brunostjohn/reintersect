@@ -1,9 +1,11 @@
 import { BackgroundJobs } from "@reintersect/background-jobs";
-import { Cuid2Schema, ModelProviderSchema } from "@reintersect/effect/schema";
+import { TransactionService } from "@reintersect/effect/clientServices";
+import { Cuid2Schema } from "@reintersect/effect/schema";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { defer } from "@reintersect/effect/utils";
+import { builder } from "@reintersect/zero";
 import { aiClientMutators } from "@reintersect/zero/mutations";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { refreshAvailableModels } from "#availableModelsCache";
 import {
   scheduleAgentConversationMessagesSync,
@@ -15,18 +17,37 @@ import { defineServerEffectMutator } from "#zero/effect/server";
 export const aiConversationServerMutators = {
   disconnectProvider: defineServerEffectMutator(
     Schema.Struct({
-      provider: ModelProviderSchema,
+      id: Cuid2Schema,
     }),
     Effect.fn("ai.disconnectProvider.server")(function* ({ args, ctx }) {
+      const tx = yield* TransactionService;
       const analytics = yield* AnalyticsService;
 
       const session = analytics.sessionFromCtx(ctx);
 
+      const { provider } = yield* tx
+        .run(
+          builder.thirdPartyModelAuth
+            .where("id", "=", args.id)
+            .where("userId", "=", ctx.userId)
+            .one(),
+        )
+        .pipe(Effect.andThen(Option.fromNullable));
+
       yield* aiClientMutators.disconnectProvider.effect({ args, ctx });
+
+      const remaining = yield* tx.run(
+        builder.thirdPartyModelAuth
+          .where("userId", "=", ctx.userId)
+          .where("provider", "=", provider),
+      );
 
       yield* defer(
         refreshAvailableModels(ctx.userId),
-        session.capture("model_provider_disconnected", { model_provider: args.provider }),
+        session.capture("model_provider_disconnected", {
+          model_provider: provider,
+          remaining_accounts: remaining.length,
+        }),
       );
     }),
   ),

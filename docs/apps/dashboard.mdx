@@ -813,6 +813,55 @@ see
   invalidating the current member's key would leave the sibling org's copy stale until `gcTime`
   reaped it a day later.
 
+  A member can link several accounts per provider, and the overview's provider list
+  (`CurrentConnections`) groups them by provider: Claude Code, then OpenAI Codex. Each
+  `ProviderGroup` is flat, with no inner box or panel. A provider with one account shows its icon
+  and name over that account's row. A provider with more than one is a UI `Collapsible` that starts
+  collapsed: the whole header row (icon, name, the account count such as `14 accounts`, and a
+  chevron) is the trigger. Under it, `ProviderGroupHeader` shows a counts line (ready, limited,
+  needs reconnection) and `ProviderAverage`, one line with a muted "Average" label (announced as
+  "Average of ready accounts") and a label, thin bar and percent for each window the ready accounts
+  report: 5-hour, Weekly, and any model family such as Fable weekly. It adds "Soonest reset" while
+  an account is limited. These are the only bars a collapsed provider draws, and no account row
+  mounts until the disclosure opens. Opening it mounts `AccountList`: every account under hairline
+  dividers, attention first (needs reconnection, limited, model limited, extra usage), then by
+  routing headroom, with a Next tag on the account new chats start on and a filter once the
+  provider has more than ten accounts. `summarizeProvider` and `accountList` are the pure helpers
+  behind the counts, the average, the order and the filter. Rows are keyed by `id`, and
+  `DisconnectDialog` removes one account through `mutators.ai.disconnectProvider({ id })`.
+
+  `AccountRow` shows the account email, a kind label once the provider has reported one
+  ("Personal", the workspace name for an organization account, or "Work account" when the name is
+  unknown), a plan badge when the provider reported a plan (its own `planName`, such as Max 20x or
+  Business, else a label mapped from `planType`), at most one status badge (Needs reconnection,
+  Limited until a time, a model family's limit, or Using extra usage, in that priority), a Reconnect
+  button when the refresh failed, and a menu with Reconnect and Disconnect. `accountIdentity.ts`
+  builds the kind label and appends it to the email in the row's accessible name. The row's
+  `meters` prop picks how usage reads. In an opened list it is `text`: `AccountUsageLine` prints
+  one line such as `5-hour 22% · Weekly 61% · Fable weekly 70%`, coloured only where a window is
+  amber or red, with each reset time in its tooltip and in screen-reader text. A provider's only
+  account uses `bars`, slim `UsageMeter`s on the UI `Progress` with the used percent and when each
+  window resets, because it is the only data on show. `accountUsage.ts` is the pure mapper behind
+  both: a window whose reset has passed reads 0, 80 percent turns amber, and each window turns red
+  only on its own reading: 100 percent, or a model family's live limit. An account-wide limit shows
+  in the status badge rather than repainting every meter, and a full window stays amber while the
+  account spends extra usage. Usage observed more than an hour ago adds an "Updated" note, and a
+  row with no observed usage reads "No usage yet". Outside settings, `useModelProviderGate` dedupes providers and treats one as needing
+  reconnection only when every one of its accounts does.
+
+  The meters follow the rate-limit headers the model adapters record on every successful
+  response. On top of that, `CurrentConnections` fires `ModelRPC.RefreshAccountUsage` once when it
+  mounts with rows, as a fire-and-forget mutation: the backend refreshes each account not observed
+  in the last minute from the provider's usage endpoint, fills in the kind, workspace name, and plan
+  name of any account that has no kind yet, and Zero delivers the new values (see
+  [Account usage](/packages/effect#account-usage) and
+  [Account identity](/packages/effect#account-identity)). The add menu (`AddConnections`) labels a
+  provider that already has an account "Add another Claude Code account" (or OpenAI Codex). OAuth
+  reuses the provider session already open in the browser, so that often re-links the connected
+  account: when an add reports `outcome: "Updated"`, `ConnectProviderDialog` shows
+  `AlreadyConnectedNotice`, which says to sign out of claude.ai or chatgpt.com, or use a private
+  window, to add a different account.
+
   The connectors surface is scope-split across two pages that share components:
   `/settings/agents/connectors` is strictly personal, while `/settings/workspace/connectors`
   (admin/owner-gated via `AdminOnlyWorkspaceSettings`, in the Workspace nav group) lists
@@ -2721,8 +2770,11 @@ keeps its query in the new-chat prompt URL. Settings can still pass a provider t
 
 Provider connection UI stays mounted until the auth RPC reports success and the available-models
 refetch settles. Auth completion and post-commit disconnect also rebuild the backend model cache.
-The app observes completed Zero provider revisions to refresh browser models across tabs; refresh
-cancels older in-flight requests and supplies the query function even for cold or hydrated caches.
+The app observes completed Zero provider revisions to refresh browser models across tabs. The
+revision in `AgentPrefetches` is each row's `id` and `refreshFailedAt`, not `updatedAt`: usage
+writes bump `updatedAt` while agents run, and watching it would re-list models after every step.
+Refresh cancels older in-flight requests and supplies the query function even for cold or hydrated
+caches.
 Explicit refreshes bypass the server cache so an early Zero update cannot retrieve models from
 before the credential change. Cancellation uses TanStack’s silent replacement and starts the new
 fetch synchronously, so overlapping refresh callers await fresh data rather than reverted cache.

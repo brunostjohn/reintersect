@@ -12,7 +12,8 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { withoutTypographicDashes } from "@reintersect/effect/schema";
-import { RedisClientService, UserModelCredentialsProvider } from "@reintersect/effect/services";
+import { RedisClientService } from "@reintersect/effect/services";
+import { makeUserModelCredentialsTestLayer } from "@reintersect/effect/test";
 import {
   documentNode,
   paragraphNode,
@@ -61,10 +62,7 @@ const WriteLayer = Layer.mergeAll(
     get: () => Effect.succeed(null),
     set: () => Effect.succeed(true),
   } as never),
-  Layer.succeed(UserModelCredentialsProvider, {
-    getCredentials: () => Effect.succeed(Option.none()),
-    listModels: () => Effect.succeed([]),
-  } as never),
+  makeUserModelCredentialsTestLayer({ hasCredentials: false }),
   KeyValueStore.layerMemory,
 );
 
