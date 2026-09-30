@@ -1,13 +1,14 @@
 ---
 title: "Calls"
-description: "How video calls on a conversation work: product rules, data model, lifecycle, LiveKit webhooks, guest access, live transcription, Rewind and Echo, the absent seat, the gestures, quotes, summaries, and memory."
+description: "How video calls on a conversation work: product rules, data model, lifecycle, LiveKit webhooks, guest access, live transcription, Rewind and Echo, the minute pass and live items, the absent seat, the gestures, quotes, summaries, and memory."
 ---
 
 A call is a LiveKit Cloud video room attached to one conversation. Members join from the
 conversation, external guests join from a link, and while the call runs a worker listener joins the
 room, transcribes each microphone live, and feeds Rewind, Echo, the absent seat (catch-up, step
 out, the living row, nudges and guest memory) and the gestures (On the record, Tell Fabia, Do it
-now, and the list that ticks itself). After the call ends the worker
+now, and the list that ticks itself). Once a minute one structured model pass reads what was just
+said and turns it into the headline, search topics and the call's live items. After the call ends the worker
 writes a cited summary from the stored transcript and extracts memories. This page is the overview;
 the per-slice pages own the detail:
 
@@ -23,7 +24,7 @@ the per-slice pages own the detail:
 | Call notifications | [Notifications: registered handlers](/architecture/notifications#registered-handlers) |
 | Invite, cancellation, and reminder emails | [Emails](/packages/emails) |
 | Dashboard surfaces | [Dashboard: Calls](/apps/dashboard#calls) |
-| `LIVEKIT_*`, `DEEPGRAM_API_KEY`, `AI_CALL_SUMMARY_MODEL`, `AI_CALL_HEADLINE_MODEL` | [Environment variables](/reference/env-vars) |
+| `LIVEKIT_*`, `DEEPGRAM_API_KEY`, `AI_CALL_SUMMARY_MODEL`, `AI_CALL_MINUTE_MODEL` | [Environment variables](/reference/env-vars) |
 
 The lifecycle core lives in `packages/effect/src/calls` and is exported as
 `@reintersect/effect/calls`. The backend routes and the worker jobs both call it, so the same
@@ -45,9 +46,10 @@ compare-and-swap rules apply whether a webhook, a request, or the reconcile cron
 | Chat belongs to the call | `CallChatMessage` rows keyed by call, writable only while the call is `live`; a guest also needs the call `joinable` and to be connected |
 | Behind the `calls` feature flag | Dashboard only; see [Feature flag](#feature-flag) |
 
-Out of scope by decision: breakout rooms, video recording, live captions, a bot tile, and an
-app-wide call dock. The only agent participant is the listener, `agent:<callId>`, which joins with a
-LiveKit `kind: "agent"` token and is hidden from the tiles and the People tab.
+Out of scope by decision: breakout rooms, video recording, a bot tile, and an app-wide call dock.
+Live captions are in scope as a per-person choice that reads the listener's stream (see
+[Captions](#captions)). The only agent participant is the listener, `agent:<callId>`, which joins
+with a LiveKit `kind: "agent"` token and is hidden from the tiles and the People tab.
 
 <Note>
 Divergences between the code and the product decisions, as of this page:
@@ -71,7 +73,9 @@ so a local stack that applied the earlier shape needs its old segment rows remov
 `call_note` value to `AgentInitiationTrigger` (see [Tell Fabia](#tell-fabia)), and
 `20261011120100_call_anchored_reactions` adds `CallChatReaction.anchor` and `anchorKey` and the
 `CallTranscriptReaction` table. No code reads or writes them since reactions on words were removed;
-that migration has not shipped and is to be dropped with them.
+that migration has not shipped and is to be dropped with them. `20261015120000_call_live_items` adds
+the `CallLiveItem` table and its `CallLiveItemKind` and `CallLiveItemStatus` enums (see
+[Live items](#live-items)).
 
 | Model | Zero | Holds |
 | --- | --- | --- |
@@ -84,6 +88,7 @@ that migration has not shipped and is to be dropped with them.
 | `CallListenSession` | Excluded | One row per listener run, unique by `runId`: `startedAt`, `endedAt`, `endReason`, `pausedMs` and `segmentCount` |
 | `CallTranscriptSegment` | Excluded | The live transcript: one row per Deepgram final, written by the listener under `transcriptVersion` 1, numbered by `seq`, with the `listenSessionId` that heard it and the microphone `trackSid` |
 | `CallChatReaction` | Excluded | One chat reaction per message, participant and emoji. The unused `anchor` and `anchorKey` columns stay null and `""` until they are dropped |
+| `CallLiveItem` | Excluded | One item the minute pass confirmed (`note`, `action`, `ask` or `agreement`), keyed `<callId>_<kind>_<seq>_<personKey>`, with its speaker, optional owner participant and addressee member, the cited segment, `open` or `dismissed`, and the note's `memoryId`. Served by `/live` and the `call.item` topic |
 | `CallTranscriptReaction` | Synced | Unused, with no query, mutator or reader; to be dropped with `20261011120100_call_anchored_reactions` |
 
 The dashboard reads calls through `queries.calls.forPost`, `byId`, and `forTeam`, and writes
@@ -156,6 +161,9 @@ a reason:
   `useZeroQuery` and throw without a `ZeroProvider`. A call quote renders from its attributes only
   and needs no Zero either (see [Quotes](#quotes)).
 - Listen sessions are operational bookkeeping for coverage and the summary gate.
+- Live items change every minute of a live call and only the members in it read them, through
+  `GET /calls/:callId/live` and the `call.item` topic; after the call they reach the summary as
+  candidates and nothing else.
 - Transcript segments are large and are read after the call has ended. `CallTranscriptSegment`,
   `CallChatMessage` and `CallChatReaction` sync through Zero, and the member recap reads them with
   `queries.callRecap.*` (`packages/zero/src/queries/callRecap.ts`): `transcriptSegments` pages the
@@ -661,7 +669,8 @@ who pastes one gets the member recap without the anchor.
   4:05–6:10") before the first line spoken after the gap started, or after the last line.
 - **Deleting a recap.** The organiser or a circle admin picks "Delete transcript and recap…" in the
   ⋯ menu of an ended call and confirms. `DELETE /calls/:callId/recap` (`routes/calls/recapDelete.ts`)
-  deletes the segments, chat and chat reactions and the debrief, clears the summary fields, the
+  deletes the segments, the live items (`CallLiveItem`), chat and chat reactions and the debrief
+  (`eraseCallRecap`), clears the summary fields, the
   share token and the guests' recap tokens, sets `processingStatus: "skipped"` so in-flight
   summaries and debriefs are discarded, stamps `recapDeletedAt`/`recapDeletedById`, then queues
   `purge-call-recap`. That job retracts the memories whose only provenance is this call
@@ -719,6 +728,16 @@ field limits and the spine order per purpose are on
   (a guest from another or an unknown email domain attended).
 - `summaryPromptVersion` and `summaryModel` record what produced the summary. A summary for a
   superseded transcript version is discarded.
+- Summary prompt `2026-09-30.1` adds what the room was heard saying live. `loadCallSummarySource`
+  reads the call's `open` [live items](#live-items) of the summarised transcript version (dismissed
+  items never), and `buildCallSummaryInput` passes them as `liveItems`: kind, `seq`, the owner's
+  summary handle and a note's addressee first name. The prompt renders the ones whose `seq` is in
+  the transcript (a chunk only its own) as `<heard_live>`, one `- [s12] action owner=m1: <text>` or
+  `- [s12] note for Austin: <text>` line each, with rules that treat them as data and as candidates
+  that can be wrong: a next step or an agreement is written from one only when the transcript
+  supports it, cited to the transcript, with the owner taken from the transcript. The deterministic
+  mirror stays the only commitment writer, so live items never write memory of their own through
+  the summary.
 
 ## Memory source
 
@@ -1001,8 +1020,10 @@ See [Search](/architecture/search#calls) for the index details and
 ### Context endpoint
 
 `GET /calls/:callId/context` (`routes/calls/context.ts`) serves the call panel's Context tab to a
-member of the call's circle, rate limited to 20 per minute per member. With `memoryExtras` off it
-answers the empty shape `{ settled: { decisions: [], owners: [] }, open: [], lastCall: null }`.
+member of the call's circle, rate limited to 20 per minute per member. It first reads the call's
+current `topics` from `::topics` (never from the client; a Redis or decode failure reads as none).
+With `memoryExtras` off it answers the empty shape `{ settled: { decisions: [], owners: [] }, open:
+[], lastCall: null, topics, related: [] }`.
 
 - **`settled`** runs the composer's `settledFor` (`searchAnswer/settled.ts`) over the
   conversation's title and body: up to three settled rows, each a published Decision or a
@@ -1015,8 +1036,26 @@ answers the empty shape `{ settled: { decisions: [], owners: [] }, open: [], las
 - **`lastCall`** is the newest other call on the same conversation that ended (before this one
   started, once it has) with a ready summary: its headline, a recap link, and the caller's own
   next steps from it (`nextSteps`), matched through the same summary handles.
+- **`related`** (`callRelatedFor` in `routes/calls/contextRelated.ts`) looks up what the topics
+  touch for this viewer. With no topics it is empty. Otherwise the topics, joined, are the query
+  for two reads side by side, each answering nothing on failure:
+  - memory: `AgentMemory.retrieve` (8, no hops, no entity index, kept commitments left out) over
+    the viewer's `memberScopes` (their own member scope, every circle they belong to and the
+    workspace), keeping current `decision` rows and unkept, still valid `commitment` rows the
+    viewer can access, each with its newest source the viewer can read. A decision memory backed
+    by a published Decision shows that Decision; any other row shows its text and source link. A
+    row whose newest source is this call or this conversation, and a Decision on this
+    conversation, are left out;
+  - search: `ReintersectSearch` as the viewer over `decision`, `conversation`, `reply` and `call`
+    (12 results), leaving out this conversation's Decision, the conversation itself, its replies
+    and this call. A call hit quotes its first moment without the `[s<seq>]` cite.
 
-It captures `call_context_served` with the `settled`, `owners` and `open_commitments` counts.
+  Memory rows come first, then search hits, deduplicated by kind and id and capped at five, each a
+  `CallRelated` `{ id, kind, title, quote, circleName, circleEmoji, permalink, at }` with `kind`
+  one of `decision`, `commitment`, `conversation`, `reply` or `call`.
+
+It captures `call_context_served` with the `settled`, `owners`, `open_commitments` and `related`
+counts.
 
 ### Notifications
 
@@ -1050,12 +1089,15 @@ members and `null` for guests.
 ## The room hears
 
 Behind the `callsLive` flag, one listener per live call joins the room, hears every microphone,
-member or guest, and turns what it hears into three things people feel: **Rewind** (the last 20
+member or guest, and turns what it hears into what people feel: **Rewind** (the last 20
 seconds, for members and guests), **Echo** (one cited line when memory has the exact settled
-choice, promise or past call being discussed, for members only) and the Context tab's **Now** list. The
+choice, promise or past call being discussed, for members only), the minute pass's **live items**
+in the Context tab's **This call** section, and a **Related** section looked up per viewer from
+what is being said (see [The Context tab](#the-context-tab)). The
 streamed finals are also the transcript of record the summary is written from. The rules that
-shape it: no captions, no bot tile, no recording theatre; everything shown is scoped to the circle,
-pulled only when memory has the exact thing, and private from guests.
+shape it: captions only for whoever turns them on (see [Captions](#captions)), no bot tile, no
+recording theatre; everything shown is scoped to the circle, pulled only when memory has the exact
+thing, and private from guests.
 
 ### The listener
 
@@ -1083,8 +1125,10 @@ pulled only when memory has the exact thing, and private from guests.
    of `member:` and `guest:` identities. The run captures `call_listener_started { tracks }`.
 4. **Stream each track.** Every subscribed microphone gets its own Deepgram `nova-3` streaming socket
    through `LiveTranscription` (`calls/live/trackStream.ts`): 16 kHz mono PCM in batches of 10
-   frames or 100 ms, a keepalive every 5 seconds, and the call's participant names (at most 50) as
-   key terms. Attribution is exact because each socket carries one person; there is no diarization.
+   frames or 100 ms, a keepalive every 5 seconds, and up to 50 names as key terms: the call's
+   participants first, then the circle's members, then the rest of the workspace
+   (`keytermsFor` in `calls/live/listenerLoad.ts`), so a name said about someone who is not there
+   transcribes too; a roster read failure falls back to the participants. Attribution is exact because each socket carries one person; there is no diarization.
    A connect failure retries on a jittered exponential schedule from one second, six times, while
    the error is retryable; a socket that drops after running for 10 seconds reconnects. When the
    retries run out the track is `down` and re-arms a minute later. `startMs` and `endMs` are the
@@ -1145,7 +1189,8 @@ been proven inside the production image yet; treat it as staged until the image 
 schemas in `room/roomSignals.ts`. Every topic is a reliable LiveKit data message carrying JSON. The
 absent seat adds `call.moment`, `call.headline` and the `away_until` attribute (see
 [Wire and keys](#wire-and-keys)); the gestures add `call.agenda` and `call.doit` (see
-[Gesture wire and keys](#gesture-wire-and-keys)).
+[Gesture wire and keys](#gesture-wire-and-keys)); the minute pass adds `call.item` and
+`call.topics`.
 
 | Topic | Payload | Audience |
 | --- | --- | --- |
@@ -1153,9 +1198,13 @@ absent seat adds `call.moment`, `call.headline` and the `away_until` attribute (
 | `call.echo` | `CallEchoWire`: `{ id, kind, text, quote, permalink, observedAt, sourceLabel, memberId, action, atMs }`, with `kind` one of `decision`, `commitment`, `pastCall`, `kept`, `missing`, `guest`, `request`; `atMs` is the call-timeline time of a `request` and `null` for every other kind | Member identities only |
 | `call.listener` | `{ state }`, with `state` one of `listening`, `paused`, `down` | Everyone in the room |
 | `call.record` | `CallRecordWire`: `{ offRecord, since, byName }`, `since` epoch ms or `null` | Everyone in the room |
+| `call.item` (`CALL_ITEM_TOPIC`) | One `CallLiveItemWire` per message, upserted by `id`: `{ id, kind, status, text, quote, seq, atMs, speakerIdentity, speakerName, ownerParticipantId, ownerIdentity, ownerName, ownerMemberId, addresseeMemberId, addresseeName, reachesAt, createdAt }`, `kind` one of `note`, `action`, `ask`, `agreement` and `status` `open` or `dismissed`; `reachesAt` is the note memory's `dueAt`. Sent through `shareCallLiveItems` by the worker for each new item and again when a note's memory is linked, and by the item routes after a dismiss or reassign | Member identities with a `present` participant row |
+| `call.topics` (`CALL_TOPICS_TOPIC`) | `CallTopicsWire`: `{ revision, topics, atMs }`, at most three written-form phrases; a client keeps the higher `revision` | Member identities only |
 
-`CallLiveSchema` is `{ listener, offRecordSince, echoes, headline, moments, agenda, doIts }`, the answer of
-`GET /calls/:callId/live`. The Redis keys live in `packages/effect/src/calls/liveKeys.ts`, all under
+`CallLiveSchema` is `{ listener, offRecordSince, echoes, headline, moments, agenda, doIts, items,
+topics }`, the answer of `GET /calls/:callId/live`; `items` is every live item of the call from
+Postgres, dismissed ones included, and `topics` is the stored `CallTopicsWire` or `null`. The Redis
+keys live in `packages/effect/src/calls/liveKeys.ts`, all under
 `reintersect::calls::live::{<callId>}`:
 
 | Key | Holds | Lifetime |
@@ -1165,7 +1214,9 @@ absent seat adds `call.moment`, `call.headline` and the `away_until` attribute (
 | `::echoes` | JSON list of the call's echoes | 5 hours |
 | `::echoThrottle` | The room's echo slot | 30 seconds |
 | `::moments`, `::headline`, `::nudge::<memberId>` | The absent seat, see [Wire and keys](#wire-and-keys) | 5 hours |
-| `::agenda`, `::agendaIndex`, `::agendaChecks`, `::requestChecks`, `::requestThrottle`, `::note::<momentId>`, `::doit::<echoId>`, `::doits` | The gestures, see [Gesture wire and keys](#gesture-wire-and-keys) | 5 hours, the request throttle 120 seconds |
+| `::agenda`, `::requestThrottle`, `::doit::<echoId>`, `::doits` | The gestures, see [Gesture wire and keys](#gesture-wire-and-keys) | 5 hours, the request throttle 120 seconds |
+| `::topics` (`callLiveTopicsKey`) | JSON `CallTopicsWire`, the latest topics of the minute pass; the revision rises only when the set of topics changes (compared without case) | 5 hours (`CALL_LIVE_TOPICS_TTL`) |
+| `::minuteBudget` (`callLiveMinuteBudgetKey`) | `INCR` counter of minute passes, at most 240 a call (`CALL_LIVE_MINUTE_PASSES_MAX`) | 5 hours (`CALL_LIVE_MINUTE_BUDGET_TTL`) |
 
 ### Rewind
 
@@ -1247,11 +1298,15 @@ for five minutes), two paths run side by side:
 - **Echo** decides the visible line:
   1. It stops when the room's 30 second echo slot is taken. Only the echo is throttled: a kept
      promise heard in that window is still recorded.
-  2. `decideEcho` joins the finals of the last 30 seconds (scrubbed with `safeText`) and, within a
-     400 ms budget (a timeout means no echo), reads in parallel the entity names in that text
-     confirmed against the circle and workspace scopes; with at least one confirmed name, up to six
-     current memories through `AgentMemory.retrieveKeyword` with `excludeKept: true` and past call
-     moments through `searchCalls` (keyword only, the call's circle, this call excluded). It also waits, inside the same budget, for the kept path's match.
+  2. `decideEcho` joins the finals of the last 30 seconds (scrubbed with `safeText`) and appends
+     the latest written-form topics of the minute pass from `::topics` (`readLiveTopics`, a Redis
+     failure reads as none), so "r and d" in speech still finds "R&D". Within a 400 ms budget (a
+     timeout means no echo) it reads in parallel the entity names in that text confirmed against
+     the circle and workspace scopes; with at least one confirmed name, up to six current memories
+     through `AgentMemory.retrieveKeyword` with `excludeKept: true` and past call moments through
+     `searchCalls` (keyword only, the call's circle, this call excluded), both queried with the same
+     text and topics. The 40 character floor still counts only the spoken text. It also waits,
+     inside the same budget, for the kept path's match.
   3. It ranks **kept** over **relationship** over **memory** over **past call**:
      - *Kept*: the commitment the kept path matched, cited through its newest provenance. A match
        it cannot cite shows no echo at all.
@@ -1280,36 +1335,65 @@ action), then it fades. Long text wraps instead of truncating, and an action and
 inside the same chip: a trailing segment, or a second row on narrow stages. While Rewind or the On the record card is open, the echo sits above the
 card. Hovering or focusing it holds it, and the hover card (`ContextQuoteCard`) reveals the quote and the link to the source. Only a single
 new arrival appears on the stage (`stage/live/echoPresenter.svelte.ts`); a batch, such as the list
-`/live` returns on join, goes straight to Now. Opening one captures `call_echo_opened { call_id,
-kind }`. Contradiction echoes ("this reverses the Sep 3 decision") are not built yet.
+`/live` returns on join, goes straight to the Context tab's Related section. Opening one captures
+`call_echo_opened { call_id, kind }`. Contradiction echoes ("this reverses the Sep 3 decision") are
+not built yet.
 
-### Now
+### The Context tab
 
-The Context tab never mentions the listener state. It opens with **Still open** once the call has
-one (see [The list that ticks itself](#the-list-that-ticks-itself)), then **Now**: every echo of the
-call, newest first (`panel/context/ContextNow.svelte`, `ContextEchoRow.svelte`), each with its quote
-card. A Now row wraps its text in full, puts the date (or who asked) on a meta line under it, and
-puts an action (Ask them to join, Do it, or the run's status) on its own line under that, using the
-`inline` variant of `AskToJoinButton` and `DoItButton`. While the
-tab is closed the Context trigger counts the echoes that arrived since it was last open. The
-Context tab shows for members when `memoryExtras` or `callsLive` is on; Now fills even when the
-rest of the context is empty.
+The Context tab never mentions the listener state. It shows for members when `memoryExtras` or
+`callsLive` is on, and reads top to bottom (`panel/context/CallContextTab.svelte`):
+
+1. **This call** (`ContextThisCall.svelte`, `ContextItemRow.svelte`): the call's open
+   [live items](#live-items), newest first, each with its kind glyph, a lead ("Note for Austin ·
+   from Bruno", "Agreed", or the owner's name, else "Anyone"), the text, the call timestamp and,
+   once a note's memory is written, when it reaches the addressee ("Reaches Austin tomorrow at
+   08:00"), with the spoken line in a quote card and the Do it, dismiss and reassign controls
+   described under Live items. A new row scales in with a ring for 1.2 seconds and the list
+   reorders with a FLIP. It needs `callsLive`.
+2. **Still open**, once the call has an agenda (see
+   [The list that ticks itself](#the-list-that-ticks-itself)).
+3. **Related** (`ContextRelated.svelte`), headed "Related" or "Related · \<first topic>": the call's
+   echoes, newest first (`ContextNow.svelte`, `ContextEchoRow.svelte`), leaving out an echo whose id
+   is also a live item (a request echo and its `ask` item share the id, so the ask shows once, in
+   This call), then the viewer's related rows from the context endpoint (`ContextRelatedRow.svelte`:
+   kind glyph, title, quote, circle chip, date, opening the permalink in a new tab). An echo row wraps
+   its text in full, puts the date (or who asked) on a meta line under it, and puts an action (Ask
+   them to join, Do it, or the run's status) on its own line under that, using the `inline` variant
+   of `AskToJoinButton` and `DoItButton`. While the context loads for a known topics revision with
+   no related rows yet, one skeleton line stands in. Echoes fill even when `memoryExtras` is off;
+   the related rows need it.
+4. **Background** (`ContextBackground.svelte`), collapsed behind a disclosure: the context
+   endpoint's Settled, Open and Last call, which need `memoryExtras`. A load failure shows
+   "Couldn't load the context. Try again." in its place.
+
+With no open item, no echo, no agenda and an empty (or disabled) context the tab reads "Nothing to
+bring in yet.". The context query (`useCallContext`) is keyed on the call, the debounced present
+members and the topics revision from `call.topics`, refetches on mount and stays out of the
+persisted cache, so Related refreshes silently when the topics change. While the tab is closed the
+Context trigger counts the echoes and open items that arrived since it was last open, each id
+once, so an ask and its request echo count as one
+(`unseenInContext` in `stage/stageContext.ts`); Related's lookups never count.
 
 ### Late join
 
 `GET /calls/:callId/live` (`routes/calls/live.ts`) serves a member of the call's circle, rate
 limited to 30 per minute per member. It answers `{ listener: "down", echoes: [], headline: null,
-moments: [], agenda: null, doIts: [] }` when `callsLive` is off for the caller or the call is not
-live, and otherwise the stored state, echoes, headline, moments, agenda and Do it list from Redis;
+moments: [], agenda: null, doIts: [], items: [], topics: null }` when `callsLive` is off for the
+caller or the call is not live, and otherwise the stored state, echoes, headline, moments, agenda,
+Do it list and topics from Redis plus the call's live items from Postgres (`readCallLiveItems`);
 a Redis failure answers 503. The dashboard's `loadLive` calls it on every connect and keeps any
-state the room already sent. Guests have no `/live`: they rely on the listener's signal and replay.
+state the room already sent: it adds only items it does not hold yet and keeps the higher topics
+revision. The listener's newcomer replay carries no items or topics, so a late joiner gets them
+from here. Guests have no `/live`: they rely on the listener's signal and replay.
 
 ### Failure modes
 
 | Failure | Behaviour | Shown |
 | --- | --- | --- |
-| `callsLive` off | `listen-call` and `ensureListener` exit at the flag check | No echoes and no Still open list; the call ends `skipped`, not `degraded` |
-| Listener never joined | `reconcile-calls` re-dispatches every two minutes while the lease is free; `finalize-call` does not wait on a free lease | During the call nothing arrives in Now; after it `skipped`, `degraded` with `degradedGapMinutes` null, and `call_transcript_failed { category: "listener" }` |
+| `callsLive` off | `listen-call` and `ensureListener` exit at the flag check | No echoes, items or Still open list; the call ends `skipped`, not `degraded` |
+| Listener never joined | `reconcile-calls` re-dispatches every two minutes while the lease is free; `finalize-call` does not wait on a free lease | During the call nothing arrives in This call or Related; after it `skipped`, `degraded` with `degradedGapMinutes` null, and `call_transcript_failed { category: "listener" }` |
+| Minute pass slow, failing or out of budget | The pass is skipped for that minute and logged, and is not retried; its lines are read again only when new speech starts a pass while they are still in the two minute window | The previous headline stays; no new items, topics or agenda ticks that minute; echoes, kept promises and the hint pill still work |
 | Deepgram down mid-call | Per-track jittered reconnects (six tries, about a minute), then a one-minute re-arm; `paused` once every track is down, `pausedMs` accumulates | `degraded` when the unheard time passes 30 seconds |
 | Worker deploy | Drain signal, flush finals, `down`, a new `listen-call` two seconds out, `listening` and a window replay | A few seconds of gap; `call_listener_dropped { reason: "worker_shutdown" }` |
 | Dev `--watch` reload | No drain runs; BullMQ's stall check hands the job back, the dead run's lease expires within 60 seconds, and the next run evicts the stale `agent:<callId>` before it joins | A longer gap |
@@ -1324,12 +1408,23 @@ Deepgram streaming is about `$0.0077` per participant minute of microphone audio
 `call_transcript_live_minutes` records the listened minutes and tracks per run. The
 product owner's handoff note: "we need to find a cheaper transcription provider".
 
+The minute pass is the only live model call. It runs only in a minute with speech it has not seen,
+at most 240 times a call (`::minuteBudget`), so a silent or off-the-record call costs nothing. On
+`openai/gpt-5.6-luna` at minimal reasoning the live eval
+(`pnpm --filter @reintersect/background-jobs evals calls live src/evals/calls/liveFixtures`)
+measured about `$0.0376` for 120 passes, about `$0.0003` per pass and so per call minute with
+speech, which caps a call at about `$0.075`; p95 latency was 6.8 seconds against the 12 second
+timeout. Every pass is a
+PostHog `$ai_generation` labelled `feature: "call_live_minute"` with the `call_id` and
+`$ai_session_id` set to the call, so cost sums per call (see
+[Observability: LLM analytics](/operations/observability#llm-analytics)).
+
 ## The absent seat
 
 The absent seat is what the listener does for the people who are not in the room, or not paying
 attention to it. It rides the same listener, flag and echo channel as
-[The room hears](#the-room-hears). Moments, the headline, catch-up, step out and the living row need
-only `callsLive`. The nudge, Who's missing and guest memory are memory-backed and also need the
+[The room hears](#the-room-hears). Moments, the minute pass and its headline, catch-up, step out and
+the living row need only `callsLive`. The nudge, Who's missing and guest memory are memory-backed and also need the
 `agent-memory` flag on for the workspace; without it they stay silent.
 
 ### What people see
@@ -1343,13 +1438,15 @@ only `callsLive`. The nudge, Who's missing and guest memory are memory-backed an
   call so far. It renders nothing when there is neither a headline nor a line. A member who stepped
   out and comes back gets the same card at the top of the stage notices,
   `stage/live/CatchUpNotice.svelte`, titled "While you were out" and covering only the time they were
-  away. The lines come from `catchUpFor` (`room/catchUp.ts`): the moments in the interval, with
-  notes and mentions kept only when they name the viewer. A note left for the viewer comes first
-  ("Note for you"), then their mentions, agreements, promises and requests, newest first inside each
-  group, with repeated lines of the same kind and words dropped, at most five
-  (`CATCH_UP_LINE_LIMIT`). Each line carries its kind glyph (notebook-pen note for you, at-sign
-  mentioned you, handshake agreed, clock promised, list-plus asked), the speaker, the words clamped to
-  two lines and the call timestamp; clicking a line expands it. With no line and no headline the
+  away. The lines come from `catchUpFor` (`room/catchUp.ts`): the open
+  [live items](#live-items) the minute pass confirmed in the interval (the doorway reads them from
+  `/live`), with a note kept only for its addressee. A note left for the viewer comes first
+  ("Note for you"), then the actions and asks the viewer owns, then everything else, newest first
+  inside each group, with repeated lines of the same kind and words dropped, at most five
+  (`CATCH_UP_LINE_LIMIT`). Each line carries its kind glyph (notebook-pen "Note for you", square
+  "To do", list-plus "Asked", handshake "Agreed"), a name (the owner of an action or ask, else the
+  speaker), the item's words clamped to two lines and the call timestamp; clicking a line expands
+  it. With no line and no headline the
   card reads "Nothing you missed.", or "The room wasn't listening while you were out." when every
   listener state seen while away was `down`. No stage card appears for guests, without a timeline
   origin, or when no listener signal was seen while away. The stage card closes with its dismiss
@@ -1387,11 +1484,11 @@ only `callsLive`. The nudge, Who's missing and guest memory are memory-backed an
   notification per call when the room turns to something that is theirs: "The pricing page just
   came up in the call", with the quote as the body, linking to the call route.
 - **Who's missing.** Members in the room get one echo line, `Nadia owns billing and isn't here`,
-  with an "Ask them to join" pill beside it on the stage and in Now. One tap by any member sends the
+  with an "Ask them to join" pill beside it on the stage and in the Context tab's Related section. One tap by any member sends the
   same nudge ("Grace asked you to join the call"). The pill reads "Asked" once sent, "Already asked"
   when the budget is spent, and "Couldn't ask. Try again." after a failure. The stage keeps an echo
   with an action for 12 seconds (`ECHO_ACTION_DWELL_MS`) instead of 8.
-- **The room remembers your guest.** When a guest joins, members get one echo line and a Now row:
+- **The room remembers your guest.** When a guest joins, members get one echo line and a Related row:
   `Last call with Alex · Sep 2: <that call's headline>`, quoting the first next step a member
   owns that is still open, and linking to that call's recap. The guest sees nothing.
 
@@ -1399,7 +1496,7 @@ only `callsLive`. The nudge, Who's missing and guest memory are memory-backed an
 
 | Addition | Shape | Audience |
 | --- | --- | --- |
-| `call.moment` (`CALL_MOMENT_TOPIC`) | `CallMomentWire`: `{ id, kind, atMs, seq, participantIdentity, name, text, mentionedMemberId }`, with `kind` one of `agreement`, `promise`, `mention`, `note`, `request`; `atMs` is the segment's `startMs` on the call timeline, `seq` is the final's `seq`, `text` is the segment clipped to 240 characters; `mentionedMemberId` is the named member of a `mention` and the addressee of a `note` | Member identities only |
+| `call.moment` (`CALL_MOMENT_TOPIC`) | `CallMomentWire`: `{ id, kind, atMs, seq, participantIdentity, name, text, mentionedMemberId }`, with `kind` one of `agreement`, `promise`, `mention`, `note`, `request`; `atMs` is the segment's `startMs` on the call timeline, `seq` is the final's `seq`, `text` is the segment clipped to 240 characters; `mentionedMemberId` is the named circle member of a `mention` and the addressee (any active workspace member) of a `note` | Member identities only |
 | `call.headline` (`CALL_HEADLINE_TOPIC`) | `CallHeadlineWire`: `{ text, atMs }`, `atMs` on the call timeline | Member identities only |
 | `away_until` (`CALL_AWAY_UNTIL_ATTRIBUTE`) | LiveKit participant attribute set by the member's own client: epoch milliseconds as a string, `""` when back | Everyone in the room, and the listener |
 | `CallEchoWire.memberId`, `action` | `CallEchoKind` gains `missing` and `guest`. `memberId` is the missing member (`null` otherwise) and `action` is `askToJoin` on a `missing` echo (`null` otherwise) | Member identities only |
@@ -1418,30 +1515,39 @@ call is no longer live:
 ### Moments
 
 `detectMoments` (`calls/live/moments.ts`) runs on every persisted final inside the segment writer,
-with no model. A final becomes a moment of each kind it matches, so one final can yield up to five:
+with no model. Moments are instant and cheap; the minute pass (see [The minute](#the-minute)) is
+what decides the call's items. A final becomes a moment of each kind it matches, so one final can
+yield up to five:
 
 - **agreement** when it carries a phrase from `AGREEMENT_PHRASES` (`we decided`, `let's go with`,
-  `so we agree`, `the decision is`, `we're going with`), whoever spoke; the catch-up reads it as
-  "Agreed", never as a Decision;
+  `so we agree`, `the decision is`, `we're going with`), whoever spoke;
 - **promise** when a member said a phrase from `PROMISE_PHRASES` (`i'll`, `i will`, `i can take`,
   `leave it with me`, `i'm on it`);
-- **mention** when it names a circle member other than the speaker by first name, as a whole word of
-  at least three letters (`MENTION_MIN_NAME_LENGTH`); the earliest name wins and becomes
-  `mentionedMemberId`;
-- **note** and **request**, the gestures' triggers, described under [Tell Fabia](#tell-fabia)
-  and [Do it now](#do-it-now).
+- **mention** when it names a circle member (`inCircle`) other than the speaker by first name, as a
+  whole word of at least three letters (`MENTION_MIN_NAME_LENGTH`); the earliest name wins and
+  becomes `mentionedMemberId`;
+- **note**, the instant hint behind the "Heard a note" pill, described under
+  [Tell Fabia](#tell-fabia);
+- **request** when it carries a phrase from `REQUEST_PHRASES`.
 
-Phrases match without regard to case, but names do not: `nameIndex` compares a first name
+Moments feed the nudge gate (below) and a `note` moment drives the hint pill; the catch-up, Do it and notes read the minute pass's items
+instead.
+
+Phrases match without regard to case. Mention names do not: `nameIndex` compares a first name
 case-sensitively against the spoken text (curly apostrophes straightened), because the transcript
 capitalises proper nouns. A member named Will, May or Mark is mentioned by "Will said" but not by
 "I will send it". The headline's name check (see [The headline](#the-headline)) is case-sensitive
-for the same reason.
+for the same reason. Note names match without regard to case, since the note phrase around them
+already says a person is meant.
 
-The circle's members and first names are loaded once per run (`loadCircleMembers` in
-`calls/live/circleMembers.ts`), and an empty list is used when that read fails. Every loader of
-circle first names, this one and the absent seat's reads, uses one helper, `circleFirstName`:
-`firstName` when it is set, else the first word of `name`. Moment ids are `<segmentId>_<kind>`; a
-note whose name was said alone takes the id of the final that held the name.
+The roster is loaded once per run (`loadCircleMembers` in `calls/live/circleMembers.ts`): every
+active member of the workspace, ordered by member id, with first and last names, display `name` and
+`inCircle` (an enabled member of the call's circle). An empty list is used when that read fails.
+Mentions read only the circle's members; notes, the minute pass and the transcriber's key terms
+read everyone. Every loader of first names, this one and the absent seat's reads, uses one helper,
+`circleFirstName`: `firstName` when it is set, else the first word of `name`. Moment ids are
+`<segmentId>_<kind>`; a note whose name was said alone takes the id of the final that held the
+name.
 `appendMoments`
 (`calls/live/momentStore.ts`) stores them and `publishMoment` sends each one to the member identities
 in the room; a failure is logged and never holds up the segment, its echo or the next batch.
@@ -1450,41 +1556,96 @@ in the room; a failure is logged and never holds up the segment, its echo or the
 
 `runLiveMinutes` (`calls/live/minute.ts`) is a fiber the listener forks when it announces
 `listening`. Its first minute runs at once, so the list in [Still open](#the-list-that-ticks-itself)
-exists within seconds of the listener joining; after that it runs every minute (`LIVE_MINUTE`).
-Each minute it:
+exists within seconds of the listener joining; after that it runs every minute (`LIVE_MINUTE`),
+and not at all while the call is off the record. Each minute it:
 
-1. reads the window's finals of the last 90 seconds (`HEADLINE_WINDOW_MS`);
-2. refreshes the headline when at least one of them ended in the last minute, otherwise keeps the
-   previous one;
-3. reads the moments of the last minute, the identities in the room and the away tracker, keeping
-   only away values still in the future on the wall clock (`Clock`), so an `away_until` that has
-   passed never counts as away;
-4. calls `CallLiveHooks.onMinute` under a 5 second timeout (`LIVE_HOOK_TIMEOUT`), publishes the
-   echoes of the `LiveMinuteOutcome { echoes, agenda }` it returns through `shareHookEchoes`
-   (`calls/live/hookEchoes.ts`) to the member identities in the room, and publishes the agenda with
-   `publishAgenda` (`calls/live/fanout.ts`) whenever the outcome carries one.
+1. reads the window's finals of the last 120 seconds (`CALL_MINUTE_WINDOW_MS`), the identities in
+   the room and the away tracker, keeping only away values still in the future on the wall clock
+   (`Clock`), so an `away_until` that has passed never counts as away;
+2. runs the minute pass (below) when any final has a `seq` the last pass has not seen (a `Ref`
+   that starts at the session's `nextSeq`), so a minute without new speech spends nothing;
+3. keeps the pass's headline (see [The headline](#the-headline)), else the previous one;
+4. writes the pass's topics to `::topics` (`writeLiveTopics` in `topicsStore.ts`), raising the
+   revision only when the set of topics changed (an empty list keeps the stored topics), and
+   publishes a changed set on `call.topics` to the member identities in the room;
+5. reads the moments of the last minute and calls `CallLiveHooks.onMinute` with the pass under a 15
+   second timeout (`LIVE_MINUTE_HOOK_TIMEOUT`);
+6. publishes the echoes of the `LiveMinuteOutcome` it returns through `shareHookEchoes`
+   (`calls/live/hookEchoes.ts`) and the agenda with `publishAgenda` whenever the outcome carries
+   one, both to the member identities in the room. New items are already published by the hook's
+   item step (see [Live items](#live-items)), so the loop does not publish them again.
 
 A failed step is logged and the next minute runs as usual. The away tracker
 (`makeAwayTracker` in `calls/live/away.ts`) follows `away_until` from each participant's connect
-attributes, `participantAttributesChanged` events that `CallRoomSessions` now emits (including one
+attributes, `participantAttributesChanged` events that `CallRoomSessions` emits (including one
 for every participant already in the room when it connects), and disconnects.
+
+**The minute pass** (`runMinutePass` in `calls/live/minutePass.ts`, inputs in `minuteInputs.ts`,
+model in `minuteModel.ts`) is one structured model call that replaced the separate headline,
+request and agenda model calls:
+
+- **Gate and budget.** It needs at least one quotable final (final, `seq >= 0`, not empty after
+  `safeText`) in the window, then spends one pass with `INCR ::minuteBudget` (expiry five hours);
+  past 240 passes (`CALL_LIVE_MINUTE_PASSES_MAX`) it stops for the rest of the call.
+- **Input** (`buildCallMinutePrompt` from `@reintersect/agent-memory/prompts`,
+  `CALL_MINUTE_PROMPT_VERSION` `2026-09-30.1`). *Lines* are the window's finals as
+  `[s<seq>] <handle>: <words>`, scrubbed with `safeText`. *People* are the call's participants under
+  their summary handles (`summaryHandlesByParticipant`: `m1…` members, `g1…` guests), each `here`,
+  `away` or `absent`, then the workspace members not on the call as `w1…`, circle members first, 60
+  people in all (`CALL_MINUTE_PEOPLE_MAX`). *Agenda* is the open `question` and `point` items of
+  Still open as `i1…` (promises tick deterministically). *Already captured* is the newest 30 items
+  (`CALL_MINUTE_KNOWN_MAX`), dismissed ones included, with their owner and addressee handles, so
+  the model neither repeats an item nor brings back one a member dismissed, and *Previous headline*
+  lets it keep a headline that still fits.
+- **Model.** `CallMinuteModel.generate` runs `generateObject` against `CallMinuteOutput`
+  (`{ headline | null, topics, items: [{ kind, text, owner, addressee, cite }], covered: [{ item,
+  quote }] }`) on `AI_CALL_MINUTE_MODEL`, default `openai/gpt-5.6-luna`, at minimal reasoning with
+  600 output tokens, under a 12 second timeout (`CALL_MINUTE_TIMEOUT`). Each pass is one
+  `withAiTrace` named `call_live_minute` with `$ai_session_id` the call id, the call's creator as
+  the distinct id, the organization and circle as groups, and `feature: "call_live_minute"` and
+  `call_id` on every event; the generation reports the `call-minute` prompt and its version.
+- **Grounding** (`groundMinuteOutput`, silent drops, counts on the `calls.live.minutePass` span as
+  `call.minute.items_heard`, `items_kept`, `covered_kept` and `topics`). An item's `cite` must be the
+  `seq` of a line in the window; its text is collapsed, scrubbed and cut at a word to 160 characters
+  (`CALL_MINUTE_ITEM_TEXT_MAX_CHARS`) and must not end up empty. Handles resolve without regard to
+  case. A `note` needs an addressee who resolves and is not a guest: someone `here` on the call turns
+  it into an `action` they own, anyone else keeps it a note for their member id. A note that is
+  still a note after that is dropped when a guest spoke it, while a guest's message for someone
+  listening still becomes that person's action. An `action` owned by someone on the call (`m` or
+  `g`) is theirs; with no owner, an owner who does not resolve, or a `w` owner who is not on the
+  call, it is ownerless. `ask` and `agreement` never carry people. The id is
+  `<callId>_<kind>_<seq>_<personKey>` after that conversion, `personKey` being the owner's
+  participant id, else the addressee's member id, else `none`, so one line can hold items for two
+  people. `heldItems` (`minuteInputs.ts`) holds a candidate back when its id is already stored, when
+  a stored item of any kind has the same `seq` and the same person (participants compared through
+  their member id, so an action for Austin and a note for Austin on one line are one item), or when
+  it is ownerless and a stored item has the same kind and `seq`; a repeat inside the answer is
+  dropped too. The quote is the cited line, the time its `startMs`. Topics are
+  cut at a word to 60 characters, deduplicated without case and capped at three. The headline goes
+  through `cleanHeadline`. `covered` goes through `groundCoverage` (see
+  [The list that ticks itself](#the-list-that-ticks-itself)).
+- **Failure.** Any failure, the budget read included, logs "Skipped a live minute pass" and yields
+  no pass: the headline stays, and no topics, items, asks or ticks come from that minute.
 
 On a guest's connect the listener's guest greeter (`makeGuestGreeter` in `hookEchoes.ts`) loads the
 guest's `CallParticipant` (name, and `guestEmail` or the invite's email) and calls
-`CallLiveHooks.onGuestJoined` once per guest identity per run, under the same timeout, then
+`CallLiveHooks.onGuestJoined` once per guest identity per run, under the 5 second
+`LIVE_HOOK_TIMEOUT` the segment hook also uses, then
 publishes the echo it returns the same way. Guests already in the room when the listener connects
 are greeted too, right after it announces `listening`; a second greet for the same guest is
 harmless because the echo id is stored.
 
 `CallLiveHooksShape` has `onMinute(OnLiveMinuteOptions)` returning a `LiveMinuteOutcome` and
 `onGuestJoined(OnGuestJoinedOptions)` returning an optional echo; `CallLiveHooksNoop` returns
-`QUIET_MINUTE` (`{ echoes: [], agenda: Option.none() }`) and no echo. `CallLiveHooksLive`
+`QUIET_MINUTE` (`{ echoes: [], agenda: Option.none(), items: [] }`) and no echo. `CallLiveHooksLive`
 (`echoHooks.ts`) is gated on `callsLive` for the call's creator, with `agent-memory` read only when
 `callsLive` is on, each flag cached per call for five minutes. Its `onMinute` computes the minute's
-confirmed entities once (only with memory on and at least 40 characters of text) and runs four
-steps concurrently, each catching its own failure: the absent seat (memory only), requests (see
-[Do it now](#do-it-now)), the agenda (see [The list that ticks itself](#the-list-that-ticks-itself))
-and notes (memory only, see [Tell Fabia](#tell-fabia)). The hooks store every echo they return
+confirmed entities once for the absent seat (only with memory on and at least 40 characters of
+text) and runs four steps concurrently, each catching its own failure: the absent seat (memory
+only), requests from the pass's asks (see [Do it now](#do-it-now)), the agenda (see
+[The list that ticks itself](#the-list-that-ticks-itself)) and, when a pass ran, the items
+(`confirmMinuteItems`, see [Live items](#live-items)), which also pass notes on when memory is on
+(see [Tell Fabia](#tell-fabia)). The hooks store every echo they return
 in `::echoes` and capture `call_echo_shown` themselves (`keepShownEcho` in `echoStore.ts`); the
 room's 30 second echo slot does not apply to them. `appendEcho` reads and rewrites one Redis key and
 is called from several fibers, so every echo write (the segment hook, the absent seat and requests)
@@ -1495,30 +1656,27 @@ merge (`unknownEchoes` in `room/liveEchoes.ts`) also keeps one copy per id.
 
 ### The headline
 
-`refreshHeadline` (`calls/live/headline.ts`) scrubs the 90 second window with `safeText` and sends
-it through `buildCallHeadlinePrompt` (`packages/agent-memory/src/prompts/callHeadline.ts`,
-`CALL_HEADLINE_PROMPT_VERSION`) to `CallHeadlineModel` (`calls/live/headlineModel.ts`):
-`generateText` on `AI_CALL_HEADLINE_MODEL`, falling back to the reply hint model
-(`REPLY_HINT_MODEL`), at minimal reasoning effort under a 4 second timeout (`HEADLINE_TIMEOUT`).
-The prompt asks for one phrase of at most 60 characters that starts in lower case, names the topic
-and never a person, or `NO_HEADLINE` (`CALL_HEADLINE_DECLINED`) when the lines carry no topic.
-`cleanHeadline` keeps the first line, strips quotes and trailing punctuation, cuts at a word
-boundary to 60 characters (`HEADLINE_MAX_CHARS`), lowers the first letter unless the word is an
-acronym, and throws the line away when it names a circle member or a speaker. The name check is
-case-sensitive (`nameIndex`), so a headline about "will" or "may" survives a member named Will or
-May.
+The minute pass writes the headline (see [The minute](#the-minute)). Its prompt asks for one phrase
+of at most 60 characters (`CALL_MINUTE_HEADLINE_MAX_CHARS`) that starts in lower case, names the
+topic and never a person or a quote, returns the previous headline unchanged while the room is still
+on it, and answers `null` for greetings, small talk or a microphone check. `cleanHeadline`
+(`calls/live/headline.ts`) keeps the first line, strips quotes and trailing punctuation, cuts at a
+word boundary to 60 characters (`HEADLINE_MAX_CHARS`, `clipAtWord`), lowers the first letter unless
+the word is an acronym, and throws the line away when it names a circle member (`inCircle`) or a
+speaker in the window; the rest of the workspace roster is not checked. The name check is case-sensitive (`nameIndex`), so a headline about "will" or
+"may" survives a member named Will or May.
 
-A kept headline goes to Redis (`::headline`), to `Call.liveHeadline` and `Call.liveHeadlineAt` (the
-wall clock, only while the call is still `live`), and to the member identities on `call.headline`.
-A timeout, a model failure, the sentinel or a rejected line keeps the previous headline, with a
-warning in the log. `clearHeadline` removes the key and nulls both columns when the listener exits,
+`keepHeadline` sends a kept headline to Redis (`::headline`), to `Call.liveHeadline` and
+`Call.liveHeadlineAt` (the wall clock, only while the call is still `live`), and to the member
+identities on `call.headline`. No pass, a `null` headline, a rejected line or a failed write keeps
+the previous headline, with a warning in the log for a failed write. `clearHeadline` removes the key and nulls both columns when the listener exits,
 except on a still-live call it is about to re-dispatch.
 
 ### The nudge and Who's missing
 
 `onMinute` stops early at each step that finds nothing:
 
-1. The minute's text: the finals of the last 90 seconds, joined and scrubbed, at least 40
+1. The minute's text: the finals of the last 120 seconds, joined and scrubbed, at least 40
    characters (`ECHO_MIN_WINDOW_CHARS`).
 2. The confirmed entities in it (the Echo gate's `confirmEntities`, circle and workspace scopes).
 3. The absent members (`calls/live/absent.ts`, reads in `absentReads.ts`): active, enabled circle
@@ -1592,7 +1750,7 @@ Only this circle's calls are read.
 
 | Failure | Behaviour |
 | --- | --- |
-| Headline model slow, down or declining | The previous headline stays; after five minutes without a new one the living row drops the topic |
+| Minute pass slow, down, out of budget or with no headline | The previous headline stays; after five minutes without a new one the living row drops the topic |
 | Listener down | No moments and no headline; the stage card reads "The room wasn't listening while you were out." when every state seen while away was `down`, and the doorway card shows only what was stored |
 | Attribute write rejected | Step out still mutes locally; the write is retried once, and on failure the tile does not dim for others and the listener does not see the member as away |
 | Nudge budget race | `SET NX` decides; the loser gets `already` (the ask button reads "Already asked", the worker skips the member) |
@@ -1615,43 +1773,40 @@ Only this circle's calls are read.
 The gestures are four things members do with what the room just said, riding the same listener,
 flag and member-only channels as [The room hears](#the-room-hears) and
 [The absent seat](#the-absent-seat). Guests are heard, so their words can be quoted, can make a
-request and can tick an item, but they are shown nothing new. The one guest-visible result is a
+request, can own an action and can tick an item, but they are shown nothing new. The one guest-visible result is a
 quote dropped in chat: transcript words they already heard, rendered from node attributes only.
 
 | Gesture | What people feel |
 | --- | --- |
 | **On the record** | A member presses `Q` (or picks "Quote the last 20 seconds" in the More sheet on phones). A card rises from the call controls with the last 20 seconds as attributed speaker turns, trims to the words that matter, and posts them as a quote to the conversation or drops them in the call chat. |
-| **Tell Fabia** | A member says "note for Fabia: the pricing page needs the new tiers" while Fabia is not in the room. The speaker's tile shows "Noted for Fabia" for 2.4 seconds, the note joins the circle's memory, Fabia's agent passes it on the next morning, and if she joins mid-call her catch-up leads with "Note for you". |
-| **Do it now** | Someone asks "can we get the Q2 numbers before we decide?". Members see one echo line, "Get the Q2 numbers", with a neutral **Do it** action joined to it. The first member to tap it starts their agent on the conversation with the last two minutes of the call in the brief, and members' chat shows the run as a system line. |
+| **Tell Fabia** | A member says "we should leave a note for Austin, he should check out the calls feature" while Austin is not in the room. The speaker's tile shows "Heard a note for Austin" at once, within a minute the pass confirms the note into **This call** ("Reaches Austin tomorrow at 08:00"), it joins the circle's memory (or Austin's own when he is outside the circle), his agent passes it on the next morning, and if he joins mid-call his catch-up leads with "Note for you". Said about someone who is listening, it becomes an action they own. |
+| **Do it now** | Someone asks "can someone pull last month's churn?". Within a minute members see one echo line, "Pull last month's churn", with a neutral **Do it** action joined to it, and the same ask sits in This call. The first member to tap it starts their agent on the conversation with the last two minutes of the call in the brief, and members' chat shows the run as a system line. An action item offers Do it too, to its owner. |
 | **The list that ticks itself** | The Context tab opens with **Still open**: the last call's open questions, the open promises made on this conversation and the undecided points of its current decision. When the room addresses a row it ticks with a 1.2 second bloom and moves under **Covered** with the words that covered it. |
 
 ### Gesture wire and keys
 
 `packages/effect/src/schema/callLive.ts` holds the new shapes. Both topics go only to member
-identities; guests never receive them, and `/live` is members only.
+identities; guests never receive them, and `/live` is members only. The live items' `call.item`
+and `call.topics` are in the [Wire contract](#wire-contract).
 
 | Addition | Shape | Audience |
 | --- | --- | --- |
 | `call.agenda` (`CALL_AGENDA_TOPIC`) | `CallAgendaWire`: `{ builtAt, items }`, each item a `CallAgendaItemWire` `{ id, kind, text, sourceLabel, permalink, memberId, coveredAt, coveredQuote, coveredSeq }` with `kind` one of `question`, `promise`, `point` | Member identities only |
 | `call.doit` (`CALL_DO_IT_TOPIC`) | `CallDoItWire`: `{ echoId, memberId, name, conversationId, task, state, summary, startedAt, finishedAt }` with `state` one of `running`, `done`, `failed` | Member identities present in the call |
-| `call.moment` kinds | `note` (the addressee in `mentionedMemberId`) and `request` | Member identities only |
-| `call.echo` kind and action | `CallEchoKind` gains `request`, `CallEchoAction` gains `doIt`, and `CallEchoWire.atMs` carries the request's call-timeline time | Member identities only |
+| `call.moment` kinds | `note` (the addressee in `mentionedMemberId`, the hint pill's source) and `request` | Member identities only |
+| `call.echo` kind and action | `CallEchoKind` gains `request`, `CallEchoAction` gains `doIt`, and `CallEchoWire.atMs` carries the request's call-timeline time; a request echo's id is its `ask` item's id | Member identities only |
 | `CallLiveSchema.agenda`, `doIts` | `agenda: CallAgendaWire \| null` and `doIts: CallDoItWire[]` on `GET /calls/:callId/live`, decoded from Redis | Members of the circle |
 
 The keys live in `packages/effect/src/calls/liveKeys.ts` under the same
 `reintersect::calls::live::{<callId>}` prefix. `clearLiveWindow` (`calls/live/window.ts`) deletes the
-agenda, the agenda index, both counters, the request throttle and the Do it list once the call is no
-longer live; the per-moment and per-echo claims expire on their own.
+agenda, the request throttle, the Do it list, the topics and the minute budget once the call is no
+longer live; the per-item Do it claims expire on their own.
 
 | Key | Holds | Lifetime |
 | --- | --- | --- |
 | `callLiveAgendaKey` (`::agenda`) | JSON `CallAgendaWire`, first written with `SET NX` so the list is built once per call | 5 hours (`CALL_LIVE_GESTURE_TTL`) |
-| `callLiveAgendaIndexKey` (`::agendaIndex`) | JSON `{ [itemId]: string[] }`, the confirmed entity names of each item, server only | 5 hours |
-| `callLiveAgendaChecksKey` (`::agendaChecks`) | `INCR` counter of agenda model checks | 5 hours |
-| `callLiveRequestChecksKey` (`::requestChecks`) | Counter of request model checks, read and rewritten with `GET` and `SET` | 5 hours |
 | `callLiveRequestThrottleKey` (`::requestThrottle`) | One request echo slot, `SET NX` | 120 seconds (`CALL_LIVE_REQUEST_THROTTLE_TTL`) |
-| `callLiveNoteKey({ callId, momentId })` (`::note::<momentId>`) | The claim that passes a note on once, `SET NX` | 5 hours |
-| `callLiveDoItKey({ callId, echoId })` (`::doit::<echoId>`) | The first tap on a request, `SET NX`, the member id as value | 5 hours |
+| `callLiveDoItKey({ callId, echoId })` (`::doit::<echoId>`) | The first tap on a request echo or live item (the `echoId` is the item id), `SET NX`, the member id as value | 5 hours |
 | `callLiveDoItsKey` (`::doits`) | JSON `CallDoItWire[]`, at most the newest 20 (`CALL_LIVE_DO_ITS_MAX`) | 5 hours |
 
 ### On the record
@@ -1695,18 +1850,26 @@ With no finals to quote it reads "Nothing to put on the record yet.". While a po
 
 ### Tell Fabia
 
-**Detection.** `detectMoments` yields a `note` moment when all of these hold (`parseNote` in
+A note has two halves. The segment writer hears a likely note at once and shows a hint; the minute
+pass decides whether it is one, for whom, and what it says.
+
+**The hint.** `detectMoments` yields a `note` moment when all of these hold (`parseNote` in
 `calls/live/noteAddress.ts`):
 
 - a member is speaking;
-- a phrase from `NOTE_PHRASES` (`note for`, `message for`, `tell`, `remind`, optionally after "a"),
-  or `let <name> know`, is followed directly by the first name of a circle member other than the
-  speaker, with the name's case exactly as stored; when that first name belongs to two or more
-  members (the speaker left out), the last name must follow it, and without one no note is recorded
-  (`loadCircleMembers` orders members by id and carries `lastName` from `circleLastName`);
-- the phrase starts the segment or follows punctuation or "please";
+- the address names an active workspace member other than the speaker, matched without regard to
+  case: a phrase from `NOTE_PHRASES` (`note for`, `message for`, `tell`, `remind`, optionally after
+  "a") that starts the segment or follows punctuation or "please"; or, anywhere in the sentence as
+  whole words, `leave`, `leaving`, `drop` or `send` then an optional "a", `note` or `message` and
+  `for` (`NOTE_LEAVE_VERBS`, `NOTE_LEAVE_NOUNS`), or `let <name> know`. The name follows directly;
+  when that first name belongs to two or more workspace members (the speaker left out), the last
+  name must follow it, and without one no hint is heard (`loadCircleMembers` orders members by id
+  and carries `lastName` from `circleLastName`);
 - what follows the name, after a leading "that" or "to", is at least three words
   (`NOTE_MIN_WORDS`) and does not end with "?".
+
+So "we should leave a note for austin because he should check out the calls feature" is heard,
+while "tell me about it" and "I sent the notes for Nadia" are not.
 
 People pause after the name, and the transcriber often finalizes "Note for Fabia." on its own. A
 final that holds only the address and the name (`parseBareAddress`: nothing after the name but
@@ -1717,58 +1880,70 @@ within 2 seconds of the next one's start (`NOTE_CONTINUATION_GAP_MS`), at most t
 final are the body, and the note is heard on the first final that brings that body to three words,
 provided the body does not end with "?". It is heard once: a later final whose body already had
 three words before it adds nothing. The moment cites the final that held the name (its id, `seq`
-and `atMs`) and its `text` is the name line joined with the body, so the pill and the catch-up read
-the whole note. A final that carries its own note wins over a name said alone before it. Nothing
-changes for a note said in one final.
+and `atMs`) and its `text` is the name line joined with the body. A final that carries its own note
+wins over a name said alone before it.
 
 The addressee becomes `mentionedMemberId`. Before the segment writer stores or publishes moments,
 `dropSeatedNotes` (`calls/live/notes.ts`) drops a note whose addressee is in the room and not away
-(an `away_until` still in the future), so a note for someone listening shows no pill and writes no
-memory. A stepped-out member counts as absent.
+(an `away_until` still in the future), so a note for someone listening shows no hint. A stepped-out
+member counts as absent.
 
-**The pill.** The dashboard shows "Noted for Fabia" (or "Noted" when it cannot read a name) on the
-speaker's tile for 2.4 seconds (`TILE_NOTE_MS`), for a new `note` moment that was said after this
-client mounted and within the last 15 seconds (`TILE_NOTE_FRESH_MS`, comparing `timelineOriginMs`
-plus the moment's `atMs` with the wall clock), so notes from the `/live` seed or the connect replay
-never flash (`stage/live/tileNotes.svelte.ts`, `provideTileNotes` and `useTileNote`, read by
-`stage/ParticipantTile.svelte`). The addressee's name is read back from the moment's words.
-The pill is hidden on an away tile. Only members get moments, so guests never see it.
+**The pill.** The dashboard shows "Heard a note for Austin" (or "Heard a note" when it cannot read
+a name) on the speaker's tile for 2.4 seconds (`TILE_NOTE_MS`), for a new `note` moment that was
+said after this client mounted and within the last 15 seconds (`TILE_NOTE_FRESH_MS`, comparing
+`timelineOriginMs` plus the moment's `atMs` with the wall clock), so notes from the `/live` seed or
+the connect replay never flash (`stage/live/tileNotes.svelte.ts`, `provideTileNotes` and
+`useTileNote`, read by `stage/ParticipantTile.svelte`). `noteAddressee` reads the name back from the
+moment's words without regard to case, skips pronouns and words such as "me", "everyone" or "that"
+(`NOT_A_NAME`), and capitalises it. The pill is hidden on an away tile. Only members get moments, so
+guests never see it. The pill is a hint: the note becomes real only when the pass confirms it.
 
-**The settle.** The note is passed on from the minute hook, not per segment, so the rest of the
-sentence can arrive. `notesMinute` (`calls/live/noteRecord.ts`, memory on only) takes the stored
-`note` moments that are at least 15 seconds old (`NOTE_SETTLE_MS`) and at most three minutes old
-(`NOTE_LOOKBACK_MS`), claims each once with `SET NX ::note::<momentId>`, and builds the body with
-`noteBody`: the words after the name (none when the name came alone), plus up to three following
-finals from the same speaker (`NOTE_CONTINUATION_LINES`), each starting within 2 seconds of the
-previous end (`NOTE_CONTINUATION_GAP_MS`), scrubbed with `safeText` and clipped to 400 characters.
-The join exists to finish the sentence, not to collect the next one: once the body has three words
-and ends a sentence (`.`, `!`, `?` or `…`), a final that opens with a capital letter stops it, so a
-new sentence said right after the note stays out of it. A body still short of three words keeps
-joining across a sentence break. A note whose
-addressee is deactivated, in another organization, or has no first name, or whose body comes out
-empty, is skipped and logged, and its claim is kept. When recording fails or is interrupted, the
-claim is released so a later minute retries. A retry never writes twice: `recordCallNote` first
-looks for a current `call_note` memory about the addressee with provenance on that call and segment
-`seq`, reuses it when found, and still queues the initiation.
+**The confirmed note.** The minute pass reads the two minute window, so a note split across lines
+or said in passing still lands, and it returns a `note` item whose text is the message as the
+addressee should read it, rewritten to stand on its own (see [The minute](#the-minute) for the
+grounding). A note for someone who is `here` on the call becomes an `action` they own and writes no
+memory; a note for a guest, or spoken by a guest, is dropped. When the call's creator has
+`agent-memory` off (the hook's `remembering`) a note item is not stored at all. Otherwise the item
+is stored with `addresseeMemberId`, published, and passed on by `confirmMinuteItems`
+(`rememberNote` in `calls/live/items.ts`):
 
-**The memory.** `recordCallNote` writes one memory with `AgentMemory.record` in the **circle's**
-scope:
+1. It skips an item that is no longer `open` (dismissed in the meantime).
+2. `recordCallNote` (`calls/live/noteRecord.ts`) skips a speaker who is not a member participant of
+   this call, and an addressee who is deactivated, in another organization or has no first name,
+   and logs it. A retry never writes twice: it first looks for a current `call_note` memory about
+   the addressee with provenance on this call and segment `seq`, reuses it when found, and still
+   queues the initiation.
+3. The item's `memoryId` is set only while the item is still open, and the linked item is published
+   again so its "Reaches" line shows at once. If a member dismissed it while the memory was being
+   written, the memory is retracted instead, a memory search sync is scheduled and
+   `dropNoteFromInitiations` takes it out of any pending initiation ("Took back a note dismissed
+   while it was being passed on").
+4. `call_note_recorded { call_id, queued_initiation, scope }` is captured for the speaker with
+   `$insert_id: note-<itemId>`.
+
+Every minute that runs a pass also retries the open notes of the last five minutes
+(`NOTE_RETRY_WINDOW`) that have an addressee but no memory yet, so a failed or interrupted write is
+picked up again. A failure is logged with the item id and never holds up the other items.
+
+**The memory.** `recordCallNote` writes one memory with `AgentMemory.record`. Its scope follows the
+addressee: `{ kind: "circle", teamId }` when they are an enabled member of the call's circle, and
+otherwise `{ kind: "member", memberId }`, the addressee's own member scope, so a note for someone
+outside the circle reaches only them and their agent.
 
 | Field | Value |
 | --- | --- |
 | `kind` | `work_state`, which keeps it out of every commitment reader (Open, Still open, `commitment_due`, kept detection) |
-| `text` | `Note for <addressee> from <speaker>: <body>` (`callNoteText`), in the third person because every circle member can read it |
+| `text` | `Note for <addressee> from <speaker>: <text>` (`callNoteText`, both first names), in the third person because every circle member can read a circle note |
 | `tag` | `call_note` (`CALL_NOTE_TAG` in `packages/agent-memory/src/store/rows.ts`; `MemoryTagSchema` accepts it, the extraction wire schema does not, so the extractor can never produce one) |
 | `aboutMemberId` | The addressee |
 | `salience` | `useful` |
-| `dueAt` | 08:00 on the addressee's next working morning (`nextLocalMorning` over `nextOpenMorningDay`, `INITIATION_MORNING_HOUR`): with weekend initiations off (`AGENT_INITIATIONS_WEEKENDS_ENABLED`, the flag the scan reads) a Saturday or Sunday (`isWeekend`) moves to Monday. The zone is the one `initiationTimeZone` resolves (the member's zone, else `America/Los_Angeles`), the same as the initiation's day |
+| `dueAt` | 08:00 on the addressee's next working morning (`nextLocalMorning` over `nextOpenMorningDay`, `INITIATION_MORNING_HOUR`): with weekend initiations off (`AGENT_INITIATIONS_WEEKENDS_ENABLED`, the flag the scan reads) a Saturday or Sunday (`isWeekend`) moves to Monday. The zone is the one `initiationTimeZone` resolves (the member's zone, else `America/Los_Angeles`), the same as the initiation's day. The This call row reads it back as `reachesAt` |
 | `validUntil` | Seven days later (`NOTE_VALID_FOR`) |
-| Provenance | Source kind `call` with the call, its post, the transcript version and the note's segment, authored by the speaker, `observedAt` at the timeline origin plus the segment start, the body as the quote |
+| Provenance | Source kind `call` with the call, its post, the transcript version and the cited segment, authored by the speaker, `observedAt` at the timeline origin plus the segment start, the cited line as the quote |
 | `extractionVersion` | `call-note-1` (`CALL_NOTE_EXTRACTION_VERSION`) |
 
-It then schedules a memory search sync and captures `call_note_recorded { call_id,
-queued_initiation }` attributed to the speaker, with `$insert_id: note-<momentId>`. Because the note
-is `dueAt` her next morning, `upcomingMemories` puts it in the addressee's `## Today` block.
+It then schedules a memory search sync. Because the note is `dueAt` the next morning,
+`upcomingMemories` puts it in the addressee's `## Today` block.
 
 **Where a note is left out.** A circle `work_state` would otherwise show up for everyone in the
 circle, so the tag is excluded wherever it would be noise:
@@ -1783,10 +1958,12 @@ circle, so the tag is excluded wherever it would be noise:
 | Consolidation | `WITHOUT_CALL_NOTES_WHERE` in `memory/consolidation/groups.ts`, so a note cannot trigger a `work_fact_conflict` initiation |
 | Echo | Never a candidate: `decideEcho` echoes only `decision` and `commitment` memories |
 
-The note stays in `retrieve`, so another member's agent can answer "did anyone tell Fabia about the
-tiers?", and in the circle's memory search. Fabia (as the subject) and the speaker (as the author)
-can both forget it. A summary written after the call may independently turn the same sentence into
-a next step; that is the summary's mirror, not a second write from this path.
+A circle note stays in `retrieve`, so another member's agent can answer "did anyone tell Fabia
+about the tiers?", and in the circle's memory search. Fabia (as the subject) and the speaker (as the
+author) can both forget it, and any member in the call can take it back with **Undo the note** on
+its This call row, which retracts the memory and drops it from a pending initiation (see
+[Live items](#live-items)). A summary written after the call may independently turn the same
+sentence into a next step; that is the summary's mirror, not a second write from this path.
 
 **The morning.** When the addressee has `agentInitiationsEnabled`, `recordCallNote` queues a pending
 `MemberAgentInitiation` with trigger `call_note` for the same working morning as `dueAt`
@@ -1802,56 +1979,57 @@ the transcript link. See [AI: Agent opened conversations](/architecture/ai#agent
 
 **Mid-call.** A member who steps out and comes back, or joins late, gets the note first in the
 catch-up card, labelled "Note for you", because `catchUpFor` keeps a note only for its addressee and
-ranks it above everything else.
+ranks it above everything else. Every member in the call also sees it in This call.
 
 ### Do it now
 
-**The request moment.** `detectMoments` yields a `request` moment, whoever spoke, when the segment
-carries a phrase from `REQUEST_PHRASES` (`can we get`, `can someone`, `could someone`,
-`can you pull`, `can we check`, `can we look up`, `let's find out`, `we need to find out`,
-`someone should`, `pull up`, `look into`).
+**The ask.** The minute pass hears asks: a request for information or work an assistant with the
+workspace, its documents and connected tools could go and do now, such as "can someone pull last
+month's churn". It answers an `ask` item whose text starts with a verb ("Pull last month's churn"),
+cited to the line that asked. Rhetorical questions, promises, decisions and small talk are not asks.
+The `request` moment from `REQUEST_PHRASES` does not drive Do it; like every moment it only feeds the nudge gate.
 
-**The model confirmation.** `requestMinute` (`calls/live/requests.ts`) runs in every minute with
-`callsLive` on; it needs no memory. It takes the newest `request` moment of the last minute and stops
-when that request was already echoed, when the 120 second throttle is held, or when the call's 20
-checks are spent (`REQUEST_CHECKS_MAX`, counted in `::requestChecks`). It then sends the request line
-and the finals of the 60 seconds before it (`REQUEST_CONTEXT_MS`), scrubbed with `safeText`, through
-`buildCallRequestPrompt` (`packages/agent-memory/src/prompts/callRequest.ts`,
-`CALL_REQUEST_PROMPT_VERSION`) to the headline model (`CallHeadlineModel`, `AI_CALL_HEADLINE_MODEL`
-falling back to the reply hint model), under `LIVE_MODEL_TIMEOUT` (3.5 seconds).
-The model answers `TASK: <task>`, a verb-first instruction of at most 80 characters
-(`CALL_REQUEST_TASK_MAX_CHARS`), or `NO_TASK` for a rhetorical request, something a person said they
-would do, a decision or small talk; `parseCallRequestTask` reads it. A timeout, a failure or
-`NO_TASK` means no chip. So does a task already offered on this call: when the task matches the
-`text` of a `request` echo in `::echoes`, compared in lower case with punctuation stripped, it is
-dropped before the throttle is claimed, so someone asking for the Q2 numbers every few minutes gets
-one chip per call and the throttle stays free for a different request. `::echoes` already holds
-every echo of the call until `clearLiveWindow`, so this needs no key of its own.
+**The request echo.** `requestMinute` (`calls/live/requests.ts`) runs in every minute with
+`callsLive` on and a pass; it needs no memory and no model call of its own. `newestAsk` takes the
+pass's newest `ask` item whose line is in the window, leaving out an item whose id is already an
+echo and one whose text matches the `text` of an earlier `request` echo in `::echoes` (lower case,
+punctuation stripped), so someone asking for the churn every few minutes gets one chip per call and
+the throttle stays free for a different request. `::echoes` already holds every echo of the call
+until `clearLiveWindow`, so this needs no key of its own. The ask then claims the throttle
+(`SET NX ::requestThrottle`, 120 seconds) and becomes one `request` echo whose id is the item's id
+(`<callId>_ask_<seq>`), with `text` the item's text, `quote` the spoken line, `permalink` the recap
+at the item's `seq`, `sourceLabel` `<first name> asked`, `action: "doIt"` and `atMs` the item's
+call-timeline time. It is stored and captured through `keepShownEcho` like the absent seat's echoes,
+so the room's 30 second echo slot does not apply. The stage shows it with a **Do it** pill for 12
+seconds (an echo with an action). In the Context tab the same ask is a This call row with the same
+pill, and Related leaves the echo out because it shares the id. On the stage line a request echo
+shows who asked ("Bruno asked") in place of the date.
 
-**The echo.** A task claims the throttle (`SET NX ::requestThrottle`, 120 seconds), then becomes one
-`request` echo: id `<callId>_request_<momentId>`, `text` the task, `quote` the spoken line,
-`permalink` the recap at the moment's `seq`, `sourceLabel` `<first name> asked`, `action: "doIt"` and
-`atMs` the moment's call-timeline time. It is stored and captured through `keepShownEcho` like the
-absent seat's echoes, so the room's 30 second echo slot does not apply. The stage shows it with a
-**Do it** pill for 12 seconds (an echo with an action), and Now keeps it with the same pill. On the
-stage line and in Now a request echo shows who asked ("Bruno asked") in place of the date.
+**Do it on an item.** This call rows offer Do it too (`canDoItem` in
+`panel/context/itemModel.ts`): an `ask` for any member, an `action` with no owner for any member, and
+an owned `action` only for its owner. Only asks and actions can go to an agent: notes and
+agreements have no Do it, and the server refuses them too. An action a guest owns offers it to
+nobody until a member reassigns it. The row reuses `DoItButton`, its states and the
+relay, keyed by the item id.
 
 **The tap.** `useCallDoIt` (`calls/echo/useCallDoIt.svelte.ts`) starts an Execute run on the
 conversation through `mutators.ai.executePost`, with the member's saved default agent model, the
 task as a one-paragraph `note` (`doItNote`), and `call: { callId, echoId, fromMs, toMs }` where
 `toMs` is the request's `atMs` plus 10 seconds (`DO_IT_LEAD_MS`) and `fromMs` is two minutes earlier
-(`DO_IT_WINDOW_MS`, never below 0). Without a connected model provider or a default model the pill
-is disabled with "Connect a model to use your agent." as a hint, on the stage and in the panel alike
-(`CallContextTabArgs.doItBlocked`); while the saved model is still loading a tap answers `failed`,
-which can be retried. `useCallDoIt({ callId, postId, teamId, doIts })` captures
-`post_execute_submitted` with `source: "call_request"`, `skipped_dialog: true` and `call_id` only
-once the server accepts the run. The mutator wrapper rethrows every server refusal as a generic
-error, so the client cannot read the refusal's message; instead a refusal waits up to 3 seconds
-(`DO_IT_RELAY_WAIT`, `refusedDoItStart` in `echo/doIt.ts`) for a `call.doit` relay for that echo and
-reads `taken` if one arrives, `failed` otherwise. A started run opens the panel on the Context tab
-when the member has one, where the Now row says whose agent is on it; without a Context tab the
-panel stays as it was. The client mutator writes `call` into the execute system
-event data (`ExecuteCallWindowSchema` in `packages/effect/src/schema/agentConversation.ts`).
+(`DO_IT_WINDOW_MS`, never below 0). `start(echo)` sends the echo id and `startItem(item)` the item
+id in `echoId`; item ids and echo ids never collide. Without a connected model provider or a default
+model the pill is disabled with "Connect a model to use your agent." as a hint, on the stage and in
+the panel alike (`CallContextTabArgs.doItBlocked`); while the saved model is still loading a tap
+answers `failed`, which can be retried. `useCallDoIt({ callId, postId, teamId, doIts })` captures
+`post_execute_submitted` with `source: "call_request"` for an echo or `"call_item"` for an item,
+`skipped_dialog: true` and `call_id` only once the server accepts the run. The mutator wrapper
+rethrows every server refusal as a generic error, so the client cannot read the refusal's message;
+instead a refusal waits up to 3 seconds (`DO_IT_RELAY_WAIT`, `refusedDoItStart` in `echo/doIt.ts`)
+for a `call.doit` relay for that id and reads `taken` if one arrives, `failed` otherwise. A started
+run opens the panel on the Context tab when the member has one, where the row says whose agent is
+on it; without a Context tab the panel stays as it was. The client mutator writes `call` into the
+execute system event data (`ExecuteCallWindowSchema` in
+`packages/effect/src/schema/agentConversation.ts`).
 
 **The server check.** `ExecuteCallWindowSchema` already requires `echoId` of 1 to 200 characters,
 `fromMs >= 0` and `toMs > fromMs` ("The call window must end after it starts."). The execute override
@@ -1867,12 +2045,15 @@ circle, read through Prisma; otherwise `ExecutePostNotFoundError`) and `requireC
 | The call is `live` | `NotAllowedException`: "This call has ended." |
 | `callsLive` is on for the caller | `NotAllowedException`: "Your agent can't join calls yet." |
 | The caller is present in the call (`isPresentInCall`) | `NotAllowedException`: "Join the call to hand this to your agent." |
+| When `echoId` names a live item of this call (`requireCallItemDoIt`): the item is not dismissed | `NotAllowedException`: "This item was dismissed." |
+| When it names a live item: the item is an `ask` or an `action` | `NotAllowedException`: "Only asks and actions can go to your agent." |
+| When it names an `action` with an owner: the caller is that owner | `NotAllowedException`: "Only the owner of this item can hand it to their agent." |
 
 **First tap wins.** After the usual execute checks, `claimCallDoIt` takes `SET NX ::doit::<echoId>`
 with the member id. Losing the claim is `NotAllowedException("Someone's agent is already on it.")`;
 the dashboard shows `taken` ("Someone's agent is already on it") once the winner's relay arrives. A failure to take the
 conversation's generation lock hands the claim back. One run per request: nobody else can start one
-for the same echo.
+for the same echo or item.
 
 **The running line.** After commit, the override's deferred work appends a `running`
 `CallDoItWire` to `::doits` and publishes it on `call.doit` to the member identities with a
@@ -1944,7 +2125,7 @@ merged by time (`panel/CallChatSystemLine.svelte`, fed by `room.doIts` through
 `CallChat.systemLines`; guests get an empty list). Running reads "Bruno's agent is on it: Get the Q2
 numbers" with a spinner; done reads "Bruno's agent: \<summary>" and failed "Bruno's agent couldn't
 finish.", both with "Open the run" linking to `/agents/<conversationId>`. The word "agent" follows
-the viewer's agent noun preference. On the stage and in Now the pill gives way to the same states:
+the viewer's agent noun preference. On the stage and in the Context tab the pill gives way to the same states:
 "Bruno's agent is on it", "Bruno's agent is done", or "Bruno's agent couldn't finish", the settled
 two linking to the run. `mergeDoIts` (`room/liveDoIts.ts`) keeps the latest state per echo from
 `/live` and the relay.
@@ -1957,8 +2138,8 @@ are shown nothing from memory, so a Do it lives in Redis and on a member-only to
 ### The list that ticks itself
 
 **Build once.** `agendaMinute` (`calls/live/agenda.ts`) runs in every minute with `callsLive` on.
-When `::agenda` is missing it builds the list (`buildAgenda` in `agendaBuild.ts`), writes the index,
-and stores the list with `SET NX`, so every member sees the same list and ticks. The first minute
+When `::agenda` is missing it builds the list (`buildAgenda` in `agendaBuild.ts`) and stores it
+with `SET NX`, so every member sees the same list and ticks. The first minute
 runs as the listener joins, so the list is usually there within seconds. An empty build is stored
 (so it is not rebuilt every minute) and never published. A non-empty build captures
 `call_agenda_built { call_id, questions, promises, points }` once per call and is published on
@@ -1974,35 +2155,30 @@ The three sources, read concurrently and capped at 12 items in total (`AGENDA_IT
 | `promise` | Current circle `commitment` memories with `keptAt: null`, still valid, and at least one provenance row on this post or on one of its calls, earliest due first. Memory on only | 5 (`AGENDA_PROMISE_LIMIT`) | `<first name> promised`, or for a guest's promise (`counterpart_promise`) `<company> promised` from its organisation entity, else its person entity; the newest provenance the circle can read. Id `promise_<memoryId>`, `memberId` the owner (null for a guest's promise) |
 | `point` | The `unresolvedQuestions` of the conversation's current decision, decoded from its source run's private extraction | 3 (`AGENDA_POINT_LIMIT`) | `Open in the decision`; the conversation permalink with the decision hash. Id `point_<decisionId>_<questionId>` |
 
-At build time each item's confirmed entity names (`confirmEntities` over its text) go to
-`::agendaIndex` for the tick below. With agent memory off no entities are read and every item's
-list is empty, so only the token overlap can make it a candidate.
-
-**The ticks.** Every later minute, while an item is open, `tickAgenda` runs two checks side by side:
+**The ticks.** Every later minute, while an item is open, `tickAgenda` applies two kinds of
+covering together:
 
 - **Promises** tick deterministically: one read of the open promise items' memories; a commitment
   with `keptAt` set (the Echo gate's kept path, see [Echo](#echo)) covers its item with `via:
   "kept"`, taking the quote and `seq` from its newest provenance on this call. No model.
-- **Questions and points** go through `checkAgenda` (`agendaCheck.ts`). The minute's finals (the 90
-  second window) must reach 40 characters. An open item is a candidate when it shares a confirmed
-  entity with the minute or has a token Jaccard of at least 0.15 (`AGENDA_MIN_JACCARD`) with one
-  line; the strongest three are kept (`AGENDA_CANDIDATE_LIMIT`). Only then is a check spent
-  (`INCR ::agendaChecks`, at most 45 a call, `AGENDA_CHECK_BUDGET`) and the candidates, as handles
-  `i1` to `i3`, and the lines sent through `buildCallAgendaCheckPrompt`
-  (`packages/agent-memory/src/prompts/callAgendaCheck.ts`, `CALL_AGENDA_CHECK_PROMPT_VERSION`) to
-  the headline model under 3.5 seconds (`AGENDA_CHECK_TIMEOUT`). It answers `COVERED <handle> |
-  <verbatim quote>` lines or nothing.
+- **Questions and points** come from the minute pass (see [The minute](#the-minute)), which sees
+  every open question and point as `i1`, `i2` and so on beside the two minute window and answers
+  `covered: [{ item, quote }]` for each one the room answered, settled or agreed how to handle, the
+  quote copied word for word from one line. There is no separate model call, candidate pre-gate or
+  budget; a minute without a pass ticks only promises (`via: "model"` marks a pass tick).
 
-**Grounding.** A model tick counts only when its quote is at least three words and, normalised, a
-substring of one final in the window (`groundQuote`). That final's `seq` becomes `coveredSeq` and its
-text, clipped to 240 characters, `coveredQuote`. Unknown handles and ungrounded quotes are dropped,
-and one item ticks once. A covered item gets `coveredAt` and never un-ticks. Each tick captures
+**Grounding** (`groundCoverage` in `agendaCheck.ts`). A pass tick counts only when its handle
+resolves to an open item and its quote is at least three words and, normalised (curly quotes
+straightened, lower case, whitespace collapsed, edge punctuation trimmed), a substring of one final
+in the pass's window (`groundQuote`). That final's `seq` becomes `coveredSeq` and its text, clipped
+to 240 characters, `coveredQuote`. Unknown handles and ungrounded quotes are dropped, and one item
+ticks once. A covered item gets `coveredAt` and never un-ticks. Each tick captures
 `call_agenda_item_covered { call_id, kind, via }` with `$insert_id: agenda-<callId>-<itemId>`, and
 the tick that covers the last item captures `call_agenda_cleared { call_id, item_count }`. The
 updated list is written.
 
-**On screen.** `panel/context/ContextStillOpen.svelte` sits at the top of the Context tab, above
-Now, and renders only once the list has items. Open rows (`ContextAgendaRow.svelte`) carry a hollow
+**On screen.** `panel/context/ContextStillOpen.svelte` sits in the Context tab under This call and
+above Related, and renders only once the list has items. Open rows (`ContextAgendaRow.svelte`) carry a hollow
 ring, the text, and the source label; a row that ticks blooms for 1.2 seconds (`TickBloom.svelte`,
 `TICK_BLOOM_MS`) while its covering words open under it, then travels under **Covered**, newest
 first, with the quote card on hover. The hold is derived in the same render that brings the covered
@@ -2019,40 +2195,115 @@ everything from last time.". Clicking a row captures `call_context_clicked` with
 `agenda_question`, `agenda_promise` or `agenda_point`. The doorway's catch-up card adds "3 still
 open from last time" from `/live`'s agenda (`doorwayStillOpen` in `preview/doorwayCatchUp.ts`).
 
+### Live items
+
+What the minute pass confirms is stored as one `CallLiveItem` row (`calls.prisma`, excluded from
+Zero, cascading from the call and its speaker; an owner who is deleted sets the owner to null):
+
+| Kind | What the room said | Owner and addressee |
+| --- | --- | --- |
+| `note` | A message for a workspace member who is away or not on the call, as they should read it | `addresseeMemberId`; passed on as memory (see [Tell Fabia](#tell-fabia)) |
+| `action` | A commitment or assignment of work, verb first, keeping any day that was said | `ownerParticipantId`, a member or guest on the call, or null when nobody clearly owns it |
+| `ask` | Information or work an assistant could go and do now, verb first | None; becomes the request echo (see [Do it now](#do-it-now)) |
+| `agreement` | What the room settled, never a Decision | None |
+
+The id is `<callId>_<kind>_<seq>_<personKey>` (`personKey` is the owner participant id, else the
+addressee member id, else `none`). The row also holds `text` (at most 160 characters), `quote` (the
+cited line), the speaker, `transcriptVersion`, `segmentSeq` and `atMs`, `status` (`open` or
+`dismissed`), the note's `memoryId`, and `dismissedById`, `dismissedAt` and `reassignedById`.
+
+**Confirming.** `confirmMinuteItems` (`calls/live/items.ts`), a step of the minute hook, inserts the
+pass's items that are not stored yet (`createMany` with `skipDuplicates`); with `agent-memory` off a
+`note` item is not stored at all, since it could reach nobody. It then reads the new items back as
+`CallLiveItemWire` through `readCallLiveItemsById` (`@reintersect/effect/calls`,
+`calls/liveItems.ts`: speaker and owner identity and display name, the addressee's name, and
+`reachesAt` from the note memory's `dueAt`) and publishes them at once, before any note is
+recorded. Each captures `call_live_item_confirmed { call_id, kind, owner_kind }` (`member`, `guest`
+or `none`, attributed to the call's creator, `$insert_id: live-item-<itemId>`). Only then are the
+new notes passed on and recent notes retried; a note whose memory gets linked is published again,
+so its "Reaches" line appears live. A failed publish or read-back is logged and never undoes the
+insert; any other failure is logged and that minute confirms nothing.
+
+**Publishing.** Every change is one `CallLiveItemWire` on `call.item`, upserted by id, sent through
+`shareCallLiveItems` to the member identities with a `present` participant row: new items and
+linked notes from the worker, a dismissal or reassignment from the backend. `/live` serves the whole
+list, dismissed items included, so a late joiner or a reconnect converges. Guests never receive
+items.
+
+**Dismiss and reassign.** Any member present in the live call can dismiss any item and reassign an
+action's owner; nobody can edit the text. Both routes live in `routes/calls/items.ts`, consume the
+`items` rate limit (30 a minute per member), start from `loadCallForMember`, answer
+`CallLiveItemRefusedError` (409) with `reason` `notLive` or `notPresent` when the call is not live or
+the caller is not present, and `CallLiveItemNotFoundError` (404) for an item outside this call. They
+check no flag: items only exist where `callsLive` ran a pass.
+
+- `POST /calls/:callId/items/:itemId/dismiss` (no body, 204). Dismissing a dismissed item does
+  nothing. In one transaction the row turns `dismissed` with who and when (only while it is still
+  `open`), and a note with a memory has that memory retracted (`AgentMemory.retractMemories`) and
+  its id removed from every pending initiation that holds it (`dropNoteFromInitiations` in
+  `@reintersect/effect/calls`, under a `FOR UPDATE` lock; a `call_note` initiation left with no
+  memory is deleted). Right after commit it captures `call_live_item_dismissed { call_id, kind }`
+  for the caller, schedules a search sync for each retracted memory, and publishes the item best
+  effort: any failure there is logged.
+- `POST /calls/:callId/items/:itemId/reassign` with `{ identity }` (204). Only an open `action` can
+  be reassigned (`dismissed` or `notReassignable` otherwise), and the identity must be a member or
+  guest participant of this call (`unknownParticipant` otherwise). The same owner is a no-op. The
+  update is guarded on the row still being an open action, so a dismissal that wins the race
+  answers `dismissed`. It sets `ownerParticipantId` and `reassignedById`, captures
+  `call_live_item_reassigned { call_id, kind }` right after the write, and publishes the item best
+  effort.
+
+In the dashboard both go through `CallLiveStore` (`room/callLiveStore.svelte.ts`), which applies the
+change at once and, on failure, restores the row unless a newer relay already changed it and shows
+"Couldn't remove it. Try again." or "Couldn't change the owner. Try again.". A note's dismiss is
+labelled **Undo the note**; the owner menu ("Change owner", "Give it to") lists every person on the
+call's roster (`reassignTargetsOf` in `stage/stageContext.ts`).
+
+**After the call.** The summary job reads the open items of the summarised transcript version as
+candidates (see [Summary and citations](#summary-and-citations)); a dismissed item never reaches it.
+The summary's deterministic mirror stays the only commitment writer, so an action item never
+becomes a commitment memory on its own.
+
 ### Flags
 
 | Piece | Needs |
 | --- | --- |
 | On the record | `callsLive` in the dashboard for the member; the server's quote check itself is not flag-gated |
-| Tell Fabia detection, pill and catch-up line | `callsLive` |
-| Tell Fabia memory write | `callsLive` and `agent-memory` for the call's creator (the minute hook's `remembering`) |
+| The minute pass, live items, This call, the catch-up lines and the hint pill | `callsLive` (the worker reads it for the call's creator, `/live` for the viewer) |
+| Tell Fabia memory write | `callsLive` and `agent-memory` for the call's creator (the minute hook's `remembering`); without it note items are not stored at all |
 | Tell Fabia morning conversation | Also `memoryExtras`, checked when `scan-agent-initiations` opens it, and the addressee's `agentInitiationsEnabled` |
 | Do it chip | `callsLive` for the call's creator |
-| Do it start | `callsLive` for the caller, a connected model provider and a default model |
-| Still open questions and points | `callsLive` |
-| Still open promises and the entity half of the pre-gate | Also `agent-memory` |
+| Do it start, from an echo or an item | `callsLive` for the caller, a connected model provider and a default model |
+| Dismiss and reassign | A live call the caller is present in; the routes check no flag |
+| Still open questions and points | `callsLive`; they tick only in minutes with a pass |
+| Still open promises | Also `agent-memory` |
+| Related rows and Background | `memoryExtras` for the viewer |
 
 ### Gesture failure modes
 
 | Failure | Behaviour | Shown |
 | --- | --- | --- |
-| Listener down or `callsLive` off | No moments, requests, notes or agenda | `Q` still quotes finals already in the browser's buffer; Still open is absent |
+| Listener down or `callsLive` off | No moments, minute pass, items or agenda | `Q` still quotes finals already in the browser's buffer; This call and Still open are absent |
 | Quote no longer matches the transcript (a trimmed turn edited, a renamed participant, a missing segment) | The server refuses it | Card: "Couldn't post the quote. Try again."; a chat message refused with `reason: "quote"` stays in the list as failed with "That quote no longer matches the transcript." and no retry |
 | `Q` with no quotable finals | Nothing to post | "Nothing to put on the record yet." |
-| Request model slow, down, `NO_TASK`, throttled or out of checks | No chip | Nothing |
-| The same request is asked again later in the call | The model's task matches an earlier request echo's task, so no second chip | The first chip stays in Now |
-| A speaker pauses after "Note for Fabia" and the rest never comes, or comes after 2 seconds, or is a question | No note | No pill |
+| Minute pass slow, down or out of budget, no ask heard, or the request throttle held | No chip | Nothing new; an ask the pass did hear still sits in This call with Do it |
+| The same request is asked again later in the call | The pass lists earlier items as already captured, and an ask whose text matches an earlier request echo's is dropped, so no second chip | The first chip stays in This call |
+| A speaker pauses after "Note for Fabia" and the rest never comes, or comes after 2 seconds, or is a question | No hint | No pill; the pass reads the whole window and may still confirm a note |
+| The pass hears a note for someone in the room and not away | It becomes an `action` they own | A This call row with their name; no memory and no morning message |
+| The pass hears a note for a guest, a note spoken by a guest, or a note for a name it cannot resolve | Dropped | Nothing |
 | Two members tap Do it | `SET NX` decides; the loser gets `NotAllowedException`, which the client sees only as a refusal | The loser waits up to 3 seconds for the winner's relay and reads "Someone's agent is already on it"; with no relay in that time it reads "Couldn't start. Try again." |
 | No model provider or default model | The pill is disabled | "Connect a model to use your agent." |
 | Run fails, or the answer has no text | `failed` | "Bruno's agent couldn't finish." with "Open the run" |
 | Relay job fails | Retried twice with backoff | See the known limits below |
 | Call ends before the run finishes | The relay exits and the Redis keys are cleared | The run card on the conversation is the record |
-| Note write fails or is interrupted | Logged with the moment id; the claim is released and a later minute retries, reusing a memory already written for that segment | The pill already showed |
-| The addressee's first name belongs to two circle members and no last name follows | No note | No pill |
+| Note write fails or is interrupted | Logged with the item id; every minute with a pass retries open notes of the last five minutes that have no memory, reusing a memory already written for that segment | The row shows no "Reaches" line until it lands |
+| A member dismisses a note while the worker is writing it | The worker links the memory only to an open item, so it retracts the memory it just wrote | The row leaves This call |
+| The addressee's first name belongs to two workspace members and no last name follows | No hint | No pill; the pass may still resolve the full name |
+| Dismiss or reassign fails | The optimistic change is rolled back | A toast |
 | Addressee's morning is already taken by another initiation | No `call_note` initiation | The note still reaches her `## Today` block |
-| Agenda model down or out of checks | Promises still tick deterministically | Rows stay open |
-| A minute step overruns | Each step catches its own failure; the steps share the 5 second hook timeout | That minute produces nothing for that step |
-| `agent-memory` off | No notes and no promise rows | Questions, points, requests and On the record still work |
+| No pass that minute | Promises still tick deterministically | Rows stay open |
+| A minute step overruns | Each step catches its own failure; the steps share the 15 second hook timeout | That minute produces nothing for that step |
+| `agent-memory` off | No note items, no note memory and no promise rows | Actions, asks, agreements, questions, points, requests and On the record still work |
 
 **Known limits.** These are accepted for now, each with the trigger for revisiting it:
 
@@ -2061,7 +2312,6 @@ open from last time" from `/live`'s agenda (`doorwayStillOpen` in `preview/doorw
 | A Do it claim outlives a failed start. `claimCallDoIt` takes `::doit::<echoId>` inside the execute override and hands it back only when the generation lock fails; if the transaction fails or rolls back after the claim, nothing releases it | That request reads "Someone's agent is already on it" with no run behind it until the key expires (5 hours) | Execute starts from a call are seen failing after the claim (a `NotAllowedException` "already on it" with no `running` entry in `::doits`), or people report a request nobody can take |
 | A running line can stick. If `relay-call-do-it` fails all three attempts, or never runs, nothing moves the entry out of `running` | Members keep seeing "Bruno's agent is on it" until the call ends; the run card on the conversation is correct | The relay job shows final failures, or the line is reported stuck while the run has finished |
 | Two transcript versions are read. The recap transcript (`loadTranscriptSegments`, member and guest) uses `Call.transcriptVersion`, while `verifyCallQuote` reads `summaryTranscriptVersion ?? transcriptVersion` | None today: both are 1 for every call a listener heard, and nothing re-transcribes a call | A re-transcription path or a second transcript version is added |
-| The two per-call model budgets are counted differently. The agenda budget is an atomic `INCR` with `expire` on `::agendaChecks`; the request budget reads and rewrites `::requestChecks` with `GET` and `SET` | Only one minute fiber per call spends the request budget, so the race cannot occur today | A second writer spends the request budget (another fiber, another worker), or `RedisClientService` gains an `incr` that both can share |
 
 ## Selecting words in the recap
 
@@ -2232,8 +2482,8 @@ Each outcome is captured once, at the boundary that commits it.
 
 | Owner | Events |
 | --- | --- |
-| Backend (`@reintersect/effect` analytics types) | `workspace_calls_settings_changed` (`setting` `recap_emails` or `consistency_checks`, `enabled`; the `org.setCallSetting` override after commit, only when the value changed); `call_scheduled` (`source` `app` from the dashboard or `agent` from the circle agent, both through `createCallOnServer`), `call_cancelled`, `call_rescheduled` (`lead_minutes` to the new start, `shift_minutes` from the old one, `duration_changed`) (server mutators); `call_started`, `call_ended` (lifecycle claims); `call_joined` (token minted, `participant_kind` member or guest); `call_chat_reacted` (reaction toggled, `participant_kind`, `action` added or removed, `emoji_kind` standard or custom, captured after the write); `call_quote_posted` (a call quote stored, `destination` conversation or chat, `turn_count`, `participant_kind`, `$insert_id: quote-<messageId>-<index>`, from the comment and post overrides and both chat routes); `agent_execute_started` (gains `call_id`, set for a Do it run); `call_chat_message_sent` (chat message stored, `participant_kind` and `custom_emoji_count`, the distinct workspace custom emoji in the body); `call_context_served` (the context endpoint answered with extras on; `settled`, `owners`, `open_commitments`, `last_call`); `call_invite_sent` (`kind` `invite`, `cancel` or `moved`), `call_transcript_failed` (`category: "listener"`, a call with `callsLive` on that no listener ever heard), `call_summary_ready`, `call_recap_sent_to_guests` (`guest_count`, `source: "auto"` from `scheduleRecapEmails`; the manual send's `source: "manual"` comes from `POST /calls/:callId/recap/send`), `call_reminder_sent`, `call_transcript_indexed`, `agent_memory_mirrored_from_call` (`agreements` counts the agreed items mirrored as `decision`-kind memories), `call_debrief_written` (`lede`, `annotation_count`, `carried_count`, once per summary version) (worker); `call_off_record_toggled` (`on`, once per real change) and `call_recap_deleted` (first delete only) (routes); `call_listener_started` (`tracks`), `call_listener_dropped` (`reason` `deepgram`, `room`, `worker_shutdown`, `lease_lost` or `internal`), `call_transcript_live_minutes` (`minutes`, `tracks`, `segment_count`, once per listener run), `call_echo_shown` (`kind`, including `missing`, `guest` and `request`, `$insert_id: echo-<id>`), `call_agenda_built` (`questions`, `promises`, `points`, once per call), `call_agenda_item_covered` (`kind`, `via` kept or model, `$insert_id: agenda-<callId>-<itemId>`), `call_agenda_cleared` (`item_count`, once per call) (worker listener, attributed to the call's creator); `call_note_recorded` (`queued_initiation`, `$insert_id: note-<momentId>`, attributed to the speaker); `call_do_it_finished` (`outcome` done or failed, `seconds`, `$insert_id: doit-<conversationId>`, from `relay-call-do-it`, attributed to the member whose agent ran); `agent_conversation_initiated` (`trigger` includes `call_note`); `call_nudge_sent` (`reason` `topic` or `asked`, `$insert_id: nudge-<callId>-<memberId>`, captured by the `call-nudge` notification's `afterCreate` once a row exists, attributed to the member who asked or else the call's creator); `counterpart_promise_kept` (`via` `call` or `tap`, `$insert_id: counterpart-promise-kept-<memoryId>`, attributed to the call's creator when heard on a call and to the member who tapped otherwise); `counterpart_promise_overdue_notified` (`$insert_id: counterpart-promise-overdue-<memoryId>`, captured by the `counterpart-promise-overdue` notification's `afterCreate`, attributed to the organiser); `call_share_banner_shown` (`call_id`, `surface` `recap` or `rsvp`, `other_workspace`; `GET /share-viewer/call-recap/:token` or `/share-viewer/call-rsvp/:token` answered `member: true`, so a signed-in circle member on a public share page is offered the call in the app) |
-| Dashboard (`src/lib/analytics/types.ts`) | `call_join_requested`, `call_join_failed`, `call_left`, `call_screen_share_toggled`, `call_panel_opened` (`tab` chat, context or people), `call_context_shown` (`settled_count`, `owner_count`, `open_count`, `has_last_call`), `call_context_clicked`, `call_link_copied`, `call_summary_opened` (`source` includes `search`, and `share` for a member who opened it from the share page's banner), `call_transcript_opened`, `call_transcript_copied`, `call_schedule_failed`, `call_audio_unblocked`, `call_reconnect_finished`, `call_lobby_waited`, `call_rewind_opened` (`viewer` member or guest, once per hold), `call_captions_toggled` (`on`, `viewer` member or guest; the CC pill, the `C` key or the phone sheet), `call_echo_opened` (`kind`, including `missing`, `guest` and `request`, from the stage line or a Now row), `call_stepped_out` (`minutes`), `call_returned` (`away_seconds`), `call_catch_up_shown` (`surface` doorway or stage, `line_count`), `call_catch_up_opened` (`kind` of the moment: `agreement`, `promise`, `mention`, `note` or `request`), `call_nudge_requested` (the ask tap; the send is the server's `call_nudge_sent`), `call_record_opened` (`via` key or menu, the card opened, not the post), `post_execute_submitted` (`source: "call_request"` and `call_id` for a Do it, captured only once the server accepts the run), `call_context_clicked` (`kind` includes `agenda_question`, `agenda_promise` and `agenda_point`), `call_debrief_viewed` (once per recap view, when the debrief layer has something to show), `call_debrief_source_opened` (`kind` `transcript`, `call`, `conversation`, `decision` or `connector`), `call_followup_requested` ("Draft a follow-up" started the member's agent; the kept tap is the server's `counterpart_promise_kept`), `call_decision_requested` (`mode` `make` or `update`, captured at the click on the recap's Agreed row; the decision pipeline's own events own the outcome), `call_recap_panel_opened` (`view`, `via` `button`, `timestamp` or `permalink`, `surface: "member"`; the member recap's transcript and chat panel going from closed to open), `call_recap_filtered` (`kind`, the summary chip's slug, and `surface`; captured by the member recap only, since the share page has no analytics pipeline), `external_reference_inserted` (`source: "paste_recap"` when a pasted recap clip lands as a call chip; a clip that lands as a quote is counted when it is posted, by `call_quote_posted`) |
+| Backend (`@reintersect/effect` analytics types) | `workspace_calls_settings_changed` (`setting` `recap_emails` or `consistency_checks`, `enabled`; the `org.setCallSetting` override after commit, only when the value changed); `call_scheduled` (`source` `app` from the dashboard or `agent` from the circle agent, both through `createCallOnServer`), `call_cancelled`, `call_rescheduled` (`lead_minutes` to the new start, `shift_minutes` from the old one, `duration_changed`) (server mutators); `call_started`, `call_ended` (lifecycle claims); `call_joined` (token minted, `participant_kind` member or guest); `call_chat_reacted` (reaction toggled, `participant_kind`, `action` added or removed, `emoji_kind` standard or custom, captured after the write); `call_quote_posted` (a call quote stored, `destination` conversation or chat, `turn_count`, `participant_kind`, `$insert_id: quote-<messageId>-<index>`, from the comment and post overrides and both chat routes); `agent_execute_started` (gains `call_id`, set for a Do it run); `call_chat_message_sent` (chat message stored, `participant_kind` and `custom_emoji_count`, the distinct workspace custom emoji in the body); `call_context_served` (the context endpoint answered with extras on; `settled`, `owners`, `open_commitments`, `last_call`, `related`); `call_live_item_dismissed` and `call_live_item_reassigned` (`kind`, the item routes after commit, for the caller); `call_invite_sent` (`kind` `invite`, `cancel` or `moved`), `call_transcript_failed` (`category: "listener"`, a call with `callsLive` on that no listener ever heard), `call_summary_ready`, `call_recap_sent_to_guests` (`guest_count`, `source: "auto"` from `scheduleRecapEmails`; the manual send's `source: "manual"` comes from `POST /calls/:callId/recap/send`), `call_reminder_sent`, `call_transcript_indexed`, `agent_memory_mirrored_from_call` (`agreements` counts the agreed items mirrored as `decision`-kind memories), `call_debrief_written` (`lede`, `annotation_count`, `carried_count`, once per summary version) (worker); `call_off_record_toggled` (`on`, once per real change) and `call_recap_deleted` (first delete only) (routes); `call_listener_started` (`tracks`), `call_listener_dropped` (`reason` `deepgram`, `room`, `worker_shutdown`, `lease_lost` or `internal`), `call_transcript_live_minutes` (`minutes`, `tracks`, `segment_count`, once per listener run), `call_echo_shown` (`kind`, including `missing`, `guest` and `request`, `$insert_id: echo-<id>`), `call_agenda_built` (`questions`, `promises`, `points`, once per call), `call_agenda_item_covered` (`kind`, `via` kept or model, `$insert_id: agenda-<callId>-<itemId>`), `call_agenda_cleared` (`item_count`, once per call), `call_live_item_confirmed` (`kind`, `owner_kind` member, guest or none, after the insert, `$insert_id: live-item-<itemId>`) (worker listener, attributed to the call's creator); `call_note_recorded` (`queued_initiation`, `scope` circle or member, `$insert_id: note-<itemId>`, attributed to the speaker); `call_do_it_finished` (`outcome` done or failed, `seconds`, `$insert_id: doit-<conversationId>`, from `relay-call-do-it`, attributed to the member whose agent ran); `agent_conversation_initiated` (`trigger` includes `call_note`); `call_nudge_sent` (`reason` `topic` or `asked`, `$insert_id: nudge-<callId>-<memberId>`, captured by the `call-nudge` notification's `afterCreate` once a row exists, attributed to the member who asked or else the call's creator); `counterpart_promise_kept` (`via` `call` or `tap`, `$insert_id: counterpart-promise-kept-<memoryId>`, attributed to the call's creator when heard on a call and to the member who tapped otherwise); `counterpart_promise_overdue_notified` (`$insert_id: counterpart-promise-overdue-<memoryId>`, captured by the `counterpart-promise-overdue` notification's `afterCreate`, attributed to the organiser); `call_share_banner_shown` (`call_id`, `surface` `recap` or `rsvp`, `other_workspace`; `GET /share-viewer/call-recap/:token` or `/share-viewer/call-rsvp/:token` answered `member: true`, so a signed-in circle member on a public share page is offered the call in the app) |
+| Dashboard (`src/lib/analytics/types.ts`) | `call_join_requested`, `call_join_failed`, `call_left`, `call_screen_share_toggled`, `call_panel_opened` (`tab` chat, context or people), `call_context_shown` (`settled_count`, `owner_count`, `open_count`, `has_last_call`), `call_context_clicked`, `call_link_copied`, `call_summary_opened` (`source` includes `search`, and `share` for a member who opened it from the share page's banner), `call_transcript_opened`, `call_transcript_copied`, `call_schedule_failed`, `call_audio_unblocked`, `call_reconnect_finished`, `call_lobby_waited`, `call_rewind_opened` (`viewer` member or guest, once per hold), `call_captions_toggled` (`on`, `viewer` member or guest; the CC pill, the `C` key or the phone sheet), `call_echo_opened` (`kind`, including `missing`, `guest` and `request`, from the stage line or a Related row), `call_related_opened` (`kind` `decision`, `commitment`, `conversation`, `reply` or `call`, a Related row opened), `call_stepped_out` (`minutes`), `call_returned` (`away_seconds`), `call_catch_up_shown` (`surface` doorway or stage, `line_count`), `call_catch_up_opened` (`kind` of the item: `note`, `action`, `ask` or `agreement`), `call_nudge_requested` (the ask tap; the send is the server's `call_nudge_sent`), `call_record_opened` (`via` key or menu, the card opened, not the post), `post_execute_submitted` (`source` `call_request` for a Do it on an echo or `call_item` for one on a live item, and `call_id`, captured only once the server accepts the run), `call_context_clicked` (`kind` includes `agenda_question`, `agenda_promise` and `agenda_point`), `call_debrief_viewed` (once per recap view, when the debrief layer has something to show), `call_debrief_source_opened` (`kind` `transcript`, `call`, `conversation`, `decision` or `connector`), `call_followup_requested` ("Draft a follow-up" started the member's agent; the kept tap is the server's `counterpart_promise_kept`), `call_decision_requested` (`mode` `make` or `update`, captured at the click on the recap's Agreed row; the decision pipeline's own events own the outcome), `call_recap_panel_opened` (`view`, `via` `button`, `timestamp` or `permalink`, `surface: "member"`; the member recap's transcript and chat panel going from closed to open), `call_recap_filtered` (`kind`, the summary chip's slug, and `surface`; captured by the member recap only, since the share page has no analytics pipeline), `external_reference_inserted` (`source: "paste_recap"` when a pasted recap clip lands as a call chip; a clip that lands as a quote is counted when it is posted, by `call_quote_posted`) |
 
 A guest's `call_joined` is attributed to the call's creator, since a guest has no analytics
 identity.

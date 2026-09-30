@@ -9,7 +9,6 @@
   import { m } from "@reintersect/copy/messages";
   import { doItFor } from "$lib/components/calls/room/liveDoIts";
   import ContextEchoRow from "./ContextEchoRow.svelte";
-  import ContextSection from "./ContextSection.svelte";
 
   interface Props {
     echoes: readonly CallEcho[];
@@ -32,7 +31,7 @@
   }: Props = $props();
 </script>
 
-<ContextSection title={m.calls_panel_context_section_now()} count={echoes.length}>
+{#if echoes.length > 0}
   <ul class="-mx-2 flex flex-col" aria-label={m.calls_panel_context_echoes_label()}>
     {#each echoes as echo (echo.id)}
       <li class="min-w-0">
@@ -48,4 +47,4 @@
       </li>
     {/each}
   </ul>
-</ContextSection>
+{/if}

@@ -609,8 +609,10 @@ limits and translate infrastructure failures, then call the core.
 | `postCallChat` | `POST /calls/:callId/chat` | chat message |
 | `toggleCallChatReaction` | `POST /calls/:callId/chat/:messageId/reactions` with `{emoji}` | `[{emoji, count, identities}]` |
 | `listCallChat` | `GET /calls/:callId/chat?after=` | `{messages}` |
-| `getCallContext` | `GET /calls/:callId/context` | `CallContextSchema`: `{settled, open, lastCall}` |
-| `getCallLive` | `GET /calls/:callId/live` | `CallLiveSchema`: `{listener, echoes, headline, moments, agenda, doIts}` |
+| `getCallContext` | `GET /calls/:callId/context` | `CallContextSchema`: `{settled, open, lastCall, topics, related}` |
+| `getCallLive` | `GET /calls/:callId/live` | `CallLiveSchema`: `{listener, offRecordSince, echoes, headline, moments, agenda, doIts, items, topics}` |
+| `dismissCallItem` | `POST /calls/:callId/items/:itemId/dismiss` | 204 |
+| `reassignCallItem` | `POST /calls/:callId/items/:itemId/reassign` with `{identity}` | 204 |
 | `nudgeCallMember` | `POST /calls/:callId/nudge` with `{memberId}` | `{status: "sent"}` |
 | `rotateCallShareToken` | `POST /calls/:callId/share-token/rotate` | `{shareToken}` |
 | `retryCallProcessing` | `POST /calls/:callId/processing/retry` | `{}` |
@@ -670,8 +672,9 @@ the call itself out of the history, and lists only guests with a known contact. 
 [Calls: Relationship moments](/architecture/calls#relationship-moments).
 The member recap reads the transcript and chat through Zero (`queries.callRecap.*`), not HTTP.
 `getCallContext` (`src/routes/calls/context.ts`) consumes the `context` rate limit, 20 per minute
-per member, then answers the empty shape when `memoryExtras` is off for the caller. Otherwise it
-reads three parts concurrently: `settled` from `settledFor` over the conversation's plain-text
+per member, and reads the call's `topics` from Redis (`callLiveTopicsKey`, empty on a Redis or
+decode failure, never taken from the client). It answers the empty shape with those topics when
+`memoryExtras` is off for the caller. Otherwise it reads four parts concurrently: `settled` from `settledFor` over the conversation's plain-text
 title (or AI title) and body, capped at the search answer query length, answering an empty
 `settled` on any failure; `open`, up to eight current circle commitments whose subject is the
 caller or a member with a `present` participant row and not kept (`keptAt: null`), ordered by due
@@ -680,20 +683,30 @@ source the caller can read (`readableSourceWhere`, `sourceCitation`); and `lastC
 other ended call on the post with a ready summary (ended before this call started, once it has,
 read through `findLastCall` in `@reintersect/effect/calls`, which the worker's agenda shares),
 with its headline, recap link, and the next steps (`nextSteps`) owned by the caller's summary
-handle. It
-captures `call_context_served` with the counts. The schemas (`CallContextSchema`,
-`CallContextCommitmentSchema`, `CallContextLastCallSchema`, `CallDecisionCitationSchema`,
-`SettledDecisionCitationSchema`) live in `src/schema/search.ts`, and the source select is
+handle; and `related` (`callRelatedFor` in `src/routes/calls/contextRelated.ts`), empty without
+topics, otherwise the topics joined as one query for `AgentMemory.retrieve` (8, no hops, no entity
+index, kept commitments excluded) over the caller's `memberScopes` (member, every circle they are in,
+workspace), keeping current decisions and unkept, valid commitments the caller can access (a
+decision backed by a published Decision shows that Decision), and `ReintersectSearch` (provided on
+the `Calls` group) over `decision`, `conversation`, `reply` and `call` as the caller, leaving out this
+call, this conversation, its replies, its Decision and memories whose newest readable source is
+either; memory rows first, deduplicated by kind and id, at most five, each failure answering
+nothing. It captures `call_context_served` with the counts, `related` included. The schemas
+(`CallContextSchema`, `CallContextCommitmentSchema`, `CallContextLastCallSchema`, `CallRelatedSchema`,
+`CallDecisionCitationSchema`, `SettledDecisionCitationSchema`) live in `src/schema/search.ts`, and the source select is
 `MEMORY_SOURCE_LINK_SELECT` from `@reintersect/agent-memory`, shared with `settledFor` and the
 worker's Echo gate.
 `getCallLive` (`src/routes/calls/live.ts`) consumes the `live` rate limit, 30 per minute per member,
 and serves a late joiner what the room already said: it answers `{listener: "down", echoes: [],
 headline: null, moments: []}` when `callsLive` is off for the caller (`src/callsLiveFlag.ts`, on in
 development, otherwise PostHog per user with the organization group) or the call is not `live`, and
-otherwise reads six values concurrently and decodes the listener state, the echo list, the
-headline, the moment list, the agenda (`::agenda`) and the Do it list (`readDoIts` over `::doits`)
-the worker and the Execute override keep in Redis, falling back to `down`, `[]`, `null`, `[]`,
-`null` and `[]` for an unreadable value. The off shape carries `agenda: null` and `doIts: []`. A Redis failure answers `ServiceUnavailable` (503). See
+otherwise reads eight values concurrently and decodes the listener state, the echo list, the
+headline, the moment list, the agenda (`::agenda`), the Do it list (`readDoIts` over `::doits`) and
+the topics (`::topics`) the worker and the Execute override keep in Redis, falling back to `down`,
+`[]`, `null`, `[]`, `null`, `[]` and `null` for an unreadable value, plus every live item of the call
+from Postgres (`readCallLiveItems` in `@reintersect/effect/calls`, dismissed ones included). The off
+shape carries `agenda: null`, `doIts: []`, `items: []` and `topics: null`. A Redis failure answers
+`ServiceUnavailable` (503). See
 [Calls: The room hears](/architecture/calls#the-room-hears).
 `nudgeCallMember` (`src/routes/calls/nudge.ts`) asks a circle member who is not in the call to
 join. It consumes the `nudge` rate limit, 6 per minute per member, then requires the caller to be a
@@ -710,6 +723,22 @@ answer is `CallNudgeAlreadySentError` (409); otherwise `{status: "sent"}`. A fai
 503 with the budget released, as does a Redis failure. The send's analytics event,
 `call_nudge_sent`, is captured by the worker notification. See
 [Calls: The absent seat](/architecture/calls#the-absent-seat).
+`dismissCallItem` and `reassignCallItem` (`src/routes/calls/items.ts`) consume the `items` rate
+limit, 30 per minute per member, and act on one `CallLiveItem` of a live call the caller is present
+in (`CallLiveItemRefusedError`, 409, `reason` `notLive` or `notPresent`; `CallLiveItemNotFoundError`,
+404, for an item outside the call). Dismiss is a no-op for a dismissed item; otherwise one
+transaction sets `dismissed`, `dismissedById` and `dismissedAt` while the item is open and, for a
+note with a memory, retracts it through `AgentMemory.retractMemories` and removes its id from every
+pending `MemberAgentInitiation` (`dropNoteFromInitiations` in `@reintersect/effect/calls`: rows
+locked `FOR UPDATE`, a `call_note` row left empty is deleted); after commit it schedules search
+syncs for the retracted memories. Reassign takes `{identity}`, accepts
+only an open `action` (`dismissed`, `notReassignable`) and a member or guest participant of this call
+(`unknownParticipant`), and sets `ownerParticipantId` and `reassignedById`. Right after commit both
+capture `call_live_item_dismissed` or `call_live_item_reassigned` with `kind`, then publish the item
+on `call.item` to the present members (`shareCallLiveItems`) best effort: any failure in the read or
+the send is logged and the route still answers 204. No flag is checked:
+items exist only where the listener ran with `callsLive`. See
+[Calls: Live items](/architecture/calls#live-items).
 `withCallInfrastructureErrors` maps Prisma failures to `DbError` (502) and `LiveKitError` to
 `ServiceUnavailable` (503) without exposing the SDK message.
 
@@ -977,7 +1006,11 @@ Three Zero server overrides carry the call gestures and reactions:
   through Prisma that the caller is an active member of the conversation's circle, answering
   `ExecutePostNotFoundError` otherwise; then `requireCallDoIt`, `claimCallDoIt` and
   `shareRunningDoIt` in `src/mutations/server/ai/executeCall.ts` check the window,
-  claim `::doit::<echoId>` so the first tap wins, and relay the `running` state after commit. See
+  claim `::doit::<echoId>` so the first tap wins, and relay the `running` state after commit. When
+  `echoId` names a live item of the call, `requireCallItemDoIt` also refuses a dismissed item ("This
+  item was dismissed."), any kind but `ask` and `action` ("Only asks and actions can go to your
+  agent.") and an owned `action` for anyone but its owner ("Only the owner of this item can hand it
+  to their agent."), all `NotAllowedException`. See
   [AI: Execute runs started from a call](/architecture/ai#execute-runs-started-from-a-call).
 
 ### LiveKit webhook

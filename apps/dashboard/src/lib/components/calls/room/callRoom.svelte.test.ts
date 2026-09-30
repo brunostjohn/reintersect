@@ -202,6 +202,29 @@ const liveState = (overrides: Partial<CallLiveState>): CallLiveState => ({
   moments: [],
   agenda: null,
   doIts: [],
+  items: [],
+  topics: null,
+  ...overrides,
+});
+
+const itemWire = (id: string, atMs: number, overrides: Record<string, unknown> = {}) => ({
+  id,
+  kind: "agreement" as const,
+  status: "open" as const,
+  text: `Item ${id}`,
+  quote: `Quote ${id}`,
+  seq: 1,
+  atMs,
+  speakerIdentity: "member:m2",
+  speakerName: "Grace",
+  ownerParticipantId: null,
+  ownerIdentity: null,
+  ownerName: null,
+  ownerMemberId: null,
+  addresseeMemberId: null,
+  addresseeName: null,
+  reachesAt: null,
+  createdAt: "2026-09-20T10:00:00.000Z",
   ...overrides,
 });
 
@@ -495,6 +518,65 @@ describe("CallRoom", () => {
     expect(call.headline).toEqual({ text: "on the pricing page now", atMs: 4000 });
   });
 
+  it("routes items and topics, merges them with the live state and forgets them on leave", async () => {
+    const { call, api, rooms } = setup();
+    const live = deferred<CallLiveState | null>();
+
+    vi.mocked(api.loadLive).mockReturnValueOnce(live.promise);
+    const connecting = call.connect(MEDIA);
+
+    await vi.waitFor(() => expect(api.loadLive).toHaveBeenCalled());
+    const emit = (value: unknown, topic: string) =>
+      rooms[0]?.emit("dataReceived", encode(value), undefined, undefined, topic);
+
+    emit(itemWire("call_agreement_3", 3000, { status: "dismissed" }), "call.item");
+    emit({ revision: 2, topics: ["annual pricing"], atMs: 3000 }, "call.topics");
+    live.resolve(
+      liveState({
+        items: [
+          { ...itemWire("call_agreement_1", 1000), createdAt: 10 },
+          { ...itemWire("call_agreement_3", 3000), createdAt: 10 },
+        ],
+        topics: { revision: 1, topics: ["invite email"] },
+      }),
+    );
+    await connecting;
+
+    expect(call.items.map(({ id, status }) => [id, status])).toEqual([
+      ["call_agreement_1", "open"],
+      ["call_agreement_3", "dismissed"],
+    ]);
+    expect(call.topics).toEqual({ revision: 2, topics: ["annual pricing"] });
+
+    rooms[0]?.emit("disconnected", 1);
+
+    expect(call.items).toEqual([]);
+    expect(call.topics).toBeNull();
+  });
+
+  it("dismisses and reassigns items through the api", async () => {
+    const { call, api, rooms } = setup();
+    const dismissItem = vi.fn(async () => undefined);
+    const reassignItem = vi.fn(async () => undefined);
+
+    Object.assign(api, { dismissItem, reassignItem });
+    await call.connect(MEDIA);
+    rooms[0]?.emit(
+      "dataReceived",
+      encode(itemWire("call_action_5", 5000, { kind: "action" })),
+      undefined,
+      undefined,
+      "call.item",
+    );
+
+    await call.reassignItem("call_action_5", "member:self");
+    await call.dismissItem("call_action_5");
+
+    expect(reassignItem).toHaveBeenCalledWith("call_action_5", "member:self");
+    expect(dismissItem).toHaveBeenCalledWith("call_action_5");
+    expect(call.items[0]).toMatchObject({ status: "dismissed", ownerIdentity: "member:self" });
+  });
+
   it("routes the still open list and do it runs and merges them with the live state", async () => {
     const { call, api, rooms } = setup();
     const live = deferred<CallLiveState | null>();
@@ -581,11 +663,16 @@ describe("CallRoom", () => {
       expect(local?.setAttributes).toHaveBeenCalledWith({ away_until: "660000" }),
     );
 
-    emit(momentWire("before", 50_000), "call.moment");
-    emit(momentWire("while", 90_000), "call.moment");
+    emit(itemWire("before", 50_000), "call.item");
+    emit(itemWire("while", 90_000), "call.item");
     emit(
-      momentWire("mine", 120_000, { kind: "mention", mentionedMemberId: "self" }),
-      "call.moment",
+      itemWire("mine", 120_000, {
+        kind: "action",
+        ownerIdentity: "member:self",
+        ownerName: "Ada",
+        ownerMemberId: "self",
+      }),
+      "call.item",
     );
     clock.now = 180_000;
     call.comeBack();

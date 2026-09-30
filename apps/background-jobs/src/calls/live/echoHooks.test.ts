@@ -1,14 +1,16 @@
-import type { CallAgendaWire, CallEchoWire } from "@reintersect/effect/schema";
+import type { CallAgendaWire, CallEchoWire, CallLiveItemWire } from "@reintersect/effect/schema";
 import type { AgendaMinuteOptions } from "./agenda";
 import type { DecideEchoOptions } from "./echoGate";
 import type { GuestMemoryOptions } from "./guestMemory";
 import type { KeptMatch, RecordKeptOptions } from "./kept";
-import type { NotesMinuteOptions } from "./noteRecord";
 import type { AbsentMemberTopics } from "./nudgeGate";
 import type { RequestMinuteOptions } from "./requests";
 import type {
+  ConfirmMinuteItemsOptions,
+  GroundedMinuteItem,
   ListenerCall,
   LiveTranscriptSegment,
+  MinutePass,
   OnGuestJoinedOptions,
   OnLiveMinuteOptions,
   OnLiveSegmentOptions,
@@ -17,7 +19,7 @@ import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
 import { callLiveEchoThrottleKey, nudgeSpent } from "@reintersect/effect/calls";
-import { MeilisearchService, RedisClientService } from "@reintersect/effect/services";
+import { LiveKit, MeilisearchService, RedisClientService } from "@reintersect/effect/services";
 import { AnalyticsTestLayer, PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
 import { Effect, Fiber, Layer, Option, TestClock } from "effect";
 import { vi } from "vitest";
@@ -26,7 +28,6 @@ import { CallSchedulingTest, CallSchedulingTestLayer } from "#testFixtures/callS
 import { ECHO_BUDGET } from "./constants";
 import { CallLiveHooksLive } from "./echoHooks";
 import { listEchoes } from "./echoStore";
-import { CallHeadlineModel } from "./headlineModel";
 import { CallLiveHooks } from "./hooks";
 
 const state = vi.hoisted(() => ({
@@ -44,7 +45,8 @@ const state = vi.hoisted(() => ({
   guestLookups: [] as Array<GuestMemoryOptions>,
   agenda: undefined as undefined | CallAgendaWire,
   agendaCalls: [] as Array<AgendaMinuteOptions>,
-  notesCalls: [] as Array<NotesMinuteOptions>,
+  itemCalls: [] as Array<ConfirmMinuteItemsOptions>,
+  items: [] as Array<CallLiveItemWire>,
   request: undefined as undefined | CallEchoWire,
   requestFails: false,
   requestCalls: [] as Array<RequestMinuteOptions>,
@@ -63,13 +65,15 @@ vi.mock("./agenda", async () => {
   };
 });
 
-vi.mock("./noteRecord", async () => {
+vi.mock("./items", async () => {
   const effect = await import("effect");
 
   return {
-    notesMinute: (options: NotesMinuteOptions) =>
+    confirmMinuteItems: (options: ConfirmMinuteItemsOptions) =>
       effect.Effect.sync(() => {
-        state.notesCalls.push(options);
+        state.itemCalls.push(options);
+
+        return state.items;
       }),
   };
 });
@@ -240,10 +244,10 @@ const TestLayer = CallLiveHooksLive.pipe(
       RedisTestLayer,
       AnalyticsTestLayer,
       Layer.succeed(AgentMemory, {} as never),
+      Layer.succeed(LiveKit, {} as never),
       Layer.succeed(MeilisearchService, {} as never),
       Layer.succeed(PrismaService, {} as never),
       Layer.succeed(SearchSyncScheduler, {} as never),
-      Layer.succeed(CallHeadlineModel, { generate: () => Effect.succeed("NO_TASK") }),
       CallSchedulingTestLayer,
     ),
   ),
@@ -279,8 +283,45 @@ const MINUTE: OnLiveMinuteOptions = {
   ],
   moments: [],
   headline: Option.none(),
+  pass: Option.none(),
   present: [{ identity: "member:mem_bruno", kind: "member", microphone: true }],
   away: [],
+};
+
+const NOTE: GroundedMinuteItem = {
+  id: `${CALL_ID}_note_9_mem_nadia`,
+  kind: "note",
+  text: "Check the double charging on annual plans",
+  quote: SEGMENT.text,
+  seq: 9,
+  atMs: 60_000,
+  transcriptVersion: 1,
+  speakerParticipantId: "participant_bruno",
+  ownerParticipantId: Option.none(),
+  addresseeMemberId: Option.some("mem_nadia"),
+};
+
+const heard = (items: ReadonlyArray<GroundedMinuteItem>): Option.Option<MinutePass> =>
+  Option.some({ headline: Option.none(), topics: ["Annual plan billing"], items, covered: [] });
+
+const CONFIRMED: CallLiveItemWire = {
+  id: NOTE.id,
+  kind: "note",
+  status: "open",
+  text: NOTE.text,
+  quote: NOTE.quote,
+  seq: 9,
+  atMs: 60_000,
+  speakerIdentity: "member:mem_bruno",
+  speakerName: "Bruno",
+  ownerParticipantId: null,
+  ownerIdentity: null,
+  ownerName: null,
+  ownerMemberId: null,
+  addresseeMemberId: "mem_nadia",
+  addresseeName: "Nadia",
+  reachesAt: null,
+  createdAt: new Date("2026-09-27T10:01:00.000Z"),
 };
 
 const BILLING_MOMENT = {
@@ -345,7 +386,8 @@ describe("CallLiveHooksLive", () => {
     state.guestLookups = [];
     state.agenda = undefined;
     state.agendaCalls = [];
-    state.notesCalls = [];
+    state.itemCalls = [];
+    state.items = [];
     state.request = undefined;
     state.requestFails = false;
     state.requestCalls = [];
@@ -637,25 +679,30 @@ describe("CallLiveHooksLive", () => {
   it.effect("runs every minute step on one shared reading of the room", () =>
     Effect.gen(function* () {
       const hooks = yield* CallLiveHooks;
-      const request = { ...echo(`${CALL_ID}_request_segment_9_request`, "request"), atMs: 60_000 };
+      const request = { ...echo(`${CALL_ID}_ask_9_none`, "request"), atMs: 60_000 };
+      const pass = heard([NOTE]);
 
       state.confirmed = ["billing"];
       state.absent = [NADIA];
       state.request = request;
       state.agenda = AGENDA;
+      state.items = [CONFIRMED];
 
-      const outcome = yield* hooks.onMinute(MINUTE);
+      const outcome = yield* hooks.onMinute({ ...MINUTE, pass });
 
       expect(outcome.echoes.map(({ kind }) => kind)).toStrictEqual(["missing", "request"]);
       expect(outcome.agenda).toStrictEqual(Option.some(AGENDA));
+      expect(outcome.items).toStrictEqual([CONFIRMED]);
       expect(state.agendaCalls).toHaveLength(1);
-      expect(state.agendaCalls[0]).toMatchObject({ confirmed: ["billing"], remembering: true });
-      expect(state.notesCalls).toHaveLength(1);
-      expect(state.requestCalls).toHaveLength(1);
+      expect(state.agendaCalls[0]).toMatchObject({ pass, remembering: true });
+      expect(state.requestCalls[0]).toMatchObject({ pass });
+      expect(state.itemCalls).toStrictEqual([
+        { call: CALL, nowMs: 120_000, items: [NOTE], remembering: true },
+      ]);
     }).pipe(Effect.provide(TestLayer)),
   );
 
-  it.effect("keeps notes and memory reads out of the minute while agent memory is off", () =>
+  it.effect("confirms the minute's items without remembering while agent memory is off", () =>
     Effect.gen(function* () {
       const hooks = yield* CallLiveHooks;
 
@@ -663,11 +710,26 @@ describe("CallLiveHooksLive", () => {
       state.confirmed = ["billing"];
       state.absent = [NADIA];
 
-      yield* hooks.onMinute(MINUTE);
+      yield* hooks.onMinute({ ...MINUTE, pass: heard([NOTE]) });
 
-      expect(state.notesCalls).toStrictEqual([]);
-      expect(state.agendaCalls[0]).toMatchObject({ confirmed: [], remembering: false });
+      expect(state.topicReads).toBe(0);
+      expect(state.itemCalls.map(({ remembering }) => remembering)).toStrictEqual([false]);
+      expect(state.agendaCalls[0]).toMatchObject({ remembering: false });
       expect(state.requestCalls).toHaveLength(1);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect("confirms every minute the pass ran, even with nothing new, and none it skipped", () =>
+    Effect.gen(function* () {
+      const hooks = yield* CallLiveHooks;
+
+      const quiet = yield* hooks.onMinute({ ...MINUTE, pass: heard([]) });
+      const skipped = yield* hooks.onMinute(MINUTE);
+
+      expect([quiet.items, skipped.items]).toStrictEqual([[], []]);
+      expect(state.itemCalls).toStrictEqual([
+        { call: CALL, nowMs: 120_000, items: [], remembering: true },
+      ]);
     }).pipe(Effect.provide(TestLayer)),
   );
 
@@ -678,9 +740,13 @@ describe("CallLiveHooksLive", () => {
       state.enabled = false;
       state.agenda = AGENDA;
 
-      expect(yield* hooks.onMinute(MINUTE)).toStrictEqual({ echoes: [], agenda: Option.none() });
+      expect(yield* hooks.onMinute({ ...MINUTE, pass: heard([NOTE]) })).toStrictEqual({
+        echoes: [],
+        agenda: Option.none(),
+        items: [],
+      });
       expect(state.agendaCalls).toStrictEqual([]);
-      expect(state.notesCalls).toStrictEqual([]);
+      expect(state.itemCalls).toStrictEqual([]);
       expect(state.requestCalls).toStrictEqual([]);
     }).pipe(Effect.provide(TestLayer)),
   );

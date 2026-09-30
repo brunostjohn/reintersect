@@ -6,7 +6,7 @@ export class CallLiveHooks extends Context.Tag("@reintersect/background-jobs/Cal
   CallLiveHooksShape
 >() {}
 
-export const QUIET_MINUTE: LiveMinuteOutcome = { echoes: [], agenda: Option.none() };
+export const QUIET_MINUTE: LiveMinuteOutcome = { echoes: [], agenda: Option.none(), items: [] };
 
 export const CallLiveHooksNoop = Layer.succeed(CallLiveHooks, {
   onSegment: () => Effect.succeedNone,

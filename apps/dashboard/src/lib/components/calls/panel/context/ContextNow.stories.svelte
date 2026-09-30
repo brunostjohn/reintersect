@@ -138,3 +138,7 @@
 <Story asChild name="Missing at the panel floor">
   <ContextNowPlayground echoes={missing} width={PANEL_FLOOR_PX} />
 </Story>
+
+<Story asChild name="No echoes renders nothing">
+  <ContextNowPlayground echoes={[]} />
+</Story>

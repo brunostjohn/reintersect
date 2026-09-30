@@ -8,6 +8,8 @@ export const CALL_HEADLINE_TOPIC = "call.headline";
 export const CALL_AGENDA_TOPIC = "call.agenda";
 export const CALL_DO_IT_TOPIC = "call.doit";
 export const CALL_RECORD_TOPIC = "call.record";
+export const CALL_ITEM_TOPIC = "call.item";
+export const CALL_TOPICS_TOPIC = "call.topics";
 export const CALL_AWAY_UNTIL_ATTRIBUTE = "away_until";
 
 export const CallTranscriptSegmentWire = Schema.Struct({
@@ -142,6 +144,46 @@ export const CallRecordWire = Schema.Struct({
 
 export type CallRecordWire = typeof CallRecordWire.Type;
 
+export const CallLiveItemKind = Schema.Literal("note", "action", "ask", "agreement");
+
+export type CallLiveItemKind = typeof CallLiveItemKind.Type;
+
+export const CallLiveItemStatus = Schema.Literal("open", "dismissed");
+
+export type CallLiveItemStatus = typeof CallLiveItemStatus.Type;
+
+export const CallLiveItemWire = Schema.Struct({
+  id: Schema.String,
+  kind: CallLiveItemKind,
+  status: CallLiveItemStatus,
+  text: Schema.String,
+  quote: Schema.String,
+  seq: Schema.Int,
+  atMs: Schema.Number,
+  speakerIdentity: Schema.String,
+  speakerName: Schema.String,
+  ownerParticipantId: Schema.NullOr(Schema.String),
+  ownerIdentity: Schema.NullOr(Schema.String),
+  ownerName: Schema.NullOr(Schema.String),
+  ownerMemberId: Schema.NullOr(Schema.String),
+  addresseeMemberId: Schema.NullOr(Schema.String),
+  addresseeName: Schema.NullOr(Schema.String),
+  reachesAt: Schema.NullOr(Schema.Date),
+  createdAt: Schema.Date,
+});
+
+export type CallLiveItemWire = typeof CallLiveItemWire.Type;
+
+export type CallLiveItemWireEncoded = typeof CallLiveItemWire.Encoded;
+
+export const CallTopicsWire = Schema.Struct({
+  revision: Schema.Int,
+  topics: Schema.Array(Schema.String),
+  atMs: Schema.Number,
+});
+
+export type CallTopicsWire = typeof CallTopicsWire.Type;
+
 export const CallLiveSchema = Schema.Struct({
   listener: CallListenerState,
   offRecordSince: Schema.NullOr(Schema.Number),
@@ -150,6 +192,8 @@ export const CallLiveSchema = Schema.Struct({
   moments: Schema.Array(CallMomentWire),
   agenda: Schema.NullOr(CallAgendaWire),
   doIts: Schema.Array(CallDoItWire),
+  items: Schema.Array(CallLiveItemWire),
+  topics: Schema.NullOr(CallTopicsWire),
 });
 
 export type CallLive = typeof CallLiveSchema.Type;

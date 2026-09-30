@@ -8,6 +8,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    passWithNoTests: true,
     include: ["src/**/*.{test,spec}.{ts,tsx}", "tests/**/*.{test,spec}.{ts,tsx}"],
     reporters: isCI ? ["default", "junit"] : ["default"],
     outputFile: isCI ? { junit: "../../test-results/sdk.xml" } : undefined,

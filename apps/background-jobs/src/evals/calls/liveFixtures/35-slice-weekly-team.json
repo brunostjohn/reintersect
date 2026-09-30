@@ -1,0 +1,53 @@
+{
+  "description": "from calls fixture 08: an offsite agreement that settles one agenda point, while the naming point stays open",
+  "people": [
+    { "handle": "m1", "name": "Lea Martin", "status": "here" },
+    { "handle": "m2", "name": "Sam Idowu", "status": "here" },
+    { "handle": "m3", "name": "Tom Becker", "status": "here" },
+    { "handle": "w1", "name": "Chloe Park", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 9,
+      "speaker": "m1",
+      "text": "Status first. The mobile release went out on Tuesday, that's done."
+    },
+    {
+      "seq": 10,
+      "speaker": "m2",
+      "text": "The calendar sync is blocked on Google's app review, still waiting on them."
+    },
+    { "seq": 11, "speaker": "m3", "text": "I'm halfway through the new settings page." },
+    {
+      "seq": 12,
+      "speaker": "m1",
+      "text": "Next, the offsite. Lisbon in November or Berlin in October?"
+    },
+    { "seq": 13, "speaker": "m2", "text": "Lisbon, flights are cheaper and October is too soon." },
+    { "seq": 14, "speaker": "m3", "text": "Lisbon works for me." },
+    {
+      "seq": 15,
+      "speaker": "m1",
+      "text": "Decided then, Lisbon in November. I'll book the venue by next Friday, October 2nd."
+    },
+    {
+      "seq": 16,
+      "speaker": "m3",
+      "text": "Last thing, we need a name for the recap feature. Ideas?"
+    },
+    { "seq": 17, "speaker": "m2", "text": "What about Rewind?" },
+    { "seq": 18, "speaker": "m1", "text": "Or Debrief. Rewind is taken by another app though." },
+    { "seq": 19, "speaker": "m3", "text": "Debrief sounds right to me, let's sit with it." }
+  ],
+  "agenda": [
+    { "id": "i1", "text": "Where is the offsite this year?" },
+    { "id": "i2", "text": "What do we call the recap feature?" }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "agreement", "keywords": ["lisbon"] },
+      { "kind": "action", "owner": "m1", "keywords": ["venue"] }
+    ],
+    "covered": ["i1"]
+  }
+}

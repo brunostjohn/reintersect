@@ -20,6 +20,7 @@ import {
 import { echoIdFor, withoutCommitmentOwner } from "./echoCopy";
 import { pastCallEcho } from "./pastCall";
 import { recentSegments, relationshipEcho } from "./relationshipEcho";
+import { readLiveTopics } from "./topicsStore";
 
 export interface DecideEchoOptions {
   readonly alreadyEchoed: HashSet.HashSet<string>;
@@ -154,6 +155,8 @@ const gatherEcho = Effect.fn("calls.live.echoGate.gather")(function* ({
 }: DecideEchoOptions) {
   const { callId, organizationId, teamId } = event;
   const text = recentText(event);
+  const topics = yield* readLiveTopics(callId);
+  const query = Array.join([text, ...Array.map(topics, safeText)], ". ");
   const subject = {
     memberId: event.createdByMemberId,
     orgId: organizationId,
@@ -161,17 +164,17 @@ const gatherEcho = Effect.fn("calls.live.echoGate.gather")(function* ({
   };
   const confirmed =
     text.length >= ECHO_MIN_WINDOW_CHARS
-      ? yield* reads.confirmEntities({ organizationId, teamId, text })
+      ? yield* reads.confirmEntities({ organizationId, teamId, text: query })
       : Array.empty<string>();
   const searchable = confirmed.length >= ECHO_MIN_SHARED_ENTITIES;
   const [heard, memories, pastCalls, known] = yield* Effect.all(
     [
       kept,
       searchable
-        ? reads.retrieveMemories({ organizationId, query: text, subject, teamId })
+        ? reads.retrieveMemories({ organizationId, query, subject, teamId })
         : Effect.succeed(Array.empty<RetrievedMemory>()),
       searchable
-        ? reads.searchPastCalls({ callId, organizationId, query: text, teamId })
+        ? reads.searchPastCalls({ callId, organizationId, query, teamId })
         : Effect.succeed(Array.empty<CallHit>()),
       room,
     ],

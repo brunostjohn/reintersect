@@ -308,11 +308,12 @@ derived binders only ever replace rows whose `dismissedAt` is null.
 ## Call models
 
 `prisma/calls.prisma` holds video calls on a conversation (see [Calls](/architecture/calls) for
-the lifecycle). Six enums: `CallStatus` (`scheduled`, `live`, `ended`, `cancelled`),
+the lifecycle). Eight enums: `CallStatus` (`scheduled`, `live`, `ended`, `cancelled`),
 `CallEndReason` (`roomFinished`, `endedByMember`, `maxDuration`, `neverJoined`),
 `CallParticipantKind` (`member`, `guest`, `agent`), `CallRsvp` and `CallRsvpSource` (the invite
-answer and where it came from), and `CallProcessingStatus` (`pending`, `transcribing`,
-`summarizing`, `ready`, `skipped`, `failed`).
+answer and where it came from), `CallProcessingStatus` (`pending`, `transcribing`,
+`summarizing`, `ready`, `skipped`, `failed`), and for live items `CallLiveItemKind` (`note`,
+`action`, `ask`, `agreement`) and `CallLiveItemStatus` (`open`, `dismissed`).
 
 | Model | Holds | Zero |
 | --- | --- | --- |
@@ -325,6 +326,7 @@ answer and where it came from), and `CallProcessingStatus` (`pending`, `transcri
 | `CallChatReaction` | One reaction by a participant on a chat message, `@@unique([messageId, participantId, emoji, anchorKey])`: `emoji` (a Unicode emoji or `custom:<id>`), the optional text `anchor` (`Json?` tagged `/// [ReactionAnchor]`, `null` for a whole-message reaction) and `anchorKey` (`textAnchorKey(anchor)`, `""` for a whole-message reaction). | Excluded |
 | `CallListenSession` | One run of the live listener, unique by `runId`, indexed by `(callId, startedAt)`: `startedAt`, `endedAt` and `endReason` (`call_ended`, `room`, `worker_shutdown`, `lease_lost`, `internal`, or `finalize_timeout` when `finalize-call` closes it), `pausedMs` and `segmentCount`. | Excluded |
 | `CallTranscriptSegment` | One live transcript final, `@@unique([callId, transcriptVersion, seq])` and indexed by `(callId, transcriptVersion, startMs)` and `listenSessionId`: participant, the `listenSessionId` (cascade) and microphone `trackSid` it was heard on, `startMs` and `endMs` on the call timeline, text, confidence and word count. | Excluded |
+| `CallLiveItem` | One item the live listener's minute pass confirmed (migration `20261015120000_call_live_items`), `id` `<callId>_<kind>_<seq>_<personKey>` (the owner participant id, else the addressee member id, else `none`), indexed by `(callId, createdAt)`, `speakerParticipantId` and `ownerParticipantId`: `kind`, `status` (default `open`), `text`, `quote` (the cited line), the speaker (`CallLiveItemSpeaker`, cascade), an optional owner participant (`CallLiveItemOwner`, `SetNull`), an optional `addresseeMemberId` for a note, `transcriptVersion`, `segmentSeq` and `atMs`, the note's `memoryId`, and `dismissedById`, `dismissedAt` and `reassignedById`. See [Calls: Live items](/architecture/calls#live-items). | Excluded |
 | `CallTranscriptReaction` | One member's anchored reaction on a recap transcript line, keyed by `(callId, transcriptVersion, seq)` with `memberId`, `emoji`, a required `anchor` inside that segment's text and its `anchorKey`. `@@unique([callId, transcriptVersion, seq, memberId, emoji, anchorKey])`, indexed by `(callId, transcriptVersion)` and `memberId`; cascades from `Call` and `Member`. | Synced |
 
 Every call table cascades from `Call`; `Call` cascades from its organization, circle, post and
@@ -361,6 +363,12 @@ truncates the new table's unique index name to
 generator's `excludeTables`, so chat reactions keep their HTTP path; `CallTranscriptReaction` is not
 excluded and syncs through Zero. No code reads or writes the anchor columns or the table since
 reactions on words were removed; the migration has not shipped and is to be dropped with them.
+
+`20261015120000_call_live_items` creates the `CallLiveItemKind` and `CallLiveItemStatus` enums and
+the `CallLiveItem` table with its three indexes and foreign keys (call and speaker cascade, owner
+`SET NULL`), with `Call.liveItems` and `CallParticipant.spokenLiveItems` and `ownedLiveItems` as
+back-relations. `CallLiveItem` is in the generator's `excludeTables`: members read it through
+`GET /calls/:callId/live` and the `call.item` LiveKit topic.
 
 ## Actors and app streams
 

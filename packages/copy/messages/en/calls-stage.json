@@ -93,5 +93,9 @@
   "calls_stage_on_record_go": "Go back on the record",
   "calls_stage_on_record_go_hint": "The transcript and captions pick up again",
   "calls_stage_off_record_failed": "Couldn't take the call off the record. Try again.",
-  "calls_stage_on_record_failed": "Couldn't put the call back on the record. Try again."
+  "calls_stage_on_record_failed": "Couldn't put the call back on the record. Try again.",
+  "calls_stage_heard_note_for": "Heard a note for {name}",
+  "calls_stage_heard_note": "Heard a note",
+  "calls_stage_item_dismiss_failed": "Couldn't remove it. Try again.",
+  "calls_stage_item_reassign_failed": "Couldn't change the owner. Try again."
 }

@@ -3,6 +3,7 @@ import { createQuery, keepPreviousData } from "@tanstack/svelte-query";
 import { Array, Order } from "effect";
 import { Debounced } from "runed";
 import { createMemberCallApi } from "$lib/components/calls/room/callApi";
+import { UNPERSISTED_QUERY_META } from "$lib/queryPersistence";
 import { hasContent } from "./callContextModel";
 
 export const CALL_CONTEXT_PRESENCE_DEBOUNCE_MS = 1500;
@@ -14,6 +15,7 @@ const memberCallContext: CallContextSource = (callId) => createMemberCallApi({ c
 interface CallContextOptions {
   readonly callId: () => string;
   readonly memberIds: () => readonly string[];
+  readonly topicsRevision: () => number | null;
   readonly enabled: () => boolean;
   readonly source?: CallContextSource;
 }
@@ -24,16 +26,18 @@ class CallContextStore {
   #status;
 
   constructor(options: CallContextOptions) {
-    const { callId, memberIds, enabled } = options;
+    const { callId, memberIds, topicsRevision, enabled } = options;
     const presenceKey = $derived(Array.sort(memberIds(), Order.string).join(","));
 
     this.#presence = new Debounced(() => presenceKey, CALL_CONTEXT_PRESENCE_DEBOUNCE_MS);
     this.#query = createQuery(() => ({
-      queryKey: ["callContext", callId(), this.#presence.current],
+      queryKey: ["callContext", callId(), this.#presence.current, topicsRevision()],
       queryFn: () => (options.source ?? memberCallContext)(callId()),
       enabled: enabled(),
       placeholderData: keepPreviousData,
       staleTime: CALL_CONTEXT_STALE_MS,
+      refetchOnMount: "always",
+      meta: UNPERSISTED_QUERY_META,
       retry: false,
     }));
     this.#status = $derived.by(() => {

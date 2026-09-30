@@ -30,6 +30,8 @@ import {
   toCallAgenda,
   toCallDoIt,
   toCallEcho,
+  toCallLiveItem,
+  toCallTopics,
   toChatMessage,
 } from "./roomSignals";
 
@@ -103,6 +105,8 @@ const toCallLive = ({
   moments,
   agenda,
   doIts,
+  items,
+  topics,
 }: CallLive): CallLiveState => ({
   listener,
   offRecordSince,
@@ -111,6 +115,8 @@ const toCallLive = ({
   moments,
   agenda: agenda === null ? null : toCallAgenda(agenda),
   doIts: doIts.map(toCallDoIt),
+  items: items.map(toCallLiveItem),
+  topics: topics === null ? null : toCallTopics(topics),
 });
 
 const notJoinable = ({ reason }: { readonly reason: CallNotJoinableReason }) =>
@@ -219,6 +225,14 @@ export const createMemberCallApi = ({ callId }: MemberCallApiOptions) => {
       ).catch((): CallNudgeOutcome => "failed"),
     setOffRecord: async (offRecord: boolean) => {
       await withMember((calls) => calls.setCallOffRecord({ path, payload: { offRecord } }));
+    },
+    dismissItem: async (itemId: string) => {
+      await withMember((calls) => calls.dismissCallItem({ path: { callId, itemId } }));
+    },
+    reassignItem: async (itemId: string, owner: string) => {
+      await withMember((calls) =>
+        calls.reassignCallItem({ path: { callId, itemId }, payload: { identity: owner } }),
+      );
     },
     markPromiseKept: (memoryId: string): Promise<CallPromiseKeepOutcome> =>
       withMember((calls) =>

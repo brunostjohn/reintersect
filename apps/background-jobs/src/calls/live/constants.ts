@@ -80,33 +80,29 @@ export const MENTION_MIN_NAME_LENGTH = 3;
 
 export const LIVE_MINUTE = Duration.minutes(1);
 
-export const HEADLINE_WINDOW_MS = 90_000;
-
 export const HEADLINE_MAX_CHARS = 60;
-
-export const HEADLINE_TIMEOUT = Duration.seconds(4);
 
 export const LIVE_HOOK_TIMEOUT = Duration.seconds(5);
 
-export const LIVE_MODEL_TIMEOUT = Duration.millis(3500);
+export const LIVE_MINUTE_HOOK_TIMEOUT = Duration.seconds(15);
 
 export const NOTE_PHRASES = ["note for", "message for", "tell", "remind"] as const;
 
 export const NOTE_LET_KNOW = { before: "let", after: "know" } as const;
 
+export const NOTE_LEAVE_VERBS = ["leave", "leaving", "drop", "send"] as const;
+
+export const NOTE_LEAVE_NOUNS = ["note", "message"] as const;
+
 export const NOTE_MIN_WORDS = 3;
-
-export const NOTE_SETTLE_MS = 15_000;
-
-export const NOTE_LOOKBACK_MS = 180_000;
 
 export const NOTE_CONTINUATION_LINES = 3;
 
 export const NOTE_CONTINUATION_GAP_MS = 2000;
 
-export const NOTE_BODY_MAX_CHARS = 400;
-
 export const NOTE_VALID_FOR = Duration.days(7);
+
+export const NOTE_RETRY_WINDOW = Duration.minutes(5);
 
 export const CALL_NOTE_EXTRACTION_VERSION = "call-note-1";
 
@@ -123,7 +119,3 @@ export const REQUEST_PHRASES = [
   "pull up",
   "look into",
 ] as const;
-
-export const REQUEST_CONTEXT_MS = 60_000;
-
-export const REQUEST_CHECKS_MAX = 20;

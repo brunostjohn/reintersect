@@ -1,4 +1,9 @@
-import type { CallSummary, CallSummaryIssue, CallSummaryWireGeneration } from "@reintersect/calls";
+import type {
+  CallSummary,
+  CallSummaryIssue,
+  CallSummaryLiveItemKind,
+  CallSummaryWireGeneration,
+} from "@reintersect/calls";
 import type { Effect, Schema } from "effect";
 
 export type CallSummaryStage = "single" | "chunk" | "reduce" | "repair";
@@ -72,6 +77,14 @@ export interface CallSummarySourceSegment {
   readonly text: string;
 }
 
+export interface CallSummarySourceLiveItem {
+  readonly kind: CallSummaryLiveItemKind;
+  readonly seq: number;
+  readonly ownerParticipantId: string | null;
+  readonly addresseeName: string | null;
+  readonly text: string;
+}
+
 export interface CallSummarySource {
   readonly workspaceName: string;
   readonly callTitle: string | null;
@@ -81,6 +94,7 @@ export interface CallSummarySource {
   readonly participants: readonly CallSummarySourceParticipant[];
   readonly chat: readonly CallSummarySourceChatMessage[];
   readonly segments: readonly CallSummarySourceSegment[];
+  readonly liveItems: readonly CallSummarySourceLiveItem[];
   readonly timelineOriginMs: number;
   readonly durationSeconds: number;
 }

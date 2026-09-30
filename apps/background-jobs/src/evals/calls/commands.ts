@@ -1,17 +1,31 @@
 import { prepareCallSummaryInput } from "@reintersect/calls";
-import { Array, Console, Effect, Option } from "effect";
+import { Array, Console, Effect, Option, Schema } from "effect";
 import { buildCallSummaryInput } from "#calls/summaryInput";
 import { callSummaryModel, openRouterCallSummaryGenerate } from "#calls/summaryModel";
 import { summarizePreparedCall } from "#calls/summaryPipeline";
 import { evalCorpusConcurrency, readJsonFixture, readNumberedFixtures } from "#evals/corpus";
+import { parseEvalFlags } from "#evals/flags";
 import {
   type CallSummaryEvalFixture,
   CallSummaryEvalFixtureSchema,
   fixtureSummarySource,
 } from "./fixture";
+import { CALL_LIVE_EVAL_DEFAULT_MODEL, runCallLiveEval } from "./liveRun";
+import { validateCallLiveCorpus } from "./liveValidate";
 import { aggregateCallSummaryScores, scoreCallSummary } from "./score";
 
-export const CALLS_EVAL_USAGE = "calls: validate <directory> | summarize <directory>";
+export const CALLS_EVAL_USAGE =
+  "calls: validate <directory> | summarize <directory> | live-validate <directory> | live <directory> [--runs=<1..10>] [--model=<id>] [--out=<report.json>]";
+
+const DEFAULT_LIVE_RUNS = "3";
+
+const parseLiveRuns = Schema.decodeUnknownOption(
+  Schema.NumberFromString.pipe(Schema.int(), Schema.between(1, 10)),
+);
+
+const parseLiveModel = Schema.decodeUnknownOption(
+  Schema.String.pipe(Schema.pattern(/^[\w.-]+\/[\w.:-]+$/)),
+);
 
 const printJson = (value: unknown) => Console.log(JSON.stringify(value, null, 2));
 
@@ -125,16 +139,28 @@ export const callsCommandWithoutModel = (command: string, paths: readonly string
   if (command === "validate" && directory !== undefined) {
     return Option.some(validateCorpus(directory).pipe(Effect.flatMap(printJson)));
   }
+  if (command === "live-validate" && directory !== undefined) {
+    return Option.some(validateCallLiveCorpus(directory).pipe(Effect.flatMap(printJson)));
+  }
 
   return Option.none();
 };
 
 export const callsCommandWithModel = (command: string, paths: readonly string[]) => {
-  const [directory] = paths;
+  const { positionals, flags } = parseEvalFlags(paths);
+  const [directory] = positionals;
 
   if (command === "summarize" && directory !== undefined) {
     return Option.some(summarizeCorpus(directory).pipe(Effect.flatMap(printJson)));
   }
+  if (command !== "live" || directory === undefined) return Option.none();
 
-  return Option.none();
+  return Option.map(
+    Option.all({
+      runs: parseLiveRuns(flags.get("runs") ?? DEFAULT_LIVE_RUNS),
+      model: parseLiveModel(flags.get("model") ?? CALL_LIVE_EVAL_DEFAULT_MODEL),
+    }),
+    ({ runs, model }) =>
+      runCallLiveEval({ directory, runs, model, out: Option.fromNullable(flags.get("out")) }),
+  );
 };

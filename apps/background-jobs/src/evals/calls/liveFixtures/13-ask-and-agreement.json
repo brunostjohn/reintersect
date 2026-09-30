@@ -1,0 +1,25 @@
+{
+  "description": "an agreement settled by the room and an ask for a document",
+  "people": [
+    { "handle": "m1", "name": "Lea Martin", "status": "here" },
+    { "handle": "m2", "name": "Sam Idowu", "status": "here" },
+    { "handle": "m3", "name": "Tom Becker", "status": "here" }
+  ],
+  "lines": [
+    { "seq": 101, "speaker": "m1", "text": "So for billing, monthly or annual as the default?" },
+    { "seq": 102, "speaker": "m2", "text": "Annual, with monthly one click away." },
+    { "seq": 103, "speaker": "m3", "text": "Agreed, annual by default." },
+    {
+      "seq": 104,
+      "speaker": "m1",
+      "text": "Okay so we're going with annual billing as the default. Can you find the latest draft of the pricing page so we can update it?"
+    },
+    { "seq": 105, "speaker": "m2", "text": "Hmm, not sure where it lives." }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "agreement", "keywords": ["annual"] },
+      { "kind": "ask", "keywords": ["pricing page", "draft"] }
+    ]
+  }
+}

@@ -1,5 +1,6 @@
 import type { FoundPerson, MemoryScope } from "@reintersect/agent-memory";
-import type { CircleMember, ListenerCall } from "./types";
+import type { CircleSeat } from "./absent";
+import type { ListenerCall } from "./types";
 import {
   AgentMemory,
   normalizeEntityName,
@@ -57,7 +58,7 @@ export interface NudgeableOptions {
 export interface AbsentReads {
   readonly circleMembers: (
     options: CircleMembersOptions,
-  ) => Effect.Effect<ReadonlyArray<CircleMember>>;
+  ) => Effect.Effect<ReadonlyArray<CircleSeat>>;
   readonly topicsFor: (options: TopicsForOptions) => Effect.Effect<ReadonlyArray<MemberTopics>>;
   readonly nudgeable: (options: NudgeableOptions) => Effect.Effect<ReadonlyArray<string>>;
 }
@@ -90,10 +91,7 @@ const circleMembersQuery = Effect.fn("calls.live.absentReads.circleMembers")(fun
   });
 
   return Array.filterMap(rows, ({ memberId, member }) =>
-    Option.map(
-      circleFirstName(member.user),
-      (firstName): CircleMember => ({ memberId, firstName }),
-    ),
+    Option.map(circleFirstName(member.user), (firstName): CircleSeat => ({ memberId, firstName })),
   );
 });
 
@@ -241,7 +239,7 @@ export const absentReadsLive = Effect.gen(function* () {
   return {
     circleMembers: (options) =>
       circleMembersQuery(options).pipe(
-        bestEffort("circle members", () => Array.empty<CircleMember>()),
+        bestEffort("circle members", () => Array.empty<CircleSeat>()),
       ),
     topicsFor: (options) =>
       topics(options).pipe(bestEffort("member topics", () => Array.empty<MemberTopics>())),

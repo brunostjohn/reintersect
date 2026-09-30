@@ -39,6 +39,18 @@ enum CallProcessingStatus {
   failed
 }
 
+enum CallLiveItemKind {
+  note
+  action
+  ask
+  agreement
+}
+
+enum CallLiveItemStatus {
+  open
+  dismissed
+}
+
 model Call {
   id                       String                      @id @default(cuid())
   organizationId           String
@@ -100,6 +112,7 @@ model Call {
   listenSessions           CallListenSession[]
   debrief                  CallDebrief?
   offRecordPeriods         CallOffRecordPeriod[]
+  liveItems                CallLiveItem[]
   postEvents               TeamMessageBoardPostEvent[]
   memoryProvenance         AgentMemoryProvenance[]
   livePost                 TeamMessageBoardPost?       @relation("PostLiveCall")
@@ -137,6 +150,8 @@ model CallParticipant {
   chatMessages       CallChatMessage[]
   chatReactions      CallChatReaction[]
   transcriptSegments CallTranscriptSegment[]
+  spokenLiveItems    CallLiveItem[]           @relation("CallLiveItemSpeaker")
+  ownedLiveItems     CallLiveItem[]           @relation("CallLiveItemOwner")
 
   @@unique([callId, identity])
   @@index([callId, present])
@@ -326,4 +341,32 @@ model CallOffRecordPeriod {
   createdAt   DateTime  @default(now())
 
   @@index([callId, startedAt])
+}
+
+model CallLiveItem {
+  id                   String             @id
+  callId               String
+  call                 Call               @relation(fields: [callId], references: [id], onDelete: Cascade)
+  kind                 CallLiveItemKind
+  status               CallLiveItemStatus @default(open)
+  text                 String
+  quote                String
+  speakerParticipantId String
+  speaker              CallParticipant    @relation("CallLiveItemSpeaker", fields: [speakerParticipantId], references: [id], onDelete: Cascade)
+  ownerParticipantId   String?
+  owner                CallParticipant?   @relation("CallLiveItemOwner", fields: [ownerParticipantId], references: [id], onDelete: SetNull)
+  addresseeMemberId    String?
+  transcriptVersion    Int
+  segmentSeq           Int
+  atMs                 Int
+  memoryId             String?
+  dismissedById        String?
+  dismissedAt          DateTime?
+  reassignedById       String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@index([callId, createdAt])
+  @@index([speakerParticipantId])
+  @@index([ownerParticipantId])
 }

@@ -58,7 +58,8 @@ const firstMention = ({ text, speaker, circleMembers }: FirstMentionOptions) =>
   pipe(
     circleMembers,
     Array.filter(
-      ({ memberId, firstName }) =>
+      ({ memberId, firstName, inCircle }) =>
+        inCircle &&
         !Option.contains(speaker, memberId) &&
         String.trim(firstName).length >= MENTION_MIN_NAME_LENGTH,
     ),

@@ -1,0 +1,37 @@
+{
+  "description": "from calls fixture 11: noisy speech, one clear promise and a job two people both offer to take",
+  "people": [
+    { "handle": "m1", "name": "Ivan Petrov", "status": "here" },
+    { "handle": "m2", "name": "Jo Mensah", "status": "here" },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" }
+  ],
+  "lines": [
+    { "seq": 70, "speaker": "m1", "text": "so the the staging certs uh expire on the uh" },
+    { "seq": 71, "speaker": "m2", "text": "twenty ninth right so somebody needs to rotate them" },
+    {
+      "seq": 72,
+      "speaker": "m2",
+      "text": "yeah I'll rotate the staging certificates tomorrow morning"
+    },
+    {
+      "seq": 73,
+      "speaker": "m1",
+      "text": "cool and the cube or netties ops dashboard is showing old node counts"
+    },
+    {
+      "seq": 74,
+      "speaker": "m2",
+      "text": "it has been stale since the migration someone should rebuild the dashboard"
+    },
+    { "seq": 75, "speaker": "m1", "text": "mm yeah" },
+    { "seq": 76, "speaker": "m2", "text": "I'll do it" },
+    { "seq": 77, "speaker": "m1", "text": "I'll do it" },
+    { "seq": 78, "speaker": "m2", "text": "okay uh let's sort it out later then" }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "action", "owner": "m2", "keywords": ["certificate", "cert"] },
+      { "kind": "action", "owner": null, "keywords": ["dashboard"] }
+    ]
+  }
+}

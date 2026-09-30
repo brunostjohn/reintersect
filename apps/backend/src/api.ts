@@ -21,6 +21,8 @@ import {
   CallGuestNameInvalidError,
   CallGuestUnauthorizedError,
   CallLinkInvalidError,
+  CallLiveItemNotFoundError,
+  CallLiveItemRefusedError,
   CallNotFoundError,
   CallNotJoinableError,
   CallNudgeAlreadySentError,
@@ -910,6 +912,8 @@ const CallChatMessage = Schema.Struct({
 
 const CallChatMessagePath = Schema.Struct({ messageId: Schema.String });
 
+const CallItemPath = Schema.Struct({ itemId: Schema.String });
+
 const CallChatReactionBody = Schema.Struct({ emoji: CallChatReactionEmoji });
 
 const CallChatReactions = Schema.Array(CallChatReactionSummary);
@@ -1020,6 +1024,23 @@ export const CallApi = HttpApiGroup.make("Calls")
       .setPath(Schema.extend(CallPath, Schema.Struct({ memoryId: Schema.String })))
       .addSuccess(Schema.Struct({ keptAt: Schema.Number }))
       .addError(CallPromiseNotFoundError),
+  )
+  .add(
+    HttpApiEndpoint.post("dismissCallItem", "/calls/:callId/items/:itemId/dismiss")
+      .setPath(Schema.extend(CallPath, CallItemPath))
+      .addSuccess(Schema.Void, { status: 204 })
+      .addError(CallLiveItemNotFoundError)
+      .addError(CallLiveItemRefusedError)
+      .addError(RateLimitError),
+  )
+  .add(
+    HttpApiEndpoint.post("reassignCallItem", "/calls/:callId/items/:itemId/reassign")
+      .setPath(Schema.extend(CallPath, CallItemPath))
+      .setPayload(Schema.Struct({ identity: Schema.String }))
+      .addSuccess(Schema.Void, { status: 204 })
+      .addError(CallLiveItemNotFoundError)
+      .addError(CallLiveItemRefusedError)
+      .addError(RateLimitError),
   )
   .add(
     HttpApiEndpoint.post("sendCallRecapToGuests", "/calls/:callId/recap/send")

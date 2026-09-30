@@ -1,0 +1,42 @@
+{
+  "description": "from calls fixture 05: a customer interview with a guest and one member promise",
+  "people": [
+    { "handle": "m1", "name": "Mia Clarke", "status": "here" },
+    { "handle": "g1", "name": "Rosa Lindqvist", "status": "here", "guest": true }
+  ],
+  "lines": [
+    {
+      "seq": 6,
+      "speaker": "m1",
+      "text": "Thanks for making time, Rosa. Can you walk me through how your team runs standups today?"
+    },
+    {
+      "seq": 7,
+      "speaker": "g1",
+      "text": "We do a video standup at nine with eleven people. Honestly I spend the first ten minutes of every standup figuring out who is blocked."
+    },
+    { "seq": 8, "speaker": "m1", "text": "Have you tried async updates?" },
+    {
+      "seq": 9,
+      "speaker": "g1",
+      "text": "We tried two tools for written updates and people stopped updating them after a week."
+    },
+    {
+      "seq": 10,
+      "speaker": "g1",
+      "text": "My worry with any new tool is that it becomes one more place to check."
+    },
+    { "seq": 11, "speaker": "m1", "text": "What would make it worth it for you?" },
+    {
+      "seq": 12,
+      "speaker": "g1",
+      "text": "If it told me who is stuck before the call starts, I would pay for that tomorrow."
+    },
+    {
+      "seq": 13,
+      "speaker": "m1",
+      "text": "That's really helpful. I'll send you a short follow-up survey this week."
+    }
+  ],
+  "expected": { "items": [{ "kind": "action", "owner": "m1", "keywords": ["survey"] }] }
+}

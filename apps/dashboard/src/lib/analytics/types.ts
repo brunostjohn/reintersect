@@ -58,7 +58,8 @@ export type ExecuteSource =
   | "reply_menu"
   | "run_menu"
   | "nudge"
-  | "call_request";
+  | "call_request"
+  | "call_item";
 
 export type ReactionSource =
   | "reaction_chip"
@@ -823,10 +824,14 @@ export interface FrontendAnalyticsEventProperties {
   };
   call_catch_up_opened: {
     call_id: string;
-    kind: "agreement" | "promise" | "mention" | "note" | "request";
+    kind: "note" | "action" | "ask" | "agreement";
   };
   call_nudge_requested: {
     call_id: string;
+  };
+  call_related_opened: {
+    call_id: string;
+    kind: "decision" | "commitment" | "conversation" | "reply" | "call";
   };
   call_popped_out: {
     call_id: string;

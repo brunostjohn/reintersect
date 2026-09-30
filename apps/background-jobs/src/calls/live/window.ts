@@ -4,18 +4,17 @@ import {
   CALL_LIVE_STATE_TTL,
   CALL_LIVE_WINDOW_MAX_ENTRIES,
   CALL_LIVE_WINDOW_TTL,
-  callLiveAgendaChecksKey,
-  callLiveAgendaIndexKey,
   callLiveAgendaKey,
   callLiveDoItsKey,
   callLiveEchoesKey,
   callLiveEchoThrottleKey,
   callLiveHeadlineKey,
+  callLiveMinuteBudgetKey,
   callLiveMomentsKey,
-  callLiveRequestChecksKey,
   callLiveRequestThrottleKey,
   callLiveSegmentsKey,
   callLiveStateKey,
+  callLiveTopicsKey,
 } from "@reintersect/effect/calls";
 import { CallTranscriptSegmentWire } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
@@ -105,10 +104,9 @@ export const clearLiveWindow = Effect.fn("calls.live.clearWindow")(function* (ca
     callLiveMomentsKey(callId),
     callLiveHeadlineKey(callId),
     callLiveAgendaKey(callId),
-    callLiveAgendaIndexKey(callId),
-    callLiveAgendaChecksKey(callId),
-    callLiveRequestChecksKey(callId),
     callLiveRequestThrottleKey(callId),
     callLiveDoItsKey(callId),
+    callLiveTopicsKey(callId),
+    callLiveMinuteBudgetKey(callId),
   ]);
 });

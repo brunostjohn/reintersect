@@ -1,11 +1,6 @@
 import type { MemoryExtractionSourceKind } from "#extraction/literalSchemas";
 import { describe, expect, it } from "vitest";
 import {
-  buildCallHeadlinePrompt,
-  CALL_HEADLINE_DECLINED,
-  CALL_HEADLINE_PROMPT_VERSION,
-} from "./callHeadline";
-import {
   createMemoryExtractionPrompt,
   createMemoryExtractionRepairPrompt,
   memoryExtractionInstructions,
@@ -563,22 +558,5 @@ describe("createMemoryProfilePrompt", () => {
         }),
       ),
     ).toBe(true);
-  });
-});
-
-describe("buildCallHeadlinePrompt", () => {
-  it("renders the approved headline prompt", () => {
-    expect(
-      buildCallHeadlinePrompt({
-        lines: ["So the pricing page needs a new tier.", "Right,\tand the annual toggle."],
-      }),
-    ).toMatchSnapshot();
-  });
-
-  it("versions the prompt and names the decline token", () => {
-    expect(CALL_HEADLINE_PROMPT_VERSION).toBe("2026-09-27.1");
-    expect(buildCallHeadlinePrompt({ lines: [] })).toContain(
-      `reply with exactly ${CALL_HEADLINE_DECLINED}.`,
-    );
   });
 });

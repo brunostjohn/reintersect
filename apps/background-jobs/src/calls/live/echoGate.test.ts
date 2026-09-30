@@ -5,9 +5,11 @@ import type { KeptMatch } from "./kept";
 import type { RoomRelationship } from "./relationshipReads";
 import type { LiveTranscriptSegment, OnLiveSegmentOptions } from "./types";
 import { describe, expect, it } from "@effect/vitest";
+import { callLiveTopicsKey } from "@reintersect/effect/calls";
 import { getCallRecapPermalink } from "@reintersect/effect/schema";
+import { RedisClientService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { Effect, Fiber, HashSet, Option, TestClock } from "effect";
+import { Effect, Fiber, HashSet, Layer, Option, TestClock } from "effect";
 import { decideEcho } from "./echoGate";
 
 const CALL_ID = "call_live_1";
@@ -128,16 +130,29 @@ const readsWith = (overrides: Partial<EchoGateReads>, calls?: ReadCalls): EchoGa
   ...overrides,
 });
 
+const storedTopics = (stored: string | undefined) =>
+  Layer.succeed(RedisClientService, {
+    get: (key: string) =>
+      Effect.succeed(key === callLiveTopicsKey(CALL_ID) ? (stored ?? null) : null),
+  } as never);
+
 interface DecideOptions {
   readonly alreadyEchoed?: HashSet.HashSet<string>;
   readonly kept?: KeptMatch;
   readonly segment?: LiveTranscriptSegment;
   readonly room?: RoomRelationship;
+  readonly topics?: string;
 }
 
 const decide = (
   reads: EchoGateReads,
-  { alreadyEchoed = HashSet.empty(), kept, segment = liveSegment(), room }: DecideOptions = {},
+  {
+    alreadyEchoed = HashSet.empty(),
+    kept,
+    segment = liveSegment(),
+    room,
+    topics,
+  }: DecideOptions = {},
 ) =>
   decideEcho({
     alreadyEchoed,
@@ -145,7 +160,7 @@ const decide = (
     kept: Effect.succeed(Option.fromNullable(kept)),
     reads,
     room: Effect.succeed(Option.fromNullable(room)),
-  });
+  }).pipe(Effect.provide(storedTopics(topics)));
 
 const PLATFORM_FEE_ROOM: RoomRelationship = {
   consistency: false,
@@ -379,6 +394,69 @@ describe("decideEcho", () => {
     }),
   );
 
+  it.effect("adds the room's topics to what it confirms and searches", () =>
+    Effect.gen(function* () {
+      const confirmedTexts: Array<string> = [];
+      const queries: Array<string> = [];
+      const topics = JSON.stringify({
+        revision: 3,
+        topics: ["R&D grant sign-off", "Q4 hiring plan"],
+        atMs: 58_000,
+      });
+
+      yield* decide(
+        readsWith({
+          confirmEntities: ({ text }) =>
+            Effect.sync(() => {
+              confirmedTexts.push(text);
+
+              return ["R&D grant"];
+            }),
+          retrieveMemories: ({ query }) =>
+            Effect.sync(() => {
+              queries.push(query);
+
+              return [];
+            }),
+          searchPastCalls: ({ query }) =>
+            Effect.sync(() => {
+              queries.push(query);
+
+              return [];
+            }),
+        }),
+        { topics },
+      );
+
+      const heard = `${liveSegment().text}. R&D grant sign-off. Q4 hiring plan`;
+
+      expect(confirmedTexts).toStrictEqual([heard]);
+      expect(queries).toStrictEqual([heard, heard]);
+    }),
+  );
+
+  it.effect("listens to the room alone when no readable topics are stored", () =>
+    Effect.gen(function* () {
+      const confirmedTexts: Array<string> = [];
+      const reads = readsWith({
+        confirmEntities: ({ text }) =>
+          Effect.sync(() => {
+            confirmedTexts.push(text);
+
+            return [];
+          }),
+      });
+
+      yield* decide(reads);
+      yield* decide(reads, { topics: "not json" });
+      yield* decide(reads, { topics: JSON.stringify({ topics: ["R&D grant sign-off"] }) });
+
+      const spoken = liveSegment().text;
+
+      expect(confirmedTexts).toStrictEqual([spoken, spoken, spoken]);
+    }),
+  );
+
   it.effect("gives up when the reads outlast the budget", () =>
     Effect.gen(function* () {
       const fiber = yield* Effect.fork(decide(readsWith({ retrieveMemories: () => Effect.never })));
@@ -397,7 +475,7 @@ describe("decideEcho", () => {
           event: eventFor(BRUNO_SEGMENT),
           kept: Effect.never,
           reads: readsWith({ retrieveMemories: () => Effect.succeed([memory({})]) }),
-        }),
+        }).pipe(Effect.provide(storedTopics(undefined))),
       );
 
       yield* TestClock.adjust("401 millis");

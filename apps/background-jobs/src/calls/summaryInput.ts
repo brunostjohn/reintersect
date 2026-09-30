@@ -63,6 +63,17 @@ export const buildCallSummaryInput = (source: CallSummarySource): CallSummaryInp
       ),
     ),
     segments: source.segments,
+    liveItems: Array.map(source.liveItems, (item) => ({
+      kind: item.kind,
+      seq: item.seq,
+      ownerHandle: pipe(
+        Option.fromNullable(item.ownerParticipantId),
+        Option.flatMap((participantId) => Option.fromNullable(handles.get(participantId))),
+        Option.getOrNull,
+      ),
+      addresseeName: item.addresseeName,
+      text: item.text,
+    })),
     participantNames,
     durationSeconds: source.durationSeconds,
   };

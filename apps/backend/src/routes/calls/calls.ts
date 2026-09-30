@@ -1,5 +1,6 @@
 import { HttpApiBuilder, HttpApiError } from "@effect/platform";
 import { AgentMemory } from "@reintersect/agent-memory";
+import { ReintersectSearch } from "@reintersect/background-jobs/ai/tools";
 import { SearchSyncSchedulerLive } from "@reintersect/background-jobs/services";
 import {
   canEndCall,
@@ -19,6 +20,7 @@ import { sendAsMember } from "./chatMessages";
 import { reactAsMember } from "./chatReactions";
 import { callContextFor } from "./context";
 import { withCallInfrastructureErrors } from "./errors";
+import { dismissCallItem, reassignCallItem } from "./items";
 import { callLiveFor } from "./live";
 import { confirmMemberConnection } from "./memberConnection";
 import { endCallAsMember } from "./memberEnd";
@@ -213,6 +215,29 @@ export const CallApiLive = HttpApiBuilder.group(Api, "Calls", (handlers) =>
       }, withCallInfrastructureErrors),
     )
     .handle(
+      "dismissCallItem",
+      Effect.fn("calls.items.dismiss.handle")(function* ({ path: { callId, itemId } }) {
+        const auth = yield* CurrentPaid;
+
+        yield* consumeCallRateLimit({ rule: "items", subject: auth.member.id });
+
+        return yield* dismissCallItem({ auth, callId, itemId });
+      }, withCallInfrastructureErrors),
+    )
+    .handle(
+      "reassignCallItem",
+      Effect.fn("calls.items.reassign.handle")(function* ({
+        path: { callId, itemId },
+        payload: { identity },
+      }) {
+        const auth = yield* CurrentPaid;
+
+        yield* consumeCallRateLimit({ rule: "items", subject: auth.member.id });
+
+        return yield* reassignCallItem({ auth, callId, itemId, identity });
+      }, withCallInfrastructureErrors),
+    )
+    .handle(
       "setCallOffRecord",
       Effect.fn("calls.offRecord.post")(function* ({ path: { callId }, payload: { offRecord } }) {
         const auth = yield* CurrentPaid;
@@ -241,5 +266,6 @@ export const CallApiLive = HttpApiBuilder.group(Api, "Calls", (handlers) =>
 ).pipe(
   Layer.provide(PaidMiddlewareLive),
   Layer.provide(AgentMemory.DefaultWithoutDependencies),
+  Layer.provide(ReintersectSearch.DefaultWithoutDependencies),
   Layer.provide(SearchSyncSchedulerLive),
 );

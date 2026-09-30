@@ -3,7 +3,7 @@
   import type {
     CallEcho,
     CallEchoKind,
-    CallMomentKind,
+    CallLiveItemKind,
     CallRoomView,
     DoItStart,
   } from "$lib/components/calls/types";
@@ -27,7 +27,7 @@
     onEchoOpened: (kind: CallEchoKind) => void;
     onNudgeRequested?: () => void;
     onCatchUpShown?: (lineCount: number) => void;
-    onCatchUpOpened?: (kind: CallMomentKind) => void;
+    onCatchUpOpened?: (kind: CallLiveItemKind) => void;
     ondoit?: (echo: CallEcho) => Promise<DoItStart>;
     doItBlocked?: boolean;
     record?: OnTheRecord;

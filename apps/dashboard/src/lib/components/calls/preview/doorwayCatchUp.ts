@@ -6,7 +6,7 @@ export type DoorwayLiveSource = (callId: string) => Promise<CallLiveState>;
 
 export const doorwayCatchUp = (live: CallLiveState, selfMemberId: string) => {
   const catchUp = catchUpFor({
-    moments: live.moments,
+    items: live.items,
     headline: live.headline,
     fromMs: 0,
     toMs: Number.POSITIVE_INFINITY,

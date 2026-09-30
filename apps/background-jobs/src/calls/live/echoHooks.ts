@@ -1,8 +1,9 @@
 import type { AgentMemory } from "@reintersect/agent-memory";
 import type { PrismaService } from "@reintersect/database";
-import type { CallEchoWire } from "@reintersect/effect/schema";
+import type { CallEchoWire, CallLiveItemWire } from "@reintersect/effect/schema";
 import type {
   AnalyticsService,
+  LiveKit,
   MeilisearchService,
   PosthogService,
   RedisClientService,
@@ -10,7 +11,6 @@ import type {
 import type { CallScheduling } from "#calls/scheduling";
 import type { SearchSyncScheduler } from "#services/searchSync";
 import type { EchoGateReads } from "./echoReads";
-import type { CallHeadlineModel } from "./headlineModel";
 import type { KeptMatch } from "./kept";
 import type { RoomRelationship, RoomRelationshipKey } from "./relationshipReads";
 import type { LiveMinuteOutcome, OnLiveMinuteOptions, OnLiveSegmentOptions } from "./types";
@@ -31,16 +31,16 @@ import { echoGateReadsLive } from "./echoReads";
 import { claimEchoSlot, type EchoCall, isThrottled, keepShownEcho, listEchoes } from "./echoStore";
 import { callsLiveEnabled } from "./flag";
 import { CallLiveHooks, QUIET_MINUTE } from "./hooks";
+import { confirmMinuteItems } from "./items";
 import { findKept, recordKept } from "./kept";
-import { notesMinute } from "./noteRecord";
 import { loadRoomRelationship, QUIET_ROOM } from "./relationshipReads";
 import { requestMinute } from "./requests";
 
 type EchoHookServices =
   | AgentMemory
   | AnalyticsService
-  | CallHeadlineModel
   | CallScheduling
+  | LiveKit
   | MeilisearchService
   | PosthogService
   | PrismaService
@@ -230,7 +230,7 @@ export const CallLiveHooksLive = Layer.effect(
         const seat = remembering
           ? absentSeat.onMinute({ ...options, confirmed })
           : Effect.succeed(Array.empty<CallEchoWire>());
-        const [absent, request, agenda] = yield* Effect.all(
+        const [absent, request, agenda, items] = yield* Effect.all(
           [
             seat,
             requestMinute({ ...options, appending }).pipe(
@@ -241,16 +241,12 @@ export const CallLiveHooksLive = Layer.effect(
                 }).pipe(Effect.as(Option.none<CallEchoWire>())),
               ),
             ),
-            agendaMinute({ ...options, reads, confirmed, remembering }),
-            notesMinute(options).pipe(
-              Effect.when(() => remembering),
-              Effect.catchAllCause((cause) =>
-                Effect.logWarning("Could not pass on the notes left in a call", {
-                  callId: call.callId,
-                  cause,
-                }).pipe(Effect.as(Option.none<void>())),
-              ),
-            ),
+            agendaMinute({ ...options, reads, remembering }),
+            Option.match(options.pass, {
+              onNone: () => Effect.succeed(Array.empty<CallLiveItemWire>()),
+              onSome: (pass) =>
+                confirmMinuteItems({ call, nowMs: options.nowMs, items: pass.items, remembering }),
+            }),
           ],
           { concurrency: "unbounded" },
         );
@@ -258,6 +254,7 @@ export const CallLiveHooksLive = Layer.effect(
         return {
           echoes: [...absent, ...Option.toArray(request)],
           agenda,
+          items,
         } satisfies LiveMinuteOutcome;
       },
       (effect, { call }) =>

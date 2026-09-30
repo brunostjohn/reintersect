@@ -103,6 +103,7 @@ raised.
 | Manual compaction (`compact-conversation` job, trace `compact_conversation`) | compaction system event id (span `compact_context` with `trigger: manual`; generation `context_compaction`; property `compaction_trigger: manual`) | conversation id | Subscription |
 | Decision run | run id (spans the extract and compose jobs) | post id | OpenRouter pricing plus the provider-reported `$ai_total_cost_usd` |
 | Post summary, notification copy | fresh id per job | post id | OpenRouter pricing |
+| Live call minute pass (`call_live_minute`) | fresh id per pass | call id | OpenRouter pricing; every event carries `feature: "call_live_minute"` and `call_id` |
 | Eval CLI | eval run id, one child trace per corpus case | eval run id | OpenRouter pricing, `source: eval` |
 
 Inside an agent turn the trace carries `turn_trigger` (`user`, `client_tool_result`,
@@ -302,7 +303,7 @@ reminder; the rest only fire with `memoryExtras` on:
 | Event | Emitted by |
 | --- | --- |
 | `call_transcript_indexed` | `sync-call-transcript-to-meilisearch` after it writes a call's documents, with `call_id`, `transcript_version`, `turn_count`, and `chat_count`, attributed to the call's creator. `$insert_id` is `call-transcript-indexed-<callId>-v<transcriptVersion>`. |
-| `call_context_served` | `GET /calls/:callId/context` when the extras are on, for the calling member, with `call_id`, `settled`, `owners`, `open_commitments`, and `last_call`. |
+| `call_context_served` | `GET /calls/:callId/context` when the extras are on, for the calling member, with `call_id`, `settled`, `owners`, `open_commitments`, `last_call`, and `related` (the per-viewer related rows). |
 | `call_reminder_sent` | `send-call-reminder`, attributed to the call's creator, with `call_id`, `invite_count`, and `last_time_source` (`previous_call`, `decision`, `work_state`, or `none`). `$insert_id` is `call-reminder-sent-<callId>-<scheduledForMs>`. |
 | `call_context_shown`, `call_context_clicked` | The dashboard's Context tab: shown with `settled_count`, `owner_count`, `open_count`, and `has_last_call` each time it settles on a new set of rows, clicked with `kind`. |
 
@@ -320,11 +321,15 @@ the call's creator:
 | `call_listener_started` | `listen-call` once it has joined the room and opened its listen session, with `call_id` and `tracks` (people in the room with a microphone). |
 | `call_listener_dropped` | The listener, with `call_id` and `reason`: `deepgram` on the first moment of a run when every track's socket is down, `room`, `worker_shutdown` or `lease_lost` when a run ends while the call is still live, and `internal` from the job's final-failure hook. |
 | `call_transcript_live_minutes` | Every listener run on exit, with `call_id`, `minutes` (to a tenth), `tracks` (microphones heard in the run) and `segment_count`. Sum it per call for streaming cost. |
-| `call_echo_shown` | The Echo gate when it publishes an echo, with `call_id` and `kind` (`decision`, `commitment`, `pastCall`, `kept`). `$insert_id` is `echo-<echoId>`. |
+| `call_echo_shown` | The Echo gate when it publishes an echo, with `call_id` and `kind` (`decision`, `commitment`, `pastCall`, `kept`, `missing`, `guest`, `request`, `figure` or `consistency`). `$insert_id` is `echo-<echoId>`. |
 | `call_transcript_failed` | The summary gate, with `call_id` and `category: "listener"`, when a call with `callsLive` on ended with no segments and no listener ever opened a session. |
 | `call_rewind_opened` | The dashboard, once per Rewind hold, with `call_id` and `viewer` (`member` or `guest`). |
 | `call_captions_toggled` | The dashboard, when someone turns captions on or off for themselves, with `call_id`, `on` and `viewer` (`member` or `guest`). |
-| `call_echo_opened` | The dashboard, when the stage Echo line or a Now row is opened, with `call_id` and `kind`. |
+| `call_echo_opened` | The dashboard, when the stage Echo line or a Related echo row is opened, with `call_id` and `kind`. |
+| `call_live_item_confirmed` | The minute pass's item step after it stores a new live item, with `call_id`, `kind` (`note`, `action`, `ask` or `agreement`) and `owner_kind` (`member`, `guest` or `none`). `$insert_id` is `live-item-<itemId>`. |
+| `call_live_item_dismissed`, `call_live_item_reassigned` | The item routes after commit, for the calling member, with `call_id` and `kind`. |
+| `call_note_recorded` | The worker once a confirmed note's memory is written, attributed to the speaker, with `call_id`, `queued_initiation` and `scope` (`circle` or `member`). `$insert_id` is `note-<itemId>`. |
+| `call_related_opened` | The dashboard, when a member opens a Related row in the Context tab, with `call_id` and `kind` (`decision`, `commitment`, `conversation`, `reply` or `call`). |
 | `call_popped_out` | The dashboard, when a sidebar link opened in a new tab during a call, with `call_id`, `via` and `picture_in_picture` (`document`, `video` or `none`). |
 | `call_debrief_viewed` | The dashboard, once per member recap view whose debrief layer has something to show, with `call_id`. |
 | `call_debrief_source_opened` | The dashboard, when a member opens a debrief cite, with `call_id` and `kind` (`transcript`, `call`, `conversation`, `decision` or `connector`). |
@@ -335,7 +340,17 @@ the call's creator:
 
 To follow one call's listener, filter logs and spans on `call.id`; the listener spans are named
 `calls.listener.*` and `calls.live.*`, and `calls.live.decideEcho` carries `calls.echo.kind` and
-`calls.echo.timed_out`.
+`calls.echo.timed_out`. `calls.live.minutePass` carries `call.minute.items_heard`,
+`call.minute.items_kept`, `call.minute.covered_kept` and `call.minute.topics`, so the gap between
+heard and kept shows how much grounding drops; a skipped pass logs "Skipped a live minute pass".
+
+The minute pass is the listener's only model call. Each pass is one `$ai_trace` named
+`call_live_minute` (`withAiTrace` in `calls/live/minuteModel.ts`) with `$ai_session_id` set to the
+call id, the call's creator as the distinct id and the organization and circle as groups, and its
+`$ai_generation` reports the `call-minute` prompt with `CALL_MINUTE_PROMPT_VERSION`,
+`reasoning_effort: "minimal"`, `feature: "call_live_minute"` and `call_id`. Filter generations on
+`feature = call_live_minute` and sum `$ai_total_cost_usd` by `call_id` for a call's model cost; a
+call is capped at 240 passes. Pair it with `call_transcript_live_minutes` for the streaming side.
 
 No memory text appears in any property, and `surface` and `circle_id` are reserved standard
 properties, so the forget event names its surface `forget_surface` and circle targets travel as

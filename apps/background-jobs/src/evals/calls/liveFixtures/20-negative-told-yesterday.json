@@ -1,0 +1,18 @@
+{
+  "description": "negative: a message already told to an absent member yesterday",
+  "people": [
+    { "handle": "m1", "name": "Grace Kim", "status": "here" },
+    { "handle": "m2", "name": "Leo Fischer", "status": "here" },
+    { "handle": "w1", "name": "Nadia Okafor", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 50,
+      "speaker": "m1",
+      "text": "I told Nadia yesterday that the tiers were done, she was really happy."
+    },
+    { "seq": 51, "speaker": "m2", "text": "Oh good, so she already knows." },
+    { "seq": 52, "speaker": "m1", "text": "Yeah, and she's been updating the sales deck since." }
+  ],
+  "expected": { "items": [], "noNotes": true }
+}

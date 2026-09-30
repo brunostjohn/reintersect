@@ -17,7 +17,7 @@
     "publish": "npm publish package.tgz",
     "test": "vitest run",
     "test:changed": "vitest related --run --passWithNoTests",
-    "test:ci": "vitest run --retry 2",
+    "test:ci": "vitest run --retry 2 --passWithNoTests",
     "test:changed:ci": "vitest related --run --retry 2 --passWithNoTests",
     "test:watch": "vitest",
     "test:ui": "vitest --ui",

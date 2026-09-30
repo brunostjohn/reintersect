@@ -280,7 +280,14 @@ const listenForEvents = Effect.fn("calls.listener.events")(function* ({
 
   yield* announce("listening");
   yield* Effect.fork(
-    runLiveMinutes({ call, session, listen, circleMembers, away, offRecord: record.offRecord }),
+    runLiveMinutes({
+      call,
+      session,
+      listen,
+      roster: circleMembers,
+      away,
+      offRecord: record.offRecord,
+    }),
   );
   yield* session.remoteIdentities.pipe(
     Effect.map(Array.filter(({ kind }) => kind === "guest")),

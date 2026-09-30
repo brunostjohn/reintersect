@@ -286,16 +286,6 @@ export const buildAgenda = Effect.fn("calls.live.agenda.build")(function* ({
     Array.filter(({ text }) => text !== ""),
     Array.take(AGENDA_ITEM_LIMIT),
   );
-  const entities = yield* Effect.forEach(
-    items,
-    ({ id, text }) =>
-      remembering
-        ? reads
-            .confirmEntities({ organizationId: call.organizationId, teamId: call.teamId, text })
-            .pipe(Effect.map((names) => [id, [...names]] as const))
-        : Effect.succeed([id, Array.empty<string>()] as const),
-    { concurrency: "unbounded" },
-  );
 
-  return { agenda: { builtAt: now, items }, index: Object.fromEntries(entities) };
+  return { agenda: { builtAt: now, items } };
 });

@@ -4,6 +4,7 @@ import type { AIProviderCause, ModelOauthError } from "#errors/index";
 import type { RasterImageMimeType } from "#imageVariants/index";
 import type { PreviewProtocol } from "#previewUrls";
 import type { AnalyticsProduct } from "#product";
+import type { CallLiveItemKind } from "#schema/callLive";
 import type { ReasoningEffort } from "#schema/modelDetails";
 import type { NotificationAnalyticsType } from "#schema/notification";
 import type { ReactionEmojiKind } from "#schema/reactionKey";
@@ -1145,6 +1146,20 @@ export interface BackendAnalyticsEventProperties {
   call_note_recorded: {
     call_id: string;
     queued_initiation: boolean;
+    scope: "circle" | "member";
+  };
+  call_live_item_confirmed: {
+    call_id: string;
+    kind: CallLiveItemKind;
+    owner_kind: "member" | "guest" | "none";
+  };
+  call_live_item_dismissed: {
+    call_id: string;
+    kind: CallLiveItemKind;
+  };
+  call_live_item_reassigned: {
+    call_id: string;
+    kind: CallLiveItemKind;
   };
   counterpart_promise_kept: {
     call_id: string;
@@ -1184,6 +1199,7 @@ export interface BackendAnalyticsEventProperties {
     owners: number;
     open_commitments: number;
     last_call: boolean;
+    related: number;
   };
   call_reminder_sent: {
     call_id: string;

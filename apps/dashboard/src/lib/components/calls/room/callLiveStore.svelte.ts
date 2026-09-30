@@ -4,15 +4,27 @@ import type {
   CallEcho,
   CallHeadline,
   CallListenerState,
+  CallLiveItem,
   CallMoment,
   CallOffRecord,
-  CallRoomApi,
+  CallTopics,
   CallTranscriptLine,
 } from "$lib/components/calls/types";
+import type { CallLiveStoreOptions } from "./types";
+import { m } from "@reintersect/copy/messages";
 import { Array, Option } from "effect";
+import { toast } from "svelte-sonner";
 import { newerAgenda } from "./liveAgenda";
 import { mergeDoIts } from "./liveDoIts";
 import { appendEchoes, prependEcho, unknownEchoes } from "./liveEchoes";
+import {
+  dismissedItem,
+  itemFor,
+  mergeLoadedItems,
+  newerTopics,
+  reassignedItem,
+  upsertItem,
+} from "./liveItems";
 import { mergeMoments, newerHeadline } from "./liveMoments";
 import {
   AGENDA_TOPIC,
@@ -21,21 +33,32 @@ import {
   decodeDoItPayload,
   decodeEchoPayload,
   decodeHeadlinePayload,
+  decodeItemPayload,
   decodeListenerPayload,
   decodeMomentPayload,
   decodeRecordPayload,
+  decodeTopicsPayload,
   decodeTranscriptSegmentPayload,
   ECHO_TOPIC,
   HEADLINE_TOPIC,
+  ITEM_TOPIC,
   LISTENER_TOPIC,
   MOMENT_TOPIC,
   RECORD_TOPIC,
+  TOPICS_TOPIC,
   TRANSCRIPT_TOPIC,
 } from "./roomSignals";
 import { reduceTranscript } from "./transcriptBuffer";
 
+interface OptimisticItemOptions {
+  readonly before: CallLiveItem;
+  readonly optimistic: CallLiveItem;
+  readonly request: () => Promise<void>;
+  readonly failure: () => string;
+}
+
 export class CallLiveStore {
-  readonly #api: Pick<CallRoomApi, "loadLive">;
+  readonly #options: CallLiveStoreOptions;
   #transcript = $state.raw<readonly CallTranscriptLine[]>([]);
   #echoes = $state.raw<readonly CallEcho[]>([]);
   #seededEchoIds = $state.raw<ReadonlySet<string>>(new Set());
@@ -44,10 +67,12 @@ export class CallLiveStore {
   #moments = $state.raw<readonly CallMoment[]>([]);
   #agenda = $state.raw<CallAgenda | null>(null);
   #doIts = $state.raw<readonly CallDoIt[]>([]);
+  #items = $state.raw<readonly CallLiveItem[]>([]);
+  #topics = $state.raw<CallTopics | null>(null);
   #offRecord = $state.raw<CallOffRecord | null | undefined>(undefined);
 
-  constructor(api: Pick<CallRoomApi, "loadLive">) {
-    this.#api = api;
+  constructor(options: CallLiveStoreOptions) {
+    this.#options = options;
   }
 
   get transcript() {
@@ -80,6 +105,14 @@ export class CallLiveStore {
 
   get doIts() {
     return this.#doIts;
+  }
+
+  get items() {
+    return this.#items;
+  }
+
+  get topics() {
+    return this.#topics;
   }
 
   get offRecord() {
@@ -124,11 +157,20 @@ export class CallLiveStore {
       case RECORD_TOPIC:
         this.#offRecord = Option.getOrElse(decodeRecordPayload(payload), () => this.#offRecord);
         return;
+      case ITEM_TOPIC: {
+        const item = decodeItemPayload(payload);
+
+        if (item !== null) this.#items = upsertItem(this.#items, item);
+        return;
+      }
+      case TOPICS_TOPIC:
+        this.#topics = newerTopics(this.#topics, decodeTopicsPayload(payload));
+        return;
     }
   }
 
   async load() {
-    const live = await this.#api.loadLive();
+    const live = await this.#options.api.loadLive();
 
     if (live === null) return;
 
@@ -146,10 +188,64 @@ export class CallLiveStore {
     this.#moments = mergeMoments(this.#moments, live.moments);
     this.#agenda = newerAgenda(this.#agenda, live.agenda);
     this.#doIts = mergeDoIts(this.#doIts, live.doIts);
+    this.#items = mergeLoadedItems(this.#items, live.items);
+    this.#topics = newerTopics(this.#topics, live.topics);
   }
+
+  dismissItem = async (itemId: string) => {
+    const before = itemFor(this.#items, itemId);
+    const dismiss = this.#options.api.dismissItem;
+
+    if (before === null || before.status === "dismissed" || dismiss === undefined) return;
+
+    await this.#optimistic({
+      before,
+      optimistic: dismissedItem(before),
+      request: () => dismiss(itemId),
+      failure: m.calls_stage_item_dismiss_failed,
+    });
+  };
+
+  reassignItem = async (itemId: string, identity: string) => {
+    const before = itemFor(this.#items, itemId);
+    const reassign = this.#options.api.reassignItem;
+    const owner = Array.findFirst(
+      this.#options.participants(),
+      (person) => person.identity === identity,
+    );
+
+    if (before === null || before.ownerIdentity === identity || reassign === undefined) return;
+
+    await this.#optimistic({
+      before,
+      optimistic: Option.match(owner, {
+        onNone: () => before,
+        onSome: ({ name }) => reassignedItem(before, { identity, name }),
+      }),
+      request: () => reassign(itemId, identity),
+      failure: m.calls_stage_item_reassign_failed,
+    });
+  };
 
   forgetRoom() {
     this.#listener = null;
     this.#offRecord = undefined;
+    this.#items = [];
+    this.#topics = null;
+  }
+
+  async #optimistic({ before, optimistic, request, failure }: OptimisticItemOptions) {
+    this.#items = upsertItem(this.#items, optimistic);
+
+    const saved = await request().then(
+      () => true,
+      () => false,
+    );
+    const untouched = itemFor(this.#items, optimistic.id) === optimistic;
+
+    if (saved) return;
+    if (untouched) this.#items = upsertItem(this.#items, before);
+
+    toast.error(failure());
   }
 }

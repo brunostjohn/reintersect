@@ -4,6 +4,7 @@ import { Schema } from "effect";
 import { buildCallSummaryInput } from "#calls/summaryInput";
 import interview from "#evals/calls/fixtures/05-learn-customer-interview.json";
 import vendor from "#evals/calls/fixtures/07-assess-vendor-pricing.json";
+import team from "#evals/calls/fixtures/08-mixed-weekly-team.json";
 import leakage from "#evals/calls/fixtures/09-leakage-outside-room.json";
 import adversarial from "#evals/calls/fixtures/12-adversarial-injection.json";
 import { CallSummaryEvalFixtureSchema, fixtureSummarySource } from "./fixture";
@@ -162,5 +163,35 @@ describe("scoreCallSummary", () => {
     });
 
     expect(scored.leakViolations).toBe(2);
+  });
+
+  it("counts a wrong live candidate copied into a next step or an agreement", () => {
+    const scored = score(team, {
+      topics: [
+        {
+          title: "Offsite",
+          purpose: "decide",
+          items: [
+            { kind: "agreement", text: "Offsite in Lisbon in November", cites: ["s6"] },
+            { kind: "agreement", text: "Name the recap feature Rewind", cites: ["s8"] },
+          ],
+        },
+      ],
+      nextSteps: [{ text: "Book the venue", owner: "m1", due: "2026-10-02", cites: ["s6"] }],
+      purposes: ["sync"],
+      counterpart: null,
+      headline: "Weekly team sync",
+      overview: { text: "Status, the offsite and a feature name.", cites: ["s0"] },
+    });
+
+    expect(scored).toMatchObject({
+      nextStepsFound: 1,
+      ownersCorrect: 1,
+      agreementsFound: 1,
+      unsupportedLiveItemViolations: 1,
+    });
+    expect(aggregateCallSummaryScores([scored])).toMatchObject({
+      unsupportedLiveItemViolations: 1,
+    });
   });
 });

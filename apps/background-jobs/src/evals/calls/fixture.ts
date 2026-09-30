@@ -1,5 +1,6 @@
 import type { CallSummarySource } from "#calls/types";
 import { CallPurposeSchema, CallSummaryItemKindSchema } from "@reintersect/calls";
+import { CallLiveItemKind } from "@reintersect/effect/schema";
 import { Array, Option, Schema } from "effect";
 
 const nullableString = Schema.optionalWith(Schema.NullOr(Schema.String), { default: () => null });
@@ -30,6 +31,18 @@ export const CallSummaryEvalFixtureSchema = Schema.Struct({
   segments: Schema.Array(
     Schema.Struct({ participantId: Schema.String, startMs: Schema.Number, text: Schema.String }),
   ),
+  liveItems: Schema.optionalWith(
+    Schema.Array(
+      Schema.Struct({
+        kind: CallLiveItemKind,
+        seq: Schema.Number,
+        ownerId: nullableString,
+        addressee: nullableString,
+        text: Schema.String,
+      }),
+    ),
+    { default: () => [] },
+  ),
   durationSeconds: Schema.Number,
   expected: Schema.Struct({
     primaryPurposes: Schema.NonEmptyArray(CallPurposeSchema),
@@ -44,6 +57,10 @@ export const CallSummaryEvalFixtureSchema = Schema.Struct({
       }),
     ),
     agreements: Schema.Array(Schema.Struct({ keywords: Schema.NonEmptyArray(Schema.String) })),
+    unsupportedLiveItems: Schema.optionalWith(
+      Schema.Array(Schema.Struct({ keywords: Schema.NonEmptyArray(Schema.String) })),
+      { default: () => [] },
+    ),
     figures: Schema.optionalWith(Schema.Array(Schema.Struct({ number: Schema.String })), {
       default: () => [],
     }),
@@ -78,6 +95,13 @@ export const fixtureSummarySource = (fixture: CallSummaryEvalFixture): CallSumma
     })),
     chat: fixture.chat,
     segments: Array.map(fixture.segments, (segment, seq) => ({ ...segment, seq })),
+    liveItems: Array.map(fixture.liveItems, (item) => ({
+      kind: item.kind,
+      seq: item.seq,
+      ownerParticipantId: item.ownerId,
+      addresseeName: item.addressee,
+      text: item.text,
+    })),
     timelineOriginMs: 0,
     durationSeconds: fixture.durationSeconds,
   };

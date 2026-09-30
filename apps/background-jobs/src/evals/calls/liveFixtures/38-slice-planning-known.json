@@ -1,0 +1,52 @@
+{
+  "description": "from calls fixture 10, second half: the commitments are already captured, only the launch date agreement is new",
+  "people": [
+    { "handle": "m1", "name": "Ana Silva", "status": "here" },
+    { "handle": "m2", "name": "Ben Ortiz", "status": "here" },
+    { "handle": "m3", "name": "Chloe Park", "status": "here" },
+    { "handle": "w1", "name": "Nadia Okafor", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 33,
+      "speaker": "m2",
+      "text": "I'll fix the billing webhook retries and have it merged by Friday October 2nd."
+    },
+    {
+      "seq": 34,
+      "speaker": "m3",
+      "text": "And I'll write the release notes draft once Ben's fix is in, no fixed date yet."
+    },
+    {
+      "seq": 35,
+      "speaker": "m1",
+      "text": "Perfect. So checklist from me, webhook retries from Ben, release notes from Chloe."
+    },
+    { "seq": 36, "speaker": "m2", "text": "Sounds good. Nothing else open from my side." },
+    { "seq": 37, "speaker": "m3", "text": "Same here, all clear." },
+    {
+      "seq": 38,
+      "speaker": "m1",
+      "text": "Then we launch on October 9th as planned. Thanks everyone."
+    }
+  ],
+  "known": [
+    {
+      "kind": "action",
+      "text": "Send the final launch checklist to everyone by October 1st",
+      "owner": "m1"
+    },
+    {
+      "kind": "action",
+      "text": "Fix the billing webhook retries and merge by Friday October 2nd",
+      "owner": "m2"
+    },
+    {
+      "kind": "action",
+      "text": "Write the release notes draft once the webhook fix is in",
+      "owner": "m3"
+    }
+  ],
+  "previousHeadline": "locking the october launch plan",
+  "expected": { "items": [{ "kind": "agreement", "keywords": ["october 9", "launch"] }] }
+}

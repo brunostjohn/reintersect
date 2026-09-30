@@ -20,17 +20,18 @@ describe("doorwayCatchUp", () => {
     });
   });
 
-  it("covers the whole call so far, the viewer's mention first", () => {
+  it("covers the whole call so far, the viewer's own item first", () => {
     const catchUp = doorwayCatchUp(LIVE_FIXTURES.fiveLines, CATCH_UP_SELF_MEMBER_ID);
 
     expect(catchUp?.lines).toHaveLength(5);
-    expect(catchUp?.lines[0]).toMatchObject({ kind: "mention", mine: true });
+    expect(catchUp?.lines[0]).toMatchObject({ kind: "action", mine: true });
   });
 
-  it("leaves out a mention of someone else", () => {
-    const catchUp = doorwayCatchUp(LIVE_FIXTURES.fiveLines, "member-someone-else");
+  it("marks nothing as theirs for someone else and leaves out a note that isn't for them", () => {
+    const catchUp = doorwayCatchUp(LIVE_FIXTURES.noteForYou, "member-someone-else");
 
-    expect(catchUp?.lines.map(({ kind }) => kind)).not.toContain("mention");
+    expect(catchUp?.lines.some(({ mine }) => mine)).toBe(false);
+    expect(catchUp?.lines.map(({ kind }) => kind)).not.toContain("note");
   });
 
   it("leads with a note for the viewer", () => {

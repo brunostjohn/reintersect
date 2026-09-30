@@ -1,18 +1,10 @@
 import type { CallAgendaWire } from "@reintersect/effect/schema";
 import { describe, expect, it } from "@effect/vitest";
-import { callLiveAgendaIndexKey, callLiveAgendaKey } from "@reintersect/effect/calls";
+import { callLiveAgendaKey } from "@reintersect/effect/calls";
 import { RedisClientService } from "@reintersect/effect/services";
 import { RedisTestLayer } from "@reintersect/effect/test";
 import { Effect, Option } from "effect";
-import {
-  AGENDA_CHECK_BUDGET,
-  claimAgenda,
-  readAgenda,
-  readAgendaIndex,
-  spendAgendaCheck,
-  writeAgenda,
-  writeAgendaIndex,
-} from "./agendaStore";
+import { claimAgenda, readAgenda, writeAgenda } from "./agendaStore";
 
 const CALL_ID = "call_agenda_store";
 
@@ -57,40 +49,13 @@ describe("agendaStore", () => {
     }).pipe(Effect.provide(RedisTestLayer)),
   );
 
-  it.effect("reads an unreadable agenda or index as missing", () =>
+  it.effect("reads an unreadable agenda as missing", () =>
     Effect.gen(function* () {
       const redis = yield* RedisClientService;
 
       yield* redis.set(callLiveAgendaKey(CALL_ID), "not json");
-      yield* redis.set(callLiveAgendaIndexKey(CALL_ID), "[1]");
 
       expect(yield* readAgenda(CALL_ID)).toStrictEqual(Option.none());
-      expect(yield* readAgendaIndex(CALL_ID)).toStrictEqual({});
-    }).pipe(Effect.provide(RedisTestLayer)),
-  );
-
-  it.effect("keeps the entity index per item", () =>
-    Effect.gen(function* () {
-      const index = { question_call_last_0: ["Billing", "Grace"] };
-
-      expect(yield* readAgendaIndex(CALL_ID)).toStrictEqual({});
-
-      yield* writeAgendaIndex({ callId: CALL_ID, index });
-
-      expect(yield* readAgendaIndex(CALL_ID)).toStrictEqual(index);
-    }).pipe(Effect.provide(RedisTestLayer)),
-  );
-
-  it.effect("spends at most the call's check budget", () =>
-    Effect.gen(function* () {
-      const spent = yield* Effect.forEach(
-        Array.from({ length: AGENDA_CHECK_BUDGET + 2 }, () => CALL_ID),
-        spendAgendaCheck,
-      );
-
-      expect(spent.filter(Boolean)).toHaveLength(AGENDA_CHECK_BUDGET);
-      expect(spent.slice(AGENDA_CHECK_BUDGET)).toStrictEqual([false, false]);
-      expect(yield* spendAgendaCheck("call_agenda_other")).toBe(true);
     }).pipe(Effect.provide(RedisTestLayer)),
   );
 });

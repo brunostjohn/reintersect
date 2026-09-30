@@ -13,13 +13,13 @@
     makeParticipants,
     STORY_CHAT,
     STORY_HEADLINE,
-    STORY_MOMENTS,
     STORY_RETURNED_CATCH_UP,
     storyAwayUntil,
   } from "$lib/components/calls/stories/fixtures";
   import {
     STORY_ECHOES,
     STORY_LINES,
+    STORY_LIVE_ITEM_LIST,
     STORY_LONG_REQUEST,
     STORY_LONG_REQUEST_RUNNING,
   } from "$lib/components/calls/stories/liveFixtures";
@@ -63,7 +63,7 @@
 
   const awayRoom = () =>
     listening({
-      moments: STORY_MOMENTS,
+      items: STORY_LIVE_ITEM_LIST,
       headline: STORY_HEADLINE,
       local: { micEnabled: false, camEnabled: false },
       away: { untilMs: storyAwayUntil(), sinceMs: Date.now() - 8 * 60_000 },

@@ -1,0 +1,18 @@
+{
+  "description": "negative: weekend small talk",
+  "people": [
+    { "handle": "m1", "name": "Dana Reyes", "status": "here" },
+    { "handle": "m2", "name": "Eli Novak", "status": "here" }
+  ],
+  "lines": [
+    { "seq": 0, "speaker": "m1", "text": "Hey, how was the weekend?" },
+    {
+      "seq": 1,
+      "speaker": "m2",
+      "text": "Good, we finally went hiking up north, the weather was perfect."
+    },
+    { "seq": 2, "speaker": "m1", "text": "Nice, I just stayed in and watched the rugby." },
+    { "seq": 3, "speaker": "m2", "text": "Ha, fair enough." }
+  ],
+  "expected": { "items": [], "noNotes": true }
+}

@@ -18,7 +18,7 @@ import { BackfillRunnerLive } from "#backfills/central/runtime";
 import { BackfillSchedulingLive } from "#backfills/central/scheduling";
 import { CallSchedulerLive } from "#calls/callScheduler";
 import { CallLiveHooksLive } from "#calls/live/echoHooks";
-import { CallHeadlineModelLive } from "#calls/live/headlineModel";
+import { CallMinuteModelLive } from "#calls/live/minuteModel";
 import { CallRoomSessions } from "#calls/live/roomSession";
 import { CallSideEffectsLive } from "#calls/sideEffects";
 import { CircleAgentCallCreatorLive } from "#circleAgent/callCreator";
@@ -150,19 +150,15 @@ const WorkerDependenciesLive = Layer.mergeAll(
   JobSchedulingLive,
   LiveKit.Default,
 );
-const CallHeadlineModelWorkerLive = CallHeadlineModelLive.pipe(
-  Layer.provide(WorkerDependenciesLive),
-);
+const CallMinuteModelWorkerLive = CallMinuteModelLive.pipe(Layer.provide(WorkerDependenciesLive));
 const CircleAgentCallCreatorWorkerLive = CircleAgentCallCreatorLive.pipe(
   Layer.provide(WorkerDependenciesLive),
 );
 const CallListenerLive = Layer.mergeAll(
   CallRoomSessions.Default,
   DeepgramLiveTranscriptionLive,
-  CallLiveHooksLive.pipe(
-    Layer.provide(Layer.merge(WorkerDependenciesLive, CallHeadlineModelWorkerLive)),
-  ),
-  CallHeadlineModelWorkerLive,
+  CallLiveHooksLive.pipe(Layer.provide(WorkerDependenciesLive)),
+  CallMinuteModelWorkerLive,
 );
 const JobsLive = Layer.mergeAll(Layer.empty, ...allJobs).pipe(
   Layer.provide(CallListenerLive),

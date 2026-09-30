@@ -1,10 +1,10 @@
 import type {
   CallCatchUp,
-  CallCatchUpLine,
   CallHeadline,
+  CallLiveItem,
   CallLiveState,
-  CallMoment,
 } from "$lib/components/calls/types";
+import { catchUpFor } from "$lib/components/calls/room/catchUp";
 import { STORY_AGENDA } from "$lib/components/calls/stories/liveFixtures";
 
 export const CATCH_UP_SELF_MEMBER_ID = "member-ada";
@@ -16,145 +16,172 @@ export const STORY_HEADLINE: CallHeadline = {
   atMs: 22 * MINUTE,
 };
 
-export const STORY_MOMENTS: readonly CallMoment[] = [
-  {
-    id: "moment-mention",
-    kind: "mention",
+const storyItem = (
+  overrides: Partial<CallLiveItem> & Pick<CallLiveItem, "id" | "kind" | "text" | "atMs" | "seq">,
+): CallLiveItem => ({
+  status: "open",
+  quote: overrides.text,
+  speakerIdentity: "member:member-grace",
+  speakerName: "Grace Hopper",
+  ownerParticipantId: null,
+  ownerIdentity: null,
+  ownerName: null,
+  ownerMemberId: null,
+  addresseeMemberId: null,
+  addresseeName: null,
+  reachesAt: null,
+  createdAt: Date.UTC(2026, 8, 30, 14, 0),
+  ...overrides,
+});
+
+export const STORY_ITEMS: readonly CallLiveItem[] = [
+  storyItem({
+    id: "call_action_214",
+    kind: "action",
     atMs: 21 * MINUTE + 12_000,
     seq: 214,
-    participantIdentity: "member:member-grace",
-    name: "Grace Hopper",
-    text: "Ada had the numbers on the annual plan, we should wait for her before we lock the tiers.",
-    mentionedMemberId: CATCH_UP_SELF_MEMBER_ID,
-  },
-  {
-    id: "moment-agreement-tiers",
+    text: "Bring the annual plan numbers before we lock the tiers",
+    quote:
+      "Ada had the numbers on the annual plan, we should wait for her before we lock the tiers.",
+    ownerParticipantId: "participant-ada",
+    ownerIdentity: `member:${CATCH_UP_SELF_MEMBER_ID}`,
+    ownerName: "Ada Lovelace",
+    ownerMemberId: CATCH_UP_SELF_MEMBER_ID,
+  }),
+  storyItem({
+    id: "call_agreement_188",
     kind: "agreement",
     atMs: 19 * MINUTE + 40_000,
     seq: 188,
-    participantIdentity: "member:member-sam",
-    name: "Sam Altmore",
-    text: "Let's go with three tiers and drop the starter plan from the page for now.",
-    mentionedMemberId: null,
-  },
-  {
-    id: "moment-promise-copy",
-    kind: "promise",
+    text: "Three tiers, and the starter plan comes off the page for now",
+    speakerIdentity: "member:member-sam",
+    speakerName: "Sam Altmore",
+  }),
+  storyItem({
+    id: "call_action_170",
+    kind: "action",
     atMs: 18 * MINUTE + 5000,
     seq: 170,
-    participantIdentity: "member:member-noor",
-    name: "Noor Haddad",
-    text: "I'll rewrite the comparison table copy before Thursday and send it round.",
-    mentionedMemberId: null,
-  },
-  {
-    id: "moment-agreement-trial",
+    text: "Rewrite the comparison table copy before Thursday and send it round",
+    speakerIdentity: "member:member-noor",
+    speakerName: "Noor Haddad",
+    ownerParticipantId: "participant-noor",
+    ownerIdentity: "member:member-noor",
+    ownerName: "Noor Haddad",
+    ownerMemberId: "member-noor",
+  }),
+  storyItem({
+    id: "call_agreement_142",
     kind: "agreement",
     atMs: 15 * MINUTE + 30_000,
     seq: 142,
-    participantIdentity: "guest:guest-priya",
-    name: "Priya from Northwind",
-    text: "So we agree the trial stays at thirty days for design partners, no card up front.",
-    mentionedMemberId: null,
-  },
-  {
-    id: "moment-promise-invoice",
-    kind: "promise",
+    text: "The trial stays at thirty days for design partners, no card up front",
+    speakerIdentity: "guest:guest-priya",
+    speakerName: "Priya from Northwind",
+  }),
+  storyItem({
+    id: "call_ask_118",
+    kind: "ask",
     atMs: 12 * MINUTE + 50_000,
     seq: 118,
-    participantIdentity: "member:member-grace",
-    name: "Grace Hopper",
-    text: "I can take the invoice template and get it in front of finance this week.",
-    mentionedMemberId: null,
-  },
+    text: "Get the invoice template in front of finance this week",
+  }),
 ];
 
-export const STORY_NOTE_FOR_YOU: CallMoment = {
-  id: "moment-note",
+export const STORY_NOTE_FOR_YOU: CallLiveItem = storyItem({
+  id: "call_note_201",
   kind: "note",
   atMs: 20 * MINUTE + 30_000,
   seq: 201,
-  participantIdentity: "member:member-sam",
-  name: "Sam Altmore",
-  text: "Note for Ada: finance wants the annual numbers by Friday.",
-  mentionedMemberId: CATCH_UP_SELF_MEMBER_ID,
-};
-
-const toLine = (moment: CallMoment): CallCatchUpLine => ({
-  id: moment.id,
-  kind: moment.kind,
-  text: moment.text,
-  name: moment.name,
-  atMs: moment.atMs,
-  seq: moment.seq,
-  mine: moment.mentionedMemberId === CATCH_UP_SELF_MEMBER_ID,
+  text: "Finance wants the annual numbers by Friday",
+  quote: "Note for Ada: finance wants the annual numbers by Friday.",
+  speakerIdentity: "member:member-sam",
+  speakerName: "Sam Altmore",
+  addresseeMemberId: CATCH_UP_SELF_MEMBER_ID,
+  addresseeName: "Ada Lovelace",
+  reachesAt: Date.UTC(2026, 9, 1, 7, 0),
 });
 
-const STORY_LINES = STORY_MOMENTS.map(toLine);
+const linesOf = (items: readonly CallLiveItem[]) =>
+  catchUpFor({
+    items,
+    headline: STORY_HEADLINE,
+    fromMs: 0,
+    toMs: Number.POSITIVE_INFINITY,
+    selfMemberId: CATCH_UP_SELF_MEMBER_ID,
+    listenerStates: ["listening"],
+  }).lines;
 
 export const CATCH_UP_FIXTURES = {
   headlineOnly: { headline: STORY_HEADLINE, lines: [], listened: true },
-  oneLine: { headline: STORY_HEADLINE, lines: STORY_LINES.slice(1, 2), listened: true },
-  threeLines: { headline: STORY_HEADLINE, lines: STORY_LINES.slice(0, 3), listened: true },
-  fiveLines: { headline: STORY_HEADLINE, lines: STORY_LINES, listened: true },
+  oneLine: { headline: STORY_HEADLINE, lines: linesOf(STORY_ITEMS.slice(1, 2)), listened: true },
+  threeLines: { headline: STORY_HEADLINE, lines: linesOf(STORY_ITEMS.slice(0, 3)), listened: true },
+  fiveLines: { headline: STORY_HEADLINE, lines: linesOf(STORY_ITEMS), listened: true },
   noteForYou: {
     headline: STORY_HEADLINE,
-    lines: [toLine(STORY_NOTE_FOR_YOU), ...STORY_LINES.slice(0, 4)],
+    lines: linesOf([STORY_NOTE_FOR_YOU, ...STORY_ITEMS.slice(0, 4)]),
     listened: true,
   },
   nothingMissed: { headline: null, lines: [], listened: true },
   notListened: { headline: null, lines: [], listened: false },
 } satisfies Record<string, CallCatchUp>;
 
-const QUIET = { echoes: [], agenda: null, doIts: [], offRecordSince: null } as const;
+const QUIET = {
+  echoes: [],
+  moments: [],
+  agenda: null,
+  doIts: [],
+  topics: null,
+  offRecordSince: null,
+} as const;
 
 export const LIVE_FIXTURES = {
-  headlineOnly: { listener: "listening", ...QUIET, headline: STORY_HEADLINE, moments: [] },
+  headlineOnly: { listener: "listening", ...QUIET, headline: STORY_HEADLINE, items: [] },
   oneLine: {
     listener: "listening",
     ...QUIET,
     headline: STORY_HEADLINE,
-    moments: STORY_MOMENTS.slice(1, 2),
+    items: STORY_ITEMS.slice(1, 2),
   },
   threeLines: {
     listener: "listening",
     ...QUIET,
     headline: STORY_HEADLINE,
-    moments: STORY_MOMENTS.slice(0, 3),
+    items: STORY_ITEMS.slice(0, 3),
   },
   fiveLines: {
     listener: "listening",
     ...QUIET,
     headline: STORY_HEADLINE,
-    moments: STORY_MOMENTS,
+    items: STORY_ITEMS,
   },
   noteForYou: {
     listener: "listening",
     ...QUIET,
     headline: STORY_HEADLINE,
-    moments: [...STORY_MOMENTS, STORY_NOTE_FOR_YOU],
+    items: [...STORY_ITEMS, STORY_NOTE_FOR_YOU],
   },
   stillOpenOnly: {
     listener: "listening",
     ...QUIET,
     agenda: STORY_AGENDA.open,
     headline: null,
-    moments: [],
+    items: [],
   },
   fiveLinesStillOpen: {
     listener: "listening",
     ...QUIET,
     agenda: STORY_AGENDA.oneCovered,
     headline: STORY_HEADLINE,
-    moments: STORY_MOMENTS,
+    items: STORY_ITEMS,
   },
   allCovered: {
     listener: "listening",
     ...QUIET,
     agenda: STORY_AGENDA.allCovered,
     headline: null,
-    moments: [],
+    items: [],
   },
-  nothingMissed: { listener: "listening", ...QUIET, headline: null, moments: [] },
-  notListened: { listener: "down", ...QUIET, headline: null, moments: [] },
+  nothingMissed: { listener: "listening", ...QUIET, headline: null, items: [] },
+  notListened: { listener: "down", ...QUIET, headline: null, items: [] },
 } satisfies Record<string, CallLiveState>;

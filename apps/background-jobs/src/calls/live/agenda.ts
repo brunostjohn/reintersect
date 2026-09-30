@@ -1,29 +1,20 @@
 import type { CallAgendaItemWire, CallAgendaWire } from "@reintersect/effect/schema";
-import type { AgendaTick } from "./agendaCheck";
 import type { EchoGateReads } from "./echoReads";
-import type { ListenerCall, OnLiveMinuteOptions } from "./types";
+import type { ListenerCall, MinuteAgendaCoverage, OnLiveMinuteOptions } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsService } from "@reintersect/effect/services";
 import { Array, Clock, Effect, HashMap, Option, pipe } from "effect";
 import { buildAgenda } from "./agendaBuild";
-import { checkAgenda } from "./agendaCheck";
-import {
-  claimAgenda,
-  readAgenda,
-  readAgendaIndex,
-  writeAgenda,
-  writeAgendaIndex,
-} from "./agendaStore";
+import { claimAgenda, readAgenda, writeAgenda } from "./agendaStore";
 
 export interface AgendaMinuteOptions extends OnLiveMinuteOptions {
   readonly reads: EchoGateReads;
-  readonly confirmed: ReadonlyArray<string>;
   readonly remembering: boolean;
 }
 
 type CoveredVia = "kept" | "model";
 
-export interface AgendaCovering extends AgendaTick {
+export interface AgendaCovering extends MinuteAgendaCoverage {
   readonly via: CoveredVia;
 }
 
@@ -143,9 +134,7 @@ const startAgenda = Effect.fn("calls.live.agenda.start")(function* (options: Age
   const { call, reads, remembering } = options;
 
   const now = new Date(yield* Clock.currentTimeMillis);
-  const { agenda, index } = yield* buildAgenda({ call, now, reads, remembering });
-
-  yield* writeAgendaIndex({ callId: call.callId, index });
+  const { agenda } = yield* buildAgenda({ call, now, reads, remembering });
 
   if (!(yield* claimAgenda({ callId: call.callId, agenda }))) return Option.none<CallAgendaWire>();
   if (agenda.items.length === 0) return Option.none<CallAgendaWire>();
@@ -170,22 +159,20 @@ interface TickAgendaOptions extends AgendaMinuteOptions {
 }
 
 const tickAgenda = Effect.fn("calls.live.agenda.tick")(function* (options: TickAgendaOptions) {
-  const { agenda, call, confirmed, segments } = options;
+  const { agenda, call, pass } = options;
 
   if (agenda.items.length === 0) return Option.none<CallAgendaWire>();
   if (!Array.some(agenda.items, ({ coveredAt }) => coveredAt === null)) return Option.some(agenda);
 
-  const index = yield* readAgendaIndex(call.callId);
-  const [kept, heard] = yield* Effect.all(
-    [
-      keptPromises({ callId: call.callId, items: agenda.items }),
-      checkAgenda({ callId: call.callId, items: agenda.items, index, confirmed, segments }),
-    ],
-    { concurrency: "unbounded" },
+  const kept = yield* keptPromises({ callId: call.callId, items: agenda.items });
+  const heard = pipe(
+    pass,
+    Option.map((minute) => minute.covered),
+    Option.getOrElse(() => Array.empty<MinuteAgendaCoverage>()),
   );
   const coverings = [
     ...kept,
-    ...Array.map(heard, (tick): AgendaCovering => ({ ...tick, via: "model" })),
+    ...Array.map(heard, (coverage): AgendaCovering => ({ ...coverage, via: "model" })),
   ];
   const applied = applyCoverings({
     agenda,

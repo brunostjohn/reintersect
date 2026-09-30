@@ -32,7 +32,8 @@ Service-backed unit suites still run through `pnpm stack exec -- pnpm test:chang
 The selector uses pnpm's workspace dependent graph, then Vitest's `related --run` import graph.
 Changing source selects tests that import it directly or transitively, including workspace source
 imports and changed test files. Existing package scripts keep their setup, Infisical, retries, and
-reporters; Turbo still prepares generated artifacts. CI executes packages sequentially.
+reporters; Turbo still prepares generated artifacts. CI executes packages sequentially within
+each unit-test shard (see [Unit test sharding](#unit-test-sharding)).
 
 Jest uses `--findRelatedTests` for local package changes and runs the affected package fully for
 cross-package changes. API, JSX, and SDK keep their full affected-package commands because their
@@ -55,6 +56,47 @@ unchanged files: a changed exported type can break an unchanged caller. PR CI ke
 Svelte action with `filterChanges: false`, parallel tsgo programs, reviewdog annotations, and compiler
 exit-status gates. Empty Svelte selections skip the action explicitly. PRs to `main` always run all
 unit tests and typechecks; stacked PRs compare their cumulative change against `dev`.
+
+## Unit test sharding
+
+PR CI runs unit tests as eight `Unit tests 🧪 (i/8)` matrix jobs. Every shard repeats the same
+affected selection and runs `pnpm test:changed --ci --base origin/dev --shard <i>/8`. The CLI
+appends `--shard=<i>/8` to every selected package runner through Turbo, after the runner's own flags
+and before any related source files, so each package's Vitest (or Jest) files are split across all
+eight runners. Turbo passes these arguments only to the requested test task, not to the codegen
+and build tasks it runs first. `--shard` requires `test --ci`; local defaults are unchanged.
+
+```sh
+pnpm test:changed --ci --base origin/dev --shard 3/8
+```
+
+Root checks that no package owns, currently `pnpm test:contracts`, run only on shard one. When
+selection fails, every shard still falls back to all packages' `test:ci` with its `--shard`
+argument, and shard one alone adds the root checks. Each shard is its own runner, so PGlite snapshots
+and Redis Testcontainers are set up per shard and per package exactly as in an unsharded run.
+
+A shard can receive no files from a small package. Every package `test:ci` therefore tolerates an
+empty run: Vitest scripts pass `--passWithNoTests`, and API, JSX, and SDK set `passWithNoTests` in
+their Vitest configs instead because their manifests are SDK release inputs. Jest scripts already pass
+it. Pass-through arguments reach only the last command in a script, so a combined script must end
+with its sharded runner; Tiptap runs its Jest pass first. A new package that omits this fails on a
+high shard with Vitest's `--shard <count> must be a smaller than count of test files` error.
+
+Each shard uploads its `test-results/` JUnit files as `unit-test-results-<i>`. The
+`Run unit tests 🧪` job needs the matrix, runs unless the workflow was cancelled, downloads every
+`unit-test-results-*` artifact into its own directory (so identical package file names never
+collide), and publishes them once as the `Test Results` check. It then fails unless every shard succeeded,
+which also covers a shard that timed out or failed before writing reports. The check keeps the
+name of the former single job.
+
+Vitest assigns files to shards by path hash, not duration, so larger packages balance best. In
+[run 36757139837](https://github.com/reintersect/reintersect/actions/runs/36757139837), a change to
+core packages selected 43 packages and ran on one runner until the 45-minute cap cancelled it:
+background-jobs took about 16 minutes, backend 11, and Zero 6, and the dashboard had not finished.
+That selection needs roughly an hour of serial test time, so eight shards, matching the E2E matrix,
+should each carry under ten minutes of tests, near the E2E wall time. Each extra shard repeats about
+three minutes of checkout, install, codegen, and per-package Vitest startup, and Vitest still runs
+a package's global setup on a shard that receives none of its files. Each shard allows 25 minutes.
 
 ## E2E sharding
 

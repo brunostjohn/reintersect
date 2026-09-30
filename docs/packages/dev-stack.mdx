@@ -293,4 +293,7 @@ Root `pnpm test:changed` and `pnpm typecheck:changed` invoke `src/checks-cli.ts`
 package's Effect process and filesystem adapters. They select workspace dependents before invoking
 the existing Turbo tasks. Selection itself starts no services; service-backed tests require
 `pnpm stack exec -- pnpm test:changed`. See [affected checks](/engineering/workflows#affected-checks)
-for comparison bases, full-run fallbacks, and CI behavior.
+for comparison bases, full-run fallbacks, and CI behavior. `test --ci --shard <index>/<count>` forwards
+`--shard` to every selected package runner and keeps root contract tests on shard one. The `Shard`
+schema lives in `src/checks/types.ts` and the Turbo argument builder in `src/checks/runner.ts` (see
+[unit test sharding](/engineering/workflows#unit-test-sharding)).

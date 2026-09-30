@@ -19,7 +19,17 @@ import {
   runRedisCommand,
 } from "@reintersect/effect/test";
 import { shareUrl } from "@reintersect/effect/utils";
-import { ConfigProvider, Duration, Effect, Exit, Fiber, Layer, Option, TestClock } from "effect";
+import {
+  ConfigProvider,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  TestClock,
+  TestServices,
+} from "effect";
 import { RevalidatePublicRecaps } from "#jobs/revalidatePublicRecaps";
 
 const CALL_ID = "call-revalidate";
@@ -164,7 +174,13 @@ describe("RevalidatePublicRecaps", () => {
         Effect.fork,
       );
 
-      yield* TestClock.adjust(Duration.minutes(1));
+      const ended = yield* TestClock.adjust(Duration.seconds(1)).pipe(
+        Effect.zipRight(TestServices.provideLive(Effect.sleep(Duration.millis(20)))),
+        Effect.zipRight(Fiber.poll(fiber)),
+        Effect.repeat({ until: Option.isSome, times: 60 }),
+      );
+
+      expect(Option.isSome(ended)).toBe(true);
       yield* Fiber.join(fiber);
 
       expect(app.sent.filter(({ url }) => url === `${shareUrl}/call/${LIVE_TOKEN}`)).toHaveLength(

@@ -154,6 +154,19 @@ describe("createMemberCallApi", () => {
         },
       ],
       lastCall: null,
+      topics: ["R&D grant sign-off"],
+      related: [
+        {
+          id: "decision-1",
+          kind: "decision",
+          title: "File the R&D claim in October",
+          quote: "We file the R&D claim in October, not before.",
+          circleName: "Co-Founders",
+          circleEmoji: "🧭",
+          permalink: "/circles/co-founders/conversation/post-9#decision",
+          at: Date.UTC(2026, 8, 12),
+        },
+      ],
     };
     respond(200, context);
 
@@ -164,6 +177,10 @@ describe("createMemberCallApi", () => {
       "/calls/call-1/context",
     );
     expect(loaded).toEqual(context);
+    expect(loaded.topics).toEqual(["R&D grant sign-off"]);
+    expect(loaded.related.map(({ kind, circleName }) => [kind, circleName])).toEqual([
+      ["decision", "Co-Founders"],
+    ]);
   });
 
   it("maps a context failure to unavailable", async () => {
@@ -206,6 +223,8 @@ describe("createMemberCallApi", () => {
       moments: [moment],
       agenda: null,
       doIts: [],
+      items: [],
+      topics: null,
     });
 
     const live = await createMemberCallApi({ callId: "call-1" }).live();
@@ -222,7 +241,53 @@ describe("createMemberCallApi", () => {
       moments: [moment],
       agenda: null,
       doIts: [],
+      items: [],
+      topics: null,
     });
+  });
+
+  it("reads the call's items with their times in milliseconds and the topics", async () => {
+    const item = {
+      id: "call-1_note_42",
+      kind: "note",
+      status: "open",
+      text: "Austin should check out the calls feature",
+      quote: "we should leave a note for Austin",
+      seq: 42,
+      atMs: 612_000,
+      speakerIdentity: "member:m1",
+      speakerName: "Bruno St John",
+      ownerParticipantId: null,
+      ownerIdentity: null,
+      ownerName: null,
+      ownerMemberId: null,
+      addresseeMemberId: "member-austin",
+      addresseeName: "Austin Reed",
+      reachesAt: "2026-10-01T07:00:00.000Z",
+      createdAt: "2026-09-30T14:10:00.000Z",
+    };
+    respond(200, {
+      listener: "listening",
+      offRecordSince: null,
+      echoes: [],
+      headline: null,
+      moments: [],
+      agenda: null,
+      doIts: [],
+      items: [item],
+      topics: { revision: 2, topics: ["calls feature"], atMs: 660_000 },
+    });
+
+    const live = await createMemberCallApi({ callId: "call-1" }).live();
+
+    expect(live.items).toEqual([
+      {
+        ...item,
+        reachesAt: Date.parse("2026-10-01T07:00:00.000Z"),
+        createdAt: Date.parse("2026-09-30T14:10:00.000Z"),
+      },
+    ]);
+    expect(live.topics).toEqual({ revision: 2, topics: ["calls feature"] });
   });
 
   it("reads the still open list and the do it runs with times in milliseconds", async () => {
@@ -256,6 +321,8 @@ describe("createMemberCallApi", () => {
       moments: [],
       agenda: { builtAt: "2026-09-20T09:58:00.000Z", items: [item] },
       doIts: [doIt],
+      items: [],
+      topics: null,
     });
 
     const live = await createMemberCallApi({ callId: "call-1" }).live();
@@ -305,6 +372,43 @@ describe("createMemberCallApi", () => {
 
     expect(new URL(sent.url).pathname).toBe("/calls/call-1/off-record");
     expect(await sent.json()).toEqual({ offRecord: true });
+  });
+
+  it("dismisses an item on its own path", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    await createMemberCallApi({ callId: "call-1" }).dismissItem("call-1_note_42");
+
+    const [request, init] = fetchMock.mock.calls[0] ?? [];
+    const sent = new Request(request as RequestInfo, init);
+
+    expect(sent.method).toBe("POST");
+    expect(new URL(sent.url).pathname).toBe("/calls/call-1/items/call-1_note_42/dismiss");
+  });
+
+  it("reassigns an item to a participant identity", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    await createMemberCallApi({ callId: "call-1" }).reassignItem("call-1_action_7", "member:m2");
+
+    const [request, init] = fetchMock.mock.calls[0] ?? [];
+    const sent = new Request(request as RequestInfo, init);
+
+    expect(new URL(sent.url).pathname).toBe("/calls/call-1/items/call-1_action_7/reassign");
+    expect(await sent.json()).toEqual({ identity: "member:m2" });
+  });
+
+  it("rejects a refused item change so the room can put it back", async () => {
+    respond(409, {
+      _tag: "CallLiveItemRefusedError",
+      callId: "call-1",
+      itemId: "call-1_action_7",
+      reason: "dismissed",
+    });
+
+    await expect(
+      failureOf(createMemberCallApi({ callId: "call-1" }).reassignItem("call-1_action_7", "x")),
+    ).resolves.toEqual({ kind: "unavailable" });
   });
 
   it("loads no live state when the request fails", async () => {

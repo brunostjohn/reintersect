@@ -1,0 +1,59 @@
+{
+  "description": "from calls fixture 03: a retro agreement that settles one agenda point and a runbook promise",
+  "people": [
+    { "handle": "m1", "name": "Ana Silva", "status": "here" },
+    { "handle": "m2", "name": "Ben Ortiz", "status": "here" },
+    { "handle": "m3", "name": "Chloe Park", "status": "here" },
+    { "handle": "w1", "name": "Sam Rivera", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 3,
+      "speaker": "m1",
+      "text": "Let's look back at the v2 launch. What went well first."
+    },
+    {
+      "seq": 4,
+      "speaker": "m2",
+      "text": "The beta waitlist worked really well. We had 400 people ready on day one and the first week of feedback was great."
+    },
+    {
+      "seq": 5,
+      "speaker": "m3",
+      "text": "What went badly: the docs shipped two days after the launch, so support answered the same questions all week."
+    },
+    {
+      "seq": 6,
+      "speaker": "m2",
+      "text": "And during the Thursday outage nobody updated the status page for forty minutes. Customers found out on Twitter."
+    },
+    {
+      "seq": 7,
+      "speaker": "m1",
+      "text": "So for next time, we freeze the docs a week before launch."
+    },
+    {
+      "seq": 8,
+      "speaker": "m3",
+      "text": "And the on-call engineer owns the status page during an incident, not whoever notices first."
+    },
+    { "seq": 9, "speaker": "m2", "text": "Agreed, on-call owns the status page from now on." },
+    {
+      "seq": 10,
+      "speaker": "m1",
+      "text": "Great. I'll add the status page step to the on-call runbook this week."
+    }
+  ],
+  "agenda": [
+    { "id": "i1", "text": "Who updates the status page during an incident?" },
+    { "id": "i2", "text": "Do we need a second support shift in launch week?" }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "agreement", "keywords": ["status page", "on-call"] },
+      { "kind": "action", "owner": "m1", "keywords": ["runbook"] },
+      { "kind": "agreement", "keywords": ["docs", "freeze"], "optional": true }
+    ],
+    "covered": ["i1"]
+  }
+}

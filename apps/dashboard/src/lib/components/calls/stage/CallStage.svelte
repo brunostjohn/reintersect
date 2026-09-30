@@ -5,6 +5,7 @@
     CallContextTabArgs,
     CallEcho,
     CallEchoKind,
+    CallLiveItem,
     CallMeta,
     CallPanelTab,
     CallRoomView,
@@ -41,6 +42,7 @@
   import StageSpotlight from "./StageSpotlight.svelte";
   import StatusStrip from "./StatusStrip.svelte";
   import { provideStageAway } from "./stageAway";
+  import { seenInContext, stageContextArgs, unseenInContext } from "./stageContext";
 
   type CallShortcut = "mic" | "camera" | "screenShare" | "panel";
 
@@ -66,6 +68,7 @@
     record?: RecordTarget;
     onRecordOpened?: (via: RecordOpenVia) => void;
     doIt?: (echo: CallEcho) => Promise<DoItStart>;
+    doItItem?: (item: CallLiveItem) => Promise<DoItStart>;
     doItBlocked?: boolean;
     onPoppedOut?: (mode: CallPopOutMode) => void;
     onCaptionsToggled?: (on: boolean) => void;
@@ -93,6 +96,7 @@
     record,
     onRecordOpened,
     doIt,
+    doItItem,
     doItBlocked = false,
     onPoppedOut,
     onCaptionsToggled,
@@ -107,7 +111,7 @@
   let page = $state(0);
   let endDialogOpen = $state(false);
   let ending = $state(false);
-  let seenEchoCount = $state(0);
+  let seenInTab = $state.raw<ReadonlySet<string>>(new Set());
   let stepOutOpen = $state(false);
 
   const live = $derived(room.phase === "connected" || room.phase === "reconnecting");
@@ -116,7 +120,7 @@
     endControl({ participants: room.participants, viewer, canEnd, live, pending: ending }),
   );
   const contextShown = $derived(panelOpen && panelTab === "context");
-  const unseenEchoes = $derived(contextShown ? 0 : room.echoes.length - seenEchoCount);
+  const unseen = $derived(contextShown ? 0 : unseenInContext(room, seenInTab));
   const canStepOut = $derived(live && liveEnabled && viewer === "member");
   const paged = $derived(!room.screenShare && room.participants.length > STAGE_PAGE_SIZE);
   const managesRecord = $derived(canEnd && (room.listener !== null || room.offRecord !== null));
@@ -164,7 +168,7 @@
   };
 
   $effect(() => {
-    if (contextShown) seenEchoCount = room.echoes.length;
+    if (contextShown) seenInTab = seenInContext(room);
   });
 
   const endCall = async () => {
@@ -206,6 +210,8 @@
     return outcome;
   };
 
+  const contextDoIt = $derived({ doIt: doIt ? startDoIt : undefined, doItBlocked, doItItem });
+
   const shortcut = (name: CallShortcut, action: () => unknown) => () => {
     void action();
     onShortcut?.(name);
@@ -245,13 +251,7 @@
 </script>
 
 {#snippet liveContextTab(args: CallContextTabArgs)}
-  {@render contextTab?.({
-    ...args,
-    agenda: room.agenda,
-    doIts: room.doIts,
-    doIt: doIt ? startDoIt : undefined,
-    doItBlocked,
-  })}
+  {@render contextTab?.(stageContextArgs({ args, room, live: contextDoIt }))}
 {/snippet}
 
 {#snippet panel(onClose?: () => void)}
@@ -261,7 +261,7 @@
     {teamId}
     {room}
     contextTab={contextTab ? liveContextTab : undefined}
-    {unseenEchoes}
+    unseenEchoes={unseen}
     {onClose}
   />
 {/snippet}

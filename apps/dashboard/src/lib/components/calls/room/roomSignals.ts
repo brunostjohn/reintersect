@@ -7,9 +7,11 @@ import type {
   CallEcho,
   CallHeadline,
   CallListenerState,
+  CallLiveItem,
   CallMoment,
   CallOffRecord,
   CallSystemNotice,
+  CallTopics,
   CallTranscriptLine,
 } from "$lib/components/calls/types";
 import {
@@ -17,9 +19,11 @@ import {
   CALL_DO_IT_TOPIC,
   CALL_ECHO_TOPIC,
   CALL_HEADLINE_TOPIC,
+  CALL_ITEM_TOPIC,
   CALL_LISTENER_TOPIC,
   CALL_MOMENT_TOPIC,
   CALL_RECORD_TOPIC,
+  CALL_TOPICS_TOPIC,
   CALL_TRANSCRIPT_SEGMENT_TOPIC,
   CallAgendaWire,
   CallChatCustomEmoji,
@@ -29,8 +33,10 @@ import {
   CallEchoWire,
   CallHeadlineWire,
   CallListenerWire,
+  CallLiveItemWire,
   CallMomentWire,
   CallRecordWire,
+  CallTopicsWire,
   CallTranscriptSegmentWire,
 } from "@reintersect/effect/schema";
 import { JsonContentSchema } from "@reintersect/tiptap/isomorphic/validators";
@@ -48,9 +54,11 @@ export {
   CALL_DO_IT_TOPIC as DO_IT_TOPIC,
   CALL_ECHO_TOPIC as ECHO_TOPIC,
   CALL_HEADLINE_TOPIC as HEADLINE_TOPIC,
+  CALL_ITEM_TOPIC as ITEM_TOPIC,
   CALL_LISTENER_TOPIC as LISTENER_TOPIC,
   CALL_MOMENT_TOPIC as MOMENT_TOPIC,
   CALL_RECORD_TOPIC as RECORD_TOPIC,
+  CALL_TOPICS_TOPIC as TOPICS_TOPIC,
   CALL_TRANSCRIPT_SEGMENT_TOPIC as TRANSCRIPT_TOPIC,
 };
 
@@ -105,6 +113,21 @@ export const toCallDoIt = ({ startedAt, finishedAt, ...doIt }: CallDoItWire): Ca
   finishedAt: finishedAt === null ? null : finishedAt.getTime(),
 });
 
+export const toCallLiveItem = ({
+  reachesAt,
+  createdAt,
+  ...item
+}: CallLiveItemWire): CallLiveItem => ({
+  ...item,
+  reachesAt: reachesAt === null ? null : reachesAt.getTime(),
+  createdAt: createdAt.getTime(),
+});
+
+export const toCallTopics = ({ revision, topics }: CallTopicsWire): CallTopics => ({
+  revision,
+  topics,
+});
+
 const CallSystemPayload = Schema.Struct({
   kind: Schema.Literal("capWarning"),
   minutes: Schema.Number,
@@ -131,6 +154,10 @@ const decodeAgenda = Schema.decodeUnknownOption(Schema.parseJson(CallAgendaWire)
 const decodeDoIt = Schema.decodeUnknownOption(Schema.parseJson(CallDoItWire));
 
 const decodeRecord = Schema.decodeUnknownOption(Schema.parseJson(CallRecordWire));
+
+const decodeItem = Schema.decodeUnknownOption(Schema.parseJson(CallLiveItemWire));
+
+const decodeTopics = Schema.decodeUnknownOption(Schema.parseJson(CallTopicsWire));
 
 const textDecoder = new TextDecoder();
 
@@ -170,6 +197,12 @@ export const decodeRecordPayload = (payload: Uint8Array) =>
     ({ offRecord, since, byName }): CallOffRecord | null =>
       offRecord ? { since: since ?? Date.now(), byName } : null,
   );
+
+export const decodeItemPayload = (payload: Uint8Array) =>
+  Option.getOrNull(Option.map(decodeItem(textDecoder.decode(payload)), toCallLiveItem));
+
+export const decodeTopicsPayload = (payload: Uint8Array) =>
+  Option.getOrNull(Option.map(decodeTopics(textDecoder.decode(payload)), toCallTopics));
 
 const DISCONNECT_REASONS = new Map<number, CallDisconnectReason>([
   [1, "left"],

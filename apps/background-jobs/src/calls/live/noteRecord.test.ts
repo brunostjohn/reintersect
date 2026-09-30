@@ -1,16 +1,11 @@
 import type { RecordMemoriesOptions } from "@reintersect/agent-memory";
-import type { CallMoment, ListenerCall, LiveTranscriptSegment } from "./types";
+import type { GroundedMinuteItem, ListenerCall } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { AgentMemory } from "@reintersect/agent-memory";
 import { PrismaService } from "@reintersect/database";
-import { callLiveNoteKey } from "@reintersect/effect/calls";
-import { RedisClientService } from "@reintersect/effect/services";
-import { AnalyticsTestLayer, PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
-import { ConfigProvider, Deferred, Effect, Fiber, Layer, Option, TestClock } from "effect";
+import { ConfigProvider, Effect, Layer, Option, TestClock } from "effect";
 import { SearchSyncScheduler } from "#services/searchSync";
-import { appendMoments } from "./momentStore";
-import { callNoteText, nextLocalMorning, notesMinute, recordCallNote } from "./noteRecord";
-import { appendLiveSegment } from "./window";
+import { callNoteText, nextLocalMorning, recordCallNote } from "./noteRecord";
 
 const ORIGIN_MS = Date.parse("2026-09-27T14:00:00.000Z");
 const NOW_MS = Date.parse("2026-09-27T14:02:00.000Z");
@@ -26,35 +21,23 @@ const CALL: ListenerCall = {
   createdByUserId: "user_bruno",
 };
 
-const MOMENT: CallMoment = {
-  id: "segment_4_note",
+const ITEM: GroundedMinuteItem = {
+  id: "call_note_1_note_4",
   kind: "note",
+  text: "Fabia should add the new tiers to the pricing page.",
+  quote: "Note for Fabia: the pricing page needs the new tiers.",
+  seq: 4,
   atMs: 60_000,
-  seq: 4,
-  participantIdentity: "member:mem_bruno",
-  name: "Bruno St John",
-  text: "Note for Fabia: the pricing page needs the new tiers.",
-  mentionedMemberId: "mem_fabia",
-};
-
-const SEGMENT: LiveTranscriptSegment = {
-  id: "segment_4",
-  seq: 4,
-  participantIdentity: "member:mem_bruno",
-  name: "Bruno St John",
-  startMs: 60_000,
-  endMs: 63_000,
-  text: MOMENT.text,
-  final: true,
-  participantId: "participant_bruno",
-  listenSessionId: "session_1",
-  trackSid: "TR_bruno",
   transcriptVersion: 1,
+  speakerParticipantId: "participant_bruno",
+  ownerParticipantId: Option.none(),
+  addresseeMemberId: Option.some("mem_fabia"),
 };
 
 interface Addressee {
   readonly agentInitiationsEnabled: boolean;
   readonly deactivated: boolean;
+  readonly inCircle?: boolean;
 }
 
 interface InitiationWrite {
@@ -65,12 +48,12 @@ interface InitiationWrite {
 interface RecorderOptions {
   readonly existingInitiation?: boolean;
   readonly keptMemoryId?: string;
-  readonly record?: (options: RecordMemoriesOptions) => Effect.Effect<unknown>;
+  readonly speakerKind?: "member" | "guest";
 }
 
 const recorder = (
-  addressee: Addressee,
-  { existingInitiation = false, keptMemoryId, record }: RecorderOptions = {},
+  { inCircle = true, ...addressee }: Addressee,
+  { existingInitiation = false, keptMemoryId, speakerKind = "member" }: RecorderOptions = {},
 ) => {
   const records: Array<RecordMemoriesOptions> = [];
   const synced: Array<string> = [];
@@ -78,14 +61,26 @@ const recorder = (
 
   const layer = Layer.mergeAll(
     Layer.succeed(PrismaService, {
+      callParticipant: {
+        findUnique: () =>
+          Effect.succeed({
+            callId: CALL.callId,
+            kind: speakerKind,
+            memberId: speakerKind === "member" ? "mem_bruno" : null,
+            member:
+              speakerKind === "member"
+                ? { user: { firstName: "Bruno", lastName: "St John", name: "Bruno St John" } }
+                : null,
+          }),
+      },
       member: {
         findUnique: () =>
           Effect.succeed({
             ...addressee,
             organizationId: "org_1",
             timeZone: "Europe/Dublin",
-            userId: "user_bruno",
             user: { firstName: "Fabia", name: "Fabia Moreno" },
+            teamMember: inCircle ? [{ id: "team_member_fabia" }] : [],
           }),
       },
       agentMemory: {
@@ -97,7 +92,7 @@ const recorder = (
             createdAt: new Date(ORIGIN_MS - 60_000),
             startedAt: new Date(ORIGIN_MS),
             timelineOriginMs: BigInt(ORIGIN_MS),
-            transcriptVersion: 1,
+            transcriptSegments: [{ id: "segment_4", startMs: 60_000 }],
           }),
       },
       memberAgentInitiation: {
@@ -121,7 +116,7 @@ const recorder = (
           records.push(options);
 
           return { added: [{ id: "mem_note_1" }] };
-        }).pipe(Effect.zipLeft(record?.(options) ?? Effect.void)),
+        }),
     } as never),
     Layer.succeed(SearchSyncScheduler, {
       scheduleMemorySync: (memoryId: string) =>
@@ -218,13 +213,13 @@ describe("nextLocalMorning", () => {
 });
 
 describe("recordCallNote", () => {
-  it.effect("keeps the note in the circle's memory, due the addressee's next morning", () =>
+  it.effect("keeps a note for a circle member in the circle's memory, due their next morning", () =>
     Effect.gen(function* () {
       const recorded = recorder({ agentInitiationsEnabled: true, deactivated: false });
 
       yield* TestClock.setTime(NOW_MS);
 
-      const outcome = yield* recordCallNote({ call: CALL, moment: MOMENT, window: [SEGMENT] }).pipe(
+      const outcome = yield* recordCallNote({ call: CALL, item: ITEM }).pipe(
         Effect.provide(recorded.layer),
       );
       const memory = memoryOf(recorded.records[0]);
@@ -233,6 +228,7 @@ describe("recordCallNote", () => {
         Option.some({
           memoryId: "mem_note_1",
           queuedInitiation: true,
+          scope: "circle",
           speakerMemberId: "mem_bruno",
         }),
       );
@@ -243,7 +239,7 @@ describe("recordCallNote", () => {
       expect(memory).toMatchObject({
         scope: { kind: "circle", organizationId: "org_1", teamId: "team_1" },
         kind: "work_state",
-        text: "Note for Fabia from Bruno: the pricing page needs the new tiers.",
+        text: "Note for Fabia from Bruno: Fabia should add the new tiers to the pricing page.",
         aboutMemberId: "mem_fabia",
         tag: "call_note",
         dueAt: new Date("2026-09-28T07:00:00.000Z"),
@@ -259,7 +255,7 @@ describe("recordCallNote", () => {
             },
             authorMemberId: "mem_bruno",
             observedAt: new Date(ORIGIN_MS + 60_000),
-            quote: "the pricing page needs the new tiers.",
+            quote: "Note for Fabia: the pricing page needs the new tiers.",
           },
         ],
       });
@@ -284,12 +280,39 @@ describe("recordCallNote", () => {
     }),
   );
 
+  it.effect("keeps a note for someone outside the circle in their own memory", () =>
+    Effect.gen(function* () {
+      const recorded = recorder({
+        agentInitiationsEnabled: true,
+        deactivated: false,
+        inCircle: false,
+      });
+
+      yield* TestClock.setTime(NOW_MS);
+
+      const outcome = yield* recordCallNote({ call: CALL, item: ITEM }).pipe(
+        Effect.provide(recorded.layer),
+      );
+
+      expect(Option.map(outcome, ({ scope }) => scope)).toStrictEqual(Option.some("member"));
+      expect(memoryOf(recorded.records[0])).toMatchObject({
+        scope: { kind: "member", organizationId: "org_1", memberId: "mem_fabia" },
+        aboutMemberId: "mem_fabia",
+        tag: "call_note",
+        dueAt: new Date("2026-09-28T07:00:00.000Z"),
+      });
+      expect(recorded.initiations).toMatchObject([
+        { kind: "create", args: { data: [{ memberId: "mem_fabia", memoryIds: ["mem_note_1"] }] } },
+      ]);
+    }),
+  );
+
   it.effect("files a Friday afternoon note for Monday morning with weekend initiations off", () =>
     Effect.gen(function* () {
       const recorded = recorder({ agentInitiationsEnabled: true, deactivated: false });
 
       yield* TestClock.setTime(Date.parse("2026-09-25T14:00:00.000Z"));
-      yield* recordCallNote({ call: CALL, moment: MOMENT, window: [SEGMENT] }).pipe(
+      yield* recordCallNote({ call: CALL, item: ITEM }).pipe(
         Effect.provide(recorded.layer),
         Effect.withConfigProvider(ConfigProvider.fromMap(new Map())),
       );
@@ -308,7 +331,7 @@ describe("recordCallNote", () => {
       const recorded = recorder({ agentInitiationsEnabled: true, deactivated: false });
 
       yield* TestClock.setTime(Date.parse("2026-09-25T14:00:00.000Z"));
-      yield* recordCallNote({ call: CALL, moment: MOMENT, window: [SEGMENT] }).pipe(
+      yield* recordCallNote({ call: CALL, item: ITEM }).pipe(
         Effect.provide(recorded.layer),
         Effect.withConfigProvider(
           ConfigProvider.fromMap(new Map([["AGENT_INITIATIONS_WEEKENDS_ENABLED", "true"]])),
@@ -332,9 +355,7 @@ describe("recordCallNote", () => {
       );
 
       yield* TestClock.setTime(NOW_MS);
-      yield* recordCallNote({ call: CALL, moment: MOMENT, window: [SEGMENT] }).pipe(
-        Effect.provide(recorded.layer),
-      );
+      yield* recordCallNote({ call: CALL, item: ITEM }).pipe(Effect.provide(recorded.layer));
 
       expect(recorded.initiations.map(({ kind }) => kind)).toStrictEqual(["create", "append"]);
       expect(recorded.initiations[1]?.args).toStrictEqual({
@@ -350,7 +371,7 @@ describe("recordCallNote", () => {
     }),
   );
 
-  it.effect("queues the morning for a note written before an interrupted run", () =>
+  it.effect("reuses a note already written for the same line and still queues the morning", () =>
     Effect.gen(function* () {
       const recorded = recorder(
         { agentInitiationsEnabled: true, deactivated: false },
@@ -359,16 +380,12 @@ describe("recordCallNote", () => {
 
       yield* TestClock.setTime(NOW_MS);
 
-      const outcome = yield* recordCallNote({ call: CALL, moment: MOMENT, window: [SEGMENT] }).pipe(
+      const outcome = yield* recordCallNote({ call: CALL, item: ITEM }).pipe(
         Effect.provide(recorded.layer),
       );
 
-      expect(outcome).toStrictEqual(
-        Option.some({
-          memoryId: "mem_note_kept",
-          queuedInitiation: true,
-          speakerMemberId: "mem_bruno",
-        }),
+      expect(Option.map(outcome, ({ memoryId }) => memoryId)).toStrictEqual(
+        Option.some("mem_note_kept"),
       );
       expect(recorded.records).toStrictEqual([]);
       expect(recorded.initiations).toMatchObject([
@@ -383,7 +400,7 @@ describe("recordCallNote", () => {
 
       yield* TestClock.setTime(NOW_MS);
 
-      const outcome = yield* recordCallNote({ call: CALL, moment: MOMENT, window: [SEGMENT] }).pipe(
+      const outcome = yield* recordCallNote({ call: CALL, item: ITEM }).pipe(
         Effect.provide(recorded.layer),
       );
 
@@ -395,126 +412,30 @@ describe("recordCallNote", () => {
     }),
   );
 
-  it.effect("writes nothing for a deactivated member", () =>
-    Effect.gen(function* () {
-      const recorded = recorder({ agentInitiationsEnabled: true, deactivated: true });
+  it.effect(
+    "writes nothing for a deactivated member, a guest's note or a note with no one to reach",
+    () =>
+      Effect.gen(function* () {
+        const deactivated = recorder({ agentInitiationsEnabled: true, deactivated: true });
+        const guest = recorder(
+          { agentInitiationsEnabled: true, deactivated: false },
+          { speakerKind: "guest" },
+        );
+        const unaddressed = recorder({ agentInitiationsEnabled: true, deactivated: false });
 
-      const outcome = yield* recordCallNote({ call: CALL, moment: MOMENT, window: [SEGMENT] }).pipe(
-        Effect.provide(recorded.layer),
-      );
+        const outcomes = [
+          yield* recordCallNote({ call: CALL, item: ITEM }).pipe(Effect.provide(deactivated.layer)),
+          yield* recordCallNote({ call: CALL, item: ITEM }).pipe(Effect.provide(guest.layer)),
+          yield* recordCallNote({
+            call: CALL,
+            item: { ...ITEM, addresseeMemberId: Option.none() },
+          }).pipe(Effect.provide(unaddressed.layer)),
+        ];
 
-      expect(outcome).toStrictEqual(Option.none());
-      expect(recorded.records).toStrictEqual([]);
-    }),
-  );
-});
-
-describe("notesMinute", () => {
-  const claimKey = callLiveNoteKey({ callId: CALL.callId, momentId: MOMENT.id });
-
-  const claimHeld = RedisClientService.pipe(
-    Effect.flatMap((redis) => redis.get(claimKey)),
-    Effect.map((value) => value !== null),
-  );
-
-  const seed = Effect.gen(function* () {
-    yield* TestClock.setTime(NOW_MS);
-    yield* appendMoments({ callId: CALL.callId, moments: [MOMENT] });
-    yield* appendLiveSegment({ callId: CALL.callId, segment: SEGMENT });
-  });
-
-  it.effect("keeps the claim after a note is written", () =>
-    Effect.gen(function* () {
-      const recorded = recorder({ agentInitiationsEnabled: true, deactivated: false });
-
-      yield* seed;
-      yield* notesMinute({ call: CALL, nowMs: 90_000 }).pipe(Effect.provide(recorded.layer));
-
-      expect(yield* claimHeld).toBe(true);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, AnalyticsTestLayer))),
-  );
-
-  it.effect("releases the claim when the write fails, so a later minute retries", () =>
-    Effect.gen(function* () {
-      const failing = recorder(
-        { agentInitiationsEnabled: true, deactivated: false },
-        { record: () => Effect.die("the memory store is down") },
-      );
-      const working = recorder({ agentInitiationsEnabled: true, deactivated: false });
-
-      yield* seed;
-      yield* notesMinute({ call: CALL, nowMs: 90_000 }).pipe(Effect.provide(failing.layer));
-
-      expect(failing.records).toHaveLength(1);
-      expect(yield* claimHeld).toBe(false);
-
-      yield* notesMinute({ call: CALL, nowMs: 150_000 }).pipe(Effect.provide(working.layer));
-
-      expect(working.records).toHaveLength(1);
-      expect(yield* claimHeld).toBe(true);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, AnalyticsTestLayer))),
-  );
-
-  it.effect("releases the claim when the minute is interrupted mid write", () =>
-    Effect.gen(function* () {
-      const started = yield* Deferred.make<void>();
-      const hanging = recorder(
-        { agentInitiationsEnabled: true, deactivated: false },
-        { record: () => Deferred.succeed(started, undefined).pipe(Effect.zipRight(Effect.never)) },
-      );
-
-      yield* seed;
-
-      const fiber = yield* notesMinute({ call: CALL, nowMs: 90_000 }).pipe(
-        Effect.provide(hanging.layer),
-        Effect.fork,
-      );
-
-      yield* Deferred.await(started);
-
-      expect(yield* claimHeld).toBe(true);
-
-      yield* Fiber.interrupt(fiber);
-
-      expect(yield* claimHeld).toBe(false);
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, AnalyticsTestLayer))),
-  );
-
-  it.effect("passes a settled note on once and captures it for the speaker", () =>
-    Effect.gen(function* () {
-      const recorded = recorder({ agentInitiationsEnabled: true, deactivated: false });
-
-      yield* TestClock.setTime(NOW_MS);
-      yield* appendMoments({ callId: CALL.callId, moments: [MOMENT] });
-      yield* appendLiveSegment({ callId: CALL.callId, segment: SEGMENT });
-
-      const minute = notesMinute({ call: CALL, nowMs: 70_000 }).pipe(
-        Effect.provide(recorded.layer),
-      );
-
-      yield* minute;
-
-      expect(recorded.records).toStrictEqual([]);
-
-      const settled = notesMinute({ call: CALL, nowMs: 90_000 }).pipe(
-        Effect.provide(recorded.layer),
-      );
-
-      yield* settled;
-      yield* settled;
-
-      const events = yield* PosthogTest.pipe(
-        Effect.flatMap((posthog) => posthog.getCapturedEvents),
-      );
-      const notes = events.filter(({ event }) => event === "call_note_recorded");
-
-      expect(recorded.records).toHaveLength(1);
-      expect(notes).toHaveLength(1);
-      expect(notes[0]?.properties).toMatchObject({
-        $insert_id: "note-segment_4_note",
-        call_id: "call_note_1",
-        queued_initiation: true,
-      });
-    }).pipe(Effect.provide(Layer.mergeAll(RedisTestLayer, AnalyticsTestLayer))),
+        expect(outcomes).toStrictEqual([Option.none(), Option.none(), Option.none()]);
+        expect([deactivated, guest, unaddressed].flatMap(({ records }) => records)).toStrictEqual(
+          [],
+        );
+      }),
   );
 });

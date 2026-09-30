@@ -1194,12 +1194,12 @@ The call core in `@reintersect/effect/calls` carries the listener's side of the 
   constants (`CALL_LIVE_MOMENTS_TTL`, `CALL_LIVE_HEADLINE_TTL` and `CALL_LIVE_NUDGE_TTL` are five
   hours), `CALL_LIVE_MOMENTS_MAX` (60), `CALL_LIVE_WINDOW_MS` (two minutes) and
   `CALL_LIVE_WINDOW_MAX_ENTRIES` (400). The gestures add `callLiveAgendaKey` (`::agenda`),
-  `callLiveAgendaIndexKey` (`::agendaIndex`), `callLiveAgendaChecksKey` (`::agendaChecks`),
-  `callLiveRequestChecksKey` (`::requestChecks`), `callLiveRequestThrottleKey`
-  (`::requestThrottle`), `callLiveNoteKey({ callId, momentId })` (`::note::<momentId>`),
-  `callLiveDoItKey({ callId, echoId })` (`::doit::<echoId>`) and `callLiveDoItsKey` (`::doits`),
-  with `CALL_LIVE_GESTURE_TTL` (five hours), `CALL_LIVE_REQUEST_THROTTLE_TTL` (120 seconds) and
-  `CALL_LIVE_DO_ITS_MAX` (20).
+  `callLiveRequestThrottleKey` (`::requestThrottle`), `callLiveDoItKey({ callId, echoId })`
+  (`::doit::<echoId>`, where the echo id may be a live item id) and `callLiveDoItsKey`
+  (`::doits`), with `CALL_LIVE_GESTURE_TTL` (five hours), `CALL_LIVE_REQUEST_THROTTLE_TTL` (120
+  seconds) and `CALL_LIVE_DO_ITS_MAX` (20). The minute pass adds `callLiveTopicsKey` (`::topics`,
+  `CALL_LIVE_TOPICS_TTL`, five hours) and `callLiveMinuteBudgetKey` (`::minuteBudget`, an `INCR`
+  counter, `CALL_LIVE_MINUTE_BUDGET_TTL`, five hours) with `CALL_LIVE_MINUTE_PASSES_MAX` (240).
 - `calls/nudge.ts`: the one-per-member-per-call nudge budget shared by the worker and the backend.
   `claimNudge` sets `callLiveNudgeKey` with `setIfAbsent` and answers whether it won,
   `releaseNudge` deletes it after a failed send, and `nudgeSpent` reads it. `spendNudge({ budget,
@@ -1221,6 +1221,20 @@ The call core in `@reintersect/effect/calls` carries the listener's side of the 
   member participants, and `publishDoIt` / `shareDoIt` send a `CallDoItWire` on `call.doit` to
   them through `LiveKit.sendData`. The backend's Execute override and the worker's
   `relay-call-do-it` job both use it.
+- `calls/liveItems.ts`: live items read and sent the same way by the worker and the backend.
+  `CALL_LIVE_ITEM_SELECT` is the Prisma select; `readCallLiveItems(callId)` (every item of a call,
+  ordered by `atMs` then id) and `readCallLiveItemsById(ids)` map rows to `CallLiveItemWire`, with
+  the speaker and owner identities (`member:<memberId>` or `guest:<participantId>`) and display names
+  (`displayNameForParticipant`), the addressee's name (`userDisplayName`), and `reachesAt` from the
+  note memory's `dueAt`. `shareCallLiveItems({ call: { id, roomName }, items })` encodes each item
+  and sends it on `call.item` to `presentMemberIdentities` through `LiveKit.sendData`, doing nothing
+  when no member is present. The worker's item step (`calls/live/items.ts`, for new items and for a
+  note once its memory is linked), `/live` and the item routes use it.
+- `calls/noteInitiations.ts`: `dropNoteFromInitiations({ memoryId })` takes a retracted call note
+  out of every pending `MemberAgentInitiation` that holds it, in one transaction that locks those
+  rows with `FOR UPDATE`: the id is removed from `memoryIds`, and a `call_note` initiation left with
+  no memory is deleted, while any other trigger keeps its row. The backend's dismiss route and the
+  worker's dismissal race in `rememberNote` both call it.
 - `calls/lastCall.ts`: `findLastCall({ id, postId, startedAt })`, the newest other call on the same
   post that is `ended` with a ready summary and ended before this call started (once it has), with
   `LAST_CALL_SELECT` and `lastCallTimeZone`. The context endpoint and the worker's agenda share it.
@@ -1248,21 +1262,31 @@ the participant attribute name `CALL_AWAY_UNTIL_ATTRIBUTE` (`away_until`), and t
 `CallTranscriptSegmentWire`, `CallEchoWire` (with `CallEchoKind` `decision | commitment | pastCall |
 kept | missing | guest`, plus `memberId` and `action`, a nullable `CallEchoAction` `askToJoin`),
 `CallListenerWire` (`CallListenerState` `listening | paused | down`), `CallMomentWire` (with
-`CallMomentKind` `decision | promise | mention`) and `CallHeadlineWire` `{ text, atMs }`.
+`CallMomentKind` `agreement | promise | mention`) and `CallHeadlineWire` `{ text, atMs }`.
 `CallLiveSchema` is `{ listener, echoes, headline, moments }` for `GET /calls/:callId/live`. See
 [Calls: The room hears](/architecture/calls#the-room-hears) and
 [Calls: The absent seat](/architecture/calls#the-absent-seat).
 
 The gestures extend the same module. `CALL_AGENDA_TOPIC` (`call.agenda`) and `CALL_DO_IT_TOPIC`
 (`call.doit`) go to member identities only. `CallMomentKind` gains `note` (the addressee in
-`mentionedMemberId`) and `request`; `CallEchoKind` gains `request`; `CallEchoAction` gains `doIt`;
-and `CallEchoWire` gains a required `atMs: NullOr(Number)`, the call-timeline start of a request and
-`null` for every other kind. `CallAgendaWire` is `{ builtAt, items }` of `CallAgendaItemWire`
+`mentionedMemberId`) and `request`; `CallEchoKind` gains `request`, and relationship memory adds
+`figure` and `consistency`; `CallEchoAction` gains `doIt`; and `CallEchoWire` gains a required
+`atMs: NullOr(Number)`, the call-timeline start of a request and `null` for every other kind. `CallAgendaWire` is `{ builtAt, items }` of `CallAgendaItemWire`
 (`{ id, kind, text, sourceLabel, permalink, memberId, coveredAt, coveredQuote, coveredSeq }`, with
 `CallAgendaItemKind` `question | promise | point`), and `CallDoItWire` is `{ echoId, memberId, name,
 conversationId, task, state, summary, startedAt, finishedAt }` with `CallDoItState`
 `running | done | failed`. `CallLiveSchema` gains `agenda: NullOr(CallAgendaWire)` and
 `doIts: Array(CallDoItWire)`. See [Calls: The gestures](/architecture/calls#the-gestures).
+
+The minute pass adds `CALL_ITEM_TOPIC` (`call.item`) and `CALL_TOPICS_TOPIC` (`call.topics`), both
+to member identities only. `CallLiveItemKind` is `note | action | ask | agreement` and
+`CallLiveItemStatus` `open | dismissed`. `CallLiveItemWire` is `{ id, kind, status, text, quote,
+seq, atMs, speakerIdentity, speakerName, ownerParticipantId, ownerIdentity, ownerName,
+ownerMemberId, addresseeMemberId, addresseeName, reachesAt, createdAt }`, with nullable owner and
+addressee fields, `reachesAt` a nullable `Date` and `createdAt` a `Date` (encoded as strings on the
+wire; `CallLiveItemWireEncoded` names that side). `CallTopicsWire` is `{ revision, topics, atMs }`.
+`CallLiveSchema` gains `items: Array(CallLiveItemWire)` and `topics: NullOr(CallTopicsWire)`. See
+[Calls: Live items](/architecture/calls#live-items).
 
 `schema/callChatReaction.ts` adds `deleted` on `CallChatCustomEmoji`.
 
@@ -1272,7 +1296,10 @@ an optional `call` on `ExecuteSystemEventDataSchema`; the Zero `ExecutePostArgsS
 same field. The analytics registry adds `call_quote_posted`, `call_do_it_finished`,
 `call_note_recorded`, `call_agenda_built`, `call_agenda_item_covered` and `call_agenda_cleared`,
 `call_id` on `agent_execute_started`,
-`request` on `call_echo_shown`, and `call_note` among the initiation triggers. For relationship
+`request` on `call_echo_shown`, and `call_note` among the initiation triggers. The minute pass adds
+`call_live_item_confirmed { call_id, kind, owner_kind }` (`owner_kind` `member`, `guest` or `none`),
+`call_live_item_dismissed { call_id, kind }`, `call_live_item_reassigned { call_id, kind }`,
+`scope` (`circle` or `member`) on `call_note_recorded`, and `related` on `call_context_served`. For relationship
 memory it adds `counterpart_promise_kept { call_id, via }` (`via` `call` or `tap`),
 `counterpart_promise_overdue_notified { call_id }`, and the `counterpart_promises`,
 `counterpart_facts`, `told_counterpart` and `kept_by_call` counts on
@@ -2271,7 +2298,10 @@ Shared tagged errors live under `src/errors`. Use the two-level cause/error patt
 `errors/calls.ts` holds the call domain's HTTP errors. The absent seat adds two:
 `CallNudgeAlreadySentError { callId, memberId }` (409) when the member's nudge budget for the call
 is already spent, and `CallNudgeTargetInvalidError { callId, memberId, reason }` (400) with
-`CallNudgeTargetInvalidReason` `notMember | present`.
+`CallNudgeTargetInvalidReason` `notMember | present`. The live items add
+`CallLiveItemNotFoundError { callId, itemId }` (404) for an item outside the call and
+`CallLiveItemRefusedError { callId, itemId, reason }` (409) with `CallLiveItemRefusedReason`
+`notLive | notPresent | dismissed | notReassignable | unknownParticipant`.
 
 For service IO, define specific cause classes with `Schema.TaggedError`, union them into a cause schema, then wrap them in one exported service error. This keeps Sentry payloads structured and serializable.
 

@@ -1,0 +1,27 @@
+{
+  "description": "a tell X message for someone who is here: a note or an action owned by them both count",
+  "people": [
+    { "handle": "m1", "name": "Kim Adeyemi", "status": "here" },
+    { "handle": "m2", "name": "Ben Ortiz", "status": "here" },
+    { "handle": "m3", "name": "Ana Silva", "status": "here" },
+    { "handle": "w1", "name": "Nadia Okafor", "status": "absent" }
+  ],
+  "lines": [
+    { "seq": 90, "speaker": "m1", "text": "The changelog still lists the old export limits." },
+    {
+      "seq": 91,
+      "speaker": "m3",
+      "text": "Tell Ben he needs to update the changelog before the release goes out."
+    },
+    {
+      "seq": 92,
+      "speaker": "m1",
+      "text": "And the pricing page links to the old docs as well, but that can wait."
+    }
+  ],
+  "expected": {
+    "items": [
+      { "kind": ["note", "action"], "owner": "m2", "addressee": "m2", "keywords": ["changelog"] }
+    ]
+  }
+}

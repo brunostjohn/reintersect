@@ -1,0 +1,25 @@
+{
+  "description": "a volunteer and an assignment the assignee accepts",
+  "people": [
+    { "handle": "m1", "name": "Ana Silva", "status": "here" },
+    { "handle": "m2", "name": "Ben Ortiz", "status": "here" },
+    { "handle": "m3", "name": "Chloe Park", "status": "here" },
+    { "handle": "w1", "name": "Sam Rivera", "status": "absent" }
+  ],
+  "lines": [
+    { "seq": 44, "speaker": "m1", "text": "The Postgres upgrade needs an owner this sprint." },
+    { "seq": 45, "speaker": "m2", "text": "I can take the Postgres upgrade." },
+    {
+      "seq": 46,
+      "speaker": "m1",
+      "text": "Great. Chloe, can you handle the QA pass on the new onboarding flow?"
+    },
+    { "seq": 47, "speaker": "m3", "text": "Yep, I'll do it this week." }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "action", "owner": "m2", "keywords": ["postgres"] },
+      { "kind": "action", "owner": "m3", "keywords": ["qa", "onboarding"] }
+    ]
+  }
+}

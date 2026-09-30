@@ -1,4 +1,5 @@
-import type { CallAgendaWire } from "@reintersect/effect/schema";
+import type { CallMinuteOutput } from "@reintersect/agent-memory/prompts";
+import type { CallAgendaWire, CallTopicsWire } from "@reintersect/effect/schema";
 import type {
   ListenerCall,
   LiveMinuteOutcome,
@@ -8,14 +9,32 @@ import type {
   RoomSession,
 } from "#calls/live/types";
 import { describe, expect, it } from "@effect/vitest";
-import { CALL_AGENDA_TOPIC, CALL_AWAY_UNTIL_ATTRIBUTE } from "@reintersect/effect/schema";
+import { callLiveTopicsKey } from "@reintersect/effect/calls";
+import {
+  CALL_AGENDA_TOPIC,
+  CALL_AWAY_UNTIL_ATTRIBUTE,
+  CALL_HEADLINE_TOPIC,
+  CALL_TOPICS_TOPIC,
+} from "@reintersect/effect/schema";
+import { RedisClientService } from "@reintersect/effect/services";
 import { BRUNO_MEMBER_ID } from "@reintersect/zero/test";
-import { Deferred, Duration, Effect, Fiber, Layer, Option, Ref, Stream, TestClock } from "effect";
-import { CallTestLayer } from "#calls/callTestFixtures";
+import {
+  Deferred,
+  Duration,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Queue,
+  Ref,
+  Stream,
+  TestClock,
+} from "effect";
+import { CallTestLayer, seedCall } from "#calls/callTestFixtures";
 import { makeAwayTracker } from "#calls/live/away";
-import { CallHeadlineModel } from "#calls/live/headlineModel";
 import { CallLiveHooks, QUIET_MINUTE } from "#calls/live/hooks";
 import { runLiveMinutes } from "#calls/live/minute";
+import { CallMinuteModel } from "#calls/live/minuteModel";
 import { appendLiveSegment } from "#calls/live/window";
 
 const WALL_START_MS = 1_000_000;
@@ -78,19 +97,31 @@ const finalEndingAt = (endMs: number): LiveTranscriptSegment => ({
   transcriptVersion: 1,
 });
 
+const PASS: CallMinuteOutput = {
+  headline: "Pricing tiers",
+  topics: ["Pricing tiers"],
+  items: [],
+  covered: [],
+};
+
+interface MinuteLayerOptions {
+  readonly outcome?: LiveMinuteOutcome;
+  readonly heard?: CallMinuteOutput;
+}
+
 const minuteLayer = (
-  minutes: Deferred.Deferred<OnLiveMinuteOptions>,
+  minutes: Queue.Queue<OnLiveMinuteOptions>,
   generated: Ref.Ref<number>,
-  outcome: LiveMinuteOutcome = QUIET_MINUTE,
+  { outcome = QUIET_MINUTE, heard = PASS }: MinuteLayerOptions = {},
 ) =>
   Layer.mergeAll(
     Layer.succeed(CallLiveHooks, {
       onSegment: () => Effect.succeedNone,
-      onMinute: (options) => Deferred.succeed(minutes, options).pipe(Effect.as(outcome)),
+      onMinute: (options) => Queue.offer(minutes, options).pipe(Effect.as(outcome)),
       onGuestJoined: () => Effect.succeedNone,
     }),
-    Layer.succeed(CallHeadlineModel, {
-      generate: () => Ref.update(generated, (count) => count + 1).pipe(Effect.as("pricing tiers")),
+    Layer.succeed(CallMinuteModel, {
+      generate: () => Ref.update(generated, (count) => count + 1).pipe(Effect.as(heard)),
     }),
   ).pipe(Layer.provideMerge(CallTestLayer));
 
@@ -98,11 +129,12 @@ interface FirstMinuteOptions {
   readonly callId: string;
   readonly segments: ReadonlyArray<LiveTranscriptSegment>;
   readonly awayUntil: ReadonlyArray<readonly [string, number]>;
+  readonly nextSeq?: number;
 }
 
-const firstMinute = ({ callId, segments, awayUntil }: FirstMinuteOptions) =>
+const firstMinute = ({ callId, segments, awayUntil, nextSeq = 0 }: FirstMinuteOptions) =>
   Effect.gen(function* () {
-    const minutes = yield* Deferred.make<OnLiveMinuteOptions>();
+    const minutes = yield* Queue.unbounded<OnLiveMinuteOptions>();
     const generated = yield* Ref.make(0);
 
     return yield* Effect.gen(function* () {
@@ -128,10 +160,10 @@ const firstMinute = ({ callId, segments, awayUntil }: FirstMinuteOptions) =>
             sessionId: "session-1",
             transcriptVersion: 1,
             timelineOriginMs: 0,
-            nextSeq: 0,
+            nextSeq,
             startedAtMs: WALL_START_MS,
           },
-          circleMembers: [],
+          roster: [],
           away,
           offRecord: Effect.succeed(false),
         }),
@@ -139,12 +171,74 @@ const firstMinute = ({ callId, segments, awayUntil }: FirstMinuteOptions) =>
 
       yield* TestClock.adjust(Duration.minutes(1));
 
-      const minute = yield* Deferred.await(minutes);
+      const minute = yield* Queue.take(minutes);
 
       yield* Fiber.interrupt(fiber);
 
       return { minute, modelCalls: yield* Ref.get(generated) };
     }).pipe(Effect.provide(minuteLayer(minutes, generated)));
+  });
+
+const LISTEN = {
+  runId: "run-1",
+  sessionId: "session-1",
+  transcriptVersion: 1,
+  timelineOriginMs: 0,
+  nextSeq: 0,
+  startedAtMs: WALL_START_MS,
+};
+
+interface HeardMinuteOptions {
+  readonly callId: string;
+  readonly layer?: MinuteLayerOptions;
+  readonly storedTopics?: CallTopicsWire;
+}
+
+const heardMinute = ({ callId, layer, storedTopics }: HeardMinuteOptions) =>
+  Effect.gen(function* () {
+    const minutes = yield* Queue.unbounded<OnLiveMinuteOptions>();
+    const generated = yield* Ref.make(0);
+
+    const published: RoomPublishOptions[] = [];
+
+    return yield* Effect.gen(function* () {
+      const redis = yield* RedisClientService;
+      const away = yield* makeAwayTracker;
+
+      yield* TestClock.setTime(WALL_START_MS);
+      yield* seedCall({ callId, status: "live" });
+      yield* appendLiveSegment({
+        callId,
+        segment: { ...finalEndingAt(WALL_START_MS - 1000), participantId: `${callId}-member` },
+      });
+      yield* Option.match(Option.fromNullable(storedTopics), {
+        onNone: () => Effect.void,
+        onSome: (topics) => redis.set(callLiveTopicsKey(callId), JSON.stringify(topics)),
+      });
+
+      const fiber = yield* Effect.fork(
+        runLiveMinutes({
+          call: callFor(callId),
+          session: sessionPublishingTo((options) =>
+            Effect.sync(() => void published.push(options)),
+          ),
+          listen: LISTEN,
+          roster: [],
+          away,
+          offRecord: Effect.succeed(false),
+        }),
+      );
+      const minute = yield* Queue.take(minutes);
+
+      yield* Fiber.interrupt(fiber);
+
+      return {
+        minute,
+        published,
+        modelCalls: yield* Ref.get(generated),
+        stored: yield* redis.get(callLiveTopicsKey(callId)),
+      };
+    }).pipe(Effect.provide(minuteLayer(minutes, generated, layer)));
   });
 
 describe("runLiveMinutes", () => {
@@ -169,18 +263,20 @@ describe("runLiveMinutes", () => {
   );
 
   it.effect(
-    "asks no model for a headline when no final ended in the last minute",
+    "runs no minute pass when every final in the window was heard before it started listening",
     () =>
       Effect.gen(function* () {
-        const older = finalEndingAt(WALL_START_MS - 70_000);
+        const older = finalEndingAt(WALL_START_MS - 1000);
         const { minute, modelCalls } = yield* firstMinute({
           callId: "minute-quiet",
           segments: [older],
           awayUntil: [],
+          nextSeq: older.seq + 1,
         });
 
         expect(modelCalls).toBe(0);
         expect(minute.segments.map(({ id }) => id)).toStrictEqual([older.id]);
+        expect(minute.pass).toStrictEqual(Option.none());
       }),
     { timeout: 60_000 },
   );
@@ -189,7 +285,7 @@ describe("runLiveMinutes", () => {
     "runs the first minute as soon as it starts listening",
     () =>
       Effect.gen(function* () {
-        const minutes = yield* Deferred.make<OnLiveMinuteOptions>();
+        const minutes = yield* Queue.unbounded<OnLiveMinuteOptions>();
         const generated = yield* Ref.make(0);
 
         yield* Effect.gen(function* () {
@@ -209,12 +305,12 @@ describe("runLiveMinutes", () => {
                 nextSeq: 0,
                 startedAtMs: WALL_START_MS,
               },
-              circleMembers: [],
+              roster: [],
               away,
               offRecord: Effect.succeed(false),
             }),
           );
-          const minute = yield* Deferred.await(minutes);
+          const minute = yield* Queue.take(minutes);
 
           yield* Fiber.interrupt(fiber);
 
@@ -229,7 +325,7 @@ describe("runLiveMinutes", () => {
     () =>
       Effect.gen(function* () {
         const published: RoomPublishOptions[] = [];
-        const minutes = yield* Deferred.make<OnLiveMinuteOptions>();
+        const minutes = yield* Queue.unbounded<OnLiveMinuteOptions>();
         const generated = yield* Ref.make(0);
 
         yield* Effect.gen(function* () {
@@ -255,7 +351,7 @@ describe("runLiveMinutes", () => {
                 nextSeq: 0,
                 startedAtMs: WALL_START_MS,
               },
-              circleMembers: [],
+              roster: [],
               away,
               offRecord: Effect.succeed(true),
             }),
@@ -265,7 +361,7 @@ describe("runLiveMinutes", () => {
           yield* Fiber.interrupt(fiber);
         }).pipe(Effect.provide(minuteLayer(minutes, generated)));
 
-        expect(yield* Deferred.isDone(minutes)).toBe(false);
+        expect(yield* Queue.size(minutes)).toBe(0);
         expect(yield* Ref.get(generated)).toBe(0);
         expect(published).toStrictEqual([]);
       }),
@@ -276,7 +372,7 @@ describe("runLiveMinutes", () => {
     "shares the agenda the hook hands back with the members in the room",
     () =>
       Effect.gen(function* () {
-        const minutes = yield* Deferred.make<OnLiveMinuteOptions>();
+        const minutes = yield* Queue.unbounded<OnLiveMinuteOptions>();
         const generated = yield* Ref.make(0);
         const shared = yield* Deferred.make<RoomPublishOptions>();
 
@@ -302,7 +398,7 @@ describe("runLiveMinutes", () => {
                 nextSeq: 0,
                 startedAtMs: WALL_START_MS,
               },
-              circleMembers: [],
+              roster: [],
               away,
               offRecord: Effect.succeed(false),
             }),
@@ -315,7 +411,9 @@ describe("runLiveMinutes", () => {
           return first;
         }).pipe(
           Effect.provide(
-            minuteLayer(minutes, generated, { echoes: [], agenda: Option.some(AGENDA) }),
+            minuteLayer(minutes, generated, {
+              outcome: { echoes: [], agenda: Option.some(AGENDA), items: [] },
+            }),
           ),
         );
 
@@ -324,6 +422,122 @@ describe("runLiveMinutes", () => {
           builtAt: new Date(WALL_START_MS).toISOString(),
           items: [{ id: "question_call-last_0", coveredAt: null }],
         });
+      }),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "runs the minute pass on new speech, keeps its headline and shares its topics with members",
+    () =>
+      Effect.gen(function* () {
+        const { minute, published, modelCalls, stored } = yield* heardMinute({
+          callId: "minute-pass",
+        });
+
+        expect(modelCalls).toBe(1);
+        expect(minute.headline).toStrictEqual(Option.some("pricing tiers"));
+        expect(Option.map(minute.pass, ({ topics }) => topics)).toStrictEqual(
+          Option.some(["Pricing tiers"]),
+        );
+        expect(published).toEqual([
+          {
+            topic: CALL_HEADLINE_TOPIC,
+            payload: { text: "pricing tiers", atMs: WALL_START_MS },
+            destinationIdentities: [BRUNO_IDENTITY],
+          },
+          {
+            topic: CALL_TOPICS_TOPIC,
+            payload: { revision: 1, topics: ["Pricing tiers"], atMs: WALL_START_MS },
+            destinationIdentities: [BRUNO_IDENTITY],
+          },
+        ]);
+        expect(JSON.parse(stored ?? "null")).toStrictEqual({
+          revision: 1,
+          topics: ["Pricing tiers"],
+          atMs: WALL_START_MS,
+        });
+      }),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "moves the topics on only when the set changes and keeps the headline without a new one",
+    () =>
+      Effect.gen(function* () {
+        const same = yield* heardMinute({
+          callId: "minute-topics-same",
+          layer: { heard: { ...PASS, headline: null } },
+          storedTopics: { revision: 3, topics: ["Pricing tiers"], atMs: 5 },
+        });
+        const changed = yield* heardMinute({
+          callId: "minute-topics-changed",
+          storedTopics: { revision: 3, topics: ["Churn report"], atMs: 5 },
+        });
+
+        expect(same.minute.headline).toStrictEqual(Option.none());
+        expect(same.published).toEqual([]);
+        expect(
+          changed.published.find(({ topic }) => topic === CALL_TOPICS_TOPIC)?.payload,
+        ).toStrictEqual({ revision: 4, topics: ["Pricing tiers"], atMs: WALL_START_MS });
+      }),
+    { timeout: 60_000 },
+  );
+
+  it.effect(
+    "runs the next pass only for finals that reached the window after the last pass read it",
+    () =>
+      Effect.gen(function* () {
+        const callId = "minute-late-final";
+        const participantId = `${callId}-member`;
+        const minutes = yield* Queue.unbounded<OnLiveMinuteOptions>();
+        const generated = yield* Ref.make(0);
+
+        const passes = yield* Effect.gen(function* () {
+          const away = yield* makeAwayTracker;
+
+          yield* TestClock.setTime(WALL_START_MS);
+          yield* seedCall({ callId, status: "live" });
+          yield* appendLiveSegment({
+            callId,
+            segment: { ...finalEndingAt(WALL_START_MS - 1000), participantId },
+          });
+
+          const fiber = yield* Effect.fork(
+            runLiveMinutes({
+              call: callFor(callId),
+              session,
+              listen: LISTEN,
+              roster: [],
+              away,
+              offRecord: Effect.succeed(false),
+            }),
+          );
+          const first = yield* Queue.take(minutes);
+
+          yield* TestClock.adjust(Duration.minutes(1));
+
+          const second = yield* Queue.take(minutes);
+
+          yield* appendLiveSegment({
+            callId,
+            segment: {
+              ...finalEndingAt(WALL_START_MS + 59_500),
+              id: "segment-late",
+              seq: 2,
+              participantId,
+            },
+          });
+          yield* TestClock.adjust(Duration.minutes(1));
+
+          const third = yield* Queue.take(minutes);
+
+          yield* Fiber.interrupt(fiber);
+
+          return [first, second, third].map(({ pass }) => Option.isSome(pass));
+        }).pipe(Effect.provide(minuteLayer(minutes, generated)));
+
+        expect(passes).toStrictEqual([true, false, true]);
+        expect(yield* Ref.get(generated)).toBe(2);
       }),
     { timeout: 60_000 },
   );

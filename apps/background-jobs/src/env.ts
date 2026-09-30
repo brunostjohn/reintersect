@@ -32,7 +32,7 @@ export const env = createValidatedEnv(
     DEEPGRAM_API_KEY: Schema.String,
     AI_CALL_SUMMARY_MODEL: Schema.optional(Schema.String),
     AI_CALL_DEBRIEF_MODEL: Schema.optional(Schema.String),
-    AI_CALL_HEADLINE_MODEL: Schema.optional(Schema.String),
+    AI_CALL_MINUTE_MODEL: Schema.optional(Schema.String),
     CALL_RSVP_MAILBOX: Schema.String.pipe(
       Schema.optionalWith({ default: () => "calls@rsvp.reintersect.com" }),
     ),

@@ -231,6 +231,7 @@
         {record}
         onRecordOpened={session.trackRecordOpened}
         doIt={callDoIt.start}
+        doItItem={callDoIt.startItem}
         doItBlocked={callDoIt.blocked}
         onPoppedOut={session.trackPoppedOut}
         onCaptionsToggled={session.trackCaptionsToggled}

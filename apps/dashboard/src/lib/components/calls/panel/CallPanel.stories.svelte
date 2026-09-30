@@ -5,6 +5,7 @@
     ECHO_LIST,
     ECHO_LIST_WITH_ROOM,
   } from "$lib/components/calls/echo/echoFixtures";
+  import { STORY_ITEM_LIST } from "$lib/components/calls/panel/context/contextFixtures";
   import {
     AGENT_PARTICIPANT,
     GUEST_PARTICIPANT,
@@ -156,15 +157,75 @@
   <CallPanelPlayground tab="context" context="populated" viewer="guest" {participants} />
 </Story>
 
-<Story asChild name="Context now">
+<Story asChild name="Context this call">
+  <CallPanelPlayground
+    tab="context"
+    context="populated"
+    live={listening}
+    items={STORY_ITEM_LIST}
+    topicsRevision={1}
+    {participants}
+  />
+</Story>
+
+<Story asChild name="Context this call at the floor">
+  <CallPanelPlayground
+    tab="context"
+    context="populated"
+    live={listening}
+    items={STORY_ITEM_LIST}
+    {participants}
+    width={PANEL_FLOOR_PX}
+  />
+</Story>
+
+<Story asChild name="Context this call on a phone" globals={PHONE}>
+  <CallPanelPlayground
+    tab="context"
+    context="populated"
+    live={listening}
+    items={STORY_ITEM_LIST}
+    {participants}
+    width={320}
+    drawer
+  />
+</Story>
+
+<Story asChild name="Context related loading">
+  <CallPanelPlayground
+    tab="context"
+    context="loading"
+    live={listening}
+    items={STORY_ITEM_LIST}
+    topicsRevision={1}
+    {participants}
+  />
+</Story>
+
+<Story asChild name="Context with memory extras off">
+  <CallPanelPlayground
+    tab="context"
+    context="populated"
+    memoryExtras={false}
+    live={listening}
+    items={STORY_ITEM_LIST}
+    {participants}
+  />
+</Story>
+
+<Story asChild name="Context with memory extras off and nothing yet">
+  <CallPanelPlayground tab="context" context="populated" memoryExtras={false} {participants} />
+</Story>
+
+<Story asChild name="Context echoes">
   <CallPanelPlayground tab="context" context="populated" live={listening} {participants} />
 </Story>
 
-<Story asChild name="Context now with who's missing and a guest">
+<Story asChild name="Context echoes with who's missing and a guest">
   <CallPanelPlayground tab="context" context="populated" live={withRoom} {participants} />
 </Story>
 
-<Story asChild name="Context now empty">
+<Story asChild name="Context echoes before memory">
   <CallPanelPlayground tab="context" context="empty" live={quiet} {participants} />
 </Story>
 

@@ -2,6 +2,7 @@ import type { ComponentProps } from "svelte";
 import type {
   CallContextTabArgs,
   CallEcho,
+  CallLiveItem,
   CallNudgeOutcome,
   DoItStart,
 } from "$lib/components/calls/types";
@@ -11,7 +12,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ECHO_FIXTURES, ECHO_LIST } from "$lib/components/calls/echo/echoFixtures";
 import { STORY_AGENDA, STORY_DO_ITS } from "$lib/components/calls/stories/liveFixtures";
 import CallContextTab from "./CallContextTab.test.svelte";
-import { EMPTY_CONTEXT, STORY_CONTEXT, STORY_CONTEXT_WITHOUT_LAST_CALL } from "./contextFixtures";
+import {
+  EMPTY_CONTEXT,
+  STORY_CONTEXT,
+  STORY_CONTEXT_RELATED_ONLY,
+  STORY_CONTEXT_WITHOUT_LAST_CALL,
+  STORY_ITEM_DO_ITS,
+  STORY_ITEM_LIST,
+  STORY_ITEMS,
+  STORY_REASSIGN_TARGETS,
+  STORY_RELATED,
+  STORY_VIEWER_MEMBER_ID,
+} from "./contextFixtures";
 import { CALL_CONTEXT_PRESENCE_DEBOUNCE_MS } from "./useCallContext.svelte";
 
 const capture = vi.hoisted(() => vi.fn());
@@ -51,6 +63,24 @@ const argsFor = (
 
 const resolving = (context: CallContext) => vi.fn(() => Promise.resolve(context));
 
+const headings = (target: HTMLElement) =>
+  [...target.querySelectorAll("h3")].map((node) => node.textContent?.replace(/\s+/gu, " ").trim());
+
+const buttonNamed = (target: HTMLElement, name: string) =>
+  [...target.querySelectorAll("button")].find(
+    (node) => (node.getAttribute("aria-label") ?? node.textContent?.trim()) === name,
+  );
+
+const openBackground = (target: HTMLElement) => {
+  buttonNamed(target, "Background")?.click();
+  flushSync();
+};
+
+const itemRows = (target: HTMLElement) =>
+  [...target.querySelectorAll("ul[aria-label='Caught in this call'] > li")].map((node) =>
+    node.textContent?.replace(/\s+/gu, " ").trim(),
+  );
+
 afterEach(async () => {
   for (const dispose of mounted.splice(0)) await dispose();
   capture.mockClear();
@@ -84,7 +114,7 @@ describe("CallContextTab", () => {
       .find((node) => node.textContent?.trim() === "Try again")
       ?.click();
 
-    await vi.waitFor(() => expect(target.textContent).toContain("Settled"));
+    await vi.waitFor(() => expect(target.textContent).toContain("Background"));
     expect(source).toHaveBeenCalledTimes(2);
   });
 
@@ -99,9 +129,14 @@ describe("CallContextTab", () => {
     const { target } = render({ args: argsFor(["member-1"]), source: resolving(STORY_CONTEXT) });
 
     await vi.waitFor(() => expect(target.textContent).toContain("Last call"));
-    const headings = [...target.querySelectorAll("h3")].map((node) => node.textContent?.trim());
 
-    expect(headings).toEqual(["Settled", "Open", "Last call"]);
+    expect(headings(target)).toEqual([
+      "Related · R&D grant sign-off",
+      "Background",
+      "Settled",
+      "Open",
+      "Last call",
+    ]);
     expect(target.textContent).toContain("Checklist ships behind a flag");
     expect(target.textContent).toContain("Yours from that call");
     expect(capture).toHaveBeenCalledTimes(1);
@@ -128,6 +163,7 @@ describe("CallContextTab", () => {
     const { target } = render({ args: argsFor(["member-1"]), source: resolving(STORY_CONTEXT) });
 
     await vi.waitFor(() => expect(target.textContent).toContain("Show all 4"));
+    openBackground(target);
     const settled = () => target.querySelectorAll('ul[aria-label="What\'s settled"] > li');
 
     expect(settled()).toHaveLength(3);
@@ -144,6 +180,7 @@ describe("CallContextTab", () => {
     const { target } = render({ args: argsFor(["member-1"]), source: resolving(STORY_CONTEXT) });
 
     await vi.waitFor(() => expect(target.textContent).toContain("Last call"));
+    openBackground(target);
     const lastCall = target.querySelector<HTMLAnchorElement>(
       "a[href='/circles/launch/conversation/post-story/call/call-previous/summary']",
     );
@@ -184,7 +221,7 @@ describe("CallContextTab", () => {
     expect(source).toHaveBeenCalledTimes(2);
   });
 
-  it("stays quiet when memory extras are off", async () => {
+  it("never loads memory when memory extras are off and says there is nothing yet", async () => {
     const source = resolving(STORY_CONTEXT);
     const { target } = render({ args: argsFor(["member-1"]), enabled: false, source });
 
@@ -192,34 +229,39 @@ describe("CallContextTab", () => {
     flushSync();
 
     expect(source).not.toHaveBeenCalled();
-    expect(target.textContent?.trim()).toBe("");
+    expect(target.textContent).toContain("Nothing to bring in yet.");
+    expect(target.textContent).not.toContain("Background");
+    expect(target.querySelector("[role='status']")).toBeNull();
   });
 
-  it("lists the room's echoes under Now, newest first, above memory", async () => {
+  it("lists the room's echoes first under Related, above memory", async () => {
     const { target } = render({
       args: argsFor(["member-1"], { echoes: ECHO_LIST }),
       source: resolving(STORY_CONTEXT),
     });
 
     await vi.waitFor(() => expect(target.textContent).toContain("Last call"));
-    const headings = [...target.querySelectorAll("h3")].map((node) => node.textContent?.trim());
     const rows = [...target.querySelectorAll("ul[aria-label='Echoes'] > li")].map((node) =>
       node.textContent?.replace(/\s+/gu, " ").trim(),
     );
+    const related = target.querySelector("ul[aria-label='Related threads and memory']");
 
-    expect(headings).toEqual(["Now", "Settled", "Open", "Last call"]);
+    expect(headings(target)[0]).toBe("Related · R&D grant sign-off");
+    expect(
+      target.querySelector("ul[aria-label='Echoes']")?.compareDocumentPosition(related as Node),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(rows).toHaveLength(ECHO_LIST.length);
     expect(rows[0]).toContain(`Kept: ${ECHO_FIXTURES.kept.text}`);
     expect(rows[3]).toContain(`Settled: ${ECHO_FIXTURES.decision.text}`);
   });
 
-  it("shows Now instead of the empty copy when memory has nothing yet", async () => {
+  it("shows echoes instead of the empty copy when memory has nothing yet", async () => {
     const echoes: readonly CallEcho[] = [ECHO_FIXTURES.commitment];
     const source = resolving(EMPTY_CONTEXT);
     const { target } = render({ args: argsFor(["member-1"], { echoes }), source });
 
     await vi.waitFor(() => expect(source).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(target.textContent).toContain("Now"));
+    await vi.waitFor(() => expect(target.textContent).toContain("Related"));
     expect(target.textContent).toContain(ECHO_FIXTURES.commitment.text);
     expect(target.textContent).not.toContain("Nothing to bring in yet.");
   });
@@ -230,7 +272,7 @@ describe("CallContextTab", () => {
       source: resolving(STORY_CONTEXT),
     });
 
-    await vi.waitFor(() => expect(target.textContent).toContain("Now"));
+    await vi.waitFor(() => expect(target.textContent).toContain("Related"));
     const row = target.querySelector<HTMLAnchorElement>("ul[aria-label='Echoes'] a");
 
     row?.addEventListener("click", (event) => event.preventDefault());
@@ -435,5 +477,208 @@ describe("CallContextTab", () => {
 
     expect(target.textContent).toContain(ECHO_FIXTURES.request.text);
     expect(target.textContent).not.toContain("Do it");
+  });
+
+  it("lists what this call caught first, newest first, leaving dismissed items out", () => {
+    const { target } = render({
+      args: argsFor(["member-1"], { items: STORY_ITEM_LIST, agenda: STORY_AGENDA.open }),
+      enabled: false,
+    });
+    const rows = itemRows(target);
+
+    expect(headings(target).slice(0, 2)).toEqual(["This call", "Still open"]);
+    expect(rows).toHaveLength(6);
+    expect(rows[0]).toContain(`Agreed · ${STORY_ITEMS.agreement.text}`);
+    expect(rows[1]).toContain(`Asked: Anyone · ${STORY_ITEMS.ask.text}`);
+    expect(rows[3]).toContain(`Action: Alan Turing · ${STORY_ITEMS.theirs.text}`);
+    expect(rows[4]).toContain(`Note for Austin · from Grace Hopper ${STORY_ITEMS.note.text}`);
+    expect(rows[4]).not.toContain("Note:");
+    expect(rows[4]).toContain("Reaches Austin tomorrow at");
+    expect(target.textContent).not.toContain(STORY_ITEMS.dismissed.text);
+  });
+
+  it("shows the call clock for each item", () => {
+    const { target } = render({
+      args: argsFor(["member-1"], { items: [STORY_ITEMS.note] }),
+      enabled: false,
+    });
+
+    expect(itemRows(target)[0]).toContain("10:12");
+  });
+
+  it("offers Do it on asks, ownerless actions and the viewer's own actions only", async () => {
+    const doItItem = vi.fn((_item: CallLiveItem) => Promise.resolve<DoItStart>("failed"));
+    const { target } = render({
+      args: argsFor(["member-1"], {
+        items: [STORY_ITEMS.ask, STORY_ITEMS.mine, STORY_ITEMS.theirs, STORY_ITEMS.anyone],
+        viewerMemberId: STORY_VIEWER_MEMBER_ID,
+        doItItem,
+      }),
+      enabled: false,
+    });
+    const rows = [...target.querySelectorAll("ul[aria-label='Caught in this call'] > li")];
+    const doItIn = (row: Element | undefined) =>
+      [...(row?.querySelectorAll("button") ?? [])].find(
+        (node) => node.textContent?.trim() === "Do it",
+      );
+
+    expect(rows.map((row) => doItIn(row) !== undefined)).toEqual([true, true, false, true]);
+
+    doItIn(rows[0])?.click();
+
+    await vi.waitFor(() => expect(target.textContent).toContain("Couldn't start. Try again."));
+    expect(doItItem).toHaveBeenCalledWith(STORY_ITEMS.ask);
+  });
+
+  it("shows whose agent has an ask in place of Do it", () => {
+    const { target } = render({
+      args: argsFor(["member-1"], {
+        items: [STORY_ITEMS.ask],
+        doIts: [STORY_ITEM_DO_ITS.running],
+        doItItem: () => Promise.resolve<DoItStart>("started"),
+      }),
+      enabled: false,
+    });
+
+    expect(target.textContent).toContain("Grace's agent is on it");
+    expect(buttonNamed(target, "Do it")).toBeUndefined();
+  });
+
+  it("dismisses an item and undoes a note", () => {
+    const dismissItem = vi.fn((_itemId: string) => Promise.resolve());
+    const { target } = render({
+      args: argsFor(["member-1"], {
+        items: [STORY_ITEMS.agreement, STORY_ITEMS.note],
+        dismissItem,
+      }),
+      enabled: false,
+    });
+
+    buttonNamed(target, "Dismiss")?.click();
+    buttonNamed(target, "Undo the note")?.click();
+
+    expect(dismissItem).toHaveBeenNthCalledWith(1, STORY_ITEMS.agreement.id);
+    expect(dismissItem).toHaveBeenNthCalledWith(2, STORY_ITEMS.note.id);
+  });
+
+  it("offers a new owner only for actions", () => {
+    const { target } = render({
+      args: argsFor(["member-1"], {
+        items: [STORY_ITEMS.theirs, STORY_ITEMS.ask, STORY_ITEMS.agreement],
+        reassignTargets: STORY_REASSIGN_TARGETS,
+        reassignItem: () => Promise.resolve(),
+      }),
+      enabled: false,
+    });
+    const owners = [...target.querySelectorAll("button[aria-label='Change owner']")];
+
+    expect(owners).toHaveLength(1);
+    expect(owners[0]?.closest("li")?.textContent).toContain(STORY_ITEMS.theirs.text);
+  });
+
+  it("links related threads in a new tab and reports which kind was opened", async () => {
+    const { target } = render({
+      args: argsFor(["member-1"]),
+      source: resolving(STORY_CONTEXT_RELATED_ONLY),
+    });
+
+    await vi.waitFor(() => expect(target.textContent).toContain(STORY_RELATED[0]?.title));
+    const links = [
+      ...target.querySelectorAll<HTMLAnchorElement>(
+        "ul[aria-label='Related threads and memory'] a",
+      ),
+    ];
+
+    expect(links).toHaveLength(STORY_RELATED.length);
+    expect(links.every((link) => link.target === "_blank" && link.rel === "noopener")).toBe(true);
+    expect(target.textContent).not.toContain("Background");
+    expect(target.textContent).not.toContain("Nothing to bring in yet.");
+
+    links[1]?.addEventListener("click", (event) => event.preventDefault());
+    links[1]?.click();
+
+    expect(capture).toHaveBeenCalledWith("call_related_opened", {
+      call_id: "call-1",
+      kind: "commitment",
+    });
+    expect(capture).not.toHaveBeenCalledWith("call_context_shown", expect.anything());
+  });
+
+  it("draws a one-line placeholder only while the first lookup with topics runs", async () => {
+    const source = vi.fn(() => new Promise<CallContext>(() => undefined));
+    const withTopics = render({ args: argsFor(["member-1"], { topicsRevision: 3 }), source });
+
+    await vi.waitFor(() => expect(source).toHaveBeenCalled());
+    flushSync();
+
+    expect(withTopics.target.querySelector("[role='status']")?.getAttribute("aria-label")).toBe(
+      "Looking for related threads",
+    );
+    expect(headings(withTopics.target)).toEqual(["Related"]);
+
+    const withoutTopics = render({ args: argsFor(["member-2"]), source });
+
+    await vi.waitFor(() => expect(source).toHaveBeenCalledTimes(2));
+    flushSync();
+
+    expect(withoutTopics.target.textContent?.trim()).toBe("");
+  });
+
+  it("keeps the background folded until asked", async () => {
+    const { target } = render({ args: argsFor(["member-1"]), source: resolving(STORY_CONTEXT) });
+
+    await vi.waitFor(() => expect(target.textContent).toContain("Background"));
+    const toggle = buttonNamed(target, "Background");
+
+    const content = () => document.getElementById(toggle?.getAttribute("aria-controls") ?? "");
+
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(content()?.inert).toBe(true);
+
+    openBackground(target);
+
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(content()?.inert).toBe(false);
+  });
+
+  it("shows items instead of the empty copy when memory has nothing", async () => {
+    const source = resolving(EMPTY_CONTEXT);
+    const { target } = render({
+      args: argsFor(["member-1"], { items: [STORY_ITEMS.agreement] }),
+      source,
+    });
+
+    await vi.waitFor(() => expect(source).toHaveBeenCalledTimes(1));
+    flushSync();
+
+    expect(target.textContent).toContain(STORY_ITEMS.agreement.text);
+    expect(target.textContent).not.toContain("Nothing to bring in yet.");
+  });
+
+  it("shows an ask once, in This call, never again as a Related echo", () => {
+    const askEcho = {
+      ...ECHO_FIXTURES.request,
+      id: STORY_ITEMS.ask.id,
+      text: STORY_ITEMS.ask.text,
+    };
+    const dismissedEcho = {
+      ...ECHO_FIXTURES.request,
+      id: STORY_ITEMS.dismissed.id,
+      text: STORY_ITEMS.dismissed.text,
+    };
+    const { target } = render({
+      args: argsFor(["member-1"], {
+        items: [STORY_ITEMS.ask, STORY_ITEMS.dismissed],
+        echoes: [askEcho, dismissedEcho, ECHO_FIXTURES.decision],
+      }),
+      enabled: false,
+    });
+    const echoRows = [...target.querySelectorAll("ul[aria-label='Echoes'] > li")];
+
+    expect(itemRows(target)).toHaveLength(1);
+    expect(echoRows).toHaveLength(1);
+    expect(echoRows[0]?.textContent).toContain(ECHO_FIXTURES.decision.text);
+    expect(target.textContent?.split(STORY_ITEMS.ask.text)).toHaveLength(2);
+    expect(target.textContent).not.toContain(STORY_ITEMS.dismissed.text);
   });
 });

@@ -1,0 +1,19 @@
+{
+  "description": "an X should see this note whose message comes from the lines before it, with a lower case name",
+  "people": [
+    { "handle": "m1", "name": "Mia Clarke", "status": "here" },
+    { "handle": "m2", "name": "Nia Obi", "status": "here" },
+    { "handle": "w1", "name": "Omar Haddad", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 55,
+      "speaker": "m2",
+      "text": "The CSV export is dropping every row after ten thousand, I reproduced it twice."
+    },
+    { "seq": 56, "speaker": "m1", "text": "Oh no, that's the one enterprise uses every week." },
+    { "seq": 57, "speaker": "m1", "text": "Honestly omar should really see this, it's his area." },
+    { "seq": 58, "speaker": "m2", "text": "Yeah." }
+  ],
+  "expected": { "items": [{ "kind": "note", "addressee": "w1", "keywords": ["export", "csv"] }] }
+}

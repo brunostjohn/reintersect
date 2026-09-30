@@ -220,6 +220,7 @@ export const SNAPSHOT_TABLES: ReadonlyArray<SnapshotTable> = [
   { table: "CallChatReaction", where: `"callId" IN (${CALLS})` },
   { table: "CallListenSession", where: `"callId" IN (${CALLS})` },
   { table: "CallTranscriptSegment", where: `"callId" IN (${CALLS})` },
+  { table: "CallLiveItem", where: `"callId" IN (${CALLS})` },
   { table: "CallOffRecordPeriod", where: `"callId" IN (${CALLS})` },
   { table: "CallDebrief", where: `"callId" IN (${CALLS})` },
   { table: "CallCounterpart", where: `"teamId" IN (${TEAMS})` },

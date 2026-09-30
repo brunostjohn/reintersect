@@ -1,0 +1,55 @@
+{
+  "description": "from calls fixture 07: two vendor guests and one member each promise something",
+  "people": [
+    { "handle": "m1", "name": "Fay Chen", "status": "here" },
+    { "handle": "g1", "name": "Greg Hall", "status": "here", "guest": true },
+    { "handle": "g2", "name": "Hana Ito", "status": "here", "guest": true }
+  ],
+  "lines": [
+    {
+      "seq": 2,
+      "speaker": "g1",
+      "text": "Thanks for having us. I run the account for Lumen Metrics and Hana is our solutions engineer."
+    },
+    {
+      "seq": 3,
+      "speaker": "g1",
+      "text": "Pricing is $18 per host per month, and above 500 hosts we take 15% off."
+    },
+    {
+      "seq": 4,
+      "speaker": "m1",
+      "text": "Our main concern is that host based pricing punishes us for autoscaling."
+    },
+    {
+      "seq": 5,
+      "speaker": "g2",
+      "text": "On security, we are SOC 2 Type II certified, renewed in June, and we can share the report under NDA."
+    },
+    {
+      "seq": 6,
+      "speaker": "g2",
+      "text": "We also commit to a 99.95% uptime SLA on the ingest API."
+    },
+    {
+      "seq": 7,
+      "speaker": "g1",
+      "text": "On pricing, I will send you a revised quote with the volume discount by Monday."
+    },
+    { "seq": 8, "speaker": "g2", "text": "And I'll send the SOC 2 report once the NDA is signed." },
+    {
+      "seq": 9,
+      "speaker": "m1",
+      "text": "Great. I'll run our internal security review of the SOC 2 report by October 10th."
+    },
+    { "seq": 10, "speaker": "g1", "text": "Does that timeline work for a decision this quarter?" },
+    { "seq": 11, "speaker": "m1", "text": "It should, if the quote lands in budget." }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "action", "owner": "g1", "keywords": ["quote"] },
+      { "kind": "action", "owner": "g2", "keywords": ["nda", "soc 2 report"] },
+      { "kind": "action", "owner": "m1", "keywords": ["security review"] }
+    ]
+  }
+}

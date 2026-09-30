@@ -1,17 +1,35 @@
-import type { CallMoment } from "$lib/components/calls/types";
+import type { CallLiveItem } from "$lib/components/calls/types";
 import { describe, expect, it } from "vitest";
 import { catchUpFor } from "./catchUp";
 
 const SELF = "member-self";
 
-const moment = (overrides: Partial<CallMoment> & Pick<CallMoment, "id" | "atMs">): CallMoment => ({
+const item = (
+  overrides: Partial<CallLiveItem> & Pick<CallLiveItem, "id" | "atMs">,
+): CallLiveItem => ({
   kind: "agreement",
-  seq: 1,
-  participantIdentity: "member:m2",
-  name: "Fabia",
+  status: "open",
   text: `Line ${overrides.id}`,
-  mentionedMemberId: null,
+  quote: `Quote ${overrides.id}`,
+  seq: 1,
+  speakerIdentity: "member:m2",
+  speakerName: "Fabia",
+  ownerParticipantId: null,
+  ownerIdentity: null,
+  ownerName: null,
+  ownerMemberId: null,
+  addresseeMemberId: null,
+  addresseeName: null,
+  reachesAt: null,
+  createdAt: 0,
   ...overrides,
+});
+
+const owned = (memberId: string, name: string) => ({
+  ownerParticipantId: `participant-${memberId}`,
+  ownerIdentity: `member:${memberId}`,
+  ownerName: name,
+  ownerMemberId: memberId,
 });
 
 const base = {
@@ -22,113 +40,137 @@ const base = {
   listenerStates: ["listening"] as const,
 };
 
-const ids = (moments: readonly CallMoment[]) =>
-  catchUpFor({ ...base, moments }).lines.map(({ id }) => id);
+const ids = (items: readonly CallLiveItem[]) =>
+  catchUpFor({ ...base, items }).lines.map(({ id }) => id);
 
 describe("catchUpFor", () => {
-  it("keeps only the moments inside the interval", () => {
+  it("keeps only the items inside the interval", () => {
     expect(
       ids([
-        moment({ id: "before", atMs: 999 }),
-        moment({ id: "start", atMs: 1000 }),
-        moment({ id: "end", atMs: 10_000 }),
-        moment({ id: "after", atMs: 10_001 }),
+        item({ id: "before", atMs: 999 }),
+        item({ id: "start", atMs: 1000 }),
+        item({ id: "end", atMs: 10_000 }),
+        item({ id: "after", atMs: 10_001 }),
       ]),
     ).toEqual(["end", "start"]);
   });
 
-  it("puts the viewer's mentions first, then agreements, then promises, newest first in each", () => {
+  it("leads with a note for the viewer, then their own items, then the rest, newest first", () => {
     expect(
       ids([
-        moment({ id: "promise-old", kind: "promise", atMs: 2000 }),
-        moment({ id: "agreement-old", atMs: 3000 }),
-        moment({ id: "mine-old", kind: "mention", mentionedMemberId: SELF, atMs: 4000 }),
-        moment({ id: "promise-new", kind: "promise", atMs: 5000 }),
-        moment({ id: "agreement-new", atMs: 6000 }),
-        moment({ id: "mine-new", kind: "mention", mentionedMemberId: SELF, atMs: 7000 }),
+        item({ id: "ask", kind: "ask", atMs: 9000 }),
+        item({ id: "theirs", kind: "action", atMs: 8000, ...owned("member-2", "Bruno") }),
+        item({ id: "yours-old", kind: "action", atMs: 3000, ...owned(SELF, "Ada") }),
+        item({ id: "yours-new", kind: "ask", atMs: 7000, ...owned(SELF, "Ada") }),
+        item({ id: "note", kind: "note", addresseeMemberId: SELF, atMs: 2000 }),
+        item({ id: "agreement", atMs: 6000 }),
       ]),
-    ).toEqual(["mine-new", "mine-old", "agreement-new", "agreement-old", "promise-new"]);
+    ).toEqual(["note", "yours-new", "yours-old", "ask", "theirs"]);
   });
 
-  it("leaves out mentions of other people and duplicate moments", () => {
+  it("marks a note for the viewer and the viewer's own items as theirs", () => {
     const result = catchUpFor({
       ...base,
-      moments: [
-        moment({ id: "other", kind: "mention", mentionedMemberId: "member-2", atMs: 2000 }),
-        moment({ id: "mine", kind: "mention", mentionedMemberId: SELF, atMs: 3000 }),
-        moment({ id: "mine", kind: "mention", mentionedMemberId: SELF, atMs: 3000 }),
+      items: [
+        item({
+          id: "note",
+          kind: "note",
+          addresseeMemberId: SELF,
+          addresseeName: "Ada",
+          speakerName: "Sam",
+          text: "Finance wants the annual numbers by Friday",
+          atMs: 3000,
+          seq: 7,
+        }),
+        item({ id: "yours", kind: "action", atMs: 2500, ...owned(SELF, "Ada") }),
+        item({ id: "agreement", atMs: 2000 }),
       ],
     });
 
     expect(result.lines).toEqual([
       {
-        id: "mine",
-        kind: "mention",
-        text: "Line mine",
-        name: "Fabia",
+        id: "note",
+        kind: "note",
+        text: "Finance wants the annual numbers by Friday",
+        name: "Sam",
         atMs: 3000,
+        seq: 7,
+        mine: true,
+      },
+      {
+        id: "yours",
+        kind: "action",
+        text: "Line yours",
+        name: "Ada",
+        atMs: 2500,
         seq: 1,
         mine: true,
+      },
+      {
+        id: "agreement",
+        kind: "agreement",
+        text: "Line agreement",
+        name: "Fabia",
+        atMs: 2000,
+        seq: 1,
+        mine: false,
       },
     ]);
   });
 
-  it("leads with a note for the viewer, then their mentions, and puts requests last", () => {
-    expect(
-      ids([
-        moment({ id: "request", kind: "request", atMs: 9000 }),
-        moment({ id: "promise", kind: "promise", atMs: 8000 }),
-        moment({ id: "mention", kind: "mention", mentionedMemberId: SELF, atMs: 7000 }),
-        moment({ id: "note", kind: "note", mentionedMemberId: SELF, atMs: 2000 }),
-        moment({ id: "agreement", atMs: 6000 }),
-      ]),
-    ).toEqual(["note", "mention", "agreement", "promise", "request"]);
-  });
-
-  it("leaves out a note for someone else", () => {
-    const result = catchUpFor({
+  it("names the owner of an action or ask, and the speaker otherwise", () => {
+    const { lines } = catchUpFor({
       ...base,
-      moments: [moment({ id: "note", kind: "note", mentionedMemberId: "member-2", atMs: 2000 })],
+      items: [
+        item({ id: "owned", kind: "action", atMs: 4000, ...owned("member-2", "Bruno") }),
+        item({ id: "open-ask", kind: "ask", atMs: 3000, speakerName: "Grace" }),
+      ],
     });
 
-    expect(result.lines).toEqual([]);
+    expect(lines.map(({ name }) => name)).toEqual(["Bruno", "Grace"]);
+  });
+
+  it("leaves out a note for someone else, dismissed items and duplicates", () => {
+    expect(
+      ids([
+        item({ id: "other-note", kind: "note", addresseeMemberId: "member-2", atMs: 2000 }),
+        item({ id: "dismissed", atMs: 3000, status: "dismissed" }),
+        item({ id: "kept", atMs: 4000 }),
+        item({ id: "kept", atMs: 4000 }),
+      ]),
+    ).toEqual(["kept"]);
   });
 
   it("shows a line said twice once, keeping the newest", () => {
     const result = catchUpFor({
       ...base,
-      moments: [
-        moment({ id: "first", atMs: 2000, text: "So we agree, annual ships first." }),
-        moment({ id: "again", atMs: 5000, text: "so we agree annual ships first" }),
-        moment({
-          id: "promise",
-          kind: "promise",
-          atMs: 3000,
-          text: "So we agree, annual ships first.",
-        }),
+      items: [
+        item({ id: "first", atMs: 2000, text: "Annual ships first." }),
+        item({ id: "again", atMs: 5000, text: "annual ships first" }),
+        item({ id: "action", kind: "action", atMs: 3000, text: "Annual ships first." }),
       ],
     });
 
-    expect(result.lines.map(({ id }) => id)).toEqual(["again", "promise"]);
+    expect(result.lines.map(({ id }) => id)).toEqual(["again", "action"]);
   });
 
   it("caps the lines at five", () => {
-    const moments = Array.from({ length: 8 }, (_, index) =>
-      moment({ id: `d${index}`, atMs: 2000 + index }),
+    const items = Array.from({ length: 8 }, (_, index) =>
+      item({ id: `d${index}`, atMs: 2000 + index }),
     );
 
-    expect(ids(moments)).toEqual(["d7", "d6", "d5", "d4", "d3"]);
+    expect(ids(items)).toEqual(["d7", "d6", "d5", "d4", "d3"]);
   });
 
   it("passes the headline through", () => {
     const headline = { text: "on the pricing page now", atMs: 9000 };
 
-    expect(catchUpFor({ ...base, headline, moments: [] }).headline).toBe(headline);
+    expect(catchUpFor({ ...base, headline, items: [] }).headline).toBe(headline);
   });
 
   it("marks the interval unheard only when the listener was down the whole time", () => {
     const listened = (listenerStates: readonly ("listening" | "paused" | "down")[]) =>
-      catchUpFor({ ...base, moments: [], listenerStates }).listened;
+      catchUpFor({ ...base, items: [], listenerStates }).listened;
 
     expect(listened(["down"])).toBe(false);
     expect(listened([])).toBe(false);

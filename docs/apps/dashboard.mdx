@@ -1817,12 +1817,13 @@ The doorway (`preview/Doorway.svelte`) is a three-row grid: the header, the room
 | `call_lobby_waited` | A guest who waited in the lobby is admitted, sees the call end, or leaves the page (`wait_seconds`, `outcome`) |
 | `call_rewind_opened` | Once per Rewind hold, from `callSession.trackRewindOpened` (`viewer`: `member` or `guest`) |
 | `call_captions_toggled` | Each captions toggle (CC pill, `C` key or phone sheet), from `callSession.trackCaptionsToggled` (`on`, `viewer`: `member` or `guest`) |
-| `call_echo_opened` | A member opens an echo from the stage line or a Now row (`kind`: `decision`, `commitment`, `pastCall`, `kept`, `missing`, `guest`, `request`) |
+| `call_echo_opened` | A member opens an echo from the stage line or a Related row (`kind`: `decision`, `commitment`, `pastCall`, `kept`, `missing`, `guest`, `request`) |
+| `call_related_opened` | A member opens a related row in the Context tab (`kind`: `decision`, `commitment`, `conversation`, `reply`, `call`) |
 | `call_stepped_out` | A member steps out, from `CallAway.stepOut` through `callSession` (`minutes`, rounded) |
 | `call_returned` | A member who stepped out comes back (`away_seconds`) |
 | `call_catch_up_shown` | A catch-up card appears: on the doorway once its data loads, on the stage when a return produces one (`surface`: `doorway` or `stage`, `line_count`) |
-| `call_catch_up_opened` | A member expands a catch-up line (`kind`: `agreement`, `promise`, `mention`, `note` or `request`) |
-| `call_nudge_requested` | A member taps "Ask them to join" on the stage line or a Now row; the send itself is the worker's `call_nudge_sent` |
+| `call_catch_up_opened` | A member expands a catch-up line (`kind` of the live item: `note`, `action`, `ask` or `agreement`) |
+| `call_nudge_requested` | A member taps "Ask them to join" on the stage line or a Related row; the send itself is the worker's `call_nudge_sent` |
 | `call_popped_out` | A member in a call clicked an in-app sidebar link, it opened in a new tab and the call kept running, from `callSession.trackPoppedOut` once the floating window settles (`via: "sidebar"`, `picture_in_picture`: `document`, `video` or `none`) |
 | `call_debrief_viewed` | The member recap's debrief layer had something to show, once per recap view (`MemberRecapDocument`) |
 | `call_debrief_source_opened` | A member opened a debrief cite: a time chip (`kind: "transcript"`) or a memory source (`call`, `conversation`, `decision` or `connector`) |
@@ -1831,7 +1832,7 @@ The doorway (`preview/Doorway.svelte`) is a three-row grid: the header, the room
 | `call_recap_panel_opened` | The member recap's transcript and chat panel went from closed to open (`view`: `transcript` or `chat`; `via`: `button` for the menu, links or tabs, `timestamp` for a summary time chip, `permalink` for a `?segment=`, `?message=` or `?pane=` link; `surface: "member"`), from `MemberRecap` |
 | `call_recap_filtered` | A member picked a summary category chip other than All (`kind`, the chip's slug; `surface: "member"`), from `MemberRecap`'s `onViewChange`. The share page has no analytics pipeline, so the guest and share surfaces are not captured yet |
 | `call_record_opened` | The On the record card opens, from `callSession.trackRecordOpened` (`via`: `key` for `Q`, `menu` for the phone More sheet); the post itself is the server's `call_quote_posted` |
-| `post_execute_submitted` | A member taps Do it and the server accepts the Execute run (`source: "call_request"`, `call_id`, `skipped_dialog: true`); a refused tap captures nothing, and the run start is the server's `agent_execute_started` |
+| `post_execute_submitted` | A member taps Do it and the server accepts the Execute run (`source` `call_request` on an echo or `call_item` on a This call row, `call_id`, `skipped_dialog: true`); a refused tap captures nothing, and the run start is the server's `agent_execute_started` |
 
 ### The room hears
 
@@ -1884,23 +1885,34 @@ While a call is live the worker's listener joins the room and transcribes it
   150 ms; hover, focus or an open quote card holds it, with a 2 s grace after release. The line is
   wrapped in `ContextQuoteCard`, which reveals the quote and the source link (`calls/echo/echoSource.ts`
   labels it "Open in transcript" for a call link and "Open the conversation" otherwise). Only a single new live arrival reaches the stage: the first
-  batch a presenter sees and any batch of several (a late join's `/live` list) go only to Now.
-- **Now.** `CallContextTab` takes `CallContextTabArgs` `{ memberIds, echoes,
-  agenda, doIts?, nudge?, doIt?, doItBlocked? }` from `CallPanel` (`CallStage` fills
-  `agenda`, `doIts`, `doIt` and `doItBlocked` from the room, so a Now row's Do it shows the same
-  disabled no-model state as the stage's). The listener state never reaches the tab. It shows Still open (see
-  [The gestures](#the-gestures)), then `panel/context/ContextNow.svelte`, a "Now" `ContextSection`
-  of `ContextEchoRow`s newest first, then the context sections below. Every Context section and
-  sub-group heading comes from `ContextSection` and `CONTEXT_HEADING` (`panel/context/contextStyles.ts`),
-  not the recap's `RecapSection`, and every row puts its glyph in a one-line `CONTEXT_GLYPH` slot so
-  it centres on the first line. A Now row's text is a stretched link, its meta sits on its own line,
+  batch a presenter sees and any batch of several (a late join's `/live` list) go only to the
+  Context tab.
+- **Context tab.** `CallContextTab` takes `CallContextTabArgs` `{ memberIds, echoes, agenda,
+  doIts?, nudge?, doIt?, doItBlocked?, items?, topicsRevision?, viewerMemberId?, reassignTargets?,
+  dismissItem?, reassignItem?, doItItem? }` from `CallPanel`. `CallStage` fills the live part through
+  `stageContextArgs` (`stage/stageContext.ts`): the room's agenda, Do it list, items and topics
+  revision, the viewer's member id from the local identity, the reassign targets
+  (`reassignTargetsOf`: every participant who is not the listener), the room's `dismissItem` and
+  `reassignItem`, and `doIt`, `doItItem` and `doItBlocked`, so a row's Do it shows the same disabled
+  no-model state as the stage's. The listener state never reaches the tab. It renders, in order,
+  `ContextThisCall` (see [The gestures](#the-gestures)), Still open, `ContextRelated` and
+  `ContextBackground` (see [Context tab and person card](#context-tab-and-person-card)). Related
+  opens with `panel/context/ContextNow.svelte`, an unheaded list of `ContextEchoRow`s newest
+  first, minus echoes whose id is also a live item (`echoesBesideItems`), then the related rows.
+  Every Context section and sub-group heading comes from `ContextSection` and `CONTEXT_HEADING`
+  (`panel/context/contextStyles.ts`), not the recap's `RecapSection`; a section with nothing to show
+  renders nothing, and every row puts its glyph in a one-line `CONTEXT_GLYPH` slot so
+  it centres on the first line. An echo row's text is a stretched link, its meta sits on its own line,
   and its action renders `AskToJoinButton` or `DoItButton` with `variant="inline"` (a quiet
   `h-6` button, statuses as plain text; `calls/echo/echoAction.ts` holds both variants' classes) on
   a line of its own. `ContextQuoteCard` takes a `side` (`"top"` or `"bottom"`, default `"bottom"`):
-  a Now row with an action opens its card above the text so the card never covers the action, and
-  hosts near the bottom of the screen pass `"top"`. With echoes or a Still open list present an otherwise empty context shows them
-  instead of "Nothing to bring in yet.". `CallStage` counts echoes that arrived while the Context
-  tab was closed and `CallPanel` shows the count on the Context trigger from a 376 px panel width.
+  a row with an action opens its card above the text so the card never covers the action, and
+  hosts near the bottom of the screen pass `"top"`. With items, echoes or a Still open list present
+  an otherwise empty context shows them instead of "Nothing to bring in yet.". `CallStage` remembers
+  the echo and item ids seen while the Context tab was open (`seenInContext`) and counts the echoes
+  and open items that arrived since, each id once, so an ask and its request echo count as one
+  (`unseenInContext`); `CallPanel` shows the count on the Context
+  trigger from a 376 px panel width.
 
 ### Keeping the call from the sidebar
 
@@ -1998,13 +2010,14 @@ every viewer sees.
   (`IsPhone`) `CatchUpBody`'s `collapsed` keeps it to three rows: every line when there are three or
   fewer, otherwise the first two and a "See N more" row that opens a drawer with the headline and
   every line in full (no clamp, no expand toggle), so one line is never hidden behind a tap.
-- **Catch-up lines.** `catchUpFor` (`room/catchUp.ts`) keeps notes and mentions only when they are
-  addressed to the viewer (`mentionedMemberId`), drops a line whose kind and normalised text repeat a
-  newer one, and orders the rest by group (a note for the viewer, "Note for you", then mentions of
-  the viewer, agreements, promises and requests), newest first inside each group, at most five.
+- **Catch-up lines.** `catchUpFor` (`room/catchUp.ts`) reads the room's open live items (the
+  doorway passes `/live`'s `items` through `doorwayCatchUp`), keeps a note only when it is addressed
+  to the viewer (`addresseeMemberId`), drops a line whose kind and normalised text repeat a newer
+  one, and orders the rest by group (a note for the viewer, "Note for you", then the actions and
+  asks the viewer owns, then everything else), newest first inside each group, at most five.
   `CatchUpBody` shows the headline (first letter capitalised) and those lines, each a button with the
-  kind glyph (`catchUpGlyph`: handshake for Agreed, clock, at-sign, notebook-pen for a note, list-plus for a
-  request), the speaker in
+  kind glyph (`catchUpGlyph`: notebook-pen "Note for you", circle-arrow-right "To do", list-plus "Asked",
+  handshake "Agreed"), the name (the owner of an action or ask, else the speaker) in
   medium weight, the words clamped to two lines until expanded, and the call timestamp. Expanding a
   line calls `onOpen`, which captures `call_catch_up_opened`. With neither it reads "Nothing you
   missed." or, when the listener was down the whole time, "The room wasn't listening while you were
@@ -2015,7 +2028,7 @@ every viewer sees.
   minutes) old against the card's live clock. The span is `aria-live="polite"`.
 - **Ask to join.** `calls/echo/AskToJoinButton.svelte` renders for a `missing` echo (one with
   `action: "askToJoin"` and a `memberId`) as the stage line's action segment (see Echo line) and, as
-  the `inline` variant, on its own line in its Now row. It is neutral, never violet. States
+  the `inline` variant, on its own line in its Related row. It is neutral, never violet. States
   (`echo/askToJoin.ts`): idle and pending read "Ask them to join" (pending adds `CallSpinner` and
   disables it), `sent` becomes a muted "Asked" with a check, `already` a muted "Already asked", and
   `failed` reads "Couldn't ask. Try again." and stays tappable. The tap captures
@@ -2032,7 +2045,16 @@ quote dropped in chat.
   `toCallDoIt`). `CallLiveStore` keeps `agenda` through `newerAgenda` (`room/liveAgenda.ts`: a newer
   `builtAt` wins, and for the same build an item never loses a tick it already has) and `doIts`
   through `mergeDoIts` (`room/liveDoIts.ts`: one entry per `echoId`, the later settled state wins,
-  ordered by `startedAt`), from the room and from `loadLive()`. `CallRoom` exposes both.
+  ordered by `startedAt`), from the room and from `loadLive()`. `CallRoom` exposes both. It also
+  decodes `call.item` and `call.topics` (`decodeItemPayload`, `decodeTopicsPayload`, dates as epoch
+  milliseconds through `toCallLiveItem` and `toCallTopics`): `items` upserts by id, ordered by `atMs`
+  then id (`upsertItem` in `room/liveItems.ts`), `loadLive()` adds only unknown items
+  (`mergeLoadedItems`), `topics` keeps the higher revision (`newerTopics`), and leaving the room
+  forgets both. `CallRoom` exposes `items`, `topics`, `dismissItem(itemId)` and
+  `reassignItem(itemId, identity)`. Both actions are optimistic in `CallLiveStore`: the row flips at
+  once, the member API calls `POST /calls/:callId/items/:itemId/dismiss` or `/reassign`, and a
+  failure restores the row, unless a relay changed it meanwhile, with a toast ("Couldn't remove it.
+  Try again." or "Couldn't change the owner. Try again.").
 - **On the record.** `CallStage` calls `provideOnTheRecord` (`stage/live/onTheRecord.svelte.ts`)
   with the room's transcript, `room.sendChat` for chat and the `RecordTarget` that
   `MemberCallView` builds (`callId`, `postId`, `timelineOriginMs` and a `postToConversation` action
@@ -2063,35 +2085,52 @@ quote dropped in chat.
   (or its stale-quote line) in the chat list. While posting, `Esc`, `Q` and the close button are
   ignored, so the result always lands on the card. Opening the card captures
   `call_record_opened`.
-- **Noted pill.** `CallStage` calls `provideTileNotes(() => room)` (`stage/live/tileNotes.svelte.ts`).
+- **Hint pill.** `CallStage` calls `provideTileNotes(() => room)` (`stage/live/tileNotes.svelte.ts`).
   When a new `note` moment arrives that was said after this client mounted and within the last
   15 s (`TILE_NOTE_FRESH_MS`, comparing `timelineOriginMs` plus the moment's `atMs` with the wall
   clock), so notes from the `/live` seed or the connect replay never flash, the speaker's tile shows a pill for 2.4 s
-  (`TILE_NOTE_MS`): a notebook-pen glyph and "Noted for Fabia", the addressee read back from the
-  moment's text (`noteAddressee`), or "Noted" when no capitalised name follows the phrase.
-  `ParticipantTile` reads it through `useTileNote(identity)`, hides it while the tile shows the away
-  pill, and keeps only the glyph on strip tiles. The worker drops a note for someone present, so the
-  pill never shows for a note that will not be kept.
+  (`TILE_NOTE_MS`): a notebook-pen glyph and "Heard a note for Austin" (`tileNoteLabel`), the
+  addressee read back from the moment's text without regard to case, skipping words such as "me",
+  "everyone" or "that" (`noteAddressee`, `NOT_A_NAME`) and capitalised, or "Heard a note" when no
+  name follows the phrase. `ParticipantTile` reads it through `useTileNote(identity)`, hides it while
+  the tile shows the away pill, and keeps only the glyph on strip tiles. The worker drops a hint for
+  someone present, and the minute pass decides whether a note is kept.
+- **This call.** `panel/context/ContextThisCall.svelte` heads the Context tab once the call has an
+  open item: `openItems` (`panel/context/itemModel.ts`), newest first, each a
+  `ContextItemRow.svelte` in a `createRowMotion` list, a row that arrives after mount scaling in with
+  a ring over 1.2 s. A row shows the kind glyph (`itemGlyph`: notebook-pen note, circle-arrow-right
+  action, list-plus ask, handshake agreement, each tinted by `ITEM_TINT`), the lead (`itemLead`:
+  "Note for Austin · from Bruno", "Note from Bruno", "Agreed", or the owner, else "Anyone"), the
+  text inside a `ContextQuoteCard` with the spoken line, the call timestamp and, for a note with a
+  memory, "Reaches Austin tomorrow at 08:00" (`reachesLabel`: today, tomorrow, a weekday within six
+  days, else a date). `canDoItem` offers `DoItButton` (inline) on an ask, an ownerless action and an
+  action the viewer owns, starting `doItItem`. An action with reassign targets gets a "Change owner"
+  menu ("Give it to", the current owner checked); every row gets a dismiss control, "Undo the note"
+  with an undo glyph on a note and "Dismiss" otherwise, shown on hover or focus except on notes and
+  on touch screens. The room's handlers never reject, because `CallLiveStore` rolls back and toasts
+  itself (see Room state above); the row only disables its controls while a handler runs.
 - **Do it.** `MemberCallView` creates `useCallDoIt({ callId, postId, teamId, doIts })`
-  (`echo/useCallDoIt.svelte.ts`) and passes `start` as `doIt` and `blocked` as `doItBlocked` to
-  `CallStage`. `blocked` is true while `useModelProviderGate` blocks or the member's saved agent
+  (`echo/useCallDoIt.svelte.ts`) and passes `start` as `doIt`, `startItem` as `doItItem` and
+  `blocked` as `doItBlocked` to `CallStage`. `blocked` is true while `useModelProviderGate` blocks or the member's saved agent
   model (`DefaultAgentModelStore`) is empty. `start(echo)` runs `mutators.ai.executePost` with the
   echo's text as a one-paragraph `note` (`doItNote`) and
   `call: { callId, echoId, fromMs, toMs }`, where `toMs` is the echo's `atMs` plus 10 s and `fromMs`
-  two minutes earlier, floored at 0 (`doItWindow` in `echo/doIt.ts`). `noModel` returns before any
-  write, and a tap while the saved model is still loading returns `failed`, which can be retried. A
-  server acceptance is `started` and captures `post_execute_submitted`. The mutator wrapper rethrows
+  two minutes earlier, floored at 0 (`doItWindow` in `echo/doIt.ts`). `startItem(item)` does the
+  same for a live item, with the item's id in `echoId`, its text and `atMs`. `noModel` returns
+  before any write, and a tap while the saved model is still loading returns `failed`, which can be retried. A
+  server acceptance is `started` and captures `post_execute_submitted` (`source` `call_request`
+  from an echo, `call_item` from an item). The mutator wrapper rethrows
   every server refusal as a generic `Effect Error`, so the client cannot read the refusal's message;
   a refusal instead waits up to 3 s (`DO_IT_RELAY_WAIT`, `refusedDoItStart`) for a `call.doit` relay
-  for that echo in `doIts`, and reads `taken` when one appears and `failed` otherwise. On `started` it opens the
+  for that id in `doIts`, and reads `taken` when one appears and `failed` otherwise. On `started` it opens the
   conversation's agent runs box (`openAgentRunsFor`), `CallStage`'s `startDoIt` opens the panel on
-  the Context tab when the member has one, where the Now row shows whose agent is on it, and members
+  the Context tab when the member has one, where the row shows whose agent is on it, and members
   also follow the run through its system line in the call chat (below). `echo/DoItButton.svelte`
   renders for a `request` echo (`action: "doIt"`) as the stage line's action segment and, as the
-  `inline` variant, on its own line in its Now row. A
-  request echo shows who asked ("Bruno asked", its `sourceLabel`) in place of the date, on the stage
-  line and in Now. Its
-  phase (`doItPhase`) comes from the relayed `CallDoIt` for that echo when there is one, else from
+  `inline` variant, on its own line in a Related echo row or a This call row (`itemDoItEcho` adapts
+  the item). A request echo shows who asked ("Bruno asked", its `sourceLabel`) in place of the date,
+  on the stage line and in Related; its `ask` item shares the id, so the tab shows it once, in This
+  call. Its phase (`doItPhase`) comes from the relayed `CallDoIt` for that id when there is one, else from
   the tap: "Do it" (idle and pending, pending adds `CallSpinner` and disables it), "Couldn't start.
   Try again." (tappable), "Someone's agent is already on it", then "Bruno's agent is on it", "is
   done" or "couldn't finish" with the viewer's agent noun. Past the tap it stops being a button:
@@ -2106,8 +2145,8 @@ quote dropped in chat.
   `leading-snug` text and the 16px glyph sits in a one-line-tall (`h-[1lh]`) slot in the avatar
   column, so it stays centred on the first line however far the text wraps. These lines are never
   chat messages, so guests, the recap and the summary never see them.
-- **Still open.** `panel/context/ContextStillOpen.svelte` sits at the top of the Context tab and
-  renders nothing until the agenda has items (`hasAgenda`). Open items come first; covered items
+- **Still open.** `panel/context/ContextStillOpen.svelte` sits under This call in the Context tab
+  and renders nothing until the agenda has items (`hasAgenda`). Open items come first; covered items
   move under a "Covered" subheading, newest cover first (`agendaSections` in `agendaModel.ts`).
   `ContextAgendaRow` shows an empty ring for an open item and `TickBloom` for a covered one, the
   text clamped to two lines, the covering words as a quote, and the source label ("Last call ·
@@ -2195,34 +2234,51 @@ The architecture is on
 ### Context tab and person card
 
 Both are for members only. The person card lives behind `memoryExtras`; the Context tab shows with
-`memoryExtras` or `callsLive`, and its memory sections load only with `memoryExtras`.
+`memoryExtras` or `callsLive`. This call and the echoes need `callsLive`; the related rows and
+Background load only with `memoryExtras` (the tab's `enabled`), and with it off those parts stay
+empty instead of loading.
 
 `MemberCallView` passes a `context` snippet to `CallStage` only while `useMemoryExtrasFeature` or
 `useCallsLiveFeature` is on, and `CallPanel` shows a Context tab between Chat and People only for a member viewer
 with that snippet. `Mod+Shift+X` opens the panel on it (`call_panel_opened` with `tab: "context"`).
-The tab renders only while it is active and receives `CallContextTabArgs`: the member ids present
-in the room from the live roster, the call's echoes and the Still open agenda. `panel/context/CallContextTab.svelte` reads `GET /calls/:callId/context` through
-`useCallContext` (`createMemberCallApi(...).context()`), a TanStack query keyed on the call and the
-sorted present member ids, debounced 1.5 s (`CALL_CONTEXT_PRESENCE_DEBOUNCE_MS`), with the previous
-data kept while a new key loads, a 30 s stale time and no retry. States: nothing while loading;
-"Couldn't load the context. Try again." with a Try again button on error; "Nothing to bring in
-yet." when every part is empty; otherwise up to three `RecapSection`s:
+The tab renders only while it is active and receives `CallContextTabArgs` (see
+[The room hears](#the-room-hears)). `panel/context/CallContextTab.svelte` reads
+`GET /calls/:callId/context` through `useCallContext` (`createMemberCallApi(...).context()`), a
+TanStack query keyed on the call, the sorted present member ids, debounced 1.5 s
+(`CALL_CONTEXT_PRESENCE_DEBOUNCE_MS`), and the topics revision, with the previous data kept while a
+new key loads, a 30 s stale time, a refetch on every mount, no retry, and
+`meta: UNPERSISTED_QUERY_META` so it never enters the persisted cache. A new topics revision from
+`call.topics` refetches it quietly. The tab renders, in order:
 
-- **Settled**: what memory holds as current, under the list label "What's settled" (a published
-  Decision as the composer's `SettledDecisionRow` with its gavel, a settled memory from a call as
-  `ContextCallDecisionRow` with a phone glyph, "Settled on a call" to screen readers, and the date) and "People who know" owner rows linking
-  to the person, three of each with a "Show all N" toggle.
-- **Open**: commitments ordered by due date (none last), each with the text (the `<Owner>: `
-  prefix dropped), a 16 px avatar, the name and "Due Sep 30" (the UTC date) or "No due date".
-- **Last call**: the previous call's headline, title and `Ended <age>`, linking to its recap, then
-  "Yours from that call": the viewer's own next steps, each linking to the recap at its first
-  cited segment.
+- **This call**, the live items (see [The gestures](#the-gestures)).
+- **Still open**, the agenda.
+- **Related** (`ContextRelated.svelte`), headed "Related · \<first topic>" (`relatedHeading`, plain
+  "Related" without topics): the echo rows, then the context's `related` rows
+  (`ContextRelatedRow.svelte`: a glyph per kind from `relatedGlyph`, check-check decision, clock
+  commitment, message-circle conversation, message-circle-reply reply, phone call; the title, a
+  two-line quote, the circle chip with its emoji and the date, a link that opens in a new tab and
+  captures `call_related_opened` with `kind`, and the quote card on hover). While a known topics
+  revision loads with no related rows yet, a one-line skeleton stands in.
+- **Background** (`ContextBackground.svelte`), a disclosure button collapsed by default, holding
+  the endpoint's `settled`, `open` and `lastCall` in `ContextSection`s:
+  - **Settled**: what memory holds as current, under the list label "What's settled" (a published
+    Decision as the composer's `SettledDecisionRow` with its gavel, a settled memory from a call as
+    `ContextCallDecisionRow` with a phone glyph, "Settled on a call" to screen readers, and the
+    date) and "People who know" owner rows linking to the person, three of each with a "Show all N"
+    toggle.
+  - **Open**: commitments ordered by due date (none last), each with the text (the `<Owner>: `
+    prefix dropped), a 16 px avatar, the name and "Due Sep 30" (the UTC date) or "No due date".
+  - **Last call**: the previous call's headline, title and `Ended <age>`, linking to its recap,
+    then "Yours from that call": the viewer's own next steps, each linking to the recap at its
+    first cited segment.
 
-Rows with a quote open `ContextQuoteCard` after 700 ms of hover (a long press opens it as a drawer
-on phones): the quote as a blockquote and an "Open in transcript" `MemorySourceMeta` link. The tab
-captures `call_context_shown` with the counts whenever it settles on a new set of rows, and
-`call_context_clicked` with `kind` (`decision`, `owner`, `commitment`, `last_call`,
-`action_item`).
+A load error replaces Background with "Couldn't load the context. Try again." and a Try again
+button; with no open item, no echo, no agenda and an empty or disabled context the tab reads
+"Nothing to bring in yet.". Rows with a quote open `ContextQuoteCard` after 700 ms of hover (a long
+press opens it as a drawer on phones): the quote as a blockquote and an "Open in transcript"
+`MemorySourceMeta` link. The tab captures `call_context_shown` with the counts whenever Background
+settles on a new set of rows, and `call_context_clicked` with `kind` (`decision`, `owner`,
+`commitment`, `last_call`, `action_item`).
 
 In the People tab a member viewer's member rows open `panel/PeoplePersonCard.svelte`: a
 296 px hover card after 700 ms on desktop (immediately on focus or click), a drawer from a tap or a

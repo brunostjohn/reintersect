@@ -34,6 +34,16 @@ export interface CallSummarySegment {
   readonly text: string;
 }
 
+export type CallSummaryLiveItemKind = "note" | "action" | "ask" | "agreement";
+
+export interface CallSummaryLiveItem {
+  readonly kind: CallSummaryLiveItemKind;
+  readonly seq: number;
+  readonly ownerHandle: string | null;
+  readonly addresseeName: string | null;
+  readonly text: string;
+}
+
 export interface CallSummaryInput {
   readonly workspaceName: string;
   readonly callTitle: string | null;
@@ -42,6 +52,7 @@ export interface CallSummaryInput {
   readonly chat: readonly CallSummaryChatMessage[];
   readonly participants: readonly CallSummaryParticipant[];
   readonly segments: readonly CallSummarySegment[];
+  readonly liveItems: readonly CallSummaryLiveItem[];
   readonly participantNames: ReadonlyMap<string, string>;
   readonly durationSeconds: number;
 }

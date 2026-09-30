@@ -1,15 +1,14 @@
 import type { CallAgendaItemWire, CallAgendaWire } from "@reintersect/effect/schema";
 import type { AgendaMinuteOptions } from "./agenda";
 import type { EchoGateReads } from "./echoReads";
-import type { LiveTranscriptSegment } from "./types";
+import type { LiveTranscriptSegment, MinuteAgendaCoverage, MinutePass } from "./types";
 import { describe, expect, it } from "@effect/vitest";
 import { CALL_SUMMARY_SCHEMA_VERSION } from "@reintersect/calls";
 import { PrismaService } from "@reintersect/database";
 import { AnalyticsTestLayer, PosthogTest, RedisTestLayer } from "@reintersect/effect/test";
 import { Effect, Layer, Option, TestClock } from "effect";
 import { agendaMinute, applyCoverings } from "./agenda";
-import { claimAgenda, readAgenda, readAgendaIndex, writeAgendaIndex } from "./agendaStore";
-import { CallHeadlineModel } from "./headlineModel";
+import { claimAgenda, readAgenda } from "./agendaStore";
 
 const NOW_MS = Date.parse("2026-09-24T10:05:00.000Z");
 const BUILT_AT = new Date("2026-09-24T10:00:00.000Z");
@@ -66,7 +65,13 @@ const reads: EchoGateReads = {
   pastCallMinutes: () => Effect.dieMessage("unused"),
 };
 
-const options = (segments: ReadonlyArray<LiveTranscriptSegment>): AgendaMinuteOptions => ({
+const heard = (covered: ReadonlyArray<MinuteAgendaCoverage>): Option.Option<MinutePass> =>
+  Option.some({ headline: Option.none(), topics: [], items: [], covered });
+
+const options = (
+  segments: ReadonlyArray<LiveTranscriptSegment>,
+  pass: Option.Option<MinutePass> = Option.none(),
+): AgendaMinuteOptions => ({
   call: {
     callId: CALL_ID,
     roomName: "room_1",
@@ -81,27 +86,22 @@ const options = (segments: ReadonlyArray<LiveTranscriptSegment>): AgendaMinuteOp
   segments,
   moments: [],
   headline: Option.none(),
+  pass,
   present: [],
   away: [],
   reads,
-  confirmed: [],
   remembering: true,
 });
 
 interface WorldOptions {
   readonly kept?: boolean;
-  readonly answer?: string;
-  readonly prompts?: Array<string>;
   readonly openQuestions?: ReadonlyArray<{ text: string; cites: ReadonlyArray<string> }>;
 }
 
-const world = ({ kept = false, answer = "NONE", prompts = [], openQuestions = [] }: WorldOptions) =>
+const world = ({ kept = false, openQuestions = [] }: WorldOptions) =>
   Layer.mergeAll(
     RedisTestLayer,
     AnalyticsTestLayer,
-    Layer.succeed(CallHeadlineModel, {
-      generate: (prompt: string) => Effect.sync(() => prompts.push(prompt)).pipe(Effect.as(answer)),
-    }),
     Layer.succeed(PrismaService, {
       call: {
         findUnique: () => Effect.succeed({ startedAt: BUILT_AT }),
@@ -179,7 +179,6 @@ describe("agendaMinute", () => {
       );
       expect(second).toStrictEqual(first);
       expect(stored).toStrictEqual(first);
-      expect(yield* readAgendaIndex(CALL_ID)).toStrictEqual({ question_last_0: [] });
       expect(events).toHaveLength(1);
       expect(events[0]?.properties).toMatchObject({
         $insert_id: `agenda-built-${CALL_ID}`,
@@ -206,16 +205,15 @@ describe("agendaMinute", () => {
     }).pipe(Effect.provide(world({}))),
   );
 
-  it.effect("ticks a kept promise and a grounded question, then clears the list", () => {
-    const prompts: Array<string> = [];
+  it.effect("ticks a kept promise and a question the minute pass heard, then clears the list", () =>
+    Effect.gen(function* () {
+      const covered = heard([{ itemId: OWNER.id, seq: 4, quote: TALK[0]?.text ?? "" }]);
 
-    return Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
       yield* claimAgenda({ callId: CALL_ID, agenda: AGENDA });
-      yield* writeAgendaIndex({ callId: CALL_ID, index: { [OWNER.id]: [] } });
 
-      const ticked = yield* agendaMinute(options(TALK));
-      const again = yield* agendaMinute(options(TALK));
+      const ticked = yield* agendaMinute(options(TALK, covered));
+      const again = yield* agendaMinute(options(TALK, covered));
       const events = yield* capturedEvents;
       const coveredAt = new Date(NOW_MS);
 
@@ -235,8 +233,6 @@ describe("agendaMinute", () => {
       );
       expect(yield* readAgenda(CALL_ID)).toStrictEqual(ticked);
       expect(again).toStrictEqual(ticked);
-      expect(prompts).toHaveLength(1);
-      expect(prompts[0]).not.toContain(VENDOR.text);
       expect(events.map(({ event, properties }) => [event, properties])).toStrictEqual([
         [
           "call_agenda_item_covered",
@@ -259,25 +255,18 @@ describe("agendaMinute", () => {
           expect.objectContaining({ $insert_id: `agenda-cleared-${CALL_ID}`, item_count: 2 }),
         ],
       ]);
-    }).pipe(
-      Effect.provide(
-        world({
-          kept: true,
-          prompts,
-          answer: "COVERED i1 | Grace owns the billing migration",
-        }),
-      ),
-    );
-  });
+    }).pipe(Effect.provide(world({ kept: true }))),
+  );
 
   it.effect("republishes the stored list unchanged when nothing new is covered", () =>
     Effect.gen(function* () {
       yield* claimAgenda({ callId: CALL_ID, agenda: AGENDA });
 
       expect(yield* agendaMinute(options(TALK))).toStrictEqual(Option.some(AGENDA));
+      expect(yield* agendaMinute(options(TALK, heard([])))).toStrictEqual(Option.some(AGENDA));
       expect(yield* readAgenda(CALL_ID)).toStrictEqual(Option.some(AGENDA));
       expect(yield* capturedEvents).toStrictEqual([]);
-    }).pipe(Effect.provide(world({ answer: "COVERED i1 | something nobody said at all" }))),
+    }).pipe(Effect.provide(world({}))),
   );
 
   it.effect("publishes a list stored by a minute that never got to publish it", () =>
@@ -298,7 +287,6 @@ describe("agendaMinute", () => {
         Layer.mergeAll(
           RedisTestLayer,
           AnalyticsTestLayer,
-          Layer.succeed(CallHeadlineModel, { generate: () => Effect.succeed("NONE") }),
           Layer.succeed(PrismaService, {
             call: { findUnique: () => Effect.dieMessage("database down") },
           } as never),

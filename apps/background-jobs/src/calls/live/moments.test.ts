@@ -1,14 +1,23 @@
-import type { LiveTranscriptSegment } from "#calls/live/types";
+import type { CircleMember, LiveTranscriptSegment } from "#calls/live/types";
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
 import { detectMoments, spokenFirstName } from "#calls/live/moments";
 import { parseNote } from "#calls/live/noteAddress";
 
+const circleMember = (memberId: string, firstName: string): CircleMember => ({
+  memberId,
+  firstName,
+  name: firstName,
+  inCircle: true,
+});
+
 const CIRCLE = [
-  { memberId: "member-bruno", firstName: "Bruno" },
-  { memberId: "member-nadia", firstName: "Nadia" },
-  { memberId: "member-al", firstName: "Al" },
+  circleMember("member-bruno", "Bruno"),
+  circleMember("member-nadia", "Nadia"),
+  circleMember("member-al", "Al"),
 ];
+
+const ROSTER = [...CIRCLE, { ...circleMember("member-austin", "Austin"), inCircle: false }];
 
 const segment = (
   text: string,
@@ -99,11 +108,21 @@ describe("detectMoments", () => {
     expect(kindsOf("Al said the Nadiana plan is fine.")).toStrictEqual([]);
   });
 
+  it("mentions only people in the circle", () => {
+    expect(
+      detectMoments({
+        segment: segment("Austin thinks the numbers are right."),
+        earlier: [],
+        circleMembers: ROSTER,
+      }),
+    ).toStrictEqual([]);
+  });
+
   it("hears a first name that is also a common word only when it is capitalised", () => {
     const circle = [
-      { memberId: "member-will", firstName: "Will" },
-      { memberId: "member-may", firstName: "May" },
-      { memberId: "member-mark", firstName: "Mark" },
+      circleMember("member-will", "Will"),
+      circleMember("member-may", "May"),
+      circleMember("member-mark", "Mark"),
     ];
     const mentioned = (text: string) =>
       detectMoments({ segment: segment(text), earlier: [], circleMembers: circle }).map(
@@ -153,6 +172,32 @@ describe("detectMoments", () => {
     ]);
   });
 
+  it("hears a note left mid sentence for anyone in the workspace, whatever the case", () => {
+    const addressed = (text: string) =>
+      detectMoments({ segment: segment(text), earlier: [], circleMembers: ROSTER })
+        .filter(({ kind }) => kind === "note")
+        .map(({ mentionedMemberId }) => mentionedMemberId);
+
+    expect(
+      addressed(
+        "Yeah and I think we should leave a note for Austin because he should check out the calls feature",
+      ),
+    ).toStrictEqual(["member-austin"]);
+    expect(
+      addressed("we should leave a note for austin because he should check out the calls feature"),
+    ).toStrictEqual(["member-austin"]);
+    expect(
+      addressed("Can you drop a message for Nadia that the deck is in the drive"),
+    ).toStrictEqual(["member-nadia"]);
+    expect(addressed("I'm leaving a note for Nadia, the invoices went out today.")).toStrictEqual([
+      "member-nadia",
+    ]);
+    expect(addressed("Could you let nadia know the demo moved to Friday?")).toStrictEqual([]);
+    expect(addressed("And I'll let Nadia know the demo moved to Friday.")).toStrictEqual([
+      "member-nadia",
+    ]);
+  });
+
   it("hears no note from a guest, for the speaker, mid sentence, as a question or too short", () => {
     const notes = (text: string, participantIdentity?: string) =>
       kindsOf(text, participantIdentity).filter((kind) => kind === "note");
@@ -163,13 +208,15 @@ describe("detectMoments", () => {
     expect(notes("Tell Nadia whether the pricing page is done?")).toStrictEqual([]);
     expect(notes("Tell Nadia thanks.")).toStrictEqual([]);
     expect(notes("Let Nadia decide.")).toStrictEqual([]);
+    expect(notes("Tell me about it, the pricing page is a mess.")).toStrictEqual([]);
+    expect(notes("I sent the notes for Nadia to review yesterday.")).toStrictEqual([]);
   });
 
   it("hears no note for a shared first name unless the last name follows", () => {
     const circle = [
       ...CIRCLE,
-      { memberId: "member-alex-roy", firstName: "Alex", lastName: "Roy" },
-      { memberId: "member-alex-kim", firstName: " alex ", lastName: "Kim" },
+      { ...circleMember("member-alex-roy", "Alex"), lastName: "Roy" },
+      { ...circleMember("member-alex-kim", " alex "), lastName: "Kim" },
     ];
     const addressed = (text: string) =>
       detectMoments({ segment: segment(text), earlier: [], circleMembers: circle })
@@ -208,7 +255,7 @@ describe("detectMoments", () => {
       ),
     ).toStrictEqual(Option.some("renew the domain soon"));
     expect(parseNote({ text: "tell nadia the tiers are live", firstName: "Nadia" })).toStrictEqual(
-      Option.none(),
+      Option.some({ index: 0, rest: "the tiers are live" }),
     );
   });
 
@@ -272,6 +319,7 @@ describe("detectMoments after a name said alone", () => {
     expect(addressed("Remind Nadia, please.")).toStrictEqual(["member-nadia"]);
     expect(addressed("OK. Message for Nadia:")).toStrictEqual(["member-nadia"]);
     expect(addressed("Let Nadia know that")).toStrictEqual(["member-nadia"]);
+    expect(addressed("So we should leave a note for nadia.")).toStrictEqual(["member-nadia"]);
     expect(addressed("Tell Nadia?")).toStrictEqual([]);
     expect(addressed("I wanted to tell Nadia.")).toStrictEqual([]);
     expect(addressed("Tell Nadia thanks.")).toStrictEqual([]);

@@ -1,0 +1,50 @@
+{
+  "description": "from calls fixture 01: a reversed choice, only the final Redis agreement counts, and the agenda point it settles",
+  "people": [
+    { "handle": "m1", "name": "Dana Reyes", "status": "here" },
+    { "handle": "m2", "name": "Eli Novak", "status": "here" },
+    { "handle": "w1", "name": "Priya Shah", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 40,
+      "speaker": "m1",
+      "text": "The dashboard p95 is at 2.3 seconds, we have to fix it this sprint."
+    },
+    {
+      "seq": 41,
+      "speaker": "m2",
+      "text": "Let's add Postgres read replicas and route the dashboard reads there."
+    },
+    { "seq": 42, "speaker": "m1", "text": "Okay, read replicas it is, let's go with that." },
+    {
+      "seq": 43,
+      "speaker": "m2",
+      "text": "Wait, actually the replica lag would break the live counters. Replicas are a bad fit."
+    },
+    { "seq": 44, "speaker": "m1", "text": "Good point. Scrap the replicas then." },
+    {
+      "seq": 45,
+      "speaker": "m2",
+      "text": "Instead we put a Redis cache in front of the dashboard aggregates with a 30 second TTL."
+    },
+    {
+      "seq": 46,
+      "speaker": "m1",
+      "text": "Agreed, final answer: Redis cache for the dashboard aggregates, no read replicas."
+    },
+    {
+      "seq": 47,
+      "speaker": "m2",
+      "text": "I'll prototype the Redis cache and share numbers on Thursday."
+    }
+  ],
+  "agenda": [{ "id": "i1", "text": "How do we bring the dashboard p95 latency down?" }],
+  "expected": {
+    "items": [
+      { "kind": "agreement", "keywords": ["redis"] },
+      { "kind": "action", "owner": "m2", "keywords": ["redis", "prototype"] }
+    ],
+    "covered": ["i1"]
+  }
+}

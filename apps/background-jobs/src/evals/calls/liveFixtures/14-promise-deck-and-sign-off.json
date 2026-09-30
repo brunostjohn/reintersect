@@ -1,0 +1,25 @@
+{
+  "description": "an I'll promise and a named person's commitment on the call",
+  "people": [
+    { "handle": "m1", "name": "Fabia Moreau", "status": "here" },
+    { "handle": "m2", "name": "Bruno St John", "status": "here" },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" }
+  ],
+  "lines": [
+    { "seq": 70, "speaker": "m2", "text": "The seed deck still has last quarter's numbers." },
+    { "seq": 71, "speaker": "m2", "text": "I'll send the updated deck tomorrow." },
+    {
+      "seq": 72,
+      "speaker": "m2",
+      "text": "And Fabia will get the sign-off from legal on the data room by Friday."
+    },
+    { "seq": 73, "speaker": "m1", "text": "Yes, I'll chase them today." }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "action", "owner": "m2", "keywords": ["deck"] },
+      { "kind": "action", "owner": "m1", "keywords": ["sign-off", "legal"] },
+      { "kind": "action", "owner": "m1", "keywords": ["chase"], "optional": true }
+    ]
+  }
+}

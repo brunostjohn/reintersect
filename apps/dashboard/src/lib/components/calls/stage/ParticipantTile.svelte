@@ -64,11 +64,6 @@
 
   const DIM = "transition-opacity duration-300 motion-reduce:transition-none";
 
-  const noteLabel = $derived(
-    tileNote.current?.addressee
-      ? m.calls_catchup_noted_for({ name: tileNote.current.addressee })
-      : m.calls_catchup_noted(),
-  );
   const pinLabel = $derived(pinned ? m.calls_stage_tile_unpin() : m.calls_stage_tile_pin());
   const connectionLabel = $derived(
     participant.quality === "lost"
@@ -163,7 +158,9 @@
           in:fade={{ duration: 150 }}
         >
           <NotebookPen class="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span class={cn("truncate", size === "strip" && "sr-only")}>{noteLabel}</span>
+          <span class={cn("truncate", size === "strip" && "sr-only")}
+            >{tileNote.current.label}</span
+          >
         </div>
       {/key}
     {/if}

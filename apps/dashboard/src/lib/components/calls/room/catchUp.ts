@@ -3,15 +3,14 @@ import type {
   CallCatchUpLine,
   CallHeadline,
   CallListenerState,
-  CallMoment,
-  CallMomentKind,
+  CallLiveItem,
 } from "$lib/components/calls/types";
-import { Array, Order } from "effect";
+import { Array, Match, Order } from "effect";
 
 export const CATCH_UP_LINE_LIMIT = 5;
 
 export interface CatchUpForOptions {
-  readonly moments: readonly CallMoment[];
+  readonly items: readonly CallLiveItem[];
   readonly headline: CallHeadline | null;
   readonly fromMs: number;
   readonly toMs: number;
@@ -19,33 +18,36 @@ export interface CatchUpForOptions {
   readonly listenerStates: readonly CallListenerState[];
 }
 
-const KIND_RANK: Record<CallMomentKind, number> = {
-  note: 0,
-  mention: 1,
-  agreement: 2,
-  promise: 3,
-  request: 4,
+const lineGroup = ({ kind, mine }: CallCatchUpLine) => {
+  if (kind === "note") return 0;
+
+  return mine ? 1 : 2;
 };
 
-const ADDRESSED: ReadonlySet<CallMomentKind> = new Set(["mention", "note"]);
-
-const byGroup = Order.mapInput(Order.number, (line: CallCatchUpLine) => KIND_RANK[line.kind]);
+const byGroup = Order.mapInput(Order.number, lineGroup);
 
 const newestFirst = Order.reverse(
   Order.mapInput(Order.number, (line: CallCatchUpLine) => line.atMs),
 );
 
-const toLine = (moment: CallMoment, selfMemberId: string): CallCatchUpLine => ({
-  id: moment.id,
-  kind: moment.kind,
-  text: moment.text,
-  name: moment.name,
-  atMs: moment.atMs,
-  seq: moment.seq,
-  mine: ADDRESSED.has(moment.kind) && moment.mentionedMemberId === selfMemberId,
-});
+const isShown = (item: CallLiveItem, selfMemberId: string) =>
+  item.status === "open" && (item.kind !== "note" || item.addresseeMemberId === selfMemberId);
 
-const isShown = (line: CallCatchUpLine) => line.mine || !ADDRESSED.has(line.kind);
+const lineName = (item: CallLiveItem) =>
+  Match.value(item.kind).pipe(
+    Match.whenOr("action", "ask", () => item.ownerName ?? item.speakerName),
+    Match.orElse(() => item.speakerName),
+  );
+
+const toLine = (item: CallLiveItem, selfMemberId: string): CallCatchUpLine => ({
+  id: item.id,
+  kind: item.kind,
+  text: item.text,
+  name: lineName(item),
+  atMs: item.atMs,
+  seq: item.seq,
+  mine: item.kind === "note" || item.ownerMemberId === selfMemberId,
+});
 
 const normalized = (text: string) =>
   text
@@ -57,13 +59,13 @@ const sameLine = (left: CallCatchUpLine, right: CallCatchUpLine) =>
   left.kind === right.kind && normalized(left.text) === normalized(right.text);
 
 export const catchUpFor = (options: CatchUpForOptions): CallCatchUp => {
-  const { moments, headline, fromMs, toMs, selfMemberId, listenerStates } = options;
-  const within = Array.filter(moments, ({ atMs }) => atMs >= fromMs && atMs <= toMs);
-  const unique = Array.dedupeWith(within, (left, right) => left.id === right.id);
-  const lines = Array.filter(
-    Array.map(unique, (moment) => toLine(moment, selfMemberId)),
-    isShown,
+  const { items, headline, fromMs, toMs, selfMemberId, listenerStates } = options;
+  const within = Array.filter(
+    items,
+    (item) => item.atMs >= fromMs && item.atMs <= toMs && isShown(item, selfMemberId),
   );
+  const unique = Array.dedupeWith(within, (left, right) => left.id === right.id);
+  const lines = Array.map(unique, (item) => toLine(item, selfMemberId));
   const distinct = Array.dedupeWith(Array.sort(lines, newestFirst), sameLine);
   const ordered = Array.sort(distinct, Order.combine(byGroup, newestFirst));
 

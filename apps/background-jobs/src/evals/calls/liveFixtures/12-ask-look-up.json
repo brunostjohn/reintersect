@@ -1,0 +1,17 @@
+{
+  "description": "a could you look up ask that the room cannot answer",
+  "people": [
+    { "handle": "m1", "name": "Grace Kim", "status": "here" },
+    { "handle": "m2", "name": "Leo Fischer", "status": "here" }
+  ],
+  "lines": [
+    { "seq": 8, "speaker": "m2", "text": "We keep saying design tools are our biggest line item." },
+    {
+      "seq": 9,
+      "speaker": "m1",
+      "text": "Could you look up what we're paying for Figma right now? I think it went up in the summer."
+    },
+    { "seq": 10, "speaker": "m2", "text": "Good question, no idea." }
+  ],
+  "expected": { "items": [{ "kind": "ask", "keywords": ["figma"] }] }
+}

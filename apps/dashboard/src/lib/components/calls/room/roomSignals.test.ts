@@ -8,13 +8,17 @@ import {
   decodeDoItPayload,
   decodeEchoPayload,
   decodeHeadlinePayload,
+  decodeItemPayload,
   decodeListenerPayload,
   decodeMomentPayload,
+  decodeTopicsPayload,
   decodeTranscriptSegmentPayload,
   ECHO_TOPIC,
   HEADLINE_TOPIC,
+  ITEM_TOPIC,
   LISTENER_TOPIC,
   MOMENT_TOPIC,
+  TOPICS_TOPIC,
   TRANSCRIPT_TOPIC,
 } from "./roomSignals";
 
@@ -65,6 +69,8 @@ describe("room signal topics", () => {
       HEADLINE_TOPIC,
       AGENDA_TOPIC,
       DO_IT_TOPIC,
+      ITEM_TOPIC,
+      TOPICS_TOPIC,
     ]).toEqual([
       "call.transcript.segment",
       "call.echo",
@@ -73,6 +79,8 @@ describe("room signal topics", () => {
       "call.headline",
       "call.agenda",
       "call.doit",
+      "call.item",
+      "call.topics",
     ]);
   });
 });
@@ -342,5 +350,83 @@ describe("decodeDoItPayload", () => {
 
   it("returns null for an unknown state", () => {
     expect(decodeDoItPayload(encode({ ...DO_IT, state: "queued" }))).toBeNull();
+  });
+});
+
+const ITEM = {
+  id: "call-1_note_42",
+  kind: "note",
+  status: "open",
+  text: "Austin should check out the calls feature",
+  quote: "we should leave a note for Austin because he should check out the calls feature",
+  seq: 42,
+  atMs: 612_000,
+  speakerIdentity: "member:m1",
+  speakerName: "Bruno St John",
+  ownerParticipantId: null,
+  ownerIdentity: null,
+  ownerName: null,
+  ownerMemberId: null,
+  addresseeMemberId: "member-austin",
+  addresseeName: "Austin Reed",
+  reachesAt: "2026-10-01T07:00:00.000Z",
+  createdAt: "2026-09-30T14:10:00.000Z",
+};
+
+describe("decodeItemPayload", () => {
+  it("decodes an item with its times in milliseconds", () => {
+    expect(decodeItemPayload(encode(ITEM))).toEqual({
+      ...ITEM,
+      reachesAt: Date.parse("2026-10-01T07:00:00.000Z"),
+      createdAt: Date.parse("2026-09-30T14:10:00.000Z"),
+    });
+  });
+
+  it("keeps an owned action without a delivery time", () => {
+    const action = {
+      ...ITEM,
+      id: "call-1_action_50",
+      kind: "action",
+      ownerParticipantId: "participant-fabia",
+      ownerIdentity: "member:m2",
+      ownerName: "Fabia",
+      ownerMemberId: "m2",
+      addresseeMemberId: null,
+      addresseeName: null,
+      reachesAt: null,
+    };
+
+    expect(decodeItemPayload(encode(action))).toMatchObject({
+      kind: "action",
+      ownerIdentity: "member:m2",
+      ownerMemberId: "m2",
+      reachesAt: null,
+    });
+  });
+
+  it.each([
+    ["an unknown kind", { ...ITEM, kind: "promise" }],
+    ["an unknown status", { ...ITEM, status: "done" }],
+    ["a fractional line", { ...ITEM, seq: 4.5 }],
+    ["an invalid date", { ...ITEM, createdAt: "today" }],
+  ])("returns null for %s", (_label, value) => {
+    expect(decodeItemPayload(encode(value))).toBeNull();
+  });
+});
+
+describe("decodeTopicsPayload", () => {
+  it("keeps the revision and the topics without the wire time", () => {
+    expect(
+      decodeTopicsPayload(
+        encode({ revision: 3, topics: ["R&D grant sign-off", "calls feature"], atMs: 660_000 }),
+      ),
+    ).toEqual({ revision: 3, topics: ["R&D grant sign-off", "calls feature"] });
+  });
+
+  it.each([
+    ["a fractional revision", { revision: 1.5, topics: [], atMs: 1 }],
+    ["a bare list", ["R&D grant sign-off"]],
+  ])("returns null for %s", (_label, value) => {
+    expect(decodeTopicsPayload(encode(value))).toBeNull();
   });
 });

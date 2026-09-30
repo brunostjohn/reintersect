@@ -1,0 +1,19 @@
+{
+  "description": "negative: the room repeats a note already captured this call",
+  "people": [
+    { "handle": "m1", "name": "Fabia Moreau", "status": "here" },
+    { "handle": "m2", "name": "Bruno St John", "status": "here" },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 125,
+      "speaker": "m2",
+      "text": "Yeah and Austin should definitely check out the calls feature, like I said."
+    },
+    { "seq": 126, "speaker": "m1", "text": "Totally, he'll love the captions." }
+  ],
+  "known": [{ "kind": "note", "text": "Check out the new calls feature", "addressee": "w1" }],
+  "previousHeadline": "testing the live calls feature",
+  "expected": { "items": [], "noNotes": true }
+}

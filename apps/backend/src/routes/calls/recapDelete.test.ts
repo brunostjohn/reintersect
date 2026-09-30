@@ -68,6 +68,20 @@ const seedRecordedCall = Effect.fn("test.seedRecordedCall")(function* (
       wordCount: 5,
     },
   });
+  yield* db.callLiveItem.create({
+    data: {
+      id: `${callId}_action_0`,
+      callId,
+      kind: "action",
+      text: "Move the launch to Thursday",
+      quote: "The launch moves to Thursday.",
+      speakerParticipantId: speaker.id,
+      ownerParticipantId: speaker.id,
+      transcriptVersion: 0,
+      segmentSeq: 0,
+      atMs: 0,
+    },
+  });
   yield* db.callInvite.create({
     data: {
       callId,
@@ -120,6 +134,7 @@ describe("deleteCallRecap", () => {
       });
       expect(stored.recapDeletedAt?.getTime()).toBe(first.recapDeletedAt);
       expect(yield* db.callTranscriptSegment.count(where)).toBe(0);
+      expect(yield* db.callLiveItem.count(where)).toBe(0);
       expect(yield* db.callChatMessage.count(where)).toBe(0);
       expect(yield* db.callChatReaction.count(where)).toBe(0);
       expect(yield* db.callParticipant.count(where)).toBe(1);
@@ -158,6 +173,7 @@ describe("deleteCallRecap", () => {
       expect(error).toMatchObject({ _tag: "CallRecapNotDeletableError", callId: call.id });
       expect(stored.recapDeletedAt).toBeNull();
       expect(yield* db.callChatMessage.count({ where: { callId: call.id } })).toBe(1);
+      expect(yield* db.callLiveItem.count({ where: { callId: call.id } })).toBe(1);
     }).pipe(provideCalls),
   );
 });

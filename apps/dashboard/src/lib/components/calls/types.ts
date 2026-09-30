@@ -6,6 +6,8 @@ import type {
   CallEchoAction,
   CallEchoKind,
   CallListenerState,
+  CallLiveItemKind,
+  CallLiveItemStatus,
 } from "@reintersect/effect/schema";
 import type { JSONContent } from "@tiptap/core";
 import type { Track } from "livekit-client";
@@ -17,6 +19,8 @@ export type {
   CallEchoAction,
   CallEchoKind,
   CallListenerState,
+  CallLiveItemKind,
+  CallLiveItemStatus,
 };
 
 export type CallParticipantKind = "member" | "guest" | "agent";
@@ -203,9 +207,39 @@ export interface CallAwayState {
   readonly sinceMs: number;
 }
 
+export interface CallLiveItem {
+  readonly id: string;
+  readonly kind: CallLiveItemKind;
+  readonly status: CallLiveItemStatus;
+  readonly text: string;
+  readonly quote: string;
+  readonly seq: number;
+  readonly atMs: number;
+  readonly speakerIdentity: string;
+  readonly speakerName: string;
+  readonly ownerParticipantId: string | null;
+  readonly ownerIdentity: string | null;
+  readonly ownerName: string | null;
+  readonly ownerMemberId: string | null;
+  readonly addresseeMemberId: string | null;
+  readonly addresseeName: string | null;
+  readonly reachesAt: number | null;
+  readonly createdAt: number;
+}
+
+export interface CallTopics {
+  readonly revision: number;
+  readonly topics: readonly string[];
+}
+
+export interface CallReassignTarget {
+  readonly identity: string;
+  readonly name: string;
+}
+
 export interface CallCatchUpLine {
   readonly id: string;
-  readonly kind: CallMoment["kind"];
+  readonly kind: CallLiveItemKind;
   readonly text: string;
   readonly name: string;
   readonly atMs: number;
@@ -261,6 +295,8 @@ export interface CallLiveState {
   readonly moments: readonly CallMoment[];
   readonly agenda: CallAgenda | null;
   readonly doIts: readonly CallDoIt[];
+  readonly items: readonly CallLiveItem[];
+  readonly topics: CallTopics | null;
   readonly offRecordSince: number | null;
 }
 
@@ -277,6 +313,13 @@ export interface CallContextTabArgs {
   readonly nudge?: (memberId: string) => Promise<CallNudgeOutcome>;
   readonly doIt?: (echo: CallEcho) => Promise<DoItStart>;
   readonly doItBlocked?: boolean;
+  readonly items?: readonly CallLiveItem[];
+  readonly topicsRevision?: number | null;
+  readonly viewerMemberId?: string | null;
+  readonly reassignTargets?: readonly CallReassignTarget[];
+  readonly dismissItem?: (itemId: string) => Promise<void>;
+  readonly reassignItem?: (itemId: string, identity: string) => Promise<void>;
+  readonly doItItem?: (item: CallLiveItem) => Promise<DoItStart>;
 }
 
 export interface CallRoomView {
@@ -302,10 +345,14 @@ export interface CallRoomView {
   readonly moments: readonly CallMoment[];
   readonly agenda: CallAgenda | null;
   readonly doIts: readonly CallDoIt[];
+  readonly items: readonly CallLiveItem[];
+  readonly topics: CallTopics | null;
   readonly timelineOriginMs: number | null;
   readonly away: CallAwayState | null;
   readonly returnedCatchUp: CallCatchUp | null;
   readonly offRecord: CallOffRecord | null;
+  dismissItem(itemId: string): Promise<void>;
+  reassignItem(itemId: string, identity: string): Promise<void>;
   toggleMic(): Promise<void>;
   toggleCamera(): Promise<void>;
   toggleScreenShare(): Promise<void>;
@@ -363,6 +410,8 @@ export interface CallRoomApi {
   loadLive(): Promise<CallLiveState | null>;
   nudge(memberId: string): Promise<CallNudgeOutcome>;
   setOffRecord?(offRecord: boolean): Promise<void>;
+  dismissItem?(itemId: string): Promise<void>;
+  reassignItem?(itemId: string, identity: string): Promise<void>;
 }
 
 export type CallRoomEvent =

@@ -51,11 +51,11 @@
     }
   },
   "scripts": {
-    "build": "tsdown",
+    "build": "NODE_OPTIONS=--max-old-space-size=6144 tsdown",
     "format": "biome format --write .",
     "test": "VITEST=1 vitest",
     "test:changed": "VITEST=1 vitest related --run --passWithNoTests",
-    "test:ci": "VITEST=1 vitest --retry 2",
+    "test:ci": "VITEST=1 vitest --retry 2 --passWithNoTests",
     "test:changed:ci": "VITEST=1 vitest related --run --retry 2 --passWithNoTests",
     "typecheck": "tsgo --noEmit -p tsconfig.tests.json",
     "typecheck:ci": "tsgo --noEmit -p tsconfig.tests.json"

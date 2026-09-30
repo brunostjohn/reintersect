@@ -46,10 +46,10 @@ import {
   TestClock,
 } from "effect";
 import { CallTestLayer, seedCall } from "#calls/callTestFixtures";
-import { CallHeadlineModel } from "#calls/live/headlineModel";
 import { CallLiveHooks, CallLiveHooksNoop } from "#calls/live/hooks";
 import { callListenerLease } from "#calls/live/lease";
 import { listenToCall } from "#calls/live/listener";
+import { CallMinuteModel } from "#calls/live/minuteModel";
 import { CallRoomSessions } from "#calls/live/roomSession";
 import { CallScheduling } from "#calls/scheduling";
 import { callSchedulingNoop } from "#testFixtures/callScheduling";
@@ -171,8 +171,14 @@ interface TestLayerOptions {
   readonly hooks?: Layer.Layer<CallLiveHooks>;
 }
 
-const headlineModel = Layer.succeed(CallHeadlineModel, {
-  generate: () => Effect.succeed("on the pricing page now"),
+const minuteModel = Layer.succeed(CallMinuteModel, {
+  generate: () =>
+    Effect.succeed({
+      headline: "on the pricing page now",
+      topics: ["Pricing page"],
+      items: [],
+      covered: [],
+    }),
 });
 
 const testLayer = (room: FakeRoom, { transcription, scheduling, hooks }: TestLayerOptions = {}) =>
@@ -182,7 +188,7 @@ const testLayer = (room: FakeRoom, { transcription, scheduling, hooks }: TestLay
     transcription ?? idleTranscription,
     scheduling ?? Layer.empty,
     hooks ?? CallLiveHooksNoop,
-    headlineModel,
+    minuteModel,
     AnalyticsTestLayer,
   ).pipe(Layer.provideMerge(CallTestLayer));
 
@@ -214,6 +220,7 @@ const recordingHooks = (recorded: RecordedHooks) =>
         return {
           echoes: [echoOf(`missing-${recorded.minutes.length}`, "missing")],
           agenda: Option.none(),
+          items: [],
         };
       }),
     onGuestJoined: (options) =>

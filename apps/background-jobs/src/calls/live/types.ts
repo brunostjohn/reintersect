@@ -2,11 +2,12 @@ import type {
   CallAgendaWire,
   CallEchoWire,
   CallListenerState,
+  CallLiveItemKind,
+  CallLiveItemWire,
   CallMomentWire,
   CallTranscriptSegmentWire,
 } from "@reintersect/effect/schema";
 import type { Effect, HashSet, Option, Stream } from "effect";
-import type { GenerateTextError } from "#ai";
 import type { RoomSessionError } from "./roomSession";
 
 export type CallEcho = CallEchoWire;
@@ -157,6 +158,8 @@ export interface CircleMember {
   readonly memberId: string;
   readonly firstName: string;
   readonly lastName?: string;
+  readonly name: string;
+  readonly inCircle: boolean;
 }
 
 export interface RoomAwayIdentity {
@@ -173,14 +176,48 @@ export interface AwayTracker {
   readonly snapshot: Effect.Effect<ReadonlyArray<RoomAwayIdentity>>;
 }
 
+export interface GroundedMinuteItem {
+  readonly id: string;
+  readonly kind: CallLiveItemKind;
+  readonly text: string;
+  readonly quote: string;
+  readonly seq: number;
+  readonly atMs: number;
+  readonly transcriptVersion: number;
+  readonly speakerParticipantId: string;
+  readonly ownerParticipantId: Option.Option<string>;
+  readonly addresseeMemberId: Option.Option<string>;
+}
+
+export interface MinuteAgendaCoverage {
+  readonly itemId: string;
+  readonly quote: string;
+  readonly seq: number;
+}
+
+export interface MinutePass {
+  readonly headline: Option.Option<string>;
+  readonly topics: ReadonlyArray<string>;
+  readonly items: ReadonlyArray<GroundedMinuteItem>;
+  readonly covered: ReadonlyArray<MinuteAgendaCoverage>;
+}
+
 export interface OnLiveMinuteOptions {
   readonly call: ListenerCall;
   readonly nowMs: number;
   readonly segments: ReadonlyArray<LiveTranscriptSegment>;
   readonly moments: ReadonlyArray<CallMoment>;
   readonly headline: Option.Option<string>;
+  readonly pass: Option.Option<MinutePass>;
   readonly present: ReadonlyArray<RoomIdentity>;
   readonly away: ReadonlyArray<RoomAwayIdentity>;
+}
+
+export interface ConfirmMinuteItemsOptions {
+  readonly call: ListenerCall;
+  readonly nowMs: number;
+  readonly items: ReadonlyArray<GroundedMinuteItem>;
+  readonly remembering: boolean;
 }
 
 export interface OnGuestJoinedOptions {
@@ -194,16 +231,13 @@ export interface OnGuestJoinedOptions {
 export interface LiveMinuteOutcome {
   readonly echoes: ReadonlyArray<CallEcho>;
   readonly agenda: Option.Option<CallAgendaWire>;
+  readonly items: ReadonlyArray<CallLiveItemWire>;
 }
 
 export interface CallLiveHooksShape {
   readonly onSegment: (options: OnLiveSegmentOptions) => Effect.Effect<Option.Option<CallEcho>>;
   readonly onMinute: (options: OnLiveMinuteOptions) => Effect.Effect<LiveMinuteOutcome>;
   readonly onGuestJoined: (options: OnGuestJoinedOptions) => Effect.Effect<Option.Option<CallEcho>>;
-}
-
-export interface CallHeadlineModelShape {
-  readonly generate: (prompt: string) => Effect.Effect<string, GenerateTextError>;
 }
 
 export type ListenerExitReason =

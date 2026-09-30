@@ -1,15 +1,14 @@
 import type { LiveTranscriptSegment } from "#calls/live/types";
 import { describe, expect, it } from "@effect/vitest";
 import {
-  callLiveAgendaChecksKey,
-  callLiveAgendaIndexKey,
   callLiveAgendaKey,
   callLiveDoItsKey,
   callLiveEchoesKey,
-  callLiveRequestChecksKey,
+  callLiveMinuteBudgetKey,
   callLiveRequestThrottleKey,
   callLiveSegmentsKey,
   callLiveStateKey,
+  callLiveTopicsKey,
 } from "@reintersect/effect/calls";
 import { RedisClientService } from "@reintersect/effect/services";
 import { RedisTestLayer } from "@reintersect/effect/test";
@@ -83,16 +82,15 @@ describe("live window", () => {
     }).pipe(Effect.provide(RedisTestLayer)),
   );
 
-  it.effect("clears the gesture keys too once the call is over", () =>
+  it.effect("clears the gesture, topic and minute budget keys too once the call is over", () =>
     Effect.gen(function* () {
       const redis = yield* RedisClientService;
       const keys = [
         callLiveAgendaKey(CALL_ID),
-        callLiveAgendaIndexKey(CALL_ID),
-        callLiveAgendaChecksKey(CALL_ID),
-        callLiveRequestChecksKey(CALL_ID),
         callLiveRequestThrottleKey(CALL_ID),
         callLiveDoItsKey(CALL_ID),
+        callLiveTopicsKey(CALL_ID),
+        callLiveMinuteBudgetKey(CALL_ID),
       ];
 
       yield* Effect.forEach(keys, (key) => redis.set(key, "1"), { discard: true });

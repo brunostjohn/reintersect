@@ -164,8 +164,7 @@ const CITATION: EchoCitation = {
 };
 
 const reads: EchoGateReads = {
-  confirmEntities: ({ text }) =>
-    Effect.succeed(text.includes("billing") ? ["Billing"] : Array.of<string>()),
+  confirmEntities: () => Effect.dieMessage("unused"),
   retrieveMemories: () => Effect.dieMessage("unused"),
   searchPastCalls: () => Effect.dieMessage("unused"),
   openCommitmentsFor: () => Effect.dieMessage("unused"),
@@ -201,7 +200,7 @@ describe("buildAgenda", () => {
       const promiseQueries: Array<unknown> = [];
 
       return Effect.gen(function* () {
-        const { agenda, index } = yield* buildAgenda({
+        const { agenda } = yield* buildAgenda({
           call: CALL,
           now: NOW,
           reads,
@@ -270,14 +269,6 @@ describe("buildAgenda", () => {
               ...OPEN,
             },
           ],
-        });
-        expect(index).toStrictEqual({
-          question_call_last_0: ["Billing"],
-          question_call_last_1: [],
-          promise_mem_vendor: [],
-          promise_mem_unowned: ["Billing"],
-          promise_mem_soc2: [],
-          point_decision_1_q1: [],
         });
         expect(promiseQueries).toStrictEqual([
           expect.objectContaining({
@@ -360,29 +351,19 @@ describe("buildAgenda", () => {
     ),
   );
 
-  it.effect("reads no promises and no entities while agent memory is off", () => {
+  it.effect("reads no promises while agent memory is off", () => {
     const promiseQueries: Array<unknown> = [];
-    const entityReads: Array<string> = [];
-    const counting: EchoGateReads = {
-      ...reads,
-      confirmEntities: (options) =>
-        Effect.sync(() => entityReads.push(options.text)).pipe(
-          Effect.zipRight(reads.confirmEntities(options)),
-        ),
-    };
 
     return Effect.gen(function* () {
-      const { agenda, index } = yield* buildAgenda({
+      const { agenda } = yield* buildAgenda({
         call: CALL,
         now: NOW,
-        reads: counting,
+        reads,
         remembering: false,
       });
 
       expect(agenda.items.map(({ kind }) => kind)).toStrictEqual(["question", "question"]);
       expect(promiseQueries).toStrictEqual([]);
-      expect(entityReads).toStrictEqual([]);
-      expect(Object.values(index)).toStrictEqual([[], []]);
     }).pipe(
       Effect.provide(
         prisma({
@@ -414,7 +395,6 @@ describe("buildAgenda", () => {
 
       expect(none.agenda.items).toStrictEqual([]);
       expect(unreadable.agenda.items).toStrictEqual([]);
-      expect(unreadable.index).toStrictEqual({});
     }),
   );
 });

@@ -1,15 +1,10 @@
-import type { MemoryWrite } from "@reintersect/agent-memory";
+import type { MemoryScopeCircle, MemoryScopeMember, MemoryWrite } from "@reintersect/agent-memory";
 import type { Prisma } from "@reintersect/database";
-import type { CallMoment, ListenerCall, LiveTranscriptSegment } from "./types";
+import type { GroundedMinuteItem, ListenerCall } from "./types";
 import { AgentMemory, CALL_NOTE_TAG } from "@reintersect/agent-memory";
 import { AGENT_MEMORY_CURRENT_WHERE, PrismaService } from "@reintersect/database";
-import {
-  CALL_LIVE_GESTURE_TTL,
-  callLiveNoteKey,
-  parseCallIdentity,
-} from "@reintersect/effect/calls";
-import { RedisClientService } from "@reintersect/effect/services";
-import { Array, Clock, DateTime, Duration, Effect, Exit, Option, pipe } from "effect";
+import { userDisplayName } from "@reintersect/effect/utils";
+import { Array, Clock, DateTime, Duration, Effect, Option, pipe } from "effect";
 import { timelineOrigin } from "#memory/callTurns";
 import {
   AGENT_INITIATIONS_WEEKENDS_ENABLED,
@@ -19,21 +14,23 @@ import {
   nextOpenMorningDay,
 } from "#memory/initiations/limits";
 import { SearchSyncScheduler } from "#services/searchSync";
-import { captureNoteRecorded } from "./analytics";
-import { circleFirstName, circleLastName } from "./circleMembers";
+import { circleFirstName } from "./circleMembers";
 import { CALL_NOTE_EXTRACTION_VERSION, NOTE_VALID_FOR } from "./constants";
-import { listMoments } from "./momentStore";
-import { spokenFirstName } from "./moments";
-import { dueNotes, noteBody } from "./notes";
-import { readLiveWindow } from "./window";
 
 const ADDRESSEE_SELECT = {
   agentInitiationsEnabled: true,
   deactivated: true,
   organizationId: true,
   timeZone: true,
-  user: { select: { firstName: true, lastName: true, name: true } },
+  user: { select: { firstName: true, name: true } },
 } satisfies Prisma.MemberSelect;
+
+const SPEAKER_SELECT = {
+  callId: true,
+  kind: true,
+  memberId: true,
+  member: { select: { user: { select: { firstName: true, lastName: true, name: true } } } },
+} satisfies Prisma.CallParticipantSelect;
 
 export interface CallNoteTextOptions {
   readonly addresseeName: string;
@@ -105,73 +102,110 @@ const queueNoteInitiation = Effect.fn("calls.live.notes.queueInitiation")(functi
   return appended.count === 1;
 });
 
+interface NoteScopeOptions {
+  readonly call: ListenerCall;
+  readonly addresseeId: string;
+  readonly inCircle: boolean;
+}
+
+const noteScope = ({
+  call,
+  addresseeId,
+  inCircle,
+}: NoteScopeOptions): MemoryScopeCircle | MemoryScopeMember =>
+  inCircle
+    ? { kind: "circle", organizationId: call.organizationId, teamId: call.teamId }
+    : { kind: "member", organizationId: call.organizationId, memberId: addresseeId };
+
 export interface RecordCallNoteOptions {
   readonly call: ListenerCall;
-  readonly moment: CallMoment;
-  readonly window: ReadonlyArray<LiveTranscriptSegment>;
+  readonly item: GroundedMinuteItem;
 }
 
 export interface RecordedCallNote {
   readonly memoryId: string;
   readonly queuedInitiation: boolean;
+  readonly scope: (MemoryScopeCircle | MemoryScopeMember)["kind"];
   readonly speakerMemberId: string;
 }
 
 export const recordCallNote = Effect.fn("calls.live.notes.record")(function* ({
   call,
-  moment,
-  window,
+  item,
 }: RecordCallNoteOptions) {
   const db = yield* PrismaService;
   const agentMemory = yield* AgentMemory;
   const searchSync = yield* SearchSyncScheduler;
 
-  const speaker = pipe(
-    parseCallIdentity(moment.participantIdentity),
-    Option.filter(({ kind }) => kind === "member"),
-    Option.map(({ id }) => id),
-  );
-  const addresseeId = Option.fromNullable(moment.mentionedMemberId);
+  if (Option.isNone(item.addresseeMemberId)) return Option.none<RecordedCallNote>();
 
-  if (Option.isNone(speaker) || Option.isNone(addresseeId)) return Option.none<RecordedCallNote>();
-
-  const addressee = yield* db.member
-    .findUnique({ where: { id: addresseeId.value }, select: ADDRESSEE_SELECT })
-    .pipe(
-      Effect.map(Option.fromNullable),
-      Effect.map(
-        Option.filter(
-          ({ deactivated, organizationId }) =>
-            !deactivated && organizationId === call.organizationId,
+  const addresseeId = item.addresseeMemberId.value;
+  const [speaker, addressee] = yield* Effect.all(
+    [
+      db.callParticipant
+        .findUnique({ where: { id: item.speakerParticipantId }, select: SPEAKER_SELECT })
+        .pipe(
+          Effect.map((row) =>
+            pipe(
+              Option.fromNullable(row),
+              Option.filter(({ callId, kind }) => callId === call.callId && kind === "member"),
+              Option.flatMap(({ memberId, member }) =>
+                Option.all({
+                  memberId: Option.fromNullable(memberId),
+                  member: Option.fromNullable(member),
+                }),
+              ),
+            ),
+          ),
         ),
-      ),
-    );
-
-  if (Option.isNone(addressee)) return Option.none<RecordedCallNote>();
-
-  const addresseeName = circleFirstName(addressee.value.user);
-  const note = Option.flatMap(addresseeName, (firstName) =>
-    noteBody({
-      moment,
-      firstName,
-      lastName: Option.getOrUndefined(circleLastName(addressee.value.user)),
-      window,
-    }),
+      db.member
+        .findUnique({
+          where: { id: addresseeId },
+          select: {
+            ...ADDRESSEE_SELECT,
+            teamMember: { where: { teamId: call.teamId, disabled: false }, select: { id: true } },
+          },
+        })
+        .pipe(
+          Effect.map(Option.fromNullable),
+          Effect.map(
+            Option.filter(
+              ({ deactivated, organizationId }) =>
+                !deactivated && organizationId === call.organizationId,
+            ),
+          ),
+        ),
+    ],
+    { concurrency: 2 },
   );
+  const addresseeName = Option.flatMap(addressee, ({ user }) => circleFirstName(user));
 
-  if (Option.isNone(addresseeName) || Option.isNone(note)) {
-    yield* Effect.logInfo("Skipped a call note with nothing left to pass on", {
+  if (Option.isNone(speaker) || Option.isNone(addressee) || Option.isNone(addresseeName)) {
+    yield* Effect.logInfo("Skipped a call note it cannot pass on", {
       callId: call.callId,
-      momentId: moment.id,
+      itemId: item.id,
     });
 
     return Option.none<RecordedCallNote>();
   }
 
-  const { body, segment } = note.value;
+  const speakerUser = speaker.value.member.user;
+  const scope = noteScope({
+    call,
+    addresseeId,
+    inCircle: Array.isNonEmptyReadonlyArray(addressee.value.teamMember),
+  });
   const callRow = yield* db.call.findUniqueOrThrow({
     where: { id: call.callId },
-    select: { createdAt: true, startedAt: true, timelineOriginMs: true, transcriptVersion: true },
+    select: {
+      createdAt: true,
+      startedAt: true,
+      timelineOriginMs: true,
+      transcriptSegments: {
+        where: { transcriptVersion: item.transcriptVersion, seq: item.seq },
+        select: { id: true, startMs: true },
+      },
+    },
   });
   const now = new Date(yield* Clock.currentTimeMillis);
   const morning = {
@@ -180,15 +214,18 @@ export const recordCallNote = Effect.fn("calls.live.notes.record")(function* ({
     weekendsEnabled: yield* AGENT_INITIATIONS_WEEKENDS_ENABLED,
   };
   const memory: MemoryWrite = {
-    scope: { kind: "circle", organizationId: call.organizationId, teamId: call.teamId },
+    scope,
     kind: "work_state",
     text: callNoteText({
       addresseeName: addresseeName.value,
-      speakerName: spokenFirstName(moment.name),
-      body,
+      speakerName: pipe(
+        circleFirstName(speakerUser),
+        Option.getOrElse(() => userDisplayName(speakerUser)),
+      ),
+      body: item.text,
     }),
     salience: "useful",
-    aboutMemberId: addresseeId.value,
+    aboutMemberId: addresseeId,
     dueAt: nextLocalMorning(morning),
     validUntil: new Date(now.getTime() + Duration.toMillis(NOTE_VALID_FOR)),
     tag: CALL_NOTE_TAG,
@@ -198,12 +235,16 @@ export const recordCallNote = Effect.fn("calls.live.notes.record")(function* ({
           sourceKind: "call",
           callId: call.callId,
           postId: call.postId,
-          transcriptVersion: callRow.transcriptVersion,
-          segment: { id: segment.id, seq: segment.seq, startMs: segment.startMs },
+          transcriptVersion: item.transcriptVersion,
+          segment: pipe(
+            Array.head(callRow.transcriptSegments),
+            Option.map(({ id, startMs }) => ({ id, seq: item.seq, startMs })),
+            Option.getOrNull,
+          ),
         },
-        authorMemberId: speaker.value,
-        observedAt: new Date(timelineOrigin(callRow) + segment.startMs),
-        quote: body,
+        authorMemberId: speaker.value.memberId,
+        observedAt: new Date(timelineOrigin(callRow) + item.atMs),
+        quote: item.quote,
       },
     ],
     entities: [],
@@ -216,9 +257,9 @@ export const recordCallNote = Effect.fn("calls.live.notes.record")(function* ({
       where: {
         organizationId: call.organizationId,
         tag: CALL_NOTE_TAG,
-        aboutMemberId: addresseeId.value,
+        aboutMemberId: addresseeId,
         ...AGENT_MEMORY_CURRENT_WHERE,
-        provenance: { some: { callId: call.callId, callSegmentSeq: segment.seq } },
+        provenance: { some: { callId: call.callId, callSegmentSeq: item.seq } },
       },
       select: { id: true },
     })
@@ -245,7 +286,7 @@ export const recordCallNote = Effect.fn("calls.live.notes.record")(function* ({
     onTrue: () =>
       queueNoteInitiation({
         dayLocal: nextOpenMorningDay(morning),
-        memberId: addresseeId.value,
+        memberId: addresseeId,
         memoryId,
         organizationId: call.organizationId,
       }),
@@ -255,59 +296,7 @@ export const recordCallNote = Effect.fn("calls.live.notes.record")(function* ({
   return Option.some<RecordedCallNote>({
     memoryId,
     queuedInitiation,
-    speakerMemberId: speaker.value,
+    scope: scope.kind,
+    speakerMemberId: speaker.value.memberId,
   });
-});
-
-export interface NotesMinuteOptions {
-  readonly call: ListenerCall;
-  readonly nowMs: number;
-}
-
-export const notesMinute = Effect.fn("calls.live.notes.minute")(function* ({
-  call,
-  nowMs,
-}: NotesMinuteOptions) {
-  const redis = yield* RedisClientService;
-
-  const due = dueNotes({ moments: yield* listMoments(call.callId), nowMs });
-
-  if (!Array.isNonEmptyReadonlyArray(due)) return;
-
-  const sinceMs = Array.reduce(due, nowMs, (earliest, { atMs }) => Math.min(earliest, atMs));
-  const window = yield* readLiveWindow(call.callId, { sinceMs });
-
-  const passOn = Effect.fn("calls.live.notes.passOn")(
-    function* (moment: CallMoment) {
-      const claim = callLiveNoteKey({ callId: call.callId, momentId: moment.id });
-      const claimed = yield* redis.setIfAbsent(claim, "1", CALL_LIVE_GESTURE_TTL);
-
-      if (!claimed) return;
-
-      const recorded = yield* recordCallNote({ call, moment, window }).pipe(
-        Effect.onExit(
-          Exit.match({
-            onFailure: () => redis.delete(claim).pipe(Effect.ignore),
-            onSuccess: () => Effect.void,
-          }),
-        ),
-      );
-
-      yield* Effect.forEach(Option.toArray(recorded), ({ queuedInitiation, speakerMemberId }) =>
-        captureNoteRecorded({ call, momentId: moment.id, queuedInitiation, speakerMemberId }),
-      );
-    },
-    (effect, moment) =>
-      effect.pipe(
-        Effect.catchAllCause((cause) =>
-          Effect.logWarning("Could not pass on a note left in a call", {
-            callId: call.callId,
-            momentId: moment.id,
-            cause,
-          }),
-        ),
-      ),
-  );
-
-  yield* Effect.forEach(due, passOn, { discard: true });
 });

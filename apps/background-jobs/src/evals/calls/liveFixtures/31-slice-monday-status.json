@@ -1,0 +1,36 @@
+{
+  "description": "from calls fixture 04: promises inside a status round",
+  "people": [
+    { "handle": "m1", "name": "Ana Silva", "status": "here" },
+    { "handle": "m2", "name": "Ben Ortiz", "status": "here" },
+    { "handle": "m3", "name": "Chloe Park", "status": "here" },
+    { "handle": "w1", "name": "Nadia Okafor", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 0,
+      "speaker": "m1",
+      "text": "Quick round. I finished the billing migration on Friday, it's live for everyone."
+    },
+    {
+      "seq": 1,
+      "speaker": "m2",
+      "text": "I'm still on the search reindex, about two thirds done. I'll have it finished by Thursday."
+    },
+    {
+      "seq": 2,
+      "speaker": "m3",
+      "text": "I'm blocked on SSO. I need the Okta sandbox from IT and they haven't replied in a week."
+    },
+    { "seq": 3, "speaker": "m1", "text": "I'll chase IT for the Okta sandbox today." },
+    { "seq": 4, "speaker": "m3", "text": "Thanks. Until then I'll pick up the audit log export." },
+    { "seq": 5, "speaker": "m1", "text": "Sounds good, that's everything." }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "action", "owner": "m2", "keywords": ["reindex"] },
+      { "kind": "action", "owner": "m1", "keywords": ["okta", "sandbox"] },
+      { "kind": "action", "owner": "m3", "keywords": ["audit log"] }
+    ]
+  }
+}

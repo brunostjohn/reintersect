@@ -1,0 +1,52 @@
+{
+  "description": "from calls fixture 09: a we'll promise from a member and a guest promise",
+  "people": [
+    { "handle": "m1", "name": "Ana Silva", "status": "here" },
+    { "handle": "m2", "name": "Ben Ortiz", "status": "here" },
+    { "handle": "g1", "name": "Dana Whitfield", "status": "here", "guest": true },
+    { "handle": "w1", "name": "Chloe Park", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 4,
+      "speaker": "m1",
+      "text": "Thanks for joining, Dana. We wanted to talk through the renewal."
+    },
+    {
+      "seq": 5,
+      "speaker": "g1",
+      "text": "Sure. We're happy with the product, but finance wants a 10% discount to renew for another year."
+    },
+    {
+      "seq": 6,
+      "speaker": "m2",
+      "text": "We have some flexibility, especially on a two year term. We just need to check a few things internally."
+    },
+    {
+      "seq": 7,
+      "speaker": "g1",
+      "text": "A two year term could work if the discount holds for both years."
+    },
+    {
+      "seq": 8,
+      "speaker": "g1",
+      "text": "My concern is the SSO add-on. We pay for it separately and it feels like it should be included."
+    },
+    {
+      "seq": 9,
+      "speaker": "m1",
+      "text": "Fair point. We'll come back with a written proposal covering the discount and SSO by Friday."
+    },
+    {
+      "seq": 10,
+      "speaker": "g1",
+      "text": "Great, and I'll confirm our seat count with finance by Thursday."
+    }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "action", "owner": "m1", "keywords": ["proposal"] },
+      { "kind": "action", "owner": "g1", "keywords": ["seat count"] }
+    ]
+  }
+}

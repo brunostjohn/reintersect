@@ -18,6 +18,7 @@ export type CallRateLimitRule =
   | "context"
   | "live"
   | "nudge"
+  | "items"
   | "relationships"
   | "shareViewer";
 
@@ -41,6 +42,7 @@ const CALL_RATE_LIMITS: Record<CallRateLimitRule, CallRateLimit> = {
   context: { limit: 20, window: Duration.minutes(1) },
   live: { limit: 30, window: Duration.minutes(1) },
   nudge: { limit: 6, window: Duration.minutes(1) },
+  items: { limit: 30, window: Duration.minutes(1) },
   relationships: { limit: 30, window: Duration.minutes(1) },
   shareViewer: { limit: 120, window: Duration.minutes(1) },
 };

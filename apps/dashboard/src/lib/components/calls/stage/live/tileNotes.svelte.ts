@@ -1,5 +1,6 @@
 import type { CallMoment, CallRoomView } from "$lib/components/calls/types";
-import { Array } from "effect";
+import { m } from "@reintersect/copy/messages";
+import { Array, Option, pipe } from "effect";
 import { watch } from "runed";
 import { getContext, setContext } from "svelte";
 
@@ -9,7 +10,7 @@ export const TILE_NOTE_FRESH_MS = 15_000;
 
 export interface TileNote {
   readonly id: string;
-  readonly addressee: string | null;
+  readonly label: string;
 }
 
 type TileNoteRoom = Pick<CallRoomView, "moments" | "timelineOriginMs">;
@@ -22,12 +23,46 @@ interface FreshNotesOptions {
   readonly nowMs: number;
 }
 
-const ADDRESSEE =
-  /(?:^|[^\p{L}])(?:[Nn]ote for|[Mm]essage for|[Tt]ell|[Rr]emind|[Ll]et)\s+(\p{Lu}[\p{L}'-]*)/u;
+const ADDRESSEE = /(?:^|[^\p{L}])(?:note for|message for|tell|remind|let)\s+(\p{L}[\p{L}'-]*)/giu;
+
+const NOT_A_NAME: ReadonlySet<string> = new Set([
+  "a",
+  "all",
+  "an",
+  "everybody",
+  "everyone",
+  "her",
+  "him",
+  "it",
+  "later",
+  "me",
+  "somebody",
+  "someone",
+  "that",
+  "the",
+  "them",
+  "this",
+  "us",
+  "you",
+]);
 
 const TILE_NOTES_KEY = Symbol("tile-notes");
 
-export const noteAddressee = (text: string) => ADDRESSEE.exec(text)?.[1] ?? null;
+const capitalized = (name: string) => `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+
+export const noteAddressee = (text: string) =>
+  pipe(
+    Array.fromIterable(text.matchAll(ADDRESSEE)),
+    Array.findFirst(([, name]) => name !== undefined && !NOT_A_NAME.has(name.toLowerCase())),
+    Option.flatMapNullable(([, name]) => name),
+    Option.map(capitalized),
+    Option.getOrNull,
+  );
+
+export const tileNoteLabel = (addressee: string | null) =>
+  addressee === null
+    ? m.calls_stage_heard_note()
+    : m.calls_stage_heard_note_for({ name: addressee });
 
 export const freshNotes = ({
   previous,
@@ -76,7 +111,7 @@ class TileNotes {
   #show({ id, participantIdentity, text }: CallMoment) {
     this.#shown = new Map([
       ...this.#shown,
-      [participantIdentity, { id, addressee: noteAddressee(text) }],
+      [participantIdentity, { id, label: tileNoteLabel(noteAddressee(text)) }],
     ]);
     setTimeout(() => this.#hide(participantIdentity, id), TILE_NOTE_MS);
   }

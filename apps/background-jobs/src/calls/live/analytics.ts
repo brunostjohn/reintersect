@@ -1,3 +1,4 @@
+import type { CallLiveItemWire } from "@reintersect/effect/schema";
 import type { BackendAnalyticsEventProperties } from "@reintersect/effect/services";
 import type { ListenerCall } from "./types";
 import { PrismaService } from "@reintersect/database";
@@ -8,6 +9,10 @@ import { Effect, Option } from "effect";
 const MS_PER_TENTH_MINUTE = 6000;
 
 type ListenerDropReason = BackendAnalyticsEventProperties["call_listener_dropped"]["reason"];
+
+type CallNoteScope = BackendAnalyticsEventProperties["call_note_recorded"]["scope"];
+
+type LiveItemOwnerKind = BackendAnalyticsEventProperties["call_live_item_confirmed"]["owner_kind"];
 
 const listenerSession = Effect.fn("calls.live.analyticsSession")(function* (call: ListenerCall) {
   const analytics = yield* AnalyticsService;
@@ -99,15 +104,17 @@ export const captureListenerFailed = Effect.fn("calls.live.captureListenerFailed
 
 export interface CaptureNoteRecordedOptions {
   readonly call: ListenerCall;
-  readonly momentId: string;
+  readonly itemId: string;
   readonly queuedInitiation: boolean;
+  readonly scope: CallNoteScope;
   readonly speakerMemberId: string;
 }
 
 export const captureNoteRecorded = Effect.fn("calls.live.captureNoteRecorded")(function* ({
   call,
-  momentId,
+  itemId,
   queuedInitiation,
+  scope,
   speakerMemberId,
 }: CaptureNoteRecordedOptions) {
   const analytics = yield* AnalyticsService;
@@ -118,9 +125,37 @@ export const captureNoteRecorded = Effect.fn("calls.live.captureNoteRecorded")(f
     onNone: () => Effect.void,
     onSome: (speaker) =>
       analytics.forSubject(speaker).capture("call_note_recorded", {
-        $insert_id: `note-${momentId}`,
+        $insert_id: `note-${itemId}`,
         call_id: call.callId,
         queued_initiation: queuedInitiation,
+        scope,
       }),
   });
 });
+
+const ownerKind = ({
+  ownerMemberId,
+  ownerParticipantId,
+}: Pick<CallLiveItemWire, "ownerMemberId" | "ownerParticipantId">): LiveItemOwnerKind => {
+  if (ownerMemberId !== null) return "member";
+
+  return ownerParticipantId === null ? "none" : "guest";
+};
+
+export interface CaptureLiveItemConfirmedOptions {
+  readonly call: ListenerCall;
+  readonly item: CallLiveItemWire;
+}
+
+export const captureLiveItemConfirmed = Effect.fn("calls.live.captureLiveItemConfirmed")(
+  function* ({ call, item }: CaptureLiveItemConfirmedOptions) {
+    const session = yield* listenerSession(call);
+
+    yield* session.capture("call_live_item_confirmed", {
+      $insert_id: `live-item-${item.id}`,
+      call_id: call.callId,
+      kind: item.kind,
+      owner_kind: ownerKind(item),
+    });
+  },
+);

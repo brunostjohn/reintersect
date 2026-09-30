@@ -7,11 +7,12 @@ import type {
   CallDevices,
   CallHeadline,
   CallMeta,
-  CallMoment,
   CallParticipantView,
 } from "$lib/components/calls/types";
 import { buildAvatarSrcset } from "$lib/attachments/imageSources";
+import { catchUpFor } from "$lib/components/calls/room/catchUp";
 import { APOLLO_IMAGE_ORIGIN } from "$lib/pwa/runtimeImageCache";
+import { STORY_LIVE_ITEM_LIST } from "./liveFixtures";
 
 export const STORY_NOW = new Date("2026-09-23T15:00:00.000Z").getTime();
 
@@ -198,57 +199,11 @@ export const storyAwayUntil = () => Date.now() + STORY_AWAY_MINUTES * 60_000;
 
 export const STORY_HEADLINE: CallHeadline = { text: "on the pricing page now", atMs: 26 * 60_000 };
 
-const STORY_AGREEMENT: CallMoment = {
-  id: "moment-agreement",
-  kind: "agreement",
-  atMs: 21 * 60_000,
-  seq: 41,
-  participantIdentity: "member:story-1",
-  name: "Grace Hopper",
-  text: "So we agree, the annual price shows before anyone clicks.",
-  mentionedMemberId: null,
-};
-
-const STORY_PROMISE: CallMoment = {
-  id: "moment-promise",
-  kind: "promise",
-  atMs: 23 * 60_000,
-  seq: 52,
-  participantIdentity: "member:story-2",
-  name: "Alan Turing",
-  text: "I'll draft the savings line tonight.",
-  mentionedMemberId: null,
-};
-
-const STORY_MENTION: CallMoment = {
-  id: "moment-mention",
-  kind: "mention",
-  atMs: 25 * 60_000,
-  seq: 60,
-  participantIdentity: "member:story-1",
-  name: "Grace Hopper",
-  text: "Ada will know whether the invite email changes.",
-  mentionedMemberId: "self",
-};
-
-export const STORY_MOMENTS: readonly CallMoment[] = [STORY_AGREEMENT, STORY_PROMISE, STORY_MENTION];
-
-const storyLine = ({ id, kind, text, name, atMs, seq }: CallMoment, mine: boolean) => ({
-  id,
-  kind,
-  text,
-  name,
-  atMs,
-  seq,
-  mine,
-});
-
-export const STORY_RETURNED_CATCH_UP: CallCatchUp = {
+export const STORY_RETURNED_CATCH_UP: CallCatchUp = catchUpFor({
+  items: STORY_LIVE_ITEM_LIST,
   headline: STORY_HEADLINE,
-  lines: [
-    storyLine(STORY_MENTION, true),
-    storyLine(STORY_AGREEMENT, false),
-    storyLine(STORY_PROMISE, false),
-  ],
-  listened: true,
-};
+  fromMs: 0,
+  toMs: Number.POSITIVE_INFINITY,
+  selfMemberId: "self",
+  listenerStates: ["listening"],
+});

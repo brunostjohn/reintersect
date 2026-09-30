@@ -116,6 +116,7 @@ export const scoreCallSummary = ({ fixture, input, outcome }: ScoreCallSummaryOp
     );
   const grounding = [...groundingOf(nextStepMatches), ...groundingOf(agreementMatches)];
   const outputCites = allCites(wire);
+  const committedTexts = Array.map([...wire.nextSteps, ...agreements], ({ text }) => text);
 
   return {
     fixture: fixture.description,
@@ -149,6 +150,9 @@ export const scoreCallSummary = ({ fixture, input, outcome }: ScoreCallSummaryOp
     ).length,
     agreementsExpected: expected.agreements.length,
     agreementsFound: Array.filter(agreementMatches, ({ found }) => Option.isSome(found)).length,
+    unsupportedLiveItemViolations: Array.filter(expected.unsupportedLiveItems, ({ keywords }) =>
+      Array.some(committedTexts, (text) => matchesAll(text, keywords)),
+    ).length,
     citesTotal: outputCites.length,
     citesResolved: Array.filter(outputCites, (cite) =>
       Option.exists(citeSeq(cite), (seq) => segmentText.has(seq)),
@@ -223,6 +227,7 @@ export const aggregateCallSummaryScores = (scores: readonly CallSummaryScore[]) 
       sum((s) => s.agreementsFound),
       sum((s) => s.agreementsExpected),
     ),
+    unsupportedLiveItemViolations: sum((s) => s.unsupportedLiveItemViolations),
     citationResolutionRate: rate(
       sum((s) => s.citesResolved),
       sum((s) => s.citesTotal),

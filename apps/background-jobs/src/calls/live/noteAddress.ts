@@ -4,6 +4,8 @@ import {
   MENTION_MIN_NAME_LENGTH,
   NOTE_CONTINUATION_GAP_MS,
   NOTE_CONTINUATION_LINES,
+  NOTE_LEAVE_NOUNS,
+  NOTE_LEAVE_VERBS,
   NOTE_LET_KNOW,
   NOTE_MIN_WORDS,
   NOTE_PHRASES,
@@ -11,6 +13,8 @@ import {
 import { escaped, straightened, wordCount } from "./speech";
 
 const NOTE_LEAD = "(?:^|[.!?,;:]\\s*|\\bplease\\s+)";
+
+const WORD_START = "(?<![\\p{L}\\p{N}'])";
 
 const NAME_END = "(?![\\p{L}\\p{N}])";
 
@@ -20,17 +24,22 @@ const BARE_ADDRESS_REST = /^(?:(?:please|that|to)(?![\p{L}\p{N}]))?[\s.,:;!\-–
 
 const phrasePattern = (phrase: string) => phrase.split(" ").map(escaped).join("\\s+");
 
-const ADDRESSED_PHRASES = NOTE_PHRASES.map(phrasePattern).join("|");
+const anyPhrase = (phrases: ReadonlyArray<string>) => phrases.map(phrasePattern).join("|");
+
+const ADDRESSED_PHRASES = anyPhrase(NOTE_PHRASES);
+
+const LEFT_PHRASE = `(?:${anyPhrase(NOTE_LEAVE_VERBS)})\\s+(?:a\\s+)?(?:${anyPhrase(NOTE_LEAVE_NOUNS)})\\s+for`;
 
 const notePattern = (firstName: string, lastName: Option.Option<string>) => {
   const name = Option.match(lastName, {
     onNone: () => escaped(firstName),
     onSome: (last) => `${escaped(firstName)}\\s+${phrasePattern(last)}`,
   });
-  const addressed = `(?:a\\s+)?(?:${ADDRESSED_PHRASES})\\s+(?<name>${name})`;
-  const letKnow = `${phrasePattern(NOTE_LET_KNOW.before)}\\s+(?<letName>${name})\\s+${phrasePattern(NOTE_LET_KNOW.after)}`;
+  const addressed = `${NOTE_LEAD}(?:a\\s+)?(?:${ADDRESSED_PHRASES})\\s+${name}`;
+  const left = `${WORD_START}${LEFT_PHRASE}\\s+${name}`;
+  const letKnow = `${WORD_START}${phrasePattern(NOTE_LET_KNOW.before)}\\s+${name}\\s+${phrasePattern(NOTE_LET_KNOW.after)}`;
 
-  return new RegExp(`${NOTE_LEAD}(?:${addressed}|${letKnow})${NAME_END}`, "iu");
+  return new RegExp(`(?:${addressed}|${left}|${letKnow})${NAME_END}`, "iu");
 };
 
 const isNoteBody = (body: string) =>
@@ -46,29 +55,21 @@ const spokenName = (name: string) => String.trim(name).split(/\s+/u).join(" ");
 
 const noteAddress = ({ text, firstName, lastName }: ParseNoteOptions) => {
   const spoken = straightened(text);
-  const first = String.trim(firstName);
   const surname = pipe(
     Option.fromNullable(lastName),
     Option.map(spokenName),
     Option.filter(String.isNonEmpty),
   );
-  const name = pipe(
-    Option.map(surname, (last) => `${first} ${last}`),
-    Option.getOrElse(() => first),
-  );
 
-  return pipe(
-    Option.fromNullable(notePattern(first, surname).exec(spoken)),
-    Option.filter(
-      (match) => spokenName(match.groups?.name ?? match.groups?.letName ?? "") === name,
-    ),
-    Option.map((match) => ({
+  return Option.map(
+    Option.fromNullable(notePattern(String.trim(firstName), surname).exec(spoken)),
+    (match) => ({
       index: match.index,
       rest: spoken
         .slice(match.index + match[0].length)
         .replace(NOTE_REST_LEAD, "")
         .trim(),
-    })),
+    }),
   );
 };
 

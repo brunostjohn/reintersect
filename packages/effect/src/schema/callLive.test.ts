@@ -70,6 +70,32 @@ const AGENDA_ITEM = {
 
 const AGENDA = { builtAt: "2026-09-27T09:00:00.000Z", items: [AGENDA_ITEM] } as const;
 
+const ITEM = {
+  id: "call-1_note_12",
+  kind: "note",
+  status: "open",
+  text: "Tell Nadia the billing copy is ready for review.",
+  quote: "Let Nadia know the billing copy is ready.",
+  seq: 12,
+  atMs: 96_000,
+  speakerIdentity: "member:member-1",
+  speakerName: "Fabia",
+  ownerParticipantId: null,
+  ownerIdentity: null,
+  ownerName: null,
+  ownerMemberId: null,
+  addresseeMemberId: "member-2",
+  addresseeName: "Nadia",
+  reachesAt: "2026-09-28T09:00:00.000Z",
+  createdAt: "2026-09-27T09:06:00.000Z",
+} as const;
+
+const TOPICS = {
+  revision: 3,
+  topics: ["Pricing page copy", "Billing beta"],
+  atMs: 120_000,
+} as const;
+
 const DO_IT = {
   echoId: "request-7",
   memberId: "member-1",
@@ -333,6 +359,8 @@ describe("CallLiveSchema", () => {
       moments: [MOMENT],
       agenda: AGENDA,
       doIts: [DO_IT],
+      items: [ITEM],
+      topics: TOPICS,
     };
 
     const decoded = Schema.decodeUnknownSync(CallLiveSchema)(encoded);
@@ -340,6 +368,8 @@ describe("CallLiveSchema", () => {
     expect(decoded.echoes[0]?.observedAt).toBeInstanceOf(Date);
     expect(decoded.agenda?.builtAt).toBeInstanceOf(Date);
     expect(decoded.doIts[0]?.startedAt).toBeInstanceOf(Date);
+    expect(decoded.items[0]?.reachesAt).toBeInstanceOf(Date);
+    expect(decoded.items[0]?.createdAt).toBeInstanceOf(Date);
     expect(Schema.encodeSync(CallLiveSchema)(decoded)).toStrictEqual(encoded);
   });
 
@@ -352,6 +382,8 @@ describe("CallLiveSchema", () => {
       moments: [],
       agenda: null,
       doIts: [],
+      items: [],
+      topics: null,
     };
 
     expect(Schema.decodeUnknownSync(CallLiveSchema)(silent)).toStrictEqual(silent);

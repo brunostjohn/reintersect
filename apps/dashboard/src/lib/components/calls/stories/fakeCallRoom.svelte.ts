@@ -16,6 +16,7 @@ import type {
   CallEcho,
   CallHeadline,
   CallListenerState,
+  CallLiveItem,
   CallLocalState,
   CallMoment,
   CallNudgeOutcome,
@@ -25,6 +26,7 @@ import type {
   CallRoomView,
   CallScreenShare,
   CallSystemNotice,
+  CallTopics,
   CallTranscriptLine,
 } from "$lib/components/calls/types";
 import { chatAuthorOf, reduceCallChat } from "$lib/components/calls/room/callChat";
@@ -32,6 +34,13 @@ import { catchUpFor } from "$lib/components/calls/room/catchUp";
 import { newerAgenda } from "$lib/components/calls/room/liveAgenda";
 import { mergeDoIts } from "$lib/components/calls/room/liveDoIts";
 import { prependEcho } from "$lib/components/calls/room/liveEchoes";
+import {
+  dismissedItem,
+  itemFor,
+  newerTopics,
+  reassignedItem,
+  upsertItem,
+} from "$lib/components/calls/room/liveItems";
 import { mergeMoments } from "$lib/components/calls/room/liveMoments";
 import { reduceTranscript } from "$lib/components/calls/room/transcriptBuffer";
 import { STORY_DEVICES, STORY_NOW } from "./fixtures";
@@ -55,6 +64,8 @@ export interface FakeCallRoomInit {
   readonly moments?: readonly CallMoment[];
   readonly agenda?: CallAgenda | null;
   readonly doIts?: readonly CallDoIt[];
+  readonly items?: readonly CallLiveItem[];
+  readonly topics?: CallTopics | null;
   readonly away?: CallAwayState | null;
   readonly returnedCatchUp?: CallCatchUp | null;
   readonly nudgeOutcome?: CallNudgeOutcome;
@@ -100,6 +111,8 @@ export class FakeCallRoom implements CallRoomView {
   moments = $state.raw<readonly CallMoment[]>([]);
   agenda = $state.raw<CallAgenda | null>(null);
   doIts = $state.raw<readonly CallDoIt[]>([]);
+  items = $state.raw<readonly CallLiveItem[]>([]);
+  topics = $state.raw<CallTopics | null>(null);
   away = $state.raw<CallAwayState | null>(null);
   returnedCatchUp = $state.raw<CallCatchUp | null>(null);
   nudgeOutcome = $state<CallNudgeOutcome>("sent");
@@ -126,6 +139,8 @@ export class FakeCallRoom implements CallRoomView {
     this.moments = init.moments ?? [];
     this.agenda = init.agenda ?? null;
     this.doIts = init.doIts ?? [];
+    this.items = init.items ?? [];
+    this.topics = init.topics ?? null;
     this.away = init.away ?? null;
     this.returnedCatchUp = init.returnedCatchUp ?? null;
     this.nudgeOutcome = init.nudgeOutcome ?? "sent";
@@ -149,6 +164,33 @@ export class FakeCallRoom implements CallRoomView {
     this.headline = headline;
   };
 
+  pushItem = (item: CallLiveItem) => {
+    this.items = upsertItem(this.items, item);
+  };
+
+  setTopics = (topics: CallTopics | null) => {
+    this.topics = newerTopics(this.topics, topics);
+  };
+
+  dismissItem = (itemId: string) => {
+    const item = itemFor(this.items, itemId);
+
+    if (item !== null) this.items = upsertItem(this.items, dismissedItem(item));
+
+    return Promise.resolve();
+  };
+
+  reassignItem = (itemId: string, identity: string) => {
+    const item = itemFor(this.items, itemId);
+    const owner = this.participants.find((participant) => participant.identity === identity);
+
+    if (item !== null && owner !== undefined) {
+      this.items = upsertItem(this.items, reassignedItem(item, { identity, name: owner.name }));
+    }
+
+    return Promise.resolve();
+  };
+
   stepOut = (untilMs: number) => {
     this.away = { untilMs, sinceMs: this.away?.sinceMs ?? Date.now() };
     this.returnedCatchUp = null;
@@ -162,7 +204,7 @@ export class FakeCallRoom implements CallRoomView {
 
     this.away = null;
     this.returnedCatchUp = catchUpFor({
-      moments: this.moments,
+      items: this.items,
       headline: this.headline,
       fromMs: away.sinceMs - this.timelineOriginMs,
       toMs: Date.now() - this.timelineOriginMs,

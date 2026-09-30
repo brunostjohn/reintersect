@@ -2,6 +2,7 @@ import type { CallSummarySource } from "./types";
 import { PrismaService } from "@reintersect/database";
 import { userDisplayName } from "@reintersect/effect/utils";
 import { Array, DateTime, Effect, Option, pipe, String } from "effect";
+import { circleFirstName } from "#calls/live/circleMembers";
 import { readableCallChat } from "./chatText";
 
 const GUEST_FALLBACK_NAME = "Guest";
@@ -68,6 +69,17 @@ export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(functi
         orderBy: { createdAt: "asc" },
         select: { id: true, participantId: true, body: true, createdAt: true },
       },
+      liveItems: {
+        where: { transcriptVersion, status: "open" },
+        orderBy: [{ segmentSeq: "asc" }, { id: "asc" }],
+        select: {
+          kind: true,
+          text: true,
+          segmentSeq: true,
+          ownerParticipantId: true,
+          addresseeMemberId: true,
+        },
+      },
     },
   });
   const segments = yield* db.callTranscriptSegment.findMany({
@@ -75,8 +87,23 @@ export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(functi
     orderBy: [{ startMs: "asc" }, { seq: "asc" }],
     select: { seq: true, participantId: true, startMs: true, text: true },
   });
+  const addressees = yield* db.member.findMany({
+    where: {
+      id: {
+        in: Array.dedupe(
+          Array.filterMap(call.liveItems, (item) => Option.fromNullable(item.addresseeMemberId)),
+        ),
+      },
+    },
+    select: { id: true, user: USER_NAME_SELECT },
+  });
 
   const chat = yield* readableCallChat(call.chatMessages);
+  const addresseeNames = new Map(
+    Array.filterMap(addressees, ({ id, user }) =>
+      Option.map(circleFirstName(user), (firstName) => [id, firstName] as const),
+    ),
+  );
 
   const source: CallSummarySource = {
     workspaceName: call.organization.name,
@@ -106,6 +133,17 @@ export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(functi
       })),
     ),
     segments,
+    liveItems: Array.map(call.liveItems, (item) => ({
+      kind: item.kind,
+      seq: item.segmentSeq,
+      ownerParticipantId: item.ownerParticipantId,
+      addresseeName: pipe(
+        Option.fromNullable(item.addresseeMemberId),
+        Option.flatMap((memberId) => Option.fromNullable(addresseeNames.get(memberId))),
+        Option.getOrNull,
+      ),
+      text: item.text,
+    })),
     timelineOriginMs: Number(call.timelineOriginMs ?? 0n),
     durationSeconds: call.durationSeconds ?? elapsedSeconds(call.startedAt, call.endedAt),
   };

@@ -1,0 +1,33 @@
+{
+  "description": "two notes for two absent members in one window",
+  "people": [
+    { "handle": "m1", "name": "Bruno St John", "status": "here" },
+    { "handle": "m2", "name": "Fabia Moreau", "status": "here" },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" },
+    { "handle": "w2", "name": "Nadia Okafor", "status": "absent" }
+  ],
+  "lines": [
+    { "seq": 60, "speaker": "m2", "text": "The investor demo moved from Tuesday to Thursday." },
+    {
+      "seq": 61,
+      "speaker": "m1",
+      "text": "Okay. Tell Austin the demo moved to Thursday, he's presenting."
+    },
+    {
+      "seq": 62,
+      "speaker": "m2",
+      "text": "And the marketing budget got approved yesterday afternoon."
+    },
+    {
+      "seq": 63,
+      "speaker": "m1",
+      "text": "Nice, let Nadia know the budget got approved so she can book the ads."
+    }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "note", "addressee": "w1", "keywords": ["demo", "thursday"] },
+      { "kind": "note", "addressee": "w2", "keywords": ["budget"] }
+    ]
+  }
+}

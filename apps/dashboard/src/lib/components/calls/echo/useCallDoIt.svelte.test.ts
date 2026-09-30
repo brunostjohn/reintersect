@@ -1,4 +1,4 @@
-import type { CallDoIt } from "$lib/components/calls/types";
+import type { CallDoIt, CallLiveItem } from "$lib/components/calls/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ECHO_FIXTURES } from "./echoFixtures";
 import { useCallDoIt } from "./useCallDoIt.svelte";
@@ -72,6 +72,26 @@ const RIVAL_RUN: CallDoIt = {
   finishedAt: null,
 };
 
+const ASK: CallLiveItem = {
+  id: "call-1_ask_31",
+  kind: "ask",
+  status: "open",
+  text: "Pull last month's churn numbers",
+  quote: "can someone pull last month's churn",
+  seq: 31,
+  atMs: 300_000,
+  speakerIdentity: "member:m2",
+  speakerName: "Grace",
+  ownerParticipantId: null,
+  ownerIdentity: null,
+  ownerName: null,
+  ownerMemberId: null,
+  addresseeMemberId: null,
+  addresseeName: null,
+  reachesAt: null,
+  createdAt: 1000,
+};
+
 beforeEach(() => {
   relay.doIts = [];
   state.blocked = false;
@@ -109,6 +129,43 @@ describe("useCallDoIt", () => {
       expect.objectContaining({ source: "call_request", call_id: "call-1", skipped_dialog: true }),
     );
     expect(openAgentRunsFor).toHaveBeenCalledWith("post-1");
+  });
+
+  it("starts an item with its text, the window around it and the item id as the claim", async () => {
+    await expect(useCallDoIt(OPTIONS).startItem(ASK)).resolves.toBe("started");
+
+    expect(mutate).toHaveBeenCalledWith({
+      executePost: expect.objectContaining({
+        note: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: "Pull last month's churn numbers" }],
+            },
+          ],
+        },
+        call: { callId: "call-1", echoId: "call-1_ask_31", fromMs: 190_000, toMs: 310_000 },
+      }),
+    });
+    expect(capture).toHaveBeenCalledWith(
+      "post_execute_submitted",
+      expect.objectContaining({ source: "call_item", call_id: "call-1" }),
+    );
+  });
+
+  it("says someone else has an item when its run arrives after a refused start", async () => {
+    vi.useFakeTimers();
+    state.server = { type: "error", error: { message: "Effect Error" } };
+
+    const outcome = useCallDoIt(OPTIONS).startItem(ASK);
+
+    await vi.advanceTimersByTimeAsync(500);
+    relay.doIts = [{ ...RIVAL_RUN, echoId: ASK.id }];
+    await vi.advanceTimersByTimeAsync(200);
+
+    await expect(outcome).resolves.toBe("taken");
+    expect(capture).not.toHaveBeenCalled();
   });
 
   it("says someone else won when a refused start is followed by their run's relay", async () => {

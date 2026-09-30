@@ -30,6 +30,7 @@
     {onCatchUpShown}
   >
     {#snippet notices()}
+      <span hidden></span>
     {/snippet}
   </StageLive>
 </Tooltip.Provider>

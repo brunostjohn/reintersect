@@ -22,7 +22,15 @@ an unprefixed command across all registered domains, but rejects it once multipl
 that command.
 
 Eight domains are registered: `calls` (call summaries: `validate <directory>` and
-`summarize <directory>`), `call-debrief` (the member-only call debrief: `validate <directory>`
+`summarize <directory>`; the live minute pass: `live-validate <directory>` checks the
+`evals/calls/liveFixtures` windows without a model, and `live <directory> [--runs=<1..10>]
+[--model=<id>] [--out=<report.json>]` sends each window through `buildCallMinutePrompt` to
+`generateObject` with `CallMinuteOutput` at minimal reasoning, three runs of
+`openai/gpt-5.6-luna` by default, grounds the items like production, scores notes, actions, asks,
+agreements, owners and agenda coverage by kind, handle and keyword, prints a table, writes the
+report to `../../.claude/experiments/calls-live/` unless `--out` names a file, and exits non-zero
+when notes and owned actions miss 0.9 recall or precision, owner accuracy misses 0.9, any
+`noNotes` window gets a note or any call fails), `call-debrief` (the member-only call debrief: `validate <directory>`
 checks fixture refs, the deterministic carried ledger and the leakage canaries without a model;
 `run <directory> [--runs=n]` drafts every fixture under each consistency variant, scores cites,
 consistency lines while the checks are off, expected annotations, the carried ledger and whether

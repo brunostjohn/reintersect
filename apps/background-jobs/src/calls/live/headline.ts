@@ -1,11 +1,8 @@
 import type { CallHeadlineWire } from "@reintersect/effect/schema";
-import type { ListenerCall, LiveTranscriptSegment, RoomSession } from "./types";
-import { buildCallHeadlinePrompt, CALL_HEADLINE_DECLINED } from "@reintersect/agent-memory/prompts";
+import type { ListenerCall, RoomSession } from "./types";
 import { Array, Effect, Option, pipe, String } from "effect";
-import { safeText } from "#memory/callTurns";
-import { HEADLINE_MAX_CHARS, HEADLINE_TIMEOUT, MENTION_MIN_NAME_LENGTH } from "./constants";
+import { HEADLINE_MAX_CHARS, MENTION_MIN_NAME_LENGTH } from "./constants";
 import { bestEffort, memberIdentitiesOf, publishHeadline } from "./fanout";
-import { CallHeadlineModel } from "./headlineModel";
 import { storeHeadline } from "./headlineStore";
 import { nameIndex } from "./moments";
 
@@ -21,10 +18,10 @@ const nameWords = (names: ReadonlyArray<string>) =>
     Array.dedupe,
   );
 
-const withinLimit = (text: string) => {
-  if (text.length <= HEADLINE_MAX_CHARS) return text;
+export const clipAtWord = (text: string, maxChars: number) => {
+  if (text.length <= maxChars) return text;
 
-  const cut = text.slice(0, HEADLINE_MAX_CHARS + 1);
+  const cut = text.slice(0, maxChars + 1);
 
   return cut.slice(0, Math.max(cut.lastIndexOf(" "), 0)).replace(TRAILING_PUNCTUATION, "");
 };
@@ -48,8 +45,7 @@ export const cleanHeadline = ({ text, names }: CleanHeadlineOptions) =>
     Option.map((line) =>
       line.trim().replace(SURROUNDING_QUOTES, "").replace(TRAILING_PUNCTUATION, "").trim(),
     ),
-    Option.filter((line) => line.toUpperCase() !== CALL_HEADLINE_DECLINED),
-    Option.map((line) => withinLimit(line.replaceAll(/\s+/g, " "))),
+    Option.map((line) => clipAtWord(line.replaceAll(/\s+/g, " "), HEADLINE_MAX_CHARS)),
     Option.filter(String.isNonEmpty),
     Option.filter((line) =>
       Array.every(nameWords(names), (word) => Option.isNone(nameIndex(line, word))),
@@ -57,38 +53,17 @@ export const cleanHeadline = ({ text, names }: CleanHeadlineOptions) =>
     Option.map(lowerStart),
   );
 
-export interface RefreshHeadlineOptions {
+export interface KeepHeadlineOptions {
   readonly call: ListenerCall;
   readonly session: RoomSession;
   readonly nowMs: number;
-  readonly segments: ReadonlyArray<LiveTranscriptSegment>;
-  readonly names: ReadonlyArray<string>;
+  readonly text: string;
   readonly previous: Option.Option<CallHeadlineWire>;
 }
 
-export const refreshHeadline = Effect.fn("calls.live.headline.refresh")(
-  function* ({ call, session, nowMs, segments, names, previous }: RefreshHeadlineOptions) {
-    const model = yield* CallHeadlineModel;
-
-    const lines = pipe(
-      segments,
-      Array.map(({ text }) => safeText(text)),
-      Array.filter(String.isNonEmpty),
-    );
-
-    if (!Array.isNonEmptyReadonlyArray(lines)) return previous;
-
-    const generated = yield* model
-      .generate(buildCallHeadlinePrompt({ lines }))
-      .pipe(Effect.timeout(HEADLINE_TIMEOUT));
-    const cleaned = cleanHeadline({
-      text: generated,
-      names: [...names, ...Array.map(segments, ({ name }) => name)],
-    });
-
-    if (Option.isNone(cleaned)) return previous;
-
-    const headline = { text: cleaned.value, atMs: nowMs };
+export const keepHeadline = Effect.fn("calls.live.headline.keep")(
+  function* ({ call, session, nowMs, text }: KeepHeadlineOptions) {
+    const headline = { text, atMs: nowMs };
 
     yield* storeHeadline({ callId: call.callId, headline });
     yield* memberIdentitiesOf(session).pipe(

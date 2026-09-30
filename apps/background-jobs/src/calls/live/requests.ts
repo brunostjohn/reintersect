@@ -1,115 +1,82 @@
 import type { CallEchoWire } from "@reintersect/effect/schema";
-import type { CallMoment, LiveTranscriptSegment, OnLiveMinuteOptions } from "./types";
-import { buildCallRequestPrompt, parseCallRequestTask } from "@reintersect/agent-memory/prompts";
+import type { GroundedMinuteItem, LiveTranscriptSegment, OnLiveMinuteOptions } from "./types";
 import {
-  CALL_LIVE_GESTURE_TTL,
   CALL_LIVE_REQUEST_THROTTLE_TTL,
-  callLiveRequestChecksKey,
   callLiveRequestThrottleKey,
 } from "@reintersect/effect/calls";
 import { getCallRecapPermalink } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { appUrl } from "@reintersect/effect/utils";
-import { Array, Clock, Duration, Effect, HashSet, Option, pipe, Schema, String } from "effect";
-import { safeText } from "#memory/callTurns";
-import {
-  LIVE_MINUTE,
-  LIVE_MODEL_TIMEOUT,
-  REQUEST_CHECKS_MAX,
-  REQUEST_CONTEXT_MS,
-} from "./constants";
-import { echoIdFor } from "./echoCopy";
+import { Array, Clock, Effect, HashSet, Option, Order, pipe, String } from "effect";
 import { keepShownEcho, listEchoes } from "./echoStore";
-import { CallHeadlineModel } from "./headlineModel";
 import { spokenFirstName } from "./moments";
-
-const MINUTE_MS = Duration.toMillis(LIVE_MINUTE);
-
-const CheckCount = Schema.NumberFromString.pipe(Schema.int(), Schema.nonNegative());
-
-const decodeCheckCount = Schema.decodeUnknownOption(CheckCount);
 
 const TASK_PUNCTUATION = /[^\p{L}\p{N}]+/gu;
 
 const taskWords = (task: string) => String.trim(task.toLowerCase().replace(TASK_PUNCTUATION, " "));
 
-export const requestEchoId = (callId: string, moment: CallMoment) =>
-  echoIdFor({ callId, kind: "request", sourceId: moment.id });
-
-export interface LatestRequestOptions {
-  readonly moments: ReadonlyArray<CallMoment>;
-  readonly nowMs: number;
+export interface HeardAsk {
+  readonly item: GroundedMinuteItem;
+  readonly line: LiveTranscriptSegment;
 }
 
-export const latestRequest = ({ moments, nowMs }: LatestRequestOptions) =>
-  pipe(
-    moments,
-    Array.filter(({ atMs, kind }) => kind === "request" && atMs >= nowMs - MINUTE_MS),
+const bySeq = Order.mapInput(Order.number, ({ item }: HeardAsk) => item.seq);
+
+export interface NewestAskOptions {
+  readonly items: ReadonlyArray<GroundedMinuteItem>;
+  readonly segments: ReadonlyArray<LiveTranscriptSegment>;
+  readonly echoes: ReadonlyArray<CallEchoWire>;
+}
+
+export const newestAsk = ({ items, segments, echoes }: NewestAskOptions) => {
+  const echoed = HashSet.fromIterable(Array.map(echoes, ({ id }) => id));
+  const offered = HashSet.fromIterable(
+    Array.filterMap(echoes, ({ kind, text }) =>
+      Option.liftPredicate(taskWords(text), () => kind === "request"),
+    ),
+  );
+
+  return pipe(
+    items,
+    Array.filter(
+      ({ id, kind, text }) =>
+        kind === "ask" && !HashSet.has(echoed, id) && !HashSet.has(offered, taskWords(text)),
+    ),
+    Array.filterMap((item) =>
+      Option.map(
+        Array.findFirst(segments, ({ seq }) => seq === item.seq),
+        (line): HeardAsk => ({ item, line }),
+      ),
+    ),
+    Array.sort(bySeq),
     Array.last,
   );
+};
 
-export interface RequestContextOptions {
-  readonly moment: CallMoment;
-  readonly segments: ReadonlyArray<LiveTranscriptSegment>;
-}
-
-export const requestContext = ({ moment, segments }: RequestContextOptions) =>
-  pipe(
-    segments,
-    Array.filter(
-      ({ final, endMs, seq }) =>
-        final && endMs >= moment.atMs - REQUEST_CONTEXT_MS && seq !== moment.seq,
-    ),
-    Array.map(({ text }) => safeText(text)),
-    Array.filter(String.isNonEmpty),
-  );
-
-export interface RequestEchoOptions {
+export interface RequestEchoOptions extends HeardAsk {
   readonly call: OnLiveMinuteOptions["call"];
-  readonly moment: CallMoment;
   readonly observedAt: Date;
-  readonly task: string;
 }
 
-export const requestEcho = ({ call, moment, observedAt, task }: RequestEchoOptions) => {
-  const quote = safeText(moment.text);
-
-  return {
-    id: requestEchoId(call.callId, moment),
+export const requestEcho = ({ call, item, line, observedAt }: RequestEchoOptions) =>
+  ({
+    id: item.id,
     kind: "request",
-    text: task,
-    quote: quote === "" ? null : quote,
+    text: item.text,
+    quote: item.quote === "" ? null : item.quote,
     permalink: getCallRecapPermalink({
       origin: appUrl,
       callId: call.callId,
       postId: call.postId,
       teamSlug: call.teamSlug,
-      segment: moment.seq,
+      segment: item.seq,
     }),
     observedAt,
-    sourceLabel: `${spokenFirstName(moment.name)} asked`,
+    sourceLabel: `${spokenFirstName(line.name)} asked`,
     memberId: null,
     action: "doIt",
-    atMs: moment.atMs,
-  } satisfies CallEchoWire;
-};
-
-const spendRequestCheck = Effect.fn("calls.live.requests.spendCheck")(function* (callId: string) {
-  const redis = yield* RedisClientService;
-
-  const key = callLiveRequestChecksKey(callId);
-  const spent = pipe(
-    Option.fromNullable(yield* redis.get(key)),
-    Option.flatMap(decodeCheckCount),
-    Option.getOrElse(() => 0),
-  );
-
-  if (spent >= REQUEST_CHECKS_MAX) return false;
-
-  yield* redis.set(key, `${spent + 1}`, { expire: CALL_LIVE_GESTURE_TTL });
-
-  return true;
-});
+    atMs: item.atMs,
+  }) satisfies CallEchoWire;
 
 export interface RequestMinuteOptions extends OnLiveMinuteOptions {
   readonly appending: Effect.Semaphore;
@@ -119,41 +86,15 @@ export const requestMinute = Effect.fn("calls.live.requests.minute")(function* (
   options: RequestMinuteOptions,
 ) {
   const redis = yield* RedisClientService;
-  const model = yield* CallHeadlineModel;
 
-  const { appending, call, nowMs } = options;
-  const request = latestRequest(options);
+  const { appending, call, nowMs, pass, segments } = options;
 
-  if (Option.isNone(request)) return Option.none<CallEchoWire>();
+  if (Option.isNone(pass)) return Option.none<CallEchoWire>();
 
-  const moment = request.value;
   const echoes = yield* listEchoes(call.callId);
-  const echoed = HashSet.fromIterable(Array.map(echoes, ({ id }) => id));
+  const ask = newestAsk({ items: pass.value.items, segments, echoes });
 
-  if (HashSet.has(echoed, requestEchoId(call.callId, moment))) return Option.none<CallEchoWire>();
-  if (yield* redis.has(callLiveRequestThrottleKey(call.callId))) {
-    return Option.none<CallEchoWire>();
-  }
-  if (!(yield* spendRequestCheck(call.callId))) return Option.none<CallEchoWire>();
-
-  const reply = yield* model
-    .generate(
-      buildCallRequestPrompt({
-        request: safeText(moment.text),
-        lines: requestContext({ moment, segments: options.segments }),
-      }),
-    )
-    .pipe(Effect.timeout(LIVE_MODEL_TIMEOUT));
-  const task = Option.filter(
-    parseCallRequestTask(reply),
-    (found) =>
-      !Array.some(
-        echoes,
-        ({ kind, text }) => kind === "request" && taskWords(text) === taskWords(found),
-      ),
-  );
-
-  if (Option.isNone(task)) return Option.none<CallEchoWire>();
+  if (Option.isNone(ask)) return Option.none<CallEchoWire>();
 
   const claimed = yield* redis.setIfAbsent(
     callLiveRequestThrottleKey(call.callId),
@@ -165,10 +106,9 @@ export const requestMinute = Effect.fn("calls.live.requests.minute")(function* (
 
   const wallMs = yield* Clock.currentTimeMillis;
   const echo = requestEcho({
+    ...ask.value,
     call,
-    moment,
-    observedAt: new Date(wallMs - (nowMs - moment.atMs)),
-    task: task.value,
+    observedAt: new Date(wallMs - (nowMs - ask.value.item.atMs)),
   });
 
   yield* keepShownEcho({ call, echo, appending });

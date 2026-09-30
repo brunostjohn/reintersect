@@ -32,6 +32,7 @@ const source: CallSummarySource = {
   ],
   chat: [{ participantId: "lena", atMs: 61_000, text: "Quote attached" }],
   segments: [{ seq: 0, participantId: "mara", startMs: 1000, text: "Welcome." }],
+  liveItems: [],
   timelineOriginMs: 1000,
   durationSeconds: 600,
 };
@@ -67,5 +68,58 @@ describe("buildCallSummaryInput", () => {
     ]);
     expect(Object.keys(input)).not.toContain("conversationBody");
     expect(Object.keys(input)).not.toContain("replies");
+  });
+
+  it("gives heard live candidates the summary handles of their owners", () => {
+    const input = buildCallSummaryInput({
+      ...source,
+      liveItems: [
+        {
+          kind: "action",
+          seq: 0,
+          ownerParticipantId: "sam",
+          addresseeName: null,
+          text: "Send the renewal quote",
+        },
+        {
+          kind: "note",
+          seq: 0,
+          ownerParticipantId: null,
+          addresseeName: "Austin",
+          text: "Check out the calls feature",
+        },
+        {
+          kind: "ask",
+          seq: 0,
+          ownerParticipantId: "listener",
+          addresseeName: null,
+          text: "Pull last month's churn",
+        },
+      ],
+    });
+
+    expect(input.liveItems).toEqual([
+      {
+        kind: "action",
+        seq: 0,
+        ownerHandle: "g2",
+        addresseeName: null,
+        text: "Send the renewal quote",
+      },
+      {
+        kind: "note",
+        seq: 0,
+        ownerHandle: null,
+        addresseeName: "Austin",
+        text: "Check out the calls feature",
+      },
+      {
+        kind: "ask",
+        seq: 0,
+        ownerHandle: null,
+        addresseeName: null,
+        text: "Pull last month's churn",
+      },
+    ]);
   });
 });

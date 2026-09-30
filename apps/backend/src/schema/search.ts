@@ -128,10 +128,35 @@ export const CallContextLastCallSchema = Schema.Struct({
 
 export type CallContextLastCall = typeof CallContextLastCallSchema.Type;
 
+export const CallRelatedKindSchema = Schema.Literal(
+  "decision",
+  "commitment",
+  "conversation",
+  "reply",
+  "call",
+);
+
+export type CallRelatedKind = typeof CallRelatedKindSchema.Type;
+
+export const CallRelatedSchema = Schema.Struct({
+  id: Schema.String,
+  kind: CallRelatedKindSchema,
+  title: Schema.String,
+  quote: Schema.NullOr(Schema.String),
+  circleName: Schema.NullOr(Schema.String),
+  circleEmoji: Schema.NullOr(Schema.String),
+  permalink: Schema.String,
+  at: Schema.NullOr(Schema.Number),
+});
+
+export type CallRelated = typeof CallRelatedSchema.Type;
+
 export const CallContextSchema = Schema.Struct({
   settled: SearchSettledSchema,
   open: Schema.Array(CallContextCommitmentSchema),
   lastCall: Schema.NullOr(CallContextLastCallSchema),
+  topics: Schema.Array(Schema.String),
+  related: Schema.Array(CallRelatedSchema),
 });
 
 export type CallContext = typeof CallContextSchema.Type;

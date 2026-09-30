@@ -6,7 +6,9 @@ import {
   callLiveHeadlineKey,
   callLiveMomentsKey,
   callLiveStateKey,
+  callLiveTopicsKey,
   loadCallForMember,
+  readCallLiveItems,
   readDoIts,
 } from "@reintersect/effect/calls";
 import {
@@ -15,6 +17,7 @@ import {
   CallHeadlineWire,
   CallListenerWire,
   CallMomentWire,
+  CallTopicsWire,
 } from "@reintersect/effect/schema";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Effect, Option, Schema } from "effect";
@@ -28,6 +31,8 @@ const LISTENER_DOWN: CallLive = {
   moments: [],
   agenda: null,
   doIts: [],
+  items: [],
+  topics: null,
 };
 
 const StoredListenerSchema = Schema.parseJson(CallListenerWire);
@@ -39,6 +44,8 @@ const StoredHeadlineSchema = Schema.parseJson(Schema.NullOr(CallHeadlineWire));
 const StoredMomentsSchema = Schema.parseJson(Schema.Array(CallMomentWire));
 
 const StoredAgendaSchema = Schema.parseJson(Schema.NullOr(CallAgendaWire));
+
+const StoredTopicsSchema = Schema.parseJson(Schema.NullOr(CallTopicsWire));
 
 type CallLiveAuth = Pick<Paid, "member" | "org" | "user">;
 
@@ -85,7 +92,7 @@ export const callLiveFor = Effect.fn("calls.live")(function* ({
 
   if (!enabled) return { ...LISTENER_DOWN, offRecordSince };
 
-  const [state, echoes, headline, moments, agenda, doIts] = yield* Effect.all(
+  const [state, echoes, headline, moments, agenda, doIts, items, topics] = yield* Effect.all(
     [
       redis.get(callLiveStateKey(call.id)),
       redis.get(callLiveEchoesKey(call.id)),
@@ -93,8 +100,10 @@ export const callLiveFor = Effect.fn("calls.live")(function* ({
       redis.get(callLiveMomentsKey(call.id)),
       redis.get(callLiveAgendaKey(call.id)),
       readDoIts(call.id),
+      readCallLiveItems(call.id),
+      redis.get(callLiveTopicsKey(call.id)),
     ],
-    { concurrency: 6 },
+    { concurrency: 8 },
   );
   const listener = yield* decodeStored({
     fallback: { state: "down" as const },
@@ -114,5 +123,7 @@ export const callLiveFor = Effect.fn("calls.live")(function* ({
     moments: yield* decodeStored({ fallback: [], schema: StoredMomentsSchema, stored: moments }),
     agenda: yield* decodeStored({ fallback: null, schema: StoredAgendaSchema, stored: agenda }),
     doIts,
+    items,
+    topics: yield* decodeStored({ fallback: null, schema: StoredTopicsSchema, stored: topics }),
   } satisfies CallLive;
 });

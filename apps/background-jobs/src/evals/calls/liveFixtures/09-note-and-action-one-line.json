@@ -1,0 +1,27 @@
+{
+  "description": "one line with a promise and a note for someone absent",
+  "people": [
+    { "handle": "m1", "name": "Omar Haddad", "status": "here" },
+    { "handle": "m2", "name": "Fay Chen", "status": "here" },
+    { "handle": "w1", "name": "Priya Shah", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 15,
+      "speaker": "m2",
+      "text": "The RFC for the new permissions model still needs a first draft."
+    },
+    {
+      "seq": 16,
+      "speaker": "m1",
+      "text": "I'll draft the RFC tonight, and leave a note for Priya to review it on Monday."
+    },
+    { "seq": 17, "speaker": "m2", "text": "Perfect." }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "action", "owner": "m1", "keywords": ["rfc", "draft"] },
+      { "kind": "note", "addressee": "w1", "keywords": ["review"] }
+    ]
+  }
+}

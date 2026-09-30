@@ -8,6 +8,24 @@ export const Manifest = Schema.Struct({
   }),
 });
 
+const ShardNumber = Schema.NumberFromString.pipe(Schema.int(), Schema.positive());
+
+export const Shard = Schema.transform(
+  Schema.TemplateLiteralParser(ShardNumber, "/", ShardNumber),
+  Schema.Struct({ index: Schema.Number, count: Schema.Number }),
+  {
+    strict: true,
+    decode: ([index, , count]) => ({ index, count }),
+    encode: ({ index, count }) => [index, "/", count] as const,
+  },
+).pipe(
+  Schema.filter(
+    ({ index, count }) => index <= count || `Shard ${index} is outside its count of ${count}`,
+  ),
+);
+
+export interface CheckShard extends Schema.Schema.Type<typeof Shard> {}
+
 export interface CheckWorkspace extends Schema.Schema.Type<typeof Workspace> {
   readonly directory: string;
   readonly scripts: Schema.Schema.Type<typeof Manifest>["scripts"];

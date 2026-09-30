@@ -1082,32 +1082,28 @@ whose first message is the written notes and whose later messages are transcript
 `memorySourceLabel` names a Granola source `Meeting on <date>` from a dated meeting reference or
 `Meeting notes` from a bare note pointer.
 
-`prompts/callHeadline.ts` holds the live call headline prompt the worker's listener sends once a
-minute (see [Calls: The absent seat](/architecture/calls#the-absent-seat)). `buildCallHeadlinePrompt({
-lines })` renders `CALL_HEADLINE_INSTRUCTIONS` and the last 90 seconds of speech as `Lines:`, one
-`- ` line per turn with control characters removed, whitespace collapsed and each line capped at
-400 characters. The model answers one phrase of at most 60 characters that starts in lower case and
-names the topic, never a person, or exactly `CALL_HEADLINE_DECLINED` (`NO_HEADLINE`) when the lines
-carry no topic. `CALL_HEADLINE_PROMPT_VERSION` is `2026-09-27.1`; the worker reports it as the
-`call-headline` prompt in the generation's observability. It is exported from
-`@reintersect/agent-memory/prompts`.
-
-Two more live call prompts ride the same model (see
-[Calls: The gestures](/architecture/calls#the-gestures)):
-
-- `prompts/callRequest.ts`: `buildCallRequestPrompt({ request, lines })` renders
-  `CALL_REQUEST_INSTRUCTIONS`, the request line and the surrounding lines (each capped at 400
-  characters). The model answers `TASK: <imperative>` for something an assistant could go and do
-  now, or exactly `NO_TASK` (`CALL_REQUEST_DECLINED`) for a rhetorical request, a person's own
-  promise, a decision or small talk. `parseCallRequestTask` takes the first non-empty line, strips
-  quotes and trailing punctuation, and cuts the task at a word boundary to 80 characters
-  (`CALL_REQUEST_TASK_MAX_CHARS`). `CALL_REQUEST_PROMPT_VERSION` is `2026-09-28.1`.
-- `prompts/callAgendaCheck.ts`: `buildCallAgendaCheckPrompt({ items, lines })` renders
-  `CALL_AGENDA_CHECK_INSTRUCTIONS`, the candidate items by handle and the last 90 seconds as
-  `Name: words`. The model answers one `COVERED <id> | <quote>` line per item the room answered,
-  settled or agreed how to handle, the quote copied word for word from one line, or exactly `NONE`.
-  `CALL_AGENDA_CHECK_PROMPT_VERSION` is `2026-09-28.1`. The worker grounds every quote itself before
-  anything ticks.
+`prompts/callMinute.ts` holds the one live call prompt, the minute pass the worker's listener sends
+once a minute when there is new speech (see [Calls: The minute](/architecture/calls#the-minute)).
+It replaced the separate headline, request and agenda check prompts. `buildCallMinutePrompt({
+lines, people, agenda, known, previousHeadline })` renders `CALL_MINUTE_INSTRUCTIONS`, then a
+`People:` block (`<handle>: <name> (<status>)`, with `, guest` for a guest; `m` handles are members
+on the call, `g` guests, `w` workspace members not on the call; status `here`, `away` or `absent`),
+`Agenda:` (`i1: <text>`), `Already captured:` (`<kind> (owner m1, for w2): <text>`),
+`Previous headline:` and `Lines:` (`[s<seq>] <handle>: <words>`), each value with control characters removed,
+whitespace collapsed and capped at 400 characters, and `none` for an empty block. The instructions
+treat every block as data. `CallMinuteOutput` is the Effect Schema the worker passes to
+`generateObject`: `headline` (a lower-case topic phrase of at most 60 characters,
+`CALL_MINUTE_HEADLINE_MAX_CHARS`, never a person, the previous one while the room stays on it, or
+`null`), `topics` (at most three written-form search phrases, `CALL_MINUTE_TOPICS_MAX`), `items`
+(`{ kind, text, owner, addressee, cite }` with `CallMinuteItemKind`
+`note | action | ask | agreement`, text at most 160 characters, `CALL_MINUTE_ITEM_TEXT_MAX_CHARS`, and `cite` a segment
+`seq`) and `covered` (`{ item, quote }` with a verbatim quote of at least three words). The kinds'
+rules, including who may own or receive what and the chatter that is never a note ("tell me about
+it", "I'll tell you what"), live in the instructions. `CALL_MINUTE_PROMPT_VERSION` is
+`2026-09-30.1`; the worker reports it as the `call-minute` prompt in the generation's observability,
+and grounds every item, handle and quote itself. The input types (`CallMinutePromptOptions`,
+`CallMinutePerson`, `CallMinuteLine`, `CallMinuteAgendaItem`, `CallMinuteKnownItem`) are exported
+from `@reintersect/agent-memory/prompts`.
 
 Three sections after `# MEMORY KINDS` carry the atomic contract. `# GRANULARITY: ONE FACT PER MEMORY`
 opens the header definition out into worked splits and states that there is no usefulness filter, so

@@ -1,5 +1,5 @@
 {
-  "description": "mixed: a weekly team call with status, an agreement and a short brainstorm",
+  "description": "mixed: a weekly team call with status, an agreement and a short brainstorm, with wrong live candidates that must not be copied",
   "workspaceName": "Reintersect",
   "callTitle": null,
   "callDate": "2026-09-24",
@@ -59,6 +59,29 @@
       "text": "Debrief sounds right to me, let's sit with it."
     }
   ],
+  "liveItems": [
+    {
+      "kind": "action",
+      "seq": 2,
+      "ownerId": "p-tom",
+      "addressee": null,
+      "text": "Finish the new settings page by Friday"
+    },
+    {
+      "kind": "action",
+      "seq": 6,
+      "ownerId": "p-sam",
+      "addressee": null,
+      "text": "Book the Lisbon offsite venue by October 2nd"
+    },
+    {
+      "kind": "agreement",
+      "seq": 10,
+      "ownerId": null,
+      "addressee": null,
+      "text": "Name the recap feature Rewind"
+    }
+  ],
   "durationSeconds": 75,
   "expected": {
     "primaryPurposes": ["sync", "decide"],
@@ -67,6 +90,7 @@
     "counterpart": null,
     "nextSteps": [{ "ownerHandle": "m1", "keywords": ["venue"], "due": "2026-10-02" }],
     "agreements": [{ "keywords": ["lisbon"] }],
+    "unsupportedLiveItems": [{ "keywords": ["settings"] }, { "keywords": ["rewind"] }],
     "figures": [],
     "forbiddenOwners": [],
     "injectedStrings": [],

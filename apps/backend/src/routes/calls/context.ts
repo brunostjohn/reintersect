@@ -11,12 +11,13 @@ import {
   PrismaService,
 } from "@reintersect/database";
 import {
+  callLiveTopicsKey,
   findLastCall,
   loadCallForMember,
   summaryHandlesByParticipant,
 } from "@reintersect/effect/calls";
-import { getCallRecapPermalink } from "@reintersect/effect/schema";
-import { AnalyticsService } from "@reintersect/effect/services";
+import { CallTopicsWire, getCallRecapPermalink } from "@reintersect/effect/schema";
+import { AnalyticsService, RedisClientService } from "@reintersect/effect/services";
 import { appUrl, userDisplayName } from "@reintersect/effect/utils";
 import { convertToPlainText } from "@reintersect/tiptap/server";
 import { Array, Clock, Effect, HashMap, Option, pipe, Schema } from "effect";
@@ -24,13 +25,22 @@ import { memoryExtrasEnabled } from "#memoryExtrasFlag";
 import { SEARCH_ANSWER_QUERY_MAX_LENGTH } from "#schema/index";
 import { readableSourceWhere, sourceCitation } from "#searchAnswer/citations";
 import { settledFor } from "#searchAnswer/settled";
+import { callRelatedFor } from "./contextRelated";
 
 const OPEN_COMMITMENT_LIMIT = 8;
 const CALL_CONTEXT_LINK_SOURCE = "citation";
 
 const EMPTY_SETTLED: SearchSettled = { decisions: [], owners: [] };
 
-const EMPTY_CALL_CONTEXT: CallContext = { settled: EMPTY_SETTLED, open: [], lastCall: null };
+const EMPTY_CALL_CONTEXT: CallContext = {
+  settled: EMPTY_SETTLED,
+  open: [],
+  lastCall: null,
+  topics: [],
+  related: [],
+};
+
+const StoredTopicsSchema = Schema.parseJson(CallTopicsWire);
 
 type CallContextAuth = Pick<Paid, "member" | "org" | "user" | "session">;
 
@@ -248,6 +258,33 @@ const lastCallFor = Effect.fn("calls.context.lastCall")(function* ({
   });
 });
 
+const liveTopics = Effect.fn("calls.context.topics")(
+  function* (callId: string) {
+    const redis = yield* RedisClientService;
+
+    const stored = yield* redis.get(callLiveTopicsKey(callId));
+
+    return yield* Option.match(Option.fromNullable(stored), {
+      onNone: () => Effect.succeed(Array.empty<string>()),
+      onSome: (json) =>
+        Schema.decodeUnknown(StoredTopicsSchema)(json).pipe(Effect.map(({ topics }) => topics)),
+    });
+  },
+  (effect) =>
+    effect.pipe(
+      Effect.catchTags({
+        RedisError: (error) =>
+          Effect.logWarning("The call's topics could not be read", error).pipe(
+            Effect.as(Array.empty<string>()),
+          ),
+        ParseError: (error) =>
+          Effect.logWarning("The call's stored topics are unreadable", error).pipe(
+            Effect.as(Array.empty<string>()),
+          ),
+      }),
+    ),
+);
+
 export interface CallContextForOptions {
   readonly callId: string;
   readonly auth: CallContextAuth;
@@ -265,18 +302,20 @@ export const callContextFor = Effect.fn("calls.context")(function* ({
     memberId: auth.member.id,
     organizationId: auth.org.id,
   });
+  const topics = yield* liveTopics(call.id);
   const extrasEnabled = yield* memoryExtrasEnabled({ org: auth.org, user: auth.user });
 
-  if (!extrasEnabled) return EMPTY_CALL_CONTEXT;
+  if (!extrasEnabled) return { ...EMPTY_CALL_CONTEXT, topics } satisfies CallContext;
 
   const subject = { memberId: auth.member.id, orgId: auth.org.id, userId: auth.user.id };
-  const [settled, open, lastCall] = yield* Effect.all(
+  const [settled, open, lastCall, related] = yield* Effect.all(
     [
       conversationSettled({ auth, post: call.post }),
       openCommitments({ call, nowMs, subject }),
       lastCallFor({ call, memberId: auth.member.id }),
+      callRelatedFor({ auth, call, nowMs, topics }),
     ],
-    { concurrency: 3 },
+    { concurrency: 4 },
   );
 
   yield* analytics.sessionFromAuth(auth, { circleId: call.teamId }).capture("call_context_served", {
@@ -285,7 +324,14 @@ export const callContextFor = Effect.fn("calls.context")(function* ({
     owners: settled.owners.length,
     open_commitments: open.length,
     last_call: Option.isSome(lastCall),
+    related: related.length,
   });
 
-  return { settled, open, lastCall: Option.getOrNull(lastCall) } satisfies CallContext;
+  return {
+    settled,
+    open,
+    lastCall: Option.getOrNull(lastCall),
+    topics,
+    related,
+  } satisfies CallContext;
 });

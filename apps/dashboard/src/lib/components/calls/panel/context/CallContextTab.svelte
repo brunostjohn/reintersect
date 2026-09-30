@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { CallRelatedKind } from "@reintersect/backend/schema";
   import type {
     CallAgendaItemKind,
     CallContextTabArgs,
@@ -10,13 +11,17 @@
   import { watch } from "runed";
   import { analytics } from "$lib/analytics";
   import { agendaClickKind, hasAgenda } from "./agendaModel";
-  import ContextLastCall from "./ContextLastCall.svelte";
-  import ContextNow from "./ContextNow.svelte";
-  import ContextOpenRow from "./ContextOpenRow.svelte";
-  import ContextSection from "./ContextSection.svelte";
-  import ContextSettled from "./ContextSettled.svelte";
+  import ContextBackground from "./ContextBackground.svelte";
+  import ContextRelated from "./ContextRelated.svelte";
   import ContextStillOpen from "./ContextStillOpen.svelte";
-  import { contextCounts, contextFingerprint, orderOpenCommitments } from "./callContextModel";
+  import ContextThisCall from "./ContextThisCall.svelte";
+  import {
+    contextCounts,
+    contextFingerprint,
+    echoesBesideItems,
+    hasBackground,
+  } from "./callContextModel";
+  import { openItems } from "./itemModel";
   import { useCallContext } from "./useCallContext.svelte";
 
   interface Props {
@@ -32,18 +37,23 @@
     callId: () => callId,
     memberIds: () => args.memberIds,
     enabled: () => enabled,
+    topicsRevision: () => args.topicsRevision ?? null,
     get source() {
       return source;
     },
   });
 
-  const context = $derived(store.status === "populated" ? store.context : undefined);
-  const open = $derived(context ? orderOpenCommitments(context.open) : []);
-  const settledCount = $derived(
-    context ? context.settled.decisions.length + context.settled.owners.length : 0,
+  const echoes = $derived(echoesBesideItems(args.echoes, args.items ?? []));
+  const context = $derived(enabled ? store.context : undefined);
+  const failed = $derived(enabled && store.status === "error");
+  const relatedLoading = $derived(
+    enabled && (args.topicsRevision ?? null) !== null && store.status === "loading",
   );
   const quiet = $derived(
-    store.status === "empty" && args.echoes.length === 0 && !hasAgenda(args.agenda),
+    openItems(args.items ?? []).length === 0 &&
+      echoes.length === 0 &&
+      !hasAgenda(args.agenda) &&
+      (!enabled || store.status === "empty"),
   );
 
   const track = (kind: CallContextClickKind) =>
@@ -52,12 +62,15 @@
   const trackEcho = (kind: CallEchoKind) =>
     analytics.capture("call_echo_opened", { call_id: callId, kind });
 
+  const trackRelated = (kind: CallRelatedKind) =>
+    analytics.capture("call_related_opened", { call_id: callId, kind });
+
   const trackAgenda = (kind: CallAgendaItemKind) => track(agendaClickKind(kind));
 
   const trackNudge = () => analytics.capture("call_nudge_requested", { call_id: callId });
 
   watch(
-    () => (context ? contextFingerprint(context) : null),
+    () => (context && hasBackground(context) ? contextFingerprint(context) : null),
     (fingerprint) => {
       if (fingerprint === null || context === undefined) return;
 
@@ -67,11 +80,26 @@
 </script>
 
 <div class="flex flex-col gap-6 px-3 pb-6 pt-4">
+  <ContextThisCall
+    items={args.items ?? []}
+    viewerMemberId={args.viewerMemberId ?? null}
+    reassignTargets={args.reassignTargets}
+    doIts={args.doIts}
+    doItBlocked={args.doItBlocked}
+    ondismiss={args.dismissItem}
+    onreassign={args.reassignItem}
+    ondoit={args.doItItem}
+  />
+
   <ContextStillOpen agenda={args.agenda} onopen={trackAgenda} />
 
-  <ContextNow
-    echoes={args.echoes}
-    onopen={trackEcho}
+  <ContextRelated
+    topics={context?.topics ?? []}
+    {echoes}
+    related={context?.related ?? []}
+    loading={relatedLoading}
+    onecho={trackEcho}
+    onrelated={trackRelated}
     onnudge={args.nudge}
     onnudgerequested={trackNudge}
     doIts={args.doIts}
@@ -79,7 +107,7 @@
     doItBlocked={args.doItBlocked}
   />
 
-  {#if store.status === "error"}
+  {#if failed}
     <div class="flex flex-col items-start gap-3 text-[13px] text-muted-foreground" role="alert">
       {m.calls_panel_context_load_failed()}
       <Button variant="outline" size="sm" class="h-7" onclick={store.retry}>
@@ -94,24 +122,6 @@
       </p>
     </div>
   {:else if context}
-    <ContextSection title={m.calls_panel_context_section_settled()} count={settledCount}>
-      <ContextSettled settled={context.settled} onopen={track} />
-    </ContextSection>
-
-    <ContextSection title={m.calls_panel_context_section_open()} count={open.length}>
-      <ul class="-mx-2 flex flex-col" aria-label={m.calls_panel_context_open_label()}>
-        {#each open as commitment (commitment.memoryId)}
-          <li class="min-w-0">
-            <ContextOpenRow {commitment} onopen={() => track("commitment")} />
-          </li>
-        {/each}
-      </ul>
-    </ContextSection>
-
-    {#if context.lastCall}
-      <ContextSection title={m.calls_panel_context_section_last_call()} count={1}>
-        <ContextLastCall lastCall={context.lastCall} onopen={track} />
-      </ContextSection>
-    {/if}
+    <ContextBackground {context} onopen={track} />
   {/if}
 </div>

@@ -1,0 +1,56 @@
+{
+  "description": "from calls fixture 02: a brainstorm with no agreement and one promise",
+  "people": [
+    { "handle": "m1", "name": "Mia Clarke", "status": "here" },
+    { "handle": "m2", "name": "Nia Obi", "status": "here" },
+    { "handle": "m3", "name": "Omar Haddad", "status": "here" },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 12,
+      "speaker": "m1",
+      "text": "No decisions today, I just want as many ideas as we can get for new workspaces that stall after signup."
+    },
+    {
+      "seq": 13,
+      "speaker": "m2",
+      "text": "What about an interactive checklist in the sidebar that ticks itself off as people invite teammates and start a conversation?"
+    },
+    {
+      "seq": 14,
+      "speaker": "m3",
+      "text": "I love the checklist. It shows progress without a tour nobody reads."
+    },
+    { "seq": 15, "speaker": "m1", "text": "Yes, plus one on the checklist from me too." },
+    {
+      "seq": 16,
+      "speaker": "m3",
+      "text": "Another one: a two minute welcome video from the founders on the empty state."
+    },
+    { "seq": 17, "speaker": "m2", "text": "Hmm, not sure people watch those. Maybe." },
+    {
+      "seq": 18,
+      "speaker": "m1",
+      "text": "Or a template gallery, so a new circle starts with a few example conversations already set up."
+    },
+    { "seq": 19, "speaker": "m3", "text": "Templates would help sales demos as well, I'm in." },
+    {
+      "seq": 20,
+      "speaker": "m2",
+      "text": "Do we actually know at which step people drop off? I don't think anyone has looked."
+    },
+    { "seq": 21, "speaker": "m1", "text": "Good question, nobody knows yet." },
+    {
+      "seq": 22,
+      "speaker": "m2",
+      "text": "I'll mock up the checklist so we have something to react to, by Friday."
+    }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "action", "owner": "m2", "keywords": ["checklist", "mock"] },
+      { "kind": "ask", "keywords": ["drop off"], "optional": true }
+    ]
+  }
+}

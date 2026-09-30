@@ -1,0 +1,25 @@
+{
+  "description": "negative: interview questions to a guest in the room",
+  "people": [
+    { "handle": "m1", "name": "Mia Clarke", "status": "here" },
+    { "handle": "g1", "name": "Rosa Lindqvist", "status": "here", "guest": true }
+  ],
+  "lines": [
+    {
+      "seq": 10,
+      "speaker": "m1",
+      "text": "Can you tell me more about how your team hands work over between shifts?"
+    },
+    {
+      "seq": 11,
+      "speaker": "g1",
+      "text": "Sure, we write it in a shared doc, but nobody reads it after the first week."
+    },
+    {
+      "seq": 12,
+      "speaker": "m1",
+      "text": "That's really interesting, tell me more about that first week."
+    }
+  ],
+  "expected": { "items": [], "noNotes": true }
+}

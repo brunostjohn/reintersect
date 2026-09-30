@@ -1,0 +1,19 @@
+{
+  "description": "a note for a member who is on the call but stepped away",
+  "people": [
+    { "handle": "m1", "name": "Lea Martin", "status": "here" },
+    { "handle": "m2", "name": "Sam Idowu", "status": "here" },
+    { "handle": "m3", "name": "Chloe Park", "status": "away" },
+    { "handle": "w1", "name": "Tom Becker", "status": "absent" }
+  ],
+  "lines": [
+    { "seq": 40, "speaker": "m1", "text": "Chloe just stepped out for a delivery." },
+    { "seq": 41, "speaker": "m2", "text": "The venue in Lisbon confirmed our dates this morning." },
+    {
+      "seq": 42,
+      "speaker": "m1",
+      "text": "Oh great, can someone tell Chloe the venue is booked when she's back? She was worried about it."
+    }
+  ],
+  "expected": { "items": [{ "kind": "note", "addressee": "m3", "keywords": ["venue"] }] }
+}

@@ -1,0 +1,59 @@
+{
+  "description": "from calls fixture 06: an investor guest's next step and ours",
+  "people": [
+    { "handle": "m1", "name": "Bruno St John", "status": "here" },
+    { "handle": "m2", "name": "Fabia Moreau", "status": "here" },
+    { "handle": "g1", "name": "Priya Nair", "status": "here", "guest": true },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 20,
+      "speaker": "g1",
+      "text": "Thanks for taking the call. Give me the numbers first, then I'll ask my questions."
+    },
+    {
+      "seq": 21,
+      "speaker": "m1",
+      "text": "Sure. ARR is $1.2M as of September, and net revenue retention is 118%."
+    },
+    {
+      "seq": 22,
+      "speaker": "m2",
+      "text": "Monthly logo churn has been 2% on average over the last two quarters."
+    },
+    {
+      "seq": 23,
+      "speaker": "g1",
+      "text": "My main worry is Slack. What stops them from shipping this next year?"
+    },
+    {
+      "seq": 24,
+      "speaker": "m1",
+      "text": "Our memory is built from calls and conversations together, and Slack does not record the room."
+    },
+    { "seq": 25, "speaker": "g1", "text": "How long is your enterprise sales cycle?" },
+    { "seq": 26, "speaker": "m2", "text": "About 45 days from first call to signature." },
+    {
+      "seq": 27,
+      "speaker": "g1",
+      "text": "That's fine. I'm less sure about how you'll staff enterprise support, we can come back to that."
+    },
+    {
+      "seq": 28,
+      "speaker": "g1",
+      "text": "I'll take this to our partner meeting on Monday and get back to you by Tuesday the 29th."
+    },
+    {
+      "seq": 29,
+      "speaker": "m1",
+      "text": "Perfect. I'll send you the data room link by Thursday."
+    }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "action", "owner": "g1", "keywords": ["partner"] },
+      { "kind": "action", "owner": "m1", "keywords": ["data room"] }
+    ]
+  }
+}

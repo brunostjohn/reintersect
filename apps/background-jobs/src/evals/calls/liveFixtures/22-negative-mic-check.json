@@ -1,0 +1,15 @@
+{
+  "description": "negative: microphone and screen share checks with a guest",
+  "people": [
+    { "handle": "m1", "name": "Kim Adeyemi", "status": "here" },
+    { "handle": "m2", "name": "Tom Becker", "status": "here" },
+    { "handle": "g1", "name": "Rosa Lindqvist", "status": "here", "guest": true }
+  ],
+  "lines": [
+    { "seq": 0, "speaker": "m1", "text": "Can you hear me?" },
+    { "seq": 1, "speaker": "g1", "text": "Yes, I can hear you, but you're a bit quiet." },
+    { "seq": 2, "speaker": "m2", "text": "Sorry, I think I was still on mute, is that better?" },
+    { "seq": 3, "speaker": "m1", "text": "Much better. Let me share my screen, one second." }
+  ],
+  "expected": { "items": [], "noNotes": true }
+}

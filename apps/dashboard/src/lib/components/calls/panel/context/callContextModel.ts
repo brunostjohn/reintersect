@@ -1,6 +1,13 @@
+import type { CallRelatedKind } from "@reintersect/backend/schema";
+import type { CallEcho, CallLiveItem } from "$lib/components/calls/types";
 import type { CallContext, CallContextCommitment, CallContextNextStep } from "./types";
+import CheckCheck from "@lucide/svelte/icons/check-check";
+import Clock from "@lucide/svelte/icons/clock";
+import MessageCircle from "@lucide/svelte/icons/message-circle";
+import MessageCircleReply from "@lucide/svelte/icons/message-circle-reply";
+import Phone from "@lucide/svelte/icons/phone";
 import { m } from "@reintersect/copy/messages";
-import { Array, Option, Order } from "effect";
+import { Array, Match, Option, Order } from "effect";
 import { withRecapSegment } from "$lib/memory/callSource";
 
 export const CONTEXT_SECTION_LIMIT = 3;
@@ -36,11 +43,14 @@ export const contextCounts = ({ settled, open, lastCall }: CallContext) => ({
   has_last_call: lastCall !== null,
 });
 
-export const hasContent = (context: CallContext) => {
+export const hasBackground = (context: CallContext) => {
   const counts = contextCounts(context);
 
   return counts.settled_count + counts.owner_count + counts.open_count > 0 || counts.has_last_call;
 };
+
+export const hasContent = (context: CallContext) =>
+  hasBackground(context) || context.related.length > 0;
 
 export const commitmentText = ({ name, text }: CallContextCommitment) =>
   text.startsWith(`${name}: `) ? text.slice(name.length + 2) : text;
@@ -66,3 +76,35 @@ export const dueLabel = (dueAt: number | null) =>
 
 export const nextStepDueLabel = ({ due }: CallContextNextStep) =>
   due === null ? null : dueLabel(Date.parse(`${due}T00:00:00Z`));
+
+export const relatedGlyph = (kind: CallRelatedKind) =>
+  Match.value(kind).pipe(
+    Match.when("decision", () => CheckCheck),
+    Match.when("commitment", () => Clock),
+    Match.when("conversation", () => MessageCircle),
+    Match.when("reply", () => MessageCircleReply),
+    Match.when("call", () => Phone),
+    Match.exhaustive,
+  );
+
+export const relatedKindLabel = (kind: CallRelatedKind) =>
+  Match.value(kind).pipe(
+    Match.when("decision", () => m.calls_panel_echo_kind_settled()),
+    Match.when("commitment", () => m.calls_panel_context_related_kind_commitment()),
+    Match.when("conversation", () => m.calls_panel_context_related_kind_conversation()),
+    Match.when("reply", () => m.calls_panel_context_related_kind_reply()),
+    Match.when("call", () => m.calls_panel_echo_kind_earlier_call()),
+    Match.exhaustive,
+  );
+
+export const relatedHeading = (topics: readonly string[]) =>
+  Option.match(Array.head(topics), {
+    onNone: () => m.calls_panel_context_section_related(),
+    onSome: (topic) => m.calls_panel_context_section_related_topic({ topic }),
+  });
+
+export const echoesBesideItems = (echoes: readonly CallEcho[], items: readonly CallLiveItem[]) => {
+  const itemIds = new Set(Array.map(items, ({ id }) => id));
+
+  return Array.filter(echoes, ({ id }) => !itemIds.has(id));
+};

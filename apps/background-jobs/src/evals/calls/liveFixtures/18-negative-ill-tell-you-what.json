@@ -1,0 +1,21 @@
+{
+  "description": "negative: I'll tell you what and let me tell you are neither notes nor promises",
+  "people": [
+    { "handle": "m1", "name": "Mia Clarke", "status": "here" },
+    { "handle": "m2", "name": "Nia Obi", "status": "here" }
+  ],
+  "lines": [
+    {
+      "seq": 14,
+      "speaker": "m2",
+      "text": "I'll tell you what, the new onboarding flow feels way faster than the old one."
+    },
+    {
+      "seq": 15,
+      "speaker": "m1",
+      "text": "Yeah, people are getting to their first conversation in half the time."
+    },
+    { "seq": 16, "speaker": "m2", "text": "Let me tell you, the support queue noticed too." }
+  ],
+  "expected": { "items": [], "noNotes": true }
+}

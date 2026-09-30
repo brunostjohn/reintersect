@@ -1,0 +1,18 @@
+{
+  "description": "a remind X to note in the middle of a run on sentence",
+  "people": [
+    { "handle": "m1", "name": "Dana Reyes", "status": "here" },
+    { "handle": "m2", "name": "Eli Novak", "status": "here" },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" }
+  ],
+  "lines": [
+    { "seq": 77, "speaker": "m1", "text": "the domain renewal email came in again" },
+    {
+      "seq": 78,
+      "speaker": "m2",
+      "text": "okay and when we're done here can we remind austin to renew the domain before friday because it lapses on saturday"
+    },
+    { "seq": 79, "speaker": "m1", "text": "yeah good call" }
+  ],
+  "expected": { "items": [{ "kind": "note", "addressee": "w1", "keywords": ["domain"] }] }
+}

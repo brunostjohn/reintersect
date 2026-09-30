@@ -168,3 +168,24 @@ export class CallRecapNotDeletableError extends Schema.TaggedError<CallRecapNotD
   { callId: Schema.String },
   HttpApiSchema.annotations({ status: 409 }),
 ) {}
+
+export class CallLiveItemNotFoundError extends Schema.TaggedError<CallLiveItemNotFoundError>()(
+  "CallLiveItemNotFoundError",
+  { callId: Schema.String, itemId: Schema.String },
+  HttpApiSchema.annotations({ status: 404 }),
+) {}
+
+export const CallLiveItemRefusedReason = Schema.Literal(
+  "notLive",
+  "notPresent",
+  "dismissed",
+  "notReassignable",
+  "unknownParticipant",
+);
+export type CallLiveItemRefusedReason = Schema.Schema.Type<typeof CallLiveItemRefusedReason>;
+
+export class CallLiveItemRefusedError extends Schema.TaggedError<CallLiveItemRefusedError>()(
+  "CallLiveItemRefusedError",
+  { callId: Schema.String, itemId: Schema.String, reason: CallLiveItemRefusedReason },
+  HttpApiSchema.annotations({ status: 409 }),
+) {}

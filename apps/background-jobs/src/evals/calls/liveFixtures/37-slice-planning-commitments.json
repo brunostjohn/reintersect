@@ -1,0 +1,43 @@
+{
+  "description": "from calls fixture 10, first half: three commitments with dates",
+  "people": [
+    { "handle": "m1", "name": "Ana Silva", "status": "here" },
+    { "handle": "m2", "name": "Ben Ortiz", "status": "here" },
+    { "handle": "m3", "name": "Chloe Park", "status": "here" },
+    { "handle": "w1", "name": "Nadia Okafor", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 30,
+      "speaker": "m1",
+      "text": "Thanks for joining. The goal today is to lock the October launch plan."
+    },
+    {
+      "seq": 31,
+      "speaker": "m1",
+      "text": "First the launch checklist. I will send the final launch checklist to everyone by October 1st."
+    },
+    {
+      "seq": 32,
+      "speaker": "m2",
+      "text": "Great. On my side the billing webhook retries are still failing about one in fifty times."
+    },
+    {
+      "seq": 33,
+      "speaker": "m2",
+      "text": "I'll fix the billing webhook retries and have it merged by Friday October 2nd."
+    },
+    {
+      "seq": 34,
+      "speaker": "m3",
+      "text": "And I'll write the release notes draft once Ben's fix is in, no fixed date yet."
+    }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "action", "owner": "m1", "keywords": ["checklist"] },
+      { "kind": "action", "owner": "m2", "keywords": ["webhook"] },
+      { "kind": "action", "owner": "m3", "keywords": ["release notes"] }
+    ]
+  }
+}

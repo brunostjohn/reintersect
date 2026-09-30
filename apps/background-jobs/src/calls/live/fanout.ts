@@ -3,6 +3,7 @@ import type {
   CallHeadlineWire,
   CallListenerState,
   CallRecordWire,
+  CallTopicsWire,
   CallTranscriptSegmentWire,
 } from "@reintersect/effect/schema";
 import type {
@@ -22,6 +23,7 @@ import {
   CALL_LISTENER_TOPIC,
   CALL_MOMENT_TOPIC,
   CALL_RECORD_TOPIC,
+  CALL_TOPICS_TOPIC,
   CALL_TRANSCRIPT_SEGMENT_TOPIC,
   CallAgendaWire as CallAgendaWireSchema,
   CallEchoWire,
@@ -179,6 +181,26 @@ export const publishAgenda = Effect.fn("calls.live.publishAgenda")(function* ({
   yield* session.publish({
     topic: CALL_AGENDA_TOPIC,
     payload,
+    destinationIdentities: memberIdentities,
+  });
+});
+
+export interface PublishTopicsOptions {
+  readonly session: RoomSession;
+  readonly topics: CallTopicsWire;
+  readonly memberIdentities: ReadonlyArray<string>;
+}
+
+export const publishTopics = Effect.fn("calls.live.publishTopics")(function* ({
+  session,
+  topics,
+  memberIdentities,
+}: PublishTopicsOptions) {
+  if (!Array.isNonEmptyReadonlyArray(memberIdentities)) return;
+
+  yield* session.publish({
+    topic: CALL_TOPICS_TOPIC,
+    payload: topics,
     destinationIdentities: memberIdentities,
   });
 });

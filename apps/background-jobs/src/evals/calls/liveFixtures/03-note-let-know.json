@@ -1,0 +1,29 @@
+{
+  "description": "a let X know note beside the agreement it reports",
+  "people": [
+    { "handle": "m1", "name": "Ana Silva", "status": "here" },
+    { "handle": "m2", "name": "Ben Ortiz", "status": "here" },
+    { "handle": "w1", "name": "Sam Rivera", "status": "absent" },
+    { "handle": "w2", "name": "Chloe Park", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 12,
+      "speaker": "m1",
+      "text": "So the launch can't happen on the 7th, the app store review won't be done in time."
+    },
+    { "seq": 13, "speaker": "m2", "text": "Then let's move it to the 14th." },
+    {
+      "seq": 14,
+      "speaker": "m1",
+      "text": "Okay, the 14th it is. Can you let Sam know we moved the launch to the 14th? He's planning the emails around it."
+    },
+    { "seq": 15, "speaker": "m2", "text": "Yep." }
+  ],
+  "expected": {
+    "items": [
+      { "kind": "note", "addressee": "w1", "keywords": ["14th", "launch"] },
+      { "kind": "agreement", "keywords": ["14th"] }
+    ]
+  }
+}

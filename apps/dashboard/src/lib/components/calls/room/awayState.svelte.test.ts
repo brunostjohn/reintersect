@@ -1,6 +1,7 @@
 import type { Room } from "livekit-client";
 import type {
   CallListenerState,
+  CallLiveItem,
   CallMoment,
   CallRoomEvent,
   CallTranscriptLine,
@@ -17,6 +18,26 @@ const moment = (id: string, atMs: number): CallMoment => ({
   name: "Grace",
   text: `Moment ${id}`,
   mentionedMemberId: null,
+});
+
+const item = (id: string, atMs: number): CallLiveItem => ({
+  id,
+  kind: "agreement",
+  status: "open",
+  text: `Item ${id}`,
+  quote: `Quote ${id}`,
+  seq: 1,
+  atMs,
+  speakerIdentity: "member:m2",
+  speakerName: "Grace",
+  ownerParticipantId: null,
+  ownerIdentity: null,
+  ownerName: null,
+  ownerMemberId: null,
+  addresseeMemberId: null,
+  addresseeName: null,
+  reachesAt: null,
+  createdAt: 0,
 });
 
 interface SetupOptions {
@@ -46,6 +67,7 @@ const setup = (options: SetupOptions = {}) => {
   const live = {
     listener: options.listener === undefined ? "listening" : options.listener,
     moments: [moment("early", 50_000), moment("while", 130_000)],
+    items: [item("early", 50_000), item("while", 130_000)],
     headline: { text: "on the pricing page now", atMs: 140_000 },
     transcript,
   };
@@ -106,11 +128,13 @@ describe("CallAway", () => {
     const { away, clock, live } = setup();
 
     live.moments = [moment("early", 50_000)];
+    live.items = [item("early", 50_000)];
     live.transcript = [line(1, 100_000)];
     clock.now = 220_000;
     away.stepOut(700_000);
 
     live.moments = [moment("early", 50_000), moment("while", 130_000)];
+    live.items = [item("early", 50_000), item("while", 130_000)];
     live.transcript = [line(1, 100_000), line(2, 150_000)];
     clock.now = 280_000;
     away.comeBack();

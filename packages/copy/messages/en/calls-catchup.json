@@ -5,8 +5,8 @@
   "calls_catchup_nothing_missed": "Nothing you missed.",
   "calls_catchup_not_listening": "The room wasn't listening while you were out.",
   "calls_catchup_kind_agreement": "Agreed",
-  "calls_catchup_kind_promise": "Promised",
-  "calls_catchup_kind_mention": "Mentioned you",
+  "calls_catchup_kind_action": "To do",
+  "calls_catchup_kind_ask": "Asked",
   "calls_catchup_echo_kind_missing": "Missing",
   "calls_catchup_echo_kind_guest": "Guest",
   "calls_catchup_ask_to_join": "Ask them to join",
@@ -14,9 +14,6 @@
   "calls_catchup_already_asked": "Already asked",
   "calls_catchup_ask_failed": "Couldn't ask. Try again.",
   "calls_catchup_kind_note": "Note for you",
-  "calls_catchup_kind_request": "Asked",
-  "calls_catchup_noted_for": "Noted for {name}",
-  "calls_catchup_noted": "Noted",
   "calls_catchup_doorway_still_open": "{count, plural, one {{count} still open from last time} other {{count} still open from last time}}",
   "calls_catchup_see_more": "{count, plural, one {See {count} more} other {See {count} more}}"
 }

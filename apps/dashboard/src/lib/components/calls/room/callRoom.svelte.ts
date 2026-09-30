@@ -6,13 +6,10 @@ import type {
   CallDeviceKind,
   CallDisconnectReason,
   CallPhase,
-  CallProfile,
-  CallRoomApi,
-  CallRoomEvent,
   CallRoomView,
   CallSystemNotice,
-  CallViewerKind,
 } from "$lib/components/calls/types";
+import type { CallRoomOptions } from "./types";
 import { CallAway } from "./awayState.svelte";
 import { chatAuthorOf } from "./callChat";
 import { CallChatStore } from "./callChatStore.svelte";
@@ -23,7 +20,7 @@ import { CallLocalMedia } from "./localMedia.svelte";
 import { CallNoiseFilter } from "./noiseFilter.svelte";
 import { ReconnectClock } from "./reconnectClock";
 import { bindRoomEvents } from "./roomEvents";
-import { loadKrispNoiseFilter, type NoiseFilterLoader, type RoomFactory } from "./roomFactory";
+import { loadKrispNoiseFilter } from "./roomFactory";
 import {
   connectFailureReason,
   decodeSystemPayload,
@@ -31,17 +28,6 @@ import {
   SYSTEM_TOPIC,
   toCallDisconnectReason,
 } from "./roomSignals";
-
-export interface CallRoomOptions {
-  readonly factory: RoomFactory;
-  readonly profiles: () => ReadonlyMap<string, CallProfile>;
-  readonly api: CallRoomApi;
-  readonly selfKind: CallViewerKind;
-  readonly onEvent?: (event: CallRoomEvent) => void;
-  readonly noiseFilter?: NoiseFilterLoader;
-  readonly now?: () => number;
-  readonly timelineOriginMs?: () => number | null;
-}
 
 export class CallRoom implements CallRoomView {
   readonly #options: CallRoomOptions;
@@ -67,7 +53,7 @@ export class CallRoom implements CallRoomView {
     this.#options = options;
     this.#now = options.now ?? Date.now;
     this.#noiseFilter = new CallNoiseFilter(options.noiseFilter ?? loadKrispNoiseFilter);
-    this.#live = new CallLiveStore(options.api);
+    this.#live = new CallLiveStore({ api: options.api, participants: () => this.participants });
     this.#roster = new CallRoster({
       profiles: options.profiles,
       noiseFilter: () => this.#noiseFilter.state,
@@ -177,6 +163,14 @@ export class CallRoom implements CallRoomView {
 
   get doIts() {
     return this.#live.doIts;
+  }
+
+  get items() {
+    return this.#live.items;
+  }
+
+  get topics() {
+    return this.#live.topics;
   }
 
   get offRecord() {
@@ -305,6 +299,10 @@ export class CallRoom implements CallRoomView {
   nudge = (memberId: string) => this.#options.api.nudge(memberId);
 
   setOffRecord = async (offRecord: boolean) => this.#options.api.setOffRecord?.(offRecord);
+
+  dismissItem = (itemId: string) => this.#live.dismissItem(itemId);
+
+  reassignItem = (itemId: string, identity: string) => this.#live.reassignItem(itemId, identity);
 
   async #ensureRoom() {
     const existing = this.#room;

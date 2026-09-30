@@ -1,24 +1,16 @@
-import type {
-  ListenerCall,
-  LiveTranscriptSegment,
-  RoomPublishOptions,
-  RoomSession,
-} from "#calls/live/types";
+import type { ListenerCall, RoomPublishOptions, RoomSession } from "#calls/live/types";
 import { describe, expect, it } from "@effect/vitest";
 import { PrismaService } from "@reintersect/database";
 import { CALL_HEADLINE_TOPIC } from "@reintersect/effect/schema";
+import { RedisTestLayer } from "@reintersect/effect/test";
 import { BRUNO_MEMBER_ID } from "@reintersect/zero/test";
-import { Array, Effect, Fiber, Layer, Option, Stream, TestClock } from "effect";
-import { GenerateTextError } from "#ai";
+import { Effect, Layer, Option, Stream, TestClock } from "effect";
 import { CallTestLayer, seedCall } from "#calls/callTestFixtures";
-import { cleanHeadline, refreshHeadline } from "#calls/live/headline";
-import { CallHeadlineModel } from "#calls/live/headlineModel";
+import { cleanHeadline, clipAtWord, keepHeadline } from "#calls/live/headline";
 import { readHeadline } from "#calls/live/headlineStore";
 
 const NOW_MS = Date.parse("2026-09-22T10:05:00.000Z");
 const PREVIOUS = Option.some({ text: "on the roadmap", atMs: 60_000 });
-
-const settle = Effect.forEach(Array.range(1, 25), () => Effect.yieldNow(), { discard: true });
 
 const callFor = (callId: string): ListenerCall => ({
   callId,
@@ -29,21 +21,6 @@ const callFor = (callId: string): ListenerCall => ({
   teamSlug: "all-hands",
   createdByMemberId: BRUNO_MEMBER_ID,
   createdByUserId: "user",
-});
-
-const line = (text: string): LiveTranscriptSegment => ({
-  id: `segment-${text.length}`,
-  seq: 1,
-  participantIdentity: `member:${BRUNO_MEMBER_ID}`,
-  name: "Bruno Turek",
-  startMs: 100_000,
-  endMs: 102_000,
-  text,
-  final: true,
-  participantId: "participant-bruno",
-  listenSessionId: "session-1",
-  trackSid: "TR_bruno_mic",
-  transcriptVersion: 1,
 });
 
 const makeSession = () => {
@@ -60,9 +37,6 @@ const makeSession = () => {
 
   return { session, published };
 };
-
-const modelLayer = (generate: (prompt: string) => Effect.Effect<string, GenerateTextError>) =>
-  Layer.succeed(CallHeadlineModel, { generate }).pipe(Layer.provideMerge(CallTestLayer));
 
 const clean = (text: string) =>
   cleanHeadline({ text, names: ["Bruno Turek", "Nadia"] }).pipe(Option.getOrNull);
@@ -87,10 +61,9 @@ describe("cleanHeadline", () => {
     expect(cleaned?.length).toBeLessThanOrEqual(60);
   });
 
-  it("refuses a line that names someone or declines", () => {
+  it("refuses a line that names someone or says nothing", () => {
     expect(clean("Nadia's billing question")).toBeNull();
     expect(clean("what Bruno promised")).toBeNull();
-    expect(clean("NO_HEADLINE")).toBeNull();
     expect(clean("   ")).toBeNull();
   });
 
@@ -105,7 +78,14 @@ describe("cleanHeadline", () => {
   });
 });
 
-describe("refreshHeadline", () => {
+describe("clipAtWord", () => {
+  it("leaves a short line alone and cuts a long one at a word without trailing punctuation", () => {
+    expect(clipAtWord("pricing tiers", 60)).toBe("pricing tiers");
+    expect(clipAtWord("send the deck, then the pricing page", 16)).toBe("send the deck");
+  });
+});
+
+describe("keepHeadline", () => {
   it.effect(
     "stores the new line, writes it on the call and sends it to the members only",
     () => {
@@ -118,12 +98,11 @@ describe("refreshHeadline", () => {
         yield* TestClock.setTime(NOW_MS);
         yield* seedCall({ callId, status: "live" });
 
-        const next = yield* refreshHeadline({
+        const next = yield* keepHeadline({
           call: callFor(callId),
           session,
           nowMs: 120_000,
-          segments: [line("Let's look at the pricing page tiers.")],
-          names: ["Nadia"],
+          text: "on the pricing page now",
           previous: PREVIOUS,
         });
         const call = yield* db.call.findUniqueOrThrow({
@@ -144,80 +123,34 @@ describe("refreshHeadline", () => {
             destinationIdentities: [`member:${BRUNO_MEMBER_ID}`],
           },
         ]);
-      }).pipe(Effect.provide(modelLayer(() => Effect.succeed("On the pricing page now."))));
+      }).pipe(Effect.provide(CallTestLayer));
     },
     { timeout: 60_000 },
   );
 
-  it.effect(
-    "keeps the previous line when the model fails or names a person",
-    () => {
-      const callId = "headline-kept";
-      const { session, published } = makeSession();
-      const replies = [
-        Effect.fail(new GenerateTextError({})),
-        Effect.succeed("what Bruno promised"),
-      ];
+  it.effect("keeps the previous line when the call can't be written", () => {
+    const { session, published } = makeSession();
 
-      return Effect.gen(function* () {
-        const db = yield* PrismaService;
+    return Effect.gen(function* () {
+      const kept = yield* keepHeadline({
+        call: callFor("headline-kept"),
+        session,
+        nowMs: 120_000,
+        text: "on the pricing page now",
+        previous: PREVIOUS,
+      });
 
-        yield* seedCall({ callId, status: "live" });
-
-        const options = {
-          call: callFor(callId),
-          session,
-          nowMs: 120_000,
-          segments: [line("Bruno promised the invoices.")],
-          names: [],
-          previous: PREVIOUS,
-        };
-        const failed = yield* refreshHeadline(options);
-        const named = yield* refreshHeadline(options);
-        const call = yield* db.call.findUniqueOrThrow({
-          where: { id: callId },
-          select: { liveHeadline: true },
-        });
-
-        expect([failed, named]).toStrictEqual([PREVIOUS, PREVIOUS]);
-        expect(yield* readHeadline(callId)).toStrictEqual(Option.none());
-        expect(call.liveHeadline).toBeNull();
-        expect(published).toEqual([]);
-      }).pipe(
-        Effect.provide(
-          modelLayer(() => replies.shift() ?? Effect.succeed("never asked a third time")),
+      expect(kept).toStrictEqual(PREVIOUS);
+      expect(published).toEqual([]);
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          RedisTestLayer,
+          Layer.succeed(PrismaService, {
+            call: { updateMany: () => Effect.dieMessage("database down") },
+          } as never),
         ),
-      );
-    },
-    { timeout: 60_000 },
-  );
-
-  it.effect(
-    "keeps the previous line when the model takes longer than four seconds",
-    () => {
-      const callId = "headline-slow";
-      const { session } = makeSession();
-
-      return Effect.gen(function* () {
-        yield* seedCall({ callId, status: "live" });
-
-        const refreshing = yield* Effect.fork(
-          refreshHeadline({
-            call: callFor(callId),
-            session,
-            nowMs: 120_000,
-            segments: [line("The pricing page again.")],
-            names: [],
-            previous: PREVIOUS,
-          }),
-        );
-
-        yield* settle;
-        yield* TestClock.adjust("4 seconds");
-
-        expect(yield* Fiber.join(refreshing)).toStrictEqual(PREVIOUS);
-      }).pipe(Effect.provide(modelLayer(() => Effect.never)));
-    },
-    { timeout: 60_000 },
-  );
+      ),
+    );
+  });
 });

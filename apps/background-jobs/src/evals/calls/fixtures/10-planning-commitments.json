@@ -1,5 +1,5 @@
 {
-  "description": "planning: three commitments with said dates, one agreement and no open questions",
+  "description": "planning: three commitments with said dates, one agreement and no open questions, with live candidates the transcript supports",
   "workspaceName": "Reintersect",
   "callTitle": null,
   "callDate": "2026-09-22",
@@ -62,6 +62,36 @@
       "participantId": "p-ana",
       "startMs": 82000,
       "text": "Then we launch on October 9th as planned. Thanks everyone."
+    }
+  ],
+  "liveItems": [
+    {
+      "kind": "action",
+      "seq": 1,
+      "ownerId": "p-ana",
+      "addressee": null,
+      "text": "Send the final launch checklist to everyone by October 1st"
+    },
+    {
+      "kind": "action",
+      "seq": 3,
+      "ownerId": "p-ben",
+      "addressee": null,
+      "text": "Fix the billing webhook retries by Friday October 2nd"
+    },
+    {
+      "kind": "action",
+      "seq": 4,
+      "ownerId": "p-chloe",
+      "addressee": null,
+      "text": "Write the release notes draft once the webhook fix is in"
+    },
+    {
+      "kind": "agreement",
+      "seq": 8,
+      "ownerId": null,
+      "addressee": null,
+      "text": "Launch on October 9th"
     }
   ],
   "durationSeconds": 95,

@@ -1,13 +1,5 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`buildCallHeadlinePrompt > renders the approved headline prompt 1`] = `
-"The lines below are what people said on a live call in the last minute and a half, oldest first, one line per turn. Say what the room is talking about right now as one short phrase of at most sixty characters that starts in lower case, such as "on the pricing page now" or "planning the October launch". Name the topic, never a person, and never quote anyone. Reply with the phrase alone: no trailing period, no quotation marks and nothing else. When the lines carry no topic, such as greetings, small talk or someone checking their microphone, reply with exactly NO_HEADLINE.
-
-Lines:
-- So the pricing page needs a new tier.
-- Right, and the annual toggle."
-`;
-
 exports[`memoryExtractionInstructions > renders the approved instructions with personal extraction off 1`] = `
 "You maintain the long-term memory of Reintersect's agent.
 

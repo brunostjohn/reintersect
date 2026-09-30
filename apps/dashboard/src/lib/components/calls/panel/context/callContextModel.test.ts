@@ -1,15 +1,29 @@
+import CheckCheck from "@lucide/svelte/icons/check-check";
+import MessageCircleReply from "@lucide/svelte/icons/message-circle-reply";
 import { describe, expect, it, vi } from "vitest";
+import { ECHO_FIXTURES, ECHO_LIST } from "$lib/components/calls/echo/echoFixtures";
 import {
   commitmentText,
   contextCounts,
   contextFingerprint,
   dueLabel,
+  echoesBesideItems,
+  hasBackground,
   hasContent,
   nextStepDueLabel,
   nextStepHref,
   orderOpenCommitments,
+  relatedGlyph,
+  relatedHeading,
+  relatedKindLabel,
 } from "./callContextModel";
-import { EMPTY_CONTEXT, STORY_CONTEXT } from "./contextFixtures";
+import {
+  EMPTY_CONTEXT,
+  STORY_CONTEXT,
+  STORY_CONTEXT_BACKGROUND_ONLY,
+  STORY_CONTEXT_RELATED_ONLY,
+  STORY_ITEMS,
+} from "./contextFixtures";
 
 vi.mock("$app/paths", () => ({ resolve: (path: string) => path }));
 
@@ -68,6 +82,14 @@ describe("hasContent", () => {
     expect(hasContent(STORY_CONTEXT)).toBe(true);
     expect(hasContent({ ...EMPTY_CONTEXT, lastCall: STORY_CONTEXT.lastCall })).toBe(true);
     expect(hasContent({ ...EMPTY_CONTEXT, open: [commitment("only", null)] })).toBe(true);
+    expect(hasContent(STORY_CONTEXT_RELATED_ONLY)).toBe(true);
+  });
+
+  it("keeps the background apart from what is related", () => {
+    expect(hasBackground(STORY_CONTEXT_RELATED_ONLY)).toBe(false);
+    expect(hasBackground({ ...EMPTY_CONTEXT, topics: ["pricing"] })).toBe(false);
+    expect(hasBackground(STORY_CONTEXT_BACKGROUND_ONLY)).toBe(true);
+    expect(contextFingerprint(STORY_CONTEXT_RELATED_ONLY)).toBe("");
   });
 
   it("counts each section for analytics", () => {
@@ -118,5 +140,37 @@ describe("dueLabel", () => {
       "Due Oct 1",
     );
     expect(nextStepDueLabel({ owner: "m1", text: "x", due: null, cites: ["s1"] })).toBeNull();
+  });
+});
+
+describe("related", () => {
+  it("carries the room's first topic in the heading when there is one", () => {
+    expect(relatedHeading(["R&D grant sign-off", "calls launch"])).toBe(
+      "Related · R&D grant sign-off",
+    );
+    expect(relatedHeading([])).toBe("Related");
+  });
+
+  it("uses the Settled glyph for memory and names each kind for screen readers", () => {
+    expect(relatedGlyph("decision")).toBe(CheckCheck);
+    expect(relatedGlyph("reply")).toBe(MessageCircleReply);
+    expect(relatedKindLabel("decision")).toBe("Settled");
+    expect(relatedKindLabel("commitment")).toBe("Promised");
+    expect(relatedKindLabel("call")).toBe("Earlier call");
+  });
+});
+
+describe("echoesBesideItems", () => {
+  it("drops an echo that shares its id with a This call item, dismissed or not", () => {
+    const askEcho = { ...ECHO_FIXTURES.request, id: STORY_ITEMS.ask.id };
+    const dismissedEcho = { ...ECHO_FIXTURES.request, id: STORY_ITEMS.dismissed.id };
+
+    expect(
+      echoesBesideItems(
+        [askEcho, dismissedEcho, ...ECHO_LIST],
+        [STORY_ITEMS.ask, STORY_ITEMS.dismissed],
+      ),
+    ).toEqual(ECHO_LIST);
+    expect(echoesBesideItems(ECHO_LIST, [])).toEqual(ECHO_LIST);
   });
 });

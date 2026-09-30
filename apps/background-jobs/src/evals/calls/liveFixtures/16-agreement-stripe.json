@@ -1,0 +1,18 @@
+{
+  "description": "the room settles on a payment provider",
+  "people": [
+    { "handle": "m1", "name": "Fay Chen", "status": "here" },
+    { "handle": "m2", "name": "Omar Haddad", "status": "here" }
+  ],
+  "lines": [
+    { "seq": 20, "speaker": "m1", "text": "Paddle or Stripe, we need to pick today." },
+    {
+      "seq": 21,
+      "speaker": "m2",
+      "text": "Stripe has the invoicing we need and the team already knows it."
+    },
+    { "seq": 22, "speaker": "m1", "text": "So we're going with Stripe." },
+    { "seq": 23, "speaker": "m2", "text": "Yes, Stripe it is." }
+  ],
+  "expected": { "items": [{ "kind": "agreement", "keywords": ["stripe"] }] }
+}

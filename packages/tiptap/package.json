@@ -15,7 +15,7 @@
     "build": "pnpm run clean:dist && pnpm run build:outputs",
     "generate:reintersect-document-values": "node scripts/generateReintersectDocumentValues.mjs",
     "test": "vitest run --passWithNoTests && jest --passWithNoTests --testMatch '**/*.jest.test.[jt]s?(x)' '**/*.jest.spec.[jt]s?(x)'",
-    "test:ci": "vitest run --retry 2 --passWithNoTests && jest --passWithNoTests --testMatch '**/*.jest.test.[jt]s?(x)' '**/*.jest.spec.[jt]s?(x)'",
+    "test:ci": "jest --passWithNoTests --testMatch '**/*.jest.test.[jt]s?(x)' '**/*.jest.spec.[jt]s?(x)' && vitest run --retry 2 --passWithNoTests",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit",
     "storybook-generate": "sb-rn-get-stories",

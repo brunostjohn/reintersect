@@ -6,6 +6,7 @@ import {
   noteAddressee,
   provideTileNotes,
   TILE_NOTE_MS,
+  tileNoteLabel,
   useTileNote,
 } from "./tileNotes.svelte";
 
@@ -45,12 +46,24 @@ describe("noteAddressee", () => {
     ["Okay, message for Nadia, billing is frozen.", "Nadia"],
     ["please tell Alan the deck is ready", "Alan"],
     ["Can you let Priya know we moved it", "Priya"],
+    ["we should leave a note for austin because he should check out the calls feature", "Austin"],
+    ["Let me think, drop a note for Nadia that billing is frozen", "Nadia"],
   ])("finds the addressee in %s", (text, name) => {
     expect(noteAddressee(text)).toBe(name);
   });
 
-  it("has no name when the phrase is not followed by one", () => {
-    expect(noteAddressee("note for later: ship it")).toBeNull();
+  it.each(["note for later: ship it", "remind me to send it", "tell them we moved it"])(
+    "has no name in %s",
+    (text) => {
+      expect(noteAddressee(text)).toBeNull();
+    },
+  );
+});
+
+describe("tileNoteLabel", () => {
+  it("says a note was heard, for whom when the name is known", () => {
+    expect(tileNoteLabel("Austin")).toBe("Heard a note for Austin");
+    expect(tileNoteLabel(null)).toBe("Heard a note");
   });
 });
 
@@ -129,7 +142,7 @@ describe("provideTileNotes", () => {
     room.moments = [...room.moments, note("live", 63_500)];
     flushSync();
 
-    expect(speaker.current).toEqual({ id: "live", addressee: "Fabia" });
+    expect(speaker.current).toEqual({ id: "live", label: "Heard a note for Fabia" });
     expect(useTileNote(() => "member:m2").current).toBeNull();
 
     vi.advanceTimersByTime(TILE_NOTE_MS);

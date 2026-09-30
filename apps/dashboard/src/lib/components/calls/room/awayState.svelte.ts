@@ -4,6 +4,7 @@ import type {
   CallCatchUp,
   CallHeadline,
   CallListenerState,
+  CallLiveItem,
   CallMoment,
   CallRoomEvent,
   CallTranscriptLine,
@@ -18,6 +19,7 @@ export const MAX_AWAY_MS = 4 * 60 * 60_000;
 export interface CallAwayLive {
   readonly listener: CallListenerState | null;
   readonly moments: readonly CallMoment[];
+  readonly items: readonly CallLiveItem[];
   readonly headline: CallHeadline | null;
   readonly transcript: readonly CallTranscriptLine[];
 }
@@ -129,7 +131,7 @@ export class CallAway {
     if (self.kind !== "member" || listenerStates.length === 0) return null;
 
     return catchUpFor({
-      moments: this.#options.live.moments,
+      items: this.#options.live.items,
       headline: this.#options.live.headline,
       fromMs,
       toMs,

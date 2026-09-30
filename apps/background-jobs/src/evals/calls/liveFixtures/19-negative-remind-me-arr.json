@@ -1,0 +1,14 @@
+{
+  "description": "negative: remind me what the ARR was, answered in the room",
+  "people": [
+    { "handle": "m1", "name": "Bruno St John", "status": "here" },
+    { "handle": "m2", "name": "Fabia Moreau", "status": "here" },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" }
+  ],
+  "lines": [
+    { "seq": 88, "speaker": "m1", "text": "Remind me what the ARR was at the end of Q2?" },
+    { "seq": 89, "speaker": "m2", "text": "One point one million, up from nine hundred thousand." },
+    { "seq": 90, "speaker": "m1", "text": "Right, okay, that's what I thought." }
+  ],
+  "expected": { "items": [], "noNotes": true }
+}

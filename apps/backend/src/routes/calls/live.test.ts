@@ -3,10 +3,11 @@ import type {
   CallDoItWire,
   CallEchoWire,
   CallMomentWire,
+  CallTopicsWire,
 } from "@reintersect/effect/schema";
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 import { createId } from "@paralleldrive/cuid2";
-import { BRUNO_TEAM_ID } from "@reintersect/database";
+import { BRUNO_TEAM_ID, FABIA_MEMBER_ID, PrismaService } from "@reintersect/database";
 import {
   appendDoIt,
   callLiveAgendaKey,
@@ -15,6 +16,7 @@ import {
   callLiveHeadlineKey,
   callLiveMomentsKey,
   callLiveStateKey,
+  callLiveTopicsKey,
 } from "@reintersect/effect/calls";
 import { RedisClientService } from "@reintersect/effect/services";
 import { Effect } from "effect";
@@ -88,6 +90,12 @@ const DO_IT: CallDoItWire = {
   finishedAt: null,
 };
 
+const TOPICS: CallTopicsWire = {
+  revision: 3,
+  topics: ["R&D grant sign-off", "pricing page"],
+  atMs: 120_000,
+};
+
 const SILENT = {
   listener: "down",
   echoes: [],
@@ -95,12 +103,45 @@ const SILENT = {
   moments: [],
   agenda: null,
   doIts: [],
+  items: [],
+  topics: null,
   offRecordSince: null,
 };
+
+const seedLiveItem = Effect.fn("test.seedLiveItem")(function* (callId: string) {
+  const db = yield* PrismaService;
+
+  const fabia = yield* db.callParticipant.create({
+    data: {
+      callId,
+      kind: "member",
+      identity: `member:${FABIA_MEMBER_ID}`,
+      memberId: FABIA_MEMBER_ID,
+      present: true,
+    },
+  });
+
+  return yield* db.callLiveItem.create({
+    data: {
+      id: `${callId}_action_4`,
+      callId,
+      kind: "action",
+      text: "Send the pricing deck",
+      quote: "I'll send the pricing deck tomorrow.",
+      speakerParticipantId: fabia.id,
+      ownerParticipantId: fabia.id,
+      transcriptVersion: 0,
+      segmentSeq: 4,
+      atMs: 64_000,
+    },
+  });
+});
 
 const seedLiveState = Effect.fn("test.seedLiveState")(function* (callId: string) {
   const redis = yield* RedisClientService;
 
+  yield* seedLiveItem(callId);
+  yield* redis.set(callLiveTopicsKey(callId), TOPICS);
   yield* redis.set(callLiveStateKey(callId), { state: "listening" });
   yield* redis.set(callLiveEchoesKey(callId), [
     { ...ECHO, observedAt: ECHO.observedAt.toISOString() },
@@ -119,23 +160,45 @@ describe("callLiveFor", () => {
     state.liveEnabled = true;
   });
 
-  it.effect("serves the listener state, echoes, headline, moments, agenda and Do its so far", () =>
-    Effect.gen(function* () {
-      const callId = createId();
+  it.effect(
+    "serves the listener state, echoes, headline, moments, agenda, Do its, items and topics",
+    () =>
+      Effect.gen(function* () {
+        const callId = createId();
 
-      yield* seedCall({ callId, status: "live", startedAt: new Date(0) });
-      yield* seedLiveState(callId);
+        yield* seedCall({ callId, status: "live", startedAt: new Date(0) });
+        yield* seedLiveState(callId);
 
-      expect(yield* callLiveFor({ callId, auth: FABIA_AUTH })).toStrictEqual({
-        listener: "listening",
-        echoes: [ECHO],
-        headline: HEADLINE,
-        moments: [MOMENT],
-        agenda: AGENDA,
-        doIts: [DO_IT],
-        offRecordSince: null,
-      });
-    }).pipe(provide),
+        const live = yield* callLiveFor({ callId, auth: FABIA_AUTH });
+
+        expect(live).toStrictEqual({
+          listener: "listening",
+          echoes: [ECHO],
+          headline: HEADLINE,
+          moments: [MOMENT],
+          agenda: AGENDA,
+          doIts: [DO_IT],
+          items: [expect.objectContaining({ id: `${callId}_action_4` })],
+          topics: TOPICS,
+          offRecordSince: null,
+        });
+        expect(live.items).toMatchObject([
+          {
+            id: `${callId}_action_4`,
+            kind: "action",
+            status: "open",
+            text: "Send the pricing deck",
+            quote: "I'll send the pricing deck tomorrow.",
+            seq: 4,
+            atMs: 64_000,
+            speakerIdentity: `member:${FABIA_MEMBER_ID}`,
+            ownerIdentity: `member:${FABIA_MEMBER_ID}`,
+            ownerMemberId: FABIA_MEMBER_ID,
+            addresseeMemberId: null,
+            reachesAt: null,
+          },
+        ]);
+      }).pipe(provide),
   );
 
   it.effect("says the room is not listening when nothing was stored or it is unreadable", () =>
@@ -153,6 +216,7 @@ describe("callLiveFor", () => {
       yield* redis.set(callLiveMomentsKey(callId), [{ ...MOMENT, kind: "rumour" }]);
       yield* redis.set(callLiveAgendaKey(callId), { builtAt: "yesterday", items: [] });
       yield* redis.set(callLiveDoItsKey(callId), "[{");
+      yield* redis.set(callLiveTopicsKey(callId), { revision: "three", topics: [] });
 
       const unreadable = yield* callLiveFor({ callId, auth: FABIA_AUTH });
 

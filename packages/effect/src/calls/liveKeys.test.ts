@@ -4,21 +4,19 @@ import {
   CALL_LIVE_DO_ITS_MAX,
   CALL_LIVE_REQUEST_THROTTLE_TTL,
   callListenerLeaseName,
-  callLiveAgendaChecksKey,
-  callLiveAgendaIndexKey,
   callLiveAgendaKey,
   callLiveDoItKey,
   callLiveDoItsKey,
   callLiveEchoesKey,
   callLiveEchoThrottleKey,
   callLiveHeadlineKey,
+  callLiveMinuteBudgetKey,
   callLiveMomentsKey,
-  callLiveNoteKey,
   callLiveNudgeKey,
-  callLiveRequestChecksKey,
   callLiveRequestThrottleKey,
   callLiveSegmentsKey,
   callLiveStateKey,
+  callLiveTopicsKey,
 } from "./liveKeys";
 
 describe("call live keys", () => {
@@ -30,6 +28,8 @@ describe("call live keys", () => {
       callLiveEchoThrottleKey("call-1"),
       callLiveMomentsKey("call-1"),
       callLiveHeadlineKey("call-1"),
+      callLiveTopicsKey("call-1"),
+      callLiveMinuteBudgetKey("call-1"),
       callLiveNudgeKey({ callId: "call-1", memberId: "member-2" }),
     ]).toStrictEqual([
       "reintersect::calls::live::{call-1}::segments",
@@ -38,6 +38,8 @@ describe("call live keys", () => {
       "reintersect::calls::live::{call-1}::echoThrottle",
       "reintersect::calls::live::{call-1}::moments",
       "reintersect::calls::live::{call-1}::headline",
+      "reintersect::calls::live::{call-1}::topics",
+      "reintersect::calls::live::{call-1}::minuteBudget",
       "reintersect::calls::live::{call-1}::nudge::member-2",
     ]);
   });
@@ -45,20 +47,12 @@ describe("call live keys", () => {
   it("scopes the gesture keys to the call's hash slot", () => {
     expect([
       callLiveAgendaKey("call-1"),
-      callLiveAgendaIndexKey("call-1"),
-      callLiveAgendaChecksKey("call-1"),
-      callLiveRequestChecksKey("call-1"),
       callLiveRequestThrottleKey("call-1"),
-      callLiveNoteKey({ callId: "call-1", momentId: "segment-4_note" }),
       callLiveDoItKey({ callId: "call-1", echoId: "request-7" }),
       callLiveDoItsKey("call-1"),
     ]).toStrictEqual([
       "reintersect::calls::live::{call-1}::agenda",
-      "reintersect::calls::live::{call-1}::agendaIndex",
-      "reintersect::calls::live::{call-1}::agendaChecks",
-      "reintersect::calls::live::{call-1}::requestChecks",
       "reintersect::calls::live::{call-1}::requestThrottle",
-      "reintersect::calls::live::{call-1}::note::segment-4_note",
       "reintersect::calls::live::{call-1}::doit::request-7",
       "reintersect::calls::live::{call-1}::doits",
     ]);

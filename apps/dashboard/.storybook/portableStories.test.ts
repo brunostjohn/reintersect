@@ -30,9 +30,14 @@ import * as callChatSystemLine from "$lib/components/calls/panel/CallChatSystemL
 import * as callEmojiPicker from "$lib/components/calls/panel/CallEmojiPicker.stories.svelte";
 import * as callContextTab from "$lib/components/calls/panel/context/CallContextTab.stories.svelte";
 import * as contextAgendaRow from "$lib/components/calls/panel/context/ContextAgendaRow.stories.svelte";
+import * as contextBackground from "$lib/components/calls/panel/context/ContextBackground.stories.svelte";
+import * as contextItemRow from "$lib/components/calls/panel/context/ContextItemRow.stories.svelte";
 import * as contextNow from "$lib/components/calls/panel/context/ContextNow.stories.svelte";
 import * as contextQuoteCard from "$lib/components/calls/panel/context/ContextQuoteCard.stories.svelte";
+import * as contextRelated from "$lib/components/calls/panel/context/ContextRelated.stories.svelte";
+import * as contextRelatedRow from "$lib/components/calls/panel/context/ContextRelatedRow.stories.svelte";
 import * as contextStillOpen from "$lib/components/calls/panel/context/ContextStillOpen.stories.svelte";
+import * as contextThisCall from "$lib/components/calls/panel/context/ContextThisCall.stories.svelte";
 import * as tickBloom from "$lib/components/calls/panel/context/TickBloom.stories.svelte";
 import * as callPreview from "$lib/components/calls/preview/CallPreview.stories.svelte";
 import * as doorwayCatchUp from "$lib/components/calls/preview/DoorwayCatchUp.stories.svelte";
@@ -270,6 +275,11 @@ const modules = {
   contextAgendaRow,
   contextQuoteCard,
   contextStillOpen,
+  contextItemRow,
+  contextThisCall,
+  contextRelated,
+  contextRelatedRow,
+  contextBackground,
   tickBloom,
   recapDocument,
   recapDebrief,

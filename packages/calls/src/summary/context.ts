@@ -1,9 +1,16 @@
-import type { CallSummaryChatMessage, CallSummaryInput, CallSummaryParticipant } from "./types";
+import type {
+  CallSummaryChatMessage,
+  CallSummaryInput,
+  CallSummaryLiveItem,
+  CallSummaryParticipant,
+} from "./types";
 import { Array, DateTime, Option, Order, pipe } from "effect";
 import { formatCallTimestamp, renderTranscriptLine } from "#transcript/group";
 import { CHAT_TOKEN_BUDGET, estimateLineTokens } from "./tokens";
 
-const SECTION_TAG = /<\/?\s*(participants|call|chat|transcript|items)\s*>/gi;
+const SECTION_TAG = /<\/?\s*(participants|call|chat|transcript|items|heard_live)\s*>/gi;
+
+const WHITESPACE_RUN = /\s+/g;
 
 const CHAT_OMITTED_MARKER = "[earlier messages omitted]";
 
@@ -103,6 +110,27 @@ export const renderCallSummaryContext = (input: CallSummaryInput) => ({
   participants: renderParticipants(input),
   chat: renderChat(input),
 });
+
+const renderLiveItem = (item: CallSummaryLiveItem) => {
+  const label = pipe(
+    Option.fromNullable(item.addresseeName),
+    Option.filter(() => item.kind === "note"),
+    Option.match({
+      onNone: () => `${item.kind} owner=${item.ownerHandle ?? "none"}`,
+      onSome: (name) => `note for ${name}`,
+    }),
+  );
+
+  return `- [s${item.seq}] ${label}: ${item.text.replace(WHITESPACE_RUN, " ").trim()}`;
+};
+
+export const renderHeardLive = (items: readonly CallSummaryLiveItem[]) =>
+  pipe(
+    items,
+    Array.sort(Order.mapInput(Order.number, (item: CallSummaryLiveItem) => item.seq)),
+    Array.map((item) => neutraliseSectionTags(renderLiveItem(item))),
+    Array.join("\n"),
+  );
 
 export const renderTranscriptTurns = (input: CallSummaryInput) =>
   pipe(

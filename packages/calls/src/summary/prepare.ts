@@ -1,5 +1,5 @@
 import type { CallSummaryInput } from "./types";
-import { Array, pipe } from "effect";
+import { Array, Option, pipe } from "effect";
 import { renderTranscriptTurns } from "./context";
 import { buildCallSummaryChunkPrompt, buildCallSummaryPrompt } from "./prompt";
 import {
@@ -67,30 +67,43 @@ export const chunkTranscriptTurns = (turns: readonly (readonly string[])[]) => {
   return packed.freshTokens === 0 ? packed.closed : [...packed.closed, packed.current];
 };
 
-export const prepareCallSummaryInput = (input: CallSummaryInput) => {
-  const prompt = buildCallSummaryPrompt(input);
-  const tokenEstimate = estimateTokens(prompt);
+const heardWithin = (input: CallSummaryInput, seqs: readonly number[]) => {
+  const shown = new Set(seqs);
 
-  const transcriptChunks =
-    tokenEstimate <= SINGLE_PASS_TOKEN_LIMIT
-      ? []
-      : chunkTranscriptTurns(renderTranscriptTurns(input));
+  return { ...input, liveItems: Array.filter(input.liveItems, (item) => shown.has(item.seq)) };
+};
 
-  const chunks = Array.map(transcriptChunks, (transcript, index) =>
+const chunkPrompts = (input: CallSummaryInput, segmentSeqs: readonly number[]) => {
+  const turns = renderTranscriptTurns(input);
+  const lineSeqs = new Map(Array.zip(Array.flatten(turns), segmentSeqs));
+  const transcriptChunks = chunkTranscriptTurns(turns);
+
+  return Array.map(transcriptChunks, (transcript, index) =>
     buildCallSummaryChunkPrompt({
-      input,
+      input: heardWithin(
+        input,
+        Array.filterMap(transcript, (line) => Option.fromNullable(lineSeqs.get(line))),
+      ),
       transcript,
       part: index + 1,
       parts: transcriptChunks.length,
     }),
   );
+};
+
+export const prepareCallSummaryInput = (input: CallSummaryInput) => {
+  const segmentSeqs = Array.map(input.segments, (segment) => segment.seq);
+  const prompt = buildCallSummaryPrompt(heardWithin(input, segmentSeqs));
+  const tokenEstimate = estimateTokens(prompt);
+
+  const chunks = tokenEstimate <= SINGLE_PASS_TOKEN_LIMIT ? [] : chunkPrompts(input, segmentSeqs);
 
   return {
     prompt,
     chunks,
     tokenEstimate,
     handles: Array.map(input.participants, (participant) => participant.handle),
-    segmentSeqs: Array.map(input.segments, (segment) => segment.seq),
+    segmentSeqs,
     external: Array.some(
       input.participants,
       (participant) =>

@@ -75,6 +75,39 @@ export const requireCallDoItPost = Effect.fn("ai.executePost.requireCallDoItPost
     );
 });
 
+interface RequireCallItemDoItOptions {
+  readonly callId: string;
+  readonly itemId: string;
+  readonly memberId: string;
+}
+
+const requireCallItemDoIt = Effect.fn("ai.executePost.requireCallItemDoIt")(function* ({
+  callId,
+  itemId,
+  memberId,
+}: RequireCallItemDoItOptions) {
+  const db = yield* PrismaService;
+
+  const item = yield* db.callLiveItem
+    .findFirst({
+      where: { id: itemId, callId },
+      select: { kind: true, status: true, owner: { select: { memberId: true } } },
+    })
+    .pipe(Effect.map(Option.fromNullable));
+
+  if (Option.isNone(item)) return;
+  if (item.value.status === "dismissed") return yield* notAllowed("This item was dismissed.");
+
+  const { kind, owner } = item.value;
+
+  if (kind !== "ask" && kind !== "action") {
+    return yield* notAllowed("Only asks and actions can go to your agent.");
+  }
+  if (kind === "action" && owner !== null && owner.memberId !== memberId) {
+    return yield* notAllowed("Only the owner of this item can hand it to their agent.");
+  }
+});
+
 export interface RequireCallDoItOptions {
   readonly window: ExecuteCallWindow;
   readonly postId: string;
@@ -135,6 +168,8 @@ export const requireCallDoIt = Effect.fn("ai.executePost.requireCallDoIt")(funct
   if (!(yield* isPresentInCall({ callId: call.id, memberId }))) {
     return yield* notAllowed("Join the call to hand this to your agent.");
   }
+
+  yield* requireCallItemDoIt({ callId: call.id, itemId: window.echoId, memberId });
 
   return {
     call: { id: call.id, roomName: call.roomName },

@@ -13,6 +13,9 @@ export const CALL_LIVE_NUDGE_TTL = Duration.hours(5);
 export const CALL_LIVE_GESTURE_TTL = Duration.hours(5);
 export const CALL_LIVE_REQUEST_THROTTLE_TTL = Duration.seconds(120);
 export const CALL_LIVE_DO_ITS_MAX = 20;
+export const CALL_LIVE_TOPICS_TTL = Duration.hours(5);
+export const CALL_LIVE_MINUTE_BUDGET_TTL = Duration.hours(5);
+export const CALL_LIVE_MINUTE_PASSES_MAX = 240;
 
 export const callLiveSegmentsKey = (callId: string) =>
   `${CALL_LIVE_KEY_PREFIX}::{${callId}}::segments`;
@@ -32,27 +35,15 @@ export const callLiveHeadlineKey = (callId: string) =>
 
 export const callLiveAgendaKey = (callId: string) => `${CALL_LIVE_KEY_PREFIX}::{${callId}}::agenda`;
 
-export const callLiveAgendaIndexKey = (callId: string) =>
-  `${CALL_LIVE_KEY_PREFIX}::{${callId}}::agendaIndex`;
-
-export const callLiveAgendaChecksKey = (callId: string) =>
-  `${CALL_LIVE_KEY_PREFIX}::{${callId}}::agendaChecks`;
-
-export const callLiveRequestChecksKey = (callId: string) =>
-  `${CALL_LIVE_KEY_PREFIX}::{${callId}}::requestChecks`;
-
 export const callLiveRequestThrottleKey = (callId: string) =>
   `${CALL_LIVE_KEY_PREFIX}::{${callId}}::requestThrottle`;
 
+export const callLiveTopicsKey = (callId: string) => `${CALL_LIVE_KEY_PREFIX}::{${callId}}::topics`;
+
+export const callLiveMinuteBudgetKey = (callId: string) =>
+  `${CALL_LIVE_KEY_PREFIX}::{${callId}}::minuteBudget`;
+
 export const callLiveDoItsKey = (callId: string) => `${CALL_LIVE_KEY_PREFIX}::{${callId}}::doits`;
-
-interface CallLiveNoteKeyOptions {
-  readonly callId: string;
-  readonly momentId: string;
-}
-
-export const callLiveNoteKey = ({ callId, momentId }: CallLiveNoteKeyOptions) =>
-  `${CALL_LIVE_KEY_PREFIX}::{${callId}}::note::${momentId}`;
 
 interface CallLiveDoItKeyOptions {
   readonly callId: string;

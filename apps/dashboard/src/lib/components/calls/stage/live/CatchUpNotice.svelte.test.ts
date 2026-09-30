@@ -57,7 +57,7 @@ describe("CatchUpNotice", () => {
     expect(text(target)).toContain("While you were out");
     expect(text(target)).toContain("on the pricing page now");
     expect(lines).toHaveLength(5);
-    expect(lines[0]).toContain("Mentioned you: Grace Hopper");
+    expect(lines[0]).toContain("To do: Ada Lovelace");
     expect(lines[0]).toContain("21:12");
   });
 
@@ -66,7 +66,7 @@ describe("CatchUpNotice", () => {
     const lines = [...target.querySelectorAll("ol > li")].map(text);
 
     expect(lines[0]).toContain("Note for you: Sam Altmore");
-    expect(lines[0]).toContain("finance wants the annual numbers by Friday");
+    expect(lines[0]).toContain("Finance wants the annual numbers by Friday");
   });
 
   it("rests at full opacity once it has entered", () => {

@@ -514,17 +514,19 @@ jobs:
   #       run: |
   #         security delete-keychain $RUNNER_TEMP/app-signing.keychain-db
 
-  run-unit-tests:
-    name: Run unit tests 🧪
-    timeout-minutes: 45
+  run-unit-test-shards:
+    name: Unit tests 🧪 (${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
+    timeout-minutes: 25
     needs: optimize_ci
     if: ${{ needs.optimize_ci.outputs.skip == 'false' && github.actor != 'dependabot[bot]' }}
     runs-on: blacksmith-8vcpu-ubuntu-2404
     permissions:
       contents: read
-      pull-requests: write
-      checks: write
-      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shardIndex: [1, 2, 3, 4, 5, 6, 7, 8]
+        shardTotal: [8]
     steps:
       - uses: actions/checkout@v6
         name: Checkout 🔍
@@ -559,21 +561,57 @@ jobs:
           INFISICAL_CLIENT_SECRET: ${{ secrets.INFISICAL_CLIENT_SECRET }}
       - name: Run tests 🧪
         run: |
-          args=(--ci --base origin/dev)
+          args=(--ci --base origin/dev --shard "$UNIT_TEST_SHARD")
           if [ "$PR_BASE" = "main" ]; then args+=(--full); fi
           pnpm test:changed "${args[@]}"
         env:
           PR_BASE: ${{ github.event.pull_request.base.ref }}
+          UNIT_TEST_SHARD: ${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
           GITHUB_ACTIONS: 1
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INFISICAL_TOKEN: ${{ env.INFISICAL_TOKEN }}
           INFISICAL_PROJECT_ID: ${{ secrets.INFISICAL_PROJECT_ID }}
           TURBO_TELEMETRY_DISABLED: 1
+      - name: Upload unit test reports 📦
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-results-${{ matrix.shardIndex }}
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 1
+
+  run-unit-tests:
+    name: Run unit tests 🧪
+    timeout-minutes: 10
+    needs: [optimize_ci, run-unit-test-shards]
+    if: ${{ !cancelled() && needs.optimize_ci.outputs.skip == 'false' && github.actor != 'dependabot[bot]' }}
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      actions: read
+    steps:
+      - name: Download unit test reports 📥
+        uses: actions/download-artifact@v8
+        with:
+          path: unit-test-results
+          pattern: unit-test-results-*
       - name: Publish Test Results
         uses: EnricoMi/publish-unit-test-result-action@v2
         if: always()
         with:
-          files: test-results/*.xml
+          files: unit-test-results/**/*.xml
+      - name: Require every unit test shard to pass 🧪
+        if: always()
+        run: |
+          if [ "$SHARDS_RESULT" != "success" ]; then
+            echo "::error::Unit test shards finished with result '$SHARDS_RESULT'"
+            exit 1
+          fi
+        env:
+          SHARDS_RESULT: ${{ needs.run-unit-test-shards.result }}
 
   copy-audit:
     name: Audit UI copy ✍️

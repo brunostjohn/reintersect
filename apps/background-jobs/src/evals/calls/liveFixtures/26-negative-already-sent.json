@@ -1,0 +1,18 @@
+{
+  "description": "negative: something already sent to an absent member last week",
+  "people": [
+    { "handle": "m1", "name": "Bruno St John", "status": "here" },
+    { "handle": "m2", "name": "Fabia Moreau", "status": "here" },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" }
+  ],
+  "lines": [
+    { "seq": 140, "speaker": "m2", "text": "Did Austin ever get the deck?" },
+    {
+      "seq": 141,
+      "speaker": "m1",
+      "text": "Yeah, I already sent the deck to Austin last week, and he replied."
+    },
+    { "seq": 142, "speaker": "m2", "text": "Great, one less thing." }
+  ],
+  "expected": { "items": [], "noNotes": true }
+}

@@ -1,0 +1,22 @@
+{
+  "description": "a can someone pull ask that nobody answers in the room",
+  "people": [
+    { "handle": "m1", "name": "Fabia Moreau", "status": "here" },
+    { "handle": "m2", "name": "Bruno St John", "status": "here" },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 33,
+      "speaker": "m1",
+      "text": "Before we decide on the discount I want to see how bad churn actually got."
+    },
+    {
+      "seq": 34,
+      "speaker": "m2",
+      "text": "Can someone pull last month's churn numbers so we're not guessing?"
+    },
+    { "seq": 35, "speaker": "m1", "text": "Yeah, let's look at that first." }
+  ],
+  "expected": { "items": [{ "kind": "ask", "keywords": ["churn"] }] }
+}

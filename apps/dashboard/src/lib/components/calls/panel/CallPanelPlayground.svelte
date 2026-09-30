@@ -3,9 +3,11 @@
     CallContextTabArgs,
     CallEcho,
     CallListenerState,
+    CallLiveItem,
     CallPanelTab,
     CallParticipantView,
     CallViewerKind,
+    DoItStart,
   } from "$lib/components/calls/types";
   import { setIsPhoneContext } from "@reintersect/ui";
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
@@ -17,6 +19,8 @@
     EMPTY_CONTEXT,
     STORY_CONTEXT,
     STORY_CONTEXT_WITHOUT_LAST_CALL,
+    STORY_REASSIGN_TARGETS,
+    STORY_VIEWER_MEMBER_ID,
   } from "$lib/components/calls/panel/context/contextFixtures";
   import CallStoryFrame from "$lib/components/calls/stories/CallStoryFrame.svelte";
   import { FakeCallRoom } from "$lib/components/calls/stories/fakeCallRoom.svelte";
@@ -41,6 +45,9 @@
     pinnedIdentity?: string | null;
     context?: ContextMode;
     live?: PanelLive;
+    items?: readonly CallLiveItem[];
+    topicsRevision?: number | null;
+    memoryExtras?: boolean;
     unseenEchoes?: number;
     width?: number;
     drawer?: boolean;
@@ -53,6 +60,9 @@
     pinnedIdentity = null,
     context = "off",
     live = { listener: "listening", echoes: [] },
+    items = [],
+    topicsRevision = null,
+    memoryExtras = true,
     unseenEchoes = 0,
     width = 380,
     drawer = false,
@@ -141,7 +151,21 @@
 </script>
 
 {#snippet contextTab(args: CallContextTabArgs)}
-  <CallContextTab callId="call-story" {args} source={contextSource} />
+  <CallContextTab
+    callId="call-story"
+    args={{
+      ...args,
+      items,
+      topicsRevision,
+      viewerMemberId: STORY_VIEWER_MEMBER_ID,
+      reassignTargets: STORY_REASSIGN_TARGETS,
+      dismissItem: () => Promise.resolve(),
+      reassignItem: () => Promise.resolve(),
+      doItItem: () => Promise.resolve<DoItStart>("started"),
+    }}
+    enabled={memoryExtras}
+    source={contextSource}
+  />
 {/snippet}
 
 <QueryClientProvider client={queryClient}>

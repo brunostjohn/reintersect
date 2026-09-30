@@ -1,6 +1,7 @@
 import type { User } from "@reintersect/database/generatedClient";
 import type { CircleMember } from "./types";
 import { PrismaService } from "@reintersect/database";
+import { userDisplayName } from "@reintersect/effect/utils";
 import { Array, Effect, Option, pipe, String } from "effect";
 
 const firstWord = (name: string | null) =>
@@ -38,22 +39,31 @@ export const loadCircleMembers = Effect.fn("calls.live.loadCircleMembers")(funct
 ) {
   const db = yield* PrismaService;
 
-  const rows = yield* db.teamMember.findMany({
-    where: { teamId, disabled: false, member: { deactivated: false } },
+  const team = yield* db.team
+    .findUnique({ where: { id: teamId }, select: { orgId: true } })
+    .pipe(Effect.map(Option.fromNullable));
+
+  if (Option.isNone(team)) return Array.empty<CircleMember>();
+
+  const rows = yield* db.member.findMany({
+    where: { organizationId: team.value.orgId, deactivated: false },
     select: {
-      memberId: true,
-      member: { select: { user: { select: { firstName: true, lastName: true, name: true } } } },
+      id: true,
+      user: { select: { firstName: true, lastName: true, name: true } },
+      teamMember: { where: { teamId, disabled: false }, select: { id: true } },
     },
-    orderBy: { memberId: "asc" },
+    orderBy: { id: "asc" },
   });
 
-  return Array.filterMap(rows, ({ memberId, member }) =>
+  return Array.filterMap(rows, ({ id, user, teamMember }) =>
     Option.map(
-      circleFirstName(member.user),
+      circleFirstName(user),
       (firstName): CircleMember => ({
-        memberId,
+        memberId: id,
         firstName,
-        lastName: Option.getOrUndefined(circleLastName(member.user)),
+        lastName: Option.getOrUndefined(circleLastName(user)),
+        name: userDisplayName(user),
+        inCircle: Array.isNonEmptyReadonlyArray(teamMember),
       }),
     ),
   );

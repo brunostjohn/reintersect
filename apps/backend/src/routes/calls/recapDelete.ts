@@ -33,6 +33,7 @@ const eraseCallRecap = Effect.fn("calls.recap.erase")(function* ({
   const deletedAt = call.recapDeletedAt ?? now;
 
   yield* db.callTranscriptSegment.deleteMany({ where: { callId } });
+  yield* db.callLiveItem.deleteMany({ where: { callId } });
   yield* db.callChatReaction.deleteMany({ where: { callId } });
   yield* db.callChatMessage.deleteMany({ where: { callId } });
   yield* db.callDebrief.deleteMany({ where: { callId } });

@@ -4,7 +4,9 @@ import { Array, HashSet, Option, pipe } from "effect";
 
 export const ABSENT_MEMBER_LIMIT = 50;
 
-export interface AbsentMember extends CircleMember {
+export type CircleSeat = Pick<CircleMember, "memberId" | "firstName">;
+
+export interface AbsentMember extends CircleSeat {
   readonly away: boolean;
 }
 
@@ -32,7 +34,7 @@ export const seatedMemberIds = ({ away, present }: RoomPresence) => {
 };
 
 export interface AbsentMembersOptions extends RoomPresence {
-  readonly circle: ReadonlyArray<CircleMember>;
+  readonly circle: ReadonlyArray<CircleSeat>;
 }
 
 export const absentMembers = ({ away, circle, present }: AbsentMembersOptions) => {

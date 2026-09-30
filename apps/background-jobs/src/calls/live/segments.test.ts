@@ -1,5 +1,6 @@
 import type {
   CallEcho,
+  CircleMember,
   ListenerCall,
   LiveSegmentDraft,
   OnLiveSegmentOptions,
@@ -51,10 +52,14 @@ const ECHO: CallEcho = {
   atMs: null,
 };
 
-const CIRCLE = [
-  { memberId: BRUNO_MEMBER_ID, firstName: "Bruno" },
-  { memberId: FABIA_MEMBER_ID, firstName: "Fabia" },
-];
+const circleMember = (memberId: string, firstName: string): CircleMember => ({
+  memberId,
+  firstName,
+  name: firstName,
+  inCircle: true,
+});
+
+const CIRCLE = [circleMember(BRUNO_MEMBER_ID, "Bruno"), circleMember(FABIA_MEMBER_ID, "Fabia")];
 
 const makeSession = (callId: string) => {
   const published: RoomPublishOptions[] = [];

@@ -1,0 +1,14 @@
+{
+  "description": "negative: tell me about it is chatter, not a note",
+  "people": [
+    { "handle": "m1", "name": "Ivan Petrov", "status": "here" },
+    { "handle": "m2", "name": "Jo Mensah", "status": "here" },
+    { "handle": "w1", "name": "Nadia Okafor", "status": "absent" }
+  ],
+  "lines": [
+    { "seq": 5, "speaker": "m1", "text": "The deploy took forty minutes again this morning." },
+    { "seq": 6, "speaker": "m2", "text": "Tell me about it, I sat there waiting the whole time." },
+    { "seq": 7, "speaker": "m1", "text": "Honestly the build cache feels broken." }
+  ],
+  "expected": { "items": [], "noNotes": true }
+}

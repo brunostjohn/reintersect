@@ -76,12 +76,14 @@ describe("ParticipantTile", () => {
     room.moments = [NOTE];
     flushSync();
 
-    expect(target.querySelector("[role='status']")?.textContent?.trim()).toBe("Noted for Fabia");
+    expect(target.querySelector("[role='status']")?.textContent?.trim()).toBe(
+      "Heard a note for Fabia",
+    );
 
     vi.advanceTimersByTime(TILE_NOTE_MS);
     flushSync();
 
-    expect(target.textContent).not.toContain("Noted for Fabia");
+    expect(target.textContent).not.toContain("Heard a note for Fabia");
   });
 
   it("shows no note on another participant's tile", () => {
@@ -90,6 +92,6 @@ describe("ParticipantTile", () => {
     room.moments = [NOTE];
     flushSync();
 
-    expect(target.textContent).not.toContain("Noted");
+    expect(target.textContent).not.toContain("Heard a note");
   });
 });

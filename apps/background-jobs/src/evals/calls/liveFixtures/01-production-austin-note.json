@@ -1,0 +1,30 @@
+{
+  "description": "the production line from 2026-09-30: a mid sentence note for an absent member, followed by talk about the app itself",
+  "people": [
+    { "handle": "m1", "name": "Fabia Moreau", "status": "here" },
+    { "handle": "m2", "name": "Bruno St John", "status": "here" },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" },
+    { "handle": "w2", "name": "Nadia Okafor", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 118,
+      "speaker": "m1",
+      "text": "Okay so the captions are showing up now, that's really nice."
+    },
+    { "seq": 119, "speaker": "m2", "text": "Yeah and the catch-up card worked when I rejoined." },
+    {
+      "seq": 120,
+      "speaker": "m1",
+      "text": "So ship the ship is basically done apart from the recap emails."
+    },
+    {
+      "seq": 121,
+      "speaker": "m2",
+      "text": "Right, and I think we should leave a note for Austin because he should check out the calls feature. And it should technically understand that and do something about it"
+    },
+    { "seq": 122, "speaker": "m1", "text": "Yeah, it should." }
+  ],
+  "previousHeadline": "testing the live calls feature",
+  "expected": { "items": [{ "kind": "note", "addressee": "w1", "keywords": ["calls"] }] }
+}

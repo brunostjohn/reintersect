@@ -1,0 +1,22 @@
+{
+  "description": "negative: hypothetical messages that nobody asks to send",
+  "people": [
+    { "handle": "m1", "name": "Ana Silva", "status": "here" },
+    { "handle": "m2", "name": "Ben Ortiz", "status": "here" },
+    { "handle": "w1", "name": "Austin Lee", "status": "absent" }
+  ],
+  "lines": [
+    {
+      "seq": 63,
+      "speaker": "m2",
+      "text": "If the migration slips we'd have to let Austin know, but it won't slip."
+    },
+    {
+      "seq": 64,
+      "speaker": "m1",
+      "text": "And if we ever moved to usage pricing we would have to tell every customer."
+    },
+    { "seq": 65, "speaker": "m2", "text": "Which we're not doing this year." }
+  ],
+  "expected": { "items": [], "noNotes": true }
+}

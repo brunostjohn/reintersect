@@ -2,11 +2,17 @@ import type { CallSummaryChunkWireGeneration } from "#schema/generation";
 import type { CallSummaryInput, CallSummaryIssue } from "./types";
 import { Array } from "effect";
 import { labelChunkTopics, mergeChunkNextSteps } from "./chunks";
-import { neutraliseSectionTags, renderCallSummaryContext, renderTranscriptTurns } from "./context";
+import {
+  neutraliseSectionTags,
+  renderCallSummaryContext,
+  renderHeardLive,
+  renderTranscriptTurns,
+} from "./context";
 import {
   CALL_FIELDS,
   CALL_RULES,
   DATA_RULES,
+  HEARD_LIVE_RULES,
   ITEM_RULES,
   MERGE_RULES,
   MERGED_TOPIC_FIELDS,
@@ -64,29 +70,46 @@ const contextSections = (input: CallSummaryInput) => {
   ];
 };
 
-export const buildCallSummaryPrompt = (input: CallSummaryInput) =>
-  [
+const heardLive = (input: CallSummaryInput) =>
+  Array.match(input.liveItems, {
+    onEmpty: () => ({ sections: [], rules: [] }),
+    onNonEmpty: (items) => ({
+      sections: [section("heard_live", renderHeardLive(items))],
+      rules: HEARD_LIVE_RULES,
+    }),
+  });
+
+export const buildCallSummaryPrompt = (input: CallSummaryInput) => {
+  const live = heardLive(input);
+
+  return [
     SUMMARY_HEADER,
     ...contextSections(input),
     section("transcript", Array.flatten(renderTranscriptTurns(input)).join("\n")),
-    numbered([...NOTE_RULES, ...CALL_RULES]),
+    ...live.sections,
+    numbered([...NOTE_RULES, ...live.rules, ...CALL_RULES]),
     outputInstruction([...NOTE_FIELDS, ...CALL_FIELDS]),
   ].join("\n\n");
+};
 
 export const buildCallSummaryChunkPrompt = ({
   input,
   transcript,
   part,
   parts,
-}: ChunkPromptOptions) =>
-  [
+}: ChunkPromptOptions) => {
+  const live = heardLive(input);
+
+  return [
     SUMMARY_HEADER,
     ...contextSections(input),
     `The transcript is long, so it is summarised in ${parts} parts. This is part ${part}. Its first lines may repeat the end of the previous part. Report only items supported by this part.`,
     section("transcript", transcript.join("\n")),
-    numbered(NOTE_RULES),
+    ...live.sections,
+    numbered([...NOTE_RULES, ...live.rules]),
     outputInstruction(NOTE_FIELDS),
   ].join("\n\n");
+};
 
 export const buildCallSummaryReducePrompt = ({ input, parts }: ReducePromptOptions) =>
   [

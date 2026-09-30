@@ -20,7 +20,7 @@ import { PosthogTest } from "@reintersect/effect/test";
 import { SYSTEM_METADATA_OPEN_TAG } from "@reintersect/effect/utils";
 import { InvalidArgumentException, NotAllowedException } from "@reintersect/zero/effect/errors";
 import { ExecutePostNotFoundError } from "@reintersect/zero/mutations";
-import { Effect, Exit, Layer } from "effect";
+import { Effect, Exit, Layer, Option } from "effect";
 import { vi } from "vitest";
 import {
   createServerTestLayer,
@@ -329,6 +329,47 @@ const callArgs = (call: { readonly id: string; readonly postId: string }, echoId
   call: { callId: call.id, echoId, fromMs: 60_000, toMs: 180_000 },
 });
 
+interface SeedCallItemOptions {
+  readonly call: { readonly id: string };
+  readonly kind: "note" | "action" | "ask" | "agreement";
+  readonly seq: number;
+  readonly ownerMemberId?: string;
+  readonly dismissed?: boolean;
+}
+
+const seedCallItem = Effect.fn("test.seedCallItem")(function* ({
+  call,
+  kind,
+  seq,
+  ownerMemberId,
+  dismissed = false,
+}: SeedCallItemOptions) {
+  const db = yield* PrismaService;
+
+  const speaker = yield* db.callParticipant.findFirstOrThrow({
+    where: { callId: call.id, memberId: FABIA_MEMBER_ID },
+  });
+  const owner = yield* Effect.transposeMapOption(Option.fromNullable(ownerMemberId), (memberId) =>
+    db.callParticipant.findFirstOrThrow({ where: { callId: call.id, memberId } }),
+  );
+
+  return yield* db.callLiveItem.create({
+    data: {
+      id: `${call.id}_${kind}_${seq}`,
+      callId: call.id,
+      kind,
+      status: dismissed ? "dismissed" : "open",
+      text: TASK,
+      quote: "Can someone get the Q2 numbers?",
+      speakerParticipantId: speaker.id,
+      ownerParticipantId: Option.getOrNull(Option.map(owner, ({ id }) => id)),
+      transcriptVersion: 0,
+      segmentSeq: seq,
+      atMs: seq * 1000,
+    },
+  });
+});
+
 const unlockGeneration = Effect.fn("test.unlockGeneration")(function* (conversationId: string) {
   const redis = yield* RedisClientService;
   const bgJobs = yield* BackgroundJobsTest;
@@ -523,6 +564,119 @@ describe("[zero.server] ai.executePost from a call", () => {
           }),
         ).toBeNull();
         expect(yield* redis.get(callLiveDoItKey({ callId: live.id, echoId: "echo_d" }))).toBeNull();
+      },
+      Effect.provide(ExecuteTestLayer),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "hands an owned action only to its owner and an ask to anyone present",
+    Effect.fn(
+      function* () {
+        const call = yield* seedLiveCall();
+        const owned = yield* seedCallItem({
+          call,
+          kind: "action",
+          seq: 4,
+          ownerMemberId: FABIA_MEMBER_ID,
+        });
+        const ask = yield* seedCallItem({ call, kind: "ask", seq: 5 });
+
+        const byOther = yield* executeFromCall({
+          args: callArgs(call, owned.id),
+          ctx: brunoContext,
+        });
+        const ownerArgs = callArgs(call, owned.id);
+        const byOwner = yield* executeFromCall({ args: ownerArgs, ctx: fabiaContext });
+        const askArgs = callArgs(call, ask.id);
+        const byAnyone = yield* executeFromCall({ args: askArgs, ctx: brunoContext });
+
+        expect(byOther).toStrictEqual(
+          Exit.fail(
+            new NotAllowedException({
+              message: "Only the owner of this item can hand it to their agent.",
+            }),
+          ),
+        );
+        expect(byOwner).toStrictEqual(Exit.succeed(undefined));
+        expect(byAnyone).toStrictEqual(Exit.succeed(undefined));
+        expect(yield* readDoIts(call.id)).toMatchObject([
+          { echoId: owned.id, memberId: FABIA_MEMBER_ID },
+          { echoId: ask.id, memberId: BRUNO_MEMBER_ID },
+        ]);
+
+        yield* unlockGeneration(ownerArgs.conversationId);
+        yield* unlockGeneration(askArgs.conversationId);
+      },
+      Effect.provide(ExecuteTestLayer),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "lets anyone present take an unowned action but nobody a dismissed item",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const redis = yield* RedisClientService;
+
+        const call = yield* seedLiveCall();
+        const unowned = yield* seedCallItem({ call, kind: "action", seq: 6 });
+        const dismissed = yield* seedCallItem({ call, kind: "ask", seq: 7, dismissed: true });
+
+        const unownedArgs = callArgs(call, unowned.id);
+        const taken = yield* executeFromCall({ args: unownedArgs, ctx: fabiaContext });
+        const dismissedArgs = callArgs(call, dismissed.id);
+        const refused = yield* executeFromCall({ args: dismissedArgs, ctx: brunoContext });
+
+        expect(taken).toStrictEqual(Exit.succeed(undefined));
+        expect(refused).toStrictEqual(
+          Exit.fail(new NotAllowedException({ message: "This item was dismissed." })),
+        );
+        expect(
+          yield* db.memberAgentConversation.findUnique({
+            where: { id: dismissedArgs.conversationId },
+          }),
+        ).toBeNull();
+        expect(
+          yield* redis.get(callLiveDoItKey({ callId: call.id, echoId: dismissed.id })),
+        ).toBeNull();
+
+        yield* unlockGeneration(unownedArgs.conversationId);
+      },
+      Effect.provide(ExecuteTestLayer),
+      Effect.withConfigProvider(MockConfigProvider),
+    ),
+  );
+
+  it.effect(
+    "hands neither a note nor an agreement to an agent",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const redis = yield* RedisClientService;
+
+        const call = yield* seedLiveCall();
+        const note = yield* seedCallItem({ call, kind: "note", seq: 8 });
+        const agreement = yield* seedCallItem({ call, kind: "agreement", seq: 9 });
+
+        for (const item of [note, agreement]) {
+          const args = callArgs(call, item.id);
+          const refused = yield* executeFromCall({ args, ctx: brunoContext });
+
+          expect(refused).toStrictEqual(
+            Exit.fail(
+              new NotAllowedException({ message: "Only asks and actions can go to your agent." }),
+            ),
+          );
+          expect(
+            yield* db.memberAgentConversation.findUnique({ where: { id: args.conversationId } }),
+          ).toBeNull();
+          expect(
+            yield* redis.get(callLiveDoItKey({ callId: call.id, echoId: item.id })),
+          ).toBeNull();
+        }
       },
       Effect.provide(ExecuteTestLayer),
       Effect.withConfigProvider(MockConfigProvider),
