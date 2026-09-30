@@ -11,6 +11,7 @@
   import { analytics } from "$lib/analytics";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import MemorySourceMeta from "$lib/memory/MemorySourceMeta.svelte";
+  import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import { testIdProps } from "$lib/utils";
   import { catchUpFingerprint, selectCatchUpLines } from "./catchUpLines";
   import { useDismissedCatchUp } from "./dismissedCatchUp.svelte";
@@ -30,6 +31,7 @@
 
   const { circleId, circleSlug, lastLookActivityId }: Props = $props();
 
+  const startup = useAppStartup();
   const zero = useZero();
   const dismissedCatchUp = useDismissedCatchUp();
 
@@ -105,6 +107,7 @@
   });
 
   $effect(() => {
+    if (startup?.pending) return;
     if (circleId === undefined || lines.length === 0) return;
 
     const key = `${circleId}:${firstVisit ? "core" : (lastLookActivityId ?? "")}`;

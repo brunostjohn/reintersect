@@ -1,9 +1,12 @@
 <script lang="ts">
   import { m } from "@reintersect/copy/messages";
-  import { onMount } from "svelte";
   import { analytics } from "$lib/analytics";
+  import { useAppStartup } from "$lib/stores/appStartup.svelte";
 
-  onMount(() => {
+  const startup = useAppStartup();
+
+  $effect(() => {
+    if (startup?.pending) return;
     analytics.capture("empty_state_shown", { kind: "message_board" });
   });
 </script>

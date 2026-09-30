@@ -198,7 +198,9 @@ uses a two-minute TTL; notification targets use one minute. Disable every target
 when intent ends, and never pair a new target with a stale materialized cursor.
 
 The virtual list still requires completed queries and stable positioning before revealing a
-permalink. Prefetching warms those exact queries, not an incomplete-array bypass. The installed
+permalink. Its controller exposes `openingPending` while the opening target is veiled and `error`
+for a failed page query, so route readiness can wait for a positioned or failed list. Prefetching
+warms those exact queries, not an incomplete-array bypass. The installed
 Zero client can immediately acknowledge an already-got query while its connection's query state
 is authoritative; reconnects require server reconfirmation. Do not promise instant navigation
 from cached rows alone or remove the virtual list's completeness guards to improve preloading.

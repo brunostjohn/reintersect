@@ -77,6 +77,7 @@ export interface ZeroVirtualListController<TRow, TStartRow = unknown> {
   readonly followingKey: RowKey | null;
   navigateToEnd(): void;
   readonly navigationPending: boolean;
+  readonly openingPending: boolean;
   readonly navigationFailed: boolean;
   readonly navigationInteraction: number;
   readonly navigationKey: RowKey | null;
@@ -86,6 +87,7 @@ export interface ZeroVirtualListController<TRow, TStartRow = unknown> {
   refresh(key: RowKey, options?: RowRefreshOptions): void;
   readonly loadedRows: readonly TRow[];
   readonly complete: boolean;
+  readonly error: QueryErrorDetails | undefined;
   readonly hasPendingStructuralChanges: boolean;
   readonly pendingStructuralKeys: readonly RowKey[];
   readonly total: number;

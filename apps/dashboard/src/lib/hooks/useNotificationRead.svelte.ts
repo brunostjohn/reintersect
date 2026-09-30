@@ -2,6 +2,7 @@ import type { NotificationKey } from "@reintersect/effect/schema";
 import { mutators } from "@reintersect/zero";
 import { useNotificationReadContext } from "$lib/components/notifications/readContext.svelte";
 import { useZero, useZeroMutation } from "$lib/components/zero";
+import { useAppStartup } from "$lib/stores/appStartup.svelte";
 
 interface NotificationReadRequest {
   readKey: NotificationKey;
@@ -14,6 +15,7 @@ const isSameRequest = (left: NotificationReadRequest | undefined, right: Notific
 export const useNotificationRead = (readKey: () => NotificationKey | undefined) => {
   const notificationReadContext = useNotificationReadContext();
   const z = useZero();
+  const startup = useAppStartup();
   let requested = $state.raw<NotificationReadRequest>();
   let retried = $state.raw<NotificationReadRequest>();
 
@@ -54,14 +56,14 @@ export const useNotificationRead = (readKey: () => NotificationKey | undefined) 
   });
 
   $effect(() => {
-    const currentReadKey = readKey();
+    const currentReadKey = startup?.pending ? undefined : readKey();
     notificationReadContext.setActiveReadKey(currentReadKey);
 
     return () => notificationReadContext.clearActiveReadKey(currentReadKey);
   });
 
   $effect(() => {
-    const currentReadKey = readKey();
+    const currentReadKey = startup?.pending ? undefined : readKey();
     if (currentReadKey === undefined) {
       requested = undefined;
       retried = undefined;

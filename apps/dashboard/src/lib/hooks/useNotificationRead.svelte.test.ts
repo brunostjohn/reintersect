@@ -23,7 +23,10 @@ const mocks = vi.hoisted(() => ({
   revision: undefined as { value: number } | undefined,
   setActiveReadKey: vi.fn(),
   zero: undefined as { connected: boolean } | undefined,
+  startup: undefined as { pending: boolean } | undefined,
 }));
+
+vi.mock("$lib/stores/appStartup.svelte", () => ({ useAppStartup: () => mocks.startup }));
 
 vi.mock("@reintersect/zero", () => ({
   mutators: {
@@ -84,9 +87,23 @@ afterEach(() => {
   mocks.definitions.length = 0;
   mocks.revision = undefined;
   mocks.zero = undefined;
+  mocks.startup = undefined;
 });
 
 describe("useNotificationRead", () => {
+  it("keeps startup-covered content unread until reveal", () => {
+    const startup = $state({ pending: true });
+    mocks.startup = startup;
+    const readKey = NotificationKeys.post("post-id");
+    const { cleanup } = mount(() => readKey);
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(mocks.setActiveReadKey).toHaveBeenCalledWith(undefined);
+    flushSync(() => {
+      startup.pending = false;
+    });
+    expect(mocks.mutate).toHaveBeenCalledExactlyOnceWith({ readKey });
+    cleanup();
+  });
   it("marks a route read key without waiting for a notification query", () => {
     const readKey = NotificationKeys.post("post-id");
     const { cleanup } = mount(() => readKey);

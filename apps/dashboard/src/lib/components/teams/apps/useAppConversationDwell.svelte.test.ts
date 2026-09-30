@@ -5,10 +5,14 @@ import {
   useAppConversationDwell,
 } from "./useAppConversationDwell.svelte";
 
-const mocks = vi.hoisted(() => ({ mutate: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  startup: undefined as { pending: boolean } | undefined,
+}));
 
 vi.mock("@reintersect/zero", () => ({ mutators: { appConversation: { engage: "engage" } } }));
 vi.mock("$lib/components/zero", () => ({ useZeroMutation: () => ({ mutate: mocks.mutate }) }));
+vi.mock("$lib/stores/appStartup.svelte", () => ({ useAppStartup: () => mocks.startup }));
 
 interface PostState {
   id: string;
@@ -50,6 +54,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility.current);
   mocks.mutate.mockClear();
+  mocks.startup = undefined;
   visibility.current = "visible";
   state.post = { id: nextPostId(), appStreamId: "stream-1", promotedAt: null };
 });
@@ -61,6 +66,20 @@ afterEach(() => {
 });
 
 describe("useAppConversationDwell", () => {
+  it("starts dwell only after the startup cover is released", () => {
+    const startup = $state({ pending: true });
+    mocks.startup = startup;
+    mount();
+    vi.advanceTimersByTime(APP_CONVERSATION_DWELL_MS);
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    flushSync(() => {
+      startup.pending = false;
+    });
+    vi.advanceTimersByTime(APP_CONVERSATION_DWELL_MS - 1);
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(mocks.mutate).toHaveBeenCalledOnce();
+  });
   it("engages after 15 seconds on a visible tab", () => {
     mount();
 

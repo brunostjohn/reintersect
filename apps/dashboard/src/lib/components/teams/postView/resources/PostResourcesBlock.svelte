@@ -45,6 +45,7 @@
   import { Collapsible, cn } from "@reintersect/ui";
   import { analytics } from "$lib/analytics";
   import { createCollapsiblePresence } from "$lib/components/agents/parts/collapsiblePresence.svelte";
+  import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import { testIdProps } from "$lib/utils";
   import PostLinkResourceRow from "./PostLinkResourceRow.svelte";
   import PostResourceRow from "./PostResourceRow.svelte";
@@ -92,6 +93,7 @@
     ...relatedGroup,
   ]);
   const total = $derived(rows.length);
+  const startup = useAppStartup();
   const heading = $derived(
     total > 1 ? m.circles_resources_heading_count({ count: total }) : m.circles_resources_heading(),
   );
@@ -120,7 +122,7 @@
   });
 
   $effect(() => {
-    if (total === 0 || capturedPosts.has(postId)) return;
+    if (startup?.pending || total === 0 || capturedPosts.has(postId)) return;
 
     capturedPosts.add(postId);
     analytics.capture("post_resources_shown", {

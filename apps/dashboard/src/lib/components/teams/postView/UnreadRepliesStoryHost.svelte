@@ -82,6 +82,8 @@
         return destination;
       },
       navigationPending: false,
+      openingPending: false,
+      error: undefined,
       get navigationFailed() {
         return mode === "error";
       },

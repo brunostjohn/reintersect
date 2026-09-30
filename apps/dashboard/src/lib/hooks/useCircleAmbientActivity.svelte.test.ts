@@ -23,6 +23,7 @@ const ambientActivityMock = vi.hoisted(() => {
   const mutate = vi.fn(() => ({ server: Promise.resolve({ type: "success" }) }));
 
   return {
+    startup: undefined as { pending: boolean } | undefined,
     beginAdvance,
     markActivitySeen,
     mutate,
@@ -35,6 +36,10 @@ const ambientActivityMock = vi.hoisted(() => {
 vi.mock("@reintersect/zero", () => ({
   mutators: { teamMember: { markActivitySeen: ambientActivityMock.markActivitySeen } },
   queries: { circles: {} },
+}));
+
+vi.mock("$lib/stores/appStartup.svelte", () => ({
+  useAppStartup: () => ambientActivityMock.startup,
 }));
 
 vi.mock("$app/state", () => ({ page: ambientActivityMock.page }));
@@ -79,6 +84,7 @@ const createAmbientActivity = () => {
 describe("useCircleAmbientActivity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    ambientActivityMock.startup = undefined;
   });
 
   it.each([
@@ -118,6 +124,22 @@ describe("useCircleAmbientActivity", () => {
     const { ambientActivity, cleanup } = createAmbientActivity();
 
     expect(ambientActivity.isUnread).toBe(expected);
+    cleanup();
+  });
+
+  it("waits for startup reveal before advancing the ambient circle watermark", () => {
+    const startup = $state({ pending: true });
+    ambientActivityMock.startup = startup;
+    ambientActivityMock.query.current = undefined;
+    ambientActivityMock.query.error = undefined;
+    ambientActivityMock.query.notFound = true;
+    ambientActivityMock.query.stale = false;
+    const { cleanup } = createAmbientActivity();
+    expect(ambientActivityMock.beginAdvance).not.toHaveBeenCalled();
+    expect(ambientActivityMock.mutate).not.toHaveBeenCalled();
+    startup.pending = false;
+    flushSync();
+    expect(ambientActivityMock.mutate).toHaveBeenCalledOnce();
     cleanup();
   });
 

@@ -11,6 +11,9 @@ interface NotificationInput {
 }
 
 const capture = vi.hoisted(() => vi.fn());
+const startupReadyChecks = vi.hoisted(() => [] as Array<() => boolean>);
+const permalinkState = vi.hoisted(() => ({ id: null as string | null }));
+const virtualListPropsCapture = vi.hoisted(() => vi.fn());
 
 vi.mock("@reintersect/zero", () => ({
   NOTIFICATIONS_PAGE_SIZE: 100,
@@ -29,13 +32,42 @@ vi.mock("$lib/components/zero", async () => {
   type Thunk = () => unknown;
   type VirtualListProps = {
     children: (anchor: unknown, ...args: Thunk[]) => void;
+    controller?: unknown;
     empty?: (anchor: unknown) => void;
+    permalinkID?: string | null;
+  };
+
+  const controller = {
+    get error() {
+      return listStore.get("controllerError");
+    },
+    get navigationFailed() {
+      return listStore.get("navigationFailed") === true;
+    },
+    get openingPending() {
+      return listStore.get("openingPending") === true;
+    },
+    get navigationPending() {
+      return listStore.get("navigationPending") === true;
+    },
+    get total() {
+      return (
+        (listStore.get("total") as number | undefined) ??
+        ((listStore.get("rows") ?? []) as unknown[]).length
+      );
+    },
+    get complete() {
+      return listStore.get("complete") === true;
+    },
   };
 
   return {
     leadingStore,
     listStore,
     ZeroVirtualList: (anchor: unknown, props: VirtualListProps) => {
+      virtualListPropsCapture(props);
+      props.controller = controller;
+
       const rows = (listStore.get("rows") ?? []) as unknown[];
       if (rows.length === 0) {
         props.empty?.(anchor);
@@ -61,8 +93,16 @@ vi.mock("$lib/components/zero", async () => {
       get error() {
         return leadingStore.get("error");
       },
+      get complete() {
+        return leadingStore.get("complete") === true;
+      },
+      get stale() {
+        return leadingStore.get("stale") === true;
+      },
       loading: false,
-      incompleteWithData: false,
+      get incompleteWithData() {
+        return leadingStore.get("incompleteWithData") === true;
+      },
       refetch: vi.fn(),
     }),
   };
@@ -92,7 +132,11 @@ vi.mock("$lib/components/authGuard/context", () => ({
 
 vi.mock("$lib/hooks", () => ({
   useRowInteractive: () => ({ ready: true }),
-  usePermalinkHash: () => ({ id: null }),
+  usePermalinkHash: () => ({
+    get id() {
+      return permalinkState.id;
+    },
+  }),
 }));
 
 vi.mock("$lib/pushNotifications", () => ({
@@ -109,6 +153,11 @@ vi.mock("$lib/pushNotifications", () => ({
 
 vi.mock("$lib/stores/appShell.svelte", () => ({
   useAppShellContext: () => ({ mainContent: null }),
+}));
+
+vi.mock("$lib/stores/appStartup.svelte", () => ({
+  useAppStartup: () => undefined,
+  useAppStartupReady: (read: () => boolean) => startupReadyChecks.push(read),
 }));
 
 vi.mock("nuqs-svelte", () => ({
@@ -200,10 +249,20 @@ const flow = (container: HTMLElement) =>
     .map((node) => node.textContent?.trim() ?? "")
     .filter((text) => LANDMARKS.has(text));
 
+const startupIsReady = () => {
+  const read = startupReadyChecks.at(-1);
+  if (read === undefined) throw new Error("NotificationsList did not register startup readiness");
+
+  return read();
+};
+
 beforeEach(() => {
   leadingStore.clear();
   listStore.clear();
   capture.mockClear();
+  startupReadyChecks.length = 0;
+  permalinkState.id = null;
+  virtualListPropsCapture.mockClear();
 });
 
 afterEach(cleanup);
@@ -246,6 +305,56 @@ describe("NotificationsList leading run", () => {
 
     expect(screen.queryByText("Touches your work")).toBeNull();
     expect(capture).not.toHaveBeenCalled();
+  });
+});
+
+describe("NotificationsList startup readiness", () => {
+  it("keeps loaded main rows covered until the leading query confirms their layout", () => {
+    listStore.set("rows", [TODAY_ROW]);
+    leadingStore.set("stale", true);
+
+    render(NotificationsList);
+
+    expect(startupIsReady()).toBe(false);
+
+    leadingStore.set("stale", false);
+    leadingStore.set("complete", true);
+
+    expect(startupIsReady()).toBe(true);
+  });
+
+  it("keeps an empty main list pending when its query is incomplete, even if the leading query errors", () => {
+    listStore.set("total", 0);
+    listStore.set("complete", false);
+    leadingStore.set("error", new Error("sync dropped"));
+
+    render(NotificationsList);
+
+    expect(startupIsReady()).toBe(false);
+  });
+
+  it("releases a confirmed empty state after both queries complete", () => {
+    listStore.set("total", 0);
+    listStore.set("complete", true);
+    leadingStore.set("rows", []);
+    leadingStore.set("complete", true);
+
+    render(NotificationsList);
+
+    expect(startupIsReady()).toBe(true);
+  });
+
+  it("keeps a pending permalink navigation behind the startup gate", () => {
+    permalinkState.id = "notification-target";
+    listStore.set("rows", [TODAY_ROW]);
+    listStore.set("navigationPending", true);
+
+    render(NotificationsList);
+
+    expect(virtualListPropsCapture).toHaveBeenCalledWith(
+      expect.objectContaining({ permalinkID: "notification-target" }),
+    );
+    expect(startupIsReady()).toBe(false);
   });
 });
 

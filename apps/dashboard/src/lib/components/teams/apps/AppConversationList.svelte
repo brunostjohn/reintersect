@@ -22,6 +22,7 @@
   } from "$lib/components/zero";
   import { usePermalinkHash } from "$lib/hooks";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
+  import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import AppConversationPreview from "./AppConversationPreview.svelte";
   import AppConversationPreviewSkeleton from "./AppConversationPreviewSkeleton.svelte";
 
@@ -47,6 +48,7 @@
     controller = $bindable(),
   }: Props = $props();
 
+  const startup = useAppStartup();
   const appShell = useAppShellContext();
   const permalink = usePermalinkHash(() => "conversation");
 
@@ -93,7 +95,10 @@
   });
 
   const captureEmptyState = () => {
-    analytics.capture("empty_state_shown", { kind: "app_stream_conversations" });
+    $effect(() => {
+      if (startup?.pending) return;
+      analytics.capture("empty_state_shown", { kind: "app_stream_conversations" });
+    });
   };
 
   const showNewActivity = () => {

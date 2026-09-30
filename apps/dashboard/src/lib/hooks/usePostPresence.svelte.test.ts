@@ -5,6 +5,7 @@ import { usePostPresence } from "./usePostPresence.svelte";
 const activity = vi.hoisted(() => ({ useRealtimeActivity: vi.fn() }));
 
 vi.mock("$lib/realtimeActivity", () => activity);
+vi.mock("$lib/stores/appStartup.svelte", () => ({ useAppStartup: () => undefined }));
 
 interface Post {
   id: string;

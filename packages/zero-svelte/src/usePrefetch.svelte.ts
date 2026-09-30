@@ -44,7 +44,8 @@ export class PrefetchStore<
   } = { readonly memberId: string; readonly orgId: string; readonly userId: string },
 > {
   #options: PrefetchOptions<TInput, TOutput, TTable, TSchema, TReturn, TContext>;
-  #completeResolved: boolean | undefined = false;
+  #completeResolved = $state<boolean | undefined>(false);
+  #error = $state<unknown>();
 
   constructor(
     options: MaybeGetter<PrefetchOptions<TInput, TOutput, TTable, TSchema, TReturn, TContext>>,
@@ -55,6 +56,7 @@ export class PrefetchStore<
     $effect(() => {
       const zero = z.current;
       const { queries } = this.#options;
+      this.#error = undefined;
       if (!queries) {
         this.#completeResolved = undefined;
         return;
@@ -65,16 +67,23 @@ export class PrefetchStore<
         ttl: this.#options.ttl ?? DEFAULT_PREFETCH_TTL,
       });
 
-      let effectDone = false;
+      const lifetime = { done: false };
 
       this.#completeResolved = false;
-      complete.then(() => {
-        if (effectDone) return;
-        this.#completeResolved = true;
-      });
+      void complete.then(
+        () => {
+          if (lifetime.done) return;
+          this.#completeResolved = true;
+        },
+        (error: unknown) => {
+          if (lifetime.done) return;
+          this.#error = error;
+          this.#completeResolved = undefined;
+        },
+      );
 
       return () => {
-        effectDone = true;
+        lifetime.done = true;
         this.#completeResolved = undefined;
         cleanup();
       };
@@ -87,6 +96,10 @@ export class PrefetchStore<
 
   get fetching() {
     return this.#completeResolved === false;
+  }
+
+  get error() {
+    return this.#error;
   }
 }
 

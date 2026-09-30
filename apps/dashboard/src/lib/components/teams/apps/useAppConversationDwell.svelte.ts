@@ -1,6 +1,7 @@
 import { mutators } from "@reintersect/zero";
 import { isUnpromotedAppConversation } from "$lib/components/teams/apps/appConversation";
 import { useZeroMutation } from "$lib/components/zero";
+import { useAppStartup } from "$lib/stores/appStartup.svelte";
 
 export const APP_CONVERSATION_DWELL_MS = 15_000;
 
@@ -17,6 +18,7 @@ interface AppConversationDwellSource {
 const engagedPostIds = new Set<string>();
 
 export const useAppConversationDwell = (source: () => AppConversationDwellSource) => {
+  const startup = useAppStartup();
   const engage = useZeroMutation(() => ({
     mutator: mutators.appConversation.engage,
     key: (args) => args.postId,
@@ -31,7 +33,7 @@ export const useAppConversationDwell = (source: () => AppConversationDwellSource
 
   $effect(() => {
     const id = postId;
-    if (id === undefined) return;
+    if (startup?.pending || id === undefined) return;
 
     const dwell = {
       remaining: APP_CONVERSATION_DWELL_MS,

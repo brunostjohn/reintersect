@@ -22,6 +22,7 @@
     type ZeroVirtualListController,
   } from "$lib/components/zero";
   import { usePermalinkHash } from "$lib/hooks";
+  import { useAppStartup, useAppStartupReady } from "$lib/stores/appStartup.svelte";
   import { useIsIdle } from "$lib/stores/idle.svelte";
 
   type Message = NonNullable<QueryResultType<typeof queries.people.oneSingularMessage>>;
@@ -45,9 +46,19 @@
   let awayFromBottom = $state(false);
 
   const isIdle = useIsIdle(5000);
+  const startup = useAppStartup();
+  useAppStartupReady(
+    () =>
+      controller?.error !== undefined ||
+      controller?.navigationFailed === true ||
+      (controller !== undefined &&
+        !controller.openingPending &&
+        !controller.navigationPending &&
+        (controller.total > 0 || controller.complete)),
+  );
 
   const markMessagesAsRead = useDebounce(async () => {
-    if (isIdle.current) return;
+    if (isIdle.current || startup?.pending) return;
 
     const { client } = z.mutate(mutators.message.readMessages({ fromMemberId: id }));
     await client;
@@ -98,14 +109,11 @@
   let firstUnreadId = $state<string | null>(null);
   let firstUnreadResolved = $state(false);
 
-  watch(
-    () => isIdle.current,
-    () => {
-      if (stuckToBottom() && !isIdle.current && document.hasFocus()) {
-        markMessagesAsRead();
-      }
-    },
-  );
+  watch([() => isIdle.current, () => startup?.pending], () => {
+    if (stuckToBottom() && !isIdle.current && document.hasFocus()) {
+      markMessagesAsRead();
+    }
+  });
 
   const seenRows = { current: null as readonly Message[] | null };
   $effect(() => {

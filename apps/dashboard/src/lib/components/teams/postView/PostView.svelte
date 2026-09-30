@@ -90,6 +90,7 @@
   import { actorIdentity, isOwnedBy } from "$lib/identity/actorIdentity";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
+  import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
   import {
     commentEditKey,
     editDrafts,
@@ -260,6 +261,14 @@
   };
 
   const hasRows = $derived((controller?.total ?? 0) > 0);
+  useAppStartupReady(
+    () =>
+      controller !== undefined &&
+      (controller.error !== undefined ||
+        controller.navigationFailed ||
+        (!(controller.openingPending || controller.navigationPending) &&
+          (hasRows || controller.complete))),
+  );
 
   let painted = $state(false);
   $effect(() => {

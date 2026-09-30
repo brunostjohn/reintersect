@@ -8,8 +8,11 @@ const mocks = vi.hoisted(() => ({
     current: undefined as { teamId: string; lastSeenActivityId: string | null } | undefined,
   },
   mutate: vi.fn(),
+  startup: undefined as { pending: boolean } | undefined,
   visit: undefined as ReturnType<typeof createCircleActivityVisit> | undefined,
 }));
+
+vi.mock("$lib/stores/appStartup.svelte", () => ({ useAppStartup: () => mocks.startup }));
 
 vi.mock("$lib/components/zero", () => ({
   useZero: () => ({ mutate: mocks.mutate }),
@@ -21,7 +24,10 @@ vi.mock("$lib/stores/circleActivityVisit.svelte", async (importOriginal) => ({
   useCircleActivityVisitContext: () => mocks.visit,
 }));
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  mocks.startup = undefined;
+});
 
 test.each([null, "activity-1"])(
   "freezes baseline %s before advancing even when no row reads the label",
@@ -47,3 +53,28 @@ test.each([null, "activity-1"])(
     cleanup();
   },
 );
+
+test("freezes the baseline but acknowledges activity only after startup reveals", () => {
+  const startup = $state({ pending: true });
+  const visit = createCircleActivityVisit();
+  mocks.startup = startup;
+  mocks.visit = visit;
+  mocks.memberQuery = { current: { teamId: "team-1", lastSeenActivityId: "activity-1" } };
+  mocks.mutate.mockReturnValue({ server: Promise.resolve({ type: "success" }) });
+  const holder: { current?: ReturnType<typeof useCircleActivityVisit> } = {};
+  const cleanup = $effect.root(() => {
+    holder.current = useCircleActivityVisit(() => ({
+      id: "team-1",
+      slug: "friends",
+      latestActivityId: "activity-2",
+    }));
+  });
+  flushSync();
+  expect(holder.current?.lastLookActivityId).toBe("activity-1");
+  expect(mocks.mutate).not.toHaveBeenCalled();
+  startup.pending = false;
+  flushSync();
+  expect(mocks.mutate).toHaveBeenCalledOnce();
+  expect(holder.current?.lastLookActivityId).toBe("activity-1");
+  cleanup();
+});

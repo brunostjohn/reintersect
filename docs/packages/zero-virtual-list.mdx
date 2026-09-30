@@ -108,6 +108,11 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 | `canonicalJson` | function | Key-ordered JSON projection for stable content comparison. |
 | `RunesVirtualizer`, `measureRow`, `ScrollWriteLedger`, `EndFollow` | re-exports + class | The `@reintersect/virtual-svelte` primitives for an in-memory (non-Zero) list, such as the call chat, which pins to its end with `EndFollow` over the virtualizer's ledger. |
 
+The controller exposes `complete` and `error` for page-query readiness. `openingPending` remains
+true while the initial target is veiled for positioning, so an app startup gate can wait until the
+list is ready to reveal or can show its error state. These reads do not replace the destination's
+own complete-query and target-positioning rules.
+
 ## Props
 
 | Prop | Required | Notes |

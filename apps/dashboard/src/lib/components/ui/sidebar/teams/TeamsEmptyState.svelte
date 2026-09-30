@@ -2,8 +2,9 @@
   import Shapes from "@lucide/svelte/icons/shapes";
   import { m } from "@reintersect/copy/messages";
   import { Button } from "@reintersect/ui";
-  import { onMount } from "svelte";
+  import { untrack } from "svelte";
   import { analytics } from "$lib/analytics";
+  import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -13,11 +14,18 @@
 
   const { isAdmin, onClickCreateCircle }: Props = $props();
 
-  onMount(() => {
-    analytics.capture("empty_state_shown", {
-      is_admin: isAdmin,
-      kind: "circles_sidebar",
-    });
+  const startup = useAppStartup();
+  let captured = $state(false);
+
+  $effect(() => {
+    if (startup?.pending || captured) return;
+    captured = true;
+    untrack(() =>
+      analytics.capture("empty_state_shown", {
+        is_admin: isAdmin,
+        kind: "circles_sidebar",
+      }),
+    );
   });
 </script>
 

@@ -1,5 +1,6 @@
 import { deterministicUlid } from "@reintersect/database/ulid";
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CircleCatchUpStrip from "./CircleCatchUpStrip.svelte";
 
@@ -26,6 +27,11 @@ interface MemoryProvenance {
 }
 
 const capture = vi.hoisted(() => vi.fn());
+const startupContext = vi.hoisted(() => ({
+  current: undefined as { pending: boolean } | undefined,
+}));
+
+vi.mock("$lib/stores/appStartup.svelte", () => ({ useAppStartup: () => startupContext.current }));
 
 const zeroContext = vi.hoisted(() => ({ userId: "user-1" }));
 
@@ -73,6 +79,7 @@ beforeEach(() => {
   query.error = undefined;
   zeroContext.userId = "user-1";
   capture.mockClear();
+  startupContext.current = undefined;
   storage.clear();
   vi.mocked(localStorage.getItem).mockImplementation((key) => storage.get(key) ?? null);
   vi.mocked(localStorage.setItem).mockImplementation((key, value) => {
@@ -83,6 +90,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("CircleCatchUpStrip", () => {
+  it("records shown content after startup reveals the mounted strip", () => {
+    const startup = $state({ pending: true });
+    startupContext.current = startup;
+    query.current = [row({ kind: "decision", text: "Ship the rewrite first" })];
+    render(CircleCatchUpStrip, stripProps);
+    expect(capture).not.toHaveBeenCalled();
+    startup.pending = false;
+    flushSync();
+    expect(capture).toHaveBeenCalledWith(
+      "circle_catch_up_shown",
+      expect.objectContaining({
+        target_circle_id: "team-1",
+      }),
+    );
+  });
+
   it("renders nothing while the visit is still loading", () => {
     query.current = [row({ kind: "decision", text: "Ship the rewrite first" })];
 

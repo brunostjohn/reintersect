@@ -9,6 +9,7 @@ import { beforeNavigate } from "$app/navigation";
 import { useZero } from "$lib/components/zero";
 import { useWindowFocus } from "$lib/hooks/useWindowFocus.svelte";
 import { useAppShellContext } from "$lib/stores/appShell.svelte";
+import { useAppStartup } from "$lib/stores/appStartup.svelte";
 import { useIsIdle } from "$lib/stores/idle.svelte";
 
 const READ_MARK_QUEUE_CTX_KEY = "readMarkQueue";
@@ -60,6 +61,7 @@ class ReadMarkQueue {
   #windowFocus = useWindowFocus();
   #idle = useIsIdle(60_000);
   #shell = useAppShellContext();
+  #startup = useAppStartup();
   #visible = $state(false);
   #wheelActive = $state(false);
   #wheelTimer: ReturnType<typeof setTimeout> | undefined;
@@ -110,7 +112,11 @@ class ReadMarkQueue {
   };
 
   get canMarkRead() {
-    return this.#visible && (this.#wheelActive || (this.#windowFocus.value && !this.#idle.current));
+    return (
+      !this.#startup?.pending &&
+      this.#visible &&
+      (this.#wheelActive || (this.#windowFocus.value && !this.#idle.current))
+    );
   }
 
   report(comment: ReportedComment, onSettled?: ReadMarkSettled) {

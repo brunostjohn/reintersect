@@ -29,6 +29,7 @@
   import { useTitle } from "$lib/hooks";
   import { PANEL_MAX_PERCENT, PANEL_MIN_PERCENT } from "$lib/preferences";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
+  import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
 
   interface Props {
     id?: string;
@@ -77,6 +78,20 @@
 
   let awayFromBottom = $state(false);
   let listController = $state.raw<ZeroVirtualListController<AgentEventRow>>();
+  useAppStartupReady(
+    () =>
+      id === undefined ||
+      core.conversationMissing ||
+      core.convo.error !== undefined ||
+      listController?.error !== undefined ||
+      listController?.navigationFailed === true ||
+      (!core.convo.stale &&
+        core.conversationReady &&
+        listController !== undefined &&
+        !listController.openingPending &&
+        !listController.navigationPending &&
+        (listController.total > 0 || listController.complete)),
+  );
   let panelPane = $state<ReturnType<typeof Resizable.Pane> | null>(null);
   let panelPaneElement = $state<HTMLElement | null>(null);
 

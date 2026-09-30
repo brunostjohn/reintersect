@@ -5,6 +5,7 @@
   import { fade } from "svelte/transition";
   import { analytics } from "$lib/analytics";
   import AgentErrorCard from "$lib/components/agents/parts/AgentErrorCard.svelte";
+  import { useAppStartup } from "$lib/stores/appStartup.svelte";
 
   const SCROLL_BUTTON_GAP_PX = 12;
 
@@ -16,6 +17,8 @@
   }
 
   const { core, bottomInset, awayFromBottom, onScrollToEnd }: Props = $props();
+
+  const startup = useAppStartup();
 
   let errorCardHeight = $state(0);
   const transportError = $derived(core.transportError);
@@ -29,7 +32,7 @@
   $effect(() => {
     const shown = transportError;
 
-    if (shown === undefined) return;
+    if (startup?.pending || shown === undefined) return;
     if (shown.reason === "simulated" || shown.reason === "send_rejected") return;
 
     analytics.capture("agent_transport_error_shown", {

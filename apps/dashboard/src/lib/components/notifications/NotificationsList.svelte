@@ -37,6 +37,7 @@
   import { usePermalinkHash } from "$lib/hooks";
   import { usePushNotifications } from "$lib/pushNotifications";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
+  import { useAppStartup, useAppStartupReady } from "$lib/stores/appStartup.svelte";
 
   type NotificationRow = NonNullable<QueryResultType<typeof queries.notifications.byId>>;
 
@@ -47,6 +48,7 @@
 
   const appShell = useAppShellContext();
   const auth = useAuthContext();
+  const startup = useAppStartup();
   const permalink = usePermalinkHash(() => "notification");
 
   $effect(() => {
@@ -67,6 +69,17 @@
     queries.notifications.touchingMyWork({ isArchived: archivedStore.current }),
   );
   const leadingNotifications = $derived(leadingQuery.error ? [] : (leadingQuery.current ?? []));
+  useAppStartupReady(
+    () =>
+      controller?.error !== undefined ||
+      controller?.navigationFailed === true ||
+      (controller !== undefined &&
+        !controller.openingPending &&
+        !controller.navigationPending &&
+        (controller.total > 0 || controller.complete) &&
+        !leadingQuery.stale &&
+        (leadingQuery.complete || leadingQuery.error !== undefined)),
+  );
 
   const dayOf = (notification: NotificationRow) => notificationDayStart(notification.createdAt);
   const neighbourDay = (neighbour: NotificationRow | null | undefined) => {
@@ -98,6 +111,7 @@
   const capturedTouchesWork = new Set<string>();
 
   $effect(() => {
+    if (startup?.pending) return;
     for (const notification of leadingNotifications) {
       if (capturedTouchesWork.has(notification.id)) continue;
 

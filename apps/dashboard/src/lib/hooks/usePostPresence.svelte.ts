@@ -1,4 +1,5 @@
 import { useRealtimeActivity } from "$lib/realtimeActivity";
+import { useAppStartup } from "$lib/stores/appStartup.svelte";
 
 interface UsePostPresenceOptions {
   readonly viewing?: boolean;
@@ -10,6 +11,7 @@ class PostPresenceHook {
   #getPostId: () => MaybePostId;
   #options: UsePostPresenceOptions;
   #store = useRealtimeActivity();
+  #startup = useAppStartup();
 
   postId: MaybePostId;
   memberIds: string[];
@@ -27,9 +29,10 @@ class PostPresenceHook {
       if (!registeredPostId) return;
 
       const unregisterObserved = this.#store.registerObservedPost(registeredPostId);
-      const unregisterViewing = this.#options.viewing
-        ? this.#store.registerViewingPost(registeredPostId)
-        : undefined;
+      const unregisterViewing =
+        this.#options.viewing && !this.#startup?.pending
+          ? this.#store.registerViewingPost(registeredPostId)
+          : undefined;
 
       return () => {
         unregisterObserved();

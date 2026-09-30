@@ -16,16 +16,28 @@
   import { useNotificationRead, useTitle } from "$lib/hooks";
   import { useRealtimeActivity } from "$lib/realtimeActivity";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
+  import { useAppStartup, useAppStartupReady } from "$lib/stores/appStartup.svelte";
 
   const { data }: PageProps = $props();
 
   const toMemberId = $derived(data.id);
 
   const personQuery = useZeroQuery(() => queries.people.person({ memberId: toMemberId }));
+  const startup = useAppStartup();
+  useAppStartupReady(
+    () =>
+      !personQuery.stale &&
+      (personQuery.current?.id === toMemberId ||
+        personQuery.complete ||
+        personQuery.error !== undefined),
+  );
   useNotificationRead(() => NotificationKeys.conversation(toMemberId));
 
   const realtimeActivity = useRealtimeActivity();
-  $effect(() => realtimeActivity.registerViewingDm(toMemberId));
+  $effect(() => {
+    if (startup?.pending) return;
+    return realtimeActivity.registerViewingDm(toMemberId);
+  });
 
   let display = $state<ReturnType<typeof MessageDisplay> | null>(null);
   const appShell = useAppShellContext();

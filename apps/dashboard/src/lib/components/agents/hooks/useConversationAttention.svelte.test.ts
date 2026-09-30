@@ -65,6 +65,7 @@ vi.mock("$lib/realtimeActivity", () => ({
 vi.mock("$lib/hooks/useWindowFocus.svelte", () => ({ useWindowFocus: () => ({ value: true }) }));
 
 vi.mock("$lib/stores/idle.svelte", () => ({ useIsIdle: () => ({ current: false }) }));
+vi.mock("$lib/stores/appStartup.svelte", () => ({ useAppStartup: () => undefined }));
 
 vi.mock("$app/navigation", () => ({
   beforeNavigate: (callback: () => void) => {

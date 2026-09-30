@@ -1,5 +1,6 @@
 import { mutators, queries } from "@reintersect/zero";
 import { useZero, useZeroQuery } from "$lib/components/zero";
+import { useAppStartup } from "$lib/stores/appStartup.svelte";
 import { useCircleActivityVisitContext } from "$lib/stores/circleActivityVisit.svelte";
 
 interface ActivityCircle {
@@ -9,6 +10,7 @@ interface ActivityCircle {
 }
 
 export const useCircleActivityVisit = (circle: () => ActivityCircle | undefined) => {
+  const startup = useAppStartup();
   const visit = useCircleActivityVisitContext();
   const zero = useZero();
   const memberQuery = useZeroQuery(() => {
@@ -48,6 +50,8 @@ export const useCircleActivityVisit = (circle: () => ActivityCircle | undefined)
   });
 
   $effect(() => {
+    if (startup?.pending) return;
+
     const pending = pendingAdvance;
     if (pending === undefined || !visit.beginAdvance(pending.teamId, pending.activityId)) return;
 

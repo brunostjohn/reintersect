@@ -475,6 +475,12 @@
     get complete() {
       return pagers.complete;
     },
+    get error() {
+      return pagers.error;
+    },
+    get openingPending() {
+      return target.veiled;
+    },
     get hasPendingStructuralChanges() {
       return pagers.hasPendingStructuralChanges;
     },

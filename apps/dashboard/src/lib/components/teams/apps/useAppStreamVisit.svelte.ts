@@ -4,6 +4,7 @@ import { APP_STREAM_MARK_SEEN_MAX_STREAMS } from "@reintersect/zero/mutations";
 import { Array, Number, pipe } from "effect";
 import { SvelteSet } from "svelte/reactivity";
 import { useZeroMutation } from "$lib/components/zero";
+import { useAppStartup } from "$lib/stores/appStartup.svelte";
 
 interface AppStreamVisitSource {
   readonly teamId: string | null;
@@ -18,6 +19,7 @@ interface Baseline {
 }
 
 export const useAppStreamVisit = (source: () => AppStreamVisitSource) => {
+  const startup = useAppStartup();
   const markSeen = useZeroMutation(() => ({ mutator: mutators.appStream.markSeen }));
 
   const selected = new SvelteSet<string>();
@@ -56,6 +58,8 @@ export const useAppStreamVisit = (source: () => AppStreamVisitSource) => {
   });
 
   $effect(() => {
+    if (startup?.pending) return;
+
     const next = pending;
     if (next === undefined) return;
     if (next.streams.length === 0) {

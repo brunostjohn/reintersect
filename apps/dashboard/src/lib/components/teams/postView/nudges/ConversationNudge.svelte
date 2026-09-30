@@ -6,6 +6,7 @@
   import { m } from "@reintersect/copy/messages";
   import { watch } from "runed";
   import { useAgentNoun } from "$lib/preferences";
+  import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import NudgeCard from "./NudgeCard.svelte";
 
   interface Props {
@@ -17,6 +18,7 @@
   const { nudges, kind, class: className }: Props = $props();
 
   const agentNoun = useAgentNoun();
+  const startup = useAppStartup();
 
   const active = $derived(nudges.nudge === kind);
   const blocked = $derived(kind === "execute" && nudges.blockedBy !== undefined);
@@ -44,7 +46,7 @@
   });
 
   watch(
-    () => active,
+    () => active && !startup?.pending,
     (isActive) => {
       if (isActive) nudges.shown(kind);
     },

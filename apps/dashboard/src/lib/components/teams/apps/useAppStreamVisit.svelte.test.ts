@@ -2,7 +2,12 @@ import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStreamVisit } from "./useAppStreamVisit.svelte";
 
-const mocks = vi.hoisted(() => ({ mutate: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  startup: undefined as { pending: boolean } | undefined,
+}));
+
+vi.mock("$lib/stores/appStartup.svelte", () => ({ useAppStartup: () => mocks.startup }));
 
 vi.mock("@reintersect/zero", () => ({ mutators: { appStream: { markSeen: "markSeen" } } }));
 vi.mock("@reintersect/zero/mutations", () => ({ APP_STREAM_MARK_SEEN_MAX_STREAMS: 50 }));
@@ -43,6 +48,7 @@ const markedStreams = (call: number) =>
 
 beforeEach(() => {
   mocks.mutate.mockClear();
+  mocks.startup = undefined;
   state.teamId = "team-1";
   state.stream = null;
   state.unseen = undefined;
@@ -182,4 +188,18 @@ describe("useAppStreamVisit", () => {
 
     expect(mocks.mutate).not.toHaveBeenCalled();
   });
+});
+
+it("retains initial counts but waits for startup reveal before marking activity seen", () => {
+  const startup = $state({ pending: true });
+  mocks.startup = startup;
+  state.unseen = new Map([["github", 3]]);
+  state.throughActivityAt = 10;
+  const visit = mount();
+  expect(visit().countFor("github")).toBe(3);
+  expect(mocks.mutate).not.toHaveBeenCalled();
+  startup.pending = false;
+  flushSync();
+  expect(mocks.mutate).toHaveBeenCalledOnce();
+  expect(visit().countFor("github")).toBe(3);
 });

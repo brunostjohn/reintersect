@@ -26,6 +26,7 @@
   import { useMemoryExtrasFeature } from "$lib/hooks";
   import { isCallSource } from "$lib/memory/callSource";
   import MemorySourceMeta from "$lib/memory/MemorySourceMeta.svelte";
+  import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import { useDismissedReplyHints } from "./dismissedReplyHints.svelte";
 
   interface Props {
@@ -36,6 +37,7 @@
   const { postId, replyId }: Props = $props();
 
   const extras = useMemoryExtrasFeature();
+  const startup = useAppStartup();
   const zero = useZero();
   const dismissedHints = useDismissedReplyHints();
   const hintQuery = useZeroQuery(() =>
@@ -68,7 +70,7 @@
   });
 
   $effect(() => {
-    if (!visible || shownHints.has(replyId)) return;
+    if (startup?.pending || !visible || shownHints.has(replyId)) return;
 
     shownHints.add(replyId);
     analytics.capture("post_hint_shown", {

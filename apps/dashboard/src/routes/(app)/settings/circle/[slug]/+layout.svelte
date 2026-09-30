@@ -10,6 +10,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { useCirclePermissions } from "$lib/hooks";
   import { hasCurrentRole } from "$lib/hooks/rolePermissions";
+  import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
 
   const { data, children }: LayoutProps = $props();
 
@@ -42,6 +43,7 @@
 
     return "loading";
   });
+  useAppStartupReady(() => settingsState !== "loading");
   const skeletonVariant = $derived.by(() => {
     const routeId = page.route.id;
 

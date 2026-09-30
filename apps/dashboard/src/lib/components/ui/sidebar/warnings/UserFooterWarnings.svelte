@@ -8,6 +8,7 @@
   import ZeroOffline from "$lib/components/ui/sidebar/warnings/ZeroOffline.svelte";
   import { useZero, useZeroQuery } from "$lib/components/zero";
   import { useOrgPermissions } from "$lib/hooks";
+  import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import {
     getTrialDaysRemaining,
     isUnsubscribedActiveTrial,
@@ -15,6 +16,7 @@
   } from "$lib/trial";
 
   const z = useZero();
+  const startup = useAppStartup();
 
   const subscriptionsQuery = useZeroQuery(() => queries.orgs.subscriptions());
   const subscription = $derived(subscriptionsQuery.current);
@@ -39,6 +41,7 @@
   let lastTrackedWarning: string | null = null;
 
   $effect(() => {
+    if (startup?.pending) return;
     if (!visibleWarning) {
       lastTrackedWarning = null;
       return;

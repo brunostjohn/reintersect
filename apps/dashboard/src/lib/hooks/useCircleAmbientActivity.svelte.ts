@@ -2,6 +2,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { mutators, queries } from "@reintersect/zero";
 import { page } from "$app/state";
 import { useZero, useZeroQuery } from "$lib/components/zero";
+import { useAppStartup } from "$lib/stores/appStartup.svelte";
 import { useCircleActivityVisitContext } from "$lib/stores/circleActivityVisit.svelte";
 import { getRecentPostId } from "$lib/stores/recentPostHistory.svelte";
 
@@ -14,6 +15,7 @@ interface UseCircleAmbientActivityOptions {
 }
 
 export const useCircleAmbientActivity = (options: () => UseCircleAmbientActivityOptions) => {
+  const startup = useAppStartup();
   const zero = useZero();
   const visit = useCircleActivityVisitContext();
 
@@ -55,6 +57,8 @@ export const useCircleAmbientActivity = (options: () => UseCircleAmbientActivity
   });
 
   $effect(() => {
+    if (startup?.pending) return;
+
     const pending = pendingAdvance;
     if (!(pending && visit.beginAdvance(pending.teamId, pending.activityId))) return;
 

@@ -13,6 +13,7 @@ import { useNotificationReadContext } from "$lib/components/notifications/readCo
 import { useZero, useZeroQuery } from "$lib/components/zero";
 import { useWindowFocus } from "$lib/hooks/useWindowFocus.svelte";
 import { useRealtimeActivity } from "$lib/realtimeActivity";
+import { useAppStartup } from "$lib/stores/appStartup.svelte";
 import { useIsIdle } from "$lib/stores/idle.svelte";
 
 const READ_MARK_DEBOUNCE_MS = 1000;
@@ -82,6 +83,7 @@ export const useConversationAttention = ({
   const readContext = useNotificationReadContext();
   const isIdle = useIsIdle(READ_MARK_IDLE_TIMEOUT_MS);
   const windowFocus = useWindowFocus();
+  const startup = useAppStartup();
 
   const trackSharedConversationOpen = (id: string) => {
     if (trackedSharedConversationOpens.has(id)) return;
@@ -109,14 +111,14 @@ export const useConversationAttention = ({
 
   $effect(() => {
     const id = conversationId();
-    if (!(id && conversationReady())) return;
+    if (startup?.pending || !(id && conversationReady())) return;
 
     return activity.registerViewingAgentConversation(id);
   });
 
   $effect(() => {
     const id = conversationId();
-    if (!id) return;
+    if (startup?.pending || !id) return;
 
     const deleteKey = NotificationKeys.agentConversation(id);
     readContext.setActiveReadKey(deleteKey);
@@ -126,7 +128,7 @@ export const useConversationAttention = ({
 
   $effect(() => {
     const id = conversationId();
-    if (!id) return;
+    if (startup?.pending || !id) return;
 
     for (const pushedKey of pushedDeleteKeys) {
       if (!inboxDeleteKeys.has(pushedKey)) pushedDeleteKeys.delete(pushedKey);
@@ -148,7 +150,7 @@ export const useConversationAttention = ({
     const respondedAt = lastRespondedAt();
 
     if (!id || respondedAt === undefined) return;
-    if (isIdle.current || !windowFocus.value) return;
+    if (startup?.pending || isIdle.current || !windowFocus.value) return;
 
     untrack(() => marker.report(id, respondedAt));
   });
