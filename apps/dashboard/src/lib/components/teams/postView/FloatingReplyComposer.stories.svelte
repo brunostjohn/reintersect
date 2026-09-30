@@ -362,7 +362,7 @@
       showNavigation: true,
       unreadCount: 3,
     },
-    "An empty, unfocused mobile composer stays compact",
+    "The collapsed mobile composer is 8px shorter and hides Send",
   )}
 </Story>
 

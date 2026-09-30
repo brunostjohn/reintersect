@@ -216,7 +216,7 @@
             class="overflow-visible max-h-[min(var(--composer-mobile-max-height),var(--composer-mobile-available-height))] @md:max-h-[min(312.5px,var(--composer-available-height))] [&_[data-scroll-area-viewport]]:overscroll-contain [&_[data-scroll-area-viewport]]:[touch-action:pan-y_pinch-zoom]"
             scrollbarYClasses="mt-4 mr-1 h-[calc(100%-0.75rem)] w-1.5 border-0 p-0 [&_[data-scroll-area-thumb]]:bg-muted-foreground/40"
           >
-            <div class="pt-3">
+            <div class="composer-editor-content pt-3">
               {@render editor()}
             </div>
           </ScrollArea.Root>
@@ -285,6 +285,15 @@
     grid-template-rows: 1fr;
   }
   @container (width < 28rem) {
+    .composer-box:not(.composer-expanded) {
+      padding-bottom: 8px;
+    }
+    .composer-box:not(.composer-expanded) .composer-editor-content {
+      padding-top: 8px;
+    }
+    .composer-box:not(.composer-expanded) .composer-actions :global(.composer-send) {
+      display: none;
+    }
     .composer-box:not(.composer-expanded) .composer-actions {
       top: 50%;
       bottom: auto;
