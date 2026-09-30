@@ -137,11 +137,11 @@ Leave dialogs receive `teamId` and `isOwner` from their callers and own no reads
 uses its existing `myCircles` row; circle pages and settings use their circle and permission data.
 They must not mount per-circle roster queries for closed dialogs. Account avatars receive the
 user already loaded by `people.meMember()` instead of issuing a separate self-person query.
-Setup checklists share `people.myPeople()` for other members and the existing unbounded pending
-invitation query used by settings badges. Dismissing setup disables its setup-owned data reads;
-shared permission and circle-landing reads remain active so restoration can re-enable setup.
-Settings invitation badges and their
-global preload remain independent of setup dismissal.
+Setup checklists share `people.myPeople()` for other members and the pending-invitation query used
+by settings badges. Each item probe mounts only while that item still needs an answer. Completion
+persists `Member.setupChecklistCompletedAt` after authoritative server settlement; dismissal and
+completion both shut down setup-owned probes, while restore clears dismissal only. Shared shell,
+permission, circle-landing, and settings-invitation reads remain independent of setup visibility.
 
 Mount a prefetch globally only when nearly every authenticated route needs the same stable query.
 Do not fan out global prefetches by iterating every circle, person, post, or other collection. That

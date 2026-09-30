@@ -22,7 +22,7 @@ describe("analytics payloads", () => {
     });
     analytics.capture("app_opened", { app_surface: "pwa" });
     analytics.capture("setup_checklist_shown", { checklist_surface: "home", open_items: 2 });
-    analytics.capture("setup_checklist_completed", { checklist_surface: "sidebar" });
+    analytics.capture("setup_checklist_shown", { checklist_surface: "sidebar", open_items: 2 });
     analytics.capture("domain_join_offer_shown", { target_workspace_id: "offered-workspace" });
 
     for (const [, properties] of mocks.capture.mock.calls) {

@@ -116,7 +116,7 @@ test("renders open steps and captures one shown event", () => {
   expect(captured("setup_checklist_shown")).toBe(1);
 });
 
-test("captures completion once the last open step closes and drops the card", () => {
+test("drops the completed card without emitting the server-owned completion event", () => {
   const { state, checklist } = fakeChecklist({ ready: true, dismissed: false, open: 1 });
   render(HomeSetup, { props: { checklist } });
 
@@ -126,7 +126,7 @@ test("captures completion once the last open step closes and drops the card", ()
   flushSync();
 
   expect(card()).toBeNull();
-  expect(captured("setup_checklist_completed")).toBe(1);
+  expect(captured("setup_checklist_completed")).toBe(0);
 });
 
 test("renders the lead section above the steps without changing the progress count", () => {

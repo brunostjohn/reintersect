@@ -643,9 +643,6 @@ export interface FrontendAnalyticsEventProperties {
     checklist_surface: "home" | "sidebar";
     open_items: number;
   };
-  setup_checklist_completed: {
-    checklist_surface: "home" | "sidebar";
-  };
   domain_join_offer_shown: {
     target_workspace_id: string;
   };

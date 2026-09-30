@@ -5,6 +5,7 @@
   import { m } from "@reintersect/copy/messages";
   import { watch } from "runed";
   import { analytics } from "$lib/analytics";
+  import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import { testIdProps } from "$lib/utils";
   import HomeSetupPart from "./HomeSetupPart.svelte";
   import { itemsForPart, type SetupPart } from "./items";
@@ -20,9 +21,10 @@
   const { checklist, lead, hideLabel = m.sidebar_setup_hide(), onHide }: Props = $props();
 
   let shownCaptured = $state(false);
+  const startup = useAppStartup();
 
   watch(
-    () => checklist.visible,
+    () => checklist.visible && !startup?.pending,
     (visible) => {
       if (!visible || shownCaptured) return;
 
@@ -31,14 +33,6 @@
         checklist_surface: "home",
         open_items: checklist.openItems.length,
       });
-    },
-  );
-
-  watch(
-    () => (checklist.ready ? checklist.openItems.length : null),
-    (open, previous) => {
-      if (open === 0 && (previous ?? 0) > 0)
-        analytics.capture("setup_checklist_completed", { checklist_surface: "home" });
     },
   );
 

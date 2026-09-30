@@ -580,6 +580,18 @@ write. That bound is a literal captured when the query is constructed, exactly l
 `trialEnd > Date.now()` comparison in `orgQueries.subscriptions`: an invitation that expires while a
 view stays mounted keeps showing until that query is built again.
 
+The setup
+checklist mounts each item probe only while that item needs an answer. Once all items are done, the
+dashboard calls `mutators.member.completeSetupChecklist({ completedAt, skippedItems })` with authoritative
+settlement. `Member.setupChecklistCompletedAt` is the terminal persisted state, separate from the
+reversible dismissal timestamp. The server locks the member row, clamps the timestamp to server
+time, and records completion analytics only for the first successful transition. The shared mutator
+requires the submitted skips to exist on the member and, unless skipped, checks the same accessible
+authored-post/reply and resolved-decision queries. A rejected optimistic post or skip therefore cannot
+persist completion. The dashboard retains its probes until settlement and permits a new attempt after
+rolled-back evidence becomes complete again. Later mounts do not restart the setup probes, and
+restoring the checklist cannot clear completion.
+
 `mutators.member.dismissSetupChecklist({ dismissedAt })` writes `setupChecklistDismissedAt` on the
 caller's own member row, which is what keeps the checklist hidden across devices instead of only in
 one browser. The client mutator resolves the row by `id`, `userId`, and `organizationId` together, so

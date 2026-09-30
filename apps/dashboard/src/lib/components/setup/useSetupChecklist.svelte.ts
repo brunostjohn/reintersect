@@ -5,6 +5,8 @@ import { integrationToolkitSlug } from "@reintersect/effect/schema";
 import { mutators, queries } from "@reintersect/zero";
 import { createQuery } from "@tanstack/svelte-query";
 import { Effect } from "effect";
+import { watch } from "runed";
+import { createContext } from "svelte";
 import { page } from "$app/state";
 import { analytics } from "$lib/analytics";
 import { useAuthContext } from "$lib/components/authGuard/context";
@@ -28,38 +30,67 @@ export class SetupChecklistState {
   readonly #agentNoun = useAgentNoun();
   readonly #permissions = useOrgPermissions();
   readonly #landing = useCircleLanding();
-  readonly #isAdminOrOwner = $derived(this.#permissions.hasRole(["admin", "owner"]));
-  readonly #flow = $derived(this.#permissions.hasRole("owner") ? "owner" : "joiner");
-  readonly #dismissed = $derived(this.#permissions.member?.setupChecklistDismissedAt != null);
-
-  readonly #orgQuery = useZeroQuery(() => (this.#dismissed ? undefined : queries.orgs.current()));
-  readonly #membersQuery = useZeroQuery(() =>
-    this.#dismissed ? undefined : queries.people.myPeople(),
-  );
-  readonly #invitationsQuery = useZeroQuery(() =>
-    !this.#dismissed && this.#isAdminOrOwner
-      ? queries.orgs.pendingInvitations({ search: undefined })
+  #completionAttemptedFor = $state<string>();
+  readonly #completion = useZeroMutation(() => ({
+    mutator: mutators.member.completeSetupChecklist,
+    settlement: "authoritative",
+    key: () => this.#auth.memberId,
+  }));
+  readonly #member = $derived(
+    this.#permissions.member?.id === this.#auth.memberId &&
+      this.#permissions.member.organizationId === this.#auth.orgId
+      ? this.#permissions.member
       : undefined,
   );
+  readonly #memberReady = $derived(
+    this.#permissions.query.complete &&
+      !this.#permissions.query.stale &&
+      this.#member !== undefined,
+  );
+  readonly #flow = $derived(this.#member?.role === "owner" ? "owner" : "joiner");
+  readonly #dismissed = $derived(
+    this.#memberReady && this.#member?.setupChecklistDismissedAt != null,
+  );
+  readonly #completed = $derived(
+    this.#memberReady &&
+      this.#member?.setupChecklistCompletedAt != null &&
+      !this.#completion.isPendingFor(this.#auth.memberId),
+  );
+  readonly #active = $derived(this.#memberReady && !this.#dismissed && !this.#completed);
+  readonly #skipped = $derived(
+    (this.#member?.setupSkippedItems ?? []).filter((slug): slug is SetupItemId =>
+      SETUP_ITEM_IDS.includes(slug as SetupItemId),
+    ),
+  );
+  readonly #needsInvites = $derived(this.#flow === "owner" && this.#needsItem("invite"));
+  readonly #needsIntegrations = $derived(this.#flow === "owner" && this.#needsItem("integrations"));
+
+  readonly #orgQuery = useZeroQuery(() => (this.#active ? queries.orgs.current() : undefined));
+  readonly #membersQuery = useZeroQuery(() =>
+    this.#needsInvites ? queries.people.myPeople() : undefined,
+  );
+  readonly #invitationsQuery = useZeroQuery(() =>
+    this.#needsInvites ? queries.orgs.pendingInvitations({ search: undefined }) : undefined,
+  );
   readonly #providersQuery = useZeroQuery(() =>
-    this.#dismissed ? undefined : queries.ai.modelProviders({}),
+    this.#needsItem("plan") ? queries.ai.modelProviders({}) : undefined,
   );
   readonly #postsQuery = useZeroQuery(() =>
-    this.#dismissed ? undefined : queries.posts.authoredByMe({ limit: 2 }),
+    this.#needsItem("first-post") ? queries.posts.authoredByMe({ limit: 1 }) : undefined,
   );
   readonly #repliesQuery = useZeroQuery(() =>
-    this.#dismissed ? undefined : queries.replies.authoredByMe({ limit: 1 }),
+    this.#needsItem("first-post") ? queries.replies.authoredByMe({ limit: 1 }) : undefined,
   );
   readonly #decisionsQuery = useZeroQuery(() =>
-    this.#dismissed ? undefined : queries.decisions.resolvedByMe({ limit: 1 }),
+    this.#needsItem("decision") ? queries.decisions.resolvedByMe({ limit: 1 }) : undefined,
   );
   readonly #integrationsQuery = useZeroQuery(() =>
-    this.#dismissed ? undefined : queries.integrations.workspaceIntegrations({}),
+    this.#needsIntegrations ? queries.integrations.workspaceIntegrations({}) : undefined,
   );
   readonly #connectionsQuery = createQuery(() =>
     eq.queryOptions({
       queryKey: connectionsQueryKey(this.#auth.memberId),
-      enabled: this.#auth.memberId.length > 0 && !this.#dismissed,
+      enabled: this.#needsItem("connectors"),
       queryFn: Effect.fnUntraced(function* () {
         const client = yield* ConnectionsRPCClient;
 
@@ -78,18 +109,16 @@ export class SetupChecklistState {
   }));
 
   readonly #ready = $derived(
-    !this.#dismissed &&
-      this.#permissions.query.complete &&
+    this.#active &&
       this.#orgQuery.complete &&
-      this.#membersQuery.complete &&
-      this.#providersQuery.complete &&
-      this.#postsQuery.complete &&
-      this.#repliesQuery.complete &&
-      this.#decisionsQuery.complete &&
-      this.#integrationsQuery.complete &&
-      this.#landing.complete &&
-      this.#connectionsQuery.isPending === false &&
-      (!this.#isAdminOrOwner || this.#invitationsQuery.complete),
+      (!this.#needsInvites || (this.#membersQuery.complete && this.#invitationsQuery.complete)) &&
+      (!this.#needsItem("plan") || this.#providersQuery.complete) &&
+      (!this.#needsItem("first-post") ||
+        (this.#postsQuery.complete && this.#repliesQuery.complete)) &&
+      (!this.#needsItem("decision") || this.#decisionsQuery.complete) &&
+      (!this.#needsIntegrations || this.#integrationsQuery.complete) &&
+      (!(this.#needsItem("first-post") || this.#needsItem("decision")) || this.#landing.complete) &&
+      (!this.#needsItem("connectors") || this.#connectionsQuery.isPending === false),
   );
   readonly #connectorCount = $derived(
     connectionsInScope(
@@ -100,18 +129,12 @@ export class SetupChecklistState {
         status === "ACTIVE" && !INTEGRATION_TOOLKIT_SLUGS.has(toolkitSlug),
     ).length,
   );
-  readonly #skipped = $derived(
-    (this.#permissions.member?.setupSkippedItems ?? []).filter((slug): slug is SetupItemId =>
-      SETUP_ITEM_IDS.includes(slug as SetupItemId),
-    ),
-  );
   readonly #signals: SetupSignals = $derived({
     flow: this.#flow,
     hasProvider: ((this.#providersQuery.current ?? []) as readonly ConnectedProviderRecord[]).some(
       (row) => !needsReconnect(row),
     ),
-    memberCount:
-      (this.#membersQuery.current?.length ?? 0) + Number(this.#permissions.member !== undefined),
+    memberCount: (this.#membersQuery.current?.length ?? 0) + Number(this.#member !== undefined),
     pendingInvites: this.#invitationsQuery.current?.length ?? 0,
     githubActive: this.#isIntegrationActive("Github"),
     linearActive: this.#isIntegrationActive("Linear"),
@@ -133,6 +156,28 @@ export class SetupChecklistState {
   readonly #notes = $derived(
     this.#items.flatMap(({ id, note }) => (note === undefined ? [] : [{ id, note }])),
   );
+
+  constructor() {
+    watch(
+      [
+        () => this.#auth.memberId,
+        () => this.#ready && this.#openItems.length === 0,
+        () => this.#completion.isPendingFor(this.#auth.memberId),
+      ],
+      ([memberId, complete, pending]) => {
+        if (!complete || this.#completionAttemptedFor !== memberId)
+          this.#completionAttemptedFor = undefined;
+        if (!complete || pending || this.#completionAttemptedFor === memberId) return;
+
+        this.#completionAttemptedFor = memberId;
+        void this.#completion.mutate({ completedAt: Date.now(), skippedItems: this.#skipped });
+      },
+    );
+  }
+
+  #needsItem(id: SetupItemId) {
+    return this.#active && !this.#skipped.includes(id);
+  }
 
   #isIntegrationActive(provider: "Github" | "Linear") {
     return (this.#integrationsQuery.current ?? []).some(
@@ -177,7 +222,7 @@ export class SetupChecklistState {
   }
 
   get settled() {
-    return this.#ready || this.#dismissed;
+    return this.#ready || this.#dismissed || this.#completed;
   }
 
   dismiss() {
@@ -202,4 +247,8 @@ export class SetupChecklistState {
   }
 }
 
-export const useSetupChecklist = () => new SetupChecklistState();
+const [useSetupChecklist, setSetupChecklist] = createContext<SetupChecklistState>();
+
+export { useSetupChecklist };
+
+export const provideSetupChecklist = () => setSetupChecklist(new SetupChecklistState());

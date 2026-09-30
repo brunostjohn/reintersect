@@ -16,6 +16,7 @@
     STORY_UNKNOWN,
     STORY_ZERO_SESSION,
   } from "$lib/components/zero/storyZero";
+  import SetupChecklistProvider from "./SetupChecklistProvider.svelte";
 
   const MUTATION_REPORTER_KEY = Symbol.for("zero-mutation-reporter");
   const SETTLED = { type: "success" as const };
@@ -76,8 +77,10 @@
     if (queryName === "people.meMember")
       return {
         id: STORY_ZERO_SESSION.memberId,
+        organizationId: STORY_ZERO_SESSION.orgId,
         role: "owner",
         setupChecklistDismissedAt: scenario === "dismissed" ? DISMISSED_AT : null,
+        setupChecklistCompletedAt: scenario === "complete" ? DISMISSED_AT : null,
         setupSkippedItems: [],
       };
     if (queryName === "orgs.current") return STORY_ORG;
@@ -140,7 +143,9 @@
 </script>
 
 <QueryClientProvider client={queryClient}>
-  <div class="min-h-screen bg-background text-foreground">
-    {@render children()}
-  </div>
+  <SetupChecklistProvider>
+    <div class="min-h-screen bg-background text-foreground">
+      {@render children()}
+    </div>
+  </SetupChecklistProvider>
 </QueryClientProvider>

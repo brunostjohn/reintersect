@@ -13,6 +13,7 @@
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { textWash, useSetupChecklist, workspacePalette } from "$lib/components/setup";
   import { ROW_MOTION_MS } from "$lib/dnd/rowMotion";
+  import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import { testIdProps } from "$lib/utils";
   import SetupChecklistItem from "./SetupChecklistItem.svelte";
 
@@ -21,6 +22,7 @@
   const checklist = useSetupChecklist();
   const auth = useAuthContext();
   const sidebar = Sidebar.useSidebar();
+  const startup = useAppStartup();
 
   const onHome = $derived(page.url.pathname === "/");
   const label = $derived(m.sidebar_setup_title({ workspaceName: checklist.workspaceName }));
@@ -42,7 +44,7 @@
   let shownCaptured = $state(false);
 
   watch(
-    () => checklist.visible && !onHome,
+    () => checklist.visible && !onHome && !startup?.pending,
     (shown) => {
       if (!shown || shownCaptured) return;
 
@@ -51,15 +53,6 @@
         checklist_surface: "sidebar",
         open_items: checklist.openItems.length,
       });
-    },
-  );
-
-  watch(
-    () => (checklist.ready ? checklist.openItems.length : null),
-    (open, previous) => {
-      if (open === 0 && (previous ?? 0) > 0 && !onHome) {
-        analytics.capture("setup_checklist_completed", { checklist_surface: "sidebar" });
-      }
     },
   );
 
