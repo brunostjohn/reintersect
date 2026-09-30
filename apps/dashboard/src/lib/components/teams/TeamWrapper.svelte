@@ -19,7 +19,7 @@
   import TeamSidebar from "$lib/components/teams/TeamSidebar.svelte";
   import TeamSkeleton from "$lib/components/teams/TeamSkeleton.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useCircleNotificationMute, useCirclePermissions } from "$lib/hooks";
+  import { useCircle, useCircleNotificationMute, useCirclePermissions } from "$lib/hooks";
   import { registerActiveCircle } from "$lib/stores/activeCircle.svelte";
 
   interface Props {
@@ -30,10 +30,13 @@
 
   const { teamSlug: slug, children, child }: Props = $props();
 
-  const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
+  const circleState = useCircle(() => slug);
+  const circle = $derived(circleState.circle);
+  const thisCircle = $derived(circleState.thisCircle);
+  const { thisCircleQuery } = circleState;
   const teamMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug: slug }));
   provideCircleNotificationState(() => teamMemberQuery.current?.notificationMode);
-  registerActiveCircle(() => thisCircleQuery.current?.id);
+  registerActiveCircle(() => circle?.id);
 
   const circlePermissions = useCirclePermissions(() => ({ slug }));
   const circleMute = useCircleNotificationMute(() => ({
@@ -77,8 +80,8 @@
     };
 </script>
 
-{#if thisCircleQuery.current}
-  {@const { description, emoji, name, teamMembers, visibility } = thisCircleQuery.current}
+{#if circle}
+  {@const { description, emoji, name, visibility } = circle}
   <div
     class="relative mx-auto w-full max-w-screen-xl bg-background p-4 pb-4 sm:p-6 lg:p-8 lg:pb-4 desktop:pt-4"
     id="team-wrapper"
@@ -86,7 +89,7 @@
     <div
       class="relative aspect-[3_/_1] h-fit w-full overflow-hidden rounded-t-lg [mask-image:linear-gradient(to_bottom,black_45%,transparent_95%)] sm:aspect-[44_/_9]"
     >
-      <CircleBanner image={thisCircleQuery.current.image} {slug} />
+      <CircleBanner image={circle.image} {slug} />
     </div>
 
     <div class="relative z-10 -mt-[1.6667%] pt-0.5 sm:-mt-[1.0227%]">
@@ -164,13 +167,13 @@
         </div>
         <div class="flex shrink-0 -translate-y-2 items-center gap-1 pr-2 sm:translate-y-0 sm:pr-3">
           <TeamNotificationSettings
-            teamId={thisCircleQuery.current.id}
+            teamId={circle.id}
             teamSlug={slug}
             {circleMute}
             notificationMode={teamMemberQuery.current?.notificationMode}
           />
           <CircleActionsTrigger
-            teamId={thisCircleQuery.current.id}
+            teamId={circle.id}
             isOwner={circlePermissions.hasRole("owner")}
             {slug}
             {circleMute}
@@ -185,26 +188,38 @@
 
       <SlackArchiveHeaderEntry {slug} class="mt-1.5 pl-2 sm:pl-3 xl:hidden" />
 
-      <BookmarkChipsStrip
-        teamId={thisCircleQuery.current.id}
-        rows={thisCircleQuery.current.bookmarks}
-        canManage={canEdit}
-        class="mt-4 pl-2 sm:pl-3 xl:hidden"
-      />
+      {#if thisCircleQuery.incomplete || (thisCircle?.bookmarks.length ?? 0) > 0}
+        <div class="min-h-14 pt-4 xl:hidden">
+          {#if thisCircle}
+            <BookmarkChipsStrip
+              teamId={circle.id}
+              rows={thisCircle.bookmarks}
+              canManage={canEdit}
+              class="pl-2 sm:pl-3"
+            />
+          {/if}
+        </div>
+      {/if}
     </div>
 
     <div class="pt-7 xl:grid xl:grid-cols-[minmax(0,1fr)_260px] xl:gap-11 xl:items-start">
-      <TeamSidebar
-        members={teamMembers}
-        {slug}
-        canAddMembers={canEdit && visibility === "private"}
-        teamId={thisCircleQuery.current.id}
-        canManageBookmarks={canEdit}
-        bookmarks={thisCircleQuery.current.bookmarks}
-      />
+      {#if thisCircle}
+        <TeamSidebar
+          members={thisCircle.teamMembers}
+          {slug}
+          canAddMembers={canEdit && visibility === "private"}
+          teamId={circle.id}
+          canManageBookmarks={canEdit}
+          bookmarks={thisCircle.bookmarks}
+          bookmarksLoading={thisCircleQuery.incomplete}
+          membersLoading={thisCircleQuery.incomplete}
+        />
+      {/if}
       <div class="min-w-0 xl:col-start-1 xl:row-start-1">
         {@render children?.()}
-        {@render child?.(thisCircleQuery.current)}
+        {#if thisCircle}
+          {@render child?.(thisCircle)}
+        {/if}
       </div>
     </div>
   </div>

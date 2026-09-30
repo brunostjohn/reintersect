@@ -35,9 +35,10 @@
     teamId: string;
     rows: ReadonlyArray<BookmarkRow>;
     canManage: boolean;
+    initialLoading?: boolean;
   }
 
-  const { teamId, rows, canManage }: Props = $props();
+  const { teamId, rows, canManage, initialLoading = false }: Props = $props();
 
   const bookmarks = useCircleBookmarks(() => ({ teamId, rows }));
   const isPhone = new IsPhone();
@@ -60,7 +61,10 @@
           expanded,
         }),
   );
-  const motion = createRowMotion(() => orderedRows.map(({ row }) => row.id), { enter: "reveal" });
+  const motion = createRowMotion(() => orderedRows.map(({ row }) => row.id), {
+    enter: "reveal",
+    ready: () => !initialLoading,
+  });
 
   const showSection = $derived(rows.length > 0);
 

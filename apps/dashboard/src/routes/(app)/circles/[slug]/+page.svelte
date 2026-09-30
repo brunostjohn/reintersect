@@ -27,6 +27,7 @@
     type ZeroVirtualListController,
   } from "$lib/components/zero";
   import {
+    useCircle,
     useCircleActivityVisit,
     useMemoryExtrasFeature,
     useNotificationRead,
@@ -52,13 +53,12 @@
 
   let feedController = $state.raw<ZeroVirtualListController<FeedEvent>>();
 
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
-  const circle = $derived(
-    circleQuery.current?.slug === data.slug ? circleQuery.current : undefined,
-  );
+  const circleState = useCircle(() => data.slug);
+  const circle = $derived(circleState.circle);
+  const thisCircle = $derived(circleState.thisCircle);
   const teamId = $derived(circle?.id ?? null);
   const meMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug: data.slug }));
-  const visit = useCircleActivityVisit(() => circle);
+  const visit = useCircleActivityVisit(() => thisCircle);
   const memoryExtras = useMemoryExtrasFeature();
   provideCircleCalls(() => teamId);
 
@@ -109,7 +109,7 @@
     });
   };
 
-  useNotificationRead(() => (circle?.id ? NotificationKeys.team(circle.id) : undefined));
+  useNotificationRead(() => (thisCircle?.id ? NotificationKeys.team(thisCircle.id) : undefined));
 
   useTitle((titleStore) => {
     if (circle?.emoji && circle.name) {

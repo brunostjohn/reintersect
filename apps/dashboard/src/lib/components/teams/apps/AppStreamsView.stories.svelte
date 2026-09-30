@@ -43,6 +43,10 @@
 </script>
 
 <Story name="Loading" args={{ streams: "loading" }} />
+<Story
+  name="Cached circle"
+  args={{ streams: populatedStreams, conversations, circleLoading: true }}
+/>
 <Story name="Error" args={{ streams: "error" }} />
 <Story name="ZeroStreamsMember" args={{ streams: [] }} />
 <Story name="ZeroStreamsAdmin" args={{ streams: [], role: "admin" }} />

@@ -12,11 +12,12 @@ type RowEnter = "fade" | "reveal";
 interface RowMotionOptions {
   readonly axis?: "x" | "y";
   readonly enter?: RowEnter;
+  readonly ready?: () => boolean;
 }
 
 export const createRowMotion = (
   orderedIds: () => ReadonlyArray<string>,
-  { axis = "y", enter = "fade" }: RowMotionOptions = {},
+  { axis = "y", enter = "fade", ready = () => true }: RowMotionOptions = {},
 ) => {
   const elements = new Map<string, HTMLElement>();
   const running = new Map<string, Animation>();
@@ -105,24 +106,29 @@ export const createRowMotion = (
 
   $effect(() => {
     orderedIds();
-    untrack(() => {
-      for (const { id, dx, dy } of flipDeltas(frame.previous, measure())) {
-        const element = elements.get(id);
+    if (!ready()) {
+      frame.armed = false;
+      return;
+    }
+    if (frame.armed)
+      untrack(() => {
+        for (const { id, dx, dy } of flipDeltas(frame.previous, measure())) {
+          const element = elements.get(id);
 
-        if (element === undefined) continue;
+          if (element === undefined) continue;
 
-        start(
-          id,
-          element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
-            duration: duration(),
-            easing: EASE_IN_OUT,
-          }),
-        );
-      }
-    });
+          start(
+            id,
+            element.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
+              duration: duration(),
+              easing: EASE_IN_OUT,
+            }),
+          );
+        }
+      });
     if (!frame.armed) {
       void tick().then(() => {
-        frame.armed = true;
+        frame.armed = untrack(ready);
       });
     }
   });
@@ -133,8 +139,10 @@ export const createRowMotion = (
       const key = untrack(id);
 
       elements.set(key, element);
-      if (frame.armed && enter === "reveal") reveal(key, element, collapsedFrame(element));
-      else if (frame.armed) fade(key, element);
+      if (frame.armed && untrack(ready)) {
+        if (enter === "reveal") reveal(key, element, collapsedFrame(element));
+        else fade(key, element);
+      }
 
       return () => {
         running.get(key)?.cancel();

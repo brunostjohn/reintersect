@@ -65,6 +65,22 @@
   </CircleBookmarksPlayground>
 </Story>
 
+<Story asChild name="Members loading">
+  <CircleBookmarksPlayground state="empty" admin={false}>
+    <AvatarDataStoryProvider showMeMember>
+      <TeamSidebar
+        bookmarks={[]}
+        canAddMembers
+        canManageBookmarks={false}
+        members={[]}
+        membersLoading
+        slug="product"
+        teamId="team-story"
+      />
+    </AvatarDataStoryProvider>
+  </CircleBookmarksPlayground>
+</Story>
+
 <Story asChild name="Joined users unavailable">
   <CircleBookmarksPlayground state="empty" admin={false}>
     <AvatarDataStoryProvider>

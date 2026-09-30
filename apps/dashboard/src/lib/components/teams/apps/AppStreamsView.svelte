@@ -8,7 +8,7 @@
   import { page } from "$app/state";
   import { analytics } from "$lib/analytics";
   import { useZeroQuery } from "$lib/components/zero";
-  import { useCirclePermissions } from "$lib/hooks";
+  import { useCircle, useCirclePermissions } from "$lib/hooks";
   import AppConversationList from "./AppConversationList.svelte";
   import AppStreamStrip from "./AppStreamStrip.svelte";
   import AppStreamsEmptyState from "./AppStreamsEmptyState.svelte";
@@ -26,8 +26,8 @@
 
   let listController = $state.raw<ZeroVirtualListController<AppConversation>>();
 
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: teamSlug }));
-  const circle = $derived(circleQuery.current?.slug === teamSlug ? circleQuery.current : undefined);
+  const circleState = useCircle(() => teamSlug);
+  const circle = $derived(circleState.circle);
   const teamId = $derived(circle?.id ?? null);
   const isAdmin = $derived(permissions.hasRole(["owner", "admin"]));
   const myMembershipCreatedAt = $derived(permissions.member?.createdAt ?? null);

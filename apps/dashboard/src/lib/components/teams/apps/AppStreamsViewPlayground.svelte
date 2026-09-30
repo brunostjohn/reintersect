@@ -13,9 +13,10 @@
     streams: StoryStreamsState;
     conversations?: ReadonlyArray<AppConversation>;
     role?: "member" | "admin";
+    circleLoading?: boolean;
   }
 
-  const { streams, conversations = [], role = "member" }: Props = $props();
+  const { streams, conversations = [], role = "member", circleLoading = false }: Props = $props();
 
   const unseenFor = (args: unknown) => {
     const { appStreamId, after } = args as { appStreamId?: string; after: number };
@@ -40,7 +41,12 @@
   };
 
   setAppStreamsStoryZero((queryName, args) => {
-    if (queryName === "circles.thisCircle") return { current: circle, details: COMPLETE };
+    if (queryName === "circles.myCircles")
+      return { current: [{ team: circle }], details: COMPLETE };
+    if (queryName === "circles.thisCircle")
+      return circleLoading
+        ? { current: undefined, details: UNKNOWN }
+        : { current: circle, details: COMPLETE };
     if (queryName === "circles.meMember")
       return { current: { ...meMember, role }, details: COMPLETE };
     if (queryName === "appStreams.forCircle") return streamsView(streams);
