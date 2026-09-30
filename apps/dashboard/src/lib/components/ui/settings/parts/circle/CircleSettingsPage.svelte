@@ -22,14 +22,17 @@
 
   const { slug, title, description, back, heading, children }: Props = $props();
 
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
+  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: slug }));
+  const circle = $derived(
+    !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current : undefined,
+  );
 
   const returnToOverview = () => {
     void goto(`/settings/circle/${slug}`, { state: { ...page.state } });
   };
 </script>
 
-{#if circleQuery.current}
+{#if circle}
   <div class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-4 sm:px-10 lg:pt-11">
     {#if back}
       <a
@@ -48,8 +51,8 @@
         class={BACK_CLASS}
       >
         <ChevronLeft class="size-3.5 shrink-0" />
-        <span class="text-sm leading-none" aria-hidden="true">{circleQuery.current.emoji}</span>
-        <span class="truncate">{circleQuery.current.name}</span>
+        <span class="text-sm leading-none" aria-hidden="true">{circle.emoji}</span>
+        <span class="truncate">{circle.name}</span>
       </button>
     {/if}
 

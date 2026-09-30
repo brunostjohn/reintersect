@@ -30,16 +30,22 @@
 
   const extras = useMemoryExtrasFeature();
   const orgPermissions = useOrgPermissions();
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
+  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: slug }));
 
-  const teamId = $derived(circleQuery.current?.id ?? "");
+  const teamId = $derived(
+    (!circleQuery.stale && circleQuery.current?.slug === slug
+      ? circleQuery.current.id
+      : undefined) ?? "",
+  );
   const integrationsQuery = useZeroQuery(() => queries.integrations.workspaceIntegrations({}));
   const linksQuery = useZeroQuery(() =>
     teamId === "" ? undefined : queries.integrations.circleLinks({ teamId }),
   );
 
   const isWorkspaceAdmin = $derived(orgPermissions.hasRole(["admin", "owner"]));
-  const loading = $derived(integrationsQuery.loading || linksQuery.loading);
+  const loading = $derived(
+    integrationsQuery.stale || linksQuery.stale || integrationsQuery.loading || linksQuery.loading,
+  );
   const integrations = $derived(integrationsQuery.current ?? []);
   const circleLinks = $derived(linksQuery.current ?? []);
   const listed = $derived(

@@ -123,3 +123,18 @@
     />
   </CircleBookmarksPlayground>
 </Story>
+
+<Story asChild name="Cached members and bookmarks">
+  <CircleBookmarksPlayground state="populated" admin withFolders>
+    <TeamSidebar
+      {bookmarks}
+      bookmarksLoading
+      canAddMembers
+      canManageBookmarks
+      {members}
+      membersLoading
+      slug="product"
+      teamId="team-story"
+    />
+  </CircleBookmarksPlayground>
+</Story>

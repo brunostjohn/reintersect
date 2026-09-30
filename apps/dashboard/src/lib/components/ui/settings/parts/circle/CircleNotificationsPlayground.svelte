@@ -59,6 +59,7 @@
     return {
       current: {
         id: "team-member-story",
+        teamId: STORY_CIRCLE.id,
         role: "member",
         notificationMode: member.notificationMode,
         notificationsMutedAt: member.mutedUntil === undefined ? null : MUTED_AT,

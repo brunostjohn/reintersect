@@ -20,8 +20,11 @@
 
   const { slug }: Props = $props();
 
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
-  const bannerImage = $derived(circleQuery.current?.image);
+  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: slug }));
+  const circle = $derived(
+    !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current : undefined,
+  );
+  const bannerImage = $derived(circle?.image);
   const bannerUrl = $derived(
     bannerImage ? getRedirectUrl("banner", bannerImage) : `https://avatar.vercel.sh/${slug}`,
   );
@@ -57,7 +60,7 @@
   };
 </script>
 
-{#if circleQuery.current}
+{#if circle}
   <CircleSettingsPage
     {slug}
     title={m.common_labels_general()}
@@ -145,10 +148,7 @@
         </ImageCropper.Root>
       {/key}
 
-      <CircleDescriptionForm
-        circleId={circleQuery.current.id}
-        description={circleQuery.current.description}
-      />
+      <CircleDescriptionForm circleId={circle.id} description={circle.description} />
     </div>
   </CircleSettingsPage>
 {/if}

@@ -13,9 +13,11 @@
   const { slug }: Props = $props();
 
   const agentNoun = useAgentNoun();
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
+  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: slug }));
 
-  const teamId = $derived(circleQuery.current?.id);
+  const teamId = $derived(
+    !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current.id : undefined,
+  );
 </script>
 
 <CircleSettingsPage

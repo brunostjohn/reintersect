@@ -30,32 +30,48 @@
 
   const { slug }: Props = $props();
 
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
+  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: slug }));
+  const membersQuery = useZeroQuery(() =>
+    queries.circles.members({ circleSlug: slug, searchValue: undefined }),
+  );
   const circlePermissions = useCirclePermissions(() => ({ slug }));
   const memoryFeature = useAgentMemoryFeature();
   const extrasFeature = useMemoryExtrasFeature();
   const customEmoji = useOptionalCustomEmojiAdapter();
 
-  const isOwner = $derived(circlePermissions.hasRole("owner"));
-  const canManage = $derived(circlePermissions.hasRole(["owner", "admin"]));
-  const memberCount = $derived((circleQuery.current?.teamMembers.length ?? 0) + 1);
-  const teamId = $derived(circleQuery.current?.id);
+  const circle = $derived(
+    !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current : undefined,
+  );
+  const member = $derived(
+    circle !== undefined &&
+      !circlePermissions.query.stale &&
+      circlePermissions.query.complete &&
+      circlePermissions.query.current?.teamId === circle.id
+      ? circlePermissions.query.current
+      : undefined,
+  );
+  const isOwner = $derived(circlePermissions.hasRole("owner") && member !== undefined);
+  const canManage = $derived(circlePermissions.hasRole(["owner", "admin"]) && member !== undefined);
+  const memberCount = $derived(
+    !membersQuery.stale && membersQuery.complete ? membersQuery.current.length : undefined,
+  );
+  const teamId = $derived(circle?.id);
   const appStreamsQuery = useZeroQuery(() =>
     teamId === undefined ? undefined : queries.appStreams.forCircle({ teamId }),
   );
   const activeAppStreamCount = $derived(
-    appStreamsQuery.loading || appStreamsQuery.error
+    appStreamsQuery.stale || appStreamsQuery.loading || appStreamsQuery.error
       ? undefined
       : appStreamsQuery.current?.filter((stream) => stream.revokedAt === null).length,
   );
   const emojiCount = $derived(
     Array.filter(
       customEmoji?.all ?? [],
-      (record) => record.deletedAt === null && record.teamId === circleQuery.current?.id,
+      (record) => record.deletedAt === null && record.teamId === circle?.id,
     ).length,
   );
   const accessDescription = $derived(
-    circleQuery.current?.visibility === "public"
+    circle?.visibility === "public"
       ? m.settings_circle_overview_public_access()
       : m.settings_circle_overview_private_access(),
   );
@@ -126,8 +142,7 @@
   ]);
 </script>
 
-{#if circleQuery.current}
-  {@const circle = circleQuery.current}
+{#if circle}
   <section class="mx-auto w-full max-w-[704px] px-4 pb-24 pt-6 sm:px-10 lg:pt-11">
     <header class="mb-8">
       <div class="flex items-start justify-between gap-4">

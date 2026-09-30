@@ -14,7 +14,7 @@
   const { ariaLabel, circleSlug, label, onclick }: Props = $props();
 
   const circleQuery = useZeroQuery(() =>
-    circleSlug ? queries.circles.thisCircle({ circleSlug }) : undefined,
+    circleSlug ? queries.circles.findBySlug({ teamSlug: circleSlug }) : undefined,
   );
 </script>
 

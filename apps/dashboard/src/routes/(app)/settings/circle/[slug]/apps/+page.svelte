@@ -24,8 +24,11 @@
     titleStore.title = m.settings_circle_apps_page_title();
   });
 
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
-  const circleName = $derived(circleQuery.current?.name ?? m.circles_this_circle_fallback());
+  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: data.slug }));
+  const circle = $derived(
+    !circleQuery.stale && circleQuery.current?.slug === data.slug ? circleQuery.current : undefined,
+  );
+  const circleName = $derived(circle?.name ?? m.circles_this_circle_fallback());
 
   let createOpen = $state(false);
   let openDialog = $state<StreamDialog | null>(null);

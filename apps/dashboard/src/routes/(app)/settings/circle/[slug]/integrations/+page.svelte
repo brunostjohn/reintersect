@@ -9,10 +9,13 @@
   const { data }: PageProps = $props();
 
   const extras = useMemoryExtrasRedirect(() => `/settings/circle/${data.slug}`);
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
+  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: data.slug }));
 
   useTitle((titleStore) => {
-    const circle = circleQuery.current;
+    const circle =
+      !circleQuery.stale && circleQuery.current?.slug === data.slug
+        ? circleQuery.current
+        : undefined;
 
     if (!circle) return;
 

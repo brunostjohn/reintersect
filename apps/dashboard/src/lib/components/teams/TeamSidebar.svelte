@@ -38,7 +38,9 @@
 
   const meMemberQuery = useZeroQuery(() => queries.people.meMember());
   const memberPrefetchIntent = useOrgMembersPrefetchIntent();
-  const rosterLoading = $derived(membersLoading || meMemberQuery.incomplete);
+  const selfMember = $derived(meMemberQuery.stale ? undefined : meMemberQuery.current);
+  const rosterLoading = $derived(membersLoading || meMemberQuery.incomplete || meMemberQuery.stale);
+  const hasRosterRows = $derived(selfMember !== undefined || members.length > 0);
 </script>
 
 <aside class="hidden xl:col-start-2 xl:row-start-1 xl:block">
@@ -59,7 +61,7 @@
     aria-label={m.circles_sidebar_members_label()}
     aria-busy={rosterLoading}
   >
-    {#if rosterLoading}
+    {#if rosterLoading && !hasRosterRows}
       {#each [0, 1, 2] as row (row)}
         <li class="flex min-w-0 items-center gap-2.5 px-1 py-1" aria-hidden="true">
           <Skeleton class="size-6 shrink-0 rounded-full" />
@@ -67,17 +69,22 @@
         </li>
       {/each}
     {:else}
-      {#if meMemberQuery.current}
+      {#if selfMember}
         <li class="flex min-w-0 items-center gap-2.5 px-1 py-1">
           <AvatarWrapper
             sizes="24px"
-            memberId={meMemberQuery.current.id}
-            user={meMemberQuery.current.user ?? null}
+            memberId={selfMember.id}
+            user={selfMember.user ?? null}
             class="size-6"
           />
           <p class="min-w-0 truncate text-sm">
-            <IdentityName name={userDisplayName(meMemberQuery.current.user, "") || undefined} />
+            <IdentityName name={userDisplayName(selfMember.user, "") || undefined} />
           </p>
+        </li>
+      {:else if meMemberQuery.incomplete || meMemberQuery.stale}
+        <li class="flex min-w-0 items-center gap-2.5 px-1 py-1" aria-hidden="true">
+          <Skeleton class="size-6 shrink-0 rounded-full" />
+          <Skeleton class="h-3 w-32" />
         </li>
       {/if}
       {#each members as member (member.id)}
@@ -93,7 +100,7 @@
           </p>
         </li>
       {/each}
-      {#if canAddMembers}
+      {#if canAddMembers && !rosterLoading}
         <li>
           <button
             type="button"

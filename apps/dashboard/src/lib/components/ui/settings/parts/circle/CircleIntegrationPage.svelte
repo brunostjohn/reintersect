@@ -61,9 +61,12 @@
   const auth = useAuthContext();
   const orgPermissions = useOrgPermissions();
   const plan = useWorkspacePlan();
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
+  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: slug }));
 
-  const teamId = $derived(circleQuery.current?.id ?? "");
+  const circle = $derived(
+    !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current : undefined,
+  );
+  const teamId = $derived(circle?.id ?? "");
   const integrationsQuery = useZeroQuery(() => queries.integrations.workspaceIntegrations({}));
   const linksQuery = useZeroQuery(() =>
     teamId === "" ? undefined : queries.integrations.circleLinks({ teamId }),
@@ -96,8 +99,6 @@
         ? m.settings_circle_integration_lost_access()
         : m.settings_circle_integration_lost_access_on({ failedOn });
     }
-
-    const circle = circleQuery.current;
 
     return circle === undefined
       ? m.settings_circle_integration_in_this_circle()
@@ -139,7 +140,7 @@
     workspaceLinks.some((link) => link.externalId === GRANOLA_WORKSPACE_FOLDER_ID),
   );
   const circleOptions = $derived(
-    Array.fromNullable(circleQuery.current).map(({ id, name, emoji }) => ({ id, name, emoji })),
+    Array.fromNullable(circle).map(({ id, name, emoji }) => ({ id, name, emoji })),
   );
 
   const linkedHistoryDays = $derived(agreedHistoryDays(circleLinks));
@@ -152,7 +153,13 @@
 
   const linksStatus = $derived.by(() => {
     if (linksQuery.error || workspaceLinksQuery.error) return "failed" as const;
-    if (!(linksQuery.complete && workspaceLinksQuery.complete)) return "loading" as const;
+    if (
+      linksQuery.stale ||
+      workspaceLinksQuery.stale ||
+      !(linksQuery.complete && workspaceLinksQuery.complete)
+    ) {
+      return "loading" as const;
+    }
 
     return "ready" as const;
   });

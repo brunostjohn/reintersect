@@ -13,7 +13,8 @@
   import { TEAM_BOOKMARK_LIMIT } from "@reintersect/effect/schema";
   import { copyTextToClipboard, DropdownContextMenu } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
-  import { goto } from "$app/navigation";
+  import { usePrefetch } from "@reintersect/zero-svelte";
+  import { goto, preloadCode } from "$app/navigation";
   import { page } from "$app/state";
   import { FavouriteMenuItems } from "$lib/components/favourites";
   import { openAddMembersDialog } from "$lib/components/teams/addMembersDialogState.svelte";
@@ -28,6 +29,7 @@
     useCirclePermissions,
   } from "$lib/hooks";
   import { useOrgMembersPrefetchIntent } from "$lib/prefetches/useOrgMembersPrefetchIntent.svelte";
+  import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { standardErrorHandler } from "$lib/utils";
 
   interface Props {
@@ -51,6 +53,31 @@
   const thisCircleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug }));
   const memberPrefetchIntent = useOrgMembersPrefetchIntent();
+  const settingsIntent = usePrefetchIntent(() => {
+    void preloadCode(`/settings/circle/${slug}`).catch(() => undefined);
+    void preloadCode(`/settings/circle/${slug}/apps`).catch(() => undefined);
+  });
+  usePrefetch(() => ({
+    queries: settingsIntent.active ? queries.circles.findBySlug({ teamSlug: slug }) : undefined,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
+  usePrefetch(() => ({
+    queries: settingsIntent.active ? queries.circles.meMember({ teamSlug: slug }) : undefined,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
+  usePrefetch(() => ({
+    queries: settingsIntent.active
+      ? queries.circles.members({ circleSlug: slug, searchValue: undefined })
+      : undefined,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
+  usePrefetch(() => ({
+    queries:
+      settingsIntent.active && thisCircleQuery.current
+        ? queries.appStreams.forCircle({ teamId: thisCircleQuery.current.id })
+        : undefined,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
 
   const canEdit = $derived(circlePermissions.hasRole(["owner", "admin"]));
   const canOpenSettings = $derived(circlePermissions.hasRole(["owner", "admin", "member"]));
@@ -96,27 +123,29 @@
 {/if}
 
 {#if canOpenSettings}
-  <DropdownContextMenu.Item
-    onSelect={() => {
+  <div {@attach settingsIntent.attach}>
+    <DropdownContextMenu.Item
+      onSelect={() => {
       void goto(`/settings/circle/${slug}`, {
         state: { settingsReturnMeToUrl: page.url.pathname },
       });
     }}
-  >
-    <Settings class="mr-2 size-4" />
-    <span>{canEdit ? m.circles_actions_edit_circle() : m.circles_actions_circle_settings()}</span>
-  </DropdownContextMenu.Item>
+    >
+      <Settings class="mr-2 size-4" />
+      <span>{canEdit ? m.circles_actions_edit_circle() : m.circles_actions_circle_settings()}</span>
+    </DropdownContextMenu.Item>
 
-  <DropdownContextMenu.Item
-    onSelect={() => {
+    <DropdownContextMenu.Item
+      onSelect={() => {
       void goto(`/settings/circle/${slug}/apps?new=1`, {
         state: { settingsReturnMeToUrl: page.url.pathname },
       });
     }}
-  >
-    <Blocks class="mr-2 size-4" />
-    <span>{m.circles_apps_empty_add()}</span>
-  </DropdownContextMenu.Item>
+    >
+      <Blocks class="mr-2 size-4" />
+      <span>{m.circles_apps_empty_add()}</span>
+    </DropdownContextMenu.Item>
+  </div>
 {/if}
 
 <DropdownContextMenu.Item onSelect={copyCircleLink}>

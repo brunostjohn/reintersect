@@ -387,6 +387,11 @@ post with many blocks still costs one query. `ReferenceContextRow` is exported b
 
 ### Circle feed page sizes
 
+`circles.findBySlug({ teamSlug })` returns the circle after a session-scoped active team-member
+check and carries no roster relation. Circle settings and its mobile back control can load that
+small route identity without materializing `circles.thisCircle`. The full circle query remains the
+owner of roster and other page data.
+
 Circle feeds use `CIRCLE_FEED_MOBILE_PAGE_SIZE` (15) below the dashboard's 768px phone
 breakpoint and `CIRCLE_FEED_PAGE_SIZE` (25) otherwise. The app layout provides one immutable
 page size through `circleFeedPageSize`; resizing or rotating keeps that value until the app

@@ -6,8 +6,8 @@ import { defineQuery } from "#effect/query";
 import {
   bySlug,
   hasAccessToTeam,
+  hasActiveTeamMemberBySession,
   isActiveTeamMember,
-  isMember,
   isTeamMember,
 } from "#helpers/index";
 
@@ -57,19 +57,7 @@ export const circleQueries = {
       teamSlug: Schema.String,
     }),
     ({ args: { teamSlug }, ctx }) =>
-      builder.team
-        .where("slug", "=", teamSlug)
-        .where("orgId", "=", ctx.orgId)
-        .whereExists(
-          "teamMembers",
-          (q) =>
-            q
-              .where("memberId", "=", ctx.memberId)
-              .where("disabled", "=", false)
-              .whereExists("member", isMember(ctx), { scalar: true }),
-          { scalar: true },
-        )
-        .one(),
+      hasActiveTeamMemberBySession(ctx)(bySlug(ctx, teamSlug)(builder.team)).one(),
   ),
   meMember: defineQuery(
     Schema.Struct({

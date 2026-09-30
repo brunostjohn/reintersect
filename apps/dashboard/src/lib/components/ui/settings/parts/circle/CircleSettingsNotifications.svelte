@@ -19,11 +19,19 @@
 
   const { slug }: Props = $props();
 
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
+  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: slug }));
+  const circle = $derived(
+    !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current : undefined,
+  );
   const circlePermissions = useCirclePermissions(() => ({ slug }));
   const memberQuery = circlePermissions.query;
+  const member = $derived(
+    circle !== undefined && !memberQuery.stale && memberQuery.current?.teamId === circle.id
+      ? memberQuery.current
+      : undefined,
+  );
   const circleMute = useCircleNotificationMute(() => ({
-    member: memberQuery.current,
+    member,
     teamSlug: slug,
   }));
   const updateNotificationMode = useZeroMutation(() => ({
@@ -32,7 +40,7 @@
   }));
 
   const selectedMode = $derived<TeamNotificationMode>(
-    memberQuery.current?.notificationMode === "all" ? "all" : "relevant",
+    member?.notificationMode === "all" ? "all" : "relevant",
   );
   const muteDescription = $derived(
     circleMute.isMuted
@@ -53,7 +61,7 @@
   title={m.common_labels_notifications()}
   description={m.settings_circle_notifications_description()}
 >
-  {#if memberQuery.current}
+  {#if member}
     <div class="space-y-2">
       <h2 id="circle-notification-mode" class="text-sm font-medium text-muted-foreground">
         {m.settings_circle_notifications_mode_heading()}
@@ -105,10 +113,10 @@
       </div>
     </div>
 
-    {#if circleQuery.current?.id}
-      <CircleAppStreamSubscriptions teamId={circleQuery.current.id} />
+    {#if circle}
+      <CircleAppStreamSubscriptions teamId={circle.id} />
     {/if}
-  {:else if memberQuery.error}
+  {:else if !memberQuery.stale && memberQuery.error}
     <div
       class="flex items-center gap-3 rounded-xl border border-muted-foreground/20 px-4 py-4 sm:px-5"
       role="alert"

@@ -125,37 +125,56 @@
   };
 
   const viewFor = (queryName: string | undefined) => {
-    if (queryName === "circles.thisCircle") {
-      return { current: { ...STORY_CIRCLE, image: bannerImage }, details: COMPLETE };
+    switch (queryName) {
+      case "circles.findBySlug":
+      case "circles.thisCircle":
+        return { current: { ...STORY_CIRCLE, image: bannerImage }, details: COMPLETE };
+      case "circles.members":
+        return {
+          current: [
+            {
+              id: "team-member-story",
+              teamId: STORY_CIRCLE.id,
+              memberId: STORY_SESSION.memberId,
+              role: admin ? "owner" : "member",
+            },
+            {
+              id: "team-member-jordan",
+              teamId: STORY_CIRCLE.id,
+              memberId: "member-jordan",
+              role: "member",
+            },
+          ],
+          details: COMPLETE,
+        };
+      case "people.meMember":
+        return {
+          current: { id: STORY_SESSION.memberId, role: admin ? "owner" : "member" },
+          details: COMPLETE,
+        };
+      case "circles.meMember":
+        return {
+          current: {
+            id: "team-member-story",
+            teamId: STORY_CIRCLE.id,
+            role: admin ? "owner" : "member",
+            notificationMode: "relevant",
+            notificationsMutedAt: null,
+            notificationsMutedUntil: null,
+          },
+          details: COMPLETE,
+        };
+      case "integrations.workspaceIntegrations":
+        return integrationsView();
+      case "integrations.circleLinks":
+        return circleLinksView();
+      case "integrations.workspaceLinks":
+        return { current: workspaceLinks.map(toLinkRow), details: COMPLETE };
+      case "orgs.subscriptions":
+        return { current: paid ? ACTIVE_SUBSCRIPTION : undefined, details: COMPLETE };
+      default:
+        return { current: [], details: COMPLETE };
     }
-    if (queryName === "people.meMember") {
-      return {
-        current: { id: STORY_SESSION.memberId, role: admin ? "owner" : "member" },
-        details: COMPLETE,
-      };
-    }
-    if (queryName === "circles.meMember") {
-      return {
-        current: {
-          id: "team-member-story",
-          role: admin ? "owner" : "member",
-          notificationMode: "relevant",
-          notificationsMutedAt: null,
-          notificationsMutedUntil: null,
-        },
-        details: COMPLETE,
-      };
-    }
-    if (queryName === "integrations.workspaceIntegrations") return integrationsView();
-    if (queryName === "integrations.circleLinks") return circleLinksView();
-    if (queryName === "integrations.workspaceLinks") {
-      return { current: workspaceLinks.map(toLinkRow), details: COMPLETE };
-    }
-    if (queryName === "orgs.subscriptions") {
-      return { current: paid ? ACTIVE_SUBSCRIPTION : undefined, details: COMPLETE };
-    }
-
-    return { current: [], details: COMPLETE };
   };
 
   // biome-ignore lint/complexity/useMaxParams: needs to match the internals

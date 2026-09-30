@@ -46,6 +46,9 @@ const fabiaContext = {
 const queryCircleById = (ctx: CircleContext, circleId: string) =>
   runZQL(circleQueries.byId.fn({ args: { circleId }, ctx }));
 
+const queryCircleBySlug = (ctx: CircleContext, teamSlug: string) =>
+  runZQL(circleQueries.findBySlug.fn({ args: { teamSlug }, ctx }));
+
 const sandboxContextFor = Effect.fn("sandboxContextFor")(function* (userId: string) {
   const db = yield* PrismaService;
 
@@ -110,6 +113,35 @@ describe("circles.byId", () => {
       const circle = yield* queryCircleById(brunoContext, "missing-circle");
 
       expect(circle).toBeUndefined();
+    }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+  );
+});
+
+describe("circles.findBySlug", () => {
+  it.effect("returns a lightweight circle only for an active circle member", () =>
+    Effect.gen(function* () {
+      const db = yield* PrismaService;
+      const membership = {
+        teamId_memberId: { teamId: ALL_HANDS_TEAM_ID, memberId: BRUNO_MEMBER_ID },
+      };
+
+      const active = yield* queryCircleBySlug(brunoContext, "all-hands");
+      const anotherCircle = yield* queryCircleBySlug(brunoContext, "fabia-only");
+      const sandboxContext = yield* sandboxContextFor(BRUNO_USER_ID);
+      const anotherWorkspace = yield* queryCircleBySlug(sandboxContext, "all-hands");
+
+      expect(active?.id).toBe(ALL_HANDS_TEAM_ID);
+      expect(active).not.toHaveProperty("teamMembers");
+      expect(active).not.toHaveProperty("bookmarks");
+      expect(anotherCircle).toBeUndefined();
+      expect(anotherWorkspace).toBeUndefined();
+
+      yield* db.teamMember.update({ where: membership, data: { disabled: true } });
+      expect(yield* queryCircleBySlug(brunoContext, "all-hands")).toBeUndefined();
+
+      yield* db.teamMember.update({ where: membership, data: { disabled: false } });
+      yield* deactivateMember(BRUNO_MEMBER_ID);
+      expect(yield* queryCircleBySlug(brunoContext, "all-hands")).toBeUndefined();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 });

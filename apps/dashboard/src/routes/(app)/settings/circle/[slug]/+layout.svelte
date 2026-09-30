@@ -14,10 +14,18 @@
 
   const { data, children }: LayoutProps = $props();
 
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: data.slug }));
+  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: data.slug }));
   const circlePermissions = useCirclePermissions(() => ({ slug: data.slug }));
   const memberQuery = circlePermissions.query;
   const sidebarCircles = useZeroQuery(() => queries.circles.myCircles());
+  const circle = $derived(
+    !circleQuery.stale && circleQuery.current?.slug === data.slug ? circleQuery.current : undefined,
+  );
+  const member = $derived(
+    circle !== undefined && !memberQuery.stale && memberQuery.current?.teamId === circle.id
+      ? memberQuery.current
+      : undefined,
+  );
   const sidebarRole = $derived(
     sidebarCircles.current.find(({ team }) => team?.slug === data.slug)?.role,
   );
@@ -30,14 +38,16 @@
   );
   const canViewSettings = $derived(
     readableByEveryMember
-      ? circlePermissions.hasRole(["owner", "admin", "member"])
-      : circlePermissions.hasRole(["owner", "admin"]),
+      ? hasCurrentRole(member?.role, ["owner", "admin", "member"])
+      : hasCurrentRole(member?.role, ["owner", "admin"]),
   );
   const settingsState = $derived.by(() => {
-    if (circleQuery.error || memberQuery.error) return "error";
-    if (circleQuery.notFound) return "not-found";
+    if ((!circleQuery.stale && circleQuery.error) || (!memberQuery.stale && memberQuery.error)) {
+      return "error";
+    }
+    if (!circleQuery.stale && circleQuery.notFound) return "not-found";
 
-    if (circleQuery.complete && circleQuery.current && memberQuery.complete) {
+    if (circle && !memberQuery.stale && memberQuery.complete) {
       return canViewSettings ? "complete" : "unauthorized";
     }
 

@@ -17,12 +17,16 @@
 
   const SKELETON_ROWS = ["first", "second", "third"];
 
-  const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
-  const teamId = $derived(circleQuery.current?.id);
+  const circleQuery = useZeroQuery(() => queries.circles.findBySlug({ teamSlug: slug }));
+  const teamId = $derived(
+    !circleQuery.stale && circleQuery.current?.slug === slug ? circleQuery.current.id : undefined,
+  );
   const streamsQuery = useZeroQuery(() =>
     teamId === undefined ? undefined : queries.appStreams.forCircle({ teamId }),
   );
-  const loading = $derived(!streamsQuery.notFound && (streamsQuery.current?.length ?? 0) === 0);
+  const loading = $derived(
+    streamsQuery.stale || (!streamsQuery.notFound && (streamsQuery.current?.length ?? 0) === 0),
+  );
 </script>
 
 <CircleSettingsPage
@@ -30,7 +34,7 @@
   title={m.common_labels_apps()}
   description={m.settings_circle_apps_description()}
 >
-  {#if streamsQuery.error}
+  {#if !streamsQuery.stale && streamsQuery.error}
     <div
       class="flex min-h-40 items-center justify-center rounded-xl border border-muted-foreground/20 px-4 text-center"
     >
