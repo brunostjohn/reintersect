@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  QUEUE_PAUSE_HINTS,
   resolveQueuePanelPresence,
   resolveQueuePauseReason,
   sortTodosForDisplay,
@@ -154,12 +153,5 @@ describe("resolveQueuePauseReason", () => {
     expect(resolveQueuePauseReason({ queueCount: 2, queuePausedAt: 1, hasError: false })).toBe(
       "stopped",
     );
-  });
-});
-
-describe("QUEUE_PAUSE_HINTS", () => {
-  it("tells you how each pause ends", () => {
-    expect(QUEUE_PAUSE_HINTS.error).toBe("Queue paused after an error. Resume to keep sending.");
-    expect(QUEUE_PAUSE_HINTS.stopped).toBe("Queue paused. Resume to keep sending.");
   });
 });

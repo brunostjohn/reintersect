@@ -27,20 +27,6 @@ describe("live call fixtures", () => {
       }
     }).pipe(Effect.provide(BunContext.layer)),
   );
-
-  it.effect("keeps the production note for Austin", () =>
-    Effect.gen(function* () {
-      const fixtures = yield* readCallLiveFixtures(CORPUS);
-
-      const production = yield* Array.findFirst(fixtures, ({ name }) =>
-        name.startsWith("01-production-austin-note"),
-      );
-
-      expect(production.value.expected.items).toStrictEqual([
-        { kind: "note", addressee: "w1", keywords: ["calls"], optional: false },
-      ]);
-    }).pipe(Effect.provide(BunContext.layer)),
-  );
 });
 
 describe("callLiveFixtureProblems", () => {

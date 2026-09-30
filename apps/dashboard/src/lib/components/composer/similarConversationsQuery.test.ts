@@ -4,9 +4,7 @@ import {
   buildSimilarConversationQueries,
   CROSS_CIRCLE_WEIGHT,
   getSimilarQueryText,
-  SIMILAR_CONVERSATIONS_LIMIT,
   SIMILAR_LOCAL_RANKING_SCORE_THRESHOLD,
-  SIMILAR_QUERY_DEBOUNCE_MS,
   SIMILAR_RANKING_SCORE_THRESHOLD,
   SIMILAR_SEMANTIC_RATIO,
   SimilarConversationHitSchema,
@@ -85,12 +83,6 @@ describe("buildSimilarConversationQueries", () => {
     teamId: "team_1",
     localRuntime: false,
   };
-
-  it("uses responsive composer limits for large-model recommendations", () => {
-    expect(SIMILAR_CONVERSATIONS_LIMIT).toBe(3);
-    expect(SIMILAR_QUERY_DEBOUNCE_MS).toBe(1000);
-    expect(SIMILAR_RANKING_SCORE_THRESHOLD).toBe(0.45);
-  });
 
   it("builds one unfiltered query when no circle is selected", () => {
     const queries = buildSimilarConversationQueries({ ...baseOptions, teamId: undefined });

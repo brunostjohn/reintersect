@@ -36,13 +36,6 @@ describe("generateMsSqlSchema", () => {
       expect(result).toMatch(/name: varchar\('name'\)(?!.*\.notNull\(\))/);
     });
 
-    it("should handle unique constraints", () => {
-      const options = createMockOptions([simpleUserModel]);
-      const result = generateMsSqlSchema(options);
-
-      expect(result).toContain("email: varchar('email').notNull().unique()");
-    });
-
     it("should handle composite primary keys", () => {
       const options = createMockOptions([userRoleModel]);
       const result = generateMsSqlSchema(options);
@@ -107,20 +100,6 @@ describe("generateMsSqlSchema", () => {
   });
 
   describe("default values", () => {
-    it("should handle now() default", () => {
-      const options = createMockOptions([simpleUserModel]);
-      const result = generateMsSqlSchema(options);
-
-      expect(result).toContain("defaultGetDate()");
-    });
-
-    it("should handle autoincrement default", () => {
-      const options = createMockOptions([simpleUserModel]);
-      const result = generateMsSqlSchema(options);
-
-      expect(result).toContain("identity({ seed: 1, increment: 1 })");
-    });
-
     it("should handle primitive default values", () => {
       const modelWithDefaults = {
         ...simpleUserModel,

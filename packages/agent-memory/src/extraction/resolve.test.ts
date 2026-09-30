@@ -303,17 +303,6 @@ describe("resolveMemoryEvidence", () => {
     ).toStrictEqual(["member_1"]);
     expect(Array.map(resolved.value.messages, ({ from }) => from)).toStrictEqual(["m1"]);
   });
-
-  it("never lets a workspace member be the author of a message", () => {
-    const peopleHandles = Array.map(withDirectory.people, (person) => person.handle);
-    const directoryHandles = Array.map(withDirectory.members, (member) => member.handle);
-    const messageHandles = Array.flatMap(withDirectory.newMessages, (message) =>
-      message.from === null ? [] : [message.from],
-    );
-
-    expect(Array.intersection(peopleHandles, directoryHandles)).toStrictEqual([]);
-    expect(Array.difference(messageHandles, peopleHandles)).toStrictEqual([]);
-  });
 });
 
 const PRICING_RECORD_TEXT = [

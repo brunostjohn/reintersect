@@ -1,18 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  isReintersectClipboardHtml,
-  REI_CLIPBOARD_ORIGIN_ATTRIBUTE,
-  REI_CLIPBOARD_ORIGIN_MARKER,
-  REI_CLIPBOARD_ORIGIN_VALUE,
-} from "./clipboardOrigin";
+import { isReintersectClipboardHtml } from "./clipboardOrigin";
 
 describe("clipboardOrigin", () => {
-  it("serializes the marker from attribute and value", () => {
-    expect(REI_CLIPBOARD_ORIGIN_MARKER).toBe(
-      `${REI_CLIPBOARD_ORIGIN_ATTRIBUTE}="${REI_CLIPBOARD_ORIGIN_VALUE}"`,
-    );
-  });
-
   it("detects the copy interceptor marker", () => {
     expect(isReintersectClipboardHtml('<div data-rei-content="1"><p>hello</p></div>')).toBe(true);
   });

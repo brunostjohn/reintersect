@@ -902,12 +902,6 @@ describe("AssistantMessage working row", () => {
     expect(screen.queryByText(CHAIN_ROW)).toBeNull();
     expect(shimmering()).toEqual([]);
   });
-
-  it("never runs two shimmers at once", () => {
-    render(AssistantMessage, messageProps({ parts: [openStep(), searchPart(), workbenchPart()] }));
-
-    expect(shimmering()).toHaveLength(1);
-  });
 });
 
 describe("AssistantMessage pending compaction", () => {

@@ -2,7 +2,7 @@ import { render } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createScroller, installResizeObserver } from "#__test__/listHarness.svelte";
-import { BASE_MS, type Row, rowAt, STEP_MS, sourceOf } from "#__test__/rowSource";
+import { BASE_MS, type Row, STEP_MS, sourceOf } from "#__test__/rowSource";
 import { type MockQueryMarker, zeroQueryMock } from "#__test__/zeroQueryMock.svelte";
 import Harness from "./ZeroVirtualListTailed.test.svelte";
 
@@ -276,6 +276,5 @@ describe("ZeroVirtualListTailed", () => {
 
     expect(controller.loadedRows.map((row) => row.id)).toEqual(["r0", "r1", "r2", "r3"]);
     expect(controller.total).toBe(5);
-    expect(rowAt(0).id).toBe("r0");
   });
 });

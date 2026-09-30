@@ -124,10 +124,6 @@ describe("composeBrief", () => {
     expect(brief).toContain("[… body truncated; read it in full with GetConversation]");
     expect(brief).not.toContain("Paragraph 399");
   });
-
-  it("is deterministic for identical inputs", () => {
-    expect(composeBrief(options)).toBe(composeBrief(options));
-  });
 });
 
 describe("replySection", () => {

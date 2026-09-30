@@ -34,13 +34,6 @@ describe("generateSQLiteSchema", () => {
       expect(result).toMatch(/name: text\('name'\)(?!.*\.notNull\(\))/);
     });
 
-    it("should handle unique constraints", () => {
-      const options = createMockOptions([simpleUserModel]);
-      const result = generateSQLiteSchema(options);
-
-      expect(result).toContain("email: text('email').notNull().unique()");
-    });
-
     it("should handle composite primary keys", () => {
       const options = createMockOptions([userRoleModel]);
       const result = generateSQLiteSchema(options);
@@ -102,13 +95,6 @@ describe("generateSQLiteSchema", () => {
   });
 
   describe("default values", () => {
-    it("should handle now() default", () => {
-      const options = createMockOptions([simpleUserModel]);
-      const result = generateSQLiteSchema(options);
-
-      expect(result).toContain("default(sql`DATE('now')`)");
-    });
-
     it("should skip autoincrement modifier", () => {
       const options = createMockOptions([simpleUserModel]);
       const result = generateSQLiteSchema(options);

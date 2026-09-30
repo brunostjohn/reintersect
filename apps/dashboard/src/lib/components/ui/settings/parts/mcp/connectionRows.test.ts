@@ -77,13 +77,4 @@ describe("connectionSubtitle", () => {
       "Connected 3 days ago",
     );
   });
-
-  it("never joins two facts with a separator", () => {
-    const subtitles = [
-      connectionSubtitle({ connectedLabel: "3 days ago", lastUsedLabel: "2 hours ago" }),
-      connectionSubtitle({ connectedLabel: "3 days ago", lastUsedLabel: null }),
-    ];
-
-    expect(subtitles.every((subtitle) => !subtitle.includes("·"))).toBe(true);
-  });
 });

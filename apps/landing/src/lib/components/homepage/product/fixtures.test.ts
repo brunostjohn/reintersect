@@ -9,8 +9,4 @@ describe("demo reply reactions", () => {
       expect(Object.keys(REACTION_PALETTES)).toContain(reply.reactions[0].emoji);
     }
   });
-
-  it("answers the source post with a heart", () => {
-    expect(SOURCE_REPLIES[0].reactions[0].emoji).toBe("❤️");
-  });
 });

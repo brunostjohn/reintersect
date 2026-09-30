@@ -1,11 +1,10 @@
-import { Duration, Schema } from "effect";
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   ActivityInvalidationSchema,
   ActivityStateSchema,
   orgActivityChannel,
   presenceInstanceMember,
-  TYPING_TTL,
   typingRedisKey,
   viewingRedisKey,
 } from "./realtimeActivity";
@@ -32,10 +31,6 @@ describe("presence keys", () => {
   it("pins the viewing key and the org channel", () => {
     expect(viewingRedisKey("post-1")).toBe("reintersect::presence::post::{post-1}::viewing");
     expect(orgActivityChannel("org-1")).toBe("reintersect::presence::org::{org-1}");
-  });
-
-  it("keeps the typing lifetime at ten seconds", () => {
-    expect(Duration.toMillis(TYPING_TTL)).toBe(10_000);
   });
 
   it("encodes the invalidation payload as a scope key object", () => {

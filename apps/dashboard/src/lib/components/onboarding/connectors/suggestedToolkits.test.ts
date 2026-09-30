@@ -9,33 +9,6 @@ import {
 const slugsOf = (toolkits: readonly SuggestedToolkit[]) => toolkits.map(({ slug }) => slug);
 
 describe("suggestion lists", () => {
-  it("suggests the apps a whole team shares", () => {
-    expect(slugsOf(WORKSPACE_SUGGESTIONS)).toEqual([
-      "notion",
-      "googledrive",
-      "figma",
-      "posthog",
-      "stripe",
-      "vercel",
-    ]);
-  });
-
-  it("puts a joiner's own apps ahead of the shared ones", () => {
-    expect(slugsOf(PERSONAL_SUGGESTIONS)).toEqual([
-      "gmail",
-      "googlecalendar",
-      "notion",
-      "googledrive",
-      "figma",
-      "posthog",
-    ]);
-  });
-
-  it("offers six suggestions in each list", () => {
-    expect(WORKSPACE_SUGGESTIONS).toHaveLength(6);
-    expect(PERSONAL_SUGGESTIONS).toHaveLength(6);
-  });
-
   it("gives every suggestion a display name", () => {
     expect(PERSONAL_SUGGESTIONS.filter(({ name }) => name.trim() === "")).toEqual([]);
   });

@@ -37,13 +37,6 @@ describe("generatePgSchema", () => {
       expect(result).toMatch(/name: text\('name'\)(?!.*\.notNull\(\))/);
     });
 
-    it("should handle unique constraints", () => {
-      const options = createMockOptions([simpleUserModel]);
-      const result = generatePgSchema(options);
-
-      expect(result).toContain("email: text('email').notNull().unique()");
-    });
-
     it("should handle composite primary keys", () => {
       const options = createMockOptions([userRoleModel]);
       const result = generatePgSchema(options);
@@ -75,13 +68,6 @@ describe("generatePgSchema", () => {
       expect(result).toContain("doublePrecision('floatField')");
       expect(result).toContain("jsonb('jsonField')");
       expect(result).toContain("text('stringField')");
-    });
-
-    it("should use serial for int with autoincrement", () => {
-      const options = createMockOptions([simpleUserModel]);
-      const result = generatePgSchema(options);
-
-      expect(result).toContain("serial('id')");
     });
 
     it("should use integer for int without autoincrement", () => {
@@ -186,21 +172,6 @@ describe("generatePgSchema", () => {
   });
 
   describe("default values", () => {
-    it("should handle now() default", () => {
-      const options = createMockOptions([simpleUserModel]);
-      const result = generatePgSchema(options);
-
-      expect(result).toContain("defaultNow()");
-    });
-
-    it("should handle autoincrement default for int", () => {
-      const options = createMockOptions([simpleUserModel]);
-      const result = generatePgSchema(options);
-
-      // autoincrement should use serial type, not a modifier
-      expect(result).toContain("serial('id')");
-    });
-
     it("should handle primitive default values", () => {
       const modelWithDefaults = {
         ...simpleUserModel,

@@ -11,20 +11,15 @@ import {
   cdnPrefixesForStage,
   downloadWidth,
   entityVariantKey,
-  FAVICON_IMAGE_WIDTHS,
   hasRenderedPages,
   IMAGE_VARIANT_FORMATS,
   isRasterImageMimeType,
   isTransformableFile,
   isTransformableMimeType,
-  LADDER_REVISION,
-  LINK_IMAGE_WIDTHS,
   modelInputWidth,
-  PAGE_RENDER_MAX_WIDTH,
   type PlannedVariant,
   planPageVariants,
   planVariants,
-  RENDERED_PAGES_MAX,
   selectVariant,
   stripKnownCdnPrefixes,
   webFaviconKey,
@@ -46,12 +41,6 @@ const faviconPlan = (width: number) =>
   planVariants({ context: "favicon", source: { width, animated: false } });
 
 const CONTENT_HASH = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-
-describe("LADDER_REVISION", () => {
-  it("starts at one", () => {
-    expect(LADDER_REVISION).toBe(1);
-  });
-});
 
 describe("attachmentWidths", () => {
   it("returns the full ladder when the source width is unknown", () => {
@@ -200,11 +189,6 @@ describe("planVariants", () => {
 });
 
 describe("planVariants for links", () => {
-  it("exposes the link and favicon rungs", () => {
-    expect(LINK_IMAGE_WIDTHS).toStrictEqual([320, 768, 1536]);
-    expect(FAVICON_IMAGE_WIDTHS).toStrictEqual([32, 64]);
-  });
-
   it.each([
     [100, ["avif@100", "webp@100", "jpeg@100"]],
     [320, ["avif@320", "webp@320", "jpeg@320"]],
@@ -462,11 +446,6 @@ describe("planPageVariants", () => {
       { width: 320, format: "webp", animated: false, fit: "inside" },
       { width: 1536, format: "jpeg", animated: false, fit: "inside" },
     ]);
-  });
-
-  it("caps rendered pages at twelve and 1536 pixels", () => {
-    expect(RENDERED_PAGES_MAX).toBe(12);
-    expect(PAGE_RENDER_MAX_WIDTH).toBe(1536);
   });
 });
 

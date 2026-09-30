@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Option } from "effect";
 import { looksLikeQuestion, questionText } from "./questionGrammar";
-import { looksLikeQuestion as looksLikeQuestionRule } from "./questionText";
 
 const LONG_REPLY = "how long is the digest window ".repeat(20);
 
@@ -161,22 +160,5 @@ describe("questionText grammar", () => {
 
   it("returns none for a reply that only names people", () => {
     expect(questionText("@Austin Powers @Fabia Becaus")).toStrictEqual(Option.none());
-  });
-});
-
-describe("grammar against the fallback rule", () => {
-  it("reports where the two disagree", () => {
-    const moved = CORPUS.filter(
-      ([, text]) => looksLikeQuestion(text) !== looksLikeQuestionRule(text),
-    );
-
-    for (const [group, text, expected] of moved) {
-      console.info(
-        `[questionGrammar] ${group}: ${JSON.stringify(text)} grammar=${expected} rule=${!expected}`,
-      );
-    }
-
-    console.info(`[questionGrammar] ${moved.length} of ${CORPUS.length} inputs moved`);
-    expect(moved.length).toBeLessThan(CORPUS.length);
   });
 });

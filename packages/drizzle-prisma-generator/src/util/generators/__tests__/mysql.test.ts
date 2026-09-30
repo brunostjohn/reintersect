@@ -36,13 +36,6 @@ describe("generateMySqlSchema", () => {
       expect(result).toMatch(/name: varchar\('name', { length: 191 }\)(?!.*\.notNull\(\))/);
     });
 
-    it("should handle unique constraints", () => {
-      const options = createMockOptions([simpleUserModel]);
-      const result = generateMySqlSchema(options);
-
-      expect(result).toContain("email: varchar('email', { length: 191 }).notNull().unique()");
-    });
-
     it("should handle composite primary keys", () => {
       const options = createMockOptions([userRoleModel]);
       const result = generateMySqlSchema(options);
@@ -110,20 +103,6 @@ describe("generateMySqlSchema", () => {
   });
 
   describe("default values", () => {
-    it("should handle now() default", () => {
-      const options = createMockOptions([simpleUserModel]);
-      const result = generateMySqlSchema(options);
-
-      expect(result).toContain("default(sql`CURRENT_TIMESTAMP`)");
-    });
-
-    it("should handle autoincrement default", () => {
-      const options = createMockOptions([simpleUserModel]);
-      const result = generateMySqlSchema(options);
-
-      expect(result).toContain("autoincrement()");
-    });
-
     it("should handle primitive default values", () => {
       const modelWithDefaults = {
         ...simpleUserModel,

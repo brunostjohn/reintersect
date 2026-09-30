@@ -1,8 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Duration } from "effect";
 import {
-  CALL_LIVE_DO_ITS_MAX,
-  CALL_LIVE_REQUEST_THROTTLE_TTL,
   callListenerLeaseName,
   callLiveAgendaKey,
   callLiveDoItKey,
@@ -56,11 +53,6 @@ describe("call live keys", () => {
       "reintersect::calls::live::{call-1}::doit::request-7",
       "reintersect::calls::live::{call-1}::doits",
     ]);
-  });
-
-  it("throttles requests for two minutes and keeps twenty runs", () => {
-    expect(Duration.toMillis(CALL_LIVE_REQUEST_THROTTLE_TTL)).toBe(120_000);
-    expect(CALL_LIVE_DO_ITS_MAX).toBe(20);
   });
 
   it("names the listener lease per call", () => {

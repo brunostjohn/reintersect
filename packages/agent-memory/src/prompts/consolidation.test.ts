@@ -1,7 +1,6 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
-  CONSOLIDATION_PROMPT_VERSION,
   createMemoryConsolidationPrompt,
   MEMORY_CONSOLIDATION_INSTRUCTIONS,
   MemoryConsolidationVerdictSchema,
@@ -99,9 +98,5 @@ describe("MemoryConsolidationVerdictSchema", () => {
         groups: [{ groupId: "g1", verdict: "split", canonicalText: null, conflict: false }],
       }),
     ).toThrow();
-  });
-
-  it("pins the prompt version", () => {
-    expect(CONSOLIDATION_PROMPT_VERSION).toBe("2026-09-17.1");
   });
 });

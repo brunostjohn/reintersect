@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   getWebSearchCalls,
   getWebSearchCitations,
-  WEB_SEARCH_SOURCE_LIMIT,
 } from "$lib/components/agents/parts/webSearchSources";
 
 const SEARCH = { toolkitSlug: "composio_search", name: "Composio Search" };
@@ -266,9 +265,5 @@ describe("getWebSearchCitations", () => {
         ]),
       ),
     ).toStrictEqual([]);
-  });
-
-  it("caps the visible pills at three", () => {
-    expect(WEB_SEARCH_SOURCE_LIMIT).toBe(3);
   });
 });

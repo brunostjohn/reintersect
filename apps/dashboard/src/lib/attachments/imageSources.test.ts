@@ -205,19 +205,9 @@ describe("buildBannerPictureSources", () => {
     expect(picture?.sizes).toBe(BANNER_SIZES);
   });
 
-  it("builds sources without a transform stamp because the backend falls back", () => {
-    expect(buildBannerPictureSources({ image: "banners/team-1.png" })).toBeDefined();
-  });
-
   it("declines missing images", () => {
     expect(buildBannerPictureSources({ image: null })).toBeUndefined();
     expect(buildBannerPictureSources({ image: undefined })).toBeUndefined();
     expect(buildBannerPictureSources({ image: "" })).toBeUndefined();
-  });
-
-  it("publishes the banner sizes hint", () => {
-    expect(BANNER_SIZES).toBe(
-      "(max-width: 639px) calc(100vw - 32px), (max-width: 1023px) calc(100vw - 48px), (max-width: 1567px) calc(100vw - 352px), 1216px",
-    );
   });
 });

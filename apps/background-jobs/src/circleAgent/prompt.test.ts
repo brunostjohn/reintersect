@@ -6,7 +6,7 @@ import { Effect, Option, Ref } from "effect";
 import { Audience } from "#ai/tools/audience";
 import { EMPTY_AGENT_TURN_MEMORY_RECORD } from "#ai/tools/conversationContext";
 import { CircleAgentHandoff } from "./contextTypes";
-import { CIRCLE_AGENT_PROMPT_VERSION, circleAgentInstructions, circleAgentMessage } from "./prompt";
+import { circleAgentInstructions, circleAgentMessage } from "./prompt";
 import { CIRCLE_AGENT_MATERIAL_TAGS } from "./promptSections";
 
 const ALL_ON: CircleAgentInstructionsOptions = {
@@ -123,10 +123,6 @@ const expectHouseRules = (text: string) => {
 };
 
 describe("circleAgentInstructions", () => {
-  it("is prompt version 4, which merged calls into the voice and emoji prompt", () => {
-    expect(CIRCLE_AGENT_PROMPT_VERSION).toBe("4");
-  });
-
   it("says a call's agreements are not a Decision and StartDecision records one when asked", () => {
     const instructions = circleAgentInstructions(ALL_ON);
 

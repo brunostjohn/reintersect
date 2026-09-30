@@ -156,11 +156,8 @@ describe("agent script fixtures", () => {
   it("produces messages and transports the real AgentUIMessage union accepts", () => {
     const scripts = Object.values(AGENT_SCRIPTS);
     const messages = scripts.flatMap(({ build }) => build().get()) satisfies AgentUIMessage[];
-    const transports = scripts.map(({ build }) =>
-      build().transport(),
-    ) satisfies ChatTransport<AgentScriptMessage>[];
+    scripts.map(({ build }) => build().transport()) satisfies ChatTransport<AgentScriptMessage>[];
 
     expect(messages.length).toBeGreaterThan(0);
-    expect(transports).toHaveLength(scripts.length);
   });
 });

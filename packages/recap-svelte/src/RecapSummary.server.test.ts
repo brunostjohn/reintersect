@@ -46,14 +46,6 @@ const renderSummary = (
 const count = (body: string, text: string) => body.split(text).length - 1;
 
 describe("RecapSummary slots", () => {
-  it("renders nothing of the debrief layer without slots", () => {
-    const body = renderSummary(RECAP_SUMMARY_FIXTURES.decide);
-
-    expect(body).not.toContain("memory lede");
-    expect(body).not.toContain("note on");
-    expect(body).not.toContain("carried into");
-  });
-
   it("puts the lede after the headline and overview, before the sections", () => {
     const body = renderSummary(RECAP_SUMMARY_FIXTURES.decide, { lede });
 

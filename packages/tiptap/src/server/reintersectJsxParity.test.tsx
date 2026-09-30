@@ -294,9 +294,6 @@ describe("Reintersect JSX server schema parity", () => {
     );
     const mimeTypes = Object.keys(mimeDatabase).toSorted();
 
-    expect(codeBlockLanguages).toHaveLength(106);
-    expect(emojiNames).toHaveLength(1949);
-    expect(mimeTypes).toHaveLength(2522);
     expect(Object.isFrozen(ReintersectCodeBlockLanguages)).toBe(true);
     expect(Object.isFrozen(ReintersectEmojiNames)).toBe(true);
     expect(Object.isFrozen(ReintersectEmojiCharacters)).toBe(true);

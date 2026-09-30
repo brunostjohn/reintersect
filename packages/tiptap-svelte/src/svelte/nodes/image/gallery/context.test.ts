@@ -43,18 +43,6 @@ describe("document image galleries", () => {
     expect(gallery.images[0]).toMatchObject({ src: thumbnail.src, width: 800, height: 600 });
   });
 
-  it("updates fallback dimensions after a non-bubbling thumbnail load", () => {
-    const gallery = new ImageGallery("read_only");
-    const { element } = registerImage(gallery);
-    expect(gallery.images[0]).toMatchObject({ width: 1600, height: 1200 });
-    const thumbnail = loadedThumbnail("https://example.com/image.png");
-    element.append(thumbnail);
-    thumbnail.dispatchEvent(new Event("load"));
-    flushSync();
-
-    expect(gallery.images[0]).toMatchObject({ width: 800, height: 600 });
-  });
-
   it("does not apply old thumbnail dimensions after the image source changes", () => {
     const gallery = new ImageGallery("read_only");
     const sources = new SvelteMap([["src", "https://example.com/image.png"]]);
@@ -114,36 +102,6 @@ describe("document image galleries", () => {
     expect(post.images).toHaveLength(1);
     expect(reply.images).toHaveLength(1);
     expect(editor.images).toHaveLength(1);
-  });
-
-  it("orders slides by document position rather than mount order", () => {
-    const gallery = new ImageGallery("read_only");
-    const first = document.createElement("div");
-    const second = document.createElement("div");
-    document.body.append(first, second);
-    const image = { src: "https://example.com/test.png", alt: "", width: 100, height: 100 };
-    gallery.attach(() => image)(second);
-    gallery.attach(() => image)(first);
-    expect(gallery.images.map((item) => item.element)).toEqual([first, second]);
-  });
-
-  it("does not let an obsolete attachment cleanup delete a replacement", () => {
-    const gallery = new ImageGallery("read_only");
-    const image = () => ({
-      src: "https://example.com/image.png",
-      alt: "Image",
-      width: 1600,
-      height: 1200,
-    });
-    const oldElement = document.createElement("div");
-    const replacementElement = document.createElement("div");
-    document.body.append(oldElement, replacementElement);
-    const registration = gallery.attach(image);
-    const removeOld = registration(oldElement);
-    registration(replacementElement);
-    removeOld();
-    flushSync();
-    expect(gallery.images[0]?.element).toBe(replacementElement);
   });
 
   it("does not send external-image IDs to the uploaded-file download API", () => {

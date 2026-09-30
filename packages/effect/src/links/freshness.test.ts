@@ -1,12 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Duration } from "effect";
-import {
-  WEB_FAVICON_STALE_AFTER,
-  WEB_PAGE_MAX_ATTEMPTS,
-  WEB_PAGE_RETRY_FAILED_AFTER,
-  WEB_PAGE_STALE_AFTER,
-  webPageFreshness,
-} from "#links/freshness";
+import { WEB_PAGE_MAX_ATTEMPTS, webPageFreshness } from "#links/freshness";
 
 const NOW = new Date(Date.UTC(2026, 8, 15, 12, 0, 0));
 
@@ -83,13 +76,5 @@ describe("webPageFreshness", () => {
     expect(
       webPageFreshness({ status: "Failed", failure: null, fetchedAt: null, attempts: 1 }, NOW),
     ).toBe("retryable");
-  });
-
-  it("keeps the configured windows", () => {
-    expect(Duration.toMillis(WEB_PAGE_STALE_AFTER)).toBe(Duration.toMillis(Duration.days(7)));
-    expect(Duration.toMillis(WEB_PAGE_RETRY_FAILED_AFTER)).toBe(
-      Duration.toMillis(Duration.hours(1)),
-    );
-    expect(Duration.toMillis(WEB_FAVICON_STALE_AFTER)).toBe(Duration.toMillis(Duration.days(30)));
   });
 });

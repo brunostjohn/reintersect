@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   entityCharacterFold,
-  MAX_ENTITIES_PER_MEMORY,
-  MAX_RELATIONS_PER_MEMORY,
   MEMORY_ENTITY_NAME_MAX_CHARS,
   MEMORY_RELATION_NAME_MAX_CHARS,
   normalizeEntityName,
@@ -10,13 +8,6 @@ import {
 } from "./entity";
 
 const NON_LATIN_NAMES = ["田中太郎", "Пётр Иванов", "Ελένη", "מרים", "شركة"];
-
-describe("memory entity limits", () => {
-  it("caps entities and relations per memory", () => {
-    expect(MAX_ENTITIES_PER_MEMORY).toBe(6);
-    expect(MAX_RELATIONS_PER_MEMORY).toBe(3);
-  });
-});
 
 describe("normalizeEntityName", () => {
   it("strips diacritics through NFKD and lowercases", () => {

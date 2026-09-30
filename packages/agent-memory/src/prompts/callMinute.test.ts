@@ -5,7 +5,6 @@ import {
   CALL_MINUTE_HEADLINE_MAX_CHARS,
   CALL_MINUTE_INSTRUCTIONS,
   CALL_MINUTE_ITEM_TEXT_MAX_CHARS,
-  CALL_MINUTE_PROMPT_VERSION,
   CALL_MINUTE_TOPICS_MAX,
 } from "./callMinute";
 
@@ -135,7 +134,6 @@ describe("CALL_MINUTE_INSTRUCTIONS", () => {
   });
 
   it("names the limits from the exported constants", () => {
-    expect(CALL_MINUTE_PROMPT_VERSION).toBe("2026-09-30.1");
     expect(CALL_MINUTE_INSTRUCTIONS).toContain(
       `at most ${CALL_MINUTE_HEADLINE_MAX_CHARS} characters that starts in lower case`,
     );

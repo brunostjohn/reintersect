@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Duration } from "effect";
 import { MuxError } from "./errors";
-import { isRetryableMuxError, MUX_PLAYBACK_TOKEN_TTL, newAssetSettings } from "./settings";
+import { isRetryableMuxError, newAssetSettings } from "./settings";
 
 describe("newAssetSettings", () => {
   it("requests signed basic-quality assets with generated subtitles and a highest rendition", () => {
@@ -26,11 +25,5 @@ describe("isRetryableMuxError", () => {
     expect(isRetryableMuxError(error(true))).toBe(true);
     expect(isRetryableMuxError(error(false))).toBe(false);
     expect(isRetryableMuxError(new Error("boom"))).toBe(false);
-  });
-});
-
-describe("MUX_PLAYBACK_TOKEN_TTL", () => {
-  it("lasts twelve hours", () => {
-    expect(Duration.toHours(MUX_PLAYBACK_TOKEN_TTL)).toBe(12);
   });
 });

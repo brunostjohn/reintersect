@@ -218,7 +218,6 @@ test("a page failure preserves the old run and allows retry", async () => {
   await settle();
 
   expect(mounted.navigation.failed).toBe(true);
-  expect(mounted.navigation.failed).toBe(true);
   expect(mounted.run.rows).toEqual([row("a"), row("b")]);
   mounted.dispose();
 });

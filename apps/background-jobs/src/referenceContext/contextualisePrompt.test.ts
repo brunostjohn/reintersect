@@ -2,7 +2,6 @@ import { describe, expect, it } from "@effect/vitest";
 import { Either, Schema } from "effect";
 import {
   createReferenceContextPrompt,
-  REFERENCE_CONTEXT_PROMPT_VERSION,
   ReferenceContextOutputSchema,
 } from "#referenceContext/contextualisePrompt";
 
@@ -31,7 +30,6 @@ const INPUT = {
 
 describe("createReferenceContextPrompt", () => {
   it("renders the approved prompt", () => {
-    expect(REFERENCE_CONTEXT_PROMPT_VERSION).toBe("2026-09-24.1");
     expect(createReferenceContextPrompt(INPUT)).toMatchSnapshot();
   });
 

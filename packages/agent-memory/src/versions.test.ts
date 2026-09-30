@@ -16,12 +16,4 @@ describe("memory pipeline version", () => {
   it("changes when any persisted stage contract changes", () => {
     expect(MEMORY_PIPELINE_VERSION).toBe(`${EXTRACTION_PROMPT_VERSION}:${PROFILE_PROMPT_VERSION}`);
   });
-
-  it("pins the atomic extraction contract", () => {
-    expect(EXTRACTION_PROMPT_VERSION).toBe("2026-09-29.1");
-  });
-
-  it("pins the profile contract that carries facts about other people", () => {
-    expect(PROFILE_PROMPT_VERSION).toBe("2026-09-16.1");
-  });
 });
