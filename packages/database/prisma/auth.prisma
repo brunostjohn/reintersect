@@ -177,6 +177,7 @@ model Member {
   deactivated                                   Boolean                                   @default(false)
   agentInitiationsEnabled                       Boolean                                   @default(true)
   setupChecklistDismissedAt                     DateTime?
+  setupChecklistCompletedAt                     DateTime?
   setupSkippedItems                             String[]                                  @default([])
   createdAt                                     DateTime                                  @default(now())
   updatedAt                                     DateTime                                  @updatedAt

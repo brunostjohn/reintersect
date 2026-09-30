@@ -1,16 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
+import { createId } from "@paralleldrive/cuid2";
 import {
   BRUNO_MEMBER_ID,
   BRUNO_USER_ID,
   FABIA_MEMBER_ID,
   PrismaService,
   REINTERSECT_ORG_ID,
+  testPostId,
 } from "@reintersect/database";
 import { Effect, Equal, Exit, Option } from "effect";
 import { NoSuchElementException } from "effect/Cause";
-import { BRUNO_CTX, createAllDbsLayer, runMutator } from "#__test__/index";
+import { BRUNO_CTX, createAllDbsLayer, runMutator, validParagraphContent } from "#__test__/index";
 import { InvalidArgumentException } from "#effect/errors";
-import { memberClientMutators, type SetupItemSlug } from "#mutations/index";
+import { memberClientMutators, SETUP_ITEM_SLUGS, type SetupItemSlug } from "#mutations/index";
 
 const DISMISSED_AT = 1_753_996_800_000;
 
@@ -368,6 +370,252 @@ describe("[zero.client] member.dismissSetupChecklist", () => {
           .pipe(Effect.andThen(Option.fromNullable));
 
         expect(untouchedMember.setupChecklistDismissedAt).toBeNull();
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+});
+
+describe("[zero.client] member.completeSetupChecklist", () => {
+  for (const proof of ["post", "reply"] as const) {
+    it.effect(
+      `rejects missing conversation evidence, then completes after a ${proof} is saved`,
+      Effect.fn(
+        function* () {
+          const db = yield* PrismaService;
+
+          const skippedItems = SETUP_ITEM_SLUGS.filter((slug) => slug !== "first-post");
+          yield* db.member.update({
+            where: { id: BRUNO_MEMBER_ID },
+            data: { setupSkippedItems: skippedItems },
+          });
+          yield* db.teamMessageBoardPost.updateMany({
+            where: { authorId: BRUNO_MEMBER_ID },
+            data: { seeded: true },
+          });
+          yield* db.teamMessageBoardPostComment.updateMany({
+            where: { authorId: BRUNO_MEMBER_ID },
+            data: { authorId: FABIA_MEMBER_ID },
+          });
+
+          const rejected = yield* runMutator(memberClientMutators.completeSetupChecklist, {
+            args: { completedAt: DISMISSED_AT, skippedItems },
+            ctx: BRUNO_CTX,
+          }).pipe(Effect.exit);
+
+          expect(
+            Equal.equals(
+              rejected,
+              Exit.fail(
+                new InvalidArgumentException({
+                  argumentName: "completedAt",
+                  message: "A published post or reply is required to complete setup",
+                }),
+              ),
+            ),
+          ).toBe(true);
+          expect(
+            yield* db.member.count({ where: { setupChecklistCompletedAt: { not: null } } }),
+          ).toBe(0);
+
+          if (proof === "post") {
+            yield* db.teamMessageBoardPost.update({
+              where: { id: testPostId(0) },
+              data: { authorId: BRUNO_MEMBER_ID, seeded: false },
+            });
+          } else {
+            yield* db.teamMessageBoardPostComment.create({
+              data: {
+                postId: testPostId(0),
+                authorId: BRUNO_MEMBER_ID,
+                content: validParagraphContent,
+              },
+            });
+          }
+          yield* runMutator(memberClientMutators.completeSetupChecklist, {
+            args: { completedAt: DISMISSED_AT, skippedItems },
+            ctx: BRUNO_CTX,
+          });
+
+          expect(
+            yield* db.member.findUnique({
+              where: { id: BRUNO_MEMBER_ID },
+              select: { setupChecklistCompletedAt: true },
+            }),
+          ).toEqual({ setupChecklistCompletedAt: new Date(DISMISSED_AT) });
+        },
+        Effect.provide(createAllDbsLayer({ seed: true })),
+      ),
+    );
+  }
+
+  it.effect(
+    "requires a saved decision unless the decision item is skipped",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        const skippedItems = SETUP_ITEM_SLUGS.filter((slug) => slug !== "decision");
+        yield* db.member.update({
+          where: { id: BRUNO_MEMBER_ID },
+          data: { setupSkippedItems: skippedItems },
+        });
+        yield* db.teamMessageBoardPostDecision.updateMany({
+          where: { resolvedById: BRUNO_MEMBER_ID },
+          data: { resolvedById: FABIA_MEMBER_ID },
+        });
+        const rejected = yield* runMutator(memberClientMutators.completeSetupChecklist, {
+          args: { completedAt: DISMISSED_AT, skippedItems },
+          ctx: BRUNO_CTX,
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            rejected,
+            Exit.fail(
+              new InvalidArgumentException({
+                argumentName: "completedAt",
+                message: "A published decision is required to complete setup",
+              }),
+            ),
+          ),
+        ).toBe(true);
+        expect(
+          yield* db.member.count({ where: { setupChecklistCompletedAt: { not: null } } }),
+        ).toBe(0);
+
+        const runId = createId();
+        const decisionId = createId();
+        yield* db.teamMessageBoardPostDecisionRun.create({
+          data: {
+            id: runId,
+            postId: testPostId(0),
+            resultDecisionId: decisionId,
+            status: "published",
+          },
+        });
+        yield* db.teamMessageBoardPostDecision.create({
+          data: {
+            id: decisionId,
+            postId: testPostId(0),
+            sourceRunId: runId,
+            titleText: "Setup decision",
+            document: validParagraphContent,
+            summaryText: "Setup decision",
+            resolvedById: BRUNO_MEMBER_ID,
+          },
+        });
+        yield* runMutator(memberClientMutators.completeSetupChecklist, {
+          args: { completedAt: DISMISSED_AT, skippedItems },
+          ctx: BRUNO_CTX,
+        });
+
+        expect(
+          yield* db.member.findUnique({
+            where: { id: BRUNO_MEMBER_ID },
+            select: { setupChecklistCompletedAt: true },
+          }),
+        ).toEqual({ setupChecklistCompletedAt: new Date(DISMISSED_AT) });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "records completion once and preserves it through manual dismissal and restoration",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* db.member.update({
+          where: { id: BRUNO_MEMBER_ID },
+          data: { setupSkippedItems: [...SETUP_ITEM_SLUGS] },
+        });
+        yield* runMutator(memberClientMutators.completeSetupChecklist, {
+          args: { completedAt: DISMISSED_AT, skippedItems: SETUP_ITEM_SLUGS },
+          ctx: BRUNO_CTX,
+        });
+        yield* runMutator(memberClientMutators.completeSetupChecklist, {
+          args: { completedAt: DISMISSED_AT + 1, skippedItems: SETUP_ITEM_SLUGS },
+          ctx: BRUNO_CTX,
+        });
+        yield* runMutator(memberClientMutators.dismissSetupChecklist, {
+          args: { dismissedAt: DISMISSED_AT + 2 },
+          ctx: BRUNO_CTX,
+        });
+        yield* runMutator(memberClientMutators.restoreSetupChecklist, { args: {}, ctx: BRUNO_CTX });
+
+        expect(
+          yield* db.member.findUnique({
+            where: { id: BRUNO_MEMBER_ID },
+            select: {
+              setupChecklistCompletedAt: true,
+              setupChecklistDismissedAt: true,
+              setupSkippedItems: true,
+            },
+          }),
+        ).toEqual({
+          setupChecklistCompletedAt: new Date(DISMISSED_AT),
+          setupChecklistDismissedAt: null,
+          setupSkippedItems: [...SETUP_ITEM_SLUGS],
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "keeps a manual dismissal separate from completion",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* runMutator(memberClientMutators.dismissSetupChecklist, {
+          args: { dismissedAt: DISMISSED_AT },
+          ctx: BRUNO_CTX,
+        });
+        yield* runMutator(memberClientMutators.completeSetupChecklist, {
+          args: { completedAt: DISMISSED_AT + 1, skippedItems: SETUP_ITEM_SLUGS },
+          ctx: BRUNO_CTX,
+        });
+
+        expect(
+          yield* db.member.findUnique({
+            where: { id: BRUNO_MEMBER_ID },
+            select: { setupChecklistCompletedAt: true, setupChecklistDismissedAt: true },
+          }),
+        ).toEqual({
+          setupChecklistCompletedAt: null,
+          setupChecklistDismissedAt: new Date(DISMISSED_AT),
+        });
+      },
+      Effect.provide(createAllDbsLayer({ seed: true })),
+    ),
+  );
+
+  it.effect(
+    "rejects another member or workspace without recording completion",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+
+        yield* Effect.forEach(
+          [
+            { ...BRUNO_CTX, memberId: FABIA_MEMBER_ID },
+            { ...BRUNO_CTX, orgId: "other-workspace" },
+          ],
+          Effect.fnUntraced(function* (ctx) {
+            const result = yield* runMutator(memberClientMutators.completeSetupChecklist, {
+              args: { completedAt: DISMISSED_AT, skippedItems: SETUP_ITEM_SLUGS },
+              ctx,
+            }).pipe(Effect.exit);
+
+            expect(result).toStrictEqual(Exit.fail(new NoSuchElementException()));
+          }),
+        );
+        expect(
+          yield* db.member.count({ where: { setupChecklistCompletedAt: { not: null } } }),
+        ).toBe(0);
       },
       Effect.provide(createAllDbsLayer({ seed: true })),
     ),

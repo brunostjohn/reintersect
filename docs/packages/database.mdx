@@ -13,6 +13,15 @@ the legacy `subscribed` and `receiveNotifications` columns remain physically pre
 migration removes the columns after the code cleanup has been deployed to every reader and writer.
 See [circle membership defaults](/architecture/notifications#circle-membership-defaults).
 
+`Member.setupChecklistCompletedAt` is a nullable terminal completion timestamp, added by
+`20261010120000_setup_checklist_completion`. The dashboard records it only after every setup item
+is done, including items the member intentionally skipped. Server completion uses a member row
+lock, verifies persisted skips and unskipped post/reply and decision evidence, and clamps the client
+timestamp to server time. `setupChecklistDismissedAt` remains a reversible
+visibility preference. Restoring a dismissed
+checklist clears dismissal but never clears completion. Existing members receive no completion
+backfill, so their setup status is evaluated from live item probes until it completes.
+
 ## Export surface
 
 Package exports include:

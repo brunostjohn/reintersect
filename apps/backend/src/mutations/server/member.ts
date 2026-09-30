@@ -5,7 +5,9 @@ import { defer } from "@reintersect/effect/utils";
 import { builder } from "@reintersect/zero";
 import {
   CircleAgentModelArgsSchema,
+  lockMemberRow,
   memberClientMutators,
+  SetupItemSlugSchema,
   TimeZoneSchema,
 } from "@reintersect/zero/mutations";
 import { Clock, Effect, Option, Schema } from "effect";
@@ -138,6 +140,31 @@ export const memberServerMutators = {
         args: { dismissedAt: Math.min(dismissedAt, now) },
         ctx,
       });
+    }),
+  ),
+  completeSetupChecklist: defineServerEffectMutator(
+    Schema.Struct({ completedAt: Schema.Int, skippedItems: Schema.Array(SetupItemSlugSchema) }),
+    Effect.fn("member.completeSetupChecklist.server")(function* ({
+      args: { completedAt, skippedItems },
+      ctx,
+    }) {
+      const analytics = yield* AnalyticsService;
+      const now = yield* Clock.currentTimeMillis;
+
+      yield* lockMemberRow(ctx.memberId);
+      const completed = yield* memberClientMutators.completeSetupChecklist.effect({
+        args: { completedAt: Math.min(completedAt, now), skippedItems },
+        ctx,
+      });
+      if (completed === undefined) return;
+
+      yield* defer(
+        analytics.sessionFromCtx(ctx).capture("setup_checklist_completed", {
+          flow: completed.role === "owner" ? "owner" : "joiner",
+          skipped_items: completed.setupSkippedItems.length,
+          $insert_id: `setup_checklist_completed:${ctx.memberId}`,
+        }),
+      );
     }),
   ),
 };

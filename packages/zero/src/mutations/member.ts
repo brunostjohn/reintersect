@@ -6,6 +6,9 @@ import { builder } from "#builder";
 import { defineEffectMutator } from "#effect/client";
 import { InvalidArgumentException } from "#effect/errors";
 import { CircleAgentModelArgsSchema } from "#mutations/org";
+import { decisionQueries } from "#queries/decisions";
+import { postQueries } from "#queries/posts";
+import { repliesQueries } from "#queries/replies";
 
 export const SETUP_ITEM_SLUGS = [
   "plan",
@@ -167,6 +170,54 @@ export const memberClientMutators = {
         id: ctx.memberId,
         setupChecklistDismissedAt: dismissedAt,
       });
+    }),
+  ),
+  completeSetupChecklist: defineEffectMutator(
+    Schema.Struct({ completedAt: Schema.Int, skippedItems: Schema.Array(SetupItemSlugSchema) }),
+    Effect.fn("member.completeSetupChecklist.client")(function* ({
+      args: { completedAt, skippedItems },
+      ctx,
+    }) {
+      const tx = yield* TransactionService;
+
+      const member = yield* requireSelfMember(ctx);
+      if (member.setupChecklistCompletedAt != null || member.setupChecklistDismissedAt != null)
+        return;
+
+      if (!Array.every(skippedItems, (slug) => Array.contains(member.setupSkippedItems, slug))) {
+        return yield* new InvalidArgumentException({
+          argumentName: "skippedItems",
+          message: "Setup checklist skips must be saved before completion",
+        });
+      }
+      if (!Array.contains(member.setupSkippedItems, "first-post")) {
+        const posts = yield* tx.run(postQueries.authoredByMe.fn({ args: { limit: 1 }, ctx }));
+        const replies = yield* tx.run(repliesQueries.authoredByMe.fn({ args: { limit: 1 }, ctx }));
+        if (posts.length === 0 && replies.length === 0) {
+          return yield* new InvalidArgumentException({
+            argumentName: "completedAt",
+            message: "A published post or reply is required to complete setup",
+          });
+        }
+      }
+      if (!Array.contains(member.setupSkippedItems, "decision")) {
+        const decisions = yield* tx.run(
+          decisionQueries.resolvedByMe.fn({ args: { limit: 1 }, ctx }),
+        );
+        if (decisions.length === 0) {
+          return yield* new InvalidArgumentException({
+            argumentName: "completedAt",
+            message: "A published decision is required to complete setup",
+          });
+        }
+      }
+
+      yield* tx.mutate.member.update({
+        id: ctx.memberId,
+        setupChecklistCompletedAt: completedAt,
+      });
+
+      return member;
     }),
   ),
   restoreSetupChecklist: defineEffectMutator(

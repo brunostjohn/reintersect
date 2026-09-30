@@ -9,7 +9,9 @@ import {
   REINTERSECT_ORG_ID,
 } from "@reintersect/database";
 import { PosthogTest } from "@reintersect/effect/test";
-import { Effect, Exit } from "effect";
+import { InvalidArgumentException } from "@reintersect/zero/effect/errors";
+import { SETUP_ITEM_SLUGS } from "@reintersect/zero/mutations";
+import { Effect, Equal, Exit } from "effect";
 import { createServerTestLayer, MockConfigProvider, runMutator } from "#__test__/index";
 import { memberServerMutators } from "#mutations/server/member";
 import { seedCall } from "#routes/calls/callTestFixtures";
@@ -184,6 +186,190 @@ describe("[zero.server] member.dismissSetupChecklist", () => {
 
         expect(member?.setupChecklistDismissedAt?.getTime()).toBeGreaterThanOrEqual(beforeMutation);
         expect(member?.setupChecklistDismissedAt?.getTime()).toBeLessThanOrEqual(Date.now());
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+});
+
+describe("[zero.server] member.completeSetupChecklist", () => {
+  it.effect(
+    "rejects an uncommitted skip and captures completion only after every claimed skip is saved",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const ctx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+        yield* db.member.update({
+          where: { id: BRUNO_MEMBER_ID },
+          data: { setupSkippedItems: SETUP_ITEM_SLUGS.filter((slug) => slug !== "connectors") },
+        });
+        const rejected = yield* runMutator(memberServerMutators.completeSetupChecklist, {
+          args: { completedAt: PAST_DISMISSED_AT, skippedItems: SETUP_ITEM_SLUGS },
+          ctx,
+        }).pipe(Effect.exit);
+
+        expect(
+          Equal.equals(
+            rejected,
+            Exit.fail(
+              new InvalidArgumentException({
+                argumentName: "skippedItems",
+                message: "Setup checklist skips must be saved before completion",
+              }),
+            ),
+          ),
+        ).toBe(true);
+        expect(
+          yield* db.member.count({ where: { setupChecklistCompletedAt: { not: null } } }),
+        ).toBe(0);
+        expect(yield* posthog.getCapturedEvents).toEqual([]);
+
+        yield* db.member.update({
+          where: { id: BRUNO_MEMBER_ID },
+          data: { setupSkippedItems: [...SETUP_ITEM_SLUGS] },
+        });
+        yield* runMutator(memberServerMutators.completeSetupChecklist, {
+          args: { completedAt: PAST_DISMISSED_AT, skippedItems: SETUP_ITEM_SLUGS },
+          ctx,
+        });
+
+        expect(
+          yield* db.member.findUnique({
+            where: { id: BRUNO_MEMBER_ID },
+            select: { setupChecklistCompletedAt: true },
+          }),
+        ).toEqual({ setupChecklistCompletedAt: new Date(PAST_DISMISSED_AT) });
+        expect((yield* posthog.getCapturedEvents).map(({ event }) => event)).toEqual([
+          "setup_checklist_completed",
+        ]);
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "clamps a future completion to the server clock and preserves it when analytics fails",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        yield* db.member.update({
+          where: { id: BRUNO_MEMBER_ID },
+          data: { setupSkippedItems: [...SETUP_ITEM_SLUGS] },
+        });
+        yield* posthog.failCaptures;
+
+        const beforeMutation = Date.now();
+
+        yield* runMutator(memberServerMutators.completeSetupChecklist, {
+          args: { completedAt: beforeMutation + ONE_DAY_MS, skippedItems: SETUP_ITEM_SLUGS },
+          ctx: {
+            memberId: BRUNO_MEMBER_ID,
+            orgId: REINTERSECT_ORG_ID,
+            userId: BRUNO_USER_ID,
+          },
+        });
+
+        const member = yield* db.member.findUnique({
+          where: { id: BRUNO_MEMBER_ID },
+          select: { setupChecklistCompletedAt: true },
+        });
+
+        expect(member?.setupChecklistCompletedAt?.getTime()).toBeGreaterThanOrEqual(beforeMutation);
+        expect(member?.setupChecklistCompletedAt?.getTime()).toBeLessThanOrEqual(Date.now());
+        expect((yield* posthog.getCaptureAttempts).map(({ event }) => event)).toEqual([
+          "setup_checklist_completed",
+        ]);
+        expect(yield* posthog.getCapturedEvents).toEqual([]);
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "records completion and captures it once after commit",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const ctx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+        yield* db.member.update({
+          where: { id: BRUNO_MEMBER_ID },
+          data: { setupSkippedItems: [...SETUP_ITEM_SLUGS] },
+        });
+        yield* runMutator(memberServerMutators.completeSetupChecklist, {
+          args: { completedAt: PAST_DISMISSED_AT, skippedItems: SETUP_ITEM_SLUGS },
+          ctx,
+        });
+        yield* runMutator(memberServerMutators.completeSetupChecklist, {
+          args: { completedAt: PAST_DISMISSED_AT + 1, skippedItems: SETUP_ITEM_SLUGS },
+          ctx,
+        });
+
+        expect(
+          yield* db.member.findUnique({
+            where: { id: BRUNO_MEMBER_ID },
+            select: { setupChecklistCompletedAt: true, setupChecklistDismissedAt: true },
+          }),
+        ).toEqual({
+          setupChecklistCompletedAt: new Date(PAST_DISMISSED_AT),
+          setupChecklistDismissedAt: null,
+        });
+        const captures = yield* posthog.getCapturedEvents;
+
+        expect(captures.map(({ event }) => event)).toEqual(["setup_checklist_completed"]);
+        expect(captures[0]?.properties).toMatchObject({
+          flow: "owner",
+          skipped_items: SETUP_ITEM_SLUGS.length,
+          member_id: BRUNO_MEMBER_ID,
+          workspace_id: REINTERSECT_ORG_ID,
+          $insert_id: `setup_checklist_completed:${BRUNO_MEMBER_ID}`,
+        });
+      },
+      Effect.withConfigProvider(MockConfigProvider),
+      Effect.provide(createServerTestLayer({ seed: true })),
+    ),
+    { timeout: 30_000 },
+  );
+
+  it.effect(
+    "does not capture completion after an unauthorized attempt or manual dismissal",
+    Effect.fn(
+      function* () {
+        const db = yield* PrismaService;
+        const posthog = yield* PosthogTest;
+
+        const ctx = { memberId: BRUNO_MEMBER_ID, orgId: REINTERSECT_ORG_ID, userId: BRUNO_USER_ID };
+        const denied = yield* runMutator(memberServerMutators.completeSetupChecklist, {
+          args: { completedAt: PAST_DISMISSED_AT, skippedItems: SETUP_ITEM_SLUGS },
+          ctx: { ...ctx, memberId: FABIA_MEMBER_ID },
+        }).pipe(Effect.exit);
+
+        expect(Exit.isFailure(denied)).toBe(true);
+
+        yield* runMutator(memberServerMutators.dismissSetupChecklist, {
+          args: { dismissedAt: PAST_DISMISSED_AT },
+          ctx,
+        });
+        yield* runMutator(memberServerMutators.completeSetupChecklist, {
+          args: { completedAt: PAST_DISMISSED_AT, skippedItems: SETUP_ITEM_SLUGS },
+          ctx,
+        });
+
+        expect(
+          yield* db.member.count({ where: { setupChecklistCompletedAt: { not: null } } }),
+        ).toBe(0);
+        expect(yield* posthog.getCapturedEvents).toEqual([]);
       },
       Effect.withConfigProvider(MockConfigProvider),
       Effect.provide(createServerTestLayer({ seed: true })),

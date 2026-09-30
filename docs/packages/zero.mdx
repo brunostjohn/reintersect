@@ -19,7 +19,7 @@ action aliases and nullable-preference resolver exports have been removed.
 | --- | --- |
 | `@reintersect/zero` | `schema`, `builder`, `permissions`, `mutators` (client), `queries`, shared post-reply page query helpers, types `Schema`, `Mutators`, `ClientMutatorsUntouched`, `SessionContext` |
 | `@reintersect/zero/helpers` | ZQL helper combinators (`hasAccess`, `isMember`, `bySlug`, pagination helpers, ...) |
-| `@reintersect/zero/mutations` | `clientMutators`, individual client mutator groups (`postClientMutators`, ...), and the locked entity lookups needed by backend server mutators before snapshotting related rows. Low-level row locks and mutation `*.utils` modules are internal-only. Also re-exports the root `Schema` / `SessionContext` types |
+| `@reintersect/zero/mutations` | `clientMutators`, individual client mutator groups (`postClientMutators`, ...), the locked entity lookups and `lockMemberRow` used by backend server mutators. Other low-level row locks and mutation `*.utils` modules are internal-only. Also re-exports the root `Schema` / `SessionContext` types |
 | `@reintersect/zero/server` | Server-only helpers: `ServerZero` (`runMutator` and `runServerMutator` over a `zeroDrizzle` transaction), the `ServerZeroDatabase` tag with `makeServerZeroDatabase` and `ServerZeroDatabaseLive` (see [Server transactions](#server-transactions)), `acquireGenerationLock` and `GENERATION_LOCK_RETRY_SCHEDULE`, `withScheduleRollback`, and `failUnscheduledDecisionRun`. Shared by backend server mutators and the worker. |
 | `@reintersect/zero/effect/client` | `defineEffectMutator` and client mutator types |
 | `@reintersect/zero/effect/query` | `defineQuery` |
@@ -44,9 +44,7 @@ The `./test` and `./mutations` entrypoints re-export those two types so they act
 | Path | Contents |
 | --- | --- |
 | `src/schema.ts`, `src/builder.ts` | Schema wrapper (legacy flags off) and `createBuilder` instance over `@reintersect/database/zero` |
-| `src/queries/` | `defineQueries` registry (`appStreams`, `callRecap`, `calls`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `files`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `replies`, `searches`) |
-| `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, and the agent message queue |
-| `src/queries/` | `defineQueries` registry (`appStreams`, `circles`, `connectorResources`, `customEmoji`, `developer`, `favourites`, `memories`, `notifications`, `orgs`, `panelTabs`, `people`, `postDrafts`, `posts`, `referenceContexts`, `replies`, `searches`, `teamBookmarks`, `videoAssets`, `videoMomentReactions`) |
+| `src/queries/` | `defineQueries` registry for app streams, circles, citations, decisions, events, posts, replies, people, notifications, memories, and other domains. The declaration in `src/queries/index.ts` is the current complete list. |
 | `src/mutations/` | Client mutators (optimistic, also reused by backend server mutators via `.effect`). `favourite.ts` owns the per-member sidebar favourites (`add`, `remove`, `reorder`) with no server override; `panelTab.ts` owns the per-member conversation side-panel tabs (`add`, `rename`, `remove`, `reorder`, capped at `PANEL_TAB_LIMIT` = 8 per member and conversation), whose backend override on `remove` schedules `kill-coding-terminal-session` after commit when the sandbox is `Running`; `teamBookmark.ts` owns circle bookmarks (see [Circle bookmarks](#circle-bookmarks)); `position.ts` holds the jittered fractional-index validation shared by favourites, panel tabs, circle bookmarks, and the agent message queue |
 | `src/helpers/` | ZQL helper combinators shared by queries and mutators |
 | `src/effect/` | `defineEffectMutator` (client), `defineQuery`, shared error classes |
@@ -591,16 +589,15 @@ value to `Clock.currentTimeMillis` before delegating to the client effect, so a 
 client clock cannot push the timestamp into the future.
 
 `mutators.member.restoreSetupChecklist({})` sets `setupChecklistDismissedAt` back to null and brings
-the checklist back on every device. `mutators.member.skipSetupItem({ slug })` and
+an incomplete checklist back on every device. `mutators.member.skipSetupItem({ slug })` and
 `mutators.member.unskipSetupItem({ slug })` append and remove a single slug in
 `Member.setupSkippedItems`, each returning early when the array already holds the wanted state, so a
 repeated click stays a no-op rather than a duplicate entry. `slug` is decoded by
 `SetupItemSlugSchema`, the `Schema.Literal` over `SETUP_ITEM_SLUGS` that `@reintersect/zero`
 exports, so an unknown item id fails argument decoding instead of writing free text into the column.
-All three resolve the caller's own row by `id`, `userId`, and `organizationId` together, and none of
-them has a backend override: `apps/backend/src/mutations/server/member.ts` overrides only
-`updateProfile` and `dismissSetupChecklist`, so `defineMutators` replays the client effect on the
-server for the other three.
+Restore and item-skip mutations resolve the caller's own row by `id`, `userId`, and
+`organizationId` together and replay their client effects on the server. The backend has explicit
+overrides for profile update, dismissal, and completion.
 
 ### Agent memory
 

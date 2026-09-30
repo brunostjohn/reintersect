@@ -976,6 +976,15 @@ interface SetTestMemberCreatedAtOptions {
   memberId: string;
 }
 
+export const setTestMemberSetupChecklistCompleted = (memberId: string, completedAt: Date | null) =>
+  Effect.gen(function* () {
+    const db = yield* PrismaService;
+    yield* db.member.update({
+      where: { id: memberId },
+      data: { setupChecklistCompletedAt: completedAt },
+    });
+  }).pipe(TestRuntime.runPromise);
+
 /** Backdates a member so age-gated surfaces treat them as an established teammate. */
 export const setTestMemberCreatedAt = async ({
   daysAgo,

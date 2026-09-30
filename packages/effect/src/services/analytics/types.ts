@@ -66,6 +66,10 @@ export interface PreviewOutcomeProperties {
 export type SignInMethod = "email_otp" | "google";
 
 export interface BackendAnalyticsEventProperties {
+  setup_checklist_completed: {
+    flow: "owner" | "joiner";
+    skipped_items: number;
+  };
   poll_created: {
     poll_id: string;
     conversation_id: string;

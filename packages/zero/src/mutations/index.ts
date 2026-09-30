@@ -118,7 +118,7 @@ import {
   findLockedDeletablePostByTeamSlug,
   findLockedOwnedPostByTeamSlug,
 } from "#mutations/lockedEntities";
-import { lockPostMentionParticipants, lockPostRow } from "#mutations/locking";
+import { lockMemberRow, lockPostMentionParticipants, lockPostRow } from "#mutations/locking";
 import {
   memberClientMutators,
   SETUP_ITEM_SLUGS,
@@ -344,6 +344,7 @@ export {
   LinkCircleConnectorArgsSchema,
   LinkWorkspaceConnectorArgsSchema,
   lastPendingQueuedPosition,
+  lockMemberRow,
   lockPostMentionParticipants,
   lockPostRow,
   MANUAL_COMPACTION_STALE_MS,

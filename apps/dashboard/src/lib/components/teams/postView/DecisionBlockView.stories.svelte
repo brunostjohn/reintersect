@@ -56,6 +56,7 @@
     deactivated: false,
     agentInitiationsEnabled: true,
     setupChecklistDismissedAt: null,
+    setupChecklistCompletedAt: null,
     setupSkippedItems: [],
     createdAt: NOW,
     updatedAt: NOW,
