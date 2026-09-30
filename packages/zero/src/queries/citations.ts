@@ -24,6 +24,7 @@ export const citationQueries = {
 
       return post
         .whereExists("team", hasAccess(ctx))
+        .related("team")
         .related("author", withActorIdentity)
         .related("comments", (q) =>
           q.where("id", "=", ref).related("author", withActorIdentity).one(),

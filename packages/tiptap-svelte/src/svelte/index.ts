@@ -3,6 +3,7 @@ export type * from "@tiptap/extension-link";
 export type * from "@tiptap/starter-kit";
 export type { OpenReferencePaste } from "#svelte/editor/editorExtensions/referencePasteState.ts";
 export type { SlashMenuItem } from "#svelte/editor/suggestions/slashMenu/index.ts";
+export type { NavigationTarget } from "#svelte/navigation/types.ts";
 export type { ReferenceHost } from "#svelte/nodes/referenceBlock/types.ts";
 export type { EditorDerivedRef } from "./editor/editorDerived.svelte";
 export type { TiptapConfig, TiptapFocusPosition } from "./editor/types";

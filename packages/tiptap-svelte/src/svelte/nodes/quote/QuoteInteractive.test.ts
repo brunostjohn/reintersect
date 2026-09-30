@@ -39,6 +39,9 @@ vi.mock("#svelte/nodes/mention/searchContext.ts", () => ({
 vi.mock("#svelte/richContentInteractive.ts", () => ({
   useRichContentInteractive: () => ({ current: false }),
 }));
+vi.mock("#svelte/navigation/useNavigationPrefetch.svelte.ts", () => ({
+  useNavigationPrefetch: vi.fn(),
+}));
 vi.mock("@reintersect/ui", async () => ({
   cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
   FacehashAvatar: (await import("#svelte/nodes/mention/cards/FacehashAvatarStub.test.svelte"))

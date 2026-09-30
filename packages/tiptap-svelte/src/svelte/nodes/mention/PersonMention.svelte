@@ -7,6 +7,7 @@
   import { useZero, useZeroQuery } from "@reintersect/zero-svelte";
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
+  import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
   import {
     MentionCardSkeleton,
     MentionErrorCard,
@@ -59,6 +60,10 @@
     if (person) return "available";
     return "loading";
   });
+
+  useNavigationPrefetch(() =>
+    detailsActive && person && href ? { kind: "person", id, href } : undefined,
+  );
 
   const activate = () => {
     if (!href) return;

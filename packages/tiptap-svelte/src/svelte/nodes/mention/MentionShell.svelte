@@ -73,6 +73,7 @@
   };
 
   const setOpen = (nextOpen: boolean) => {
+    if (nextOpen) cancelScheduledClose();
     open = nextOpen;
     onDetailsActiveChange?.(nextOpen);
   };
@@ -80,6 +81,14 @@
   const beginDetails = () => {
     cancelScheduledClose();
     onDetailsActiveChange?.(true);
+  };
+
+  const pressDetails = (event: PointerEvent) => {
+    if (event.isPrimary && event.button === 0) beginDetails();
+  };
+
+  const releaseDetails = () => {
+    if (!open) scheduleClose();
   };
 
   const focusDetails = () => {
@@ -201,6 +210,9 @@
   {@const mergedTriggerProps = mergeProps(triggerProps, {
     onpointerenter: isPhone.current ? undefined : beginDetails,
     onpointerleave: isPhone.current ? undefined : scheduleClose,
+    onpointerdown: pressDetails,
+    onpointerup: releaseDetails,
+    onpointercancel: releaseDetails,
     onfocus: focusDetails,
     onblur: scheduleClose,
     onclick: activate,

@@ -40,6 +40,48 @@ afterEach(async () => {
 });
 
 describe("MentionShell", () => {
+  it("keeps the mobile drawer open after the press-release-click sequence", () => {
+    vi.useFakeTimers();
+    phoneState.current = true;
+    const component = mount(MentionShellHarness, { target: document.body });
+    mounted.push(component);
+    flushSync();
+
+    const trigger = document.querySelector<HTMLElement>(".mention-chip");
+    const press = new MouseEvent("pointerdown", { bubbles: true, button: 0 });
+    Object.defineProperty(press, "isPrimary", { value: true });
+    Object.defineProperty(press, "pointerType", { value: "touch" });
+    trigger?.dispatchEvent(press);
+    trigger?.dispatchEvent(new Event("pointerup"));
+    trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    flushSync();
+
+    expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+    expect(component.getDetailsActive()).toBe(true);
+    vi.advanceTimersByTime(120);
+    flushSync();
+    expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+    expect(component.getDetailsActive()).toBe(true);
+  });
+
+  it("starts details on a mobile press before opening the drawer", () => {
+    vi.useFakeTimers();
+    phoneState.current = true;
+    const component = mount(MentionShellHarness, { target: document.body });
+    mounted.push(component);
+    flushSync();
+    const trigger = document.querySelector<HTMLElement>(".mention-chip");
+    const press = new MouseEvent("pointerdown", { bubbles: true, button: 0 });
+    Object.defineProperty(press, "isPrimary", { value: true });
+    trigger?.dispatchEvent(press);
+    flushSync();
+    expect(component.getDetailsActive()).toBe(true);
+    trigger?.dispatchEvent(new Event("pointercancel"));
+    vi.advanceTimersByTime(120);
+    flushSync();
+    expect(component.getDetailsActive()).toBe(false);
+  });
+
   it.each([
     { surface: "desktop", isPhone: false },
     { surface: "mobile", isPhone: true },

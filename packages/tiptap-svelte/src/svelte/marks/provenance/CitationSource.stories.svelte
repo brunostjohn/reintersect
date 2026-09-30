@@ -22,6 +22,7 @@
   const replyRow = (ref: keyof typeof AUTHORS) => ({
     id: "post-1",
     teamId: "circle-1",
+    team: { slug: "design" },
     comments: {
       id: ref,
       authorId: AUTHORS[ref].id,
@@ -41,8 +42,12 @@
   const viewFor = (args: unknown) => {
     const ref = (args as { ref?: string } | undefined)?.ref;
 
-    if (ref === undefined) return { slug: "design" };
-    if (ref in AUTHORS) return replyRow(ref as keyof typeof AUTHORS);
+    if (ref === "reply-empty")
+      return {
+        ...replyRow("reply-member"),
+        comments: { ...replyRow("reply-member").comments, content: null },
+      };
+    if (ref !== undefined && ref in AUTHORS) return replyRow(ref as keyof typeof AUTHORS);
 
     return undefined;
   };
@@ -68,6 +73,9 @@
         return viewFor(args);
       },
       get details() {
+        const ref = (args as { ref?: string } | undefined)?.ref;
+        if (ref === "reply-loading") return { type: "unknown" };
+        if (ref === "reply-error") return { type: "error", error: new Error("Source unavailable") };
         return { type: "complete" };
       },
       destroy: () => undefined,
@@ -80,7 +88,7 @@
   });
 </script>
 
-{#snippet source(ref: keyof typeof AUTHORS, quote: string | null = QUOTE)}
+{#snippet source(ref: string, quote: string | null = QUOTE)}
   <div
     class="w-[min(calc(100vw-2rem),470px)] overflow-hidden rounded-xl border border-card-foreground/15 bg-primary-foreground p-1.5 text-primary"
   >
@@ -88,7 +96,7 @@
   </div>
 {/snippet}
 
-{#snippet themed(ref: keyof typeof AUTHORS)}
+{#snippet themed(ref: string)}
   <div class="grid grid-cols-1 lg:grid-cols-2">
     <div class="bg-background p-8 text-foreground">{@render source(ref)}</div>
     <div class="dark bg-background p-8 text-foreground">{@render source(ref)}</div>
@@ -106,3 +114,8 @@
 <Story name="Quote no longer matches"
   >{@render source("reply-member", "An earlier version of the reply.")}</Story
 >
+
+<Story name="Loading source">{@render themed("reply-loading")}</Story>
+<Story name="Source query error">{@render themed("reply-error")}</Story>
+<Story name="Source unavailable">{@render themed("reply-missing")}</Story>
+<Story name="Source without text">{@render themed("reply-empty")}</Story>

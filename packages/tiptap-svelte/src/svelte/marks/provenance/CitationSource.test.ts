@@ -6,15 +6,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import CitationSource from "./CitationSource.svelte";
 
 const { citation } = vi.hoisted(() => ({
-  citation: vi.fn<() => { href: string | undefined; source: unknown }>(),
+  citation:
+    vi.fn<
+      () => {
+        href: string | undefined;
+        source: unknown;
+        complete?: boolean;
+        loading?: boolean;
+        error?: unknown;
+      }
+    >(),
 }));
 
 vi.mock("#svelte/marks/provenance/useCitationSource.svelte.ts", () => ({
   useCitationSource: () => ({
     get current() {
       return {
-        ...citation(),
         complete: true,
+        ...citation(),
         contentType: "comments",
         label: null,
         navigationLabel: "Open reply",
@@ -30,6 +39,9 @@ vi.mock("#svelte/editor/extensions.ts", async () => {
 vi.mock("#svelte/nodes/mention/searchContext.ts", () => ({
   useMentionAdapter: () => ({ imageResolver: () => undefined }),
 }));
+vi.mock("#svelte/navigation/useNavigationPrefetch.svelte.ts", () => ({
+  useNavigationPrefetch: vi.fn(),
+}));
 vi.mock("@reintersect/ui", async () => ({
   cn: (...classes: unknown[]) => classes.filter(Boolean).join(" "),
   FacehashAvatar: (await import("#svelte/nodes/mention/cards/FacehashAvatarStub.test.svelte"))
@@ -37,6 +49,7 @@ vi.mock("@reintersect/ui", async () => ({
   ReintersectMarkAvatar: (
     await import("#svelte/nodes/mention/cards/ReintersectMarkAvatarStub.test.svelte")
   ).default,
+  Skeleton: (await import("#svelte/nodes/externalReference/Primitive.test.svelte")).default,
   Timestamp: (await import("#svelte/nodes/externalReference/Primitive.test.svelte")).default,
   useIsPhone: () => ({ current: false }),
 }));
@@ -128,5 +141,36 @@ describe("shared citation excerpt", () => {
     const target = render();
     expect(target.textContent).toContain(m.editor_provenance_message_unavailable());
     expect(target.querySelector("mark")).toBeNull();
+  });
+});
+
+describe("citation source readiness", () => {
+  it("keeps a pending source in its loading state", () => {
+    citation.mockReturnValue({ href: undefined, source: null, complete: false, loading: true });
+    const target = render();
+    expect(target.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(target.textContent).not.toContain(m.editor_provenance_message_unavailable());
+    expect(target.textContent).not.toContain(m.editor_provenance_unknown_author());
+  });
+
+  it("distinguishes a query failure from a missing source", () => {
+    citation.mockReturnValue({
+      href: undefined,
+      source: null,
+      complete: false,
+      error: new Error("Failed"),
+    });
+    const target = render();
+    expect(target.querySelector('[role="alert"]')?.textContent).toContain(
+      m.editor_provenance_load_failed(),
+    );
+    expect(target.textContent).not.toContain(m.editor_provenance_message_unavailable());
+  });
+
+  it("distinguishes a source without text from a missing source", () => {
+    citation.mockReturnValue({ href: REPLY_HREF, source: { ...agentReply, content: null } });
+    const target = render();
+    expect(target.textContent).toContain(m.editor_provenance_message_empty());
+    expect(target.textContent).not.toContain(m.editor_provenance_message_unavailable());
   });
 });

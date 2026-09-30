@@ -4,7 +4,9 @@
   import { m } from "@reintersect/copy/messages";
   import { provenanceAttrsToHtml } from "@reintersect/tiptap/isomorphic";
   import { Drawer, mergeProps, Popover, ScrollArea, useIsPhone } from "@reintersect/ui";
+  import { usePrefetchIntent } from "@reintersect/ui/usePrefetchIntent";
   import { getPostMentionDisplayLabel } from "#svelte/nodes/mention/displayLabel.ts";
+  import CitationPrefetch from "./CitationPrefetch.svelte";
   import CitationSource from "./CitationSource.svelte";
   import { citationAnchor } from "./citationAnchor";
   import { useDecisionContext } from "./decisionContext.ts";
@@ -23,7 +25,25 @@
 
   let open = $state(false);
   let anchor = $state.raw<ReturnType<typeof citationAnchor>>();
+  const intent = usePrefetchIntent();
+  const messageSources = $derived(
+    sources
+      .map((source) => (source.kind === "resource" ? source.via : source))
+      .filter((source) => source !== null)
+      .filter(
+        (source, index, all) =>
+          all.findIndex((other) => other.kind === source.kind && other.ref === source.ref) ===
+          index,
+      )
+      .slice(0, 8),
+  );
 </script>
+
+{#if intent.active || open}
+  {#each messageSources as source (`${source.kind}:${source.ref}`)}
+    <CitationPrefetch kind={source.kind} ref={source.ref} />
+  {/each}
+{/if}
 
 {#if isPhone.current}
   <Drawer.Root bind:open>
@@ -58,6 +78,7 @@
 {#snippet trigger(props: Record<string, unknown>)}
   <!-- biome-ignore lint/a11y/useSemanticElements: a button is inline-flex, so a cited sentence could not wrap across lines -->
   <span
+    {@attach intent.attach}
     {...mergeProps({
       onclick: (event: MouseEvent & { currentTarget: HTMLSpanElement }) => {
         anchor = citationAnchor(event.currentTarget, event.detail > 0 ? event : undefined);

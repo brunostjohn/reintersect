@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   import type { QuoteChromeProps } from "./types";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CornerUpRight from "@lucide/svelte/icons/corner-up-right";
@@ -15,6 +16,7 @@
     loadingAuthor?: boolean;
     note?: string | null;
     onSourceClick?: (event: MouseEvent) => void;
+    sourceAttachment?: Attachment<HTMLAnchorElement>;
     sourceLabel?: string;
   }
 
@@ -31,6 +33,7 @@
     metaAttributes,
     note,
     onSourceClick,
+    sourceAttachment,
     sourceLabel,
   }: Props = $props();
 </script>
@@ -75,7 +78,13 @@
     {#if footer}
       <div class="rei-quote-source">{@render footer()}</div>
     {:else if href}
-      <a class="rei-quote-source" {href} aria-label={sourceLabel} onclick={onSourceClick}>
+      <a
+        class="rei-quote-source"
+        {href}
+        aria-label={sourceLabel}
+        onclick={onSourceClick}
+        {@attach sourceAttachment}
+      >
         {@render source()}
       </a>
     {:else}

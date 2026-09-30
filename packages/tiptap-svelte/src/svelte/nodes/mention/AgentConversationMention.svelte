@@ -8,6 +8,7 @@
   import { useZeroQuery } from "@reintersect/zero-svelte";
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
+  import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
   import {
     AgentConversationMentionCard,
     MentionCardSkeleton,
@@ -28,6 +29,7 @@
 
   const conversationQuery = useZeroQuery(() => queries.ai.conversation({ id }));
   const conversation = $derived(conversationQuery.current);
+  let detailsActive = $state(false);
   const displayLabel = $derived(conversation?.title ?? label);
   const ownerName = $derived(
     userDisplayName(conversation?.member?.user, m.mentions_agent_conversation_owner_fallback()),
@@ -52,6 +54,10 @@
     m.mentions_agent_conversation_accessible_label({ label: displayLabel }),
   );
 
+  useNavigationPrefetch(() =>
+    detailsActive && conversation && href ? { kind: "agent", id, href } : undefined,
+  );
+
   const activate = () => {
     if (!href) return;
     void goto(href).catch(captureException);
@@ -71,6 +77,7 @@
   detailsClass="w-[360px]"
   {href}
   onActivate={activate}
+  onDetailsActiveChange={(active) => (detailsActive = active)}
 >
   {#snippet chip()}
     <span

@@ -34,6 +34,7 @@
   import { useResolveMentionLink } from "$lib/mentions/resolveMentionLink";
   import { createMentionInstant, createMentionSearch } from "$lib/mentions/searchMentions";
   import { useAgentNoun } from "$lib/preferences";
+  import { useRichContentNavigationPrefetch } from "$lib/prefetches/useRichContentNavigationPrefetch.svelte";
   import { sanitizeFileName } from "$lib/sanitizeFileName";
   import { createFrecencyAdapter, FRECENCY_RECENT_LIMIT } from "$lib/search/frecency.svelte";
   import { useImageLinkPaste } from "$lib/useImageLinkPaste";
@@ -191,6 +192,7 @@
   });
 
   setMentionAdapter({
+    prefetchNavigation: useRichContentNavigationPrefetch,
     conversationMentions: {
       get enabled() {
         return memoryExtras.current;

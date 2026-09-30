@@ -3,10 +3,11 @@
   import { m } from "@reintersect/copy/messages";
   import { actorDisplayName } from "@reintersect/effect/clientUtils";
   import { circlePath, conversationPath, personPath } from "@reintersect/effect/schema";
-  import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
-  import { usePrefetch, useZeroQuery } from "@reintersect/zero-svelte";
+  import { queries } from "@reintersect/zero";
+  import { useZeroQuery } from "@reintersect/zero-svelte";
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
+  import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
   import { actorImageUrl } from "./actorImage";
   import {
     MentionCardSkeleton,
@@ -34,17 +35,6 @@
   const postQuery = useZeroQuery(() => queries.posts.reference({ postId: id }));
   const post = $derived(postQuery.current);
   let detailsActive = $state(false);
-  const _postPrefetch = usePrefetch(() => ({
-    queries: detailsActive && post ? queries.posts.thisPost({ postId: id }) : undefined,
-    ttl: "2m",
-  }));
-  const _conversationPrefetch = usePrefetch(() => ({
-    queries:
-      detailsActive && post
-        ? getInitialConversationEventPageQuery({ postId: id, teamId: post.teamId })
-        : undefined,
-    ttl: "2m",
-  }));
   const circleEmoji = $derived(post?.team?.emoji ?? emoji ?? "#");
   const fallbackTitle = $derived(label.split(" > ").at(-1) ?? label);
   const displayLabel = $derived(getPostMentionDisplayLabel(post?.title, fallbackTitle));
@@ -73,6 +63,10 @@
   );
   const authorHref = $derived(
     post?.author?.kind === "member" ? personPath({ personId: post.author.id }) : undefined,
+  );
+
+  useNavigationPrefetch(() =>
+    detailsActive && post && href ? { kind: "post", id, teamId: post.teamId, href } : undefined,
   );
 
   const activate = () => {

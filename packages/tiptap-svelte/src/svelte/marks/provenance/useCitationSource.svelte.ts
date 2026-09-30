@@ -30,9 +30,10 @@ const CITATION_PRESENTATION = {
 export const useCitationSource = (getInput: () => CitationSourceInput) => {
   const input = $derived(getInput());
   const sourceQuery = useZeroQuery(() => queries.citations.citedSource(input));
+  const post = $derived(sourceQuery.stale ? undefined : sourceQuery.current);
+  const complete = $derived(!sourceQuery.stale && sourceQuery.complete);
+  const error = $derived(sourceQuery.stale ? undefined : sourceQuery.error);
   const source = $derived.by(() => {
-    const post = sourceQuery.current;
-
     switch (input.kind) {
       case "post":
         return post ?? null;
@@ -59,20 +60,15 @@ export const useCitationSource = (getInput: () => CitationSourceInput) => {
       }
     }
   });
-  const circleQuery = useZeroQuery(() =>
-    sourceQuery.current?.teamId
-      ? queries.circles.byId({ circleId: sourceQuery.current.teamId })
-      : undefined,
-  );
   const href = $derived.by(() => {
-    const teamSlug = circleQuery.current?.slug;
-    const postId = sourceQuery.current?.id;
+    const teamSlug = post?.team?.slug;
+    const postId = post?.id;
 
     if (!(teamSlug && postId)) return undefined;
     if (input.kind !== "reply") return conversationPath({ postId, teamSlug });
 
     return replyPath({
-      parentReplyId: sourceQuery.current?.comments?.repliesToId,
+      parentReplyId: post?.comments?.repliesToId,
       postId,
       replyId: input.ref,
       teamSlug,
@@ -80,8 +76,12 @@ export const useCitationSource = (getInput: () => CitationSourceInput) => {
   });
   const citation = $derived({
     ...CITATION_PRESENTATION[input.kind],
-    complete: sourceQuery.complete,
-    error: sourceQuery.error !== undefined,
+    complete,
+    error,
+    loading: !(source || complete || error),
+    postId: post?.id,
+    teamId: post?.teamId,
+    replyId: input.kind === "reply" ? input.ref : undefined,
     href,
     source,
   });

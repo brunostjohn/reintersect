@@ -420,13 +420,9 @@ it prevents later row upgrades and remounts from warming a destination after TTL
 
 `citations.citedSource` accepts a provenance `kind` and `ref`, then returns the accessible owning
 post with the matching post, reply, or resolution-note source. The result includes the post id,
-`teamId`, source author, and `repliesToId` when the source is a reply. It does not embed the circle.
-A decision block carries many citations and every distinct query warms its own server-side CVR
-pipeline, so an embedded `post -> team` relation would materialize the same circle row once per
-citation. Callers resolve the circle slug through a separate `circles.byId` keyed by the team id
-instead, which the client's query deduplication collapses onto a single pipeline no matter how many
-citations share a circle. Splitting exploits deduplication that already exists; embedding defeats
-it.
+`teamId`, embedded circle, source author, and `repliesToId` when the source is a reply. The
+embedded circle supplies the slug used by citation and quote navigation without a dependent
+`circles.byId` read. Each distinct citation remains its own authorized query.
 
 `circles.byId` pins the circle id through `hasAccessToTeam`, so its membership subquery covers
 `TeamMember @@unique([teamId, memberId])` with two literals and stays resolvable. Scoping it as

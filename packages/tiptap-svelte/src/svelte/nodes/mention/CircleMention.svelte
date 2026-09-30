@@ -6,6 +6,7 @@
   import { useZeroQuery } from "@reintersect/zero-svelte";
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
+  import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
   import { CircleMentionCard, MentionCardSkeleton, MentionErrorCard } from "./cards";
   import { getMentionDisplayLabel } from "./displayLabel";
   import MentionShell from "./MentionShell.svelte";
@@ -37,6 +38,10 @@
     if (circle?.slug) return "available";
     return "loading";
   });
+
+  useNavigationPrefetch(() =>
+    detailsActive && circle && href ? { kind: "circle", id, slug: circle.slug, href } : undefined,
+  );
 
   const activate = () => {
     if (!href) return;

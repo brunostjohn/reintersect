@@ -2,6 +2,9 @@
   import type { ProvenanceResourceSource } from "@reintersect/tiptap/isomorphic";
   import { m } from "@reintersect/copy/messages";
   import { actorDisplayName } from "@reintersect/effect/clientUtils";
+  import { Skeleton } from "@reintersect/ui";
+  import { usePrefetchIntent } from "@reintersect/ui/usePrefetchIntent";
+  import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
   import { citationNavigation } from "./citationNavigation.ts";
   import { sharedInLabel } from "./resourceCitation.ts";
   import { useCitationSource } from "./useCitationSource.svelte.ts";
@@ -15,14 +18,34 @@
 
   const citationSource = useCitationSource(() => via);
   const citation = $derived(citationSource.current);
+  const intent = usePrefetchIntent();
+  useNavigationPrefetch(() =>
+    intent.active && citation.href && citation.postId && citation.teamId
+      ? {
+          kind: "post",
+          id: citation.postId,
+          teamId: citation.teamId,
+          replyId: citation.replyId,
+          href: citation.href,
+        }
+      : undefined,
+  );
   const authorName = $derived(
-    actorDisplayName(citation.source?.author, m.editor_provenance_unknown_author()),
+    actorDisplayName(citation.source?.author, "") ||
+      (citation.complete ? m.editor_provenance_unknown_author() : undefined),
   );
   const navigate = $derived(citationNavigation(citation.href, onNavigate));
 </script>
 
-<p class="mt-1 text-xs text-muted-foreground">
-  {m.editor_provenance_resource_shared_by({ author: authorName })}
+<p class="mt-1 text-xs text-muted-foreground" {@attach intent.attach}>
+  {#if citation.loading || !(authorName || citation.complete || citation.error)}
+    <Skeleton tag="span" class="inline-block h-3 w-32 align-middle" />
+    <span class="sr-only">{m.common_status_loading()}</span>
+  {:else if citation.error && !citation.source}
+    {m.editor_provenance_load_failed()}
+  {:else if citation.source && authorName}
+    {m.editor_provenance_resource_shared_by({ author: authorName })}
+  {/if}
   {#if citation.href !== undefined}
     <a
       href={citation.href}
@@ -32,7 +55,9 @@
     >
       {sharedInLabel(via.kind)}
     </a>
-  {:else}
+  {:else if citation.source}
     {sharedInLabel(via.kind)}
+  {:else if citation.complete && !citation.error}
+    {m.editor_provenance_message_unavailable()}
   {/if}
 </p>

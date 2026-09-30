@@ -120,6 +120,8 @@ describe("citations.citedSource post", () => {
 
         expect(post?.id).toBe(DECISION_DEMO_POST_ID);
         expect(post?.teamId).toBe(ALL_HANDS_TEAM_ID);
+        expect(post?.team?.id).toBe(ALL_HANDS_TEAM_ID);
+        expect(post?.team?.slug).toBeTruthy();
         expect(post?.author?.id).toBe(BRUNO_MEMBER_ID);
         expect(post?.author?.member?.user?.id).toBe(BRUNO_USER_ID);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
@@ -201,6 +203,8 @@ describe("citations.citedSource reply", () => {
         expect(reply?.postId).toBe(DECISION_DEMO_POST_ID);
         expect(post?.id).toBe(DECISION_DEMO_POST_ID);
         expect(post?.teamId).toBe(ALL_HANDS_TEAM_ID);
+        expect(post?.team?.id).toBe(ALL_HANDS_TEAM_ID);
+        expect(post?.team?.slug).toBeTruthy();
         expect(reply?.author?.id).toBe(AUSTIN_MEMBER_ID);
         expect(reply?.author?.member?.user?.id).toBe(AUSTIN_USER_ID);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
@@ -219,6 +223,8 @@ describe("citations.citedSource reply", () => {
       expect(subreply?.repliesToId).toBe(DECISION_DEMO_LET_IT_RIDE_REPLY_ID);
       expect(post?.id).toBe(DECISION_DEMO_POST_ID);
       expect(post?.teamId).toBe(ALL_HANDS_TEAM_ID);
+      expect(post?.team?.id).toBe(ALL_HANDS_TEAM_ID);
+      expect(post?.team?.slug).toBeTruthy();
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );
 
@@ -300,6 +306,8 @@ describe("citations.citedSource resolution note", () => {
         expect(decision?.id).toBe(CITED_DECISION_ID);
         expect(post?.id).toBe(DECISION_DEMO_POST_ID);
         expect(post?.teamId).toBe(ALL_HANDS_TEAM_ID);
+        expect(post?.team?.id).toBe(ALL_HANDS_TEAM_ID);
+        expect(post?.team?.slug).toBeTruthy();
         expect(decision?.sourceRun?.resolutionNote).toEqual(validParagraphContent);
         expect(decision?.sourceRun?.requestedByMember?.id).toBe(AUSTIN_MEMBER_ID);
         expect(decision?.sourceRun?.requestedByMember?.user?.id).toBe(AUSTIN_USER_ID);

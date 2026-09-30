@@ -66,6 +66,7 @@ const AUTHOR = {
 export const RESOURCE_CITATION_POST = {
   id: RESOURCE_CITATION_POST_ID,
   teamId: "team-citation-story",
+  team: { slug: "engineering" },
   authorId: AUTHOR.member.id,
   author: AUTHOR,
   comments: {

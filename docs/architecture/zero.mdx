@@ -175,6 +175,12 @@ two-minute intent retention.
 The destination route must still mount its own query; a prefetch improves latency but never owns
 correctness.
 
+Rich-content mention, citation, and quote links use the package's `useNavigationPrefetch` on
+pointer, focus, or primary-press intent. It requests the destination's initial post, reply-window,
+DM, circle-feed, or agent page queries as appropriate and asks the application adapter to preload
+route code. The two-minute TTL retains warmed rows after intent ends; it does not replace the
+destination query or authorize access.
+
 Circle sidebar rows also mount `CirclePrefetches` when the row is visible in the sidebar and
 shows an unread count or the purple activity dot. Muted and read rows remain intent-only. An
 intersection observer bounds warming to rows visible through the sidebar's scroll container;

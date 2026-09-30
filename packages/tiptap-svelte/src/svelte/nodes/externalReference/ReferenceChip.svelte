@@ -3,6 +3,7 @@
   import type { ReferenceEditAction, ReferenceFallback } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { cn, mergeProps, useIsPhone } from "@reintersect/ui";
+  import { usePrefetchIntent } from "@reintersect/ui/usePrefetchIntent";
   import { untrack } from "svelte";
   import { useExternalReferenceAdapter } from "./adapter";
   import Preview from "./Preview.svelte";
@@ -10,6 +11,7 @@
   import ReferenceChipContent from "./ReferenceChipContent.svelte";
   import ReferenceEditActions from "./ReferenceEditActions.svelte";
   import ReferenceHoverCard from "./ReferenceHoverCard.svelte";
+  import ReintersectReferencePrefetch from "./ReintersectReferencePrefetch.svelte";
   import { useConnectorReference } from "./useConnectorReference.svelte.ts";
   import { useReferenceHover } from "./useReferenceHover.svelte.ts";
   import { REFERENCE_CHIP_CLASS, REFERENCE_CHIP_COMPACT_CLASS } from "./visual";
@@ -38,6 +40,7 @@
 
   const adapter = useExternalReferenceAdapter();
   const hover = useReferenceHover();
+  const intent = usePrefetchIntent();
   const isPhone = useIsPhone();
   const reference = useConnectorReference(() => attrs, {
     preview: () => hover.open,
@@ -81,6 +84,10 @@
   };
 </script>
 
+{#if (intent.active || hover.open) && reference.target?.provider === "reintersect"}
+  <ReintersectReferencePrefetch details={reference.target} />
+{/if}
+
 <ReferenceHoverCard
   {hover}
   label={m.editor_references_details_label({
@@ -111,6 +118,7 @@
   {@const { role: _role, "aria-haspopup": _hasPopup, "aria-expanded": _expanded, onfocus: _focus, onblur: _blur, ...triggerProps } = rawTriggerProps}
   <!-- biome-ignore lint/a11y/useAriaPropsSupportedByRole: The dynamic element is a native button or anchor. -->
   <svelte:element
+    {@attach intent.attach}
     this={editable ? "button" : "a"}
     bind:this={hover.trigger}
     {...mergeProps(triggerProps, { onclick: activate, onauxclick: activateAuxiliary, onfocus: hover.focus, onblur: hover.blur, onkeydown: hover.keydown, onpointerenter: hover.pointerEnter, onpointerleave: hover.pointerLeave })}

@@ -715,7 +715,7 @@ a Reintersect card.
 
 ## Mention adapter
 
-Mention consumers provide one application adapter containing search, image URL resolution, and optional pasted-link resolution. The package owns the editor mechanics, suggestion UI, paste transaction, graceful fallback, visuals, responsive detail drawers, hover cards, live Zero queries, target resolution, and navigation. The dashboard owns search credentials, CDN policy, accepted permalink origins, and the paste-time lookup that turns a recognized URL into a complete mention node:
+Mention consumers provide one application adapter containing search, image URL resolution, and optional pasted-link resolution. The package owns the editor mechanics, suggestion UI, paste transaction, graceful fallback, visuals, responsive detail drawers, hover cards, live Zero queries, target resolution, and navigation. The dashboard owns destination prefetching, search credentials, CDN policy, accepted permalink origins, and the paste-time lookup that turns a recognized URL into a complete mention node:
 
 ```ts
 import { setMentionAdapter } from "@reintersect/tiptap-svelte";
@@ -735,6 +735,19 @@ The adapter must be set above `createTiptap` so the controller can forward its c
 The dashboard resolver accepts current and production Reintersect origins, rejects credentials, query strings, fragments, and unsupported permalink paths, and then reads Zero cache state first. A usable cached result converts immediately. A cache miss or incomplete relationship retries with a complete query. While resolution is pending, the editor inserts an ordinary linked URL so paste never blocks; a missing, inaccessible, offline, or failed result leaves that link editable and does not surface an error toast. The pending range follows document edits, and conversion occurs only while the pasted text and link are unchanged. Conversion appends a space when the mention ends its text block and joins the original paste in one undo step.
 
 `imageResolver` converts raw image keys returned by Zero into deploy-specific URLs without duplicating CDN rules inside the package; mention search results provide browser-loadable `imageUrl` values directly. Circle-style emojis are persisted on mention nodes so post and circle visuals survive reloads. Separate person, circle, and post mention components own their availability/error state and navigation from the already-resolved target. Person identity stays on the warm `people.person` query; its viewer-relative shared-circle query begins on hover/focus intent and stays active while the detail card or drawer is open. The query unsubscribes on close, while Zero retains its materialization for 30 seconds. Cards receive resolved data and never create queries themselves. Mounted post mentions read `posts.reference`, including author/user and circle data in one authorized query. Full `posts.thisPost` and initial conversation event-page preloads begin on hover/focus intent, before the 700 ms hover-card delay, and remain active while the card or drawer is open. Ending intent releases both preload handles with a two-minute Zero TTL. Desktop chips navigate directly and expose keyboard-accessible hover details. On phones, person, circle, and post chips open consistent detail drawers with an explicit action. Secondary person details drill into an in-place page instead of opening a nested drawer. Access changes after resolution are handled by the destination’s unavailable state. Every valid mention node carries an explicit `itemType` discriminant, including person mentions (`itemType: "person"`). A missing or null type is malformed data and renders the unsupported error state; it is never silently treated as a person. Unknown non-null types use the same state for forward compatibility.
+
+Navigation intent for mention, citation, and quote links reaches the optional application adapter
+`prefetchNavigation(getTarget)`. The package calls it during the consumer's initialization; the
+reactive getter returns an exported `NavigationTarget` only while intent is active and the target
+is resolved. Host effects and prefetch hooks share that consumer's lifetime. Pointer hover, focus,
+and primary press establish intent; opening a card or drawer can keep it active.
+
+The dashboard callback owns route-code preloading and composes its existing destination helpers:
+post details and subscription, the initial conversation event page and optional reply windows;
+the initial DM, circle-feed, or agent event page for those targets. Circle-feed page size stays in
+the dashboard's feed helper. Intent exit, target changes, and unmount release the Zero handles,
+with a two-minute TTL retaining warmed data. No destination queries or pagination settings cross
+into the editor adapter.
 
 `agentConversation` is the fourth variant, alongside person, circle, and post. `AgentConversationMention.svelte` reads `queries.ai.conversation({ id })`, shows a sparkles chip labelled with the conversation's live title (falling back to the node's stored `text`), and navigates to `/agents/<id>`. Its hover card, `AgentConversationMentionCard`, adds the owner's display name, the message count, the last message time, "Shared once" or "Shared N ways" from the conversation's member and circle shares, and an Open conversation action. The chip uses the same loading, unavailable, and error cards as the other variants, so a conversation the reader cannot open renders unavailable rather than leaking a title. `normalizeMentionType` maps the literal through; anything it does not recognize stays `unknown`. The dashboard resolver now accepts an `/agents/<id>` permalink too: `parseMentionLink` used to drop that target on purpose and no longer does, so pasting a conversation link converts it into a mention like any other permalink.
 
@@ -1053,9 +1066,9 @@ display-name helpers come from `@reintersect/effect/clientUtils`. Post mentions 
 citation sources build every link through the shared path helpers rather than interpolating
 `/circles/…` themselves, so a cited subreply lands on `reply-{parentId}-subreply-{id}`, the id
 `Subreply.svelte` actually renders, instead of a bare `#reply-<id>` that matches no row. A citation
-link needs its circle slug, which arrives asynchronously through a second query; until it resolves
-the control renders without an `href` rather than emitting a URL that would navigate somewhere
-wrong.
+link needs its circle slug, which arrives with the cited source's embedded circle relation; until
+the source query resolves the control renders without an `href` rather than emitting a URL that
+would navigate somewhere wrong.
 
 `InteractiveProvenance` dispatches each source by kind. Message sources render `CitationSource`,
 which loads the cited message and highlights the quote inside it. Resource sources render

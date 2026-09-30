@@ -1,4 +1,4 @@
-import type { AgentBlockAdapter } from "@reintersect/tiptap-svelte";
+import type { AgentBlockAdapter, MentionAdapter } from "@reintersect/tiptap-svelte";
 import type { JSONContent } from "@tiptap/core";
 import { m } from "@reintersect/copy/messages";
 import { makeAgentBlockNode } from "@reintersect/tiptap/isomorphic";
@@ -8,9 +8,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import AgentReplyChatBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyChatBlock.svelte";
 import AgentReplyDecisionBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyDecisionBlock.svelte";
 import AgentReplyRunBlock from "$lib/components/teams/postView/agentReplyBlocks/AgentReplyRunBlock.svelte";
+import { useRichContentNavigationPrefetch } from "$lib/prefetches/useRichContentNavigationPrefetch.svelte";
 import TipTapContextProvider from "./TipTapContextProvider.svelte";
 
-const registered = vi.hoisted(() => ({ adapters: [] as unknown[] }));
+const registered = vi.hoisted(() => ({
+  adapters: [] as unknown[],
+  mentionAdapters: [] as MentionAdapter[],
+}));
 
 const blockStub = vi.hoisted(
   () => (testId: string) => (anchor: ChildNode, props: { id: string; live: boolean }) => {
@@ -27,6 +31,10 @@ vi.mock("@reintersect/tiptap-svelte", async (importOriginal) => {
 
   return {
     ...actual,
+    setMentionAdapter: (adapter: MentionAdapter) => {
+      registered.mentionAdapters.push(adapter);
+      return actual.setMentionAdapter(adapter);
+    },
     setAgentBlockAdapter: (adapter: AgentBlockAdapter) => {
       registered.adapters.push(adapter);
       return actual.setAgentBlockAdapter(adapter);
@@ -82,6 +90,9 @@ vi.mock("$lib/mentions/resolveMentionLink", () => ({ useResolveMentionLink: vi.f
 vi.mock("$lib/mentions/searchMentions", () => ({
   createMentionInstant: vi.fn(),
   createMentionSearch: vi.fn(),
+}));
+vi.mock("$lib/prefetches/useRichContentNavigationPrefetch.svelte", () => ({
+  useRichContentNavigationPrefetch: vi.fn(),
 }));
 vi.mock("$lib/preferences", () => ({ useAgentNoun: () => ({ lowerPlural: "clankers" }) }));
 vi.mock("$lib/search/frecency.svelte", () => ({
@@ -139,6 +150,7 @@ afterEach(async () => {
   await Promise.all(mounted.splice(0).map((component) => unmount(component)));
   document.body.replaceChildren();
   registered.adapters.length = 0;
+  registered.mentionAdapters.length = 0;
 });
 
 describe("TipTapContextProvider agent blocks", () => {
@@ -151,6 +163,15 @@ describe("TipTapContextProvider agent blocks", () => {
       Decision: AgentReplyDecisionBlock,
       Chat: AgentReplyChatBlock,
     });
+  });
+
+  it("registers destination prefetching without starting its consumer hooks", () => {
+    mountProvider();
+
+    expect(registered.mentionAdapters.at(-1)?.prefetchNavigation).toBe(
+      useRichContentNavigationPrefetch,
+    );
+    expect(useRichContentNavigationPrefetch).not.toHaveBeenCalled();
   });
 
   it.each([

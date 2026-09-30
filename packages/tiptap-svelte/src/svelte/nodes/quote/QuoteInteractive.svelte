@@ -10,9 +10,11 @@
     quoteSourceLabel,
     resolveTextAnchor,
   } from "@reintersect/tiptap/isomorphic";
+  import { usePrefetchIntent } from "@reintersect/ui/usePrefetchIntent";
   import { captureException } from "@sentry/svelte";
   import { goto } from "$app/navigation";
   import { useCitationSource } from "#svelte/marks/provenance/useCitationSource.svelte.ts";
+  import { useNavigationPrefetch } from "#svelte/navigation/useNavigationPrefetch.svelte.ts";
   import { actorImageUrl } from "#svelte/nodes/mention/actorImage.ts";
   import AuthorFace from "#svelte/nodes/mention/cards/AuthorFace.svelte";
   import { useMentionAdapter } from "#svelte/nodes/mention/searchContext.ts";
@@ -31,6 +33,7 @@
   const { imageResolver, imageSrcsetResolver, toolkitLogoResolver } = useMentionAdapter();
   const navigation = getQuoteNavigation();
   const citationSource = useCitationSource(() => ({ kind: source.kind, ref: source.id }));
+  const intent = usePrefetchIntent();
 
   const citation = $derived(citationSource.current);
   const quoted = $derived(citation.source);
@@ -48,6 +51,17 @@
     if (!linked) return undefined;
     return interactive ? citation.href : quoteSourceHash(source);
   });
+  useNavigationPrefetch(() =>
+    interactive && intent.active && href && citation.postId && citation.teamId
+      ? {
+          kind: "post",
+          id: citation.postId,
+          teamId: citation.teamId,
+          replyId: citation.replyId,
+          href,
+        }
+      : undefined,
+  );
   const note = $derived.by(() => {
     if (citation.error) return m.editor_quote_source_load_failed();
     if (!quoted) {
@@ -103,6 +117,7 @@
   {href}
   {avatar}
   onSourceClick={interactive ? navigate : undefined}
+  sourceAttachment={interactive ? intent.attach : undefined}
   sourceLabel={interactive
     ? m.editor_quote_source_label({
         navigationLabel: citation.navigationLabel,

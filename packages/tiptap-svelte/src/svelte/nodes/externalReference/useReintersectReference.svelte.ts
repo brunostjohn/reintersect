@@ -7,7 +7,7 @@ import { queries } from "@reintersect/zero";
 import { useZeroQuery } from "@reintersect/zero-svelte";
 
 export const useReintersectReference = (
-  reintersect: () => ReintersectReferenceDetails | undefined,
+  reintersect: () => Pick<ReintersectReferenceDetails, "kind" | "identifier" | "url"> | undefined,
 ) => {
   const details = $derived(reintersect());
   const kind = $derived(details?.kind ?? "post");

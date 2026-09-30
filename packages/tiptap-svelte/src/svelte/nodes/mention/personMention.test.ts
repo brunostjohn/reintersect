@@ -23,6 +23,9 @@ vi.mock("@reintersect/zero-svelte", () => ({
   useZero: () => ({ context: { memberId: "viewer" } }),
   useZeroQuery: readQuery,
 }));
+vi.mock("#svelte/navigation/useNavigationPrefetch.svelte.ts", () => ({
+  useNavigationPrefetch: vi.fn(),
+}));
 vi.mock("@reintersect/ui", async () => {
   const { default: FacehashAvatar } = await import(
     "#svelte/nodes/mention/cards/FacehashAvatarStub.test.svelte"

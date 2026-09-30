@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 
-import { getInitialConversationEventPageQuery, queries } from "@reintersect/zero";
+import type { NavigationTarget } from "#svelte/navigation/types.ts";
+import { queries } from "@reintersect/zero";
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PostMention from "./PostMention.svelte";
 
-const { post, postTitle, readQuery, prefetch, resolveSrcset } = vi.hoisted(() => {
+const { post, postTitle, readQuery, prefetchNavigation, resolveSrcset } = vi.hoisted(() => {
   const titleText =
     "A deliberately long post title that demonstrates how interactive post mentions stay compact without discarding their complete title";
 
@@ -18,7 +19,7 @@ const { post, postTitle, readQuery, prefetch, resolveSrcset } = vi.hoisted(() =>
           notFound: boolean;
         }
       >(),
-    prefetch: vi.fn((_getOptions: () => { queries?: unknown; ttl?: string }) => ({})),
+    prefetchNavigation: vi.fn<(getTarget: () => NavigationTarget | undefined) => void>(),
     resolveSrcset: vi.fn(
       (_source: { image?: string | null; imageTransformedAt?: number | Date | null }) =>
         undefined as string | undefined,
@@ -50,7 +51,6 @@ vi.mock("#svelte/editor/extensions.ts", async () => {
 });
 
 vi.mock("@reintersect/zero-svelte", () => ({
-  usePrefetch: prefetch,
   useZeroQuery: readQuery,
 }));
 vi.mock("@reintersect/ui", async () => {
@@ -71,6 +71,7 @@ vi.mock("$app/navigation", () => ({ goto: vi.fn() }));
 vi.mock("@sentry/svelte", () => ({ captureException: vi.fn() }));
 vi.mock("./MentionShell.svelte", () => import("./MentionShell.test.svelte"));
 vi.mock("./searchContext", () => ({
+  useOptionalMentionAdapter: () => ({ prefetchNavigation }),
   useMentionAdapter: () => ({
     imageResolver: (image?: string | null) => (image ? `https://apollo.test/${image}` : undefined),
     imageSrcsetResolver: resolveSrcset,
@@ -81,7 +82,7 @@ const mounted: Array<ReturnType<typeof mount>> = [];
 
 beforeEach(() => {
   readQuery.mockReset();
-  prefetch.mockClear();
+  prefetchNavigation.mockClear();
   resolveSrcset.mockReset();
   readQuery.mockReturnValue({ current: post, error: undefined, notFound: false });
 });
@@ -93,7 +94,7 @@ afterEach(async () => {
 
 describe("PostMention", () => {
   it.each(["pointerenter", "focus"])(
-    "warms full destination queries only on %s and releases on exit",
+    "supplies the host a resolved target only on %s and releases on exit",
     (event) => {
       const component = mount(PostMention, {
         target: document.body,
@@ -103,31 +104,27 @@ describe("PostMention", () => {
       flushSync();
 
       expect(readQuery.mock.calls[0]?.[0]()).toEqual(queries.posts.reference({ postId: "post-1" }));
-      expect(readQuery).toHaveBeenCalledTimes(1);
-      expect(prefetch.mock.calls.map(([options]) => options())).toEqual([
-        { queries: undefined, ttl: "2m" },
-        { queries: undefined, ttl: "2m" },
-      ]);
+      const getTarget = prefetchNavigation.mock.calls[0]?.[0];
+      expect(getTarget?.()).toBeUndefined();
 
       const chip = document.querySelector<HTMLElement>(".mention-chip");
       chip?.dispatchEvent(new Event(event));
       flushSync();
-      const warmed = [
-        { queries: queries.posts.thisPost({ postId: "post-1" }), ttl: "2m" },
-        {
-          queries: getInitialConversationEventPageQuery({ postId: "post-1", teamId: "team-1" }),
-          ttl: "2m",
-        },
-      ];
-      expect(prefetch.mock.calls.map(([options]) => options())).toEqual(warmed);
+      const target = {
+        kind: "post",
+        id: "post-1",
+        teamId: "team-1",
+        href: "/circles/product/conversation/post-1",
+      };
+      expect(getTarget?.()).toEqual(target);
 
       chip?.dispatchEvent(new Event(event === "focus" ? "blur" : "pointerleave"));
       flushSync();
-      expect(prefetch.mock.calls.every(([options]) => options().queries === undefined)).toBe(true);
+      expect(getTarget?.()).toBeUndefined();
 
       chip?.dispatchEvent(new Event(event));
       flushSync();
-      expect(prefetch.mock.calls.map(([options]) => options())).toEqual(warmed);
+      expect(getTarget?.()).toEqual(target);
     },
   );
 

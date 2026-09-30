@@ -43,6 +43,7 @@
   ) => ({
     id: "post-1",
     teamId: "circle-1",
+    team: { slug: "design" },
     comments: {
       id: "reply",
       authorId: author.id,

@@ -3,6 +3,7 @@ import type {
   MentionSuggestionItem,
   makeMentionNode,
 } from "@reintersect/tiptap/isomorphic";
+import type { NavigationTarget } from "#svelte/navigation/types.ts";
 import { getContext, setContext } from "svelte";
 
 export interface MentionSearchOptions {
@@ -55,6 +56,7 @@ export interface MentionConversationMentionsAdapter {
 }
 
 export interface MentionAdapter {
+  prefetchNavigation?: (getTarget: () => NavigationTarget | undefined) => void;
   conversationMentions?: MentionConversationMentionsAdapter;
   getDefaultItems?: () => MentionDefaultItems;
   onMentionInserted?: (itemType: Mentionable) => void;
