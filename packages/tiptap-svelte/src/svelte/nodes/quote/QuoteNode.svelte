@@ -1,10 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import {
-    decodeQuoteAttrs,
-    quoteSourceHash,
-    quoteSourceLabel,
-  } from "@reintersect/tiptap/isomorphic";
+  import { decodeQuoteAttrs } from "@reintersect/tiptap/isomorphic";
   import { Either } from "effect";
   import { useRichContentInteractive } from "#svelte/richContentInteractive.ts";
   import QuoteCall from "./QuoteCall.svelte";
@@ -38,12 +34,13 @@
   <QuoteCall source={callSource} linked={interactive.current} {children} />
 {:else if callMessageSource}
   <QuoteCallMessage source={callMessageSource} linked={interactive.current} {children} />
-{:else if interactive.current && quote && conversationSource}
-  <QuoteInteractive source={conversationSource} anchor={quote.anchor} {children} />
-{:else}
-  <QuoteStatic
+{:else if quote && conversationSource}
+  <QuoteInteractive
+    source={conversationSource}
+    anchor={quote.anchor}
+    interactive={interactive.current}
     {children}
-    href={quote ? quoteSourceHash(quote.source) : undefined}
-    sourceLabel={quote ? quoteSourceLabel(quote.source) : undefined}
   />
+{:else}
+  <QuoteStatic {children} />
 {/if}

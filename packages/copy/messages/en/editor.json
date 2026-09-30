@@ -111,6 +111,7 @@
   "editor_image_saving": "Saving image…",
   "editor_quote_fallback_label": "Quoted",
   "editor_quote_source_unavailable": "Source unavailable",
+  "editor_quote_source_load_failed": "Source couldn’t load. Refresh to try again.",
   "editor_quote_edited_since_quoted": "Edited since quoted",
   "editor_quote_source_label": "{navigationLabel}, quoted from {author}",
   "editor_quote_remove": "Remove quote",

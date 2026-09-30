@@ -7,6 +7,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { m } from "@reintersect/copy/messages";
   import { NotificationKeys } from "@reintersect/effect/schema";
+  import { getQuoteSources } from "@reintersect/tiptap/isomorphic";
   import {
     MaybeStaticContent,
     provideDecisionContext,
@@ -59,6 +60,7 @@
   } from "$lib/components/teams/postView/postExecuteState.svelte";
   import { providePostReferenceHost } from "$lib/components/teams/postView/postReferenceHost.svelte";
   import { providePostUnread } from "$lib/components/teams/postView/postUnread.svelte";
+  import { preloadQuoteSources } from "$lib/components/teams/postView/preloadQuoteSources";
   import { providePostVideo } from "$lib/components/teams/postView/providePostVideo.svelte";
   import { provideQuoteComposer } from "$lib/components/teams/postView/quoteComposer.svelte";
   import ReplyCounter from "$lib/components/teams/postView/ReplyCounter.svelte";
@@ -77,6 +79,7 @@
   import EditedTimestamp from "$lib/components/ui/EditedTimestamp.svelte";
   import WorkspaceEmojiPicker from "$lib/components/ui/WorkspaceEmojiPicker.svelte";
   import {
+    useZero,
     useZeroQuery,
     ZeroVirtualList,
     type ZeroVirtualListController,
@@ -98,6 +101,7 @@
   const { post, teamSlug }: Props = $props();
 
   const auth = useAuthContext();
+  const zero = useZero();
   const appShell = useAppShellContext();
   const pane = floatingReplyPane(() => appShell.mainContent);
   const permalink = usePermalinkHash(() => "reply");
@@ -120,6 +124,24 @@
 
   let controller =
     $state.raw<ZeroVirtualListController<ConversationEvent, { id: string; sortPath: string }>>();
+
+  const quoteSources = $derived(
+    getQuoteSources(
+      post.content as JSONContent,
+      ...(controller?.loadedRows.map((event) => event.reply?.content as JSONContent | undefined) ??
+        []),
+    ),
+  );
+  $effect(() => {
+    const client = zero.current;
+    if (!client) return;
+
+    return preloadQuoteSources(quoteSources, (source) =>
+      client.preload(queries.citations.citedSource({ kind: source.kind, ref: source.id }), {
+        ttl: "2m",
+      }),
+    );
+  });
 
   let composerHeight = $state(0);
   let composerViewportInsetHeight = $state(0);

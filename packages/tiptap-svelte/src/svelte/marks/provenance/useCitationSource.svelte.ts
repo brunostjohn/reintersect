@@ -81,6 +81,7 @@ export const useCitationSource = (getInput: () => CitationSourceInput) => {
   const citation = $derived({
     ...CITATION_PRESENTATION[input.kind],
     complete: sourceQuery.complete,
+    error: sourceQuery.error !== undefined,
     href,
     source,
   });

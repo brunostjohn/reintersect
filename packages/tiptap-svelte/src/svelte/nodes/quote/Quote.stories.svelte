@@ -1,12 +1,6 @@
 <script module lang="ts">
   import type { JSONContent } from "@tiptap/core";
-  import {
-    makeCallQuoteNode,
-    makeVideoQuoteNode,
-    quoteNode,
-    quoteSourceHash,
-    quoteSourceLabel,
-  } from "@reintersect/tiptap/isomorphic";
+  import { makeCallQuoteNode, makeVideoQuoteNode, quoteNode } from "@reintersect/tiptap/isomorphic";
   import { defineMeta } from "@storybook/addon-svelte-csf";
   import Tiptap from "#svelte/editor/Tiptap.svelte";
   import QuoteCall from "./QuoteCall.svelte";
@@ -69,8 +63,11 @@
     },
     "reply-missing": { current: undefined, details: COMPLETE },
     "reply-loading": { current: undefined, details: UNKNOWN },
+    "reply-error": {
+      current: undefined,
+      details: { type: "error", error: new Error("Unavailable") },
+    },
   };
-  const SOURCE = { kind: "reply", id: "reply-loaded" } as const;
   const VIDEO_QUOTED_TEXT = "We lose most people on the second screen, before they invite anyone.";
   const VIDEO_SOURCE = {
     kind: "video",
@@ -250,18 +247,29 @@
   <QuoteInteractive source={{ kind: "reply", id }} anchor={ANCHOR} children={quotedBody} />
 {/snippet}
 
-<Story name="Static">
-  <div class="tiptapEditor max-w-xl p-6 text-base">
-    <QuoteStatic
-      children={quotedBody}
-      href={quoteSourceHash(SOURCE)}
-      sourceLabel={quoteSourceLabel(SOURCE)}
-    />
-  </div>
-</Story>
+{#snippet staticReply(id: string)}
+  <QuoteInteractive
+    source={{ kind: "reply", id }}
+    anchor={ANCHOR}
+    interactive={false}
+    children={quotedBody}
+  />
+{/snippet}
 
 <Story name="Interactive loading">
   <div class="tiptapEditor max-w-xl p-6 text-base">{@render reply("reply-loading")}</div>
+</Story>
+
+<Story name="Static loading">
+  <div class="tiptapEditor max-w-xl p-6 text-base">{@render staticReply("reply-loading")}</div>
+</Story>
+
+<Story name="Static loaded">
+  <div class="tiptapEditor max-w-xl p-6 text-base">{@render staticReply("reply-loaded")}</div>
+</Story>
+
+<Story name="Source error">
+  <div class="tiptapEditor max-w-xl p-6 text-base">{@render reply("reply-error")}</div>
 </Story>
 
 <Story name="Interactive loaded">

@@ -4,7 +4,7 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CornerUpRight from "@lucide/svelte/icons/corner-up-right";
   import { m } from "@reintersect/copy/messages";
-  import { Timestamp } from "@reintersect/ui";
+  import { Skeleton, Timestamp } from "@reintersect/ui";
 
   interface Props extends QuoteChromeProps {
     author?: string;
@@ -12,6 +12,7 @@
     createdAt?: number | null;
     footer?: Snippet;
     href?: string;
+    loadingAuthor?: boolean;
     note?: string | null;
     onSourceClick?: (event: MouseEvent) => void;
     sourceLabel?: string;
@@ -26,6 +27,7 @@
     createdAt,
     footer,
     href,
+    loadingAuthor,
     metaAttributes,
     note,
     onSourceClick,
@@ -38,13 +40,17 @@
 {/snippet}
 
 {#snippet source()}
-  <span class="rei-quote-avatar" aria-hidden="true">{@render avatar?.()}</span>
+  <span class="rei-quote-avatar" class:invisible={!author} aria-hidden="true">
+    {@render avatar?.()}
+  </span>
   {#if author}
     <span class="rei-quote-author">{author}</span>
     {#if createdAt != null}
       {@render dot()}
       <Timestamp time={createdAt} size="xs" live={false} class="rei-quote-time" />
     {/if}
+  {:else if loadingAuthor}
+    <Skeleton tag="span" class="h-3 w-20 rounded-sm" />
   {/if}
   {#if note}
     {#if author}

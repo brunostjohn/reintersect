@@ -53,8 +53,9 @@ This package owns the Svelte Tiptap editor: editor components, node views, stati
   `nodes/image/loadedImageSrcs.ts` cache so a known-loaded src never re-enters a loading state
   on swap; `CodeBlockShell` reads its persisted `wrapped` state at init (never flipping it in
   `onMount`); natural-size measurements (image/embed dimensions) are hoisted to the node wrapper.
-  New node views must respect the gate — no live queries, timers, or event listeners while
-  static — and must not change their box when it flips.
+  New node views must respect the gate and must not change their box when it flips. Static
+  reference and quote nodes may subscribe to their read-only Zero metadata queries so the
+  source is ready before interaction; keep timers, mutation triggers, and event listeners gated.
 - When adding a node type, add both the static component and the interactive node view, and keep
   their DOM parity verified in the visual comparison flows before shipping.
 - Static rendering is cached in `src/svelte/staticRenderer/staticRenderCache.ts`: preset
