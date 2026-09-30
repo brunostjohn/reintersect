@@ -44,6 +44,9 @@ const CUSTOM_EMOJI_FUSE_OPTIONS: IFuseOptions<CustomEmojiPickerItem> = {
 
 const emojiIndexMemo: { current: FuseIndex<Emoji> | null } = { current: null };
 const emojiListMemo: { current: Emoji[] | null } = { current: null };
+const emojiShortcodeByCharacterMemo: { current: ReadonlyMap<string, string> | null } = {
+  current: null,
+};
 const emojiFuseMemo: { current: Fuse<Emoji> | null } = { current: null };
 
 const parseEmojiIndex = (index: unknown) => Fuse.parseIndex<Emoji>(index as SerializedFuseIndex);
@@ -59,6 +62,14 @@ const getEmojiList = () => {
 };
 
 export const getEmojis = () => emojisJson as EmojiMartData;
+
+export const getStandardEmojiShortcode = (character: string) => {
+  emojiShortcodeByCharacterMemo.current ??= new Map(
+    getEmojiList().flatMap(({ id, skins }) => skins.map(({ native }) => [native, id] as const)),
+  );
+
+  return emojiShortcodeByCharacterMemo.current.get(character);
+};
 
 export const getEmojiFuse = () => {
   emojiFuseMemo.current ??= new Fuse(getEmojiList(), EMOJI_FUSE_OPTIONS, getEmojiIndex());

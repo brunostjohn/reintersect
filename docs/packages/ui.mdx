@@ -482,6 +482,8 @@ Instantiate these helpers inside Svelte components or Svelte modules and read `.
 ### Emoji picker
 
 `@reintersect/ui/emojiPicker` exposes `EmojiPicker` for reactions and inline insertion.
+`getStandardEmojiShortcode(character)` resolves a standard emoji or skin-tone variant to the
+picker's canonical `id` for display as `:id:`; unknown characters return `undefined`.
 
 | Prop | Default | Purpose |
 | --- | --- | --- |

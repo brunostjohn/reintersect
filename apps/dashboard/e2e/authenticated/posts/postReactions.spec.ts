@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { createCircle, createPost, makePostReaction, type TestCircle, test } from "$e2e/fixtures";
+import { PHONE_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 
 const postTitle = "Test Post";
 const postContent = "Test Content";
@@ -37,6 +38,57 @@ test.describe("Creating & deleting reactions", () => {
     await makePostReaction({ page: adminPage, title, circle });
 
     await post.deletePost();
+  });
+
+  test("phone long press opens reaction details without toggling the reaction", async ({
+    adminPage,
+    browser,
+    workspaceActors,
+  }) => {
+    const post = await createPost({
+      authorMemberId: ownerMemberId,
+      circle: circleResource,
+      content: postContent,
+      title: postTitle,
+    });
+
+    try {
+      await makePostReaction({ page: adminPage, title: post.title, circle });
+      const desktopChip = adminPage.locator("svelte=PostView").getByRole("button", { name: /😂/ });
+      await desktopChip.hover();
+      await expect(adminPage.getByText(":joy:", { exact: true })).toBeVisible();
+
+      const phoneContext = await browser.newContext({
+        ...PHONE_CONTEXT_OPTIONS,
+        storageState: workspaceActors.adminStorageState,
+      });
+
+      try {
+        const phonePage = await phoneContext.newPage();
+        await post.navigateTo({ page: phonePage });
+        const chip = phonePage.locator("svelte=PostView").getByRole("button", { name: /😂/ });
+        await expect(chip).toBeVisible();
+        const bounds = await chip.boundingBox();
+        if (!bounds) throw new Error("Reaction chip has no bounds");
+
+        const session = await phoneContext.newCDPSession(phonePage);
+        const x = bounds.x + bounds.width / 2;
+        const y = bounds.y + bounds.height / 2;
+        await session.send("Input.dispatchTouchEvent", {
+          type: "touchStart",
+          touchPoints: [{ x, y }],
+        });
+        await expect(phonePage.getByRole("dialog", { name: ":joy: reactions" })).toBeVisible();
+        await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await session.detach();
+        await expect(chip).toHaveAttribute("aria-pressed", "true");
+        await expect(chip).toContainText("1");
+      } finally {
+        await phoneContext.close();
+      }
+    } finally {
+      await post.deletePost();
+    }
   });
 
   test("post owner can delete a reaction from the post view", async ({ adminPage }) => {

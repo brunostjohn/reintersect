@@ -3,6 +3,7 @@
   import { mutators } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
   import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
+  import ReactionGroupScope from "$lib/components/reactions/ReactionGroupScope.svelte";
   import {
     groupReactionActors,
     type TeamReactionActorSource,
@@ -18,11 +19,10 @@
 
   interface Props {
     post: PostReactionSource;
-    hideTooltipOnPhone?: boolean;
     live?: boolean;
   }
 
-  const { post, hideTooltipOnPhone = false, live = true }: Props = $props();
+  const { post, live = true }: Props = $props();
 
   const z = useZero();
 
@@ -58,13 +58,8 @@
   const reactionGroups = $derived(groupReactionActors(post.reactions, teamReactionActor));
 </script>
 
-{#each reactionGroups as { emoji, actors } (emoji)}
-  <ReactionChip
-    {emoji}
-    {actors}
-    {hideTooltipOnPhone}
-    {live}
-    onReact={reactMutate}
-    onUnreact={unreactMutate}
-  />
-{/each}
+<ReactionGroupScope groups={reactionGroups}>
+  {#each reactionGroups as { emoji, actors } (emoji)}
+    <ReactionChip {emoji} {actors} {live} onReact={reactMutate} onUnreact={unreactMutate} />
+  {/each}
+</ReactionGroupScope>

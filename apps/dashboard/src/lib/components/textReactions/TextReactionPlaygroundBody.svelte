@@ -6,6 +6,7 @@
     rangeFromAnchor,
   } from "@reintersect/tiptap-svelte";
   import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
+  import ReactionGroupScope from "$lib/components/reactions/ReactionGroupScope.svelte";
   import { groupReactionActors, teamReactionActor } from "$lib/components/reactions/reactionActors";
   import TextReactionDrawer from "./TextReactionDrawer.svelte";
   import TextReactionMarkers from "./TextReactionMarkers.svelte";
@@ -57,9 +58,11 @@
 </div>
 
 <div class="mt-3 flex flex-wrap items-center">
-  {#each chipGroups as { emoji, actors } (emoji)}
-    <ReactionChip {emoji} {actors} />
-  {/each}
+  <ReactionGroupScope groups={chipGroups}>
+    {#each chipGroups as { emoji, actors } (emoji)}
+      <ReactionChip {emoji} {actors} />
+    {/each}
+  </ReactionGroupScope>
 </div>
 
 <p class="mt-2 text-xs text-muted-foreground" data-testid="text-reaction-orphaned-count">

@@ -2,6 +2,7 @@ import type { CustomEmojiPickerItem } from "#lib/components/emojiPicker/types.js
 import { describe, expect, it } from "vitest";
 import {
   createCustomEmojiFuse,
+  getStandardEmojiShortcode,
   searchCustomEmoji,
 } from "#lib/components/emojiPicker/emojiSearch.js";
 
@@ -18,6 +19,14 @@ const fuse = createCustomEmojiFuse([
   makeItem("shipit", ["sail", "sailboat"]),
   makeItem("lgtm"),
 ]);
+
+describe("standard emoji shortcodes", () => {
+  it("uses the picker's canonical shortcode for standard and skin-tone emoji", () => {
+    expect(getStandardEmojiShortcode("😇")).toBe("innocent");
+    expect(getStandardEmojiShortcode("👍🏽")).toBe("+1");
+    expect(getStandardEmojiShortcode("custom:emoji-1")).toBeUndefined();
+  });
+});
 
 describe("custom emoji search", () => {
   it("matches a name by prefix", () => {

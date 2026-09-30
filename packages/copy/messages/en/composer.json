@@ -50,6 +50,7 @@
   "composer_reaction_unavailable_custom_emoji": "Unavailable custom emoji",
   "composer_reaction_count": "{count, plural, one {{count} person has reacted.} other {{count} people have reacted.}}",
   "composer_reaction_label": "{label} reaction. {countText}",
+  "composer_reaction_details_title": "{label} reactions",
   "composer_reaction_remove_label": "Remove {label} reaction. {countText}",
   "composer_reaction_add_label": "Add {label} reaction. {countText}",
   "composer_reaction_note_changed_text": "on text that has changed",

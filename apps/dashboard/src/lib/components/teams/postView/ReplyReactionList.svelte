@@ -8,6 +8,7 @@
   import { mutators } from "@reintersect/zero";
   import { analytics } from "$lib/analytics";
   import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
+  import ReactionGroupScope from "$lib/components/reactions/ReactionGroupScope.svelte";
   import { groupReactionActors, teamReactionActor } from "$lib/components/reactions/reactionActors";
   import ReactionPicker from "$lib/components/teams/postView/ReactionPicker.svelte";
   import { useZero } from "$lib/components/zero";
@@ -93,9 +94,11 @@
   <div
     class={cn("flex min-h-7 items-center gap-0 px-4 [@container_reply_(max-width:479px)]:flex-wrap [@container_reply_(max-width:479px)]:gap-y-1", className)}
   >
-    {#each reactionGroups as { emoji, actors } (emoji)}
-      <ReactionChip {emoji} {actors} {live} onReact={reactMutate} onUnreact={unreactMutate} />
-    {/each}
+    <ReactionGroupScope groups={reactionGroups}>
+      {#each reactionGroups as { emoji, actors } (emoji)}
+        <ReactionChip {emoji} {actors} {live} onReact={reactMutate} onUnreact={unreactMutate} />
+      {/each}
+    </ReactionGroupScope>
 
     {#if live}
       <Tooltip.Root delayDuration={700}>

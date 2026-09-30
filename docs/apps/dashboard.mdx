@@ -223,7 +223,9 @@ derivation the worker runs for custom emoji. See [Effect package](/packages/effe
 - `ReactionChip` decodes its stored key with `decodeReactionKey`. A `custom:<id>` key renders the
   emoji image, greyed out once removed, or `:?:` when the id is unknown, and the tooltip names it as
   `:name:`. `useReactionColour` tints the chip from the Unicode colour map or the emoji's stored
-  `colourMap`.
+  `colourMap`. Each live reaction list wraps its chips in `ReactionGroupScope`, which owns one phone
+  drawer for that target. Chips request the drawer on long press through context; the scope supplies
+  every reaction group to its rail.
 - `WorkspaceEmojiPicker` (`src/lib/components/ui/`) wraps the shared picker with the custom
   sections from `buildCustomEmojiSections`: the current circle first, then the workspace, then the
   viewer's other circles by name. Circles without emoji are left out; the workspace section always

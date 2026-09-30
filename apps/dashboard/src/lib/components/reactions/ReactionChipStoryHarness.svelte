@@ -3,8 +3,10 @@
   import { setCustomEmojiAdapter } from "@reintersect/tiptap-svelte";
   import { setIsPhoneContext, Tooltip } from "@reintersect/ui";
   import { setContext } from "svelte";
+  import { setStoryZero, UNKNOWN } from "$lib/components/agents/storyZero";
   import { AUTH_CTX_KEY } from "$lib/components/authGuard/context";
   import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
+  import ReactionGroupScope from "$lib/components/reactions/ReactionGroupScope.svelte";
   import { provideTextReactionResolution } from "$lib/components/reactions/textReactionResolution";
   import { makeStoryCustomEmojiAdapter } from "$lib/customEmoji";
 
@@ -50,6 +52,7 @@
     subscriptions: [],
   });
   setIsPhoneContext();
+  setStoryZero(() => ({ current: undefined, details: UNKNOWN }));
   setCustomEmojiAdapter(makeStoryCustomEmojiAdapter());
   provideTextReactionResolution(() => ({ orphanedKeys: orphanedKeySet }));
 
@@ -83,17 +86,19 @@
 </script>
 
 <Tooltip.Provider delayDuration={700}>
-  <div
-    class="flex min-h-16 flex-wrap items-center gap-0 rounded-xl bg-background px-3 py-3 text-foreground"
-  >
-    {#each visibleGroups as { emoji, actors } (emoji)}
-      <ReactionChip
-        {emoji}
-        {actors}
-        {live}
-        onReact={readOnly ? undefined : handleReact}
-        onUnreact={readOnly ? undefined : handleUnreact}
-      />
-    {/each}
-  </div>
+  <ReactionGroupScope groups={visibleGroups}>
+    <div
+      class="flex min-h-16 flex-wrap items-center gap-0 rounded-xl bg-background px-3 py-3 text-foreground"
+    >
+      {#each visibleGroups as { emoji, actors } (emoji)}
+        <ReactionChip
+          {emoji}
+          {actors}
+          {live}
+          onReact={readOnly ? undefined : handleReact}
+          onUnreact={readOnly ? undefined : handleUnreact}
+        />
+      {/each}
+    </div>
+  </ReactionGroupScope>
 </Tooltip.Provider>

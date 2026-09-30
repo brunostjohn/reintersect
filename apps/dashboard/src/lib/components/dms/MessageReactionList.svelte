@@ -2,6 +2,7 @@
   import type { QueryResultType } from "@reintersect/database/zero";
   import type { queries } from "@reintersect/zero";
   import ReactionChip from "$lib/components/reactions/ReactionChip.svelte";
+  import ReactionGroupScope from "$lib/components/reactions/ReactionGroupScope.svelte";
   import {
     groupReactionActors,
     memberReactionActor,
@@ -22,13 +23,15 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-0 pb-2 pt-1">
-  {#each reactionGroups as { emoji, actors } (emoji)}
-    <ReactionChip
-      {emoji}
-      {actors}
-      tooltipTestId="reactionTooltip"
-      onReact={() => createReaction(messageId, emoji)}
-      onUnreact={() => removeReaction(messageId, emoji)}
-    />
-  {/each}
+  <ReactionGroupScope groups={reactionGroups}>
+    {#each reactionGroups as { emoji, actors } (emoji)}
+      <ReactionChip
+        {emoji}
+        {actors}
+        tooltipTestId="reactionTooltip"
+        onReact={() => createReaction(messageId, emoji)}
+        onUnreact={() => removeReaction(messageId, emoji)}
+      />
+    {/each}
+  </ReactionGroupScope>
 </div>

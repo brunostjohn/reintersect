@@ -403,7 +403,7 @@
           <ConversationNudge {nudges} kind="execute" />
 
           <div class="flex flex-wrap items-center gap-0">
-            <PostReactionList {post} hideTooltipOnPhone />
+            <PostReactionList {post} />
             <Actions
               {post}
               onResolve={openResolveDialog}
