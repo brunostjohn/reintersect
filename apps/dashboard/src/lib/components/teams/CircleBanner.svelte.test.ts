@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { BANNER_SIZES } from "$lib/attachments/imageSources";
 import { getRedirectUrl } from "$lib/utils";
 import CircleBanner from "./CircleBanner.svelte";
@@ -43,4 +43,24 @@ test("uses the generated slug banner when the circle has no image", () => {
 
   expect(container.querySelector("picture")).toBeNull();
   expect(img.getAttribute("src")).toBe("https://avatar.vercel.sh/design");
+});
+
+test("uses a settings preview label with the same responsive image", () => {
+  render(CircleBanner, { props: { image: IMAGE, slug: "design", alt: "Circle banner" } });
+
+  const img = screen.getByRole("img", { name: "Circle banner" });
+  expect(img.getAttribute("srcset")).toContain(
+    `${getRedirectUrl("banner", IMAGE)}?w=512&f=webp 512w`,
+  );
+  expect(img.getAttribute("sizes")).toBe(BANNER_SIZES);
+});
+
+test("reports failure when the original banner also fails", async () => {
+  const onFallbackError = vi.fn();
+  render(CircleBanner, { props: { image: IMAGE, slug: "design", onFallbackError } });
+
+  await fireEvent.error(screen.getByRole("img", { name: "design's banner" }));
+  await fireEvent.error(screen.getByRole("img", { name: "design's banner" }));
+
+  expect(onFallbackError).toHaveBeenCalledOnce();
 });

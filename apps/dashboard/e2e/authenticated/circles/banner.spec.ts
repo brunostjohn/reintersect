@@ -49,11 +49,15 @@ test.describe("Circle banner", () => {
 
     await uploadCircleBannerFromSettings({ page: adminPage, name: circle.name, slug: circle.slug });
     await expect.poll(() => settingsBanner.getAttribute("src")).not.toBe(initialSettingsBannerSrc);
+    await expect(settingsBanner).toHaveAttribute("src", /\?w=2048&f=webp$/);
+    const settingsBannerSrc = await settingsBanner.getAttribute("src");
+    const settingsBannerSrcset = await settingsBanner.getAttribute("srcset");
 
     await circle.navigateTo({ page: adminPage });
 
     const bannerImg = adminPage.locator("#team-wrapper img").first();
-    await expect(bannerImg).toHaveAttribute("src", /\/asset\/banner\//);
+    await expect(bannerImg).toHaveAttribute("src", settingsBannerSrc ?? "");
+    await expect(bannerImg).toHaveAttribute("srcset", settingsBannerSrcset ?? "");
     await expect(bannerImg).toBeVisible();
 
     await expect
@@ -65,6 +69,12 @@ test.describe("Circle banner", () => {
     await adminPage.setViewportSize({ width: 639, height: 900 });
     await expect(bannerImg).toHaveCSS("object-fit", "cover");
     await adminPage.setViewportSize({ width: 1440, height: 900 });
+
+    await adminPage.route("**/asset/banner/**", (route) => route.fulfill({ status: 404 }));
+    await circle.navigateToSettings({ page: adminPage, section: "general" });
+    await adminPage.reload({ waitUntil: "load" });
+    await expect(adminPage.getByText("No banner image")).toBeVisible();
+    await expect(adminPage.getByRole("img", { name: "Circle banner" })).toHaveCount(0);
 
     await circle.deleteCircle();
   });

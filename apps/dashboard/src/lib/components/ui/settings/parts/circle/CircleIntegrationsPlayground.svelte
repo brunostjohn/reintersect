@@ -55,6 +55,7 @@
     folders?: readonly WorkspaceGranolaFolder[];
     admin?: boolean;
     paid?: boolean;
+    bannerImage?: string | null;
   }
 
   const {
@@ -67,6 +68,7 @@
     folders = [],
     admin = true,
     paid = false,
+    bannerImage = null,
   }: Props = $props();
 
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -123,7 +125,9 @@
   };
 
   const viewFor = (queryName: string | undefined) => {
-    if (queryName === "circles.thisCircle") return { current: STORY_CIRCLE, details: COMPLETE };
+    if (queryName === "circles.thisCircle") {
+      return { current: { ...STORY_CIRCLE, image: bannerImage }, details: COMPLETE };
+    }
     if (queryName === "people.meMember") {
       return {
         current: { id: STORY_SESSION.memberId, role: admin ? "owner" : "member" },

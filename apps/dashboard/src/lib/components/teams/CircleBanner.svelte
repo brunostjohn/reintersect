@@ -7,10 +7,12 @@
   interface Props {
     image: string | null | undefined;
     slug: string;
+    alt?: string;
     class?: string;
+    onFallbackError?: () => void;
   }
 
-  const { image, slug, class: className }: Props = $props();
+  const { image, slug, alt, class: className, onFallbackError }: Props = $props();
 
   let failedImage = $state<string | null>(null);
 
@@ -20,6 +22,7 @@
     image ? getRedirectUrl("banner", image) : `https://avatar.vercel.sh/${slug}`,
   );
   const imageClass = $derived(cn("h-full w-full select-none object-cover", className));
+  const imageAlt = $derived(alt ?? m.circles_banner_alt({ slug }));
 
   const onVariantError = () => {
     failedImage = image ?? null;
@@ -35,7 +38,7 @@
       src={picture.src}
       srcset={picture.srcset}
       sizes={picture.sizes}
-      alt={m.circles_banner_alt({ slug })}
+      alt={imageAlt}
       class={imageClass}
       draggable="false"
       loading="eager"
@@ -45,9 +48,10 @@
 {:else}
   <img
     src={fallbackUrl}
-    alt={m.circles_banner_alt({ slug })}
+    alt={imageAlt}
     class={imageClass}
     draggable="false"
     loading="eager"
+    onerror={onFallbackError}
   >
 {/if}

@@ -7,6 +7,7 @@
   import { createMutation } from "@tanstack/svelte-query";
   import { Effect } from "effect";
   import { toast } from "svelte-sonner";
+  import CircleBanner from "$lib/components/teams/CircleBanner.svelte";
   import { useZeroQuery } from "$lib/components/zero";
   import { APIClient, eq } from "$lib/effect";
   import { dev, getRedirectUrl } from "$lib/utils";
@@ -20,11 +21,11 @@
   const { slug }: Props = $props();
 
   const circleQuery = useZeroQuery(() => queries.circles.thisCircle({ circleSlug: slug }));
+  const bannerImage = $derived(circleQuery.current?.image);
   const bannerUrl = $derived(
-    circleQuery.current?.image
-      ? getRedirectUrl("banner", circleQuery.current.image)
-      : `https://avatar.vercel.sh/${slug}`,
+    bannerImage ? getRedirectUrl("banner", bannerImage) : `https://avatar.vercel.sh/${slug}`,
   );
+  let failedBanner = $state<string | null>(null);
 
   const teamMutation = createMutation(() =>
     eq.mutationOptions({
@@ -93,14 +94,29 @@
                   <Avatar.Root
                     class="aspect-[3_/_1] h-auto w-full rounded-none bg-gradient-to-br from-primary/10 via-primary/20 to-primary/40 sm:aspect-[44_/_9]"
                   >
-                    <Avatar.Image
-                      {src}
-                      alt={m.settings_circle_general_banner_alt()}
-                      class="object-cover"
-                    />
-                    <Avatar.Fallback class="rounded-none bg-transparent">
-                      <span class="sr-only">{m.settings_circle_general_banner_empty()}</span>
-                    </Avatar.Fallback>
+                    {#if bannerImage && src === bannerUrl}
+                      {#if failedBanner === bannerImage}
+                        <span class="flex size-full items-center justify-center bg-transparent">
+                          <span class="sr-only">{m.settings_circle_general_banner_empty()}</span>
+                        </span>
+                      {:else}
+                        <CircleBanner
+                          image={bannerImage}
+                          {slug}
+                          alt={m.settings_circle_general_banner_alt()}
+                          onFallbackError={() => (failedBanner = bannerImage)}
+                        />
+                      {/if}
+                    {:else}
+                      <Avatar.Image
+                        {src}
+                        alt={m.settings_circle_general_banner_alt()}
+                        class="object-cover"
+                      />
+                      <Avatar.Fallback class="rounded-none bg-transparent">
+                        <span class="sr-only">{m.settings_circle_general_banner_empty()}</span>
+                      </Avatar.Fallback>
+                    {/if}
                   </Avatar.Root>
                 {/snippet}
               </ImageCropper.Preview>
