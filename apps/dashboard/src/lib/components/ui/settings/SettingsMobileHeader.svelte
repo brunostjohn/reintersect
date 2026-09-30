@@ -7,9 +7,7 @@
 
   const isSettingsIndexRoute = $derived(page.url.pathname === "/settings");
   const circleSettingsRoute = $derived(
-    /^\/settings\/circle\/([^/]+)(?:\/(access|general|members|emoji|memory|notifications))?$/.exec(
-      page.url.pathname,
-    ),
+    /^\/settings\/circle\/([^/]+)(?:\/(.+))?$/.exec(page.url.pathname),
   );
   const isCircleSettingsLeafRoute = $derived(Boolean(circleSettingsRoute?.[2]));
   const ariaLabel = $derived.by(() => {
@@ -28,13 +26,17 @@
 
     const state = { ...page.state };
     const circleSlug = circleSettingsRoute?.[1];
+    const backTo =
+      isCircleSettingsLeafRoute && circleSlug
+        ? `/settings/circle/${circleSlug}`
+        : resolve("/settings");
 
-    if (isCircleSettingsLeafRoute && circleSlug) {
-      void goto(`/settings/circle/${circleSlug}`, { state });
+    if (page.state.settingsHistoryBackTo === backTo) {
+      history.back();
       return;
     }
 
-    void goto(resolve("/settings"), { state });
+    void goto(backTo, { state });
   };
 </script>
 

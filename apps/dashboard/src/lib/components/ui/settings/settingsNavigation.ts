@@ -64,7 +64,9 @@ export const navigateWithinSettings = (event: MouseEvent, href: string) => {
 };
 
 export const gotoWithinSettings = (href: string) => {
-  void goto(href, { state: { ...page.state } });
+  void goto(href, {
+    state: { ...page.state, settingsHistoryBackTo: page.url.pathname },
+  });
 };
 
 export const getSettingsNavigation = ({

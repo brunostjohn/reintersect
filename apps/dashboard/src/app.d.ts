@@ -75,6 +75,7 @@ declare global {
       };
       focusReply?: boolean;
       settingsReturnMeToUrl?: string;
+      settingsHistoryBackTo?: string;
       activeAgentConversationId?: string;
       callEntry?: import("$lib/components/calls/callRecord").CallEntryState;
     }

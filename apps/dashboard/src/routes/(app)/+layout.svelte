@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snapshot } from "@sveltejs/kit";
   import type { Snippet } from "svelte";
   import { createAIContext } from "@ai-sdk/svelte";
   import { IsTabletOrBelow, Sidebar } from "@reintersect/ui";
@@ -95,6 +96,14 @@
   const isSettingsRoute = $derived(page.url.pathname.startsWith("/settings"));
 
   const appShell = setAppShellContext();
+
+  export const snapshot: Snapshot<number> = {
+    capture: () => appShell.mainContent?.scrollTop ?? 0,
+    restore: (scrollTop) => {
+      appShell.mainContent?.scrollTo({ top: scrollTop, behavior: "instant" });
+    },
+  };
+
   const circleActivityVisit = provideCircleActivityVisit();
   provideCircleFeedPageSize();
   setNotificationReadContext();
