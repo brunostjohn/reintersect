@@ -33,6 +33,7 @@ const rows = vi.hoisted(() => ({
 }));
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture } }));
+vi.mock("$lib/prefetches/usePostPrefetch.svelte", () => ({ usePostPrefetch: () => undefined }));
 vi.mock("$lib/components/zero", () => ({
   useZeroQuery: (query: () => Record<string, string> | undefined) => ({
     get current() {
@@ -54,6 +55,7 @@ vi.mock("@reintersect/zero", () => ({
     posts: { thisPost: (args: { postId: string }) => args },
     people: { person: (args: { memberId: string }) => args },
     decisions: {
+      summaryForPost: (args: { postId: string }) => args,
       byId: (args: { decisionId: string; postId: string }) => args,
       nextForPost: (args: { postId: string; createdAfter: number }) => args,
     },
@@ -97,7 +99,7 @@ const CALL_DECISION = {
   callId: "call-1",
   title: "Ship the onboarding checklist behind a flag",
   permalink: "/circles/platform/conversation/post-7/call/call-1/summary?source=citation&segment=18",
-  decidedOn: Date.UTC(2026, 2, 17),
+  decidedOn: new Date(2026, 2, 17).getTime(),
   sourceLabel: "Call · Partner sync · 12:34",
   quote: "We decided to ship the checklist behind a flag.",
 } as const;

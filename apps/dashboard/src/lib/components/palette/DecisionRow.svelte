@@ -2,6 +2,10 @@
   import type { DecisionSearchResult, SearchResult } from "$lib/search/types";
   import Gavel from "@lucide/svelte/icons/gavel";
   import { m } from "@reintersect/copy/messages";
+  import { queries } from "@reintersect/zero";
+  import { usePrefetch } from "@reintersect/zero-svelte";
+  import { usePostPrefetch } from "$lib/prefetches/usePostPrefetch.svelte";
+  import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import PaletteRow from "./PaletteRow.svelte";
   import SnippetText from "./SnippetText.svelte";
 
@@ -12,6 +16,22 @@
 
   const { result, onSelect }: Props = $props();
 
+  const intent = usePrefetchIntent();
+  usePostPrefetch(() => ({
+    active: intent.active,
+    postId: result.postId,
+    includeAgentRuns: true,
+    includeEntryData: true,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
+  const _revision = usePrefetch(() => ({
+    queries:
+      intent.active && result.decisionId
+        ? queries.decisions.byId({ decisionId: result.decisionId, postId: result.postId })
+        : undefined,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
+
   const label = $derived(
     result.circleName
       ? m.palette_row_decision_in_circle({ circleName: result.circleName })
@@ -19,7 +39,7 @@
   );
 </script>
 
-<PaletteRow {result} {onSelect}>
+<PaletteRow {result} {onSelect} {@attach intent.attach}>
   {#snippet leading()}
     <Gavel aria-hidden="true" />
   {/snippet}

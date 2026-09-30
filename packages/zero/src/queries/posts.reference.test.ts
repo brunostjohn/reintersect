@@ -21,11 +21,15 @@ const ctx = {
 };
 
 describe("posts.reference", () => {
-  it("requests only author/user and circle relationships", () => {
+  it("requests author identity, circle, and the settled decision without detail relationships", () => {
     const query = postQueries.reference.fn({ args: { postId: DECISION_DEMO_POST_ID }, ctx });
     const { ast } = asQueryInternals(query);
 
-    expect(ast.related?.map(({ subquery }) => subquery.alias)).toEqual(["author", "team"]);
+    expect(ast.related?.map(({ subquery }) => subquery.alias)).toEqual([
+      "author",
+      "team",
+      "currentDecision",
+    ]);
     expect(ast.related?.[0]?.subquery.related?.map(({ subquery }) => subquery.alias)).toEqual([
       "member",
       "appStream",
@@ -68,7 +72,7 @@ describe("posts.reference", () => {
       });
       expect(reference).not.toHaveProperty("reactions");
       expect(reference).not.toHaveProperty("subscribers");
-      expect(reference).not.toHaveProperty("currentDecision");
+      expect(reference).toHaveProperty("currentDecision");
       expect(reference).not.toHaveProperty("memberAgentConversations");
     }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
   );

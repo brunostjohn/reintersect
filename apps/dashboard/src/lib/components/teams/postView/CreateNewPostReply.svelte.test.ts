@@ -86,6 +86,7 @@ const mocks = vi.hoisted(() => ({
     | {
         decided: boolean;
         enabled: boolean;
+        loading: boolean;
         pending: boolean;
         resolve: ReturnType<typeof vi.fn>;
       }
@@ -277,6 +278,7 @@ interface RenderComposerOptions {
   targetId?: string | null;
   decisionsEnabled?: boolean;
   decisionPending?: boolean;
+  decisionLoading?: boolean;
   restoredTargetId?: string | null;
   targetQuery?: Partial<TargetQueryState>;
   loadedTarget?: TargetRow;
@@ -299,6 +301,7 @@ const renderComposer = ({
   targetId = null,
   decisionsEnabled = false,
   decisionPending = false,
+  decisionLoading = false,
   restoredTargetId,
   targetQuery,
   loadedTarget,
@@ -325,12 +328,14 @@ const renderComposer = ({
     ...targetQuery,
   });
   mocks.targetQuery = queryState;
-  mocks.decisions = {
+  const decisionState = $state({
     decided: false,
     enabled: decisionsEnabled,
     pending: decisionPending,
+    loading: decisionLoading,
     resolve: vi.fn(() => Promise.resolve(true)),
-  };
+  });
+  mocks.decisions = decisionState;
   mocks.tiptap = createFakeTiptap(initiallyFocused);
 
   return render(CreateNewPostReply, {
@@ -551,6 +556,59 @@ describe("CreateNewPostReply optimistic send", () => {
 
     expect(mocks.mutate).toHaveBeenCalledOnce();
     expect(mutationOptions().onMutate?.().resolve).toBe(true);
+  });
+
+  it("allows ordinary replies while decision relations are loading", async () => {
+    renderComposer({ decisionsEnabled: true, decisionLoading: true });
+
+    expect(screen.getByTestId("test-toggle-resolve")).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("test-send")).toHaveProperty("disabled", false);
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledOnce();
+    expect(mutationOptions().onMutate?.().resolve).toBe(false);
+  });
+
+  it("preserves a selected resolve action until decision relations arrive", async () => {
+    renderComposer({ decisionsEnabled: true });
+    await fireEvent.click(screen.getByTestId("test-toggle-resolve"));
+
+    flushSync(() => {
+      if (mocks.decisions) mocks.decisions.loading = true;
+    });
+
+    expect(screen.getByTestId("test-toggle-resolve").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("test-toggle-resolve")).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("test-send")).toHaveProperty("disabled", true);
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).not.toHaveBeenCalled();
+
+    flushSync(() => {
+      if (mocks.decisions) mocks.decisions.loading = false;
+    });
+
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    expect(mocks.mutate).toHaveBeenCalledOnce();
+    expect(mutationOptions().onMutate?.().resolve).toBe(true);
+  });
+
+  it("waits if decision hydration begins while mention approval is open", async () => {
+    mocks.shareGate.guard.mockImplementation(() => {});
+    renderComposer({ decisionsEnabled: true });
+    await fireEvent.click(screen.getByTestId("test-toggle-resolve"));
+    await fireEvent.click(screen.getByTestId("test-send"));
+
+    flushSync(() => {
+      if (mocks.decisions) mocks.decisions.loading = true;
+    });
+    mocks.shareGate.guard.mock.calls[0]?.[1]();
+
+    expect(mocks.mutate).not.toHaveBeenCalled();
+    expect(mocks.decisions?.resolve).not.toHaveBeenCalled();
   });
 
   it("allows deselecting resolve and sending an ordinary reply during a pending decision", async () => {

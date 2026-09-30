@@ -14,10 +14,13 @@ const retry = vi.hoisted(() => vi.fn());
 const zero = vi.hoisted(() => ({ post: undefined as unknown }));
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture } }));
+vi.mock("$lib/prefetches/usePostPrefetch.svelte", () => ({
+  usePostPrefetchIntent: () => ({ intent: () => undefined }),
+}));
 vi.mock("$lib/components/zero", () => ({
   useZeroQuery: () => ({
     get current() {
-      return zero.post;
+      return (zero.post as typeof decisionPost | undefined)?.currentDecision;
     },
   }),
 }));

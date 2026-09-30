@@ -38,7 +38,7 @@
   const preview = useDecisionRevision(() => ({
     decisionId,
     postId: event.rootPostId,
-    active: !(isPhone.current || open) && (prefetchIntent.active || previewOpen),
+    active: !open && (prefetchIntent.active || previewOpen),
   }));
   const revisionState = $derived(preview.state);
   const actorName = $derived.by(() => {
@@ -86,6 +86,7 @@
     <span>{eventLabel}</span>
   {:else if isPhone.current}
     <button
+      {@attach prefetchIntent.attach}
       type="button"
       class={triggerClass}
       aria-label={m.circles_event_view_decision()}

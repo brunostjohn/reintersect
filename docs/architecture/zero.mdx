@@ -49,8 +49,14 @@ that declaration when adding or finding a query rather than maintaining a second
 Every query uses `defineQuery` from `packages/zero/src/effect/query.ts` with an Effect Schema args validator and a callback that returns a Zero query.
 
 ```ts
-export const meMember = defineQuery(Schema.Struct({}), ({ ctx }) =>
-  builder.member.where("id", "=", ctx.memberId).one(),
+export const meMember = defineQuery(Schema.Undefined, ({ ctx }) =>
+  builder.member
+    .where("id", "=", ctx.memberId)
+    .where("deactivated", "=", false)
+    .whereExists("user", isUser(ctx), { scalar: true })
+    .related("user")
+    .related("actor")
+    .one(),
 );
 ```
 

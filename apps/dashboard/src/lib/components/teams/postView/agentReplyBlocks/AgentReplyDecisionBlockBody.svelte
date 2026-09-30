@@ -9,7 +9,7 @@
   import { m } from "@reintersect/copy/messages";
   import { userDisplayName } from "@reintersect/effect/clientUtils";
   import { DecisionMentionCard } from "@reintersect/tiptap-svelte";
-  import { Shimmer } from "@reintersect/ui";
+  import { Shimmer, Skeleton } from "@reintersect/ui";
   import { Option } from "effect";
   import { prefersReducedMotion } from "svelte/motion";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
@@ -41,6 +41,7 @@
     decisionId: run.resultDecisionId,
     postId: run.postId,
     active: run.status === "published",
+    decision: run.decision,
   }));
 
   const view = $derived.by(() => {
@@ -54,7 +55,7 @@
     if (run.status === "superseded") return { kind: "cancelled" } as const;
     if (state.kind === "ready") return { kind: "decision", state } as const;
     if (state.kind !== "loading") return { kind: state.kind } as const;
-    return { kind: "drafting" } as const;
+    return { kind: "loading" } as const;
   });
   const askedBy = $derived.by(() => {
     if (run.requestedByMemberId === null) return m.circles_former_member();
@@ -152,7 +153,16 @@
         sawDraft && "animate-message-reveal motion-reduce:animate-none",
       ]}
     >
-      {#if view.kind === "decision"}
+      {#if view.kind === "loading"}
+        <div
+          role="status"
+          aria-label={m.circles_agent_decision_block_loading()}
+          class="flex flex-col gap-2 px-4 py-3"
+        >
+          <Skeleton class="h-4 w-4/5" />
+          <Skeleton class="h-3 w-1/2" />
+        </div>
+      {:else if view.kind === "decision"}
         {@render decisionCard(view.state)}
       {:else if view.kind === "insufficient"}
         {@render outcome({

@@ -52,6 +52,7 @@
                   size="icon"
                   class="-my-1.5 ml-auto size-7 text-muted-foreground hover:text-foreground"
                   aria-label={m.circles_decision_actions_label()}
+                  disabled={view.loading}
                 >
                   <Ellipsis class="size-4" />
                 </Button>

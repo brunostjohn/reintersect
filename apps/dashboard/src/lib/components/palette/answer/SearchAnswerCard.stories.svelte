@@ -249,6 +249,30 @@
   </SearchAnswerPlayground>
 </Story>
 
+<Story name="Decision loading">
+  <SearchAnswerPlayground post={DECISION_POST} dataState="loading">
+    <div class={FRAME}>
+      <SearchAnswerCard answer={DECIDED} query={QUERY} {retry} state="populated" />
+    </div>
+  </SearchAnswerPlayground>
+</Story>
+
+<Story name="Decision error">
+  <SearchAnswerPlayground post={DECISION_POST} dataState="error">
+    <div class={FRAME}>
+      <SearchAnswerCard answer={DECIDED} query={QUERY} {retry} state="populated" />
+    </div>
+  </SearchAnswerPlayground>
+</Story>
+
+<Story name="Decision unavailable">
+  <SearchAnswerPlayground>
+    <div class={FRAME}>
+      <SearchAnswerCard answer={DECIDED} query={QUERY} {retry} state="populated" />
+    </div>
+  </SearchAnswerPlayground>
+</Story>
+
 <Story name="Answered with many citations">
   <div class={FRAME}>
     <SearchAnswerCard answer={MANY_CITATIONS} query={QUERY} {retry} state="populated" />

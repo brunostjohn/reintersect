@@ -45,8 +45,6 @@
   const PROSE = "compactProse pt-0 [&_:is(ol,ul)]:my-1 [&_pre]:my-1 [&_pre]:text-[0.85em]";
   const capturedQueries = new Set<string>();
 
-  const markdownModule = import("$lib/components/agents/mdx/AgentMarkdown.svelte");
-
   const citations = $derived(answer?.citations ?? []);
   const decisions = $derived(
     citations.flatMap((citation, position) =>
@@ -162,7 +160,7 @@
 
 {#snippet prose(content: string, frame: string)}
   <div class="answerProse {frame}" {@attach handOffOnLink}>
-    {#await markdownModule}
+    {#await import("$lib/components/agents/mdx/AgentMarkdown.svelte")}
       <p class="whitespace-pre-wrap">{content}</p>
     {:then { default: AgentMarkdown }}
       <AgentMarkdown {content} class={PROSE} />

@@ -18,6 +18,7 @@ export interface PostDecisionModel {
   readonly decision: PublishedDecisionRecord | null;
   readonly latestRun: DecisionRunRecord | null;
   readonly enabled: boolean;
+  readonly loading: boolean;
   readonly pending: boolean;
   readonly failed: boolean;
   readonly decided: boolean;
@@ -64,6 +65,10 @@ class PostDecisionState implements PostDecisionModel {
     return this.#starting || this.#decisionState.pending;
   }
 
+  get loading() {
+    return this.#decisionState.loading;
+  }
+
   get failed() {
     return this.#decisionState.failed;
   }
@@ -78,6 +83,7 @@ class PostDecisionState implements PostDecisionModel {
 
   async resolve(resolution: DecisionResolution, source: DecisionSource) {
     if (
+      this.loading ||
       this.#starting ||
       (this.#decisionState.pending && resolution.mode !== "reply_and_resolve")
     ) {
@@ -100,7 +106,7 @@ class PostDecisionState implements PostDecisionModel {
   }
 
   async remove(target?: DecisionRemovalTarget) {
-    if (this.#removing) return false;
+    if (this.loading || this.#removing) return false;
 
     const expectedDecisionId = target
       ? target.expectedDecisionId

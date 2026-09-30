@@ -280,8 +280,16 @@
     },
   }));
 
+  const sendBlocked = $derived(
+    send.isPending ||
+      resolvingReplySend ||
+      targetPending ||
+      targetError ||
+      (resolveOnSend && decisions.loading),
+  );
+
   const sendReply = () => {
-    if (send.isPending || resolvingReplySend || targetPending || targetError) return;
+    if (sendBlocked) return;
     if (!getDocStatus(tiptap.editor.state.doc).ready) return;
 
     const createdAt = Date.now();
@@ -321,14 +329,14 @@
   });
 
   const handleSend = () => {
-    if (send.isPending || resolvingReplySend || targetPending || targetError) return;
+    if (sendBlocked) return;
     if (!getDocStatus(tiptap.editor.state.doc).ready) return;
 
     shareGate.guard(tiptap.getJSON(), sendAfterGate);
   };
 
   const sendAfterGate = () => {
-    if (send.isPending || resolvingReplySend || targetPending || targetError) return;
+    if (sendBlocked) return;
     if (!getDocStatus(tiptap.editor.state.doc).ready) return;
 
     if (decisions.enabled && resolveOnSend && decisions.decided) {
@@ -339,6 +347,7 @@
   };
 
   const handleUpdateDecisionConfirm = (_resolutionNote?: JSONContent) => {
+    if (decisions.loading) return false;
     if (resolutionReplyId !== null) return startReplyResolution(resolutionReplyId);
     sendReply();
     return false;
@@ -393,10 +402,11 @@
       onAttachFile={attachFile}
       onInsertEmoji={insertEmoji}
       teamId={post.teamId}
-      readyToSend={canSend.current && !send.isPending && !resolvingReplySend && !targetPending && !targetError}
+      readyToSend={canSend.current && !sendBlocked}
       sendsOnEnter={sendKeys.repliesSendOnEnter}
       bind:resolveOnSend
       canResolve={decisions.enabled}
+      resolveDisabled={decisions.loading}
     />
   {/snippet}
 </FloatingReplyComposer>
@@ -407,7 +417,7 @@
   <UpdateDecisionDialog
     bind:open={updateDecisionOpen}
     intent={resolutionReplyId === null ? "update" : "reply_and_resolve"}
-    blocked={send.isPending || resolvingReplySend}
+    blocked={send.isPending || resolvingReplySend || decisions.loading}
     showResolutionNote={false}
     onConfirm={handleUpdateDecisionConfirm}
     onOpenChange={handleUpdateDecisionOpenChange}

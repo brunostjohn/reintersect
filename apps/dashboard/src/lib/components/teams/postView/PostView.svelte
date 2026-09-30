@@ -217,6 +217,7 @@
   const presence = usePostPresence(() => post.id, { viewing: true });
   let resolveDialogOpen = $state(false);
   const openResolveDialog = () => {
+    if (decisions.loading) return;
     if (decisions.decided) updateDecisionDialogOpen = true;
     else resolveDialogOpen = true;
   };
@@ -317,7 +318,7 @@
     onBackToTop={backToTop}
     onResolve={openResolveDialog}
     onDelete={() => (deleteDialogOpen = true)}
-    onUpdateDecision={() => (updateDecisionDialogOpen = true)}
+    onUpdateDecision={openResolveDialog}
     onExecute={() => openExecuteDialog({ source: "actions_bar" })}
     onEdit={isOwnPost ? handleEdit : undefined}
   />
@@ -449,7 +450,7 @@
       {post}
       {teamSlug}
       onDelete={() => (deleteDialogOpen = true)}
-      onUpdateDecision={() => (updateDecisionDialogOpen = true)}
+      onUpdateDecision={openResolveDialog}
       onExecute={() => openExecuteDialog({ source: "dropdown" })}
       onEdit={isOwnPost ? handleEdit : undefined}
     />

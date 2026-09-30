@@ -251,7 +251,7 @@
   setContext(ZERO_CONTEXT_KEY, {
     clientID: "storybook",
     context: STORY_ZERO_SESSION,
-    current: {},
+    current: { preload: () => ({ complete: Promise.resolve(), cleanup: () => undefined }) },
     destroyView: () => undefined,
     materialize: (_query: unknown, _refetch: () => void, _options: unknown, args: unknown) => ({
       current: rowFor(args),

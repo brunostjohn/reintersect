@@ -6,6 +6,7 @@
   import { analytics } from "$lib/analytics";
   import { useAuthContext } from "$lib/components/authGuard/context";
   import { usePostDecisionState } from "$lib/components/teams/postView/postDecisionState.svelte";
+  import { useAppStartup } from "$lib/stores/appStartup.svelte";
   import DecisionBlockView from "./DecisionBlockView.svelte";
 
   interface Props {
@@ -16,10 +17,11 @@
 
   const auth = useAuthContext();
   const decisions = usePostDecisionState();
+  const startup = useAppStartup();
 
   $effect(() => {
     const { decision } = decisions;
-    if (decision === null) return;
+    if (startup?.pending || decision === null) return;
 
     const key = `${decision.id}:${decision.updatedAt}`;
     if (trackedDecisionViews.has(key)) return;

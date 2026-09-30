@@ -12,10 +12,10 @@
   import { goto } from "$app/navigation";
   import { buildAvatarSrcset } from "$lib/attachments/imageSources";
   import { IdentityName } from "$lib/components/identity";
-  import { asPublishedDecisionRecord } from "$lib/components/teams/postView/types";
   import { useDecisionRevision } from "$lib/components/teams/postView/useDecisionRevision.svelte";
   import { useZeroQuery } from "$lib/components/zero";
-  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
+  import { usePostPrefetch } from "$lib/prefetches/usePostPrefetch.svelte";
+  import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { wrapApollo } from "$lib/utils";
 
   interface Props {
@@ -27,11 +27,13 @@
 
   const isPhone = new IsPhone();
   const prefetchIntent = usePrefetchIntent();
-  const postQuery = useZeroQuery(() => queries.posts.thisPost({ postId: citation.postId }));
+  const postQuery = useZeroQuery(() =>
+    queries.decisions.summaryForPost({ postId: citation.postId }),
+  );
 
   let previewOpen = $state(false);
 
-  const published = $derived(asPublishedDecisionRecord(postQuery.current?.currentDecision));
+  const published = $derived(postQuery.current?.currentDecision);
   const decision = $derived(published?.id === citation.decisionId ? published : null);
   const resolvedOn = $derived(decision ? new Date(decision.createdAt) : null);
   const resolverName = $derived.by(() => {
@@ -44,9 +46,17 @@
   const preview = useDecisionRevision(() => ({
     decisionId: citation.decisionId,
     postId: citation.postId,
-    active: !isPhone.current && (prefetchIntent.active || previewOpen),
+    active: prefetchIntent.active || previewOpen,
   }));
   const revisionState = $derived(preview.state);
+  usePostPrefetch(() => ({
+    active: prefetchIntent.active || previewOpen,
+    postId: citation.postId,
+    teamId: postQuery.current?.teamId,
+    includeAgentRuns: true,
+    includeEntryData: true,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
 
   const openFromCard = () => {
     previewOpen = false;

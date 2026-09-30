@@ -133,6 +133,8 @@
 
   const decisionState = useDecisionState(() => post);
   const handleDecideSelect = () => {
+    if (decisionState.loading || decisionState.pending) return;
+
     if (decisionState.decided) {
       onUpdateDecision();
       return;
@@ -231,7 +233,7 @@
     {#if canDecide}
       <DropdownContextMenu.Item
         closeOnSelect
-        disabled={decisionState.pending}
+        disabled={decisionState.loading || decisionState.pending}
         deferSelectUntilClosed={decisionState.decided || onResolve !== undefined}
         onSelect={handleDecideSelect}
       >

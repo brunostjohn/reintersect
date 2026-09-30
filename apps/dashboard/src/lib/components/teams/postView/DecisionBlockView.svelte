@@ -2,7 +2,8 @@
   import type { JSONContent } from "@tiptap/core";
   import type { PostDecisionModel } from "./postDecisionState.svelte";
   import type { DecisionRemovalTarget } from "./types";
-  import { cn } from "@reintersect/ui";
+  import { m } from "@reintersect/copy/messages";
+  import { cn, Skeleton } from "@reintersect/ui";
   import { cubicInOut } from "svelte/easing";
   import { prefersReducedMotion } from "svelte/motion";
   import RemoveDecisionDialog from "$lib/components/teams/RemoveDecisionDialog.svelte";
@@ -76,7 +77,18 @@
   />
 {/if}
 
-{#if view.dockedStatus}
+{#if decisions.loading && view.decision === null}
+  <div
+    role="status"
+    aria-label={m.circles_decision_viewer_loading()}
+    class="flex min-h-48 flex-col gap-4 rounded-xl border border-border bg-card p-4"
+  >
+    <Skeleton class="h-3 w-20" />
+    <Skeleton class="h-6 w-4/5" />
+    <Skeleton class="h-16 w-full" />
+    <Skeleton class="h-3 w-40" />
+  </div>
+{:else if view.dockedStatus}
   <PublishedDecision />
 {:else if view.visible}
   <div

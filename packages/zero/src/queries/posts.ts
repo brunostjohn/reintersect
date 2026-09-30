@@ -2,6 +2,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
+import { withDecisionContent } from "#helpers/decision";
 import {
   executeConversationsChip,
   hasAccess,
@@ -41,6 +42,7 @@ export const postQueries = {
       .whereExists("team", hasAccess(ctx))
       .related("author", withActorIdentity)
       .related("team")
+      .related("currentDecision")
       .one(),
   ),
   thisPost: defineQuery(
@@ -57,16 +59,7 @@ export const postQueries = {
         .related("topCommenters", topCommenters)
         .related("team")
         .related("feedEvent", (q) => q.one())
-        .related("currentDecision", (q) =>
-          q
-            .related("resolvedBy", (mq) => mq.related("user").one())
-            .related("sourceRun", (rq) => rq.one())
-            .related("participants", (pq) =>
-              pq.orderBy("rank", "asc").related("member", (mq) => mq.related("user").one()),
-            )
-            .related("resources", (rq) => rq.orderBy("rank", "asc").related("resource"))
-            .one(),
-        )
+        .related("currentDecision", (decision) => withDecisionContent(decision).one())
         .related("latestDecisionRun", (q) =>
           q.related("requestedByMember", (mq) => mq.related("user").one()).one(),
         )

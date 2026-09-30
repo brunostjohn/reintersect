@@ -20,6 +20,8 @@ export const useRecapDecision = (options: () => RecapDecisionOptions) => {
     () => ({ inDevValue: true, fallbackValue: false }),
   );
   const decisionState = useDecisionState(() => ({
+    currentDecisionId: options().post?.currentDecisionId ?? null,
+    latestDecisionRunId: options().post?.latestDecisionRunId ?? null,
     currentDecision: options().post?.currentDecision ?? undefined,
     latestDecisionRun: options().post?.latestDecisionRun ?? undefined,
   }));
@@ -37,14 +39,14 @@ export const useRecapDecision = (options: () => RecapDecisionOptions) => {
       ? recapDecisionRow({
           decision: post?.currentDecision ?? null,
           endedAt: options().endedAt,
-          pending: starting || decisionState.pending,
+          pending: starting || decisionState.loading || decisionState.pending,
           conversationHref: options().conversationHref,
         })
       : null,
   );
 
   const decide = async (mode: RecapDecisionMode) => {
-    if (post === null || starting || decisionState.pending) return;
+    if (post === null || starting || decisionState.loading || decisionState.pending) return;
 
     starting = true;
     analytics.capture("call_decision_requested", { call_id: options().callId, mode });

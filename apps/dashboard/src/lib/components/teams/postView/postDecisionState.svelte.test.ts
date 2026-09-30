@@ -104,6 +104,42 @@ describe("post decision resolution", () => {
 });
 
 describe("decision action availability", () => {
+  it.each(["resolve_dialog", "alt_click"] as const)(
+    "blocks %s while a known decision relation is loading",
+    async (source) => {
+      let post = $state({
+        id: "post-id",
+        teamId: "team-id",
+        currentDecisionId: "decision-id",
+        currentDecision: undefined,
+        latestDecisionRunId: null,
+        latestDecisionRun: undefined,
+      } as DecisionPost);
+      const holder: { state?: ReturnType<typeof providePostDecisionState> } = {};
+      const cleanup = $effect.root(() => {
+        holder.state = providePostDecisionState(() => post);
+      });
+      onTestFinished(cleanup);
+      flushSync();
+
+      const { state } = holder;
+      if (!state) throw new Error("Missing decision state");
+      expect(state.loading).toBe(true);
+      expect(state.decided).toBe(true);
+      await expect(state.resolve({ mode: "resolve" }, source)).resolves.toBe(false);
+      expect(mocks.startDecision).not.toHaveBeenCalled();
+
+      post = {
+        ...post,
+        currentDecision: { id: "decision-id" } as NonNullable<DecisionPost["currentDecision"]>,
+      };
+      flushSync();
+      expect(state.loading).toBe(false);
+      await expect(state.resolve({ mode: "resolve" }, source)).resolves.toBe(true);
+      expect(mocks.startDecision).toHaveBeenCalledWith(expect.objectContaining({ isUpdate: true }));
+    },
+  );
+
   it.each([false, true])("keeps existing decisions editable with creation flag %s", (enabled) => {
     mocks.flag.flagValue = enabled;
     const cleanup = $effect.root(() => {

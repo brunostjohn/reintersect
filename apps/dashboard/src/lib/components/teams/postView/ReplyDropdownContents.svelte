@@ -126,7 +126,7 @@
     {#if decisions.enabled}
       <DropdownContextMenu.Item
         closeOnSelect
-        disabled={decisions.pending}
+        disabled={decisions.loading || decisions.pending}
         onSelect={() =>
           void decisions.resolve({ mode: "reply_and_resolve", replyId: reply.id }, "reply_menu")}
       >

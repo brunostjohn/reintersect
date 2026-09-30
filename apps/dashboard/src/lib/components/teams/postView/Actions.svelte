@@ -56,6 +56,8 @@
   const inCircle = $derived(!isUnpromotedAppConversation(post));
 
   const handleDecide = (event: MouseEvent) => {
+    if (decisions.loading) return;
+
     if (event.altKey) {
       void decisions.resolve({ mode: "resolve" }, "alt_click");
       return;
@@ -130,7 +132,7 @@
               onclick: createNonPropagatingHandler(handleDecide),
             })}
             variant="ghost"
-            disabled={decisions.pending}
+            disabled={decisions.loading || decisions.pending}
             class={cn(
               "aspect-square rounded-full p-0 text-muted-foreground transition-colors hover:text-primary",
               variant === "floating" ? "size-11" : "size-10 md:size-auto md:p-2",
@@ -143,7 +145,7 @@
       </Tooltip.Trigger>
       <Tooltip.Content>
         <p>{decisions.pending ? m.circles_decision_working() : decisionLabel}</p>
-        {#if !decisions.pending}
+        {#if !(decisions.loading || decisions.pending)}
           <HoldToSkipHint />
         {/if}
       </Tooltip.Content>

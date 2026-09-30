@@ -3,11 +3,14 @@ import { isActiveDecisionRunStatus } from "@reintersect/decisions/utils";
 const STALE_PENDING_MS = 15 * 60 * 1000;
 
 interface DecisionRunState {
+  id: string;
   status: string;
   updatedAt: number;
 }
 
 interface DecisionStatePost {
+  currentDecisionId: string | null;
+  latestDecisionRunId: string | null;
   currentDecision: { id: string } | undefined;
   latestDecisionRun: DecisionRunState | undefined;
 }
@@ -24,7 +27,11 @@ export const useDecisionState = (post: () => DecisionStatePost) => {
       latestRun?.status === "insufficient" ||
       (isActiveRun && !pending),
   );
-  const decided = $derived(post().currentDecision != null);
+  const decided = $derived(post().currentDecisionId != null || post().currentDecision != null);
+  const loading = $derived(
+    (post().currentDecisionId != null && post().currentDecision?.id !== post().currentDecisionId) ||
+      (post().latestDecisionRunId != null && latestRun?.id !== post().latestDecisionRunId),
+  );
 
   $effect(() => {
     if (!isActiveRun || latestRun == null) return;
@@ -37,6 +44,9 @@ export const useDecisionState = (post: () => DecisionStatePost) => {
   });
 
   return {
+    get loading() {
+      return loading;
+    },
     get pending() {
       return pending;
     },

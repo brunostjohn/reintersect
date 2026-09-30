@@ -4,8 +4,6 @@
   import { m } from "@reintersect/copy/messages";
   import { actorDisplayName, userDisplayName } from "@reintersect/effect/clientUtils";
   import { BlobatarAvatar, FacehashAvatar, Skeleton, useTimestamp } from "@reintersect/ui";
-  import { queries } from "@reintersect/zero";
-  import { useZeroQuery } from "@reintersect/zero-svelte";
   import { Array, Option, pipe } from "effect";
   import {
     callAnchorOfLink,
@@ -38,13 +36,7 @@
     anchor: callAnchorOfLink(reintersect?.url),
   }));
 
-  const currentDecisionId = $derived(post?.currentDecisionId ?? undefined);
-  const settledQuery = useZeroQuery(() =>
-    post && currentDecisionId
-      ? queries.decisions.byId({ decisionId: currentDecisionId, postId: post.id })
-      : undefined,
-  );
-  const settled = $derived(settledQuery.current?.titleText.trim() || undefined);
+  const settled = $derived(post?.currentDecision?.titleText.trim() || undefined);
 
   const authorName = $derived(actorDisplayName(post?.author, "") || undefined);
   const authorImageUrl = $derived(

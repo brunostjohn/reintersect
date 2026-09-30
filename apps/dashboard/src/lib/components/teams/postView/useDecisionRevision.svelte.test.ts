@@ -18,7 +18,6 @@ test.each([
   { phase: "missing", currentDecisionId: "new-decision", status: "superseded" },
   { phase: "complete", currentDecisionId: "new-decision", status: "superseded" },
   { phase: "complete", currentDecisionId: "old-decision", status: "current" },
-  { phase: "error", currentDecisionId: null, status: "removed" },
   { phase: "missing", currentDecisionId: null, status: "removed" },
   { phase: "complete", currentDecisionId: null, status: "superseded" },
 ])("$status with successor $phase and current $currentDecisionId", (scenario) => {
@@ -51,6 +50,33 @@ test.each([
     status: scenario.status,
     supersededAt: scenario.status === "superseded" ? (successor?.createdAt ?? null) : null,
   });
+});
+
+test.each([
+  { error: undefined, notFound: false, kind: "loading" },
+  { error: undefined, notFound: true, stale: true, kind: "loading" },
+  { error: undefined, current: { createdAt: 200 }, stale: true, kind: "loading" },
+  { error: { message: "Query failed" }, notFound: false, kind: "error" },
+])("does not call a revision removed before successor absence is confirmed: $kind", (successor) => {
+  mocks.useZeroQuery
+    .mockReturnValueOnce({
+      current: { id: "old", postId: "post", createdAt: 100, post: { currentDecisionId: null } },
+    })
+    .mockReturnValueOnce(successor);
+
+  const revision = useDecisionRevision(() => ({ decisionId: "old", postId: "post", active: true }));
+
+  expect(revision.state).toEqual({ kind: successor.kind });
+});
+
+test("keeps a revision loading while its owning post relation is missing", () => {
+  mocks.useZeroQuery
+    .mockReturnValueOnce({ current: { id: "old", postId: "post", createdAt: 100 } })
+    .mockReturnValueOnce({});
+
+  const revision = useDecisionRevision(() => ({ decisionId: "old", postId: "post", active: true }));
+
+  expect(revision.state).toEqual({ kind: "loading" });
 });
 
 test("loads only the selected revision and requests a successor only while viewing an older revision", () => {

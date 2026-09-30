@@ -6,6 +6,10 @@
   import { appStreamsPath, conversationPath } from "@reintersect/effect/schema";
   import { MaybeStaticContent, READ_ONLY_TITLE_CONFIG } from "@reintersect/tiptap-svelte";
   import { Breadcrumb } from "@reintersect/ui";
+  import { useAppConversationPrefetchIntent } from "$lib/prefetches/useAppConversationPrefetch.svelte";
+  import { useCircleEntryPrefetch } from "$lib/prefetches/useCircleEntryPrefetch.svelte";
+  import { useCircleFeedPrefetch } from "$lib/prefetches/useCircleFeedPrefetch.svelte";
+  import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
 
   interface Props {
     post: NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
@@ -14,6 +18,20 @@
   }
 
   let { post, teamSlug, ref = $bindable() }: Props = $props();
+
+  const circleIntent = usePrefetchIntent();
+  const appsIntent = useAppConversationPrefetchIntent(() =>
+    post.appStreamId ? { teamId: post.teamId, streamId: post.appStreamId } : undefined,
+  );
+  useCircleEntryPrefetch(() => ({
+    ttl: INTENT_PREFETCH_TTL,
+    target: circleIntent.active ? { circleSlug: teamSlug, teamId: post.teamId } : undefined,
+  }));
+  useCircleFeedPrefetch({
+    ttl: INTENT_PREFETCH_TTL,
+    getTarget: () =>
+      circleIntent.active ? { circleSlug: teamSlug, teamId: post.teamId } : undefined,
+  });
 </script>
 
 <div
@@ -24,14 +42,17 @@
     <Breadcrumb.Root class="mx-auto max-w-screen-xl overflow-hidden">
       <Breadcrumb.List class="flex-nowrap overflow-hidden lg:min-h-10 lg:items-center">
         <Breadcrumb.Item class="shrink-0">
-          <Breadcrumb.Link href={`/circles/${teamSlug}`}>
+          <Breadcrumb.Link href={`/circles/${teamSlug}`} {@attach circleIntent.attach}>
             <p>{post.team?.emoji} {post.team?.name}</p>
           </Breadcrumb.Link>
         </Breadcrumb.Item>
         <Breadcrumb.Separator class="shrink-0" />
         {#if post.appStreamId}
           <Breadcrumb.Item class="shrink-0">
-            <Breadcrumb.Link href={appStreamsPath({ teamSlug, streamId: post.appStreamId })}>
+            <Breadcrumb.Link
+              href={appStreamsPath({ teamSlug, streamId: post.appStreamId })}
+              {@attach appsIntent.attach}
+            >
               {m.common_labels_apps()}
             </Breadcrumb.Link>
           </Breadcrumb.Item>

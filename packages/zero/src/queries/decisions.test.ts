@@ -109,6 +109,27 @@ describe("decisions.byId", () => {
         expect(original?.post?.currentDecision?.id).toBe(replacementId);
         expect(original?.post?.currentDecision?.resolvedBy?.user?.id).toBe(BRUNO_USER_ID);
 
+        const current = yield* runZQL(
+          decisionQueries.currentForPost.fn({ args: { postId }, ctx: brunoSession }),
+        );
+        const summary = yield* runZQL(
+          decisionQueries.summaryForPost.fn({ args: { postId }, ctx: brunoSession }),
+        );
+        const run = yield* runZQL(
+          decisionQueries.runById.fn({
+            args: { runId: original?.sourceRunId ?? "" },
+            ctx: brunoSession,
+          }),
+        );
+
+        expect(current?.id).toBe(replacementId);
+        expect(summary?.currentDecision?.id).toBe(replacementId);
+        expect(summary?.currentDecision?.resolvedBy?.user?.id).toBe(BRUNO_USER_ID);
+        expect(summary).not.toHaveProperty("reactions");
+        expect(summary?.currentDecision).not.toHaveProperty("participants");
+        expect(run?.decision?.id).toBe(originalId);
+        expect(run?.decision?.post?.currentDecisionId).toBe(replacementId);
+
         yield* db.teamMessageBoardPost.update({
           where: { id: postId },
           data: { currentDecisionId: null },
@@ -117,6 +138,10 @@ describe("decisions.byId", () => {
           decisionQueries.byId.fn({ args: { decisionId: originalId, postId }, ctx: brunoSession }),
         );
         expect(retained?.id).toBe(originalId);
+        const removedCurrent = yield* runZQL(
+          decisionQueries.currentForPost.fn({ args: { postId }, ctx: brunoSession }),
+        );
+        expect(removedCurrent).toBeUndefined();
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );
@@ -155,6 +180,22 @@ describe("decisions.byId", () => {
         expect(mismatched).toBeUndefined();
         expect(hidden).toBeUndefined();
         expect(foreign).toBeUndefined();
+        for (const ctx of [brunoSession, { ...brunoSession, orgId: "another-workspace" }]) {
+          const hiddenSummary = yield* runZQL(
+            decisionQueries.summaryForPost.fn({
+              args: { postId: FABIA_ONLY_MENTION_VISUAL_POST_ID },
+              ctx,
+            }),
+          );
+          const hiddenCurrent = yield* runZQL(
+            decisionQueries.currentForPost.fn({
+              args: { postId: FABIA_ONLY_MENTION_VISUAL_POST_ID },
+              ctx,
+            }),
+          );
+          expect(hiddenSummary).toBeUndefined();
+          expect(hiddenCurrent).toBeUndefined();
+        }
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

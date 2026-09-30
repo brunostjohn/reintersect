@@ -2,16 +2,43 @@
   import type { Snippet } from "svelte";
   import { setMentionAdapter } from "@reintersect/tiptap-svelte";
   import { setIsPhoneContext } from "@reintersect/ui";
-  import { provideStoryZero, STORY_COMPLETE } from "$lib/components/zero/storyZero";
+  import { ZERO_CONTEXT_KEY } from "@reintersect/zero-svelte";
+  import { setContext } from "svelte";
+  import {
+    STORY_COMPLETE,
+    STORY_ERRORED,
+    STORY_UNKNOWN,
+    STORY_ZERO_SESSION,
+  } from "$lib/components/zero/storyZero";
 
   interface Props {
     children: Snippet;
-    post?: unknown;
+    post?: { id: string; currentDecision?: unknown };
+    dataState?: "ready" | "loading" | "error";
   }
 
-  const { children, post }: Props = $props();
+  const { children, post, dataState = "ready" }: Props = $props();
 
-  provideStoryZero(() => ({ current: post, details: STORY_COMPLETE }));
+  const details = $derived(
+    { ready: STORY_COMPLETE, loading: STORY_UNKNOWN, error: STORY_ERRORED }[dataState],
+  );
+  setContext(ZERO_CONTEXT_KEY, {
+    clientID: "storybook",
+    context: STORY_ZERO_SESSION,
+    current: { preload: () => ({ complete: Promise.resolve(), cleanup: () => undefined }) },
+    destroyView: () => undefined,
+    materialize: (...args: [unknown, unknown, unknown, unknown, string]) => ({
+      get current() {
+        if (dataState !== "ready") return undefined;
+        return args[4] === "decisions.currentForPost" ? post?.currentDecision : post;
+      },
+      get details() {
+        return details;
+      },
+      destroy: () => undefined,
+      updateTTL: () => undefined,
+    }),
+  });
   setMentionAdapter({ search: () => Promise.resolve([]), imageResolver: () => undefined });
   setIsPhoneContext();
 </script>

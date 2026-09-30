@@ -7,6 +7,8 @@
   import DecisionBlockView from "./DecisionBlockView.svelte";
 
   type StoryState =
+    | "loading"
+    | "empty"
     | "queued"
     | "gathering"
     | "extracting"
@@ -214,7 +216,7 @@
   };
 
   const run = (state: StoryState) => {
-    if (state === "published") return null;
+    if (state === "published" || state === "loading" || state === "empty") return null;
     const status = state === "updating" ? "gathering" : state;
 
     return {
@@ -234,7 +236,8 @@
   };
 
   const isFailed = (state: StoryState) => state === "failed" || state === "insufficient";
-  const isPending = (state: StoryState) => state !== "published" && !isFailed(state);
+  const isPending = (state: StoryState) =>
+    state !== "published" && state !== "loading" && state !== "empty" && !isFailed(state);
   const isDecided = (state: StoryState) => state === "published" || state === "updating";
   const decisionModel = (state: StoryState, withResolutionNote: boolean) =>
     ({
@@ -249,6 +252,7 @@
         : null,
       latestRun: run(state),
       enabled: true,
+      loading: state === "loading",
       pending: isPending(state),
       failed: isFailed(state),
       decided: isDecided(state),
@@ -268,6 +272,8 @@
       state: {
         control: "select",
         options: [
+          "loading",
+          "empty",
           "queued",
           "gathering",
           "extracting",

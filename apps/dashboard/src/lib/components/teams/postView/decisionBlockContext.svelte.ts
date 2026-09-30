@@ -37,6 +37,10 @@ class DecisionBlockContext {
     return this.#options.decisions().enabled;
   }
 
+  get loading() {
+    return this.#options.decisions().loading;
+  }
+
   get removing() {
     return this.#options.decisions().removing;
   }

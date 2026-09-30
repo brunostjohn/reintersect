@@ -2,6 +2,7 @@ import type { QueryResultType } from "@reintersect/database/zero";
 import { Schema } from "effect";
 import { builder } from "#builder";
 import { defineQuery } from "#effect/query";
+import { withDecisionContent, withDecisionRevision } from "#helpers/decision";
 import { hasAccess, inAccessibleTeamBySession } from "#helpers/index";
 import { ilikeContains, SearchLimitSchema, SearchTermSchema } from "#helpers/search";
 
@@ -12,27 +13,35 @@ const ANY_VISIBLE_DECISIONS_DEFAULT_LIMIT = 1;
 const SEARCH_TITLES_DEFAULT_LIMIT = 6;
 
 export const decisionQueries = {
+  summaryForPost: defineQuery(
+    Schema.Struct({ postId: Schema.String }),
+    ({ args: { postId }, ctx }) =>
+      builder.teamMessageBoardPost
+        .where("id", "=", postId)
+        .whereExists("team", hasAccess(ctx))
+        .related("currentDecision", (decision) =>
+          decision.related("resolvedBy", (member) => member.related("user")),
+        )
+        .one(),
+  ),
+  currentForPost: defineQuery(
+    Schema.Struct({ postId: Schema.String }),
+    ({ args: { postId }, ctx }) =>
+      withDecisionContent(
+        builder.teamMessageBoardPostDecision.whereExists("currentForPost", (post) =>
+          post.where("id", "=", postId).whereExists("team", hasAccess(ctx)),
+        ),
+      ).one(),
+  ),
   byId: defineQuery(
     Schema.Struct({ decisionId: Schema.String, postId: Schema.String }),
     ({ args: { decisionId, postId }, ctx }) =>
-      builder.teamMessageBoardPostDecision
-        .where("id", "=", decisionId)
-        .where("postId", "=", postId)
-        .whereExists("post", inAccessibleTeamBySession(ctx))
-        .related("resolvedBy", (member) => member.related("user"))
-        .related("participants", (participants) =>
-          participants.orderBy("rank", "asc").related("member", (member) => member.related("user")),
-        )
-        .related("resources", (resources) => resources.orderBy("rank", "asc").related("resource"))
-        .related("sourceRun")
-        .related("post", (post) =>
-          post
-            .related("team")
-            .related("currentDecision", (current) =>
-              current.related("resolvedBy", (member) => member.related("user")),
-            ),
-        )
-        .one(),
+      withDecisionRevision(
+        builder.teamMessageBoardPostDecision
+          .where("id", "=", decisionId)
+          .where("postId", "=", postId)
+          .whereExists("post", inAccessibleTeamBySession(ctx)),
+      ).one(),
   ),
   runById: defineQuery(Schema.Struct({ runId: Schema.String }), ({ args: { runId }, ctx }) =>
     builder.teamMessageBoardPostDecisionRun
@@ -40,6 +49,7 @@ export const decisionQueries = {
       .whereExists("post", inAccessibleTeamBySession(ctx))
       .related("requestedByMember", (member) => member.related("user").one())
       .related("post", (post) => post.related("team").one())
+      .related("decision", (decision) => withDecisionRevision(decision).one())
       .one(),
   ),
   nextForPost: defineQuery(

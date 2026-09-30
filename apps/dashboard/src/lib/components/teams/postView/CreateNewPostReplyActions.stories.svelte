@@ -22,6 +22,7 @@
     width: string;
     readyToSend: boolean;
     canResolve?: boolean;
+    resolveDisabled?: boolean;
     resolveOnSend?: boolean;
     expanded?: boolean;
   },
@@ -36,6 +37,7 @@
         readyToSend={options.readyToSend}
         sendsOnEnter={false}
         canResolve={options.canResolve}
+        resolveDisabled={options.resolveDisabled}
         resolveOnSend={options.resolveOnSend}
         expanded={options.expanded ?? true}
       />
@@ -64,6 +66,25 @@
 
 <Story name="Can resolve">
   {@render frame({ width: "w-[390px]", readyToSend: true, canResolve: true })}
+</Story>
+
+<Story name="Decision loading">
+  {@render frame({
+    width: "w-[390px]",
+    readyToSend: true,
+    canResolve: true,
+    resolveDisabled: true,
+  })}
+</Story>
+
+<Story name="Selected decision loading">
+  {@render frame({
+    width: "w-[390px]",
+    readyToSend: false,
+    canResolve: true,
+    resolveDisabled: true,
+    resolveOnSend: true,
+  })}
 </Story>
 
 <Story name="Mobile resolve selected">

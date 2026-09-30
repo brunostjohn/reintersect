@@ -118,6 +118,7 @@ const runRow = ({ state, askedByViewer }: DecisionBlockStoryOptions) => {
     createdAt: NOW - 40_000,
     updatedAt: NOW,
     requestedByMember: requestedBy,
+    decision: published && state !== "publishedLoading" ? decisionRecord(state) : undefined,
     post: {
       id: DECISION_STORY_IDS.postId,
       title: "Replication lag recovery",

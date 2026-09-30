@@ -56,6 +56,7 @@
   });
   const decisions = {
     decision: null,
+    loading: false,
     latestRun: null,
     enabled: true,
     pending: false,

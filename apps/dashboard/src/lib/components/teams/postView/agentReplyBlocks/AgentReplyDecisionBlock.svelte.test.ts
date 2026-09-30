@@ -69,7 +69,6 @@ describe("AgentReplyDecisionBlock states", () => {
     ["extracting", m.circles_decision_stage_extracting()],
     ["composing", m.circles_decision_stage_composing()],
     ["publishing", m.circles_agent_decision_block_stage_publishing()],
-    ["publishedLoading", m.circles_agent_decision_block_stage_publishing()],
   ] as const)("shows the drafting line for %s", async (state, stage) => {
     render(AgentReplyDecisionBlockStoryHost, { state });
 
@@ -80,6 +79,16 @@ describe("AgentReplyDecisionBlock states", () => {
     expect(status.textContent).toContain(drafting);
     expect(status.textContent).toContain(stage);
     expect(screen.getByText(askedByRequester)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: openCard })).toBeNull();
+  });
+
+  it("shows loading instead of drafting for a published revision still synchronizing", async () => {
+    render(AgentReplyDecisionBlockStoryHost, { state: "publishedLoading" });
+
+    expect(
+      await screen.findByRole("status", { name: m.circles_agent_decision_block_loading() }),
+    ).toBeTruthy();
+    expect(screen.queryByText(drafting)).toBeNull();
     expect(screen.queryByRole("button", { name: openCard })).toBeNull();
   });
 

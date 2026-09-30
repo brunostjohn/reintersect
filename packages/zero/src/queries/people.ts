@@ -161,6 +161,7 @@ export const personQueries = {
       .where("deactivated", "=", false)
       .whereExists("user", isUser(ctx), { scalar: true })
       .related("user")
+      .related("actor")
       .one(),
   ),
   myCircleAgentModel: defineQuery(Schema.Undefined, ({ ctx }) =>

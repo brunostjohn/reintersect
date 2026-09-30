@@ -308,7 +308,10 @@ that moment. `decisions.byId({ decisionId, postId })` loads that revision on pre
 checks active circle membership, user identity, and workspace through the owning post. It preserves
 the requested revision; replaced and removed decisions remain readable to authorized members.
 The related post includes its circle and current decision resolver for the mention-style preview.
-"View current" explicitly loads `currentDecisionId` through the same authorized query. Full decision documents are not joined into conversation event pages.
+`decisions.summaryForPost({ postId })` reads the post and a compact current-decision summary for
+the header. `decisions.currentForPost({ postId })` reads the full current decision separately;
+`byId` remains the immutable history path. Full decision documents are not joined into conversation
+event pages.
 `decisions.nextForPost({ postId, createdAfter })` uses the same access boundary and returns only
 the earliest later decision. The timeline uses its creation time for the superseded notice,
 rather than the latest decision's time when several replacements exist.
@@ -322,10 +325,11 @@ Historical decisions without a resolver remain visible in the timeline without c
 
 ### Post references
 
-`posts.reference({ postId })` returns the authorized post with only its author/user and circle
-relationships. The circle is embedded so the mention can resolve its label and navigation slug
-without a dependent query. This is a lean relationship graph, not a column projection: the post
-row still includes its title and content. Circle access remains enforced in the query.
+`posts.reference({ postId })` returns the authorized post with its author/user, circle, and compact
+current-decision relationships. The circle is embedded so the mention can resolve its label and
+navigation slug without a dependent query. This is a lean relationship graph, not a column
+projection: the post row still includes its title and content. Circle access remains enforced in
+the query.
 
 Both inline post mentions and the dashboard timeline's `PostReference` cards use this query.
 Source-reply references preserve their reply/subreply permalink instead of navigating to the post root.
@@ -334,7 +338,8 @@ hover/focus intent, retaining the handles while the detail card or drawer stays 
 also warms the post's resource ledger, because `thisPost` carries the bindings and both post-link
 directions. Intent ending releases the handles; a two-minute Zero TTL keeps the destination warm for
 a subsequent visit.
-Do not restore eager reply, reaction, subscriber, or decision relationships to the reference query.
+Do not restore eager reply, reaction, subscriber, or full decision-document relationships to the
+reference query.
 
 Splitting a small relation into a shared query is a tradeoff, not an automatic optimization. Compare
 query-processing work against extra subscriptions and cold-loading dependencies. Zero already
@@ -580,7 +585,7 @@ write. That bound is a literal captured when the query is constructed, exactly l
 `trialEnd > Date.now()` comparison in `orgQueries.subscriptions`: an invitation that expires while a
 view stays mounted keeps showing until that query is built again.
 
-The setup
+`people.meMember()` includes the related actor identity for the authenticated shell. The setup
 checklist mounts each item probe only while that item needs an answer. Once all items are done, the
 dashboard calls `mutators.member.completeSetupChecklist({ completedAt, skippedItems })` with authoritative
 settlement. `Member.setupChecklistCompletedAt` is the terminal persisted state, separate from the

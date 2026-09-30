@@ -18,6 +18,7 @@
     sendsOnEnter: boolean;
     resolveOnSend?: boolean;
     canResolve?: boolean;
+    resolveDisabled?: boolean;
     expanded?: boolean;
     active?: boolean;
     class?: string;
@@ -32,6 +33,7 @@
     sendsOnEnter = false,
     resolveOnSend = $bindable(false),
     canResolve = false,
+    resolveDisabled = false,
     expanded = true,
     active = $bindable(false),
     class: className,
@@ -107,6 +109,7 @@
                 {...testIdProps("replyAndResolveToggle")}
                 variant="ghost"
                 size="icon"
+                disabled={resolveDisabled}
                 aria-pressed={resolveOnSend}
                 aria-label={m.circles_reply_resolve_with_reply()}
                 class={cn(
