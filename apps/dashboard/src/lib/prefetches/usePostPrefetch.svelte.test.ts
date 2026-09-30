@@ -8,6 +8,10 @@ const mocks = vi.hoisted(() => ({
   prefetch: vi.fn((_options: () => { queries: unknown; ttl: unknown }) => ({})),
 }));
 
+vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({
+  useFeatureFlag: () => ({ flagValue: false }),
+}));
+
 vi.mock("$lib/components/zero", () => ({ useZeroQuery: mocks.read }));
 vi.mock("@reintersect/zero-svelte", () => ({ usePrefetch: mocks.prefetch }));
 
@@ -104,7 +108,7 @@ test("post intent preserves target updates, focus ownership, and opt-in coverage
     expect(activeOptions()).toEqual([]);
     link.dispatchEvent(new Event("pointerenter"));
     flushSync();
-    expect(activeOptions()).toHaveLength(4);
+    expect(activeOptions()).toHaveLength(8);
     expect(activeOptions().every(({ ttl }) => ttl === "2m")).toBe(true);
 
     state.postId = "post-b";
@@ -113,7 +117,7 @@ test("post intent preserves target updates, focus ownership, and opt-in coverage
     link.dispatchEvent(new FocusEvent("focusin"));
     link.dispatchEvent(new Event("pointerleave"));
     flushSync();
-    expect(activeOptions()).toHaveLength(4);
+    expect(activeOptions()).toHaveLength(8);
     link.dispatchEvent(new FocusEvent("focusout"));
     flushSync();
     expect(activeOptions()).toEqual([]);

@@ -23,6 +23,7 @@ const row = (
     post: {
       id: direction === "mentionedIn" ? ids.from : ids.to,
       title: titleDoc("A post"),
+      teamId: "team-9",
       team: TEAM,
     },
     reason: kind === "mention" ? null : `${kind} reason`,
@@ -48,7 +49,7 @@ describe("postLinkRow", () => {
         fromPostId: "a",
         id: "link",
         kind: "similar",
-        post: { id: "b", title: titleDoc("A post") },
+        post: { id: "b", title: titleDoc("A post"), teamId: "team-9" },
         toPostId: "b",
       }),
     ).toStrictEqual([]);
@@ -60,6 +61,7 @@ describe("postLinkRow", () => {
       circleName: "Platform",
       href: "/circles/platform/conversation/b",
       reason: "similar reason",
+      teamId: "team-9",
       title: "A post",
     });
   });
@@ -80,7 +82,7 @@ describe("ledgerLinkRow", () => {
       ledgerLinkRow({
         flow: "outgoing",
         link: link("mention"),
-        post: { id: "b", title: titleDoc("A post"), team: TEAM },
+        post: { id: "b", title: titleDoc("A post"), teamId: "team-9", team: TEAM },
       })[0],
     ).toMatchObject({
       direction: "mentions",
@@ -91,7 +93,7 @@ describe("ledgerLinkRow", () => {
       ledgerLinkRow({
         flow: "incoming",
         link: link("mention"),
-        post: { id: "a", title: titleDoc("A post"), team: TEAM },
+        post: { id: "a", title: titleDoc("A post"), teamId: "team-9", team: TEAM },
       })[0],
     ).toMatchObject({ direction: "mentionedIn", kind: "mention" });
   });
@@ -101,7 +103,7 @@ describe("ledgerLinkRow", () => {
       ledgerLinkRow({
         flow: "incoming",
         link: link("memory"),
-        post: { id: "a", title: titleDoc("A post"), team: TEAM },
+        post: { id: "a", title: titleDoc("A post"), teamId: "team-9", team: TEAM },
       })[0],
     ).toMatchObject({ direction: "related", kind: "memory", reason: "memory reason", score: 0.7 });
   });

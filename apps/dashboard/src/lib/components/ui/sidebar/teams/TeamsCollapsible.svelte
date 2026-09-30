@@ -17,7 +17,8 @@
     useCircleReadState,
   } from "$lib/hooks";
   import CirclePrefetches from "$lib/prefetches/CirclePrefetches.svelte";
-  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
+  import { useCircleEntryPrefetch } from "$lib/prefetches/useCircleEntryPrefetch.svelte";
+  import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { testIdProps } from "$lib/utils";
 
   type SidebarMembership = NonNullable<QueryResultType<typeof queries.circles.myCircles>>[number];
@@ -71,6 +72,11 @@
   };
 
   const prefetchIntent = usePrefetchIntent();
+  useCircleEntryPrefetch(() => ({
+    ttl: INTENT_PREFETCH_TTL,
+    target: prefetchIntent.active ? { circleSlug, teamId } : undefined,
+  }));
+
   let row = $state<HTMLLIElement | null>(null);
   let visible = $state(false);
   const sidebarOpen = $derived(sidebar.isMobile ? sidebar.openMobile : sidebar.open);

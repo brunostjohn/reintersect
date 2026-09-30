@@ -30,6 +30,7 @@
   import { useZeroQuery } from "$lib/components/zero";
   import { useRowInteractive, useStartPostDecision } from "$lib/hooks";
   import { actorIdentity } from "$lib/identity/actorIdentity";
+  import { usePostPrefetchIntent } from "$lib/prefetches/usePostPrefetch.svelte";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import DiscussButton from "./DiscussButton.svelte";
 
@@ -41,6 +42,11 @@
   const { conversation, teamSlug }: Props = $props();
 
   const PREVIEW_HEIGHT_BUDGET_PX = 150;
+  const prefetch = usePostPrefetchIntent(() => ({
+    postId: conversation.id,
+    teamId: conversation.teamId,
+    includeAgentRuns: true,
+  }));
 
   const identity = $derived(
     actorIdentity(conversation.author, { fallbackId: conversation.authorId, teamSlug }),
@@ -108,7 +114,11 @@
   );
 </script>
 
-<a href={conversationPath({ postId: conversation.id, teamSlug })} class="contents">
+<a
+  href={conversationPath({ postId: conversation.id, teamSlug })}
+  class="contents"
+  {@attach prefetch.intent}
+>
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
     <DropdownContextMenu.Area shouldOpen={shouldOpenRichContentContextMenu} class="py-2">
       <div

@@ -2,11 +2,16 @@
   import type { AppStream } from "./types";
   import { m } from "@reintersect/copy/messages";
   import { Button, cn } from "@reintersect/ui";
+  import { getInitialAppConversationPageQuery } from "@reintersect/zero";
+  import { usePrefetch } from "@reintersect/zero-svelte";
+  import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import AppStreamChip from "./AppStreamChip.svelte";
   import { isSubscribed } from "./appConversation";
+  import { appStreamScope } from "./appStreamScope";
 
   interface Props {
     streams: ReadonlyArray<AppStream>;
+    teamId: string;
     selectedId: string | null;
     showAll: boolean;
     teamSlug: string;
@@ -15,8 +20,34 @@
     onToggleShowAll: () => void;
   }
 
-  const { streams, selectedId, showAll, teamSlug, countFor, onSelect, onToggleShowAll }: Props =
-    $props();
+  const {
+    streams,
+    teamId,
+    selectedId,
+    showAll,
+    teamSlug,
+    countFor,
+    onSelect,
+    onToggleShowAll,
+  }: Props = $props();
+
+  const allIntent = usePrefetchIntent();
+  const toggleIntent = usePrefetchIntent();
+  usePrefetch(() => ({
+    queries: allIntent.active
+      ? getInitialAppConversationPageQuery({ teamId, ...appStreamScope({ streams, showAll }) })
+      : undefined,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
+  usePrefetch(() => ({
+    queries: toggleIntent.active
+      ? getInitialAppConversationPageQuery({
+          teamId,
+          ...appStreamScope({ streams, showAll: !showAll }),
+        })
+      : undefined,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
 
   const anyUnsubscribed = $derived(streams.some((stream) => !isSubscribed(stream)));
 </script>
@@ -34,6 +65,7 @@
         : "border-border/70 text-muted-foreground hover:bg-muted/40 hover:text-foreground",
     )}
     onclick={() => onSelect(null)}
+    {@attach allIntent.attach}
   >
     {m.common_labels_all()}
   </button>
@@ -44,6 +76,7 @@
       selected={selectedId === stream.id}
       count={countFor(stream.id)}
       {teamSlug}
+      {teamId}
       {onSelect}
     />
   {/each}
@@ -54,6 +87,7 @@
       size="sm"
       class="h-8 shrink-0 px-2.5 text-[13px] text-muted-foreground hover:text-foreground"
       onclick={onToggleShowAll}
+      {@attach toggleIntent.attach}
     >
       {showAll ? m.circles_apps_strip_subscribed_only() : m.circles_apps_strip_show_all()}
     </Button>

@@ -17,7 +17,7 @@ export const useCircleFeedPrefetch = ({ getTarget, ttl }: UseCircleFeedPrefetchO
   const pageSize = useCircleFeedPageSize();
   const teamId = $derived(getTarget()?.teamId);
 
-  const _feedPrefetch = usePrefetch(() => ({
+  usePrefetch(() => ({
     queries:
       teamId === undefined ? undefined : getInitialCircleFeedQuery({ limit: pageSize, teamId }),
     ttl,

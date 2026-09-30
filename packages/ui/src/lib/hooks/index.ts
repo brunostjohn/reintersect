@@ -19,6 +19,7 @@ import { useBlurhash } from "#lib/hooks/useBlurhash.svelte.js";
 import { useDerivedWithDtor } from "#lib/hooks/useDerivedWithDtor.svelte.js";
 import { useFnWithDelayedExecution } from "#lib/hooks/useFnWithDelayedExecution.svelte.js";
 import { useInterval } from "#lib/hooks/useInterval.svelte.js";
+import { usePrefetchIntent } from "#lib/hooks/usePrefetchIntent.svelte.js";
 import { useSkeleton } from "#lib/hooks/useSkeleton.svelte.js";
 import { useTimeout } from "#lib/hooks/useTimeout.svelte.js";
 import { useTimestamp } from "#lib/hooks/useTimestamp.svelte.js";
@@ -58,6 +59,7 @@ export {
   useFnWithDelayedExecution,
   useInterval,
   useIsPhone,
+  usePrefetchIntent,
   useSkeleton,
   useTimeout,
   useTimestamp,

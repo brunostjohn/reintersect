@@ -60,11 +60,28 @@ describe("resolveNotificationPrefetchTarget", () => {
         "https://app.reintersect.com/circles/all-hands/app-streams?stream=stream-1",
         APP_URL,
       ),
-    ).toEqual({ kind: "circleApps", circleSlug: "all-hands", streamId: "stream-1" });
+    ).toEqual({
+      kind: "circleApps",
+      circleSlug: "all-hands",
+      streamId: "stream-1",
+      showAll: false,
+    });
     expect(resolveNotificationPrefetchTarget("/circles/all-hands/app-streams", APP_URL)).toEqual({
       kind: "circleApps",
       circleSlug: "all-hands",
       streamId: undefined,
+      showAll: false,
+    });
+  });
+
+  it("preserves the all-streams scope in app-stream targets", () => {
+    expect(
+      resolveNotificationPrefetchTarget("/circles/all-hands/app-streams?scope=all", APP_URL),
+    ).toEqual({
+      kind: "circleApps",
+      circleSlug: "all-hands",
+      streamId: undefined,
+      showAll: true,
     });
   });
 

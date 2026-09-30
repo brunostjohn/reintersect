@@ -4,8 +4,11 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import { m } from "@reintersect/copy/messages";
   import { cn, DropdownContextMenu, IsPhone } from "@reintersect/ui";
+  import { getInitialAppConversationPageQuery } from "@reintersect/zero";
+  import { usePrefetch } from "@reintersect/zero-svelte";
   import { AppStreamAvatar } from "$lib/components/identity";
   import { appStreamAvatar } from "$lib/identity/actorIdentity";
+  import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import AppStreamChipMenu from "./AppStreamChipMenu.svelte";
   import { isRevoked, isSubscribed } from "./appConversation";
 
@@ -14,12 +17,24 @@
     selected: boolean;
     count: number;
     teamSlug: string;
+    teamId: string;
     onSelect: (streamId: string) => void;
   }
 
-  const { stream, selected, count, teamSlug, onSelect }: Props = $props();
+  const { stream, selected, count, teamSlug, teamId, onSelect }: Props = $props();
 
   const phone = new IsPhone();
+  const intent = usePrefetchIntent();
+  usePrefetch(() => ({
+    queries: intent.active
+      ? getInitialAppConversationPageQuery({
+          teamId,
+          appStreamId: stream.id,
+          excludedStreamIds: [],
+        })
+      : undefined,
+    ttl: INTENT_PREFETCH_TTL,
+  }));
 
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
@@ -47,6 +62,7 @@
         aria-pressed={selected}
         class="flex h-full min-w-0 items-center gap-1.5 rounded-l-full pl-2.5 pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onclick={() => onSelect(stream.id)}
+        {@attach intent.attach}
       >
         <AppStreamAvatar avatar={appStreamAvatar(stream)} class="size-4" />
         <span class="max-w-40 truncate">{stream.name}</span>

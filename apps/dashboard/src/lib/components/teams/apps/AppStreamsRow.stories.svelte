@@ -38,7 +38,7 @@
   <AppStreamsPlayground
     frame={FRAME}
     myMembershipCreatedAt={JOINED_AT}
-    caption="Loading: renders nothing"
+    caption="Loading: reserves the apps row"
     streams="loading"
   />
 </Story>
@@ -47,7 +47,7 @@
   <AppStreamsPlayground
     frame={FRAME}
     myMembershipCreatedAt={JOINED_AT}
-    caption="Error: renders nothing"
+    caption="Error: shows the failed apps section"
     streams="error"
   />
 </Story>

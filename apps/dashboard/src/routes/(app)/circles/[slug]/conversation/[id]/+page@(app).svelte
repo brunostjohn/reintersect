@@ -15,7 +15,9 @@
   import { provideCircleNotificationState } from "$lib/components/teams/circleNotificationState.svelte";
   import { PostSkeleton, PostView } from "$lib/components/teams/postView";
   import { useZeroQuery } from "$lib/components/zero";
-  import { usePostUnreadActivity, useTitle } from "$lib/hooks";
+  import { usePermalinkHash, usePostUnreadActivity, useTitle } from "$lib/hooks";
+  import { usePostPrefetch } from "$lib/prefetches/usePostPrefetch.svelte";
+  import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
 
   type Post = NonNullable<QueryResultType<typeof queries.posts.thisPost>>;
 
@@ -27,6 +29,23 @@
 
   const thisPostQuery = useZeroQuery(() => queries.posts.thisPost({ postId }));
   const teamMemberQuery = useZeroQuery(() => queries.circles.meMember({ teamSlug }));
+  const permalink = usePermalinkHash(() => "reply");
+  usePostPrefetch(() => ({
+    active: true,
+    postId,
+    teamId: thisPostQuery.current?.teamId,
+    replyId: permalink.id ?? undefined,
+    includeAgentRuns: true,
+    includeEntryData: true,
+    ttl: "1m",
+  }));
+  useAppStartupReady(
+    () =>
+      !thisPostQuery.stale &&
+      (thisPostQuery.current?.id === postId ||
+        thisPostQuery.complete ||
+        thisPostQuery.error !== undefined),
+  );
 
   provideCircleNotificationState(() => teamMemberQuery.current?.notificationMode);
   provideCallSeams(() => ({
@@ -60,7 +79,8 @@
       heldPost.postId = postId;
       heldPost.current = null;
     }
-    const current = thisPostQuery.current ?? null;
+    const current =
+      !thisPostQuery.stale && thisPostQuery.current?.id === postId ? thisPostQuery.current : null;
     if (current !== null) heldPost.current = current;
     return heldPost.current;
   });

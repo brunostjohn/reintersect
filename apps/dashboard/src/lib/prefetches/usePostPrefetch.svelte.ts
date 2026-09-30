@@ -7,6 +7,7 @@ import {
 } from "@reintersect/zero";
 import { usePrefetch } from "@reintersect/zero-svelte";
 import { useZeroQuery } from "$lib/components/zero";
+import { useFeatureFlag } from "$lib/hooks/useFeatureFlag.svelte";
 import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "./usePrefetchIntent.svelte";
 
 interface PostPrefetchOptions {
@@ -15,17 +16,22 @@ interface PostPrefetchOptions {
   teamId?: string;
   replyId?: string;
   includeAgentRuns?: boolean;
+  includeEntryData?: boolean;
   ttl: TTL;
 }
 
 export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
+  const calls = useFeatureFlag(
+    () => "calls",
+    () => ({ inDevValue: true, fallbackValue: false }),
+  );
   const options = $derived(getOptions());
   const postId = $derived(options.active ? options.postId : undefined);
-  const _postPrefetch = usePrefetch(() => ({
+  usePrefetch(() => ({
     queries: postId === undefined ? undefined : queries.posts.thisPost({ postId }),
     ttl: options.ttl,
   }));
-  const _watermarkPrefetch = usePrefetch(() => ({
+  usePrefetch(() => ({
     queries: postId === undefined ? undefined : queries.posts.isSubscribed({ postId }),
     ttl: options.ttl,
   }));
@@ -43,7 +49,7 @@ export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
 
     return { postId, teamId };
   });
-  const _eventsPrefetch = usePrefetch(() => ({
+  usePrefetch(() => ({
     queries: eventTarget ? getInitialConversationEventPageQuery(eventTarget) : undefined,
     ttl: options.ttl,
   }));
@@ -56,7 +62,7 @@ export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
           rowKey: options.replyId,
         })
       : undefined;
-  const _singlePrefetch = usePrefetch(() => ({ queries: singleQuery(), ttl: options.ttl }));
+  usePrefetch(() => ({ queries: singleQuery(), ttl: options.ttl }));
   const rowQuery = useZeroQuery(singleQuery, () => ({ ttl: options.ttl }));
   const window = $derived.by(() => {
     const row = rowQuery.current;
@@ -66,7 +72,7 @@ export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
     return { ...eventTarget, start: { id: row.id, sortPath: row.sortPath } };
   });
 
-  const _backwardPrefetch = usePrefetch(() => ({
+  usePrefetch(() => ({
     queries: window
       ? getConversationEventPageQuery({
           ...window,
@@ -76,7 +82,7 @@ export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
       : undefined,
     ttl: options.ttl,
   }));
-  const _forwardPrefetch = usePrefetch(() => ({
+  usePrefetch(() => ({
     queries: window
       ? getConversationEventPageQuery({
           ...window,
@@ -86,11 +92,34 @@ export const usePostPrefetch = (getOptions: () => PostPrefetchOptions) => {
       : undefined,
     ttl: options.ttl,
   }));
-  const _agentRunsPrefetch = usePrefetch(() => ({
+  usePrefetch(() => ({
     queries:
       eventTarget && options.includeAgentRuns === true
         ? queries.ai.conversationsForPost(eventTarget)
         : undefined,
+    ttl: options.ttl,
+  }));
+  const entryTarget = $derived(options.includeEntryData === true ? eventTarget : undefined);
+  usePrefetch(() => ({
+    queries: entryTarget
+      ? queries.referenceContexts.forPost({ postId: entryTarget.postId })
+      : undefined,
+    ttl: options.ttl,
+  }));
+  usePrefetch(() => ({
+    queries: entryTarget ? queries.events.replyReferences(entryTarget) : undefined,
+    ttl: options.ttl,
+  }));
+  usePrefetch(() => ({
+    queries: entryTarget ? queries.events.postReadWatermark(entryTarget) : undefined,
+    ttl: options.ttl,
+  }));
+  usePrefetch(() => ({
+    queries: entryTarget ? queries.events.threadReadWatermarks(entryTarget) : undefined,
+    ttl: options.ttl,
+  }));
+  usePrefetch(() => ({
+    queries: entryTarget && calls.flagValue ? queries.calls.forPost(entryTarget) : undefined,
     ttl: options.ttl,
   }));
 };
@@ -107,6 +136,7 @@ export const usePostPrefetchIntent = (getOptions: () => PostPrefetchIntentOption
     const options = getOptions();
     return {
       ...options,
+      includeEntryData: options.includeEntryData ?? true,
       active: active && options.enabled !== false,
       ttl: options.ttl ?? INTENT_PREFETCH_TTL,
     };

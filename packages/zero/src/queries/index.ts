@@ -211,6 +211,19 @@ export const getAppConversationPageQuery = ({
 }: Parameters<typeof queries.appStreams.conversations>[0]) =>
   queries.appStreams.conversations({ teamId, appStreamId, excludedStreamIds, dir, limit, start });
 
+export const getInitialAppConversationPageQuery = (
+  options: Pick<
+    Parameters<typeof queries.appStreams.conversations>[0],
+    "teamId" | "appStreamId" | "excludedStreamIds"
+  >,
+) =>
+  getAppConversationPageQuery({
+    ...options,
+    dir: "backward",
+    limit: APP_CONVERSATIONS_PAGE_SIZE,
+    start: null,
+  });
+
 export const getCallRecapTranscriptPageQuery = ({
   callId,
   teamId,

@@ -216,6 +216,7 @@
     postId: "post-runbook",
     reason: null,
     score: 0,
+    teamId: "team-platform",
     title: "Write the manual replica reset runbook",
     toPostId: "post-runbook",
   };
@@ -231,6 +232,7 @@
     postId: "post-planning",
     reason: null,
     score: 0,
+    teamId: "team-all-hands",
     title: "Summer planning: sequencing search, mentions, and notifications",
     toPostId: "post-source",
   };
@@ -246,6 +248,7 @@
     postId: "post-dunning",
     reason: "Invoice dunning after the Klipy migration",
     score: 0.4,
+    teamId: "team-billing",
     title: "Duplicate invoices after the Klipy migration",
     toPostId: "post-dunning",
   };

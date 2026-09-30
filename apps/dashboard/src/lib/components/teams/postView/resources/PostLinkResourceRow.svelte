@@ -17,6 +17,7 @@
     readonly postId: string;
     readonly reason: string | null;
     readonly score: number;
+    readonly teamId: string;
     readonly title: string;
     readonly toPostId: string;
   }
@@ -37,6 +38,7 @@
   import { toast } from "svelte-sonner";
   import { analytics } from "$lib/analytics";
   import { useReplyComposerTarget } from "$lib/components/teams/postView/replyComposerTarget.svelte";
+  import { usePostPrefetchIntent } from "$lib/prefetches/usePostPrefetch.svelte";
   import { testIdProps } from "$lib/utils";
   import ResourceChip from "./ResourceChip.svelte";
 
@@ -50,6 +52,7 @@
   const { row, canManage, onopen, onunlink }: Props = $props();
 
   const replyComposer = useReplyComposerTarget();
+  const prefetch = usePostPrefetchIntent(() => ({ postId: row.postId, teamId: row.teamId }));
 
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
@@ -92,6 +95,7 @@
         "after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring",
       )}
       onclick={() => onopen(row)}
+      {@attach prefetch.intent}
     >
       <span class="mt-[3px] size-4 shrink-0 text-center text-[13px] leading-4" aria-hidden="true">
         {row.circleEmoji}

@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   AGENT_CONVERSATION_EVENTS_PAGE_SIZE,
+  APP_CONVERSATIONS_PAGE_SIZE,
   CIRCLE_FEED_MOBILE_PAGE_SIZE,
   CIRCLE_FEED_PAGE_SIZE,
   getAgentConversationEventPageQuery,
+  getAppConversationPageQuery,
   getCircleFeedPageQuery,
   getConversationEventPageQuery,
   getInitialAgentConversationEventPageQuery,
+  getInitialAppConversationPageQuery,
   getInitialCircleFeedQuery,
 } from "#queries/index";
 
@@ -38,6 +41,31 @@ describe("getInitialCircleFeedQuery", () => {
       );
     },
   );
+});
+
+describe("getInitialAppConversationPageQuery", () => {
+  it.each([
+    { teamId: "team-1", appStreamId: "stream-1", excludedStreamIds: [] },
+    { teamId: "team-1", excludedStreamIds: ["stream-2"] },
+  ])("matches the mounted app conversations query", (options) => {
+    const initial = getInitialAppConversationPageQuery(options);
+    expect(initial.args).toMatchObject({
+      ...options,
+      dir: "backward",
+      limit: APP_CONVERSATIONS_PAGE_SIZE,
+      start: null,
+    });
+    expect(JSON.stringify(initial.args)).toBe(
+      JSON.stringify(
+        getAppConversationPageQuery({
+          ...options,
+          dir: "backward",
+          limit: APP_CONVERSATIONS_PAGE_SIZE,
+          start: null,
+        }).args,
+      ),
+    );
+  });
 });
 
 describe("conversation navigation query identity", () => {

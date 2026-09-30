@@ -2,17 +2,21 @@
   import type { ZeroVirtualListController } from "$lib/components/zero";
   import type { AppConversation } from "./types";
   import { m } from "@reintersect/copy/messages";
-  import { EXCLUDED_APP_STREAMS_MAX, queries } from "@reintersect/zero";
+  import { queries } from "@reintersect/zero";
   import { Array, Option, pipe } from "effect";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { analytics } from "$lib/analytics";
   import { useZeroQuery } from "$lib/components/zero";
   import { useCircle, useCirclePermissions } from "$lib/hooks";
+  import { useAppConversationPrefetch } from "$lib/prefetches/useAppConversationPrefetch.svelte";
+  import { useAppStartup, useAppStartupReady } from "$lib/stores/appStartup.svelte";
   import AppConversationList from "./AppConversationList.svelte";
+  import AppConversationPreviewSkeleton from "./AppConversationPreviewSkeleton.svelte";
   import AppStreamStrip from "./AppStreamStrip.svelte";
   import AppStreamsEmptyState from "./AppStreamsEmptyState.svelte";
   import { isRevoked, isSubscribed } from "./appConversation";
+  import { appStreamScope } from "./appStreamScope";
   import { useAppStreamUnseen } from "./useAppStreamUnseen.svelte";
   import { useAppStreamVisit } from "./useAppStreamVisit.svelte";
 
@@ -22,6 +26,7 @@
 
   const { teamSlug }: Props = $props();
 
+  const startup = useAppStartup();
   const permissions = useCirclePermissions(() => ({ slug: teamSlug }));
 
   let listController = $state.raw<ZeroVirtualListController<AppConversation>>();
@@ -38,19 +43,31 @@
   const streams = $derived(streamsQuery.current ?? []);
 
   const requestedStream = $derived(page.url.searchParams.get("stream"));
-  const selectedStream = $derived(streams.find((stream) => stream.id === requestedStream));
-  const selectedId = $derived(selectedStream?.id ?? null);
   const showAll = $derived(page.url.searchParams.get("scope") === "all");
-  const excludedStreamIds = $derived(
-    selectedId === null && !showAll
-      ? Array.take(
-          streams
-            .filter((stream) => stream.subscriptions?.subscribed === false)
-            .map(({ id }) => id),
-          EXCLUDED_APP_STREAMS_MAX,
-        )
-      : [],
+  const scope = $derived(
+    streamsQuery.complete && !streamsQuery.stale
+      ? appStreamScope({ streams, requestedStreamId: requestedStream, showAll })
+      : undefined,
   );
+  const entry = useAppConversationPrefetch(() => ({
+    target: teamId ? { teamId, streamId: requestedStream, showAll } : undefined,
+    ttl: "1m",
+  }));
+
+  useAppStartupReady(() => {
+    const query = circleState.thisCircleQuery;
+    if (query.error || query.notFound) return true;
+    if (!query.complete || query.stale || !entry.ready) return false;
+    if (streamsQuery.error) return true;
+    if (streamsQuery.notFound)
+      return permissions.query.complete || Boolean(permissions.query.error);
+    return Boolean(
+      listController && !listController.openingPending && !listController.navigationPending,
+    );
+  });
+
+  const selectedId = $derived(scope?.appStreamId ?? null);
+  const selectedStream = $derived(streams.find((stream) => stream.id === selectedId));
   const throughActivityAt = $derived(
     pipe(
       listController?.loadedRows ?? [],
@@ -85,6 +102,7 @@
   const opened: { teamId: string | null } = { teamId: null };
 
   $effect(() => {
+    if (startup?.pending) return;
     if (teamId === null || opened.teamId === teamId) return;
     if (!(streamsQuery.complete && unseen.complete)) return;
 
@@ -103,11 +121,12 @@
   <div class="flex flex-col gap-3">
     {#if streamsQuery.error}
       <p class="py-10 text-center text-sm text-muted-foreground">{m.circles_apps_load_failed()}</p>
-    {:else if streamsQuery.notFound && permissions.query.complete}
+    {:else if streamsQuery.notFound && (permissions.query.complete || permissions.query.error)}
       <AppStreamsEmptyState {isAdmin} {teamSlug} />
-    {:else if streams.length > 0 && teamId !== null}
+    {:else if scope && streams.length > 0 && teamId !== null}
       <AppStreamStrip
         {streams}
+        {teamId}
         {selectedId}
         {showAll}
         {teamSlug}
@@ -123,8 +142,14 @@
         streamId={selectedId}
         streamName={selectedStream?.name ?? null}
         {showAll}
-        {excludedStreamIds}
+        excludedStreamIds={scope.excludedStreamIds}
       />
+    {:else}
+      <div role="status" aria-busy="true" aria-label={m.circles_apps_label()}>
+        {#each [0, 1, 2] as index (index)}
+          <AppConversationPreviewSkeleton />
+        {/each}
+      </div>
     {/if}
   </div>
 {/if}

@@ -30,6 +30,7 @@
       selected={chosen}
       {count}
       teamSlug="product"
+      teamId="team-story"
       onSelect={() => (chosen = !chosen)}
     />
   </main>

@@ -112,12 +112,14 @@ Zero maintains derived views incrementally. When a source row changes, only the 
 
 `apps/dashboard/src/lib/prefetches/` registers `usePrefetch(...)` calls so source rows are synced into IndexedDB before any UI subscribes:
 
-- `AppPrefetches.svelte` — mounts only app-wide prefetches: notifications, pending invitations
-  for admins and owners, and `AgentPrefetches.svelte` when the `agents` flag is on.
+- `AppPrefetches.svelte` — mounts pending invitations for admins and owners, and
+  `AgentPrefetches.svelte` when the `agents` flag is on. Notifications are warmed by Home-link
+  intent rather than a global list preload.
 - `CirclePrefetches.svelte` — `circles.thisCircle` plus the shared member-aware initial
-  activity-feed warmup. Sidebar circle items mount it after `pointerenter` or `focusin`. The feed
-  preload uses the same sort, page size, direction, and persisted or active-visit activity baseline
-  as the route query.
+  activity-feed warmup and circle-entry data. Sidebar circle items mount it on navigation intent
+  or when visible with activity. The feed preload uses the same sort, page size, direction, and
+  query arguments as the route's first page. The activity baseline separately selects the
+  circle-entry memory query.
 - `PersonPrefetches.svelte` — DM-related queries for one person. Sidebar person items mount it after
   `pointerenter` or `focusin`.
 - `AgentPrefetches.svelte` — the initial sidebar conversations page, `ai.modelProviders`, and the
@@ -127,6 +129,12 @@ Zero maintains derived views incrementally. When a source row changes, only the 
 - `useAgentConversationPrefetchIntent` — the same query owner with a two-minute TTL and an
   attachment returned as `intent`, used as `{@attach prefetch.intent}` on conversation links.
 - `PendingInvitationsPrefetch.svelte` — for admin/owner accounts.
+
+App stream links first warm `appStreams.forCircle`, then use its settled stream list and the same
+`appStreamScope` selection as the destination to request
+`getInitialAppConversationPageQuery` (`APP_CONVERSATIONS_PAGE_SIZE` = 25). Circle entry intent
+also warms its membership, streams, enabled calls, and the applicable core or catch-up memory
+query. Feature-gated work settles or reports an error before the entry preload reports ready.
 
 Agent prefetches are mounted from `AppPrefetches.svelte` rather than from the sidebar, because
 `Sidebar.Root` renders a `Sheet` on mobile and unmounts its whole subtree while the drawer is closed.
@@ -170,18 +178,20 @@ two-minute TTL applies after release, and the shared app page-size profile keeps
 identical to the destination's first page. Count-only updates do not restart unchanged preloads.
 Visit baselines remain plain maps so the destination can capture its entry baseline during
 derived evaluation. Navigation publishes an immutable visit identity, allowing retained sidebar
-preloads to refresh their baseline after leaving or switching circles. The feed prefetch derives
-primitive query arguments so navigation and membership updates retain its handle when the
-arguments are unchanged.
+preloads to refresh their memory catch-up baseline after leaving or switching circles. The feed
+prefetch derives only the team ID and page size as query arguments, so navigation and membership
+updates retain its handle when those are unchanged.
 
 Post/reply references and notification post targets share `usePostPrefetch(() => ({ active,
 postId, teamId, replyId, ttl }))`: one reactive callback supplies flat options. It owns post details,
-subscription state, the initial event page, and optional reply-target warming. Supplying a known
-`teamId` starts event warming without waiting for post details. Do not snapshot the active boolean
-at initialization or introduce a separate cache/context for these rows.
+subscription state, the canonical initial event page, and optional reply-target warming. When
+`includeEntryData` is enabled it also warms reference contexts, reply references, post and thread
+read watermarks, and the feature-gated calls query. Supplying a known `teamId` starts event warming
+without waiting for post details. Do not snapshot the active boolean at initialization or introduce
+a separate cache/context for these rows.
 
-Agent-run warming requires `includeAgentRuns: true`. Search results and circle-feed post previews
-opt in to preserve their previous coverage; references and notification targets do not.
+Agent-run warming requires `includeAgentRuns: true`. Search results, circle-feed post previews,
+app conversation previews, and notification post targets opt in; post references do not.
 Search results use `usePostPrefetchIntent` and `{@attach prefetch.intent}`. The hook owns hover/focus
 activation and defaults to two-minute retention. It warms Zero data without explicitly preloading route code.
 The run query includes only the newest assistant message per run. Removing a wrapper component

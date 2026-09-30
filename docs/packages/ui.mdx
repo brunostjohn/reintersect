@@ -41,7 +41,7 @@ cap that changes the draft height again while the keyboard is opening.
   `@reintersect/ui/components/FacehashAvatar`, `@reintersect/ui/components/Skeleton`,
   `@reintersect/ui/components/TooltipProvider`, and `@reintersect/ui/components/WorkspaceAvatar`
 - `@reintersect/ui/components/DropdownMenu`
-- `@reintersect/ui/isMobile` and `@reintersect/ui/overflowFade`
+- `@reintersect/ui/isMobile`, `@reintersect/ui/overflowFade`, and `@reintersect/ui/usePrefetchIntent`
 
 Each `components/<Name>` subpath points at a one-line module in `src/lib/components/leaves/` that
 re-exports one component as its default (`import Button from "@reintersect/ui/components/Button"`).
@@ -338,7 +338,9 @@ still reset on close.
 
 ### Hooks
 
-`src/lib/hooks/index.ts` exports `ViewportFrame`, `applyViewportFrame`, `measureViewportFrame`, `containViewportPan`, `KeyboardInset`, `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useFnWithDelayedExecution`, `useInterval`, `useSkeleton`, `useTimeout`, `useTimestamp`, and `createReactiveContext` types.
+`src/lib/hooks/index.ts` exports `ViewportFrame`, `applyViewportFrame`, `measureViewportFrame`, `containViewportPan`, `KeyboardInset`, `useActionFeedback`, `useBlurhash`, `useDerivedWithDtor`, `useFnWithDelayedExecution`, `useInterval`, `usePrefetchIntent`, `useSkeleton`, `useTimeout`, `useTimestamp`, and `createReactiveContext` types.
+
+`usePrefetchIntent(onIntent?)` tracks hover, focus within the attached element, and primary pointer presses. Attach `intent.attach` and read `intent.active`; cleanup releases every listener and state. Its leaf export is `@reintersect/ui/usePrefetchIntent`. Dashboard and editor navigation share this DOM behavior, while queries, route loading, and prefetch TTLs stay with the application.
 
 `useActionFeedback` owns inline async action states (`idle`, `running`, `completed`, `failed`). Use `tooltips` as the state copy source, `runningMinDuration` to keep short async actions from flickering, and `completedDuration` / `failedDuration` for transient end-state dwell times.
 

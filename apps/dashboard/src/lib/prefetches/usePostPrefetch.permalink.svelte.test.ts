@@ -8,6 +8,10 @@ const mocks = vi.hoisted(() => ({
   prefetch: vi.fn((_options: () => { queries: unknown; ttl: unknown }) => ({})),
 }));
 
+vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({
+  useFeatureFlag: () => ({ flagValue: false }),
+}));
+
 vi.mock("$lib/components/zero", () => ({ useZeroQuery: mocks.read }));
 vi.mock("@reintersect/zero-svelte", () => ({ usePrefetch: mocks.prefetch }));
 

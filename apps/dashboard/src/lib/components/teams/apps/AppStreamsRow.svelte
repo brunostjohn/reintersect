@@ -2,11 +2,12 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import { m } from "@reintersect/copy/messages";
   import { appStreamsPath } from "@reintersect/effect/schema";
-  import { cn } from "@reintersect/ui";
+  import { cn, Skeleton } from "@reintersect/ui";
   import { queries } from "@reintersect/zero";
   import { AppStreamAvatar } from "$lib/components/identity";
   import { useZeroQuery } from "$lib/components/zero";
   import { appStreamAvatar } from "$lib/identity/actorIdentity";
+  import { useAppConversationPrefetchIntent } from "$lib/prefetches/useAppConversationPrefetch.svelte";
   import { unseenLabel } from "./unseen";
   import { useAppStreamUnseen } from "./useAppStreamUnseen.svelte";
 
@@ -17,6 +18,8 @@
   }
 
   const { teamId, teamSlug, myMembershipCreatedAt }: Props = $props();
+
+  const intent = useAppConversationPrefetchIntent(() => (teamId ? { teamId } : undefined));
 
   const STACK_LIMIT = 3;
   const OVERFLOW_MAX = 99;
@@ -37,6 +40,7 @@
 {#if streams.length > 0}
   <a
     href={appStreamsPath({ teamSlug })}
+    {@attach intent.attach}
     aria-label={unseen.total > 0
       ? m.circles_apps_row_label_with_unseen({ count: unseenCount })
       : m.circles_apps_label()}
@@ -66,4 +70,18 @@
 
     <ChevronRight class="ml-auto size-3.5 shrink-0 text-muted-foreground" />
   </a>
+{:else if streamsQuery.error}
+  <p class="mt-2 flex h-12 items-center text-sm text-muted-foreground md:mt-0">
+    {m.circles_apps_load_failed()}
+  </p>
+{:else if teamId === null || !streamsQuery.complete}
+  <div
+    role="status"
+    aria-busy="true"
+    aria-label={m.circles_apps_label()}
+    class="mt-2 flex h-12 items-center gap-2.5 rounded-xl border border-muted-foreground/20 px-3 md:mt-0"
+  >
+    <Skeleton tag="span" class="size-7 rounded-full" />
+    <Skeleton tag="span" class="h-3 w-16 rounded" />
+  </div>
 {/if}

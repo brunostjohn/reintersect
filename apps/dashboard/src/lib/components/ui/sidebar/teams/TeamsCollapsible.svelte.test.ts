@@ -96,6 +96,7 @@ const setup = async (overrides: Partial<RowProps> = {}, mobile = false) => {
     setOpenMobile: vi.fn(),
   });
   const circlePrefetches: Array<{ cleanup: Mock<() => void> }> = [];
+  const materializedQueryNames: string[] = [];
   const preload = vi.fn((query: { query: { queryName: string } }) => {
     const handle = { cleanup: vi.fn(), complete: Promise.resolve() };
     if (query.query.queryName === "circles.thisCircle") circlePrefetches.push(handle);
@@ -112,12 +113,22 @@ const setup = async (overrides: Partial<RowProps> = {}, mobile = false) => {
         context: SESSION,
         current: { preload },
         destroyView: vi.fn(),
-        materialize: () => ({
-          current: { teamId: TEAM.id, lastSeenActivityId: null },
-          details: { type: "complete" },
-          destroy: vi.fn(),
-          updateTTL: vi.fn(),
-        }),
+        materialize: (
+          _query: unknown,
+          _refetch: unknown,
+          _options: unknown,
+          _queryArgs: unknown,
+          queryName: string | undefined,
+        ) => {
+          if (queryName) materializedQueryNames.push(queryName);
+
+          return {
+            current: { teamId: TEAM.id, lastSeenActivityId: null },
+            details: { type: "complete" },
+            destroy: vi.fn(),
+            updateTTL: vi.fn(),
+          };
+        },
       },
     ],
   ]);
@@ -144,7 +155,16 @@ const setup = async (overrides: Partial<RowProps> = {}, mobile = false) => {
   const activePrefetches = () =>
     circlePrefetches.filter((handle) => handle.cleanup.mock.calls.length === 0);
 
-  return { activePrefetches, circlePrefetches, intersect, observer, rowProps, sidebar, view };
+  return {
+    activePrefetches,
+    circlePrefetches,
+    intersect,
+    materializedQueryNames,
+    observer,
+    rowProps,
+    sidebar,
+    view,
+  };
 };
 
 test("warms a visible unread circle and releases it when it leaves the viewport", async () => {
@@ -183,6 +203,20 @@ test("warms an ambient-activity circle without a numeric count", async () => {
     fixture.view.getByTestId("circleButton").closest("li")?.getAttribute("data-sidebar-ambient"),
   ).toBe("true");
   expect(fixture.activePrefetches()).toHaveLength(1);
+});
+
+test("warms circle entry data on intent, not while warming visible activity", async () => {
+  const fixture = await setup({ notificationCount: 2 });
+  await fixture.intersect(true);
+
+  expect(fixture.materializedQueryNames).not.toContain("circles.meMember");
+
+  const row = fixture.view.getByTestId("circleButton").closest("li");
+  if (row === null) throw new Error("Expected a circle row");
+  row.dispatchEvent(new Event("pointerenter", { bubbles: true }));
+  await tick();
+
+  expect(fixture.materializedQueryNames).toContain("circles.meMember");
 });
 
 test.each([

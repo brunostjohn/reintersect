@@ -80,6 +80,7 @@ export {
   getInitialAgentConversationEventPageQuery,
   getInitialAgentConversationsPageQuery,
   getInitialAgentSidebarConversationsPageQuery,
+  getInitialAppConversationPageQuery,
   getInitialCircleFeedQuery,
   getInitialConversationEventPageQuery,
   getInitialDmMessagesQuery,

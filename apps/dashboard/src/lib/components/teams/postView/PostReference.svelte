@@ -51,6 +51,7 @@
     postId,
     teamId: post?.teamId,
     replyId: sourceComment?.id,
+    includeEntryData: true,
     ttl: INTENT_PREFETCH_TTL,
   }));
 

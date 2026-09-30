@@ -11,6 +11,7 @@ const KIND_RANK: Record<PostLinkRowData["kind"], number> = { mention: 0, memory:
 export interface LinkedPostShape {
   readonly id: string;
   readonly title: unknown;
+  readonly teamId: string;
   readonly team?: { readonly emoji: string; readonly name: string; readonly slug: string };
 }
 
@@ -50,6 +51,7 @@ export const postLinkRow = ({
       postId: post.id,
       reason,
       score: score ?? 0,
+      teamId: post.teamId,
       title: getPostMentionDisplayLabel(post.title, FALLBACK_TITLE),
       toPostId,
     },

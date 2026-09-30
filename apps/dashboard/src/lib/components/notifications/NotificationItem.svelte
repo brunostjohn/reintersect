@@ -85,6 +85,7 @@
   import { useZero } from "$lib/components/zero";
   import { DASHBOARD_URL } from "$lib/constants";
   import { useRowInteractive } from "$lib/hooks";
+  import { usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { closeBrowserNotificationsByIds } from "$lib/pushNotifications";
   import { testIdProps } from "$lib/utils";
 
@@ -102,6 +103,7 @@
 
   let rowElement = $state<HTMLElement | null>(null);
   const interactive = useRowInteractive(() => rowElement);
+  const entryIntent = usePrefetchIntent();
 
   let dropdownOpen = $state(false);
   let contextMenuOpen = $state(false);
@@ -148,7 +150,10 @@
   const appIcon = $derived(showsAppIcon(notificationVisual));
 
   const z = useZero();
-  useNotificationTargetPrefetch(() => (interactive.ready ? notification.redirectUrl : undefined));
+  useNotificationTargetPrefetch(
+    () => (interactive.ready || entryIntent.active ? notification.redirectUrl : undefined),
+    () => entryIntent.active,
+  );
 
   const markRead = () => {
     z.mutate(mutators.notifications.changeReadStatus({ id: notification.id, isRead: true }));
@@ -324,6 +329,7 @@
 {#if notification.redirectUrl}
   <a
     class="contents"
+    {@attach entryIntent.attach}
     href={toNotificationOpenPath({ organizationId: authContext.orgId, origin: DASHBOARD_URL, redirectUrl: notification.redirectUrl, notificationId: notification.id, notificationType: notification.notificationType, channel: "notification_center" })}
     onclick={(event) => {
       markRead();

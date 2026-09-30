@@ -152,3 +152,34 @@ describe("CircleActivityVisit", () => {
     expect(visit.hasOpenedActivity("post-2", "activity-2")).toBe(false);
   });
 });
+
+it.each([null, "activity-1"])(
+  "prefetch inspection preserves the current visit baseline %s",
+  (persistedActivityId) => {
+    const visit = createCircleActivityVisit();
+    visit.baseline({ circleSlug: "friends", teamId: "team-1", persistedActivityId });
+    visit.openPost({ circleSlug: "friends", postId: "post", throughActivityId: "activity-1" });
+    expect(
+      visit.prefetchBaseline({
+        circleSlug: "friends",
+        teamId: "team-1",
+        persistedActivityId: "activity-2",
+      }),
+    ).toBe(persistedActivityId);
+    expect(
+      visit.prefetchBaseline({
+        circleSlug: "other",
+        teamId: "team-2",
+        persistedActivityId: "activity-3",
+      }),
+    ).toBe("activity-3");
+    expect(visit.hasOpenedActivity("post", "activity-1")).toBe(true);
+    expect(
+      visit.baseline({
+        circleSlug: "friends",
+        teamId: "team-1",
+        persistedActivityId: "activity-4",
+      }),
+    ).toBe(persistedActivityId);
+  },
+);

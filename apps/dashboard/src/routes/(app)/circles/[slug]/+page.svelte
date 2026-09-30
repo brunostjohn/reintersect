@@ -34,7 +34,10 @@
     usePermalinkHash,
     useTitle,
   } from "$lib/hooks";
+  import { useCircleEntryPrefetch } from "$lib/prefetches/useCircleEntryPrefetch.svelte";
+  import { useCircleFeedPrefetch } from "$lib/prefetches/useCircleFeedPrefetch.svelte";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
+  import { useAppStartupReady } from "$lib/stores/appStartup.svelte";
   import { useCircleFeedPageSize } from "$lib/stores/circleFeedPageSize";
 
   type FeedEvent = NonNullable<QueryResultType<typeof queries.events.circleFeed>>[number];
@@ -61,6 +64,29 @@
   const visit = useCircleActivityVisit(() => thisCircle);
   const memoryExtras = useMemoryExtrasFeature();
   provideCircleCalls(() => teamId);
+
+  useCircleEntryPrefetch(() => ({
+    target: teamId ? { circleSlug: data.slug, teamId } : undefined,
+    ttl: "1m",
+  }));
+  useCircleFeedPrefetch({
+    getTarget: () => ({ circleSlug: data.slug, teamId: teamId ?? undefined }),
+    ttl: "1m",
+  });
+
+  useAppStartupReady(() => {
+    const query = circleState.thisCircleQuery;
+    if (query.stale) return false;
+    if (query.error || query.notFound) return true;
+    if (!circle) return false;
+    return Boolean(
+      feedController &&
+        (feedController.error !== undefined ||
+          feedController.navigationFailed ||
+          (!(feedController.openingPending || feedController.navigationPending) &&
+            (feedController.total > 0 || feedController.complete))),
+    );
+  });
 
   const toStartRow = (event: FeedEvent): FeedStartRow => ({
     activitySortPath: event.activitySortPath ?? event.sortPath,

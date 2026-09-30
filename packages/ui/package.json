@@ -166,6 +166,11 @@
       "types": "./src/lib/overflowFade.ts",
       "svelte": "./src/lib/overflowFade.ts",
       "default": "./src/lib/overflowFade.ts"
+    },
+    "./usePrefetchIntent": {
+      "types": "./src/lib/hooks/usePrefetchIntent.svelte.ts",
+      "svelte": "./src/lib/hooks/usePrefetchIntent.svelte.ts",
+      "default": "./src/lib/hooks/usePrefetchIntent.svelte.ts"
     }
   },
   "peerDependencies": {

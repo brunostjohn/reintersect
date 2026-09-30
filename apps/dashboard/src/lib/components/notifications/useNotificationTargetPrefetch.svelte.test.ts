@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   })),
   eventsQuery: vi.fn((args: { postId: string; teamId: string }) => ({ kind: "events", ...args })),
   nextCircleRow: undefined as unknown,
+  nextCircleStale: false,
   nextPostRow: undefined as unknown,
   nextSingleRow: undefined as unknown,
   getPostRow: undefined as ((postId: string | undefined) => unknown) | undefined,
@@ -43,6 +44,8 @@ const mocks = vi.hoisted(() => ({
   pageQuery: vi.fn((args: { postId: string; teamId: string }) => ({ kind: "page", ...args })),
   personQuery: vi.fn((args: { memberId: string }) => ({ kind: "person", ...args })),
   postQuery: vi.fn((args: { postId: string }) => ({ kind: "post", ...args })),
+  circleEntry: vi.fn(),
+  appEntry: vi.fn(),
   materializeOptions: vi.fn(),
   prefetchOptions: [] as Array<() => { queries: unknown }>,
 }));
@@ -68,6 +71,16 @@ vi.mock("@reintersect/zero", () => ({
   },
 }));
 
+vi.mock("$lib/hooks/useFeatureFlag.svelte", () => ({
+  useFeatureFlag: () => ({ flagValue: false }),
+}));
+vi.mock("$lib/prefetches/useCircleEntryPrefetch.svelte", () => ({
+  useCircleEntryPrefetch: mocks.circleEntry,
+}));
+vi.mock("$lib/prefetches/useAppConversationPrefetch.svelte", () => ({
+  useAppConversationPrefetch: mocks.appEntry,
+}));
+
 vi.mock("@reintersect/zero-svelte", () => ({
   usePrefetch: (getOptions: () => { queries: unknown }) => {
     mocks.prefetchOptions.push(getOptions);
@@ -82,6 +95,9 @@ vi.mock("$lib/components/zero", () => ({
   ) => {
     mocks.materializeOptions(typeof options === "function" ? options() : options);
     return {
+      get stale() {
+        return getQuery()?.kind === "thisCircle" && mocks.nextCircleStale;
+      },
       get current() {
         const query = getQuery();
         if (query === undefined) return undefined;
@@ -108,6 +124,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.prefetchOptions.length = 0;
   mocks.nextCircleRow = undefined;
+  mocks.nextCircleStale = false;
   mocks.nextPostRow = undefined;
   mocks.nextSingleRow = undefined;
   mocks.getPostRow = undefined;
@@ -193,15 +210,15 @@ test("prefetches the person, conversation, and first messages page for dm target
     flushSync();
   });
 
-  expect(mocks.prefetchOptions[7]?.()).toEqual({
+  expect(mocks.prefetchOptions[12]?.()).toEqual({
     queries: { kind: "person", memberId: "member-9" },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[8]?.()).toEqual({
+  expect(mocks.prefetchOptions[13]?.()).toEqual({
     queries: { kind: "dmConversation", fromMemberId: "member-9" },
     ttl: "1m",
   });
-  expect(mocks.prefetchOptions[9]?.()).toEqual({
+  expect(mocks.prefetchOptions[14]?.()).toEqual({
     queries: { kind: "dmInitial", personId: "member-9" },
     ttl: "1m",
   });
@@ -212,7 +229,7 @@ test("prefetches the person, conversation, and first messages page for dm target
   dispose();
 });
 
-test("prefetches events without opting notification targets into agent runs", () => {
+test("prefetches events and agent runs for notification targets", () => {
   mocks.nextPostRow = { teamId: "team-1" };
 
   const dispose = $effect.root(() => {
@@ -227,7 +244,7 @@ test("prefetches events without opting notification targets into agent runs", ()
     ttl: "1m",
   });
   expect(mocks.prefetchOptions[6]?.()).toEqual({
-    queries: undefined,
+    queries: { kind: "agentRuns", postId: "post-3", teamId: "team-1" },
     ttl: "1m",
   });
 
@@ -318,10 +335,33 @@ test("prefetches the circle and its feed for circle targets", () => {
     ]),
   );
 
+  expect(mocks.circleEntry.mock.calls[0]?.[0]()).toEqual({
+    target: { circleSlug: "all-hands", teamId: "team-9" },
+    ttl: "1m",
+  });
+
   dispose();
 });
 
-test("prefetches only the circle for circle apps targets", () => {
+test.each(["/circles/next", "/circles/next/app-streams"])(
+  "does not preload a previous circle from stale metadata for %s",
+  (redirectUrl) => {
+    mocks.nextCircleRow = { id: "previous-team" };
+    mocks.nextCircleStale = true;
+    const dispose = $effect.root(() => {
+      useNotificationTargetPrefetch(() => redirectUrl);
+    });
+    flushSync();
+    expect(activePrefetches()).toEqual(
+      new Set([{ queries: { kind: "thisCircle", circleSlug: "next" }, ttl: "1m" }]),
+    );
+    expect(mocks.circleEntry.mock.calls[0]?.[0]().target).toBeUndefined();
+    expect(mocks.appEntry.mock.calls[0]?.[0]().target).toBeUndefined();
+    dispose();
+  },
+);
+
+test("prefetches the circle and resolved stream scope for circle apps targets", () => {
   mocks.nextCircleRow = { id: "team-9" };
 
   const dispose = $effect.root(() => {
@@ -332,6 +372,10 @@ test("prefetches only the circle for circle apps targets", () => {
   expect(activePrefetches()).toEqual(
     new Set([{ queries: { kind: "thisCircle", circleSlug: "all-hands" }, ttl: "1m" }]),
   );
+  expect(mocks.appEntry.mock.calls[0]?.[0]()).toEqual({
+    target: { teamId: "team-9", streamId: "stream-1", showAll: false },
+    ttl: "1m",
+  });
 
   dispose();
 });

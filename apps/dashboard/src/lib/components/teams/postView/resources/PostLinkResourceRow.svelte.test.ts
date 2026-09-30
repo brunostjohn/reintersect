@@ -11,6 +11,10 @@ const copyTextToClipboard = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 
 vi.mock("$lib/analytics", () => ({ analytics: { capture } }));
 
+vi.mock("$lib/prefetches/usePostPrefetch.svelte", () => ({
+  usePostPrefetchIntent: () => ({ intent: () => undefined }),
+}));
+
 vi.mock("@reintersect/ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@reintersect/ui")>()),
   copyTextToClipboard,
@@ -32,6 +36,7 @@ const MENTIONS: PostLinkRowData = {
   postId: "post-runbook",
   reason: null,
   score: 0,
+  teamId: "team-platform",
   title: "Write the manual replica reset runbook",
   toPostId: "post-runbook",
 };

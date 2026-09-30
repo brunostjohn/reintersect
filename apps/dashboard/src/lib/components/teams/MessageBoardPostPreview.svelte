@@ -44,7 +44,7 @@
   import { usePostPresence, useRowInteractive, useStartPostDecision } from "$lib/hooks";
   import { actorIdentity } from "$lib/identity/actorIdentity";
   import { usePostPrefetch } from "$lib/prefetches/usePostPrefetch.svelte";
-  import { INTENT_PREFETCH_TTL } from "$lib/prefetches/usePrefetchIntent.svelte";
+  import { INTENT_PREFETCH_TTL, usePrefetchIntent } from "$lib/prefetches/usePrefetchIntent.svelte";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useCircleActivityVisitContext } from "$lib/stores/circleActivityVisit.svelte";
 
@@ -101,11 +101,13 @@
 
   let contentContainer = $state<HTMLDivElement | null>(null);
   const interactive = useRowInteractive(() => contentContainer);
+  const entryIntent = usePrefetchIntent();
   usePostPrefetch(() => ({
-    active: interactive.ready,
+    active: interactive.ready || entryIntent.active,
     postId: post.id,
     teamId: post.teamId,
     includeAgentRuns: true,
+    includeEntryData: entryIntent.active,
     ttl: INTENT_PREFETCH_TTL,
   }));
   setRichContentInteractive(() => interactive.ready);
@@ -174,7 +176,12 @@
   );
 </script>
 
-<a href={conversationPath({ postId: post.id, teamSlug })} class="contents" onclick={openPost}>
+<a
+  href={conversationPath({ postId: post.id, teamSlug })}
+  class="contents"
+  onclick={openPost}
+  {@attach entryIntent.attach}
+>
   <DropdownContextMenu.Root bind:dropdownOpen bind:contextMenuOpen exclusive>
     <DropdownContextMenu.Area shouldOpen={shouldOpenRichContentContextMenu} class="py-2">
       <div

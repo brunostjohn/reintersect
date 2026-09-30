@@ -6,7 +6,7 @@ export type NotificationPrefetchTarget =
   | { kind: "post"; postId: string; replyId?: string }
   | { kind: "dm"; memberId: string }
   | { kind: "circle"; circleSlug: string }
-  | { kind: "circleApps"; circleSlug: string; streamId?: string }
+  | { kind: "circleApps"; circleSlug: string; streamId?: string; showAll: boolean }
   | { kind: "agent"; conversationId: string };
 
 export const resolveNotificationPrefetchTarget = (
@@ -47,6 +47,7 @@ export const resolveNotificationPrefetchTarget = (
         kind: "circleApps",
         circleSlug,
         streamId: url.searchParams.get("stream") ?? undefined,
+        showAll: url.searchParams.get("scope") === "all",
       };
     }
 

@@ -52,6 +52,7 @@
           {selectedId}
           {showAll}
           teamSlug="product"
+          teamId="team-story"
           countFor={(id) => counts[id] ?? 0}
           onSelect={(id) => (selectedId = id)}
           onToggleShowAll={() => (showAll = !showAll)}
