@@ -12,6 +12,7 @@
   import { createTiptap, getDocStatus, Tiptap, trimJsonContent } from "@reintersect/tiptap-svelte";
   import { IsPhone, ViewportFrame } from "@reintersect/ui";
   import { mutators, queries } from "@reintersect/zero";
+  import { createHotkeyAttachment } from "@tanstack/svelte-hotkeys";
   import { watch } from "runed";
   import { onMount, type Snippet } from "svelte";
   import { toast } from "svelte-sonner";
@@ -44,6 +45,7 @@
     pane: ReturnType<typeof floatingReplyPane>;
     onCreated: (replyId: string, targetReplyId?: string) => void;
     onNavigateTarget: () => void;
+    onEditLastReply: () => boolean;
   }
 
   let {
@@ -53,6 +55,7 @@
     pane,
     onCreated,
     onNavigateTarget,
+    onEditLastReply,
     ref = $bindable(),
     height = $bindable(0),
     viewportInsetHeight = $bindable(0),
@@ -176,6 +179,15 @@
   const navigateTarget = () => {
     if (targetRow?.replyId) onNavigateTarget();
   };
+  const editLastReplyHotkey = createHotkeyAttachment(
+    "ArrowUp",
+    (event) => {
+      if (!(tiptap.editor.isEmpty && onEditLastReply())) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    { ignoreInputs: false, preventDefault: false, stopPropagation: false },
+  );
 
   const registerComposer: Attachment<HTMLElement> = (element) =>
     replyComposerTarget?.register({ controller: tiptap, element });
@@ -364,7 +376,12 @@
     />
   {/snippet}
   {#snippet editor()}
-    <div {@attach tiptap.scrollTarget} {@attach registerComposer}>
+    <div
+      data-testid="post-reply-editor-hotkeys"
+      {@attach tiptap.scrollTarget}
+      {@attach registerComposer}
+      {@attach editLastReplyHotkey}
+    >
       <Tiptap controller={tiptap} fuckYourPadding />
     </div>
   {/snippet}

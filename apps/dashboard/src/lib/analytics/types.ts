@@ -248,6 +248,9 @@ export interface FrontendAnalyticsEventProperties {
     target: "post" | "thread";
     has_draft: boolean;
   };
+  post_reply_edit_requested: {
+    post_id: string;
+  };
   post_thread_follow_requested: {
     post_id: string;
     source: "reply" | "target_pill";

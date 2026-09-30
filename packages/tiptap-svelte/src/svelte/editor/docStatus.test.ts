@@ -158,5 +158,6 @@ describe("getDocStatus", () => {
       isEmpty: true,
       ready: false,
     });
+    expect(editor.isEmpty).toBe(false);
   });
 });

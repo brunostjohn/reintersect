@@ -90,7 +90,12 @@
   import { actorIdentity, isOwnedBy } from "$lib/identity/actorIdentity";
   import { shouldOpenRichContentContextMenu } from "$lib/richContentContextMenu";
   import { useAppShellContext } from "$lib/stores/appShell.svelte";
-  import { editDrafts, postContentEditKey, postTitleEditKey } from "$lib/stores/editDrafts.svelte";
+  import {
+    commentEditKey,
+    editDrafts,
+    postContentEditKey,
+    postTitleEditKey,
+  } from "$lib/stores/editDrafts.svelte";
   import { testIdProps } from "$lib/utils";
 
   interface Props {
@@ -124,6 +129,9 @@
 
   let controller =
     $state.raw<ZeroVirtualListController<ConversationEvent, { id: string; sortPath: string }>>();
+  const latestOwnReply = useZeroQuery(() =>
+    queries.replies.latestOwnInPost({ postId: post.id, teamId: post.teamId }),
+  );
 
   const quoteSources = $derived(
     getQuoteSources(
@@ -186,6 +194,19 @@
   const backToTop = () => {
     controller?.scrollToStart();
     analytics.capture("post_navigation_requested", { post_id: post.id, destination: "top" });
+  };
+
+  const editLastOwnReply = () => {
+    const reply = latestOwnReply.current;
+    if (!(reply?.event && controller)) return false;
+
+    const editKey = commentEditKey(reply.id);
+    controller.navigateToKey(reply.id, { id: reply.event.id, sortPath: reply.event.sortPath });
+    if (!editDrafts.has(editKey)) editDrafts.start(editKey, reply.content as JSONContent);
+    analytics.capture("post_reply_edit_requested", {
+      post_id: post.id,
+    });
+    return true;
   };
 
   const isOwnPost = $derived(isOwnedBy(post.authorId, auth.memberId));
@@ -519,6 +540,7 @@
     follow.created(id, targetId);
   }}
   onNavigateTarget={follow.resume}
+  onEditLastReply={editLastOwnReply}
 >
   {#snippet navigation()}
     <UnreadReplies {unread} postId={post.id} teamId={post.teamId} {controller} />

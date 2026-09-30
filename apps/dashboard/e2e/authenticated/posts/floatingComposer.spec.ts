@@ -4,6 +4,7 @@ import {
   createCircle,
   createCommentThread,
   createPost,
+  createPostReplies,
   isolatedTest,
   type TestCircle,
   type TestPost,
@@ -329,6 +330,32 @@ test.describe("floating reply composer", () => {
     await expect(threadTarget(adminPage)).toBeVisible();
     await post.navigateTo({ page: userPage });
     await expect(subreplyWithText(userPage, content)).toBeVisible({ timeout: 30_000 });
+  });
+
+  test("up arrow edits a virtualized own reply from before this visit", async ({
+    adminPage,
+    post,
+    thread,
+    workspaceActors,
+  }) => {
+    await createPostReplies({
+      authorMemberId: workspaceActors.user.memberId,
+      post,
+      contents: Array.from({ length: 70 }, (_, index) => `Later reply ${index}`),
+    });
+    await post.navigateTo({ page: adminPage });
+    const composerEditor = floatingEditor(adminPage);
+    const reply = adminPage.locator(`#reply-${thread.rootReply.id}-subreply-${thread.subreply.id}`);
+    await expect(reply).toBeVisible();
+    await adminPage.locator("#main-content").evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect(reply).toHaveCount(0);
+
+    await composerEditor.press("ArrowUp");
+    await expect(reply.getByRole("textbox")).toBeFocused();
+    await expect(reply).toBeInViewport();
+    await expect(composerEditor).toBeEmpty();
   });
 
   test("restores the draft destination after navigation and persists target-only changes", async ({

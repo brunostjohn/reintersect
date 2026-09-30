@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  ALL_HANDS_DISCUSSION_POST_ID,
   ALL_HANDS_LAUNCH_RETRO_POST_ID,
   ALL_HANDS_MENTION_VISUAL_COMMENT_ID,
   ALL_HANDS_TEAM_ID,
@@ -13,6 +14,7 @@ import {
   SANDBOX_ORG_ID,
   testPostId,
 } from "@reintersect/database";
+import { buildSortPath, deterministicUlid } from "@reintersect/database/ulid";
 import { Effect } from "effect";
 import { createAllDbsLayer, runZQL, validParagraphContent } from "#__test__/index";
 import { repliesQueries } from "#queries/replies";
@@ -233,6 +235,119 @@ describe("replies.authoredByMe", () => {
         expect((yield* authoredByMeReplies(brunoSession, 1)).map(({ id }) => id)).toStrictEqual([
           AUTHORED_BY_ME_REPLY_ID,
         ]);
+      }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
+    { timeout: 30_000 },
+  );
+});
+
+describe("replies.latestOwnInPost", () => {
+  it.effect(
+    "finds the latest own reply across threads and authorizes the post",
+    () =>
+      Effect.gen(function* () {
+        const db = yield* PrismaService;
+        const rootId = "latest-own-root";
+        const subId = "latest-own-sub";
+        const otherMemberId = "latest-other-member";
+        const otherPostId = "latest-own-other-post";
+        const rootTime = new Date("2200-01-01T00:00:00.000Z");
+        const subTime = new Date("2200-01-02T00:00:00.000Z");
+        const otherTime = new Date("2200-01-03T00:00:00.000Z");
+        const rootEventId = deterministicUlid(rootTime.getTime(), rootId);
+        const subEventId = deterministicUlid(subTime.getTime(), subId);
+        const otherEventId = deterministicUlid(otherTime.getTime(), otherPostId);
+        const subSortPath = buildSortPath(rootEventId, subEventId);
+
+        yield* db.teamMessageBoardPostComment.createMany({
+          data: [
+            {
+              id: rootId,
+              content: validParagraphContent,
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              authorId: BRUNO_MEMBER_ID,
+              createdAt: rootTime,
+            },
+            {
+              id: subId,
+              content: validParagraphContent,
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              repliesToId: rootId,
+              authorId: BRUNO_MEMBER_ID,
+              createdAt: subTime,
+            },
+            {
+              id: otherMemberId,
+              content: validParagraphContent,
+              postId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              authorId: AUSTIN_MEMBER_ID,
+              createdAt: otherTime,
+            },
+            {
+              id: otherPostId,
+              content: validParagraphContent,
+              postId: ALL_HANDS_DISCUSSION_POST_ID,
+              authorId: BRUNO_MEMBER_ID,
+              createdAt: otherTime,
+            },
+          ],
+        });
+        yield* db.teamMessageBoardPostEvent.createMany({
+          data: [
+            {
+              id: rootEventId,
+              rootPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              sortPath: rootEventId,
+              replyId: rootId,
+            },
+            {
+              id: subEventId,
+              rootPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              parentId: rootEventId,
+              sortPath: subSortPath,
+              replyId: subId,
+            },
+            {
+              id: deterministicUlid(otherTime.getTime(), otherMemberId),
+              rootPostId: ALL_HANDS_LAUNCH_RETRO_POST_ID,
+              sortPath: deterministicUlid(otherTime.getTime(), otherMemberId),
+              replyId: otherMemberId,
+            },
+            {
+              id: otherEventId,
+              rootPostId: ALL_HANDS_DISCUSSION_POST_ID,
+              sortPath: otherEventId,
+              replyId: otherPostId,
+            },
+          ],
+        });
+
+        const latest = (ctx: ReplyQueryContext, postId = ALL_HANDS_LAUNCH_RETRO_POST_ID) =>
+          runZQL(
+            repliesQueries.latestOwnInPost.fn({
+              args: { postId, teamId: ALL_HANDS_TEAM_ID },
+              ctx,
+            }),
+          );
+        const sandboxMember = yield* db.member.findFirstOrThrow({
+          where: { organizationId: SANDBOX_ORG_ID, userId: BRUNO_USER_ID },
+        });
+
+        expect(yield* latest(brunoSession)).toMatchObject({
+          id: subId,
+          event: { id: subEventId, sortPath: subSortPath },
+        });
+        expect((yield* latest(brunoSession, ALL_HANDS_DISCUSSION_POST_ID))?.id).toBe(otherPostId);
+        expect((yield* latest(austinSession))?.id).toBe(otherMemberId);
+        expect(
+          yield* latest({
+            memberId: sandboxMember.id,
+            orgId: SANDBOX_ORG_ID,
+            userId: BRUNO_USER_ID,
+          }),
+        ).toBeUndefined();
+
+        yield* db.teamMessageBoardPostComment.delete({ where: { id: subId } });
+        expect((yield* latest(brunoSession))?.id).toBe(rootId);
       }).pipe(Effect.provide(createAllDbsLayer({ seed: true }))),
     { timeout: 30_000 },
   );

@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vite
 import CreateNewPostReply from "./CreateNewPostReply.svelte";
 
 interface FakeDocument {
-  readonly kind: "empty" | "draft" | "new";
+  readonly kind: "empty" | "draft" | "new" | "quote";
   readonly json: JSONContent;
   eq(other: FakeDocument): boolean;
   toJSON(): JSONContent;
@@ -68,6 +68,7 @@ interface MutationOptions {
 
 const mocks = vi.hoisted(() => ({
   analytics: { capture: vi.fn() },
+  editLastReply: vi.fn(() => true),
   mobile: {
     isPhone: false,
     keyboardInset: 0,
@@ -144,11 +145,12 @@ const createFakeTiptap = (initiallyFocused = true) => {
       return state.focused;
     },
     get isBlank() {
-      return state.document.kind === "empty";
+      return state.document.kind === "empty" || state.document.kind === "quote";
     },
     get editor() {
       return {
         commands: { blur },
+        isEmpty: state.document.kind === "empty",
         state: { doc: state.document },
       };
     },
@@ -335,6 +337,7 @@ const renderComposer = ({
     props: {
       onCreated: vi.fn(),
       onNavigateTarget: vi.fn(),
+      onEditLastReply: mocks.editLastReply,
       pane: PANE,
       post: POST,
       loadedTarget: loadedTarget as never,
@@ -344,6 +347,7 @@ const renderComposer = ({
 
 beforeEach(() => {
   mocks.analytics.capture.mockClear();
+  mocks.editLastReply.mockReset().mockReturnValue(true);
   mocks.mobile.isPhone = false;
   mocks.mobile.keyboardInset = 0;
   mocks.toast.dismiss.mockClear();
@@ -362,6 +366,52 @@ beforeEach(() => {
 });
 
 afterEach(() => cleanup());
+
+describe("CreateNewPostReply edit shortcut", () => {
+  it("opens the latest reply only when the floating draft is blank", () => {
+    renderComposer();
+    const editor = screen.getByTestId("post-reply-editor-hotkeys");
+
+    const draftUp = new KeyboardEvent("keydown", {
+      key: "ArrowUp",
+      bubbles: true,
+      cancelable: true,
+    });
+    editor.dispatchEvent(draftUp);
+    expect(mocks.editLastReply).not.toHaveBeenCalled();
+    expect(draftUp.defaultPrevented).toBe(false);
+
+    mocks.tiptap?.controller.setCurrentDocument(makeDocument("empty", ""));
+    const emptyUp = new KeyboardEvent("keydown", {
+      key: "ArrowUp",
+      bubbles: true,
+      cancelable: true,
+    });
+    editor.dispatchEvent(emptyUp);
+    expect(mocks.editLastReply).toHaveBeenCalledOnce();
+    expect(emptyUp.defaultPrevented).toBe(true);
+
+    mocks.tiptap?.controller.setCurrentDocument(makeDocument("quote", ""));
+    const quoteUp = new KeyboardEvent("keydown", {
+      key: "ArrowUp",
+      bubbles: true,
+      cancelable: true,
+    });
+    editor.dispatchEvent(quoteUp);
+    expect(mocks.editLastReply).toHaveBeenCalledOnce();
+    expect(quoteUp.defaultPrevented).toBe(false);
+
+    mocks.tiptap?.controller.setCurrentDocument(makeDocument("empty", ""));
+    mocks.editLastReply.mockReturnValue(false);
+    const noReplyUp = new KeyboardEvent("keydown", {
+      key: "ArrowUp",
+      bubbles: true,
+      cancelable: true,
+    });
+    editor.dispatchEvent(noReplyUp);
+    expect(noReplyUp.defaultPrevented).toBe(false);
+  });
+});
 
 describe("CreateNewPostReply restored destination", () => {
   it("restores the thread destination without focusing and sends to that thread", async () => {

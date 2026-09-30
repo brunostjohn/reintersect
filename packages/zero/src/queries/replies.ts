@@ -71,6 +71,25 @@ export const repliesQueries = {
         .orderBy("createdAt", "desc")
         .limit(limit ?? AUTHORED_BY_ME_REPLIES_DEFAULT_LIMIT),
   ),
+  latestOwnInPost: defineQuery(
+    Schema.Struct({ postId: Schema.String, teamId: Schema.String }),
+    ({ args: { postId, teamId }, ctx }) =>
+      builder.teamMessageBoardPostComment
+        .where("postId", "=", postId)
+        .where("authorId", "=", ctx.memberId)
+        .whereExists(
+          "post",
+          (post) =>
+            post.where("id", "=", postId).whereExists("team", hasAccessToTeam(ctx, teamId), {
+              scalar: true,
+            }),
+          { scalar: true },
+        )
+        .whereExists("event")
+        .related("event")
+        .orderBy("createdAt", "desc")
+        .one(),
+  ),
 };
 
 export type ReplyLocationResult = QueryResultType<typeof repliesQueries.location>;
