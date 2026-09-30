@@ -15,6 +15,7 @@ import CallContextTab from "./CallContextTab.test.svelte";
 import {
   EMPTY_CONTEXT,
   STORY_CONTEXT,
+  STORY_CONTEXT_BACKGROUND_ONLY,
   STORY_CONTEXT_RELATED_ONLY,
   STORY_CONTEXT_WITHOUT_LAST_CALL,
   STORY_ITEM_DO_ITS,
@@ -602,6 +603,25 @@ describe("CallContextTab", () => {
       kind: "commitment",
     });
     expect(capture).not.toHaveBeenCalledWith("call_context_shown", expect.anything());
+  });
+
+  it("keeps the last related threads when newer topics find nothing", async () => {
+    const source = vi
+      .fn<(callId: string) => Promise<CallContext>>()
+      .mockResolvedValueOnce(STORY_CONTEXT_RELATED_ONLY)
+      .mockResolvedValue({ ...STORY_CONTEXT_BACKGROUND_ONLY, topics: ["churn by plan"] });
+    const { props, target } = render({
+      args: argsFor(["member-1"], { topicsRevision: 1 }),
+      source,
+    });
+
+    await vi.waitFor(() => expect(target.textContent).toContain(STORY_RELATED[0]?.title));
+
+    props.args = argsFor(["member-1"], { topicsRevision: 2 });
+
+    await vi.waitFor(() => expect(headings(target)).toContain("Background"));
+    expect(source).toHaveBeenCalledTimes(2);
+    expect(target.textContent).toContain(STORY_RELATED[0]?.title);
   });
 
   it("draws a one-line placeholder only while the first lookup with topics runs", async () => {

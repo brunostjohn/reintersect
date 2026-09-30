@@ -259,7 +259,9 @@ chat) or `skipped` (no transcript, so the call and its chat): `INDEXABLE_CALL_WH
 `callTranscriptDocuments.ts`. The job skips a stale version or a call still processing, checks the
 workspace's `calls` flag (`callsEnabled` in `apps/background-jobs/src/calls/flag.ts`), adds every
 document `buildCallDocuments` builds, deletes the call's other documents by `callId` so a
-re-summarised call loses the items it no longer has, and captures `call_transcript_indexed`. It
+re-summarised call loses the items it no longer has, and captures `call_transcript_indexed`. That
+delete filters `id NOT IN [...]`, so every index, `calls` included, lists `id` as filterable; a test
+in `meilisearch.test.ts` keeps it that way. It
 deletes every document of a call that is gone or cancelled, and `SyncPostToMeilisearch` deletes a
 removed conversation's call documents by `postId`. Call chat can only be posted while the call is
 live and has no edit or delete path, so the sync after the call ends covers every message.

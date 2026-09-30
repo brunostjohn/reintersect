@@ -68,6 +68,7 @@ describe("createMemberCallApi", () => {
       kind: "notJoinable",
       reason: "tooEarly",
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("maps another live call to that call's id", async () => {
@@ -78,6 +79,46 @@ describe("createMemberCallApi", () => {
       callId: "call-2",
       postId: "post-1",
     });
+  });
+
+  it("joins a just-started call once the server has committed it", async () => {
+    respond(404, { _tag: "CallNotFoundError", callId: "call-1" });
+    respond(200, {
+      url: "wss://livekit.test",
+      token: "token-1",
+      identity: "member:member-1",
+      roomName: "room-1",
+      participantId: "participant-1",
+    });
+
+    await expect(createMemberCallApi({ callId: "call-1" }).join()).resolves.toMatchObject({
+      token: "token-1",
+      participantId: "participant-1",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops waiting for a call the server never finds after a few seconds", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ _tag: "CallNotFoundError", callId: "call-1" }), {
+          status: 404,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+
+    try {
+      const failure = failureOf(createMemberCallApi({ callId: "call-1" }).join());
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      await expect(failure).resolves.toEqual({ kind: "unavailable" });
+      expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
+      expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(6);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("maps transport failures to unavailable", async () => {

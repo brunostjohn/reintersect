@@ -70,6 +70,53 @@ describe("buildCallSummaryInput", () => {
     expect(Object.keys(input)).not.toContain("replies");
   });
 
+  it("keeps struck candidates apart and marks an owner a person set", () => {
+    const input = buildCallSummaryInput({
+      ...source,
+      liveItems: [
+        {
+          kind: "action",
+          seq: 0,
+          ownerParticipantId: "sam",
+          ownerSetOnCall: true,
+          struck: false,
+          addresseeName: null,
+          text: "Send the renewal quote",
+        },
+        {
+          kind: "note",
+          seq: 0,
+          ownerParticipantId: null,
+          ownerSetOnCall: true,
+          struck: true,
+          addresseeName: "Austin",
+          text: "Check out the calls feature",
+        },
+      ],
+    });
+
+    expect(input.liveItems).toEqual([
+      {
+        kind: "action",
+        seq: 0,
+        ownerHandle: "g2",
+        ownerSetOnCall: true,
+        addresseeName: null,
+        text: "Send the renewal quote",
+      },
+    ]);
+    expect(input.struckLiveItems).toEqual([
+      {
+        kind: "note",
+        seq: 0,
+        ownerHandle: null,
+        ownerSetOnCall: false,
+        addresseeName: "Austin",
+        text: "Check out the calls feature",
+      },
+    ]);
+  });
+
   it("gives heard live candidates the summary handles of their owners", () => {
     const input = buildCallSummaryInput({
       ...source,
@@ -78,6 +125,8 @@ describe("buildCallSummaryInput", () => {
           kind: "action",
           seq: 0,
           ownerParticipantId: "sam",
+          ownerSetOnCall: false,
+          struck: false,
           addresseeName: null,
           text: "Send the renewal quote",
         },
@@ -85,6 +134,8 @@ describe("buildCallSummaryInput", () => {
           kind: "note",
           seq: 0,
           ownerParticipantId: null,
+          ownerSetOnCall: false,
+          struck: false,
           addresseeName: "Austin",
           text: "Check out the calls feature",
         },
@@ -92,6 +143,8 @@ describe("buildCallSummaryInput", () => {
           kind: "ask",
           seq: 0,
           ownerParticipantId: "listener",
+          ownerSetOnCall: false,
+          struck: false,
           addresseeName: null,
           text: "Pull last month's churn",
         },
@@ -103,6 +156,7 @@ describe("buildCallSummaryInput", () => {
         kind: "action",
         seq: 0,
         ownerHandle: "g2",
+        ownerSetOnCall: false,
         addresseeName: null,
         text: "Send the renewal quote",
       },
@@ -110,6 +164,7 @@ describe("buildCallSummaryInput", () => {
         kind: "note",
         seq: 0,
         ownerHandle: null,
+        ownerSetOnCall: false,
         addresseeName: "Austin",
         text: "Check out the calls feature",
       },
@@ -117,6 +172,7 @@ describe("buildCallSummaryInput", () => {
         kind: "ask",
         seq: 0,
         ownerHandle: null,
+        ownerSetOnCall: false,
         addresseeName: null,
         text: "Pull last month's churn",
       },

@@ -166,7 +166,7 @@
     }
   },
   "scripts": {
-    "build": "NODE_OPTIONS=--max-old-space-size=6144 tsdown",
+    "build": "NODE_OPTIONS=--max-old-space-size=8192 tsdown",
     "format": "biome format --write .",
     "typecheck": "tsgo --noEmit",
     "typecheck:ci": "tsgo --noEmit",

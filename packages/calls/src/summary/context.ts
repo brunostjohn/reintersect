@@ -8,7 +8,7 @@ import { Array, DateTime, Option, Order, pipe } from "effect";
 import { formatCallTimestamp, renderTranscriptLine } from "#transcript/group";
 import { CHAT_TOKEN_BUDGET, estimateLineTokens } from "./tokens";
 
-const SECTION_TAG = /<\/?\s*(participants|call|chat|transcript|items|heard_live)\s*>/gi;
+const SECTION_TAG = /<\/?\s*(participants|call|chat|transcript|items|heard_live|struck_live)\s*>/gi;
 
 const WHITESPACE_RUN = /\s+/g;
 
@@ -116,7 +116,8 @@ const renderLiveItem = (item: CallSummaryLiveItem) => {
     Option.fromNullable(item.addresseeName),
     Option.filter(() => item.kind === "note"),
     Option.match({
-      onNone: () => `${item.kind} owner=${item.ownerHandle ?? "none"}`,
+      onNone: () =>
+        `${item.kind} owner=${item.ownerHandle ?? "none"}${item.ownerSetOnCall ? " (set by a person on the call)" : ""}`,
       onSome: (name) => `note for ${name}`,
     }),
   );

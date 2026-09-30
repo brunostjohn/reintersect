@@ -1,5 +1,9 @@
-import type { CallSummaryInput } from "@reintersect/calls";
-import type { CallSummarySource, CallSummarySourceParticipant } from "./types";
+import type { CallSummaryInput, CallSummaryLiveItem } from "@reintersect/calls";
+import type {
+  CallSummarySource,
+  CallSummarySourceLiveItem,
+  CallSummarySourceParticipant,
+} from "./types";
 import { summaryHandlesByParticipant } from "@reintersect/effect/calls";
 import { Array, Option, pipe } from "effect";
 import { companyEmailDomain } from "./emailDomain";
@@ -34,6 +38,19 @@ export const buildCallSummaryInput = (source: CallSummarySource): CallSummaryInp
     })),
     speakerIds: new Set(Array.map(source.segments, (segment) => segment.participantId)),
   });
+  const [heard, struck] = Array.partition(source.liveItems, (item) => item.struck);
+  const toSummaryLiveItem = (item: CallSummarySourceLiveItem): CallSummaryLiveItem => ({
+    kind: item.kind,
+    seq: item.seq,
+    ownerHandle: pipe(
+      Option.fromNullable(item.ownerParticipantId),
+      Option.flatMap((participantId) => Option.fromNullable(handles.get(participantId))),
+      Option.getOrNull,
+    ),
+    ownerSetOnCall: item.ownerSetOnCall,
+    addresseeName: item.addresseeName,
+    text: item.text,
+  });
 
   return {
     workspaceName: source.workspaceName,
@@ -63,17 +80,10 @@ export const buildCallSummaryInput = (source: CallSummarySource): CallSummaryInp
       ),
     ),
     segments: source.segments,
-    liveItems: Array.map(source.liveItems, (item) => ({
-      kind: item.kind,
-      seq: item.seq,
-      ownerHandle: pipe(
-        Option.fromNullable(item.ownerParticipantId),
-        Option.flatMap((participantId) => Option.fromNullable(handles.get(participantId))),
-        Option.getOrNull,
-      ),
-      addresseeName: item.addresseeName,
-      text: item.text,
-    })),
+    liveItems: Array.map(heard, toSummaryLiveItem),
+    struckLiveItems: Array.map(struck, (item) =>
+      toSummaryLiveItem({ ...item, ownerSetOnCall: false }),
+    ),
     participantNames,
     durationSeconds: source.durationSeconds,
   };

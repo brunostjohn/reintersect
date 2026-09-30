@@ -81,6 +81,8 @@ export interface CallSummarySourceLiveItem {
   readonly kind: CallSummaryLiveItemKind;
   readonly seq: number;
   readonly ownerParticipantId: string | null;
+  readonly ownerSetOnCall: boolean;
+  readonly struck: boolean;
   readonly addresseeName: string | null;
   readonly text: string;
 }

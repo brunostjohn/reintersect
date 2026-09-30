@@ -13,6 +13,7 @@ export * from "#schema/summary";
 export { mergeChunkSummaries } from "#summary/chunks";
 export { renderCallSummaryContext, renderTranscriptTurns } from "#summary/context";
 export { callSummaryHandleSide, callSummaryItemText } from "#summary/items";
+export { applyLiveCorrections } from "#summary/liveCorrections";
 export { chunkTranscriptTurns, prepareCallSummaryInput } from "#summary/prepare";
 export * from "#summary/prompt";
 export { callSummarySpine } from "#summary/spine";

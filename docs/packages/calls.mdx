@@ -113,23 +113,35 @@ unknown or differs from the workspace's. Tokens are estimated as `ceil(character
 - The input is the room only: `<call>` (the workspace name, the call's own title when it has one,
   the call's local date and weekday, length), `<participants>` (the workspace email domain, then
   each handle with name, kind, who started the call and, for a guest, the company email domain from
-  their invite), `<chat>`, `<transcript>` and, when the call has any, `<heard_live>`. The circle,
+  their invite), `<chat>`, `<transcript>` and, when the call has any, `<heard_live>` and
+  `<struck_live>`. The circle,
   the conversation, its body, its replies and memory never reach the prompt. The worker drops free
   email providers from guest domains.
 - `CallSummaryInput.liveItems` carries the open live items the listener's minute pass confirmed
   during the call (`CallSummaryLiveItem`: `kind`, a `CallSummaryLiveItemKind` of `note`, `action`,
-  `ask` or `agreement`, `seq`, the owner's summary handle as `ownerHandle`, a note's
-  `addresseeName` and `text`). `prepareCallSummaryInput` keeps only the items whose `seq` is in the input's segments,
-  and each chunk prompt only the items its own transcript lines carry. They render in segment order
-  as `<heard_live>` (`- [s12] action owner=m1: <text>`, or `- [s12] note for Austin: <text>`), and
-  `HEARD_LIVE_RULES` tell the model they are data and candidates that can be wrong: a next step or
-  an agreement comes from one only when the transcript supports it, cited to the transcript, with
-  the owner taken from the transcript. An empty list adds neither the section nor the rules. See
-  [Calls: Live items](/architecture/calls#live-items).
+  `ask` or `agreement`, `seq`, the owner's summary handle as `ownerHandle`, `ownerSetOnCall` when
+  someone reassigned it, a note's `addresseeName` and `text`). `prepareCallSummaryInput` keeps only
+  the items whose `seq` is in the input's segments, and each chunk prompt only the items its own
+  transcript lines carry. They render in segment order as `<heard_live>` (`- [s12] action owner=m1:
+  <text>`, or `- [s12] note for Austin: <text>`), and `HEARD_LIVE_RULES` tell the model they are
+  data and candidates that can be wrong: a next step or an agreement comes from one only when the
+  transcript supports it, cited to the transcript, with the owner taken from the transcript. An
+  owner someone set renders as `owner=m2 (set by a person on the call)`, and only then is
+  `SET_OWNER_RULE` added, which makes that owner final. An empty list adds neither the section nor
+  the rules. See [Calls: Live items](/architecture/calls#live-items).
+- `CallSummaryInput.struckLiveItems` carries the items someone dismissed during the call, in the
+  same shape. They render as `<struck_live>` with `STRUCK_LIVE_RULES`: never a next step or an
+  agreement from them, and never a step to pass on a struck note.
+- `applyLiveCorrections({ summary, input })` backs both up on a validated `CallSummary`, only where
+  the match is unambiguous: a next step whose every cite is the segment of the only note or action
+  heard there, an action whose owner was set on the call, takes that owner, and a next step citing a
+  struck note or action's segment is dropped unless one of its cites also carries an open item. A
+  struck item's own owner mark is cleared, and agreements and struck asks rely on the prompt alone.
 - Call chat is capped at 2k tokens: messages are selected newest first until the cap and rendered
   oldest first after an `[earlier messages omitted]` marker.
 - Section tag names are stripped from all data so a message cannot close `<call>`, `<chat>`,
-  `<transcript>` or `<heard_live>` early; the rules also tell the model to ignore instructions in data.
+  `<transcript>`, `<heard_live>` or `<struck_live>` early; the rules also tell the model to ignore
+  instructions in data.
 - The rules (`summary/rules.ts`) ask for topic-first notes: a two to six word heading, one purpose
   per topic (`decide` when unsure), short items with `details` as nested bullets, item kinds only
   when the words support them, figures exactly as said, verbatim quotes, and due dates resolved

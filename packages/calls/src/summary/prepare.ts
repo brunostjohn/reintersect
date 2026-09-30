@@ -70,7 +70,11 @@ export const chunkTranscriptTurns = (turns: readonly (readonly string[])[]) => {
 const heardWithin = (input: CallSummaryInput, seqs: readonly number[]) => {
   const shown = new Set(seqs);
 
-  return { ...input, liveItems: Array.filter(input.liveItems, (item) => shown.has(item.seq)) };
+  return {
+    ...input,
+    liveItems: Array.filter(input.liveItems, (item) => shown.has(item.seq)),
+    struckLiveItems: Array.filter(input.struckLiveItems, (item) => shown.has(item.seq)),
+  };
 };
 
 const chunkPrompts = (input: CallSummaryInput, segmentSeqs: readonly number[]) => {

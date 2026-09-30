@@ -1,5 +1,5 @@
 import type { CallSummaryChunkWireGeneration } from "#schema/generation";
-import type { CallSummaryInput, CallSummaryIssue } from "./types";
+import type { CallSummaryInput, CallSummaryIssue, CallSummaryLiveItem } from "./types";
 import { Array } from "effect";
 import { labelChunkTopics, mergeChunkNextSteps } from "./chunks";
 import {
@@ -18,6 +18,8 @@ import {
   MERGED_TOPIC_FIELDS,
   NEXT_STEP_RULES,
   NOTE_FIELDS,
+  SET_OWNER_RULE,
+  STRUCK_LIVE_RULES,
   SUMMARY_HEADER,
   TOPIC_RULES,
   TRANSCRIPT_RULES,
@@ -70,14 +72,37 @@ const contextSections = (input: CallSummaryInput) => {
   ];
 };
 
-const heardLive = (input: CallSummaryInput) =>
-  Array.match(input.liveItems, {
+interface LiveSectionOptions {
+  readonly tag: string;
+  readonly rules: readonly string[];
+  readonly items: readonly CallSummaryLiveItem[];
+}
+
+const liveSection = ({ tag, rules, items }: LiveSectionOptions) =>
+  Array.match(items, {
     onEmpty: () => ({ sections: [], rules: [] }),
-    onNonEmpty: (items) => ({
-      sections: [section("heard_live", renderHeardLive(items))],
-      rules: HEARD_LIVE_RULES,
+    onNonEmpty: (present) => ({
+      sections: [section(tag, renderHeardLive(present))],
+      rules,
     }),
   });
+
+const heardLive = (input: CallSummaryInput) => {
+  const heardRules = Array.some(input.liveItems, (item) => item.ownerSetOnCall)
+    ? [...HEARD_LIVE_RULES, SET_OWNER_RULE]
+    : HEARD_LIVE_RULES;
+  const heard = liveSection({ tag: "heard_live", rules: heardRules, items: input.liveItems });
+  const struck = liveSection({
+    tag: "struck_live",
+    rules: STRUCK_LIVE_RULES,
+    items: input.struckLiveItems,
+  });
+
+  return {
+    sections: [...heard.sections, ...struck.sections],
+    rules: [...heard.rules, ...struck.rules],
+  };
+};
 
 export const buildCallSummaryPrompt = (input: CallSummaryInput) => {
   const live = heardLive(input);

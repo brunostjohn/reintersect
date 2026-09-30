@@ -203,7 +203,12 @@ stateDiagram-v2
 ```
 
 An instant call is also created `scheduled`, with `scheduledFor: null`; it becomes `live` when the
-first member joins.
+first member joins. "Start a call" opens the doorway as soon as the Zero `create` mutation lands on
+the client, so "Join now" can reach `/join` before the server has committed the row. The member
+client (`createMemberCallApi(...).join` in `room/callApi.ts`) retries only `CallNotFoundError`, up to
+five times on a jittered exponential schedule from 250 ms and for at most five seconds, before it
+shows "Couldn't join the call".
+Nothing happens on the server before that 404, so the retry cannot repeat a side effect.
 
 Every transition locks the call row (`SELECT ... FOR UPDATE` in `lockCallForUpdate`) and then
 updates with a status guard, so exactly one caller claims each transition and only the claimer runs
@@ -728,16 +733,26 @@ field limits and the spine order per purpose are on
   (a guest from another or an unknown email domain attended).
 - `summaryPromptVersion` and `summaryModel` record what produced the summary. A summary for a
   superseded transcript version is discarded.
-- Summary prompt `2026-09-30.1` adds what the room was heard saying live. `loadCallSummarySource`
-  reads the call's `open` [live items](#live-items) of the summarised transcript version (dismissed
-  items never), and `buildCallSummaryInput` passes them as `liveItems`: kind, `seq`, the owner's
-  summary handle and a note's addressee first name. The prompt renders the ones whose `seq` is in
-  the transcript (a chunk only its own) as `<heard_live>`, one `- [s12] action owner=m1: <text>` or
-  `- [s12] note for Austin: <text>` line each, with rules that treat them as data and as candidates
-  that can be wrong: a next step or an agreement is written from one only when the transcript
-  supports it, cited to the transcript, with the owner taken from the transcript. The deterministic
-  mirror stays the only commitment writer, so live items never write memory of their own through
-  the summary.
+- Summary prompt `2026-09-30.2` adds what the room was heard saying live and what people corrected.
+  `loadCallSummarySource` reads the call's [live items](#live-items) of the summarised transcript
+  version with their status and whether someone reassigned them, and `buildCallSummaryInput` splits
+  them into `liveItems` (open) and `struckLiveItems` (dismissed): kind, `seq`, the owner's summary
+  handle, `ownerSetOnCall` and a note's addressee first name. The prompt renders the ones whose `seq`
+  is in the transcript (a chunk only its own) as `<heard_live>`, one `- [s12] action owner=m1: <text>`
+  or `- [s12] note for Austin: <text>` line each, with rules that treat them as data and as
+  candidates that can be wrong: a next step or an agreement is written from one only when the
+  transcript supports it, cited to the transcript, with the owner taken from the transcript. A
+  reassigned action reads `owner=m2 (set by a person on the call)`, and only then does the prompt add
+  the rule that such an owner is final, so a call nobody corrected gets the same prompt as before.
+  Dismissed items go in a separate `<struck_live>` block whose rules forbid a next step or an
+  agreement from them, including a step to pass on a struck note.
+- `applyLiveCorrections` (`@reintersect/calls`) backs up the next steps on the validated summary,
+  never on the raw `wire` the eval scores, and only where the match is unambiguous: a next step
+  whose every cite is the segment of the only note or action heard there, an action whose owner
+  someone set, takes that owner; a next step citing a struck note or action's segment is dropped
+  unless one of its cites also carries an open item. Agreements and struck asks rely on the prompt
+  alone. The eval fixture `13-live-corrections` covers the prompt side. The deterministic mirror stays the only commitment
+  writer, so live items never write memory of their own through the summary.
 
 ## Memory source
 
@@ -1361,8 +1376,10 @@ The Context tab never mentions the listener state. It shows for members when `me
    its text in full, puts the date (or who asked) on a meta line under it, and puts an action (Ask
    them to join, Do it, or the run's status) on its own line under that, using the `inline` variant
    of `AskToJoinButton` and `DoItButton`. While the context loads for a known topics revision with
-   no related rows yet, one skeleton line stands in. Echoes fill even when `memoryExtras` is off;
-   the related rows need it.
+   no related rows yet, one skeleton line stands in. When a newer topics revision finds nothing
+   related, the section keeps the rows (and the heading's topic) it last found
+   (`keepLastRelated` in `callContextModel.ts`), so a thread does not vanish because the talk moved
+   on. Echoes fill even when `memoryExtras` is off; the related rows need it.
 4. **Background** (`ContextBackground.svelte`), collapsed behind a disclosure: the context
    endpoint's Settled, Open and Last call, which need `memoryExtras`. A load failure shows
    "Couldn't load the context. Try again." in its place.
@@ -2260,7 +2277,9 @@ labelled **Undo the note**; the owner menu ("Change owner", "Give it to") lists 
 call's roster (`reassignTargetsOf` in `stage/stageContext.ts`).
 
 **After the call.** The summary job reads the open items of the summarised transcript version as
-candidates (see [Summary and citations](#summary-and-citations)); a dismissed item never reaches it.
+candidates and the dismissed ones as struck (see [Summary and citations](#summary-and-citations)).
+The prompt treats an owner someone set as final and forbids a next step or an agreement from a
+dismissed item, and `applyLiveCorrections` enforces the unambiguous next step cases in code.
 The summary's deterministic mirror stays the only commitment writer, so an action item never
 becomes a commitment memory on its own.
 

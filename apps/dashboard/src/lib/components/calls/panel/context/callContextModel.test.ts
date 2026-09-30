@@ -10,6 +10,7 @@ import {
   echoesBesideItems,
   hasBackground,
   hasContent,
+  keepLastRelated,
   nextStepDueLabel,
   nextStepHref,
   orderOpenCommitments,
@@ -99,6 +100,26 @@ describe("hasContent", () => {
       open_count: 3,
       has_last_call: true,
     });
+  });
+});
+
+describe("keepLastRelated", () => {
+  const moved = { ...STORY_CONTEXT_BACKGROUND_ONLY, topics: ["churn by plan"] };
+
+  it("keeps the last related threads while the new topics find nothing", () => {
+    expect(keepLastRelated(STORY_CONTEXT_RELATED_ONLY, moved)).toEqual({
+      ...moved,
+      topics: STORY_CONTEXT_RELATED_ONLY.topics,
+      related: STORY_CONTEXT_RELATED_ONLY.related,
+    });
+  });
+
+  it("takes fresh related threads and everything else from the new answer", () => {
+    const fresh = { ...STORY_CONTEXT_RELATED_ONLY, topics: ["pricing tiers"] };
+
+    expect(keepLastRelated(STORY_CONTEXT, fresh)).toBe(fresh);
+    expect(keepLastRelated(undefined, moved)).toBe(moved);
+    expect(keepLastRelated(EMPTY_CONTEXT, moved)).toBe(moved);
   });
 });
 

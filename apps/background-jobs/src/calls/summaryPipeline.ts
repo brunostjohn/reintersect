@@ -5,6 +5,7 @@ import type {
   CallSummaryUsage,
 } from "./types";
 import {
+  applyLiveCorrections,
   buildCallSummaryReducePrompt,
   buildCallSummaryRepairPrompt,
   CallSummaryChunkWireGenerationSchema,
@@ -76,7 +77,7 @@ const draftCallSummary = Effect.fn("call.summary.draft")(function* <E, R>({
 export const summarizePreparedCall = Effect.fn("call.summary.pipeline")(function* <E, R>(
   options: SummarizePreparedCallOptions<E, R>,
 ) {
-  const { prepared, generate } = options;
+  const { input, prepared, generate } = options;
   const chunked = prepared.chunks.length > 0;
   const references = {
     segmentSeqs: new Set(prepared.segmentSeqs),
@@ -90,7 +91,7 @@ export const summarizePreparedCall = Effect.fn("call.summary.pipeline")(function
   if (Either.isRight(initial)) {
     const ready: CallSummaryOutcome = {
       status: "ready",
-      summary: initial.right,
+      summary: applyLiveCorrections({ summary: initial.right, input }),
       chunked,
       repaired: false,
       initialIssues: [],
@@ -121,6 +122,10 @@ export const summarizePreparedCall = Effect.fn("call.summary.pipeline")(function
 
   return Either.match(validateCallSummary({ summary: repaired.value, ...references }), {
     onLeft: (issues): CallSummaryOutcome => ({ ...outcome, status: "invalid", issues }),
-    onRight: (summary): CallSummaryOutcome => ({ ...outcome, status: "ready", summary }),
+    onRight: (summary): CallSummaryOutcome => ({
+      ...outcome,
+      status: "ready",
+      summary: applyLiveCorrections({ summary, input }),
+    }),
   });
 });

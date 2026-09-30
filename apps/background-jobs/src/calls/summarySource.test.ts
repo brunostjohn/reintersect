@@ -78,7 +78,7 @@ describe("loadCallSummarySource", () => {
   );
 
   it.effect(
-    "gives the prompt the open live items of this transcript with owner handles and addressee first names",
+    "gives the prompt the heard and struck live items of this transcript with owner handles and addressee first names",
     () =>
       Effect.gen(function* () {
         const db = yield* PrismaService;
@@ -120,6 +120,7 @@ describe("loadCallSummarySource", () => {
               text: "Send the deck tomorrow",
               segmentSeq: 1,
               ownerParticipantId: `${LIVE_CALL_ID}-fabia`,
+              reassignedById: AUSTIN_MEMBER_ID,
             },
             {
               ...LIVE_ITEM_BASE,
@@ -151,13 +152,26 @@ describe("loadCallSummarySource", () => {
             kind: "action",
             seq: 1,
             ownerParticipantId: `${LIVE_CALL_ID}-fabia`,
+            ownerSetOnCall: true,
+            struck: false,
             addresseeName: null,
             text: "Send the deck tomorrow",
+          },
+          {
+            kind: "ask",
+            seq: 2,
+            ownerParticipantId: null,
+            ownerSetOnCall: false,
+            struck: true,
+            addresseeName: null,
+            text: "Pull the churn numbers",
           },
           {
             kind: "note",
             seq: 3,
             ownerParticipantId: null,
+            ownerSetOnCall: false,
+            struck: false,
             addresseeName: "Austin",
             text: "Try the calls feature",
           },
@@ -165,13 +179,16 @@ describe("loadCallSummarySource", () => {
         expect(prompt).toContain(
           [
             "<heard_live>",
-            "- [s1] action owner=m2: Send the deck tomorrow",
+            "- [s1] action owner=m2 (set by a person on the call): Send the deck tomorrow",
             "- [s3] note for Austin: Try the calls feature",
             "</heard_live>",
+            "",
+            "<struck_live>",
+            "- [s2] ask owner=none: Pull the churn numbers",
+            "</struck_live>",
           ].join("\n"),
         );
         expect(prompt).not.toContain("Powers");
-        expect(prompt).not.toContain("Pull the churn numbers");
         expect(prompt).not.toContain("Heard in another transcript");
       }).pipe(Effect.provide(CallTestLayer)),
     { timeout: 60_000 },

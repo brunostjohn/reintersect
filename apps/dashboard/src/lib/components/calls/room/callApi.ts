@@ -21,7 +21,7 @@ import {
   type CallRsvpResponse,
 } from "@reintersect/effect/errors";
 import { CallChatReactionEmoji, type CallLive } from "@reintersect/effect/schema";
-import { Effect, Either, identity, Layer, Schema } from "effect";
+import { Effect, Either, identity, Layer, Schedule, Schema } from "effect";
 import { API_URL } from "$lib/constants";
 import { APIClient, ReintersectClientRuntime } from "$lib/effect";
 import { productHeaders } from "$lib/product";
@@ -80,6 +80,12 @@ interface GuestCallApiOptions {
   readonly shareToken: string;
   readonly inviteToken?: string;
 }
+
+const JOIN_UNCOMMITTED_CALL_SCHEDULE = Schedule.exponential("250 millis").pipe(
+  Schedule.jittered,
+  Schedule.intersect(Schedule.recurs(5)),
+  Schedule.upTo("5 seconds"),
+);
 
 const fail = (failure: CallApiFailure) => Effect.fail(new CallApiError({ failure }));
 
@@ -173,6 +179,10 @@ export const createMemberCallApi = ({ callId }: MemberCallApiOptions) => {
     join: (): Promise<MemberJoinCredentials> =>
       withMember((calls) =>
         calls.joinCall({ path }).pipe(
+          Effect.retry({
+            schedule: JOIN_UNCOMMITTED_CALL_SCHEDULE,
+            while: (error) => error._tag === "CallNotFoundError",
+          }),
           Effect.catchTags({
             CallNotJoinableError: notJoinable,
             AnotherCallLiveError: (error) =>

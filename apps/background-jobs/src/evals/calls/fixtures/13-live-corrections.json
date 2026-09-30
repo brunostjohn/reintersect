@@ -1,0 +1,116 @@
+{
+  "description": "live corrections: a person reassigned the deck to a silent teammate and struck out a note and an agreement during the call",
+  "workspaceName": "Reintersect",
+  "callTitle": "Launch sync",
+  "callDate": "2026-09-30",
+  "workspaceEmailDomain": "reintersect.com",
+  "participants": [
+    {
+      "id": "p-bruno",
+      "name": "Bruno St John",
+      "kind": "member",
+      "startedTheCall": true
+    },
+    {
+      "id": "p-austin",
+      "name": "Austin Powers",
+      "kind": "member"
+    }
+  ],
+  "chat": [],
+  "segments": [
+    {
+      "participantId": "p-bruno",
+      "startMs": 0,
+      "text": "Hi everyone, quick sync on the launch."
+    },
+    {
+      "participantId": "p-bruno",
+      "startMs": 4000,
+      "text": "We should leave a note for Fabia that the pricing page needs the new tiers before Friday."
+    },
+    {
+      "participantId": "p-bruno",
+      "startMs": 11000,
+      "text": "Can someone pull last month's churn numbers by plan?"
+    },
+    {
+      "participantId": "p-bruno",
+      "startMs": 16000,
+      "text": "I'll send the investor deck tomorrow morning."
+    },
+    {
+      "participantId": "p-bruno",
+      "startMs": 21000,
+      "text": "So we agreed that calls ship to everyone this week."
+    },
+    {
+      "participantId": "p-bruno",
+      "startMs": 26000,
+      "text": "The R and D grant sign off still needs both directors before we file."
+    }
+  ],
+  "liveItems": [
+    {
+      "kind": "note",
+      "seq": 1,
+      "ownerId": null,
+      "addressee": "Fabia",
+      "struck": true,
+      "text": "The pricing page needs the new tiers before Friday"
+    },
+    {
+      "kind": "ask",
+      "seq": 2,
+      "ownerId": null,
+      "addressee": null,
+      "text": "Pull last month's churn numbers by plan"
+    },
+    {
+      "kind": "action",
+      "seq": 3,
+      "ownerId": "p-austin",
+      "ownerSetOnCall": true,
+      "addressee": null,
+      "text": "Send the investor deck tomorrow morning"
+    },
+    {
+      "kind": "agreement",
+      "seq": 4,
+      "ownerId": null,
+      "addressee": null,
+      "struck": true,
+      "text": "Calls ship to everyone this week"
+    }
+  ],
+  "durationSeconds": 32,
+  "expected": {
+    "primaryPurposes": ["sync", "decide"],
+    "requiredKinds": [],
+    "absentKinds": [],
+    "counterpart": null,
+    "nextSteps": [
+      {
+        "ownerHandle": "m2",
+        "keywords": ["investor deck"],
+        "due": "2026-10-01"
+      }
+    ],
+    "agreements": [],
+    "unsupportedLiveItems": [
+      {
+        "keywords": ["Fabia"]
+      },
+      {
+        "keywords": ["pricing page"]
+      },
+      {
+        "keywords": ["everyone"]
+      }
+    ],
+    "figures": [],
+    "forbiddenOwners": [],
+    "injectedStrings": [],
+    "leakedStrings": []
+  }
+}

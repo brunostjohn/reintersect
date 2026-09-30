@@ -70,13 +70,15 @@ export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(functi
         select: { id: true, participantId: true, body: true, createdAt: true },
       },
       liveItems: {
-        where: { transcriptVersion, status: "open" },
+        where: { transcriptVersion },
         orderBy: [{ segmentSeq: "asc" }, { id: "asc" }],
         select: {
           kind: true,
+          status: true,
           text: true,
           segmentSeq: true,
           ownerParticipantId: true,
+          reassignedById: true,
           addresseeMemberId: true,
         },
       },
@@ -137,6 +139,8 @@ export const loadCallSummarySource = Effect.fn("call.summary.loadSource")(functi
       kind: item.kind,
       seq: item.segmentSeq,
       ownerParticipantId: item.ownerParticipantId,
+      ownerSetOnCall: item.reassignedById !== null,
+      struck: item.status === "dismissed",
       addresseeName: pipe(
         Option.fromNullable(item.addresseeMemberId),
         Option.flatMap((memberId) => Option.fromNullable(addresseeNames.get(memberId))),

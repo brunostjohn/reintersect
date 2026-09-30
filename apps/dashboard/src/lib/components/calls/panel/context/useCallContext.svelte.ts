@@ -1,10 +1,10 @@
-import type { CallContextSource } from "./types";
+import type { CallContext, CallContextSource } from "./types";
 import { createQuery, keepPreviousData } from "@tanstack/svelte-query";
 import { Array, Order } from "effect";
 import { Debounced } from "runed";
 import { createMemberCallApi } from "$lib/components/calls/room/callApi";
 import { UNPERSISTED_QUERY_META } from "$lib/queryPersistence";
-import { hasContent } from "./callContextModel";
+import { hasContent, keepLastRelated } from "./callContextModel";
 
 export const CALL_CONTEXT_PRESENCE_DEBOUNCE_MS = 1500;
 
@@ -32,7 +32,10 @@ class CallContextStore {
     this.#presence = new Debounced(() => presenceKey, CALL_CONTEXT_PRESENCE_DEBOUNCE_MS);
     this.#query = createQuery(() => ({
       queryKey: ["callContext", callId(), this.#presence.current, topicsRevision()],
-      queryFn: () => (options.source ?? memberCallContext)(callId()),
+      queryFn: (): Promise<CallContext> =>
+        (options.source ?? memberCallContext)(callId()).then((fresh) =>
+          keepLastRelated(this.#query.data, fresh),
+        ),
       enabled: enabled(),
       placeholderData: keepPreviousData,
       staleTime: CALL_CONTEXT_STALE_MS,

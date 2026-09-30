@@ -52,6 +52,11 @@ export const hasBackground = (context: CallContext) => {
 export const hasContent = (context: CallContext) =>
   hasBackground(context) || context.related.length > 0;
 
+export const keepLastRelated = (previous: CallContext | undefined, fresh: CallContext) =>
+  fresh.related.length > 0 || previous === undefined || previous.related.length === 0
+    ? fresh
+    : { ...fresh, topics: previous.topics, related: previous.related };
+
 export const commitmentText = ({ name, text }: CallContextCommitment) =>
   text.startsWith(`${name}: `) ? text.slice(name.length + 2) : text;
 

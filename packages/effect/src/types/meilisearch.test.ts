@@ -22,6 +22,14 @@ const textDocumentTemplate = (name: MeiliIndexName) => {
 };
 
 describe("Meilisearch index definitions", () => {
+  it("lets every index filter by document id so syncs can delete stale documents", () => {
+    const missing = MEILISEARCH_INDEX_DEFINITIONS.filter(
+      (definition) => !definition.settings.filterableAttributes.includes("id"),
+    ).map(({ name }) => name);
+
+    expect(missing).toEqual([]);
+  });
+
   it("carries deactivated member status for search consumers", () => {
     const members = MEILISEARCH_INDEX_DEFINITIONS.find(
       (definition) => definition.name === "members",

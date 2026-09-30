@@ -40,6 +40,7 @@ export interface CallSummaryLiveItem {
   readonly kind: CallSummaryLiveItemKind;
   readonly seq: number;
   readonly ownerHandle: string | null;
+  readonly ownerSetOnCall: boolean;
   readonly addresseeName: string | null;
   readonly text: string;
 }
@@ -53,6 +54,7 @@ export interface CallSummaryInput {
   readonly participants: readonly CallSummaryParticipant[];
   readonly segments: readonly CallSummarySegment[];
   readonly liveItems: readonly CallSummaryLiveItem[];
+  readonly struckLiveItems: readonly CallSummaryLiveItem[];
   readonly participantNames: ReadonlyMap<string, string>;
   readonly durationSeconds: number;
 }
