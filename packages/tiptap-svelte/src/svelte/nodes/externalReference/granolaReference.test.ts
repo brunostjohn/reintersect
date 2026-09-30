@@ -59,7 +59,12 @@ const note: GranolaReferenceDetails = {
   transcriptAvailable: true,
 };
 
-const cycle: LinearCycleDetails = { ...LINEAR_CYCLE_DETAILS, name: "Composer polish" };
+const cycle: LinearCycleDetails = {
+  ...LINEAR_CYCLE_DETAILS,
+  name: "Composer polish",
+  startsAt: new Date(2026, 8, 1).toISOString(),
+  endsAt: new Date(2026, 8, 15).toISOString(),
+};
 
 const workspaces = { count: 0 };
 

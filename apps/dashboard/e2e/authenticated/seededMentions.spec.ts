@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { ALL_HANDS_MENTION_VISUAL_COMMENT_ID } from "@reintersect/database/seedIds";
 import { shortId, seededTest as test } from "$e2e/fixtures";
 
 test.describe("seeded mentions", () => {
@@ -102,9 +103,10 @@ test.describe("seeded mentions", () => {
   test("shows unavailable visuals for seeded private circle and post mentions", async ({
     adminPage,
   }) => {
-    await adminPage.goto("/circles/all-hands/conversation/mentions-all-hands-launch-retro", {
-      waitUntil: "load",
-    });
+    await adminPage.goto(
+      `/circles/all-hands/conversation/mentions-all-hands-launch-retro#reply-${ALL_HANDS_MENTION_VISUAL_COMMENT_ID}`,
+      { waitUntil: "load" },
+    );
 
     const circleMention = adminPage.getByLabel("Circle mention: Fabia Only", { exact: true });
     const postMention = adminPage.getByLabel(

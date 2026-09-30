@@ -585,6 +585,13 @@
     const { targetKey } = target;
     return !hasNavigated && targetKey !== null && String(key) === String(targetKey);
   };
+
+  const renderedRows = $derived(
+    virtualizer.items.flatMap((item) => {
+      const row = composite.at(item.index);
+      return row === undefined || getRowKey(row) !== item.key ? [] : [{ item, row }];
+    }),
+  );
 </script>
 
 {#snippet edgeRegion(edge: "start" | "end", inset: number, regionTop: number)}
@@ -654,23 +661,20 @@
         virtualizer.totalSize - geometry.bottomInset,
       )}
     {/if}
-    {#each virtualizer.items as item (item.key)}
-      {@const row = composite.at(item.index)}
-      {#if row !== undefined}
-        <div
-          data-vrow-index={item.index}
-          data-vrow-key={String(item.key)}
-          data-navigation-target={navigationTarget === getRowKey(row) ? "" : undefined}
-          data-permalink-target={isPermalinkTarget(getRowKey(row)) ? "" : undefined}
-          style:position="absolute"
-          style:top="{item.start - viewport.scrollMargin - virtualizer.pendingShift}px"
-          style:left="0"
-          style:right="0"
-          {@attach attachmentFor(getRowKey(row))}
-        >
-          {@render children(row, item.index, neighbourAt(item.index - 1), neighbourAt(item.index + 1))}
-        </div>
-      {/if}
+    {#each renderedRows as { item, row } (item.key)}
+      <div
+        data-vrow-index={item.index}
+        data-vrow-key={String(item.key)}
+        data-navigation-target={navigationTarget === getRowKey(row) ? "" : undefined}
+        data-permalink-target={isPermalinkTarget(getRowKey(row)) ? "" : undefined}
+        style:position="absolute"
+        style:top="{item.start - viewport.scrollMargin - virtualizer.pendingShift}px"
+        style:left="0"
+        style:right="0"
+        {@attach attachmentFor(getRowKey(row))}
+      >
+        {@render children(row, item.index, neighbourAt(item.index - 1), neighbourAt(item.index + 1))}
+      </div>
     {/each}
   </div>
   {#if pagers.error !== undefined}

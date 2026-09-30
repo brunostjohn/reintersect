@@ -1,5 +1,12 @@
 import { expect } from "@playwright/test";
-import { createCircle, createPost, makePostReaction, type TestCircle, test } from "$e2e/fixtures";
+import {
+  awaitServerMutations,
+  createCircle,
+  createPost,
+  makePostReaction,
+  type TestCircle,
+  isolatedTest as test,
+} from "$e2e/fixtures";
 import { PHONE_CONTEXT_OPTIONS } from "$e2e/fixtures/browserContext";
 
 const postTitle = "Test Post";
@@ -431,15 +438,7 @@ test.describe("Creating & deleting reactions", () => {
 
     await makePostReaction({ page: adminPage, title, circle });
 
-    await userPage.goto(`/circles/${circle}`, { waitUntil: "load" });
-    const userPostPreview = userPage
-      .locator("svelte=MessageBoardPostPreview")
-      .filter({ hasText: title })
-      .first();
-    await expect(userPostPreview).toBeVisible({ timeout: 30_000 });
-    const href = await userPostPreview.getAttribute("href");
-    if (!href) throw new Error("Expected post preview link to have an href attribute");
-    await userPage.goto(href, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
 
     const userPostView = userPage.locator("svelte=PostView");
     const reactionBadge = userPostView.getByRole("button", { name: /😂/ });
@@ -452,6 +451,7 @@ test.describe("Creating & deleting reactions", () => {
     await reactionBadge.click();
     await expect(reactionBadge).toContainText("1");
 
+    await awaitServerMutations(userPage);
     await post.deletePost();
   });
 
@@ -538,15 +538,7 @@ test.describe("Creating & deleting reactions", () => {
 
     const { deleteReaction } = await makePostReaction({ page: adminPage, title, circle });
 
-    await userPage.goto(`/circles/${circle}`, { waitUntil: "load" });
-    const userPostPreview = userPage
-      .locator("svelte=MessageBoardPostPreview")
-      .filter({ hasText: title })
-      .first();
-    await expect(userPostPreview).toBeVisible({ timeout: 30_000 });
-    const href = await userPostPreview.getAttribute("href");
-    if (!href) throw new Error("Expected post preview link to have an href attribute");
-    await userPage.goto(href, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
 
     await expect(
       userPage.locator("svelte=PostView").getByRole("button", { name: /😂/ }),
@@ -574,15 +566,7 @@ test.describe("Creating & deleting reactions", () => {
     const adminBadge = adminPostView.getByRole("button", { name: /😂/ });
     await expect(adminBadge).toContainText("1");
 
-    await userPage.goto(`/circles/${circle}`, { waitUntil: "load" });
-    const userPostPreview = userPage
-      .locator("svelte=MessageBoardPostPreview")
-      .filter({ hasText: title })
-      .first();
-    await expect(userPostPreview).toBeVisible({ timeout: 30_000 });
-    const href = await userPostPreview.getAttribute("href");
-    if (!href) throw new Error("Expected post preview link to have an href attribute");
-    await userPage.goto(href, { waitUntil: "load" });
+    await post.navigateTo({ page: userPage });
     const userPostView = userPage.locator("svelte=PostView");
     const userBadge = userPostView.getByRole("button", { name: /😂/ });
     await expect(userBadge).toBeVisible();
@@ -598,6 +582,7 @@ test.describe("Creating & deleting reactions", () => {
     await userPostView.getByRole("button", { name: /😂/ }).click();
     await expect(userPostView.getByRole("button", { name: /😂/ })).not.toBeVisible();
 
+    await awaitServerMutations(userPage);
     await post.deletePost();
   });
   test("two users can react with the same emoji from the circle page", async ({
@@ -632,6 +617,7 @@ test.describe("Creating & deleting reactions", () => {
     await reactionBadge.click();
     await expect(reactionBadge).toContainText("1");
 
+    await awaitServerMutations(userPage);
     await post.deletePost();
   });
 
@@ -793,6 +779,7 @@ test.describe("Creating & deleting reactions", () => {
     await expect(userBadge).not.toBeVisible();
     await expect(adminBadge).not.toBeVisible();
 
+    await awaitServerMutations(userPage);
     await post.deletePost();
   });
 });

@@ -16,8 +16,18 @@
   const { scroller, tailRows, endInset, pageSize = 10, itemSize = 24 }: Props = $props();
 
   let controller = $state.raw<ZeroVirtualListController<Row>>();
+  const readers = new Map<string, () => Row>();
+  const registerRow = (read: () => Row) => () => {
+    const key = read().id;
+    readers.set(key, read);
+    return () => {
+      readers.delete(key);
+    };
+  };
 
   export const handle = () => controller;
+  export const readRegisteredRows = () =>
+    Object.fromEntries([...readers].map(([key, read]) => [key, read().id]));
 </script>
 
 <ZeroVirtualListTailed
@@ -47,6 +57,7 @@
       data-kind={item.kind}
       data-prev={neighbourMark(previousItem)}
       data-next={neighbourMark(nextItem)}
+      {@attach registerRow(() => item)}
     >
       {item.id}
     </div>

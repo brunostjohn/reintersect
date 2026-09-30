@@ -1,10 +1,11 @@
 import { expect } from "@playwright/test";
 import {
+  awaitServerMutations,
   createCircle,
   createPost,
   makeCommentReaction,
   type TestCircle,
-  test,
+  isolatedTest as test,
 } from "$e2e/fixtures";
 import { makeComment } from "$e2e/fixtures/comments";
 
@@ -42,6 +43,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     await makeCommentReaction({ page: adminPage, commentContent: content });
 
@@ -59,6 +61,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     const { deleteReaction } = await makeCommentReaction({
       page: adminPage,
@@ -82,6 +85,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     const { deleteReaction } = await makeCommentReaction({
       page: adminPage,
@@ -106,6 +110,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     const { deleteReaction } = await makeCommentReaction({
       page: adminPage,
@@ -133,6 +138,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     await post.navigateTo({ page: userPage });
 
@@ -152,6 +158,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     await post.navigateTo({ page: userPage });
 
@@ -178,6 +185,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     await post.navigateTo({ page: userPage });
 
@@ -205,6 +213,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     await post.navigateTo({ page: userPage });
 
@@ -234,6 +243,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     await makeCommentReaction({ page: adminPage, commentContent: content });
 
@@ -254,6 +264,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await reactionBadge.click();
     await expect(reactionBadge).toContainText("1");
 
+    await awaitServerMutations(userPage);
     await post.deletePost();
   });
 
@@ -268,6 +279,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     const { deleteReaction: deleteFirst } = await makeCommentReaction({
       page: adminPage,
@@ -304,6 +316,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     const { deleteReaction: deleteAdminReaction } = await makeCommentReaction({
       page: adminPage,
@@ -345,6 +358,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     const { deleteReaction } = await makeCommentReaction({
       page: adminPage,
@@ -378,6 +392,7 @@ test.describe("Creating & deleting comment reactions", () => {
     await post.navigateTo({ page: adminPage });
 
     const { content } = await makeComment({ page: adminPage });
+    await awaitServerMutations(adminPage);
 
     await makeCommentReaction({ page: adminPage, commentContent: content });
     const adminReplyElement = adminPage
@@ -398,7 +413,6 @@ test.describe("Creating & deleting comment reactions", () => {
     await userBadge.click();
     await expect(userBadge).toContainText("2");
 
-    await adminPage.reload({ waitUntil: "load" });
     await expect(
       adminPage
         .locator('[id^="reply-"]')
@@ -414,7 +428,6 @@ test.describe("Creating & deleting comment reactions", () => {
       .getByRole("button", { name: /😂/ })
       .click();
 
-    await userPage.reload({ waitUntil: "load" });
     await expect(
       userPage
         .locator('[id^="reply-"]')
@@ -437,6 +450,7 @@ test.describe("Creating & deleting comment reactions", () => {
         .getByRole("button", { name: /😂/ }),
     ).not.toBeVisible();
 
+    await awaitServerMutations(userPage);
     await post.deletePost();
   });
 });

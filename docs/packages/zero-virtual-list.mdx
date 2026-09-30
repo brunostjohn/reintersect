@@ -136,6 +136,11 @@ Single entrypoint (`.`), resolved from source through the `svelte` condition.
 Snippets: `children(item, index, previousItem, nextItem)`, `listSkeleton`, `edgeIndicator(edge)`,
 `empty`, `permalinkNotFound`, `error(error)`.
 
+Each rendered entry pairs its virtual key with its row before keyed reconciliation. Registered
+consumers, such as image galleries, can still read that row until its DOM attachment unregisters;
+shrinking or replacing the run or tail must not make that reader resolve another row or `undefined`.
+The pairing covers only the rendered items, and same-key content updates preserve the row's DOM.
+
 The initial `listSkeleton` waits 300ms before appearing while the list has no rows. Permalink
 veils and edge indicators retain their separate delays.
 

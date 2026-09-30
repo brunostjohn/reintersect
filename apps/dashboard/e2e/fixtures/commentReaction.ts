@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { clickEmojiPickerButton } from "./emojiPicker";
+import { awaitServerMutations } from "./serverMutations";
 
 const DEFAULT_EMOJI = "😂";
 
@@ -50,6 +51,7 @@ export const makeCommentReaction = async ({
     name: new RegExp(emoji),
   });
   await expect(reactionBadge).toBeVisible();
+  await awaitServerMutations(page);
 
   return {
     deleteReaction: async () => {
@@ -58,6 +60,7 @@ export const makeCommentReaction = async ({
       });
       await badge.click();
       await expect(badge).not.toBeVisible();
+      await awaitServerMutations(page);
     },
   };
 };

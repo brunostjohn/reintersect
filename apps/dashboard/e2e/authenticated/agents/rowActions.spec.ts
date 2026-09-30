@@ -147,7 +147,7 @@ isolatedTest.describe("owned conversation row actions", () => {
       await adminPage.goto("/agents/all", { waitUntil: "load" });
 
       const row = conversationRow(adminPage, conversationId);
-      await expect(row).toBeVisible();
+      await expect(row).toBeVisible({ timeout: 30_000 });
 
       const unreadBadge = row.getByText("Unread response");
       await expect(unreadBadge).toHaveCount(0);

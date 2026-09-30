@@ -48,6 +48,48 @@ const streaming = (body: string): Row => ({
 });
 
 describe("ZeroVirtualListTailed", () => {
+  test("keeps registered row readers on their own rows until a shrinking tail unmounts", async () => {
+    serveFrom(sourceOf(4));
+    const scroller = createScroller(600);
+    const state = $state({
+      tailRows: sourceOf(4).rows.map((row) => ({ ...row, id: `tail-${row.id}` })),
+    });
+    const { queryByTestId, component } = render(Harness, {
+      scroller: scroller.element,
+      get tailRows() {
+        return state.tailRows;
+      },
+    });
+    await settle();
+
+    const originalRows = {
+      r0: "r0",
+      r1: "r1",
+      r2: "r2",
+      r3: "r3",
+      "tail-r0": "tail-r0",
+      "tail-r1": "tail-r1",
+      "tail-r2": "tail-r2",
+      "tail-r3": "tail-r3",
+    };
+    expect(component.readRegisteredRows()).toEqual(originalRows);
+
+    state.tailRows = [streaming("new")];
+
+    expect(component.readRegisteredRows()).toEqual(originalRows);
+    await settle();
+
+    expect(component.readRegisteredRows()).toEqual({
+      r0: "r0",
+      r1: "r1",
+      r2: "r2",
+      r3: "r3",
+      streaming: "streaming",
+    });
+    expect(queryByTestId("row-tail-r3")).toBeNull();
+    expect(queryByTestId("row-streaming")).not.toBeNull();
+  });
+
   test("renders tail rows after the loaded run", async () => {
     const source = sourceOf(4);
     serveFrom(source);
@@ -68,7 +110,14 @@ describe("ZeroVirtualListTailed", () => {
     );
 
     expect(keys).toEqual(["r0", "r1", "r2", "r3", "streaming"]);
-    expect(getByTestId("row-streaming").dataset.kind).toBe("part");
+    const tailRow = getByTestId("row-streaming");
+    expect(tailRow.dataset.kind).toBe("part");
+
+    props.tailRows = [streaming("continued")];
+    await settle();
+
+    expect(getByTestId("row-streaming")).toBe(tailRow);
+    expect(tailRow.dataset.kind).toBe("continued");
   });
 
   test("keeps the same DOM node when a tail row hands over to the run", async () => {

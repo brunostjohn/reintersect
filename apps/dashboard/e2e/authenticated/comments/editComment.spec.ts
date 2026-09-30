@@ -86,7 +86,7 @@ test.describe("Editing comments", () => {
 
     await adminPage.keyboard.press("ControlOrMeta+Enter");
 
-    await expect(editor).not.toBeVisible();
+    await expect(editor).not.toBeVisible({ timeout: 15_000 });
     await expect(
       adminPage.locator('[id^="reply-"]').filter({ hasText: newContent }).first(),
     ).toBeVisible();
@@ -227,6 +227,7 @@ test.describe("Editing comments", () => {
     await adminPage.keyboard.type(newContent);
 
     await editor.getByRole("button", { name: "Save" }).click();
+    await expect(editor).not.toBeVisible({ timeout: 15_000 });
 
     await expect(
       adminPage.locator('[id^="reply-"]').filter({ hasText: newContent }).first(),
