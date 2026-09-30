@@ -10,7 +10,7 @@
   import DelayedShow from "./DelayedShow.svelte";
   import { EdgeGeometry } from "./edgeGeometry.svelte";
   import { EffectiveViewport } from "./effectiveViewport.svelte";
-  import { EndFollow } from "./endFollow.svelte";
+  import { EndFollow, RETURN_QUIET_MS } from "./endFollow.svelte";
   import { type AnchorCapture, HistoryAnchor } from "./history.svelte";
   import { Lander } from "./lander";
   import { ensureVisibleOffset, navigationOffset } from "./navigationOffset";
@@ -103,7 +103,7 @@
   });
   $effect(() => viewport.registerOcclusion({ edge: "bottom", height: endInset ?? 0 }));
   // svelte-ignore state_referenced_locally
-  new EndFollow({
+  const endFollow = new EndFollow({
     getScrollElement,
     getListElement: () => listElement,
     ledger: () => virtualizer.ledger,
@@ -401,6 +401,14 @@
     const scroller = getScrollElement();
     if (scroller === null) return;
 
+    if (scroller.style.overflowY !== "hidden") {
+      const { overflowY } = scroller.style;
+      scroller.style.overflowY = "hidden";
+      setTimeout(() => {
+        scroller.style.overflowY = overflowY;
+      }, RETURN_QUIET_MS);
+    }
+    endFollow.holdEnd();
     recordedScrollTo({
       ledger: virtualizer.ledger,
       element: scroller,

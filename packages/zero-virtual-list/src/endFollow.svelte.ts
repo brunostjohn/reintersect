@@ -6,6 +6,7 @@ import { EndGlide } from "./endGlide";
 
 export const END_FOLLOW_REENGAGE_PX = 80;
 const GESTURE_WINDOW_MS = 700;
+export const RETURN_QUIET_MS = 150;
 const GESTURES = ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"] as const;
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
@@ -33,11 +34,14 @@ export class EndFollow {
   #away = false;
   #engaged = false;
   #gestureUntil = 0;
+  #returnUntil = 0;
   #offset = 0;
   #recordedOffset: number | null = null;
   #scroller: HTMLElement | null = null;
+  readonly #now: () => number;
 
   constructor(options: EndFollowOptions) {
+    this.#now = options.now ?? (() => performance.now());
     const glide = new EndGlide({
       ledger: options.ledger,
       allowed: () => !this.#away && options.enabled(),
@@ -57,6 +61,7 @@ export class EndFollow {
         this.#scroller = scroller;
         this.#away = false;
         this.#gestureUntil = 0;
+        this.#returnUntil = 0;
         this.#recordedOffset = null;
       }
       this.#offset = scroller.scrollTop;
@@ -96,7 +101,7 @@ export class EndFollow {
       };
       const damped = () =>
         options.motion?.() === "damped" &&
-        performance.now() >= this.#gestureUntil &&
+        this.#now() >= this.#gestureUntil &&
         globalThis.matchMedia?.(REDUCED_MOTION).matches !== true;
       const pin = () => {
         if (this.#away) return;
@@ -120,16 +125,23 @@ export class EndFollow {
       const offLedger = options.ledger().subscribe((kind, offset) => {
         this.#recordedOffset = kind === "programmatic" ? offset : null;
       });
-      const offScroll = on(scroller, "scroll", () => measure(performance.now()), { passive: true });
+      const offScroll = on(scroller, "scroll", () => measure(this.#now()), { passive: true });
       const offGestures = GESTURES.map((kind) =>
         on(
           scroller,
           kind,
-          () => {
-            this.#gestureUntil = performance.now() + GESTURE_WINDOW_MS;
+          (event) => {
+            const now = this.#now();
+            if (kind === "wheel" && now < this.#returnUntil) {
+              event.preventDefault();
+              this.#returnUntil = now + RETURN_QUIET_MS;
+              return;
+            }
+            if (kind !== "touchmove") this.#returnUntil = 0;
+            this.#gestureUntil = now + GESTURE_WINDOW_MS;
             glide.stop();
           },
-          { passive: kind !== "keydown" },
+          { passive: kind !== "keydown" && kind !== "wheel" },
         ),
       );
 
@@ -141,5 +153,10 @@ export class EndFollow {
         for (const off of offGestures) off();
       };
     });
+  }
+
+  holdEnd() {
+    this.#away = false;
+    this.#returnUntil = this.#now() + RETURN_QUIET_MS;
   }
 }

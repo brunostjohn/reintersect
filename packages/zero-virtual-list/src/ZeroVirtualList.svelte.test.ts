@@ -63,6 +63,30 @@ const initialPageKey = (limit = 10) => pageKey("page", { dir: "forward", limit, 
 const singleKey = (id: string) => pageKey("single", { dir: "single", limit: 1, start: { id } });
 
 describe("ZeroVirtualList DOM contract", () => {
+  test("return to end temporarily disables native scrolling and restores it", async () => {
+    serveFrom(sourceOf(40));
+    const scroller = createScroller(120);
+    scroller.setScrollHeight(40 * ROW_HEIGHT);
+    const rendered = render(Harness, {
+      scroller: scroller.element,
+      pageSize: 40,
+      listDir: "forward",
+    });
+    await settle();
+    scroller.gesture(200);
+
+    vi.useFakeTimers();
+    rendered.component.handle()?.scrollToEnd();
+    expect(scroller.element.style.overflowY).toBe("hidden");
+    expect(scroller.element.scrollTop).toBe(40 * ROW_HEIGHT - 120);
+
+    rendered.component.handle()?.scrollToEnd();
+    vi.advanceTimersByTime(150);
+    expect(scroller.element.style.overflowY).toBe("");
+    rendered.unmount();
+    vi.useRealTimers();
+  });
+
   test("includes composer clearance in the list extent and navigation inset", async () => {
     serveFrom(sourceOf(4));
     const scroller = createScroller(120);

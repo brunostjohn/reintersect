@@ -4,7 +4,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Sticker from "@lucide/svelte/icons/sticker";
   import { m } from "@reintersect/copy/messages";
-  import { ScrollArea } from "@reintersect/ui";
+  import { ScrollArea, ScrollButton } from "@reintersect/ui";
   import {
     DM_MESSAGES_PAGE_SIZE,
     getDmMessagesPageQuery,
@@ -42,6 +42,7 @@
 
   let containerRef = $state<HTMLDivElement | null>(null);
   let controller = $state.raw<ZeroVirtualListController<Message>>();
+  let awayFromBottom = $state(false);
 
   const isIdle = useIsIdle(5000);
 
@@ -65,9 +66,12 @@
   };
 
   const handleScroll = () => {
-    if (stuckToBottom()) {
-      markMessagesAsRead();
-    }
+    const el = containerRef;
+    if (!el) return;
+
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    awayFromBottom = distanceFromBottom > Math.max(50, el.clientHeight / 2);
+    if (distanceFromBottom <= 4) markMessagesAsRead();
   };
 
   export const getLastOwnMessage = () => {
@@ -83,6 +87,11 @@
     const el = containerRef;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
+    markMessagesAsRead();
+  };
+
+  const returnToBottom = () => {
+    controller?.scrollToEnd();
     markMessagesAsRead();
   };
 
@@ -216,6 +225,15 @@
         </div>
       {/snippet}
     </ZeroVirtualList>
+    <div class="pointer-events-none sticky bottom-0 z-10 h-0 shrink-0">
+      <div class="absolute inset-x-0 bottom-16 flex justify-center">
+        <ScrollButton
+          {awayFromBottom}
+          onclick={returnToBottom}
+          class="pointer-events-auto border-opacity-75 bg-opacity-50 shadow-sm backdrop-blur-xl backdrop-saturate-150 dark:backdrop-brightness-50"
+        />
+      </div>
+    </div>
   </ScrollArea.Viewport>
   <ScrollArea.Scrollbar orientation="vertical" class="h-[calc(100%_-_1.5rem)]" />
 </ScrollArea.PrimitiveRoot>

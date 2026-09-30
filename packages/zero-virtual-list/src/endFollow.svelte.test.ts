@@ -26,8 +26,9 @@ const mountEndFollow = (motion: FollowMotion = "instant", engageAway?: () => boo
   const clock = { now: 0 };
   const pending: Array<() => void> = [];
   const state = $state({ enabled: true, scrollerElement: scroller.element, list });
+  const follow = { current: null as EndFollow | null };
   const cleanup = $effect.root(() => {
-    new EndFollow({
+    follow.current = new EndFollow({
       getScrollElement: () => state.scrollerElement,
       getListElement: () => state.list,
       ledger: () => ledger,
@@ -61,6 +62,10 @@ const mountEndFollow = (motion: FollowMotion = "instant", engageAway?: () => boo
     wheel,
     frame,
     land,
+    holdEnd: () => follow.current?.holdEnd(),
+    advance: (ms: number) => {
+      clock.now += ms;
+    },
     pending,
     cleanup: () => {
       scroller.element.removeEventListener("scroll", classify);
@@ -203,6 +208,40 @@ describe("EndFollow", () => {
     expect(scroller.writes).toHaveLength(2);
     expect(scroller.writes.at(-1)).toEqual({ top: 2200, applied: 2200 });
     cleanup();
+  });
+
+  test("returning to the end cancels trailing wheel without repinning a later scroll", () => {
+    const harness = mountEndFollow();
+    harness.scroller.setScrollHeight(2000);
+    fireResize(harness.list, 2000);
+    harness.wheel();
+    harness.scroller.gesture(1000);
+
+    harness.holdEnd();
+    harness.land(1600);
+    const trailingWheel = new WheelEvent("wheel", { cancelable: true });
+    harness.scroller.element.dispatchEvent(trailingWheel);
+    expect(trailingWheel.defaultPrevented).toBe(true);
+
+    harness.scroller.element.scrollTop = 900;
+    harness.scroller.element.dispatchEvent(new Event("scroll"));
+    expect(harness.scroller.element.scrollTop).toBe(900);
+    expect(harness.scroller.writes).toHaveLength(0);
+
+    harness.scroller.element.dispatchEvent(new Event("touchstart"));
+    harness.scroller.element.scrollTop = 900;
+    harness.scroller.element.dispatchEvent(new Event("scroll"));
+    expect(harness.scroller.element.scrollTop).toBe(900);
+
+    harness.holdEnd();
+    harness.advance(149);
+    harness.scroller.setScrollHeight(2100);
+    fireResize(harness.list, 2100);
+    harness.advance(2);
+    const freshWheel = new WheelEvent("wheel", { cancelable: true });
+    harness.scroller.element.dispatchEvent(freshWheel);
+    expect(freshWheel.defaultPrevented).toBe(false);
+    harness.cleanup();
   });
 
   test("away survives re-wiring with the same scroller", () => {
