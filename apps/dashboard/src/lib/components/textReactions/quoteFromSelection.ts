@@ -20,10 +20,30 @@ interface BuildQuoteFromSelectionOptions extends QuoteSelectionContentOptions {
   readonly source: QuoteSource;
 }
 
+const quoteSelectionContainer = ({ container, range }: CurrentSelectionAnchor) => {
+  const ancestor = range.commonAncestorContainer;
+  const element = ancestor instanceof Element ? ancestor : ancestor.parentElement;
+  const item = element?.closest("li");
+  if (!item) return container;
+
+  const start = range.startContainer;
+  const end = range.endContainer;
+  const startsInItem =
+    (start instanceof Element ? start : start.parentElement)?.closest("li") === item;
+  const endsInItem = (end instanceof Element ? end : end.parentElement)?.closest("li") === item;
+  const selectedText = range.toString().trim();
+  const selectsItemText =
+    selectedText === item.textContent?.trim() ||
+    selectedText === item.querySelector(":scope > p")?.textContent?.trim();
+  if (!startsInItem || (endsInItem && !selectsItemText)) return item;
+
+  return item.parentElement?.parentElement?.closest("li") ?? container;
+};
+
 const parseSelectionBlocks = ({ current, type }: QuoteSelectionContentOptions) => {
   const payload = buildClipboardPayload({
     ranges: [current.range],
-    container: current.container,
+    container: quoteSelectionContainer(current),
     plainText: current.text,
   });
   if (!payload) return [];

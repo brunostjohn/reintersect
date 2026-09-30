@@ -41,6 +41,7 @@ const withoutExcludedNodes = (nodes: readonly JSONContent[]): JSONContent[] =>
 
     const content = withoutExcludedNodes(node.content);
     const emptied = node.content.length > 0 && content.length === 0;
+    if (node.type === "listItem" && content.every(isEmptyParagraph)) return Option.none();
     if (emptied && !EMPTYABLE_TEXTBLOCK_TYPES.has(node.type ?? "")) return Option.none();
 
     return Option.some({ ...node, content });

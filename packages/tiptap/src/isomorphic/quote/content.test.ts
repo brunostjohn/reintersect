@@ -50,13 +50,7 @@ describe("quoteContentBlocks", () => {
       textParagraphNode("Kept"),
     ]);
 
-    expect(blocks).toEqual([
-      {
-        type: "bulletList",
-        content: [{ type: "listItem", content: [paragraphNode()] }],
-      },
-      textParagraphNode("Kept"),
-    ]);
+    expect(blocks).toEqual([textParagraphNode("Kept")]);
   });
 
   it("keeps marks, mentions and hard breaks", () => {
